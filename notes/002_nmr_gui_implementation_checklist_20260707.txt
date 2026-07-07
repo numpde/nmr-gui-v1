@@ -47,10 +47,10 @@ for drift against the design note.
 Global rules
 ------------
 
-- [ ] Keep `app/` as the single JavaScript/npm/toolchain root.
-- [ ] Do not create a root `package.json`, root `package-lock.json`, or npm
+- [x] Keep `app/` as the single JavaScript/npm/toolchain root.
+- [x] Do not create a root `package.json`, root `package-lock.json`, or npm
       workspace until a second real JavaScript package exists.
-- [ ] Do not create root JavaScript toolchain config files such as
+- [x] Do not create root JavaScript toolchain config files such as
       `tsconfig.json`, `vite.config.ts`, `vitest.config.ts`, or
       `playwright.config.ts`.
 - [ ] Keep Docker implementation under `docker/compose/` and
@@ -60,7 +60,7 @@ Global rules
       names such as `known_risks`.
 - [ ] Prefer lane-local helpers and fixtures. Add shared `tests/helpers/` only
       after real cross-lane reuse appears.
-- [ ] Do not scaffold e2e or Playwright config until the e2e lane is actually
+- [x] Do not scaffold e2e or Playwright config until the e2e lane is actually
       implemented.
 - [ ] Do not add broad audit tooling. Repo-checks should be concrete executable
       contracts for this repo.
@@ -74,7 +74,7 @@ Global rules
       second generated JSON file.
 - [ ] Add repo checks as soon as a contract exists; do not rely on the checklist
       alone to preserve structure.
-- [ ] For UI work, build the operational surface first; avoid marketing copy,
+- [x] For UI work, build the operational surface first; avoid marketing copy,
       decorative gradients, card mosaics, and invented features.
 
 
@@ -87,14 +87,14 @@ Repository ownership and the single-app JavaScript root.
 
 Pledge:
 
-- [ ] I pledge to inspect the current repo before editing, implement the
+- [x] I pledge to inspect the current repo before editing, implement the
       smallest coherent skeleton slice, run the narrowest available
       verification, read the diff back for ownership drift, and commit one
       coherent concern with an explicit pathspec.
 
 Checklist:
 
-- [ ] Use this target ownership tree, creating each directory only when its
+- [x] Use this target ownership tree, creating each directory only when its
       first real file lands:
 
   ```text
@@ -110,18 +110,18 @@ Checklist:
   .github/workflows/
   ```
 
-- [ ] Do not add `.gitkeep` files just to preserve empty future directories.
-- [ ] Add `.gitignore` entries for host/generated clutter:
-      - [ ] `app/node_modules/`
-      - [ ] `app/dist/`
-      - [ ] `app/.vite/`
-      - [ ] `app/coverage/`
-      - [ ] untracked runtime env files under `config/runtime/*.env`
-- [ ] Keep `config/runtime/*.env.example` unignored.
-- [ ] Do not ignore generated runtime config paths. They should never be
+- [x] Do not add `.gitkeep` files just to preserve empty future directories.
+- [x] Add `.gitignore` entries for host/generated clutter:
+      - [x] `app/node_modules/`
+      - [x] `app/dist/`
+      - [x] `app/.vite/`
+      - [x] `app/coverage/`
+      - [x] untracked runtime env files under `config/runtime/*.env`
+- [x] Keep `config/runtime/*.env.example` unignored.
+- [x] Do not ignore generated runtime config paths. They should never be
       written into the repo; if they appear, repo-checks should catch them as
       drift.
-- [ ] Create the initial app-owned files and file-backed directories:
+- [x] Create the initial app-owned files and file-backed directories:
 
   ```text
   app/package.json
@@ -131,31 +131,31 @@ Checklist:
   app/src/
   ```
 
-- [ ] Create `app/public/` only when the first real public asset lands.
-- [ ] Do not add placeholder files merely to force `app/public/` or future
+- [x] Create `app/public/` only when the first real public asset lands.
+- [x] Do not add placeholder files merely to force `app/public/` or future
       empty directories into git.
-- [ ] Use exact package versions in `app/package.json`.
-- [ ] Do not create `app/package-lock.json` by hand in this chunk; the
+- [x] Use exact package versions in `app/package.json`.
+- [x] Do not create `app/package-lock.json` by hand in this chunk; the
       dependency update lane owns writing it.
-- [ ] Put Vitest settings in `app/vite.config.ts`; do not add
+- [x] Put Vitest settings in `app/vite.config.ts`; do not add
       `vitest.config.ts`.
-- [ ] Do not create a Vitest setup file initially. If global unit-test setup
+- [x] Do not create a Vitest setup file initially. If global unit-test setup
       becomes necessary, put it under `tests/unit/helpers/vitest.setup.ts` and
       reference it from `app/vite.config.ts`.
-- [ ] Do not create root `tsconfig.json`, root `vite.config.ts`, root
+- [x] Do not create root `tsconfig.json`, root `vite.config.ts`, root
       `vitest.config.ts`, or root `playwright.config.ts`.
-- [ ] Do not add `playwright.config.ts` yet.
-- [ ] Add strict TypeScript settings.
-- [ ] Add a minimal React/Vite app that can render without API access.
+- [x] Do not add `playwright.config.ts` yet.
+- [x] Add strict TypeScript settings.
+- [x] Add a minimal React/Vite app that can render without API access.
 
 Done means:
 
-- [ ] Materialized repo paths match the agreed ownership tree; absent future
+- [x] Materialized repo paths match the agreed ownership tree; absent future
       directories are acceptable until their first real file lands.
-- [ ] `app/` is the only npm root.
-- [ ] No root JS toolchain files exist.
-- [ ] No placeholder files exist only to preserve empty directories.
-- [ ] The app skeleton is reviewable even before npm dependencies are
+- [x] `app/` is the only npm root.
+- [x] No root JS toolchain files exist.
+- [x] No placeholder files exist only to preserve empty directories.
+- [x] The app skeleton is reviewable even before npm dependencies are
       materialized.
 
 
@@ -175,21 +175,21 @@ Pledge:
 
 Checklist:
 
-- [ ] Add `docker/containers/npm-deps/Dockerfile`.
-- [ ] Add `docker/compose/npm-deps.build-from-package-lock.yml`.
-- [ ] Add `docker/compose/npm-deps.update-package-lock.yml`.
-- [ ] Add `make npm-deps/build-from-package-lock`.
-- [ ] Add `make npm-deps/update-package-lock`.
+- [x] Add `docker/containers/npm-deps/Dockerfile`.
+- [x] Add `docker/compose/npm-deps.build-from-package-lock.yml`.
+- [x] Add `docker/compose/npm-deps.update-package-lock.yml`.
+- [x] Add `make npm-deps/build-from-package-lock`.
+- [x] Add `make npm-deps/update-package-lock`.
 - [ ] Use `npm-deps/update-package-lock` to create or update
       `app/package-lock.json`.
 - [ ] Make `npm-deps/build-from-package-lock` consume `app/package-lock.json`
       and produce `nmr-gui/npm-deps:built-from-package-lock`.
-- [ ] Keep `app/package-lock.json` as the only npm lockfile.
-- [ ] Ensure locked build lanes do not update package metadata.
-- [ ] Disable npm lifecycle scripts during dependency installation.
-- [ ] Keep dependency work inside containers; do not support host npm as the
+- [x] Keep `app/package-lock.json` as the only npm lockfile.
+- [x] Ensure locked build lanes do not update package metadata.
+- [x] Disable npm lifecycle scripts during dependency installation.
+- [x] Keep dependency work inside containers; do not support host npm as the
       normal path.
-- [ ] Gate lockfile update on a clean worktree except `app/package.json` and
+- [x] Gate lockfile update on a clean worktree except `app/package.json` and
       `app/package-lock.json`.
 - [ ] Keep locked test/build lanes networkless after the dependency image exists.
 - [ ] Permit network only in the dependency image build/update lanes.
