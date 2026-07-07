@@ -371,6 +371,7 @@ describe("repository shape", () => {
 
   it("keeps Make operator entrypoints Docker-backed", () => {
     const makefile = readRepoFile("Makefile");
+    expect(makefile).toMatch(/^checks: tests web\/build-from-source$/m);
     expect(makefile).toMatch(/^tests: tests\/unit tests\/repo-checks$/m);
     expect(makefile).toMatch(/^tests\/unit: npm-deps\/build-from-package-lock$/m);
     expect(makefile).toMatch(
@@ -379,6 +380,7 @@ describe("repository shape", () => {
     expect(makefile).toMatch(/^dev\/up: npm-deps\/build-from-package-lock$/m);
     expect(makefile).toMatch(/^web\/up: web\/build-from-source$/m);
     expect(makefile).not.toMatch(/^tests\/e2e:$/m);
+    expect(makefile).toContain("'  make checks'");
     expect(makefile).toContain("git check-ignore -q --");
 
     const recipeLines = [

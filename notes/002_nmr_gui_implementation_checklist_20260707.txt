@@ -706,6 +706,15 @@ Checklist:
 - [x] Commit `aab2ad4`: rename the remembered-auth storage boundary to key id
       storage and make UI copy explicit that raw seeds remain session-only.
       Validated with `make tests/unit`.
+- [x] Commit `ad9b1ce`: honor the latest verbose logging opt-out before an
+      in-flight probe emits any completion log. Validated with
+      `make tests/unit`.
+- [x] Commit `fe7841d`: make signing material preview non-signing and defer
+      actual signature creation until the explicit probe action. Validated with
+      `make tests/unit`.
+- [x] Add a full local validation gate that preserves `make tests` as the
+      implemented `tests/` folder inventory and includes the production web
+      build for operator preflight. Validated with `make checks`.
 
 Residuals:
 
