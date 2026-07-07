@@ -5,6 +5,7 @@ type PublicApiContract = {
 };
 
 type PublicApiOperation = {
+  security?: unknown;
   "x-nmr-requires-content-digest"?: unknown;
   "x-nmr-max-body-bytes"?: unknown;
 };
@@ -29,10 +30,13 @@ export function getAuthProbeOperation(): ApiOperation {
   }
   const operation = getOperation as PublicApiOperation;
   if (
+    !requiresNmrHttpSignatures(operation.security) ||
     operation["x-nmr-requires-content-digest"] !== false ||
     operation["x-nmr-max-body-bytes"] !== 0
   ) {
-    throw new Error("API contract job-read probe operation must be bodyless.");
+    throw new Error(
+      "API contract job-read probe operation must be signed and bodyless."
+    );
   }
   return {
     method: "GET",
@@ -49,4 +53,16 @@ export function buildJobReadPath(jobRef: string): `/${string}` {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function requiresNmrHttpSignatures(security: unknown): boolean {
+  if (!Array.isArray(security)) {
+    return false;
+  }
+  return security.some(
+    (requirement) =>
+      isRecord(requirement) &&
+      Array.isArray(requirement.NmrSignature) &&
+      Array.isArray(requirement.NmrSignatureInput)
+  );
 }

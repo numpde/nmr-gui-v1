@@ -19,7 +19,7 @@ const SIGNED_GET: SignedAuthProbeRequest = {
 };
 
 describe("auth probe API helper", () => {
-  it("selects the contract-owned bodyless Job-read operation", () => {
+  it("selects the contract-owned signed bodyless Job-read operation", () => {
     expect(getAuthProbeOperation()).toEqual({
       method: "GET",
       pathTemplate: "/v1/jobs/{job_ref}"
