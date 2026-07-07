@@ -319,66 +319,66 @@ Local developer server, deployable web image, runtime config, and port policy.
 
 Pledge:
 
-- [ ] I pledge to keep runtime configuration explicit, source mounts read-only,
+- [x] I pledge to keep runtime configuration explicit, source mounts read-only,
       local ports loopback-only, runtime writes outside the repo, and the dev
       and built-web lanes aligned before committing this chunk with an explicit
       pathspec.
 
 Checklist:
 
-- [ ] Add `docker/containers/web/Dockerfile`.
-- [ ] Add `docker/containers/web/nginx.conf`.
-- [ ] Add `docker/containers/web/runtime-config-entrypoint.sh`.
-- [ ] Add `docker/compose/dev.up.yml`.
-- [ ] Add `docker/compose/web.build-from-source.yml`.
-- [ ] Add `docker/compose/web.up.yml`.
-- [ ] Add `make dev/up`.
-- [ ] Add `make web/build-from-source`.
-- [ ] Add `make web/up`.
-- [ ] Make `web/build-from-source` output `nmr-gui/web:built-from-source`.
-- [ ] Use an unprivileged nginx runtime for the built web image.
-- [ ] Configure compose services with explicit hardening where practical:
-      - [ ] no Docker socket
-      - [ ] no secrets mount unless explicitly justified later
-      - [ ] no host networking
-      - [ ] read-only root filesystem for runtime services
-      - [ ] tmpfs or named writable paths only where required
-- [ ] Bind `dev/up` to fixed `127.0.0.1:${NMR_GUI_DEV_HOST_PORT}`, default
+- [x] Add `docker/containers/web/Dockerfile`.
+- [x] Add `docker/containers/web/nginx.conf`.
+- [x] Add `docker/containers/web/runtime-config-entrypoint.sh`.
+- [x] Add `docker/compose/dev.up.yml`.
+- [x] Add `docker/compose/web.build-from-source.yml`.
+- [x] Add `docker/compose/web.up.yml`.
+- [x] Add `make dev/up`.
+- [x] Add `make web/build-from-source`.
+- [x] Add `make web/up`.
+- [x] Make `web/build-from-source` output `nmr-gui/web:built-from-source`.
+- [x] Use an unprivileged nginx runtime for the built web image.
+- [x] Configure compose services with explicit hardening where practical:
+      - [x] no Docker socket
+      - [x] no secrets mount unless explicitly justified later
+      - [x] no host networking
+      - [x] read-only root filesystem for runtime services
+      - [x] tmpfs or named writable paths only where required
+- [x] Bind `dev/up` to fixed `127.0.0.1:${NMR_GUI_DEV_HOST_PORT}`, default
       `5177`.
-- [ ] Bind `web/up` to fixed `127.0.0.1:${NMR_GUI_WEB_HOST_PORT}`, default
+- [x] Bind `web/up` to fixed `127.0.0.1:${NMR_GUI_WEB_HOST_PORT}`, default
       `5178`.
-- [ ] Do not add a bind-host override.
-- [ ] Require `NMR_API_ORIGIN`; do not provide an API origin default.
-- [ ] Validate `NMR_API_ORIGIN` as an HTTP(S) origin with no credentials, path,
+- [x] Do not add a bind-host override.
+- [x] Require `NMR_API_ORIGIN`; do not provide an API origin default.
+- [x] Validate `NMR_API_ORIGIN` as an HTTP(S) origin with no credentials, path,
       query, or fragment.
-- [ ] Generate `/runtime-config.js` into a writable container runtime path.
-- [ ] Serialize runtime config safely; do not mutate `app/index.html` or built
+- [x] Generate `/runtime-config.js` into a writable container runtime path.
+- [x] Serialize runtime config safely; do not mutate `app/index.html` or built
       bundle files.
-- [ ] Use the same runtime config contract in `dev/up` and `web/up`.
-- [ ] Set browser hardening headers in the web runtime:
-      - [ ] restrictive Content-Security-Policy
-      - [ ] `Referrer-Policy`
-      - [ ] cache headers that avoid long-lived caching for `index.html` and
+- [x] Use the same runtime config contract in `dev/up` and `web/up`.
+- [x] Set browser hardening headers in the web runtime:
+      - [x] restrictive Content-Security-Policy
+      - [x] `Referrer-Policy`
+      - [x] cache headers that avoid long-lived caching for `index.html` and
             `/runtime-config.js`
-      - [ ] immutable caching only for hashed build assets
-      - [ ] no blanket `unsafe-inline` or `unsafe-eval` allowance unless a
+      - [x] immutable caching only for hashed build assets
+      - [x] no blanket `unsafe-inline` or `unsafe-eval` allowance unless a
             later decision documents why it is unavoidable
-- [ ] Keep app runtime assets self-contained; do not add third-party scripts,
+- [x] Keep app runtime assets self-contained; do not add third-party scripts,
       analytics, remote fonts, or remote image assets.
-- [ ] Add repo-check coverage for web-runtime security headers and no remote
+- [x] Add repo-check coverage for web-runtime security headers and no remote
       runtime assets once the relevant files exist.
-- [ ] Add `config/runtime/dev.env.example` and
+- [x] Add `config/runtime/dev.env.example` and
       `config/runtime/web.env.example` as examples only.
-- [ ] Allow untracked `config/runtime/dev.env` and `config/runtime/web.env` if
+- [x] Allow untracked `config/runtime/dev.env` and `config/runtime/web.env` if
       present; do not use `*.env.example` as defaults.
 
 Done means:
 
-- [ ] Dev and built web lanes start from explicit runtime config.
-- [ ] Invalid runtime config fails before the app is served.
-- [ ] The built image can be reused against different API origins.
-- [ ] The web runtime has credential-bearing browser hardening headers.
-- [ ] Source mounts remain read-only and runtime writes stay outside the repo.
+- [x] Dev and built web lanes start from explicit runtime config.
+- [x] Invalid runtime config fails before the app is served.
+- [x] The built image can be reused against different API origins.
+- [x] The web runtime has credential-bearing browser hardening headers.
+- [x] Source mounts remain read-only and runtime writes stay outside the repo.
 
 
 Chunk 5: source boundaries and problem handling
