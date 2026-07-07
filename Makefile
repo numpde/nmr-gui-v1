@@ -73,8 +73,28 @@ guard-npm-deps-update-worktree:
 	fi
 
 npm-deps/update-package-lock: guard-non-root-host-writes guard-npm-deps-update-worktree
-	$(COMPOSE_HOST_IDENTITY) $(NPM_DEPS_UPDATE_COMPOSE) run --build --rm \
-		npm-deps-update-package-lock
+	@input_dir="$$(mktemp -d)"; \
+	output_dir="$$(mktemp -d)"; \
+	cleanup() { \
+		status="$$?"; \
+		$(COMPOSE_HOST_IDENTITY) \
+			NPM_DEPS_INPUT_DIR="$$input_dir" \
+			NPM_DEPS_OUTPUT_DIR="$$output_dir" \
+			$(NPM_DEPS_UPDATE_COMPOSE) down --remove-orphans >/dev/null 2>&1 || true; \
+		rm -rf "$$input_dir" "$$output_dir"; \
+		exit "$$status"; \
+	}; \
+	trap cleanup EXIT; \
+	cp app/package.json "$$input_dir/package.json"; \
+	if [ -f app/package-lock.json ]; then \
+		cp app/package-lock.json "$$input_dir/package-lock.json"; \
+	fi; \
+	$(COMPOSE_HOST_IDENTITY) \
+		NPM_DEPS_INPUT_DIR="$$input_dir" \
+		NPM_DEPS_OUTPUT_DIR="$$output_dir" \
+		$(NPM_DEPS_UPDATE_COMPOSE) run --build --rm npm-deps-update-package-lock; \
+	test -f "$$output_dir/package-lock.json"; \
+	cp "$$output_dir/package-lock.json" app/package-lock.json
 
 npm-deps/build-from-package-lock:
 	@test -f app/package-lock.json || { \
