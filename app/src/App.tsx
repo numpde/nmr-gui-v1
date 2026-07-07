@@ -7,16 +7,21 @@ export function App() {
         <div>
           <p className="eyebrow">NMR API v1</p>
           <h1 id="app-title">Auth diagnostic</h1>
-          <p className="summary">
-            Credential state, signing preview, and API probe results will live
-            here as the operational workflow is built out.
-          </p>
         </div>
-        <div className="placeholder-grid" aria-label="Workflow status">
-          <span>Credential not loaded</span>
-          <span>Signing preview unavailable</span>
-          <span>Probe not run</span>
-        </div>
+        <ul className="state-list" aria-label="Workflow state">
+          <li>
+            <span>Credential</span>
+            <strong>Not loaded</strong>
+          </li>
+          <li>
+            <span>Signing preview</span>
+            <strong>Unavailable</strong>
+          </li>
+          <li>
+            <span>API probe</span>
+            <strong>Not run</strong>
+          </li>
+        </ul>
       </section>
     </main>
   );
