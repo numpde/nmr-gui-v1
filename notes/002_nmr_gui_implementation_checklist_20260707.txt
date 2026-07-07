@@ -529,7 +529,8 @@ Pledge:
 - [x] I pledge to build the operational auth diagnostic surface first, avoid
       generic UI slop and invented workflow, verify the UI states in a browser
       when practical, keep credential handling redacted, and commit one coherent
-      concern with an explicit pathspec. Commits: `af987d1`, `ae3d75a`.
+      concern with an explicit pathspec. Commits: `af987d1`, `ae3d75a`,
+      `d8a1dd7`.
 
 Checklist:
 
@@ -560,9 +561,9 @@ Checklist:
       available.
 - [ ] Add developer panel with request/response details and verbose
       `console.log` toggle.
-- [ ] Persist the verbose logging toggle in localStorage.
+- [x] Persist the verbose logging toggle in localStorage.
 - [ ] Keep verbose logging off by default and redacted when enabled.
-- [ ] Add tests or repo-checks that reject unconditional `console.log` calls in
+- [x] Add tests or repo-checks that reject unconditional `console.log` calls in
       normal app code.
 - [ ] Do not introduce third-party scripts, analytics, remote fonts, or remote
       image assets for the UI.
