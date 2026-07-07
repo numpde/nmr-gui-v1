@@ -2,11 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { normalizeCredentialMetadata } from "../../auth/credential-metadata";
 import {
-  forgetRememberedCredential,
-  readRememberedCredential,
+  forgetRememberedKeyId,
+  readRememberedKeyId,
   readVerboseLogging,
-  writeVerboseLogging,
-  writeRememberedCredential
+  writeRememberedKeyId,
+  writeVerboseLogging
 } from "../../auth/credential-storage";
 import {
   type Ed25519Capability,
@@ -93,10 +93,10 @@ export function AuthDiagnostic({
     () => createApiClient(runtimeConfig),
     [runtimeConfig.nmrApiOrigin]
   );
-  const rememberedCredential = useMemo(() => readRememberedCredential(), []);
-  const [keyId, setKeyId] = useState(rememberedCredential.keyId);
+  const rememberedKeyId = useMemo(() => readRememberedKeyId(), []);
+  const [keyId, setKeyId] = useState(rememberedKeyId);
   const [privateSeedHex, setPrivateSeedHex] = useState("");
-  const [rememberCredential, setRememberCredential] = useState(true);
+  const [rememberKeyId, setRememberKeyId] = useState(true);
   const [seedRevealed, setSeedRevealed] = useState(false);
   const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
   const [probe, setProbe] = useState<ProbeState>({ status: "idle" });
@@ -143,10 +143,10 @@ export function AuthDiagnostic({
     probeGeneration.current += 1;
     setProbe({ status: "idle" });
     setDeveloperSnapshot(null);
-  }, [apiClient.origin, keyId, privateSeedHex, rememberCredential]);
+  }, [apiClient.origin, keyId, privateSeedHex, rememberKeyId]);
 
   function forgetCredential() {
-    forgetRememberedCredential();
+    forgetRememberedKeyId();
     setKeyId("");
     setPrivateSeedHex("");
     setSeedRevealed(false);
@@ -156,9 +156,9 @@ export function AuthDiagnostic({
     keyId?: string;
     privateSeedHex?: string;
   }) {
-    // A remembered seed is durable credential material. Once the user edits the
-    // draft, the old durable copy is no longer the credential on screen.
-    forgetRememberedCredential();
+    // Persisted key ids are only a convenience hint. Any edit makes the stored
+    // hint stale, and raw seeds remain session-only.
+    forgetRememberedKeyId();
     if (nextCredential.keyId !== undefined) {
       setKeyId(nextCredential.keyId);
     }
@@ -254,12 +254,10 @@ export function AuthDiagnostic({
       if (probeGeneration.current !== currentProbeGeneration) {
         return;
       }
-      if (rememberCredential) {
-        writeRememberedCredential({
-          keyId: signedProbe.credentialKeyId
-        });
+      if (rememberKeyId) {
+        writeRememberedKeyId(signedProbe.credentialKeyId);
       } else {
-        forgetRememberedCredential();
+        forgetRememberedKeyId();
       }
       setDeveloperSnapshot({
         method: signedProbe.signedRequest.method,
@@ -351,23 +349,23 @@ export function AuthDiagnostic({
             <label className="checkbox-field">
               <input
                 type="checkbox"
-                checked={rememberCredential}
+                checked={rememberKeyId}
                 onChange={(event) => {
                   const checked = event.currentTarget.checked;
-                  setRememberCredential(checked);
+                  setRememberKeyId(checked);
                   if (!checked) {
-                    forgetRememberedCredential();
+                    forgetRememberedKeyId();
                   }
                 }}
               />
-              <span>Remember in this browser</span>
+              <span>Remember key id in this browser</span>
             </label>
             <button
               type="button"
               className="secondary-button"
               onClick={forgetCredential}
             >
-              Forget saved credential
+              Forget saved key id
             </button>
           </div>
         </form>

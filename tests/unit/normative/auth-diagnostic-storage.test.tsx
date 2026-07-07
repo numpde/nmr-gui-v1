@@ -78,7 +78,7 @@ describe("AuthDiagnostic credential storage", () => {
     expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.privateSeedHex)).toBeNull();
   });
 
-  it("clears remembered credentials as soon as the visible credential is edited", async () => {
+  it("clears remembered key ids as soon as the visible credential is edited", async () => {
     const user = userEvent.setup();
     window.localStorage.setItem(AUTH_STORAGE_KEYS.keyId, "credential:old");
     window.localStorage.setItem(AUTH_STORAGE_KEYS.privateSeedHex, OLD_SEED_HEX);
@@ -100,7 +100,7 @@ describe("AuthDiagnostic credential storage", () => {
     const user = userEvent.setup();
     render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
 
-    await user.click(screen.getByLabelText("Remember in this browser"));
+    await user.click(screen.getByLabelText("Remember key id in this browser"));
     await user.type(screen.getByLabelText("Credential key id"), "credential:test");
     await user.type(screen.getByLabelText("Raw private seed"), SEED_HEX);
 
@@ -134,7 +134,7 @@ describe("AuthDiagnostic credential storage", () => {
 
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Run signed probe" }));
-    await user.click(screen.getByLabelText("Remember in this browser"));
+    await user.click(screen.getByLabelText("Remember key id in this browser"));
     releaseSigning?.({
       method: "GET",
       url: "https://api.example.test/v1/jobs/job:diagnostic-probe",
@@ -154,13 +154,13 @@ describe("AuthDiagnostic credential storage", () => {
     expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.privateSeedHex)).toBeNull();
   });
 
-  it("clears stored credentials when opting out after remembered load", async () => {
+  it("clears stored key ids when opting out after loading one", async () => {
     const user = userEvent.setup();
     window.localStorage.setItem(AUTH_STORAGE_KEYS.keyId, "credential:old");
     window.localStorage.setItem(AUTH_STORAGE_KEYS.privateSeedHex, SEED_HEX);
     render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
 
-    await user.click(screen.getByLabelText("Remember in this browser"));
+    await user.click(screen.getByLabelText("Remember key id in this browser"));
     await user.clear(screen.getByLabelText("Credential key id"));
     await user.type(screen.getByLabelText("Credential key id"), "credential:new");
 
@@ -169,13 +169,13 @@ describe("AuthDiagnostic credential storage", () => {
     expect(inputValue("Credential key id")).toBe("credential:new");
   });
 
-  it("forgets the exact persisted credential keys", async () => {
+  it("forgets the exact persisted auth storage keys", async () => {
     const user = userEvent.setup();
     window.localStorage.setItem(AUTH_STORAGE_KEYS.keyId, "credential:old");
     window.localStorage.setItem(AUTH_STORAGE_KEYS.privateSeedHex, SEED_HEX);
     render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
 
-    await user.click(screen.getByRole("button", { name: "Forget saved credential" }));
+    await user.click(screen.getByRole("button", { name: "Forget saved key id" }));
 
     expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.keyId)).toBeNull();
     expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.privateSeedHex)).toBeNull();
@@ -254,7 +254,7 @@ describe("AuthDiagnostic credential storage", () => {
     }
   });
 
-  it("persists verbose logging separately from remembered credentials", () => {
+  it("persists verbose logging separately from remembered key ids", () => {
     writeVerboseLogging(true);
 
     expect(readVerboseLogging()).toBe(true);

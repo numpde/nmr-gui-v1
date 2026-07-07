@@ -6,33 +6,27 @@ export const AUTH_STORAGE_KEYS = {
   verboseLogging: `${STORAGE_PREFIX}.verbose-logging`
 } as const;
 
-export type RememberedCredential = {
-  keyId: string;
-};
-
-export function readRememberedCredential(storage = safeLocalStorage()): RememberedCredential {
+export function readRememberedKeyId(storage = safeLocalStorage()): string {
   try {
     if (storage === null) {
-      return { keyId: "" };
+      return "";
     }
     storage.removeItem(AUTH_STORAGE_KEYS.privateSeedHex);
-    return {
-      keyId: storage.getItem(AUTH_STORAGE_KEYS.keyId) ?? ""
-    };
+    return storage.getItem(AUTH_STORAGE_KEYS.keyId) ?? "";
   } catch {
-    return { keyId: "" };
+    return "";
   }
 }
 
-export function writeRememberedCredential(
-  credential: RememberedCredential,
+export function writeRememberedKeyId(
+  keyId: string,
   storage = safeLocalStorage()
 ): void {
   try {
     if (storage === null) {
       return;
     }
-    storage.setItem(AUTH_STORAGE_KEYS.keyId, credential.keyId);
+    storage.setItem(AUTH_STORAGE_KEYS.keyId, keyId);
     storage.removeItem(AUTH_STORAGE_KEYS.privateSeedHex);
   } catch {
     // Storage is an optional browser convenience. Signing still works for the
@@ -40,7 +34,7 @@ export function writeRememberedCredential(
   }
 }
 
-export function forgetRememberedCredential(storage = safeLocalStorage()): void {
+export function forgetRememberedKeyId(storage = safeLocalStorage()): void {
   try {
     if (storage === null) {
       return;
