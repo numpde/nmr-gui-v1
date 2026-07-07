@@ -187,8 +187,11 @@ describe("AuthDiagnostic credential storage", () => {
     const user = userEvent.setup();
     render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
 
+    const keyIdInput = screen.getByLabelText("Credential key id") as HTMLInputElement;
     const seedInput = screen.getByLabelText("Raw private seed") as HTMLInputElement;
+    expect(keyIdInput.autocomplete).toBe("off");
     expect(seedInput.type).toBe("password");
+    expect(seedInput.autocomplete).toBe("new-password");
 
     await user.click(screen.getByRole("button", { name: "Reveal" }));
 

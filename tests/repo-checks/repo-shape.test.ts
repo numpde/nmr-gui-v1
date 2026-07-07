@@ -761,6 +761,7 @@ describe("repository shape", () => {
     );
     expect(entrypoint).not.toContain("set -- nginx");
     expect(makefile).toContain("web/smoke-runtime: web/build-from-source");
+    expect(makefile).toContain("NMR_API_ORIGIN=http://api.example.test:8080");
     expect(makefile).toContain("nginx -T -c /tmp/nginx.conf");
     expect(makefile).toContain(
       "connect-src '\\''self'\\'' https://api.example.test:8443"
@@ -769,8 +770,10 @@ describe("repository shape", () => {
     expect(sharedRuntimeWriter).toContain("NMR_API_ORIGIN");
     expect(sharedRuntimeWriter).toContain("window.__NMR_GUI_RUNTIME_CONFIG__");
     expect(sharedRuntimeWriter).toContain("*[!0-9A-Fa-f:.]*");
+    expect(sharedRuntimeWriter).toContain("NMR_API_ORIGIN_REQUIRE_HTTPS");
     expect(entrypoint).toContain("/tmp/runtime-config.js");
     expect(entrypoint).toContain("/tmp/nginx.conf");
+    expect(entrypoint).toContain("export NMR_API_ORIGIN_REQUIRE_HTTPS=1");
     expect(entrypoint).not.toContain("/usr/share/nginx/html/runtime-config.js");
   });
 
@@ -802,6 +805,37 @@ describe("repository shape", () => {
       } finally {
         rmSync(tempDir, { recursive: true, force: true });
       }
+    }
+
+    const devHttpTempDir = mkdtempSync(path.join(os.tmpdir(), "nmr-runtime-config-"));
+    try {
+      const outputPath = path.join(devHttpTempDir, "runtime-config.js");
+      execFileSync(scriptPath, [outputPath], {
+        env: { ...process.env, NMR_API_ORIGIN: "http://127.0.0.1:8000" }
+      });
+      expect(readFileSync(outputPath, "utf8")).toBe(
+        'window.__NMR_GUI_RUNTIME_CONFIG__ = {"nmrApiOrigin":"http://127.0.0.1:8000"};\n'
+      );
+    } finally {
+      rmSync(devHttpTempDir, { recursive: true, force: true });
+    }
+
+    const prodHttpTempDir = mkdtempSync(path.join(os.tmpdir(), "nmr-runtime-config-"));
+    try {
+      const outputPath = path.join(prodHttpTempDir, "runtime-config.js");
+      expect(() =>
+        execFileSync(scriptPath, [outputPath], {
+          env: {
+            ...process.env,
+            NMR_API_ORIGIN: "http://127.0.0.1:8000",
+            NMR_API_ORIGIN_REQUIRE_HTTPS: "1"
+          },
+          stdio: "pipe"
+        })
+      ).toThrow();
+      expect(existsSync(outputPath)).toBe(false);
+    } finally {
+      rmSync(prodHttpTempDir, { recursive: true, force: true });
     }
 
     for (const origin of invalidOrigins) {

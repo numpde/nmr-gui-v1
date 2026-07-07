@@ -325,7 +325,7 @@ export function AuthDiagnostic({
             <label htmlFor="credential-key-id">Credential key id</label>
             <input
               id="credential-key-id"
-              autoComplete="username"
+              autoComplete="off"
               value={keyId}
               onChange={(event) =>
                 updateCredentialDraft({ keyId: event.currentTarget.value })
@@ -337,7 +337,7 @@ export function AuthDiagnostic({
             <div className="password-row">
               <input
                 id="raw-private-seed"
-                autoComplete="current-password"
+                autoComplete="new-password"
                 type={seedRevealed ? "text" : "password"}
                 value={privateSeedHex}
                 onChange={(event) =>

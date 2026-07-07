@@ -186,6 +186,10 @@ web/build-from-source: npm-deps/build-from-package-lock
 	$(WEB_BUILD_COMPOSE) build web
 
 web/smoke-runtime: web/build-from-source
+	! docker run --rm \
+		-e NMR_API_ORIGIN=http://api.example.test:8080 \
+		nmr-gui/web:built-from-source \
+		true
 	docker run --rm \
 		-e NMR_API_ORIGIN=https://api.example.test:8443 \
 		--entrypoint sh \

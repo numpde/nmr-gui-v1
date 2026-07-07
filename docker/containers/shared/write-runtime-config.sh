@@ -9,6 +9,16 @@ fail_origin() {
   exit 2
 }
 
+if [ "${NMR_API_ORIGIN_REQUIRE_HTTPS:-0}" = "1" ]; then
+  case "$origin" in
+    https://*) ;;
+    *)
+      printf '%s\n' 'NMR_API_ORIGIN must be an HTTPS origin for the deployable web image.' >&2
+      exit 2
+      ;;
+  esac
+fi
+
 case "$origin" in
   http://* | https://*) ;;
   *) fail_origin ;;
