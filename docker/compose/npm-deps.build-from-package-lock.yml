@@ -1,0 +1,6 @@
+services:
+  npm-deps:
+    image: nmr-gui/npm-deps:built-from-package-lock
+    build:
+      context: ../../app
+      dockerfile: ../docker/containers/npm-deps/Dockerfile

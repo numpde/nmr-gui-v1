@@ -1,0 +1,26 @@
+services:
+  npm-deps-update-package-lock:
+    image: node:24.4.1-alpine3.22@sha256:820e86612c21d0636580206d802a726f2595366e1b867e564cbc652024151e8a
+    working_dir: /work/app
+    user: "${LOCAL_UID:?missing_LOCAL_UID}:${LOCAL_GID:?missing_LOCAL_GID}"
+    read_only: true
+    environment:
+      HOME: /tmp/npm-home
+      npm_config_audit: "false"
+      npm_config_cache: /tmp/npm-cache
+      npm_config_fund: "false"
+      npm_config_ignore_scripts: "true"
+      npm_config_package_lock: "true"
+      # TODO(to-review): replace direct registry egress with the reviewed npm
+      # allowlist proxy before ticking the proxy checklist item.
+      npm_config_registry: https://registry.npmjs.org/
+    command:
+      - sh
+      - -eu
+      - -c
+      - |
+        npm install --package-lock-only --ignore-scripts
+    volumes:
+      - ../../app:/work/app:rw
+    tmpfs:
+      - /tmp
