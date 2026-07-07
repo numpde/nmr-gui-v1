@@ -715,6 +715,9 @@ Checklist:
 - [x] Add a full local validation gate that preserves `make tests` as the
       implemented `tests/` folder inventory and includes the production web
       build for operator preflight. Validated with `make checks`.
+- [x] Commit `a91b5ca`: require the auth probe's contract-owned operation to
+      declare NMR HTTP signature security as well as bodyless request shape.
+      Validated with `make tests/unit` and `make checks`.
 
 Residuals:
 
