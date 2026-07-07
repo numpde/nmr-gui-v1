@@ -1,0 +1,17 @@
+services:
+  repo-checks:
+    image: nmr-gui/npm-deps:built-from-package-lock
+    working_dir: /app
+    network_mode: "none"
+    read_only: true
+    command: ["npm", "run", "test:repo-checks"]
+    volumes:
+      - ../..:/repo:ro
+      - ../../app/package.json:/app/package.json:ro
+      - ../../app/package-lock.json:/app/package-lock.json:ro
+      - ../../app/tsconfig.json:/app/tsconfig.json:ro
+      - ../../app/vite.config.ts:/app/vite.config.ts:ro
+      - ../../tests:/app/tests:ro
+    tmpfs:
+      - /tmp
+      - /app/node_modules/.vite-temp

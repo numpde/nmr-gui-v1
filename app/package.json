@@ -8,7 +8,9 @@
   },
   "scripts": {
     "build": "tsc --noEmit && vite build",
-    "dev": "vite"
+    "dev": "vite",
+    "test:repo-checks": "vitest run --config vite.config.ts tests/repo-checks",
+    "test:unit": "vitest run --config vite.config.ts tests/unit"
   },
   "dependencies": {
     "react": "18.3.1",
