@@ -217,14 +217,14 @@ Test inventory, unit runtime posture, and initial repo-check contracts.
 
 Pledge:
 
-- [ ] I pledge to protect the test taxonomy rather than create empty future
+- [x] I pledge to protect the test taxonomy rather than create empty future
       buckets, add only repo-checks that state a real boundary, run the narrowest
       test lanes available, and commit one coherent concern with an explicit
       pathspec.
 
 Checklist:
 
-- [ ] Use this initial test taxonomy, materializing a path only when its first
+- [x] Use this initial test taxonomy, materializing a path only when its first
       real test or helper file lands:
 
   ```text
@@ -235,78 +235,78 @@ Checklist:
   tests/repo-checks/
   ```
 
-- [ ] Do not add placeholder tests, placeholder README files, or `.gitkeep`
+- [x] Do not add placeholder tests, placeholder README files, or `.gitkeep`
       files to force empty taxonomy directories into git.
-- [ ] Do not create `tests/helpers/` initially.
-- [ ] Do not create `tests/e2e/` initially.
-- [ ] Add `make tests`.
-- [ ] Add `make tests/unit`.
-- [ ] Add `make tests/repo-checks`.
-- [ ] Make initial `make tests` compose `make tests/unit` and
+- [x] Do not create `tests/helpers/` initially.
+- [x] Do not create `tests/e2e/` initially.
+- [x] Add `make tests`.
+- [x] Add `make tests/unit`.
+- [x] Add `make tests/repo-checks`.
+- [x] Make initial `make tests` compose `make tests/unit` and
       `make tests/repo-checks`; do not include deferred e2e.
-- [ ] Keep Make targets as root entrypoints, but invoke app-owned npm scripts
+- [x] Keep Make targets as root entrypoints, but invoke app-owned npm scripts
       through the app package root; do not create root npm metadata to make test
       execution easier.
-- [ ] Keep `make tests/e2e` deferred until the local NMR API compose
+- [x] Keep `make tests/e2e` deferred until the local NMR API compose
       integration is implemented.
-- [ ] Configure Vitest explicitly so tests under `tests/unit/` and
+- [x] Configure Vitest explicitly so tests under `tests/unit/` and
       `tests/repo-checks/` run while `app/` remains the only npm/toolchain root.
-- [ ] Run unit tests from `nmr-gui/npm-deps:built-from-package-lock`; do not
+- [x] Run unit tests from `nmr-gui/npm-deps:built-from-package-lock`; do not
       create a unit-test image.
-- [ ] Mount source read-only for unit and repo-check lanes.
-- [ ] Add explicit writable cache/tmp volumes only where needed.
-- [ ] Run repo-checks with Node/Vitest through
+- [x] Mount source read-only for unit and repo-check lanes.
+- [x] Add explicit writable cache/tmp volumes only where needed.
+- [x] Run repo-checks with Node/Vitest through
       `nmr-gui/npm-deps:built-from-package-lock`; do not add a separate
       repo-check image initially.
-- [ ] Add first repo-check slices for:
-      - [ ] top-level tree and Docker-owned tree shape
-      - [ ] no root npm package or root lockfile
-      - [ ] no unrelated package-manager lockfiles, such as `yarn.lock`,
+- [x] Add first repo-check slices for:
+      - [x] top-level tree and Docker-owned tree shape
+      - [x] no root npm package or root lockfile
+      - [x] no unrelated package-manager lockfiles, such as `yarn.lock`,
             `pnpm-lock.yaml`, `bun.lock`, or `bun.lockb`
-      - [ ] no root TypeScript, Vite, Vitest, or Playwright config
-      - [ ] app lockfile policy
-      - [ ] allowed test taxonomy directories, without requiring empty buckets
-      - [ ] no empty shared `tests/helpers/`
-      - [ ] no colocated app tests
-      - [ ] Make test targets mirror the implemented `tests/` folder lanes
-      - [ ] Make targets do not call host `npm`, `node`, or package-manager
+      - [x] no root TypeScript, Vite, Vitest, or Playwright config
+      - [x] app lockfile policy
+      - [x] allowed test taxonomy directories, without requiring empty buckets
+      - [x] no empty shared `tests/helpers/`
+      - [x] no colocated app tests
+      - [x] Make test targets mirror the implemented `tests/` folder lanes
+      - [x] Make targets do not call host `npm`, `node`, or package-manager
             commands outside the reviewed Docker-backed lanes
-      - [ ] no checked-in dependency, build, cache, runtime config, or env
+      - [x] no checked-in dependency, build, cache, runtime config, or env
             artifacts:
-            - [ ] `node_modules/`
-            - [ ] `app/node_modules/`
-            - [ ] `dist/`
-            - [ ] `app/dist/`
-            - [ ] `app/.vite/`
-            - [ ] `app/coverage/`
-            - [ ] `runtime-config.js`
-            - [ ] `app/public/runtime-config.js`
-            - [ ] `app/dist/runtime-config.js`
-            - [ ] `.env`
-            - [ ] `config/runtime/*.env`
-      - [ ] `.gitignore` protects generated/local artifacts but keeps examples
-      - [ ] Make target names matching decided lanes
-      - [ ] compose file inventory matching decided lanes
-      - [ ] compose files avoid project names, `container_name`, Docker socket
+            - [x] `node_modules/`
+            - [x] `app/node_modules/`
+            - [x] `dist/`
+            - [x] `app/dist/`
+            - [x] `app/.vite/`
+            - [x] `app/coverage/`
+            - [x] `runtime-config.js`
+            - [x] `app/public/runtime-config.js`
+            - [x] `app/dist/runtime-config.js`
+            - [x] `.env`
+            - [x] `config/runtime/*.env`
+      - [x] `.gitignore` protects generated/local artifacts but keeps examples
+      - [x] Make target names matching decided lanes
+      - [x] compose file inventory matching decided lanes
+      - [x] compose files avoid project names, `container_name`, Docker socket
             mounts, device mounts, host networking, and broad source-write mounts
-      - [ ] published compose ports, when present, bind only to `127.0.0.1`
-      - [ ] runtime env examples remain examples only, may contain commented
+      - [x] published compose ports, when present, bind only to `127.0.0.1`
+      - [x] runtime env examples remain examples only, may contain commented
             placeholders, and are never loaded as defaults
-      - [ ] Dockerfiles use pinned base image references, with no floating
+      - [x] Dockerfiles use pinned base image references, with no floating
             `latest` tags
-      - [ ] dependency-image build contexts do not copy unrelated repo content
+      - [x] dependency-image build contexts do not copy unrelated repo content
             into the dependency image
-      - [ ] repo-check file names use Node/Vitest style, such as
+      - [x] repo-check file names use Node/Vitest style, such as
             `container-posture.test.ts`
-      - [ ] no copied API contract JSON under `app/`
-      - [ ] repo-check files explain the boundary they own
+      - [x] no copied API contract JSON under `app/`
+      - [x] repo-check files explain the boundary they own
 
 Done means:
 
-- [ ] `make tests/unit` runs in the locked dependency image.
-- [ ] `make tests/repo-checks` protects the first repo shape contracts.
-- [ ] `make tests` runs the whole implemented non-deferred test inventory.
-- [ ] The repo contains no placeholder files whose only purpose is preserving an
+- [x] `make tests/unit` runs in the locked dependency image.
+- [x] `make tests/repo-checks` protects the first repo shape contracts.
+- [x] `make tests` runs the whole implemented non-deferred test inventory.
+- [x] The repo contains no placeholder files whose only purpose is preserving an
       empty test directory.
 
 
