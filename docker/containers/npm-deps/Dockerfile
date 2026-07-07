@@ -6,7 +6,8 @@ WORKDIR /app
 # cannot run arbitrary package hooks in the image build lane.
 ENV npm_config_audit=false \
     npm_config_fund=false \
-    npm_config_ignore_scripts=true
+    npm_config_ignore_scripts=true \
+    NODE_OPTIONS=--dns-result-order=ipv4first
 
 COPY package.json package-lock.json ./
 
