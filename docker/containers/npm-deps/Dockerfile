@@ -6,14 +6,17 @@ WORKDIR /app
 # cannot run arbitrary package hooks in the image build lane.
 ENV npm_config_audit=false \
     npm_config_fund=false \
-    npm_config_ignore_scripts=true \
-    NODE_OPTIONS=--dns-result-order=ipv4first
+    npm_config_ignore_scripts=true
 
 COPY package.json package-lock.json ./
 
 # TODO(to-review): route npm registry egress through a reviewed allowlist proxy.
 # This image build is still a dependency lane, but the proxy checklist item must
 # remain unchecked until that boundary exists.
-RUN npm ci --ignore-scripts
+# Docker networks on this host can resolve registry IPv6 addresses without
+# having an IPv6 route. Node's auto-family fallback advances too aggressively for
+# npm's registry fetches, so dependency fetches force ordinary IPv4 selection.
+RUN NODE_OPTIONS="--dns-result-order=ipv4first --no-network-family-autoselection" \
+    npm ci --ignore-scripts
 
 CMD ["npm", "exec", "--", "vite", "--version"]
