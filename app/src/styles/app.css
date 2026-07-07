@@ -1,0 +1,86 @@
+:root {
+  color: #172026;
+  background: #f7f8f5;
+  font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  font-synthesis: none;
+  line-height: 1.5;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+.app-shell {
+  min-height: 100vh;
+  padding: 32px;
+}
+
+.diagnostic-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 360px);
+  gap: 32px;
+  align-items: start;
+  max-width: 1040px;
+}
+
+.eyebrow {
+  margin: 0 0 8px;
+  color: #57616a;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+h1 {
+  margin: 0;
+  font-size: 2.25rem;
+  line-height: 1.1;
+}
+
+.summary {
+  max-width: 640px;
+  margin: 16px 0 0;
+  color: #3f4a52;
+  font-size: 1rem;
+}
+
+.placeholder-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.placeholder-grid span {
+  display: block;
+  border: 1px solid #c8d0d5;
+  border-radius: 6px;
+  padding: 12px 14px;
+  background: #ffffff;
+  color: #26323a;
+  font-weight: 700;
+}
+
+@media (max-width: 760px) {
+  .app-shell {
+    padding: 20px;
+  }
+
+  .diagnostic-panel {
+    grid-template-columns: 1fr;
+  }
+}
