@@ -9,6 +9,7 @@ services:
       - ../..:/repo:ro
       - ../../app/package.json:/app/package.json:ro
       - ../../app/package-lock.json:/app/package-lock.json:ro
+      - ../../app/src:/app/src:ro
       - ../../app/tsconfig.json:/app/tsconfig.json:ro
       - ../../app/vite.config.ts:/app/vite.config.ts:ro
       - ../../tests:/app/tests:ro
