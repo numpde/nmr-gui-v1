@@ -53,7 +53,7 @@ Global rules
 - [x] Do not create root JavaScript toolchain config files such as
       `tsconfig.json`, `vite.config.ts`, `vitest.config.ts`, or
       `playwright.config.ts`.
-- [ ] Keep Docker implementation under `docker/compose/` and
+- [x] Keep Docker implementation under `docker/compose/` and
       `docker/containers/`.
 - [ ] Keep tests only under `tests/`; do not colocate `*.test.*` under `app/`.
 - [ ] Use hyphens for non-imported ops paths and underscores for test taxonomy
