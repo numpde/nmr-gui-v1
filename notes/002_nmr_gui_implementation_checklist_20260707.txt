@@ -438,32 +438,32 @@ Generated public NMR API contract snapshot and its intentional write lane.
 
 Pledge:
 
-- [ ] I pledge to treat the API contract snapshot as generated data, keep the
+- [x] I pledge to treat the API contract snapshot as generated data, keep the
       sibling API repo as read-only input, avoid accidental check/write lane
       confusion, verify the generated diff, and commit one coherent concern with
       an explicit pathspec.
 
 Checklist:
 
-- [ ] Add `api-contract/nmr_api_public.v1.json`.
-- [ ] Add `make api-contract/update-from-api-repo`.
-- [ ] Inspect `../nmr-api-v1` for the actual current contract generation command
+- [x] Add `api-contract/nmr_api_public.v1.json`.
+- [x] Add `make api-contract/update-from-api-repo`.
+- [x] Inspect `../nmr-api-v1` for the actual current contract generation command
       before implementing this lane.
-- [ ] Generate from `../nmr-api-v1` through a containerized or otherwise
+- [x] Generate from `../nmr-api-v1` through a containerized or otherwise
       explicit lane.
-- [ ] Treat the sibling API repo as read-only input.
-- [ ] Do not hand-write or prettify the generated JSON outside the generator.
-- [ ] Do not copy the generated contract into `app/src/`, `app/public/`, or any
+- [x] Treat the sibling API repo as read-only input.
+- [x] Do not hand-write or prettify the generated JSON outside the generator.
+- [x] Do not copy the generated contract into `app/src/`, `app/public/`, or any
       other second generated JSON location.
-- [ ] Do not add a public `api-contract/check` target initially.
-- [ ] Leave contract drift checking as a deferred repo-check unless it becomes
+- [x] Do not add a public `api-contract/check` target initially.
+- [x] Leave contract drift checking as a deferred repo-check unless it becomes
       needed during implementation.
 
 Done means:
 
-- [ ] The repo has a committed contract snapshot.
-- [ ] Updating that snapshot is an explicit write operation.
-- [ ] The snapshot remains the single committed API contract source of truth.
+- [x] The repo has a committed contract snapshot.
+- [x] Updating that snapshot is an explicit write operation.
+- [x] The snapshot remains the single committed API contract source of truth.
 
 
 Chunk 7: signing/auth core
