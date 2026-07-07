@@ -605,6 +605,10 @@ Checklist:
 - [x] Set `permissions: contents: read`.
 - [x] Add repo-check coverage for workflow action pinning and permissions once
       repo-checks are running.
+- [x] Record the residual CI posture risk: repo-checks currently protect
+      Docker, Make, CI, and supply-chain shape locally, but GitHub Actions runs
+      only `make tests/unit` by prior decision. Revisit this before accepting
+      untrusted PR flow or broader collaboration.
 
 Done means:
 
