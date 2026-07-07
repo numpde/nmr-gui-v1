@@ -1,4 +1,7 @@
-import { decodeProblemResponse, type ApiProblem } from "../problem/problem-response";
+import {
+  decodeProblemResponseEnvelope,
+  type ApiProblem
+} from "../problem/problem-response";
 
 import type { ApiClient } from "./client";
 import { buildJobReadPath, getAuthProbeOperation } from "./contract";
@@ -47,15 +50,20 @@ export async function runAuthProbe(
       return { status: "success", httpStatus: response.status };
     }
 
-    const problem = decodeProblemResponse(
+    const decodedProblem = decodeProblemResponseEnvelope(
       response.status,
       response.headers.get("content-type"),
       await response.text()
     );
+    const { problem } = decodedProblem;
     if (isLikelyClockSkew(problem)) {
       return { status: "clock-skew", httpStatus: response.status, problem };
     }
-    if (response.status === 404) {
+    if (
+      response.status === 404 &&
+      decodedProblem.source === "problem-json" &&
+      problem.status === 404
+    ) {
       return { status: "reached-absent-job", httpStatus: 404, problem };
     }
     if (response.status === 401 || response.status === 403) {

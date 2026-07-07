@@ -109,7 +109,7 @@ describe("AuthDiagnostic signing preview", () => {
       httpStatus: 404,
       problem: {
         status: 404,
-        title: "Job not found",
+        title: `Job not found ${SEED_HEX} credential:test sig-abc=:secret:`,
         detail: `echoed ${SEED_HEX} Signature sig-abc=:secret:`
       }
     }));
@@ -141,11 +141,12 @@ describe("AuthDiagnostic signing preview", () => {
       "Request and response details"
     ) as HTMLTextAreaElement;
     expect(details.value).toContain('"responseStatus": 404');
-    expect(details.value).toContain('"problemTitle": "Job not found"');
+    expect(details.value).toContain('"problemTitle": "Job not found [redacted]');
     expect(details.value).toContain('"Signature-Input": "[redacted]"');
     expect(details.value).toContain('"Signature": "[redacted]"');
     expect(details.value).not.toContain("problemDetail");
     expect(details.value).not.toContain(SEED_HEX);
+    expect(details.value).not.toContain("credential:test");
     expect(details.value).not.toContain("sig-abc=:secret:");
     expect(container.textContent).not.toContain(SEED_HEX);
   });

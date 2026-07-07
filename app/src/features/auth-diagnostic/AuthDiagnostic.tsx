@@ -15,7 +15,7 @@ import {
   mapEd25519CapabilityToAuthState
 } from "../../auth/ed25519-key";
 import { parseRawPrivateSeedHex } from "../../auth/private-seed";
-import { redactHeaderPreview } from "../../auth/redaction";
+import { redactHeaderPreview, redactText } from "../../auth/redaction";
 import {
   buildRfc9421SigningMaterial,
   signRfc9421SigningMaterial
@@ -247,6 +247,11 @@ export function AuthDiagnostic({
       const material = await ports.buildSigningMaterial(signingInput);
       const signedRequest = await ports.signSigningMaterial(privateSeed, material);
       const redactedHeaders = redactHeaderPreview(signedRequest.headers);
+      const renderSecrets = [
+        privateSeed.normalizedHex,
+        credential.keyId,
+        ...Object.values(signedRequest.headers)
+      ];
       if (probeGeneration.current !== currentProbeGeneration) {
         return;
       }
@@ -264,13 +269,13 @@ export function AuthDiagnostic({
       if (probeGeneration.current !== currentProbeGeneration) {
         return;
       }
-      const nextProbe = probeStateFromResult(result);
+      const nextProbe = probeStateFromResult(result, renderSecrets);
       setProbe(nextProbe);
       setDeveloperSnapshot({
         method: signedRequest.method,
         url: signedRequest.url,
         headers: redactedHeaders,
-        ...developerSnapshotFromResult(result)
+        ...developerSnapshotFromResult(result, renderSecrets)
       });
       verboseLog({
         enabled: verboseLogging,
@@ -488,9 +493,15 @@ function PreviewPanel({
   );
 }
 
-function probeStateFromResult(result: AuthProbeResult): ProbeState {
+function probeStateFromResult(
+  result: AuthProbeResult,
+  secrets: readonly string[] = []
+): ProbeState {
   if (result.status === "network-error") {
-    return result;
+    return {
+      status: "network-error",
+      message: redactText(result.message, secrets)
+    };
   }
   if (result.status === "success") {
     return result;
@@ -498,16 +509,17 @@ function probeStateFromResult(result: AuthProbeResult): ProbeState {
   return {
     status: result.status,
     httpStatus: result.httpStatus,
-    title: result.problem.title
+    title: redactText(result.problem.title, secrets)
   };
 }
 
 function developerSnapshotFromResult(
-  result: AuthProbeResult
+  result: AuthProbeResult,
+  secrets: readonly string[] = []
 ): Pick<DeveloperSnapshot, "responseStatus" | "problemTitle"> {
   if (result.status === "network-error") {
     return {
-      problemTitle: result.message
+      problemTitle: redactText(result.message, secrets)
     };
   }
   if (result.status === "success") {
@@ -517,7 +529,7 @@ function developerSnapshotFromResult(
   }
   return {
     responseStatus: result.httpStatus,
-    problemTitle: result.problem.title
+    problemTitle: redactText(result.problem.title, secrets)
   };
 }
 

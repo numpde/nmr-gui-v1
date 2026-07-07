@@ -39,6 +39,28 @@ describe("auth probe API helper", () => {
     );
   });
 
+  it("fails before a route path can switch API authority or fragment", () => {
+    const apiClient = createApiClient({
+      nmrApiOrigin: "https://api.example.test"
+    });
+
+    expect(() => apiClient.url("//evil.example.test/v1/jobs/job:abc")).toThrow(
+      "API path must be an origin-relative path."
+    );
+    expect(() => apiClient.url("/v1/jobs/job:abc#debug")).toThrow(
+      "API path must not contain URL authority or fragment syntax."
+    );
+  });
+
+  it.each(["job/abc", "job?abc", "job#abc", "job%3Aabc", "job\\abc", "job abc"])(
+    "rejects unsafe job refs before building a path: %s",
+    (jobRef) => {
+      expect(() => buildJobReadPath(jobRef)).toThrow(
+        "Job reference is not safe for a route path segment."
+      );
+    }
+  );
+
   it("sends a no-store signed GET request", async () => {
     const fetchImpl = vi.fn(async () => new Response("{}", { status: 200 }));
 
@@ -82,7 +104,7 @@ describe("auth probe API helper", () => {
           }),
           {
             status: 404,
-            headers: { "content-type": "application/problem+json" }
+            headers: { "content-type": "application/problem+json; charset=utf-8" }
           }
         )
     );
@@ -96,6 +118,40 @@ describe("auth probe API helper", () => {
       status: "reached-absent-job",
       httpStatus: 404,
       problem: { status: 404, title: "Job not found" }
+    });
+  });
+
+  it("does not treat a generic 404 as proof that the signed API route was reached", async () => {
+    const generic404 = vi.fn(
+      async () =>
+        new Response("<h1>not found</h1>", {
+          status: 404,
+          headers: { "content-type": "text/html" }
+        })
+    );
+    const mismatchedProblem404 = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            status: 502,
+            title: "Proxy problem"
+          }),
+          {
+            status: 404,
+            headers: { "content-type": "application/problem+json" }
+          }
+        )
+    );
+
+    await expect(runAuthProbe(SIGNED_GET, generic404)).resolves.toEqual({
+      status: "problem",
+      httpStatus: 404,
+      problem: { status: 404, title: "HTTP 404" }
+    });
+    await expect(runAuthProbe(SIGNED_GET, mismatchedProblem404)).resolves.toEqual({
+      status: "problem",
+      httpStatus: 404,
+      problem: { status: 502, title: "Proxy problem" }
     });
   });
 

@@ -162,6 +162,9 @@ describe("auth core", () => {
   it("redacts signed header previews and raw private seed text", () => {
     expect(redactText(`seed=${SEED_HEX}`)).toBe("seed=[redacted]");
     expect(redactText(`seed=0x${SEED_HEX}`)).toBe("seed=[redacted]");
+    expect(redactText("signature sig-abc=:YWJjZGVm=:")).toBe(
+      "signature [redacted]"
+    );
     expect(
       redactHeaderPreview({
         Signature: "sig-abc=:abcdef:",

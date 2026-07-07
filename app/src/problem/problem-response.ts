@@ -5,6 +5,11 @@ export type ApiProblem = {
   type?: string;
 };
 
+export type DecodedProblemResponse = {
+  problem: ApiProblem;
+  source: "problem-json" | "fallback";
+};
+
 type ProblemJson = {
   status?: unknown;
   title?: unknown;
@@ -21,18 +26,44 @@ export function decodeProblemResponse(
   contentType: string | null,
   bodyText: string
 ): ApiProblem {
-  if (contentType?.includes("application/problem+json") === true) {
+  return decodeProblemResponseEnvelope(status, contentType, bodyText).problem;
+}
+
+export function decodeProblemResponseEnvelope(
+  status: number,
+  contentType: string | null,
+  bodyText: string
+): DecodedProblemResponse {
+  if (isProblemJsonContentType(contentType)) {
     try {
       const parsed: unknown = JSON.parse(bodyText);
       if (isRecord(parsed)) {
-        return problemFromJson(status, parsed);
+        return {
+          problem: problemFromJson(status, parsed),
+          source: "problem-json"
+        };
       }
     } catch {
-      return fallbackProblem(status);
+      return {
+        problem: fallbackProblem(status),
+        source: "fallback"
+      };
     }
   }
 
-  return fallbackProblem(status);
+  return {
+    problem: fallbackProblem(status),
+    source: "fallback"
+  };
+}
+
+function isProblemJsonContentType(contentType: string | null): boolean {
+  return (
+    contentType
+      ?.split(";")[0]
+      ?.trim()
+      .toLowerCase() === "application/problem+json"
+  );
 }
 
 function problemFromJson(status: number, problemJson: ProblemJson): ApiProblem {

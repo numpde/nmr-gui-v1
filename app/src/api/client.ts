@@ -6,10 +6,21 @@ export type ApiClient = {
 };
 
 export function createApiClient(runtimeConfig: RuntimeConfig): ApiClient {
+  const origin = runtimeConfig.nmrApiOrigin;
   return {
-    origin: runtimeConfig.nmrApiOrigin,
+    origin,
     url(path) {
-      return new URL(path, runtimeConfig.nmrApiOrigin).toString();
+      return new URL(validateApiPath(path), origin).toString();
     }
   };
+}
+
+function validateApiPath(path: `/${string}`): `/${string}` {
+  if (!path.startsWith("/") || path.startsWith("//")) {
+    throw new Error("API path must be an origin-relative path.");
+  }
+  if (path.includes("\\") || path.includes("#")) {
+    throw new Error("API path must not contain URL authority or fragment syntax.");
+  }
+  return path;
 }
