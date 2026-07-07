@@ -677,3 +677,40 @@ Definition of ready for the first operational scaffold milestone
       runtime config, `runtime-config.js`, `app/public/runtime-config.js`,
       `app/dist/runtime-config.js`, `app/.vite/`, `app/coverage/`, `app/dist/`,
       or generated build output.
+
+
+Critical revision log
+---------------------
+
+Pledge:
+
+- [x] I pledge to treat each revision as a small product-boundary correction,
+      use unbiased audit before committing where the risk is non-trivial, delete
+      ambiguous names instead of explaining them away, validate the owning lane,
+      and commit one coherent concern with an explicit pathspec.
+
+Checklist:
+
+- [x] Commit `3d15455`: tighten auth-probe result classification and add a
+      root `.dockerignore` so local state and generated artifacts do not enter
+      Docker build contexts. Validated with `make tests` and
+      `make web/build-from-source`.
+- [x] Commit `baa6252`: split TypeScript checks by lane so production build,
+      unit tests, and repo-checks each type-check their own owning surface.
+      Validated with `make tests` and `make web/build-from-source`.
+- [x] Commit `c0602c6`: normalize API problem details instead of trusting
+      malformed problem JSON fields. Validated with `make tests/unit`.
+- [x] Commit `dbb74de`: make root Docker context deny-by-default and assert the
+      exact effective allowlist, including required parent directory negations.
+      Validated with `make tests/repo-checks` and `make web/build-from-source`.
+- [x] Commit `aab2ad4`: rename the remembered-auth storage boundary to key id
+      storage and make UI copy explicit that raw seeds remain session-only.
+      Validated with `make tests/unit`.
+
+Residuals:
+
+- [ ] CI still runs only `make tests/unit` by prior decision. Revisit before
+      accepting untrusted PRs or broader collaboration.
+- [ ] npm dependency lanes still use direct registry egress with a reviewed
+      `TODO(to-review)` marker. Replace with a real allowlist/proxy boundary
+      before ticking the proxy checklist item.
