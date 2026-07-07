@@ -54,7 +54,7 @@ type PreviewState =
       fingerprint: string;
       signatureBase: string;
       probeUrl: string;
-      redactedHeaders: Record<string, string>;
+      headersToSign: Record<string, string>;
     };
 
 type ProbeState =
@@ -82,6 +82,13 @@ type SignedProbeContext = {
   signatureBase: string;
   signedRequest: Awaited<ReturnType<typeof signRfc9421SigningMaterial>>;
   redactedHeaders: Record<string, string>;
+  renderSecrets: string[];
+};
+
+type ProbeSigningMaterialContext = {
+  credentialKeyId: string;
+  privateSeed: ReturnType<typeof parseRawPrivateSeedHex>;
+  material: Awaited<ReturnType<typeof buildRfc9421SigningMaterial>>;
   renderSecrets: string[];
 };
 
@@ -201,11 +208,10 @@ export function AuthDiagnostic({
       try {
         const privateSeed = parseRawPrivateSeedHex(privateSeedHex);
         const publicKey = await ports.derivePublicKey(privateSeed);
-        const signedProbe = await buildSignedProbeContext({
+        const signingMaterial = await buildProbeSigningMaterial({
           apiClient,
           keyId,
           privateSeed,
-          privateSeedHex,
           ports
         });
         if (cancelled) {
@@ -213,11 +219,14 @@ export function AuthDiagnostic({
         }
         setPreview({
           status: "ready",
-          keyId: signedProbe.credentialKeyId,
+          keyId: signingMaterial.credentialKeyId,
           fingerprint: publicKey.spkiSha256Base64Url,
-          signatureBase: signedProbe.signatureBase,
-          probeUrl: signedProbe.signedRequest.url,
-          redactedHeaders: signedProbe.redactedHeaders
+          signatureBase: signingMaterial.material.signatureBase,
+          probeUrl: signingMaterial.material.url,
+          headersToSign: redactHeaderPreview(
+            signingMaterial.material.headers,
+            signingMaterial.renderSecrets
+          )
         });
       } catch (error) {
         if (!cancelled) {
@@ -466,10 +475,10 @@ function PreviewPanel({
         <textarea readOnly value={preview.signatureBase} />
       </label>
       <label className="preview-block">
-        <span>Signed headers</span>
+        <span>Headers to sign</span>
         <textarea
           readOnly
-          value={JSON.stringify(preview.redactedHeaders, null, 2)}
+          value={JSON.stringify(preview.headersToSign, null, 2)}
         />
       </label>
       <div className="probe-actions">
@@ -518,27 +527,54 @@ async function buildSignedProbeContext({
   privateSeedHex: string;
   ports: AuthPreviewPorts;
 }): Promise<SignedProbeContext> {
+  const signingMaterial = await buildProbeSigningMaterial({
+    apiClient,
+    keyId,
+    privateSeed: maybePrivateSeed ?? parseRawPrivateSeedHex(privateSeedHex),
+    ports
+  });
+  const signedRequest = await ports.signSigningMaterial(
+    signingMaterial.privateSeed,
+    signingMaterial.material
+  );
+
+  return {
+    credentialKeyId: signingMaterial.credentialKeyId,
+    privateSeed: signingMaterial.privateSeed,
+    signatureBase: signingMaterial.material.signatureBase,
+    signedRequest,
+    redactedHeaders: redactHeaderPreview(signedRequest.headers),
+    renderSecrets: [
+      ...signingMaterial.renderSecrets,
+      ...Object.values(signedRequest.headers)
+    ]
+  };
+}
+
+async function buildProbeSigningMaterial({
+  apiClient,
+  keyId,
+  privateSeed,
+  ports
+}: {
+  apiClient: ReturnType<typeof createApiClient>;
+  keyId: string;
+  privateSeed: ReturnType<typeof parseRawPrivateSeedHex>;
+  ports: AuthPreviewPorts;
+}): Promise<ProbeSigningMaterialContext> {
   const credential = normalizeCredentialMetadata(keyId);
-  const privateSeed = maybePrivateSeed ?? parseRawPrivateSeedHex(privateSeedHex);
   const material = await ports.buildSigningMaterial({
     method: "GET",
     url: ports.buildProbeUrl(apiClient),
     keyId: credential.keyId,
     privateSeed
   });
-  const signedRequest = await ports.signSigningMaterial(privateSeed, material);
 
   return {
     credentialKeyId: credential.keyId,
     privateSeed,
-    signatureBase: material.signatureBase,
-    signedRequest,
-    redactedHeaders: redactHeaderPreview(signedRequest.headers),
-    renderSecrets: [
-      privateSeed.normalizedHex,
-      credential.keyId,
-      ...Object.values(signedRequest.headers)
-    ]
+    material,
+    renderSecrets: [privateSeed.normalizedHex, credential.keyId]
   };
 }
 

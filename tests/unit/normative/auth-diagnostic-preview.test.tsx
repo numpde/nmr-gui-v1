@@ -9,6 +9,7 @@ import type {
 } from "../../../src/api/auth-probe";
 import type { Ed25519Capability } from "../../../src/auth/ed25519-key";
 import { AUTH_STORAGE_KEYS } from "../../../src/auth/credential-storage";
+import { signRfc9421SigningMaterial } from "../../../src/auth/rfc9421-signing";
 import { AuthDiagnostic } from "../../../src/features/auth-diagnostic/AuthDiagnostic";
 
 const RUNTIME_CONFIG = {
@@ -28,7 +29,7 @@ describe("AuthDiagnostic signing preview", () => {
     cleanup();
   });
 
-  it("shows a local signing preview without exposing the private seed outside the input", async () => {
+  it("shows local signing material without exposing the private seed outside the input", async () => {
     const user = userEvent.setup();
     const { container } = render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
 
@@ -42,14 +43,13 @@ describe("AuthDiagnostic signing preview", () => {
     expect(screen.getByText("credential:test")).toBeTruthy();
     expect(screen.getByText("oFCDfYUHBYLM9zlLCYiEfMMSy4glm4lImfbyOc8XkaU")).toBeTruthy();
     const signatureBase = screen.getByLabelText("Signature base") as HTMLTextAreaElement;
-    const signedHeaders = screen.getByLabelText("Signed headers") as HTMLTextAreaElement;
+    const headersToSign = screen.getByLabelText("Headers to sign") as HTMLTextAreaElement;
     expect(signatureBase.value).toContain('"@method": GET');
     expect(signatureBase.value).toContain('"@authority": api.example.test');
     expect(signatureBase.value).toContain('"@path": /v1/jobs/job:diagnostic-probe');
     expect(signatureBase.value).toContain('"@query": ?');
     expect(signatureBase.value).toContain('"@signature-params":');
-    expect(signedHeaders.value).toContain('"Signature-Input": "[redacted]"');
-    expect(signedHeaders.value).toContain('"Signature": "[redacted]"');
+    expect(headersToSign.value).toBe("{}");
     expect(screen.getByText("https://api.example.test/v1/jobs/job:diagnostic-probe")).toBeTruthy();
     expect(
       (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
@@ -66,6 +66,25 @@ describe("AuthDiagnostic signing preview", () => {
     ) as HTMLTextAreaElement[]) {
       expect(field.value).not.toContain(SEED_HEX);
     }
+  });
+
+  it("does not create a signature until the user runs the probe", async () => {
+    const user = userEvent.setup();
+    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ signSigningMaterial }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    expect(signSigningMaterial).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+    await waitFor(() => {
+      expect(signSigningMaterial).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("shows an explicit HTTPS-required state for local HTTP API origins", async () => {
