@@ -654,7 +654,7 @@ Definition of ready for the first operational scaffold milestone
 ---------------------------------------------------------------
 
 - [ ] Chunks 1 through 5 are implemented.
-- [ ] `make npm-deps/build-from-package-lock` succeeds.
+- [x] `make npm-deps/build-from-package-lock` succeeds.
 - [ ] `make tests/unit` succeeds.
 - [ ] `make tests/repo-checks` succeeds.
 - [ ] `make tests` succeeds and covers the whole implemented non-deferred test
