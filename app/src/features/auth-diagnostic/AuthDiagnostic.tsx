@@ -103,6 +103,7 @@ export function AuthDiagnostic({
   const [developerSnapshot, setDeveloperSnapshot] =
     useState<DeveloperSnapshot | null>(null);
   const [verboseLogging, setVerboseLogging] = useState(readVerboseLogging);
+  const verboseLoggingRef = useRef(verboseLogging);
   const probeGeneration = useRef(0);
   const [capability, setCapability] = useState<Ed25519Capability | null>(null);
   const ports = useMemo<AuthPreviewPorts>(
@@ -136,6 +137,7 @@ export function AuthDiagnostic({
   }, [ports]);
 
   useEffect(() => {
+    verboseLoggingRef.current = verboseLogging;
     writeVerboseLogging(verboseLogging);
   }, [verboseLogging]);
 
@@ -282,7 +284,7 @@ export function AuthDiagnostic({
         ...developerSnapshotFromResult(result, signedProbe.renderSecrets)
       });
       verboseLog({
-        enabled: verboseLogging,
+        enabled: verboseLoggingRef.current,
         label: "auth-probe",
         headers: signedProbe.signedRequest.headers,
         status: "httpStatus" in result ? result.httpStatus : result.status

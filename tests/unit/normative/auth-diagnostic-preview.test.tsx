@@ -326,6 +326,42 @@ describe("AuthDiagnostic signing preview", () => {
       });
     });
   });
+
+  it("honors verbose logging opt-out before an in-flight probe completes", async () => {
+    const user = userEvent.setup();
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    let resolveProbe: ((result: AuthProbeResult) => void) | undefined;
+    const runProbe = vi.fn(
+      async (): Promise<AuthProbeResult> =>
+        new Promise((resolve) => {
+          resolveProbe = resolve;
+        })
+    );
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runProbe }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await user.click(screen.getByLabelText("Verbose console logging"));
+    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+    await waitFor(() => {
+      expect(screen.getAllByText("Running").length).toBeGreaterThan(0);
+    });
+
+    await user.click(screen.getByLabelText("Verbose console logging"));
+    resolveProbe?.({
+      status: "success",
+      httpStatus: 200
+    });
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Success (200)").length).toBeGreaterThan(0);
+    });
+    expect(log).not.toHaveBeenCalled();
+  });
 });
 
 async function enterReadyCredential(user: ReturnType<typeof userEvent.setup>) {
