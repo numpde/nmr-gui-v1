@@ -76,6 +76,15 @@ type DeveloperSnapshot = {
   problemTitle?: string;
 };
 
+type SignedProbeContext = {
+  credentialKeyId: string;
+  privateSeed: ReturnType<typeof parseRawPrivateSeedHex>;
+  signatureBase: string;
+  signedRequest: Awaited<ReturnType<typeof signRfc9421SigningMaterial>>;
+  redactedHeaders: Record<string, string>;
+  renderSecrets: string[];
+};
+
 export function AuthDiagnostic({
   runtimeConfig,
   authPreviewPorts
@@ -197,27 +206,25 @@ export function AuthDiagnostic({
       }
 
       try {
-        const credential = normalizeCredentialMetadata(keyId);
         const privateSeed = parseRawPrivateSeedHex(privateSeedHex);
         const publicKey = await ports.derivePublicKey(privateSeed);
-        const signingInput = {
-          method: "GET",
-          url: ports.buildProbeUrl(apiClient),
-          keyId: credential.keyId,
-          privateSeed
-        };
-        const material = await ports.buildSigningMaterial(signingInput);
-        const signedRequest = await ports.signSigningMaterial(privateSeed, material);
+        const signedProbe = await buildSignedProbeContext({
+          apiClient,
+          keyId,
+          privateSeed,
+          privateSeedHex,
+          ports
+        });
         if (cancelled) {
           return;
         }
         setPreview({
           status: "ready",
-          keyId: credential.keyId,
+          keyId: signedProbe.credentialKeyId,
           fingerprint: publicKey.spkiSha256Base64Url,
-          signatureBase: material.signatureBase,
-          probeUrl: signedRequest.url,
-          redactedHeaders: redactHeaderPreview(signedRequest.headers)
+          signatureBase: signedProbe.signatureBase,
+          probeUrl: signedProbe.signedRequest.url,
+          redactedHeaders: signedProbe.redactedHeaders
         });
       } catch (error) {
         if (!cancelled) {
@@ -247,51 +254,41 @@ export function AuthDiagnostic({
     setProbe({ status: "running" });
     const currentProbeGeneration = probeGeneration.current;
     try {
-      const credential = normalizeCredentialMetadata(keyId);
-      const privateSeed = parseRawPrivateSeedHex(privateSeedHex);
-      const signingInput = {
-        method: "GET",
-        url: ports.buildProbeUrl(apiClient),
-        keyId: credential.keyId,
-        privateSeed
-      };
-      const material = await ports.buildSigningMaterial(signingInput);
-      const signedRequest = await ports.signSigningMaterial(privateSeed, material);
-      const redactedHeaders = redactHeaderPreview(signedRequest.headers);
-      const renderSecrets = [
-        privateSeed.normalizedHex,
-        credential.keyId,
-        ...Object.values(signedRequest.headers)
-      ];
+      const signedProbe = await buildSignedProbeContext({
+        apiClient,
+        keyId,
+        privateSeedHex,
+        ports
+      });
       if (probeGeneration.current !== currentProbeGeneration) {
         return;
       }
       setDeveloperSnapshot({
-        method: signedRequest.method,
-        url: signedRequest.url,
-        headers: redactedHeaders
+        method: signedProbe.signedRequest.method,
+        url: signedProbe.signedRequest.url,
+        headers: signedProbe.redactedHeaders
       });
 
       const result = await ports.runProbe({
         method: "GET",
-        url: signedRequest.url,
-        headers: signedRequest.headers
+        url: signedProbe.signedRequest.url,
+        headers: signedProbe.signedRequest.headers
       });
       if (probeGeneration.current !== currentProbeGeneration) {
         return;
       }
-      const nextProbe = probeStateFromResult(result, renderSecrets);
+      const nextProbe = probeStateFromResult(result, signedProbe.renderSecrets);
       setProbe(nextProbe);
       setDeveloperSnapshot({
-        method: signedRequest.method,
-        url: signedRequest.url,
-        headers: redactedHeaders,
-        ...developerSnapshotFromResult(result, renderSecrets)
+        method: signedProbe.signedRequest.method,
+        url: signedProbe.signedRequest.url,
+        headers: signedProbe.redactedHeaders,
+        ...developerSnapshotFromResult(result, signedProbe.renderSecrets)
       });
       verboseLog({
         enabled: verboseLogging,
         label: "auth-probe",
-        headers: signedRequest.headers,
+        headers: signedProbe.signedRequest.headers,
         status: "httpStatus" in result ? result.httpStatus : result.status
       });
     } catch (error) {
@@ -502,6 +499,43 @@ function PreviewPanel({
       </section>
     </section>
   );
+}
+
+async function buildSignedProbeContext({
+  apiClient,
+  keyId,
+  privateSeed: maybePrivateSeed,
+  privateSeedHex,
+  ports
+}: {
+  apiClient: ReturnType<typeof createApiClient>;
+  keyId: string;
+  privateSeed?: ReturnType<typeof parseRawPrivateSeedHex>;
+  privateSeedHex: string;
+  ports: AuthPreviewPorts;
+}): Promise<SignedProbeContext> {
+  const credential = normalizeCredentialMetadata(keyId);
+  const privateSeed = maybePrivateSeed ?? parseRawPrivateSeedHex(privateSeedHex);
+  const material = await ports.buildSigningMaterial({
+    method: "GET",
+    url: ports.buildProbeUrl(apiClient),
+    keyId: credential.keyId,
+    privateSeed
+  });
+  const signedRequest = await ports.signSigningMaterial(privateSeed, material);
+
+  return {
+    credentialKeyId: credential.keyId,
+    privateSeed,
+    signatureBase: material.signatureBase,
+    signedRequest,
+    redactedHeaders: redactHeaderPreview(signedRequest.headers),
+    renderSecrets: [
+      privateSeed.normalizedHex,
+      credential.keyId,
+      ...Object.values(signedRequest.headers)
+    ]
+  };
 }
 
 function probeStateFromResult(
