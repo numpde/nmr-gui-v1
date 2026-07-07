@@ -183,12 +183,13 @@ describe("repository shape", () => {
   it("keeps Docker implementation under the decided roots", () => {
     expect(listDir("docker")).toEqual(["compose", "containers"]);
     expect(listDir("docker/compose")).toEqual([
+      "dev.up.yml",
       "npm-deps.build-from-package-lock.yml",
       "npm-deps.update-package-lock.yml",
       "tests.repo-checks.yml",
       "tests.unit.yml"
     ]);
-    expect(listDir("docker/containers")).toEqual(["npm-deps"]);
+    expect(listDir("docker/containers")).toEqual(["npm-deps", "shared"]);
   });
 
   it("keeps the test taxonomy materialized only by real tests", () => {
@@ -283,6 +284,7 @@ describe("repository shape", () => {
 
   it("keeps compose files inside the reviewed lane inventory", () => {
     expect(listDir("docker/compose")).toEqual([
+      "dev.up.yml",
       "npm-deps.build-from-package-lock.yml",
       "npm-deps.update-package-lock.yml",
       "tests.repo-checks.yml",
@@ -350,6 +352,17 @@ describe("repository shape", () => {
       "docker/compose/npm-deps.build-from-package-lock.yml"
     );
     expect(yamlScalarValue(dependencyBuildCompose, "context")).toBe("../../app");
+  });
+
+  it("keeps dev runtime config explicit and loopback-only", () => {
+    const devCompose = readRepoFile("docker/compose/dev.up.yml");
+    expect(devCompose).toContain(
+      'NMR_API_ORIGIN: "${NMR_API_ORIGIN:?missing_NMR_API_ORIGIN}"'
+    );
+    expect(devCompose).toContain(
+      '"127.0.0.1:${NMR_GUI_DEV_HOST_PORT:-5177}:5173"'
+    );
+    expect(devCompose).not.toContain("config/runtime/dev.env.example");
   });
 
   it("does not copy the API contract snapshot under app", () => {

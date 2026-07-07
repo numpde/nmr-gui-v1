@@ -6,11 +6,11 @@ import { App } from "../../../src/App";
 
 describe("App skeleton", () => {
   it("renders the auth diagnostic shell without API access", () => {
-    render(<App />);
+    render(<App runtimeConfig={{ nmrApiOrigin: "http://127.0.0.1:8000" }} />);
 
     expect(screen.getByRole("heading", { name: "Auth diagnostic" })).toBeTruthy();
     expect(screen.getByText("Credential")).toBeTruthy();
     expect(screen.getByText("Signing preview")).toBeTruthy();
-    expect(screen.getByText("API probe")).toBeTruthy();
+    expect(screen.getByText("http://127.0.0.1:8000")).toBeTruthy();
   });
 });

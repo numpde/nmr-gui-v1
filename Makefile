@@ -12,6 +12,7 @@ NPM_DEPS_BUILD_PROJECT ?= nmr-gui-npm-deps-build
 NPM_DEPS_UPDATE_PROJECT ?= nmr-gui-npm-deps-update
 TESTS_UNIT_PROJECT ?= nmr-gui-tests-unit
 TESTS_REPO_CHECKS_PROJECT ?= nmr-gui-tests-repo-checks
+DEV_PROJECT ?= nmr-gui-dev
 COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
 NPM_DEPS_BUILD_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(NPM_DEPS_BUILD_PROJECT) \
@@ -25,11 +26,15 @@ TESTS_UNIT_COMPOSE := $(DOCKER_COMPOSE) \
 TESTS_REPO_CHECKS_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(TESTS_REPO_CHECKS_PROJECT) \
 	-f docker/compose/tests.repo-checks.yml
+DEV_COMPOSE := $(DOCKER_COMPOSE) \
+	-p $(DEV_PROJECT) \
+	-f docker/compose/dev.up.yml
 
 .PHONY: help
 .PHONY: guard-non-root-host-writes guard-npm-deps-update-worktree
 .PHONY: npm-deps/build-from-package-lock npm-deps/update-package-lock
 .PHONY: tests tests/unit tests/repo-checks
+.PHONY: dev/up
 
 help:
 	@printf '%s\n' \
@@ -42,9 +47,9 @@ help:
 		'  make tests' \
 		'  make tests/unit' \
 		'  make tests/repo-checks' \
+		'  make dev/up' \
 		'' \
 		'Planned lanes from notes/002_nmr_gui_implementation_checklist_20260707.txt:' \
-		'  make dev/up' \
 		'  make web/build-from-source' \
 		'  make web/up'
 
@@ -111,3 +116,6 @@ tests/unit:
 
 tests/repo-checks:
 	$(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks
+
+dev/up:
+	$(DEV_COMPOSE) up --remove-orphans dev

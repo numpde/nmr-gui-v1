@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App";
+import { readRuntimeConfig } from "./config/runtime-config";
 
 const rootElement = document.getElementById("root");
 
@@ -11,6 +12,6 @@ if (rootElement === null) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <App />
+    <App runtimeConfig={readRuntimeConfig()} />
   </StrictMode>
 );

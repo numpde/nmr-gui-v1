@@ -1,6 +1,12 @@
 import "./styles/app.css";
 
-export function App() {
+import type { RuntimeConfig } from "./config/runtime-config";
+
+type AppProps = {
+  runtimeConfig: RuntimeConfig;
+};
+
+export function App({ runtimeConfig }: AppProps) {
   return (
     <main className="app-shell">
       <section className="diagnostic-panel" aria-labelledby="app-title">
@@ -19,7 +25,7 @@ export function App() {
           </li>
           <li>
             <span>API probe</span>
-            <strong>Not run</strong>
+            <strong>{runtimeConfig.nmrApiOrigin}</strong>
           </li>
         </ul>
       </section>

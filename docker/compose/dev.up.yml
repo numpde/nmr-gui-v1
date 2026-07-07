@@ -1,0 +1,28 @@
+services:
+  dev:
+    image: nmr-gui/npm-deps:built-from-package-lock
+    working_dir: /app
+    read_only: true
+    environment:
+      NMR_API_ORIGIN: "${NMR_API_ORIGIN:?missing_NMR_API_ORIGIN}"
+    command:
+      - sh
+      - -eu
+      - -c
+      - |
+        node /runtime/write-runtime-config.mjs /app/public/runtime-config.js
+        npm run dev -- --host 0.0.0.0
+    volumes:
+      - ../../app/index.html:/app/index.html:ro
+      - ../../app/package.json:/app/package.json:ro
+      - ../../app/package-lock.json:/app/package-lock.json:ro
+      - ../../app/src:/app/src:ro
+      - ../../app/tsconfig.json:/app/tsconfig.json:ro
+      - ../../app/vite.config.ts:/app/vite.config.ts:ro
+      - ../containers/shared/write-runtime-config.mjs:/runtime/write-runtime-config.mjs:ro
+    ports:
+      - "127.0.0.1:${NMR_GUI_DEV_HOST_PORT:-5177}:5173"
+    tmpfs:
+      - /tmp
+      - /app/node_modules/.vite-temp
+      - /app/public
