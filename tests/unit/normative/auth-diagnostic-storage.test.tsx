@@ -8,10 +8,18 @@ import {
   readVerboseLogging,
   writeVerboseLogging
 } from "../../../src/auth/credential-storage";
+import {
+  buildRfc9421SigningMaterial,
+  type Rfc9421SigningMaterial
+} from "../../../src/auth/rfc9421-signing";
+import type { AuthProbeResult } from "../../../src/api/auth-probe";
 import { AuthDiagnostic } from "../../../src/features/auth-diagnostic/AuthDiagnostic";
 
 const RUNTIME_CONFIG = {
   nmrApiOrigin: "http://127.0.0.1:8000"
+};
+const HTTPS_RUNTIME_CONFIG = {
+  nmrApiOrigin: "https://api.example.test"
 };
 const SEED_HEX = "00".repeat(32);
 const OLD_SEED_HEX = "11".repeat(32);
@@ -26,13 +34,34 @@ describe("AuthDiagnostic credential storage", () => {
     cleanup();
   });
 
-  it("defaults to remembering key id and private seed in this browser", async () => {
+  it("keeps a typed credential out of durable storage until a signed probe runs", async () => {
     const user = userEvent.setup();
-    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
+    render(<AuthDiagnostic runtimeConfig={HTTPS_RUNTIME_CONFIG} />);
 
     await user.type(screen.getByLabelText("Credential key id"), "credential:test");
     await user.type(screen.getByLabelText("Raw private seed"), SEED_HEX);
 
+    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.keyId)).toBeNull();
+    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.privateSeedHex)).toBeNull();
+  });
+
+  it("defaults to remembering the credential after an intentional probe run", async () => {
+    const user = userEvent.setup();
+    const runProbe = vi.fn(async (): Promise<AuthProbeResult> => ({
+      status: "success",
+      httpStatus: 200
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={HTTPS_RUNTIME_CONFIG}
+        authPreviewPorts={{ runProbe }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+
+    await screen.findAllByText("Success (200)");
     expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.keyId)).toBe(
       "credential:test"
     );
@@ -41,7 +70,7 @@ describe("AuthDiagnostic credential storage", () => {
     );
   });
 
-  it("keeps partial credential edits out of durable browser storage", async () => {
+  it("clears remembered credentials as soon as the visible credential is edited", async () => {
     const user = userEvent.setup();
     window.localStorage.setItem(AUTH_STORAGE_KEYS.keyId, "credential:old");
     window.localStorage.setItem(AUTH_STORAGE_KEYS.privateSeedHex, OLD_SEED_HEX);
@@ -55,12 +84,8 @@ describe("AuthDiagnostic credential storage", () => {
 
     await user.type(screen.getByLabelText("Raw private seed"), "00".repeat(31));
 
-    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.keyId)).toBe(
-      "credential:old"
-    );
-    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.privateSeedHex)).toBe(
-      SEED_HEX
-    );
+    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.keyId)).toBeNull();
+    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.privateSeedHex)).toBeNull();
   });
 
   it("avoids localStorage writes when remember is turned off", async () => {
@@ -71,6 +96,52 @@ describe("AuthDiagnostic credential storage", () => {
     await user.type(screen.getByLabelText("Credential key id"), "credential:test");
     await user.type(screen.getByLabelText("Raw private seed"), SEED_HEX);
 
+    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.keyId)).toBeNull();
+    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.privateSeedHex)).toBeNull();
+  });
+
+  it("does not let an in-flight probe persist after remember is turned off", async () => {
+    const user = userEvent.setup();
+    let releaseSigning: ((value: Rfc9421SigningMaterial) => void) | undefined;
+    let signingCalls = 0;
+    const buildSigningMaterial = vi.fn(
+      async (
+        input: Parameters<typeof buildRfc9421SigningMaterial>[0]
+      ): Promise<Rfc9421SigningMaterial> => {
+        signingCalls += 1;
+        if (signingCalls === 1) {
+          return buildRfc9421SigningMaterial(input);
+        }
+        return new Promise<Rfc9421SigningMaterial>((resolve) => {
+          releaseSigning = resolve;
+        });
+      }
+    );
+    render(
+      <AuthDiagnostic
+        runtimeConfig={HTTPS_RUNTIME_CONFIG}
+        authPreviewPorts={{ buildSigningMaterial }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+    await user.click(screen.getByLabelText("Remember in this browser"));
+    releaseSigning?.({
+      method: "GET",
+      url: "https://api.example.test/v1/jobs/job:diagnostic-probe",
+      coveredComponents: ["@method", "@authority", "@path", "@query"],
+      signatureInputMember:
+        '("@method" "@authority" "@path" "@query");created=1;expires=2;nonce="nonce";keyid="credential:test";tag="nmr-api-v1"',
+      signatureInputHeader:
+        'sig-abc=("@method" "@authority" "@path" "@query");created=1;expires=2;nonce="nonce";keyid="credential:test";tag="nmr-api-v1"',
+      signatureBase: '"@method": GET',
+      headers: {},
+      nonce: { value: "nonce", bytes: new Uint8Array([0]) },
+      timestamps: { created: 1, expires: 2 }
+    });
+
+    await screen.findByText("No probe has run.");
     expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.keyId)).toBeNull();
     expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.privateSeedHex)).toBeNull();
   });
@@ -204,4 +275,10 @@ describe("AuthDiagnostic credential storage", () => {
 
 function inputValue(label: string): string {
   return (screen.getByLabelText(label) as HTMLInputElement).value;
+}
+
+async function enterReadyCredential(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByLabelText("Credential key id"), "credential:test");
+  await user.type(screen.getByLabelText("Raw private seed"), SEED_HEX);
+  await screen.findByText("Ready");
 }

@@ -138,28 +138,6 @@ export function AuthDiagnostic({
   }, [ports]);
 
   useEffect(() => {
-    if (!rememberCredential) {
-      return;
-    }
-    if (keyId === "" && privateSeedHex === "") {
-      forgetRememberedCredential();
-      return;
-    }
-    try {
-      const credential = normalizeCredentialMetadata(keyId);
-      const privateSeed = parseRawPrivateSeedHex(privateSeedHex);
-      writeRememberedCredential({
-        keyId: credential.keyId,
-        privateSeedHex: privateSeed.normalizedHex
-      });
-    } catch {
-      // Remembering is durable credential storage, not a draft buffer. Keep
-      // partial edits in component state only until the credential is valid.
-      forgetRememberedCredential();
-    }
-  }, [keyId, privateSeedHex, rememberCredential]);
-
-  useEffect(() => {
     writeVerboseLogging(verboseLogging);
   }, [verboseLogging]);
 
@@ -167,13 +145,28 @@ export function AuthDiagnostic({
     probeGeneration.current += 1;
     setProbe({ status: "idle" });
     setDeveloperSnapshot(null);
-  }, [apiClient.origin, keyId, privateSeedHex]);
+  }, [apiClient.origin, keyId, privateSeedHex, rememberCredential]);
 
   function forgetCredential() {
     forgetRememberedCredential();
     setKeyId("");
     setPrivateSeedHex("");
     setSeedRevealed(false);
+  }
+
+  function updateCredentialDraft(nextCredential: {
+    keyId?: string;
+    privateSeedHex?: string;
+  }) {
+    // A remembered seed is durable credential material. Once the user edits the
+    // draft, the old durable copy is no longer the credential on screen.
+    forgetRememberedCredential();
+    if (nextCredential.keyId !== undefined) {
+      setKeyId(nextCredential.keyId);
+    }
+    if (nextCredential.privateSeedHex !== undefined) {
+      setPrivateSeedHex(nextCredential.privateSeedHex);
+    }
   }
 
   useEffect(() => {
@@ -263,6 +256,14 @@ export function AuthDiagnostic({
       if (probeGeneration.current !== currentProbeGeneration) {
         return;
       }
+      if (rememberCredential) {
+        writeRememberedCredential({
+          keyId: signedProbe.credentialKeyId,
+          privateSeedHex: signedProbe.privateSeed.normalizedHex
+        });
+      } else {
+        forgetRememberedCredential();
+      }
       setDeveloperSnapshot({
         method: signedProbe.signedRequest.method,
         url: signedProbe.signedRequest.url,
@@ -320,7 +321,9 @@ export function AuthDiagnostic({
               id="credential-key-id"
               autoComplete="username"
               value={keyId}
-              onChange={(event) => setKeyId(event.currentTarget.value)}
+              onChange={(event) =>
+                updateCredentialDraft({ keyId: event.currentTarget.value })
+              }
             />
           </div>
           <div className="field">
@@ -331,7 +334,11 @@ export function AuthDiagnostic({
                 autoComplete="current-password"
                 type={seedRevealed ? "text" : "password"}
                 value={privateSeedHex}
-                onChange={(event) => setPrivateSeedHex(event.currentTarget.value)}
+                onChange={(event) =>
+                  updateCredentialDraft({
+                    privateSeedHex: event.currentTarget.value
+                  })
+                }
               />
               <button
                 type="button"
