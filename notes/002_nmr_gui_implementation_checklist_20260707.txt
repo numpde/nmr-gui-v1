@@ -723,3 +723,7 @@ Residuals:
 - [ ] npm dependency lanes still use direct registry egress with a reviewed
       `TODO(to-review)` marker. Replace with a real allowlist/proxy boundary
       before ticking the proxy checklist item.
+- [ ] Repo-checks currently inspect the mounted working tree, not a tracked-file
+      manifest or `git archive` snapshot. That catches local artifact hygiene
+      but can make repo-checks sensitive to ignored developer clutter. Revisit
+      before making repo-checks the CI or release authority.
