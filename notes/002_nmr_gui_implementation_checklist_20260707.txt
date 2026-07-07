@@ -16,6 +16,15 @@ particular, Decision 97 supersedes earlier root-workspace/root-lockfile
 language: the JavaScript toolchain root is `app/`, and the npm lockfile is
 `app/package-lock.json`.
 
+Also treat Decisions 101 through 103 as implementation constraints, not later
+nice-to-haves: browser hardening, Web Crypto capability handling, and the API
+contract snapshot single-source-of-truth rule apply from the first relevant
+slice.
+
+When a design-note tree names an empty future directory, including
+`app/public/`, treat it as an ownership decision; materialize it only when a
+real file lands there.
+
 It is a map, not a script. Work in small chunks. For each chunk, inspect the
 current repo first, implement the smallest coherent slice, run the narrowest
 container-backed verification that proves it, read the diff back for ownership
@@ -41,6 +50,9 @@ Global rules
 - [ ] Keep `app/` as the single JavaScript/npm/toolchain root.
 - [ ] Do not create a root `package.json`, root `package-lock.json`, or npm
       workspace until a second real JavaScript package exists.
+- [ ] Do not create root JavaScript toolchain config files such as
+      `tsconfig.json`, `vite.config.ts`, `vitest.config.ts`, or
+      `playwright.config.ts`.
 - [ ] Keep Docker implementation under `docker/compose/` and
       `docker/containers/`.
 - [ ] Keep tests only under `tests/`; do not colocate `*.test.*` under `app/`.
@@ -55,6 +67,11 @@ Global rules
 - [ ] Keep generated runtime config out of the repo and out of built app source.
 - [ ] Keep private seed material out of URLs, logs, screenshots, generated
       artifacts, request inspectors, and unconditional console output.
+- [ ] Treat the GUI as credential-bearing browser software: no third-party
+      runtime scripts, analytics, remote fonts, or remote image assets.
+- [ ] Keep `api-contract/nmr_api_public.v1.json` as the single committed API
+      contract snapshot; do not copy it into `app/src/`, `app/public/`, or a
+      second generated JSON file.
 - [ ] Add repo checks as soon as a contract exists; do not rely on the checklist
       alone to preserve structure.
 - [ ] For UI work, build the operational surface first; avoid marketing copy,
@@ -77,8 +94,8 @@ Pledge:
 
 Checklist:
 
-- [ ] Use this target ownership tree, creating each path when its first real
-      file lands:
+- [ ] Use this target ownership tree, creating each directory only when its
+      first real file lands:
 
   ```text
   Makefile
@@ -97,37 +114,47 @@ Checklist:
 - [ ] Add `.gitignore` entries for host/generated clutter:
       - [ ] `app/node_modules/`
       - [ ] `app/dist/`
-      - [ ] app-owned coverage output
+      - [ ] `app/.vite/`
+      - [ ] `app/coverage/`
       - [ ] untracked runtime env files under `config/runtime/*.env`
 - [ ] Keep `config/runtime/*.env.example` unignored.
 - [ ] Do not ignore generated runtime config paths. They should never be
       written into the repo; if they appear, repo-checks should catch them as
       drift.
-- [ ] Create the initial app-owned files:
+- [ ] Create the initial app-owned files and file-backed directories:
 
   ```text
   app/package.json
   app/tsconfig.json
   app/vite.config.ts
   app/index.html
-  app/public/
   app/src/
   ```
 
+- [ ] Create `app/public/` only when the first real public asset lands.
+- [ ] Do not add placeholder files merely to force `app/public/` or future
+      empty directories into git.
 - [ ] Use exact package versions in `app/package.json`.
 - [ ] Do not create `app/package-lock.json` by hand in this chunk; the
       dependency update lane owns writing it.
 - [ ] Put Vitest settings in `app/vite.config.ts`; do not add
       `vitest.config.ts`.
+- [ ] Do not create a Vitest setup file initially. If global unit-test setup
+      becomes necessary, put it under `tests/unit/helpers/vitest.setup.ts` and
+      reference it from `app/vite.config.ts`.
+- [ ] Do not create root `tsconfig.json`, root `vite.config.ts`, root
+      `vitest.config.ts`, or root `playwright.config.ts`.
 - [ ] Do not add `playwright.config.ts` yet.
 - [ ] Add strict TypeScript settings.
 - [ ] Add a minimal React/Vite app that can render without API access.
 
 Done means:
 
-- [ ] The repo has the agreed ownership tree.
+- [ ] Materialized repo paths match the agreed ownership tree; absent future
+      directories are acceptable until their first real file lands.
 - [ ] `app/` is the only npm root.
 - [ ] No root JS toolchain files exist.
+- [ ] No placeholder files exist only to preserve empty directories.
 - [ ] The app skeleton is reviewable even before npm dependencies are
       materialized.
 
@@ -162,10 +189,13 @@ Checklist:
 - [ ] Disable npm lifecycle scripts during dependency installation.
 - [ ] Keep dependency work inside containers; do not support host npm as the
       normal path.
-- [ ] Gate lockfile update on a clean worktree except intended app manifest and
-      lockfile paths.
+- [ ] Gate lockfile update on a clean worktree except `app/package.json` and
+      `app/package-lock.json`.
 - [ ] Keep locked test/build lanes networkless after the dependency image exists.
 - [ ] Permit network only in the dependency image build/update lanes.
+- [ ] Ensure test/build compose lanes do not run `npm install`, `npm ci`, or
+      lockfile writes themselves; they may only consume the dependency image or
+      explicitly invoke the dependency-image lane.
 - [ ] Keep npm egress limited to the explicit npm registry allowlist through the
       reviewed proxy path. If the proxy path is not implemented in the first
       slice, leave this item unchecked and document the missing proxy boundary
@@ -212,7 +242,15 @@ Checklist:
 - [ ] Add `make tests`.
 - [ ] Add `make tests/unit`.
 - [ ] Add `make tests/repo-checks`.
-- [ ] Keep `make tests/e2e` deferred until local NMR API startup is designed.
+- [ ] Make initial `make tests` compose `make tests/unit` and
+      `make tests/repo-checks`; do not include deferred e2e.
+- [ ] Keep Make targets as root entrypoints, but invoke app-owned npm scripts
+      through the app package root; do not create root npm metadata to make test
+      execution easier.
+- [ ] Keep `make tests/e2e` deferred until the local NMR API compose
+      integration is implemented.
+- [ ] Configure Vitest explicitly so tests under `tests/unit/` and
+      `tests/repo-checks/` run while `app/` remains the only npm/toolchain root.
 - [ ] Run unit tests from `nmr-gui/npm-deps:built-from-package-lock`; do not
       create a unit-test image.
 - [ ] Mount source read-only for unit and repo-check lanes.
@@ -223,22 +261,51 @@ Checklist:
 - [ ] Add first repo-check slices for:
       - [ ] top-level tree and Docker-owned tree shape
       - [ ] no root npm package or root lockfile
+      - [ ] no unrelated package-manager lockfiles, such as `yarn.lock`,
+            `pnpm-lock.yaml`, `bun.lock`, or `bun.lockb`
+      - [ ] no root TypeScript, Vite, Vitest, or Playwright config
       - [ ] app lockfile policy
       - [ ] allowed test taxonomy directories, without requiring empty buckets
       - [ ] no empty shared `tests/helpers/`
       - [ ] no colocated app tests
-      - [ ] no checked-in `node_modules`, `dist`, runtime config, or env files
+      - [ ] Make test targets mirror the implemented `tests/` folder lanes
+      - [ ] Make targets do not call host `npm`, `node`, or package-manager
+            commands outside the reviewed Docker-backed lanes
+      - [ ] no checked-in dependency, build, cache, runtime config, or env
+            artifacts:
+            - [ ] `node_modules/`
+            - [ ] `app/node_modules/`
+            - [ ] `dist/`
+            - [ ] `app/dist/`
+            - [ ] `app/.vite/`
+            - [ ] `app/coverage/`
+            - [ ] `runtime-config.js`
+            - [ ] `app/public/runtime-config.js`
+            - [ ] `app/dist/runtime-config.js`
+            - [ ] `.env`
+            - [ ] `config/runtime/*.env`
       - [ ] `.gitignore` protects generated/local artifacts but keeps examples
       - [ ] Make target names matching decided lanes
       - [ ] compose file inventory matching decided lanes
+      - [ ] compose files avoid project names, `container_name`, Docker socket
+            mounts, device mounts, host networking, and broad source-write mounts
+      - [ ] published compose ports, when present, bind only to `127.0.0.1`
+      - [ ] runtime env examples remain examples only, may contain commented
+            placeholders, and are never loaded as defaults
+      - [ ] Dockerfiles use pinned base image references, with no floating
+            `latest` tags
+      - [ ] dependency-image build contexts do not copy unrelated repo content
+            into the dependency image
+      - [ ] repo-check file names use Node/Vitest style, such as
+            `container-posture.test.ts`
+      - [ ] no copied API contract JSON under `app/`
       - [ ] repo-check files explain the boundary they own
 
 Done means:
 
 - [ ] `make tests/unit` runs in the locked dependency image.
 - [ ] `make tests/repo-checks` protects the first repo shape contracts.
-- [ ] `make tests` has a principled initial scope and does not invent fake
-      folder names.
+- [ ] `make tests` runs the whole implemented non-deferred test inventory.
 - [ ] The repo contains no placeholder files whose only purpose is preserving an
       empty test directory.
 
@@ -288,6 +355,18 @@ Checklist:
 - [ ] Serialize runtime config safely; do not mutate `app/index.html` or built
       bundle files.
 - [ ] Use the same runtime config contract in `dev/up` and `web/up`.
+- [ ] Set browser hardening headers in the web runtime:
+      - [ ] restrictive Content-Security-Policy
+      - [ ] `Referrer-Policy`
+      - [ ] cache headers that avoid long-lived caching for `index.html` and
+            `/runtime-config.js`
+      - [ ] immutable caching only for hashed build assets
+      - [ ] no blanket `unsafe-inline` or `unsafe-eval` allowance unless a
+            later decision documents why it is unavoidable
+- [ ] Keep app runtime assets self-contained; do not add third-party scripts,
+      analytics, remote fonts, or remote image assets.
+- [ ] Add repo-check coverage for web-runtime security headers and no remote
+      runtime assets once the relevant files exist.
 - [ ] Add `config/runtime/dev.env.example` and
       `config/runtime/web.env.example` as examples only.
 - [ ] Allow untracked `config/runtime/dev.env` and `config/runtime/web.env` if
@@ -298,6 +377,7 @@ Done means:
 - [ ] Dev and built web lanes start from explicit runtime config.
 - [ ] Invalid runtime config fails before the app is served.
 - [ ] The built image can be reused against different API origins.
+- [ ] The web runtime has credential-bearing browser hardening headers.
 - [ ] Source mounts remain read-only and runtime writes stay outside the repo.
 
 
@@ -331,6 +411,12 @@ Checklist:
 
 - [ ] Keep runtime config parsing in `app/src/config/`.
 - [ ] Keep API request construction and response validation in `app/src/api/`.
+- [ ] When the API contract snapshot exists, expose it through a narrow
+      `app/src/api/` wrapper instead of importing raw JSON throughout feature
+      code.
+- [ ] Configure the app toolchain explicitly if it needs to import
+      `api-contract/nmr_api_public.v1.json` from outside `app/`; do not create
+      a copied contract JSON under `app/`.
 - [ ] Keep API problem decoding/render facts in `app/src/problem/`.
 - [ ] Keep shared UI primitives in `app/src/ui/` only when there is real reuse.
 - [ ] Add repo-checks for obvious import-boundary drift once modules exist.
@@ -339,6 +425,8 @@ Done means:
 
 - [ ] Runtime config, API client, auth/signing, problem handling, and UI
       workflow code have visible ownership.
+- [ ] If the contract snapshot exists, feature code does not treat the raw
+      snapshot as a second source of route or shape constants.
 
 
 Chunk 6: API contract snapshot lane
@@ -365,14 +453,17 @@ Checklist:
       explicit lane.
 - [ ] Treat the sibling API repo as read-only input.
 - [ ] Do not hand-write or prettify the generated JSON outside the generator.
+- [ ] Do not copy the generated contract into `app/src/`, `app/public/`, or any
+      other second generated JSON location.
 - [ ] Do not add a public `api-contract/check` target initially.
 - [ ] Leave contract drift checking as a deferred repo-check unless it becomes
       needed during implementation.
 
 Done means:
 
-- [ ] The app has a committed contract snapshot.
+- [ ] The repo has a committed contract snapshot.
 - [ ] Updating that snapshot is an explicit write operation.
+- [ ] The snapshot remains the single committed API contract source of truth.
 
 
 Chunk 7: signing/auth core
@@ -398,6 +489,9 @@ Checklist:
 - [ ] Accept a credential key id field.
 - [ ] Import the seed through a deterministic Ed25519 PKCS#8 wrapper using Web
       Crypto.
+- [ ] Feature-detect native Web Crypto Ed25519 support and expose an
+      unsupported-browser state instead of silently falling back.
+- [ ] Do not add a JavaScript crypto fallback dependency in the first version.
 - [ ] Use a fresh random nonce per request with at least 16 random bytes,
       encoded unpadded base64url.
 - [ ] Use browser clock timestamps with `created=now` and `expires=now+60s`.
@@ -410,12 +504,15 @@ Checklist:
       - [ ] 64-byte signatures
       - [ ] nonce shape
       - [ ] timestamp shape
+      - [ ] Web Crypto Ed25519 capability detection
+      - [ ] unsupported-browser state mapping
       - [ ] redaction of authorization/signature previews
       - [ ] private seed never appearing in rendered diagnostics/log payloads
 
 Done means:
 
-- [ ] Signing works without an npm crypto dependency.
+- [ ] Signing works on the supported native Web Crypto path without an npm
+      crypto dependency.
 - [ ] Auth helpers can be tested without a live API.
 - [ ] Secret handling rules are executable.
 
@@ -439,11 +536,17 @@ Checklist:
 - [ ] Implement `app/src/features/auth-diagnostic/`.
 - [ ] Add credential key id input.
 - [ ] Add raw private seed password input with reveal toggle.
+- [ ] Keep reveal state as local UI state only; do not persist it.
 - [ ] Default "remember in this browser" to checked; allow opt-out.
 - [ ] Store remembered key id and raw seed in localStorage only when opted in.
+- [ ] Use auth-module-owned, app-scoped `localStorage` keys.
 - [ ] Add a clear Forget action.
 - [ ] Test that opt-out avoids localStorage writes.
-- [ ] Test that Forget removes persisted key id and seed.
+- [ ] Test that Forget removes the exact persisted key id and seed keys.
+- [ ] Test that reveal state is not persisted.
+- [ ] Test that private seed text appears only in the credential input/reveal
+      state, not in previews, developer panel output, logs, screenshots, or
+      request inspectors.
 - [ ] Show local signing preview:
       - [ ] normalized key id
       - [ ] derived public key or fingerprint
@@ -453,12 +556,16 @@ Checklist:
       API endpoint from the generated contract.
 - [ ] Show API success, auth failure, problem response, and likely clock-skew
       failure states.
+- [ ] Show an unsupported-browser state when native Web Crypto Ed25519 is not
+      available.
 - [ ] Add developer panel with request/response details and verbose
       `console.log` toggle.
 - [ ] Persist the verbose logging toggle in localStorage.
 - [ ] Keep verbose logging off by default and redacted when enabled.
 - [ ] Add tests or repo-checks that reject unconditional `console.log` calls in
       normal app code.
+- [ ] Do not introduce third-party scripts, analytics, remote fonts, or remote
+      image assets for the UI.
 - [ ] Use Radix primitives where useful, app-owned CSS, and lucide icons.
 - [ ] Avoid landing-page layout, decorative backgrounds, card mosaics, and
       marketing copy.
@@ -467,6 +574,8 @@ Done means:
 
 - [ ] A local user can enter credentials, preview what will be signed, and run
       an authenticated probe without exposing private seed material.
+- [ ] Unsupported Web Crypto capability is visible as a product state, not a
+      console-only failure.
 
 
 Chunk 9: CI
@@ -517,7 +626,8 @@ Pledge:
 
 Checklist:
 
-- [ ] Re-open the deferred e2e questions before coding.
+- [ ] Re-open the remaining deferred e2e questions before coding: substructure,
+      exact local API compose integration, and whether e2e joins `make tests`.
 - [ ] Create the e2e taxonomy when this chunk starts:
 
   ```text
@@ -547,9 +657,15 @@ Definition of ready for the first operational scaffold milestone
 - [ ] `make npm-deps/build-from-package-lock` succeeds.
 - [ ] `make tests/unit` succeeds.
 - [ ] `make tests/repo-checks` succeeds.
+- [ ] `make tests` succeeds and covers the whole implemented non-deferred test
+      inventory.
 - [ ] `make dev/up` starts with an explicit `NMR_API_ORIGIN`.
 - [ ] `make web/build-from-source` builds `nmr-gui/web:built-from-source`.
 - [ ] `make web/up` serves the built image with explicit runtime config.
+- [ ] Web runtime hardening headers are present.
+- [ ] No copied API contract JSON exists under `app/`.
 - [ ] The diff contains no root npm workspace files, host `node_modules`,
-      committed runtime env files, committed runtime config, or generated build
-      output.
+      root JS toolchain config files, committed runtime env files, committed
+      runtime config, `runtime-config.js`, `app/public/runtime-config.js`,
+      `app/dist/runtime-config.js`, `app/.vite/`, `app/coverage/`, `app/dist/`,
+      or generated build output.
