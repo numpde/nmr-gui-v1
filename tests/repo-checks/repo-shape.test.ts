@@ -130,7 +130,38 @@ function makeRecipeLinesForTarget(makefile: string, target: string): string[] {
   return recipeLines;
 }
 
+function topLevelProjectEntries(): string[] {
+  return listDir(".").filter(
+    (entry) => ![".agents", ".codex", ".git"].includes(entry)
+  );
+}
+
 describe("repository shape", () => {
+  it("keeps the top-level project tree reviewed", () => {
+    const allowedTopLevelEntries = [
+      ".github",
+      ".gitignore",
+      "Makefile",
+      "api-contract",
+      "app",
+      "config",
+      "docker",
+      "notes",
+      "tests"
+    ];
+
+    for (const entry of topLevelProjectEntries()) {
+      expect(allowedTopLevelEntries, `${entry} must be reviewed`).toContain(entry);
+    }
+
+    if (existsSync(repoPath("config"))) {
+      expect(listDir("config")).toEqual(["runtime"]);
+    }
+    if (existsSync(repoPath(".github"))) {
+      expect(listDir(".github")).toEqual(["workflows"]);
+    }
+  });
+
   it("keeps JavaScript ownership under app", () => {
     expectMissing("package.json");
     expectMissing("package-lock.json");
