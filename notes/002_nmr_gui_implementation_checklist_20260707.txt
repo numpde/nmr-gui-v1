@@ -530,7 +530,7 @@ Pledge:
       generic UI slop and invented workflow, verify the UI states in a browser
       when practical, keep credential handling redacted, and commit one coherent
       concern with an explicit pathspec. Commits: `af987d1`, `ae3d75a`,
-      `d8a1dd7`, `aef7058`.
+      `d8a1dd7`, `aef7058`, `29e38e9`.
 
 Checklist:
 
@@ -553,29 +553,29 @@ Checklist:
       - [x] derived public key or fingerprint
       - [x] signature base
       - [x] signed headers with private material redacted
-- [ ] Add optional live authenticated probe after selecting the cheapest safe
+- [x] Add optional live authenticated probe after selecting the cheapest safe
       API endpoint from the generated contract.
-- [ ] Show API success, auth failure, problem response, and likely clock-skew
+- [x] Show API success, auth failure, problem response, and likely clock-skew
       failure states.
 - [x] Show an unsupported-browser state when native Web Crypto Ed25519 is not
       available.
-- [ ] Add developer panel with request/response details and verbose
+- [x] Add developer panel with request/response details and verbose
       `console.log` toggle.
 - [x] Persist the verbose logging toggle in localStorage.
-- [ ] Keep verbose logging off by default and redacted when enabled.
+- [x] Keep verbose logging off by default and redacted when enabled.
 - [x] Add tests or repo-checks that reject unconditional `console.log` calls in
       normal app code.
-- [ ] Do not introduce third-party scripts, analytics, remote fonts, or remote
+- [x] Do not introduce third-party scripts, analytics, remote fonts, or remote
       image assets for the UI.
 - [ ] Use Radix primitives where useful, app-owned CSS, and lucide icons.
-- [ ] Avoid landing-page layout, decorative backgrounds, card mosaics, and
+- [x] Avoid landing-page layout, decorative backgrounds, card mosaics, and
       marketing copy.
 
 Done means:
 
-- [ ] A local user can enter credentials, preview what will be signed, and run
+- [x] A local user can enter credentials, preview what will be signed, and run
       an authenticated probe without exposing private seed material.
-- [ ] Unsupported Web Crypto capability is visible as a product state, not a
+- [x] Unsupported Web Crypto capability is visible as a product state, not a
       console-only failure.
 
 
