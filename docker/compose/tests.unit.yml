@@ -12,6 +12,7 @@ services:
       - ../../app/src:/app/src:ro
       - ../../app/tsconfig.json:/app/tsconfig.json:ro
       - ../../app/vite.config.ts:/app/vite.config.ts:ro
+      - ../../api-contract:/api-contract:ro
       - ../../tests:/app/tests:ro
     tmpfs:
       - /tmp

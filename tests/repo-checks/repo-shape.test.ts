@@ -568,4 +568,14 @@ describe("repository shape", () => {
     );
     expect(makefile).not.toMatch(/^api-contract\/check:/m);
   });
+
+  it("makes the contract snapshot available to TypeScript lanes without copying it under app", () => {
+    const unitCompose = readRepoFile("docker/compose/tests.unit.yml");
+    const repoChecksCompose = readRepoFile("docker/compose/tests.repo-checks.yml");
+    const webDockerfile = readRepoFile("docker/containers/web/Dockerfile");
+
+    expect(unitCompose).toContain("../../api-contract:/api-contract:ro");
+    expect(repoChecksCompose).toContain("../../api-contract:/api-contract:ro");
+    expect(webDockerfile).toContain("COPY api-contract /api-contract");
+  });
 });

@@ -19,5 +19,11 @@
     "target": "ES2023",
     "types": ["vite/client"]
   },
-  "include": ["src", "tests/**/*.ts", "tests/**/*.tsx", "vite.config.ts"]
+  "include": [
+    "../api-contract/**/*.json",
+    "src",
+    "tests/**/*.ts",
+    "tests/**/*.tsx",
+    "vite.config.ts"
+  ]
 }

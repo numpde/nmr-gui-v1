@@ -9,6 +9,7 @@ COPY app/package.json app/package-lock.json ./
 COPY --from=nmr-gui/npm-deps:built-from-package-lock /app/node_modules ./node_modules
 COPY app/index.html app/tsconfig.json app/vite.config.ts ./
 COPY app/src ./src
+COPY api-contract /api-contract
 
 RUN npm run build
 
