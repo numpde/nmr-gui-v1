@@ -53,6 +53,29 @@ export function forgetRememberedCredential(storage = safeLocalStorage()): void {
   }
 }
 
+export function readVerboseLogging(storage = safeLocalStorage()): boolean {
+  try {
+    return storage?.getItem(AUTH_STORAGE_KEYS.verboseLogging) === "true";
+  } catch {
+    return false;
+  }
+}
+
+export function writeVerboseLogging(
+  enabled: boolean,
+  storage = safeLocalStorage()
+): void {
+  try {
+    if (storage === null) {
+      return;
+    }
+    storage.setItem(AUTH_STORAGE_KEYS.verboseLogging, enabled ? "true" : "false");
+  } catch {
+    // Verbose logging is optional developer convenience; the UI still works
+    // when storage is unavailable.
+  }
+}
+
 function safeLocalStorage(): Storage | null {
   try {
     return window.localStorage;

@@ -3,7 +3,11 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AUTH_STORAGE_KEYS } from "../../../src/auth/credential-storage";
+import {
+  AUTH_STORAGE_KEYS,
+  readVerboseLogging,
+  writeVerboseLogging
+} from "../../../src/auth/credential-storage";
 import { AuthDiagnostic } from "../../../src/features/auth-diagnostic/AuthDiagnostic";
 
 const RUNTIME_CONFIG = {
@@ -146,6 +150,32 @@ describe("AuthDiagnostic credential storage", () => {
         Object.defineProperty(window, "localStorage", originalDescriptor);
       }
     }
+  });
+
+  it("persists verbose logging separately from remembered credentials", () => {
+    writeVerboseLogging(true);
+
+    expect(readVerboseLogging()).toBe(true);
+    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.verboseLogging)).toBe(
+      "true"
+    );
+    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.keyId)).toBeNull();
+    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.privateSeedHex)).toBeNull();
+
+    writeVerboseLogging(false);
+    expect(readVerboseLogging()).toBe(false);
+  });
+
+  it("treats verbose logging as off when localStorage throws", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("blocked", "SecurityError");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("blocked", "SecurityError");
+    });
+
+    expect(readVerboseLogging()).toBe(false);
+    expect(() => writeVerboseLogging(true)).not.toThrow();
   });
 });
 
