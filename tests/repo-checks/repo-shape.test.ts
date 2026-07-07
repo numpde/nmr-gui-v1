@@ -641,21 +641,40 @@ describe("repository shape", () => {
     );
     expect(yamlScalarValue(dependencyBuildCompose, "context")).toBe("../../app");
 
-    const dockerignore = readRepoFile(".dockerignore");
-    for (const ignoredPath of [
-      ".git",
-      ".agents",
-      ".codex",
-      ".env",
-      ".env.*",
-      "config/runtime/*.env",
-      "app/node_modules",
-      "app/dist",
-      "app/.vite",
-      "app/coverage"
-    ]) {
-      expect(dockerignore).toContain(ignoredPath);
-    }
+    const dockerignoreLines = readRepoFile(".dockerignore")
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line !== "" && !line.startsWith("#"));
+    expect(dockerignoreLines).toEqual([
+      "*",
+      "!api-contract/",
+      "!api-contract/nmr_api_public.v1.json",
+      "!app/",
+      "!app/index.html",
+      "!app/package.json",
+      "!app/package-lock.json",
+      "!app/tsconfig.json",
+      "!app/vite.config.ts",
+      "!app/src/",
+      "!app/src/**",
+      "!docker/",
+      "!docker/containers/",
+      "!docker/containers/shared/",
+      "!docker/containers/shared/write-runtime-config.sh",
+      "!docker/containers/web/",
+      "!docker/containers/web/Dockerfile",
+      "!docker/containers/web/nginx.conf",
+      "!docker/containers/web/runtime-config-entrypoint.sh"
+    ]);
+    expect(dockerignoreLines).not.toEqual(
+      expect.arrayContaining([
+        "!notes/**",
+        "!tests/**",
+        "!app/coverage/**",
+        "!app/test-results/**",
+        "!config/runtime/*.env"
+      ])
+    );
   });
 
   it("keeps dev runtime config explicit and loopback-only", () => {

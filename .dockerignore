@@ -1,19 +1,26 @@
-.git
-.agents
-.codex
+# Root Docker builds are deny-by-default because the production web image uses
+# the repo root as context to copy app source, API contract data, and container
+# entrypoint files. Future notes, local config, and test fixtures stay out of
+# build-context uploads unless they are deliberately allowed here.
+*
 
-.env
-.env.*
-config/runtime/*.env
+!api-contract/
+!api-contract/nmr_api_public.v1.json
 
-app/node_modules
-app/dist
-app/.vite
-app/coverage
+!app/
+!app/index.html
+!app/package.json
+!app/package-lock.json
+!app/tsconfig.json
+!app/vite.config.ts
+!app/src/
+!app/src/**
 
-*.log
-.DS_Store
-.idea
-.vscode
-*.swp
-Thumbs.db
+!docker/
+!docker/containers/
+!docker/containers/shared/
+!docker/containers/shared/write-runtime-config.sh
+!docker/containers/web/
+!docker/containers/web/Dockerfile
+!docker/containers/web/nginx.conf
+!docker/containers/web/runtime-config-entrypoint.sh
