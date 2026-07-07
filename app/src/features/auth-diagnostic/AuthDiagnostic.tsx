@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { normalizeCredentialMetadata } from "../../auth/credential-metadata";
 import {
   forgetRememberedCredential,
   readRememberedCredential,
+  readVerboseLogging,
+  writeVerboseLogging,
   writeRememberedCredential
 } from "../../auth/credential-storage";
 import {
@@ -18,8 +20,14 @@ import {
   buildRfc9421SigningMaterial,
   signRfc9421SigningMaterial
 } from "../../auth/rfc9421-signing";
+import {
+  buildAuthProbeUrl,
+  runAuthProbe,
+  type AuthProbeResult
+} from "../../api/auth-probe";
 import { createApiClient } from "../../api/client";
 import type { RuntimeConfig } from "../../config/runtime-config";
+import { verboseLog } from "../../diagnostics/verbose-log";
 
 type AuthDiagnosticProps = {
   runtimeConfig: RuntimeConfig;
@@ -31,6 +39,8 @@ type AuthPreviewPorts = {
   derivePublicKey: typeof deriveEd25519PublicKey;
   buildSigningMaterial: typeof buildRfc9421SigningMaterial;
   signSigningMaterial: typeof signRfc9421SigningMaterial;
+  buildProbeUrl: typeof buildAuthProbeUrl;
+  runProbe: typeof runAuthProbe;
 };
 
 type PreviewState =
@@ -43,8 +53,28 @@ type PreviewState =
       keyId: string;
       fingerprint: string;
       signatureBase: string;
+      probeUrl: string;
       redactedHeaders: Record<string, string>;
     };
+
+type ProbeState =
+  | { status: "idle" }
+  | { status: "running" }
+  | { status: "invalid"; message: string }
+  | { status: "success"; httpStatus: number }
+  | { status: "reached-absent-job"; httpStatus: number; title: string }
+  | { status: "auth-failure"; httpStatus: number; title: string }
+  | { status: "clock-skew"; httpStatus: number; title: string }
+  | { status: "problem"; httpStatus: number; title: string }
+  | { status: "network-error"; message: string };
+
+type DeveloperSnapshot = {
+  method: string;
+  url: string;
+  headers: Record<string, string>;
+  responseStatus?: number;
+  problemTitle?: string;
+};
 
 export function AuthDiagnostic({
   runtimeConfig,
@@ -62,6 +92,11 @@ export function AuthDiagnostic({
   const [rememberCredential, setRememberCredential] = useState(true);
   const [seedRevealed, setSeedRevealed] = useState(false);
   const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
+  const [probe, setProbe] = useState<ProbeState>({ status: "idle" });
+  const [developerSnapshot, setDeveloperSnapshot] =
+    useState<DeveloperSnapshot | null>(null);
+  const [verboseLogging, setVerboseLogging] = useState(readVerboseLogging);
+  const probeGeneration = useRef(0);
   const [capability, setCapability] = useState<Ed25519Capability | null>(null);
   const ports = useMemo<AuthPreviewPorts>(
     () => ({
@@ -70,7 +105,9 @@ export function AuthDiagnostic({
       buildSigningMaterial:
         authPreviewPorts?.buildSigningMaterial ?? buildRfc9421SigningMaterial,
       signSigningMaterial:
-        authPreviewPorts?.signSigningMaterial ?? signRfc9421SigningMaterial
+        authPreviewPorts?.signSigningMaterial ?? signRfc9421SigningMaterial,
+      buildProbeUrl: authPreviewPorts?.buildProbeUrl ?? buildAuthProbeUrl,
+      runProbe: authPreviewPorts?.runProbe ?? runAuthProbe
     }),
     [authPreviewPorts]
   );
@@ -101,6 +138,16 @@ export function AuthDiagnostic({
     }
     writeRememberedCredential({ keyId, privateSeedHex });
   }, [keyId, privateSeedHex, rememberCredential]);
+
+  useEffect(() => {
+    writeVerboseLogging(verboseLogging);
+  }, [verboseLogging]);
+
+  useEffect(() => {
+    probeGeneration.current += 1;
+    setProbe({ status: "idle" });
+    setDeveloperSnapshot(null);
+  }, [apiClient.origin, keyId, privateSeedHex]);
 
   function forgetCredential() {
     forgetRememberedCredential();
@@ -144,7 +191,7 @@ export function AuthDiagnostic({
         const publicKey = await ports.derivePublicKey(privateSeed);
         const signingInput = {
           method: "GET",
-          url: apiClient.url("/v1/jobs/job:preview"),
+          url: ports.buildProbeUrl(apiClient),
           keyId: credential.keyId,
           privateSeed
         };
@@ -158,6 +205,7 @@ export function AuthDiagnostic({
           keyId: credential.keyId,
           fingerprint: publicKey.spkiSha256Base64Url,
           signatureBase: material.signatureBase,
+          probeUrl: signedRequest.url,
           redactedHeaders: redactHeaderPreview(signedRequest.headers)
         });
       } catch (error) {
@@ -175,6 +223,71 @@ export function AuthDiagnostic({
       cancelled = true;
     };
   }, [apiClient, capability, keyId, privateSeedHex, ports]);
+
+  async function runProbeFromCurrentCredential() {
+    if (preview.status !== "ready") {
+      setProbe({
+        status: "invalid",
+        message: "Enter a valid HTTPS signing credential before running the probe."
+      });
+      return;
+    }
+
+    setProbe({ status: "running" });
+    const currentProbeGeneration = probeGeneration.current;
+    try {
+      const credential = normalizeCredentialMetadata(keyId);
+      const privateSeed = parseRawPrivateSeedHex(privateSeedHex);
+      const signingInput = {
+        method: "GET",
+        url: ports.buildProbeUrl(apiClient),
+        keyId: credential.keyId,
+        privateSeed
+      };
+      const material = await ports.buildSigningMaterial(signingInput);
+      const signedRequest = await ports.signSigningMaterial(privateSeed, material);
+      const redactedHeaders = redactHeaderPreview(signedRequest.headers);
+      if (probeGeneration.current !== currentProbeGeneration) {
+        return;
+      }
+      setDeveloperSnapshot({
+        method: signedRequest.method,
+        url: signedRequest.url,
+        headers: redactedHeaders
+      });
+
+      const result = await ports.runProbe({
+        method: "GET",
+        url: signedRequest.url,
+        headers: signedRequest.headers
+      });
+      if (probeGeneration.current !== currentProbeGeneration) {
+        return;
+      }
+      const nextProbe = probeStateFromResult(result);
+      setProbe(nextProbe);
+      setDeveloperSnapshot({
+        method: signedRequest.method,
+        url: signedRequest.url,
+        headers: redactedHeaders,
+        ...developerSnapshotFromResult(result)
+      });
+      verboseLog({
+        enabled: verboseLogging,
+        label: "auth-probe",
+        headers: signedRequest.headers,
+        status: "httpStatus" in result ? result.httpStatus : result.status
+      });
+    } catch (error) {
+      if (probeGeneration.current !== currentProbeGeneration) {
+        return;
+      }
+      setProbe({
+        status: "invalid",
+        message: error instanceof Error ? error.message : "Probe could not be signed."
+      });
+    }
+  }
 
   return (
     <section className="diagnostic-panel" aria-labelledby="app-title">
@@ -253,15 +366,36 @@ export function AuthDiagnostic({
         </li>
         <li>
           <span>API probe</span>
-          <strong>{apiClient.origin}</strong>
+          <strong>{apiProbeSummary(probe, apiClient.origin)}</strong>
         </li>
       </ul>
-      <PreviewPanel preview={preview} />
+      <PreviewPanel
+        preview={preview}
+        probe={probe}
+        verboseLogging={verboseLogging}
+        developerSnapshot={developerSnapshot}
+        onRunProbe={runProbeFromCurrentCredential}
+        onVerboseLoggingChange={setVerboseLogging}
+      />
     </section>
   );
 }
 
-function PreviewPanel({ preview }: { preview: PreviewState }) {
+function PreviewPanel({
+  preview,
+  probe,
+  verboseLogging,
+  developerSnapshot,
+  onRunProbe,
+  onVerboseLoggingChange
+}: {
+  preview: PreviewState;
+  probe: ProbeState;
+  verboseLogging: boolean;
+  developerSnapshot: DeveloperSnapshot | null;
+  onRunProbe: () => void;
+  onVerboseLoggingChange: (enabled: boolean) => void;
+}) {
   if (preview.status === "idle") {
     return null;
   }
@@ -305,6 +439,10 @@ function PreviewPanel({ preview }: { preview: PreviewState }) {
           <dt>Public key fingerprint</dt>
           <dd>{preview.fingerprint}</dd>
         </div>
+        <div>
+          <dt>Probe URL</dt>
+          <dd>{preview.probeUrl}</dd>
+        </div>
       </dl>
       <label className="preview-block">
         <span>Signature base</span>
@@ -317,6 +455,105 @@ function PreviewPanel({ preview }: { preview: PreviewState }) {
           value={JSON.stringify(preview.redactedHeaders, null, 2)}
         />
       </label>
+      <div className="probe-actions">
+        <button
+          type="button"
+          className="primary-button"
+          onClick={onRunProbe}
+          disabled={probe.status === "running"}
+        >
+          {probe.status === "running" ? "Running probe" : "Run signed probe"}
+        </button>
+        <span>{probeMessage(probe)}</span>
+      </div>
+      <section className="developer-panel" aria-label="Developer details">
+        <div className="developer-panel-header">
+          <h3>Developer details</h3>
+          <label className="checkbox-field">
+            <input
+              type="checkbox"
+              checked={verboseLogging}
+              onChange={(event) => onVerboseLoggingChange(event.currentTarget.checked)}
+            />
+            <span>Verbose console logging</span>
+          </label>
+        </div>
+        <textarea
+          readOnly
+          aria-label="Request and response details"
+          value={developerSnapshotText(developerSnapshot)}
+        />
+      </section>
     </section>
   );
+}
+
+function probeStateFromResult(result: AuthProbeResult): ProbeState {
+  if (result.status === "network-error") {
+    return result;
+  }
+  if (result.status === "success") {
+    return result;
+  }
+  return {
+    status: result.status,
+    httpStatus: result.httpStatus,
+    title: result.problem.title
+  };
+}
+
+function developerSnapshotFromResult(
+  result: AuthProbeResult
+): Pick<DeveloperSnapshot, "responseStatus" | "problemTitle"> {
+  if (result.status === "network-error") {
+    return {
+      problemTitle: result.message
+    };
+  }
+  if (result.status === "success") {
+    return {
+      responseStatus: result.httpStatus
+    };
+  }
+  return {
+    responseStatus: result.httpStatus,
+    problemTitle: result.problem.title
+  };
+}
+
+function apiProbeSummary(probe: ProbeState, origin: string): string {
+  if (probe.status === "idle") {
+    return origin;
+  }
+  return probeMessage(probe);
+}
+
+function probeMessage(probe: ProbeState): string {
+  switch (probe.status) {
+    case "idle":
+      return "Not run";
+    case "running":
+      return "Running";
+    case "invalid":
+      return probe.message;
+    case "success":
+      return `Success (${probe.httpStatus})`;
+    case "reached-absent-job":
+      return `Signed route reached (${probe.httpStatus})`;
+    case "auth-failure":
+      return `Auth failure (${probe.httpStatus}): ${probe.title}`;
+    case "clock-skew":
+      return `Likely clock skew (${probe.httpStatus}): ${probe.title}`;
+    case "problem":
+      return `Problem (${probe.httpStatus}): ${probe.title}`;
+    case "network-error":
+      return `Network error: ${probe.message}`;
+  }
+}
+
+function developerSnapshotText(snapshot: DeveloperSnapshot | null): string {
+  if (snapshot === null) {
+    return "No probe has run.";
+  }
+  return JSON.stringify(snapshot, null, 2);
 }

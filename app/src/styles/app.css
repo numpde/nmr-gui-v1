@@ -124,6 +124,26 @@ h1 {
   cursor: pointer;
 }
 
+.primary-button {
+  min-height: 42px;
+  border: 1px solid #184b73;
+  border-radius: 6px;
+  padding: 8px 12px;
+  background: #1f5f8f;
+  color: #ffffff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.primary-button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.primary-button:not(:disabled):hover {
+  background: #184b73;
+}
+
 .secondary-button:hover {
   background: #eef2f3;
 }
@@ -207,6 +227,49 @@ h1 {
 
 .preview-block textarea {
   min-height: 140px;
+  width: 100%;
+  resize: vertical;
+  border: 1px solid #aeb9c0;
+  border-radius: 6px;
+  padding: 10px;
+  background: #ffffff;
+  color: #172026;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.8125rem;
+}
+
+.probe-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.probe-actions span {
+  color: #26323a;
+  font-weight: 700;
+}
+
+.developer-panel {
+  display: grid;
+  gap: 10px;
+}
+
+.developer-panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.developer-panel h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.developer-panel textarea {
+  min-height: 130px;
   width: 100%;
   resize: vertical;
   border: 1px solid #aeb9c0;
