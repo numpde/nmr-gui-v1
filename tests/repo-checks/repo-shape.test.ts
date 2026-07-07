@@ -1,4 +1,7 @@
-import { existsSync, readdirSync, statSync } from "node:fs";
+// Repo-checks are executable ownership contracts for this repository shape.
+// They intentionally avoid broad generic linting and only protect boundaries
+// decided in the design notes.
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -12,11 +15,119 @@ function listDir(relativePath: string): string[] {
   return readdirSync(repoPath(relativePath)).sort();
 }
 
+function readRepoFile(relativePath: string): string {
+  return readFileSync(repoPath(relativePath), "utf8");
+}
+
+function walk(relativePath = ""): string[] {
+  const absolutePath = repoPath(relativePath);
+  if (!existsSync(absolutePath)) {
+    return [];
+  }
+
+  const entries = readdirSync(absolutePath, { withFileTypes: true });
+  const paths: string[] = [];
+  for (const entry of entries) {
+    const childPath = path.join(relativePath, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === ".git") {
+        continue;
+      }
+      paths.push(childPath, ...walk(childPath));
+    } else {
+      paths.push(childPath);
+    }
+  }
+  return paths.sort();
+}
+
 function expectMissing(relativePath: string): void {
   expect(
     existsSync(repoPath(relativePath)),
     `${relativePath} must not exist`
   ).toBe(false);
+}
+
+function activeYamlLines(content: string): string[] {
+  return content
+    .split("\n")
+    .filter((line) => line.trim() !== "" && !line.trimStart().startsWith("#"));
+}
+
+function hasYamlKey(content: string, key: string): boolean {
+  return activeYamlLines(content).some((line) =>
+    new RegExp(`^\\s*${key}:`).test(line)
+  );
+}
+
+function yamlScalarValue(content: string, key: string): string | undefined {
+  const match = activeYamlLines(content)
+    .map((line) => line.match(new RegExp(`^\\s*${key}:\\s*(.+?)\\s*$`)))
+    .find((lineMatch) => lineMatch !== null);
+  return match?.[1];
+}
+
+function yamlListItems(content: string, key: string): string[] {
+  const lines = activeYamlLines(content);
+  const items: string[] = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (line === undefined) {
+      continue;
+    }
+    const match = line.match(new RegExp(`^(\\s*)${key}:\\s*$`));
+    if (!match) {
+      continue;
+    }
+
+    const keyIndentText = match[1];
+    if (keyIndentText === undefined) {
+      continue;
+    }
+    const keyIndent = keyIndentText.length;
+    for (let childIndex = index + 1; childIndex < lines.length; childIndex += 1) {
+      const childLine = lines[childIndex];
+      if (childLine === undefined) {
+        continue;
+      }
+      const childIndent = childLine.match(/^(\s*)/)?.[1]?.length ?? 0;
+      if (childIndent <= keyIndent) {
+        break;
+      }
+
+      const item = childLine.match(/^\s*-\s+(.+?)\s*$/)?.[1];
+      if (item) {
+        items.push(item);
+      }
+    }
+  }
+  return items;
+}
+
+function hasInlineYamlList(content: string, key: string): boolean {
+  return activeYamlLines(content).some((line) =>
+    new RegExp(`^\\s*${key}:\\s*\\[`).test(line)
+  );
+}
+
+function makeRecipeLinesForTarget(makefile: string, target: string): string[] {
+  const lines = makefile.split("\n");
+  const recipeLines: string[] = [];
+  let inTarget = false;
+
+  for (const line of lines) {
+    if (new RegExp(`^${target}:`).test(line)) {
+      inTarget = true;
+      continue;
+    }
+    if (inTarget && /^[^#\t ][^:]*:/.test(line)) {
+      break;
+    }
+    if (inTarget && line.startsWith("\t")) {
+      recipeLines.push(line);
+    }
+  }
+  return recipeLines;
 }
 
 describe("repository shape", () => {
@@ -27,6 +138,10 @@ describe("repository shape", () => {
     expectMissing("vite.config.ts");
     expectMissing("vitest.config.ts");
     expectMissing("playwright.config.ts");
+    expectMissing("yarn.lock");
+    expectMissing("pnpm-lock.yaml");
+    expectMissing("bun.lock");
+    expectMissing("bun.lockb");
 
     expect(statSync(repoPath("app", "package.json")).isFile()).toBe(true);
     expect(statSync(repoPath("app", "package-lock.json")).isFile()).toBe(true);
@@ -45,6 +160,61 @@ describe("repository shape", () => {
     expect(listDir("docker/containers")).toEqual(["npm-deps"]);
   });
 
+  it("keeps the test taxonomy materialized only by real tests", () => {
+    expect(listDir("tests")).toEqual(["repo-checks", "unit"]);
+    expect(listDir("tests/unit")).toContain("normative");
+    expectMissing("tests/helpers");
+    expectMissing("tests/e2e");
+
+    const allowedTestDirectories = [
+      "tests/repo-checks",
+      "tests/unit",
+      "tests/unit/adversarial",
+      "tests/unit/helpers",
+      "tests/unit/known_risks",
+      "tests/unit/normative"
+    ];
+
+    for (const relativePath of walk("tests")) {
+      if (statSync(repoPath(relativePath)).isDirectory()) {
+        expect(
+          allowedTestDirectories,
+          `${relativePath} must be an allowed materialized test directory`
+        ).toContain(relativePath);
+        expect(
+          walk(relativePath).some((childPath) =>
+            statSync(repoPath(childPath)).isFile()
+          ),
+          `${relativePath} must contain real test/helper files`
+        ).toBe(true);
+      }
+    }
+  });
+
+  it("keeps app source free of colocated tests", () => {
+    for (const relativePath of walk("app/src")) {
+      expect(relativePath).not.toMatch(/\.(test|spec)\.[cm]?[jt]sx?$/);
+    }
+  });
+
+  it("keeps Make test entrypoints Docker-backed", () => {
+    const makefile = readRepoFile("Makefile");
+    expect(makefile).toMatch(/^tests: tests\/unit tests\/repo-checks$/m);
+    expect(makefile).toMatch(/^tests\/unit:$/m);
+    expect(makefile).toMatch(/^tests\/repo-checks:$/m);
+    expect(makefile).not.toMatch(/^tests\/e2e:$/m);
+
+    const recipeLines = [
+      ...makeRecipeLinesForTarget(makefile, "tests/unit"),
+      ...makeRecipeLinesForTarget(makefile, "tests/repo-checks")
+    ];
+    for (const line of recipeLines) {
+      expect(line.trimStart()).not.toMatch(
+        /^@?(npm|node|npx|yarn|pnpm|bun)\b/
+      );
+    }
+  });
+
   it("does not commit generated dependency or build artifacts", () => {
     for (const relativePath of [
       "node_modules",
@@ -55,9 +225,105 @@ describe("repository shape", () => {
       "app/coverage",
       "runtime-config.js",
       "app/public/runtime-config.js",
-      "app/dist/runtime-config.js"
+      "app/dist/runtime-config.js",
+      ".env"
     ]) {
       expectMissing(relativePath);
+    }
+
+    for (const relativePath of walk("config/runtime")) {
+      expect(relativePath).not.toMatch(/\.env$/);
+    }
+  });
+
+  it("keeps local artifact ignores explicit", () => {
+    const gitignore = readRepoFile(".gitignore");
+    for (const ignoredPath of [
+      "app/node_modules/",
+      "app/dist/",
+      "app/.vite/",
+      "app/coverage/",
+      "config/runtime/*.env",
+      "!config/runtime/*.env.example"
+    ]) {
+      expect(gitignore).toContain(ignoredPath);
+    }
+  });
+
+  it("keeps compose files inside the reviewed lane inventory", () => {
+    expect(listDir("docker/compose")).toEqual([
+      "npm-deps.build-from-package-lock.yml",
+      "npm-deps.update-package-lock.yml",
+      "tests.repo-checks.yml",
+      "tests.unit.yml"
+    ]);
+
+    for (const relativePath of walk("docker/compose")) {
+      if (!relativePath.endsWith(".yml")) {
+        continue;
+      }
+      const compose = readRepoFile(relativePath);
+      expect(hasYamlKey(compose, "name")).toBe(false);
+      expect(hasYamlKey(compose, "container_name")).toBe(false);
+      expect(hasYamlKey(compose, "devices")).toBe(false);
+      expect(hasYamlKey(compose, "env_file")).toBe(false);
+      expect(hasInlineYamlList(compose, "ports")).toBe(false);
+      expect(hasInlineYamlList(compose, "volumes")).toBe(false);
+      expect(
+        activeYamlLines(compose).some((line) => line.includes("/var/run/docker.sock"))
+      ).toBe(false);
+      const networkMode = yamlScalarValue(compose, "network_mode");
+      if (networkMode !== undefined) {
+        expect(networkMode).not.toMatch(/^"?host"?$/);
+      }
+      if (hasYamlKey(compose, "command")) {
+        expect(yamlScalarValue(compose, "read_only")).toBe("true");
+      }
+
+      for (const volume of yamlListItems(compose, "volumes")) {
+        const [source = ""] = volume.split(":");
+        const isWorkspaceSource =
+          source.startsWith("../") || source.startsWith("${NPM_DEPS_INPUT_DIR");
+        if (isWorkspaceSource) {
+          expect(volume, `${relativePath} source mounts must be read-only`).toMatch(
+            /:ro(?:\s|$)/
+          );
+        }
+        if (volume.includes(":rw")) {
+          expect(volume, `${relativePath} writable mounts must be explicit`).toBe(
+            "${NPM_DEPS_OUTPUT_DIR:?missing_NPM_DEPS_OUTPUT_DIR}:/out:rw"
+          );
+        }
+      }
+
+      for (const port of yamlListItems(compose, "ports")) {
+        expect(port, `${relativePath} ports must bind loopback`).toMatch(
+          /^["']?127\.0\.0\.1:/
+        );
+      }
+    }
+  });
+
+  it("keeps Dockerfiles pinned and dependency build context narrow", () => {
+    const dockerfile = readRepoFile("docker/containers/npm-deps/Dockerfile");
+    const fromLines = dockerfile
+      .split("\n")
+      .filter((line) => line.trimStart().startsWith("FROM "));
+    expect(fromLines.length).toBeGreaterThan(0);
+    for (const fromLine of fromLines) {
+      expect(fromLine).toMatch(/^FROM .+@sha256:[a-f0-9]{64}(?:\s+AS\s+\S+)?$/);
+      expect(fromLine).not.toMatch(/:latest\b/);
+    }
+
+    const dependencyBuildCompose = readRepoFile(
+      "docker/compose/npm-deps.build-from-package-lock.yml"
+    );
+    expect(yamlScalarValue(dependencyBuildCompose, "context")).toBe("../../app");
+  });
+
+  it("does not copy the API contract snapshot under app", () => {
+    for (const relativePath of walk("app")) {
+      expect(relativePath).not.toMatch(/nmr_api_public\.v1\.json$/);
     }
   });
 });
