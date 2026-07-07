@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+
+import { createApiClient } from "../../../src/api/client";
+import { normalizeCredentialMetadata } from "../../../src/auth/credential-metadata";
+import { decodeProblemResponse } from "../../../src/problem/problem-response";
+
+describe("source boundary modules", () => {
+  it("builds API URLs from runtime config", () => {
+    const client = createApiClient({
+      nmrApiOrigin: "https://api.example.test"
+    });
+
+    expect(client.origin).toBe("https://api.example.test");
+    expect(client.url("/health")).toBe("https://api.example.test/health");
+  });
+
+  it("normalizes credential display metadata without accepting empty ids", () => {
+    expect(normalizeCredentialMetadata("  operator-key  ")).toEqual({
+      keyId: "operator-key"
+    });
+    expect(() => normalizeCredentialMetadata("  ")).toThrow(
+      "Credential key id is required."
+    );
+  });
+
+  it("decodes RFC 7807 problem details without requiring a live API", () => {
+    expect(
+      decodeProblemResponse(
+        401,
+        "application/problem+json",
+        JSON.stringify({
+          status: 401,
+          title: "Invalid signature",
+          detail: "Signature expired.",
+          type: "https://api.example.test/problems/invalid-signature"
+        })
+      )
+    ).toEqual({
+      status: 401,
+      title: "Invalid signature",
+      detail: "Signature expired.",
+      type: "https://api.example.test/problems/invalid-signature"
+    });
+  });
+
+  it("falls back when a response is not a usable problem document", () => {
+    expect(decodeProblemResponse(502, "text/plain", "bad gateway")).toEqual({
+      status: 502,
+      title: "HTTP 502"
+    });
+    expect(
+      decodeProblemResponse(500, "application/problem+json", "not-json")
+    ).toEqual({
+      status: 500,
+      title: "HTTP 500"
+    });
+  });
+});

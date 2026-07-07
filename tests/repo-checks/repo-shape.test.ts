@@ -141,6 +141,32 @@ function dockerfileArgs(content: string): Map<string, string> {
   return args;
 }
 
+function sourceFiles(): string[] {
+  return walk("app/src").filter((relativePath) =>
+    /\.(ts|tsx)$/.test(relativePath)
+  );
+}
+
+function importSpecifiers(source: string): string[] {
+  const specifiers: string[] = [];
+  const importPattern =
+    /(?:import\s+(?:type\s+)?[^'"]*?\s+from\s+|import\s+|import\s*\()\s*["']([^"']+)["']/g;
+  for (const match of source.matchAll(importPattern)) {
+    const specifier = match[1];
+    if (specifier !== undefined) {
+      specifiers.push(specifier);
+    }
+  }
+  return specifiers;
+}
+
+function resolvedSourceImport(fromFile: string, specifier: string): string | null {
+  if (!specifier.startsWith(".")) {
+    return null;
+  }
+  return path.normalize(path.join(path.dirname(fromFile), specifier));
+}
+
 function topLevelProjectEntries(): string[] {
   return listDir(".").filter(
     (entry) => ![".agents", ".codex", ".git"].includes(entry)
@@ -239,6 +265,67 @@ describe("repository shape", () => {
   it("keeps app source free of colocated tests", () => {
     for (const relativePath of walk("app/src")) {
       expect(relativePath).not.toMatch(/\.(test|spec)\.[cm]?[jt]sx?$/);
+    }
+  });
+
+  it("keeps app source ownership under reviewed top-level folders", () => {
+    const allowedSourceRoots = [
+      "api",
+      "auth",
+      "config",
+      "features",
+      "problem",
+      "styles",
+      "ui"
+    ];
+
+    for (const relativePath of walk("app/src")) {
+      const sourcePath = path.relative("app/src", relativePath);
+      if (sourcePath === "") {
+        continue;
+      }
+      const [rootEntry = ""] = sourcePath.split(path.sep);
+      if (statSync(repoPath(relativePath)).isDirectory()) {
+        expect(
+          allowedSourceRoots,
+          `${relativePath} must be a reviewed source root`
+        ).toContain(rootEntry);
+      } else if (sourcePath.includes(path.sep)) {
+        expect(
+          allowedSourceRoots,
+          `${relativePath} must live under a reviewed source root`
+        ).toContain(rootEntry);
+      } else {
+        expect(["App.tsx", "main.tsx", "vite-env.d.ts"]).toContain(sourcePath);
+      }
+    }
+  });
+
+  it("keeps obvious app import direction boundaries", () => {
+    for (const relativePath of sourceFiles()) {
+      const source = readRepoFile(relativePath);
+      const resolvedImports = importSpecifiers(source)
+        .map((specifier) => resolvedSourceImport(relativePath, specifier))
+        .filter((specifier) => specifier !== null);
+
+      if (relativePath.startsWith("app/src/api/")) {
+        expect(resolvedImports).not.toContainEqual(
+          expect.stringMatching(/^app\/src\/(?:auth|features|ui)\//)
+        );
+      }
+      if (relativePath.startsWith("app/src/auth/")) {
+        expect(resolvedImports).not.toContainEqual(
+          expect.stringMatching(/^app\/src\/(?:api|features|problem|ui)\//)
+        );
+      }
+      if (relativePath.startsWith("app/src/problem/")) {
+        expect(resolvedImports).not.toContainEqual(
+          expect.stringMatching(/^app\/src\/(?:api|auth|features|ui)\//)
+        );
+      }
+      if (!relativePath.startsWith("app/src/api/")) {
+        expect(source).not.toMatch(/nmr_api_public\.v1\.json/);
+      }
     }
   });
 
