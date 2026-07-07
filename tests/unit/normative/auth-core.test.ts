@@ -110,6 +110,12 @@ describe("auth core", () => {
     expect(nonce.value).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(nonce.value).not.toContain("=");
     expect(base64UrlEncode(nonce.bytes)).toBe(nonce.value);
+    expect(() => createRequestNonce(15)).toThrow(
+      "Request nonce must contain at least 16 random bytes."
+    );
+    expect(() => createRequestNonce(16.5)).toThrow(
+      "Request nonce must contain at least 16 random bytes."
+    );
   });
 
   it("creates browser-clock timestamps with a 60-second default lifetime", () => {

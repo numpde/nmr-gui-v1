@@ -8,7 +8,7 @@ export type RequestNonce = {
 };
 
 export function createRequestNonce(byteLength = MINIMUM_NONCE_BYTES): RequestNonce {
-  if (byteLength < MINIMUM_NONCE_BYTES) {
+  if (!Number.isInteger(byteLength) || byteLength < MINIMUM_NONCE_BYTES) {
     throw new Error("Request nonce must contain at least 16 random bytes.");
   }
 
