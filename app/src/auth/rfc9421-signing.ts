@@ -51,7 +51,9 @@ type DerivedTarget = {
   query: string;
 };
 
-type SigningMaterial = {
+export type Rfc9421SigningMaterial = {
+  method: string;
+  url: string;
   coveredComponents: string[];
   signatureInputMember: string;
   signatureInputHeader: string;
@@ -65,15 +67,22 @@ export async function signRfc9421Request(
   input: Rfc9421SigningInput
 ): Promise<Rfc9421SignedRequest> {
   const material = await buildRfc9421SigningMaterial(input);
-  const key = await importEd25519SigningKey(input.privateSeed);
+  return signRfc9421SigningMaterial(input.privateSeed, material);
+}
+
+export async function signRfc9421SigningMaterial(
+  privateSeed: RawPrivateSeed,
+  material: Rfc9421SigningMaterial
+): Promise<Rfc9421SignedRequest> {
+  const key = await importEd25519SigningKey(privateSeed);
   const signature = await signEd25519Bytes(
     key,
     new TextEncoder().encode(material.signatureBase)
   );
 
   return {
-    method: normalizeMethod(input.method),
-    url: input.url,
+    method: material.method,
+    url: material.url,
     headers: {
       ...material.headers,
       "Signature-Input": material.signatureInputHeader,
@@ -88,7 +97,7 @@ export async function signRfc9421Request(
 
 export async function buildRfc9421SigningMaterial(
   input: Rfc9421SigningInput
-): Promise<SigningMaterial> {
+): Promise<Rfc9421SigningMaterial> {
   const method = normalizeMethod(input.method);
   const target = deriveHttpsTarget(input.url);
   const keyId = normalizeCredentialMetadata(input.keyId).keyId;
@@ -118,6 +127,8 @@ export async function buildRfc9421SigningMaterial(
   });
 
   return {
+    method,
+    url: input.url,
     coveredComponents,
     signatureInputMember,
     signatureInputHeader,

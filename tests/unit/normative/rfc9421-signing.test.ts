@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { buildRfc9421SigningMaterial, signRfc9421Request } from "../../../src/auth/rfc9421-signing";
+import {
+  buildRfc9421SigningMaterial,
+  signRfc9421Request,
+  signRfc9421SigningMaterial
+} from "../../../src/auth/rfc9421-signing";
 import { parseRawPrivateSeedHex } from "../../../src/auth/private-seed";
 
 const SEED = parseRawPrivateSeedHex(
@@ -85,6 +89,26 @@ describe("RFC 9421 signing", () => {
     );
     expect("signatureBase" in signed).toBe(false);
     expect(JSON.stringify(signed)).not.toContain(SEED.normalizedHex);
+  });
+
+  it("can sign already-built material so previews and signed headers match", async () => {
+    const input = {
+      method: "GET",
+      url: "https://api.example.test/v1/jobs/job:preview",
+      keyId: "credential:test-ed25519",
+      privateSeed: SEED,
+      nonce: NONCE,
+      timestamps: TIMESTAMPS
+    };
+    const material = await buildRfc9421SigningMaterial(input);
+    const signed = await signRfc9421SigningMaterial(SEED, material);
+
+    expect(material.signatureBase).toContain(material.signatureInputMember);
+    expect(signed.headers["Signature-Input"]).toBe(material.signatureInputHeader);
+    expect(signed.method).toBe(material.method);
+    expect(signed.url).toBe(material.url);
+    expect(signed.nonce).toBe(NONCE.value);
+    expect(signed.created).toBe(TIMESTAMPS.created);
   });
 
   it("builds the bodyless component profile for read requests", async () => {

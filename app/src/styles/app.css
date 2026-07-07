@@ -156,12 +156,78 @@ h1 {
   font-size: 1rem;
 }
 
+.preview-panel {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 16px;
+  max-width: 1040px;
+  border-top: 1px solid #c8d0d5;
+  padding-top: 24px;
+}
+
+.preview-panel h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.2;
+}
+
+.preview-panel p {
+  margin: 0;
+  color: #57616a;
+}
+
+.preview-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.preview-facts div,
+.preview-block {
+  display: grid;
+  gap: 6px;
+}
+
+.preview-facts dt,
+.preview-block span {
+  color: #57616a;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.preview-facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: #26323a;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.875rem;
+}
+
+.preview-block textarea {
+  min-height: 140px;
+  width: 100%;
+  resize: vertical;
+  border: 1px solid #aeb9c0;
+  border-radius: 6px;
+  padding: 10px;
+  background: #ffffff;
+  color: #172026;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.8125rem;
+}
+
 @media (max-width: 760px) {
   .app-shell {
     padding: 20px;
   }
 
   .diagnostic-panel {
+    grid-template-columns: 1fr;
+  }
+
+  .preview-facts {
     grid-template-columns: 1fr;
   }
 }
