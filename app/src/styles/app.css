@@ -39,6 +39,11 @@ select {
   max-width: 1040px;
 }
 
+.diagnostic-main {
+  display: grid;
+  gap: 24px;
+}
+
 .eyebrow {
   margin: 0 0 8px;
   color: #57616a;
@@ -51,6 +56,76 @@ h1 {
   margin: 0;
   font-size: 2.25rem;
   line-height: 1.1;
+}
+
+.credential-form {
+  display: grid;
+  gap: 16px;
+  max-width: 560px;
+}
+
+.field,
+.checkbox-field {
+  display: grid;
+  gap: 6px;
+  color: #26323a;
+  font-weight: 700;
+}
+
+.field span,
+.checkbox-field span {
+  color: #57616a;
+  font-size: 0.875rem;
+}
+
+.field input {
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid #aeb9c0;
+  border-radius: 6px;
+  padding: 8px 10px;
+  background: #ffffff;
+  color: #172026;
+}
+
+.password-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.credential-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.checkbox-field {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+}
+
+.checkbox-field input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+
+.secondary-button {
+  min-height: 42px;
+  border: 1px solid #95a2aa;
+  border-radius: 6px;
+  padding: 8px 12px;
+  background: #ffffff;
+  color: #26323a;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.secondary-button:hover {
+  background: #eef2f3;
 }
 
 .state-list {
