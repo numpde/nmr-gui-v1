@@ -97,10 +97,13 @@ guard-npm-deps-update-worktree:
 guard-reviewed-top-level:
 	@# Repo-checks intentionally avoid mounting the whole checkout into Node.
 	@# Keep the host-owned top-level inventory check outside that container.
-	@allowed=' .github .gitignore Makefile api-contract app config docker notes tests '; \
+	@allowed=' .dockerignore .github .gitignore Makefile api-contract app config docker notes tests '; \
 	status=0; \
 	while IFS= read -r entry; do \
 		case "$$entry" in .git|.agents|.codex) continue ;; esac; \
+		if git check-ignore -q -- "$$entry"; then \
+			continue; \
+		fi; \
 		case "$$allowed" in *" $$entry "*) ;; \
 			*) \
 				printf '%s\n' "$$entry must be reviewed before it is added at repo root." >&2; \

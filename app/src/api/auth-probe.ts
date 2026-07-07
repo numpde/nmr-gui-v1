@@ -56,17 +56,18 @@ export async function runAuthProbe(
       await response.text()
     );
     const { problem } = decodedProblem;
-    if (isLikelyClockSkew(problem)) {
+    if (isAuthStatus(response.status) && isLikelyClockSkew(problem)) {
       return { status: "clock-skew", httpStatus: response.status, problem };
     }
     if (
       response.status === 404 &&
       decodedProblem.source === "problem-json" &&
-      problem.status === 404
+      problem.status === 404 &&
+      isLikelyAbsentJob(problem)
     ) {
       return { status: "reached-absent-job", httpStatus: 404, problem };
     }
-    if (response.status === 401 || response.status === 403) {
+    if (isAuthStatus(response.status)) {
       return { status: "auth-failure", httpStatus: response.status, problem };
     }
     return { status: "problem", httpStatus: response.status, problem };
@@ -78,11 +79,22 @@ export async function runAuthProbe(
   }
 }
 
+function isAuthStatus(status: number): boolean {
+  return status === 401 || status === 403;
+}
+
 function isLikelyClockSkew(problem: ApiProblem): boolean {
   const problemText = [problem.title, problem.detail, problem.type]
     .filter((value) => value !== undefined)
     .join(" ");
-  return /\b(clock|created|expired|expires|signature expired|timestamp|time)\b/i.test(
+  return /\b(clock|created|expired|expires|signature expired|timestamp)\b/i.test(
     problemText
   );
+}
+
+function isLikelyAbsentJob(problem: ApiProblem): boolean {
+  const problemText = [problem.title, problem.detail, problem.type]
+    .filter((value) => value !== undefined)
+    .join(" ");
+  return /\bjob\b/i.test(problemText) && /\b(not found|absent|missing)\b/i.test(problemText);
 }

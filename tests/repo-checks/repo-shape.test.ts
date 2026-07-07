@@ -1,7 +1,16 @@
 // Repo-checks are executable ownership contracts for this repository shape.
 // They intentionally avoid broad generic linting and only protect boundaries
 // decided in the design notes.
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync
+} from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -177,6 +186,7 @@ describe("repository shape", () => {
   it("keeps the top-level project tree reviewed", () => {
     const allowedTopLevelEntries = [
       ".github",
+      ".dockerignore",
       ".gitignore",
       "Makefile",
       "api-contract",
@@ -363,6 +373,7 @@ describe("repository shape", () => {
     expect(makefile).toMatch(/^dev\/up: npm-deps\/build-from-package-lock$/m);
     expect(makefile).toMatch(/^web\/up: web\/build-from-source$/m);
     expect(makefile).not.toMatch(/^tests\/e2e:$/m);
+    expect(makefile).toContain("git check-ignore -q --");
 
     const recipeLines = [
       ...makeRecipeLinesForTarget(makefile, "tests/unit"),
@@ -452,6 +463,30 @@ describe("repository shape", () => {
     );
   });
 
+  it("keeps browser runtime assets local to the app bundle", () => {
+    const allowedHttpLiterals = new Map([
+      ["app/src/features/auth-diagnostic/AuthDiagnostic.tsx", ['startsWith("http://")']]
+    ]);
+    const runtimeAssetFiles = [
+      "app/index.html",
+      "app/src/styles/app.css",
+      ...sourceFiles()
+    ];
+    for (const relativePath of runtimeAssetFiles) {
+      const source = readRepoFile(relativePath);
+      const sourceWithoutAllowedLiterals = (
+        allowedHttpLiterals.get(relativePath) ?? []
+      ).reduce(
+        (currentSource, literal) => currentSource.replaceAll(literal, ""),
+        source
+      );
+      expect(
+        sourceWithoutAllowedLiterals,
+        `${relativePath} must not contain remote browser runtime URL literals`
+      ).not.toMatch(/https?:\/\//i);
+    }
+  });
+
   it("keeps repo-checks on explicit read-only project mounts", () => {
     const makefile = readRepoFile("Makefile");
     const repoChecksCompose = readRepoFile("docker/compose/tests.repo-checks.yml");
@@ -461,6 +496,7 @@ describe("repository shape", () => {
 
     for (const mount of [
       "../../.github:/repo/.github:ro",
+      "../../.dockerignore:/repo/.dockerignore:ro",
       "../../.gitignore:/repo/.gitignore:ro",
       "../../Makefile:/repo/Makefile:ro",
       "../../api-contract:/repo/api-contract:ro",
@@ -572,6 +608,22 @@ describe("repository shape", () => {
       "docker/compose/npm-deps.build-from-package-lock.yml"
     );
     expect(yamlScalarValue(dependencyBuildCompose, "context")).toBe("../../app");
+
+    const dockerignore = readRepoFile(".dockerignore");
+    for (const ignoredPath of [
+      ".git",
+      ".agents",
+      ".codex",
+      ".env",
+      ".env.*",
+      "config/runtime/*.env",
+      "app/node_modules",
+      "app/dist",
+      "app/.vite",
+      "app/coverage"
+    ]) {
+      expect(dockerignore).toContain(ignoredPath);
+    }
   });
 
   it("keeps dev runtime config explicit and loopback-only", () => {
@@ -648,6 +700,53 @@ describe("repository shape", () => {
     expect(sharedRuntimeWriter).toContain("*[!0-9A-Fa-f:.]*");
     expect(entrypoint).toContain("/tmp/runtime-config.js");
     expect(entrypoint).not.toContain("/usr/share/nginx/html/runtime-config.js");
+  });
+
+  it("exercises the shared runtime config writer contract", () => {
+    const scriptPath = repoPath("docker/containers/shared/write-runtime-config.sh");
+    const validOrigins = [
+      "https://api.example.test",
+      "https://127.0.0.1:8000",
+      "https://[::1]:8000"
+    ];
+    const invalidOrigins = [
+      "ftp://api.example.test",
+      "https://api.example.test/v1",
+      "https://user:pass@api.example.test",
+      "https://api.example.test:70000",
+      "https://api.example.test\";alert(1)//"
+    ];
+
+    for (const origin of validOrigins) {
+      const tempDir = mkdtempSync(path.join(os.tmpdir(), "nmr-runtime-config-"));
+      const outputPath = path.join(tempDir, "runtime-config.js");
+      try {
+        execFileSync(scriptPath, [outputPath], {
+          env: { ...process.env, NMR_API_ORIGIN: origin }
+        });
+        expect(readFileSync(outputPath, "utf8")).toBe(
+          `window.__NMR_GUI_RUNTIME_CONFIG__ = {"nmrApiOrigin":"${origin}"};\n`
+        );
+      } finally {
+        rmSync(tempDir, { recursive: true, force: true });
+      }
+    }
+
+    for (const origin of invalidOrigins) {
+      const tempDir = mkdtempSync(path.join(os.tmpdir(), "nmr-runtime-config-"));
+      const outputPath = path.join(tempDir, "runtime-config.js");
+      try {
+        expect(() =>
+          execFileSync(scriptPath, [outputPath], {
+            env: { ...process.env, NMR_API_ORIGIN: origin },
+            stdio: "pipe"
+          })
+        ).toThrow();
+        expect(existsSync(outputPath)).toBe(false);
+      } finally {
+        rmSync(tempDir, { recursive: true, force: true });
+      }
+    }
   });
 
   it("does not copy the API contract snapshot under app", () => {

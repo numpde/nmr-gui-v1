@@ -142,6 +142,19 @@ describe("auth probe API helper", () => {
           }
         )
     );
+    const genericProblem404 = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            status: 404,
+            title: "Page not found"
+          }),
+          {
+            status: 404,
+            headers: { "content-type": "application/problem+json" }
+          }
+        )
+    );
 
     await expect(runAuthProbe(SIGNED_GET, generic404)).resolves.toEqual({
       status: "problem",
@@ -153,9 +166,14 @@ describe("auth probe API helper", () => {
       httpStatus: 404,
       problem: { status: 502, title: "Proxy problem" }
     });
+    await expect(runAuthProbe(SIGNED_GET, genericProblem404)).resolves.toEqual({
+      status: "problem",
+      httpStatus: 404,
+      problem: { status: 404, title: "Page not found" }
+    });
   });
 
-  it("classifies likely clock-skew and network failures", async () => {
+  it("classifies likely auth clock-skew and network failures", async () => {
     const clockSkew = vi.fn(
       async () =>
         new Response(
@@ -186,6 +204,28 @@ describe("auth probe API helper", () => {
     await expect(runAuthProbe(SIGNED_GET, networkFailure)).resolves.toEqual({
       status: "network-error",
       message: "Failed to fetch"
+    });
+  });
+
+  it("does not classify non-auth time wording as clock skew", async () => {
+    const serverProblem = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            status: 500,
+            title: "Upstream timeout"
+          }),
+          {
+            status: 500,
+            headers: { "content-type": "application/problem+json" }
+          }
+        )
+    );
+
+    await expect(runAuthProbe(SIGNED_GET, serverProblem)).resolves.toEqual({
+      status: "problem",
+      httpStatus: 500,
+      problem: { status: 500, title: "Upstream timeout" }
     });
   });
 });
