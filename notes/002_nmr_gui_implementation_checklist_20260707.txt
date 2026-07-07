@@ -168,7 +168,7 @@ Dependency resolution, lockfile writes, and cached dependency image ownership.
 
 Pledge:
 
-- [ ] I pledge to keep dependency resolution, lockfile writes, and dependency
+- [x] I pledge to keep dependency resolution, lockfile writes, and dependency
       image materialization separate; to reject host-npm shortcuts; to verify
       the locked lane before moving on; and to commit one coherent concern with
       an explicit pathspec.
@@ -180,9 +180,9 @@ Checklist:
 - [x] Add `docker/compose/npm-deps.update-package-lock.yml`.
 - [x] Add `make npm-deps/build-from-package-lock`.
 - [x] Add `make npm-deps/update-package-lock`.
-- [ ] Use `npm-deps/update-package-lock` to create or update
+- [x] Use `npm-deps/update-package-lock` to create or update
       `app/package-lock.json`.
-- [ ] Make `npm-deps/build-from-package-lock` consume `app/package-lock.json`
+- [x] Make `npm-deps/build-from-package-lock` consume `app/package-lock.json`
       and produce `nmr-gui/npm-deps:built-from-package-lock`.
 - [x] Keep `app/package-lock.json` as the only npm lockfile.
 - [x] Ensure locked build lanes do not update package metadata.
@@ -192,7 +192,7 @@ Checklist:
 - [x] Gate lockfile update on a clean worktree except `app/package.json` and
       `app/package-lock.json`.
 - [ ] Keep locked test/build lanes networkless after the dependency image exists.
-- [ ] Permit network only in the dependency image build/update lanes.
+- [x] Permit network only in the dependency image build/update lanes.
 - [ ] Ensure test/build compose lanes do not run `npm install`, `npm ci`, or
       lockfile writes themselves; they may only consume the dependency image or
       explicitly invoke the dependency-image lane.
@@ -203,9 +203,9 @@ Checklist:
 
 Done means:
 
-- [ ] Dependency image build and lockfile update are separate operations.
-- [ ] The locked dependency lane can be called by test/build lanes.
-- [ ] There is no host `node_modules/` contract.
+- [x] Dependency image build and lockfile update are separate operations.
+- [x] The locked dependency lane can be called by test/build lanes.
+- [x] There is no host `node_modules/` contract.
 
 
 Chunk 3: test taxonomy and first verification lanes
