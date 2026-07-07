@@ -1,0 +1,555 @@
+NMR GUI implementation checklist
+================================
+
+Date: 2026-07-07
+
+Purpose
+-------
+
+This note turns `notes/001_nmr_gui_design_questions_20260706.txt` into an
+implementation checklist.
+
+Implementation authority:
+
+Use later decisions in the design note when earlier decisions conflict. In
+particular, Decision 97 supersedes earlier root-workspace/root-lockfile
+language: the JavaScript toolchain root is `app/`, and the npm lockfile is
+`app/package-lock.json`.
+
+It is a map, not a script. Work in small chunks. For each chunk, inspect the
+current repo first, implement the smallest coherent slice, run the narrowest
+container-backed verification that proves it, read the diff back for ownership
+and naming drift, then commit that slice with an explicit pathspec:
+
+```text
+git commit -m "..." -- path/to/file ...
+```
+
+The implementation should keep the same engineering bar as the Agent Mail code
+beauty notes: make ownership obvious, fail at the boundary that owns the fact,
+avoid silent defaults, avoid unearned abstractions, and delete or defer structure
+that is not yet carrying real weight.
+
+Do not mark a checkbox complete because a file exists. Mark it complete only
+when the owning boundary is implemented, verified where possible, and read back
+for drift against the design note.
+
+
+Global rules
+------------
+
+- [ ] Keep `app/` as the single JavaScript/npm/toolchain root.
+- [ ] Do not create a root `package.json`, root `package-lock.json`, or npm
+      workspace until a second real JavaScript package exists.
+- [ ] Keep Docker implementation under `docker/compose/` and
+      `docker/containers/`.
+- [ ] Keep tests only under `tests/`; do not colocate `*.test.*` under `app/`.
+- [ ] Use hyphens for non-imported ops paths and underscores for test taxonomy
+      names such as `known_risks`.
+- [ ] Prefer lane-local helpers and fixtures. Add shared `tests/helpers/` only
+      after real cross-lane reuse appears.
+- [ ] Do not scaffold e2e or Playwright config until the e2e lane is actually
+      implemented.
+- [ ] Do not add broad audit tooling. Repo-checks should be concrete executable
+      contracts for this repo.
+- [ ] Keep generated runtime config out of the repo and out of built app source.
+- [ ] Keep private seed material out of URLs, logs, screenshots, generated
+      artifacts, request inspectors, and unconditional console output.
+- [ ] Add repo checks as soon as a contract exists; do not rely on the checklist
+      alone to preserve structure.
+- [ ] For UI work, build the operational surface first; avoid marketing copy,
+      decorative gradients, card mosaics, and invented features.
+
+
+Chunk 1: skeleton and app toolchain
+-----------------------------------
+
+Boundary:
+
+Repository ownership and the single-app JavaScript root.
+
+Pledge:
+
+- [ ] I pledge to inspect the current repo before editing, implement the
+      smallest coherent skeleton slice, run the narrowest available
+      verification, read the diff back for ownership drift, and commit one
+      coherent concern with an explicit pathspec.
+
+Checklist:
+
+- [ ] Use this target ownership tree, creating each path when its first real
+      file lands:
+
+  ```text
+  Makefile
+  .gitignore
+  app/
+  api-contract/
+  config/runtime/
+  docker/compose/
+  docker/containers/
+  notes/
+  tests/
+  .github/workflows/
+  ```
+
+- [ ] Do not add `.gitkeep` files just to preserve empty future directories.
+- [ ] Add `.gitignore` entries for host/generated clutter:
+      - [ ] `app/node_modules/`
+      - [ ] `app/dist/`
+      - [ ] app-owned coverage output
+      - [ ] untracked runtime env files under `config/runtime/*.env`
+- [ ] Keep `config/runtime/*.env.example` unignored.
+- [ ] Do not ignore generated runtime config paths. They should never be
+      written into the repo; if they appear, repo-checks should catch them as
+      drift.
+- [ ] Create the initial app-owned files:
+
+  ```text
+  app/package.json
+  app/tsconfig.json
+  app/vite.config.ts
+  app/index.html
+  app/public/
+  app/src/
+  ```
+
+- [ ] Use exact package versions in `app/package.json`.
+- [ ] Do not create `app/package-lock.json` by hand in this chunk; the
+      dependency update lane owns writing it.
+- [ ] Put Vitest settings in `app/vite.config.ts`; do not add
+      `vitest.config.ts`.
+- [ ] Do not add `playwright.config.ts` yet.
+- [ ] Add strict TypeScript settings.
+- [ ] Add a minimal React/Vite app that can render without API access.
+
+Done means:
+
+- [ ] The repo has the agreed ownership tree.
+- [ ] `app/` is the only npm root.
+- [ ] No root JS toolchain files exist.
+- [ ] The app skeleton is reviewable even before npm dependencies are
+      materialized.
+
+
+Chunk 2: npm dependency lanes
+-----------------------------
+
+Boundary:
+
+Dependency resolution, lockfile writes, and cached dependency image ownership.
+
+Pledge:
+
+- [ ] I pledge to keep dependency resolution, lockfile writes, and dependency
+      image materialization separate; to reject host-npm shortcuts; to verify
+      the locked lane before moving on; and to commit one coherent concern with
+      an explicit pathspec.
+
+Checklist:
+
+- [ ] Add `docker/containers/npm-deps/Dockerfile`.
+- [ ] Add `docker/compose/npm-deps.build-from-package-lock.yml`.
+- [ ] Add `docker/compose/npm-deps.update-package-lock.yml`.
+- [ ] Add `make npm-deps/build-from-package-lock`.
+- [ ] Add `make npm-deps/update-package-lock`.
+- [ ] Use `npm-deps/update-package-lock` to create or update
+      `app/package-lock.json`.
+- [ ] Make `npm-deps/build-from-package-lock` consume `app/package-lock.json`
+      and produce `nmr-gui/npm-deps:built-from-package-lock`.
+- [ ] Keep `app/package-lock.json` as the only npm lockfile.
+- [ ] Ensure locked build lanes do not update package metadata.
+- [ ] Disable npm lifecycle scripts during dependency installation.
+- [ ] Keep dependency work inside containers; do not support host npm as the
+      normal path.
+- [ ] Gate lockfile update on a clean worktree except intended app manifest and
+      lockfile paths.
+- [ ] Keep locked test/build lanes networkless after the dependency image exists.
+- [ ] Permit network only in the dependency image build/update lanes.
+- [ ] Keep npm egress limited to the explicit npm registry allowlist through the
+      reviewed proxy path. If the proxy path is not implemented in the first
+      slice, leave this item unchecked and document the missing proxy boundary
+      in the commit message or follow-up note.
+
+Done means:
+
+- [ ] Dependency image build and lockfile update are separate operations.
+- [ ] The locked dependency lane can be called by test/build lanes.
+- [ ] There is no host `node_modules/` contract.
+
+
+Chunk 3: test taxonomy and first verification lanes
+---------------------------------------------------
+
+Boundary:
+
+Test inventory, unit runtime posture, and initial repo-check contracts.
+
+Pledge:
+
+- [ ] I pledge to protect the test taxonomy rather than create empty future
+      buckets, add only repo-checks that state a real boundary, run the narrowest
+      test lanes available, and commit one coherent concern with an explicit
+      pathspec.
+
+Checklist:
+
+- [ ] Use this initial test taxonomy, materializing a path only when its first
+      real test or helper file lands:
+
+  ```text
+  tests/unit/normative/
+  tests/unit/adversarial/
+  tests/unit/known_risks/
+  tests/unit/helpers/
+  tests/repo-checks/
+  ```
+
+- [ ] Do not add placeholder tests, placeholder README files, or `.gitkeep`
+      files to force empty taxonomy directories into git.
+- [ ] Do not create `tests/helpers/` initially.
+- [ ] Do not create `tests/e2e/` initially.
+- [ ] Add `make tests`.
+- [ ] Add `make tests/unit`.
+- [ ] Add `make tests/repo-checks`.
+- [ ] Keep `make tests/e2e` deferred until local NMR API startup is designed.
+- [ ] Run unit tests from `nmr-gui/npm-deps:built-from-package-lock`; do not
+      create a unit-test image.
+- [ ] Mount source read-only for unit and repo-check lanes.
+- [ ] Add explicit writable cache/tmp volumes only where needed.
+- [ ] Run repo-checks with Node/Vitest through
+      `nmr-gui/npm-deps:built-from-package-lock`; do not add a separate
+      repo-check image initially.
+- [ ] Add first repo-check slices for:
+      - [ ] top-level tree and Docker-owned tree shape
+      - [ ] no root npm package or root lockfile
+      - [ ] app lockfile policy
+      - [ ] allowed test taxonomy directories, without requiring empty buckets
+      - [ ] no empty shared `tests/helpers/`
+      - [ ] no colocated app tests
+      - [ ] no checked-in `node_modules`, `dist`, runtime config, or env files
+      - [ ] `.gitignore` protects generated/local artifacts but keeps examples
+      - [ ] Make target names matching decided lanes
+      - [ ] compose file inventory matching decided lanes
+      - [ ] repo-check files explain the boundary they own
+
+Done means:
+
+- [ ] `make tests/unit` runs in the locked dependency image.
+- [ ] `make tests/repo-checks` protects the first repo shape contracts.
+- [ ] `make tests` has a principled initial scope and does not invent fake
+      folder names.
+- [ ] The repo contains no placeholder files whose only purpose is preserving an
+      empty test directory.
+
+
+Chunk 4: dev and web container lanes
+------------------------------------
+
+Boundary:
+
+Local developer server, deployable web image, runtime config, and port policy.
+
+Pledge:
+
+- [ ] I pledge to keep runtime configuration explicit, source mounts read-only,
+      local ports loopback-only, runtime writes outside the repo, and the dev
+      and built-web lanes aligned before committing this chunk with an explicit
+      pathspec.
+
+Checklist:
+
+- [ ] Add `docker/containers/web/Dockerfile`.
+- [ ] Add `docker/containers/web/nginx.conf`.
+- [ ] Add `docker/containers/web/runtime-config-entrypoint.sh`.
+- [ ] Add `docker/compose/dev.up.yml`.
+- [ ] Add `docker/compose/web.build-from-source.yml`.
+- [ ] Add `docker/compose/web.up.yml`.
+- [ ] Add `make dev/up`.
+- [ ] Add `make web/build-from-source`.
+- [ ] Add `make web/up`.
+- [ ] Make `web/build-from-source` output `nmr-gui/web:built-from-source`.
+- [ ] Use an unprivileged nginx runtime for the built web image.
+- [ ] Configure compose services with explicit hardening where practical:
+      - [ ] no Docker socket
+      - [ ] no secrets mount unless explicitly justified later
+      - [ ] no host networking
+      - [ ] read-only root filesystem for runtime services
+      - [ ] tmpfs or named writable paths only where required
+- [ ] Bind `dev/up` to fixed `127.0.0.1:${NMR_GUI_DEV_HOST_PORT}`, default
+      `5177`.
+- [ ] Bind `web/up` to fixed `127.0.0.1:${NMR_GUI_WEB_HOST_PORT}`, default
+      `5178`.
+- [ ] Do not add a bind-host override.
+- [ ] Require `NMR_API_ORIGIN`; do not provide an API origin default.
+- [ ] Validate `NMR_API_ORIGIN` as an HTTP(S) origin with no credentials, path,
+      query, or fragment.
+- [ ] Generate `/runtime-config.js` into a writable container runtime path.
+- [ ] Serialize runtime config safely; do not mutate `app/index.html` or built
+      bundle files.
+- [ ] Use the same runtime config contract in `dev/up` and `web/up`.
+- [ ] Add `config/runtime/dev.env.example` and
+      `config/runtime/web.env.example` as examples only.
+- [ ] Allow untracked `config/runtime/dev.env` and `config/runtime/web.env` if
+      present; do not use `*.env.example` as defaults.
+
+Done means:
+
+- [ ] Dev and built web lanes start from explicit runtime config.
+- [ ] Invalid runtime config fails before the app is served.
+- [ ] The built image can be reused against different API origins.
+- [ ] Source mounts remain read-only and runtime writes stay outside the repo.
+
+
+Chunk 5: source boundaries and problem handling
+-----------------------------------------------
+
+Boundary:
+
+Readable app architecture, explicit import direction, and API error handling.
+
+Pledge:
+
+- [ ] I pledge to put facts at their owning app boundary, avoid vague shared
+      helpers, add import-boundary checks only after modules exist, read the
+      resulting dependency graph back, and commit one coherent concern with an
+      explicit pathspec.
+
+Checklist:
+
+- [ ] Keep these source folders directly under `app/src/`:
+
+  ```text
+  api/
+  auth/
+  config/
+  problem/
+  features/
+  ui/
+  styles/
+  ```
+
+- [ ] Keep runtime config parsing in `app/src/config/`.
+- [ ] Keep API request construction and response validation in `app/src/api/`.
+- [ ] Keep API problem decoding/render facts in `app/src/problem/`.
+- [ ] Keep shared UI primitives in `app/src/ui/` only when there is real reuse.
+- [ ] Add repo-checks for obvious import-boundary drift once modules exist.
+
+Done means:
+
+- [ ] Runtime config, API client, auth/signing, problem handling, and UI
+      workflow code have visible ownership.
+
+
+Chunk 6: API contract snapshot lane
+-----------------------------------
+
+Boundary:
+
+Generated public NMR API contract snapshot and its intentional write lane.
+
+Pledge:
+
+- [ ] I pledge to treat the API contract snapshot as generated data, keep the
+      sibling API repo as read-only input, avoid accidental check/write lane
+      confusion, verify the generated diff, and commit one coherent concern with
+      an explicit pathspec.
+
+Checklist:
+
+- [ ] Add `api-contract/nmr_api_public.v1.json`.
+- [ ] Add `make api-contract/update-from-api-repo`.
+- [ ] Inspect `../nmr-api-v1` for the actual current contract generation command
+      before implementing this lane.
+- [ ] Generate from `../nmr-api-v1` through a containerized or otherwise
+      explicit lane.
+- [ ] Treat the sibling API repo as read-only input.
+- [ ] Do not hand-write or prettify the generated JSON outside the generator.
+- [ ] Do not add a public `api-contract/check` target initially.
+- [ ] Leave contract drift checking as a deferred repo-check unless it becomes
+      needed during implementation.
+
+Done means:
+
+- [ ] The app has a committed contract snapshot.
+- [ ] Updating that snapshot is an explicit write operation.
+
+
+Chunk 7: signing/auth core
+--------------------------
+
+Boundary:
+
+Credential normalization, Ed25519 signing, RFC 9421 request construction, and
+redaction.
+
+Pledge:
+
+- [ ] I pledge to make signing behavior locally testable, keep secret material
+      out of diagnostics and logs, avoid unneeded crypto dependencies, verify the
+      compatibility facts with unit tests, and commit one coherent concern with
+      an explicit pathspec.
+
+Checklist:
+
+- [ ] Add `app/src/auth/` modules for key seed parsing, public-key derivation,
+      nonce generation, timestamp policy, PKCS#8 wrapping, and signing.
+- [ ] Accept a 32-byte raw private seed as hex text.
+- [ ] Accept a credential key id field.
+- [ ] Import the seed through a deterministic Ed25519 PKCS#8 wrapper using Web
+      Crypto.
+- [ ] Use a fresh random nonce per request with at least 16 random bytes,
+      encoded unpadded base64url.
+- [ ] Use browser clock timestamps with `created=now` and `expires=now+60s`.
+- [ ] Add app-owned redaction helpers for request previews and logs.
+- [ ] Treat key id as displayable credential metadata, but never treat the raw
+      private seed as displayable outside the password input.
+- [ ] Add unit tests for:
+      - [ ] seed validation and normalization
+      - [ ] PKCS#8 wrapper bytes
+      - [ ] 64-byte signatures
+      - [ ] nonce shape
+      - [ ] timestamp shape
+      - [ ] redaction of authorization/signature previews
+      - [ ] private seed never appearing in rendered diagnostics/log payloads
+
+Done means:
+
+- [ ] Signing works without an npm crypto dependency.
+- [ ] Auth helpers can be tested without a live API.
+- [ ] Secret handling rules are executable.
+
+
+Chunk 8: auth diagnostic UI
+---------------------------
+
+Boundary:
+
+First usable GUI workflow.
+
+Pledge:
+
+- [ ] I pledge to build the operational auth diagnostic surface first, avoid
+      generic UI slop and invented workflow, verify the UI states in a browser
+      when practical, keep credential handling redacted, and commit one coherent
+      concern with an explicit pathspec.
+
+Checklist:
+
+- [ ] Implement `app/src/features/auth-diagnostic/`.
+- [ ] Add credential key id input.
+- [ ] Add raw private seed password input with reveal toggle.
+- [ ] Default "remember in this browser" to checked; allow opt-out.
+- [ ] Store remembered key id and raw seed in localStorage only when opted in.
+- [ ] Add a clear Forget action.
+- [ ] Test that opt-out avoids localStorage writes.
+- [ ] Test that Forget removes persisted key id and seed.
+- [ ] Show local signing preview:
+      - [ ] normalized key id
+      - [ ] derived public key or fingerprint
+      - [ ] signature base
+      - [ ] signed headers with private material redacted
+- [ ] Add optional live authenticated probe after selecting the cheapest safe
+      API endpoint from the generated contract.
+- [ ] Show API success, auth failure, problem response, and likely clock-skew
+      failure states.
+- [ ] Add developer panel with request/response details and verbose
+      `console.log` toggle.
+- [ ] Persist the verbose logging toggle in localStorage.
+- [ ] Keep verbose logging off by default and redacted when enabled.
+- [ ] Add tests or repo-checks that reject unconditional `console.log` calls in
+      normal app code.
+- [ ] Use Radix primitives where useful, app-owned CSS, and lucide icons.
+- [ ] Avoid landing-page layout, decorative backgrounds, card mosaics, and
+      marketing copy.
+
+Done means:
+
+- [ ] A local user can enter credentials, preview what will be signed, and run
+      an authenticated probe without exposing private seed material.
+
+
+Chunk 9: CI
+-----------
+
+Boundary:
+
+GitHub Actions as a read-only caller of reviewed Make lanes.
+
+Pledge:
+
+- [ ] I pledge to keep CI as a read-only caller of reviewed Docker-backed Make
+      targets, avoid direct setup shortcuts, pin external actions, verify the
+      workflow contract locally where possible, and commit one coherent concern
+      with an explicit pathspec.
+
+Checklist:
+
+- [ ] Add `.github/workflows/ci.yml`.
+- [ ] Name workflow `CI`.
+- [ ] Add initial job that runs only `make tests/unit`.
+- [ ] Use Docker-backed Make; do not use `actions/setup-node`.
+- [ ] Resolve the current intended `actions/checkout` commit before coding the
+      workflow, then pin it to the full 40-character SHA.
+- [ ] Set `permissions: contents: read`.
+- [ ] Add repo-check coverage for workflow action pinning and permissions once
+      repo-checks are running.
+
+Done means:
+
+- [ ] CI has one obvious entrypoint and does not bypass the repository's Docker
+      lanes.
+
+
+Chunk 10: later e2e lane
+------------------------
+
+Boundary:
+
+Browser workflow tests against a local NMR API.
+
+Pledge:
+
+- [ ] I pledge to reopen the deferred e2e design questions before coding, keep
+      e2e as a real test lane rather than a proof script, verify local API
+      provisioning, inspect desktop and mobile browser output, and commit one
+      coherent concern with an explicit pathspec.
+
+Checklist:
+
+- [ ] Re-open the deferred e2e questions before coding.
+- [ ] Create the e2e taxonomy when this chunk starts:
+
+  ```text
+  tests/e2e/normative/
+  tests/e2e/adversarial/
+  tests/e2e/known_risks/
+  tests/e2e/helpers/
+  ```
+
+- [ ] Start with local `../nmr-api-v1` provisioning through compose.
+- [ ] Add external `NMR_API_ORIGIN` e2e support later.
+- [ ] Put Playwright config under `tests/e2e/helpers/playwright.config.ts`.
+- [ ] Decide whether `make tests` includes e2e once local API startup is fast
+      and reliable.
+- [ ] Add screenshot checks for desktop and mobile before accepting substantial
+      UI changes.
+
+Done means:
+
+- [ ] E2E is a real test lane, not an informal proof command.
+
+
+Definition of ready for the first operational scaffold milestone
+---------------------------------------------------------------
+
+- [ ] Chunks 1 through 5 are implemented.
+- [ ] `make npm-deps/build-from-package-lock` succeeds.
+- [ ] `make tests/unit` succeeds.
+- [ ] `make tests/repo-checks` succeeds.
+- [ ] `make dev/up` starts with an explicit `NMR_API_ORIGIN`.
+- [ ] `make web/build-from-source` builds `nmr-gui/web:built-from-source`.
+- [ ] `make web/up` serves the built image with explicit runtime config.
+- [ ] The diff contains no root npm workspace files, host `node_modules`,
+      committed runtime env files, committed runtime config, or generated build
+      output.

@@ -1,0 +1,26 @@
+# Local environment
+.env
+.env.*
+!.env.example
+config/runtime/*.env
+!config/runtime/*.env.example
+
+# Local agent/tool state
+.agents/
+.codex/
+
+# JavaScript app dependencies and build output
+app/node_modules/
+app/dist/
+app/.vite/
+
+# Test and coverage output
+app/coverage/
+
+# Logs and local editor/OS clutter
+*.log
+.DS_Store
+.idea/
+.vscode/
+*.swp
+Thumbs.db
