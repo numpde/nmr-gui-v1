@@ -542,9 +542,12 @@ describe("repository shape", () => {
     expect(devCompose).toContain(
       'NMR_API_ORIGIN: "${NMR_API_ORIGIN:?missing_NMR_API_ORIGIN}"'
     );
+    expect(devCompose).toContain('NMR_GUI_DEV_PORT: "${NMR_GUI_DEV_PORT:-5177}"');
+    expect(devCompose).toContain('--port "$${NMR_GUI_DEV_PORT}" --strictPort');
     expect(devCompose).toContain(
-      '"127.0.0.1:${NMR_GUI_DEV_HOST_PORT:-5177}:5173"'
+      '"127.0.0.1:${NMR_GUI_DEV_PORT:-5177}:${NMR_GUI_DEV_PORT:-5177}"'
     );
+    expect(devCompose).not.toContain("NMR_GUI_DEV_HOST_PORT");
     expect(devCompose).not.toContain("config/runtime/dev.env.example");
   });
 

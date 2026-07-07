@@ -732,13 +732,16 @@ The image can be reused with different container environment values without
 rebuilding, and generated config cannot dirty `app/`, `app/public/`,
 `app/dist/`, `api-contract/`, or other repository paths.
 
-Decision 68: dev server host port
+Decision 68: dev server port
 
-Choice: `make dev/up` binds to `127.0.0.1:5177` by default, overridable by env.
+Choice: `make dev/up` uses port `5177` by default for both the Vite listener
+inside the container and the loopback host publication, overridable by env.
 
 Consequence: The default avoids sibling repo defaults already seen around
 `5173` through `5176` and avoids common ports such as `8000` and `8080`. The
-compose lane should expose only loopback by default and validate any override.
+compose lane exposes only loopback by default. Keeping Vite and Docker on the
+same default port avoids operator confusion from Vite printing a container-only
+URL that does not match the browser URL.
 
 Decision 69: web image local host port
 
@@ -748,14 +751,16 @@ Consequence: The built web image can run locally at the same time as `dev/up`
 without port collision. The compose lane should expose only loopback by default
 and validate any override.
 
-Decision 70: GUI host port env names
+Decision 70: GUI port env names
 
-Choice: Use `NMR_GUI_DEV_HOST_PORT` and `NMR_GUI_WEB_HOST_PORT`.
+Choice: Use `NMR_GUI_DEV_PORT` and `NMR_GUI_WEB_HOST_PORT`.
 
-Consequence: Port overrides are repo-scoped and explicit that the value controls
-the host-published port, not the container listen port. Defaults are
-`NMR_GUI_DEV_HOST_PORT=5177` for `make dev/up` and
-`NMR_GUI_WEB_HOST_PORT=5178` for `make web/up`.
+Consequence: The dev lane has a single port because Vite prints its listener URL
+and should match the normal browser URL in the default case. The web lane keeps
+a host-port name because nginx listens on its unprivileged in-container port
+`8080`, while Docker publishes `5178` for local smoke use. Defaults are
+`NMR_GUI_DEV_PORT=5177` for `make dev/up` and `NMR_GUI_WEB_HOST_PORT=5178` for
+`make web/up`.
 
 Decision 71: GUI bind host
 

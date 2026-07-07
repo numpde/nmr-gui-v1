@@ -5,13 +5,14 @@ services:
     read_only: true
     environment:
       NMR_API_ORIGIN: "${NMR_API_ORIGIN:?missing_NMR_API_ORIGIN}"
+      NMR_GUI_DEV_PORT: "${NMR_GUI_DEV_PORT:-5177}"
     command:
       - sh
       - -eu
       - -c
       - |
         node /runtime/write-runtime-config.mjs /app/public/runtime-config.js
-        npm run dev -- --host 0.0.0.0
+        npm run dev -- --host 0.0.0.0 --port "$${NMR_GUI_DEV_PORT}" --strictPort
     volumes:
       - ../../app/index.html:/app/index.html:ro
       - ../../app/package.json:/app/package.json:ro
@@ -22,7 +23,7 @@ services:
       - ../../api-contract:/api-contract:ro
       - ../containers/shared/write-runtime-config.mjs:/runtime/write-runtime-config.mjs:ro
     ports:
-      - "127.0.0.1:${NMR_GUI_DEV_HOST_PORT:-5177}:5173"
+      - "127.0.0.1:${NMR_GUI_DEV_PORT:-5177}:${NMR_GUI_DEV_PORT:-5177}"
     tmpfs:
       - /tmp
       - /app/node_modules/.vite-temp
