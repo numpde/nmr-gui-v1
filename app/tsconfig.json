@@ -22,8 +22,6 @@
   "include": [
     "../api-contract/**/*.json",
     "src",
-    "tests/**/*.ts",
-    "tests/**/*.tsx",
     "vite.config.ts"
   ]
 }

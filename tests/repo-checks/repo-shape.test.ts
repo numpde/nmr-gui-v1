@@ -213,6 +213,8 @@ describe("repository shape", () => {
     expectMissing("package.json");
     expectMissing("package-lock.json");
     expectMissing("tsconfig.json");
+    expectMissing("tsconfig.unit.json");
+    expectMissing("tsconfig.repo-checks.json");
     expectMissing("vite.config.ts");
     expectMissing("vitest.config.ts");
     expectMissing("playwright.config.ts");
@@ -224,6 +226,10 @@ describe("repository shape", () => {
     expect(statSync(repoPath("app", "package.json")).isFile()).toBe(true);
     expect(statSync(repoPath("app", "package-lock.json")).isFile()).toBe(true);
     expect(statSync(repoPath("app", "tsconfig.json")).isFile()).toBe(true);
+    expect(statSync(repoPath("app", "tsconfig.unit.json")).isFile()).toBe(true);
+    expect(statSync(repoPath("app", "tsconfig.repo-checks.json")).isFile()).toBe(
+      true
+    );
     expect(statSync(repoPath("app", "vite.config.ts")).isFile()).toBe(true);
   });
 
@@ -384,6 +390,32 @@ describe("repository shape", () => {
         /^@?(npm|node|npx|yarn|pnpm|bun)\b/
       );
     }
+  });
+
+  it("keeps TypeScript type-checking scoped to each lane", () => {
+    const packageJson = readRepoFile("app/package.json");
+    const appTsconfig = readRepoFile("app/tsconfig.json");
+    const unitTsconfig = readRepoFile("app/tsconfig.unit.json");
+    const repoChecksTsconfig = readRepoFile("app/tsconfig.repo-checks.json");
+    const unitCompose = readRepoFile("docker/compose/tests.unit.yml");
+    const repoChecksCompose = readRepoFile("docker/compose/tests.repo-checks.yml");
+
+    expect(packageJson).toContain("tsc --noEmit --project tsconfig.unit.json");
+    expect(packageJson).toContain(
+      "tsc --noEmit --project tsconfig.repo-checks.json"
+    );
+    expect(appTsconfig).not.toContain('"tests/**/*.ts"');
+    expect(appTsconfig).not.toContain('"tests/**/*.tsx"');
+    expect(unitTsconfig).toContain('"tests/unit/**/*.ts"');
+    expect(unitTsconfig).toContain('"tests/unit/**/*.tsx"');
+    expect(repoChecksTsconfig).toContain('"tests/repo-checks/**/*.ts"');
+    expect(repoChecksTsconfig).not.toContain('"tests/unit/**/*.ts"');
+    expect(unitCompose).toContain(
+      "../../app/tsconfig.unit.json:/app/tsconfig.unit.json:ro"
+    );
+    expect(repoChecksCompose).toContain(
+      "../../app/tsconfig.repo-checks.json:/app/tsconfig.repo-checks.json:ro"
+    );
   });
 
   it("keeps CI as a pinned read-only caller of the unit Make lane", () => {
