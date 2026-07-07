@@ -581,6 +581,13 @@ describe("repository shape", () => {
       'NMR_API_ORIGIN: "${NMR_API_ORIGIN:?missing_NMR_API_ORIGIN}"'
     );
     expect(devCompose).toContain('NMR_GUI_DEV_PORT: "${NMR_GUI_DEV_PORT:-5177}"');
+    expect(devCompose).toContain(
+      "/runtime/write-runtime-config.sh /app/public/runtime-config.js"
+    );
+    expect(devCompose).toContain(
+      "../containers/shared/write-runtime-config.sh:/runtime/write-runtime-config.sh:ro"
+    );
+    expect(devCompose).not.toContain("write-runtime-config.mjs");
     expect(devCompose).toContain('--port "$${NMR_GUI_DEV_PORT}" --strictPort');
     expect(devCompose).toContain(
       '"127.0.0.1:${NMR_GUI_DEV_PORT:-5177}:${NMR_GUI_DEV_PORT:-5177}"'
@@ -625,7 +632,20 @@ describe("repository shape", () => {
     const entrypoint = readRepoFile(
       "docker/containers/web/runtime-config-entrypoint.sh"
     );
-    expect(entrypoint).toContain("NMR_API_ORIGIN");
+    const webDockerfile = readRepoFile("docker/containers/web/Dockerfile");
+    const sharedRuntimeWriter = readRepoFile(
+      "docker/containers/shared/write-runtime-config.sh"
+    );
+    expect(webDockerfile).toContain(
+      "COPY docker/containers/shared/write-runtime-config.sh /runtime/write-runtime-config.sh"
+    );
+    expect(entrypoint).toContain(
+      "/runtime/write-runtime-config.sh /tmp/runtime-config.js"
+    );
+    expect(entrypoint).not.toContain("window.__NMR_GUI_RUNTIME_CONFIG__");
+    expect(sharedRuntimeWriter).toContain("NMR_API_ORIGIN");
+    expect(sharedRuntimeWriter).toContain("window.__NMR_GUI_RUNTIME_CONFIG__");
+    expect(sharedRuntimeWriter).toContain("*[!0-9A-Fa-f:.]*");
     expect(entrypoint).toContain("/tmp/runtime-config.js");
     expect(entrypoint).not.toContain("/usr/share/nginx/html/runtime-config.js");
   });

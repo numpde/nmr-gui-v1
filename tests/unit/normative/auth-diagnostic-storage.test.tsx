@@ -45,7 +45,7 @@ describe("AuthDiagnostic credential storage", () => {
     expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.privateSeedHex)).toBeNull();
   });
 
-  it("defaults to remembering the credential after an intentional probe run", async () => {
+  it("defaults to remembering key id only after an intentional probe run", async () => {
     const user = userEvent.setup();
     const runProbe = vi.fn(async (): Promise<AuthProbeResult> => ({
       status: "success",
@@ -65,9 +65,17 @@ describe("AuthDiagnostic credential storage", () => {
     expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.keyId)).toBe(
       "credential:test"
     );
-    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.privateSeedHex)).toBe(
-      SEED_HEX
-    );
+    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.privateSeedHex)).toBeNull();
+  });
+
+  it("clears legacy remembered private seeds on load", () => {
+    window.localStorage.setItem(AUTH_STORAGE_KEYS.keyId, "credential:old");
+    window.localStorage.setItem(AUTH_STORAGE_KEYS.privateSeedHex, OLD_SEED_HEX);
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
+
+    expect(inputValue("Credential key id")).toBe("credential:old");
+    expect(inputValue("Raw private seed")).toBe("");
+    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.privateSeedHex)).toBeNull();
   });
 
   it("clears remembered credentials as soon as the visible credential is edited", async () => {

@@ -336,14 +336,14 @@ Choice: Browser persistence is acceptable if it is useful for the workflow.
 Consequence: The app may persist non-secret workflow state such as job refs,
 project refs, and specification drafts in browser storage if the UI benefits
 from it. Persistence should not be added by default for every state value, and
-it must not store bearer tokens, private data, or sensitive raw inputs without
-an explicit decision. Signing credential persistence is that explicit exception,
-defined by Decisions 30, 32, and 85; do not generalize it to other secrets.
+it must not store bearer tokens, private data, or sensitive raw inputs. Signing
+credential persistence is limited to key id metadata by Decisions 30, 32, and
+85 as revised; do not generalize it to private signing material.
 
 Decision 30: API authentication ownership
 
 Choice: Authentication lives inside the GUI. The user enters a signing key, and
-the GUI can remember it in browser local storage.
+the GUI can remember non-secret credential metadata in browser local storage.
 
 Consequence: The GUI is a credential-bearing browser client, not only a public
 demo viewer. Signing key handling must be treated as a first-class security
@@ -352,7 +352,7 @@ inspectors, or generated artifacts; default to "remember in this browser" with
 an opt-out; provide a clear way to forget stored credentials; and
 validate/normalize key input before use. Tests and repo-checks should cover that
 signing credentials stay out of accidental persistence and display surfaces
-except the intended local-storage credential store.
+except the intended key-id metadata store.
 
 Decision 31: Initial signing key format
 
@@ -439,9 +439,9 @@ key seed.
 
 Consequence: The key id is sent as the RFC 9421 `keyid` parameter so the API can
 resolve the trusted server-side credential record and public key. The private
-seed stays browser-local and is used only to sign requests. Both values may be
-remembered in browser local storage under the simple credential model, with a
-clear forget/reset action.
+seed stays browser-session-local and is used only to sign requests. Browser
+local storage may remember the key id, but must not remember the raw private
+seed.
 
 Decision 40: Derived public key diagnostics
 
@@ -957,11 +957,15 @@ Decision 85: credential persistence UX
 Choice: The credential form defaults to "remember in this browser" checked, and
 the user can opt out.
 
-Consequence: The common local workflow persists key id and raw private seed in
-browser localStorage, but the user can choose session-only entry before saving
-or probing. A clear Forget action removes persisted credential state. The GUI
-must still avoid logging, URL-encoding, screenshotting, or rendering private
-seed material outside the credential input.
+Consequence: The common local workflow may persist key id metadata in browser
+localStorage, but raw private seed entry remains session-only. A clear Forget
+action removes persisted credential state. The GUI must still avoid logging,
+URL-encoding, screenshotting, or rendering private seed material outside the
+credential input.
+
+Revision, 2026-07-07: Raw private seed persistence is rejected. The remember
+checkbox may persist key id metadata only; any legacy saved seed value must be
+cleared.
 
 Decision 86: credential seed input display
 

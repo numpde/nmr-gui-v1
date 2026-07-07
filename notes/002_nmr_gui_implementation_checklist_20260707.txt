@@ -540,11 +540,13 @@ Checklist:
 - [x] Add raw private seed password input with reveal toggle.
 - [x] Keep reveal state as local UI state only; do not persist it.
 - [x] Default "remember in this browser" to checked; allow opt-out.
-- [x] Store remembered key id and raw seed in localStorage only when opted in.
+- [x] Store remembered key id metadata only; never store raw private seed in
+      localStorage.
+- [x] Clear any legacy remembered raw seed value on load.
 - [x] Use auth-module-owned, app-scoped `localStorage` keys.
 - [x] Add a clear Forget action.
 - [x] Test that opt-out avoids localStorage writes.
-- [x] Test that Forget removes the exact persisted key id and seed keys.
+- [x] Test that Forget removes the exact persisted key id and legacy seed keys.
 - [x] Test that reveal state is not persisted.
 - [x] Test that private seed text appears only in the credential input/reveal
       state, not in previews, developer panel output, logs, screenshots, or

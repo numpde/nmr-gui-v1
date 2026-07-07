@@ -8,20 +8,19 @@ export const AUTH_STORAGE_KEYS = {
 
 export type RememberedCredential = {
   keyId: string;
-  privateSeedHex: string;
 };
 
 export function readRememberedCredential(storage = safeLocalStorage()): RememberedCredential {
   try {
     if (storage === null) {
-      return { keyId: "", privateSeedHex: "" };
+      return { keyId: "" };
     }
+    storage.removeItem(AUTH_STORAGE_KEYS.privateSeedHex);
     return {
-      keyId: storage.getItem(AUTH_STORAGE_KEYS.keyId) ?? "",
-      privateSeedHex: storage.getItem(AUTH_STORAGE_KEYS.privateSeedHex) ?? ""
+      keyId: storage.getItem(AUTH_STORAGE_KEYS.keyId) ?? ""
     };
   } catch {
-    return { keyId: "", privateSeedHex: "" };
+    return { keyId: "" };
   }
 }
 
@@ -34,10 +33,10 @@ export function writeRememberedCredential(
       return;
     }
     storage.setItem(AUTH_STORAGE_KEYS.keyId, credential.keyId);
-    storage.setItem(AUTH_STORAGE_KEYS.privateSeedHex, credential.privateSeedHex);
+    storage.removeItem(AUTH_STORAGE_KEYS.privateSeedHex);
   } catch {
-    // Storage is an optional browser convenience. Credential entry still works
-    // for the current session when persistence is blocked or full.
+    // Storage is an optional browser convenience. Signing still works for the
+    // current session when persistence is blocked or full.
   }
 }
 

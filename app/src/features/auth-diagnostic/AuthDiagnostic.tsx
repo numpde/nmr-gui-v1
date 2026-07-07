@@ -95,9 +95,7 @@ export function AuthDiagnostic({
   );
   const rememberedCredential = useMemo(() => readRememberedCredential(), []);
   const [keyId, setKeyId] = useState(rememberedCredential.keyId);
-  const [privateSeedHex, setPrivateSeedHex] = useState(
-    rememberedCredential.privateSeedHex
-  );
+  const [privateSeedHex, setPrivateSeedHex] = useState("");
   const [rememberCredential, setRememberCredential] = useState(true);
   const [seedRevealed, setSeedRevealed] = useState(false);
   const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
@@ -258,8 +256,7 @@ export function AuthDiagnostic({
       }
       if (rememberCredential) {
         writeRememberedCredential({
-          keyId: signedProbe.credentialKeyId,
-          privateSeedHex: signedProbe.privateSeed.normalizedHex
+          keyId: signedProbe.credentialKeyId
         });
       } else {
         forgetRememberedCredential();
