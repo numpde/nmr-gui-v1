@@ -530,7 +530,7 @@ Pledge:
       generic UI slop and invented workflow, verify the UI states in a browser
       when practical, keep credential handling redacted, and commit one coherent
       concern with an explicit pathspec. Commits: `af987d1`, `ae3d75a`,
-      `d8a1dd7`.
+      `d8a1dd7`, `aef7058`.
 
 Checklist:
 
