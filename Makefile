@@ -13,6 +13,8 @@ NPM_DEPS_UPDATE_PROJECT ?= nmr-gui-npm-deps-update
 TESTS_UNIT_PROJECT ?= nmr-gui-tests-unit
 TESTS_REPO_CHECKS_PROJECT ?= nmr-gui-tests-repo-checks
 DEV_PROJECT ?= nmr-gui-dev
+WEB_BUILD_PROJECT ?= nmr-gui-web-build
+WEB_PROJECT ?= nmr-gui-web
 COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
 NPM_DEPS_BUILD_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(NPM_DEPS_BUILD_PROJECT) \
@@ -29,12 +31,19 @@ TESTS_REPO_CHECKS_COMPOSE := $(DOCKER_COMPOSE) \
 DEV_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(DEV_PROJECT) \
 	-f docker/compose/dev.up.yml
+WEB_BUILD_COMPOSE := $(DOCKER_COMPOSE) \
+	-p $(WEB_BUILD_PROJECT) \
+	-f docker/compose/web.build-from-source.yml
+WEB_COMPOSE := $(DOCKER_COMPOSE) \
+	-p $(WEB_PROJECT) \
+	-f docker/compose/web.up.yml
 
 .PHONY: help
 .PHONY: guard-non-root-host-writes guard-npm-deps-update-worktree
 .PHONY: npm-deps/build-from-package-lock npm-deps/update-package-lock
 .PHONY: tests tests/unit tests/repo-checks
 .PHONY: dev/up
+.PHONY: web/build-from-source web/up
 
 help:
 	@printf '%s\n' \
@@ -48,10 +57,10 @@ help:
 		'  make tests/unit' \
 		'  make tests/repo-checks' \
 		'  make dev/up' \
-		'' \
-		'Planned lanes from notes/002_nmr_gui_implementation_checklist_20260707.txt:' \
 		'  make web/build-from-source' \
-		'  make web/up'
+		'  make web/up' \
+		'' \
+		'Planned lanes from notes/002_nmr_gui_implementation_checklist_20260707.txt:'
 
 guard-non-root-host-writes:
 	@# The lockfile update lane writes into the checkout. Keep those writes
@@ -119,3 +128,9 @@ tests/repo-checks:
 
 dev/up:
 	$(DEV_COMPOSE) up --remove-orphans dev
+
+web/build-from-source: npm-deps/build-from-package-lock
+	$(WEB_BUILD_COMPOSE) build web
+
+web/up:
+	$(WEB_COMPOSE) up --remove-orphans web

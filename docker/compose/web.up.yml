@@ -1,0 +1,18 @@
+services:
+  web:
+    image: nmr-gui/web:built-from-source
+    pull_policy: never
+    read_only: true
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 128
+    mem_limit: 256m
+    environment:
+      NMR_API_ORIGIN: "${NMR_API_ORIGIN:?missing_NMR_API_ORIGIN}"
+    ports:
+      - "127.0.0.1:${NMR_GUI_WEB_HOST_PORT:-5178}:8080"
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777

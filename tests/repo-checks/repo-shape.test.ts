@@ -130,6 +130,17 @@ function makeRecipeLinesForTarget(makefile: string, target: string): string[] {
   return recipeLines;
 }
 
+function dockerfileArgs(content: string): Map<string, string> {
+  const args = new Map<string, string>();
+  for (const line of content.split("\n")) {
+    const match = line.match(/^ARG\s+(\w+)=(.+)$/);
+    if (match?.[1] !== undefined && match[2] !== undefined) {
+      args.set(match[1], match[2]);
+    }
+  }
+  return args;
+}
+
 function topLevelProjectEntries(): string[] {
   return listDir(".").filter(
     (entry) => ![".agents", ".codex", ".git"].includes(entry)
@@ -187,9 +198,11 @@ describe("repository shape", () => {
       "npm-deps.build-from-package-lock.yml",
       "npm-deps.update-package-lock.yml",
       "tests.repo-checks.yml",
-      "tests.unit.yml"
+      "tests.unit.yml",
+      "web.build-from-source.yml",
+      "web.up.yml"
     ]);
-    expect(listDir("docker/containers")).toEqual(["npm-deps", "shared"]);
+    expect(listDir("docker/containers")).toEqual(["npm-deps", "shared", "web"]);
   });
 
   it("keeps the test taxonomy materialized only by real tests", () => {
@@ -288,7 +301,9 @@ describe("repository shape", () => {
       "npm-deps.build-from-package-lock.yml",
       "npm-deps.update-package-lock.yml",
       "tests.repo-checks.yml",
-      "tests.unit.yml"
+      "tests.unit.yml",
+      "web.build-from-source.yml",
+      "web.up.yml"
     ]);
 
     for (const relativePath of walk("docker/compose")) {
@@ -338,14 +353,29 @@ describe("repository shape", () => {
   });
 
   it("keeps Dockerfiles pinned and dependency build context narrow", () => {
-    const dockerfile = readRepoFile("docker/containers/npm-deps/Dockerfile");
-    const fromLines = dockerfile
-      .split("\n")
-      .filter((line) => line.trimStart().startsWith("FROM "));
-    expect(fromLines.length).toBeGreaterThan(0);
-    for (const fromLine of fromLines) {
-      expect(fromLine).toMatch(/^FROM .+@sha256:[a-f0-9]{64}(?:\s+AS\s+\S+)?$/);
-      expect(fromLine).not.toMatch(/:latest\b/);
+    for (const relativePath of walk("docker/containers")) {
+      if (!relativePath.endsWith("Dockerfile")) {
+        continue;
+      }
+      const dockerfile = readRepoFile(relativePath);
+      const fromLines = dockerfile
+        .split("\n")
+        .filter((line) => line.trimStart().startsWith("FROM "));
+      expect(fromLines.length).toBeGreaterThan(0);
+      const args = dockerfileArgs(dockerfile);
+      for (const fromLine of fromLines) {
+        expect(fromLine).toMatch(
+          /^FROM (?:\$\{\w+\}|.+@sha256:[a-f0-9]{64})(?:\s+AS\s+\S+)?$/
+        );
+        expect(fromLine).not.toMatch(/:latest\b/);
+        const argName = fromLine.match(/^FROM \$\{(\w+)\}/)?.[1];
+        if (argName !== undefined) {
+          expect(
+            args.get(argName),
+            `${relativePath} ${argName} must be digest-pinned`
+          ).toMatch(/@sha256:[a-f0-9]{64}$/);
+        }
+      }
     }
 
     const dependencyBuildCompose = readRepoFile(
@@ -363,6 +393,41 @@ describe("repository shape", () => {
       '"127.0.0.1:${NMR_GUI_DEV_HOST_PORT:-5177}:5173"'
     );
     expect(devCompose).not.toContain("config/runtime/dev.env.example");
+  });
+
+  it("keeps web runtime config explicit and local smoke loopback-only", () => {
+    const webCompose = readRepoFile("docker/compose/web.up.yml");
+    expect(webCompose).toContain(
+      'NMR_API_ORIGIN: "${NMR_API_ORIGIN:?missing_NMR_API_ORIGIN}"'
+    );
+    expect(webCompose).toContain(
+      '"127.0.0.1:${NMR_GUI_WEB_HOST_PORT:-5178}:8080"'
+    );
+    expect(webCompose).not.toContain("config/runtime/web.env.example");
+
+    const webBuildCompose = readRepoFile(
+      "docker/compose/web.build-from-source.yml"
+    );
+    expect(webBuildCompose).toContain("image: nmr-gui/web:built-from-source");
+  });
+
+  it("keeps web runtime headers and generated config cache posture explicit", () => {
+    const nginxConfig = readRepoFile("docker/containers/web/nginx.conf");
+    expect(nginxConfig).toContain("Content-Security-Policy");
+    expect(nginxConfig).toContain("Referrer-Policy");
+    expect(nginxConfig).toContain("X-Content-Type-Options");
+    expect(nginxConfig).not.toContain("'unsafe-inline'");
+    expect(nginxConfig).not.toContain("'unsafe-eval'");
+    expect(nginxConfig).toContain("location = /runtime-config.js");
+    expect(nginxConfig).toContain("Cache-Control \"no-store\"");
+    expect(nginxConfig).toContain("max-age=31536000, immutable");
+
+    const entrypoint = readRepoFile(
+      "docker/containers/web/runtime-config-entrypoint.sh"
+    );
+    expect(entrypoint).toContain("NMR_API_ORIGIN");
+    expect(entrypoint).toContain("/tmp/runtime-config.js");
+    expect(entrypoint).not.toContain("/usr/share/nginx/html/runtime-config.js");
   });
 
   it("does not copy the API contract snapshot under app", () => {

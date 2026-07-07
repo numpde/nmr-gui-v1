@@ -1,0 +1,6 @@
+services:
+  web:
+    image: nmr-gui/web:built-from-source
+    build:
+      context: ../..
+      dockerfile: docker/containers/web/Dockerfile
