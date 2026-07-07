@@ -15,11 +15,14 @@ describe("source boundary modules", () => {
   });
 
   it("normalizes credential display metadata without accepting empty ids", () => {
-    expect(normalizeCredentialMetadata("  operator-key  ")).toEqual({
+    expect(normalizeCredentialMetadata("operator-key")).toEqual({
       keyId: "operator-key"
     });
-    expect(() => normalizeCredentialMetadata("  ")).toThrow(
-      "Credential key id is required."
+    expect(() => normalizeCredentialMetadata(" credential:test ")).toThrow(
+      "Credential key id must be non-empty printable text without surrounding whitespace."
+    );
+    expect(() => normalizeCredentialMetadata("credential:\ntest")).toThrow(
+      "Credential key id must be non-empty printable text without surrounding whitespace."
     );
   });
 

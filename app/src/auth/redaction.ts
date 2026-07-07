@@ -1,0 +1,33 @@
+const REDACTED = "[redacted]";
+const RAW_PRIVATE_SEED_RE = /(?:0x)?[0-9a-fA-F]{64}/g;
+const SECRET_HEADER_NAMES = new Set([
+  "authorization",
+  "signature",
+  "signature-input"
+]);
+
+export type HeaderPreview = Record<string, string>;
+
+export function redactText(value: string, secrets: readonly string[] = []): string {
+  let redacted = value.replace(RAW_PRIVATE_SEED_RE, REDACTED);
+  for (const secret of secrets) {
+    if (secret !== "") {
+      redacted = redacted.split(secret).join(REDACTED);
+    }
+  }
+  return redacted;
+}
+
+export function redactHeaderPreview(
+  headers: HeaderPreview,
+  secrets: readonly string[] = []
+): HeaderPreview {
+  return Object.fromEntries(
+    Object.entries(headers).map(([name, value]) => [
+      name,
+      SECRET_HEADER_NAMES.has(name.toLowerCase())
+        ? REDACTED
+        : redactText(value, secrets)
+    ])
+  );
+}
