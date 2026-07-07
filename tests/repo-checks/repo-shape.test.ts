@@ -541,6 +541,7 @@ describe("repository shape", () => {
 
   it("keeps dev runtime config explicit and loopback-only", () => {
     const devCompose = readRepoFile("docker/compose/dev.up.yml");
+    const devEnvExample = readRepoFile("config/runtime/dev.env.example");
     expect(devCompose).toContain(
       'NMR_API_ORIGIN: "${NMR_API_ORIGIN:?missing_NMR_API_ORIGIN}"'
     );
@@ -551,6 +552,12 @@ describe("repository shape", () => {
     );
     expect(devCompose).not.toContain("NMR_GUI_DEV_HOST_PORT");
     expect(devCompose).not.toContain("config/runtime/dev.env.example");
+    expect(devEnvExample).toContain(
+      "NMR_API_ORIGIN=https://127.0.0.1:8000"
+    );
+    expect(devEnvExample).not.toContain(
+      "NMR_API_ORIGIN=http://127.0.0.1:8000"
+    );
   });
 
   it("keeps web runtime config explicit and local smoke loopback-only", () => {
