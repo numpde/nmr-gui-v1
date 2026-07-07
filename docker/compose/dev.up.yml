@@ -19,6 +19,7 @@ services:
       - ../../app/src:/app/src:ro
       - ../../app/tsconfig.json:/app/tsconfig.json:ro
       - ../../app/vite.config.ts:/app/vite.config.ts:ro
+      - ../../api-contract:/api-contract:ro
       - ../containers/shared/write-runtime-config.mjs:/runtime/write-runtime-config.mjs:ro
     ports:
       - "127.0.0.1:${NMR_GUI_DEV_HOST_PORT:-5177}:5173"

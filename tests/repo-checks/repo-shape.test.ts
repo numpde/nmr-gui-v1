@@ -601,10 +601,12 @@ describe("repository shape", () => {
   });
 
   it("makes the contract snapshot available to TypeScript lanes without copying it under app", () => {
+    const devCompose = readRepoFile("docker/compose/dev.up.yml");
     const unitCompose = readRepoFile("docker/compose/tests.unit.yml");
     const repoChecksCompose = readRepoFile("docker/compose/tests.repo-checks.yml");
     const webDockerfile = readRepoFile("docker/containers/web/Dockerfile");
 
+    expect(devCompose).toContain("../../api-contract:/api-contract:ro");
     expect(unitCompose).toContain("../../api-contract:/api-contract:ro");
     expect(repoChecksCompose).toContain("../../api-contract:/api-contract:ro");
     expect(webDockerfile).toContain("COPY api-contract /api-contract");
