@@ -5,7 +5,22 @@ SHELL := bash
 # Root Make targets are the operator entrypoint. JavaScript metadata stays under
 # app/, and later targets must call app-owned scripts through Docker lanes rather
 # than turning the repository root into an npm workspace.
+DOCKER_COMPOSE ?= docker compose
+LOCAL_UID ?= $(shell id -u)
+LOCAL_GID ?= $(shell id -g)
+NPM_DEPS_BUILD_PROJECT ?= nmr-gui-npm-deps-build
+NPM_DEPS_UPDATE_PROJECT ?= nmr-gui-npm-deps-update
+COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
+NPM_DEPS_BUILD_COMPOSE := $(DOCKER_COMPOSE) \
+	-p $(NPM_DEPS_BUILD_PROJECT) \
+	-f docker/compose/npm-deps.build-from-package-lock.yml
+NPM_DEPS_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
+	-p $(NPM_DEPS_UPDATE_PROJECT) \
+	-f docker/compose/npm-deps.update-package-lock.yml
+
 .PHONY: help
+.PHONY: guard-non-root-host-writes guard-npm-deps-update-worktree
+.PHONY: npm-deps/build-from-package-lock npm-deps/update-package-lock
 
 help:
 	@printf '%s\n' \
@@ -13,13 +28,49 @@ help:
 		'' \
 		'Implemented targets:' \
 		'  make help  Show this operator map.' \
-		'' \
-		'Planned lanes from notes/002_nmr_gui_implementation_checklist_20260707.txt:' \
 		'  make npm-deps/update-package-lock' \
 		'  make npm-deps/build-from-package-lock' \
+		'' \
+		'Planned lanes from notes/002_nmr_gui_implementation_checklist_20260707.txt:' \
 		'  make tests' \
 		'  make tests/unit' \
 		'  make tests/repo-checks' \
 		'  make dev/up' \
 		'  make web/build-from-source' \
 		'  make web/up'
+
+guard-non-root-host-writes:
+	@# The lockfile update lane writes into the checkout. Keep those writes
+	@# owned by the invoking user so Docker does not leave root-owned repo files.
+	@case "$(LOCAL_UID)" in ''|0|*[!0-9]*) \
+		printf '%s\n' 'LOCAL_UID must be a positive decimal host uid.' >&2; \
+		exit 2; \
+	esac; \
+	case "$(LOCAL_GID)" in ''|0|*[!0-9]*) \
+		printf '%s\n' 'LOCAL_GID must be a positive decimal host gid.' >&2; \
+		exit 2; \
+	esac
+
+guard-npm-deps-update-worktree:
+	@# Lockfile refresh is a write lane. Refuse unrelated dirt so npm cannot
+	@# hide source edits inside generated dependency churn.
+	@dirty="$$(git status --porcelain --untracked-files=all -- . \
+		':!app/package.json' \
+		':!app/package-lock.json')"; \
+	if [ -n "$$dirty" ]; then \
+		printf '%s\n' 'Refusing lockfile update with unrelated working-tree changes:' >&2; \
+		printf '%s\n' "$$dirty" >&2; \
+		exit 2; \
+	fi
+
+npm-deps/update-package-lock: guard-non-root-host-writes guard-npm-deps-update-worktree
+	$(COMPOSE_HOST_IDENTITY) $(NPM_DEPS_UPDATE_COMPOSE) run --build --rm \
+		npm-deps-update-package-lock
+
+npm-deps/build-from-package-lock:
+	@test -f app/package-lock.json || { \
+		printf '%s\n' \
+			'Missing app/package-lock.json. Run make npm-deps/update-package-lock first.' >&2; \
+		exit 2; \
+	}
+	$(NPM_DEPS_BUILD_COMPOSE) build npm-deps
