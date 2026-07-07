@@ -476,45 +476,45 @@ redaction.
 
 Pledge:
 
-- [ ] I pledge to make signing behavior locally testable, keep secret material
+- [x] I pledge to make signing behavior locally testable, keep secret material
       out of diagnostics and logs, avoid unneeded crypto dependencies, verify the
       compatibility facts with unit tests, and commit one coherent concern with
-      an explicit pathspec.
+      an explicit pathspec. Commits: `eb1e695`, `36849a7`.
 
 Checklist:
 
-- [ ] Add `app/src/auth/` modules for key seed parsing, public-key derivation,
+- [x] Add `app/src/auth/` modules for key seed parsing, public-key derivation,
       nonce generation, timestamp policy, PKCS#8 wrapping, and signing.
-- [ ] Accept a 32-byte raw private seed as hex text.
-- [ ] Accept a credential key id field.
-- [ ] Import the seed through a deterministic Ed25519 PKCS#8 wrapper using Web
+- [x] Accept a 32-byte raw private seed as hex text.
+- [x] Accept a credential key id field.
+- [x] Import the seed through a deterministic Ed25519 PKCS#8 wrapper using Web
       Crypto.
-- [ ] Feature-detect native Web Crypto Ed25519 support and expose an
+- [x] Feature-detect native Web Crypto Ed25519 support and expose an
       unsupported-browser state instead of silently falling back.
-- [ ] Do not add a JavaScript crypto fallback dependency in the first version.
-- [ ] Use a fresh random nonce per request with at least 16 random bytes,
+- [x] Do not add a JavaScript crypto fallback dependency in the first version.
+- [x] Use a fresh random nonce per request with at least 16 random bytes,
       encoded unpadded base64url.
-- [ ] Use browser clock timestamps with `created=now` and `expires=now+60s`.
-- [ ] Add app-owned redaction helpers for request previews and logs.
-- [ ] Treat key id as displayable credential metadata, but never treat the raw
+- [x] Use browser clock timestamps with `created=now` and `expires=now+60s`.
+- [x] Add app-owned redaction helpers for request previews and logs.
+- [x] Treat key id as displayable credential metadata, but never treat the raw
       private seed as displayable outside the password input.
-- [ ] Add unit tests for:
-      - [ ] seed validation and normalization
-      - [ ] PKCS#8 wrapper bytes
-      - [ ] 64-byte signatures
-      - [ ] nonce shape
-      - [ ] timestamp shape
-      - [ ] Web Crypto Ed25519 capability detection
-      - [ ] unsupported-browser state mapping
-      - [ ] redaction of authorization/signature previews
-      - [ ] private seed never appearing in rendered diagnostics/log payloads
+- [x] Add unit tests for:
+      - [x] seed validation and normalization
+      - [x] PKCS#8 wrapper bytes
+      - [x] 64-byte signatures
+      - [x] nonce shape
+      - [x] timestamp shape
+      - [x] Web Crypto Ed25519 capability detection
+      - [x] unsupported-browser state mapping
+      - [x] redaction of authorization/signature previews
+      - [x] private seed never appearing in rendered diagnostics/log payloads
 
 Done means:
 
-- [ ] Signing works on the supported native Web Crypto path without an npm
+- [x] Signing works on the supported native Web Crypto path without an npm
       crypto dependency.
-- [ ] Auth helpers can be tested without a live API.
-- [ ] Secret handling rules are executable.
+- [x] Auth helpers can be tested without a live API.
+- [x] Secret handling rules are executable.
 
 
 Chunk 8: auth diagnostic UI
