@@ -44,6 +44,7 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 
 .PHONY: help
 .PHONY: guard-non-root-host-writes guard-npm-deps-update-worktree
+.PHONY: guard-reviewed-top-level
 .PHONY: guard-api-contract-update-worktrees
 .PHONY: npm-deps/build-from-package-lock npm-deps/update-package-lock
 .PHONY: tests tests/unit tests/repo-checks
@@ -92,6 +93,22 @@ guard-npm-deps-update-worktree:
 		printf '%s\n' "$$dirty" >&2; \
 		exit 2; \
 	fi
+
+guard-reviewed-top-level:
+	@# Repo-checks intentionally avoid mounting the whole checkout into Node.
+	@# Keep the host-owned top-level inventory check outside that container.
+	@allowed=' .github .gitignore Makefile api-contract app config docker notes tests '; \
+	status=0; \
+	while IFS= read -r entry; do \
+		case "$$entry" in .git|.agents|.codex) continue ;; esac; \
+		case "$$allowed" in *" $$entry "*) ;; \
+			*) \
+				printf '%s\n' "$$entry must be reviewed before it is added at repo root." >&2; \
+				status=2; \
+				;; \
+		esac; \
+	done < <(find . -mindepth 1 -maxdepth 1 -printf '%f\n' | sort); \
+	exit "$$status"
 
 guard-api-contract-update-worktrees:
 	@# Contract refresh is a generated write lane. Refuse unrelated local dirt
@@ -152,7 +169,7 @@ tests: tests/unit tests/repo-checks
 tests/unit: npm-deps/build-from-package-lock
 	$(TESTS_UNIT_COMPOSE) run --rm --no-deps unit-tests
 
-tests/repo-checks: npm-deps/build-from-package-lock
+tests/repo-checks: guard-reviewed-top-level npm-deps/build-from-package-lock
 	$(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks
 
 dev/up: npm-deps/build-from-package-lock

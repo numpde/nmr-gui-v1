@@ -6,7 +6,15 @@ services:
     read_only: true
     command: ["npm", "run", "test:repo-checks"]
     volumes:
-      - ../..:/repo:ro
+      - ../../.github:/repo/.github:ro
+      - ../../.gitignore:/repo/.gitignore:ro
+      - ../../Makefile:/repo/Makefile:ro
+      - ../../api-contract:/repo/api-contract:ro
+      - ../../app:/repo/app:ro
+      - ../../config:/repo/config:ro
+      - ../../docker:/repo/docker:ro
+      - ../../notes:/repo/notes:ro
+      - ../../tests:/repo/tests:ro
       - ../../app/package.json:/app/package.json:ro
       - ../../app/package-lock.json:/app/package-lock.json:ro
       - ../../app/src:/app/src:ro

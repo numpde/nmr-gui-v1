@@ -358,7 +358,7 @@ describe("repository shape", () => {
     expect(makefile).toMatch(/^tests: tests\/unit tests\/repo-checks$/m);
     expect(makefile).toMatch(/^tests\/unit: npm-deps\/build-from-package-lock$/m);
     expect(makefile).toMatch(
-      /^tests\/repo-checks: npm-deps\/build-from-package-lock$/m
+      /^tests\/repo-checks: guard-reviewed-top-level npm-deps\/build-from-package-lock$/m
     );
     expect(makefile).toMatch(/^dev\/up: npm-deps\/build-from-package-lock$/m);
     expect(makefile).toMatch(/^web\/up: web\/build-from-source$/m);
@@ -436,6 +436,28 @@ describe("repository shape", () => {
       "!config/runtime/*.env.example"
     ]) {
       expect(gitignore).toContain(ignoredPath);
+    }
+  });
+
+  it("keeps repo-checks on explicit read-only project mounts", () => {
+    const makefile = readRepoFile("Makefile");
+    const repoChecksCompose = readRepoFile("docker/compose/tests.repo-checks.yml");
+    expect(makefile).toContain("guard-reviewed-top-level:");
+    expect(makefile).toContain("must be reviewed before it is added at repo root.");
+    expect(repoChecksCompose).not.toContain("../..:/repo:ro");
+
+    for (const mount of [
+      "../../.github:/repo/.github:ro",
+      "../../.gitignore:/repo/.gitignore:ro",
+      "../../Makefile:/repo/Makefile:ro",
+      "../../api-contract:/repo/api-contract:ro",
+      "../../app:/repo/app:ro",
+      "../../config:/repo/config:ro",
+      "../../docker:/repo/docker:ro",
+      "../../notes:/repo/notes:ro",
+      "../../tests:/repo/tests:ro"
+    ]) {
+      expect(repoChecksCompose).toContain(mount);
     }
   });
 
