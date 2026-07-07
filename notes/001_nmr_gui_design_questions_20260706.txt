@@ -3,11 +3,11 @@ Decision 1: Primary job
 Choice: B. Demo/client app showing the API flow end to end.
 
 Consequence: The GUI should optimize for explaining and exercising the public
-job workflow rather than for high-volume operations or internal debugging. The
-first screen should guide a user through create, list, read, and analysis status
-inspection with clear request/response visibility, sample inputs, and API error
-display. It should not start as an admin console with many raw controls, nor as
-a hidden developer tool focused on internal contract probes.
+job workflow rather than for high-volume operations or internal debugging.
+Decision 82 refines the implementation order: start with the auth/signing
+diagnostic, then expand into create, list, read, and analysis status inspection.
+It should not become an admin console with many raw controls, nor a hidden
+developer tool focused only on internal contract probes.
 
 Decision 2: First users
 
@@ -22,7 +22,9 @@ not justify a full admin console in the first version.
 
 Open question: First-run experience
 
-Status: Deferred. The first-run product shape is not decided yet.
+Status: Partly resolved by Decision 82. The initial operational first screen is
+the auth/signing diagnostic. Surrounding first-run onboarding, sample data, and
+how quickly to lead into the full job workflow remain deferred.
 
 Decision 3: Frontend dependency posture
 
@@ -42,24 +44,26 @@ repository writes must be separated. Default dependency materialization must not
 change committed metadata. Dependency updates require an explicit update flag.
 
 Consequence: Use a staged Docker/Compose dependency workflow: a networked stage
-reads only the minimum package manifest inputs and writes downloaded/materialized
-dependencies to a Docker volume; an offline apply step writes only the expected
-host outputs, such as `node_modules/` and `package-lock.json`. The default
-locked apply path must fail if `package-lock.json` would change. An explicit
-update lane, for example `ALLOW_UPDATE=1 make package-deps`, is required for
-lockfile updates.
+reads only the minimum app package manifest inputs and updates
+`app/package-lock.json` only through the explicit update lane. The locked build
+lane consumes `app/package-lock.json` and produces the cached npm dependency
+image without writing dependency metadata or host `node_modules/`. Later
+decisions name the lanes `make npm-deps/update-package-lock` and
+`make npm-deps/build-from-package-lock`; do not implement older placeholder
+names.
 
 Decision 5: JS app location
 
 Choice: Keep one contained React app under `app/`, with repository operations,
 containers, Compose files, and notes at the repo root.
 
-Consequence: The application source, app package metadata, and app tests should
-live under `app/` rather than spreading UI files across the repository root.
-Root-level files should define operator workflow and repository policy:
-`Makefile`, `compose/`, `containers/`, `config/`, `notes/`, and repository
-checks. This keeps the product boundary obvious while leaving room for future
-non-app tooling without immediately adopting a full workspace layout.
+Consequence: The application source and app package metadata should live under
+`app/` rather than spreading UI files across the repository root. Tests live
+under the top-level `tests/` inventory. Root-level files should define operator
+workflow and repository policy: `Makefile`, `docker/compose/`,
+`docker/containers/`, `config/runtime/`, `api-contract/`, `notes/`, and
+repository checks. This keeps the product boundary obvious while leaving room
+for future non-app tooling without immediately adopting a full workspace layout.
 
 Decision 6: JavaScript package layout
 
@@ -76,7 +80,7 @@ Consequence: The first implementation should be a React single-page app built
 with Vite. The repository should not start with Next.js or another server
 framework because the current need is a browser client for the NMR API, not a
 server-rendered app or backend runtime. Vite dev/build/test commands still run
-inside the strict Docker-backed npm workspace lanes.
+inside the strict Docker-backed npm dependency lanes.
 
 Decision 8: TypeScript posture
 
@@ -113,20 +117,21 @@ if added, should live under `tests/repo-checks/`.
 
 Decision 11: API test boundary
 
-Choice: Live API browser checks are part of the `tests/` inventory.
+Choice: Live API browser checks belong in the `tests/` inventory when they are
+implemented.
 
-Consequence: If a live API browser workflow exists under `tests/`, then
-`make tests` must run it. The test taxonomy should not hide exclusions. This
-means the test design must either start the required local NMR API dependency
-inside the test lane or target it through an explicit, fail-fast test
-configuration. Live API behavior is a real e2e test, not a separate proof lane
-outside the test inventory.
+Consequence: Live API behavior is a real e2e test, not a separate proof lane
+outside the test inventory. Whether aggregate `make tests` includes e2e is
+deferred by Decision 84 and Open 9, because local API startup cost and
+reliability still need design. The test taxonomy should not hide exclusions:
+if e2e is excluded from the aggregate, that must be an explicit Make/test-lane
+contract.
 
 Open question: Live API provisioning for e2e tests
 
-Status: Deferred. The repo still needs to decide whether live e2e tests start
-the sibling `../nmr-api-v1` stack, require an explicit API origin, or support
-both.
+Status: Partly resolved by Decision 84. Initial e2e should start a local
+`../nmr-api-v1` environment through compose. The exact compose integration and
+the later external-origin e2e lane remain deferred.
 
 Decision 12: Test folder structure
 
@@ -139,33 +144,31 @@ under `tests/unit/{normative,adversarial,known_risks,helpers}/`. Browser
 workflow checks should live under
 `tests/e2e/{normative,adversarial,known_risks,helpers}/`. Repository and
 operations checks should live under `tests/repo-checks/`. Shared helpers may
-live under `tests/helpers/`.
+live under `tests/helpers/` only after real cross-lane reuse appears.
 
 Decision 13: Repo-check execution model
 
-Choice: Mixed containerized repo-checks, possibly using several images or
-containers.
+Choice: Start repo-checks with Node/Vitest in the locked npm dependency image;
+permit specialized containers later only when a concrete check needs them.
 
 Consequence: `tests/repo-checks/` should be the inventory of repository and
-operations checks, but individual checks may run under the narrowest suitable
-container posture: Python standard-library checks for text/repository/Compose
-posture, Node or TypeScript checks for package/app metadata, and specialized
-containers when a tool is genuinely needed. No repo-check should depend on host
-tooling. Each repo-check lane should make its network, mount, and write
-authority explicit.
+operations checks. The initial runner follows Decision 81: Node/Vitest using
+`nmr-gui/npm-deps:built-from-package-lock`. Specialized containers may be added
+later for checks that genuinely require another toolchain, but no repo-check
+should depend on host tooling. Each repo-check lane should make its network,
+mount, and write authority explicit.
 
 Decision 14: Repo-check Make surface
 
-Choice: Provide an aggregate `make repo-checks` target plus named sub-lanes for
-focused execution.
+Choice: Provide `make tests/repo-checks` as the public repo-check target, with
+focused sub-lanes only when they mirror real test inventory.
 
-Consequence: Routine validation can call one stable target, while development
-and debugging can run narrower posture lanes such as
-`repo-checks/container-posture`, `repo-checks/package-posture`, and
-`repo-checks/artifact-posture` if those boundaries exist. The aggregate target
-should be a thin Make composition over the named lanes, not a separate parallel
-implementation. Lane names should describe the contract being checked, not the
-implementation language or container image.
+Consequence: Routine validation can call one stable target that matches the
+folder: `make tests/repo-checks`. Development and debugging may add narrower
+targets only when those targets correspond to real files, filters, or
+subdirectories under `tests/repo-checks/`. Do not add a standalone
+`make repo-checks` namespace in the initial repo. Lane names should describe the
+contract being checked, not the implementation language or container image.
 
 Decision 15: Broad validation target naming
 
@@ -177,8 +180,9 @@ prove, not by a fake folder or vague bundle name. The top-level validation
 entrypoint should be `make tests`, and focused test targets should mirror the
 `tests/` folder tree, for example `make tests/unit`, `make tests/e2e`, and
 `make tests/repo-checks`. Do not invent Make target names that do not
-correspond to repository test scopes. `make tests` means the whole `tests/`
-folder inventory.
+correspond to repository test scopes. `make tests` means the whole implemented
+non-deferred `tests/` inventory. When `tests/e2e/` is materialized, Open 9 must
+be resolved explicitly rather than letting e2e inclusion be accidental.
 
 Open question: E2E substructure
 
@@ -191,10 +195,11 @@ Decision 16: Repo-check folder structure
 Choice: Keep `tests/repo-checks/` flat with posture-oriented test files.
 
 Consequence: Repository and operations checks should use direct file names such
-as `test_container_posture`, `test_package_posture`, and
-`test_artifact_posture` rather than forcing the normative/adversarial/known-risk
-taxonomy onto repo-shape tests. This matches the practical style of
-`nmr-api-v1` repo checks.
+as `container-posture.test.ts`, `package-posture.test.ts`, and
+`artifact-posture.test.ts` rather than forcing the
+normative/adversarial/known-risk taxonomy onto repo-shape tests. Repo-check file
+names should fit the decided Node/Vitest runner, while the overall flat posture
+style still follows the practical `nmr-api-v1` repo-check shape.
 
 Decision 17: Unit test scope
 
@@ -215,11 +220,10 @@ Consequence: Do not colocate `*.test.ts`, `*.test.tsx`, or test fixtures under
 under `tests/`. Import paths and test helpers should make this separation
 ergonomic rather than duplicating tests near source files.
 
-Open question: Test fixture placement
+Resolved question: Test fixture placement
 
-Status: Deferred. The repo still needs to decide whether fixtures live in a
-shared `tests/fixtures/` tree, under helper directories, or near specific test
-subtrees.
+Status: Resolved by Decision 100. Start with lane-local fixtures and helpers;
+add shared `tests/helpers/` only after real cross-lane reuse appears.
 
 Decision 19: App source organization
 
@@ -244,16 +248,16 @@ artifact consumed by the app, for example
 consumer or package boundary. The app can wrap the JSON in typed helpers inside
 its own source tree.
 
-Decision 21: Site/build output location
+Decision 21: Web build output location
 
-Choice: Do not materialize generated site/build output on the host by default.
+Choice: Do not materialize generated web build output on the host by default.
 
 Consequence: Routine build and validation lanes should keep Vite output inside
-container-local temporary directories or inside the production-style site image.
-The repo should not rely on a host `dist/` directory as deployment authority,
-and `dist/` should not be committed in the first version. If a host artifact
-export is needed later, add an explicit artifact-export lane with reviewed
-write authority.
+container-local temporary directories or inside the production-style web image.
+The repo should not rely on a host `app/dist/` directory as deployment
+authority, and generated build output should not be committed in the first
+version. If a host artifact export is needed later, add an explicit
+artifact-export lane with reviewed write authority.
 
 Decision 22: Production artifact
 
@@ -278,7 +282,7 @@ Decision 24: Production static server
 Choice: Use an unprivileged nginx image to serve the built static app.
 
 Consequence: Keep the production runtime lean and avoid a custom Node static
-server unless a later route behavior requires one. The site image should use a
+server unless a later route behavior requires one. The web image should use a
 reviewed nginx configuration, run unprivileged, use a read-only root filesystem
 under Compose, and rely on tmpfs only for required nginx runtime paths. Traefik
 remains responsible for public routing.
@@ -288,9 +292,9 @@ Decision 25: Base path model
 Choice: The GUI container assumes it is mounted at root.
 
 Consequence: The Vite build and nginx runtime should serve the app as a
-root-mounted static site. If the public URL uses a subpath, Traefik or the edge
-repo owns any path handling required to present the GUI correctly. Do not add
-runtime base-path injection or app-owned subpath routing unless a concrete
+root-mounted static web app. If the public URL uses a subpath, Traefik or the
+edge repo owns any path handling required to present the GUI correctly. Do not
+add runtime base-path injection or app-owned subpath routing unless a concrete
 deployment requirement appears.
 
 Decision 26: API origin configuration
@@ -299,10 +303,10 @@ Choice: Configure API origin at container runtime through an explicit
 environment variable.
 
 Consequence: The same built GUI image can run in multiple environments. The
-container should fail fast if API origin intent is missing. An explicit empty
-value may mean same-origin API requests, but that should be a deliberate
-configuration value rather than a silent default. The app can receive this value
-through a generated runtime config asset served by nginx.
+container should fail fast if API origin intent is missing. The first version
+does not support an implicit same-origin API fallback or an empty API origin
+value; add that only as a later explicit deployment decision. The app can
+receive this value through a generated runtime config asset served by nginx.
 
 Decision 27: Runtime config delivery
 
@@ -332,21 +336,23 @@ Choice: Browser persistence is acceptable if it is useful for the workflow.
 Consequence: The app may persist non-secret workflow state such as job refs,
 project refs, and specification drafts in browser storage if the UI benefits
 from it. Persistence should not be added by default for every state value, and
-it must not store credentials, bearer tokens, private data, or sensitive raw
-inputs without an explicit later decision.
+it must not store bearer tokens, private data, or sensitive raw inputs without
+an explicit decision. Signing credential persistence is that explicit exception,
+defined by Decisions 30, 32, and 85; do not generalize it to other secrets.
 
 Decision 30: API authentication ownership
 
 Choice: Authentication lives inside the GUI. The user enters a signing key, and
-the GUI remembers it in browser local storage.
+the GUI can remember it in browser local storage.
 
 Consequence: The GUI is a credential-bearing browser client, not only a public
 demo viewer. Signing key handling must be treated as a first-class security
 boundary: never place key material in URLs, logs, screenshots, request
-inspectors, or generated artifacts; provide a clear way to forget stored
-credentials; and validate/normalize key input before use. Tests and repo-checks
-should cover that signing credentials stay out of accidental persistence and
-display surfaces except the intended local-storage credential store.
+inspectors, or generated artifacts; default to "remember in this browser" with
+an opt-out; provide a clear way to forget stored credentials; and
+validate/normalize key input before use. Tests and repo-checks should cover that
+signing credentials stay out of accidental persistence and display surfaces
+except the intended local-storage credential store.
 
 Decision 31: Initial signing key format
 
@@ -439,19 +445,19 @@ clear forget/reset action.
 
 Decision 40: Derived public key diagnostics
 
-Choice: Derived public key or fingerprint may be logged only when verbose
-browser logging is enabled.
+Choice: Derived public key or fingerprint may be shown in the diagnostic UI, but
+may be logged only when verbose browser logging is enabled.
 
-Consequence: The primary credential UI should stay simple. When verbose mode is
-enabled, the app may log non-secret derived public credential diagnostics such
-as public key or fingerprint to help users verify setup. It must never log the
-private seed.
+Consequence: The auth diagnostic may display non-secret derived public
+credential diagnostics such as public key or fingerprint to help users verify
+setup. Console logging of those diagnostics is allowed only in verbose mode. It
+must never log the private seed.
 
 Open question: Developer panel auth header display
 
-Status: Deferred. The repo still needs to decide whether the request/response
-developer panel shows signed headers, redacts selected auth values, or hides
-auth headers entirely.
+Status: Partly resolved by Decision 83. The developer panel may show signed
+headers with secret material redacted. The exact redaction granularity remains
+deferred.
 
 Decision 41: Initial job specification editor
 
@@ -537,10 +543,10 @@ not into host `node_modules/`.
 
 Consequence: The checkout should stay clean of host `node_modules/`. The
 networked dependency lane should build or refresh a Docker dependency image from
-the committed workspace manifests and lockfile. Test/build lanes should consume
-that cached image or stage without running networked dependency installation.
-This keeps dependency resolution separated from routine validation while
-avoiding a large ignored dependency tree in the repo.
+the committed `app/package.json` and `app/package-lock.json`. Test/build lanes
+should consume that cached image or stage without running networked dependency
+installation. This keeps dependency resolution separated from routine validation
+while avoiding a large ignored dependency tree in the repo.
 
 Decision 50: Dependency image availability
 
@@ -548,11 +554,13 @@ Choice: Normal test/build lanes may build the locked dependency image
 automatically when it is missing.
 
 Consequence: `make tests/unit` and similar lanes should be able to bootstrap
-from the committed lockfile without a separate manual dependency step. This
-automatic path must be locked: it may run networked installation to build the
-dependency image, but it must not update `package-lock.json` or other committed
-dependency metadata. Explicit update lanes are still required for dependency
-metadata changes.
+from `app/package-lock.json` without a separate manual dependency step. This
+automatic path must delegate to the locked dependency-image build lane: it may
+run networked installation to build the dependency image, but it must not update
+`app/package-lock.json` or other committed dependency metadata. The actual
+test/build command that consumes the already-built dependency image remains
+networkless. Explicit update lanes are still required for dependency metadata
+changes.
 
 Decision 51: npm dependency target names
 
@@ -560,16 +568,16 @@ Choice: Use `make npm-deps/build-from-package-lock` and
 `make npm-deps/update-package-lock`.
 
 Consequence: `npm-deps/build-from-package-lock` builds the npm dependency image
-strictly from the existing `package-lock.json` and must not write dependency
-metadata. `npm-deps/update-package-lock` intentionally runs npm resolution, updates
-`package-lock.json`, and then leaves the dependency image rebuildable from that
-lockfile. Test/build lanes may call `npm-deps/build-from-package-lock` when the
-dependency image is missing.
+strictly from the existing `app/package-lock.json` and must not write dependency
+metadata. `npm-deps/update-package-lock` intentionally runs npm resolution,
+updates `app/package-lock.json`, and then leaves the dependency image
+rebuildable from that lockfile. Test/build lanes may call
+`npm-deps/build-from-package-lock` when the dependency image is missing.
 
 Decision 52: Lock update worktree guard
 
-Choice: `npm-deps/update-package-lock` should require a clean git worktree except
-for the package manifest and lockfile paths it is expected to update.
+Choice: `npm-deps/update-package-lock` should require a clean git worktree
+except for `app/package.json` and `app/package-lock.json`.
 
 Consequence: Dependency metadata updates should be isolated from unrelated
 source edits. The update lane should fail before running npm resolution if the
@@ -593,7 +601,12 @@ Choice: Limit dependency-install egress through an explicit proxy.
 Consequence: Networked npm dependency lanes should not receive unrestricted
 internet access. Follow the stricter local repo pattern: route dependency
 traffic through a reviewed egress proxy that allows only the required npm
-registry host(s), while locked build/test lanes remain networkless.
+registry host(s). Locked test/build execution remains networkless once the
+dependency image exists; a missing-image bootstrap may invoke the locked
+dependency-image build lane, which is the network-owning boundary. If the proxy
+boundary is not implemented in the first dependency slice, do not pretend it is
+enforced; leave it as an explicit unchecked hardening item and keep the ordinary
+lanes containerized and locked.
 
 Decision 55: npm dependency egress allowlist
 
@@ -605,7 +618,7 @@ allowlist requires an explicit later decision.
 
 Decision 56: npm package version ranges
 
-Choice: Use exact package versions in `package.json`.
+Choice: Use exact package versions in `app/package.json`.
 
 Consequence: Direct npm dependencies and dev dependencies should be pinned to
 exact versions rather than semver ranges. The package lock still records the
@@ -613,18 +626,18 @@ full resolved graph, but manifest intent should also be explicit.
 
 Decision 57: npm lockfile policy
 
-Choice: Use only the root `package-lock.json`.
+Choice: Use only `app/package-lock.json`.
 
-Consequence: Do not add nested package locks under `app/`, and do not add yarn,
-pnpm, bun, npm-shrinkwrap, or other package manager lockfiles unless the
-dependency lane is deliberately redesigned.
+Consequence: Do not add a root `package-lock.json`, additional nested npm
+locks, yarn, pnpm, bun, npm-shrinkwrap, or other package manager lockfiles
+unless the dependency lane is deliberately redesigned.
 
 Decision 58: Production build dependency source
 
 Choice: Production image builds consume the locked npm dependency image or
 stage.
 
-Consequence: The production site image should not run independent dependency
+Consequence: The production web image should not run independent dependency
 resolution. It should build the React/Vite app using the same dependency graph
 proved by dependency-image and test lanes.
 
@@ -648,8 +661,8 @@ Consequence: `dev/up` runs the source-mounted Vite development server for fast
 iteration. `web/build-from-source` builds the deployable browser app image from
 source and locked npm dependencies. `web/up` runs the built browser app image
 locally. Compose files should mirror the Make target names, such as
-`compose/dev.up.yml`, `compose/web.build-from-source.yml`, and
-`compose/web.up.yml`.
+`docker/compose/dev.up.yml`, `docker/compose/web.build-from-source.yml`, and
+`docker/compose/web.up.yml`.
 
 Decision 61: web image name
 
@@ -716,8 +729,8 @@ asset directories.
 
 Consequence: Runtime config is runtime state, not source and not build output.
 The image can be reused with different container environment values without
-rebuilding, and generated config cannot dirty `app/`, `public/`, `dist/`,
-`api-contract/`, or other repository paths.
+rebuilding, and generated config cannot dirty `app/`, `app/public/`,
+`app/dist/`, `api-contract/`, or other repository paths.
 
 Decision 68: dev server host port
 
@@ -860,17 +873,18 @@ Initial repo-check families:
 - container image posture: reviewed Dockerfiles only, pinned base/package
   inputs, non-root runtime where feasible, minimal build contexts, no accidental
   repo copying into dependency images
-- npm dependency posture: root lockfile only, exact manifest versions, no
-  checked-in `node_modules`, no nested package-manager locks, ignored lifecycle
-  scripts, dependency egress limited to the npm allowlist
+- npm dependency posture: `app/package-lock.json` only, exact manifest versions,
+  no checked-in `node_modules`, no root or unrelated package-manager locks,
+  ignored lifecycle scripts, dependency egress limited to the npm allowlist
 - generated artifact posture: generated contract files live only in reviewed
   paths, update lanes are explicit, no generated runtime config or build output
   is committed
 - runtime config posture: `NMR_API_ORIGIN` is required, examples are examples
   only, local env files stay untracked, no Vite-only config path
-- browser security posture: no credential material in URLs, screenshots, static
-  examples, generated artifacts, or unconditional logs; CSP/referrer posture is
-  checked once the HTML/static-server shape exists
+- browser security posture: no third-party scripts or remote assets in the app;
+  no credential material in URLs, screenshots, static examples, generated
+  artifacts, or unconditional logs; CSP, referrer, and cache-header posture is
+  checked when the HTML and web-runtime shape lands
 - source boundary posture: API client, signing, runtime config, problem
   handling, and UI workflow modules keep explicit import direction; generated
   contract constants are not re-spelled across app code/tests
@@ -1104,18 +1118,21 @@ Dependency lanes consume `app/package-lock.json`; they do not own the manifest.
 A future multi-package redesign can introduce a workspace deliberately if
 another real JavaScript package appears.
 
-Initial app-owned files:
+Initial hand-created app-owned files:
 
 ```text
 app/
   package.json
-  package-lock.json
   tsconfig.json
   vite.config.ts
   index.html
   public/
   src/
 ```
+
+`app/package-lock.json` is also app-owned, but it is created or updated only by
+`make npm-deps/update-package-lock`; do not hand-create it in the skeleton
+chunk.
 
 Decision 98: Playwright config location
 
@@ -1147,3 +1164,43 @@ Consequence: Unit fixtures/support live under `tests/unit/helpers/`; e2e
 fixtures/support live under `tests/e2e/helpers/`; repo-check support stays near
 `tests/repo-checks/`. A neutral `tests/helpers/` fixture/support tree should be
 added only when the same fixture is genuinely shared across test lanes.
+
+Decision 101: credential-bearing browser hardening
+
+Choice: Treat the GUI as a credential-bearing static web app from the first web
+runtime slice.
+
+Consequence: Do not add third-party scripts, analytics, remote fonts, or remote
+image assets to the runtime app. The nginx/web runtime should set a restrictive
+CSP, `Referrer-Policy`, and cache headers appropriate to each asset class:
+`index.html` and `/runtime-config.js` should not be long-lived cached, while
+hashed build assets may be immutable. `localStorage` keys should be app-scoped
+and owned by the auth module. The Forget action must clear the exact persisted
+credential keys. Repo-checks should protect this posture once the HTML and web
+runtime files exist.
+
+Decision 102: Web Crypto compatibility posture
+
+Choice: Keep native Web Crypto Ed25519 as the first signing implementation, but
+feature-detect it and show an unsupported-browser state instead of silently
+falling back.
+
+Consequence: Do not add a JavaScript crypto fallback merely to widen browser
+support in the first version. The signing module should make capability checks
+explicit and locally testable. Browser/e2e coverage should verify the supported
+browser path before the GUI is treated as operational for signed requests. If a
+target browser lacks native Ed25519 support, add that as a separate design
+decision rather than hiding it behind an unreviewed dependency.
+
+Decision 103: app access to API contract snapshot
+
+Choice: Keep `api-contract/nmr_api_public.v1.json` as the single committed API
+contract snapshot, and let app code access it only through a narrow app-owned
+contract module.
+
+Consequence: Do not copy the API contract into `app/src/`, `app/public/`, or a
+second generated JSON file just to satisfy the Vite/TypeScript root. Configure
+the app toolchain explicitly if it needs to import the root snapshot, and keep
+all route/shape constants derived from that one snapshot. The app-owned wrapper
+belongs under `app/src/api/` and should be the only place normal feature code
+touches the raw contract JSON.
