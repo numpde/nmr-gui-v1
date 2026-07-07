@@ -14,6 +14,7 @@ const RUNTIME_CONFIG = {
   nmrApiOrigin: "http://127.0.0.1:8000"
 };
 const SEED_HEX = "00".repeat(32);
+const OLD_SEED_HEX = "11".repeat(32);
 
 describe("AuthDiagnostic credential storage", () => {
   beforeEach(() => {
@@ -34,6 +35,28 @@ describe("AuthDiagnostic credential storage", () => {
 
     expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.keyId)).toBe(
       "credential:test"
+    );
+    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.privateSeedHex)).toBe(
+      SEED_HEX
+    );
+  });
+
+  it("keeps partial credential edits out of durable browser storage", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(AUTH_STORAGE_KEYS.keyId, "credential:old");
+    window.localStorage.setItem(AUTH_STORAGE_KEYS.privateSeedHex, OLD_SEED_HEX);
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
+
+    await user.clear(screen.getByLabelText("Raw private seed"));
+    await user.type(screen.getByLabelText("Raw private seed"), "00");
+
+    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.keyId)).toBeNull();
+    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.privateSeedHex)).toBeNull();
+
+    await user.type(screen.getByLabelText("Raw private seed"), "00".repeat(31));
+
+    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.keyId)).toBe(
+      "credential:old"
     );
     expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.privateSeedHex)).toBe(
       SEED_HEX

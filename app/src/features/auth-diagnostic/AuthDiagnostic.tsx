@@ -136,7 +136,18 @@ export function AuthDiagnostic({
       forgetRememberedCredential();
       return;
     }
-    writeRememberedCredential({ keyId, privateSeedHex });
+    try {
+      const credential = normalizeCredentialMetadata(keyId);
+      const privateSeed = parseRawPrivateSeedHex(privateSeedHex);
+      writeRememberedCredential({
+        keyId: credential.keyId,
+        privateSeedHex: privateSeed.normalizedHex
+      });
+    } catch {
+      // Remembering is durable credential storage, not a draft buffer. Keep
+      // partial edits in component state only until the credential is valid.
+      forgetRememberedCredential();
+    }
   }, [keyId, privateSeedHex, rememberCredential]);
 
   useEffect(() => {
