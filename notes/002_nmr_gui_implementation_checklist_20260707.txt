@@ -390,14 +390,14 @@ Readable app architecture, explicit import direction, and API error handling.
 
 Pledge:
 
-- [ ] I pledge to put facts at their owning app boundary, avoid vague shared
+- [x] I pledge to put facts at their owning app boundary, avoid vague shared
       helpers, add import-boundary checks only after modules exist, read the
       resulting dependency graph back, and commit one coherent concern with an
       explicit pathspec.
 
 Checklist:
 
-- [ ] Keep these source folders directly under `app/src/`:
+- [x] Keep these source folders directly under `app/src/`:
 
   ```text
   api/
@@ -409,23 +409,23 @@ Checklist:
   styles/
   ```
 
-- [ ] Keep runtime config parsing in `app/src/config/`.
-- [ ] Keep API request construction and response validation in `app/src/api/`.
-- [ ] When the API contract snapshot exists, expose it through a narrow
+- [x] Keep runtime config parsing in `app/src/config/`.
+- [x] Keep API request construction and response validation in `app/src/api/`.
+- [x] When the API contract snapshot exists, expose it through a narrow
       `app/src/api/` wrapper instead of importing raw JSON throughout feature
       code.
-- [ ] Configure the app toolchain explicitly if it needs to import
+- [x] Configure the app toolchain explicitly if it needs to import
       `api-contract/nmr_api_public.v1.json` from outside `app/`; do not create
       a copied contract JSON under `app/`.
-- [ ] Keep API problem decoding/render facts in `app/src/problem/`.
-- [ ] Keep shared UI primitives in `app/src/ui/` only when there is real reuse.
-- [ ] Add repo-checks for obvious import-boundary drift once modules exist.
+- [x] Keep API problem decoding/render facts in `app/src/problem/`.
+- [x] Keep shared UI primitives in `app/src/ui/` only when there is real reuse.
+- [x] Add repo-checks for obvious import-boundary drift once modules exist.
 
 Done means:
 
-- [ ] Runtime config, API client, auth/signing, problem handling, and UI
+- [x] Runtime config, API client, auth/signing, problem handling, and UI
       workflow code have visible ownership.
-- [ ] If the contract snapshot exists, feature code does not treat the raw
+- [x] If the contract snapshot exists, feature code does not treat the raw
       snapshot as a second source of route or shape constants.
 
 
@@ -653,18 +653,18 @@ Done means:
 Definition of ready for the first operational scaffold milestone
 ---------------------------------------------------------------
 
-- [ ] Chunks 1 through 5 are implemented.
+- [x] Chunks 1 through 5 are implemented.
 - [x] `make npm-deps/build-from-package-lock` succeeds.
-- [ ] `make tests/unit` succeeds.
-- [ ] `make tests/repo-checks` succeeds.
-- [ ] `make tests` succeeds and covers the whole implemented non-deferred test
+- [x] `make tests/unit` succeeds.
+- [x] `make tests/repo-checks` succeeds.
+- [x] `make tests` succeeds and covers the whole implemented non-deferred test
       inventory.
-- [ ] `make dev/up` starts with an explicit `NMR_API_ORIGIN`.
-- [ ] `make web/build-from-source` builds `nmr-gui/web:built-from-source`.
-- [ ] `make web/up` serves the built image with explicit runtime config.
-- [ ] Web runtime hardening headers are present.
-- [ ] No copied API contract JSON exists under `app/`.
-- [ ] The diff contains no root npm workspace files, host `node_modules`,
+- [x] `make dev/up` starts with an explicit `NMR_API_ORIGIN`.
+- [x] `make web/build-from-source` builds `nmr-gui/web:built-from-source`.
+- [x] `make web/up` serves the built image with explicit runtime config.
+- [x] Web runtime hardening headers are present.
+- [x] No copied API contract JSON exists under `app/`.
+- [x] The diff contains no root npm workspace files, host `node_modules`,
       root JS toolchain config files, committed runtime env files, committed
       runtime config, `runtime-config.js`, `app/public/runtime-config.js`,
       `app/dist/runtime-config.js`, `app/.vite/`, `app/coverage/`, `app/dist/`,
