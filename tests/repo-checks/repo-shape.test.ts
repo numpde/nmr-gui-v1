@@ -356,8 +356,10 @@ describe("repository shape", () => {
   it("keeps Make test entrypoints Docker-backed", () => {
     const makefile = readRepoFile("Makefile");
     expect(makefile).toMatch(/^tests: tests\/unit tests\/repo-checks$/m);
-    expect(makefile).toMatch(/^tests\/unit:$/m);
-    expect(makefile).toMatch(/^tests\/repo-checks:$/m);
+    expect(makefile).toMatch(/^tests\/unit: npm-deps\/build-from-package-lock$/m);
+    expect(makefile).toMatch(
+      /^tests\/repo-checks: npm-deps\/build-from-package-lock$/m
+    );
     expect(makefile).not.toMatch(/^tests\/e2e:$/m);
 
     const recipeLines = [
@@ -369,6 +371,35 @@ describe("repository shape", () => {
         /^@?(npm|node|npx|yarn|pnpm|bun)\b/
       );
     }
+  });
+
+  it("keeps CI as a pinned read-only caller of the unit Make lane", () => {
+    expect(listDir(".github/workflows")).toEqual(["ci.yml"]);
+    const workflow = readRepoFile(".github/workflows/ci.yml");
+
+    expect(yamlScalarValue(workflow, "name")).toBe("CI");
+    expect(activeYamlLines(workflow).filter((line) => /^\s*permissions:/.test(line))).toEqual([
+      "permissions:"
+    ]);
+    expect(workflow).toContain("permissions:\n  contents: read\n");
+    expect(workflow).not.toMatch(/\bcontents:\s*write\b/);
+
+    const usesLines = activeYamlLines(workflow).filter((line) =>
+      /^\s*uses:/.test(line)
+    );
+    expect(usesLines).toEqual([
+      "        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5"
+    ]);
+    for (const line of usesLines) {
+      const actionRef = line.match(/@(.+)$/)?.[1] ?? "";
+      expect(actionRef).toMatch(/^[a-f0-9]{40}$/);
+    }
+
+    const runLines = activeYamlLines(workflow).filter((line) =>
+      /^\s*run:/.test(line)
+    );
+    expect(runLines).toEqual(["        run: make tests/unit"]);
+    expect(workflow).not.toContain("actions/setup-node");
   });
 
   it("does not commit generated dependency or build artifacts", () => {

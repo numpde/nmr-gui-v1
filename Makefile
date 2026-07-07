@@ -149,10 +149,10 @@ npm-deps/build-from-package-lock:
 
 tests: tests/unit tests/repo-checks
 
-tests/unit:
+tests/unit: npm-deps/build-from-package-lock
 	$(TESTS_UNIT_COMPOSE) run --rm --no-deps unit-tests
 
-tests/repo-checks:
+tests/repo-checks: npm-deps/build-from-package-lock
 	$(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks
 
 dev/up:
