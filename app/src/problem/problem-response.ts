@@ -68,20 +68,36 @@ function isProblemJsonContentType(contentType: string | null): boolean {
 
 function problemFromJson(status: number, problemJson: ProblemJson): ApiProblem {
   const problemStatus =
-    typeof problemJson.status === "number" ? problemJson.status : status;
+    typeof problemJson.status === "number" && isHttpStatus(problemJson.status)
+      ? problemJson.status
+      : status;
+  const titleText =
+    typeof problemJson.title === "string" ? problemJson.title.trim() : "";
   const title =
-    typeof problemJson.title === "string" && problemJson.title.trim() !== ""
-      ? problemJson.title
+    titleText !== ""
+      ? titleText
       : `HTTP ${problemStatus}`;
+  const detail = optionalProblemText(problemJson.detail);
+  const type = optionalProblemText(problemJson.type);
 
   return {
     status: problemStatus,
     title,
-    ...(typeof problemJson.detail === "string"
-      ? { detail: problemJson.detail }
-      : {}),
-    ...(typeof problemJson.type === "string" ? { type: problemJson.type } : {})
+    ...(detail === undefined ? {} : { detail }),
+    ...(type === undefined ? {} : { type })
   };
+}
+
+function isHttpStatus(value: number): boolean {
+  return Number.isInteger(value) && value >= 100 && value <= 599;
+}
+
+function optionalProblemText(value: unknown): string | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  return trimmed === "" ? undefined : trimmed;
 }
 
 function fallbackProblem(status: number): ApiProblem {

@@ -46,6 +46,41 @@ describe("source boundary modules", () => {
     });
   });
 
+  it("normalizes problem details at the transport boundary", () => {
+    expect(
+      decodeProblemResponse(
+        500,
+        "application/problem+json",
+        JSON.stringify({
+          status: 999,
+          title: "  Upstream failed  ",
+          detail: "  retry later  ",
+          type: "  urn:nmr-api:problem:upstream  "
+        })
+      )
+    ).toEqual({
+      status: 500,
+      title: "Upstream failed",
+      detail: "retry later",
+      type: "urn:nmr-api:problem:upstream"
+    });
+    expect(
+      decodeProblemResponse(
+        502,
+        "application/problem+json",
+        JSON.stringify({
+          status: 200.5,
+          title: "   ",
+          detail: "",
+          type: "  "
+        })
+      )
+    ).toEqual({
+      status: 502,
+      title: "HTTP 502"
+    });
+  });
+
   it("falls back when a response is not a usable problem document", () => {
     expect(decodeProblemResponse(502, "text/plain", "bad gateway")).toEqual({
       status: 502,
