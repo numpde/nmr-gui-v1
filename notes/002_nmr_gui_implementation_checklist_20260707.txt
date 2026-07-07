@@ -55,24 +55,24 @@ Global rules
       `playwright.config.ts`.
 - [x] Keep Docker implementation under `docker/compose/` and
       `docker/containers/`.
-- [ ] Keep tests only under `tests/`; do not colocate `*.test.*` under `app/`.
-- [ ] Use hyphens for non-imported ops paths and underscores for test taxonomy
+- [x] Keep tests only under `tests/`; do not colocate `*.test.*` under `app/`.
+- [x] Use hyphens for non-imported ops paths and underscores for test taxonomy
       names such as `known_risks`.
-- [ ] Prefer lane-local helpers and fixtures. Add shared `tests/helpers/` only
+- [x] Prefer lane-local helpers and fixtures. Add shared `tests/helpers/` only
       after real cross-lane reuse appears.
 - [x] Do not scaffold e2e or Playwright config until the e2e lane is actually
       implemented.
-- [ ] Do not add broad audit tooling. Repo-checks should be concrete executable
+- [x] Do not add broad audit tooling. Repo-checks should be concrete executable
       contracts for this repo.
-- [ ] Keep generated runtime config out of the repo and out of built app source.
-- [ ] Keep private seed material out of URLs, logs, screenshots, generated
+- [x] Keep generated runtime config out of the repo and out of built app source.
+- [x] Keep private seed material out of URLs, logs, screenshots, generated
       artifacts, request inspectors, and unconditional console output.
-- [ ] Treat the GUI as credential-bearing browser software: no third-party
+- [x] Treat the GUI as credential-bearing browser software: no third-party
       runtime scripts, analytics, remote fonts, or remote image assets.
-- [ ] Keep `api-contract/nmr_api_public.v1.json` as the single committed API
+- [x] Keep `api-contract/nmr_api_public.v1.json` as the single committed API
       contract snapshot; do not copy it into `app/src/`, `app/public/`, or a
       second generated JSON file.
-- [ ] Add repo checks as soon as a contract exists; do not rely on the checklist
+- [x] Add repo checks as soon as a contract exists; do not rely on the checklist
       alone to preserve structure.
 - [x] For UI work, build the operational surface first; avoid marketing copy,
       decorative gradients, card mosaics, and invented features.
@@ -191,9 +191,9 @@ Checklist:
       normal path.
 - [x] Gate lockfile update on a clean worktree except `app/package.json` and
       `app/package-lock.json`.
-- [ ] Keep locked test/build lanes networkless after the dependency image exists.
+- [x] Keep locked test/build lanes networkless after the dependency image exists.
 - [x] Permit network only in the dependency image build/update lanes.
-- [ ] Ensure test/build compose lanes do not run `npm install`, `npm ci`, or
+- [x] Ensure test/build compose lanes do not run `npm install`, `npm ci`, or
       lockfile writes themselves; they may only consume the dependency image or
       explicitly invoke the dependency-image lane.
 - [ ] Keep npm egress limited to the explicit npm registry allowlist through the
@@ -588,26 +588,26 @@ GitHub Actions as a read-only caller of reviewed Make lanes.
 
 Pledge:
 
-- [ ] I pledge to keep CI as a read-only caller of reviewed Docker-backed Make
+- [x] I pledge to keep CI as a read-only caller of reviewed Docker-backed Make
       targets, avoid direct setup shortcuts, pin external actions, verify the
       workflow contract locally where possible, and commit one coherent concern
-      with an explicit pathspec.
+      with an explicit pathspec. Commit: `218d2f5`.
 
 Checklist:
 
-- [ ] Add `.github/workflows/ci.yml`.
-- [ ] Name workflow `CI`.
-- [ ] Add initial job that runs only `make tests/unit`.
-- [ ] Use Docker-backed Make; do not use `actions/setup-node`.
-- [ ] Resolve the current intended `actions/checkout` commit before coding the
+- [x] Add `.github/workflows/ci.yml`.
+- [x] Name workflow `CI`.
+- [x] Add initial job that runs only `make tests/unit`.
+- [x] Use Docker-backed Make; do not use `actions/setup-node`.
+- [x] Resolve the current intended `actions/checkout` commit before coding the
       workflow, then pin it to the full 40-character SHA.
-- [ ] Set `permissions: contents: read`.
-- [ ] Add repo-check coverage for workflow action pinning and permissions once
+- [x] Set `permissions: contents: read`.
+- [x] Add repo-check coverage for workflow action pinning and permissions once
       repo-checks are running.
 
 Done means:
 
-- [ ] CI has one obvious entrypoint and does not bypass the repository's Docker
+- [x] CI has one obvious entrypoint and does not bypass the repository's Docker
       lanes.
 
 
