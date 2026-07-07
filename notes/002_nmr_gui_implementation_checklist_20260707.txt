@@ -526,37 +526,37 @@ First usable GUI workflow.
 
 Pledge:
 
-- [ ] I pledge to build the operational auth diagnostic surface first, avoid
+- [x] I pledge to build the operational auth diagnostic surface first, avoid
       generic UI slop and invented workflow, verify the UI states in a browser
       when practical, keep credential handling redacted, and commit one coherent
-      concern with an explicit pathspec.
+      concern with an explicit pathspec. Commits: `af987d1`, `ae3d75a`.
 
 Checklist:
 
-- [ ] Implement `app/src/features/auth-diagnostic/`.
-- [ ] Add credential key id input.
-- [ ] Add raw private seed password input with reveal toggle.
-- [ ] Keep reveal state as local UI state only; do not persist it.
-- [ ] Default "remember in this browser" to checked; allow opt-out.
-- [ ] Store remembered key id and raw seed in localStorage only when opted in.
-- [ ] Use auth-module-owned, app-scoped `localStorage` keys.
-- [ ] Add a clear Forget action.
-- [ ] Test that opt-out avoids localStorage writes.
-- [ ] Test that Forget removes the exact persisted key id and seed keys.
-- [ ] Test that reveal state is not persisted.
-- [ ] Test that private seed text appears only in the credential input/reveal
+- [x] Implement `app/src/features/auth-diagnostic/`.
+- [x] Add credential key id input.
+- [x] Add raw private seed password input with reveal toggle.
+- [x] Keep reveal state as local UI state only; do not persist it.
+- [x] Default "remember in this browser" to checked; allow opt-out.
+- [x] Store remembered key id and raw seed in localStorage only when opted in.
+- [x] Use auth-module-owned, app-scoped `localStorage` keys.
+- [x] Add a clear Forget action.
+- [x] Test that opt-out avoids localStorage writes.
+- [x] Test that Forget removes the exact persisted key id and seed keys.
+- [x] Test that reveal state is not persisted.
+- [x] Test that private seed text appears only in the credential input/reveal
       state, not in previews, developer panel output, logs, screenshots, or
       request inspectors.
-- [ ] Show local signing preview:
-      - [ ] normalized key id
-      - [ ] derived public key or fingerprint
-      - [ ] signature base
-      - [ ] signed headers with private material redacted
+- [x] Show local signing preview:
+      - [x] normalized key id
+      - [x] derived public key or fingerprint
+      - [x] signature base
+      - [x] signed headers with private material redacted
 - [ ] Add optional live authenticated probe after selecting the cheapest safe
       API endpoint from the generated contract.
 - [ ] Show API success, auth failure, problem response, and likely clock-skew
       failure states.
-- [ ] Show an unsupported-browser state when native Web Crypto Ed25519 is not
+- [x] Show an unsupported-browser state when native Web Crypto Ed25519 is not
       available.
 - [ ] Add developer panel with request/response details and verbose
       `console.log` toggle.
