@@ -353,13 +353,15 @@ describe("repository shape", () => {
     }
   });
 
-  it("keeps Make test entrypoints Docker-backed", () => {
+  it("keeps Make operator entrypoints Docker-backed", () => {
     const makefile = readRepoFile("Makefile");
     expect(makefile).toMatch(/^tests: tests\/unit tests\/repo-checks$/m);
     expect(makefile).toMatch(/^tests\/unit: npm-deps\/build-from-package-lock$/m);
     expect(makefile).toMatch(
       /^tests\/repo-checks: npm-deps\/build-from-package-lock$/m
     );
+    expect(makefile).toMatch(/^dev\/up: npm-deps\/build-from-package-lock$/m);
+    expect(makefile).toMatch(/^web\/up: web\/build-from-source$/m);
     expect(makefile).not.toMatch(/^tests\/e2e:$/m);
 
     const recipeLines = [

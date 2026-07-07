@@ -155,13 +155,13 @@ tests/unit: npm-deps/build-from-package-lock
 tests/repo-checks: npm-deps/build-from-package-lock
 	$(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks
 
-dev/up:
+dev/up: npm-deps/build-from-package-lock
 	$(DEV_COMPOSE) up --remove-orphans dev
 
 web/build-from-source: npm-deps/build-from-package-lock
 	$(WEB_BUILD_COMPOSE) build web
 
-web/up:
+web/up: web/build-from-source
 	$(WEB_COMPOSE) up --remove-orphans web
 
 api-contract/update-from-api-repo: guard-api-contract-update-worktrees npm-deps/build-from-package-lock
