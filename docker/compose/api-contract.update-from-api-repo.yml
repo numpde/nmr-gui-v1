@@ -1,0 +1,25 @@
+services:
+  api-contract-update:
+    image: nmr-gui/npm-deps:built-from-package-lock
+    working_dir: /work
+    network_mode: "none"
+    read_only: true
+    command:
+      - sh
+      - -eu
+      - -c
+      - |
+        node -e '
+          const fs = require("node:fs");
+          const raw = fs.readFileSync("/input/openapi.v1.json", "utf8");
+          const parsed = JSON.parse(raw);
+          if (parsed.openapi !== "3.1.1") {
+            throw new Error("expected public OpenAPI 3.1.1 contract");
+          }
+          fs.writeFileSync("/out/nmr_api_public.v1.json", raw);
+        '
+    volumes:
+      - ../../../nmr-api-v1/nmr_api/public/openapi/openapi.v1.json:/input/openapi.v1.json:ro
+      - ${API_CONTRACT_OUTPUT_DIR:?missing_API_CONTRACT_OUTPUT_DIR}:/out:rw
+    tmpfs:
+      - /tmp

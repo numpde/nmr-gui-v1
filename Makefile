@@ -15,6 +15,7 @@ TESTS_REPO_CHECKS_PROJECT ?= nmr-gui-tests-repo-checks
 DEV_PROJECT ?= nmr-gui-dev
 WEB_BUILD_PROJECT ?= nmr-gui-web-build
 WEB_PROJECT ?= nmr-gui-web
+API_CONTRACT_UPDATE_PROJECT ?= nmr-gui-api-contract-update
 COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
 NPM_DEPS_BUILD_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(NPM_DEPS_BUILD_PROJECT) \
@@ -37,13 +38,18 @@ WEB_BUILD_COMPOSE := $(DOCKER_COMPOSE) \
 WEB_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(WEB_PROJECT) \
 	-f docker/compose/web.up.yml
+API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
+	-p $(API_CONTRACT_UPDATE_PROJECT) \
+	-f docker/compose/api-contract.update-from-api-repo.yml
 
 .PHONY: help
 .PHONY: guard-non-root-host-writes guard-npm-deps-update-worktree
+.PHONY: guard-api-contract-update-worktrees
 .PHONY: npm-deps/build-from-package-lock npm-deps/update-package-lock
 .PHONY: tests tests/unit tests/repo-checks
 .PHONY: dev/up
 .PHONY: web/build-from-source web/up
+.PHONY: api-contract/update-from-api-repo
 
 help:
 	@printf '%s\n' \
@@ -59,6 +65,7 @@ help:
 		'  make dev/up' \
 		'  make web/build-from-source' \
 		'  make web/up' \
+		'  make api-contract/update-from-api-repo' \
 		'' \
 		'Planned lanes from notes/002_nmr_gui_implementation_checklist_20260707.txt:'
 
@@ -83,6 +90,28 @@ guard-npm-deps-update-worktree:
 	if [ -n "$$dirty" ]; then \
 		printf '%s\n' 'Refusing lockfile update with unrelated working-tree changes:' >&2; \
 		printf '%s\n' "$$dirty" >&2; \
+		exit 2; \
+	fi
+
+guard-api-contract-update-worktrees:
+	@# Contract refresh is a generated write lane. Refuse unrelated local dirt
+	@# and refuse to snapshot uncommitted sibling API contract edits.
+	@dirty="$$(git status --porcelain --untracked-files=all -- . \
+		':!api-contract/nmr_api_public.v1.json')"; \
+	if [ -n "$$dirty" ]; then \
+		printf '%s\n' 'Refusing API contract update with unrelated working-tree changes:' >&2; \
+		printf '%s\n' "$$dirty" >&2; \
+		exit 2; \
+	fi; \
+	git -C ../nmr-api-v1 ls-files --error-unmatch \
+		nmr_api/public/openapi/openapi.v1.json >/dev/null; \
+	if [ -n "$$(git -C ../nmr-api-v1 status --porcelain --untracked-files=all)" ]; then \
+		printf '%s\n' 'Refusing to snapshot with a dirty ../nmr-api-v1 worktree.' >&2; \
+		exit 2; \
+	fi; \
+	if ! git -C ../nmr-api-v1 diff --quiet -- \
+		nmr_api/public/openapi/openapi.v1.json; then \
+		printf '%s\n' 'Refusing to snapshot dirty ../nmr-api-v1 public OpenAPI artifact.' >&2; \
 		exit 2; \
 	fi
 
@@ -134,3 +163,19 @@ web/build-from-source: npm-deps/build-from-package-lock
 
 web/up:
 	$(WEB_COMPOSE) up --remove-orphans web
+
+api-contract/update-from-api-repo: guard-api-contract-update-worktrees npm-deps/build-from-package-lock
+	@output_dir="$$(mktemp -d)"; \
+	cleanup() { \
+		status="$$?"; \
+		API_CONTRACT_OUTPUT_DIR="$$output_dir" \
+			$(API_CONTRACT_UPDATE_COMPOSE) down --remove-orphans >/dev/null 2>&1 || true; \
+		rm -rf "$$output_dir"; \
+		exit "$$status"; \
+	}; \
+	trap cleanup EXIT; \
+	API_CONTRACT_OUTPUT_DIR="$$output_dir" \
+		$(API_CONTRACT_UPDATE_COMPOSE) run --rm --no-deps api-contract-update; \
+	test -f "$$output_dir/nmr_api_public.v1.json"; \
+	mkdir -p api-contract; \
+	cp "$$output_dir/nmr_api_public.v1.json" api-contract/nmr_api_public.v1.json

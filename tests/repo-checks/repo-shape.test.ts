@@ -220,6 +220,7 @@ describe("repository shape", () => {
   it("keeps Docker implementation under the decided roots", () => {
     expect(listDir("docker")).toEqual(["compose", "containers"]);
     expect(listDir("docker/compose")).toEqual([
+      "api-contract.update-from-api-repo.yml",
       "dev.up.yml",
       "npm-deps.build-from-package-lock.yml",
       "npm-deps.update-package-lock.yml",
@@ -384,6 +385,7 @@ describe("repository shape", () => {
 
   it("keeps compose files inside the reviewed lane inventory", () => {
     expect(listDir("docker/compose")).toEqual([
+      "api-contract.update-from-api-repo.yml",
       "dev.up.yml",
       "npm-deps.build-from-package-lock.yml",
       "npm-deps.update-package-lock.yml",
@@ -425,8 +427,18 @@ describe("repository shape", () => {
           );
         }
         if (volume.includes(":rw")) {
+          const allowedWritableVolumeByCompose = new Map([
+            [
+              "docker/compose/npm-deps.update-package-lock.yml",
+              "${NPM_DEPS_OUTPUT_DIR:?missing_NPM_DEPS_OUTPUT_DIR}:/out:rw"
+            ],
+            [
+              "docker/compose/api-contract.update-from-api-repo.yml",
+              "${API_CONTRACT_OUTPUT_DIR:?missing_API_CONTRACT_OUTPUT_DIR}:/out:rw"
+            ]
+          ]);
           expect(volume, `${relativePath} writable mounts must be explicit`).toBe(
-            "${NPM_DEPS_OUTPUT_DIR:?missing_NPM_DEPS_OUTPUT_DIR}:/out:rw"
+            allowedWritableVolumeByCompose.get(relativePath)
           );
         }
       }
@@ -518,8 +530,19 @@ describe("repository shape", () => {
   });
 
   it("does not copy the API contract snapshot under app", () => {
+    expect(listDir("api-contract")).toEqual(["nmr_api_public.v1.json"]);
     for (const relativePath of walk("app")) {
       expect(relativePath).not.toMatch(/nmr_api_public\.v1\.json$/);
+      if (relativePath.endsWith(".json")) {
+        const fileName = path.basename(relativePath);
+        expect(fileName).not.toMatch(/(?:openapi|contract|schema)/i);
+      }
     }
+
+    const makefile = readRepoFile("Makefile");
+    expect(makefile).toMatch(
+      /^api-contract\/update-from-api-repo: guard-api-contract-update-worktrees npm-deps\/build-from-package-lock$/m
+    );
+    expect(makefile).not.toMatch(/^api-contract\/check:/m);
   });
 });
