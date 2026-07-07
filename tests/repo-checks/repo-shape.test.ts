@@ -371,16 +371,18 @@ describe("repository shape", () => {
 
   it("keeps Make operator entrypoints Docker-backed", () => {
     const makefile = readRepoFile("Makefile");
-    expect(makefile).toMatch(/^checks: tests web\/build-from-source$/m);
+    expect(makefile).toMatch(/^checks: tests web\/smoke-runtime$/m);
     expect(makefile).toMatch(/^tests: tests\/unit tests\/repo-checks$/m);
     expect(makefile).toMatch(/^tests\/unit: npm-deps\/build-from-package-lock$/m);
     expect(makefile).toMatch(
       /^tests\/repo-checks: guard-reviewed-top-level npm-deps\/build-from-package-lock$/m
     );
     expect(makefile).toMatch(/^dev\/up: npm-deps\/build-from-package-lock$/m);
+    expect(makefile).toMatch(/^web\/smoke-runtime: web\/build-from-source$/m);
     expect(makefile).toMatch(/^web\/up: web\/build-from-source$/m);
     expect(makefile).not.toMatch(/^tests\/e2e:$/m);
     expect(makefile).toContain("'  make checks'");
+    expect(makefile).toContain("'  make web/smoke-runtime'");
     expect(makefile).toContain("git check-ignore -q --");
 
     const recipeLines = [
@@ -728,6 +730,8 @@ describe("repository shape", () => {
     expect(nginxConfig).toContain("Content-Security-Policy");
     expect(nginxConfig).toContain("Referrer-Policy");
     expect(nginxConfig).toContain("X-Content-Type-Options");
+    expect(nginxConfig).toContain("connect-src 'self' __NMR_API_ORIGIN__");
+    expect(nginxConfig).not.toContain("connect-src 'self' http: https:");
     expect(nginxConfig).not.toContain("'unsafe-inline'");
     expect(nginxConfig).not.toContain("'unsafe-eval'");
     expect(nginxConfig).toContain("location = /runtime-config.js");
@@ -737,9 +741,13 @@ describe("repository shape", () => {
     const entrypoint = readRepoFile(
       "docker/containers/web/runtime-config-entrypoint.sh"
     );
+    const makefile = readRepoFile("Makefile");
     const webDockerfile = readRepoFile("docker/containers/web/Dockerfile");
     const sharedRuntimeWriter = readRepoFile(
       "docker/containers/shared/write-runtime-config.sh"
+    );
+    expect(webDockerfile).toContain(
+      "COPY docker/containers/web/nginx.conf /runtime/nginx.conf.template"
     );
     expect(webDockerfile).toContain(
       "COPY docker/containers/shared/write-runtime-config.sh /runtime/write-runtime-config.sh"
@@ -747,11 +755,22 @@ describe("repository shape", () => {
     expect(entrypoint).toContain(
       "/runtime/write-runtime-config.sh /tmp/runtime-config.js"
     );
+    expect(entrypoint).toContain("/runtime/nginx.conf.template > /tmp/nginx.conf");
+    expect(webDockerfile).toContain(
+      'CMD ["nginx", "-c", "/tmp/nginx.conf", "-g", "daemon off;"]'
+    );
+    expect(entrypoint).not.toContain("set -- nginx");
+    expect(makefile).toContain("web/smoke-runtime: web/build-from-source");
+    expect(makefile).toContain("nginx -T -c /tmp/nginx.conf");
+    expect(makefile).toContain(
+      "connect-src '\\''self'\\'' https://api.example.test:8443"
+    );
     expect(entrypoint).not.toContain("window.__NMR_GUI_RUNTIME_CONFIG__");
     expect(sharedRuntimeWriter).toContain("NMR_API_ORIGIN");
     expect(sharedRuntimeWriter).toContain("window.__NMR_GUI_RUNTIME_CONFIG__");
     expect(sharedRuntimeWriter).toContain("*[!0-9A-Fa-f:.]*");
     expect(entrypoint).toContain("/tmp/runtime-config.js");
+    expect(entrypoint).toContain("/tmp/nginx.conf");
     expect(entrypoint).not.toContain("/usr/share/nginx/html/runtime-config.js");
   });
 

@@ -49,7 +49,7 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: npm-deps/build-from-package-lock npm-deps/update-package-lock
 .PHONY: checks tests tests/unit tests/repo-checks
 .PHONY: dev/up
-.PHONY: web/build-from-source web/up
+.PHONY: web/build-from-source web/smoke-runtime web/up
 .PHONY: api-contract/update-from-api-repo
 
 help:
@@ -66,6 +66,7 @@ help:
 		'  make tests/repo-checks' \
 		'  make dev/up' \
 		'  make web/build-from-source' \
+		'  make web/smoke-runtime' \
 		'  make web/up' \
 		'  make api-contract/update-from-api-repo' \
 		'' \
@@ -168,7 +169,7 @@ npm-deps/build-from-package-lock:
 	}
 	$(NPM_DEPS_BUILD_COMPOSE) build npm-deps
 
-checks: tests web/build-from-source
+checks: tests web/smoke-runtime
 
 tests: tests/unit tests/repo-checks
 
@@ -183,6 +184,20 @@ dev/up: npm-deps/build-from-package-lock
 
 web/build-from-source: npm-deps/build-from-package-lock
 	$(WEB_BUILD_COMPOSE) build web
+
+web/smoke-runtime: web/build-from-source
+	docker run --rm \
+		-e NMR_API_ORIGIN=https://api.example.test:8443 \
+		--entrypoint sh \
+		nmr-gui/web:built-from-source \
+		-eu -c '\
+			/runtime/runtime-config-entrypoint.sh nginx -T -c /tmp/nginx.conf \
+				2>/tmp/nginx.err \
+				| grep -F "connect-src '\''self'\'' https://api.example.test:8443" >/dev/null; \
+			cat /tmp/nginx.err >&2; \
+			grep -F "\"nmrApiOrigin\":\"https://api.example.test:8443\"" \
+				/tmp/runtime-config.js >/dev/null; \
+			! grep -F "connect-src '\''self'\'' http: https:" /tmp/nginx.conf >/dev/null'
 
 web/up: web/build-from-source
 	$(WEB_COMPOSE) up --remove-orphans web

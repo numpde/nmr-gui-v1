@@ -718,6 +718,10 @@ Checklist:
 - [x] Commit `a91b5ca`: require the auth probe's contract-owned operation to
       declare NMR HTTP signature security as well as bodyless request shape.
       Validated with `make tests/unit` and `make checks`.
+- [x] Restrict deployed CSP `connect-src` to the validated runtime
+      `NMR_API_ORIGIN` instead of broad `http:`/`https:` and add an executable
+      web runtime smoke that renders and validates nginx config. Validated with
+      `make web/smoke-runtime`, `make tests/repo-checks`, and `make checks`.
 
 Residuals:
 

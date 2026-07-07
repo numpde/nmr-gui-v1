@@ -15,10 +15,10 @@ RUN npm run build
 
 FROM ${NGINX_IMAGE}
 
-COPY docker/containers/web/nginx.conf /etc/nginx/conf.d/default.conf
+COPY docker/containers/web/nginx.conf /runtime/nginx.conf.template
 COPY docker/containers/shared/write-runtime-config.sh /runtime/write-runtime-config.sh
 COPY docker/containers/web/runtime-config-entrypoint.sh /runtime/runtime-config-entrypoint.sh
 COPY --from=build /app/dist /usr/share/nginx/html
 
 ENTRYPOINT ["/runtime/runtime-config-entrypoint.sh"]
-CMD ["nginx", "-g", "daemon off;"]
+CMD ["nginx", "-c", "/tmp/nginx.conf", "-g", "daemon off;"]
