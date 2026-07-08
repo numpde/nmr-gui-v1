@@ -52,7 +52,7 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 # target builds or runs production-like containers.
 .PHONY: tests tests/unit tests/repo-checks
 .PHONY: dev/up
-.PHONY: web/build-from-source web/test/runtime-config web/up
+.PHONY: web/image/build-from-source web/test/runtime-config web/up
 .PHONY: api-contract/update-from-api-repo
 
 help:
@@ -67,7 +67,7 @@ help:
 		'  make tests/unit' \
 		'  make tests/repo-checks' \
 		'  make dev/up' \
-		'  make web/build-from-source' \
+		'  make web/image/build-from-source' \
 		'  make web/test/runtime-config' \
 		'  make web/up' \
 		'  make api-contract/update-from-api-repo' \
@@ -182,10 +182,10 @@ tests/repo-checks: guard-reviewed-top-level npm-deps/build-from-package-lock
 dev/up: npm-deps/build-from-package-lock
 	$(DEV_COMPOSE) up --remove-orphans dev
 
-web/build-from-source: npm-deps/build-from-package-lock
+web/image/build-from-source: npm-deps/build-from-package-lock
 	$(WEB_BUILD_COMPOSE) build web
 
-web/test/runtime-config: web/build-from-source
+web/test/runtime-config: web/image/build-from-source
 	! docker run --rm \
 		-e NMR_API_ORIGIN=http://api.example.test:8080 \
 		nmr-gui/web:built-from-source \
@@ -203,7 +203,7 @@ web/test/runtime-config: web/build-from-source
 				/tmp/runtime-config.js >/dev/null; \
 			! grep -F "connect-src '\''self'\'' http: https:" /tmp/nginx.conf >/dev/null'
 
-web/up: web/build-from-source
+web/up: web/image/build-from-source
 	$(WEB_COMPOSE) up --remove-orphans web
 
 api-contract/update-from-api-repo: guard-api-contract-update-worktrees npm-deps/build-from-package-lock

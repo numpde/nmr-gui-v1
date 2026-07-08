@@ -380,10 +380,17 @@ describe("repository shape", () => {
       /^tests\/repo-checks: guard-reviewed-top-level npm-deps\/build-from-package-lock$/m
     );
     expect(makefile).toMatch(/^dev\/up: npm-deps\/build-from-package-lock$/m);
-    expect(makefile).toMatch(/^web\/test\/runtime-config: web\/build-from-source$/m);
-    expect(makefile).toMatch(/^web\/up: web\/build-from-source$/m);
+    expect(makefile).toMatch(
+      /^web\/image\/build-from-source: npm-deps\/build-from-package-lock$/m
+    );
+    expect(makefile).not.toMatch(/^web\/build-from-source:/m);
+    expect(makefile).toMatch(
+      /^web\/test\/runtime-config: web\/image\/build-from-source$/m
+    );
+    expect(makefile).toMatch(/^web\/up: web\/image\/build-from-source$/m);
     expect(makefile).not.toMatch(/^tests\/e2e:$/m);
     expect(makefile).not.toContain("'  make checks'");
+    expect(makefile).not.toContain("'  make web/build-from-source'");
     expect(makefile).toContain("'  make web/test/runtime-config'");
     expect(makefile).toContain("git check-ignore -q --");
 
@@ -762,7 +769,9 @@ describe("repository shape", () => {
       'CMD ["nginx", "-c", "/tmp/nginx.conf", "-g", "daemon off;"]'
     );
     expect(entrypoint).not.toContain("set -- nginx");
-    expect(makefile).toContain("web/test/runtime-config: web/build-from-source");
+    expect(makefile).toContain(
+      "web/test/runtime-config: web/image/build-from-source"
+    );
     expect(makefile).toContain("NMR_API_ORIGIN=http://api.example.test:8080");
     expect(makefile).toContain("nginx -T -c /tmp/nginx.conf");
     expect(makefile).toContain(
