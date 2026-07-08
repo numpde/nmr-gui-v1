@@ -59,20 +59,32 @@ help:
 	@printf '%s\n' \
 		'NMR GUI v1' \
 		'' \
-		'Implemented targets:' \
-		'  make help  Show this operator map.' \
-		'  make npm-deps/update-package-lock' \
-		'  make npm-deps/image/build-from-package-lock' \
-		'  make tests' \
-		'  make tests/unit' \
-		'  make tests/repo-checks' \
-		'  make dev/up' \
-		'  make web/image/build-from-source' \
-		'  make web/test/runtime-config' \
-		'  make web/up' \
-		'  make api-contract/update-from-api-repo' \
+		'Hot path:' \
+		'  make tests web/test/runtime-config' \
+		'  NMR_API_ORIGIN=... make web/up' \
 		'' \
-		'Planned lanes from notes/002_nmr_gui_implementation_checklist_20260707.txt:'
+		'Dependency and source inputs:' \
+		'  make npm-deps/update-package-lock            Update app/package-lock.json in a container.' \
+		'  make npm-deps/image/build-from-package-lock  Build nmr-gui/npm-deps:built-from-package-lock.' \
+		'  make api-contract/update-from-api-repo       Build deps image; snapshot API schema from ../nmr-api-v1.' \
+		'' \
+		'Validation:' \
+		'  make tests/unit                              Build deps image; run app type checks and unit tests.' \
+		'  make tests/repo-checks                       Build deps image; run repository posture checks.' \
+		'  make tests                                   Run tests/unit then tests/repo-checks.' \
+		'' \
+		'Development runtime:' \
+		'  NMR_API_ORIGIN=... make dev/up                 # HTTP(S)' \
+		'                                               Build deps image; start the Vite dev server container.' \
+		'' \
+		'Deployable web image:' \
+		'  make web/image/build-from-source             Build deps image; build nmr-gui/web:built-from-source.' \
+		'  make web/test/runtime-config                 Build web image; reject HTTP origin; check HTTPS config and CSP.' \
+		'  NMR_API_ORIGIN=... make web/up                # HTTPS only' \
+		'                                               Build web image; start the nginx web container.' \
+		'' \
+		'Meta:' \
+		'  make help                                    Show this operator map.'
 
 guard-non-root-host-writes:
 	@# The lockfile update lane writes into the checkout. Keep those writes

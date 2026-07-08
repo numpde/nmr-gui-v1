@@ -374,10 +374,21 @@ describe("repository shape", () => {
     // Do not hide deploy-image checks behind a generic local aggregate. Public
     // aggregates should map to a visible repo folder such as tests/.
     expect(makefile).not.toMatch(/^checks:/m);
+    expect(makefile).toContain("'  make tests web/test/runtime-config'");
+    expect(makefile).toContain("'  NMR_API_ORIGIN=... make web/up                # HTTPS only'");
     expect(makefile).toMatch(
       /^\.PHONY: npm-deps\/image\/build-from-package-lock npm-deps\/update-package-lock$/m
     );
-    expect(makefile).toContain("'  make npm-deps/image/build-from-package-lock'");
+    expect(makefile).toMatch(
+      /make npm-deps\/image\/build-from-package-lock\s+Build nmr-gui\/npm-deps:built-from-package-lock\./
+    );
+    expect(makefile).toMatch(
+      /make tests\/unit\s+Build deps image; run app type checks and unit tests\./
+    );
+    expect(makefile).toContain("'  NMR_API_ORIGIN=... make dev/up                 # HTTP(S)'");
+    expect(makefile).toContain(
+      "'                                               Build deps image; start the Vite dev server container.'"
+    );
     expect(makefile).not.toContain("npm-deps/build-from-package-lock");
     expect(makefile).toMatch(/^npm-deps\/image\/build-from-package-lock:$/m);
     expect(makefile).toMatch(/^tests: tests\/unit tests\/repo-checks$/m);
@@ -397,7 +408,12 @@ describe("repository shape", () => {
     expect(makefile).not.toMatch(/^tests\/e2e:$/m);
     expect(makefile).not.toContain("'  make checks'");
     expect(makefile).not.toContain("'  make web/build-from-source'");
-    expect(makefile).toContain("'  make web/test/runtime-config'");
+    expect(makefile).toMatch(
+      /make web\/test\/runtime-config\s+Build web image; reject HTTP origin; check HTTPS config and CSP\./
+    );
+    expect(makefile).toContain(
+      "'                                               Build web image; start the nginx web container.'"
+    );
     expect(makefile).toContain("git check-ignore -q --");
 
     const recipeLines = [
