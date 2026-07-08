@@ -1,10 +1,11 @@
 #!/bin/sh
 set -eu
 
-# The deployed GUI signs API requests in-browser; the signer intentionally
-# refuses non-HTTPS targets. Fail the immutable web image before serving an
-# unusable runtime config, while the dev compose lane can still exercise local
-# HTTP backends through the shared writer.
+# NMR_API_ORIGIN is the browser-visible API origin, not Traefik's internal
+# upstream. Traefik may forward to HTTP inside Docker, but the deployed GUI
+# signs requests from the browser and the signer refuses non-HTTPS targets.
+# Fail before serving unusable runtime config; the dev compose lane can still
+# exercise local HTTP backends through the shared writer.
 export NMR_API_ORIGIN_REQUIRE_HTTPS=1
 /runtime/write-runtime-config.sh /tmp/runtime-config.js
 

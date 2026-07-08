@@ -371,18 +371,20 @@ describe("repository shape", () => {
 
   it("keeps Make operator entrypoints Docker-backed", () => {
     const makefile = readRepoFile("Makefile");
-    expect(makefile).toMatch(/^checks: tests web\/smoke-runtime$/m);
+    // Do not hide deploy-image checks behind a generic local aggregate. Public
+    // aggregates should map to a visible repo folder such as tests/.
+    expect(makefile).not.toMatch(/^checks:/m);
     expect(makefile).toMatch(/^tests: tests\/unit tests\/repo-checks$/m);
     expect(makefile).toMatch(/^tests\/unit: npm-deps\/build-from-package-lock$/m);
     expect(makefile).toMatch(
       /^tests\/repo-checks: guard-reviewed-top-level npm-deps\/build-from-package-lock$/m
     );
     expect(makefile).toMatch(/^dev\/up: npm-deps\/build-from-package-lock$/m);
-    expect(makefile).toMatch(/^web\/smoke-runtime: web\/build-from-source$/m);
+    expect(makefile).toMatch(/^web\/test\/runtime-config: web\/build-from-source$/m);
     expect(makefile).toMatch(/^web\/up: web\/build-from-source$/m);
     expect(makefile).not.toMatch(/^tests\/e2e:$/m);
-    expect(makefile).toContain("'  make checks'");
-    expect(makefile).toContain("'  make web/smoke-runtime'");
+    expect(makefile).not.toContain("'  make checks'");
+    expect(makefile).toContain("'  make web/test/runtime-config'");
     expect(makefile).toContain("git check-ignore -q --");
 
     const recipeLines = [
@@ -760,7 +762,7 @@ describe("repository shape", () => {
       'CMD ["nginx", "-c", "/tmp/nginx.conf", "-g", "daemon off;"]'
     );
     expect(entrypoint).not.toContain("set -- nginx");
-    expect(makefile).toContain("web/smoke-runtime: web/build-from-source");
+    expect(makefile).toContain("web/test/runtime-config: web/build-from-source");
     expect(makefile).toContain("NMR_API_ORIGIN=http://api.example.test:8080");
     expect(makefile).toContain("nginx -T -c /tmp/nginx.conf");
     expect(makefile).toContain(

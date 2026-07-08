@@ -47,9 +47,12 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: guard-reviewed-top-level
 .PHONY: guard-api-contract-update-worktrees
 .PHONY: npm-deps/build-from-package-lock npm-deps/update-package-lock
-.PHONY: checks tests tests/unit tests/repo-checks
+# Keep public aggregate targets folder-shaped. `make tests` means the tests/
+# inventory; deploy-image checks stay explicit so operators can see when a
+# target builds or runs production-like containers.
+.PHONY: tests tests/unit tests/repo-checks
 .PHONY: dev/up
-.PHONY: web/build-from-source web/smoke-runtime web/up
+.PHONY: web/build-from-source web/test/runtime-config web/up
 .PHONY: api-contract/update-from-api-repo
 
 help:
@@ -60,13 +63,12 @@ help:
 		'  make help  Show this operator map.' \
 		'  make npm-deps/update-package-lock' \
 		'  make npm-deps/build-from-package-lock' \
-		'  make checks' \
 		'  make tests' \
 		'  make tests/unit' \
 		'  make tests/repo-checks' \
 		'  make dev/up' \
 		'  make web/build-from-source' \
-		'  make web/smoke-runtime' \
+		'  make web/test/runtime-config' \
 		'  make web/up' \
 		'  make api-contract/update-from-api-repo' \
 		'' \
@@ -169,8 +171,6 @@ npm-deps/build-from-package-lock:
 	}
 	$(NPM_DEPS_BUILD_COMPOSE) build npm-deps
 
-checks: tests web/smoke-runtime
-
 tests: tests/unit tests/repo-checks
 
 tests/unit: npm-deps/build-from-package-lock
@@ -185,7 +185,7 @@ dev/up: npm-deps/build-from-package-lock
 web/build-from-source: npm-deps/build-from-package-lock
 	$(WEB_BUILD_COMPOSE) build web
 
-web/smoke-runtime: web/build-from-source
+web/test/runtime-config: web/build-from-source
 	! docker run --rm \
 		-e NMR_API_ORIGIN=http://api.example.test:8080 \
 		nmr-gui/web:built-from-source \
