@@ -374,14 +374,20 @@ describe("repository shape", () => {
     // Do not hide deploy-image checks behind a generic local aggregate. Public
     // aggregates should map to a visible repo folder such as tests/.
     expect(makefile).not.toMatch(/^checks:/m);
-    expect(makefile).toMatch(/^tests: tests\/unit tests\/repo-checks$/m);
-    expect(makefile).toMatch(/^tests\/unit: npm-deps\/build-from-package-lock$/m);
     expect(makefile).toMatch(
-      /^tests\/repo-checks: guard-reviewed-top-level npm-deps\/build-from-package-lock$/m
+      /^\.PHONY: npm-deps\/image\/build-from-package-lock npm-deps\/update-package-lock$/m
     );
-    expect(makefile).toMatch(/^dev\/up: npm-deps\/build-from-package-lock$/m);
+    expect(makefile).toContain("'  make npm-deps/image/build-from-package-lock'");
+    expect(makefile).not.toContain("npm-deps/build-from-package-lock");
+    expect(makefile).toMatch(/^npm-deps\/image\/build-from-package-lock:$/m);
+    expect(makefile).toMatch(/^tests: tests\/unit tests\/repo-checks$/m);
+    expect(makefile).toMatch(/^tests\/unit: npm-deps\/image\/build-from-package-lock$/m);
     expect(makefile).toMatch(
-      /^web\/image\/build-from-source: npm-deps\/build-from-package-lock$/m
+      /^tests\/repo-checks: guard-reviewed-top-level npm-deps\/image\/build-from-package-lock$/m
+    );
+    expect(makefile).toMatch(/^dev\/up: npm-deps\/image\/build-from-package-lock$/m);
+    expect(makefile).toMatch(
+      /^web\/image\/build-from-source: npm-deps\/image\/build-from-package-lock$/m
     );
     expect(makefile).not.toMatch(/^web\/build-from-source:/m);
     expect(makefile).toMatch(
@@ -878,7 +884,7 @@ describe("repository shape", () => {
 
     const makefile = readRepoFile("Makefile");
     expect(makefile).toMatch(
-      /^api-contract\/update-from-api-repo: guard-api-contract-update-worktrees npm-deps\/build-from-package-lock$/m
+      /^api-contract\/update-from-api-repo: guard-api-contract-update-worktrees npm-deps\/image\/build-from-package-lock$/m
     );
     expect(makefile).not.toMatch(/^api-contract\/check:/m);
   });

@@ -46,7 +46,7 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: guard-non-root-host-writes guard-npm-deps-update-worktree
 .PHONY: guard-reviewed-top-level
 .PHONY: guard-api-contract-update-worktrees
-.PHONY: npm-deps/build-from-package-lock npm-deps/update-package-lock
+.PHONY: npm-deps/image/build-from-package-lock npm-deps/update-package-lock
 # Keep public aggregate targets folder-shaped. `make tests` means the tests/
 # inventory; deploy-image checks stay explicit so operators can see when a
 # target builds or runs production-like containers.
@@ -62,7 +62,7 @@ help:
 		'Implemented targets:' \
 		'  make help  Show this operator map.' \
 		'  make npm-deps/update-package-lock' \
-		'  make npm-deps/build-from-package-lock' \
+		'  make npm-deps/image/build-from-package-lock' \
 		'  make tests' \
 		'  make tests/unit' \
 		'  make tests/repo-checks' \
@@ -163,7 +163,7 @@ npm-deps/update-package-lock: guard-non-root-host-writes guard-npm-deps-update-w
 	test -f "$$output_dir/package-lock.json"; \
 	cp "$$output_dir/package-lock.json" app/package-lock.json
 
-npm-deps/build-from-package-lock:
+npm-deps/image/build-from-package-lock:
 	@test -f app/package-lock.json || { \
 		printf '%s\n' \
 			'Missing app/package-lock.json. Run make npm-deps/update-package-lock first.' >&2; \
@@ -173,16 +173,16 @@ npm-deps/build-from-package-lock:
 
 tests: tests/unit tests/repo-checks
 
-tests/unit: npm-deps/build-from-package-lock
+tests/unit: npm-deps/image/build-from-package-lock
 	$(TESTS_UNIT_COMPOSE) run --rm --no-deps unit-tests
 
-tests/repo-checks: guard-reviewed-top-level npm-deps/build-from-package-lock
+tests/repo-checks: guard-reviewed-top-level npm-deps/image/build-from-package-lock
 	$(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks
 
-dev/up: npm-deps/build-from-package-lock
+dev/up: npm-deps/image/build-from-package-lock
 	$(DEV_COMPOSE) up --remove-orphans dev
 
-web/image/build-from-source: npm-deps/build-from-package-lock
+web/image/build-from-source: npm-deps/image/build-from-package-lock
 	$(WEB_BUILD_COMPOSE) build web
 
 web/test/runtime-config: web/image/build-from-source
@@ -206,7 +206,7 @@ web/test/runtime-config: web/image/build-from-source
 web/up: web/image/build-from-source
 	$(WEB_COMPOSE) up --remove-orphans web
 
-api-contract/update-from-api-repo: guard-api-contract-update-worktrees npm-deps/build-from-package-lock
+api-contract/update-from-api-repo: guard-api-contract-update-worktrees npm-deps/image/build-from-package-lock
 	@output_dir="$$(mktemp -d)"; \
 	cleanup() { \
 		status="$$?"; \
