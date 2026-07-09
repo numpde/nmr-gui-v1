@@ -26,6 +26,12 @@ import {
   type AuthProbeResult
 } from "../../api/auth-probe";
 import { createApiClient } from "../../api/client";
+import {
+  buildJobListUrl,
+  runJobList,
+  type JobListResult,
+  type JobListSuccess
+} from "../../api/job-list";
 import type { RuntimeConfig } from "../../config/runtime-config";
 import { verboseLog } from "../../diagnostics/verbose-log";
 
@@ -41,6 +47,8 @@ type AuthPreviewPorts = {
   signSigningMaterial: typeof signRfc9421SigningMaterial;
   buildProbeUrl: typeof buildAuthProbeUrl;
   runProbe: typeof runAuthProbe;
+  buildJobListUrl: typeof buildJobListUrl;
+  runJobList: typeof runJobList;
 };
 
 type PreviewState =
@@ -68,7 +76,19 @@ type ProbeState =
   | { status: "problem"; httpStatus: number; title: string }
   | { status: "network-error"; message: string };
 
+type JobListState =
+  | { status: "idle" }
+  | { status: "running" }
+  | { status: "invalid"; message: string }
+  | { status: "success"; httpStatus: number; response: JobListSuccess }
+  | { status: "auth-failure"; httpStatus: number; title: string }
+  | { status: "clock-skew"; httpStatus: number; title: string }
+  | { status: "problem"; httpStatus: number; title: string }
+  | { status: "malformed-success"; httpStatus: number; title: string }
+  | { status: "network-error"; message: string };
+
 type DeveloperSnapshot = {
+  owner: "probe" | "job-list";
   method: string;
   url: string;
   headers: Record<string, string>;
@@ -85,7 +105,14 @@ type SignedProbeContext = {
   renderSecrets: string[];
 };
 
-type ProbeSigningMaterialContext = {
+type SignedJobListContext = {
+  credentialKeyId: string;
+  signedRequest: Awaited<ReturnType<typeof signRfc9421SigningMaterial>>;
+  redactedHeaders: Record<string, string>;
+  renderSecrets: string[];
+};
+
+type SigningMaterialContext = {
   credentialKeyId: string;
   privateSeed: ReturnType<typeof parseRawPrivateSeedHex>;
   material: Awaited<ReturnType<typeof buildRfc9421SigningMaterial>>;
@@ -107,11 +134,17 @@ export function AuthDiagnostic({
   const [seedRevealed, setSeedRevealed] = useState(false);
   const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
   const [probe, setProbe] = useState<ProbeState>({ status: "idle" });
+  const [projectRef, setProjectRef] = useState("");
+  const [jobList, setJobList] = useState<JobListState>({ status: "idle" });
   const [developerSnapshot, setDeveloperSnapshot] =
     useState<DeveloperSnapshot | null>(null);
   const [verboseLogging, setVerboseLogging] = useState(readVerboseLogging);
   const verboseLoggingRef = useRef(verboseLogging);
   const probeGeneration = useRef(0);
+  const jobListGeneration = useRef(0);
+  // The latest clicked signed action owns the shared developer details panel;
+  // probe and job-list result states are still guarded by their own generations.
+  const developerDetailsRunId = useRef(0);
   const [capability, setCapability] = useState<Ed25519Capability | null>(null);
   const ports = useMemo<AuthPreviewPorts>(
     () => ({
@@ -122,7 +155,9 @@ export function AuthDiagnostic({
       signSigningMaterial:
         authPreviewPorts?.signSigningMaterial ?? signRfc9421SigningMaterial,
       buildProbeUrl: authPreviewPorts?.buildProbeUrl ?? buildAuthProbeUrl,
-      runProbe: authPreviewPorts?.runProbe ?? runAuthProbe
+      runProbe: authPreviewPorts?.runProbe ?? runAuthProbe,
+      buildJobListUrl: authPreviewPorts?.buildJobListUrl ?? buildJobListUrl,
+      runJobList: authPreviewPorts?.runJobList ?? runJobList
     }),
     [authPreviewPorts]
   );
@@ -150,9 +185,19 @@ export function AuthDiagnostic({
 
   useEffect(() => {
     probeGeneration.current += 1;
+    jobListGeneration.current += 1;
     setProbe({ status: "idle" });
+    setJobList({ status: "idle" });
     setDeveloperSnapshot(null);
   }, [apiClient.origin, keyId, privateSeedHex, rememberKeyId]);
+
+  useEffect(() => {
+    jobListGeneration.current += 1;
+    setJobList({ status: "idle" });
+    setDeveloperSnapshot((snapshot) =>
+      snapshot?.owner === "job-list" ? null : snapshot
+    );
+  }, [projectRef]);
 
   function forgetCredential() {
     forgetRememberedKeyId();
@@ -245,11 +290,14 @@ export function AuthDiagnostic({
   }, [apiClient, capability, keyId, privateSeedHex, ports]);
 
   async function runProbeFromCurrentCredential() {
+    const currentDeveloperDetailsRunId = developerDetailsRunId.current + 1;
+    developerDetailsRunId.current = currentDeveloperDetailsRunId;
     if (preview.status !== "ready") {
       setProbe({
         status: "invalid",
         message: "Enter a valid HTTPS signing credential before running the probe."
       });
+      setDeveloperSnapshot(null);
       return;
     }
 
@@ -270,11 +318,14 @@ export function AuthDiagnostic({
       } else {
         forgetRememberedKeyId();
       }
-      setDeveloperSnapshot({
-        method: signedProbe.signedRequest.method,
-        url: signedProbe.signedRequest.url,
-        headers: signedProbe.redactedHeaders
-      });
+      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+        setDeveloperSnapshot({
+          owner: "probe",
+          method: signedProbe.signedRequest.method,
+          url: signedProbe.signedRequest.url,
+          headers: signedProbe.redactedHeaders
+        });
+      }
 
       const result = await ports.runProbe({
         method: "GET",
@@ -286,12 +337,15 @@ export function AuthDiagnostic({
       }
       const nextProbe = probeStateFromResult(result, signedProbe.renderSecrets);
       setProbe(nextProbe);
-      setDeveloperSnapshot({
-        method: signedProbe.signedRequest.method,
-        url: signedProbe.signedRequest.url,
-        headers: signedProbe.redactedHeaders,
-        ...developerSnapshotFromResult(result, signedProbe.renderSecrets)
-      });
+      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+        setDeveloperSnapshot({
+          owner: "probe",
+          method: signedProbe.signedRequest.method,
+          url: signedProbe.signedRequest.url,
+          headers: signedProbe.redactedHeaders,
+          ...developerSnapshotFromResult(result, signedProbe.renderSecrets)
+        });
+      }
       verboseLog({
         enabled: verboseLoggingRef.current,
         label: "auth-probe",
@@ -306,6 +360,93 @@ export function AuthDiagnostic({
         status: "invalid",
         message: error instanceof Error ? error.message : "Probe could not be signed."
       });
+      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+        setDeveloperSnapshot(null);
+      }
+    }
+  }
+
+  async function runJobListFromCurrentCredential() {
+    const currentDeveloperDetailsRunId = developerDetailsRunId.current + 1;
+    developerDetailsRunId.current = currentDeveloperDetailsRunId;
+    if (preview.status !== "ready") {
+      setJobList({
+        status: "invalid",
+        message: "Enter a valid HTTPS signing credential before listing jobs."
+      });
+      setDeveloperSnapshot(null);
+      return;
+    }
+
+    setJobList({ status: "running" });
+    const currentJobListGeneration = jobListGeneration.current;
+    try {
+      const signedJobList = await buildSignedJobListContext({
+        apiClient,
+        keyId,
+        privateSeedHex,
+        projectRef,
+        ports
+      });
+      if (jobListGeneration.current !== currentJobListGeneration) {
+        return;
+      }
+      if (rememberKeyId) {
+        writeRememberedKeyId(signedJobList.credentialKeyId);
+      } else {
+        forgetRememberedKeyId();
+      }
+      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+        setDeveloperSnapshot({
+          owner: "job-list",
+          method: signedJobList.signedRequest.method,
+          url: signedJobList.signedRequest.url,
+          headers: signedJobList.redactedHeaders
+        });
+      }
+
+      const result = await ports.runJobList(
+        {
+          method: "GET",
+          url: signedJobList.signedRequest.url,
+          headers: signedJobList.signedRequest.headers
+        },
+        projectRef
+      );
+      if (jobListGeneration.current !== currentJobListGeneration) {
+        return;
+      }
+      const nextJobList = jobListStateFromResult(
+        result,
+        signedJobList.renderSecrets
+      );
+      setJobList(nextJobList);
+      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+        setDeveloperSnapshot({
+          owner: "job-list",
+          method: signedJobList.signedRequest.method,
+          url: signedJobList.signedRequest.url,
+          headers: signedJobList.redactedHeaders,
+          ...developerSnapshotFromResult(result, signedJobList.renderSecrets)
+        });
+      }
+      verboseLog({
+        enabled: verboseLoggingRef.current,
+        label: "job-list",
+        headers: signedJobList.signedRequest.headers,
+        status: "httpStatus" in result ? result.httpStatus : result.status
+      });
+    } catch (error) {
+      if (jobListGeneration.current !== currentJobListGeneration) {
+        return;
+      }
+      setJobList({
+        status: "invalid",
+        message: error instanceof Error ? error.message : "Job list could not be signed."
+      });
+      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+        setDeveloperSnapshot(null);
+      }
     }
   }
 
@@ -398,9 +539,13 @@ export function AuthDiagnostic({
       <PreviewPanel
         preview={preview}
         probe={probe}
+        projectRef={projectRef}
+        jobList={jobList}
         verboseLogging={verboseLogging}
         developerSnapshot={developerSnapshot}
         onRunProbe={runProbeFromCurrentCredential}
+        onProjectRefChange={setProjectRef}
+        onRunJobList={runJobListFromCurrentCredential}
         onVerboseLoggingChange={setVerboseLogging}
       />
     </section>
@@ -410,16 +555,24 @@ export function AuthDiagnostic({
 function PreviewPanel({
   preview,
   probe,
+  projectRef,
+  jobList,
   verboseLogging,
   developerSnapshot,
   onRunProbe,
+  onProjectRefChange,
+  onRunJobList,
   onVerboseLoggingChange
 }: {
   preview: PreviewState;
   probe: ProbeState;
+  projectRef: string;
+  jobList: JobListState;
   verboseLogging: boolean;
   developerSnapshot: DeveloperSnapshot | null;
   onRunProbe: () => void;
+  onProjectRefChange: (projectRef: string) => void;
+  onRunJobList: () => void;
   onVerboseLoggingChange: (enabled: boolean) => void;
 }) {
   if (preview.status === "idle") {
@@ -492,6 +645,28 @@ function PreviewPanel({
         </button>
         <span>{probeMessage(probe)}</span>
       </div>
+      <section className="job-list-panel" aria-label="Job list">
+        <div className="job-list-controls">
+          <label className="field" htmlFor="project-ref">
+            <span>project_ref</span>
+            <input
+              id="project-ref"
+              autoComplete="off"
+              value={projectRef}
+              onChange={(event) => onProjectRefChange(event.currentTarget.value)}
+            />
+          </label>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={onRunJobList}
+            disabled={jobList.status === "running"}
+          >
+            {jobList.status === "running" ? "Listing jobs" : "List jobs"}
+          </button>
+        </div>
+        <JobListResultView jobList={jobList} />
+      </section>
       <section className="developer-panel" aria-label="Developer details">
         <div className="developer-panel-header">
           <h3>Developer details</h3>
@@ -511,6 +686,42 @@ function PreviewPanel({
         />
       </section>
     </section>
+  );
+}
+
+function JobListResultView({ jobList }: { jobList: JobListState }) {
+  if (jobList.status === "idle") {
+    return <p>Job list not run.</p>;
+  }
+  if (jobList.status === "running") {
+    return <p>Listing jobs.</p>;
+  }
+  if (jobList.status === "invalid") {
+    return <p>{jobList.message}</p>;
+  }
+  if (jobList.status !== "success") {
+    return <p>{jobListMessage(jobList)}</p>;
+  }
+
+  return (
+    <div className="job-list-result">
+      <p>
+        First page ({jobList.httpStatus}): {jobList.response.jobs.length} jobs
+      </p>
+      {jobList.response.jobs.length > 0 ? (
+        <ul>
+          {jobList.response.jobs.map((job) => (
+            <li key={job.jobRef}>
+              <strong>{job.jobRef}</strong>
+              <span>
+                {job.state} | {job.createdAt} | {job.analysisKindRef}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {jobList.response.nextCursor === null ? null : <p>More jobs available.</p>}
+    </div>
   );
 }
 
@@ -561,20 +772,77 @@ async function buildProbeSigningMaterial({
   keyId: string;
   privateSeed: ReturnType<typeof parseRawPrivateSeedHex>;
   ports: AuthPreviewPorts;
-}): Promise<ProbeSigningMaterialContext> {
+}): Promise<SigningMaterialContext> {
   const credential = normalizeCredentialMetadata(keyId);
+  return buildSigningMaterialContext({
+    keyId: credential.keyId,
+    privateSeed,
+    url: ports.buildProbeUrl(apiClient),
+    ports
+  });
+}
+
+async function buildSignedJobListContext({
+  apiClient,
+  keyId,
+  privateSeedHex,
+  projectRef,
+  ports
+}: {
+  apiClient: ReturnType<typeof createApiClient>;
+  keyId: string;
+  privateSeedHex: string;
+  projectRef: string;
+  ports: AuthPreviewPorts;
+}): Promise<SignedJobListContext> {
+  const privateSeed = parseRawPrivateSeedHex(privateSeedHex);
+  const credential = normalizeCredentialMetadata(keyId);
+  const url = ports.buildJobListUrl(apiClient, { projectRef, limit: 10 });
+  const signingMaterial = await buildSigningMaterialContext({
+    keyId: credential.keyId,
+    privateSeed,
+    url,
+    ports
+  });
+  const signedRequest = await ports.signSigningMaterial(
+    signingMaterial.privateSeed,
+    signingMaterial.material
+  );
+
+  return {
+    credentialKeyId: signingMaterial.credentialKeyId,
+    signedRequest,
+    redactedHeaders: redactHeaderPreview(signedRequest.headers),
+    renderSecrets: [
+      ...signingMaterial.renderSecrets,
+      ...Object.values(signedRequest.headers)
+    ]
+  };
+}
+
+async function buildSigningMaterialContext({
+  keyId,
+  privateSeed,
+  url,
+  ports
+}: {
+  keyId: string;
+  privateSeed: ReturnType<typeof parseRawPrivateSeedHex>;
+  url: string;
+  ports: AuthPreviewPorts;
+}): Promise<SigningMaterialContext> {
   const material = await ports.buildSigningMaterial({
     method: "GET",
-    url: ports.buildProbeUrl(apiClient),
-    keyId: credential.keyId,
+    url,
+    keyId,
     privateSeed
   });
 
   return {
-    credentialKeyId: credential.keyId,
+    credentialKeyId: keyId,
     privateSeed,
     material,
-    renderSecrets: [privateSeed.normalizedHex, credential.keyId]
+    renderSecrets: [privateSeed.normalizedHex, keyId]
   };
 }
 
@@ -599,7 +867,7 @@ function probeStateFromResult(
 }
 
 function developerSnapshotFromResult(
-  result: AuthProbeResult,
+  result: AuthProbeResult | JobListResult,
   secrets: readonly string[] = []
 ): Pick<DeveloperSnapshot, "responseStatus" | "problemTitle"> {
   if (result.status === "network-error") {
@@ -615,6 +883,26 @@ function developerSnapshotFromResult(
   return {
     responseStatus: result.httpStatus,
     problemTitle: redactText(result.problem.title, secrets)
+  };
+}
+
+function jobListStateFromResult(
+  result: JobListResult,
+  secrets: readonly string[] = []
+): JobListState {
+  if (result.status === "network-error") {
+    return {
+      status: "network-error",
+      message: redactText(result.message, secrets)
+    };
+  }
+  if (result.status === "success") {
+    return result;
+  }
+  return {
+    status: result.status,
+    httpStatus: result.httpStatus,
+    title: redactText(result.problem.title, secrets)
   };
 }
 
@@ -648,9 +936,30 @@ function probeMessage(probe: ProbeState): string {
   }
 }
 
+function jobListMessage(jobList: Exclude<JobListState, { status: "success" }>): string {
+  switch (jobList.status) {
+    case "idle":
+      return "Job list not run";
+    case "running":
+      return "Listing jobs";
+    case "invalid":
+      return jobList.message;
+    case "auth-failure":
+      return `Auth failure (${jobList.httpStatus}): ${jobList.title}`;
+    case "clock-skew":
+      return `Likely clock skew (${jobList.httpStatus}): ${jobList.title}`;
+    case "problem":
+      return `Problem (${jobList.httpStatus}): ${jobList.title}`;
+    case "malformed-success":
+      return `Malformed job-list response (${jobList.httpStatus}): ${jobList.title}`;
+    case "network-error":
+      return `Network error: ${jobList.message}`;
+  }
+}
+
 function developerSnapshotText(snapshot: DeveloperSnapshot | null): string {
   if (snapshot === null) {
-    return "No probe has run.";
+    return "No signed request has run.";
   }
   return JSON.stringify(snapshot, null, 2);
 }

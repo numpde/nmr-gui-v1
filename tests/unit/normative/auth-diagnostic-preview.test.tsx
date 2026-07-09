@@ -7,6 +7,11 @@ import type {
   AuthProbeResult,
   SignedAuthProbeRequest
 } from "../../../src/api/auth-probe";
+import type {
+  JobListItem,
+  JobListResult,
+  JobListSuccess
+} from "../../../src/api/job-list";
 import type { Ed25519Capability } from "../../../src/auth/ed25519-key";
 import { AUTH_STORAGE_KEYS } from "../../../src/auth/credential-storage";
 import { signRfc9421SigningMaterial } from "../../../src/auth/rfc9421-signing";
@@ -54,7 +59,7 @@ describe("AuthDiagnostic signing preview", () => {
     expect(
       (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
         .value
-    ).toBe("No probe has run.");
+    ).toBe("No signed request has run.");
 
     const nonInputText = Array.from(container.querySelectorAll("*"))
       .filter((element) => element.tagName !== "INPUT")
@@ -192,7 +197,7 @@ describe("AuthDiagnostic signing preview", () => {
     await user.type(screen.getByLabelText("Credential key id"), "-new");
 
     await waitFor(() => {
-      expect(screen.getByText("No probe has run.")).toBeTruthy();
+      expect(screen.getByText("No signed request has run.")).toBeTruthy();
     });
     expect(screen.getByText("Not run")).toBeTruthy();
     expect(screen.queryByText("Success (200)")).toBeNull();
@@ -227,7 +232,7 @@ describe("AuthDiagnostic signing preview", () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText("No probe has run.")).toBeTruthy();
+      expect(screen.getByText("No signed request has run.")).toBeTruthy();
     });
     expect(screen.getByText("Not run")).toBeTruthy();
     expect(screen.queryByText("Success (200)")).toBeNull();
@@ -259,10 +264,218 @@ describe("AuthDiagnostic signing preview", () => {
     rejectProbe?.(new Error("stale probe failed"));
 
     await waitFor(() => {
-      expect(screen.getByText("No probe has run.")).toBeTruthy();
+      expect(screen.getByText("No signed request has run.")).toBeTruthy();
     });
     expect(screen.getByText("Not run")).toBeTruthy();
     expect(screen.queryByText("stale probe failed")).toBeNull();
+  });
+
+  it("keeps successful probe result and developer details when project_ref changes", async () => {
+    const user = userEvent.setup();
+    const runProbe = vi.fn(async (): Promise<AuthProbeResult> => ({
+      status: "success",
+      httpStatus: 200
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runProbe }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+    await waitFor(() => {
+      expect(screen.getAllByText("Success (200)").length).toBeGreaterThan(0);
+    });
+    const details = screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement;
+    expect(details.value).toContain('"owner": "probe"');
+    expect(details.value).toContain('"responseStatus": 200');
+
+    await user.type(screen.getByLabelText("project_ref"), "project:alpha");
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Success (200)").length).toBeGreaterThan(0);
+    });
+    expect(details.value).toContain('"owner": "probe"');
+    expect(details.value).toContain('"responseStatus": 200');
+    expect(screen.queryByText("Not run")).toBeNull();
+  });
+
+  it("allows an in-flight probe to complete after project_ref changes", async () => {
+    const user = userEvent.setup();
+    let resolveProbe: ((result: AuthProbeResult) => void) | undefined;
+    const runProbe = vi.fn(
+      async (): Promise<AuthProbeResult> =>
+        new Promise((resolve) => {
+          resolveProbe = resolve;
+        })
+    );
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runProbe }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+    await waitFor(() => {
+      expect(screen.getAllByText("Running").length).toBeGreaterThan(0);
+    });
+
+    await user.type(screen.getByLabelText("project_ref"), "project:alpha");
+    resolveProbe?.({
+      status: "success",
+      httpStatus: 200
+    });
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Success (200)").length).toBeGreaterThan(0);
+    });
+    expect(
+      (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
+        .value
+    ).toContain('"owner": "probe"');
+  });
+
+  it("keeps newer job-list developer details when an older probe finishes later", async () => {
+    const user = userEvent.setup();
+    let resolveProbe: ((result: AuthProbeResult) => void) | undefined;
+    const runProbe = vi.fn(
+      async (): Promise<AuthProbeResult> =>
+        new Promise((resolve) => {
+          resolveProbe = resolve;
+        })
+    );
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [])
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runProbe, runJobList }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+    await waitFor(() => {
+      expect(runProbe).toHaveBeenCalledTimes(1);
+    });
+
+    await user.type(screen.getByLabelText("project_ref"), "project:alpha");
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await waitFor(() => {
+      expect(screen.getByText("First page (200): 0 jobs")).toBeTruthy();
+    });
+    const details = screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement;
+    expect(details.value).toContain('"owner": "job-list"');
+
+    resolveProbe?.({
+      status: "success",
+      httpStatus: 200
+    });
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Success (200)").length).toBeGreaterThan(0);
+    });
+    expect(details.value).toContain('"owner": "job-list"');
+    expect(details.value).toContain("project_ref=project%3Aalpha");
+  });
+
+  it("keeps newer probe developer details when an older job-list finishes later", async () => {
+    const user = userEvent.setup();
+    let resolveJobList: ((result: JobListResult) => void) | undefined;
+    const runJobList = vi.fn(
+      async (): Promise<JobListResult> =>
+        new Promise((resolve) => {
+          resolveJobList = resolve;
+        })
+    );
+    const runProbe = vi.fn(async (): Promise<AuthProbeResult> => ({
+      status: "success",
+      httpStatus: 200
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runJobList, runProbe }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await user.type(screen.getByLabelText("project_ref"), "project:alpha");
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await waitFor(() => {
+      expect(runJobList).toHaveBeenCalledTimes(1);
+    });
+
+    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+    await waitFor(() => {
+      expect(screen.getAllByText("Success (200)").length).toBeGreaterThan(0);
+    });
+    const details = screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement;
+    expect(details.value).toContain('"owner": "probe"');
+
+    resolveJobList?.({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [])
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("First page (200): 0 jobs")).toBeTruthy();
+    });
+    expect(details.value).toContain('"owner": "probe"');
+    expect(details.value).toContain("/v1/jobs/job:diagnostic-probe");
+  });
+
+  it("clears previous developer details when the current job-list fails before request details exist", async () => {
+    const user = userEvent.setup();
+    const runProbe = vi.fn(async (): Promise<AuthProbeResult> => ({
+      status: "success",
+      httpStatus: 200
+    }));
+    const buildJobListUrl = vi.fn(() => {
+      throw new Error("Project reference is required for the job-list query.");
+    });
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runProbe, buildJobListUrl }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+    await waitFor(() => {
+      expect(screen.getAllByText("Success (200)").length).toBeGreaterThan(0);
+    });
+    expect(
+      (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
+        .value
+    ).toContain('"owner": "probe"');
+
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Project reference is required for the job-list query.")
+      ).toBeTruthy();
+    });
+    expect(
+      (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
+        .value
+    ).toBe("No signed request has run.");
   });
 
   it("shows auth failure and likely clock-skew probe states", async () => {
@@ -381,6 +594,199 @@ describe("AuthDiagnostic signing preview", () => {
     });
     expect(log).not.toHaveBeenCalled();
   });
+
+  it("signs and runs a job list request for the entered project_ref", async () => {
+    const user = userEvent.setup();
+    const buildJobListUrl = vi.fn(
+      (_apiClient, query: { projectRef: string }) =>
+        `https://api.example.test/v1/jobs?project_ref=${encodeURIComponent(query.projectRef)}`
+    );
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [])
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ buildJobListUrl, runJobList }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await user.type(screen.getByLabelText("project_ref"), "project:alpha");
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+
+    await waitFor(() => {
+      expect(runJobList).toHaveBeenCalledTimes(1);
+    });
+    expect(buildJobListUrl).toHaveBeenCalledWith(expect.anything(), {
+      projectRef: "project:alpha",
+      limit: 10
+    });
+    expect(runJobList).toHaveBeenCalledWith(
+      {
+        method: "GET",
+        url: "https://api.example.test/v1/jobs?project_ref=project%3Aalpha",
+        headers: expect.objectContaining({
+          "Signature-Input": expect.stringContaining("sig-abc="),
+          Signature: expect.stringContaining("sig-abc=:")
+        })
+      },
+      "project:alpha"
+    );
+  });
+
+  it("renders successful job list jobs as a bounded first-page diagnostic", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [
+        {
+          actorRef: "actor:one",
+          analysisKindRef: "analysis:hnmr",
+          createdAt: "2026-07-09T10:11:12Z",
+          jobRef: "job:one",
+          operationRef: "operation:one",
+          projectRef: "project:alpha",
+          requestFingerprint: FINGERPRINT,
+          specificationFingerprint: FINGERPRINT,
+          state: "submitted"
+        }
+      ], "next_page")
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runJobList }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await user.type(screen.getByLabelText("project_ref"), "project:alpha");
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("First page (200): 1 jobs")).toBeTruthy();
+    });
+    expect(screen.getByText("job:one")).toBeTruthy();
+    expect(
+      screen.getByText("submitted | 2026-07-09T10:11:12Z | analysis:hnmr")
+    ).toBeTruthy();
+    expect(screen.getByText("More jobs available.")).toBeTruthy();
+    expect(screen.queryByText("Next cursor: next_page")).toBeNull();
+  });
+
+  it("clears stale job list results when project_ref or credential inputs change", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [])
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runJobList }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await user.type(screen.getByLabelText("project_ref"), "project:alpha");
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await waitFor(() => {
+      expect(screen.getByText("First page (200): 0 jobs")).toBeTruthy();
+    });
+
+    await user.type(screen.getByLabelText("project_ref"), "-next");
+    await waitFor(() => {
+      expect(screen.getByText("Job list not run.")).toBeTruthy();
+    });
+    expect(screen.queryByText("First page (200): 0 jobs")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await waitFor(() => {
+      expect(screen.getByText("First page (200): 0 jobs")).toBeTruthy();
+    });
+    await user.type(screen.getByLabelText("Credential key id"), "-new");
+    await waitFor(() => {
+      expect(screen.getByText("Job list not run.")).toBeTruthy();
+    });
+    expect(screen.queryByText("First page (200): 0 jobs")).toBeNull();
+  });
+
+  it("keeps job list developer details free of private seed, key id, and signature leaks", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "auth-failure",
+      httpStatus: 401,
+      problem: {
+        status: 401,
+        title: `Denied ${SEED_HEX} credential:test sig-abc=:secret:`,
+        detail: `echoed ${SEED_HEX} Signature sig-abc=:secret:`
+      }
+    }));
+    const { container } = render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runJobList }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await user.type(screen.getByLabelText("project_ref"), "project:alpha");
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await waitFor(() => {
+      expect(
+        screen.getByText("Auth failure (401): Denied [redacted] [redacted] [redacted]")
+      ).toBeTruthy();
+    });
+
+    const details = screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement;
+    expect(details.value).toContain('"Signature-Input": "[redacted]"');
+    expect(details.value).toContain('"Signature": "[redacted]"');
+    expect(details.value).toContain(
+      '"problemTitle": "Denied [redacted] [redacted] [redacted]"'
+    );
+    expect(details.value).not.toContain(SEED_HEX);
+    expect(details.value).not.toContain("credential:test");
+    expect(details.value).not.toContain("sig-abc=:secret:");
+    expect(container.textContent).not.toContain(SEED_HEX);
+  });
+
+  it("logs redacted job-list verbose facts with label and status", async () => {
+    const user = userEvent.setup();
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [])
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runJobList }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await user.click(screen.getByLabelText("Verbose console logging"));
+    await user.type(screen.getByLabelText("project_ref"), "project:alpha");
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+
+    await waitFor(() => {
+      expect(log).toHaveBeenCalledWith("[nmr-gui] job-list", {
+        headers: {
+          "Signature-Input": "[redacted]",
+          Signature: "[redacted]"
+        },
+        status: 200
+      });
+    });
+  });
 });
 
 async function enterReadyCredential(user: ReturnType<typeof userEvent.setup>) {
@@ -389,4 +795,19 @@ async function enterReadyCredential(user: ReturnType<typeof userEvent.setup>) {
   await waitFor(() => {
     expect(screen.getByText("Ready")).toBeTruthy();
   });
+}
+
+const FINGERPRINT = `sha256:${"a".repeat(64)}`;
+
+function validJobListResponse(
+  projectRef: string,
+  jobs: JobListItem[],
+  nextCursor: string | null = null
+): JobListSuccess {
+  return {
+    schemaId: "nmr.job.list.response.v1" as const,
+    projectRef,
+    jobs,
+    nextCursor
+  };
 }

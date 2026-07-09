@@ -149,7 +149,7 @@ describe("AuthDiagnostic credential storage", () => {
       timestamps: { created: 1, expires: 2 }
     });
 
-    await screen.findByText("No probe has run.");
+    await screen.findByText("No signed request has run.");
     expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.keyId)).toBeNull();
     expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.privateSeedHex)).toBeNull();
   });
