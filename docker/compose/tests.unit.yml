@@ -1,6 +1,7 @@
 services:
   unit-tests:
     image: nmr-gui/npm-deps:built-from-package-lock
+    pull_policy: never
     working_dir: /app
     network_mode: "none"
     read_only: true

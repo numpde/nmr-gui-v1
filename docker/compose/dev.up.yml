@@ -1,6 +1,7 @@
 services:
   dev:
     image: nmr-gui/npm-deps:built-from-package-lock
+    pull_policy: never
     working_dir: /app
     read_only: true
     environment:

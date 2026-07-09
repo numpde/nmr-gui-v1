@@ -1,6 +1,7 @@
 services:
   api-contract-update:
     image: nmr-gui/npm-deps:built-from-package-lock
+    pull_policy: never
     working_dir: /work
     network_mode: "none"
     read_only: true

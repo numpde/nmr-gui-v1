@@ -34,6 +34,7 @@ services:
 
   npm-deps-update-package-lock:
     image: node:24.4.1-alpine3.22@sha256:820e86612c21d0636580206d802a726f2595366e1b867e564cbc652024151e8a
+    pull_policy: never
     working_dir: /tmp
     user: "${LOCAL_UID:?missing_LOCAL_UID}:${LOCAL_GID:?missing_LOCAL_GID}"
     read_only: true
