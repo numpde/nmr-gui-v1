@@ -7,6 +7,9 @@ import type { ApiClient } from "./client";
 import { buildJobReadPath, getAuthProbeOperation } from "./contract";
 
 export const AUTH_PROBE_JOB_REF = "job:diagnostic-probe";
+const AUTHORIZATION_DENIED_PROBLEM_TYPE =
+  "urn:nmr-api:problem:authorization-denied";
+const NOT_FOUND_PROBLEM_TYPE = "urn:nmr-api:problem:not-found";
 
 export type SignedAuthProbeRequest = {
   method: "GET";
@@ -16,6 +19,7 @@ export type SignedAuthProbeRequest = {
 
 export type AuthProbeResult =
   | { status: "success"; httpStatus: number }
+  | { status: "reached-protected-route"; httpStatus: 403; problem: ApiProblem }
   | { status: "reached-absent-job"; httpStatus: 404; problem: ApiProblem }
   | { status: "auth-failure"; httpStatus: number; problem: ApiProblem }
   | { status: "clock-skew"; httpStatus: number; problem: ApiProblem }
@@ -60,10 +64,18 @@ export async function runAuthProbe(
       return { status: "clock-skew", httpStatus: response.status, problem };
     }
     if (
+      response.status === 403 &&
+      decodedProblem.source === "problem-json" &&
+      problem.status === 403 &&
+      problem.type === AUTHORIZATION_DENIED_PROBLEM_TYPE
+    ) {
+      return { status: "reached-protected-route", httpStatus: 403, problem };
+    }
+    if (
       response.status === 404 &&
       decodedProblem.source === "problem-json" &&
       problem.status === 404 &&
-      isLikelyAbsentJob(problem)
+      problem.type === NOT_FOUND_PROBLEM_TYPE
     ) {
       return { status: "reached-absent-job", httpStatus: 404, problem };
     }
@@ -90,11 +102,4 @@ function isLikelyClockSkew(problem: ApiProblem): boolean {
   return /\b(clock|created|expired|expires|signature expired|timestamp)\b/i.test(
     problemText
   );
-}
-
-function isLikelyAbsentJob(problem: ApiProblem): boolean {
-  const problemText = [problem.title, problem.detail, problem.type]
-    .filter((value) => value !== undefined)
-    .join(" ");
-  return /\bjob\b/i.test(problemText) && /\b(not found|absent|missing)\b/i.test(problemText);
 }

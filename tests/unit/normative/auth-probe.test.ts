@@ -100,7 +100,8 @@ describe("auth probe API helper", () => {
         new Response(
           JSON.stringify({
             status: 404,
-            title: "Job not found"
+            title: "No matching resource",
+            type: "urn:nmr-api:problem:not-found"
           }),
           {
             status: 404,
@@ -117,12 +118,43 @@ describe("auth probe API helper", () => {
     await expect(runAuthProbe(SIGNED_GET, absentJob)).resolves.toEqual({
       status: "reached-absent-job",
       httpStatus: 404,
-      problem: { status: 404, title: "Job not found" }
+      problem: {
+        status: 404,
+        title: "No matching resource",
+        type: "urn:nmr-api:problem:not-found"
+      }
     });
   });
 
-  it("does not treat a generic 404 as proof that the signed API route was reached", async () => {
-    const generic404 = vi.fn(
+  it("classifies stable authorization denial as proof that the signed route was reached", async () => {
+    const authorizationDenied = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            status: 403,
+            title: "Authorization denied",
+            type: "urn:nmr-api:problem:authorization-denied"
+          }),
+          {
+            status: 403,
+            headers: { "content-type": "application/problem+json" }
+          }
+        )
+    );
+
+    await expect(runAuthProbe(SIGNED_GET, authorizationDenied)).resolves.toEqual({
+      status: "reached-protected-route",
+      httpStatus: 403,
+      problem: {
+        status: 403,
+        title: "Authorization denied",
+        type: "urn:nmr-api:problem:authorization-denied"
+      }
+    });
+  });
+
+  it("does not treat an unstable 404 as proof that the signed API route was reached", async () => {
+    const html404 = vi.fn(
       async () =>
         new Response("<h1>not found</h1>", {
           status: 404,
@@ -156,7 +188,7 @@ describe("auth probe API helper", () => {
         )
     );
 
-    await expect(runAuthProbe(SIGNED_GET, generic404)).resolves.toEqual({
+    await expect(runAuthProbe(SIGNED_GET, html404)).resolves.toEqual({
       status: "problem",
       httpStatus: 404,
       problem: { status: 404, title: "HTTP 404" }
