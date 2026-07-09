@@ -26,7 +26,7 @@ import {
   type AuthProbeResult
 } from "../../api/auth-probe";
 import { createApiClient } from "../../api/client";
-import type { JsonIntegerTree } from "../../api/contract";
+import { encodeQueryComponent, type JsonIntegerTree } from "../../api/contract";
 import {
   buildJobCreateUrl,
   buildUnsignedJobCreateBody,
@@ -484,7 +484,11 @@ export function AuthDiagnostic({
         setDeveloperSnapshot({
           owner: "job-list",
           method: signedJobList.signedRequest.method,
-          url: signedJobList.signedRequest.url,
+          url: developerSnapshotUrl(
+            signedJobList.signedRequest.url,
+            signedJobList.renderSecrets,
+            ["project_ref"]
+          ),
           headers: signedJobList.redactedHeaders
         });
       }
@@ -509,7 +513,11 @@ export function AuthDiagnostic({
         setDeveloperSnapshot({
           owner: "job-list",
           method: signedJobList.signedRequest.method,
-          url: signedJobList.signedRequest.url,
+          url: developerSnapshotUrl(
+            signedJobList.signedRequest.url,
+            signedJobList.renderSecrets,
+            ["project_ref"]
+          ),
           headers: signedJobList.redactedHeaders,
           ...developerSnapshotFromResult(result, signedJobList.renderSecrets)
         });
@@ -1114,6 +1122,7 @@ async function buildSignedJobListContext({
     redactedHeaders: redactHeaderPreview(signedRequest.headers),
     renderSecrets: [
       ...signingMaterial.renderSecrets,
+      ...jobListRenderSecrets(projectRef),
       ...Object.values(signedRequest.headers)
     ]
   };
@@ -1285,6 +1294,13 @@ function isHighSignalIdentifierSecret(value: string): boolean {
   return value.length >= 8 || /^[A-Za-z][A-Za-z0-9_-]*:.+$/.test(value);
 }
 
+function jobListRenderSecrets(projectRef: string): string[] {
+  if (!isHighSignalIdentifierSecret(projectRef)) {
+    return [];
+  }
+  return [projectRef, encodeQueryComponent(projectRef)];
+}
+
 function probeStateFromResult(
   result: AuthProbeResult,
   secrets: readonly string[] = []
@@ -1446,4 +1462,24 @@ function developerSnapshotText(snapshot: DeveloperSnapshot | null): string {
     return "No signed request has run.";
   }
   return JSON.stringify(snapshot, null, 2);
+}
+
+function developerSnapshotUrl(
+  url: string,
+  secrets: readonly string[],
+  redactedQueryParams: readonly string[] = []
+): string {
+  // Signed URLs can carry caller scope in the query string. Keep enough shape
+  // for debugging without echoing the project boundary into shared diagnostics.
+  try {
+    const parsedUrl = new URL(url);
+    for (const paramName of redactedQueryParams) {
+      if (parsedUrl.searchParams.has(paramName)) {
+        parsedUrl.searchParams.set(paramName, "[redacted]");
+      }
+    }
+    return redactText(parsedUrl.toString(), secrets);
+  } catch {
+    return redactText(url, secrets);
+  }
 }

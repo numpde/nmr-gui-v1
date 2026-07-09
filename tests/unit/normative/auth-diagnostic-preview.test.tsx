@@ -463,7 +463,8 @@ describe("AuthDiagnostic signing preview", () => {
       expect(screen.getAllByText("Success (200)").length).toBeGreaterThan(0);
     });
     expect(details.value).toContain('"owner": "job-list"');
-    expect(details.value).toContain("project_ref=project%3Aalpha");
+    expect(details.value).toContain("project_ref=%5Bredacted%5D");
+    expect(details.value).not.toContain("project%3Aalpha");
   });
 
   it("keeps newer probe developer details when an older job-list finishes later", async () => {
@@ -814,7 +815,7 @@ describe("AuthDiagnostic signing preview", () => {
       httpStatus: 401,
       problem: {
         status: 401,
-        title: `Denied ${SEED_HEX} credential:test sig-abc=:secret:`,
+        title: `Denied ${SEED_HEX} credential:test project:alpha* project%3Aalpha%2A sig-abc=:secret:`,
         detail: `echoed ${SEED_HEX} Signature sig-abc=:secret:`
       }
     }));
@@ -826,11 +827,13 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.type(screen.getByLabelText("project_ref"), "project:alpha");
+    await user.type(screen.getByLabelText("project_ref"), "project:alpha*");
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await waitFor(() => {
       expect(
-        screen.getByText("Auth failure (401): Denied [redacted] [redacted] [redacted]")
+        screen.getByText(
+          "Auth failure (401): Denied [redacted] [redacted] [redacted] [redacted] [redacted]"
+        )
       ).toBeTruthy();
     });
 
@@ -840,10 +843,13 @@ describe("AuthDiagnostic signing preview", () => {
     expect(details.value).toContain('"Signature-Input": "[redacted]"');
     expect(details.value).toContain('"Signature": "[redacted]"');
     expect(details.value).toContain(
-      '"problemTitle": "Denied [redacted] [redacted] [redacted]"'
+      '"problemTitle": "Denied [redacted] [redacted] [redacted] [redacted] [redacted]"'
     );
+    expect(details.value).toContain("project_ref=%5Bredacted%5D");
     expect(details.value).not.toContain(SEED_HEX);
     expect(details.value).not.toContain("credential:test");
+    expect(details.value).not.toContain("project:alpha*");
+    expect(details.value).not.toContain("project%3Aalpha%2A");
     expect(details.value).not.toContain("sig-abc=:secret:");
     expect(container.textContent).not.toContain(SEED_HEX);
   });
