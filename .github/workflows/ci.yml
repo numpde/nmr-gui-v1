@@ -24,5 +24,8 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
 
+      - name: Pull Docker base images
+        run: make docker/base-images/pull
+
       - name: Run unit test lane
         run: make tests/unit

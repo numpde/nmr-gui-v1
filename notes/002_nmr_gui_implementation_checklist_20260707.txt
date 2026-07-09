@@ -600,7 +600,9 @@ Checklist:
 
 - [x] Add `.github/workflows/ci.yml`.
 - [x] Name workflow `CI`.
-- [x] Add initial job that runs only `make tests/unit`.
+- [x] Add initial job whose test scope remains only `make tests/unit`; CI runs
+      `make docker/base-images/pull` first so a fresh runner has the guarded
+      Docker base images.
 - [x] Use Docker-backed Make; do not use `actions/setup-node`.
 - [x] Resolve the current intended `actions/checkout` commit before coding the
       workflow, then pin it to the full 40-character SHA.
@@ -758,8 +760,9 @@ Checklist:
 
 Residuals:
 
-- [ ] CI still runs only `make tests/unit` by prior decision. Revisit before
-      accepting untrusted PRs or broader collaboration.
+- [ ] CI's test scope remains only `make tests/unit` by prior decision, after
+      the explicit `make docker/base-images/pull` refresh needed on fresh
+      runners. Revisit before accepting untrusted PRs or broader collaboration.
 - [x] Docker base-image pulls are explicit operator work, isolated in
       `make docker/base-images/pull`. Ordinary dependency, test, dev, and web
       build lanes run `guard-docker-base-images-present` first and fail fast if

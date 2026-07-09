@@ -555,7 +555,7 @@ describe("repository shape", () => {
     );
   });
 
-  it("keeps CI as a pinned read-only caller of the unit Make lane", () => {
+  it("keeps CI as a pinned read-only caller of the base-image refresh and unit Make lanes", () => {
     expect(listDir(".github/workflows")).toEqual(["ci.yml"]);
     const workflow = readRepoFile(".github/workflows/ci.yml");
 
@@ -580,7 +580,10 @@ describe("repository shape", () => {
     const runLines = activeYamlLines(workflow).filter((line) =>
       /^\s*run:/.test(line)
     );
-    expect(runLines).toEqual(["        run: make tests/unit"]);
+    expect(runLines).toEqual([
+      "        run: make docker/base-images/pull",
+      "        run: make tests/unit"
+    ]);
     expect(workflow).not.toContain("actions/setup-node");
   });
 
