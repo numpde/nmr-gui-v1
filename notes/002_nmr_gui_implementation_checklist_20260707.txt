@@ -760,9 +760,14 @@ Residuals:
 
 - [ ] CI still runs only `make tests/unit` by prior decision. Revisit before
       accepting untrusted PRs or broader collaboration.
-- [ ] Docker base-image pulls still use the Docker daemon's normal registry path.
-      The implemented proxy boundary governs npm dependency fetch/update traffic,
-      not daemon-level base image resolution before a build starts.
+- [x] Docker base-image pulls are explicit operator work, isolated in
+      `make docker/base-images/pull`. Ordinary dependency, test, dev, and web
+      build lanes run `guard-docker-base-images-present` first and fail fast if
+      digest-pinned daemon base images are absent, so Docker build startup does
+      not silently become the pull boundary.
+- [ ] Docker base-image pulls intentionally still use the Docker daemon's normal
+      registry path. The implemented proxy boundary governs npm dependency
+      fetch/update traffic, not daemon-level base image refresh.
 - [ ] Repo-checks currently inspect the mounted working tree, not a tracked-file
       manifest or `git archive` snapshot. That catches local artifact hygiene
       but can make repo-checks sensitive to ignored developer clutter. Revisit

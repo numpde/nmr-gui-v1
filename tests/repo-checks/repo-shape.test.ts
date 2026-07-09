@@ -450,10 +450,21 @@ describe("repository shape", () => {
     expect(makefile).toContain("'  make tests web/test/runtime-config'");
     expect(makefile).toContain("'  NMR_API_ORIGIN=... make web/up                # HTTPS only'");
     expect(makefile).toMatch(
+      /^\.PHONY: docker\/base-images\/pull$/m
+    );
+    expect(makefile).toMatch(
+      /^\.PHONY: guard-docker-base-images-present$/m
+    );
+    expect(makefile).toContain("'Docker base images:'");
+    expect(makefile).toContain(
+      "'  make docker/base-images/pull                 Networked refresh of digest-pinned daemon base images.'"
+    );
+    expect(makefile).not.toMatch(/base images.*offline/i);
+    expect(makefile).toMatch(
       /^\.PHONY: npm-deps\/image\/build-from-package-lock npm-deps\/update-package-lock$/m
     );
     expect(makefile).toMatch(
-      /make npm-deps\/image\/build-from-package-lock\s+Stage deps through npm proxy; build deps image offline\./
+      /make npm-deps\/image\/build-from-package-lock\s+Fetch npm through proxy; final Docker build has network disabled; base images must be local\./
     );
     expect(makefile).toMatch(
       /make tests\/unit\s+Build deps image; run app type checks and unit tests\./
@@ -464,18 +475,12 @@ describe("repository shape", () => {
     );
     expect(makefile).toContain("'                                               Port: NMR_GUI_DEV_PORT=5177.'");
     expect(makefile).not.toContain("npm-deps/build-from-package-lock");
-    expect(makefile).toMatch(
-      /^npm-deps\/image\/build-from-package-lock: guard-non-root-host-writes$/m
-    );
     expect(makefile).toMatch(/^tests: tests\/unit tests\/repo-checks$/m);
     expect(makefile).toMatch(/^tests\/unit: npm-deps\/image\/build-from-package-lock$/m);
     expect(makefile).toMatch(
       /^tests\/repo-checks: guard-reviewed-top-level npm-deps\/image\/build-from-package-lock$/m
     );
     expect(makefile).toMatch(/^dev\/up: npm-deps\/image\/build-from-package-lock$/m);
-    expect(makefile).toMatch(
-      /^web\/image\/build-from-source: npm-deps\/image\/build-from-package-lock$/m
-    );
     expect(makefile).not.toMatch(/^web\/build-from-source:/m);
     expect(makefile).toMatch(
       /^web\/test\/runtime-config: web\/image\/build-from-source$/m
@@ -494,6 +499,24 @@ describe("repository shape", () => {
       "'                                               Port: NMR_GUI_WEB_HOST_PORT=5178.'"
     );
     expect(makefile).toContain("git check-ignore -q --");
+    expect(makeRecipeLinesForTarget(makefile, "docker/base-images/pull").join("\n")).toContain(
+      "docker pull \"$$image\""
+    );
+    const baseImageGuardRecipe = makeRecipeLinesForTarget(
+      makefile,
+      "guard-docker-base-images-present"
+    ).join("\n");
+    expect(baseImageGuardRecipe).toContain("docker image inspect \"$$image\"");
+    expect(baseImageGuardRecipe).toContain("make docker/base-images/pull");
+    expect(makefile).toMatch(
+      /^npm-deps\/update-package-lock: guard-docker-base-images-present guard-non-root-host-writes guard-npm-deps-update-worktree$/m
+    );
+    expect(makefile).toMatch(
+      /^npm-deps\/image\/build-from-package-lock: guard-docker-base-images-present guard-non-root-host-writes$/m
+    );
+    expect(makefile).toMatch(
+      /^web\/image\/build-from-source: guard-docker-base-images-present npm-deps\/image\/build-from-package-lock$/m
+    );
 
     const recipeLines = [
       ...makeRecipeLinesForTarget(makefile, "tests/unit"),
@@ -1113,5 +1136,53 @@ describe("repository shape", () => {
     expect(unitCompose).toContain("../../api-contract:/api-contract:ro");
     expect(repoChecksCompose).toContain("../../api-contract:/api-contract:ro");
     expect(webDockerfile).toContain("COPY api-contract /api-contract");
+  });
+
+  it("keeps local service-image consumers from pulling at compose runtime", () => {
+    const composeFiles = [
+      "docker/compose/dev.up.yml",
+      "docker/compose/api-contract.update-from-api-repo.yml",
+      "docker/compose/tests.unit.yml",
+      "docker/compose/tests.repo-checks.yml",
+      "docker/compose/web.up.yml"
+    ];
+
+    for (const composeFile of composeFiles) {
+      const compose = readRepoFile(composeFile);
+      for (const serviceName of composeServiceNames(compose)) {
+        const service = composeServiceBlock(compose, serviceName);
+        if (
+          service.includes("image: nmr-gui/npm-deps:built-from-package-lock") ||
+          service.includes("image: nmr-gui/web:built-from-source")
+        ) {
+          expect(service, `${composeFile} ${serviceName}`).toContain(
+            "pull_policy: never"
+          );
+        }
+      }
+    }
+  });
+
+  it("keeps npm dependency Node staging services from pulling at compose runtime", () => {
+    const pinnedNodeImage =
+      "image: node:24.4.1-alpine3.22@sha256:820e86612c21d0636580206d802a726f2595366e1b867e564cbc652024151e8a";
+    const nodeStagingServices = [
+      {
+        composeFile: "docker/compose/npm-deps.build-from-package-lock.yml",
+        serviceName: "npm-deps-stage-node-modules"
+      },
+      {
+        composeFile: "docker/compose/npm-deps.update-package-lock.yml",
+        serviceName: "npm-deps-update-package-lock"
+      }
+    ];
+
+    for (const { composeFile, serviceName } of nodeStagingServices) {
+      const service = composeServiceBlock(readRepoFile(composeFile), serviceName);
+      expect(service, `${composeFile} ${serviceName}`).toContain(pinnedNodeImage);
+      expect(service, `${composeFile} ${serviceName}`).toContain(
+        "pull_policy: never"
+      );
+    }
   });
 });
