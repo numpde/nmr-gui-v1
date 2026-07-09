@@ -49,7 +49,7 @@ reads only the minimum app package manifest inputs and updates
 lane consumes `app/package-lock.json` and produces the cached npm dependency
 image without writing dependency metadata or host `node_modules/`. Later
 decisions name the lanes `make npm-deps/update-package-lock` and
-`make npm-deps/build-from-package-lock`; do not implement older placeholder
+`make npm-deps/image/build-from-package-lock`; do not implement older placeholder
 names.
 
 Decision 5: JS app location
@@ -564,15 +564,15 @@ changes.
 
 Decision 51: npm dependency target names
 
-Choice: Use `make npm-deps/build-from-package-lock` and
+Choice: Use `make npm-deps/image/build-from-package-lock` and
 `make npm-deps/update-package-lock`.
 
-Consequence: `npm-deps/build-from-package-lock` builds the npm dependency image
+Consequence: `npm-deps/image/build-from-package-lock` builds the npm dependency image
 strictly from the existing `app/package-lock.json` and must not write dependency
 metadata. `npm-deps/update-package-lock` intentionally runs npm resolution,
 updates `app/package-lock.json`, and then leaves the dependency image
 rebuildable from that lockfile. Test/build lanes may call
-`npm-deps/build-from-package-lock` when the dependency image is missing.
+`npm-deps/image/build-from-package-lock` when the dependency image is missing.
 
 Decision 52: Lock update worktree guard
 
@@ -647,18 +647,18 @@ Choice: Use `npm-deps` as both the Make namespace and Docker image domain, with
 the built image named by the operation that produced it.
 
 Consequence: The locked dependency image build lane is
-`make npm-deps/build-from-package-lock`, and its output image is
+`make npm-deps/image/build-from-package-lock`, and its output image is
 `nmr-gui/npm-deps:built-from-package-lock`. The package lock update lane remains
 `make npm-deps/update-package-lock`. This keeps operation names and artifact
 names mapped to the same domain and avoids a vague `deps` namespace.
 
 Decision 60: dev and web lane names
 
-Choice: Use `make dev/up`, `make web/build-from-source`, and `make web/up`, with
+Choice: Use `make dev/up`, `make web/image/build-from-source`, and `make web/up`, with
 compose files named analogously.
 
 Consequence: `dev/up` runs the source-mounted Vite development server for fast
-iteration. `web/build-from-source` builds the deployable browser app image from
+iteration. `web/image/build-from-source` builds the deployable browser app image from
 source and locked npm dependencies. `web/up` runs the built browser app image
 locally. Compose files should mirror the Make target names, such as
 `docker/compose/dev.up.yml`, `docker/compose/web.build-from-source.yml`, and
@@ -666,7 +666,7 @@ locally. Compose files should mirror the Make target names, such as
 
 Decision 61: web image name
 
-Choice: `make web/build-from-source` outputs `nmr-gui/web:built-from-source`.
+Choice: `make web/image/build-from-source` outputs `nmr-gui/web:built-from-source`.
 
 Consequence: The deployable browser app image is named by its domain (`web`) and
 its provenance (`built-from-source`). `make web/up` runs this image locally.
@@ -693,7 +693,7 @@ compose lane.
 
 Decision 64: web image build mount posture
 
-Choice: `make web/build-from-source` treats the repository as read-only source
+Choice: `make web/image/build-from-source` treats the repository as read-only source
 input.
 
 Consequence: The web image build may write Docker build layers/cache and
@@ -1063,7 +1063,7 @@ Choice: Use `docker/containers/npm-deps/` and `docker/containers/web/`.
 
 Consequence: Container folders represent artifact families and ownership
 boundaries, not individual build variants. Variant/provenance names stay in Make
-targets, compose files, and image tags, such as `web/build-from-source`,
+targets, compose files, and image tags, such as `web/image/build-from-source`,
 `docker/compose/web.build-from-source.yml`, and
 `nmr-gui/web:built-from-source`.
 
@@ -1076,8 +1076,8 @@ Choice: Start with these compose files:
 `docker/compose/npm-deps.update-package-lock.yml`.
 
 Consequence: The compose inventory mirrors the initial Make lane names:
-`dev/up`, `web/build-from-source`, `web/up`,
-`npm-deps/build-from-package-lock`, and `npm-deps/update-package-lock`.
+`dev/up`, `web/image/build-from-source`, `web/up`,
+`npm-deps/image/build-from-package-lock`, and `npm-deps/update-package-lock`.
 Dependency lock updates get a distinct compose file because they have different
 network/write authority from locked build and test lanes.
 
