@@ -18,6 +18,9 @@
 
 !docker/
 !docker/containers/
+!docker/containers/https-egress-proxy/
+!docker/containers/https-egress-proxy/Dockerfile
+!docker/containers/https-egress-proxy/https_egress_proxy.py
 !docker/containers/shared/
 !docker/containers/shared/write-runtime-config.sh
 !docker/containers/web/

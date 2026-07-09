@@ -17,6 +17,10 @@ app/.vite/
 # Test and coverage output
 app/coverage/
 
+# Python bytecode/cache artifacts
+__pycache__/
+*.py[cod]
+
 # Logs and local editor/OS clutter
 *.log
 .DS_Store
