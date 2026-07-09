@@ -8,6 +8,13 @@ SHELL := bash
 DOCKER_COMPOSE = docker compose
 LOCAL_UID = $(shell id -u)
 LOCAL_GID = $(shell id -g)
+DOCKER_BASE_IMAGE_NODE = docker.io/library/node:24.4.1-alpine3.22@sha256:820e86612c21d0636580206d802a726f2595366e1b867e564cbc652024151e8a
+DOCKER_BASE_IMAGE_PYTHON_PROXY = docker.io/library/python:3.13-alpine@sha256:420cd0bf0f3998275875e02ecd5808168cf0843cbb4d3c536432f729247b2acc
+DOCKER_BASE_IMAGE_NGINX = docker.io/nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+DOCKER_BASE_IMAGES = \
+	$(DOCKER_BASE_IMAGE_NODE) \
+	$(DOCKER_BASE_IMAGE_PYTHON_PROXY) \
+	$(DOCKER_BASE_IMAGE_NGINX)
 NPM_DEPS_BUILD_PROJECT = nmr-gui-npm-deps-build
 NPM_DEPS_UPDATE_PROJECT = nmr-gui-npm-deps-update
 TESTS_UNIT_PROJECT = nmr-gui-tests-unit
@@ -43,7 +50,9 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 	-f docker/compose/api-contract.update-from-api-repo.yml
 
 .PHONY: help
+.PHONY: docker/base-images/pull
 .PHONY: guard-non-root-host-writes guard-npm-deps-update-worktree
+.PHONY: guard-docker-base-images-present
 .PHONY: guard-reviewed-top-level
 .PHONY: guard-api-contract-update-worktrees
 .PHONY: npm-deps/image/build-from-package-lock npm-deps/update-package-lock
@@ -63,9 +72,12 @@ help:
 		'  make tests web/test/runtime-config' \
 		'  NMR_API_ORIGIN=... make web/up' \
 		'' \
+		'Docker base images:' \
+		'  make docker/base-images/pull                 Networked refresh of digest-pinned daemon base images.' \
+		'' \
 		'Dependency and source inputs:' \
 		'  make npm-deps/update-package-lock            Update app/package-lock.json through the npm proxy container lane.' \
-		'  make npm-deps/image/build-from-package-lock  Stage deps through npm proxy; build deps image offline.' \
+		'  make npm-deps/image/build-from-package-lock  Fetch npm through proxy; final Docker build has network disabled; base images must be local.' \
 		'  make api-contract/update-from-api-repo       Build deps image; snapshot API schema from ../nmr-api-v1.' \
 		'' \
 		'Validation:' \
@@ -88,6 +100,13 @@ help:
 		'Meta:' \
 		'  make help                                    Show this operator map.'
 
+docker/base-images/pull:
+	@# This is the only Make lane that intentionally refreshes daemon base images.
+	@set -eu; \
+	for image in $(DOCKER_BASE_IMAGES); do \
+		docker pull "$$image"; \
+	done
+
 guard-non-root-host-writes:
 	@# The lockfile update lane writes into the checkout. Keep those writes
 	@# owned by the invoking user so Docker does not leave root-owned repo files.
@@ -99,6 +118,20 @@ guard-non-root-host-writes:
 		printf '%s\n' 'LOCAL_GID must be a positive decimal host gid.' >&2; \
 		exit 2; \
 	esac
+
+guard-docker-base-images-present:
+	@# Ordinary build/test/dev lanes must fail before Docker can pull bases.
+	@missing=0; \
+	for image in $(DOCKER_BASE_IMAGES); do \
+		if ! docker image inspect "$$image" >/dev/null 2>&1; then \
+			printf '%s\n' "Missing Docker base image: $$image" >&2; \
+			missing=1; \
+		fi; \
+	done; \
+	if [ "$$missing" -ne 0 ]; then \
+		printf '%s\n' 'Run `make docker/base-images/pull` to refresh digest-pinned base images.' >&2; \
+		exit 2; \
+	fi
 
 guard-npm-deps-update-worktree:
 	@# Lockfile refresh is a write lane. Refuse unrelated dirt so npm cannot
@@ -153,7 +186,7 @@ guard-api-contract-update-worktrees:
 		exit 2; \
 	fi
 
-npm-deps/update-package-lock: guard-non-root-host-writes guard-npm-deps-update-worktree
+npm-deps/update-package-lock: guard-docker-base-images-present guard-non-root-host-writes guard-npm-deps-update-worktree
 	@input_dir="$$(mktemp -d)"; \
 	output_dir="$$(mktemp -d)"; \
 	cleanup() { \
@@ -177,7 +210,7 @@ npm-deps/update-package-lock: guard-non-root-host-writes guard-npm-deps-update-w
 	test -f "$$output_dir/package-lock.json"; \
 	cp "$$output_dir/package-lock.json" app/package-lock.json
 
-npm-deps/image/build-from-package-lock: guard-non-root-host-writes
+npm-deps/image/build-from-package-lock: guard-docker-base-images-present guard-non-root-host-writes
 	@test -f app/package-lock.json || { \
 		printf '%s\n' \
 			'Missing app/package-lock.json. Run make npm-deps/update-package-lock first.' >&2; \
@@ -220,7 +253,7 @@ tests/repo-checks: guard-reviewed-top-level npm-deps/image/build-from-package-lo
 dev/up: npm-deps/image/build-from-package-lock
 	$(DEV_COMPOSE) up --remove-orphans dev
 
-web/image/build-from-source: npm-deps/image/build-from-package-lock
+web/image/build-from-source: guard-docker-base-images-present npm-deps/image/build-from-package-lock
 	$(WEB_BUILD_COMPOSE) build web
 
 web/test/runtime-config: web/image/build-from-source
