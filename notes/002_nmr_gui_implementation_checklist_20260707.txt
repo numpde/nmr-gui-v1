@@ -722,6 +722,13 @@ Checklist:
       `NMR_API_ORIGIN` instead of broad `http:`/`https:` and add an executable
       web runtime smoke that renders and validates nginx config. Validated with
       `make web/smoke-runtime`, `make tests/repo-checks`, and `make checks`.
+- [x] Commit `6e7d427`: add the signed first-page job-list workflow to the auth
+      diagnostic UI using the contract-owned `/v1/jobs` URL builder and
+      transport. Keep the diagnostic bounded to `limit=10`, avoid exposing raw
+      pagination cursors before pagination exists, preserve latest-action
+      ownership for shared developer details, and keep request details/logging
+      redacted. Validated with `make tests/unit`, `make tests/repo-checks`, and
+      unbiased subagent audit.
 
 Residuals:
 
