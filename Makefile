@@ -5,17 +5,17 @@ SHELL := bash
 # Root Make targets are the operator entrypoint. JavaScript metadata stays under
 # app/, and later targets must call app-owned scripts through Docker lanes rather
 # than turning the repository root into an npm workspace.
-DOCKER_COMPOSE ?= docker compose
-LOCAL_UID ?= $(shell id -u)
-LOCAL_GID ?= $(shell id -g)
-NPM_DEPS_BUILD_PROJECT ?= nmr-gui-npm-deps-build
-NPM_DEPS_UPDATE_PROJECT ?= nmr-gui-npm-deps-update
-TESTS_UNIT_PROJECT ?= nmr-gui-tests-unit
-TESTS_REPO_CHECKS_PROJECT ?= nmr-gui-tests-repo-checks
-DEV_PROJECT ?= nmr-gui-dev
-WEB_BUILD_PROJECT ?= nmr-gui-web-build
-WEB_PROJECT ?= nmr-gui-web
-API_CONTRACT_UPDATE_PROJECT ?= nmr-gui-api-contract-update
+DOCKER_COMPOSE = docker compose
+LOCAL_UID = $(shell id -u)
+LOCAL_GID = $(shell id -g)
+NPM_DEPS_BUILD_PROJECT = nmr-gui-npm-deps-build
+NPM_DEPS_UPDATE_PROJECT = nmr-gui-npm-deps-update
+TESTS_UNIT_PROJECT = nmr-gui-tests-unit
+TESTS_REPO_CHECKS_PROJECT = nmr-gui-tests-repo-checks
+DEV_PROJECT = nmr-gui-dev
+WEB_BUILD_PROJECT = nmr-gui-web-build
+WEB_PROJECT = nmr-gui-web
+API_CONTRACT_UPDATE_PROJECT = nmr-gui-api-contract-update
 COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
 NPM_DEPS_BUILD_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(NPM_DEPS_BUILD_PROJECT) \
@@ -76,12 +76,14 @@ help:
 		'Development runtime:' \
 		'  NMR_API_ORIGIN=... make dev/up                 # HTTP(S)' \
 		'                                               Build deps image; start the Vite dev server container.' \
+		'                                               Port: NMR_GUI_DEV_PORT=5177.' \
 		'' \
 		'Deployable web image:' \
 		'  make web/image/build-from-source             Build deps image; build nmr-gui/web:built-from-source.' \
 		'  make web/test/runtime-config                 Build web image; reject HTTP origin; check HTTPS config and CSP.' \
 		'  NMR_API_ORIGIN=... make web/up                # HTTPS only' \
 		'                                               Build web image; start the nginx web container.' \
+		'                                               Port: NMR_GUI_WEB_HOST_PORT=5178.' \
 		'' \
 		'Meta:' \
 		'  make help                                    Show this operator map.'

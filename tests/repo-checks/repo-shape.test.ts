@@ -374,6 +374,9 @@ describe("repository shape", () => {
     // Do not hide deploy-image checks behind a generic local aggregate. Public
     // aggregates should map to a visible repo folder such as tests/.
     expect(makefile).not.toMatch(/^checks:/m);
+    // Keep root Make constants explicit. Command-line overrides stay possible,
+    // but ambient environment values should not silently become repo defaults.
+    expect(makefile).not.toMatch(/^\w[\w./-]*\s*\?=/m);
     expect(makefile).toContain("'  make tests web/test/runtime-config'");
     expect(makefile).toContain("'  NMR_API_ORIGIN=... make web/up                # HTTPS only'");
     expect(makefile).toMatch(
@@ -389,6 +392,7 @@ describe("repository shape", () => {
     expect(makefile).toContain(
       "'                                               Build deps image; start the Vite dev server container.'"
     );
+    expect(makefile).toContain("'                                               Port: NMR_GUI_DEV_PORT=5177.'");
     expect(makefile).not.toContain("npm-deps/build-from-package-lock");
     expect(makefile).toMatch(/^npm-deps\/image\/build-from-package-lock:$/m);
     expect(makefile).toMatch(/^tests: tests\/unit tests\/repo-checks$/m);
@@ -413,6 +417,9 @@ describe("repository shape", () => {
     );
     expect(makefile).toContain(
       "'                                               Build web image; start the nginx web container.'"
+    );
+    expect(makefile).toContain(
+      "'                                               Port: NMR_GUI_WEB_HOST_PORT=5178.'"
     );
     expect(makefile).toContain("git check-ignore -q --");
 
