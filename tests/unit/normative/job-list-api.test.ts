@@ -1,0 +1,454 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { createApiClient } from "../../../src/api/client";
+import {
+  buildJobListUrl,
+  runJobList,
+  type SignedJobListRequest
+} from "../../../src/api/job-list";
+
+const apiClient = createApiClient({
+  nmrApiOrigin: "https://api.example.test"
+});
+
+const REQUEST_FINGERPRINT =
+  "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+const SPECIFICATION_FINGERPRINT =
+  "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+
+function signedJobListRequest(
+  url = "https://api.example.test/v1/jobs?project_ref=project%3Aalpha"
+): SignedJobListRequest {
+  return {
+    method: "GET",
+    url,
+    headers: {
+      "Signature-Input": "sig-abc=(...)",
+      Signature: "sig-abc=:signature:"
+    }
+  };
+}
+
+function validJobListResponse(overrides: Record<string, unknown> = {}): string {
+  return JSON.stringify({
+    schema_id: "nmr.job.list.response.v1",
+    project_ref: "project:alpha",
+    jobs: [
+      {
+        actor_ref: "actor:one",
+        created_at: "2026-07-09T12:00:00Z",
+        analysis_kind_ref: "analysis:nmr",
+        job_ref: "job:one",
+        operation_ref: "operation:one",
+        project_ref: "project:alpha",
+        request_fingerprint: REQUEST_FINGERPRINT,
+        specification_fingerprint: SPECIFICATION_FINGERPRINT,
+        state: "submitted"
+      }
+    ],
+    next_cursor: "next_page-token",
+    ...overrides
+  });
+}
+
+describe("job-list API transport", () => {
+  it("builds the contract-owned bodyless GET request URL", () => {
+    expect(
+      buildJobListUrl(apiClient, {
+        projectRef: "project:alpha",
+        limit: 25,
+        cursor: "next_page-token"
+      })
+    ).toBe(
+      "https://api.example.test/v1/jobs?project_ref=project%3Aalpha&limit=25&cursor=next_page-token"
+    );
+  });
+
+  it("sends an already signed bodyless GET request with strict fetch options", async () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(validJobListResponse(), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        })
+    );
+
+    await expect(
+      runJobList(
+        signedJobListRequest(
+          "https://api.example.test/v1/jobs?project_ref=project%3Aalpha&limit=25&cursor=next_page-token"
+        ),
+        "project:alpha",
+        fetchImpl
+      )
+    ).resolves.toMatchObject({
+      status: "success",
+      httpStatus: 200
+    });
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      "https://api.example.test/v1/jobs?project_ref=project%3Aalpha&limit=25&cursor=next_page-token",
+      {
+        method: "GET",
+        headers: {
+          Accept: "application/json, application/problem+json",
+          "Signature-Input": "sig-abc=(...)",
+          Signature: "sig-abc=:signature:"
+        },
+        cache: "no-store",
+        credentials: "omit",
+        redirect: "error"
+      }
+    );
+  });
+
+  it("decodes the usable public JobListResponseV1 shape for UI use", async () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(validJobListResponse({ next_cursor: null }), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        })
+    );
+
+    await expect(
+      runJobList(signedJobListRequest(), "project:alpha", fetchImpl)
+    ).resolves.toEqual({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: "nmr.job.list.response.v1",
+        projectRef: "project:alpha",
+        nextCursor: null,
+        jobs: [
+          {
+            actorRef: "actor:one",
+            createdAt: "2026-07-09T12:00:00Z",
+            analysisKindRef: "analysis:nmr",
+            jobRef: "job:one",
+            operationRef: "operation:one",
+            projectRef: "project:alpha",
+            requestFingerprint: REQUEST_FINGERPRINT,
+            specificationFingerprint: SPECIFICATION_FINGERPRINT,
+            state: "submitted"
+          }
+        ]
+      }
+    });
+  });
+
+  it.each([
+    ["invalid JSON", "not-json"],
+    [
+      "wrong schema",
+      validJobListResponse({ schema_id: "nmr.job.create.response.v1" })
+    ],
+    ["wrong project", validJobListResponse({ project_ref: "project:other" })],
+    ["extra top-level key", validJobListResponse({ extra: "unexpected" })],
+    ["missing jobs array", validJobListResponse({ jobs: undefined })],
+    ["bad next cursor", validJobListResponse({ next_cursor: 123 })],
+    [
+      "invalid next cursor token",
+      validJobListResponse({ next_cursor: "next page" })
+    ],
+    [
+      "missing job analysis kind ref",
+      validJobListResponse({
+        jobs: [
+          {
+            actor_ref: "actor:one",
+            created_at: "2026-07-09T12:00:00Z",
+            job_ref: "job:one",
+            operation_ref: "operation:one",
+            project_ref: "project:alpha",
+            request_fingerprint: REQUEST_FINGERPRINT,
+            specification_fingerprint: SPECIFICATION_FINGERPRINT,
+            state: "submitted"
+          }
+        ]
+      })
+    ],
+    [
+      "extra job key",
+      validJobListResponse({
+        jobs: [
+          {
+            actor_ref: "actor:one",
+            created_at: "2026-07-09T12:00:00Z",
+            analysis_kind_ref: "analysis:nmr",
+            job_ref: "job:one",
+            operation_ref: "operation:one",
+            project_ref: "project:alpha",
+            request_fingerprint: REQUEST_FINGERPRINT,
+            specification_fingerprint: SPECIFICATION_FINGERPRINT,
+            state: "submitted",
+            extra: "unexpected"
+          }
+        ]
+      })
+    ],
+    [
+      "bad job state",
+      validJobListResponse({
+        jobs: [
+          {
+            actor_ref: "actor:one",
+            created_at: "2026-07-09T12:00:00Z",
+            job_ref: "job:one",
+            operation_ref: "operation:one",
+            project_ref: "project:alpha",
+            request_fingerprint: REQUEST_FINGERPRINT,
+            specification_fingerprint: SPECIFICATION_FINGERPRINT,
+            state: "running"
+          }
+        ]
+      })
+    ],
+    [
+      "wrong job project",
+      validJobListResponse({
+        jobs: [
+          {
+            actor_ref: "actor:one",
+            created_at: "2026-07-09T12:00:00Z",
+            analysis_kind_ref: "analysis:nmr",
+            job_ref: "job:one",
+            operation_ref: "operation:one",
+            project_ref: "project:other",
+            request_fingerprint: REQUEST_FINGERPRINT,
+            specification_fingerprint: SPECIFICATION_FINGERPRINT,
+            state: "submitted"
+          }
+        ]
+      })
+    ],
+    [
+      "public text whitespace and control drift",
+      validJobListResponse({
+        project_ref: "project:alpha ",
+        jobs: [
+          {
+            actor_ref: "actor:\u200Bone",
+            created_at: "2026-07-09T12:00:00Z",
+            analysis_kind_ref: "analysis:nmr",
+            job_ref: "job:one",
+            operation_ref: "operation:one",
+            project_ref: "project:alpha ",
+            request_fingerprint: REQUEST_FINGERPRINT,
+            specification_fingerprint: SPECIFICATION_FINGERPRINT,
+            state: "submitted"
+          }
+        ]
+      })
+    ],
+    ...[
+      ["soft hyphen", "actor:\u00ADone"],
+      ["arabic letter mark", "actor:\u061Cone"],
+      ["interlinear annotation controls", "actor:\uFFF9one\uFFFAalias\uFFFB"]
+    ].map(([name, actorRef]) => [
+      `public text excludes ${name}`,
+      validJobListResponse({
+        jobs: [
+          {
+            actor_ref: actorRef,
+            created_at: "2026-07-09T12:00:00Z",
+            analysis_kind_ref: "analysis:nmr",
+            job_ref: "job:one",
+            operation_ref: "operation:one",
+            project_ref: "project:alpha",
+            request_fingerprint: REQUEST_FINGERPRINT,
+            specification_fingerprint: SPECIFICATION_FINGERPRINT,
+            state: "submitted"
+          }
+        ]
+      })
+    ]),
+    [
+      "bad request fingerprint",
+      validJobListResponse({
+        jobs: [
+          {
+            actor_ref: "actor:one",
+            created_at: "2026-07-09T12:00:00Z",
+            analysis_kind_ref: "analysis:nmr",
+            job_ref: "job:one",
+            operation_ref: "operation:one",
+            project_ref: "project:alpha",
+            request_fingerprint: "sha256:request",
+            specification_fingerprint: SPECIFICATION_FINGERPRINT,
+            state: "submitted"
+          }
+        ]
+      })
+    ],
+    [
+      "bad specification fingerprint",
+      validJobListResponse({
+        jobs: [
+          {
+            actor_ref: "actor:one",
+            created_at: "2026-07-09T12:00:00Z",
+            analysis_kind_ref: "analysis:nmr",
+            job_ref: "job:one",
+            operation_ref: "operation:one",
+            project_ref: "project:alpha",
+            request_fingerprint: REQUEST_FINGERPRINT,
+            specification_fingerprint: "sha256:specification",
+            state: "submitted"
+          }
+        ]
+      })
+    ],
+    [
+      "bad created at",
+      validJobListResponse({
+        jobs: [
+          {
+            actor_ref: "actor:one",
+            created_at: "not-a-date",
+            analysis_kind_ref: "analysis:nmr",
+            job_ref: "job:one",
+            operation_ref: "operation:one",
+            project_ref: "project:alpha",
+            request_fingerprint: REQUEST_FINGERPRINT,
+            specification_fingerprint: SPECIFICATION_FINGERPRINT,
+            state: "submitted"
+          }
+        ]
+      })
+    ],
+    [
+      "impossible created at calendar date",
+      validJobListResponse({
+        jobs: [
+          {
+            actor_ref: "actor:one",
+            created_at: "2026-02-31T12:00:00Z",
+            analysis_kind_ref: "analysis:nmr",
+            job_ref: "job:one",
+            operation_ref: "operation:one",
+            project_ref: "project:alpha",
+            request_fingerprint: REQUEST_FINGERPRINT,
+            specification_fingerprint: SPECIFICATION_FINGERPRINT,
+            state: "submitted"
+          }
+        ]
+      })
+    ],
+    [
+      "impossible created at time",
+      validJobListResponse({
+        jobs: [
+          {
+            actor_ref: "actor:one",
+            created_at: "2026-07-09T24:00:00Z",
+            analysis_kind_ref: "analysis:nmr",
+            job_ref: "job:one",
+            operation_ref: "operation:one",
+            project_ref: "project:alpha",
+            request_fingerprint: REQUEST_FINGERPRINT,
+            specification_fingerprint: SPECIFICATION_FINGERPRINT,
+            state: "submitted"
+          }
+        ]
+      })
+    ]
+  ])("returns an explicit problem for malformed 2xx JSON: %s", async (_name, body) => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(body, {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        })
+    );
+
+    await expect(
+      runJobList(signedJobListRequest(), "project:alpha", fetchImpl)
+    ).resolves.toEqual({
+      status: "malformed-success",
+      httpStatus: 200,
+      problem: {
+        status: 200,
+        title: "Malformed job-list response"
+      }
+    });
+  });
+
+  it("decodes non-2xx problem envelopes and classifies auth failures and clock skew", async () => {
+    const authFailure = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            status: 401,
+            title: "Invalid signature"
+          }),
+          {
+            status: 401,
+            headers: { "content-type": "application/problem+json" }
+          }
+        )
+    );
+    const clockSkew = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            status: 403,
+            title: "Signature expired",
+            detail: "created timestamp is outside the accepted clock window"
+          }),
+          {
+            status: 403,
+            headers: { "content-type": "application/problem+json" }
+          }
+        )
+    );
+
+    await expect(
+      runJobList(signedJobListRequest(), "project:alpha", authFailure)
+    ).resolves.toEqual({
+      status: "auth-failure",
+      httpStatus: 401,
+      problem: { status: 401, title: "Invalid signature" }
+    });
+    await expect(
+      runJobList(signedJobListRequest(), "project:alpha", clockSkew)
+    ).resolves.toEqual({
+      status: "clock-skew",
+      httpStatus: 403,
+      problem: {
+        status: 403,
+        title: "Signature expired",
+        detail: "created timestamp is outside the accepted clock window"
+      }
+    });
+  });
+
+  it("classifies generic API problems and network errors without over-classifying", async () => {
+    const serverProblem = vi.fn(
+      async () =>
+        new Response("<h1>bad gateway</h1>", {
+          status: 502,
+          headers: { "content-type": "text/html" }
+        })
+    );
+    const networkFailure = vi.fn(async () => {
+      throw new TypeError(
+        "Failed to fetch https://api.example.test/v1/jobs?project_ref=project%3Aalpha&cursor=leaky_cursor key=credential:test-ed25519 signature sig-abc=:YWJjZGVm:"
+      );
+    });
+
+    await expect(
+      runJobList(signedJobListRequest(), "project:alpha", serverProblem)
+    ).resolves.toEqual({
+      status: "problem",
+      httpStatus: 502,
+      problem: { status: 502, title: "HTTP 502" }
+    });
+    await expect(
+      runJobList(signedJobListRequest(), "project:alpha", networkFailure)
+    ).resolves.toEqual({
+      status: "network-error",
+      message: "Job-list request failed."
+    });
+  });
+});
