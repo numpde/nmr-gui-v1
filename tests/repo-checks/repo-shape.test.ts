@@ -113,6 +113,64 @@ function yamlListItems(content: string, key: string): string[] {
   return items;
 }
 
+function yamlBlock(content: string, key: string): string {
+  const lines = activeYamlLines(content);
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (line === undefined) {
+      continue;
+    }
+
+    const match = line.match(new RegExp(`^(\\s*)${key}:\\s*(?:.*)$`));
+    if (!match) {
+      continue;
+    }
+
+    const keyIndent = match[1]?.length ?? 0;
+    const block = [line];
+    for (let childIndex = index + 1; childIndex < lines.length; childIndex += 1) {
+      const childLine = lines[childIndex];
+      if (childLine === undefined) {
+        continue;
+      }
+      const childIndent = childLine.match(/^(\s*)/)?.[1]?.length ?? 0;
+      if (childIndent <= keyIndent) {
+        break;
+      }
+      block.push(childLine);
+    }
+    return block.join("\n");
+  }
+
+  return "";
+}
+
+function yamlChildKeys(content: string, key: string): string[] {
+  const block = yamlBlock(content, key);
+  const lines = block.split("\n");
+  const keyLine = lines[0];
+  if (keyLine === undefined) {
+    return [];
+  }
+
+  const keyIndent = keyLine.match(/^(\s*)/)?.[1]?.length ?? 0;
+  const childIndent = keyIndent + 2;
+  return lines
+    .slice(1)
+    .map((line) =>
+      line.match(new RegExp(`^\\s{${childIndent}}([^\\s:#][^:]*):`))?.[1]
+    )
+    .filter((childKey): childKey is string => childKey !== undefined);
+}
+
+function composeServiceNames(content: string): string[] {
+  return yamlChildKeys(content, "services");
+}
+
+function composeServiceBlock(content: string, serviceName: string): string {
+  return yamlBlock(yamlBlock(content, "services"), serviceName);
+}
+
 function hasInlineYamlList(content: string, key: string): boolean {
   return activeYamlLines(content).some((line) =>
     new RegExp(`^\\s*${key}:\\s*\\[`).test(line)
@@ -245,7 +303,19 @@ describe("repository shape", () => {
       "web.build-from-source.yml",
       "web.up.yml"
     ]);
-    expect(listDir("docker/containers")).toEqual(["npm-deps", "shared", "web"]);
+    expect(listDir("docker/containers")).toEqual([
+      "https-egress-proxy",
+      "npm-deps",
+      "shared",
+      "web"
+    ]);
+    expect(listDir("docker/containers/https-egress-proxy")).toEqual([
+      ".dockerignore",
+      "Dockerfile",
+      "https_egress_proxy.py"
+    ]);
+    expect(readRepoFile("docker/containers/https-egress-proxy/.dockerignore"))
+      .toContain("__pycache__/\n*.py[cod]\n");
   });
 
   it("keeps the test taxonomy materialized only by real tests", () => {
@@ -383,7 +453,7 @@ describe("repository shape", () => {
       /^\.PHONY: npm-deps\/image\/build-from-package-lock npm-deps\/update-package-lock$/m
     );
     expect(makefile).toMatch(
-      /make npm-deps\/image\/build-from-package-lock\s+Build nmr-gui\/npm-deps:built-from-package-lock\./
+      /make npm-deps\/image\/build-from-package-lock\s+Stage deps through npm proxy; build deps image offline\./
     );
     expect(makefile).toMatch(
       /make tests\/unit\s+Build deps image; run app type checks and unit tests\./
@@ -394,7 +464,9 @@ describe("repository shape", () => {
     );
     expect(makefile).toContain("'                                               Port: NMR_GUI_DEV_PORT=5177.'");
     expect(makefile).not.toContain("npm-deps/build-from-package-lock");
-    expect(makefile).toMatch(/^npm-deps\/image\/build-from-package-lock:$/m);
+    expect(makefile).toMatch(
+      /^npm-deps\/image\/build-from-package-lock: guard-non-root-host-writes$/m
+    );
     expect(makefile).toMatch(/^tests: tests\/unit tests\/repo-checks$/m);
     expect(makefile).toMatch(/^tests\/unit: npm-deps\/image\/build-from-package-lock$/m);
     expect(makefile).toMatch(
@@ -518,7 +590,9 @@ describe("repository shape", () => {
       "app/.vite/",
       "app/coverage/",
       "config/runtime/*.env",
-      "!config/runtime/*.env.example"
+      "!config/runtime/*.env.example",
+      "__pycache__/",
+      "*.py[cod]"
     ]) {
       expect(gitignore).toContain(ignoredPath);
     }
@@ -634,6 +708,10 @@ describe("repository shape", () => {
               "${NPM_DEPS_OUTPUT_DIR:?missing_NPM_DEPS_OUTPUT_DIR}:/out:rw"
             ],
             [
+              "docker/compose/npm-deps.build-from-package-lock.yml",
+              "${NPM_DEPS_BUILD_CONTEXT:?missing_NPM_DEPS_BUILD_CONTEXT}:/out:rw"
+            ],
+            [
               "docker/compose/api-contract.update-from-api-repo.yml",
               "${API_CONTRACT_OUTPUT_DIR:?missing_API_CONTRACT_OUTPUT_DIR}:/out:rw"
             ]
@@ -678,11 +756,6 @@ describe("repository shape", () => {
       }
     }
 
-    const dependencyBuildCompose = readRepoFile(
-      "docker/compose/npm-deps.build-from-package-lock.yml"
-    );
-    expect(yamlScalarValue(dependencyBuildCompose, "context")).toBe("../../app");
-
     const dockerignoreLines = readRepoFile(".dockerignore")
       .split("\n")
       .map((line) => line.trim())
@@ -701,6 +774,9 @@ describe("repository shape", () => {
       "!app/src/**",
       "!docker/",
       "!docker/containers/",
+      "!docker/containers/https-egress-proxy/",
+      "!docker/containers/https-egress-proxy/Dockerfile",
+      "!docker/containers/https-egress-proxy/https_egress_proxy.py",
       "!docker/containers/shared/",
       "!docker/containers/shared/write-runtime-config.sh",
       "!docker/containers/web/",
@@ -717,6 +793,121 @@ describe("repository shape", () => {
         "!config/runtime/*.env"
       ])
     );
+  });
+
+  it("keeps npm dependency fetches proxied and final deps image builds offline", () => {
+    const dependencyBuildCompose = readRepoFile(
+      "docker/compose/npm-deps.build-from-package-lock.yml"
+    );
+    const lockfileUpdateCompose = readRepoFile(
+      "docker/compose/npm-deps.update-package-lock.yml"
+    );
+    const npmDepsDockerfile = readRepoFile("docker/containers/npm-deps/Dockerfile");
+    const makefile = readRepoFile("Makefile");
+
+    for (const compose of [dependencyBuildCompose, lockfileUpdateCompose]) {
+      const servicesOnEgress = composeServiceNames(compose).filter((serviceName) => {
+        const service = composeServiceBlock(compose, serviceName);
+        return yamlListItems(service, "networks").includes("npm_deps_egress") ||
+          yamlChildKeys(service, "networks").includes("npm_deps_egress");
+      });
+
+      expect(compose).toContain("npm-deps-egress-proxy:");
+      expect(compose).toContain("context: ../containers/https-egress-proxy");
+      expect(compose).toContain("npm_deps_internal:\n    internal: true");
+      expect(compose).toContain("npm_deps_egress: {}");
+      expect(servicesOnEgress).toEqual(["npm-deps-egress-proxy"]);
+      expect(
+        yamlChildKeys(composeServiceBlock(compose, "npm-deps-egress-proxy"), "networks")
+      ).toEqual(["npm_deps_internal", "npm_deps_egress"]);
+      expect(compose).not.toContain("external: true");
+      expect(compose).not.toContain("NPM_DEPS_HTTPS_PROXY");
+      expect(compose).toContain("HTTP_PROXY: http://npm-deps-egress-proxy:8080");
+      expect(compose).toContain("HTTPS_PROXY: http://npm-deps-egress-proxy:8080");
+      expect(compose).toContain("ALL_PROXY: http://npm-deps-egress-proxy:8080");
+      expect(compose).toContain("npm_config_registry: https://registry.npmjs.org/");
+      expect(compose).toContain("npm_config_ignore_scripts: \"true\"");
+      expect(compose).toContain("NODE_OPTIONS: --dns-result-order=ipv4first --no-network-family-autoselection");
+      expect(compose).toContain("depends_on:\n      npm-deps-egress-proxy:");
+      expect(compose).toContain("condition: service_healthy");
+    }
+
+    const stageNodeModulesService = composeServiceBlock(
+      dependencyBuildCompose,
+      "npm-deps-stage-node-modules"
+    );
+    const updatePackageLockService = composeServiceBlock(
+      lockfileUpdateCompose,
+      "npm-deps-update-package-lock"
+    );
+    const finalNpmDepsService = composeServiceBlock(dependencyBuildCompose, "npm-deps");
+
+    expect(stageNodeModulesService).not.toBe("");
+    expect(updatePackageLockService).not.toBe("");
+    expect(yamlListItems(stageNodeModulesService, "networks")).toEqual([
+      "npm_deps_internal"
+    ]);
+    expect(yamlListItems(updatePackageLockService, "networks")).toEqual([
+      "npm_deps_internal"
+    ]);
+    expect(dependencyBuildCompose).toContain("user: \"${LOCAL_UID:?missing_LOCAL_UID}:${LOCAL_GID:?missing_LOCAL_GID}\"");
+    expect(dependencyBuildCompose).toContain("${NPM_DEPS_INPUT_DIR:?missing_NPM_DEPS_INPUT_DIR}:/input:ro");
+    expect(dependencyBuildCompose).toContain("${NPM_DEPS_BUILD_CONTEXT:?missing_NPM_DEPS_BUILD_CONTEXT}:/out:rw");
+    expect(yamlBlock(finalNpmDepsService, "build")).toContain(
+      "context: ${NPM_DEPS_BUILD_CONTEXT:?missing_NPM_DEPS_BUILD_CONTEXT}"
+    );
+    expect(yamlBlock(finalNpmDepsService, "build")).toContain(
+      "dockerfile: ${NPM_DEPS_DOCKERFILE:?missing_NPM_DEPS_DOCKERFILE}"
+    );
+    expect(yamlScalarValue(yamlBlock(finalNpmDepsService, "build"), "network")).toBe(
+      "none"
+    );
+
+    expect(npmDepsDockerfile).toContain("COPY node_modules ./node_modules");
+    expect(npmDepsDockerfile).not.toMatch(/\bRUN\s+npm\s+(?:ci|install)\b/);
+    expect(npmDepsDockerfile).not.toContain("registry.npmjs.org");
+
+    expect(makefile).toContain("NPM_DEPS_DOCKERFILE=\"$(CURDIR)/docker/containers/npm-deps/Dockerfile\"");
+    expect(makefile).toContain("test -d \"$$build_context/node_modules\"");
+    expect(makefile).not.toContain("NPM_DEPS_HTTPS_PROXY");
+  });
+
+  it("keeps the HTTPS egress proxy policy narrow", () => {
+    const proxy = readRepoFile(
+      "docker/containers/https-egress-proxy/https_egress_proxy.py"
+    );
+    const dockerfile = readRepoFile("docker/containers/https-egress-proxy/Dockerfile");
+
+    expect(dockerfile).toContain(
+      "COPY --chmod=0555 https_egress_proxy.py /usr/local/bin/https-egress-proxy"
+    );
+    expect(dockerfile).toContain("USER 65532:65532");
+    expect(dockerfile).not.toMatch(/\b(?:apk|pip|npm|curl|wget)\b/);
+
+    expect(proxy).toContain('ALLOWED_CONNECT_TARGET = ("registry.npmjs.org", 443)');
+    expect(proxy).toContain('LISTEN_HOST = os.environ.get("HTTPS_EGRESS_PROXY_HOST", "127.0.0.1")');
+    expect(proxy).toContain("def do_CONNECT(self) -> None:");
+    expect(proxy).toContain("require_allowed_target(host, port)");
+    expect(proxy).toContain("resolve_global_addresses(host, port)");
+    expect(proxy).not.toContain("HTTPS_EGRESS_PROXY_ALLOWED_HOSTS");
+    expect(proxy).not.toMatch(/\brequests\b|\burllib\.request\b/);
+    expect(proxy).toContain("status_code: int = 400");
+
+    for (const method of ["DELETE", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]) {
+      expect(proxy).toContain(`def do_${method}(self) -> None:`);
+    }
+
+    expect(proxy).toContain('if self.path == "/healthz":');
+    expect(proxy).toContain("self.send_response(204)");
+    expect(proxy).toContain("self.send_error(405");
+    expect(proxy).toContain("if port != ALLOWED_CONNECT_TARGET[1]:");
+    expect(proxy).toContain("if (normalize_host(host), port) != ALLOWED_CONNECT_TARGET:");
+    expect(proxy).toContain("if ip.is_global:");
+    expect(proxy).toContain("rejected.add");
+    expect(proxy).toContain("403");
+    expect(proxy).toContain("502");
+    expect(proxy).toContain("if len(target.encode(\"utf-8\")) > MAX_CONNECT_TARGET_BYTES:");
+    expect(proxy).toContain("if any(ord(char) < 0x21 or ord(char) == 0x7F for char in target):");
   });
 
   it("keeps dev runtime config explicit and loopback-only", () => {

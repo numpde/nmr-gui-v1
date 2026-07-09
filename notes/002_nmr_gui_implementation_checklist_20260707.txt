@@ -196,10 +196,10 @@ Checklist:
 - [x] Ensure test/build compose lanes do not run `npm install`, `npm ci`, or
       lockfile writes themselves; they may only consume the dependency image or
       explicitly invoke the dependency-image lane.
-- [ ] Keep npm egress limited to the explicit npm registry allowlist through the
-      reviewed proxy path. If the proxy path is not implemented in the first
-      slice, leave this item unchecked and document the missing proxy boundary
-      in the commit message or follow-up note.
+- [x] Keep npm egress limited to the explicit npm registry allowlist through the
+      reviewed proxy path. The dependency update/staging lanes use the owned
+      HTTPS CONNECT proxy for `registry.npmjs.org:443`; npm-running services stay
+      on the internal network, and only the proxy service receives egress.
 
 Done means:
 
@@ -760,9 +760,9 @@ Residuals:
 
 - [ ] CI still runs only `make tests/unit` by prior decision. Revisit before
       accepting untrusted PRs or broader collaboration.
-- [ ] npm dependency lanes still use direct registry egress with a reviewed
-      `TODO(to-review)` marker. Replace with a real allowlist/proxy boundary
-      before ticking the proxy checklist item.
+- [ ] Docker base-image pulls still use the Docker daemon's normal registry path.
+      The implemented proxy boundary governs npm dependency fetch/update traffic,
+      not daemon-level base image resolution before a build starts.
 - [ ] Repo-checks currently inspect the mounted working tree, not a tracked-file
       manifest or `git archive` snapshot. That catches local artifact hygiene
       but can make repo-checks sensitive to ignored developer clutter. Revisit
