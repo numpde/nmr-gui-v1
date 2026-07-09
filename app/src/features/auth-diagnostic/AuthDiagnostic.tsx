@@ -58,6 +58,8 @@ type PreviewState =
   | { status: "invalid"; message: string }
   | {
       status: "ready";
+      credentialDraftRevision: number;
+      apiOrigin: string;
       keyId: string;
       fingerprint: string;
       signatureBase: string;
@@ -70,6 +72,7 @@ type ProbeState =
   | { status: "running" }
   | { status: "invalid"; message: string }
   | { status: "success"; httpStatus: number }
+  | { status: "reached-protected-route"; httpStatus: number; title: string }
   | { status: "reached-absent-job"; httpStatus: number; title: string }
   | { status: "auth-failure"; httpStatus: number; title: string }
   | { status: "clock-skew"; httpStatus: number; title: string }
@@ -130,6 +133,7 @@ export function AuthDiagnostic({
   const rememberedKeyId = useMemo(() => readRememberedKeyId(), []);
   const [keyId, setKeyId] = useState(rememberedKeyId);
   const [privateSeedHex, setPrivateSeedHex] = useState("");
+  const [credentialDraftRevision, setCredentialDraftRevision] = useState(0);
   const [rememberKeyId, setRememberKeyId] = useState(true);
   const [seedRevealed, setSeedRevealed] = useState(false);
   const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
@@ -201,6 +205,7 @@ export function AuthDiagnostic({
 
   function forgetCredential() {
     forgetRememberedKeyId();
+    setCredentialDraftRevision((current) => current + 1);
     setKeyId("");
     setPrivateSeedHex("");
     setSeedRevealed(false);
@@ -213,6 +218,7 @@ export function AuthDiagnostic({
     // Persisted key ids are only a convenience hint. Any edit makes the stored
     // hint stale, and raw seeds remain session-only.
     forgetRememberedKeyId();
+    setCredentialDraftRevision((current) => current + 1);
     if (nextCredential.keyId !== undefined) {
       setKeyId(nextCredential.keyId);
     }
@@ -223,6 +229,8 @@ export function AuthDiagnostic({
 
   useEffect(() => {
     let cancelled = false;
+    const currentCredentialDraftRevision = credentialDraftRevision;
+    const currentApiOrigin = apiClient.origin;
 
     async function refreshPreview() {
       if (keyId === "" || privateSeedHex === "") {
@@ -264,6 +272,8 @@ export function AuthDiagnostic({
         }
         setPreview({
           status: "ready",
+          credentialDraftRevision: currentCredentialDraftRevision,
+          apiOrigin: currentApiOrigin,
           keyId: signingMaterial.credentialKeyId,
           fingerprint: publicKey.spkiSha256Base64Url,
           signatureBase: signingMaterial.material.signatureBase,
@@ -287,12 +297,12 @@ export function AuthDiagnostic({
     return () => {
       cancelled = true;
     };
-  }, [apiClient, capability, keyId, privateSeedHex, ports]);
+  }, [apiClient, capability, credentialDraftRevision, keyId, privateSeedHex, ports]);
 
   async function runProbeFromCurrentCredential() {
     const currentDeveloperDetailsRunId = developerDetailsRunId.current + 1;
     developerDetailsRunId.current = currentDeveloperDetailsRunId;
-    if (preview.status !== "ready") {
+    if (!previewMatchesCurrentCredential(preview, credentialDraftRevision, apiClient.origin)) {
       setProbe({
         status: "invalid",
         message: "Enter a valid HTTPS signing credential before running the probe."
@@ -369,7 +379,7 @@ export function AuthDiagnostic({
   async function runJobListFromCurrentCredential() {
     const currentDeveloperDetailsRunId = developerDetailsRunId.current + 1;
     developerDetailsRunId.current = currentDeveloperDetailsRunId;
-    if (preview.status !== "ready") {
+    if (!previewMatchesCurrentCredential(preview, credentialDraftRevision, apiClient.origin)) {
       setJobList({
         status: "invalid",
         message: "Enter a valid HTTPS signing credential before listing jobs."
@@ -689,6 +699,18 @@ function PreviewPanel({
   );
 }
 
+function previewMatchesCurrentCredential(
+  preview: PreviewState,
+  credentialDraftRevision: number,
+  apiOrigin: string
+): preview is Extract<PreviewState, { status: "ready" }> {
+  return (
+    preview.status === "ready" &&
+    preview.credentialDraftRevision === credentialDraftRevision &&
+    preview.apiOrigin === apiOrigin
+  );
+}
+
 function JobListResultView({ jobList }: { jobList: JobListState }) {
   if (jobList.status === "idle") {
     return <p>Job list not run.</p>;
@@ -923,6 +945,8 @@ function probeMessage(probe: ProbeState): string {
       return probe.message;
     case "success":
       return `Success (${probe.httpStatus})`;
+    case "reached-protected-route":
+      return `Signed route reached (${probe.httpStatus})`;
     case "reached-absent-job":
       return `Signed route reached (${probe.httpStatus})`;
     case "auth-failure":

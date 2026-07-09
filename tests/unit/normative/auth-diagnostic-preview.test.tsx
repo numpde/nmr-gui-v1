@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,7 +14,10 @@ import type {
 } from "../../../src/api/job-list";
 import type { Ed25519Capability } from "../../../src/auth/ed25519-key";
 import { AUTH_STORAGE_KEYS } from "../../../src/auth/credential-storage";
-import { signRfc9421SigningMaterial } from "../../../src/auth/rfc9421-signing";
+import {
+  buildRfc9421SigningMaterial,
+  signRfc9421SigningMaterial
+} from "../../../src/auth/rfc9421-signing";
 import { AuthDiagnostic } from "../../../src/features/auth-diagnostic/AuthDiagnostic";
 
 const RUNTIME_CONFIG = {
@@ -90,6 +93,76 @@ describe("AuthDiagnostic signing preview", () => {
     await waitFor(() => {
       expect(signSigningMaterial).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it("does not run a probe from a stale ready preview after the credential draft changes", async () => {
+    const user = userEvent.setup();
+    const buildSigningMaterial = buildSigningMaterialWithPendingPreviewRefresh();
+    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    const runProbe = vi.fn(async (): Promise<AuthProbeResult> => ({
+      status: "success",
+      httpStatus: 200
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ buildSigningMaterial, signSigningMaterial, runProbe }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    fireEvent.change(screen.getByLabelText("Credential key id"), {
+      target: { value: "credential:test-new" }
+    });
+    expect(screen.getByText("Ready")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getAllByText(
+          "Enter a valid HTTPS signing credential before running the probe."
+        ).length
+      ).toBeTruthy();
+    });
+    expect(buildSigningMaterial).toHaveBeenCalledTimes(2);
+    expect(signSigningMaterial).not.toHaveBeenCalled();
+    expect(runProbe).not.toHaveBeenCalled();
+  });
+
+  it("does not run a job list from a stale ready preview after the credential draft changes", async () => {
+    const user = userEvent.setup();
+    const buildSigningMaterial = buildSigningMaterialWithPendingPreviewRefresh();
+    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [])
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ buildSigningMaterial, signSigningMaterial, runJobList }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await user.type(screen.getByLabelText("project_ref"), "project:alpha");
+    fireEvent.change(screen.getByLabelText("Credential key id"), {
+      target: { value: "credential:test-new" }
+    });
+    expect(screen.getByText("Ready")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Enter a valid HTTPS signing credential before listing jobs.")
+      ).toBeTruthy();
+    });
+    expect(buildSigningMaterial).toHaveBeenCalledTimes(2);
+    expect(signSigningMaterial).not.toHaveBeenCalled();
+    expect(runJobList).not.toHaveBeenCalled();
   });
 
   it("shows an explicit HTTPS-required state for local HTTP API origins", async () => {
@@ -478,9 +551,18 @@ describe("AuthDiagnostic signing preview", () => {
     ).toBe("No signed request has run.");
   });
 
-  it("shows auth failure and likely clock-skew probe states", async () => {
+  it("shows route-reached, auth failure, and likely clock-skew probe states", async () => {
     const user = userEvent.setup();
     const probeResults: AuthProbeResult[] = [
+      {
+        status: "reached-protected-route",
+        httpStatus: 403,
+        problem: {
+          status: 403,
+          title: "Authorization denied",
+          type: "urn:nmr-api:problem:authorization-denied"
+        }
+      },
       {
         status: "auth-failure",
         httpStatus: 401,
@@ -509,6 +591,12 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
+    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+    await waitFor(() => {
+      expect(screen.getAllByText("Signed route reached (403)").length).toBeGreaterThan(
+        0
+      );
+    });
     await user.click(screen.getByRole("button", { name: "Run signed probe" }));
     await waitFor(() => {
       expect(
@@ -795,6 +883,21 @@ async function enterReadyCredential(user: ReturnType<typeof userEvent.setup>) {
   await waitFor(() => {
     expect(screen.getByText("Ready")).toBeTruthy();
   });
+}
+
+function buildSigningMaterialWithPendingPreviewRefresh() {
+  let calls = 0;
+  return vi.fn(
+    async (
+      input: Parameters<typeof buildRfc9421SigningMaterial>[0]
+    ): ReturnType<typeof buildRfc9421SigningMaterial> => {
+      calls += 1;
+      if (calls === 2) {
+        return new Promise(() => {});
+      }
+      return buildRfc9421SigningMaterial(input);
+    }
+  );
 }
 
 const FINGERPRINT = `sha256:${"a".repeat(64)}`;
