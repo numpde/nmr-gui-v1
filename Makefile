@@ -64,8 +64,8 @@ help:
 		'  NMR_API_ORIGIN=... make web/up' \
 		'' \
 		'Dependency and source inputs:' \
-		'  make npm-deps/update-package-lock            Update app/package-lock.json in a container.' \
-		'  make npm-deps/image/build-from-package-lock  Build nmr-gui/npm-deps:built-from-package-lock.' \
+		'  make npm-deps/update-package-lock            Update app/package-lock.json through the npm proxy container lane.' \
+		'  make npm-deps/image/build-from-package-lock  Stage deps through npm proxy; build deps image offline.' \
 		'  make api-contract/update-from-api-repo       Build deps image; snapshot API schema from ../nmr-api-v1.' \
 		'' \
 		'Validation:' \
@@ -177,13 +177,37 @@ npm-deps/update-package-lock: guard-non-root-host-writes guard-npm-deps-update-w
 	test -f "$$output_dir/package-lock.json"; \
 	cp "$$output_dir/package-lock.json" app/package-lock.json
 
-npm-deps/image/build-from-package-lock:
+npm-deps/image/build-from-package-lock: guard-non-root-host-writes
 	@test -f app/package-lock.json || { \
 		printf '%s\n' \
 			'Missing app/package-lock.json. Run make npm-deps/update-package-lock first.' >&2; \
 		exit 2; \
 	}
-	$(NPM_DEPS_BUILD_COMPOSE) build npm-deps
+	@input_dir="$$(mktemp -d)"; \
+	build_context="$$(mktemp -d)"; \
+	cleanup() { \
+		status="$$?"; \
+		$(COMPOSE_HOST_IDENTITY) \
+			NPM_DEPS_INPUT_DIR="$$input_dir" \
+			NPM_DEPS_BUILD_CONTEXT="$$build_context" \
+			NPM_DEPS_DOCKERFILE="$(CURDIR)/docker/containers/npm-deps/Dockerfile" \
+			$(NPM_DEPS_BUILD_COMPOSE) down --remove-orphans >/dev/null 2>&1 || true; \
+		rm -rf "$$input_dir" "$$build_context"; \
+		exit "$$status"; \
+	}; \
+	trap cleanup EXIT; \
+	cp app/package.json app/package-lock.json "$$input_dir"/; \
+	$(COMPOSE_HOST_IDENTITY) \
+		NPM_DEPS_INPUT_DIR="$$input_dir" \
+		NPM_DEPS_BUILD_CONTEXT="$$build_context" \
+		NPM_DEPS_DOCKERFILE="$(CURDIR)/docker/containers/npm-deps/Dockerfile" \
+		$(NPM_DEPS_BUILD_COMPOSE) run --build --rm npm-deps-stage-node-modules; \
+	test -d "$$build_context/node_modules"; \
+	$(COMPOSE_HOST_IDENTITY) \
+		NPM_DEPS_INPUT_DIR="$$input_dir" \
+		NPM_DEPS_BUILD_CONTEXT="$$build_context" \
+		NPM_DEPS_DOCKERFILE="$(CURDIR)/docker/containers/npm-deps/Dockerfile" \
+		$(NPM_DEPS_BUILD_COMPOSE) build npm-deps
 
 tests: tests/unit tests/repo-checks
 
