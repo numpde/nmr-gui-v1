@@ -732,6 +732,29 @@ Checklist:
       ownership for shared developer details, and keep request details/logging
       redacted. Validated with `make tests/unit`, `make tests/repo-checks`, and
       unbiased subagent audit.
+- [x] Commit `a5ade46`: add the signed Job-create API boundary for
+      `POST /v1/jobs`. Keep request body construction contract-owned, require
+      the OpenAPI `Content-Digest` header parameter, validate JSON integer-tree
+      specifications before signing, correlate success responses to the
+      submitted identifiers, and prove body-bearing RFC 9421 signing in unit
+      tests. Validated with `make tests/unit` and repeated unbiased subagent
+      audits.
+- [x] Commit `1958494`: add the create-job UI workflow to the auth diagnostic.
+      Keep create and list `project_ref` fields independent, sign the
+      contract-built body with `Content-Type` and `Content-Digest`, guard stale
+      in-flight create completions, and redact body/specification echoes without
+      destroying useful low-entropy API problem text. Validated with
+      `make tests/unit` and repeated unbiased subagent audits.
+- [x] Commit `4c68add`: redact job-list `project_ref` from shared developer
+      diagnostics. Keep the signed request URL untouched for transport, redact
+      the displayed query parameter structurally, and reuse the API contract's
+      query encoder so raw and encoded project-scope echoes are covered.
+      Validated with `make tests/unit` and final unbiased subagent audit.
+- [x] Commit `f5a8bba`: clarify root Make operator defaults. Keep command-line
+      overrides possible, stop ambient environment values from silently becoming
+      root Make defaults, and show the real dev/web port knobs in `make help`.
+      Validated with `make tests/repo-checks`, `make help`, `git diff --check`,
+      and final unbiased subagent audit.
 
 Residuals:
 
