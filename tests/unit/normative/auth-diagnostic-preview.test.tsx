@@ -8,6 +8,9 @@ import type {
   SignedAuthProbeRequest
 } from "../../../src/api/auth-probe";
 import type {
+  JobCreateResult
+} from "../../../src/api/job-create";
+import type {
   JobListItem,
   JobListResult,
   JobListSuccess
@@ -875,6 +878,394 @@ describe("AuthDiagnostic signing preview", () => {
       });
     });
   });
+
+  it("signs and runs a job-create request with body-bearing signing material", async () => {
+    const user = userEvent.setup();
+    const buildSigningMaterial = vi.fn(buildRfc9421SigningMaterial);
+    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "success",
+      httpStatus: 201,
+      response: validJobCreateResponse()
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{
+          buildSigningMaterial,
+          signSigningMaterial,
+          runJobCreate
+        }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+
+    await waitFor(() => {
+      expect(runJobCreate).toHaveBeenCalledTimes(1);
+    });
+    const createSigningInput = buildSigningMaterial.mock.calls.find(
+      ([input]) => input.method === "POST"
+    )?.[0];
+    expect(createSigningInput).toMatchObject({
+      method: "POST",
+      url: "https://api.example.test/v1/jobs",
+      keyId: "credential:test",
+      contentType: "application/json",
+      body: JSON.stringify({
+        job_ref: "job:one",
+        operation_ref: "operation:one",
+        project_ref: "project:alpha",
+        analysis_kind_ref: "analysis:nmr",
+        specification: { charge: 0, basis: "sto-3g" }
+      })
+    });
+    const createSigningMaterial = signSigningMaterial.mock.calls.find(
+      ([, material]) => material.method === "POST"
+    )?.[1];
+    expect(createSigningMaterial?.coveredComponents).toEqual([
+      "@method",
+      "@authority",
+      "@path",
+      "@query",
+      "content-type",
+      "content-digest"
+    ]);
+    expect(runJobCreate).toHaveBeenCalledWith(
+      {
+        method: "POST",
+        url: "https://api.example.test/v1/jobs",
+        headers: expect.objectContaining({
+          "Content-Type": "application/json",
+          "Content-Digest": expect.stringMatching(/^sha-256=:/),
+          "Signature-Input": expect.stringMatching(
+            /content-type.*content-digest/
+          ),
+          Signature: expect.stringContaining("sig-abc=:")
+        }),
+        body: JSON.stringify({
+          job_ref: "job:one",
+          operation_ref: "operation:one",
+          project_ref: "project:alpha",
+          analysis_kind_ref: "analysis:nmr",
+          specification: { charge: 0, basis: "sto-3g" }
+        })
+      },
+      {
+        jobRef: "job:one",
+        operationRef: "operation:one",
+        projectRef: "project:alpha",
+        analysisKindRef: "analysis:nmr"
+      }
+    );
+  });
+
+  it("blocks invalid job-create specification JSON before signing", async () => {
+    const user = userEvent.setup();
+    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "success",
+      httpStatus: 201,
+      response: validJobCreateResponse()
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ signSigningMaterial, runJobCreate }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user, "{not-json");
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Job-create specification must be valid JSON.")
+      ).toBeTruthy();
+    });
+    expect(signSigningMaterial).not.toHaveBeenCalled();
+    expect(runJobCreate).not.toHaveBeenCalled();
+  });
+
+  it("blocks non-integer job-create specification numbers before signing", async () => {
+    const user = userEvent.setup();
+    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "success",
+      httpStatus: 201,
+      response: validJobCreateResponse()
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ signSigningMaterial, runJobCreate }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user, "{\"fractional\": 1.5}");
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Job-create specification must be a JSON integer tree.")
+      ).toBeTruthy();
+    });
+    expect(signSigningMaterial).not.toHaveBeenCalled();
+    expect(runJobCreate).not.toHaveBeenCalled();
+  });
+
+  it("shows successful job-create responses without exposing private seed", async () => {
+    const user = userEvent.setup();
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "success",
+      httpStatus: 201,
+      response: validJobCreateResponse()
+    }));
+    const { container } = render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runJobCreate }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Created (201): job:one")).toBeTruthy();
+    });
+    expect(screen.getByText("sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")).toBeTruthy();
+    const details = screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement;
+    expect(details.value).toContain('"owner": "job-create"');
+    expect(details.value).toContain('"Content-Type": "application/json"');
+    expect(details.value).toContain('"Content-Digest": "[redacted]"');
+    expect(details.value).not.toContain("specification");
+    expect(details.value).not.toContain(SEED_HEX);
+    expect(container.textContent).not.toContain(SEED_HEX);
+  });
+
+  it("logs redacted job-create verbose facts without body or seed", async () => {
+    const user = userEvent.setup();
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "success",
+      httpStatus: 201,
+      response: validJobCreateResponse()
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runJobCreate }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await user.click(screen.getByLabelText("Verbose console logging"));
+    await enterJobCreateForm(user, JSON.stringify({ secret: SEED_HEX }));
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+
+    await waitFor(() => {
+      expect(log).toHaveBeenCalledWith("[nmr-gui] job-create", {
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Digest": "[redacted]",
+          "Signature-Input": "[redacted]",
+          Signature: "[redacted]"
+        },
+        status: 201
+      });
+    });
+    const loggedPayload = JSON.stringify(log.mock.calls);
+    expect(loggedPayload).not.toContain(SEED_HEX);
+    expect(loggedPayload).not.toContain("specification");
+  });
+
+  it("redacts echoed job-create body, specification, and form identifiers from problem states", async () => {
+    const user = userEvent.setup();
+    const specificationJson =
+      "{\n  \"secret\": \"spec-secret\",\n  \"nested\": [\"leaf-secret\"],\n  \"charge\": 0\n}";
+    const serializedBody = JSON.stringify({
+      job_ref: "job:one",
+      operation_ref: "operation:one",
+      project_ref: "project:alpha",
+      analysis_kind_ref: "analysis:nmr",
+      specification: { secret: "spec-secret", nested: ["leaf-secret"], charge: 0 }
+    });
+    const serializedSpecification = JSON.stringify({
+      secret: "spec-secret",
+      nested: ["leaf-secret"],
+      charge: 0
+    });
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "auth-failure",
+      httpStatus: 401,
+      problem: {
+        status: 401,
+        title: [
+          "Denied",
+          serializedBody,
+          specificationJson,
+          serializedSpecification,
+          "leaf-secret",
+          "job:one",
+          "operation:one",
+          "project:alpha",
+          "analysis:nmr"
+        ].join(" | "),
+        detail: "detail is not rendered"
+      }
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runJobCreate }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user, specificationJson);
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "Auth failure (401): Denied | [redacted] | [redacted] | [redacted] | [redacted] | [redacted] | [redacted] | [redacted] | [redacted]"
+        )
+      ).toBeTruthy();
+    });
+    const details = screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement;
+    expect(details.value).toContain(
+      '"problemTitle": "Denied | [redacted] | [redacted] | [redacted] | [redacted] | [redacted] | [redacted] | [redacted] | [redacted]"'
+    );
+    for (const leaked of [
+      serializedBody,
+      specificationJson,
+      serializedSpecification,
+      "spec-secret",
+      "leaf-secret",
+      "job:one",
+      "operation:one",
+      "project:alpha",
+      "analysis:nmr"
+    ]) {
+      expect(details.value).not.toContain(leaked);
+    }
+  });
+
+  it("does not over-redact useful job-create problem titles for short common values", async () => {
+    const user = userEvent.setup();
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "problem",
+      httpStatus: 422,
+      problem: {
+        status: 422,
+        title: "Invalid project id for job specification"
+      }
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runJobCreate }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await enterJobCreateFormWithValues(user, {
+      jobRef: "job",
+      operationRef: "id",
+      projectRef: "id",
+      analysisKindRef: "nmr",
+      specificationJson: JSON.stringify({ note: "bad" })
+    });
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "Problem (422): Invalid project id for job specification"
+        )
+      ).toBeTruthy();
+    });
+    expect(
+      (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
+        .value
+    ).toContain(
+      '"problemTitle": "Invalid project id for job specification"'
+    );
+  });
+
+  it("does not restore an in-flight job-create result after a form edit", async () => {
+    const user = userEvent.setup();
+    let resolveJobCreate: ((result: JobCreateResult) => void) | undefined;
+    const runJobCreate = vi.fn(
+      async (): Promise<JobCreateResult> =>
+        new Promise((resolve) => {
+          resolveJobCreate = resolve;
+        })
+    );
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runJobCreate }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+    await waitFor(() => {
+      expect(runJobCreate).toHaveBeenCalledTimes(1);
+    });
+    expect(
+      (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
+        .value
+    ).toContain('"owner": "job-create"');
+
+    await user.type(screen.getByLabelText("create project_ref"), "-next");
+    fireEvent.change(screen.getByLabelText("specification JSON"), {
+      target: { value: "{\"charge\": 1}" }
+    });
+    resolveJobCreate?.({
+      status: "success",
+      httpStatus: 201,
+      response: validJobCreateResponse()
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("No signed request has run.")).toBeTruthy();
+    });
+    expect(screen.getByText("Create not run")).toBeTruthy();
+    expect(screen.queryByText("Created (201): job:one")).toBeNull();
+    expect(screen.queryByText("Success (201)")).toBeNull();
+  });
+
+  it("keeps create and list project_ref fields separate", async () => {
+    const user = userEvent.setup();
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
+
+    await enterReadyCredential(user);
+    const createProjectRef = screen.getByLabelText(
+      "create project_ref"
+    ) as HTMLInputElement;
+    const listProjectRef = screen.getByLabelText("project_ref") as HTMLInputElement;
+
+    await user.type(createProjectRef, "project:create");
+    expect(createProjectRef.value).toBe("project:create");
+    expect(listProjectRef.value).toBe("");
+
+    await user.type(listProjectRef, "project:list");
+    expect(listProjectRef.value).toBe("project:list");
+    expect(createProjectRef.value).toBe("project:create");
+  });
 });
 
 async function enterReadyCredential(user: ReturnType<typeof userEvent.setup>) {
@@ -883,6 +1274,39 @@ async function enterReadyCredential(user: ReturnType<typeof userEvent.setup>) {
   await waitFor(() => {
     expect(screen.getByText("Ready")).toBeTruthy();
   });
+}
+
+async function enterJobCreateForm(
+  user: ReturnType<typeof userEvent.setup>,
+  specificationJson = JSON.stringify({ charge: 0, basis: "sto-3g" })
+) {
+  await enterJobCreateFormWithValues(user, {
+    jobRef: "job:one",
+    operationRef: "operation:one",
+    projectRef: "project:alpha",
+    analysisKindRef: "analysis:nmr",
+    specificationJson
+  });
+}
+
+async function enterJobCreateFormWithValues(
+  user: ReturnType<typeof userEvent.setup>,
+  values: {
+    jobRef: string;
+    operationRef: string;
+    projectRef: string;
+    analysisKindRef: string;
+    specificationJson: string;
+  }
+) {
+  await user.type(screen.getByLabelText("job_ref"), values.jobRef);
+  await user.type(screen.getByLabelText("operation_ref"), values.operationRef);
+  await user.type(screen.getByLabelText("create project_ref"), values.projectRef);
+  await user.type(screen.getByLabelText("analysis_kind_ref"), values.analysisKindRef);
+  const specification = screen.getByLabelText(
+    "specification JSON"
+  ) as HTMLTextAreaElement;
+  fireEvent.change(specification, { target: { value: values.specificationJson } });
 }
 
 function buildSigningMaterialWithPendingPreviewRefresh() {
@@ -912,5 +1336,23 @@ function validJobListResponse(
     projectRef,
     jobs,
     nextCursor
+  };
+}
+
+function validJobCreateResponse(
+  overrides: Partial<Extract<JobCreateResult, { status: "success" }>["response"]> = {}
+): Extract<JobCreateResult, { status: "success" }>["response"] {
+  return {
+    schemaId: "nmr.job.create.response.v1",
+    actorRef: "actor:one",
+    analysisKindRef: "analysis:nmr",
+    createdAt: "2026-07-09T12:00:00Z",
+    jobRef: "job:one",
+    operationRef: "operation:one",
+    projectRef: "project:alpha",
+    replayed: false,
+    requestFingerprint: FINGERPRINT,
+    specificationFingerprint: `sha256:${"b".repeat(64)}`,
+    ...overrides
   };
 }

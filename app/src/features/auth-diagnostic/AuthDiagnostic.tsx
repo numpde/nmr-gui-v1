@@ -26,6 +26,14 @@ import {
   type AuthProbeResult
 } from "../../api/auth-probe";
 import { createApiClient } from "../../api/client";
+import type { JsonIntegerTree } from "../../api/contract";
+import {
+  buildJobCreateUrl,
+  buildUnsignedJobCreateBody,
+  runJobCreate,
+  type JobCreateResult,
+  type JobCreateSuccess
+} from "../../api/job-create";
 import {
   buildJobListUrl,
   runJobList,
@@ -47,6 +55,9 @@ type AuthPreviewPorts = {
   signSigningMaterial: typeof signRfc9421SigningMaterial;
   buildProbeUrl: typeof buildAuthProbeUrl;
   runProbe: typeof runAuthProbe;
+  buildJobCreateUrl: typeof buildJobCreateUrl;
+  buildUnsignedJobCreateBody: typeof buildUnsignedJobCreateBody;
+  runJobCreate: typeof runJobCreate;
   buildJobListUrl: typeof buildJobListUrl;
   runJobList: typeof runJobList;
 };
@@ -90,8 +101,27 @@ type JobListState =
   | { status: "malformed-success"; httpStatus: number; title: string }
   | { status: "network-error"; message: string };
 
+type JobCreateState =
+  | { status: "idle" }
+  | { status: "running" }
+  | { status: "invalid"; message: string }
+  | { status: "success"; httpStatus: number; response: JobCreateSuccess }
+  | { status: "auth-failure"; httpStatus: number; title: string }
+  | { status: "clock-skew"; httpStatus: number; title: string }
+  | { status: "problem"; httpStatus: number; title: string }
+  | { status: "malformed-success"; httpStatus: number; title: string }
+  | { status: "network-error"; message: string };
+
+type JobCreateForm = {
+  jobRef: string;
+  operationRef: string;
+  projectRef: string;
+  analysisKindRef: string;
+  specificationJson: string;
+};
+
 type DeveloperSnapshot = {
-  owner: "probe" | "job-list";
+  owner: "probe" | "job-list" | "job-create";
   method: string;
   url: string;
   headers: Record<string, string>;
@@ -113,6 +143,22 @@ type SignedJobListContext = {
   signedRequest: Awaited<ReturnType<typeof signRfc9421SigningMaterial>>;
   redactedHeaders: Record<string, string>;
   renderSecrets: string[];
+};
+
+type SignedJobCreateContext = {
+  credentialKeyId: string;
+  signedRequest: Awaited<ReturnType<typeof signRfc9421SigningMaterial>> & {
+    method: "POST";
+  };
+  body: string;
+  redactedHeaders: Record<string, string>;
+  renderSecrets: string[];
+  expectedIdentifiers: {
+    jobRef: string;
+    operationRef: string;
+    projectRef: string;
+    analysisKindRef: string;
+  };
 };
 
 type SigningMaterialContext = {
@@ -140,14 +186,23 @@ export function AuthDiagnostic({
   const [probe, setProbe] = useState<ProbeState>({ status: "idle" });
   const [projectRef, setProjectRef] = useState("");
   const [jobList, setJobList] = useState<JobListState>({ status: "idle" });
+  const [jobCreate, setJobCreate] = useState<JobCreateState>({ status: "idle" });
+  const [jobCreateForm, setJobCreateForm] = useState<JobCreateForm>({
+    jobRef: "",
+    operationRef: "",
+    projectRef: "",
+    analysisKindRef: "",
+    specificationJson: "{}"
+  });
   const [developerSnapshot, setDeveloperSnapshot] =
     useState<DeveloperSnapshot | null>(null);
   const [verboseLogging, setVerboseLogging] = useState(readVerboseLogging);
   const verboseLoggingRef = useRef(verboseLogging);
   const probeGeneration = useRef(0);
   const jobListGeneration = useRef(0);
+  const jobCreateGeneration = useRef(0);
   // The latest clicked signed action owns the shared developer details panel;
-  // probe and job-list result states are still guarded by their own generations.
+  // individual result states are still guarded by their own generations.
   const developerDetailsRunId = useRef(0);
   const [capability, setCapability] = useState<Ed25519Capability | null>(null);
   const ports = useMemo<AuthPreviewPorts>(
@@ -160,6 +215,10 @@ export function AuthDiagnostic({
         authPreviewPorts?.signSigningMaterial ?? signRfc9421SigningMaterial,
       buildProbeUrl: authPreviewPorts?.buildProbeUrl ?? buildAuthProbeUrl,
       runProbe: authPreviewPorts?.runProbe ?? runAuthProbe,
+      buildJobCreateUrl: authPreviewPorts?.buildJobCreateUrl ?? buildJobCreateUrl,
+      buildUnsignedJobCreateBody:
+        authPreviewPorts?.buildUnsignedJobCreateBody ?? buildUnsignedJobCreateBody,
+      runJobCreate: authPreviewPorts?.runJobCreate ?? runJobCreate,
       buildJobListUrl: authPreviewPorts?.buildJobListUrl ?? buildJobListUrl,
       runJobList: authPreviewPorts?.runJobList ?? runJobList
     }),
@@ -190,8 +249,10 @@ export function AuthDiagnostic({
   useEffect(() => {
     probeGeneration.current += 1;
     jobListGeneration.current += 1;
+    jobCreateGeneration.current += 1;
     setProbe({ status: "idle" });
     setJobList({ status: "idle" });
+    setJobCreate({ status: "idle" });
     setDeveloperSnapshot(null);
   }, [apiClient.origin, keyId, privateSeedHex, rememberKeyId]);
 
@@ -202,6 +263,19 @@ export function AuthDiagnostic({
       snapshot?.owner === "job-list" ? null : snapshot
     );
   }, [projectRef]);
+
+  function updateProjectRef(nextProjectRef: string) {
+    setProjectRef(nextProjectRef);
+  }
+
+  function updateJobCreateForm(nextForm: Partial<JobCreateForm>) {
+    jobCreateGeneration.current += 1;
+    setJobCreate({ status: "idle" });
+    setDeveloperSnapshot((snapshot) =>
+      snapshot?.owner === "job-create" ? null : snapshot
+    );
+    setJobCreateForm((current) => ({ ...current, ...nextForm }));
+  }
 
   function forgetCredential() {
     forgetRememberedKeyId();
@@ -460,6 +534,91 @@ export function AuthDiagnostic({
     }
   }
 
+  async function runJobCreateFromCurrentCredential() {
+    const currentDeveloperDetailsRunId = developerDetailsRunId.current + 1;
+    developerDetailsRunId.current = currentDeveloperDetailsRunId;
+    if (!previewMatchesCurrentCredential(preview, credentialDraftRevision, apiClient.origin)) {
+      setJobCreate({
+        status: "invalid",
+        message: "Enter a valid HTTPS signing credential before creating a job."
+      });
+      setDeveloperSnapshot(null);
+      return;
+    }
+
+    setJobCreate({ status: "running" });
+    const currentJobCreateGeneration = jobCreateGeneration.current;
+    try {
+      const signedJobCreate = await buildSignedJobCreateContext({
+        apiClient,
+        keyId,
+        privateSeedHex,
+        form: jobCreateForm,
+        ports
+      });
+      if (jobCreateGeneration.current !== currentJobCreateGeneration) {
+        return;
+      }
+      if (rememberKeyId) {
+        writeRememberedKeyId(signedJobCreate.credentialKeyId);
+      } else {
+        forgetRememberedKeyId();
+      }
+      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+        setDeveloperSnapshot({
+          owner: "job-create",
+          method: signedJobCreate.signedRequest.method,
+          url: signedJobCreate.signedRequest.url,
+          headers: signedJobCreate.redactedHeaders
+        });
+      }
+
+      const result = await ports.runJobCreate(
+        {
+          method: "POST",
+          url: signedJobCreate.signedRequest.url,
+          headers: signedJobCreate.signedRequest.headers,
+          body: signedJobCreate.body
+        },
+        signedJobCreate.expectedIdentifiers
+      );
+      if (jobCreateGeneration.current !== currentJobCreateGeneration) {
+        return;
+      }
+      const nextJobCreate = jobCreateStateFromResult(
+        result,
+        signedJobCreate.renderSecrets
+      );
+      setJobCreate(nextJobCreate);
+      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+        setDeveloperSnapshot({
+          owner: "job-create",
+          method: signedJobCreate.signedRequest.method,
+          url: signedJobCreate.signedRequest.url,
+          headers: signedJobCreate.redactedHeaders,
+          ...developerSnapshotFromResult(result, signedJobCreate.renderSecrets)
+        });
+      }
+      verboseLog({
+        enabled: verboseLoggingRef.current,
+        label: "job-create",
+        headers: signedJobCreate.signedRequest.headers,
+        status: "httpStatus" in result ? result.httpStatus : result.status
+      });
+    } catch (error) {
+      if (jobCreateGeneration.current !== currentJobCreateGeneration) {
+        return;
+      }
+      setJobCreate({
+        status: "invalid",
+        message: error instanceof Error ? error.message : "Job create could not be signed."
+      });
+      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+        setDeveloperSnapshot(null);
+      }
+    }
+  }
+
   return (
     <section className="diagnostic-panel" aria-labelledby="app-title">
       <div className="diagnostic-main">
@@ -551,11 +710,15 @@ export function AuthDiagnostic({
         probe={probe}
         projectRef={projectRef}
         jobList={jobList}
+        jobCreateForm={jobCreateForm}
+        jobCreate={jobCreate}
         verboseLogging={verboseLogging}
         developerSnapshot={developerSnapshot}
         onRunProbe={runProbeFromCurrentCredential}
-        onProjectRefChange={setProjectRef}
+        onProjectRefChange={updateProjectRef}
         onRunJobList={runJobListFromCurrentCredential}
+        onJobCreateFormChange={updateJobCreateForm}
+        onRunJobCreate={runJobCreateFromCurrentCredential}
         onVerboseLoggingChange={setVerboseLogging}
       />
     </section>
@@ -567,22 +730,30 @@ function PreviewPanel({
   probe,
   projectRef,
   jobList,
+  jobCreateForm,
+  jobCreate,
   verboseLogging,
   developerSnapshot,
   onRunProbe,
   onProjectRefChange,
   onRunJobList,
+  onJobCreateFormChange,
+  onRunJobCreate,
   onVerboseLoggingChange
 }: {
   preview: PreviewState;
   probe: ProbeState;
   projectRef: string;
   jobList: JobListState;
+  jobCreateForm: JobCreateForm;
+  jobCreate: JobCreateState;
   verboseLogging: boolean;
   developerSnapshot: DeveloperSnapshot | null;
   onRunProbe: () => void;
   onProjectRefChange: (projectRef: string) => void;
   onRunJobList: () => void;
+  onJobCreateFormChange: (form: Partial<JobCreateForm>) => void;
+  onRunJobCreate: () => void;
   onVerboseLoggingChange: (enabled: boolean) => void;
 }) {
   if (preview.status === "idle") {
@@ -655,6 +826,81 @@ function PreviewPanel({
         </button>
         <span>{probeMessage(probe)}</span>
       </div>
+      <section className="job-create-panel" aria-label="Create job">
+        <h3>Create job</h3>
+        <div className="job-create-controls">
+          <label className="field" htmlFor="job-create-job-ref">
+            <span>job_ref</span>
+            <input
+              id="job-create-job-ref"
+              autoComplete="off"
+              value={jobCreateForm.jobRef}
+              onChange={(event) =>
+                onJobCreateFormChange({ jobRef: event.currentTarget.value })
+              }
+            />
+          </label>
+          <label className="field" htmlFor="job-create-operation-ref">
+            <span>operation_ref</span>
+            <input
+              id="job-create-operation-ref"
+              autoComplete="off"
+              value={jobCreateForm.operationRef}
+              onChange={(event) =>
+                onJobCreateFormChange({ operationRef: event.currentTarget.value })
+              }
+            />
+          </label>
+          <div className="field">
+            <span>project_ref</span>
+            <input
+              id="job-create-project-ref"
+              aria-label="create project_ref"
+              autoComplete="off"
+              value={jobCreateForm.projectRef}
+              onChange={(event) =>
+                onJobCreateFormChange({ projectRef: event.currentTarget.value })
+              }
+            />
+          </div>
+          <label className="field" htmlFor="job-create-analysis-kind-ref">
+            <span>analysis_kind_ref</span>
+            <input
+              id="job-create-analysis-kind-ref"
+              autoComplete="off"
+              value={jobCreateForm.analysisKindRef}
+              onChange={(event) =>
+                onJobCreateFormChange({
+                  analysisKindRef: event.currentTarget.value
+                })
+              }
+            />
+          </label>
+        </div>
+        <label className="preview-block">
+          <span>specification JSON</span>
+          <textarea
+            value={jobCreateForm.specificationJson}
+            onChange={(event) =>
+              onJobCreateFormChange({
+                specificationJson: event.currentTarget.value
+              })
+            }
+          />
+        </label>
+        <div className="probe-actions">
+          <button
+            type="button"
+            className="primary-button"
+            onClick={onRunJobCreate}
+            disabled={jobCreate.status === "running"}
+          >
+            {jobCreate.status === "running" ? "Creating job" : "Create job"}
+          </button>
+          <span>{jobCreateMessage(jobCreate)}</span>
+        </div>
+        <JobCreateResultView jobCreate={jobCreate} />
+      </section>
       <section className="job-list-panel" aria-label="Job list">
         <div className="job-list-controls">
           <label className="field" htmlFor="project-ref">
@@ -696,6 +942,37 @@ function PreviewPanel({
         />
       </section>
     </section>
+  );
+}
+
+function JobCreateResultView({ jobCreate }: { jobCreate: JobCreateState }) {
+  if (jobCreate.status !== "success") {
+    return null;
+  }
+  return (
+    <div className="job-create-result">
+      <p>
+        Created ({jobCreate.httpStatus}): {jobCreate.response.jobRef}
+      </p>
+      <dl className="preview-facts">
+        <div>
+          <dt>operation_ref</dt>
+          <dd>{jobCreate.response.operationRef}</dd>
+        </div>
+        <div>
+          <dt>project_ref</dt>
+          <dd>{jobCreate.response.projectRef}</dd>
+        </div>
+        <div>
+          <dt>analysis_kind_ref</dt>
+          <dd>{jobCreate.response.analysisKindRef}</dd>
+        </div>
+        <div>
+          <dt>specification fingerprint</dt>
+          <dd>{jobCreate.response.specificationFingerprint}</dd>
+        </div>
+      </dl>
+    </div>
   );
 }
 
@@ -842,22 +1119,92 @@ async function buildSignedJobListContext({
   };
 }
 
+async function buildSignedJobCreateContext({
+  apiClient,
+  keyId,
+  privateSeedHex,
+  form,
+  ports
+}: {
+  apiClient: ReturnType<typeof createApiClient>;
+  keyId: string;
+  privateSeedHex: string;
+  form: JobCreateForm;
+  ports: AuthPreviewPorts;
+}): Promise<SignedJobCreateContext> {
+  const privateSeed = parseRawPrivateSeedHex(privateSeedHex);
+  const credential = normalizeCredentialMetadata(keyId);
+  const specification = parseSpecificationJson(form.specificationJson);
+  const body = ports.buildUnsignedJobCreateBody({
+    jobRef: form.jobRef,
+    operationRef: form.operationRef,
+    projectRef: form.projectRef,
+    analysisKindRef: form.analysisKindRef,
+    specification
+  });
+  const signingMaterial = await buildSigningMaterialContext({
+    method: "POST",
+    keyId: credential.keyId,
+    privateSeed,
+    url: ports.buildJobCreateUrl(apiClient),
+    body,
+    contentType: "application/json",
+    ports
+  });
+  const signedRequest = await ports.signSigningMaterial(
+    signingMaterial.privateSeed,
+    signingMaterial.material
+  );
+
+  if (signedRequest.method !== "POST") {
+    throw new Error("Job-create signing produced a non-POST request.");
+  }
+  return {
+    credentialKeyId: signingMaterial.credentialKeyId,
+    signedRequest: { ...signedRequest, method: "POST" },
+    body,
+    redactedHeaders: redactHeaderPreview(signedRequest.headers),
+    renderSecrets: jobCreateRenderSecrets({
+      signingSecrets: signingMaterial.renderSecrets,
+      signedHeaders: signedRequest.headers,
+      body,
+      rawSpecificationJson: form.specificationJson,
+      specification,
+      form
+    }),
+    expectedIdentifiers: {
+      jobRef: form.jobRef,
+      operationRef: form.operationRef,
+      projectRef: form.projectRef,
+      analysisKindRef: form.analysisKindRef
+    }
+  };
+}
+
 async function buildSigningMaterialContext({
+  method = "GET",
   keyId,
   privateSeed,
   url,
+  body,
+  contentType,
   ports
 }: {
+  method?: "GET" | "POST";
   keyId: string;
   privateSeed: ReturnType<typeof parseRawPrivateSeedHex>;
   url: string;
+  body?: string;
+  contentType?: string;
   ports: AuthPreviewPorts;
 }): Promise<SigningMaterialContext> {
   const material = await ports.buildSigningMaterial({
-    method: "GET",
+    method,
     url,
     keyId,
-    privateSeed
+    privateSeed,
+    ...(body === undefined ? {} : { body }),
+    ...(contentType === undefined ? {} : { contentType })
   });
 
   return {
@@ -866,6 +1213,76 @@ async function buildSigningMaterialContext({
     material,
     renderSecrets: [privateSeed.normalizedHex, keyId]
   };
+}
+
+function parseSpecificationJson(value: string): JsonIntegerTree {
+  try {
+    return JSON.parse(value) as JsonIntegerTree;
+  } catch {
+    throw new Error("Job-create specification must be valid JSON.");
+  }
+}
+
+function collectJsonIntegerTreeStringLeaves(
+  value: JsonIntegerTree
+): string[] {
+  if (typeof value === "string") {
+    return value === "" ? [] : [value];
+  }
+  if (Array.isArray(value)) {
+    return value.flatMap(collectJsonIntegerTreeStringLeaves);
+  }
+  if (value !== null && typeof value === "object") {
+    return Object.values(value).flatMap(collectJsonIntegerTreeStringLeaves);
+  }
+  return [];
+}
+
+function jobCreateRenderSecrets({
+  signingSecrets,
+  signedHeaders,
+  body,
+  rawSpecificationJson,
+  specification,
+  form
+}: {
+  signingSecrets: readonly string[];
+  signedHeaders: Record<string, string>;
+  body: string;
+  rawSpecificationJson: string;
+  specification: JsonIntegerTree;
+  form: JobCreateForm;
+}): string[] {
+  const serializedSpecification = JSON.stringify(specification);
+  // redactText is substring based. Keep full body-bearing values protected, but
+  // only redact high-entropy fragments so short values like "id" or "nmr" do
+  // not erase useful API problem titles.
+  return [
+    ...signingSecrets,
+    ...Object.values(signedHeaders),
+    ...nonEmptySecrets([body, rawSpecificationJson, serializedSpecification]),
+    ...collectJsonIntegerTreeStringLeaves(specification).filter(
+      isHighSignalTextSecret
+    ),
+    ...[
+      form.jobRef,
+      form.operationRef,
+      form.projectRef,
+      form.analysisKindRef
+    ].filter(isHighSignalIdentifierSecret)
+  ];
+}
+
+function nonEmptySecrets(values: readonly string[]): string[] {
+  return values.filter((value) => value !== "");
+}
+
+function isHighSignalTextSecret(value: string): boolean {
+  return value.length >= 8;
+}
+
+function isHighSignalIdentifierSecret(value: string): boolean {
+  return value.length >= 8 || /^[A-Za-z][A-Za-z0-9_-]*:.+$/.test(value);
 }
 
 function probeStateFromResult(
@@ -889,7 +1306,7 @@ function probeStateFromResult(
 }
 
 function developerSnapshotFromResult(
-  result: AuthProbeResult | JobListResult,
+  result: AuthProbeResult | JobListResult | JobCreateResult,
   secrets: readonly string[] = []
 ): Pick<DeveloperSnapshot, "responseStatus" | "problemTitle"> {
   if (result.status === "network-error") {
@@ -905,6 +1322,26 @@ function developerSnapshotFromResult(
   return {
     responseStatus: result.httpStatus,
     problemTitle: redactText(result.problem.title, secrets)
+  };
+}
+
+function jobCreateStateFromResult(
+  result: JobCreateResult,
+  secrets: readonly string[] = []
+): JobCreateState {
+  if (result.status === "network-error") {
+    return {
+      status: "network-error",
+      message: redactText(result.message, secrets)
+    };
+  }
+  if (result.status === "success") {
+    return result;
+  }
+  return {
+    status: result.status,
+    httpStatus: result.httpStatus,
+    title: redactText(result.problem.title, secrets)
   };
 }
 
@@ -978,6 +1415,29 @@ function jobListMessage(jobList: Exclude<JobListState, { status: "success" }>): 
       return `Malformed job-list response (${jobList.httpStatus}): ${jobList.title}`;
     case "network-error":
       return `Network error: ${jobList.message}`;
+  }
+}
+
+function jobCreateMessage(jobCreate: JobCreateState): string {
+  switch (jobCreate.status) {
+    case "idle":
+      return "Create not run";
+    case "running":
+      return "Creating job";
+    case "invalid":
+      return jobCreate.message;
+    case "success":
+      return `Success (${jobCreate.httpStatus})`;
+    case "auth-failure":
+      return `Auth failure (${jobCreate.httpStatus}): ${jobCreate.title}`;
+    case "clock-skew":
+      return `Likely clock skew (${jobCreate.httpStatus}): ${jobCreate.title}`;
+    case "problem":
+      return `Problem (${jobCreate.httpStatus}): ${jobCreate.title}`;
+    case "malformed-success":
+      return `Malformed job-create response (${jobCreate.httpStatus}): ${jobCreate.title}`;
+    case "network-error":
+      return `Network error: ${jobCreate.message}`;
   }
 }
 

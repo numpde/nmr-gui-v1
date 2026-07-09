@@ -250,10 +250,23 @@ h1 {
   font-weight: 700;
 }
 
+.job-create-panel,
 .job-list-panel,
+.job-create-result,
 .job-list-result {
   display: grid;
   gap: 10px;
+}
+
+.job-create-panel h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.job-create-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(220px, 1fr));
+  gap: 12px;
 }
 
 .job-list-controls {
@@ -332,6 +345,10 @@ h1 {
   }
 
   .job-list-controls {
+    grid-template-columns: 1fr;
+  }
+
+  .job-create-controls {
     grid-template-columns: 1fr;
   }
 }
