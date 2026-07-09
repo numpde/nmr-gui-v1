@@ -251,9 +251,9 @@
             "in": "path",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/NonEmptyText"
+              "$ref": "#/components/schemas/AnalysisResultRef"
             },
-            "description": "AnalysisResult reference advertised by Job-read."
+            "description": "AnalysisResult reference from the public route path."
           }
         ],
         "x-nmr-route-name": "job_analysis_result_read",
@@ -346,8 +346,17 @@
     },
     "schemas": {
       "NonEmptyText": {
+        "description": "Visible non-empty protocol text. The schema rejects portable invisible/control drift; runtime parsing uses require_non_empty_text for exact Unicode printability.",
         "type": "string",
-        "minLength": 1
+        "minLength": 1,
+        "not": {
+          "pattern": "^\\s|\\s$|[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ufeff\\ufff9-\\ufffb]"
+        },
+        "x-nmr-runtime-validator": "require_non_empty_text"
+      },
+      "ResourceRef": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*:[A-Za-z0-9_.-]+$"
       },
       "JobListCursorToken": {
         "type": "string",
@@ -357,6 +366,10 @@
       "Fingerprint": {
         "type": "string",
         "pattern": "^sha256:[0-9a-f]{64}$"
+      },
+      "AnalysisResultRef": {
+        "type": "string",
+        "pattern": "^analysis_result:sha256:[0-9a-f]{64}$"
       },
       "PublicDateTime": {
         "type": "string",
@@ -403,7 +416,7 @@
           "job_ref",
           "operation_ref",
           "project_ref",
-          "model_version_ref",
+          "analysis_kind_ref",
           "specification"
         ],
         "properties": {
@@ -416,7 +429,7 @@
           "project_ref": {
             "$ref": "#/components/schemas/NonEmptyText"
           },
-          "model_version_ref": {
+          "analysis_kind_ref": {
             "$ref": "#/components/schemas/NonEmptyText"
           },
           "specification": {
@@ -436,9 +449,9 @@
         "required": [
           "schema_id",
           "actor_ref",
+          "analysis_kind_ref",
           "created_at",
           "job_ref",
-          "model_version_ref",
           "operation_ref",
           "project_ref",
           "replayed",
@@ -453,13 +466,13 @@
           "actor_ref": {
             "$ref": "#/components/schemas/NonEmptyText"
           },
+          "analysis_kind_ref": {
+            "$ref": "#/components/schemas/NonEmptyText"
+          },
           "created_at": {
             "$ref": "#/components/schemas/PublicDateTime"
           },
           "job_ref": {
-            "$ref": "#/components/schemas/NonEmptyText"
-          },
-          "model_version_ref": {
             "$ref": "#/components/schemas/NonEmptyText"
           },
           "operation_ref": {
@@ -507,9 +520,9 @@
         "additionalProperties": false,
         "required": [
           "actor_ref",
+          "analysis_kind_ref",
           "created_at",
           "job_ref",
-          "model_version_ref",
           "operation_ref",
           "project_ref",
           "request_fingerprint",
@@ -520,13 +533,13 @@
           "actor_ref": {
             "$ref": "#/components/schemas/NonEmptyText"
           },
+          "analysis_kind_ref": {
+            "$ref": "#/components/schemas/NonEmptyText"
+          },
           "created_at": {
             "$ref": "#/components/schemas/PublicDateTime"
           },
           "job_ref": {
-            "$ref": "#/components/schemas/NonEmptyText"
-          },
-          "model_version_ref": {
             "$ref": "#/components/schemas/NonEmptyText"
           },
           "operation_ref": {
@@ -597,141 +610,13 @@
           }
         }
       },
-      "JobAnalysisSummaryV1": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "tasks"
-        ],
-        "properties": {
-          "tasks": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AnalysisTaskSnapshotV1"
-            }
-          }
-        }
-      },
-      "AnalysisTaskSnapshotV1": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "analysis_task_ref",
-          "analysis_kind_ref",
-          "provider_ref",
-          "state",
-          "result"
-        ],
-        "allOf": [
-          {
-            "if": {
-              "properties": {
-                "state": {
-                  "const": "completed"
-                }
-              },
-              "required": [
-                "state"
-              ]
-            },
-            "then": {
-              "properties": {
-                "result": {
-                  "$ref": "#/components/schemas/AnalysisResultSnapshotV1"
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "state": {
-                  "enum": [
-                    "queued",
-                    "active"
-                  ]
-                }
-              },
-              "required": [
-                "state"
-              ]
-            },
-            "then": {
-              "properties": {
-                "result": {
-                  "type": "null"
-                }
-              }
-            }
-          }
-        ],
-        "properties": {
-          "analysis_task_ref": {
-            "$ref": "#/components/schemas/NonEmptyText"
-          },
-          "analysis_kind_ref": {
-            "$ref": "#/components/schemas/NonEmptyText"
-          },
-          "provider_ref": {
-            "$ref": "#/components/schemas/NonEmptyText"
-          },
-          "state": {
-            "type": "string",
-            "enum": [
-              "queued",
-              "active",
-              "completed"
-            ]
-          },
-          "result": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/AnalysisResultSnapshotV1"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        }
-      },
-      "AnalysisResultSnapshotV1": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "analysis_result_ref",
-          "result_schema_id",
-          "result_fingerprint",
-          "result_byte_length",
-          "created_at"
-        ],
-        "properties": {
-          "analysis_result_ref": {
-            "$ref": "#/components/schemas/NonEmptyText"
-          },
-          "result_schema_id": {
-            "$ref": "#/components/schemas/NonEmptyText"
-          },
-          "result_fingerprint": {
-            "$ref": "#/components/schemas/Fingerprint"
-          },
-          "result_byte_length": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "created_at": {
-            "$ref": "#/components/schemas/PublicDateTime"
-          }
-        }
-      },
       "JobReadResponseV1": {
         "x-nmr-schema-id": "nmr.job.read.response.v1",
         "type": "object",
         "additionalProperties": false,
         "required": [
           "schema_id",
-          "job",
-          "analysis"
+          "job"
         ],
         "properties": {
           "schema_id": {
@@ -740,9 +625,6 @@
           },
           "job": {
             "$ref": "#/components/schemas/JobSnapshotV1"
-          },
-          "analysis": {
-            "$ref": "#/components/schemas/JobAnalysisSummaryV1"
           }
         }
       },
@@ -760,7 +642,7 @@
             "$ref": "#/components/schemas/NonEmptyText"
           },
           "analysis_result_ref": {
-            "$ref": "#/components/schemas/NonEmptyText"
+            "$ref": "#/components/schemas/AnalysisResultRef"
           }
         }
       },
@@ -787,7 +669,7 @@
             "$ref": "#/components/schemas/NonEmptyText"
           },
           "analysis_result_ref": {
-            "$ref": "#/components/schemas/NonEmptyText"
+            "$ref": "#/components/schemas/AnalysisResultRef"
           },
           "result_schema_id": {
             "$ref": "#/components/schemas/NonEmptyText"
@@ -805,6 +687,10 @@
           "canonical_result_base64": {
             "type": "string",
             "minLength": 1,
+            "not": {
+              "pattern": "\\s"
+            },
+            "pattern": "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$",
             "contentEncoding": "base64"
           }
         }
