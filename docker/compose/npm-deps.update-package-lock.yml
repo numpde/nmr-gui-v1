@@ -3,6 +3,8 @@ services:
     build:
       context: ../containers/https-egress-proxy
       dockerfile: Dockerfile
+      args:
+        PYTHON_IMAGE: ${DOCKER_BASE_IMAGE_PYTHON_PROXY:?missing_DOCKER_BASE_IMAGE_PYTHON_PROXY}
     init: true
     user: "65532:65532"
     read_only: true
@@ -33,7 +35,7 @@ services:
       retries: 10
 
   npm-deps-update-package-lock:
-    image: node:24.4.1-alpine3.22@sha256:820e86612c21d0636580206d802a726f2595366e1b867e564cbc652024151e8a
+    image: ${DOCKER_BASE_IMAGE_NODE:?missing_DOCKER_BASE_IMAGE_NODE}
     pull_policy: never
     working_dir: /tmp
     user: "${LOCAL_UID:?missing_LOCAL_UID}:${LOCAL_GID:?missing_LOCAL_GID}"

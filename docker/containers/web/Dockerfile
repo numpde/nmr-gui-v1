@@ -1,5 +1,8 @@
-ARG NODE_IMAGE=docker.io/library/node:24.4.1-alpine3.22@sha256:820e86612c21d0636580206d802a726f2595366e1b867e564cbc652024151e8a
-ARG NGINX_IMAGE=docker.io/nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+# check=skip=InvalidDefaultArgInFrom
+
+# Base image args are required; Make/Compose supplies digest-pinned refs.
+ARG NODE_IMAGE
+ARG NGINX_IMAGE
 
 FROM ${NODE_IMAGE} AS build
 

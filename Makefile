@@ -15,6 +15,10 @@ DOCKER_BASE_IMAGES = \
 	$(DOCKER_BASE_IMAGE_NODE) \
 	$(DOCKER_BASE_IMAGE_PYTHON_PROXY) \
 	$(DOCKER_BASE_IMAGE_NGINX)
+DOCKER_BASE_IMAGE_ENV := \
+	DOCKER_BASE_IMAGE_NODE=$(DOCKER_BASE_IMAGE_NODE) \
+	DOCKER_BASE_IMAGE_PYTHON_PROXY=$(DOCKER_BASE_IMAGE_PYTHON_PROXY) \
+	DOCKER_BASE_IMAGE_NGINX=$(DOCKER_BASE_IMAGE_NGINX)
 NPM_DEPS_BUILD_PROJECT = nmr-gui-npm-deps-build
 NPM_DEPS_UPDATE_PROJECT = nmr-gui-npm-deps-update
 TESTS_UNIT_PROJECT = nmr-gui-tests-unit
@@ -192,6 +196,7 @@ npm-deps/update-package-lock: guard-docker-base-images-present guard-non-root-ho
 	cleanup() { \
 		status="$$?"; \
 		$(COMPOSE_HOST_IDENTITY) \
+			$(DOCKER_BASE_IMAGE_ENV) \
 			NPM_DEPS_INPUT_DIR="$$input_dir" \
 			NPM_DEPS_OUTPUT_DIR="$$output_dir" \
 			$(NPM_DEPS_UPDATE_COMPOSE) down --remove-orphans >/dev/null 2>&1 || true; \
@@ -204,6 +209,7 @@ npm-deps/update-package-lock: guard-docker-base-images-present guard-non-root-ho
 		cp app/package-lock.json "$$input_dir/package-lock.json"; \
 	fi; \
 	$(COMPOSE_HOST_IDENTITY) \
+		$(DOCKER_BASE_IMAGE_ENV) \
 		NPM_DEPS_INPUT_DIR="$$input_dir" \
 		NPM_DEPS_OUTPUT_DIR="$$output_dir" \
 		$(NPM_DEPS_UPDATE_COMPOSE) run --build --rm npm-deps-update-package-lock; \
@@ -221,6 +227,7 @@ npm-deps/image/build-from-package-lock: guard-docker-base-images-present guard-n
 	cleanup() { \
 		status="$$?"; \
 		$(COMPOSE_HOST_IDENTITY) \
+			$(DOCKER_BASE_IMAGE_ENV) \
 			NPM_DEPS_INPUT_DIR="$$input_dir" \
 			NPM_DEPS_BUILD_CONTEXT="$$build_context" \
 			NPM_DEPS_DOCKERFILE="$(CURDIR)/docker/containers/npm-deps/Dockerfile" \
@@ -231,12 +238,14 @@ npm-deps/image/build-from-package-lock: guard-docker-base-images-present guard-n
 	trap cleanup EXIT; \
 	cp app/package.json app/package-lock.json "$$input_dir"/; \
 	$(COMPOSE_HOST_IDENTITY) \
+		$(DOCKER_BASE_IMAGE_ENV) \
 		NPM_DEPS_INPUT_DIR="$$input_dir" \
 		NPM_DEPS_BUILD_CONTEXT="$$build_context" \
 		NPM_DEPS_DOCKERFILE="$(CURDIR)/docker/containers/npm-deps/Dockerfile" \
 		$(NPM_DEPS_BUILD_COMPOSE) run --build --rm npm-deps-stage-node-modules; \
 	test -d "$$build_context/node_modules"; \
 	$(COMPOSE_HOST_IDENTITY) \
+		$(DOCKER_BASE_IMAGE_ENV) \
 		NPM_DEPS_INPUT_DIR="$$input_dir" \
 		NPM_DEPS_BUILD_CONTEXT="$$build_context" \
 		NPM_DEPS_DOCKERFILE="$(CURDIR)/docker/containers/npm-deps/Dockerfile" \
@@ -254,7 +263,7 @@ dev/up: npm-deps/image/build-from-package-lock
 	$(DEV_COMPOSE) up --remove-orphans dev
 
 web/image/build-from-source: guard-docker-base-images-present npm-deps/image/build-from-package-lock
-	$(WEB_BUILD_COMPOSE) build web
+	$(DOCKER_BASE_IMAGE_ENV) $(WEB_BUILD_COMPOSE) build web
 
 web/test/runtime-config: web/image/build-from-source
 	! docker run --rm \

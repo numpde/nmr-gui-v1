@@ -1,7 +1,10 @@
 # syntax=docker/dockerfile:1.19
+# check=skip=InvalidDefaultArgInFrom
 
 # Minimal HTTPS CONNECT proxy for dependency fetch lanes.
-FROM docker.io/library/python:3.13-alpine@sha256:420cd0bf0f3998275875e02ecd5808168cf0843cbb4d3c536432f729247b2acc
+# Base image args are required; Make/Compose supplies digest-pinned refs.
+ARG PYTHON_IMAGE
+FROM ${PYTHON_IMAGE}
 
 RUN addgroup -S egressproxy \
   && adduser -S -D -H -u 65532 -G egressproxy egressproxy

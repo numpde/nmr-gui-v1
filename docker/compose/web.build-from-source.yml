@@ -4,3 +4,6 @@ services:
     build:
       context: ../..
       dockerfile: docker/containers/web/Dockerfile
+      args:
+        NODE_IMAGE: ${DOCKER_BASE_IMAGE_NODE:?missing_DOCKER_BASE_IMAGE_NODE}
+        NGINX_IMAGE: ${DOCKER_BASE_IMAGE_NGINX:?missing_DOCKER_BASE_IMAGE_NGINX}

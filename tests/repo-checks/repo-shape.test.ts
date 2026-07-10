@@ -197,16 +197,32 @@ function makeRecipeLinesForTarget(makefile: string, target: string): string[] {
   return recipeLines;
 }
 
-function dockerfileArgs(content: string): Map<string, string> {
-  const args = new Map<string, string>();
-  for (const line of content.split("\n")) {
-    const match = line.match(/^ARG\s+(\w+)=(.+)$/);
+function makeSimpleVariables(makefile: string): Map<string, string> {
+  const variables = new Map<string, string>();
+  for (const line of makefile.split("\n")) {
+    const match = line.match(/^([A-Z0-9_]+)\s*(?::=|=)\s*(\S.*?)\s*$/);
     if (match?.[1] !== undefined && match[2] !== undefined) {
-      args.set(match[1], match[2]);
+      variables.set(match[1], match[2]);
+    }
+  }
+  return variables;
+}
+
+function dockerfileArgNames(content: string): Set<string> {
+  const args = new Set<string>();
+  for (const line of content.split("\n")) {
+    const match = line.match(/^ARG\s+(\w+)(?:=.+)?$/);
+    if (match?.[1] !== undefined) {
+      args.add(match[1]);
     }
   }
   return args;
 }
+
+type BaseImageArgMapping = {
+  composeArgName: string;
+  makeVariableName: string;
+};
 
 function sourceFiles(): string[] {
   return walk("app/src").filter((relativePath) =>
@@ -756,32 +772,130 @@ describe("repository shape", () => {
     }
   });
 
-  it("keeps Dockerfiles pinned and dependency build context narrow", () => {
+  it("keeps upstream base image refs digest-pinned in Make", () => {
+    const makeVariables = makeSimpleVariables(readRepoFile("Makefile"));
+    const baseImageVariableNames = [
+      "DOCKER_BASE_IMAGE_NGINX",
+      "DOCKER_BASE_IMAGE_NODE",
+      "DOCKER_BASE_IMAGE_PYTHON_PROXY"
+    ];
+
+    for (const variableName of baseImageVariableNames) {
+      expect(
+        makeVariables.has(variableName),
+        `${variableName} must be a Make-owned base image ref`
+      ).toBe(true);
+    }
+
+    for (const variableName of baseImageVariableNames) {
+      expect(
+        makeVariables.get(variableName),
+        `${variableName} must be a full digest-pinned image ref`
+      ).toMatch(/^[\w./-]+:[\w.-]+@sha256:[a-f0-9]{64}$/);
+    }
+  });
+
+  it("keeps Dockerfiles on Make-owned base image args", () => {
+    const makeVariables = makeSimpleVariables(readRepoFile("Makefile"));
+    const expectedArgsByDockerfile = new Map<string, BaseImageArgMapping[]>([
+      [
+        "docker/containers/https-egress-proxy/Dockerfile",
+        [
+          {
+            composeArgName: "PYTHON_IMAGE",
+            makeVariableName: "DOCKER_BASE_IMAGE_PYTHON_PROXY"
+          }
+        ]
+      ],
+      [
+        "docker/containers/npm-deps/Dockerfile",
+        [
+          {
+            composeArgName: "NODE_IMAGE",
+            makeVariableName: "DOCKER_BASE_IMAGE_NODE"
+          }
+        ]
+      ],
+      [
+        "docker/containers/web/Dockerfile",
+        [
+          {
+            composeArgName: "NODE_IMAGE",
+            makeVariableName: "DOCKER_BASE_IMAGE_NODE"
+          },
+          {
+            composeArgName: "NGINX_IMAGE",
+            makeVariableName: "DOCKER_BASE_IMAGE_NGINX"
+          }
+        ]
+      ]
+    ]);
+
     for (const relativePath of walk("docker/containers")) {
       if (!relativePath.endsWith("Dockerfile")) {
         continue;
       }
+      const expectedArgs = expectedArgsByDockerfile.get(relativePath);
+      expect(
+        expectedArgs,
+        `${relativePath} must have reviewed base image args`
+      ).toBeDefined();
+
       const dockerfile = readRepoFile(relativePath);
+      expect(
+        dockerfile,
+        `${relativePath} must explicitly silence BuildKit's expected no-default FROM arg warning`
+      ).toContain("# check=skip=InvalidDefaultArgInFrom");
+      expect(
+        dockerfile,
+        `${relativePath} must document the required FROM arg owner`
+      ).toContain(
+        "# Base image args are required; Make/Compose supplies digest-pinned refs."
+      );
       const fromLines = dockerfile
         .split("\n")
         .filter((line) => line.trimStart().startsWith("FROM "));
       expect(fromLines.length).toBeGreaterThan(0);
-      const args = dockerfileArgs(dockerfile);
-      for (const fromLine of fromLines) {
-        expect(fromLine).toMatch(
-          /^FROM (?:\$\{\w+\}|.+@sha256:[a-f0-9]{64})(?:\s+AS\s+\S+)?$/
+      const argNames = dockerfileArgNames(dockerfile);
+
+      for (const { composeArgName, makeVariableName } of expectedArgs ?? []) {
+        expect(
+          makeVariables.has(makeVariableName),
+          `${relativePath} maps to known Make variable ${makeVariableName}`
+        ).toBe(true);
+        expect(
+          [...argNames],
+          `${relativePath} must declare ${composeArgName}`
+        ).toContain(composeArgName);
+        expect(
+          dockerfile,
+          `${relativePath} must not default ${composeArgName}`
+        ).toMatch(new RegExp(`^ARG\\s+${composeArgName}$`, "m"));
+        expect(
+          dockerfile,
+          `${relativePath} must use ${composeArgName} for its FROM line`
+        ).toMatch(
+          new RegExp(`^FROM \\$\\{${composeArgName}\\}(?:\\s+AS\\s+\\S+)?$`, "m")
         );
+      }
+
+      for (const fromLine of fromLines) {
+        expect(fromLine).toMatch(/^FROM \$\{\w+\}(?:\s+AS\s+\S+)?$/);
         expect(fromLine).not.toMatch(/:latest\b/);
-        const argName = fromLine.match(/^FROM \$\{(\w+)\}/)?.[1];
-        if (argName !== undefined) {
+      }
+
+      for (const baseImageRef of makeVariables.values()) {
+        if (baseImageRef.includes("@sha256:")) {
           expect(
-            args.get(argName),
-            `${relativePath} ${argName} must be digest-pinned`
-          ).toMatch(/@sha256:[a-f0-9]{64}$/);
+            dockerfile,
+            `${relativePath} must not duplicate Make-owned base image ref ${baseImageRef}`
+          ).not.toContain(baseImageRef);
         }
       }
     }
+  });
 
+  it("keeps dependency build context narrow", () => {
     const dockerignoreLines = readRepoFile(".dockerignore")
       .split("\n")
       .map((line) => line.trim())
@@ -1167,8 +1281,8 @@ describe("repository shape", () => {
   });
 
   it("keeps npm dependency Node staging services from pulling at compose runtime", () => {
-    const pinnedNodeImage =
-      "image: node:24.4.1-alpine3.22@sha256:820e86612c21d0636580206d802a726f2595366e1b867e564cbc652024151e8a";
+    const nodeImageReference =
+      "image: ${DOCKER_BASE_IMAGE_NODE:?missing_DOCKER_BASE_IMAGE_NODE}";
     const nodeStagingServices = [
       {
         composeFile: "docker/compose/npm-deps.build-from-package-lock.yml",
@@ -1182,10 +1296,78 @@ describe("repository shape", () => {
 
     for (const { composeFile, serviceName } of nodeStagingServices) {
       const service = composeServiceBlock(readRepoFile(composeFile), serviceName);
-      expect(service, `${composeFile} ${serviceName}`).toContain(pinnedNodeImage);
+      expect(service, `${composeFile} ${serviceName}`).toContain(
+        nodeImageReference
+      );
       expect(service, `${composeFile} ${serviceName}`).toContain(
         "pull_policy: never"
       );
+    }
+  });
+
+  it("passes Make-owned base image refs into Compose builds", () => {
+    const buildArgsByComposeService = [
+      {
+        composeFile: "docker/compose/npm-deps.build-from-package-lock.yml",
+        serviceName: "npm-deps-egress-proxy",
+        args: [
+          {
+            composeArgName: "PYTHON_IMAGE",
+            makeVariableName: "DOCKER_BASE_IMAGE_PYTHON_PROXY"
+          }
+        ]
+      },
+      {
+        composeFile: "docker/compose/npm-deps.build-from-package-lock.yml",
+        serviceName: "npm-deps",
+        args: [
+          {
+            composeArgName: "NODE_IMAGE",
+            makeVariableName: "DOCKER_BASE_IMAGE_NODE"
+          }
+        ]
+      },
+      {
+        composeFile: "docker/compose/npm-deps.update-package-lock.yml",
+        serviceName: "npm-deps-egress-proxy",
+        args: [
+          {
+            composeArgName: "PYTHON_IMAGE",
+            makeVariableName: "DOCKER_BASE_IMAGE_PYTHON_PROXY"
+          }
+        ]
+      },
+      {
+        composeFile: "docker/compose/web.build-from-source.yml",
+        serviceName: "web",
+        args: [
+          {
+            composeArgName: "NODE_IMAGE",
+            makeVariableName: "DOCKER_BASE_IMAGE_NODE"
+          },
+          {
+            composeArgName: "NGINX_IMAGE",
+            makeVariableName: "DOCKER_BASE_IMAGE_NGINX"
+          }
+        ]
+      }
+    ];
+
+    for (const { composeFile, serviceName, args } of buildArgsByComposeService) {
+      const service = composeServiceBlock(readRepoFile(composeFile), serviceName);
+      const build = yamlBlock(service, "build");
+      expect(
+        build,
+        `${composeFile} ${serviceName} must have a build block`
+      ).not.toBe("");
+      for (const { composeArgName, makeVariableName } of args) {
+        expect(
+          build,
+          `${composeFile} ${serviceName} must pass ${composeArgName}`
+        ).toContain(
+          `${composeArgName}: \${${makeVariableName}:?missing_${makeVariableName}}`
+        );
+      }
     }
   });
 });
