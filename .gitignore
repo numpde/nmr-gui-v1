@@ -9,6 +9,9 @@ config/runtime/*.env
 .agents/
 .codex/
 
+# Local Make runtime state
+.make/
+
 # JavaScript app dependencies and build output
 app/node_modules/
 app/dist/

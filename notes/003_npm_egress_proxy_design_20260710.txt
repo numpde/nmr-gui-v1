@@ -61,6 +61,11 @@ final `nmr-gui/npm-deps:built-from-package-lock` image is built from staged
 `node_modules` with Docker build networking disabled. Base images are a separate
 bootstrap/CI action: `make docker/base-images/pull` refreshes digest-pinned base
 images, while ordinary lanes require those images to already be present locally.
+Container Dockerfiles must not declare parser directives such as `# syntax=` or
+`# check=`. This intentionally accepts BuildKit's no-default `ARG` warning for
+`FROM ${...}` lines: Make/Compose remains the only owner of required
+digest-pinned image refs, and ordinary lanes must not add hidden frontend
+resolution or Dockerfile-local image defaults.
 
 Engine Boundary
 
@@ -78,6 +83,9 @@ Design Rules
   this rule unless they are provably lane-local.
 - Treat Make targets as the supported dependency-lane entrypoints; they own the
   temporary input/output directories that keep Compose from seeing the checkout.
+- Serialize npm dependency materialization lanes with a repo-local ignored lock.
+  They share fixed Compose project names and one final dependency image tag, so
+  concurrent fetch/build runs should wait instead of racing.
 - Do not merge lane policy just because lanes use the same dependency image;
   network, write, port, and artifact semantics still define separate lanes.
 - Keep the npm registry allowlist in code, not Compose or Make.

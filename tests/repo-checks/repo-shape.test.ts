@@ -300,6 +300,21 @@ function makeWords(value: string): string[] {
     .filter((word) => word.length > 0);
 }
 
+function expectRecipeAcquiresLockBefore(
+  recipeLines: string[],
+  lockVariableName: string,
+  requiredLaterText: string
+): void {
+  const recipe = recipeLines.join("\n");
+  const lockOpenIndex = recipe.indexOf(`>"$(${lockVariableName})"`);
+  const lockAcquireIndex = recipe.indexOf("flock 9");
+  const laterIndex = recipe.indexOf(requiredLaterText);
+
+  expect(lockOpenIndex, `${lockVariableName} must be opened by the recipe`).toBeGreaterThanOrEqual(0);
+  expect(lockAcquireIndex, `${lockVariableName} fd must be locked`).toBeGreaterThan(lockOpenIndex);
+  expect(laterIndex, `${requiredLaterText} must stay inside the serialized region`).toBeGreaterThan(lockAcquireIndex);
+}
+
 function dockerfileArgNames(content: string): Set<string> {
   const args = new Set<string>();
   for (const line of content.split("\n")) {
@@ -664,6 +679,20 @@ describe("repository shape", () => {
     expect(makefile).toContain(
       "DOCKER_BASE_IMAGES = $(sort $(DOCKER_BASE_IMAGES_NPM_DEPS) $(DOCKER_BASE_IMAGES_WEB))"
     );
+    expect(makefile).toContain(
+      "NPM_DEPS_COMPOSE_LOCK = $(CURDIR)/.make/locks/npm-deps-compose.lock"
+    );
+    expect(readRepoFile(".gitignore")).toContain(".make/");
+    expectRecipeAcquiresLockBefore(
+      makeRecipeLinesForTarget(makefile, "npm-deps/update-package-lock"),
+      "NPM_DEPS_COMPOSE_LOCK",
+      "$(MAKE) guard-npm-deps-update-worktree"
+    );
+    expectRecipeAcquiresLockBefore(
+      makeRecipeLinesForTarget(makefile, "npm-deps/image/build-from-package-lock"),
+      "NPM_DEPS_COMPOSE_LOCK",
+      "$(NPM_DEPS_BUILD_COMPOSE) run --build --rm npm-deps-stage-node-modules"
+    );
     const baseImageGuardRecipe = makeRecipeLinesForTarget(
       makefile,
       "guard-docker-base-images/npm-deps-present guard-docker-base-images/web-present"
@@ -672,7 +701,7 @@ describe("repository shape", () => {
     expect(baseImageGuardRecipe).toContain("make docker/base-images/pull");
     expect(baseImageGuardRecipe).toContain("$(DOCKER_BASE_IMAGES_REQUIRED)");
     expect(makefile).toMatch(
-      /^npm-deps\/update-package-lock: guard-docker-base-images\/npm-deps-present guard-non-root-host-writes guard-npm-deps-update-worktree$/m
+      /^npm-deps\/update-package-lock: guard-docker-base-images\/npm-deps-present guard-non-root-host-writes$/m
     );
     expect(makefile).toMatch(
       /^npm-deps\/image\/build-from-package-lock: guard-docker-base-images\/npm-deps-present guard-non-root-host-writes$/m
@@ -988,8 +1017,8 @@ describe("repository shape", () => {
       const dockerfile = readRepoFile(relativePath);
       expect(
         dockerfile,
-        `${relativePath} must explicitly silence BuildKit's expected no-default FROM arg warning`
-      ).toContain("# check=skip=InvalidDefaultArgInFrom");
+        `${relativePath} must not depend on Dockerfile parser directives during ordinary lanes`
+      ).not.toMatch(/^#\s*(?:syntax|check)\s*=/m);
       expect(
         dockerfile,
         `${relativePath} must document the required FROM arg owner`
@@ -1356,10 +1385,10 @@ describe("repository shape", () => {
     );
     const dockerfile = readRepoFile("docker/containers/https-egress-proxy/Dockerfile");
 
-    expect(dockerfile).toContain(
-      "COPY --chmod=0555 https_egress_proxy.py /usr/local/bin/https-egress-proxy"
-    );
     expect(dockerfile).toContain("USER 65532:65532");
+    expect(dockerfile).toContain(
+      'ENTRYPOINT ["python3", "/usr/local/bin/https-egress-proxy"]'
+    );
     expect(dockerfile).not.toMatch(/\b(?:apk|pip|npm|curl|wget)\b/);
 
     expect(proxy).toContain('ALLOWED_CONNECT_TARGET = ("registry.npmjs.org", 443)');

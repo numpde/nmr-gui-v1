@@ -1,5 +1,3 @@
-# check=skip=InvalidDefaultArgInFrom
-
 # Base image args are required; Make/Compose supplies digest-pinned refs.
 ARG NODE_IMAGE
 ARG NGINX_IMAGE

@@ -31,6 +31,10 @@ WEB_BUILD_PROJECT = nmr-gui-web-build
 WEB_PROJECT = nmr-gui-web
 API_CONTRACT_UPDATE_PROJECT = nmr-gui-api-contract-update
 COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
+# The npm dependency lanes share a final image tag and fixed compose projects.
+# Serialize them instead of making parallel fetch/build races observable to
+# operators.
+NPM_DEPS_COMPOSE_LOCK = $(CURDIR)/.make/locks/npm-deps-compose.lock
 NPM_DEPS_BUILD_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(NPM_DEPS_BUILD_PROJECT) \
 	-f docker/compose/npm-deps.shared-egress.yml \
@@ -198,8 +202,12 @@ guard-api-contract-update-worktrees:
 		exit 2; \
 	fi
 
-npm-deps/update-package-lock: guard-docker-base-images/npm-deps-present guard-non-root-host-writes guard-npm-deps-update-worktree
-	@input_dir="$$(mktemp -d)"; \
+npm-deps/update-package-lock: guard-docker-base-images/npm-deps-present guard-non-root-host-writes
+	@mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
+	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
+	flock 9; \
+	$(MAKE) guard-npm-deps-update-worktree; \
+	input_dir="$$(mktemp -d)"; \
 	output_dir="$$(mktemp -d)"; \
 	cleanup() { \
 		status="$$?"; \
@@ -230,7 +238,10 @@ npm-deps/image/build-from-package-lock: guard-docker-base-images/npm-deps-presen
 			'Missing app/package-lock.json. Run make npm-deps/update-package-lock first.' >&2; \
 		exit 2; \
 	}
-	@input_dir="$$(mktemp -d)"; \
+	@mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
+	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
+	flock 9; \
+	input_dir="$$(mktemp -d)"; \
 	build_context="$$(mktemp -d)"; \
 	cleanup() { \
 		status="$$?"; \
