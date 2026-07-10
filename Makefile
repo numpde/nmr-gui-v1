@@ -268,6 +268,10 @@ guard-nmr-gui-edge-network-present:
 	@if [ -z "$${NMR_GUI_EDGE_NETWORK:-}" ]; then \
 		printf '%s\n' 'NMR_GUI_EDGE_NETWORK is required for edge-routed runtime lanes.' >&2; \
 		exit 2; \
+	fi; \
+	if ! docker network inspect -- "$${NMR_GUI_EDGE_NETWORK}" >/dev/null 2>&1; then \
+		printf '%s\n' "NMR_GUI_EDGE_NETWORK must name an accessible existing Docker network: $${NMR_GUI_EDGE_NETWORK}" >&2; \
+		exit 2; \
 	fi
 
 guard-runtime-compose-shape:

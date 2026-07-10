@@ -746,6 +746,14 @@ describe("repository shape", () => {
     expect(makefile).toContain("NMR_API_ORIGIN is required.");
     expect(makefile).toContain("NMR_GUI_EDGE_NETWORK is required for");
     expect(makefile).toContain("NMR_API_ORIGIN must be HTTPS");
+    const edgeNetworkGuard = makeRecipeLinesForTarget(
+      makefile,
+      "guard-nmr-gui-edge-network-present"
+    ).join("\n");
+    expect(edgeNetworkGuard).toContain(
+      'docker network inspect -- "$${NMR_GUI_EDGE_NETWORK}"'
+    );
+    expect(edgeNetworkGuard).not.toMatch(/docker network create/);
     expect(makefile).toContain("'Hot path:'");
     expect(makefile).toContain(
       "'  make docker/base-images/pull                 Pull pinned base images once per daemon.'"

@@ -42,8 +42,10 @@ the only host-port runtime. There is no `web/solo/up`.
 
 The edge aliases are Docker DNS endpoints for the Traefik repo to consume, not
 routes or public-safety controls. Dev and web can coexist on one edge network,
-so their aliases differ. This repo does not create routes or claim that live
-Traefik routing was tested.
+so their aliases differ. `dev/up` and `web/up` verify that the configured
+external network exists and is accessible; creation remains the edge-repo
+responsibility. This repo does not create routes or claim that live Traefik
+routing was tested.
 
 The browser-visible API origin is passed through as runtime configuration; it
 is not a Docker-internal upstream. Edge dev sets
