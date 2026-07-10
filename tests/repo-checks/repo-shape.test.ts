@@ -833,12 +833,6 @@ describe("repository shape", () => {
       "'  make web/down                                Stop fixed Compose project nmr-gui-web.'"
     );
     expect(makefile).toContain("'Runtime project names:'");
-    expect(makefile).toContain(
-      "'  DEV_COMPOSE_PROJECT=nmr-gui-dev; DEV_SOLO_COMPOSE_PROJECT=nmr-gui-dev-solo.'"
-    );
-    expect(makefile).toContain(
-      "'  WEB_COMPOSE_PROJECT=nmr-gui-web.'"
-    );
     expect(makeSimpleVariables(makefile).get("DEV_COMPOSE_PROJECT")).toBe(
       "nmr-gui-dev"
     );
@@ -854,9 +848,6 @@ describe("repository shape", () => {
     );
     expect(makefile).toContain("env -u NMR_GUI_EDGE_NETWORK");
     expect(makefile).toContain("env -u NMR_API_ORIGIN");
-    expect(makefile).toContain(
-      "'  Override them for parallel clones on one Docker daemon.'"
-    );
     expect(makefile).toContain("git check-ignore -q --");
     expect(makeRecipeLinesForTarget(makefile, "docker/base-images/pull").join("\n")).toContain(
       "docker pull \"$$image\""

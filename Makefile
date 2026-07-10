@@ -38,11 +38,10 @@ DOCKER_BASE_IMAGE_ENV := \
 FINAL_IMAGE_ENV := \
 	NPM_DEPS_IMAGE=$(NPM_DEPS_IMAGE) \
 	WEB_IMAGE=$(WEB_IMAGE)
-# Compose project names are fixed operator names, not per-checkout hashes. This
-# keeps `docker ps` and `make * /down` predictable for the normal single-checkout
-# workflow; running multiple clones on one Docker daemon requires explicit Make
-# variable overrides such as `DEV_SOLO_COMPOSE_PROJECT=...` or
-# `WEB_COMPOSE_PROJECT=...`.
+# Fixed Compose project names and final image tags assume one active checkout
+# per Docker daemon. Same-daemon parallel checkouts are unsupported for now;
+# command-line overrides remain mechanically possible but are not documented
+# or promised as an isolation scheme.
 NPM_DEPS_BUILD_PROJECT = nmr-gui-npm-deps-build
 NPM_DEPS_UPDATE_PROJECT = nmr-gui-npm-deps-update
 TESTS_UNIT_PROJECT = nmr-gui-tests-unit
@@ -151,7 +150,7 @@ help:
 		'Runtime project names:' \
 		'  DEV_COMPOSE_PROJECT=nmr-gui-dev; DEV_SOLO_COMPOSE_PROJECT=nmr-gui-dev-solo.' \
 		'  WEB_COMPOSE_PROJECT=nmr-gui-web.' \
-		'  Override them for parallel clones on one Docker daemon.' \
+		'  Same-daemon parallel checkouts are unsupported for now.' \
 		'' \
 		'Meta:' \
 		'  make help                                    Show this operator map.'

@@ -71,12 +71,13 @@ the only owner of dev port publication. `dev.up.yml`, `dev.solo.up.yml`, and
 external network from `NMR_GUI_EDGE_NETWORK`. Rendered Compose config is the
 authority for the effective lane shape.
 
-The default Compose project names are `nmr-gui-dev`, `nmr-gui-dev-solo`, and
-`nmr-gui-web`. They assume one checkout per Docker daemon; parallel clones must
-override the project variables. Up guards own required variable checks. Down
-targets use inert values only to satisfy Compose interpolation during cleanup;
-they are not runtime defaults. Make targets are the supported operator
-entrypoints.
+The fixed Compose project names and final image tags assume one active checkout
+per Docker daemon. Same-daemon parallel checkouts are unsupported for now.
+Command-line variable overrides remain mechanically possible but are not
+documented or promised as an isolation scheme. Up guards own required variable
+checks. Down targets use inert values only to satisfy Compose interpolation
+during cleanup; they are not runtime defaults. Make targets are the supported
+operator entrypoints.
 
 The committed examples are exactly:
 
