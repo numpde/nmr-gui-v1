@@ -1,0 +1,264 @@
+NPM Egress Proxy Design
+
+Purpose
+
+The dependency posture separates the powers a compromised npm package would need
+to do damage. Networked dependency lanes must not run npm lifecycle code, and
+lanes that execute package code later must not also have writable repo access
+and a package-usable communication path.
+
+Here, a package-usable communication path means network access available to npm
+package code at execution time, not proxy-mediated registry fetches while npm
+lifecycle scripts are disabled.
+
+Package-code execution includes npm lifecycle scripts, `npm run ...`, Vite
+plugins, TypeScript tooling, test runners, and package CLIs. Docker build
+networking counts as communication while package code runs.
+
+Here, consequential write access means writable state that can affect the
+checkout, committed metadata, built artifacts, staged dependency artifacts, or
+later trusted lanes. Ephemeral scratch writes are tolerated only when they cannot
+become inputs to another lane, and they remain part of the lane's threat model.
+
+Dependency lanes still need network access to fetch from npm. That access belongs
+to the reviewed npm dependency lanes and must go through the npm egress proxy.
+The final dependency-image Docker build step is offline; other lanes consume the
+materialized dependency image and may invoke only that shared dependency-image
+prerequisite.
+
+Boundary
+
+The proxy is a tiny HTTPS CONNECT tunnel used only by npm dependency lanes. It
+allows `registry.npmjs.org:443` and rejects every other CONNECT target. The
+allowlist is source-owned in
+`docker/containers/https-egress-proxy/https_egress_proxy.py`; it is not an env
+var, Compose option, or operator override. Plain HTTP requests are rejected
+except `GET /healthz`. The proxy allowlists the CONNECT authority, not npm
+request paths, package names, tarball integrity, or registry behavior; npm audit
+and fund remain disabled because TLS payloads are intentionally opaque to the
+proxy.
+
+Runtime Shape
+
+The proxy runs as a non-root, read-only container with dropped capabilities,
+no-new-privileges, bounded pids/memory, and a small tmpfs. Networked npm
+dependency services join only the internal npm network and reach the internet
+only through `http://npm-deps-egress-proxy:8080`. Only the proxy joins the
+egress-capable network. Npm lifecycle scripts stay disabled in networked
+dependency lanes, and lanes with consequential writable outputs must stay
+explicit and guarded.
+
+DNS and Target Safety
+
+CONNECT targets are parsed strictly, require port 443, and are normalized before
+comparison. DNS results must be global addresses; private, loopback, link-local,
+or otherwise non-global results are rejected instead of tunneled.
+
+Build Boundary
+
+The proxy exists for dependency fetches, not for final image construction. The
+final `nmr-gui/npm-deps:built-from-package-lock` image is built from staged
+`node_modules` with Docker build networking disabled. Base images are a separate
+bootstrap/CI action: `make docker/base-images/pull` refreshes digest-pinned base
+images, while ordinary lanes require those images to already be present locally.
+
+Engine Boundary
+
+The current operator surface is Docker Compose: `Makefile` sets
+`DOCKER_COMPOSE = docker compose`, and repo-checks inspect Docker Compose source
+files. Podman or another Compose implementation is not promised by this note.
+If engine portability becomes a goal, add rendered/effective checks for that
+engine before treating the same network, build, mount, and hardening claims as
+proven there.
+
+Design Rules
+
+- Do not co-locate npm package-code execution, consequential write access, and
+  any package-usable communication path in one lane. Scratch writes do not relax
+  this rule unless they are provably lane-local.
+- Treat Make targets as the supported dependency-lane entrypoints; they own the
+  temporary input/output directories that keep Compose from seeing the checkout.
+- Do not merge lane policy just because lanes use the same dependency image;
+  network, write, port, and artifact semantics still define separate lanes.
+- Keep the npm registry allowlist in code, not Compose or Make.
+- Keep npm registry configuration and package metadata aligned with that
+  allowlist; arbitrary tarball or non-registry sources require a new decision.
+- Keep npm proxy env confined to the reviewed npm dependency Compose lanes. When
+  those lanes are DRYed, move shared proxy env into one reviewed fragment without
+  moving lane commands or writable mounts.
+- Keep lane-specific commands and writable mounts in lane files.
+- Disable networking for deployable artifact builds that execute package code.
+  Any exception must first remove package-code execution or consequential
+  artifact writes from that lane.
+- Do not add general HTTP forwarding; npm should use HTTPS CONNECT through the
+  proxy.
+- Do not give non-proxy services the egress network.
+- Repo-checks currently assert proxy-only egress, no operator proxy override,
+  the hard-coded registry target, retained global-address DNS filtering, core npm
+  registry plus selected proxy/lifecycle env, internal-only dependency npm
+  services, and the offline final deps image build. Audit/fund env,
+  lifecycle-command redundancy, and some dependency-lane details remain
+  repo-check gaps below.
+
+Current Enforcement
+
+Implementation currently enforces:
+
+- Networked npm lanes disable lifecycle scripts both through
+  `npm_config_ignore_scripts=true` and command-line `--ignore-scripts`.
+- Make-backed networked npm lanes receive temporary manifest inputs, not the
+  whole repository.
+- Networked npm lanes copy manifest inputs into a temp workdir before running
+  npm. This prevents checkout exposure and is defense in depth, not a substitute
+  for disabled lifecycle scripts.
+- Make-backed networked npm lanes write only staged dependency/package-metadata
+  outputs or the explicit lockfile-update output. This is acceptable only
+  because lifecycle scripts are disabled; if npm/package metadata processing is
+  later treated as package-code execution, this lane must be redesigned.
+- The lockfile-update lane has a clean-worktree guard before it writes committed
+  dependency metadata.
+- Later build/test/dev lanes consume `nmr-gui/npm-deps:built-from-package-lock`
+  instead of resolving npm dependencies directly.
+- Unit and repo-check lanes execute package tooling with `network_mode: none`,
+  read-only project mounts, and tmpfs scratch paths.
+- The dev lane executes package tooling and exposes a loopback server. Its safety
+  claim is not "no communication"; it is that source mounts stay read-only,
+  writes stay tmpfs-only, and the lane is not used to produce dependency or
+  deployable artifacts.
+- Only the proxy service joins the egress-capable npm network; npm-running
+  dependency services join only the internal npm network.
+- Npm-running dependency services use the reviewed proxy env for HTTP(S), npm
+  proxy, and no-proxy settings.
+- Npm audit and fund remain disabled in networked dependency lanes.
+- The proxy stays fixed non-root, read-only, no-new-privileges,
+  capability-dropped, and resource-bounded.
+- Npm-running dependency services are configured with read-only filesystems,
+  internal-only networking, temp workdirs, tmpfs, and guarded non-root host
+  uid/gid; effective mount coverage remains a repo-check gap below.
+- `make docker/base-images/pull` remains the explicit base-image refresh lane,
+  and ordinary lanes fail fast when digest-pinned base images are absent.
+- Final `nmr-gui/npm-deps:built-from-package-lock` Docker build uses staged
+  `node_modules` and `build.network: none`.
+- The final npm-deps Dockerfile does not run `npm ci` or `npm install`.
+
+Implementation Priority
+
+Fix the deployable web build network boundary first, because it is the current
+execution/write/communication combination. Then turn the existing dependency
+lane posture into repo-check contracts before DRYing duplicated Compose policy.
+Optional rendered, engine-portability, and live-egress proofs should stay outside
+default `make tests` unless they become deliberate operator or CI requirements.
+
+Separate Policy Decisions
+
+- Exact direct dependency versions are already decided by Decision 56 in
+  `notes/001_nmr_gui_design_questions_20260706.txt`. Enforce that as a
+  dependency-repeatability rule, not as evidence that semver ranges would violate
+  the egress-proxy source boundary.
+- Decide whether `npm:` aliases should be banned as a direct-dependency identity
+  rule. Aliases may still resolve through the npm registry, so they are not
+  rejected by the egress-source policy alone.
+- Decide whether `npm_config_update_notifier=false` belongs in the dependency
+  lane env table. Keep the setting out of `.npmrc` unless `.npmrc` becomes a
+  reviewed source file.
+- Decide whether Podman/rootless engine support is in scope. Until then, Docker
+  Compose is the only promised engine boundary.
+
+Implementation Checklist
+
+Each item should land as a small commit with a focused repo-check or lane proof.
+
+- [ ] Web build network boundary
+  - [ ] Treat this as the current highest-risk gap: the web Docker build runs
+        `npm run build`, produces the deployable artifact, and currently lacks
+        `build.network: none`.
+  - [ ] Add `network: none` under the `web` service build block in
+        `docker/compose/web.build-from-source.yml`.
+  - [ ] Add a repo-check that reads the `web` service build block and requires
+        `network: none`.
+  - [ ] Verify `make web/image/build-from-source` still builds from local,
+        digest-pinned base images and the materialized npm-deps image.
+
+- [ ] Shared npm egress env/command contract
+  - [ ] In `tests/repo-checks/repo-shape.test.ts`, define one expected npm
+        egress env table owned by the dependency-lane check.
+  - [ ] Apply the table to `npm-deps-stage-node-modules` and
+        `npm-deps-update-package-lock`.
+  - [ ] Include upper/lower proxy vars, npm proxy vars, `NO_PROXY`/`no_proxy`,
+        registry, tmpfs cache path, `audit=false`, `fund=false`, and
+        `npm_config_ignore_scripts=true`.
+  - [ ] Check each networked dependency command includes `--ignore-scripts`.
+
+- [ ] Egress proxy hardening contract
+  - [ ] Check `npm-deps-egress-proxy` in both dependency Compose files uses
+        non-root user `65532:65532`.
+  - [ ] Check `read_only: true`, `security_opt: no-new-privileges:true`,
+        `cap_drop: ALL`, bounded `pids_limit`/`mem_limit`, and tmpfs.
+  - [ ] Keep these checks in the dependency-lane repo-check block so proxy
+        posture and npm lane posture evolve together.
+
+- [ ] Npm dependency mount contract
+  - [ ] Build on the existing generic compose checks; do not duplicate them
+        broadly.
+  - [ ] Check `npm-deps-stage-node-modules` has exactly the temp input mount and
+        the staged build-context output mount expected by the Make target.
+  - [ ] Check `npm-deps-update-package-lock` has exactly the temp input mount
+        and lockfile-output mount expected by the Make target.
+  - [ ] Check neither networked dependency service mounts `../..`, `../../app`,
+        or any whole checkout path.
+
+- [ ] Package metadata source policy
+  - [ ] Add a `package.json` repo-check over direct dependency sections:
+        `dependencies`, `devDependencies`, `optionalDependencies`, and
+        `peerDependencies`.
+  - [ ] Reject non-registry spec forms such as
+        git/file/link/workspace/URL/tarball specs.
+  - [ ] Do not reject semver ranges here; ranges are egress-compatible when the
+        lockfile source policy holds.
+
+- [ ] Package metadata repeatability policy
+  - [ ] In the same `package.json` repo-check area, enforce Decision 56's exact
+        direct-version rule for `dependencies` and `devDependencies`.
+  - [ ] Keep failures and comments clear that ranges are rejected by the
+        repeatability policy, not by the egress-source policy.
+
+- [ ] Lockfile source policy
+  - [ ] Add a `package-lock.json` repo-check over `packages`.
+  - [ ] For every `node_modules/...` package entry with `resolved`, require
+        `https://registry.npmjs.org/`.
+  - [ ] For every such resolved entry, require `integrity`.
+  - [ ] Reject non-registry `resolved` URLs.
+
+- [ ] DRY dependency Compose egress policy
+  - [ ] Do this only after the env, hardening, mount, and network repo-checks
+        above protect the duplicated current shape.
+  - [ ] Extract the shared proxy service, internal/egress networks, and shared
+        npm proxy env into one clearly named Compose fragment, for example
+        `docker/compose/npm-deps.shared-egress.yml`.
+  - [ ] Keep `npm-deps-stage-node-modules` and
+        `npm-deps-update-package-lock` commands, writable mounts, and output
+        semantics in their lane-specific Compose files.
+  - [ ] Keep Make compose variables explicit: each dependency lane should list
+        the shared egress fragment first and the lane-specific fragment second.
+  - [ ] Verify both dependency lanes still pass the same repo-check table after
+        the extraction.
+
+- [ ] Optional rendered Compose proof
+  - [ ] Add only if source checks cannot express the effective value being
+        protected.
+  - [ ] Keep rendered proof narrow: merged build network, networks, or volumes.
+  - [ ] Do not replace source-owned repo-checks with a broad generated snapshot.
+
+- [ ] Optional engine-portability proof
+  - [ ] Add before claiming Podman or another Compose implementation is
+        supported.
+  - [ ] Check the same network, build-network, mount, and hardening semantics
+        under that engine's rendered/effective configuration.
+  - [ ] Keep Docker Compose as the Makefile default unless the operator surface
+        is deliberately redesigned.
+
+- [ ] Optional live egress proof
+  - [ ] Keep outside default `make tests` unless runtime network probes become a
+        deliberate CI/operator requirement.
+  - [ ] Reuse the real proxy service definition.
+  - [ ] Prove one allowed registry CONNECT and one denied non-registry CONNECT.
