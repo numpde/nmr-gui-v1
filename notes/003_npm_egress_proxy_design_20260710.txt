@@ -140,8 +140,8 @@ Implementation currently enforces:
 - The proxy stays fixed non-root, read-only, no-new-privileges,
   capability-dropped, and resource-bounded.
 - Npm-running dependency services are configured with read-only filesystems,
-  internal-only networking, temp workdirs, tmpfs, and guarded non-root host
-  uid/gid; effective mount coverage remains a repo-check gap below.
+  internal-only networking, temp workdirs, tmpfs, guarded non-root host uid/gid,
+  and repo-checked temp input/output mounts.
 - `make docker/base-images/pull` remains the explicit base-image refresh lane,
   and ordinary lanes fail fast on the digest-pinned base images they can
   actually use.

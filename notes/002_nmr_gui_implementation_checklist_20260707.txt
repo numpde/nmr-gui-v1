@@ -671,6 +671,8 @@ Definition of ready for the first operational scaffold milestone
       inventory.
 - [x] `make dev/up` starts with an explicit `NMR_API_ORIGIN`.
 - [x] `make web/image/build-from-source` builds `nmr-gui/web:built-from-source`.
+- [x] `make web/test/runtime-config` rejects HTTP API origins and verifies the
+      rendered HTTPS runtime config, nginx config, and CSP.
 - [x] `make web/up` serves the built image with explicit runtime config.
 - [x] Web runtime hardening headers are present.
 - [x] No copied API contract JSON exists under `app/`.
