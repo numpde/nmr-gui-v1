@@ -11,7 +11,7 @@ services:
     pids_limit: 128
     mem_limit: 256m
     environment:
-      NMR_API_ORIGIN: "${NMR_API_ORIGIN:?missing_NMR_API_ORIGIN}"
+      NMR_API_ORIGIN: "${NMR_API_ORIGIN:-}"
     ports:
       - "127.0.0.1:${NMR_GUI_WEB_HOST_PORT:-5178}:8080"
     tmpfs:

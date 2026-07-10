@@ -645,6 +645,8 @@ describe("repository shape", () => {
     expect(makefile).toMatch(
       /^\.PHONY: guard-docker-base-images\/web-present$/m
     );
+    expect(makefile).toMatch(/^\.PHONY: guard-nmr-api-origin$/m);
+    expect(makefile).toContain("NMR_API_ORIGIN is required.");
     expect(makefile).toContain("'Docker base images:'");
     expect(makefile).toContain(
       "'  make docker/base-images/pull                 Networked refresh of digest-pinned daemon base images.'"
@@ -673,13 +675,13 @@ describe("repository shape", () => {
     expect(makefile).toMatch(
       /^tests\/repo-checks: guard-reviewed-top-level npm-deps\/image\/build-from-package-lock$/m
     );
-    expect(makefile).toMatch(/^dev\/up: npm-deps\/image\/build-from-package-lock$/m);
+    expect(makefile).toMatch(/^dev\/up: guard-nmr-api-origin npm-deps\/image\/build-from-package-lock$/m);
     expect(makefile).toMatch(/^dev\/down:\n\t\$\(DEV_COMPOSE\) down --remove-orphans$/m);
     expect(makefile).not.toMatch(/^web\/build-from-source:/m);
     expect(makefile).toMatch(
       /^web\/test\/runtime-config: web\/image\/build-from-source$/m
     );
-    expect(makefile).toMatch(/^web\/up: web\/image\/build-from-source$/m);
+    expect(makefile).toMatch(/^web\/up: guard-nmr-api-origin web\/image\/build-from-source$/m);
     expect(makefile).toMatch(/^web\/down:\n\t\$\(WEB_COMPOSE\) down --remove-orphans$/m);
     expect(makefile).not.toMatch(/^tests\/e2e:$/m);
     expect(makefile).not.toContain("'  make checks'");
@@ -1468,7 +1470,7 @@ describe("repository shape", () => {
     const devCompose = readRepoFile("docker/compose/dev.up.yml");
     const devEnvExample = readRepoFile("config/runtime/dev.env.example");
     expect(devCompose).toContain(
-      'NMR_API_ORIGIN: "${NMR_API_ORIGIN:?missing_NMR_API_ORIGIN}"'
+      'NMR_API_ORIGIN: "${NMR_API_ORIGIN:-}"'
     );
     expect(devCompose).toContain('NMR_GUI_DEV_PORT: "${NMR_GUI_DEV_PORT:-5177}"');
     expect(devCompose).toContain(
@@ -1495,7 +1497,7 @@ describe("repository shape", () => {
   it("keeps web runtime config explicit and local smoke loopback-only", () => {
     const webCompose = readRepoFile("docker/compose/web.up.yml");
     expect(webCompose).toContain(
-      'NMR_API_ORIGIN: "${NMR_API_ORIGIN:?missing_NMR_API_ORIGIN}"'
+      'NMR_API_ORIGIN: "${NMR_API_ORIGIN:-}"'
     );
     expect(webCompose).toContain(
       '"127.0.0.1:${NMR_GUI_WEB_HOST_PORT:-5178}:8080"'

@@ -65,6 +65,7 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: help
 .PHONY: docker/base-images/pull
 .PHONY: guard-non-root-host-writes guard-npm-deps-update-worktree
+.PHONY: guard-nmr-api-origin
 .PHONY: guard-docker-base-images/npm-deps-present
 .PHONY: guard-docker-base-images/web-present
 .PHONY: guard-reviewed-top-level
@@ -204,6 +205,15 @@ guard-api-contract-update-worktrees:
 		exit 2; \
 	fi
 
+guard-nmr-api-origin:
+	@# Compose expands service environment before it decides whether a command
+	@# starts or stops containers. Keep NMR_API_ORIGIN required for up targets
+	@# here so dev/down and web/down remain usable without runtime config.
+	@if [ -z "$${NMR_API_ORIGIN:-}" ]; then \
+		printf '%s\n' 'NMR_API_ORIGIN is required. Example: NMR_API_ORIGIN=https://127.0.0.1:8000 make dev/up' >&2; \
+		exit 2; \
+	fi
+
 npm-deps/update-package-lock: guard-docker-base-images/npm-deps-present guard-non-root-host-writes
 	@mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
 	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
@@ -280,7 +290,7 @@ tests/unit: npm-deps/image/build-from-package-lock
 tests/repo-checks: guard-reviewed-top-level npm-deps/image/build-from-package-lock
 	$(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks
 
-dev/up: npm-deps/image/build-from-package-lock
+dev/up: guard-nmr-api-origin npm-deps/image/build-from-package-lock
 	$(DEV_COMPOSE) up --remove-orphans dev
 
 dev/down:
@@ -308,7 +318,7 @@ web/test/runtime-config: web/image/build-from-source
 				/tmp/runtime-config.js >/dev/null; \
 			! grep -F "connect-src '\''self'\'' http: https:" /tmp/nginx.conf >/dev/null'
 
-web/up: web/image/build-from-source
+web/up: guard-nmr-api-origin web/image/build-from-source
 	$(WEB_COMPOSE) up --remove-orphans web
 
 web/down:
