@@ -384,20 +384,17 @@ function topLevelProjectEntries(): string[] {
   );
 }
 
+function reviewedTopLevelEntries(): string[] {
+  return readRepoFile("tests/repo-checks/reviewed-top-level.txt")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "" && !line.startsWith("#"));
+}
+
 describe("repository shape", () => {
   it("keeps the top-level project tree reviewed", () => {
-    const allowedTopLevelEntries = [
-      ".github",
-      ".dockerignore",
-      ".gitignore",
-      "Makefile",
-      "api-contract",
-      "app",
-      "config",
-      "docker",
-      "notes",
-      "tests"
-    ];
+    const allowedTopLevelEntries = reviewedTopLevelEntries();
+    expectUniqueValues(allowedTopLevelEntries, "reviewed top-level entries");
 
     for (const entry of topLevelProjectEntries()) {
       expect(allowedTopLevelEntries, `${entry} must be reviewed`).toContain(entry);
@@ -834,22 +831,14 @@ describe("repository shape", () => {
   it("keeps repo-checks on explicit read-only project mounts", () => {
     const makefile = readRepoFile("Makefile");
     const repoChecksCompose = readRepoFile("docker/compose/tests.repo-checks.yml");
+    const topLevelEntries = reviewedTopLevelEntries();
     expect(makefile).toContain("guard-reviewed-top-level:");
     expect(makefile).toContain("must be reviewed before it is added at repo root.");
+    expect(makefile).toContain("tests/repo-checks/reviewed-top-level.txt");
     expect(repoChecksCompose).not.toContain("../..:/repo:ro");
 
-    for (const mount of [
-      "../../.github:/repo/.github:ro",
-      "../../.dockerignore:/repo/.dockerignore:ro",
-      "../../.gitignore:/repo/.gitignore:ro",
-      "../../Makefile:/repo/Makefile:ro",
-      "../../api-contract:/repo/api-contract:ro",
-      "../../app:/repo/app:ro",
-      "../../config:/repo/config:ro",
-      "../../docker:/repo/docker:ro",
-      "../../notes:/repo/notes:ro",
-      "../../tests:/repo/tests:ro"
-    ]) {
+    for (const entry of topLevelEntries) {
+      const mount = `../../${entry}:/repo/${entry}:ro`;
       expect(repoChecksCompose).toContain(mount);
     }
   });

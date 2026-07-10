@@ -160,7 +160,7 @@ guard-npm-deps-update-worktree:
 guard-reviewed-top-level:
 	@# Repo-checks intentionally avoid mounting the whole checkout into Node.
 	@# Keep the host-owned top-level inventory check outside that container.
-	@allowed=' .dockerignore .github .gitignore Makefile api-contract app config docker notes tests '; \
+	@allowed=" $$(sed -e '/^[[:space:]]*#/d' -e '/^[[:space:]]*$$/d' tests/repo-checks/reviewed-top-level.txt | tr '\n' ' ')"; \
 	status=0; \
 	while IFS= read -r entry; do \
 		case "$$entry" in .git|.agents|.codex) continue ;; esac; \

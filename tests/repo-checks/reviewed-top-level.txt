@@ -1,0 +1,10 @@
+.dockerignore
+.github
+.gitignore
+Makefile
+api-contract
+app
+config
+docker
+notes
+tests
