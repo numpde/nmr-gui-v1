@@ -817,7 +817,7 @@ describe("repository shape", () => {
     expect(makefile).not.toContain("'  make checks'");
     expect(makefile).not.toContain("'  make web/build-from-source'");
     expect(makefile).toMatch(
-      /make web\/test\/runtime-config\s+Check HTTPS runtime config, nginx, and CSP\./
+      /make web\/test\/runtime-config\s+Reject HTTP; inspect HTTPS runtime\/nginx\/CSP config\./
     );
     expect(makefile).not.toContain("Start local nginx web runtime");
     expect(makefile).not.toContain("NMR_GUI_WEB_HOST_PORT");

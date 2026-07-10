@@ -133,7 +133,7 @@ help:
 		'  make tests/repo-checks                       Run repository posture checks.' \
 		'  make tests                                   Run tests/unit then tests/repo-checks.' \
 		'  make guard-runtime-compose-shape             Check rendered runtime Compose lanes.' \
-		'  make web/test/runtime-config                 Check HTTPS runtime config, nginx, and CSP.' \
+		'  make web/test/runtime-config                 Reject HTTP; inspect HTTPS runtime/nginx/CSP config.' \
 		'' \
 		'Development runtime:' \
 		'  NMR_API_ORIGIN=... NMR_GUI_EDGE_NETWORK=... make dev/up' \

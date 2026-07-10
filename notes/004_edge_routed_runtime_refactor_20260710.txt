@@ -110,8 +110,9 @@ The durable contract is positive ownership plus rendered behavior:
   the exact Compose and runtime-example inventory;
 - repo-checks exercise the shared runtime-config writer, including HTTP solo
   acceptance and the HTTPS-required failure diagnostic;
-- `web/test/runtime-config` builds and runs the web image, then checks HTTP
-  rejection, nginx configuration, CSP, and generated HTTPS runtime config.
+- `web/test/runtime-config` rejects an HTTP API origin, then runs the web image
+  entrypoint with `nginx -T` for HTTPS and inspects generated runtime, nginx,
+  and CSP configuration.
 
 Source checks may verify that the supported target and file inventory remains
 exact. They should not grow a historical stale-name denylist or attempt to
@@ -127,8 +128,9 @@ code state `cbe809a`, before this note edit:
 - `make tests/unit`: 13 files, 177 tests passed.
 - `make guard-runtime-compose-shape`: passed.
 - `make tests/repo-checks`: 1 file, 35 tests passed.
-- `make web/test/runtime-config`: proved HTTP rejection and HTTPS nginx, CSP,
-  and runtime-config behavior.
+- `make web/test/runtime-config`: rejected an HTTP API origin, then ran the web
+  image entrypoint with `nginx -T` for HTTPS and inspected generated runtime,
+  nginx, and CSP configuration.
 
 Open questions
 -------------
