@@ -664,6 +664,9 @@ describe("repository shape", () => {
       "'                                               Build deps image; start the Vite dev server container.'"
     );
     expect(makefile).toContain("'                                               Port: NMR_GUI_DEV_PORT=5177.'");
+    expect(makefile).toContain(
+      "'  make dev/down                                Stop and remove the dev Compose project.'"
+    );
     expect(makefile).not.toContain("npm-deps/build-from-package-lock");
     expect(makefile).toMatch(/^tests: tests\/unit tests\/repo-checks$/m);
     expect(makefile).toMatch(/^tests\/unit: npm-deps\/image\/build-from-package-lock$/m);
@@ -671,11 +674,13 @@ describe("repository shape", () => {
       /^tests\/repo-checks: guard-reviewed-top-level npm-deps\/image\/build-from-package-lock$/m
     );
     expect(makefile).toMatch(/^dev\/up: npm-deps\/image\/build-from-package-lock$/m);
+    expect(makefile).toMatch(/^dev\/down:\n\t\$\(DEV_COMPOSE\) down --remove-orphans$/m);
     expect(makefile).not.toMatch(/^web\/build-from-source:/m);
     expect(makefile).toMatch(
       /^web\/test\/runtime-config: web\/image\/build-from-source$/m
     );
     expect(makefile).toMatch(/^web\/up: web\/image\/build-from-source$/m);
+    expect(makefile).toMatch(/^web\/down:\n\t\$\(WEB_COMPOSE\) down --remove-orphans$/m);
     expect(makefile).not.toMatch(/^tests\/e2e:$/m);
     expect(makefile).not.toContain("'  make checks'");
     expect(makefile).not.toContain("'  make web/build-from-source'");
@@ -687,6 +692,9 @@ describe("repository shape", () => {
     );
     expect(makefile).toContain(
       "'                                               Port: NMR_GUI_WEB_HOST_PORT=5178.'"
+    );
+    expect(makefile).toContain(
+      "'  make web/down                                Stop and remove the web Compose project.'"
     );
     expect(makefile).toContain("git check-ignore -q --");
     expect(makeRecipeLinesForTarget(makefile, "docker/base-images/pull").join("\n")).toContain(

@@ -74,8 +74,8 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 # inventory; deploy-image checks stay explicit so operators can see when a
 # target builds or runs production-like containers.
 .PHONY: tests tests/unit tests/repo-checks
-.PHONY: dev/up
-.PHONY: web/image/build-from-source web/test/runtime-config web/up
+.PHONY: dev/up dev/down
+.PHONY: web/image/build-from-source web/test/runtime-config web/up web/down
 .PHONY: api-contract/update-from-api-repo
 
 help:
@@ -103,6 +103,7 @@ help:
 		'  NMR_API_ORIGIN=... make dev/up                 # HTTP(S)' \
 		'                                               Build deps image; start the Vite dev server container.' \
 		'                                               Port: NMR_GUI_DEV_PORT=5177.' \
+		'  make dev/down                                Stop and remove the dev Compose project.' \
 		'' \
 		'Deployable web image:' \
 		'  make web/image/build-from-source             Build deps image; build nmr-gui/web:built-from-source.' \
@@ -110,6 +111,7 @@ help:
 		'  NMR_API_ORIGIN=... make web/up                # HTTPS only' \
 		'                                               Build web image; start the nginx web container.' \
 		'                                               Port: NMR_GUI_WEB_HOST_PORT=5178.' \
+		'  make web/down                                Stop and remove the web Compose project.' \
 		'' \
 		'Meta:' \
 		'  make help                                    Show this operator map.'
@@ -281,6 +283,9 @@ tests/repo-checks: guard-reviewed-top-level npm-deps/image/build-from-package-lo
 dev/up: npm-deps/image/build-from-package-lock
 	$(DEV_COMPOSE) up --remove-orphans dev
 
+dev/down:
+	$(DEV_COMPOSE) down --remove-orphans
+
 web/image/build-from-source: guard-docker-base-images/web-present
 	$(MAKE) npm-deps/image/build-from-package-lock
 	$(DOCKER_BASE_IMAGE_ENV) $(WEB_BUILD_COMPOSE) build web
@@ -305,6 +310,9 @@ web/test/runtime-config: web/image/build-from-source
 
 web/up: web/image/build-from-source
 	$(WEB_COMPOSE) up --remove-orphans web
+
+web/down:
+	$(WEB_COMPOSE) down --remove-orphans
 
 api-contract/update-from-api-repo: guard-api-contract-update-worktrees npm-deps/image/build-from-package-lock
 	@output_dir="$$(mktemp -d)"; \
