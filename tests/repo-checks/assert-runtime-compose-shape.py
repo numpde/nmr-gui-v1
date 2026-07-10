@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""Assert rendered runtime Compose contracts that source checks cannot prove."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+
+def load_config(path: str) -> dict[str, Any]:
+    with Path(path).open(encoding="utf-8") as handle:
+        loaded = json.load(handle)
+    if not isinstance(loaded, dict):
+        raise AssertionError(f"{path} did not render as a Compose object")
+    return loaded
+
+
+def assert_dev_solo(config: dict[str, Any]) -> None:
+    dev = config["services"]["dev"]
+    ports = dev.get("ports")
+    if not isinstance(ports, list) or len(ports) != 1:
+        raise AssertionError("dev/solo must publish exactly one loopback port")
+    port = ports[0]
+    expected_port = {
+        "mode": "ingress",
+        "host_ip": "127.0.0.1",
+        "target": 5177,
+        "published": "5177",
+        "protocol": "tcp",
+    }
+    if port != expected_port:
+        raise AssertionError(f"dev/solo port drifted: {port!r}")
+    if "edge" in dev.get("networks", {}):
+        raise AssertionError("dev/solo must not attach to the edge network")
+    env = dev.get("environment", {})
+    if env.get("NMR_API_ORIGIN_REQUIRE_HTTPS") == "1":
+        raise AssertionError("dev/solo must not inherit HTTPS-only behavior")
+
+
+def assert_dev_edge(config: dict[str, Any]) -> None:
+    dev = config["services"]["dev"]
+    if "ports" in dev:
+        raise AssertionError("dev/up must not publish host ports")
+    networks = dev.get("networks", {})
+    aliases = networks.get("edge", {}).get("aliases", [])
+    if "nmr-gui-dev" not in aliases:
+        raise AssertionError("dev/up must attach edge alias nmr-gui-dev")
+    edge = config.get("networks", {}).get("edge", {})
+    if edge.get("name") != "nmr_gui_edge_probe":
+        raise AssertionError(f"edge network name drifted: {edge!r}")
+    env = dev.get("environment", {})
+    if env.get("NMR_API_ORIGIN_REQUIRE_HTTPS") != "1":
+        raise AssertionError("dev/up must require HTTPS in runtime writer")
+    if env.get("NMR_API_ORIGIN") != "https://api.example.test":
+        raise AssertionError("dev/up must use the controlled probe API origin")
+
+
+def main() -> int:
+    if len(sys.argv) != 3:
+        print(
+            "usage: assert-runtime-compose-shape.py SOLO_JSON EDGE_JSON",
+            file=sys.stderr,
+        )
+        return 2
+    assert_dev_solo(load_config(sys.argv[1]))
+    assert_dev_edge(load_config(sys.argv[2]))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

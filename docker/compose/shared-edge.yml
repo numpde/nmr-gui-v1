@@ -1,0 +1,4 @@
+networks:
+  edge:
+    external: true
+    name: "${NMR_GUI_EDGE_NETWORK}"

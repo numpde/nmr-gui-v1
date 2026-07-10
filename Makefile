@@ -31,14 +31,15 @@ FINAL_IMAGE_ENV := \
 # keeps `docker ps` and `make * /down` predictable for the normal single-checkout
 # workflow; running multiple clones on one Docker daemon requires explicit Make
 # variable overrides such as `DEV_SOLO_COMPOSE_PROJECT=...` or
-# `WEB_PROJECT=...`.
+# `WEB_COMPOSE_PROJECT=...`.
 NPM_DEPS_BUILD_PROJECT = nmr-gui-npm-deps-build
 NPM_DEPS_UPDATE_PROJECT = nmr-gui-npm-deps-update
 TESTS_UNIT_PROJECT = nmr-gui-tests-unit
 TESTS_REPO_CHECKS_PROJECT = nmr-gui-tests-repo-checks
+DEV_COMPOSE_PROJECT = nmr-gui-dev
 DEV_SOLO_COMPOSE_PROJECT = nmr-gui-dev-solo
 WEB_BUILD_PROJECT = nmr-gui-web-build
-WEB_PROJECT = nmr-gui-web
+WEB_COMPOSE_PROJECT = nmr-gui-web
 API_CONTRACT_UPDATE_PROJECT = nmr-gui-api-contract-update
 COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
 # The npm dependency lanes share a final image tag and fixed compose projects.
@@ -59,6 +60,11 @@ TESTS_UNIT_COMPOSE := $(DOCKER_COMPOSE) \
 TESTS_REPO_CHECKS_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(TESTS_REPO_CHECKS_PROJECT) \
 	-f docker/compose/tests.repo-checks.yml
+DEV_COMPOSE := $(DOCKER_COMPOSE) \
+	-p $(DEV_COMPOSE_PROJECT) \
+	-f docker/compose/dev.base.yml \
+	-f docker/compose/shared-edge.yml \
+	-f docker/compose/dev.up.yml
 DEV_SOLO_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(DEV_SOLO_COMPOSE_PROJECT) \
 	-f docker/compose/dev.base.yml \
@@ -67,7 +73,7 @@ WEB_BUILD_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(WEB_BUILD_PROJECT) \
 	-f docker/compose/web.build-from-source.yml
 WEB_COMPOSE := $(DOCKER_COMPOSE) \
-	-p $(WEB_PROJECT) \
+	-p $(WEB_COMPOSE_PROJECT) \
 	-f docker/compose/web.up.yml
 API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(API_CONTRACT_UPDATE_PROJECT) \
@@ -76,7 +82,9 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: help
 .PHONY: docker/base-images/pull
 .PHONY: guard-non-root-host-writes guard-npm-deps-update-worktree
-.PHONY: guard-nmr-api-origin
+.PHONY: guard-nmr-api-origin guard-nmr-api-origin-present
+.PHONY: guard-nmr-api-origin-https guard-nmr-gui-edge-network-present
+.PHONY: guard-runtime-compose-shape
 .PHONY: guard-docker-base-images/npm-deps-present
 .PHONY: guard-docker-base-images/web-present
 .PHONY: guard-reviewed-top-level
@@ -86,7 +94,7 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 # inventory; deploy-image checks stay explicit so operators can see when a
 # target builds or runs production-like containers.
 .PHONY: tests tests/unit tests/repo-checks
-.PHONY: dev/solo/up dev/solo/down
+.PHONY: dev/up dev/down dev/solo/up dev/solo/down
 .PHONY: web/image/build-from-source web/test/runtime-config web/up web/down
 .PHONY: api-contract/update-from-api-repo
 
@@ -111,9 +119,13 @@ help:
 		'  make tests/unit                              Typecheck app; run unit tests.' \
 		'  make tests/repo-checks                       Run repository posture checks.' \
 		'  make tests                                   Run tests/unit then tests/repo-checks.' \
+		'  make guard-runtime-compose-shape             Check rendered runtime Compose lanes.' \
 		'  make web/test/runtime-config                 Check HTTPS runtime config, nginx, and CSP.' \
 		'' \
 		'Development runtime:' \
+		'  NMR_API_ORIGIN=... NMR_GUI_EDGE_NETWORK=... make dev/up' \
+		'                                                Start edge-routed Vite dev container.' \
+		'  make dev/down                                Stop fixed Compose project nmr-gui-dev.' \
 		'  NMR_API_ORIGIN=... make dev/solo/up          Start loopback Vite dev container; API may be HTTP(S).' \
 		'  make dev/solo/down                           Stop fixed Compose project nmr-gui-dev-solo.' \
 		'  Host port default: NMR_GUI_DEV_HOST_PORT=5177.' \
@@ -124,7 +136,8 @@ help:
 		'  Port default: NMR_GUI_WEB_HOST_PORT=5178.' \
 		'' \
 		'Runtime project names:' \
-		'  DEV_SOLO_COMPOSE_PROJECT=nmr-gui-dev-solo; WEB_PROJECT=nmr-gui-web.' \
+		'  DEV_COMPOSE_PROJECT=nmr-gui-dev; DEV_SOLO_COMPOSE_PROJECT=nmr-gui-dev-solo.' \
+		'  WEB_COMPOSE_PROJECT=nmr-gui-web.' \
 		'  Override them for parallel clones on one Docker daemon.' \
 		'' \
 		'Meta:' \
@@ -227,6 +240,43 @@ guard-nmr-api-origin:
 		exit 2; \
 	fi
 
+guard-nmr-api-origin-present: guard-nmr-api-origin
+
+guard-nmr-api-origin-https: guard-nmr-api-origin-present
+	@case "$${NMR_API_ORIGIN}" in \
+		https://*) ;; \
+		*) \
+			printf '%s\n' 'NMR_API_ORIGIN must be HTTPS for edge-routed runtime lanes.' >&2; \
+			exit 2; \
+			;; \
+	esac
+
+guard-nmr-gui-edge-network-present:
+	@if [ -z "$${NMR_GUI_EDGE_NETWORK:-}" ]; then \
+		printf '%s\n' 'NMR_GUI_EDGE_NETWORK is required for edge-routed runtime lanes.' >&2; \
+		exit 2; \
+	fi
+
+guard-runtime-compose-shape:
+	@solo_config="$$(mktemp)"; \
+	edge_config="$$(mktemp)"; \
+	cleanup() { rm -f "$$solo_config" "$$edge_config"; }; \
+	trap cleanup EXIT; \
+	env -u NMR_GUI_EDGE_NETWORK $(MAKE) --no-print-directory guard-nmr-gui-edge-network-present >/dev/null 2>&1 && { \
+		printf '%s\n' 'guard-nmr-gui-edge-network-present passed without NMR_GUI_EDGE_NETWORK.' >&2; \
+		exit 2; \
+	} || test "$$?" -eq 2; \
+	env -u NMR_API_ORIGIN $(MAKE) --no-print-directory guard-nmr-api-origin-present >/dev/null 2>&1 && { \
+		printf '%s\n' 'guard-nmr-api-origin-present passed without NMR_API_ORIGIN.' >&2; \
+		exit 2; \
+	} || test "$$?" -eq 2; \
+	$(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) config --format json >"$$solo_config"; \
+	NMR_GUI_EDGE_NETWORK=nmr_gui_edge_probe \
+	NMR_API_ORIGIN=https://api.example.test \
+		$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) config --format json >"$$edge_config"; \
+	python3 tests/repo-checks/assert-runtime-compose-shape.py \
+		"$$solo_config" "$$edge_config"
+
 npm-deps/update-package-lock: guard-docker-base-images/npm-deps-present guard-non-root-host-writes
 	@mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
 	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
@@ -305,8 +355,16 @@ tests: tests/unit tests/repo-checks
 tests/unit: npm-deps/image/build-from-package-lock
 	$(FINAL_IMAGE_ENV) $(TESTS_UNIT_COMPOSE) run --rm --no-deps unit-tests
 
-tests/repo-checks: guard-reviewed-top-level npm-deps/image/build-from-package-lock
+tests/repo-checks: guard-reviewed-top-level guard-runtime-compose-shape npm-deps/image/build-from-package-lock
 	$(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks
+
+dev/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https npm-deps/image/build-from-package-lock
+	$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) up --remove-orphans dev
+
+dev/down:
+	NMR_GUI_EDGE_NETWORK=__nmr_gui_down_unused__ \
+	NMR_API_ORIGIN=https://down.invalid \
+	$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) down --remove-orphans
 
 dev/solo/up: guard-nmr-api-origin npm-deps/image/build-from-package-lock
 	$(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) up --remove-orphans dev

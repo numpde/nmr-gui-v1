@@ -1,0 +1,8 @@
+services:
+  dev:
+    environment:
+      NMR_API_ORIGIN_REQUIRE_HTTPS: "1"
+    networks:
+      edge:
+        aliases:
+          - nmr-gui-dev

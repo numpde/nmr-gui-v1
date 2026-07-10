@@ -553,9 +553,11 @@ describe("repository shape", () => {
       "api-contract.update-from-api-repo.yml",
       "dev.base.yml",
       "dev.solo.up.yml",
+      "dev.up.yml",
       "npm-deps.build-from-package-lock.yml",
       "npm-deps.shared-egress.yml",
       "npm-deps.update-package-lock.yml",
+      "shared-edge.yml",
       "tests.repo-checks.yml",
       "tests.unit.yml",
       "web.build-from-source.yml",
@@ -720,8 +722,16 @@ describe("repository shape", () => {
     expect(makefile).toMatch(
       /^\.PHONY: guard-docker-base-images\/web-present$/m
     );
-    expect(makefile).toMatch(/^\.PHONY: guard-nmr-api-origin$/m);
+    expect(makefile).toMatch(
+      /^\.PHONY: guard-nmr-api-origin guard-nmr-api-origin-present$/m
+    );
+    expect(makefile).toMatch(
+      /^\.PHONY: guard-nmr-api-origin-https guard-nmr-gui-edge-network-present$/m
+    );
+    expect(makefile).toMatch(/^\.PHONY: guard-runtime-compose-shape$/m);
     expect(makefile).toContain("NMR_API_ORIGIN is required.");
+    expect(makefile).toContain("NMR_GUI_EDGE_NETWORK is required for");
+    expect(makefile).toContain("NMR_API_ORIGIN must be HTTPS");
     expect(makefile).toContain("'Hot path:'");
     expect(makefile).toContain(
       "'  make docker/base-images/pull                 Pull pinned base images once per daemon.'"
@@ -748,6 +758,18 @@ describe("repository shape", () => {
       /make tests\/unit\s+Typecheck app; run unit tests\./
     );
     expect(makefile).toContain(
+      "'  make guard-runtime-compose-shape             Check rendered runtime Compose lanes.'"
+    );
+    expect(makefile).toContain(
+      "'  NMR_API_ORIGIN=... NMR_GUI_EDGE_NETWORK=... make dev/up'"
+    );
+    expect(makefile).toContain(
+      "'                                                Start edge-routed Vite dev container.'"
+    );
+    expect(makefile).toContain(
+      "'  make dev/down                                Stop fixed Compose project nmr-gui-dev.'"
+    );
+    expect(makefile).toContain(
       "'  NMR_API_ORIGIN=... make dev/solo/up          Start loopback Vite dev container; API may be HTTP(S).'"
     );
     expect(makefile).toContain(
@@ -760,13 +782,15 @@ describe("repository shape", () => {
     expect(makefile).toMatch(/^tests: tests\/unit tests\/repo-checks$/m);
     expect(makefile).toMatch(/^tests\/unit: npm-deps\/image\/build-from-package-lock$/m);
     expect(makefile).toMatch(
-      /^tests\/repo-checks: guard-reviewed-top-level npm-deps\/image\/build-from-package-lock$/m
+      /^tests\/repo-checks: guard-reviewed-top-level guard-runtime-compose-shape npm-deps\/image\/build-from-package-lock$/m
+    );
+    expect(makefile).toMatch(
+      /^dev\/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https npm-deps\/image\/build-from-package-lock$/m
+    );
+    expect(makefile).toMatch(
+      /^dev\/down:\n\tNMR_GUI_EDGE_NETWORK=__nmr_gui_down_unused__ \\\n\tNMR_API_ORIGIN=https:\/\/down\.invalid \\\n\t\$\(FINAL_IMAGE_ENV\) \$\(DEV_COMPOSE\) down --remove-orphans$/m
     );
     expect(makefile).toMatch(/^dev\/solo\/up: guard-nmr-api-origin npm-deps\/image\/build-from-package-lock$/m);
-    expect(makefile).not.toMatch(/^dev\/up:/m);
-    expect(makefile).not.toMatch(/^dev\/down:/m);
-    expect(makefile).not.toMatch(/^\.PHONY: .*dev\/up/m);
-    expect(makefile).not.toMatch(/^\.PHONY: .*dev\/down/m);
     expect(makefile).toMatch(
       /^dev\/solo\/down:\n\t\$\(FINAL_IMAGE_ENV\) \$\(DEV_SOLO_COMPOSE\) down --remove-orphans$/m
     );
@@ -795,8 +819,26 @@ describe("repository shape", () => {
     );
     expect(makefile).toContain("'Runtime project names:'");
     expect(makefile).toContain(
-      "'  DEV_SOLO_COMPOSE_PROJECT=nmr-gui-dev-solo; WEB_PROJECT=nmr-gui-web.'"
+      "'  DEV_COMPOSE_PROJECT=nmr-gui-dev; DEV_SOLO_COMPOSE_PROJECT=nmr-gui-dev-solo.'"
     );
+    expect(makefile).toContain(
+      "'  WEB_COMPOSE_PROJECT=nmr-gui-web.'"
+    );
+    expect(makeSimpleVariables(makefile).get("DEV_COMPOSE_PROJECT")).toBe(
+      "nmr-gui-dev"
+    );
+    expect(makeSimpleVariables(makefile).get("DEV_SOLO_COMPOSE_PROJECT")).toBe(
+      "nmr-gui-dev-solo"
+    );
+    expect(makeSimpleVariables(makefile).get("WEB_COMPOSE_PROJECT")).toBe(
+      "nmr-gui-web"
+    );
+    expect(makefile).toContain("config --format json");
+    expect(makefile).toContain(
+      "python3 tests/repo-checks/assert-runtime-compose-shape.py"
+    );
+    expect(makefile).toContain("env -u NMR_GUI_EDGE_NETWORK");
+    expect(makefile).toContain("env -u NMR_API_ORIGIN");
     expect(makefile).toContain(
       "'  Override them for parallel clones on one Docker daemon.'"
     );
@@ -1029,9 +1071,11 @@ describe("repository shape", () => {
       "api-contract.update-from-api-repo.yml",
       "dev.base.yml",
       "dev.solo.up.yml",
+      "dev.up.yml",
       "npm-deps.build-from-package-lock.yml",
       "npm-deps.shared-egress.yml",
       "npm-deps.update-package-lock.yml",
+      "shared-edge.yml",
       "tests.repo-checks.yml",
       "tests.unit.yml",
       "web.build-from-source.yml",
@@ -1043,7 +1087,11 @@ describe("repository shape", () => {
         continue;
       }
       const compose = readRepoFile(relativePath);
-      expect(hasYamlKey(compose, "name")).toBe(false);
+      if (relativePath === "docker/compose/shared-edge.yml") {
+        expect(compose).toContain('name: "${NMR_GUI_EDGE_NETWORK}"');
+      } else {
+        expect(hasYamlKey(compose, "name")).toBe(false);
+      }
       expect(hasYamlKey(compose, "container_name")).toBe(false);
       expect(hasYamlKey(compose, "devices")).toBe(false);
       expect(hasYamlKey(compose, "env_file")).toBe(false);
@@ -1587,9 +1635,11 @@ describe("repository shape", () => {
     expect(proxy).toContain("if any(ord(char) < 0x21 or ord(char) == 0x7F for char in target):");
   });
 
-  it("keeps dev runtime config explicit and loopback-only", () => {
+  it("keeps dev runtime config explicit and splits edge from solo exposure", () => {
     const devBaseCompose = readRepoFile("docker/compose/dev.base.yml");
+    const devEdgeCompose = readRepoFile("docker/compose/dev.up.yml");
     const devSoloCompose = readRepoFile("docker/compose/dev.solo.up.yml");
+    const sharedEdgeCompose = readRepoFile("docker/compose/shared-edge.yml");
     const devEnvExample = readRepoFile("config/runtime/dev.env.example");
     expect(devBaseCompose).toContain(
       'NMR_API_ORIGIN: "${NMR_API_ORIGIN:-}"'
@@ -1607,10 +1657,19 @@ describe("repository shape", () => {
     expect(devBaseCompose).not.toContain("ports:");
     expect(devBaseCompose).not.toContain("networks:");
     expect(devBaseCompose).not.toContain("NMR_GUI_EDGE_NETWORK");
+    expect(devEdgeCompose).not.toContain("ports:");
+    expect(devEdgeCompose).toContain('NMR_API_ORIGIN_REQUIRE_HTTPS: "1"');
+    expect(devEdgeCompose).toContain("aliases:");
+    expect(devEdgeCompose).toContain("- nmr-gui-dev");
+    expect(devEdgeCompose).toContain("edge:");
+    expect(sharedEdgeCompose).toContain("external: true");
+    expect(sharedEdgeCompose).toContain('name: "${NMR_GUI_EDGE_NETWORK}"');
+    expect(sharedEdgeCompose).not.toContain(":?");
     expect(devSoloCompose).toContain(
       '"127.0.0.1:${NMR_GUI_DEV_HOST_PORT:-5177}:5177"'
     );
     expect(devSoloCompose).not.toContain("NMR_API_ORIGIN");
+    expect(devSoloCompose).not.toContain("NMR_API_ORIGIN_REQUIRE_HTTPS");
     expect(devSoloCompose).not.toContain("networks:");
     expect(devSoloCompose).not.toContain("NMR_GUI_EDGE_NETWORK");
     expect(devBaseCompose).not.toContain("config/runtime/dev.env.example");
