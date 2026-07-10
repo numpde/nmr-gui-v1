@@ -216,10 +216,10 @@ Each item should land as a small commit with a focused repo-check or lane proof.
   - [x] Do not reject semver ranges here; ranges are egress-compatible when the
         lockfile source policy holds.
 
-- [ ] Package metadata repeatability policy
-  - [ ] In the same `package.json` repo-check area, enforce Decision 56's exact
+- [x] Package metadata repeatability policy
+  - [x] In the same `package.json` repo-check area, enforce Decision 56's exact
         direct-version rule for `dependencies` and `devDependencies`.
-  - [ ] Keep failures and comments clear that ranges are rejected by the
+  - [x] Keep failures and comments clear that ranges are rejected by the
         repeatability policy, not by the egress-source policy.
 
 - [ ] Lockfile source policy

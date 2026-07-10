@@ -276,6 +276,22 @@ function isNonRegistryPackageSpec(spec: string): boolean {
     /\.(?:tgz|tar|tar\.gz)(?:[?#].*)?$/i.test(spec);
 }
 
+function isExactSemverLiteral(spec: string): boolean {
+  const match = spec.match(
+    /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/
+  );
+  if (!match) {
+    return false;
+  }
+  const prerelease = match[1];
+  if (prerelease === undefined) {
+    return true;
+  }
+  return prerelease
+    .split(".")
+    .every((identifier) => !/^\d+$/.test(identifier) || /^(?:0|[1-9]\d*)$/.test(identifier));
+}
+
 function sourceFiles(): string[] {
   return walk("app/src").filter((relativePath) =>
     /\.(ts|tsx)$/.test(relativePath)
@@ -1177,6 +1193,15 @@ describe("repository shape", () => {
           isNonRegistryPackageSpec(spec),
           `${sectionName}.${packageName} must use a registry-compatible spec`
         ).toBe(false);
+      }
+    }
+
+    for (const sectionName of ["dependencies", "devDependencies"] as const) {
+      for (const [packageName, spec] of Object.entries(packageJson[sectionName] ?? {})) {
+        expect(
+          isExactSemverLiteral(spec),
+          `${sectionName}.${packageName} must use an exact semver version; ranges are rejected by the repeatability policy`
+        ).toBe(true);
       }
     }
   });
