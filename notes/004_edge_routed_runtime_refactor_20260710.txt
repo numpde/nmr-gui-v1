@@ -1,0 +1,443 @@
+Edge-routed runtime refactor
+============================
+
+Date: 2026-07-10
+
+Purpose
+-------
+
+Refactor the GUI runtime lanes so the default operator commands are edge-routed
+and publish no repo-owned host ports. A host-port dev server remains available,
+but its name must say that it is a solo lane.
+
+This note is the GUI-repo implementation plan for the GUI-side contract in
+`../traefik-nmr-api/notes/002_app_edge_attachment_plan_20260710.html`. That
+edge plan already uses `dev/up` for GUI dev, `dev/solo/up` for the host-port
+escape hatch, and distinct GUI dev/web aliases. Older Traefik planning text,
+including `../traefik-nmr-api/notes/001_nmr_api_gui_traefik_plan_20260707.txt`,
+is stale where it describes GUI `web/up` as loopback-published, treats the GUI
+deploy contract as still unknown, mentions GUI `dev/edge/up`, or assumes a
+single GUI alias.
+
+The edge repo still owns ingress, public ports, TLS, route rendering, edge
+network creation, and any route-level access policy. This repo owns only GUI
+containers, images, runtime config, and their attachment to an already-created
+edge network. This repo must not use Traefik labels or mount the Docker socket.
+
+Principle
+---------
+
+Default runtime lanes are not local debugging shortcuts. They are app containers
+that publish no repo-owned host ports and are reachable only from the configured
+Traefik edge network.
+
+Therefore:
+
+- `make dev/up` is an edge-routed Vite lane with no repo-owned host port.
+- `make web/up` is an edge-routed nginx/static lane with no repo-owned host port.
+- `make dev/solo/up` is the only host-port interactive dev lane.
+- There is no `make web/solo/up`.
+
+`/solo/` means "this repo exposes a host port directly and does not attach to
+the edge network." It does not mean standalone: the browser still needs a real
+API origin. Absence of `/solo/` means "the service is reachable through Traefik,
+not through a host port owned by this repo."
+
+Operator Contract
+-----------------
+
+Required for `make dev/up` and `make web/up`:
+
+```text
+NMR_GUI_EDGE_NETWORK=<existing edge network created by traefik-nmr-api>
+NMR_API_ORIGIN=https://<browser-visible API origin>
+```
+
+There are no silent defaults for `NMR_GUI_EDGE_NETWORK`. If the network is
+missing, the command should fail. The Traefik repo owns creating and validating
+edge networks.
+
+`NMR_API_ORIGIN` is the browser-visible API origin, not a Docker-internal
+upstream. For integrated edge lanes it should be the Traefik-routed API origin,
+not a direct API loopback or container upstream. Both Traefik-routed lanes
+require HTTPS because they may be public or public-adjacent. This matches the
+current edge plan's integrated GUI dev/web contract.
+
+Required for `make dev/solo/up`:
+
+```text
+NMR_API_ORIGIN=<browser-visible API origin>
+```
+
+`dev/solo/up` may use HTTP. It is the explicit host-local escape hatch, does not
+join the Traefik edge network, and does not receive an edge alias.
+HTTP is useful only for loading the GUI or local smoke against non-signed API
+behavior. Signed API probes, job submission, and job listing still require an
+HTTPS API origin.
+
+Lanes
+-----
+
+```text
+target             exposure                  alias          internal port
+----------------   -----------------------   ------------   -------------
+make dev/up        Traefik edge network      nmr-gui-dev    5177
+make web/up        Traefik edge network      nmr-gui-web    8080
+make dev/solo/up   127.0.0.1 host port       none           5177
+```
+
+`dev/up` and `web/up` may run at the same time on the same edge network. They
+must use different aliases so Docker DNS and Traefik routing stay unambiguous.
+Keep Compose service names lane-local and boring, such as `dev` and `web`;
+Traefik-facing names are network aliases, not service names or
+`container_name` values.
+
+Traefik routes to explicit upstream URLs on the shared edge network:
+
+```text
+dev upstream   http://nmr-gui-dev:5177
+web upstream   http://nmr-gui-web:8080
+```
+
+This repo only provides those aliases. It does not create routes, labels, public
+ports, TLS, auth, allowlists, or hostnames. If `nmr-gui-dev` is exposed beyond a
+trusted operator environment, the Traefik repo must own that decision and any
+route-level protection. The default public GUI route should point at `web/up`
+unless the operator deliberately chooses a dev route.
+
+Do not add Traefik route-render inputs such as `NMR_GUI_DEV_UPSTREAM_URL` or
+`NMR_GUI_WEB_UPSTREAM_URL` to this repo. Those are edge-repo variables derived
+from the alias/port contract above.
+
+Integrated network names and route definitions are owned by the Traefik note.
+There is still no default in this repo: callers must pass the edge-network name
+selected by the edge repo. For local integrated rehearsals, this repo only
+guarantees that `dev/up` and `web/up` can attach to the same explicit network
+with distinct aliases. That does not make both browser-routable unless the
+Traefik route config defines distinct GUI dev/web routes.
+
+No `NMR_GUI_ORIGIN`
+-------------------
+
+Do not add `NMR_GUI_ORIGIN` now.
+
+The only concrete pressure for a GUI self-origin variable is Vite HMR behind
+Traefik. Start with Vite's browser-origin behavior and keep `dev/up` free of
+repo-owned host ports. If HMR fails behind Traefik, add the smallest
+HMR-specific configuration then. Do not create a generic origin contract before
+the app has a real use for it.
+
+Compose Shape
+-------------
+
+Prefer DRY Compose fragments where they make the rendered contract clearer:
+
+- one shared edge-network fragment owns the external network declaration for
+  `${NMR_GUI_EDGE_NETWORK}`;
+- lane files own their service aliases because dev and web intentionally differ;
+- the dev service definition should be shared between `dev/up` and
+  `dev/solo/up` if the Compose merge remains readable;
+- common dev service fragments must not contain `ports` or edge networks;
+- `ports` belongs only in the solo overlay;
+- edge `networks` and aliases belong only in edge overlays;
+- avoid clever YAML if the rendered shape becomes harder to audit than two small
+  explicit lane files.
+
+Expected target composition:
+
+```text
+dev/up        = dev base + dev edge overlay
+dev/solo/up   = dev base + dev solo overlay
+web/up        = web lane + shared edge network
+```
+
+Concrete Make-owned Compose stacks:
+
+```text
+DEV_COMPOSE      = -f docker/compose/dev.base.yml \
+                   -f docker/compose/shared-edge.yml \
+                   -f docker/compose/dev.up.yml
+DEV_SOLO_COMPOSE = -f docker/compose/dev.base.yml \
+                   -f docker/compose/dev.solo.up.yml
+WEB_COMPOSE      = -f docker/compose/shared-edge.yml \
+                   -f docker/compose/web.up.yml
+```
+
+Proposed Compose inventory after the refactor:
+
+```text
+docker/compose/dev.base.yml            common Vite service, no ports/networks
+docker/compose/dev.up.yml              edge overlay for make dev/up
+docker/compose/dev.solo.up.yml         host-port overlay for make dev/solo/up
+docker/compose/shared-edge.yml         external NMR_GUI_EDGE_NETWORK definition
+docker/compose/web.up.yml              web service plus edge attachment
+```
+
+`shared-edge.yml` should define one stable internal Compose network key whose
+Docker network name comes from `NMR_GUI_EDGE_NETWORK`. It must not use
+`${NMR_GUI_EDGE_NETWORK:?missing...}` because `down` targets render the same
+edge files during cleanup. Lane files should attach services to that key; they
+should not repeat the external network block.
+
+Compose list merge semantics are a known footgun: omitting `ports` in an overlay
+does not remove ports inherited from a base file. Keep publishable ports out of
+the shared dev base so `dev/up` cannot inherit them.
+
+Rendered config, not source-file intent, is the proof. Source repo-checks should
+assert file ownership and absence of stale target names. A host-side Make guard
+should run `docker compose config` for the rendered lane combinations and assert
+effective service ports, networks, and aliases. Required-variable behavior is a
+Make guard contract and must be tested through guard targets or controlled Make
+invocations, not inferred from rendered Compose output. Do not mount the Docker
+socket into the existing repo-check container just to run rendered Compose
+checks.
+
+Make Shape
+----------
+
+Introduce separate fixed project names:
+
+```text
+DEV_COMPOSE_PROJECT=nmr-gui-dev
+DEV_SOLO_COMPOSE_PROJECT=nmr-gui-dev-solo
+WEB_COMPOSE_PROJECT=nmr-gui-web
+```
+
+Keep fixed names as the operator convention for this single-checkout repo.
+Parallel clones on one Docker daemon remain an explicit override use case.
+The project values intentionally match the Traefik-facing aliases for easy
+operator inspection, but the concepts are separate: `*_COMPOSE_PROJECT` names
+Compose projects; network aliases name Docker DNS endpoints for Traefik.
+
+Targets:
+
+```text
+make dev/up
+make dev/down
+make dev/solo/up
+make dev/solo/down
+make web/up
+make web/down
+```
+
+`down` targets are cleanup targets. They must not require `NMR_API_ORIGIN` or
+`NMR_GUI_EDGE_NETWORK`, because Compose variable expansion should not prevent
+cleanup after a failed or partial start. Use Make/Compose structure that keeps
+required runtime variables on `up` paths only.
+
+Preferred cleanup strategy:
+
+- Make guards enforce required variables on `up` targets before Compose runs.
+- Compose files used by `down` must not contain `${VAR:?missing...}` expansions.
+- If a `down` target must render an edge compose file, Make supplies inert
+  values such as `NMR_GUI_EDGE_NETWORK=__nmr_gui_down_unused__` and
+  `NMR_API_ORIGIN=https://down.invalid`.
+- The inert values are for config interpolation only; they are not defaults for
+  `up`.
+- Make targets are the supported runtime entrypoints. Direct `docker compose`
+  calls may see inert interpolation values; that is acceptable only because the
+  Make `up` guards own the operator contract.
+- Down targets use the same Compose project names, service names, and file
+  stacks as their matching up targets. Only interpolation values may be inert.
+
+Split origin guards by meaning:
+
+```text
+guard-nmr-api-origin-present   required by all runtime up targets
+guard-nmr-api-origin-https     required by dev/up and web/up
+guard-runtime-compose-shape    proves rendered ports, networks, aliases, and
+                               invokes Make guard probes for required variables
+```
+
+The HTTPS guard is a Make/operator contract. The web image entrypoint keeps its
+defense-in-depth HTTPS check, and the dev edge overlay should set
+`NMR_API_ORIGIN_REQUIRE_HTTPS=1` for the shared runtime-config writer.
+`dev/solo/up` must not inherit HTTPS-only behavior.
+
+`guard-runtime-compose-shape` is host-side and Make-owned by design. It must use
+the same `*_COMPOSE` variables as the runtime lanes and supply Make-owned image
+env such as `$(FINAL_IMAGE_ENV)` plus controlled probe runtime env. It may call
+`docker compose config`, but it must not require a Docker socket mount inside the
+repo-check container. Wire it into the existing posture lane:
+
+```text
+tests/repo-checks: guard-reviewed-top-level guard-runtime-compose-shape \
+  npm-deps/image/build-from-package-lock
+```
+
+The guard must not require the caller to export runtime env. It should run
+Make-guard negative checks with env intentionally absent, then run positive
+rendered-config checks with controlled probe values such as
+`NMR_GUI_EDGE_NETWORK=nmr_gui_edge_probe` and
+`NMR_API_ORIGIN=https://api.example.test`.
+
+If the guard executes any `down` recipe instead of only rendering it, it must
+override fixed project names with probe project names. Tests must not stop an
+operator's real `nmr-gui-dev`, `nmr-gui-dev-solo`, or `nmr-gui-web` containers.
+
+Validation Rules
+----------------
+
+Add or revise repo-checks to prove:
+
+- `make dev/up` uses `DEV_COMPOSE_PROJECT=nmr-gui-dev` and does not publish host
+  ports;
+- `make web/up` uses `WEB_COMPOSE_PROJECT=nmr-gui-web` and does not publish
+  host ports;
+- `make dev/solo/up` uses `DEV_SOLO_COMPOSE_PROJECT=nmr-gui-dev-solo`;
+- `make dev/solo/up` publishes only a loopback host port;
+- `make dev/solo/up` does not attach to `${NMR_GUI_EDGE_NETWORK}`;
+- `dev/up` joins `${NMR_GUI_EDGE_NETWORK}` as `nmr-gui-dev`;
+- `web/up` joins `${NMR_GUI_EDGE_NETWORK}` as `nmr-gui-web`;
+- both edge lanes require explicit `NMR_GUI_EDGE_NETWORK` at Make guard time;
+- both edge lanes require HTTPS `NMR_API_ORIGIN`;
+- `dev/up` sets `NMR_API_ORIGIN_REQUIRE_HTTPS=1` and `dev/solo/up` does not;
+- `dev/solo/up` allows HTTP(S) `NMR_API_ORIGIN`;
+- no `web/solo/up`, `web/local/up`, `dev/local/up`, or compatibility alias for
+  those target names exists;
+- no help text or env example advertises a persistent local web runtime or
+  `NMR_GUI_WEB_HOST_PORT`; nginx inspection must be test/probe wording only;
+- `down` targets render without caller-supplied runtime variables, and any
+  executed down probe uses test-only project names;
+- `make help` names the lanes according to this note;
+- old local host-port env names do not survive except the reviewed solo host
+  port name.
+
+Use source-text checks for Make target presence/absence, help text, stale names,
+and compose inventory. Use the host-side rendered-Compose guard for behavior
+that depends on Compose merge/interpolation semantics.
+
+Current Drift To Remove
+-----------------------
+
+The current repo still has pre-refactor local runtime behavior:
+
+- `make dev/up` starts a host-port Vite lane;
+- `make web/up` starts a host-port nginx lane;
+- `NMR_GUI_DEV_PORT` controls both Vite's internal port and the host bind;
+- `NMR_GUI_WEB_HOST_PORT` exists for a local web runtime;
+- `config/runtime/dev.env.example` and `config/runtime/web.env.example`
+  describe those local host-port variables.
+
+Those facts are implementation drift, not parallel supported modes. The
+refactor should rename the dev host-port behavior to `dev/solo/up`, remove the
+host-port web runtime, and replace old env examples with edge/solo examples that
+match this note.
+
+Implementation Slices
+---------------------
+
+Each slice should land as a small commit with explicit pathspecs.
+Repo-check expectations must move in the same slice as the runtime shape they
+protect. The current repo-checks intentionally hard-pin the old local runtime
+shape, so leaving them for a final cleanup slice would make intermediate commits
+fail by design.
+
+1. Rename the current host-port dev lane.
+   - Move current `dev/up` behavior to `dev/solo/up`.
+   - Add `dev/solo/down`.
+   - Keep Vite on internal port `5177`.
+   - Replace `NMR_GUI_DEV_PORT` with `NMR_GUI_DEV_HOST_PORT` if host-port
+     configurability is retained. The container/Vite port stays fixed at `5177`.
+   - Preserve host bind as `127.0.0.1:${NMR_GUI_DEV_HOST_PORT:-5177}:5177`.
+   - Verify `dev/solo/down` does not need runtime env.
+   - Update Make help and repo-check expectations for the new solo lane in the
+     same commit. Do not leave repo-checks expecting the old `dev/up` host-port
+     lane after the target has moved.
+   - Focused verification for this slice:
+
+     ```text
+     make help
+     make -n dev/solo/down
+     make tests/repo-checks
+     ```
+
+2. Add the edge-routed dev lane.
+   - Add shared/dev edge Compose structure.
+   - Add `guard-runtime-compose-shape` with dev/solo and dev edge checks.
+   - Make the guard run without caller-supplied runtime env.
+   - Wire the guard into `tests/repo-checks`.
+   - Rename Make project variables and repo-check assertions from
+     `DEV_PROJECT`/`WEB_PROJECT` to `DEV_COMPOSE_PROJECT`,
+     `DEV_SOLO_COMPOSE_PROJECT`, and `WEB_COMPOSE_PROJECT` in the same slice
+     that first consumes the new variables.
+   - Make `dev/up` require `NMR_GUI_EDGE_NETWORK`.
+   - Make `dev/up` require HTTPS `NMR_API_ORIGIN`.
+   - Set `NMR_API_ORIGIN_REQUIRE_HTTPS=1` only in the dev edge overlay.
+   - Attach alias `nmr-gui-dev`.
+   - Publish no host ports.
+   - Keep Vite's internal port fixed at `5177`.
+   - Verify rendered Compose config, not just source YAML.
+
+3. Convert `web/up` to edge-routed runtime.
+   - Keep `web/image/build-from-source` and `web/test/runtime-config`.
+   - Make `web/up` require `NMR_GUI_EDGE_NETWORK`.
+   - Keep HTTPS-only `NMR_API_ORIGIN`.
+   - Attach alias `nmr-gui-web`.
+   - Remove the host-port web runtime.
+   - Do not add `web/solo/up`.
+   - Extend `guard-runtime-compose-shape` with web edge checks.
+   - Update repo-check expectations for `web/up` and removal of
+     `NMR_GUI_WEB_HOST_PORT` in the same commit.
+
+4. Tighten Make help and variable ownership.
+   - Show the edge-routed default lanes as the normal operational surface.
+   - Show `dev/solo/up` as the explicit host-port escape hatch.
+   - Remove any wording that calls `web/up` local.
+   - Keep examples short: `NMR_API_ORIGIN=... NMR_GUI_EDGE_NETWORK=...`.
+   - Update or split `config/runtime/*.env.example` so local host-port examples
+     cannot be mistaken for edge defaults.
+   - Keep `*.env.example` documentation-only; Make must not load example files.
+     If untracked `config/runtime/*.env` loading is retained or added, document
+     the exact target-to-file mapping and ensure edge lanes cannot consume solo
+     host-port variables.
+
+5. Update repo-checks and notes.
+   - Keep compose inventory expectations passing in the same slice that adds or
+     removes compose files; do not defer broken inventory to the end.
+   - Add source repo-check assertions for names, inventory, and stale local/web
+     runtime concepts.
+   - Add stale-name rejection checks.
+   - Re-read the Traefik edge plan for current GUI route names, upstream
+     variables, and integrated network names.
+   - If the Traefik plan drifts, update it in the Traefik repo rather than
+     adding compatibility aliases or edge-owned route variables here.
+
+Verification
+------------
+
+Run focused checks after each slice. For slice 1, run only the targets that
+exist and use the slice-specific list above. From slice 2 onward, include the
+rendered Compose guard.
+
+```text
+make help
+make guard-runtime-compose-shape
+make tests/repo-checks
+```
+
+Run full local gates before final commit:
+
+```text
+make tests/unit
+make guard-runtime-compose-shape
+make tests/repo-checks
+make web/test/runtime-config
+```
+
+Use `docker compose config` through Make-owned compose variables or a host-side
+repo-check helper for rendered-lane proofs. Do not rely only on grepping source
+YAML for behavior that Compose merge semantics can change.
+
+Open Questions
+--------------
+
+- Exact Traefik route names and hostnames for concurrent `nmr-gui-dev` and
+  `nmr-gui-web` belong in `traefik-nmr-api`, not this repo.
+- If Vite HMR fails through Traefik, decide an HMR-specific env/config contract
+  then. Do not pre-add `NMR_GUI_ORIGIN`.
+- If future operators need local nginx inspection, add a test or one-shot probe,
+  not `web/solo/up`, unless a new reviewed operational need appears.
+- Whether public routing to `nmr-gui-dev` is acceptable is an edge-repo operator
+  decision. This repo can avoid publishing host ports; it cannot make a public
+  Vite route production-safe.

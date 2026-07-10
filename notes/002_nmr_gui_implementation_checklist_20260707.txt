@@ -317,6 +317,15 @@ Boundary:
 
 Local developer server, deployable web image, runtime config, and port policy.
 
+Supersession:
+
+This chunk records the implemented pre-edge scaffold. For current runtime
+target naming, port ownership, and env-example work, use
+`notes/004_edge_routed_runtime_refactor_20260710.txt`: `dev/up` and `web/up`
+become edge-routed, `dev/solo/up` becomes the only host-port runtime lane, and
+the persistent local web runtime plus `NMR_GUI_WEB_HOST_PORT` are removed by
+that follow-up.
+
 Pledge:
 
 - [x] I pledge to keep runtime configuration explicit, source mounts read-only,
@@ -343,11 +352,11 @@ Checklist:
       - [x] no host networking
       - [x] read-only root filesystem for runtime services
       - [x] tmpfs or named writable paths only where required
-- [x] Bind `dev/up` to fixed `127.0.0.1:${NMR_GUI_DEV_PORT}`, default `5177`,
-      and run Vite on the same default port so its startup banner names the URL
-      operators should normally open.
-- [x] Bind `web/up` to fixed `127.0.0.1:${NMR_GUI_WEB_HOST_PORT}`, default
-      `5178`.
+- [x] Pre-edge scaffold: bind `dev/up` to fixed
+      `127.0.0.1:${NMR_GUI_DEV_PORT}`, default `5177`, and run Vite on the
+      same default port.
+- [x] Pre-edge scaffold: bind `web/up` to fixed
+      `127.0.0.1:${NMR_GUI_WEB_HOST_PORT}`, default `5178`.
 - [x] Do not add a bind-host override.
 - [x] Require `NMR_API_ORIGIN`; do not provide an API origin default.
 - [x] Validate `NMR_API_ORIGIN` as an HTTP(S) origin with no credentials, path,
@@ -663,17 +672,21 @@ Done means:
 Definition of ready for the first operational scaffold milestone
 ---------------------------------------------------------------
 
+This milestone records the pre-edge scaffold state. The edge-routed runtime
+follow-up is owned by `notes/004_edge_routed_runtime_refactor_20260710.txt`.
+
 - [x] Chunks 1 through 5 are implemented.
 - [x] `make npm-deps/image/build-from-package-lock` succeeds.
 - [x] `make tests/unit` succeeds.
 - [x] `make tests/repo-checks` succeeds.
 - [x] `make tests` succeeds and covers the whole implemented non-deferred test
       inventory.
-- [x] `make dev/up` starts with an explicit `NMR_API_ORIGIN`.
+- [x] Pre-edge `make dev/up` starts with an explicit `NMR_API_ORIGIN`.
 - [x] `make web/image/build-from-source` builds `nmr-gui/web:built-from-source`.
 - [x] `make web/test/runtime-config` rejects HTTP API origins and verifies the
       rendered HTTPS runtime config, nginx config, and CSP.
-- [x] `make web/up` serves the built image with explicit runtime config.
+- [x] Pre-edge `make web/up` serves the built image with explicit runtime
+      config.
 - [x] Web runtime hardening headers are present.
 - [x] No copied API contract JSON exists under `app/`.
 - [x] The diff contains no root npm workspace files, host `node_modules`,
@@ -681,6 +694,14 @@ Definition of ready for the first operational scaffold milestone
       runtime config, `runtime-config.js`, `app/public/runtime-config.js`,
       `app/dist/runtime-config.js`, `app/.vite/`, `app/coverage/`, `app/dist/`,
       or generated build output.
+
+Edge-routed runtime follow-up, owned by note 004:
+
+- [ ] `make dev/up` requires `NMR_GUI_EDGE_NETWORK` and HTTPS
+      `NMR_API_ORIGIN`.
+- [ ] `make web/up` requires `NMR_GUI_EDGE_NETWORK` and HTTPS
+      `NMR_API_ORIGIN`.
+- [ ] `make dev/solo/up` owns the loopback host-port dev lane.
 
 
 Critical revision log
