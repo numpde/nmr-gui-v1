@@ -30,9 +30,11 @@ API_CONTRACT_UPDATE_PROJECT = nmr-gui-api-contract-update
 COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
 NPM_DEPS_BUILD_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(NPM_DEPS_BUILD_PROJECT) \
+	-f docker/compose/npm-deps.shared-egress.yml \
 	-f docker/compose/npm-deps.build-from-package-lock.yml
 NPM_DEPS_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(NPM_DEPS_UPDATE_PROJECT) \
+	-f docker/compose/npm-deps.shared-egress.yml \
 	-f docker/compose/npm-deps.update-package-lock.yml
 TESTS_UNIT_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(TESTS_UNIT_PROJECT) \

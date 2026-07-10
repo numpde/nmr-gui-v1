@@ -385,6 +385,7 @@ describe("repository shape", () => {
       "api-contract.update-from-api-repo.yml",
       "dev.up.yml",
       "npm-deps.build-from-package-lock.yml",
+      "npm-deps.shared-egress.yml",
       "npm-deps.update-package-lock.yml",
       "tests.repo-checks.yml",
       "tests.unit.yml",
@@ -777,6 +778,7 @@ describe("repository shape", () => {
       "api-contract.update-from-api-repo.yml",
       "dev.up.yml",
       "npm-deps.build-from-package-lock.yml",
+      "npm-deps.shared-egress.yml",
       "npm-deps.update-package-lock.yml",
       "tests.repo-checks.yml",
       "tests.unit.yml",
@@ -1008,6 +1010,9 @@ describe("repository shape", () => {
   });
 
   it("keeps npm dependency fetches proxied and final deps image builds offline", () => {
+    const sharedEgressCompose = readRepoFile(
+      "docker/compose/npm-deps.shared-egress.yml"
+    );
     const dependencyBuildCompose = readRepoFile(
       "docker/compose/npm-deps.build-from-package-lock.yml"
     );
@@ -1062,44 +1067,54 @@ describe("repository shape", () => {
       ].join("\n")
     };
 
-    for (const compose of [dependencyBuildCompose, lockfileUpdateCompose]) {
-      const egressProxyService = composeServiceBlock(compose, "npm-deps-egress-proxy");
-      const servicesOnEgress = composeServiceNames(compose).filter((serviceName) => {
-        const service = composeServiceBlock(compose, serviceName);
+    const egressProxyService = composeServiceBlock(
+      sharedEgressCompose,
+      "npm-deps-egress-proxy"
+    );
+    const sharedEgressClientService = composeServiceBlock(
+      sharedEgressCompose,
+      "npm-deps-egress-client"
+    );
+    const servicesOnEgress = composeServiceNames(sharedEgressCompose).filter(
+      (serviceName) => {
+        const service = composeServiceBlock(sharedEgressCompose, serviceName);
         return yamlListItems(service, "networks").includes("npm_deps_egress") ||
           yamlChildKeys(service, "networks").includes("npm_deps_egress");
-      });
+      }
+    );
 
-      expect(compose).toContain("npm-deps-egress-proxy:");
-      expect(compose).toContain("context: ../containers/https-egress-proxy");
-      expect(compose).toContain("npm_deps_internal:\n    internal: true");
-      expect(compose).toContain("npm_deps_egress: {}");
-      expect(servicesOnEgress).toEqual(["npm-deps-egress-proxy"]);
-      expectUniqueValues(
-        yamlChildKeys(egressProxyService, "npm-deps-egress-proxy"),
-        "npm-deps-egress-proxy service keys"
-      );
-      expect(yamlScalarValue(egressProxyService, "user")).toBe("\"65532:65532\"");
-      expect(yamlScalarValue(egressProxyService, "read_only")).toBe("true");
-      expect(yamlListItems(egressProxyService, "security_opt")).toEqual([
-        "no-new-privileges:true"
-      ]);
-      expect(yamlListItems(egressProxyService, "cap_drop")).toEqual(["ALL"]);
-      expect(yamlScalarValue(egressProxyService, "pids_limit")).toBe("64");
-      expect(yamlScalarValue(egressProxyService, "mem_limit")).toBe("128m");
-      expect(yamlListItems(egressProxyService, "tmpfs")).toEqual([
-        "/tmp:rw,nosuid,nodev,noexec,size=16m"
-      ]);
-      expect(yamlChildKeys(egressProxyService, "networks")).toEqual([
-        "npm_deps_internal",
-        "npm_deps_egress"
-      ]);
-      expect(compose).not.toContain("external: true");
-      expect(compose).not.toContain("NPM_DEPS_HTTPS_PROXY");
-      expect(compose).toContain("NODE_OPTIONS: --dns-result-order=ipv4first --no-network-family-autoselection");
-      expect(compose).toContain("depends_on:\n      npm-deps-egress-proxy:");
-      expect(compose).toContain("condition: service_healthy");
-    }
+    expect(sharedEgressCompose).toContain("npm-deps-egress-proxy:");
+    expect(sharedEgressCompose).toContain("context: ../containers/https-egress-proxy");
+    expect(sharedEgressCompose).toContain("npm_deps_internal:\n    internal: true");
+    expect(sharedEgressCompose).toContain("npm_deps_egress: {}");
+    expect(servicesOnEgress).toEqual(["npm-deps-egress-proxy"]);
+    expectUniqueValues(
+      yamlChildKeys(egressProxyService, "npm-deps-egress-proxy"),
+      "npm-deps-egress-proxy service keys"
+    );
+    expect(yamlScalarValue(egressProxyService, "user")).toBe("\"65532:65532\"");
+    expect(yamlScalarValue(egressProxyService, "read_only")).toBe("true");
+    expect(yamlListItems(egressProxyService, "security_opt")).toEqual([
+      "no-new-privileges:true"
+    ]);
+    expect(yamlListItems(egressProxyService, "cap_drop")).toEqual(["ALL"]);
+    expect(yamlScalarValue(egressProxyService, "pids_limit")).toBe("64");
+    expect(yamlScalarValue(egressProxyService, "mem_limit")).toBe("128m");
+    expect(yamlListItems(egressProxyService, "tmpfs")).toEqual([
+      "/tmp:rw,nosuid,nodev,noexec,size=16m"
+    ]);
+    expect(yamlChildKeys(egressProxyService, "networks")).toEqual([
+      "npm_deps_internal",
+      "npm_deps_egress"
+    ]);
+    expect(sharedEgressCompose).not.toContain("external: true");
+    expect(sharedEgressCompose).not.toContain("NPM_DEPS_HTTPS_PROXY");
+    expect(sharedEgressCompose).toContain("NODE_OPTIONS: --dns-result-order=ipv4first --no-network-family-autoselection");
+    expect(sharedEgressCompose).toContain("depends_on:\n      npm-deps-egress-proxy:");
+    expect(sharedEgressCompose).toContain("condition: service_healthy");
+    expect(yamlListItems(sharedEgressClientService, "networks")).toEqual([
+      "npm_deps_internal"
+    ]);
 
     const stageNodeModulesService = composeServiceBlock(
       dependencyBuildCompose,
@@ -1113,12 +1128,24 @@ describe("repository shape", () => {
 
     expect(stageNodeModulesService).not.toBe("");
     expect(updatePackageLockService).not.toBe("");
-    expect(yamlListItems(stageNodeModulesService, "networks")).toEqual([
-      "npm_deps_internal"
-    ]);
-    expect(yamlListItems(updatePackageLockService, "networks")).toEqual([
-      "npm_deps_internal"
-    ]);
+    expect(yamlBlock(stageNodeModulesService, "extends")).toBe(
+      [
+        "    extends:",
+        "      file: npm-deps.shared-egress.yml",
+        "      service: npm-deps-egress-client"
+      ].join("\n")
+    );
+    expect(yamlBlock(updatePackageLockService, "extends")).toBe(
+      [
+        "    extends:",
+        "      file: npm-deps.shared-egress.yml",
+        "      service: npm-deps-egress-client"
+      ].join("\n")
+    );
+    expect(dependencyBuildCompose).not.toContain("npm-deps-egress-proxy:");
+    expect(lockfileUpdateCompose).not.toContain("npm-deps-egress-proxy:");
+    expect(dependencyBuildCompose).not.toContain("npm_deps_egress");
+    expect(lockfileUpdateCompose).not.toContain("npm_deps_egress");
     expect(yamlListItems(stageNodeModulesService, "volumes")).toEqual([
       "${NPM_DEPS_INPUT_DIR:?missing_NPM_DEPS_INPUT_DIR}:/input:ro",
       "${NPM_DEPS_BUILD_CONTEXT:?missing_NPM_DEPS_BUILD_CONTEXT}:/out:rw"
@@ -1152,7 +1179,10 @@ describe("repository shape", () => {
         ...expectedSharedNpmEgressEnvironment,
         ...extraEnvironment
       };
-      const environmentEntries = yamlChildScalarEntries(service, "environment");
+      const environmentEntries = [
+        ...yamlChildScalarEntries(sharedEgressClientService, "environment"),
+        ...yamlChildScalarEntries(service, "environment")
+      ];
       expectUniqueKeys(environmentEntries, `${serviceName} environment keys`);
       expect(Object.fromEntries(environmentEntries), serviceName).toEqual(
         expectedEnvironment
@@ -1178,6 +1208,12 @@ describe("repository shape", () => {
     expect(npmDepsDockerfile).not.toContain("registry.npmjs.org");
 
     expect(makefile).toContain("NPM_DEPS_DOCKERFILE=\"$(CURDIR)/docker/containers/npm-deps/Dockerfile\"");
+    expect(makefile).toMatch(
+      /NPM_DEPS_BUILD_COMPOSE := \$\(DOCKER_COMPOSE\) \\\n\t-p \$\(NPM_DEPS_BUILD_PROJECT\) \\\n\t-f docker\/compose\/npm-deps\.shared-egress\.yml \\\n\t-f docker\/compose\/npm-deps\.build-from-package-lock\.yml/
+    );
+    expect(makefile).toMatch(
+      /NPM_DEPS_UPDATE_COMPOSE := \$\(DOCKER_COMPOSE\) \\\n\t-p \$\(NPM_DEPS_UPDATE_PROJECT\) \\\n\t-f docker\/compose\/npm-deps\.shared-egress\.yml \\\n\t-f docker\/compose\/npm-deps\.update-package-lock\.yml/
+    );
     expect(makefile).toContain("test -d \"$$build_context/node_modules\"");
     expect(makefile).not.toContain("NPM_DEPS_HTTPS_PROXY");
   });
@@ -1534,7 +1570,7 @@ describe("repository shape", () => {
   it("passes Make-owned base image refs into Compose builds", () => {
     const buildArgsByComposeService = [
       {
-        composeFile: "docker/compose/npm-deps.build-from-package-lock.yml",
+        composeFile: "docker/compose/npm-deps.shared-egress.yml",
         serviceName: "npm-deps-egress-proxy",
         args: [
           {
@@ -1550,16 +1586,6 @@ describe("repository shape", () => {
           {
             composeArgName: "NODE_IMAGE",
             makeVariableName: "DOCKER_BASE_IMAGE_NODE"
-          }
-        ]
-      },
-      {
-        composeFile: "docker/compose/npm-deps.update-package-lock.yml",
-        serviceName: "npm-deps-egress-proxy",
-        args: [
-          {
-            composeArgName: "PYTHON_IMAGE",
-            makeVariableName: "DOCKER_BASE_IMAGE_PYTHON_PROXY"
           }
         ]
       },

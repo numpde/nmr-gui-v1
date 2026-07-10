@@ -190,8 +190,8 @@ Each item should land as a small commit with a focused repo-check or lane proof.
         includes `--ignore-scripts`.
 
 - [x] Egress proxy hardening contract
-  - [x] Check `npm-deps-egress-proxy` in both dependency Compose files uses
-        non-root user `65532:65532`.
+  - [x] Check `npm-deps-egress-proxy` in the shared dependency egress Compose
+        fragment uses non-root user `65532:65532`.
   - [x] Check `read_only: true`, `security_opt: no-new-privileges:true`,
         `cap_drop: ALL`, bounded `pids_limit`/`mem_limit`, and tmpfs.
   - [x] Keep these checks in the dependency-lane repo-check block so proxy
@@ -230,17 +230,17 @@ Each item should land as a small commit with a focused repo-check or lane proof.
   - [x] Reject non-registry `resolved` URLs.
 
 - [ ] DRY dependency Compose egress policy
-  - [ ] Do this only after the env, hardening, mount, and network repo-checks
+  - [x] Do this only after the env, hardening, mount, and network repo-checks
         above protect the duplicated current shape.
-  - [ ] Extract the shared proxy service, internal/egress networks, and shared
+  - [x] Extract the shared proxy service, internal/egress networks, and shared
         npm proxy env into one clearly named Compose fragment, for example
         `docker/compose/npm-deps.shared-egress.yml`.
-  - [ ] Keep `npm-deps-stage-node-modules` and
+  - [x] Keep `npm-deps-stage-node-modules` and
         `npm-deps-update-package-lock` commands, writable mounts, and output
         semantics in their lane-specific Compose files.
-  - [ ] Keep Make compose variables explicit: each dependency lane should list
+  - [x] Keep Make compose variables explicit: each dependency lane should list
         the shared egress fragment first and the lane-specific fragment second.
-  - [ ] Verify both dependency lanes still pass the same repo-check table after
+  - [x] Verify both dependency lanes still pass the same repo-check table after
         the extraction.
 
 - [ ] Optional rendered Compose proof

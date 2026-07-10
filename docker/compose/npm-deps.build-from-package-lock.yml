@@ -1,70 +1,13 @@
 services:
-  npm-deps-egress-proxy:
-    build:
-      context: ../containers/https-egress-proxy
-      dockerfile: Dockerfile
-      args:
-        PYTHON_IMAGE: ${DOCKER_BASE_IMAGE_PYTHON_PROXY:?missing_DOCKER_BASE_IMAGE_PYTHON_PROXY}
-    init: true
-    user: "65532:65532"
-    read_only: true
-    environment:
-      HTTPS_EGRESS_PROXY_HOST: 0.0.0.0
-      HTTPS_EGRESS_PROXY_PORT: "8080"
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-    pids_limit: 64
-    mem_limit: 128m
-    tmpfs:
-      - /tmp:rw,nosuid,nodev,noexec,size=16m
-    networks:
-      npm_deps_internal:
-        aliases:
-          - npm-deps-egress-proxy
-      npm_deps_egress: {}
-    healthcheck:
-      test:
-        - CMD
-        - python3
-        - -c
-        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=2).close()"
-      interval: 2s
-      timeout: 2s
-      retries: 10
-
   npm-deps-stage-node-modules:
+    extends:
+      file: npm-deps.shared-egress.yml
+      service: npm-deps-egress-client
     image: ${DOCKER_BASE_IMAGE_NODE:?missing_DOCKER_BASE_IMAGE_NODE}
     pull_policy: never
     working_dir: /tmp
     user: "${LOCAL_UID:?missing_LOCAL_UID}:${LOCAL_GID:?missing_LOCAL_GID}"
     read_only: true
-    depends_on:
-      npm-deps-egress-proxy:
-        condition: service_healthy
-    environment:
-      HOME: /tmp/npm-home
-      HTTP_PROXY: http://npm-deps-egress-proxy:8080
-      http_proxy: http://npm-deps-egress-proxy:8080
-      HTTPS_PROXY: http://npm-deps-egress-proxy:8080
-      https_proxy: http://npm-deps-egress-proxy:8080
-      ALL_PROXY: http://npm-deps-egress-proxy:8080
-      all_proxy: http://npm-deps-egress-proxy:8080
-      NO_PROXY: localhost,127.0.0.1,::1,npm-deps-egress-proxy
-      no_proxy: localhost,127.0.0.1,::1,npm-deps-egress-proxy
-      # Docker networks on this host can resolve registry IPv6 addresses without
-      # having an IPv6 route. Node's auto-family fallback advances too
-      # aggressively for npm's registry fetches, so dependency fetches force
-      # ordinary IPv4 selection.
-      NODE_OPTIONS: --dns-result-order=ipv4first --no-network-family-autoselection
-      npm_config_audit: "false"
-      npm_config_cache: /tmp/npm-cache
-      npm_config_fund: "false"
-      npm_config_https_proxy: http://npm-deps-egress-proxy:8080
-      npm_config_ignore_scripts: "true"
-      npm_config_proxy: http://npm-deps-egress-proxy:8080
-      npm_config_registry: https://registry.npmjs.org/
     command:
       - sh
       - -eu
@@ -80,8 +23,6 @@ services:
       - ${NPM_DEPS_BUILD_CONTEXT:?missing_NPM_DEPS_BUILD_CONTEXT}:/out:rw
     tmpfs:
       - /tmp
-    networks:
-      - npm_deps_internal
 
   npm-deps:
     image: nmr-gui/npm-deps:built-from-package-lock
@@ -91,8 +32,3 @@ services:
       network: none
       args:
         NODE_IMAGE: ${DOCKER_BASE_IMAGE_NODE:?missing_DOCKER_BASE_IMAGE_NODE}
-
-networks:
-  npm_deps_internal:
-    internal: true
-  npm_deps_egress: {}
