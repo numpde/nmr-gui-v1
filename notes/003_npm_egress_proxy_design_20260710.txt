@@ -229,7 +229,7 @@ Each item should land as a small commit with a focused repo-check or lane proof.
   - [x] For every such resolved entry, require `integrity`.
   - [x] Reject non-registry `resolved` URLs.
 
-- [ ] DRY dependency Compose egress policy
+- [x] DRY dependency Compose egress policy
   - [x] Do this only after the env, hardening, mount, and network repo-checks
         above protect the duplicated current shape.
   - [x] Extract the shared proxy service, internal/egress networks, and shared
