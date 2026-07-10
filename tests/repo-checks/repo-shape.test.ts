@@ -1895,7 +1895,7 @@ describe("repository shape", () => {
 
     const makefile = readRepoFile("Makefile");
     expect(makefile).toMatch(
-      /^api-contract\/update-from-api-repo: guard-api-contract-update-worktrees npm-deps\/image\/build-from-package-lock$/m
+      /^api-contract\/update-from-api-repo: guard-non-root-host-writes guard-api-contract-update-worktrees npm-deps\/image\/build-from-package-lock$/m
     );
     expect(makefile).not.toMatch(/^api-contract\/check:/m);
   });
@@ -1910,6 +1910,43 @@ describe("repository shape", () => {
     expect(unitCompose).toContain("../../api-contract:/api-contract:ro");
     expect(repoChecksCompose).toContain("../../api-contract:/api-contract:ro");
     expect(webDockerfile).toContain("COPY api-contract /api-contract");
+  });
+
+  it("keeps container consumers on explicit identities and hardening", () => {
+    const expected = [
+      {
+        composeFile: "docker/compose/tests.unit.yml",
+        serviceName: "unit-tests",
+        user: "65532:65532",
+        home: "/tmp/npm-home"
+      },
+      {
+        composeFile: "docker/compose/tests.repo-checks.yml",
+        serviceName: "repo-checks",
+        user: "65532:65532",
+        home: "/tmp/npm-home"
+      },
+      {
+        composeFile: "docker/compose/api-contract.update-from-api-repo.yml",
+        serviceName: "api-contract-update",
+        user: "${LOCAL_UID:?missing_LOCAL_UID}:${LOCAL_GID:?missing_LOCAL_GID}"
+      }
+    ] as const;
+    for (const entry of expected) {
+      const { composeFile, serviceName, user } = entry;
+      const service = composeServiceBlock(readRepoFile(composeFile), serviceName);
+      expect(yamlScalarValueText(service, "user"), composeFile).toBe(user);
+      expect(yamlListItems(service, "security_opt"), composeFile).toEqual([
+        "no-new-privileges:true"
+      ]);
+      expect(yamlListItems(service, "cap_drop"), composeFile).toEqual(["ALL"]);
+      if ("home" in entry) {
+        expect(
+          yamlScalarValueText(yamlBlock(service, "environment"), "HOME"),
+          composeFile
+        ).toBe(entry.home);
+      }
+    }
   });
 
   it("keeps local service-image consumers from pulling at compose runtime", () => {
@@ -2005,6 +2042,11 @@ describe("repository shape", () => {
     ).toContain(
       "$(FINAL_IMAGE_ENV) \\\n\tAPI_CONTRACT_OUTPUT_DIR=\"$$output_dir\" \\\n\t\t$(API_CONTRACT_UPDATE_COMPOSE)"
     );
+    const apiContractRecipe = makeRecipeLinesForTarget(
+      makefile,
+      "api-contract/update-from-api-repo"
+    ).join("\n");
+    expect(apiContractRecipe.match(/\$\(COMPOSE_HOST_IDENTITY\)/g)).toHaveLength(2);
   });
 
   it("keeps npm dependency Node staging services from pulling at compose runtime", () => {

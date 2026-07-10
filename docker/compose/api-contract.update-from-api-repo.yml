@@ -2,9 +2,14 @@ services:
   api-contract-update:
     image: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}
     pull_policy: never
+    user: "${LOCAL_UID:?missing_LOCAL_UID}:${LOCAL_GID:?missing_LOCAL_GID}"
     working_dir: /work
     network_mode: "none"
     read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     command:
       - sh
       - -eu

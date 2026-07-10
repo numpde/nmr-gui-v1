@@ -2,9 +2,16 @@ services:
   repo-checks:
     image: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}
     pull_policy: never
+    user: "65532:65532"
     working_dir: /app
     network_mode: "none"
     read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      HOME: /tmp/npm-home
     command: ["npm", "run", "test:repo-checks"]
     volumes:
       - ../../.github:/repo/.github:ro

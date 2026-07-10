@@ -414,10 +414,11 @@ web/down:
 	NMR_API_ORIGIN=https://down.invalid \
 	$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) down --remove-orphans
 
-api-contract/update-from-api-repo: guard-api-contract-update-worktrees npm-deps/image/build-from-package-lock
+api-contract/update-from-api-repo: guard-non-root-host-writes guard-api-contract-update-worktrees npm-deps/image/build-from-package-lock
 	@output_dir="$$(mktemp -d)"; \
 	cleanup() { \
 		status="$$?"; \
+		$(COMPOSE_HOST_IDENTITY) \
 		$(FINAL_IMAGE_ENV) \
 		API_CONTRACT_OUTPUT_DIR="$$output_dir" \
 			$(API_CONTRACT_UPDATE_COMPOSE) down --remove-orphans >/dev/null 2>&1 || true; \
@@ -425,6 +426,7 @@ api-contract/update-from-api-repo: guard-api-contract-update-worktrees npm-deps/
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
+	$(COMPOSE_HOST_IDENTITY) \
 	$(FINAL_IMAGE_ENV) \
 	API_CONTRACT_OUTPUT_DIR="$$output_dir" \
 		$(API_CONTRACT_UPDATE_COMPOSE) run --rm --no-deps api-contract-update; \

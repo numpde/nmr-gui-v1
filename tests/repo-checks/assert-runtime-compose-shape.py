@@ -17,8 +17,24 @@ def load_config(path: str) -> dict[str, Any]:
     return loaded
 
 
+def assert_dev_hardening(dev: dict[str, Any]) -> None:
+    if dev.get("user") != "65532:65532":
+        raise AssertionError(f"dev must run as 65532:65532: {dev.get('user')!r}")
+    env = dev.get("environment", {})
+    if env.get("HOME") != "/tmp/npm-home":
+        raise AssertionError(f"dev HOME must be /tmp/npm-home: {env.get('HOME')!r}")
+    if dev.get("cap_drop") != ["ALL"]:
+        raise AssertionError(f"dev cap_drop must be exactly [ALL]: {dev.get('cap_drop')!r}")
+    if dev.get("security_opt") != ["no-new-privileges:true"]:
+        raise AssertionError(
+            "dev security_opt must be exactly [no-new-privileges:true]: "
+            f"{dev.get('security_opt')!r}"
+        )
+
+
 def assert_dev_solo(config: dict[str, Any], expected_published_port: str) -> None:
     dev = config["services"]["dev"]
+    assert_dev_hardening(dev)
     ports = dev.get("ports")
     if not isinstance(ports, list) or len(ports) != 1:
         raise AssertionError("dev/solo must publish exactly one loopback port")
@@ -49,6 +65,7 @@ def assert_external_edge_network(config: dict[str, Any], lane: str) -> None:
 
 def assert_dev_edge(config: dict[str, Any]) -> None:
     dev = config["services"]["dev"]
+    assert_dev_hardening(dev)
     if "ports" in dev:
         raise AssertionError("dev/up must not publish host ports")
     networks = dev.get("networks", {})
