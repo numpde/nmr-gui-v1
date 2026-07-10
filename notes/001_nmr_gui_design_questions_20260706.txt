@@ -541,38 +541,40 @@ Decision 49: Dependency materialization location
 Choice: Materialize npm dependencies into a cached Docker image or image stage,
 not into host `node_modules/`.
 
-Consequence: The checkout should stay clean of host `node_modules/`. The
-networked dependency lane should build or refresh a Docker dependency image from
-the committed `app/package.json` and `app/package-lock.json`. Test/build lanes
-should consume that cached image or stage without running networked dependency
-installation. This keeps dependency resolution separated from routine validation
-while avoiding a large ignored dependency tree in the repo.
+Consequence: The checkout should stay clean of host `node_modules/`. Normal
+consumers use `npm-deps/image/ensure-built-from-package-lock`: it reuses the
+cached image only when its Make-owned build fingerprint matches, and otherwise
+delegates to the explicit locked build. Test/build lanes then consume that image
+without running networked dependency installation. This keeps dependency
+resolution separated from routine validation while avoiding a large ignored
+dependency tree in the repo.
 
 Decision 50: Dependency image availability
 
-Choice: Normal test/build lanes may build the locked dependency image
-automatically when it is missing.
+Choice: Normal consumers may ensure the locked dependency image automatically
+when it is missing or stale.
 
-Consequence: `make tests/unit` and similar lanes should be able to bootstrap
-from `app/package-lock.json` without a separate manual dependency step. This
-automatic path must delegate to the locked dependency-image build lane: it may
-run networked installation to build the dependency image, but it must not update
-`app/package-lock.json` or other committed dependency metadata. The actual
-test/build command that consumes the already-built dependency image remains
-networkless. Explicit update lanes are still required for dependency metadata
-changes.
+Consequence: `make tests/unit` and similar lanes should use
+`npm-deps/image/ensure-built-from-package-lock` without a separate manual
+dependency step. Ensure reuses the image only when its Make-owned fingerprint
+matches; when missing or stale it delegates to
+`npm-deps/image/build-from-package-lock`, which may run networked installation
+but must not update `app/package-lock.json` or other committed dependency
+metadata. The actual consumer command remains networkless. Explicit update
+lanes are still required for dependency metadata changes.
 
 Decision 51: npm dependency target names
 
 Choice: Use `make npm-deps/image/build-from-package-lock` and
 `make npm-deps/update-package-lock`.
 
-Consequence: `npm-deps/image/build-from-package-lock` builds the npm dependency image
-strictly from the existing `app/package-lock.json` and must not write dependency
-metadata. `npm-deps/update-package-lock` intentionally runs npm resolution,
-updates `app/package-lock.json`, and then leaves the dependency image
-rebuildable from that lockfile. Test/build lanes may call
-`npm-deps/image/build-from-package-lock` when the dependency image is missing.
+Consequence: `npm-deps/image/build-from-package-lock` is the explicit
+unconditional operator build: it builds the npm dependency image strictly from
+the existing `app/package-lock.json` and must not write dependency metadata.
+`npm-deps/update-package-lock` intentionally runs npm resolution and updates
+`app/package-lock.json`. Normal consumers use
+`npm-deps/image/ensure-built-from-package-lock` for conditional reuse or
+delegation; ensure is not another primary help command.
 
 Decision 52: Lock update worktree guard
 

@@ -683,8 +683,8 @@ follow-up is owned by `notes/004_edge_routed_runtime_refactor_20260710.txt`.
       inventory.
 - [x] Pre-edge `make dev/up` starts with an explicit `NMR_API_ORIGIN`.
 - [x] `make web/image/build-from-source` builds `nmr-gui/web:built-from-source`.
-- [x] `make web/test/runtime-config` rejects HTTP API origins and verifies the
-      rendered HTTPS runtime config, nginx config, and CSP.
+- [x] `make web/test/runtime-config` rejects HTTP API origins and validates the
+      generated nginx/CSP configuration and HTTPS runtime config.
 - [x] Pre-edge `make web/up` serves the built image with explicit runtime
       config.
 - [x] Web runtime hardening headers are present.
@@ -697,11 +697,11 @@ follow-up is owned by `notes/004_edge_routed_runtime_refactor_20260710.txt`.
 
 Edge-routed runtime follow-up, owned by note 004:
 
-- [ ] `make dev/up` requires `NMR_GUI_EDGE_NETWORK` and HTTPS
+- [x] `12774d7`: `make dev/up` requires `NMR_GUI_EDGE_NETWORK` and HTTPS
       `NMR_API_ORIGIN`.
-- [ ] `make web/up` requires `NMR_GUI_EDGE_NETWORK` and HTTPS
+- [x] `0ca2d9c`: `make web/up` requires `NMR_GUI_EDGE_NETWORK` and HTTPS
       `NMR_API_ORIGIN`.
-- [ ] `make dev/solo/up` owns the loopback host-port dev lane.
+- [x] `cc4121d`: `make dev/solo/up` owns the loopback host-port dev lane.
 
 
 Critical revision log
@@ -780,6 +780,10 @@ Checklist:
       root Make defaults, and show the real dev/web port knobs in `make help`.
       Validated with `make tests/repo-checks`, `make help`, `git diff --check`,
       and final unbiased subagent audit.
+- [x] Commit `1fdf597`: reuse the npm dependency image only when its fingerprint
+      matches, rebuilding when stale and reusing a matching image.
+      Validated with stale-rebuild and matching-reuse checks, `make tests`, and
+      `make tests/repo-checks`.
 
 Residuals:
 

@@ -126,6 +126,13 @@ Implementation currently enforces:
   dependency metadata.
 - Later build/test/dev lanes consume `nmr-gui/npm-deps:built-from-package-lock`
   instead of resolving npm dependencies directly.
+- Local reuse is marked by the image label
+  `io.github.numpde.nmr-gui.npm-deps-build-fingerprint`; its Make-owned
+  fingerprint covers the package manifest and lockfile, dependency Dockerfile
+  and build Compose inputs, and the pinned Node base reference. It is a
+  freshness marker only, not provenance or integrity: proxy implementation and
+  Python base are excluded because reuse fetches nothing and proxy policy is
+  independently checked.
 - Unit and repo-check lanes execute package tooling with `network_mode: none`,
   read-only project mounts, and tmpfs scratch paths.
 - The current interactive dev runtime executes package tooling and exposes a
