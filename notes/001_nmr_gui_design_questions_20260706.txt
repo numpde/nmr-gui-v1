@@ -671,6 +671,20 @@ Choice: `make web/image/build-from-source` outputs `nmr-gui/web:built-from-sourc
 Consequence: The deployable browser app image is named by its domain (`web`) and
 its provenance (`built-from-source`). `make web/up` runs this image locally.
 
+Decision 61a: Compose project names
+
+Choice: Keep Make-owned Compose project names fixed for now, including
+`nmr-gui-dev` and `nmr-gui-web`; do not derive them from the checkout path or a
+hash.
+
+Consequence: Docker object names stay predictable and `make dev/down` /
+`make web/down` clean up the normal single-checkout runtime lanes directly. The
+tradeoff is deliberate: two clones of this repo on the same Docker daemon can
+collide unless the operator overrides Make variables such as `DEV_PROJECT` or
+`WEB_PROJECT`. That is acceptable for now; if multi-checkout operation becomes a
+real workflow, add an explicit namespace decision instead of silently changing
+project identity.
+
 Decision 62: unit test runtime image
 
 Choice: Unit tests reuse `nmr-gui/npm-deps:built-from-package-lock`; do not build
@@ -871,8 +885,9 @@ Initial repo-check families:
 - Make target posture: expected target names, folder-mirroring test targets,
   no host npm/node/python shortcuts, no silent defaults for reviewed wiring
 - Compose posture: expected compose files and services, no compose-level
-  project names, strict env interpolation, rendered config checks, loopback-only
-  published ports, explicit network posture, no Docker socket/secrets/devices
+  project names, Make-owned required runtime env so `down` targets stay
+  parseable, rendered config checks, loopback-only published ports, explicit
+  network posture, no Docker socket/secrets/devices
 - mount and filesystem posture: source mounts read-only, writable cache/tmp
   volumes enumerated, repo-check lane sees the host workspace read-only
 - container image posture: reviewed Dockerfiles only, pinned base/package

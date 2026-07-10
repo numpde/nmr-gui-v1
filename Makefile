@@ -22,6 +22,10 @@ DOCKER_BASE_IMAGE_ENV := \
 	DOCKER_BASE_IMAGE_NODE=$(DOCKER_BASE_IMAGE_NODE) \
 	DOCKER_BASE_IMAGE_PYTHON_PROXY=$(DOCKER_BASE_IMAGE_PYTHON_PROXY) \
 	DOCKER_BASE_IMAGE_NGINX=$(DOCKER_BASE_IMAGE_NGINX)
+# Compose project names are fixed operator names, not per-checkout hashes. This
+# keeps `docker ps` and `make * /down` predictable for the normal single-checkout
+# workflow; running multiple clones on one Docker daemon requires explicit Make
+# variable overrides such as `DEV_PROJECT=...` or `WEB_PROJECT=...`.
 NPM_DEPS_BUILD_PROJECT = nmr-gui-npm-deps-build
 NPM_DEPS_UPDATE_PROJECT = nmr-gui-npm-deps-update
 TESTS_UNIT_PROJECT = nmr-gui-tests-unit
