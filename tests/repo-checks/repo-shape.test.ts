@@ -163,6 +163,30 @@ function yamlChildKeys(content: string, key: string): string[] {
     .filter((childKey): childKey is string => childKey !== undefined);
 }
 
+function yamlChildScalarEntries(content: string, key: string): [string, string][] {
+  const block = yamlBlock(content, key);
+  const lines = block.split("\n");
+  const keyLine = lines[0];
+  if (keyLine === undefined) {
+    return [];
+  }
+
+  const keyIndent = keyLine.match(/^(\s*)/)?.[1]?.length ?? 0;
+  const childIndent = keyIndent + 2;
+  return lines
+    .slice(1)
+    .map((line) =>
+      line.match(new RegExp(`^\\s{${childIndent}}([^\\s:#][^:]*):\\s+(.+?)\\s*$`))
+    )
+    .filter((match): match is RegExpMatchArray => match !== null)
+    .map((match) => [match[1] ?? "", match[2] ?? ""]);
+}
+
+function expectUniqueKeys(entries: [string, string][], context: string): void {
+  const keys = entries.map(([key]) => key);
+  expect(new Set(keys).size, context).toBe(keys.length);
+}
+
 function composeServiceNames(content: string): string[] {
   return yamlChildKeys(content, "services");
 }
@@ -944,6 +968,51 @@ describe("repository shape", () => {
     );
     const npmDepsDockerfile = readRepoFile("docker/containers/npm-deps/Dockerfile");
     const makefile = readRepoFile("Makefile");
+    const expectedSharedNpmEgressEnvironment = {
+      ALL_PROXY: "http://npm-deps-egress-proxy:8080",
+      HOME: "/tmp/npm-home",
+      HTTP_PROXY: "http://npm-deps-egress-proxy:8080",
+      HTTPS_PROXY: "http://npm-deps-egress-proxy:8080",
+      NODE_OPTIONS: "--dns-result-order=ipv4first --no-network-family-autoselection",
+      NO_PROXY: "localhost,127.0.0.1,::1,npm-deps-egress-proxy",
+      all_proxy: "http://npm-deps-egress-proxy:8080",
+      http_proxy: "http://npm-deps-egress-proxy:8080",
+      https_proxy: "http://npm-deps-egress-proxy:8080",
+      no_proxy: "localhost,127.0.0.1,::1,npm-deps-egress-proxy",
+      npm_config_audit: "\"false\"",
+      npm_config_cache: "/tmp/npm-cache",
+      npm_config_fund: "\"false\"",
+      npm_config_https_proxy: "http://npm-deps-egress-proxy:8080",
+      npm_config_ignore_scripts: "\"true\"",
+      npm_config_proxy: "http://npm-deps-egress-proxy:8080",
+      npm_config_registry: "https://registry.npmjs.org/"
+    };
+    const expectedDependencyCommandBlocks = {
+      "npm-deps-stage-node-modules": [
+        "    command:",
+        "      - sh",
+        "      - -eu",
+        "      - -c",
+        "      - |",
+        "        mkdir -p /tmp/app-work",
+        "        cp -a /input/. /tmp/app-work/",
+        "        cd /tmp/app-work",
+        "        npm ci --ignore-scripts",
+        "        cp -a package.json package-lock.json node_modules /out/"
+      ].join("\n"),
+      "npm-deps-update-package-lock": [
+        "    command:",
+        "      - sh",
+        "      - -eu",
+        "      - -c",
+        "      - |",
+        "        mkdir -p /tmp/app-work",
+        "        cp -a /input/. /tmp/app-work/",
+        "        cd /tmp/app-work",
+        "        npm install --package-lock-only --ignore-scripts",
+        "        cp package-lock.json /out/package-lock.json"
+      ].join("\n")
+    };
 
     for (const compose of [dependencyBuildCompose, lockfileUpdateCompose]) {
       const servicesOnEgress = composeServiceNames(compose).filter((serviceName) => {
@@ -962,11 +1031,6 @@ describe("repository shape", () => {
       ).toEqual(["npm_deps_internal", "npm_deps_egress"]);
       expect(compose).not.toContain("external: true");
       expect(compose).not.toContain("NPM_DEPS_HTTPS_PROXY");
-      expect(compose).toContain("HTTP_PROXY: http://npm-deps-egress-proxy:8080");
-      expect(compose).toContain("HTTPS_PROXY: http://npm-deps-egress-proxy:8080");
-      expect(compose).toContain("ALL_PROXY: http://npm-deps-egress-proxy:8080");
-      expect(compose).toContain("npm_config_registry: https://registry.npmjs.org/");
-      expect(compose).toContain("npm_config_ignore_scripts: \"true\"");
       expect(compose).toContain("NODE_OPTIONS: --dns-result-order=ipv4first --no-network-family-autoselection");
       expect(compose).toContain("depends_on:\n      npm-deps-egress-proxy:");
       expect(compose).toContain("condition: service_healthy");
@@ -990,6 +1054,28 @@ describe("repository shape", () => {
     expect(yamlListItems(updatePackageLockService, "networks")).toEqual([
       "npm_deps_internal"
     ]);
+    for (const [serviceName, service, extraEnvironment] of [
+      ["npm-deps-stage-node-modules", stageNodeModulesService, {}],
+      [
+        "npm-deps-update-package-lock",
+        updatePackageLockService,
+        { npm_config_package_lock: "\"true\"" }
+      ]
+    ] as const) {
+      const expectedEnvironment = {
+        ...expectedSharedNpmEgressEnvironment,
+        ...extraEnvironment
+      };
+      const environmentEntries = yamlChildScalarEntries(service, "environment");
+      expectUniqueKeys(environmentEntries, `${serviceName} environment keys`);
+      expect(Object.fromEntries(environmentEntries), serviceName).toEqual(
+        expectedEnvironment
+      );
+
+      expect(yamlBlock(service, "command"), serviceName).toBe(
+        expectedDependencyCommandBlocks[serviceName]
+      );
+    }
     expect(dependencyBuildCompose).toContain("user: \"${LOCAL_UID:?missing_LOCAL_UID}:${LOCAL_GID:?missing_LOCAL_GID}\"");
     expect(dependencyBuildCompose).toContain("${NPM_DEPS_INPUT_DIR:?missing_NPM_DEPS_INPUT_DIR}:/input:ro");
     expect(dependencyBuildCompose).toContain("${NPM_DEPS_BUILD_CONTEXT:?missing_NPM_DEPS_BUILD_CONTEXT}:/out:rw");

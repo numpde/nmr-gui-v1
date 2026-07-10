@@ -94,11 +94,10 @@ Design Rules
   proxy.
 - Do not give non-proxy services the egress network.
 - Repo-checks currently assert proxy-only egress, no operator proxy override,
-  the hard-coded registry target, retained global-address DNS filtering, core npm
-  registry plus selected proxy/lifecycle env, internal-only dependency npm
-  services, and the offline final deps image build. Audit/fund env,
-  lifecycle-command redundancy, and some dependency-lane details remain
-  repo-check gaps below.
+  the hard-coded registry target, retained global-address DNS filtering,
+  reviewed npm registry/proxy/lifecycle env, internal-only dependency npm
+  services, and the offline final deps image build. The remaining gaps are the
+  unticked checklist items below.
 
 Current Enforcement
 
@@ -179,15 +178,16 @@ Each item should land as a small commit with a focused repo-check or lane proof.
   - [x] Verify `make web/image/build-from-source` still builds from local,
         digest-pinned base images and the materialized npm-deps image.
 
-- [ ] Shared npm egress env/command contract
-  - [ ] In `tests/repo-checks/repo-shape.test.ts`, define one expected npm
+- [x] Shared npm egress env/command contract
+  - [x] In `tests/repo-checks/repo-shape.test.ts`, define one expected npm
         egress env table owned by the dependency-lane check.
-  - [ ] Apply the table to `npm-deps-stage-node-modules` and
+  - [x] Apply the table to `npm-deps-stage-node-modules` and
         `npm-deps-update-package-lock`.
-  - [ ] Include upper/lower proxy vars, npm proxy vars, `NO_PROXY`/`no_proxy`,
+  - [x] Include upper/lower proxy vars, npm proxy vars, `NO_PROXY`/`no_proxy`,
         registry, tmpfs cache path, `audit=false`, `fund=false`, and
         `npm_config_ignore_scripts=true`.
-  - [ ] Check each networked dependency command includes `--ignore-scripts`.
+  - [x] Check each networked dependency command is an exact reviewed block that
+        includes `--ignore-scripts`.
 
 - [ ] Egress proxy hardening contract
   - [ ] Check `npm-deps-egress-proxy` in both dependency Compose files uses
