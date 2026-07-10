@@ -1,4 +1,3 @@
-import { normalizeCredentialMetadata } from "./credential-metadata";
 import { base64Encode, base64UrlDecode, base64UrlEncode } from "./encoding";
 import { signEd25519Bytes } from "./ed25519-key";
 import type { ImportedSigningCredential } from "./client-signing-credential";
@@ -11,6 +10,7 @@ const BASE_COMPONENTS = ["@method", "@authority", "@path", "@query"] as const;
 const BODY_COMPONENTS = ["content-type", "content-digest"] as const;
 const OPTIONAL_COMPONENTS = ["range", "if-match", "if-none-match"] as const;
 const TOKEN_RE = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+const API_RESOURCE_REF_RE = /^[a-z][a-z0-9_]*:[A-Za-z0-9_.-]+$/;
 const HEADER_NAME_RE = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const URI_UNRESERVED = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
 const URI_SUB_DELIMS = "!$&'()*+,;=";
@@ -113,8 +113,7 @@ export async function buildRfc9421SigningMaterial(
 ): Promise<Rfc9421SigningMaterial> {
   const method = normalizeMethod(input.method);
   const target = deriveHttpsTarget(input.url);
-  normalizeCredentialMetadata(input.credentialId);
-  const credentialId = input.credentialId;
+  const credentialId = validateCredentialId(input.credentialId);
   const nonce = validateNonce(input.nonce ?? createRequestNonce());
   const timestamps = validateTimestamps(input.timestamps ?? createSignatureTimestamps());
   const headers = await buildSignedHeaders(input);
@@ -152,6 +151,13 @@ export async function buildRfc9421SigningMaterial(
     nonce,
     timestamps
   };
+}
+
+function validateCredentialId(credentialId: string): string {
+  if (!API_RESOURCE_REF_RE.test(credentialId)) {
+    throw new Error("RFC 9421 credential id must be a valid API resource reference.");
+  }
+  return credentialId;
 }
 
 async function buildSignedHeaders(

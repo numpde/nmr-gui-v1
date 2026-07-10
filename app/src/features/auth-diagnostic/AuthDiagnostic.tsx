@@ -1,11 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 
-import {
-  forgetRememberedKeyId,
-  readVerboseLogging,
-  writeVerboseLogging
-} from "../../auth/credential-storage";
+import { clearLegacyCredentialStorage } from "../../auth/legacy-credential-cleanup";
 import {
   ClientSigningImportError,
   importClientSigningJson,
@@ -38,6 +34,10 @@ import {
 } from "../../api/job-list";
 import type { RuntimeConfig } from "../../config/runtime-config";
 import { verboseLog } from "../../diagnostics/verbose-log";
+import {
+  readVerboseLogging,
+  writeVerboseLogging
+} from "../../diagnostics/verbose-preference-storage";
 
 const MAX_CREDENTIAL_DOCUMENT_BYTES = 64 * 1024;
 const CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE =
@@ -274,8 +274,7 @@ export function AuthDiagnostic({
   }
 
   useEffect(() => {
-    // Remove legacy credential material while the storage module is retired.
-    forgetRememberedKeyId();
+    clearLegacyCredentialStorage();
   }, []);
 
   useEffect(() => {
@@ -402,7 +401,6 @@ export function AuthDiagnostic({
 
   function forgetCredential() {
     invalidateSignedResults();
-    forgetRememberedKeyId();
     setCredential(null);
     setCredentialRevision((current) => current + 1);
     setImportMode("file");

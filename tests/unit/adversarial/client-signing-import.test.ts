@@ -281,6 +281,28 @@ describe("client signing credential import adversarial behavior", () => {
     await expectImportError(documentWith(), "unsupported-browser", subtle);
   });
 
+  it("maps unsupported signing, verification, and digest operations", async () => {
+    const unsupported = async () => {
+      throw { name: "NotSupportedError", message: INJECTED_EXCEPTION_TEXT };
+    };
+
+    await expectImportError(
+      documentWith(),
+      "unsupported-browser",
+      subtleWith({ sign: unsupported })
+    );
+    await expectImportError(
+      documentWith(),
+      "unsupported-browser",
+      subtleWith({ verify: unsupported })
+    );
+    await expectImportError(
+      documentWith(),
+      "unsupported-browser",
+      subtleWith({ digest: unsupported })
+    );
+  });
+
   it("rejects malformed, encrypted, multiple, and trailing PEM", async () => {
     const malformedPemCases = [
       { label: "secret text", value: SECRET_CANDIDATE },

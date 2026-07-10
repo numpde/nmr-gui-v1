@@ -4,11 +4,11 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AuthProbeResult } from "../../../src/api/auth-probe";
+import { clearLegacyCredentialStorage } from "../../../src/auth/legacy-credential-cleanup";
 import {
-  AUTH_STORAGE_KEYS,
   readVerboseLogging,
   writeVerboseLogging
-} from "../../../src/auth/credential-storage";
+} from "../../../src/diagnostics/verbose-preference-storage";
 import { AuthDiagnostic } from "../../../src/features/auth-diagnostic/AuthDiagnostic";
 
 const RUNTIME_CONFIG = {
@@ -29,6 +29,9 @@ const CREDENTIAL_JSON = JSON.stringify({
     "MCowBQYDK2VwAyEAA6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg="
 });
 const CREDENTIAL_ID = "credential:nmr-dev-ed25519";
+const LEGACY_KEY_ID = "nmr-gui-v1.auth.key-id";
+const LEGACY_PRIVATE_SEED = "nmr-gui-v1.auth.private-seed-hex";
+const VERBOSE_LOGGING_KEY = "nmr-gui-v1.auth.verbose-logging";
 
 describe("AuthDiagnostic credential storage", () => {
   beforeEach(() => {
@@ -46,8 +49,8 @@ describe("AuthDiagnostic credential storage", () => {
 
     await enterReadyCredential(user);
 
-    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.keyId)).toBeNull();
-    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.privateSeedHex)).toBeNull();
+    expect(window.localStorage.getItem(LEGACY_KEY_ID)).toBeNull();
+    expect(window.localStorage.getItem(LEGACY_PRIVATE_SEED)).toBeNull();
     expect(JSON.stringify(window.localStorage)).not.toContain(CREDENTIAL_ID);
     expect(JSON.stringify(window.localStorage)).not.toContain(PRIVATE_KEY_PEM);
     expect(JSON.stringify(window.localStorage)).not.toContain(CREDENTIAL_JSON);
@@ -71,18 +74,18 @@ describe("AuthDiagnostic credential storage", () => {
     await screen.findAllByText("Success (200)");
 
     expect(runProbe).toHaveBeenCalledTimes(1);
-    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.keyId)).toBeNull();
-    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.privateSeedHex)).toBeNull();
+    expect(window.localStorage.getItem(LEGACY_KEY_ID)).toBeNull();
+    expect(window.localStorage.getItem(LEGACY_PRIVATE_SEED)).toBeNull();
   });
 
   it("clears legacy credential storage on load", () => {
-    window.localStorage.setItem(AUTH_STORAGE_KEYS.keyId, "credential:old");
-    window.localStorage.setItem(AUTH_STORAGE_KEYS.privateSeedHex, "legacy-secret");
+    window.localStorage.setItem(LEGACY_KEY_ID, "credential:old");
+    window.localStorage.setItem(LEGACY_PRIVATE_SEED, "legacy-secret");
 
     render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
 
-    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.keyId)).toBeNull();
-    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.privateSeedHex)).toBeNull();
+    expect(window.localStorage.getItem(LEGACY_KEY_ID)).toBeNull();
+    expect(window.localStorage.getItem(LEGACY_PRIVATE_SEED)).toBeNull();
     expect(screen.queryByText("credential:old")).toBeNull();
   });
 
@@ -92,11 +95,14 @@ describe("AuthDiagnostic credential storage", () => {
 
     await enterReadyCredential(user);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Replace" }));
+    const removeItem = vi.spyOn(Storage.prototype, "removeItem");
+    removeItem.mockClear();
     await user.click(screen.getByRole("button", { name: "Forget" }));
 
     expect(screen.queryByText(CREDENTIAL_ID)).toBeNull();
     expect(document.activeElement).toBe(screen.getByLabelText("API client-signing JSON"));
     expect(screen.queryByLabelText("Signature base")).toBeNull();
+    expect(removeItem).not.toHaveBeenCalled();
   });
 
   it("keeps the current credential while a replacement is cancelled", async () => {
@@ -139,9 +145,9 @@ describe("AuthDiagnostic credential storage", () => {
     writeVerboseLogging(true);
 
     expect(readVerboseLogging()).toBe(true);
-    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.verboseLogging)).toBe("true");
-    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.keyId)).toBeNull();
-    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.privateSeedHex)).toBeNull();
+    expect(window.localStorage.getItem(VERBOSE_LOGGING_KEY)).toBe("true");
+    expect(window.localStorage.getItem(LEGACY_KEY_ID)).toBeNull();
+    expect(window.localStorage.getItem(LEGACY_PRIVATE_SEED)).toBeNull();
 
     writeVerboseLogging(false);
     expect(readVerboseLogging()).toBe(false);
@@ -157,6 +163,22 @@ describe("AuthDiagnostic credential storage", () => {
 
     expect(readVerboseLogging()).toBe(false);
     expect(() => writeVerboseLogging(true)).not.toThrow();
+  });
+
+  it("attempts each legacy key independently when removal fails", () => {
+    const removed: string[] = [];
+    const storage = {
+      removeItem(key: string) {
+        removed.push(key);
+        if (key === LEGACY_KEY_ID) {
+          throw new Error("blocked");
+        }
+      }
+    } as unknown as Storage;
+
+    clearLegacyCredentialStorage(storage);
+
+    expect(removed).toEqual([LEGACY_KEY_ID, LEGACY_PRIVATE_SEED]);
   });
 });
 

@@ -15,11 +15,11 @@ import type {
   JobListResult,
   JobListSuccess
 } from "../../../src/api/job-list";
-import { AUTH_STORAGE_KEYS } from "../../../src/auth/credential-storage";
 import {
   buildRfc9421SigningMaterial,
   signRfc9421SigningMaterial
 } from "../../../src/auth/rfc9421-signing";
+import { readVerboseLogging } from "../../../src/diagnostics/verbose-preference-storage";
 import { AuthDiagnostic } from "../../../src/features/auth-diagnostic/AuthDiagnostic";
 import type { ImportedSigningCredential } from "../../../src/auth/client-signing-credential";
 
@@ -706,7 +706,7 @@ describe("AuthDiagnostic signing preview", () => {
     expect(log).not.toHaveBeenCalled();
 
     await user.click(screen.getByLabelText("Verbose console logging"));
-    expect(window.localStorage.getItem(AUTH_STORAGE_KEYS.verboseLogging)).toBe("true");
+    expect(readVerboseLogging()).toBe(true);
     await user.click(screen.getByRole("button", { name: "Run signed probe" }));
 
     await waitFor(() => {

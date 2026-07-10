@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
-import { normalizeCredentialMetadata } from "../../../src/auth/credential-metadata";
 import { decodeProblemResponse } from "../../../src/problem/problem-response";
 
 describe("source boundary modules", () => {
@@ -12,18 +11,6 @@ describe("source boundary modules", () => {
 
     expect(client.origin).toBe("https://api.example.test");
     expect(client.url("/health")).toBe("https://api.example.test/health");
-  });
-
-  it("normalizes credential display metadata without accepting empty ids", () => {
-    expect(normalizeCredentialMetadata("operator-key")).toEqual({
-      keyId: "operator-key"
-    });
-    expect(() => normalizeCredentialMetadata(" credential:test ")).toThrow(
-      "Credential key id must be non-empty printable text without surrounding whitespace."
-    );
-    expect(() => normalizeCredentialMetadata("credential:\ntest")).toThrow(
-      "Credential key id must be non-empty printable text without surrounding whitespace."
-    );
   });
 
   it("decodes RFC 7807 problem details without requiring a live API", () => {

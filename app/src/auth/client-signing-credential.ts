@@ -7,7 +7,6 @@ import {
 } from "./ed25519-key";
 
 const CLIENT_SIGNING_SCHEMA_ID = "nmr.authority_bootstrap.client_signing.v1";
-const API_RESOURCE_REF = /^[a-z][a-z0-9_]*:[A-Za-z0-9_.-]+$/;
 
 const ERROR_MESSAGES = {
   "invalid-json":
@@ -115,17 +114,11 @@ function validateClientSigningDocument(
     throw new ClientSigningImportError("invalid-document");
   }
   const expectedPrincipalRef = `principal:nmr-${document.profile}`;
-  if (
-    document.principal_ref !== expectedPrincipalRef ||
-    !API_RESOURCE_REF.test(expectedPrincipalRef)
-  ) {
+  if (document.principal_ref !== expectedPrincipalRef) {
     throw new ClientSigningImportError("invalid-document");
   }
   const expectedCredentialRef = `credential:nmr-${document.profile}-ed25519`;
-  if (
-    document.credential_ref !== expectedCredentialRef ||
-    !API_RESOURCE_REF.test(expectedCredentialRef)
-  ) {
+  if (document.credential_ref !== expectedCredentialRef) {
     throw new ClientSigningImportError("invalid-document");
   }
   if (typeof document.private_key_pkcs8_pem !== "string") {

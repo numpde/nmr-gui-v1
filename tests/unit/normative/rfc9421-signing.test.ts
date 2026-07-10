@@ -88,7 +88,7 @@ describe("RFC 9421 signing", () => {
     );
   });
 
-  it("signs deterministic request headers without exposing the private seed", async () => {
+  it("signs deterministic request headers without exposing credential material", async () => {
     const signed = await signRfc9421Request({
       method: "PUT",
       url: "https://api.example.test/v1/jobs/018f-test?project_id=project%3Atest",
@@ -188,6 +188,21 @@ describe("RFC 9421 signing", () => {
     expect(material.signatureBase).toContain('"@query": ?\n');
   });
 
+  it("preserves a valid API credential reference exactly in RFC serialization", async () => {
+    const credentialId = "credential:Operator_KEY.v1-Ed25519";
+    const material = await buildRfc9421SigningMaterial({
+      method: "GET",
+      url: "https://api.example.test/v1/jobs/job:abc",
+      credentialId,
+      nonce: NONCE,
+      timestamps: TIMESTAMPS
+    });
+
+    expect(material.credentialId).toBe(credentialId);
+    expect(material.signatureInputHeader).toContain(`keyid="${credentialId}"`);
+    expect(material.signatureBase).toContain(`keyid="${credentialId}"`);
+  });
+
   it("rejects targets and body headers outside the API request profile", async () => {
     await expect(
       buildRfc9421SigningMaterial({
@@ -284,7 +299,7 @@ describe("RFC 9421 signing", () => {
         timestamps: TIMESTAMPS
       })
     ).rejects.toThrow(
-      "Credential key id must be non-empty printable text without surrounding whitespace."
+      "RFC 9421 credential id must be a valid API resource reference."
     );
 
     await expect(
