@@ -76,6 +76,36 @@ function yamlScalarValue(content: string, key: string): string | undefined {
   return match?.[1];
 }
 
+function yamlDirectKeyIndent(content: string): number | undefined {
+  const firstLine = activeYamlLines(content)[0];
+  return firstLine === undefined
+    ? undefined
+    : (firstLine.match(/^(\s*)/)?.[1]?.length ?? 0) + 2;
+}
+
+function hasDirectYamlKey(content: string, key: string): boolean {
+  const indent = yamlDirectKeyIndent(content);
+  if (indent === undefined) {
+    return false;
+  }
+  return activeYamlLines(content).some((line) =>
+    new RegExp(`^\\s{${indent}}${key}:`).test(line)
+  );
+}
+
+function yamlDirectScalarValue(content: string, key: string): string | undefined {
+  const indent = yamlDirectKeyIndent(content);
+  if (indent === undefined) {
+    return undefined;
+  }
+  const match = activeYamlLines(content)
+    .map((line) =>
+      line.match(new RegExp(`^\\s{${indent}}${key}:\\s*(.+?)\\s*$`))
+    )
+    .find((lineMatch) => lineMatch !== null);
+  return match?.[1];
+}
+
 function yamlListItems(content: string, key: string): string[] {
   const lines = activeYamlLines(content);
   const items: string[] = [];
@@ -899,12 +929,21 @@ describe("repository shape", () => {
       expect(
         activeYamlLines(compose).some((line) => line.includes("/var/run/docker.sock"))
       ).toBe(false);
-      const networkMode = yamlScalarValue(compose, "network_mode");
-      if (networkMode !== undefined) {
-        expect(networkMode).not.toMatch(/^"?host"?$/);
-      }
-      if (hasYamlKey(compose, "command")) {
-        expect(yamlScalarValue(compose, "read_only")).toBe("true");
+
+      for (const serviceName of composeServiceNames(compose)) {
+        const service = composeServiceBlock(compose, serviceName);
+        const networkMode = yamlDirectScalarValue(service, "network_mode");
+        if (networkMode !== undefined) {
+          expect(networkMode, `${relativePath} ${serviceName}`).not.toMatch(
+            /^"?host"?$/
+          );
+        }
+        if (hasDirectYamlKey(service, "command")) {
+          expect(
+            yamlDirectScalarValue(service, "read_only"),
+            `${relativePath} ${serviceName} command services must be read-only`
+          ).toBe("true");
+        }
       }
 
       for (const volume of yamlListItems(compose, "volumes")) {
