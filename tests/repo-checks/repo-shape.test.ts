@@ -711,7 +711,10 @@ describe("repository shape", () => {
       "'  make tests web/test/runtime-config           Build deps/web image; run local gates.'"
     );
     expect(makefile).toContain(
-      "'  NMR_API_ORIGIN=... make web/up               Start local nginx web runtime.'"
+      "'  NMR_API_ORIGIN=... NMR_GUI_EDGE_NETWORK=... make web/up'"
+    );
+    expect(makefile).toContain(
+      "'                                                Start edge-routed nginx web container.'"
     );
     expect(makefile).toMatch(
       /^\.PHONY: docker\/base-images\/pull$/m
@@ -798,9 +801,11 @@ describe("repository shape", () => {
     expect(makefile).toMatch(
       /^web\/test\/runtime-config: web\/image\/build-from-source$/m
     );
-    expect(makefile).toMatch(/^web\/up: guard-nmr-api-origin web\/image\/build-from-source$/m);
     expect(makefile).toMatch(
-      /^web\/down:\n\t\$\(FINAL_IMAGE_ENV\) \$\(WEB_COMPOSE\) down --remove-orphans$/m
+      /^web\/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https web\/image\/build-from-source$/m
+    );
+    expect(makefile).toMatch(
+      /^web\/down:\n\tNMR_GUI_EDGE_NETWORK=__nmr_gui_down_unused__ \\\n\tNMR_API_ORIGIN=https:\/\/down\.invalid \\\n\t\$\(FINAL_IMAGE_ENV\) \$\(WEB_COMPOSE\) down --remove-orphans$/m
     );
     expect(makefile).not.toMatch(/^tests\/e2e:$/m);
     expect(makefile).not.toContain("'  make checks'");
@@ -808,12 +813,8 @@ describe("repository shape", () => {
     expect(makefile).toMatch(
       /make web\/test\/runtime-config\s+Check HTTPS runtime config, nginx, and CSP\./
     );
-    expect(makefile).toContain(
-      "'  NMR_API_ORIGIN=... make web/up               Start nginx web container; API must be HTTPS.'"
-    );
-    expect(makefile).toContain(
-      "'  Port default: NMR_GUI_WEB_HOST_PORT=5178.'"
-    );
+    expect(makefile).not.toContain("Start local nginx web runtime");
+    expect(makefile).not.toContain("NMR_GUI_WEB_HOST_PORT");
     expect(makefile).toContain(
       "'  make web/down                                Stop fixed Compose project nmr-gui-web.'"
     );
@@ -1684,14 +1685,14 @@ describe("repository shape", () => {
     );
   });
 
-  it("keeps web runtime config explicit and local smoke loopback-only", () => {
+  it("keeps web runtime config explicit and edge-routed", () => {
     const webCompose = readRepoFile("docker/compose/web.up.yml");
+    const webEnvExample = readRepoFile("config/runtime/web.env.example");
     expect(webCompose).toContain(
       'NMR_API_ORIGIN: "${NMR_API_ORIGIN:-}"'
     );
-    expect(webCompose).toContain(
-      '"127.0.0.1:${NMR_GUI_WEB_HOST_PORT:-5178}:8080"'
-    );
+    expect(webCompose).not.toContain("ports:");
+    expect(webCompose).not.toContain("NMR_GUI_WEB_HOST_PORT");
     expect(webCompose).not.toContain("config/runtime/web.env.example");
 
     const webBuildCompose = readRepoFile(
@@ -1705,10 +1706,12 @@ describe("repository shape", () => {
     expect(webBuildCompose).toContain(
       "NPM_DEPS_IMAGE: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}"
     );
-    expect(webCompose).toContain("web_local:\n    internal: true");
-    expect(yamlListItems(composeServiceBlock(webCompose, "web"), "networks")).toEqual([
-      "web_local"
-    ]);
+    expect(composeServiceBlock(webCompose, "web")).toContain("networks:");
+    expect(composeServiceBlock(webCompose, "web")).toContain("edge:");
+    expect(webCompose).toContain("aliases:");
+    expect(webCompose).toContain("- nmr-gui-web");
+    expect(webEnvExample).toContain("NMR_GUI_EDGE_NETWORK=");
+    expect(webEnvExample).not.toContain("NMR_GUI_WEB_HOST_PORT");
   });
 
   it("keeps web runtime headers and generated config cache posture explicit", () => {
@@ -1886,6 +1889,7 @@ describe("repository shape", () => {
   it("keeps local service-image consumers from pulling at compose runtime", () => {
     const composeFiles = [
       "docker/compose/dev.base.yml",
+      "docker/compose/dev.up.yml",
       "docker/compose/dev.solo.up.yml",
       "docker/compose/api-contract.update-from-api-repo.yml",
       "docker/compose/tests.unit.yml",

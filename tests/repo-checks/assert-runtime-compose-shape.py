@@ -39,6 +39,12 @@ def assert_dev_solo(config: dict[str, Any]) -> None:
         raise AssertionError("dev/solo must not inherit HTTPS-only behavior")
 
 
+def assert_external_edge_network(config: dict[str, Any], lane: str) -> None:
+    edge = config.get("networks", {}).get("edge", {})
+    if edge.get("external") is not True:
+        raise AssertionError(f"{lane} edge network must remain externally owned: {edge!r}")
+
+
 def assert_dev_edge(config: dict[str, Any]) -> None:
     dev = config["services"]["dev"]
     if "ports" in dev:
@@ -47,6 +53,7 @@ def assert_dev_edge(config: dict[str, Any]) -> None:
     aliases = networks.get("edge", {}).get("aliases", [])
     if "nmr-gui-dev" not in aliases:
         raise AssertionError("dev/up must attach edge alias nmr-gui-dev")
+    assert_external_edge_network(config, "dev/up")
     edge = config.get("networks", {}).get("edge", {})
     if edge.get("name") != "nmr_gui_edge_probe":
         raise AssertionError(f"edge network name drifted: {edge!r}")
@@ -57,15 +64,33 @@ def assert_dev_edge(config: dict[str, Any]) -> None:
         raise AssertionError("dev/up must use the controlled probe API origin")
 
 
+def assert_web_edge(config: dict[str, Any]) -> None:
+    web = config["services"]["web"]
+    if "ports" in web:
+        raise AssertionError("web/up must not publish host ports")
+    networks = web.get("networks", {})
+    aliases = networks.get("edge", {}).get("aliases", [])
+    if "nmr-gui-web" not in aliases:
+        raise AssertionError("web/up must attach edge alias nmr-gui-web")
+    assert_external_edge_network(config, "web/up")
+    edge = config.get("networks", {}).get("edge", {})
+    if edge.get("name") != "nmr_gui_edge_probe":
+        raise AssertionError(f"web edge network name drifted: {edge!r}")
+    env = web.get("environment", {})
+    if env.get("NMR_API_ORIGIN") != "https://api.example.test":
+        raise AssertionError("web/up must use the controlled probe API origin")
+
+
 def main() -> int:
-    if len(sys.argv) != 3:
+    if len(sys.argv) != 4:
         print(
-            "usage: assert-runtime-compose-shape.py SOLO_JSON EDGE_JSON",
+            "usage: assert-runtime-compose-shape.py SOLO_JSON DEV_EDGE_JSON WEB_JSON",
             file=sys.stderr,
         )
         return 2
     assert_dev_solo(load_config(sys.argv[1]))
     assert_dev_edge(load_config(sys.argv[2]))
+    assert_web_edge(load_config(sys.argv[3]))
     return 0
 
 

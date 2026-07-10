@@ -74,6 +74,7 @@ WEB_BUILD_COMPOSE := $(DOCKER_COMPOSE) \
 	-f docker/compose/web.build-from-source.yml
 WEB_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(WEB_COMPOSE_PROJECT) \
+	-f docker/compose/shared-edge.yml \
 	-f docker/compose/web.up.yml
 API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(API_CONTRACT_UPDATE_PROJECT) \
@@ -105,7 +106,8 @@ help:
 		'Hot path:' \
 		'  make docker/base-images/pull                 Pull pinned base images once per daemon.' \
 		'  make tests web/test/runtime-config           Build deps/web image; run local gates.' \
-		'  NMR_API_ORIGIN=... make web/up               Start local nginx web runtime.' \
+		'  NMR_API_ORIGIN=... NMR_GUI_EDGE_NETWORK=... make web/up' \
+		'                                                Start edge-routed nginx web container.' \
 		'' \
 		'Source refresh targets:' \
 		'  make npm-deps/update-package-lock            Refresh app/package-lock.json through npm proxy.' \
@@ -131,9 +133,9 @@ help:
 		'  Host port default: NMR_GUI_DEV_HOST_PORT=5177.' \
 		'' \
 		'Deployable web runtime:' \
-		'  NMR_API_ORIGIN=... make web/up               Start nginx web container; API must be HTTPS.' \
+		'  NMR_API_ORIGIN=... NMR_GUI_EDGE_NETWORK=... make web/up' \
+		'                                                Start edge-routed nginx web container.' \
 		'  make web/down                                Stop fixed Compose project nmr-gui-web.' \
-		'  Port default: NMR_GUI_WEB_HOST_PORT=5178.' \
 		'' \
 		'Runtime project names:' \
 		'  DEV_COMPOSE_PROJECT=nmr-gui-dev; DEV_SOLO_COMPOSE_PROJECT=nmr-gui-dev-solo.' \
@@ -260,7 +262,8 @@ guard-nmr-gui-edge-network-present:
 guard-runtime-compose-shape:
 	@solo_config="$$(mktemp)"; \
 	edge_config="$$(mktemp)"; \
-	cleanup() { rm -f "$$solo_config" "$$edge_config"; }; \
+	web_config="$$(mktemp)"; \
+	cleanup() { rm -f "$$solo_config" "$$edge_config" "$$web_config"; }; \
 	trap cleanup EXIT; \
 	env -u NMR_GUI_EDGE_NETWORK $(MAKE) --no-print-directory guard-nmr-gui-edge-network-present >/dev/null 2>&1 && { \
 		printf '%s\n' 'guard-nmr-gui-edge-network-present passed without NMR_GUI_EDGE_NETWORK.' >&2; \
@@ -274,8 +277,11 @@ guard-runtime-compose-shape:
 	NMR_GUI_EDGE_NETWORK=nmr_gui_edge_probe \
 	NMR_API_ORIGIN=https://api.example.test \
 		$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) config --format json >"$$edge_config"; \
+	NMR_GUI_EDGE_NETWORK=nmr_gui_edge_probe \
+	NMR_API_ORIGIN=https://api.example.test \
+		$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) config --format json >"$$web_config"; \
 	python3 tests/repo-checks/assert-runtime-compose-shape.py \
-		"$$solo_config" "$$edge_config"
+		"$$solo_config" "$$edge_config" "$$web_config"
 
 npm-deps/update-package-lock: guard-docker-base-images/npm-deps-present guard-non-root-host-writes
 	@mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
@@ -394,10 +400,12 @@ web/test/runtime-config: web/image/build-from-source
 				/tmp/runtime-config.js >/dev/null; \
 			! grep -F "connect-src '\''self'\'' http: https:" /tmp/nginx.conf >/dev/null'
 
-web/up: guard-nmr-api-origin web/image/build-from-source
+web/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https web/image/build-from-source
 	$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) up --remove-orphans web
 
 web/down:
+	NMR_GUI_EDGE_NETWORK=__nmr_gui_down_unused__ \
+	NMR_API_ORIGIN=https://down.invalid \
 	$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) down --remove-orphans
 
 api-contract/update-from-api-repo: guard-api-contract-update-worktrees npm-deps/image/build-from-package-lock
