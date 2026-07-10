@@ -168,15 +168,15 @@ Implementation Checklist
 
 Each item should land as a small commit with a focused repo-check or lane proof.
 
-- [ ] Web build network boundary
-  - [ ] Treat this as the current highest-risk gap: the web Docker build runs
-        `npm run build`, produces the deployable artifact, and currently lacks
+- [x] Web build network boundary
+  - [x] Treat this as the current highest-risk gap: the web Docker build runs
+        `npm run build`, produces the deployable artifact, and previously lacked
         `build.network: none`.
-  - [ ] Add `network: none` under the `web` service build block in
+  - [x] Add `network: none` under the `web` service build block in
         `docker/compose/web.build-from-source.yml`.
-  - [ ] Add a repo-check that reads the `web` service build block and requires
+  - [x] Add a repo-check that reads the `web` service build block and requires
         `network: none`.
-  - [ ] Verify `make web/image/build-from-source` still builds from local,
+  - [x] Verify `make web/image/build-from-source` still builds from local,
         digest-pinned base images and the materialized npm-deps image.
 
 - [ ] Shared npm egress env/command contract

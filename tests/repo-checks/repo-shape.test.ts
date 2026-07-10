@@ -1091,6 +1091,10 @@ describe("repository shape", () => {
     const webBuildCompose = readRepoFile(
       "docker/compose/web.build-from-source.yml"
     );
+    const webBuildService = composeServiceBlock(webBuildCompose, "web");
+    expect(yamlScalarValue(yamlBlock(webBuildService, "build"), "network")).toBe(
+      "none"
+    );
     expect(webBuildCompose).toContain("image: nmr-gui/web:built-from-source");
   });
 
