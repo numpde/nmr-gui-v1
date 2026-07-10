@@ -767,7 +767,7 @@ Residuals:
       runners. Revisit before accepting untrusted PRs or broader collaboration.
 - [x] Docker base-image pulls are explicit operator work, isolated in
       `make docker/base-images/pull`. Ordinary dependency, test, dev, and web
-      build lanes run `guard-docker-base-images-present` first and fail fast if
+      build lanes run lane-scoped base-image guards first and fail fast if
       digest-pinned daemon base images are absent, so Docker build startup does
       not silently become the pull boundary.
 - [ ] Docker base-image pulls intentionally still use the Docker daemon's normal

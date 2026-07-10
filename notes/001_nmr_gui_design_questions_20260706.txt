@@ -1096,6 +1096,11 @@ Consequence: The compose inventory mirrors the initial Make lane names:
 Dependency lock updates get a distinct compose file because they have different
 network/write authority from locked build and test lanes.
 
+Implementation note: this was the initial slice. The current Compose inventory
+is owned by the Make lane list and `tests/repo-checks/repo-shape.test.ts`, so
+later test, API-contract, and shared-egress compose files do not need to be
+restated here.
+
 Decision 95: Docker-owned tree root
 
 Choice: Group Docker-owned implementation files under `docker/`, with

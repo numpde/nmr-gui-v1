@@ -322,6 +322,19 @@ function makeVariableWords(makefile: string, variableName: string): string[] {
   return words;
 }
 
+function yamlShellScriptLines(content: string, key: string): string[] {
+  const blockLines = yamlBlock(content, key).split("\n");
+  const literalLineIndex = blockLines.findIndex((line) => /^\s*-\s+\|\s*$/.test(line));
+  if (literalLineIndex < 0) {
+    return [];
+  }
+
+  return blockLines
+    .slice(literalLineIndex + 1)
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+}
+
 function makeWords(value: string): string[] {
   return value
     .replace(/\\$/, "")
@@ -343,6 +356,63 @@ function expectRecipeAcquiresLockBefore(
   expect(lockOpenIndex, `${lockVariableName} must be opened by the recipe`).toBeGreaterThanOrEqual(0);
   expect(lockAcquireIndex, `${lockVariableName} fd must be locked`).toBeGreaterThan(lockOpenIndex);
   expect(laterIndex, `${requiredLaterText} must stay inside the serialized region`).toBeGreaterThan(lockAcquireIndex);
+}
+
+function expectNpmDepsCommandContract(
+  serviceName: string,
+  scriptLines: string[],
+  expectedScriptLines: string[]
+): void {
+  const tempWorkdir = "/tmp/app-work";
+  const npmCommandLines = scriptLines.filter((line) =>
+    line.startsWith("npm ")
+  );
+  const npmIndex = scriptLines.indexOf(npmCommandLines[0] ?? "");
+  const outputCopyWords = scriptLines.at(-1)?.split(/\s+/) ?? [];
+  const expectedOutputDestination = outputCopyWords.at(-1);
+
+  expect(scriptLines, `${serviceName} reviewed shell script`).toEqual(
+    expectedScriptLines
+  );
+  expect(scriptLines[0], `${serviceName} must create a temp workdir`).toBe(
+    `mkdir -p ${tempWorkdir}`
+  );
+  const inputCopyIndex = scriptLines.findIndex((line) => {
+    const words = line.split(/\s+/);
+    return words[0] === "cp" && words.includes("-a") && words[words.length - 2] === "/input/." &&
+      words[words.length - 1] === `${tempWorkdir}/`;
+  });
+  const cdIndex = scriptLines.findIndex((line) => line === `cd ${tempWorkdir}`);
+  const actualOutputCopyIndex = scriptLines.findIndex((line) => {
+    const words = line.split(/\s+/);
+    const destination = words[words.length - 1] ?? "";
+    return words[0] === "cp" && destination === expectedOutputDestination;
+  });
+
+  expect(inputCopyIndex, `${serviceName} must copy /input into the temp workdir`).toBe(1);
+  expect(cdIndex, `${serviceName} must run npm from the temp workdir`).toBeGreaterThan(inputCopyIndex);
+  expect(npmCommandLines, `${serviceName} npm command count`).toHaveLength(1);
+  expect(npmIndex, `${serviceName} must run exactly one reviewed npm command`).toBeGreaterThan(cdIndex);
+  expect(npmCommandLines[0], `${serviceName} npm command`).toContain("--ignore-scripts");
+  expect(actualOutputCopyIndex, `${serviceName} must copy reviewed artifacts to /out`).toBeGreaterThan(npmIndex);
+
+  expect(expectedOutputDestination, `${serviceName} output destination`).toMatch(
+    /^\/out(?:\/|$)/
+  );
+}
+
+function expectMakeComposeLane(
+  makefile: string,
+  variableName: string,
+  projectVariable: string,
+  composeFiles: string[]
+): void {
+  expect(makeVariableWords(makefile, variableName), variableName).toEqual([
+    "$(DOCKER_COMPOSE)",
+    "-p",
+    projectVariable,
+    ...composeFiles.flatMap((composeFile) => ["-f", composeFile])
+  ]);
 }
 
 function dockerfileArgNames(content: string): Set<string> {
@@ -1209,33 +1279,6 @@ describe("repository shape", () => {
       npm_config_proxy: "http://npm-deps-egress-proxy:8080",
       npm_config_registry: "https://registry.npmjs.org/"
     };
-    const expectedDependencyCommandBlocks = {
-      "npm-deps-stage-node-modules": [
-        "    command:",
-        "      - sh",
-        "      - -eu",
-        "      - -c",
-        "      - |",
-        "        mkdir -p /tmp/app-work",
-        "        cp -a /input/. /tmp/app-work/",
-        "        cd /tmp/app-work",
-        "        npm ci --ignore-scripts",
-        "        cp -a package.json package-lock.json node_modules /out/"
-      ].join("\n"),
-      "npm-deps-update-package-lock": [
-        "    command:",
-        "      - sh",
-        "      - -eu",
-        "      - -c",
-        "      - |",
-        "        mkdir -p /tmp/app-work",
-        "        cp -a /input/. /tmp/app-work/",
-        "        cd /tmp/app-work",
-        "        npm install --package-lock-only --ignore-scripts",
-        "        cp package-lock.json /out/package-lock.json"
-      ].join("\n")
-    };
-
     const egressProxyService = composeServiceBlock(
       sharedEgressCompose,
       "npm-deps-egress-proxy"
@@ -1304,20 +1347,18 @@ describe("repository shape", () => {
 
     expect(stageNodeModulesService).not.toBe("");
     expect(updatePackageLockService).not.toBe("");
-    expect(yamlBlock(stageNodeModulesService, "extends")).toBe(
-      [
-        "    extends:",
-        "      file: npm-deps.shared-egress.yml",
-        "      service: npm-deps-egress-client"
-      ].join("\n")
-    );
-    expect(yamlBlock(updatePackageLockService, "extends")).toBe(
-      [
-        "    extends:",
-        "      file: npm-deps.shared-egress.yml",
-        "      service: npm-deps-egress-client"
-      ].join("\n")
-    );
+    for (const [serviceName, service] of [
+      ["npm-deps-stage-node-modules", stageNodeModulesService],
+      ["npm-deps-update-package-lock", updatePackageLockService]
+    ] as const) {
+      const extendsBlock = yamlBlock(service, "extends");
+      expect(yamlScalarValueText(extendsBlock, "file"), serviceName).toBe(
+        "npm-deps.shared-egress.yml"
+      );
+      expect(yamlScalarValueText(extendsBlock, "service"), serviceName).toBe(
+        "npm-deps-egress-client"
+      );
+    }
     expect(dependencyBuildCompose).not.toContain("npm-deps-egress-proxy:");
     expect(lockfileUpdateCompose).not.toContain("npm-deps-egress-proxy:");
     expect(dependencyBuildCompose).not.toContain("npm_deps_egress");
@@ -1364,10 +1405,35 @@ describe("repository shape", () => {
         expectedEnvironment
       );
 
-      expect(yamlBlock(service, "command"), serviceName).toBe(
-        expectedDependencyCommandBlocks[serviceName]
-      );
+      expect(yamlListItems(service, "command"), serviceName).toEqual([
+        "sh",
+        "-eu",
+        "-c",
+        "|"
+      ]);
     }
+    expectNpmDepsCommandContract(
+      "npm-deps-stage-node-modules",
+      yamlShellScriptLines(stageNodeModulesService, "command"),
+      [
+        "mkdir -p /tmp/app-work",
+        "cp -a /input/. /tmp/app-work/",
+        "cd /tmp/app-work",
+        "npm ci --ignore-scripts",
+        "cp -a package.json package-lock.json node_modules /out/"
+      ]
+    );
+    expectNpmDepsCommandContract(
+      "npm-deps-update-package-lock",
+      yamlShellScriptLines(updatePackageLockService, "command"),
+      [
+        "mkdir -p /tmp/app-work",
+        "cp -a /input/. /tmp/app-work/",
+        "cd /tmp/app-work",
+        "npm install --package-lock-only --ignore-scripts",
+        "cp package-lock.json /out/package-lock.json"
+      ]
+    );
     expect(dependencyBuildCompose).toContain("user: \"${LOCAL_UID:?missing_LOCAL_UID}:${LOCAL_GID:?missing_LOCAL_GID}\"");
     expect(yamlBlock(finalNpmDepsService, "build")).toContain(
       "context: ${NPM_DEPS_BUILD_CONTEXT:?missing_NPM_DEPS_BUILD_CONTEXT}"
@@ -1387,11 +1453,23 @@ describe("repository shape", () => {
     expect(npmDepsDockerfile).not.toContain("registry.npmjs.org");
 
     expect(makefile).toContain("NPM_DEPS_DOCKERFILE=\"$(CURDIR)/docker/containers/npm-deps/Dockerfile\"");
-    expect(makefile).toMatch(
-      /NPM_DEPS_BUILD_COMPOSE := \$\(DOCKER_COMPOSE\) \\\n\t-p \$\(NPM_DEPS_BUILD_PROJECT\) \\\n\t-f docker\/compose\/npm-deps\.shared-egress\.yml \\\n\t-f docker\/compose\/npm-deps\.build-from-package-lock\.yml/
+    expectMakeComposeLane(
+      makefile,
+      "NPM_DEPS_BUILD_COMPOSE",
+      "$(NPM_DEPS_BUILD_PROJECT)",
+      [
+        "docker/compose/npm-deps.shared-egress.yml",
+        "docker/compose/npm-deps.build-from-package-lock.yml"
+      ]
     );
-    expect(makefile).toMatch(
-      /NPM_DEPS_UPDATE_COMPOSE := \$\(DOCKER_COMPOSE\) \\\n\t-p \$\(NPM_DEPS_UPDATE_PROJECT\) \\\n\t-f docker\/compose\/npm-deps\.shared-egress\.yml \\\n\t-f docker\/compose\/npm-deps\.update-package-lock\.yml/
+    expectMakeComposeLane(
+      makefile,
+      "NPM_DEPS_UPDATE_COMPOSE",
+      "$(NPM_DEPS_UPDATE_PROJECT)",
+      [
+        "docker/compose/npm-deps.shared-egress.yml",
+        "docker/compose/npm-deps.update-package-lock.yml"
+      ]
     );
     expect(makefile).toContain("test -d \"$$build_context/node_modules\"");
     expect(makefile).not.toContain("NPM_DEPS_HTTPS_PROXY");
