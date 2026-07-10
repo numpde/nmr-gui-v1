@@ -35,3 +35,4 @@ services:
       network: none
       args:
         NODE_IMAGE: ${DOCKER_BASE_IMAGE_NODE:?missing_DOCKER_BASE_IMAGE_NODE}
+        NPM_DEPS_BUILD_FINGERPRINT: ${NPM_DEPS_BUILD_FINGERPRINT:?missing_NPM_DEPS_BUILD_FINGERPRINT}

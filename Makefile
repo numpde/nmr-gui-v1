@@ -12,6 +12,17 @@ DOCKER_BASE_IMAGE_NODE = docker.io/library/node:24.4.1-alpine3.22@sha256:820e866
 DOCKER_BASE_IMAGE_PYTHON_PROXY = docker.io/library/python:3.13-alpine@sha256:420cd0bf0f3998275875e02ecd5808168cf0843cbb4d3c536432f729247b2acc
 DOCKER_BASE_IMAGE_NGINX = docker.io/nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
 NPM_DEPS_IMAGE = nmr-gui/npm-deps:built-from-package-lock
+# Fingerprints artifact-producing inputs and npm staging policy.
+# CONNECT proxy implementation/Python base are excluded: reuse runs no fetch,
+# and registry bytes remain TLS+lockfile owned.
+override NPM_DEPS_BUILD_FINGERPRINT := $(shell { \
+	printf '%s\0' 'app/package.json'; sha256sum app/package.json; \
+	printf '%s\0' 'app/package-lock.json'; sha256sum app/package-lock.json; \
+	printf '%s\0' 'docker/containers/npm-deps/Dockerfile'; sha256sum docker/containers/npm-deps/Dockerfile; \
+	printf '%s\0' 'docker/compose/npm-deps.build-from-package-lock.yml'; sha256sum docker/compose/npm-deps.build-from-package-lock.yml; \
+	printf '%s\0' 'docker/compose/npm-deps.shared-egress.yml'; sha256sum docker/compose/npm-deps.shared-egress.yml; \
+	printf '%s\0' 'DOCKER_BASE_IMAGE_NODE'; printf '%s' '$(DOCKER_BASE_IMAGE_NODE)'; \
+} | sha256sum | cut -d' ' -f1)
 WEB_IMAGE = nmr-gui/web:built-from-source
 DOCKER_BASE_IMAGES_NPM_DEPS = \
 	$(DOCKER_BASE_IMAGE_NODE) \
@@ -90,7 +101,7 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: guard-docker-base-images/web-present
 .PHONY: guard-reviewed-top-level
 .PHONY: guard-api-contract-update-worktrees
-.PHONY: npm-deps/image/build-from-package-lock npm-deps/update-package-lock
+.PHONY: npm-deps/image/build-from-package-lock npm-deps/image/ensure-built-from-package-lock npm-deps/update-package-lock
 # Keep public aggregate targets folder-shaped. `make tests` means the tests/
 # inventory; deploy-image checks stay explicit so operators can see when a
 # target builds or runs production-like containers.
@@ -321,56 +332,74 @@ npm-deps/update-package-lock: guard-docker-base-images/npm-deps-present guard-no
 	test -f "$$output_dir/package-lock.json"; \
 	cp "$$output_dir/package-lock.json" app/package-lock.json
 
-npm-deps/image/build-from-package-lock: guard-docker-base-images/npm-deps-present guard-non-root-host-writes
-	@test -f app/package-lock.json || { \
+define NPM_DEPS_BUILD_COMPOSE_ENV
+	$(COMPOSE_HOST_IDENTITY) \
+		$(DOCKER_BASE_IMAGE_ENV) \
+		$(FINAL_IMAGE_ENV) \
+		NPM_DEPS_BUILD_FINGERPRINT="$(NPM_DEPS_BUILD_FINGERPRINT)" \
+		NPM_DEPS_INPUT_DIR="$$input_dir" \
+		NPM_DEPS_BUILD_CONTEXT="$$build_context" \
+		NPM_DEPS_DOCKERFILE="$(CURDIR)/docker/containers/npm-deps/Dockerfile"
+endef
+
+define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
+	test -f app/package-lock.json || { \
 		printf '%s\n' \
 			'Missing app/package-lock.json. Run make npm-deps/update-package-lock first.' >&2; \
 		exit 2; \
-	}
-	@mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
-	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
-	flock 9; \
-	input_dir="$$(mktemp -d)"; \
-	build_context="$$(mktemp -d)"; \
+	}; \
+	work_dir=; \
+	input_dir=; \
+	build_context=; \
 	cleanup() { \
 		status="$$?"; \
-		$(COMPOSE_HOST_IDENTITY) \
-			$(DOCKER_BASE_IMAGE_ENV) \
-			$(FINAL_IMAGE_ENV) \
-			NPM_DEPS_INPUT_DIR="$$input_dir" \
-			NPM_DEPS_BUILD_CONTEXT="$$build_context" \
-			NPM_DEPS_DOCKERFILE="$(CURDIR)/docker/containers/npm-deps/Dockerfile" \
-			$(NPM_DEPS_BUILD_COMPOSE) down --remove-orphans >/dev/null 2>&1 || true; \
-		rm -rf "$$input_dir" "$$build_context"; \
+		if [ -d "$$work_dir" ] && [ -d "$$input_dir" ] && [ -d "$$build_context" ]; then \
+			$(NPM_DEPS_BUILD_COMPOSE_ENV) \
+				$(NPM_DEPS_BUILD_COMPOSE) down --remove-orphans >/dev/null 2>&1 || true; \
+		fi; \
+		if [ -n "$$work_dir" ]; then rm -rf "$$work_dir"; fi; \
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
+	work_dir="$$(mktemp -d)"; \
+	input_dir="$$work_dir/input"; \
+	build_context="$$work_dir/build_context"; \
+	mkdir "$$input_dir" "$$build_context"; \
 	cp app/package.json app/package-lock.json "$$input_dir"/; \
-	$(COMPOSE_HOST_IDENTITY) \
-		$(DOCKER_BASE_IMAGE_ENV) \
-		$(FINAL_IMAGE_ENV) \
-		NPM_DEPS_INPUT_DIR="$$input_dir" \
-		NPM_DEPS_BUILD_CONTEXT="$$build_context" \
-		NPM_DEPS_DOCKERFILE="$(CURDIR)/docker/containers/npm-deps/Dockerfile" \
+	$(NPM_DEPS_BUILD_COMPOSE_ENV) \
 		$(NPM_DEPS_BUILD_COMPOSE) run --build --rm npm-deps-stage-node-modules; \
 	test -d "$$build_context/node_modules"; \
-	$(COMPOSE_HOST_IDENTITY) \
-		$(DOCKER_BASE_IMAGE_ENV) \
-		$(FINAL_IMAGE_ENV) \
-		NPM_DEPS_INPUT_DIR="$$input_dir" \
-		NPM_DEPS_BUILD_CONTEXT="$$build_context" \
-		NPM_DEPS_DOCKERFILE="$(CURDIR)/docker/containers/npm-deps/Dockerfile" \
+	$(NPM_DEPS_BUILD_COMPOSE_ENV) \
 		$(NPM_DEPS_BUILD_COMPOSE) build npm-deps
+endef
+
+npm-deps/image/build-from-package-lock: guard-docker-base-images/npm-deps-present guard-non-root-host-writes
+	@mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
+	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
+	flock 9; \
+	$(NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE)
+
+npm-deps/image/ensure-built-from-package-lock:
+	@mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
+	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
+	flock 9; \
+	label="$$(docker image inspect --format '{{index .Config.Labels "io.github.numpde.nmr-gui.npm-deps-build-fingerprint"}}' "$(NPM_DEPS_IMAGE)" 2>/dev/null || true)"; \
+	if [ "$$label" = "$(NPM_DEPS_BUILD_FINGERPRINT)" ]; then \
+		exit 0; \
+	fi; \
+	printf '%s\n' 'npm-deps image missing or stale; rebuilding.'; \
+	$(MAKE) guard-docker-base-images/npm-deps-present guard-non-root-host-writes; \
+	$(NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE)
 
 tests: tests/unit tests/repo-checks
 
-tests/unit: npm-deps/image/build-from-package-lock
+tests/unit: npm-deps/image/ensure-built-from-package-lock
 	$(FINAL_IMAGE_ENV) $(TESTS_UNIT_COMPOSE) run --rm --no-deps unit-tests
 
-tests/repo-checks: guard-reviewed-top-level guard-runtime-compose-shape npm-deps/image/build-from-package-lock
+tests/repo-checks: guard-reviewed-top-level guard-runtime-compose-shape npm-deps/image/ensure-built-from-package-lock
 	$(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks
 
-dev/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https npm-deps/image/build-from-package-lock
+dev/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https npm-deps/image/ensure-built-from-package-lock
 	$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) up --remove-orphans dev
 
 dev/down:
@@ -378,14 +407,13 @@ dev/down:
 	NMR_API_ORIGIN=https://down.invalid \
 	$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) down --remove-orphans
 
-dev/solo/up: guard-nmr-api-origin npm-deps/image/build-from-package-lock
+dev/solo/up: guard-nmr-api-origin npm-deps/image/ensure-built-from-package-lock
 	$(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) up --remove-orphans dev
 
 dev/solo/down:
 	$(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) down --remove-orphans
 
-web/image/build-from-source: guard-docker-base-images/web-present
-	$(MAKE) npm-deps/image/build-from-package-lock
+web/image/build-from-source: guard-docker-base-images/web-present npm-deps/image/ensure-built-from-package-lock
 	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(WEB_BUILD_COMPOSE) build web
 
 web/test/runtime-config: web/image/build-from-source
@@ -414,7 +442,7 @@ web/down:
 	NMR_API_ORIGIN=https://down.invalid \
 	$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) down --remove-orphans
 
-api-contract/update-from-api-repo: guard-non-root-host-writes guard-api-contract-update-worktrees npm-deps/image/build-from-package-lock
+api-contract/update-from-api-repo: guard-non-root-host-writes guard-api-contract-update-worktrees npm-deps/image/ensure-built-from-package-lock
 	@output_dir="$$(mktemp -d)"; \
 	cleanup() { \
 		status="$$?"; \

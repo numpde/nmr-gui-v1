@@ -701,6 +701,17 @@ describe("repository shape", () => {
 
   it("keeps Make operator entrypoints Docker-backed", () => {
     const makefile = readRepoFile("Makefile");
+    const fingerprintStart = makefile.indexOf("override NPM_DEPS_BUILD_FINGERPRINT :=");
+    const fingerprintEnd = makefile.indexOf("\nWEB_IMAGE =", fingerprintStart);
+    const fingerprintRecipe = makefile.slice(fingerprintStart, fingerprintEnd);
+    const explicitBuildRecipe = makeRecipeLinesForTarget(
+      makefile,
+      "npm-deps/image/build-from-package-lock"
+    );
+    const ensureRecipe = makeRecipeLinesForTarget(
+      makefile,
+      "npm-deps/image/ensure-built-from-package-lock"
+    );
     // Do not hide deploy-image checks behind a generic local aggregate. Public
     // aggregates should map to a visible repo folder such as tests/.
     expect(makefile).not.toMatch(/^checks:/m);
@@ -754,9 +765,7 @@ describe("repository shape", () => {
     expect(makefile).toContain(
       "'  make web/image/build-from-source             Build $(WEB_IMAGE).'"
     );
-    expect(makefile).toMatch(
-      /^\.PHONY: npm-deps\/image\/build-from-package-lock npm-deps\/update-package-lock$/m
-    );
+    expect(makefile).toContain("npm-deps/image/ensure-built-from-package-lock");
     expect(makefile).toMatch(
       /make tests\/unit\s+Typecheck app; run unit tests\./
     );
@@ -783,17 +792,14 @@ describe("repository shape", () => {
     );
     expect(makefile).not.toContain("npm-deps/build-from-package-lock");
     expect(makefile).toMatch(/^tests: tests\/unit tests\/repo-checks$/m);
-    expect(makefile).toMatch(/^tests\/unit: npm-deps\/image\/build-from-package-lock$/m);
-    expect(makefile).toMatch(
-      /^tests\/repo-checks: guard-reviewed-top-level guard-runtime-compose-shape npm-deps\/image\/build-from-package-lock$/m
-    );
-    expect(makefile).toMatch(
-      /^dev\/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https npm-deps\/image\/build-from-package-lock$/m
-    );
+    for (const target of ["tests/unit", "tests/repo-checks", "dev/up", "dev/solo/up", "web/image/build-from-source", "api-contract/update-from-api-repo"]) {
+      expect(makefile).toMatch(
+        new RegExp(`^${target.replaceAll("/", "\\/")}\\s*:[^\\n]*npm-deps/image/ensure-built-from-package-lock`, "m")
+      );
+    }
     expect(makefile).toMatch(
       /^dev\/down:\n\tNMR_GUI_EDGE_NETWORK=__nmr_gui_down_unused__ \\\n\tNMR_API_ORIGIN=https:\/\/down\.invalid \\\n\t\$\(FINAL_IMAGE_ENV\) \$\(DEV_COMPOSE\) down --remove-orphans$/m
     );
-    expect(makefile).toMatch(/^dev\/solo\/up: guard-nmr-api-origin npm-deps\/image\/build-from-package-lock$/m);
     expect(makefile).toMatch(
       /^dev\/solo\/down:\n\t\$\(FINAL_IMAGE_ENV\) \$\(DEV_SOLO_COMPOSE\) down --remove-orphans$/m
     );
@@ -877,6 +883,19 @@ describe("repository shape", () => {
     expect(makefile).toContain(
       "NPM_DEPS_COMPOSE_LOCK = $(CURDIR)/.make/locks/npm-deps-compose.lock"
     );
+    expect(fingerprintStart).toBeGreaterThanOrEqual(0);
+    expect(fingerprintEnd).toBeGreaterThan(fingerprintStart);
+    for (const inputPath of [
+      "app/package.json",
+      "app/package-lock.json",
+      "docker/containers/npm-deps/Dockerfile",
+      "docker/compose/npm-deps.build-from-package-lock.yml",
+      "docker/compose/npm-deps.shared-egress.yml"
+    ]) {
+      expect(fingerprintRecipe).toContain(inputPath);
+    }
+    expect(fingerprintRecipe).toContain("DOCKER_BASE_IMAGE_NODE");
+    expect(makefile).not.toMatch(/^NPM_DEPS_BUILD_FINGERPRINT\s*[:?+]?=/m);
     expect(readRepoFile(".gitignore")).toContain(".make/");
     expectRecipeAcquiresLockBefore(
       makeRecipeLinesForTarget(makefile, "npm-deps/update-package-lock"),
@@ -884,10 +903,26 @@ describe("repository shape", () => {
       "$(MAKE) guard-npm-deps-update-worktree"
     );
     expectRecipeAcquiresLockBefore(
-      makeRecipeLinesForTarget(makefile, "npm-deps/image/build-from-package-lock"),
+      explicitBuildRecipe,
       "NPM_DEPS_COMPOSE_LOCK",
-      "$(NPM_DEPS_BUILD_COMPOSE) run --build --rm npm-deps-stage-node-modules"
+      "$(NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE)"
     );
+    expectRecipeAcquiresLockBefore(
+      ensureRecipe,
+      "NPM_DEPS_COMPOSE_LOCK",
+      "docker image inspect"
+    );
+    const ensureText = ensureRecipe.join("\n");
+    expect(ensureText).toContain("docker image inspect");
+    expect(ensureText).toContain("io.github.numpde.nmr-gui.npm-deps-build-fingerprint");
+    expect(ensureText).toMatch(/if \[ .*label.*NPM_DEPS_BUILD_FINGERPRINT.*\]; then/);
+    expect(ensureText).toContain("image missing or stale");
+    expect(ensureText).toContain(
+      "$(MAKE) guard-docker-base-images/npm-deps-present guard-non-root-host-writes"
+    );
+    expect(ensureText).toContain("$(NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE)");
+    expect(ensureText).not.toContain("$(MAKE) npm-deps/image/build-from-package-lock");
+
     const baseImageGuardRecipe = makeRecipeLinesForTarget(
       makefile,
       "guard-docker-base-images/npm-deps-present guard-docker-base-images/web-present"
@@ -901,11 +936,7 @@ describe("repository shape", () => {
     expect(makefile).toMatch(
       /^npm-deps\/image\/build-from-package-lock: guard-docker-base-images\/npm-deps-present guard-non-root-host-writes$/m
     );
-    expect(makefile).toMatch(
-      /^web\/image\/build-from-source: guard-docker-base-images\/web-present$/m
-    );
     expect(makeRecipeLinesForTarget(makefile, "web/image/build-from-source")).toEqual([
-      "\t$(MAKE) npm-deps/image/build-from-package-lock",
       "\t$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(WEB_BUILD_COMPOSE) build web"
     ]);
 
@@ -1515,10 +1546,20 @@ describe("repository shape", () => {
     expect(yamlScalarValue(yamlBlock(finalNpmDepsService, "build"), "network")).toBe(
       "none"
     );
+    expect(
+      yamlScalarValueText(
+        yamlBlock(yamlBlock(finalNpmDepsService, "build"), "args"),
+        "NPM_DEPS_BUILD_FINGERPRINT"
+      )
+    ).toBe("${NPM_DEPS_BUILD_FINGERPRINT:?missing_NPM_DEPS_BUILD_FINGERPRINT}");
     expect(yamlScalarValueText(finalNpmDepsService, "user")).toBe("65532:65532");
     expect(yamlScalarValueText(finalNpmDepsService, "read_only")).toBe("true");
     expect(yamlScalarValueText(finalNpmDepsService, "network_mode")).toBe("none");
 
+    expect(npmDepsDockerfile).toMatch(/^ARG NPM_DEPS_BUILD_FINGERPRINT$/m);
+    expect(npmDepsDockerfile).toMatch(
+      /^LABEL io\.github\.numpde\.nmr-gui\.npm-deps-build-fingerprint=\$\{NPM_DEPS_BUILD_FINGERPRINT\}$/m
+    );
     expect(npmDepsDockerfile).toContain("COPY node_modules ./node_modules");
     expect(npmDepsDockerfile).not.toMatch(/\bRUN\s+npm\s+(?:ci|install)\b/);
     expect(npmDepsDockerfile).not.toContain("registry.npmjs.org");
@@ -1894,9 +1935,6 @@ describe("repository shape", () => {
     }
 
     const makefile = readRepoFile("Makefile");
-    expect(makefile).toMatch(
-      /^api-contract\/update-from-api-repo: guard-non-root-host-writes guard-api-contract-update-worktrees npm-deps\/image\/build-from-package-lock$/m
-    );
     expect(makefile).not.toMatch(/^api-contract\/check:/m);
   });
 
