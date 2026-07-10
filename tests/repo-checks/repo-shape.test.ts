@@ -191,6 +191,14 @@ function expectUniqueValues(values: string[], context: string): void {
   expect(new Set(values).size, context).toBe(values.length);
 }
 
+function composeVolumeSource(volume: string): string {
+  const parameterExpansionSource = volume.match(/^(\$\{[^}]+\})(?=:)/)?.[1];
+  if (parameterExpansionSource !== undefined) {
+    return parameterExpansionSource;
+  }
+  return volume.split(":")[0] ?? "";
+}
+
 function composeServiceNames(content: string): string[] {
   return yamlChildKeys(content, "services");
 }
@@ -1075,6 +1083,27 @@ describe("repository shape", () => {
     expect(yamlListItems(updatePackageLockService, "networks")).toEqual([
       "npm_deps_internal"
     ]);
+    expect(yamlListItems(stageNodeModulesService, "volumes")).toEqual([
+      "${NPM_DEPS_INPUT_DIR:?missing_NPM_DEPS_INPUT_DIR}:/input:ro",
+      "${NPM_DEPS_BUILD_CONTEXT:?missing_NPM_DEPS_BUILD_CONTEXT}:/out:rw"
+    ]);
+    expect(yamlListItems(updatePackageLockService, "volumes")).toEqual([
+      "${NPM_DEPS_INPUT_DIR:?missing_NPM_DEPS_INPUT_DIR}:/input:ro",
+      "${NPM_DEPS_OUTPUT_DIR:?missing_NPM_DEPS_OUTPUT_DIR}:/out:rw"
+    ]);
+    const wholeCheckoutMountSource =
+      /^(?:\.\/?$|\.\.\/\.\.(?:\/|$)|app(?:\/|$)|\/repo(?:\/|$)|\/home\/ra\/repos\/nmr-gui-v1(?:\/|$))/;
+    for (const [serviceName, service] of [
+      ["npm-deps-stage-node-modules", stageNodeModulesService],
+      ["npm-deps-update-package-lock", updatePackageLockService]
+    ] as const) {
+      for (const volume of yamlListItems(service, "volumes")) {
+        const source = composeVolumeSource(volume);
+        expect(source, `${serviceName} must not mount the checkout`).not.toMatch(
+          wholeCheckoutMountSource
+        );
+      }
+    }
     for (const [serviceName, service, extraEnvironment] of [
       ["npm-deps-stage-node-modules", stageNodeModulesService, {}],
       [
@@ -1098,8 +1127,6 @@ describe("repository shape", () => {
       );
     }
     expect(dependencyBuildCompose).toContain("user: \"${LOCAL_UID:?missing_LOCAL_UID}:${LOCAL_GID:?missing_LOCAL_GID}\"");
-    expect(dependencyBuildCompose).toContain("${NPM_DEPS_INPUT_DIR:?missing_NPM_DEPS_INPUT_DIR}:/input:ro");
-    expect(dependencyBuildCompose).toContain("${NPM_DEPS_BUILD_CONTEXT:?missing_NPM_DEPS_BUILD_CONTEXT}:/out:rw");
     expect(yamlBlock(finalNpmDepsService, "build")).toContain(
       "context: ${NPM_DEPS_BUILD_CONTEXT:?missing_NPM_DEPS_BUILD_CONTEXT}"
     );

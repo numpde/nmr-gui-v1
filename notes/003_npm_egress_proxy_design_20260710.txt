@@ -197,14 +197,14 @@ Each item should land as a small commit with a focused repo-check or lane proof.
   - [x] Keep these checks in the dependency-lane repo-check block so proxy
         posture and npm lane posture evolve together.
 
-- [ ] Npm dependency mount contract
-  - [ ] Build on the existing generic compose checks; do not duplicate them
+- [x] Npm dependency mount contract
+  - [x] Build on the existing generic compose checks; do not duplicate them
         broadly.
-  - [ ] Check `npm-deps-stage-node-modules` has exactly the temp input mount and
+  - [x] Check `npm-deps-stage-node-modules` has exactly the temp input mount and
         the staged build-context output mount expected by the Make target.
-  - [ ] Check `npm-deps-update-package-lock` has exactly the temp input mount
+  - [x] Check `npm-deps-update-package-lock` has exactly the temp input mount
         and lockfile-output mount expected by the Make target.
-  - [ ] Check neither networked dependency service mounts `../..`, `../../app`,
+  - [x] Check neither networked dependency service mounts `../..`, `../../app`,
         or any whole checkout path.
 
 - [ ] Package metadata source policy
