@@ -23,6 +23,10 @@ Implementation status
 - [x] `e212adb` solo HTTP rendered proof: proved solo accepts HTTP origins.
 - [x] `cbe809a` shared HTTPS failure contract: aligned the shared writer's HTTPS
   diagnostic and its contract test.
+- [x] `9f90819` external edge-network preflight: checked existence and access
+  without creating the network.
+- [x] `097d63f` fixed names/tags: defined the one-active-checkout-per-daemon
+  boundary.
 
 Runtime contract
 ----------------
@@ -134,6 +138,17 @@ code state `cbe809a`, before this note edit:
 - `make web/test/runtime-config`: rejected an HTTP API origin, then ran the web
   image entrypoint with `nginx -T` for HTTPS and inspected generated runtime,
   nginx, and CSP configuration.
+
+Follow-up verification: 2026-07-10
+-----------------------------------
+
+After `097d63f`:
+
+- `make guard-runtime-compose-shape`: passed.
+- The edge-network guard rejected a deliberately absent network with exit 2
+  and accepted a temporary existing network without creating it.
+- `make tests/repo-checks`: 36 tests passed.
+- `make help` and `git diff --check`: passed.
 
 Open questions
 -------------
