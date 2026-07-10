@@ -1,6 +1,6 @@
 services:
   repo-checks:
-    image: nmr-gui/npm-deps:built-from-package-lock
+    image: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}
     pull_policy: never
     working_dir: /app
     network_mode: "none"

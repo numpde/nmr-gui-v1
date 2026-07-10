@@ -1,6 +1,6 @@
 services:
   api-contract-update:
-    image: nmr-gui/npm-deps:built-from-package-lock
+    image: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}
     pull_policy: never
     working_dir: /work
     network_mode: "none"

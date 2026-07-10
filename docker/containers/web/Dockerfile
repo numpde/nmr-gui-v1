@@ -1,13 +1,15 @@
 # Base image args are required; Make/Compose supplies digest-pinned refs.
 ARG NODE_IMAGE
+ARG NPM_DEPS_IMAGE
 ARG NGINX_IMAGE
 
+FROM ${NPM_DEPS_IMAGE} AS npm_deps
 FROM ${NODE_IMAGE} AS build
 
 WORKDIR /app
 
 COPY app/package.json app/package-lock.json ./
-COPY --from=nmr-gui/npm-deps:built-from-package-lock /app/node_modules ./node_modules
+COPY --from=npm_deps /app/node_modules ./node_modules
 COPY app/index.html app/tsconfig.json app/vite.config.ts ./
 COPY app/src ./src
 COPY api-contract /api-contract

@@ -11,6 +11,8 @@ LOCAL_GID = $(shell id -g)
 DOCKER_BASE_IMAGE_NODE = docker.io/library/node:24.4.1-alpine3.22@sha256:820e86612c21d0636580206d802a726f2595366e1b867e564cbc652024151e8a
 DOCKER_BASE_IMAGE_PYTHON_PROXY = docker.io/library/python:3.13-alpine@sha256:420cd0bf0f3998275875e02ecd5808168cf0843cbb4d3c536432f729247b2acc
 DOCKER_BASE_IMAGE_NGINX = docker.io/nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+NPM_DEPS_IMAGE = nmr-gui/npm-deps:built-from-package-lock
+WEB_IMAGE = nmr-gui/web:built-from-source
 DOCKER_BASE_IMAGES_NPM_DEPS = \
 	$(DOCKER_BASE_IMAGE_NODE) \
 	$(DOCKER_BASE_IMAGE_PYTHON_PROXY)
@@ -22,6 +24,9 @@ DOCKER_BASE_IMAGE_ENV := \
 	DOCKER_BASE_IMAGE_NODE=$(DOCKER_BASE_IMAGE_NODE) \
 	DOCKER_BASE_IMAGE_PYTHON_PROXY=$(DOCKER_BASE_IMAGE_PYTHON_PROXY) \
 	DOCKER_BASE_IMAGE_NGINX=$(DOCKER_BASE_IMAGE_NGINX)
+FINAL_IMAGE_ENV := \
+	NPM_DEPS_IMAGE=$(NPM_DEPS_IMAGE) \
+	WEB_IMAGE=$(WEB_IMAGE)
 # Compose project names are fixed operator names, not per-checkout hashes. This
 # keeps `docker ps` and `make * /down` predictable for the normal single-checkout
 # workflow; running multiple clones on one Docker daemon requires explicit Make
@@ -97,8 +102,8 @@ help:
 		'  make api-contract/update-from-api-repo       Snapshot API schema from ../nmr-api-v1.' \
 		'' \
 		'Build prerequisites:' \
-		'  make npm-deps/image/build-from-package-lock  Build nmr-gui/npm-deps:built-from-package-lock.' \
-		'  make web/image/build-from-source             Build nmr-gui/web:built-from-source.' \
+		'  make npm-deps/image/build-from-package-lock  Build $(NPM_DEPS_IMAGE).' \
+		'  make web/image/build-from-source             Build $(WEB_IMAGE).' \
 		'' \
 		'Validation:' \
 		'  make tests/unit                              Typecheck app; run unit tests.' \
@@ -231,6 +236,7 @@ npm-deps/update-package-lock: guard-docker-base-images/npm-deps-present guard-no
 		status="$$?"; \
 		$(COMPOSE_HOST_IDENTITY) \
 			$(DOCKER_BASE_IMAGE_ENV) \
+			$(FINAL_IMAGE_ENV) \
 			NPM_DEPS_INPUT_DIR="$$input_dir" \
 			NPM_DEPS_OUTPUT_DIR="$$output_dir" \
 			$(NPM_DEPS_UPDATE_COMPOSE) down --remove-orphans >/dev/null 2>&1 || true; \
@@ -244,6 +250,7 @@ npm-deps/update-package-lock: guard-docker-base-images/npm-deps-present guard-no
 	fi; \
 	$(COMPOSE_HOST_IDENTITY) \
 		$(DOCKER_BASE_IMAGE_ENV) \
+		$(FINAL_IMAGE_ENV) \
 		NPM_DEPS_INPUT_DIR="$$input_dir" \
 		NPM_DEPS_OUTPUT_DIR="$$output_dir" \
 		$(NPM_DEPS_UPDATE_COMPOSE) run --build --rm npm-deps-update-package-lock; \
@@ -265,6 +272,7 @@ npm-deps/image/build-from-package-lock: guard-docker-base-images/npm-deps-presen
 		status="$$?"; \
 		$(COMPOSE_HOST_IDENTITY) \
 			$(DOCKER_BASE_IMAGE_ENV) \
+			$(FINAL_IMAGE_ENV) \
 			NPM_DEPS_INPUT_DIR="$$input_dir" \
 			NPM_DEPS_BUILD_CONTEXT="$$build_context" \
 			NPM_DEPS_DOCKERFILE="$(CURDIR)/docker/containers/npm-deps/Dockerfile" \
@@ -276,6 +284,7 @@ npm-deps/image/build-from-package-lock: guard-docker-base-images/npm-deps-presen
 	cp app/package.json app/package-lock.json "$$input_dir"/; \
 	$(COMPOSE_HOST_IDENTITY) \
 		$(DOCKER_BASE_IMAGE_ENV) \
+		$(FINAL_IMAGE_ENV) \
 		NPM_DEPS_INPUT_DIR="$$input_dir" \
 		NPM_DEPS_BUILD_CONTEXT="$$build_context" \
 		NPM_DEPS_DOCKERFILE="$(CURDIR)/docker/containers/npm-deps/Dockerfile" \
@@ -283,6 +292,7 @@ npm-deps/image/build-from-package-lock: guard-docker-base-images/npm-deps-presen
 	test -d "$$build_context/node_modules"; \
 	$(COMPOSE_HOST_IDENTITY) \
 		$(DOCKER_BASE_IMAGE_ENV) \
+		$(FINAL_IMAGE_ENV) \
 		NPM_DEPS_INPUT_DIR="$$input_dir" \
 		NPM_DEPS_BUILD_CONTEXT="$$build_context" \
 		NPM_DEPS_DOCKERFILE="$(CURDIR)/docker/containers/npm-deps/Dockerfile" \
@@ -291,30 +301,30 @@ npm-deps/image/build-from-package-lock: guard-docker-base-images/npm-deps-presen
 tests: tests/unit tests/repo-checks
 
 tests/unit: npm-deps/image/build-from-package-lock
-	$(TESTS_UNIT_COMPOSE) run --rm --no-deps unit-tests
+	$(FINAL_IMAGE_ENV) $(TESTS_UNIT_COMPOSE) run --rm --no-deps unit-tests
 
 tests/repo-checks: guard-reviewed-top-level npm-deps/image/build-from-package-lock
-	$(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks
+	$(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks
 
 dev/up: guard-nmr-api-origin npm-deps/image/build-from-package-lock
-	$(DEV_COMPOSE) up --remove-orphans dev
+	$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) up --remove-orphans dev
 
 dev/down:
-	$(DEV_COMPOSE) down --remove-orphans
+	$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) down --remove-orphans
 
 web/image/build-from-source: guard-docker-base-images/web-present
 	$(MAKE) npm-deps/image/build-from-package-lock
-	$(DOCKER_BASE_IMAGE_ENV) $(WEB_BUILD_COMPOSE) build web
+	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(WEB_BUILD_COMPOSE) build web
 
 web/test/runtime-config: web/image/build-from-source
 	! docker run --rm \
 		-e NMR_API_ORIGIN=http://api.example.test:8080 \
-		nmr-gui/web:built-from-source \
+		$(WEB_IMAGE) \
 		true
 	docker run --rm \
 		-e NMR_API_ORIGIN=https://api.example.test:8443 \
 		--entrypoint sh \
-		nmr-gui/web:built-from-source \
+		$(WEB_IMAGE) \
 		-eu -c '\
 			/runtime/runtime-config-entrypoint.sh nginx -T -c /tmp/nginx.conf \
 				2>/tmp/nginx.err \
@@ -325,21 +335,23 @@ web/test/runtime-config: web/image/build-from-source
 			! grep -F "connect-src '\''self'\'' http: https:" /tmp/nginx.conf >/dev/null'
 
 web/up: guard-nmr-api-origin web/image/build-from-source
-	$(WEB_COMPOSE) up --remove-orphans web
+	$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) up --remove-orphans web
 
 web/down:
-	$(WEB_COMPOSE) down --remove-orphans
+	$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) down --remove-orphans
 
 api-contract/update-from-api-repo: guard-api-contract-update-worktrees npm-deps/image/build-from-package-lock
 	@output_dir="$$(mktemp -d)"; \
 	cleanup() { \
 		status="$$?"; \
+		$(FINAL_IMAGE_ENV) \
 		API_CONTRACT_OUTPUT_DIR="$$output_dir" \
 			$(API_CONTRACT_UPDATE_COMPOSE) down --remove-orphans >/dev/null 2>&1 || true; \
 		rm -rf "$$output_dir"; \
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
+	$(FINAL_IMAGE_ENV) \
 	API_CONTRACT_OUTPUT_DIR="$$output_dir" \
 		$(API_CONTRACT_UPDATE_COMPOSE) run --rm --no-deps api-contract-update; \
 	test -f "$$output_dir/nmr_api_public.v1.json"; \

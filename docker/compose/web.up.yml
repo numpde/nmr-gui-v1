@@ -1,6 +1,6 @@
 services:
   web:
-    image: nmr-gui/web:built-from-source
+    image: ${WEB_IMAGE:?missing_WEB_IMAGE}
     pull_policy: never
     read_only: true
     init: true

@@ -735,10 +735,10 @@ describe("repository shape", () => {
     );
     expect(makefile).toContain("'Build prerequisites:'");
     expect(makefile).toContain(
-      "'  make npm-deps/image/build-from-package-lock  Build nmr-gui/npm-deps:built-from-package-lock.'"
+      "'  make npm-deps/image/build-from-package-lock  Build $(NPM_DEPS_IMAGE).'"
     );
     expect(makefile).toContain(
-      "'  make web/image/build-from-source             Build nmr-gui/web:built-from-source.'"
+      "'  make web/image/build-from-source             Build $(WEB_IMAGE).'"
     );
     expect(makefile).toMatch(
       /^\.PHONY: npm-deps\/image\/build-from-package-lock npm-deps\/update-package-lock$/m
@@ -760,13 +760,17 @@ describe("repository shape", () => {
       /^tests\/repo-checks: guard-reviewed-top-level npm-deps\/image\/build-from-package-lock$/m
     );
     expect(makefile).toMatch(/^dev\/up: guard-nmr-api-origin npm-deps\/image\/build-from-package-lock$/m);
-    expect(makefile).toMatch(/^dev\/down:\n\t\$\(DEV_COMPOSE\) down --remove-orphans$/m);
+    expect(makefile).toMatch(
+      /^dev\/down:\n\t\$\(FINAL_IMAGE_ENV\) \$\(DEV_COMPOSE\) down --remove-orphans$/m
+    );
     expect(makefile).not.toMatch(/^web\/build-from-source:/m);
     expect(makefile).toMatch(
       /^web\/test\/runtime-config: web\/image\/build-from-source$/m
     );
     expect(makefile).toMatch(/^web\/up: guard-nmr-api-origin web\/image\/build-from-source$/m);
-    expect(makefile).toMatch(/^web\/down:\n\t\$\(WEB_COMPOSE\) down --remove-orphans$/m);
+    expect(makefile).toMatch(
+      /^web\/down:\n\t\$\(FINAL_IMAGE_ENV\) \$\(WEB_COMPOSE\) down --remove-orphans$/m
+    );
     expect(makefile).not.toMatch(/^tests\/e2e:$/m);
     expect(makefile).not.toContain("'  make checks'");
     expect(makefile).not.toContain("'  make web/build-from-source'");
@@ -807,6 +811,16 @@ describe("repository shape", () => {
       "$(DOCKER_BASE_IMAGE_NODE)",
       "$(DOCKER_BASE_IMAGE_NGINX)"
     ]);
+    expect(makeSimpleVariables(makefile).get("NPM_DEPS_IMAGE")).toBe(
+      "nmr-gui/npm-deps:built-from-package-lock"
+    );
+    expect(makeSimpleVariables(makefile).get("WEB_IMAGE")).toBe(
+      "nmr-gui/web:built-from-source"
+    );
+    expect(makeVariableWords(makefile, "FINAL_IMAGE_ENV")).toEqual([
+      "NPM_DEPS_IMAGE=$(NPM_DEPS_IMAGE)",
+      "WEB_IMAGE=$(WEB_IMAGE)"
+    ]);
     expect(makefile).toContain(
       "DOCKER_BASE_IMAGES = $(sort $(DOCKER_BASE_IMAGES_NPM_DEPS) $(DOCKER_BASE_IMAGES_WEB))"
     );
@@ -842,7 +856,7 @@ describe("repository shape", () => {
     );
     expect(makeRecipeLinesForTarget(makefile, "web/image/build-from-source")).toEqual([
       "\t$(MAKE) npm-deps/image/build-from-package-lock",
-      "\t$(DOCKER_BASE_IMAGE_ENV) $(WEB_BUILD_COMPOSE) build web"
+      "\t$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(WEB_BUILD_COMPOSE) build web"
     ]);
 
     const recipeLines = [
@@ -1610,7 +1624,10 @@ describe("repository shape", () => {
     expect(yamlScalarValue(yamlBlock(webBuildService, "build"), "network")).toBe(
       "none"
     );
-    expect(webBuildCompose).toContain("image: nmr-gui/web:built-from-source");
+    expect(webBuildCompose).toContain("image: ${WEB_IMAGE:?missing_WEB_IMAGE}");
+    expect(webBuildCompose).toContain(
+      "NPM_DEPS_IMAGE: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}"
+    );
     expect(webCompose).toContain("web_local:\n    internal: true");
     expect(yamlListItems(composeServiceBlock(webCompose, "web"), "networks")).toEqual([
       "web_local"
@@ -1803,8 +1820,8 @@ describe("repository shape", () => {
       for (const serviceName of composeServiceNames(compose)) {
         const service = composeServiceBlock(compose, serviceName);
         if (
-          service.includes("image: nmr-gui/npm-deps:built-from-package-lock") ||
-          service.includes("image: nmr-gui/web:built-from-source")
+          service.includes("image: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}") ||
+          service.includes("image: ${WEB_IMAGE:?missing_WEB_IMAGE}")
         ) {
           expect(service, `${composeFile} ${serviceName}`).toContain(
             "pull_policy: never"
@@ -1812,6 +1829,74 @@ describe("repository shape", () => {
         }
       }
     }
+  });
+
+  it("keeps repo-local final image tags owned by Make", () => {
+    const makefile = readRepoFile("Makefile");
+    const webDockerfile = readRepoFile("docker/containers/web/Dockerfile");
+    const finalImageComposeRefs = new Map([
+      [
+        "docker/compose/npm-deps.build-from-package-lock.yml",
+        "image: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}"
+      ],
+      [
+        "docker/compose/tests.unit.yml",
+        "image: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}"
+      ],
+      [
+        "docker/compose/tests.repo-checks.yml",
+        "image: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}"
+      ],
+      [
+        "docker/compose/dev.up.yml",
+        "image: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}"
+      ],
+      [
+        "docker/compose/api-contract.update-from-api-repo.yml",
+        "image: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}"
+      ],
+      [
+        "docker/compose/web.build-from-source.yml",
+        "image: ${WEB_IMAGE:?missing_WEB_IMAGE}"
+      ],
+      [
+        "docker/compose/web.up.yml",
+        "image: ${WEB_IMAGE:?missing_WEB_IMAGE}"
+      ]
+    ]);
+
+    expect(makeSimpleVariables(makefile).get("NPM_DEPS_IMAGE")).toBe(
+      "nmr-gui/npm-deps:built-from-package-lock"
+    );
+    expect(makeSimpleVariables(makefile).get("WEB_IMAGE")).toBe(
+      "nmr-gui/web:built-from-source"
+    );
+    for (const [composeFile, expectedImageRef] of finalImageComposeRefs) {
+      const compose = readRepoFile(composeFile);
+      expect(compose, composeFile).toContain(expectedImageRef);
+      expect(compose, composeFile).not.toContain(
+        "image: nmr-gui/npm-deps:built-from-package-lock"
+      );
+      expect(compose, composeFile).not.toContain(
+        "image: nmr-gui/web:built-from-source"
+      );
+    }
+
+    expect(webDockerfile).toContain("ARG NPM_DEPS_IMAGE");
+    expect(webDockerfile).toContain("FROM ${NPM_DEPS_IMAGE} AS npm_deps");
+    expect(webDockerfile).toContain("COPY --from=npm_deps /app/node_modules ./node_modules");
+    expect(webDockerfile).not.toContain(
+      "COPY --from=nmr-gui/npm-deps:built-from-package-lock"
+    );
+    expect(makefile).toContain("$(FINAL_IMAGE_ENV) $(TESTS_UNIT_COMPOSE)");
+    expect(makefile).toContain("$(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE)");
+    expect(makefile).toContain("$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) up");
+    expect(makefile).toContain("$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) up");
+    expect(
+      makeRecipeLinesForTarget(makefile, "api-contract/update-from-api-repo").join("\n")
+    ).toContain(
+      "$(FINAL_IMAGE_ENV) \\\n\tAPI_CONTRACT_OUTPUT_DIR=\"$$output_dir\" \\\n\t\t$(API_CONTRACT_UPDATE_COMPOSE)"
+    );
   });
 
   it("keeps npm dependency Node staging services from pulling at compose runtime", () => {

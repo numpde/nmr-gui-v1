@@ -25,7 +25,7 @@ services:
       - /tmp
 
   npm-deps:
-    image: nmr-gui/npm-deps:built-from-package-lock
+    image: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}
     user: "65532:65532"
     read_only: true
     network_mode: "none"
