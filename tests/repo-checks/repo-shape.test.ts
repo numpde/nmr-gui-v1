@@ -551,7 +551,8 @@ describe("repository shape", () => {
     expect(listDir("docker")).toEqual(["compose", "containers"]);
     expect(listDir("docker/compose")).toEqual([
       "api-contract.update-from-api-repo.yml",
-      "dev.up.yml",
+      "dev.base.yml",
+      "dev.solo.up.yml",
       "npm-deps.build-from-package-lock.yml",
       "npm-deps.shared-egress.yml",
       "npm-deps.update-package-lock.yml",
@@ -747,11 +748,13 @@ describe("repository shape", () => {
       /make tests\/unit\s+Typecheck app; run unit tests\./
     );
     expect(makefile).toContain(
-      "'  NMR_API_ORIGIN=... make dev/up               Start Vite dev container; API may be HTTP(S).'"
+      "'  NMR_API_ORIGIN=... make dev/solo/up          Start loopback Vite dev container; API may be HTTP(S).'"
     );
-    expect(makefile).toContain("'  Port default: NMR_GUI_DEV_PORT=5177.'");
     expect(makefile).toContain(
-      "'  make dev/down                                Stop fixed Compose project nmr-gui-dev.'"
+      "'  Host port default: NMR_GUI_DEV_HOST_PORT=5177.'"
+    );
+    expect(makefile).toContain(
+      "'  make dev/solo/down                           Stop fixed Compose project nmr-gui-dev-solo.'"
     );
     expect(makefile).not.toContain("npm-deps/build-from-package-lock");
     expect(makefile).toMatch(/^tests: tests\/unit tests\/repo-checks$/m);
@@ -759,9 +762,13 @@ describe("repository shape", () => {
     expect(makefile).toMatch(
       /^tests\/repo-checks: guard-reviewed-top-level npm-deps\/image\/build-from-package-lock$/m
     );
-    expect(makefile).toMatch(/^dev\/up: guard-nmr-api-origin npm-deps\/image\/build-from-package-lock$/m);
+    expect(makefile).toMatch(/^dev\/solo\/up: guard-nmr-api-origin npm-deps\/image\/build-from-package-lock$/m);
+    expect(makefile).not.toMatch(/^dev\/up:/m);
+    expect(makefile).not.toMatch(/^dev\/down:/m);
+    expect(makefile).not.toMatch(/^\.PHONY: .*dev\/up/m);
+    expect(makefile).not.toMatch(/^\.PHONY: .*dev\/down/m);
     expect(makefile).toMatch(
-      /^dev\/down:\n\t\$\(FINAL_IMAGE_ENV\) \$\(DEV_COMPOSE\) down --remove-orphans$/m
+      /^dev\/solo\/down:\n\t\$\(FINAL_IMAGE_ENV\) \$\(DEV_SOLO_COMPOSE\) down --remove-orphans$/m
     );
     expect(makefile).not.toMatch(/^web\/build-from-source:/m);
     expect(makefile).toMatch(
@@ -788,7 +795,7 @@ describe("repository shape", () => {
     );
     expect(makefile).toContain("'Runtime project names:'");
     expect(makefile).toContain(
-      "'  DEV_PROJECT=nmr-gui-dev; WEB_PROJECT=nmr-gui-web.'"
+      "'  DEV_SOLO_COMPOSE_PROJECT=nmr-gui-dev-solo; WEB_PROJECT=nmr-gui-web.'"
     );
     expect(makefile).toContain(
       "'  Override them for parallel clones on one Docker daemon.'"
@@ -1020,7 +1027,8 @@ describe("repository shape", () => {
   it("keeps compose files inside the reviewed lane inventory", () => {
     expect(listDir("docker/compose")).toEqual([
       "api-contract.update-from-api-repo.yml",
-      "dev.up.yml",
+      "dev.base.yml",
+      "dev.solo.up.yml",
       "npm-deps.build-from-package-lock.yml",
       "npm-deps.shared-egress.yml",
       "npm-deps.update-package-lock.yml",
@@ -1580,28 +1588,38 @@ describe("repository shape", () => {
   });
 
   it("keeps dev runtime config explicit and loopback-only", () => {
-    const devCompose = readRepoFile("docker/compose/dev.up.yml");
+    const devBaseCompose = readRepoFile("docker/compose/dev.base.yml");
+    const devSoloCompose = readRepoFile("docker/compose/dev.solo.up.yml");
     const devEnvExample = readRepoFile("config/runtime/dev.env.example");
-    expect(devCompose).toContain(
+    expect(devBaseCompose).toContain(
       'NMR_API_ORIGIN: "${NMR_API_ORIGIN:-}"'
     );
-    expect(devCompose).toContain('NMR_GUI_DEV_PORT: "${NMR_GUI_DEV_PORT:-5177}"');
-    expect(devCompose).toContain(
+    expect(devBaseCompose).not.toContain("NMR_GUI_DEV_PORT");
+    expect(devBaseCompose).not.toContain("NMR_GUI_DEV_HOST_PORT");
+    expect(devBaseCompose).toContain(
       "/runtime/write-runtime-config.sh /app/public/runtime-config.js"
     );
-    expect(devCompose).toContain(
+    expect(devBaseCompose).toContain(
       "../containers/shared/write-runtime-config.sh:/runtime/write-runtime-config.sh:ro"
     );
-    expect(devCompose).not.toContain("write-runtime-config.mjs");
-    expect(devCompose).toContain('--port "$${NMR_GUI_DEV_PORT}" --strictPort');
-    expect(devCompose).toContain(
-      '"127.0.0.1:${NMR_GUI_DEV_PORT:-5177}:${NMR_GUI_DEV_PORT:-5177}"'
+    expect(devBaseCompose).not.toContain("write-runtime-config.mjs");
+    expect(devBaseCompose).toContain("--port 5177 --strictPort");
+    expect(devBaseCompose).not.toContain("ports:");
+    expect(devBaseCompose).not.toContain("networks:");
+    expect(devBaseCompose).not.toContain("NMR_GUI_EDGE_NETWORK");
+    expect(devSoloCompose).toContain(
+      '"127.0.0.1:${NMR_GUI_DEV_HOST_PORT:-5177}:5177"'
     );
-    expect(devCompose).not.toContain("NMR_GUI_DEV_HOST_PORT");
-    expect(devCompose).not.toContain("config/runtime/dev.env.example");
+    expect(devSoloCompose).not.toContain("NMR_API_ORIGIN");
+    expect(devSoloCompose).not.toContain("networks:");
+    expect(devSoloCompose).not.toContain("NMR_GUI_EDGE_NETWORK");
+    expect(devBaseCompose).not.toContain("config/runtime/dev.env.example");
+    expect(devSoloCompose).not.toContain("config/runtime/dev.env.example");
     expect(devEnvExample).toContain(
       "NMR_API_ORIGIN=https://127.0.0.1:8000"
     );
+    expect(devEnvExample).toContain("NMR_GUI_DEV_HOST_PORT=5177");
+    expect(devEnvExample).not.toContain("NMR_GUI_DEV_PORT");
     expect(devEnvExample).not.toContain(
       "NMR_API_ORIGIN=http://127.0.0.1:8000"
     );
@@ -1795,7 +1813,7 @@ describe("repository shape", () => {
   });
 
   it("makes the contract snapshot available to TypeScript lanes without copying it under app", () => {
-    const devCompose = readRepoFile("docker/compose/dev.up.yml");
+    const devCompose = readRepoFile("docker/compose/dev.base.yml");
     const unitCompose = readRepoFile("docker/compose/tests.unit.yml");
     const repoChecksCompose = readRepoFile("docker/compose/tests.repo-checks.yml");
     const webDockerfile = readRepoFile("docker/containers/web/Dockerfile");
@@ -1808,7 +1826,8 @@ describe("repository shape", () => {
 
   it("keeps local service-image consumers from pulling at compose runtime", () => {
     const composeFiles = [
-      "docker/compose/dev.up.yml",
+      "docker/compose/dev.base.yml",
+      "docker/compose/dev.solo.up.yml",
       "docker/compose/api-contract.update-from-api-repo.yml",
       "docker/compose/tests.unit.yml",
       "docker/compose/tests.repo-checks.yml",
@@ -1848,7 +1867,7 @@ describe("repository shape", () => {
         "image: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}"
       ],
       [
-        "docker/compose/dev.up.yml",
+        "docker/compose/dev.base.yml",
         "image: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}"
       ],
       [
@@ -1890,7 +1909,7 @@ describe("repository shape", () => {
     );
     expect(makefile).toContain("$(FINAL_IMAGE_ENV) $(TESTS_UNIT_COMPOSE)");
     expect(makefile).toContain("$(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE)");
-    expect(makefile).toContain("$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) up");
+    expect(makefile).toContain("$(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) up");
     expect(makefile).toContain("$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) up");
     expect(
       makeRecipeLinesForTarget(makefile, "api-contract/update-from-api-repo").join("\n")

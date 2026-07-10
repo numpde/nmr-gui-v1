@@ -1,0 +1,4 @@
+services:
+  dev:
+    ports:
+      - "127.0.0.1:${NMR_GUI_DEV_HOST_PORT:-5177}:5177"

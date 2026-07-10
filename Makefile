@@ -30,12 +30,13 @@ FINAL_IMAGE_ENV := \
 # Compose project names are fixed operator names, not per-checkout hashes. This
 # keeps `docker ps` and `make * /down` predictable for the normal single-checkout
 # workflow; running multiple clones on one Docker daemon requires explicit Make
-# variable overrides such as `DEV_PROJECT=...` or `WEB_PROJECT=...`.
+# variable overrides such as `DEV_SOLO_COMPOSE_PROJECT=...` or
+# `WEB_PROJECT=...`.
 NPM_DEPS_BUILD_PROJECT = nmr-gui-npm-deps-build
 NPM_DEPS_UPDATE_PROJECT = nmr-gui-npm-deps-update
 TESTS_UNIT_PROJECT = nmr-gui-tests-unit
 TESTS_REPO_CHECKS_PROJECT = nmr-gui-tests-repo-checks
-DEV_PROJECT = nmr-gui-dev
+DEV_SOLO_COMPOSE_PROJECT = nmr-gui-dev-solo
 WEB_BUILD_PROJECT = nmr-gui-web-build
 WEB_PROJECT = nmr-gui-web
 API_CONTRACT_UPDATE_PROJECT = nmr-gui-api-contract-update
@@ -58,9 +59,10 @@ TESTS_UNIT_COMPOSE := $(DOCKER_COMPOSE) \
 TESTS_REPO_CHECKS_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(TESTS_REPO_CHECKS_PROJECT) \
 	-f docker/compose/tests.repo-checks.yml
-DEV_COMPOSE := $(DOCKER_COMPOSE) \
-	-p $(DEV_PROJECT) \
-	-f docker/compose/dev.up.yml
+DEV_SOLO_COMPOSE := $(DOCKER_COMPOSE) \
+	-p $(DEV_SOLO_COMPOSE_PROJECT) \
+	-f docker/compose/dev.base.yml \
+	-f docker/compose/dev.solo.up.yml
 WEB_BUILD_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(WEB_BUILD_PROJECT) \
 	-f docker/compose/web.build-from-source.yml
@@ -84,7 +86,7 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 # inventory; deploy-image checks stay explicit so operators can see when a
 # target builds or runs production-like containers.
 .PHONY: tests tests/unit tests/repo-checks
-.PHONY: dev/up dev/down
+.PHONY: dev/solo/up dev/solo/down
 .PHONY: web/image/build-from-source web/test/runtime-config web/up web/down
 .PHONY: api-contract/update-from-api-repo
 
@@ -112,9 +114,9 @@ help:
 		'  make web/test/runtime-config                 Check HTTPS runtime config, nginx, and CSP.' \
 		'' \
 		'Development runtime:' \
-		'  NMR_API_ORIGIN=... make dev/up               Start Vite dev container; API may be HTTP(S).' \
-		'  make dev/down                                Stop fixed Compose project nmr-gui-dev.' \
-		'  Port default: NMR_GUI_DEV_PORT=5177.' \
+		'  NMR_API_ORIGIN=... make dev/solo/up          Start loopback Vite dev container; API may be HTTP(S).' \
+		'  make dev/solo/down                           Stop fixed Compose project nmr-gui-dev-solo.' \
+		'  Host port default: NMR_GUI_DEV_HOST_PORT=5177.' \
 		'' \
 		'Deployable web runtime:' \
 		'  NMR_API_ORIGIN=... make web/up               Start nginx web container; API must be HTTPS.' \
@@ -122,7 +124,7 @@ help:
 		'  Port default: NMR_GUI_WEB_HOST_PORT=5178.' \
 		'' \
 		'Runtime project names:' \
-		'  DEV_PROJECT=nmr-gui-dev; WEB_PROJECT=nmr-gui-web.' \
+		'  DEV_SOLO_COMPOSE_PROJECT=nmr-gui-dev-solo; WEB_PROJECT=nmr-gui-web.' \
 		'  Override them for parallel clones on one Docker daemon.' \
 		'' \
 		'Meta:' \
@@ -219,9 +221,9 @@ guard-api-contract-update-worktrees:
 guard-nmr-api-origin:
 	@# Compose expands service environment before it decides whether a command
 	@# starts or stops containers. Keep NMR_API_ORIGIN required for up targets
-	@# here so dev/down and web/down remain usable without runtime config.
+	@# here so down targets remain usable without runtime config.
 	@if [ -z "$${NMR_API_ORIGIN:-}" ]; then \
-		printf '%s\n' 'NMR_API_ORIGIN is required. Example: NMR_API_ORIGIN=https://127.0.0.1:8000 make dev/up' >&2; \
+		printf '%s\n' 'NMR_API_ORIGIN is required. Example: NMR_API_ORIGIN=https://127.0.0.1:8000 make dev/solo/up' >&2; \
 		exit 2; \
 	fi
 
@@ -306,11 +308,11 @@ tests/unit: npm-deps/image/build-from-package-lock
 tests/repo-checks: guard-reviewed-top-level npm-deps/image/build-from-package-lock
 	$(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks
 
-dev/up: guard-nmr-api-origin npm-deps/image/build-from-package-lock
-	$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) up --remove-orphans dev
+dev/solo/up: guard-nmr-api-origin npm-deps/image/build-from-package-lock
+	$(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) up --remove-orphans dev
 
-dev/down:
-	$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) down --remove-orphans
+dev/solo/down:
+	$(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) down --remove-orphans
 
 web/image/build-from-source: guard-docker-base-images/web-present
 	$(MAKE) npm-deps/image/build-from-package-lock
