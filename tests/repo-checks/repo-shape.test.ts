@@ -1502,11 +1502,26 @@ describe("repository shape", () => {
       "none"
     );
     expect(webBuildCompose).toContain("image: nmr-gui/web:built-from-source");
+    expect(webCompose).toContain("web_local:\n    internal: true");
+    expect(yamlListItems(composeServiceBlock(webCompose, "web"), "networks")).toEqual([
+      "web_local"
+    ]);
   });
 
   it("keeps web runtime headers and generated config cache posture explicit", () => {
     const nginxConfig = readRepoFile("docker/containers/web/nginx.conf");
     expect(nginxConfig).toContain("Content-Security-Policy");
+    expect(nginxConfig).toContain(
+      'set $nmr_gui_content_security_policy "default-src'
+    );
+    expect(
+      nginxConfig.match(
+        /add_header Content-Security-Policy "\$nmr_gui_content_security_policy" always;/g
+      )?.length
+    ).toBe(4);
+    expect(
+      nginxConfig.match(/connect-src 'self' __NMR_API_ORIGIN__/g)?.length
+    ).toBe(1);
     expect(nginxConfig).toContain("Referrer-Policy");
     expect(nginxConfig).toContain("X-Content-Type-Options");
     expect(nginxConfig).toContain("connect-src 'self' __NMR_API_ORIGIN__");

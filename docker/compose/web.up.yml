@@ -16,3 +16,12 @@ services:
       - "127.0.0.1:${NMR_GUI_WEB_HOST_PORT:-5178}:8080"
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777
+    # Browser API calls go from the user's browser to NMR_API_ORIGIN. The nginx
+    # container only serves static files, so local web/up keeps container egress
+    # closed; server-side routing belongs to the separate Traefik repo.
+    networks:
+      - web_local
+
+networks:
+  web_local:
+    internal: true

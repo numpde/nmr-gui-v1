@@ -10,6 +10,7 @@ import {
   getJobCreateOperation,
   type JobCreateRequestBody
 } from "./contract";
+import { isPublicDateTimeString } from "./public-date-time";
 
 const JOB_CREATE_SCHEMA_ID = "nmr.job.create.response.v1";
 const JOB_CREATE_RESPONSE_KEYS = [
@@ -218,30 +219,6 @@ function isPublicNonEmptyText(value: unknown): value is string {
 
 function isSha256Fingerprint(value: unknown): value is string {
   return typeof value === "string" && /^sha256:[0-9a-f]{64}$/.test(value);
-}
-
-function isPublicDateTimeString(value: unknown): value is string {
-  if (typeof value !== "string") {
-    return false;
-  }
-  const match =
-    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?Z$/.exec(
-      value
-    );
-  if (match === null) {
-    return false;
-  }
-  const [, year, month, day, hour, minute, second] = match;
-  const date = new Date(value);
-  return (
-    Number.isFinite(date.getTime()) &&
-    date.getUTCFullYear() === Number(year) &&
-    date.getUTCMonth() + 1 === Number(month) &&
-    date.getUTCDate() === Number(day) &&
-    date.getUTCHours() === Number(hour) &&
-    date.getUTCMinutes() === Number(minute) &&
-    date.getUTCSeconds() === Number(second)
-  );
 }
 
 function isAuthStatus(status: number): boolean {
