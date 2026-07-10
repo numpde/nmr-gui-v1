@@ -17,7 +17,7 @@ def load_config(path: str) -> dict[str, Any]:
     return loaded
 
 
-def assert_dev_solo(config: dict[str, Any]) -> None:
+def assert_dev_solo(config: dict[str, Any], expected_published_port: str) -> None:
     dev = config["services"]["dev"]
     ports = dev.get("ports")
     if not isinstance(ports, list) or len(ports) != 1:
@@ -27,7 +27,7 @@ def assert_dev_solo(config: dict[str, Any]) -> None:
         "mode": "ingress",
         "host_ip": "127.0.0.1",
         "target": 5177,
-        "published": "5177",
+        "published": expected_published_port,
         "protocol": "tcp",
     }
     if port != expected_port:
@@ -84,15 +84,17 @@ def assert_web_edge(config: dict[str, Any]) -> None:
 
 
 def main() -> int:
-    if len(sys.argv) != 4:
+    if len(sys.argv) != 5:
         print(
-            "usage: assert-runtime-compose-shape.py SOLO_JSON DEV_EDGE_JSON WEB_JSON",
+            "usage: assert-runtime-compose-shape.py "
+            "SOLO_DEFAULT_JSON SOLO_OVERRIDE_JSON DEV_EDGE_JSON WEB_JSON",
             file=sys.stderr,
         )
         return 2
-    assert_dev_solo(load_config(sys.argv[1]))
-    assert_dev_edge(load_config(sys.argv[2]))
-    assert_web_edge(load_config(sys.argv[3]))
+    assert_dev_solo(load_config(sys.argv[1]), "5177")
+    assert_dev_solo(load_config(sys.argv[2]), "55177")
+    assert_dev_edge(load_config(sys.argv[3]))
+    assert_web_edge(load_config(sys.argv[4]))
     return 0
 
 

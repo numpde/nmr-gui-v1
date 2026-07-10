@@ -260,10 +260,11 @@ guard-nmr-gui-edge-network-present:
 	fi
 
 guard-runtime-compose-shape:
-	@solo_config="$$(mktemp)"; \
+	@solo_default_config="$$(mktemp)"; \
+	solo_override_config="$$(mktemp)"; \
 	edge_config="$$(mktemp)"; \
 	web_config="$$(mktemp)"; \
-	cleanup() { rm -f "$$solo_config" "$$edge_config" "$$web_config"; }; \
+	cleanup() { rm -f "$$solo_default_config" "$$solo_override_config" "$$edge_config" "$$web_config"; }; \
 	trap cleanup EXIT; \
 	env -u NMR_GUI_EDGE_NETWORK $(MAKE) --no-print-directory guard-nmr-gui-edge-network-present >/dev/null 2>&1 && { \
 		printf '%s\n' 'guard-nmr-gui-edge-network-present passed without NMR_GUI_EDGE_NETWORK.' >&2; \
@@ -273,8 +274,12 @@ guard-runtime-compose-shape:
 		printf '%s\n' 'guard-nmr-api-origin-present passed without NMR_API_ORIGIN.' >&2; \
 		exit 2; \
 	} || test "$$?" -eq 2; \
+	env -u NMR_GUI_DEV_HOST_PORT \
+		NMR_API_ORIGIN=http://api.example.test \
+		$(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) config --format json >"$$solo_default_config"; \
+	NMR_GUI_DEV_HOST_PORT=55177 \
 	NMR_API_ORIGIN=http://api.example.test \
-		$(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) config --format json >"$$solo_config"; \
+		$(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) config --format json >"$$solo_override_config"; \
 	NMR_GUI_EDGE_NETWORK=nmr_gui_edge_probe \
 	NMR_API_ORIGIN=https://api.example.test \
 		$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) config --format json >"$$edge_config"; \
@@ -282,7 +287,7 @@ guard-runtime-compose-shape:
 	NMR_API_ORIGIN=https://api.example.test \
 		$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) config --format json >"$$web_config"; \
 	python3 tests/repo-checks/assert-runtime-compose-shape.py \
-		"$$solo_config" "$$edge_config" "$$web_config"
+		"$$solo_default_config" "$$solo_override_config" "$$edge_config" "$$web_config"
 
 npm-deps/update-package-lock: guard-docker-base-images/npm-deps-present guard-non-root-host-writes
 	@mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
