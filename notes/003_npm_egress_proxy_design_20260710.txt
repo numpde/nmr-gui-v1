@@ -189,12 +189,12 @@ Each item should land as a small commit with a focused repo-check or lane proof.
   - [x] Check each networked dependency command is an exact reviewed block that
         includes `--ignore-scripts`.
 
-- [ ] Egress proxy hardening contract
-  - [ ] Check `npm-deps-egress-proxy` in both dependency Compose files uses
+- [x] Egress proxy hardening contract
+  - [x] Check `npm-deps-egress-proxy` in both dependency Compose files uses
         non-root user `65532:65532`.
-  - [ ] Check `read_only: true`, `security_opt: no-new-privileges:true`,
+  - [x] Check `read_only: true`, `security_opt: no-new-privileges:true`,
         `cap_drop: ALL`, bounded `pids_limit`/`mem_limit`, and tmpfs.
-  - [ ] Keep these checks in the dependency-lane repo-check block so proxy
+  - [x] Keep these checks in the dependency-lane repo-check block so proxy
         posture and npm lane posture evolve together.
 
 - [ ] Npm dependency mount contract

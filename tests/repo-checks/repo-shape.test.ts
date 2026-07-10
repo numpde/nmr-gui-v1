@@ -187,6 +187,10 @@ function expectUniqueKeys(entries: [string, string][], context: string): void {
   expect(new Set(keys).size, context).toBe(keys.length);
 }
 
+function expectUniqueValues(values: string[], context: string): void {
+  expect(new Set(values).size, context).toBe(values.length);
+}
+
 function composeServiceNames(content: string): string[] {
   return yamlChildKeys(content, "services");
 }
@@ -1015,6 +1019,7 @@ describe("repository shape", () => {
     };
 
     for (const compose of [dependencyBuildCompose, lockfileUpdateCompose]) {
+      const egressProxyService = composeServiceBlock(compose, "npm-deps-egress-proxy");
       const servicesOnEgress = composeServiceNames(compose).filter((serviceName) => {
         const service = composeServiceBlock(compose, serviceName);
         return yamlListItems(service, "networks").includes("npm_deps_egress") ||
@@ -1026,9 +1031,25 @@ describe("repository shape", () => {
       expect(compose).toContain("npm_deps_internal:\n    internal: true");
       expect(compose).toContain("npm_deps_egress: {}");
       expect(servicesOnEgress).toEqual(["npm-deps-egress-proxy"]);
-      expect(
-        yamlChildKeys(composeServiceBlock(compose, "npm-deps-egress-proxy"), "networks")
-      ).toEqual(["npm_deps_internal", "npm_deps_egress"]);
+      expectUniqueValues(
+        yamlChildKeys(egressProxyService, "npm-deps-egress-proxy"),
+        "npm-deps-egress-proxy service keys"
+      );
+      expect(yamlScalarValue(egressProxyService, "user")).toBe("\"65532:65532\"");
+      expect(yamlScalarValue(egressProxyService, "read_only")).toBe("true");
+      expect(yamlListItems(egressProxyService, "security_opt")).toEqual([
+        "no-new-privileges:true"
+      ]);
+      expect(yamlListItems(egressProxyService, "cap_drop")).toEqual(["ALL"]);
+      expect(yamlScalarValue(egressProxyService, "pids_limit")).toBe("64");
+      expect(yamlScalarValue(egressProxyService, "mem_limit")).toBe("128m");
+      expect(yamlListItems(egressProxyService, "tmpfs")).toEqual([
+        "/tmp:rw,nosuid,nodev,noexec,size=16m"
+      ]);
+      expect(yamlChildKeys(egressProxyService, "networks")).toEqual([
+        "npm_deps_internal",
+        "npm_deps_egress"
+      ]);
       expect(compose).not.toContain("external: true");
       expect(compose).not.toContain("NPM_DEPS_HTTPS_PROXY");
       expect(compose).toContain("NODE_OPTIONS: --dns-result-order=ipv4first --no-network-family-autoselection");
