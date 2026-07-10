@@ -267,6 +267,10 @@ type PackageJson = {
   peerDependencies?: Record<string, string>;
 };
 
+type PackageLock = {
+  packages?: Record<string, { resolved?: string; integrity?: string }>;
+};
+
 function isNonRegistryPackageSpec(spec: string): boolean {
   return /^(?:git(?:\+|:\/\/)|github:|gitlab:|bitbucket:|gist:|file:|link:|workspace:|https?:\/\/|ssh:\/\/)/i.test(
     spec
@@ -1204,6 +1208,30 @@ describe("repository shape", () => {
         ).toBe(true);
       }
     }
+  });
+
+  it("keeps lockfile package sources registry-backed and integrity-pinned", () => {
+    const packageLock = JSON.parse(readRepoFile("app/package-lock.json")) as PackageLock;
+    let checkedResolvedPackages = 0;
+
+    for (const [packagePath, packageEntry] of Object.entries(packageLock.packages ?? {})) {
+      if (!packagePath.startsWith("node_modules/") || packageEntry.resolved === undefined) {
+        continue;
+      }
+
+      checkedResolvedPackages += 1;
+      expect(
+        packageEntry.resolved,
+        `${packagePath}.resolved must come from the npm registry`
+      ).toMatch(/^https:\/\/registry\.npmjs\.org\//);
+      expect(
+        packageEntry.integrity,
+        `${packagePath}.integrity must be present for resolved lockfile entries`
+      ).toEqual(expect.any(String));
+      expect(packageEntry.integrity?.length ?? 0).toBeGreaterThan(0);
+    }
+
+    expect(checkedResolvedPackages).toBeGreaterThan(0);
   });
 
   it("keeps the HTTPS egress proxy policy narrow", () => {

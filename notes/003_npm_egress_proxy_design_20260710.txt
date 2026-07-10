@@ -222,12 +222,12 @@ Each item should land as a small commit with a focused repo-check or lane proof.
   - [x] Keep failures and comments clear that ranges are rejected by the
         repeatability policy, not by the egress-source policy.
 
-- [ ] Lockfile source policy
-  - [ ] Add a `package-lock.json` repo-check over `packages`.
-  - [ ] For every `node_modules/...` package entry with `resolved`, require
+- [x] Lockfile source policy
+  - [x] Add a `package-lock.json` repo-check over `packages`.
+  - [x] For every `node_modules/...` package entry with `resolved`, require
         `https://registry.npmjs.org/`.
-  - [ ] For every such resolved entry, require `integrity`.
-  - [ ] Reject non-registry `resolved` URLs.
+  - [x] For every such resolved entry, require `integrity`.
+  - [x] Reject non-registry `resolved` URLs.
 
 - [ ] DRY dependency Compose egress policy
   - [ ] Do this only after the env, hardening, mount, and network repo-checks
