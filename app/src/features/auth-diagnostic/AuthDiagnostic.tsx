@@ -1410,7 +1410,7 @@ function credentialImportStatus(
   if (credential !== null && importMode === null) {
     return "Credential loaded.";
   }
-  return "Choose a JSON file or reopen paste mode to import a credential.";
+  return "Choose a JSON file or paste a credential.";
 }
 
 function safeSignedActionError(error: unknown, fallback: string): string {
