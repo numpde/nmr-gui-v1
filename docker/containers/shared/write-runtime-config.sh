@@ -13,7 +13,7 @@ if [ "${NMR_API_ORIGIN_REQUIRE_HTTPS:-0}" = "1" ]; then
   case "$origin" in
     https://*) ;;
     *)
-      printf '%s\n' 'NMR_API_ORIGIN must be an HTTPS origin for the deployable web image.' >&2
+      printf '%s\n' 'NMR_API_ORIGIN must be an HTTPS origin when HTTPS is required.' >&2
       exit 2
       ;;
   esac

@@ -1,7 +1,7 @@
 // Repo-checks are executable ownership contracts for this repository shape.
 // They intentionally avoid broad generic linting and only protect boundaries
 // decided in the design notes.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdtempSync,
@@ -1849,16 +1849,18 @@ describe("repository shape", () => {
     const prodHttpTempDir = mkdtempSync(path.join(os.tmpdir(), "nmr-runtime-config-"));
     try {
       const outputPath = path.join(prodHttpTempDir, "runtime-config.js");
-      expect(() =>
-        execFileSync(scriptPath, [outputPath], {
-          env: {
-            ...process.env,
-            NMR_API_ORIGIN: "http://127.0.0.1:8000",
-            NMR_API_ORIGIN_REQUIRE_HTTPS: "1"
-          },
-          stdio: "pipe"
-        })
-      ).toThrow();
+      const result = spawnSync(scriptPath, [outputPath], {
+        env: {
+          ...process.env,
+          NMR_API_ORIGIN: "http://127.0.0.1:8000",
+          NMR_API_ORIGIN_REQUIRE_HTTPS: "1"
+        },
+        encoding: "utf8"
+      });
+      expect(result.status).toBe(2);
+      expect(result.stderr).toBe(
+        "NMR_API_ORIGIN must be an HTTPS origin when HTTPS is required.\n"
+      );
       expect(existsSync(outputPath)).toBe(false);
     } finally {
       rmSync(prodHttpTempDir, { recursive: true, force: true });
