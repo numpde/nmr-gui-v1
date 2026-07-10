@@ -634,8 +634,12 @@ describe("repository shape", () => {
     // Keep root Make constants explicit. Command-line overrides stay possible,
     // but ambient environment values should not silently become repo defaults.
     expect(makefile).not.toMatch(/^\w[\w./-]*\s*\?=/m);
-    expect(makefile).toContain("'  make tests web/test/runtime-config'");
-    expect(makefile).toContain("'  NMR_API_ORIGIN=... make web/up                # HTTPS only'");
+    expect(makefile).toContain(
+      "'  make tests web/test/runtime-config           Build deps/web image; run local gates.'"
+    );
+    expect(makefile).toContain(
+      "'  NMR_API_ORIGIN=... make web/up               Start local nginx web runtime.'"
+    );
     expect(makefile).toMatch(
       /^\.PHONY: docker\/base-images\/pull$/m
     );
@@ -647,27 +651,37 @@ describe("repository shape", () => {
     );
     expect(makefile).toMatch(/^\.PHONY: guard-nmr-api-origin$/m);
     expect(makefile).toContain("NMR_API_ORIGIN is required.");
-    expect(makefile).toContain("'Docker base images:'");
+    expect(makefile).toContain("'Hot path:'");
     expect(makefile).toContain(
-      "'  make docker/base-images/pull                 Networked refresh of digest-pinned daemon base images.'"
+      "'  make docker/base-images/pull                 Pull pinned base images once per daemon.'"
     );
     expect(makefile).not.toMatch(/base images.*offline/i);
+    expect(makefile).toContain("'Source refresh targets:'");
+    expect(makefile).toContain(
+      "'  make npm-deps/update-package-lock            Refresh app/package-lock.json through npm proxy.'"
+    );
+    expect(makefile).toContain(
+      "'  make api-contract/update-from-api-repo       Snapshot API schema from ../nmr-api-v1.'"
+    );
+    expect(makefile).toContain("'Build prerequisites:'");
+    expect(makefile).toContain(
+      "'  make npm-deps/image/build-from-package-lock  Build nmr-gui/npm-deps:built-from-package-lock.'"
+    );
+    expect(makefile).toContain(
+      "'  make web/image/build-from-source             Build nmr-gui/web:built-from-source.'"
+    );
     expect(makefile).toMatch(
       /^\.PHONY: npm-deps\/image\/build-from-package-lock npm-deps\/update-package-lock$/m
     );
     expect(makefile).toMatch(
-      /make npm-deps\/image\/build-from-package-lock\s+Fetch npm through proxy; final Docker build has network disabled; base images must be local\./
+      /make tests\/unit\s+Typecheck app; run unit tests\./
     );
-    expect(makefile).toMatch(
-      /make tests\/unit\s+Build deps image; run app type checks and unit tests\./
-    );
-    expect(makefile).toContain("'  NMR_API_ORIGIN=... make dev/up                 # HTTP(S)'");
     expect(makefile).toContain(
-      "'                                               Build deps image; start the Vite dev server container.'"
+      "'  NMR_API_ORIGIN=... make dev/up               Start Vite dev container; API may be HTTP(S).'"
     );
-    expect(makefile).toContain("'                                               Port: NMR_GUI_DEV_PORT=5177.'");
+    expect(makefile).toContain("'  Port default: NMR_GUI_DEV_PORT=5177.'");
     expect(makefile).toContain(
-      "'  make dev/down                                Stop and remove the dev Compose project.'"
+      "'  make dev/down                                Stop fixed Compose project nmr-gui-dev.'"
     );
     expect(makefile).not.toContain("npm-deps/build-from-package-lock");
     expect(makefile).toMatch(/^tests: tests\/unit tests\/repo-checks$/m);
@@ -687,16 +701,23 @@ describe("repository shape", () => {
     expect(makefile).not.toContain("'  make checks'");
     expect(makefile).not.toContain("'  make web/build-from-source'");
     expect(makefile).toMatch(
-      /make web\/test\/runtime-config\s+Build web image; reject HTTP origin; check HTTPS config and CSP\./
+      /make web\/test\/runtime-config\s+Check HTTPS runtime config, nginx, and CSP\./
     );
     expect(makefile).toContain(
-      "'                                               Build web image; start the nginx web container.'"
+      "'  NMR_API_ORIGIN=... make web/up               Start nginx web container; API must be HTTPS.'"
     );
     expect(makefile).toContain(
-      "'                                               Port: NMR_GUI_WEB_HOST_PORT=5178.'"
+      "'  Port default: NMR_GUI_WEB_HOST_PORT=5178.'"
     );
     expect(makefile).toContain(
-      "'  make web/down                                Stop and remove the web Compose project.'"
+      "'  make web/down                                Stop fixed Compose project nmr-gui-web.'"
+    );
+    expect(makefile).toContain("'Runtime project names:'");
+    expect(makefile).toContain(
+      "'  DEV_PROJECT=nmr-gui-dev; WEB_PROJECT=nmr-gui-web.'"
+    );
+    expect(makefile).toContain(
+      "'  Override them for parallel clones on one Docker daemon.'"
     );
     expect(makefile).toContain("git check-ignore -q --");
     expect(makeRecipeLinesForTarget(makefile, "docker/base-images/pull").join("\n")).toContain(

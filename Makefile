@@ -88,35 +88,37 @@ help:
 		'NMR GUI v1' \
 		'' \
 		'Hot path:' \
-		'  make tests web/test/runtime-config' \
-		'  NMR_API_ORIGIN=... make web/up' \
+		'  make docker/base-images/pull                 Pull pinned base images once per daemon.' \
+		'  make tests web/test/runtime-config           Build deps/web image; run local gates.' \
+		'  NMR_API_ORIGIN=... make web/up               Start local nginx web runtime.' \
 		'' \
-		'Docker base images:' \
-		'  make docker/base-images/pull                 Networked refresh of digest-pinned daemon base images.' \
+		'Source refresh targets:' \
+		'  make npm-deps/update-package-lock            Refresh app/package-lock.json through npm proxy.' \
+		'  make api-contract/update-from-api-repo       Snapshot API schema from ../nmr-api-v1.' \
 		'' \
-		'Dependency and source inputs:' \
-		'  make npm-deps/update-package-lock            Update app/package-lock.json through the npm proxy container lane.' \
-		'  make npm-deps/image/build-from-package-lock  Fetch npm through proxy; final Docker build has network disabled; base images must be local.' \
-		'  make api-contract/update-from-api-repo       Build deps image; snapshot API schema from ../nmr-api-v1.' \
+		'Build prerequisites:' \
+		'  make npm-deps/image/build-from-package-lock  Build nmr-gui/npm-deps:built-from-package-lock.' \
+		'  make web/image/build-from-source             Build nmr-gui/web:built-from-source.' \
 		'' \
 		'Validation:' \
-		'  make tests/unit                              Build deps image; run app type checks and unit tests.' \
-		'  make tests/repo-checks                       Build deps image; run repository posture checks.' \
+		'  make tests/unit                              Typecheck app; run unit tests.' \
+		'  make tests/repo-checks                       Run repository posture checks.' \
 		'  make tests                                   Run tests/unit then tests/repo-checks.' \
+		'  make web/test/runtime-config                 Check HTTPS runtime config, nginx, and CSP.' \
 		'' \
 		'Development runtime:' \
-		'  NMR_API_ORIGIN=... make dev/up                 # HTTP(S)' \
-		'                                               Build deps image; start the Vite dev server container.' \
-		'                                               Port: NMR_GUI_DEV_PORT=5177.' \
-		'  make dev/down                                Stop and remove the dev Compose project.' \
+		'  NMR_API_ORIGIN=... make dev/up               Start Vite dev container; API may be HTTP(S).' \
+		'  make dev/down                                Stop fixed Compose project nmr-gui-dev.' \
+		'  Port default: NMR_GUI_DEV_PORT=5177.' \
 		'' \
-		'Deployable web image:' \
-		'  make web/image/build-from-source             Build deps image; build nmr-gui/web:built-from-source.' \
-		'  make web/test/runtime-config                 Build web image; reject HTTP origin; check HTTPS config and CSP.' \
-		'  NMR_API_ORIGIN=... make web/up                # HTTPS only' \
-		'                                               Build web image; start the nginx web container.' \
-		'                                               Port: NMR_GUI_WEB_HOST_PORT=5178.' \
-		'  make web/down                                Stop and remove the web Compose project.' \
+		'Deployable web runtime:' \
+		'  NMR_API_ORIGIN=... make web/up               Start nginx web container; API must be HTTPS.' \
+		'  make web/down                                Stop fixed Compose project nmr-gui-web.' \
+		'  Port default: NMR_GUI_WEB_HOST_PORT=5178.' \
+		'' \
+		'Runtime project names:' \
+		'  DEV_PROJECT=nmr-gui-dev; WEB_PROJECT=nmr-gui-web.' \
+		'  Override them for parallel clones on one Docker daemon.' \
 		'' \
 		'Meta:' \
 		'  make help                                    Show this operator map.'
