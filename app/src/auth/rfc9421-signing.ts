@@ -1,8 +1,8 @@
 import { normalizeCredentialMetadata } from "./credential-metadata";
 import { base64Encode, base64UrlDecode, base64UrlEncode } from "./encoding";
-import { importEd25519SigningKey, signEd25519Bytes } from "./ed25519-key";
+import { signEd25519Bytes } from "./ed25519-key";
+import type { ImportedSigningCredential } from "./client-signing-credential";
 import { createRequestNonce, type RequestNonce } from "./nonce";
-import type { RawPrivateSeed } from "./private-seed";
 import { createSignatureTimestamps, type SignatureTimestamps } from "./timestamp";
 
 const PROFILE_TAG = "nmr-api-v1";
@@ -26,13 +26,16 @@ export type Rfc9421OptionalHeaders = Partial<
 export type Rfc9421SigningInput = {
   method: string;
   url: string;
-  keyId: string;
-  privateSeed: RawPrivateSeed;
+  credentialId: string;
   body?: SignableBody;
   contentType?: string;
   optionalHeaders?: Rfc9421OptionalHeaders;
   nonce?: RequestNonce;
   timestamps?: SignatureTimestamps;
+};
+
+export type Rfc9421RequestSigningInput = Omit<Rfc9421SigningInput, "credentialId"> & {
+  credential: ImportedSigningCredential;
 };
 
 export type Rfc9421SignedRequest = {
@@ -54,6 +57,7 @@ type DerivedTarget = {
 export type Rfc9421SigningMaterial = {
   method: string;
   url: string;
+  credentialId: string;
   coveredComponents: string[];
   signatureInputMember: string;
   signatureInputHeader: string;
@@ -64,19 +68,28 @@ export type Rfc9421SigningMaterial = {
 };
 
 export async function signRfc9421Request(
-  input: Rfc9421SigningInput
+  input: Rfc9421RequestSigningInput
 ): Promise<Rfc9421SignedRequest> {
-  const material = await buildRfc9421SigningMaterial(input);
-  return signRfc9421SigningMaterial(input.privateSeed, material);
+  const { credential, ...signingInput } = input;
+  const material = await buildRfc9421SigningMaterial({
+    ...signingInput,
+    credentialId: credential.credentialId
+  });
+  return signRfc9421SigningMaterial(credential, material);
 }
 
 export async function signRfc9421SigningMaterial(
-  privateSeed: RawPrivateSeed,
+  credential: ImportedSigningCredential,
   material: Rfc9421SigningMaterial
 ): Promise<Rfc9421SignedRequest> {
-  const key = await importEd25519SigningKey(privateSeed);
+  if (material.credentialId !== credential.credentialId) {
+    throw new Error(
+      "RFC 9421 signing credential does not match the signing material credential id."
+    );
+  }
+  assertSigningKeyInvariant(credential.signingKey);
   const signature = await signEd25519Bytes(
-    key,
+    credential.signingKey,
     new TextEncoder().encode(material.signatureBase)
   );
 
@@ -100,7 +113,8 @@ export async function buildRfc9421SigningMaterial(
 ): Promise<Rfc9421SigningMaterial> {
   const method = normalizeMethod(input.method);
   const target = deriveHttpsTarget(input.url);
-  const keyId = normalizeCredentialMetadata(input.keyId).keyId;
+  normalizeCredentialMetadata(input.credentialId);
+  const credentialId = input.credentialId;
   const nonce = validateNonce(input.nonce ?? createRequestNonce());
   const timestamps = validateTimestamps(input.timestamps ?? createSignatureTimestamps());
   const headers = await buildSignedHeaders(input);
@@ -115,7 +129,7 @@ export async function buildRfc9421SigningMaterial(
     created: timestamps.created,
     expires: timestamps.expires,
     nonce: nonce.value,
-    keyId
+    credentialId
   });
   const signatureInputHeader = `${SIGNATURE_LABEL}=${signatureInputMember}`;
   const signatureBase = buildSignatureBase({
@@ -129,6 +143,7 @@ export async function buildRfc9421SigningMaterial(
   return {
     method,
     url: input.url,
+    credentialId,
     coveredComponents,
     signatureInputMember,
     signatureInputHeader,
@@ -195,12 +210,12 @@ function serializeSignatureInputMember(input: {
   created: number;
   expires: number;
   nonce: string;
-  keyId: string;
+  credentialId: string;
 }): string {
   const components = input.coveredComponents
     .map((component) => `"${component}"`)
     .join(" ");
-  return `(${components});created=${input.created};expires=${input.expires};nonce=${serializeSfString(input.nonce)};keyid=${serializeSfString(input.keyId)};tag=${serializeSfString(PROFILE_TAG)}`;
+  return `(${components});created=${input.created};expires=${input.expires};nonce=${serializeSfString(input.nonce)};keyid=${serializeSfString(input.credentialId)};tag=${serializeSfString(PROFILE_TAG)}`;
 }
 
 async function contentDigestHeader(body: SignableBody): Promise<string> {
@@ -363,6 +378,23 @@ function canonicalHeaderValue(value: string): string {
 
 function serializeSfString(value: string): string {
   return `"${value.replaceAll("\\", "\\\\").replaceAll("\"", "\\\"")}"`;
+}
+
+function assertSigningKeyInvariant(key: CryptoKey): void {
+  if (
+    typeof key !== "object" ||
+    key === null ||
+    key.type !== "private" ||
+    key.extractable !== false ||
+    key.algorithm?.name !== "Ed25519" ||
+    !Array.isArray(key.usages) ||
+    key.usages.length !== 1 ||
+    key.usages[0] !== "sign"
+  ) {
+    throw new Error(
+      "RFC 9421 signing requires a non-extractable Ed25519 signing key."
+    );
+  }
 }
 
 function toHeaderCase(name: string): string {

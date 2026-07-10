@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
 import { jsonInteger } from "../../../src/api/contract";
@@ -9,7 +9,10 @@ import {
   type ExpectedJobCreateIdentifiers,
   type SignedJobCreateRequest
 } from "../../../src/api/job-create";
-import { parseRawPrivateSeedHex } from "../../../src/auth/private-seed";
+import {
+  importClientSigningJson,
+  type ImportedSigningCredential
+} from "../../../src/auth/client-signing-credential";
 import {
   buildRfc9421SigningMaterial,
   signRfc9421SigningMaterial
@@ -36,11 +39,12 @@ const REQUEST_BODY = buildUnsignedJobCreateBody({
   analysisKindRef: "analysis:nmr",
   specification: { basis: "sto-3g", charge: jsonInteger(0) }
 });
-const SEED = parseRawPrivateSeedHex(
-  Array.from({ length: 32 }, (_, index) => index.toString(16).padStart(2, "0")).join(
-    ""
-  )
-);
+const PRIVATE_KEY_PEM = `-----BEGIN PRIVATE KEY-----
+MC4CAQAwBQYDK2VwBCIEIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f
+-----END PRIVATE KEY-----
+`;
+const PUBLIC_KEY_SPKI_BASE64 =
+  "MCowBQYDK2VwAyEAA6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=";
 const NONCE = {
   bytes: Uint8Array.from(Array.from({ length: 16 }, (_, index) => index)),
   value: "AAECAwQFBgcICQoLDA0ODw"
@@ -49,6 +53,21 @@ const TIMESTAMPS = {
   created: 1_782_360_000,
   expires: 1_782_360_060
 };
+let SIGNING_CREDENTIAL: ImportedSigningCredential;
+
+beforeAll(async () => {
+  SIGNING_CREDENTIAL = await importClientSigningJson(
+    JSON.stringify({
+      schema_id: "nmr.authority_bootstrap.client_signing.v1",
+      profile: "dev",
+      principal_ref: "principal:nmr-dev",
+      credential_ref: "credential:nmr-dev-ed25519",
+      algorithm: "ed25519",
+      private_key_pkcs8_pem: PRIVATE_KEY_PEM,
+      public_key_spki_der_b64: PUBLIC_KEY_SPKI_BASE64
+    })
+  );
+});
 
 function signedJobCreateRequest(): SignedJobCreateRequest {
   return {
@@ -123,14 +142,13 @@ describe("job-create API transport", () => {
     const material = await buildRfc9421SigningMaterial({
       method: "POST",
       url: "https://api.example.test/v1/jobs",
-      keyId: "credential:test-ed25519",
-      privateSeed: SEED,
+      credentialId: "credential:nmr-dev-ed25519",
       body: REQUEST_BODY,
       contentType: "application/json",
       nonce: NONCE,
       timestamps: TIMESTAMPS
     });
-    const signed = await signRfc9421SigningMaterial(SEED, material);
+    const signed = await signRfc9421SigningMaterial(SIGNING_CREDENTIAL, material);
     const fetchImpl = vi.fn(
       async () =>
         new Response(validJobCreateResponse(), {

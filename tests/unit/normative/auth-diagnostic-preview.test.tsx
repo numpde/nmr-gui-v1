@@ -15,20 +15,33 @@ import type {
   JobListResult,
   JobListSuccess
 } from "../../../src/api/job-list";
-import type { Ed25519Capability } from "../../../src/auth/ed25519-key";
 import { AUTH_STORAGE_KEYS } from "../../../src/auth/credential-storage";
 import {
   buildRfc9421SigningMaterial,
   signRfc9421SigningMaterial
 } from "../../../src/auth/rfc9421-signing";
 import { AuthDiagnostic } from "../../../src/features/auth-diagnostic/AuthDiagnostic";
+import type { ImportedSigningCredential } from "../../../src/auth/client-signing-credential";
 
 const RUNTIME_CONFIG = {
   nmrApiOrigin: "https://api.example.test"
 };
-const SEED_HEX = Array.from({ length: 32 }, (_, index) =>
-  index.toString(16).padStart(2, "0")
-).join("");
+const PRIVATE_KEY_PEM = `-----BEGIN PRIVATE KEY-----
+MC4CAQAwBQYDK2VwBCIEIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f
+-----END PRIVATE KEY-----
+`;
+const CREDENTIAL_JSON = JSON.stringify({
+  schema_id: "nmr.authority_bootstrap.client_signing.v1",
+  profile: "dev",
+  principal_ref: "principal:nmr-dev",
+  credential_ref: "credential:nmr-dev-ed25519",
+  algorithm: "ed25519",
+  private_key_pkcs8_pem: PRIVATE_KEY_PEM,
+  public_key_spki_der_b64:
+    "MCowBQYDK2VwAyEAA6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg="
+});
+const CREDENTIAL_ID = "credential:nmr-dev-ed25519";
+const SPECIFICATION_SECRET = "specification-secret-value";
 
 describe("AuthDiagnostic signing preview", () => {
   beforeEach(() => {
@@ -40,18 +53,13 @@ describe("AuthDiagnostic signing preview", () => {
     cleanup();
   });
 
-  it("shows local signing material without exposing the private seed outside the input", async () => {
+  it("shows local signing material without exposing imported JSON or PEM", async () => {
     const user = userEvent.setup();
     const { container } = render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
 
-    await user.type(screen.getByLabelText("Credential key id"), "credential:test");
-    await user.type(screen.getByLabelText("Raw private seed"), SEED_HEX);
+    await enterReadyCredential(user);
 
-    await waitFor(() => {
-      expect(screen.getByText("Ready")).toBeTruthy();
-    });
-
-    expect(screen.getByText("credential:test")).toBeTruthy();
+    expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
     expect(screen.getByText("oFCDfYUHBYLM9zlLCYiEfMMSy4glm4lImfbyOc8XkaU")).toBeTruthy();
     const signatureBase = screen.getByLabelText("Signature base") as HTMLTextAreaElement;
     const headersToSign = screen.getByLabelText("Headers to sign") as HTMLTextAreaElement;
@@ -71,11 +79,13 @@ describe("AuthDiagnostic signing preview", () => {
       .filter((element) => element.tagName !== "INPUT")
       .map((element) => element.textContent ?? "")
       .join("\n");
-    expect(nonInputText).not.toContain(SEED_HEX);
+    expect(nonInputText).not.toContain(CREDENTIAL_JSON);
+    expect(nonInputText).not.toContain(PRIVATE_KEY_PEM);
     for (const field of Array.from(
       container.querySelectorAll("textarea")
     ) as HTMLTextAreaElement[]) {
-      expect(field.value).not.toContain(SEED_HEX);
+      expect(field.value).not.toContain(CREDENTIAL_JSON);
+      expect(field.value).not.toContain(PRIVATE_KEY_PEM);
     }
   });
 
@@ -98,7 +108,56 @@ describe("AuthDiagnostic signing preview", () => {
     });
   });
 
-  it("does not run a probe from a stale ready preview after the credential draft changes", async () => {
+  it("imports a credential from a selected JSON file and resets the file input", async () => {
+    const user = userEvent.setup();
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
+    const fileInput = screen.getByLabelText("API client-signing JSON") as HTMLInputElement;
+    const file = new File([CREDENTIAL_JSON], "api-client-signing.json", {
+      type: "application/json"
+    });
+
+    await user.upload(fileInput, file);
+
+    await waitFor(() => {
+      expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
+    });
+    expect(fileInput.files).toHaveLength(0);
+  });
+
+  it("retains the loaded credential until replacement succeeds or is cancelled", async () => {
+    const user = userEvent.setup();
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
+    await enterReadyCredential(user);
+
+    await user.click(screen.getByRole("button", { name: "Replace" }));
+    await user.click(screen.getByRole("button", { name: "Paste JSON" }));
+    await user.type(screen.getByLabelText("Credential JSON"), "not-json");
+    await user.click(screen.getByRole("button", { name: "Import pasted JSON" }));
+
+    expect(screen.getByRole("alert").textContent).toContain("import failed");
+    expect(screen.queryByLabelText("Credential JSON")).toBeNull();
+    expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole("button", { name: "Replace" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
+  });
+
+  it("rejects oversized pasted documents with a bounded safe error", async () => {
+    const user = userEvent.setup();
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
+    await user.click(screen.getByRole("button", { name: "Paste JSON" }));
+    fireEvent.change(screen.getByLabelText("Credential JSON"), {
+      target: { value: "x".repeat(64 * 1024 + 1) }
+    });
+    await user.click(screen.getByRole("button", { name: "Import pasted JSON" }));
+
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Client-signing credential import failed. The document is invalid or exceeds the 64 KiB limit."
+    );
+  });
+
+  it("clears the probe preview while a replacement is still being prepared", async () => {
     const user = userEvent.setup();
     const buildSigningMaterial = buildSigningMaterialWithPendingPreviewRefresh();
     const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
@@ -114,26 +173,15 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    fireEvent.change(screen.getByLabelText("Credential key id"), {
-      target: { value: "credential:test-new" }
-    });
-    expect(screen.getByText("Ready")).toBeTruthy();
-
-    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
-
-    await waitFor(() => {
-      expect(
-        screen.getAllByText(
-          "Enter a valid HTTPS signing credential before running the probe."
-        ).length
-      ).toBeTruthy();
-    });
+    await replaceCredential(user, false);
+    expect(screen.getByText("Unavailable")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Run signed probe" })).toBeNull();
     expect(buildSigningMaterial).toHaveBeenCalledTimes(2);
     expect(signSigningMaterial).not.toHaveBeenCalled();
     expect(runProbe).not.toHaveBeenCalled();
   });
 
-  it("does not run a job list from a stale ready preview after the credential draft changes", async () => {
+  it("clears the job-list preview while a replacement is still being prepared", async () => {
     const user = userEvent.setup();
     const buildSigningMaterial = buildSigningMaterialWithPendingPreviewRefresh();
     const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
@@ -151,18 +199,9 @@ describe("AuthDiagnostic signing preview", () => {
 
     await enterReadyCredential(user);
     await user.type(screen.getByLabelText("project_ref"), "project:alpha");
-    fireEvent.change(screen.getByLabelText("Credential key id"), {
-      target: { value: "credential:test-new" }
-    });
-    expect(screen.getByText("Ready")).toBeTruthy();
-
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
-
-    await waitFor(() => {
-      expect(
-        screen.getByText("Enter a valid HTTPS signing credential before listing jobs.")
-      ).toBeTruthy();
-    });
+    await replaceCredential(user, false);
+    expect(screen.getByText("Unavailable")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "List jobs" })).toBeNull();
     expect(buildSigningMaterial).toHaveBeenCalledTimes(2);
     expect(signSigningMaterial).not.toHaveBeenCalled();
     expect(runJobList).not.toHaveBeenCalled();
@@ -172,34 +211,66 @@ describe("AuthDiagnostic signing preview", () => {
     const user = userEvent.setup();
     render(<AuthDiagnostic runtimeConfig={{ nmrApiOrigin: "http://127.0.0.1:8000" }} />);
 
-    await user.type(screen.getByLabelText("Credential key id"), "credential:test");
-    await user.type(screen.getByLabelText("Raw private seed"), SEED_HEX);
+    await enterCredential(user);
 
     await waitFor(() => {
       expect(screen.getByText("Signed requests require an HTTPS API origin.")).toBeTruthy();
     });
   });
 
-  it("shows unsupported-browser state from the component preview path", async () => {
+  it("shows a safe import error without echoing importer exceptions", async () => {
     const user = userEvent.setup();
     render(
       <AuthDiagnostic
         runtimeConfig={RUNTIME_CONFIG}
         authPreviewPorts={{
-          detectCapability: async (): Promise<Ed25519Capability> => ({
-            status: "unsupported",
-            reason: "ed25519-unavailable"
-          })
+          importClientSigningJson: async () => {
+            throw new Error("private PEM and CryptoKey details must stay hidden");
+          }
         }}
       />
     );
 
-    await user.type(screen.getByLabelText("Credential key id"), "credential:test");
-    await user.type(screen.getByLabelText("Raw private seed"), SEED_HEX);
+    await user.click(screen.getByRole("button", { name: "Paste JSON" }));
+    await user.type(screen.getByLabelText("Credential JSON"), "secret PEM text");
+    await user.click(screen.getByRole("button", { name: "Import pasted JSON" }));
 
     await waitFor(() => {
-      expect(screen.getByText("Native Web Crypto Ed25519 is unavailable.")).toBeTruthy();
+      expect(
+        screen.getByText(
+          "Client-signing credential import failed. The document could not be imported."
+        )
+      ).toBeTruthy();
     });
+    expect(screen.getByRole("alert").textContent).not.toContain("secret PEM text");
+    await user.click(screen.getByRole("button", { name: "Paste JSON" }));
+    expect((screen.getByLabelText("Credential JSON") as HTMLTextAreaElement).value).toBe("");
+  });
+
+  it("cancels a pending import and ignores its eventual result", async () => {
+    const user = userEvent.setup();
+    let resolveImport!: (credential: ImportedSigningCredential) => void;
+    const pendingImport = new Promise<ImportedSigningCredential>((resolve) => {
+      resolveImport = resolve;
+    });
+    const importClientSigningJson = vi.fn(() => pendingImport);
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ importClientSigningJson }}
+      />
+    );
+
+    await user.click(screen.getByRole("button", { name: "Paste JSON" }));
+    await user.type(screen.getByLabelText("Credential JSON"), "pending");
+    await user.click(screen.getByRole("button", { name: "Import pasted JSON" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    resolveImport({} as ImportedSigningCredential);
+    await waitFor(() => {
+      expect(screen.queryByText("Credential loaded.")).toBeNull();
+    });
+    expect(screen.getByLabelText("API client-signing JSON")).toBeTruthy();
   });
 
   it("runs the signed probe and keeps developer details redacted", async () => {
@@ -209,11 +280,11 @@ describe("AuthDiagnostic signing preview", () => {
       httpStatus: 404,
       problem: {
         status: 404,
-        title: `Job not found ${SEED_HEX} credential:test sig-abc=:secret:`,
-        detail: `echoed ${SEED_HEX} Signature sig-abc=:secret:`
+        title: `Job not found ${CREDENTIAL_ID} sig-abc=:secret:`,
+        detail: "echoed Signature sig-abc=:secret:"
       }
     }));
-    const { container } = render(
+    render(
       <AuthDiagnostic
         runtimeConfig={RUNTIME_CONFIG}
         authPreviewPorts={{ runProbe }}
@@ -245,10 +316,8 @@ describe("AuthDiagnostic signing preview", () => {
     expect(details.value).toContain('"Signature-Input": "[redacted]"');
     expect(details.value).toContain('"Signature": "[redacted]"');
     expect(details.value).not.toContain("problemDetail");
-    expect(details.value).not.toContain(SEED_HEX);
-    expect(details.value).not.toContain("credential:test");
+    expect(details.value).not.toContain(CREDENTIAL_ID);
     expect(details.value).not.toContain("sig-abc=:secret:");
-    expect(container.textContent).not.toContain(SEED_HEX);
   });
 
   it("clears stale probe results when credential inputs change", async () => {
@@ -270,7 +339,7 @@ describe("AuthDiagnostic signing preview", () => {
       expect(screen.getAllByText("Success (200)").length).toBeGreaterThan(0);
     });
 
-    await user.type(screen.getByLabelText("Credential key id"), "-new");
+    await replaceCredential(user);
 
     await waitFor(() => {
       expect(screen.getByText("No signed request has run.")).toBeTruthy();
@@ -301,7 +370,7 @@ describe("AuthDiagnostic signing preview", () => {
       expect(screen.getAllByText("Running").length).toBeGreaterThan(0);
     });
 
-    await user.type(screen.getByLabelText("Credential key id"), "-new");
+    await replaceCredential(user);
     resolveProbe?.({
       status: "success",
       httpStatus: 200
@@ -336,7 +405,7 @@ describe("AuthDiagnostic signing preview", () => {
       expect(screen.getAllByText("Running").length).toBeGreaterThan(0);
     });
 
-    await user.type(screen.getByLabelText("Credential key id"), "-new");
+    await replaceCredential(user);
     rejectProbe?.(new Error("stale probe failed"));
 
     await waitFor(() => {
@@ -801,25 +870,25 @@ describe("AuthDiagnostic signing preview", () => {
     await waitFor(() => {
       expect(screen.getByText("First page (200): 0 jobs")).toBeTruthy();
     });
-    await user.type(screen.getByLabelText("Credential key id"), "-new");
+    await replaceCredential(user);
     await waitFor(() => {
       expect(screen.getByText("Job list not run.")).toBeTruthy();
     });
     expect(screen.queryByText("First page (200): 0 jobs")).toBeNull();
   });
 
-  it("keeps job list developer details free of private seed, key id, and signature leaks", async () => {
+  it("keeps job list developer details free of credential and signature leaks", async () => {
     const user = userEvent.setup();
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "auth-failure",
       httpStatus: 401,
       problem: {
         status: 401,
-        title: `Denied ${SEED_HEX} credential:test project:alpha* project%3Aalpha%2A sig-abc=:secret:`,
-        detail: `echoed ${SEED_HEX} Signature sig-abc=:secret:`
+        title: `Denied ${CREDENTIAL_ID} project:alpha* project%3Aalpha%2A sig-abc=:secret:`,
+        detail: "echoed Signature sig-abc=:secret:"
       }
     }));
-    const { container } = render(
+    render(
       <AuthDiagnostic
         runtimeConfig={RUNTIME_CONFIG}
         authPreviewPorts={{ runJobList }}
@@ -832,7 +901,7 @@ describe("AuthDiagnostic signing preview", () => {
     await waitFor(() => {
       expect(
         screen.getByText(
-          "Auth failure (401): Denied [redacted] [redacted] [redacted] [redacted] [redacted]"
+          "Auth failure (401): Denied [redacted] [redacted] [redacted] [redacted]"
         )
       ).toBeTruthy();
     });
@@ -843,15 +912,13 @@ describe("AuthDiagnostic signing preview", () => {
     expect(details.value).toContain('"Signature-Input": "[redacted]"');
     expect(details.value).toContain('"Signature": "[redacted]"');
     expect(details.value).toContain(
-      '"problemTitle": "Denied [redacted] [redacted] [redacted] [redacted] [redacted]"'
+      '"problemTitle": "Denied [redacted] [redacted] [redacted] [redacted]"'
     );
     expect(details.value).toContain("project_ref=%5Bredacted%5D");
-    expect(details.value).not.toContain(SEED_HEX);
-    expect(details.value).not.toContain("credential:test");
+    expect(details.value).not.toContain(CREDENTIAL_ID);
     expect(details.value).not.toContain("project:alpha*");
     expect(details.value).not.toContain("project%3Aalpha%2A");
     expect(details.value).not.toContain("sig-abc=:secret:");
-    expect(container.textContent).not.toContain(SEED_HEX);
   });
 
   it("logs redacted job-list verbose facts with label and status", async () => {
@@ -918,7 +985,7 @@ describe("AuthDiagnostic signing preview", () => {
     expect(createSigningInput).toMatchObject({
       method: "POST",
       url: "https://api.example.test/v1/jobs",
-      keyId: "credential:test",
+      credentialId: "credential:nmr-dev-ed25519",
       contentType: "application/json",
       body: JSON.stringify({
         job_ref: "job:one",
@@ -1024,14 +1091,14 @@ describe("AuthDiagnostic signing preview", () => {
     expect(runJobCreate).not.toHaveBeenCalled();
   });
 
-  it("shows successful job-create responses without exposing private seed", async () => {
+  it("shows successful job-create responses without exposing request data", async () => {
     const user = userEvent.setup();
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
       status: "success",
       httpStatus: 201,
       response: validJobCreateResponse()
     }));
-    const { container } = render(
+    render(
       <AuthDiagnostic
         runtimeConfig={RUNTIME_CONFIG}
         authPreviewPorts={{ runJobCreate }}
@@ -1053,11 +1120,10 @@ describe("AuthDiagnostic signing preview", () => {
     expect(details.value).toContain('"Content-Type": "application/json"');
     expect(details.value).toContain('"Content-Digest": "[redacted]"');
     expect(details.value).not.toContain("specification");
-    expect(details.value).not.toContain(SEED_HEX);
-    expect(container.textContent).not.toContain(SEED_HEX);
+    expect(details.value).not.toContain("charge");
   });
 
-  it("logs redacted job-create verbose facts without body or seed", async () => {
+  it("logs redacted job-create verbose facts without the request body", async () => {
     const user = userEvent.setup();
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
@@ -1074,7 +1140,7 @@ describe("AuthDiagnostic signing preview", () => {
 
     await enterReadyCredential(user);
     await user.click(screen.getByLabelText("Verbose console logging"));
-    await enterJobCreateForm(user, JSON.stringify({ secret: SEED_HEX }));
+    await enterJobCreateForm(user, JSON.stringify({ secret: SPECIFICATION_SECRET }));
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     await waitFor(() => {
@@ -1089,7 +1155,7 @@ describe("AuthDiagnostic signing preview", () => {
       });
     });
     const loggedPayload = JSON.stringify(log.mock.calls);
-    expect(loggedPayload).not.toContain(SEED_HEX);
+    expect(loggedPayload).not.toContain(SPECIFICATION_SECRET);
     expect(loggedPayload).not.toContain("specification");
   });
 
@@ -1275,11 +1341,38 @@ describe("AuthDiagnostic signing preview", () => {
 });
 
 async function enterReadyCredential(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText("Credential key id"), "credential:test");
-  await user.type(screen.getByLabelText("Raw private seed"), SEED_HEX);
+  await enterCredential(user);
   await waitFor(() => {
     expect(screen.getByText("Ready")).toBeTruthy();
   });
+}
+
+async function enterCredential(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: "Paste JSON" }));
+  fireEvent.change(screen.getByLabelText("Credential JSON"), {
+    target: { value: CREDENTIAL_JSON }
+  });
+  await user.click(screen.getByRole("button", { name: "Import pasted JSON" }));
+  await waitFor(() => {
+    expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
+  });
+}
+
+async function replaceCredential(
+  user: ReturnType<typeof userEvent.setup>,
+  waitForReady = true
+) {
+  await user.click(screen.getByRole("button", { name: "Replace" }));
+  await user.click(screen.getByRole("button", { name: "Paste JSON" }));
+  fireEvent.change(screen.getByLabelText("Credential JSON"), {
+    target: { value: CREDENTIAL_JSON }
+  });
+  await user.click(screen.getByRole("button", { name: "Import pasted JSON" }));
+  if (waitForReady) {
+    await waitFor(() => {
+      expect(screen.getByText("Ready")).toBeTruthy();
+    });
+  }
 }
 
 async function enterJobCreateForm(
