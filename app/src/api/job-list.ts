@@ -4,6 +4,19 @@ import {
 } from "../problem/problem-response";
 
 import type { ApiClient } from "./client";
+import {
+  isAuthStatus,
+  isLikelyClockSkew
+} from "./api-problem-classification";
+import {
+  isJobListCursorTokenOrNull,
+  isPublicNonEmptyText,
+  isSha256Fingerprint
+} from "./api-scalars";
+import {
+  hasExactKeys,
+  isRecord
+} from "./api-response-shape";
 import { buildJobListPath, getJobListOperation } from "./contract";
 import { isPublicDateTimeString } from "./public-date-time";
 
@@ -213,56 +226,4 @@ function malformedSuccess(httpStatus: number): JobListResult {
       title: "Malformed job-list response"
     }
   };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function hasExactKeys(
-  value: Record<string, unknown>,
-  expectedKeys: string[]
-): boolean {
-  const keys = Object.keys(value);
-  return (
-    keys.length === expectedKeys.length &&
-    expectedKeys.every((key) =>
-      Object.prototype.hasOwnProperty.call(value, key)
-    )
-  );
-}
-
-function isPublicNonEmptyText(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    value.length > 0 &&
-    value.trim() === value &&
-    !/[\u0000-\u001F\u007F-\u009F\u00AD\u061C\u200B-\u200F\u2028-\u202E\u2060-\u206F\uFEFF\uFFF9-\uFFFB]/u.test(
-      value
-    )
-  );
-}
-
-function isJobListCursorTokenOrNull(value: unknown): value is string | null {
-  return (
-    value === null ||
-    (typeof value === "string" && /^[A-Za-z0-9_-]+$/.test(value))
-  );
-}
-
-function isSha256Fingerprint(value: unknown): value is string {
-  return typeof value === "string" && /^sha256:[0-9a-f]{64}$/.test(value);
-}
-
-function isAuthStatus(status: number): boolean {
-  return status === 401 || status === 403;
-}
-
-function isLikelyClockSkew(problem: ApiProblem): boolean {
-  const problemText = [problem.title, problem.detail, problem.type]
-    .filter((value) => value !== undefined)
-    .join(" ");
-  return /\b(clock|created|expired|expires|signature expired|timestamp)\b/i.test(
-    problemText
-  );
 }

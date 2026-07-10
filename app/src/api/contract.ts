@@ -1,5 +1,11 @@
 import apiContract from "../../../api-contract/nmr_api_public.v1.json";
 
+import {
+  isJobListCursorToken,
+  isPublicNonEmptyText,
+  JOB_LIST_CURSOR_PATTERN
+} from "./api-scalars";
+
 type PublicApiContract = {
   components?: unknown;
   paths: Record<string, unknown>;
@@ -18,8 +24,6 @@ const JOB_CREATE_PATH_TEMPLATE = "/v1/jobs";
 const JOB_LIST_PATH_TEMPLATE = "/v1/jobs";
 const JOB_READ_PATH_TEMPLATE = "/v1/jobs/{job_ref}";
 const UNSAFE_PATH_SEGMENT_RE = /[/?#%\\\s]/;
-const JOB_LIST_CURSOR_PATTERN = "^[A-Za-z0-9_-]+$";
-const JOB_LIST_CURSOR_RE = /^[A-Za-z0-9_-]+$/;
 const JOB_CREATE_REQUEST_SCHEMA = "JobCreateRequestV1";
 const JOB_CREATE_RESPONSE_SCHEMA = "JobCreateResponseV1";
 const JOB_CREATE_REQUEST_KEYS = [
@@ -259,7 +263,7 @@ export function buildJobListPath(query: JobListQuery): `/${string}` {
     queryParts.push(`limit=${encodeQueryComponent(String(query.limit))}`);
   }
   if (query.cursor !== undefined) {
-    if (!JOB_LIST_CURSOR_RE.test(query.cursor)) {
+    if (!isJobListCursorToken(query.cursor)) {
       throw new Error("Job-list cursor must be an unpadded base64url token.");
     }
     queryParts.push(`cursor=${encodeQueryComponent(query.cursor)}`);
@@ -294,14 +298,7 @@ function byteLength(value: string): number {
 }
 
 function requirePublicNonEmptyText(name: string, value: unknown): asserts value is string {
-  if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    value.trim() !== value ||
-    /[\u0000-\u001F\u007F-\u009F\u00AD\u061C\u200B-\u200F\u2028-\u202E\u2060-\u206F\uFEFF\uFFF9-\uFFFB]/u.test(
-      value
-    )
-  ) {
+  if (!isPublicNonEmptyText(value)) {
     throw new Error(`Job-create ${name} must be public non-empty text.`);
   }
 }
