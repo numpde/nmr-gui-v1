@@ -135,7 +135,8 @@ Implementation currently enforces:
   internal-only networking, temp workdirs, tmpfs, and guarded non-root host
   uid/gid; effective mount coverage remains a repo-check gap below.
 - `make docker/base-images/pull` remains the explicit base-image refresh lane,
-  and ordinary lanes fail fast when digest-pinned base images are absent.
+  and ordinary lanes fail fast on the digest-pinned base images they can
+  actually use.
 - Final `nmr-gui/npm-deps:built-from-package-lock` Docker build uses staged
   `node_modules` and `build.network: none`.
 - The Compose service that builds the final npm-deps image is runtime-hardened
@@ -253,6 +254,16 @@ Each item should land as a small commit with a focused repo-check or lane proof.
         packaged dependency code with a writable networked container.
   - [x] Keep this as a Compose service posture check; the image still remains a
         reusable dependency image for the explicit test, dev, and web lanes.
+
+- [x] Lane-scoped base-image presence guards
+  - [x] Keep the networked refresh lane broad: `make docker/base-images/pull`
+        pulls every digest-pinned daemon base image.
+  - [x] Keep ordinary guards narrow: npm dependency lanes require only Node plus
+        the proxy Python base; the web image build's direct guard requires only
+        Node plus nginx, then it explicitly rebuilds the npm-deps image and runs
+        that lane's guard too.
+  - [x] Derive the broad pull list from the lane lists so refresh coverage and
+        lane fail-fast behavior cannot drift independently.
 
 - [ ] Optional rendered Compose proof
   - [ ] Add only if source checks cannot express the effective value being

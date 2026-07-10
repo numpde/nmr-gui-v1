@@ -260,6 +260,46 @@ function makeSimpleVariables(makefile: string): Map<string, string> {
   return variables;
 }
 
+function makeVariableWords(makefile: string, variableName: string): string[] {
+  const lines = makefile.split("\n");
+  const words: string[] = [];
+  let inVariable = false;
+  for (const line of lines) {
+    const firstLineMatch = line.match(
+      new RegExp(`^${variableName}\\s*(?::=|=)\\s*(.*?)\\s*(\\\\)?$`)
+    );
+    if (firstLineMatch !== null) {
+      inVariable = firstLineMatch[2] !== undefined;
+      words.push(...makeWords(firstLineMatch[1] ?? ""));
+      if (!inVariable) {
+        break;
+      }
+      continue;
+    }
+    if (!inVariable) {
+      continue;
+    }
+    const continuationMatch = line.match(/^\s+(.*?)\s*(\\)?$/);
+    if (continuationMatch === null) {
+      break;
+    }
+    words.push(...makeWords(continuationMatch[1] ?? ""));
+    inVariable = continuationMatch[2] !== undefined;
+    if (!inVariable) {
+      break;
+    }
+  }
+  return words;
+}
+
+function makeWords(value: string): string[] {
+  return value
+    .replace(/\\$/, "")
+    .trim()
+    .split(/\s+/)
+    .filter((word) => word.length > 0);
+}
+
 function dockerfileArgNames(content: string): Set<string> {
   const args = new Set<string>();
   for (const line of content.split("\n")) {
@@ -558,7 +598,10 @@ describe("repository shape", () => {
       /^\.PHONY: docker\/base-images\/pull$/m
     );
     expect(makefile).toMatch(
-      /^\.PHONY: guard-docker-base-images-present$/m
+      /^\.PHONY: guard-docker-base-images\/npm-deps-present$/m
+    );
+    expect(makefile).toMatch(
+      /^\.PHONY: guard-docker-base-images\/web-present$/m
     );
     expect(makefile).toContain("'Docker base images:'");
     expect(makefile).toContain(
@@ -607,21 +650,43 @@ describe("repository shape", () => {
     expect(makeRecipeLinesForTarget(makefile, "docker/base-images/pull").join("\n")).toContain(
       "docker pull \"$$image\""
     );
+    expect(makefile).toMatch(
+      /^guard-docker-base-images\/npm-deps-present: DOCKER_BASE_IMAGES_REQUIRED = \$\(DOCKER_BASE_IMAGES_NPM_DEPS\)$/m
+    );
+    expect(makefile).toMatch(
+      /^guard-docker-base-images\/web-present: DOCKER_BASE_IMAGES_REQUIRED = \$\(DOCKER_BASE_IMAGES_WEB\)$/m
+    );
+    expect(makeVariableWords(makefile, "DOCKER_BASE_IMAGES_NPM_DEPS")).toEqual([
+      "$(DOCKER_BASE_IMAGE_NODE)",
+      "$(DOCKER_BASE_IMAGE_PYTHON_PROXY)"
+    ]);
+    expect(makeVariableWords(makefile, "DOCKER_BASE_IMAGES_WEB")).toEqual([
+      "$(DOCKER_BASE_IMAGE_NODE)",
+      "$(DOCKER_BASE_IMAGE_NGINX)"
+    ]);
+    expect(makefile).toContain(
+      "DOCKER_BASE_IMAGES = $(sort $(DOCKER_BASE_IMAGES_NPM_DEPS) $(DOCKER_BASE_IMAGES_WEB))"
+    );
     const baseImageGuardRecipe = makeRecipeLinesForTarget(
       makefile,
-      "guard-docker-base-images-present"
+      "guard-docker-base-images/npm-deps-present guard-docker-base-images/web-present"
     ).join("\n");
     expect(baseImageGuardRecipe).toContain("docker image inspect \"$$image\"");
     expect(baseImageGuardRecipe).toContain("make docker/base-images/pull");
+    expect(baseImageGuardRecipe).toContain("$(DOCKER_BASE_IMAGES_REQUIRED)");
     expect(makefile).toMatch(
-      /^npm-deps\/update-package-lock: guard-docker-base-images-present guard-non-root-host-writes guard-npm-deps-update-worktree$/m
+      /^npm-deps\/update-package-lock: guard-docker-base-images\/npm-deps-present guard-non-root-host-writes guard-npm-deps-update-worktree$/m
     );
     expect(makefile).toMatch(
-      /^npm-deps\/image\/build-from-package-lock: guard-docker-base-images-present guard-non-root-host-writes$/m
+      /^npm-deps\/image\/build-from-package-lock: guard-docker-base-images\/npm-deps-present guard-non-root-host-writes$/m
     );
     expect(makefile).toMatch(
-      /^web\/image\/build-from-source: guard-docker-base-images-present npm-deps\/image\/build-from-package-lock$/m
+      /^web\/image\/build-from-source: guard-docker-base-images\/web-present$/m
     );
+    expect(makeRecipeLinesForTarget(makefile, "web/image/build-from-source")).toEqual([
+      "\t$(MAKE) npm-deps/image/build-from-package-lock",
+      "\t$(DOCKER_BASE_IMAGE_ENV) $(WEB_BUILD_COMPOSE) build web"
+    ]);
 
     const recipeLines = [
       ...makeRecipeLinesForTarget(makefile, "tests/unit"),

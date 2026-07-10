@@ -11,10 +11,13 @@ LOCAL_GID = $(shell id -g)
 DOCKER_BASE_IMAGE_NODE = docker.io/library/node:24.4.1-alpine3.22@sha256:820e86612c21d0636580206d802a726f2595366e1b867e564cbc652024151e8a
 DOCKER_BASE_IMAGE_PYTHON_PROXY = docker.io/library/python:3.13-alpine@sha256:420cd0bf0f3998275875e02ecd5808168cf0843cbb4d3c536432f729247b2acc
 DOCKER_BASE_IMAGE_NGINX = docker.io/nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
-DOCKER_BASE_IMAGES = \
+DOCKER_BASE_IMAGES_NPM_DEPS = \
 	$(DOCKER_BASE_IMAGE_NODE) \
-	$(DOCKER_BASE_IMAGE_PYTHON_PROXY) \
+	$(DOCKER_BASE_IMAGE_PYTHON_PROXY)
+DOCKER_BASE_IMAGES_WEB = \
+	$(DOCKER_BASE_IMAGE_NODE) \
 	$(DOCKER_BASE_IMAGE_NGINX)
+DOCKER_BASE_IMAGES = $(sort $(DOCKER_BASE_IMAGES_NPM_DEPS) $(DOCKER_BASE_IMAGES_WEB))
 DOCKER_BASE_IMAGE_ENV := \
 	DOCKER_BASE_IMAGE_NODE=$(DOCKER_BASE_IMAGE_NODE) \
 	DOCKER_BASE_IMAGE_PYTHON_PROXY=$(DOCKER_BASE_IMAGE_PYTHON_PROXY) \
@@ -58,7 +61,8 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: help
 .PHONY: docker/base-images/pull
 .PHONY: guard-non-root-host-writes guard-npm-deps-update-worktree
-.PHONY: guard-docker-base-images-present
+.PHONY: guard-docker-base-images/npm-deps-present
+.PHONY: guard-docker-base-images/web-present
 .PHONY: guard-reviewed-top-level
 .PHONY: guard-api-contract-update-worktrees
 .PHONY: npm-deps/image/build-from-package-lock npm-deps/update-package-lock
@@ -125,10 +129,12 @@ guard-non-root-host-writes:
 		exit 2; \
 	esac
 
-guard-docker-base-images-present:
-	@# Ordinary build/test/dev lanes must fail before Docker can pull bases.
+guard-docker-base-images/npm-deps-present: DOCKER_BASE_IMAGES_REQUIRED = $(DOCKER_BASE_IMAGES_NPM_DEPS)
+guard-docker-base-images/web-present: DOCKER_BASE_IMAGES_REQUIRED = $(DOCKER_BASE_IMAGES_WEB)
+guard-docker-base-images/npm-deps-present guard-docker-base-images/web-present:
+	@# Keep image guards lane-scoped; only this shared recipe owns the probe.
 	@missing=0; \
-	for image in $(DOCKER_BASE_IMAGES); do \
+	for image in $(DOCKER_BASE_IMAGES_REQUIRED); do \
 		if ! docker image inspect "$$image" >/dev/null 2>&1; then \
 			printf '%s\n' "Missing Docker base image: $$image" >&2; \
 			missing=1; \
@@ -192,7 +198,7 @@ guard-api-contract-update-worktrees:
 		exit 2; \
 	fi
 
-npm-deps/update-package-lock: guard-docker-base-images-present guard-non-root-host-writes guard-npm-deps-update-worktree
+npm-deps/update-package-lock: guard-docker-base-images/npm-deps-present guard-non-root-host-writes guard-npm-deps-update-worktree
 	@input_dir="$$(mktemp -d)"; \
 	output_dir="$$(mktemp -d)"; \
 	cleanup() { \
@@ -218,7 +224,7 @@ npm-deps/update-package-lock: guard-docker-base-images-present guard-non-root-ho
 	test -f "$$output_dir/package-lock.json"; \
 	cp "$$output_dir/package-lock.json" app/package-lock.json
 
-npm-deps/image/build-from-package-lock: guard-docker-base-images-present guard-non-root-host-writes
+npm-deps/image/build-from-package-lock: guard-docker-base-images/npm-deps-present guard-non-root-host-writes
 	@test -f app/package-lock.json || { \
 		printf '%s\n' \
 			'Missing app/package-lock.json. Run make npm-deps/update-package-lock first.' >&2; \
@@ -264,7 +270,8 @@ tests/repo-checks: guard-reviewed-top-level npm-deps/image/build-from-package-lo
 dev/up: npm-deps/image/build-from-package-lock
 	$(DEV_COMPOSE) up --remove-orphans dev
 
-web/image/build-from-source: guard-docker-base-images-present npm-deps/image/build-from-package-lock
+web/image/build-from-source: guard-docker-base-images/web-present
+	$(MAKE) npm-deps/image/build-from-package-lock
 	$(DOCKER_BASE_IMAGE_ENV) $(WEB_BUILD_COMPOSE) build web
 
 web/test/runtime-config: web/image/build-from-source
