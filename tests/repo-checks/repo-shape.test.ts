@@ -260,6 +260,22 @@ type BaseImageArgMapping = {
   makeVariableName: string;
 };
 
+type PackageJson = {
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+};
+
+function isNonRegistryPackageSpec(spec: string): boolean {
+  return /^(?:git(?:\+|:\/\/)|github:|gitlab:|bitbucket:|gist:|file:|link:|workspace:|https?:\/\/|ssh:\/\/)/i.test(
+    spec
+  ) || /^[^@\s]+@[^:\s]+:[^:\s]+(?:#.+)?$/.test(spec) ||
+    /^(?:\.{1,2}\/|~\/|\/)/.test(spec) ||
+    /(?:^|\/)[^/@\s]+\/[^/\s]+(?:#.+)?$/.test(spec) ||
+    /\.(?:tgz|tar|tar\.gz)(?:[?#].*)?$/i.test(spec);
+}
+
 function sourceFiles(): string[] {
   return walk("app/src").filter((relativePath) =>
     /\.(ts|tsx)$/.test(relativePath)
@@ -1144,6 +1160,25 @@ describe("repository shape", () => {
     expect(makefile).toContain("NPM_DEPS_DOCKERFILE=\"$(CURDIR)/docker/containers/npm-deps/Dockerfile\"");
     expect(makefile).toContain("test -d \"$$build_context/node_modules\"");
     expect(makefile).not.toContain("NPM_DEPS_HTTPS_PROXY");
+  });
+
+  it("keeps direct package metadata sources registry-compatible", () => {
+    const packageJson = JSON.parse(readRepoFile("app/package.json")) as PackageJson;
+    const directDependencySections = [
+      "dependencies",
+      "devDependencies",
+      "optionalDependencies",
+      "peerDependencies"
+    ] as const;
+
+    for (const sectionName of directDependencySections) {
+      for (const [packageName, spec] of Object.entries(packageJson[sectionName] ?? {})) {
+        expect(
+          isNonRegistryPackageSpec(spec),
+          `${sectionName}.${packageName} must use a registry-compatible spec`
+        ).toBe(false);
+      }
+    }
   });
 
   it("keeps the HTTPS egress proxy policy narrow", () => {

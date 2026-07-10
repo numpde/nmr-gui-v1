@@ -207,13 +207,13 @@ Each item should land as a small commit with a focused repo-check or lane proof.
   - [x] Check neither networked dependency service mounts `../..`, `../../app`,
         or any whole checkout path.
 
-- [ ] Package metadata source policy
-  - [ ] Add a `package.json` repo-check over direct dependency sections:
+- [x] Package metadata source policy
+  - [x] Add a `package.json` repo-check over direct dependency sections:
         `dependencies`, `devDependencies`, `optionalDependencies`, and
         `peerDependencies`.
-  - [ ] Reject non-registry spec forms such as
+  - [x] Reject non-registry spec forms such as
         git/file/link/workspace/URL/tarball specs.
-  - [ ] Do not reject semver ranges here; ranges are egress-compatible when the
+  - [x] Do not reject semver ranges here; ranges are egress-compatible when the
         lockfile source policy holds.
 
 - [ ] Package metadata repeatability policy
