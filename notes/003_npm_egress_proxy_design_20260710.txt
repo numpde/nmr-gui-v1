@@ -138,6 +138,9 @@ Implementation currently enforces:
   and ordinary lanes fail fast when digest-pinned base images are absent.
 - Final `nmr-gui/npm-deps:built-from-package-lock` Docker build uses staged
   `node_modules` and `build.network: none`.
+- The Compose service that builds the final npm-deps image is runtime-hardened
+  with no network, read-only filesystem, and non-root user because operators
+  should build it, not use it as a general package execution container.
 - The final npm-deps Dockerfile does not run `npm ci` or `npm install`.
 
 Implementation Priority
@@ -242,6 +245,14 @@ Each item should land as a small commit with a focused repo-check or lane proof.
         the shared egress fragment first and the lane-specific fragment second.
   - [x] Verify both dependency lanes still pass the same repo-check table after
         the extraction.
+
+- [x] Final npm-deps image runtime posture
+  - [x] Keep the final image build offline with `build.network: none`.
+  - [x] Set the build-target service runtime to `network_mode: "none"`,
+        `read_only: true`, and non-root so direct accidental runs cannot combine
+        packaged dependency code with a writable networked container.
+  - [x] Keep this as a Compose service posture check; the image still remains a
+        reusable dependency image for the explicit test, dev, and web lanes.
 
 - [ ] Optional rendered Compose proof
   - [ ] Add only if source checks cannot express the effective value being

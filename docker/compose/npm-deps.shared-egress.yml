@@ -37,6 +37,8 @@ services:
   npm-deps-egress-client:
     image: ${DOCKER_BASE_IMAGE_NODE:?missing_DOCKER_BASE_IMAGE_NODE}
     pull_policy: never
+    user: "65532:65532"
+    read_only: true
     depends_on:
       npm-deps-egress-proxy:
         condition: service_healthy

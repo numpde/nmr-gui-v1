@@ -191,12 +191,28 @@ function expectUniqueValues(values: string[], context: string): void {
   expect(new Set(values).size, context).toBe(values.length);
 }
 
+function yamlScalarValueText(content: string, key: string): string | undefined {
+  const value = yamlScalarValue(content, key);
+  return value === undefined ? undefined : stripWholeScalarQuotes(value);
+}
+
 function composeVolumeSource(volume: string): string {
-  const parameterExpansionSource = volume.match(/^(\$\{[^}]+\})(?=:)/)?.[1];
+  const shortSyntaxVolume = stripWholeScalarQuotes(volume.trim());
+  const parameterExpansionSource = shortSyntaxVolume.match(/^(\$\{[^}]+\})(?=:)/)?.[1];
   if (parameterExpansionSource !== undefined) {
     return parameterExpansionSource;
   }
-  return volume.split(":")[0] ?? "";
+  return shortSyntaxVolume.split(":")[0] ?? "";
+}
+
+function stripWholeScalarQuotes(value: string): string {
+  if (
+    (value.startsWith('"') && value.endsWith('"')) ||
+    (value.startsWith("'") && value.endsWith("'"))
+  ) {
+    return value.slice(1, -1);
+  }
+  return value;
 }
 
 function composeServiceNames(content: string): string[] {
@@ -809,7 +825,7 @@ describe("repository shape", () => {
       }
 
       for (const volume of yamlListItems(compose, "volumes")) {
-        const [source = ""] = volume.split(":");
+        const source = composeVolumeSource(volume);
         const isWorkspaceSource =
           source.startsWith("../") || source.startsWith("${NPM_DEPS_INPUT_DIR");
         if (isWorkspaceSource) {
@@ -1115,6 +1131,13 @@ describe("repository shape", () => {
     expect(yamlListItems(sharedEgressClientService, "networks")).toEqual([
       "npm_deps_internal"
     ]);
+    // This service is an extends-only policy template. Keep package execution,
+    // mounts, and outputs in concrete lanes, and make direct runs read-only.
+    expect(yamlScalarValueText(sharedEgressClientService, "user")).toBe("65532:65532");
+    expect(yamlScalarValueText(sharedEgressClientService, "read_only")).toBe("true");
+    expect(yamlBlock(sharedEgressClientService, "command")).toBe("");
+    expect(yamlBlock(sharedEgressClientService, "entrypoint")).toBe("");
+    expect(yamlBlock(sharedEgressClientService, "volumes")).toBe("");
 
     const stageNodeModulesService = composeServiceBlock(
       dependencyBuildCompose,
@@ -1202,6 +1225,9 @@ describe("repository shape", () => {
     expect(yamlScalarValue(yamlBlock(finalNpmDepsService, "build"), "network")).toBe(
       "none"
     );
+    expect(yamlScalarValueText(finalNpmDepsService, "user")).toBe("65532:65532");
+    expect(yamlScalarValueText(finalNpmDepsService, "read_only")).toBe("true");
+    expect(yamlScalarValueText(finalNpmDepsService, "network_mode")).toBe("none");
 
     expect(npmDepsDockerfile).toContain("COPY node_modules ./node_modules");
     expect(npmDepsDockerfile).not.toMatch(/\bRUN\s+npm\s+(?:ci|install)\b/);
