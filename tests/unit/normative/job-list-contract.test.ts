@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { buildJobListPath, getJobListOperation } from "../../../src/api/contract";
+import {
+  assertJobListResponseContract,
+  buildJobListPath,
+  getJobListOperation,
+  JOB_LIST_RESPONSE_SCHEMA_ID,
+} from "../../../src/api/contract";
 
 describe("job-list API contract helper", () => {
   it("selects the contract-owned signed bodyless Job-list operation", () => {
@@ -8,6 +13,15 @@ describe("job-list API contract helper", () => {
       method: "GET",
       pathTemplate: "/v1/jobs"
     });
+  });
+
+  it("anchors the reviewed 200 JobListResponseV1 closed envelope", () => {
+    expect(() => assertJobListResponseContract()).not.toThrow();
+    expect(JOB_LIST_RESPONSE_SCHEMA_ID).toBe("nmr.job.list.response.v1");
+  });
+
+  it("anchors the reviewed JobSnapshotV1 closed item shape", () => {
+    expect(() => assertJobListResponseContract()).not.toThrow();
   });
 
   it("builds an origin-relative job-list path with strict query encoding", () => {

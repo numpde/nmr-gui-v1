@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  assertJobCreateResponseContract,
   buildJobCreateBody,
   buildJobCreatePath,
   getJobCreateOperation,
+  JOB_CREATE_RESPONSE_SCHEMA_ID,
   jsonInteger,
   type JsonIntegerTree
 } from "../../../src/api/contract";
@@ -21,6 +23,11 @@ describe("job-create API contract helper", () => {
       method: "POST",
       pathTemplate: "/v1/jobs"
     });
+  });
+
+  it("anchors the reviewed JobCreateResponseV1 closed envelope", () => {
+    expect(() => assertJobCreateResponseContract()).not.toThrow();
+    expect(JOB_CREATE_RESPONSE_SCHEMA_ID).toBe("nmr.job.create.response.v1");
   });
 
   it("builds the closed JSON request body shape", () => {

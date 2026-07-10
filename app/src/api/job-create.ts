@@ -20,23 +20,11 @@ import {
   buildJobCreateBody,
   buildJobCreatePath,
   getJobCreateOperation,
+  JOB_CREATE_RESPONSE_KEYS,
+  JOB_CREATE_RESPONSE_SCHEMA_ID,
   type JobCreateRequestBody
 } from "./contract";
 import { isPublicDateTimeString } from "./public-date-time";
-
-const JOB_CREATE_SCHEMA_ID = "nmr.job.create.response.v1";
-const JOB_CREATE_RESPONSE_KEYS = [
-  "actor_ref",
-  "created_at",
-  "analysis_kind_ref",
-  "job_ref",
-  "operation_ref",
-  "project_ref",
-  "replayed",
-  "request_fingerprint",
-  "schema_id",
-  "specification_fingerprint"
-];
 
 export type SignedJobCreateRequest = {
   method: "POST";
@@ -53,7 +41,7 @@ export type ExpectedJobCreateIdentifiers = {
 };
 
 export type JobCreateSuccess = {
-  schemaId: typeof JOB_CREATE_SCHEMA_ID;
+  schemaId: typeof JOB_CREATE_RESPONSE_SCHEMA_ID;
   actorRef: string;
   analysisKindRef: string;
   createdAt: string;
@@ -159,7 +147,7 @@ function parseJobCreateResponse(
   if (
     !isRecord(value) ||
     !hasExactKeys(value, JOB_CREATE_RESPONSE_KEYS) ||
-    value.schema_id !== JOB_CREATE_SCHEMA_ID ||
+    value.schema_id !== JOB_CREATE_RESPONSE_SCHEMA_ID ||
     !isPublicNonEmptyText(value.actor_ref) ||
     !isPublicNonEmptyText(value.analysis_kind_ref) ||
     !isPublicNonEmptyText(value.job_ref) ||
@@ -177,7 +165,7 @@ function parseJobCreateResponse(
     return undefined;
   }
   return {
-    schemaId: JOB_CREATE_SCHEMA_ID,
+    schemaId: JOB_CREATE_RESPONSE_SCHEMA_ID,
     actorRef: value.actor_ref,
     analysisKindRef: value.analysis_kind_ref,
     createdAt: value.created_at,

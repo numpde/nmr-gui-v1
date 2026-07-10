@@ -17,27 +17,14 @@ import {
   hasExactKeys,
   isRecord
 } from "./api-response-shape";
-import { buildJobListPath, getJobListOperation } from "./contract";
+import {
+  buildJobListPath,
+  getJobListOperation,
+  JOB_LIST_RESPONSE_KEYS,
+  JOB_LIST_RESPONSE_SCHEMA_ID,
+  JOB_SNAPSHOT_KEYS
+} from "./contract";
 import { isPublicDateTimeString } from "./public-date-time";
-
-const JOB_LIST_SCHEMA_ID = "nmr.job.list.response.v1";
-const JOB_LIST_RESPONSE_KEYS = [
-  "schema_id",
-  "project_ref",
-  "jobs",
-  "next_cursor"
-];
-const JOB_LIST_ITEM_KEYS = [
-  "actor_ref",
-  "created_at",
-  "analysis_kind_ref",
-  "job_ref",
-  "operation_ref",
-  "project_ref",
-  "request_fingerprint",
-  "specification_fingerprint",
-  "state"
-];
 
 export type JobListQuery = {
   projectRef: string;
@@ -64,7 +51,7 @@ export type JobListItem = {
 };
 
 export type JobListSuccess = {
-  schemaId: typeof JOB_LIST_SCHEMA_ID;
+  schemaId: typeof JOB_LIST_RESPONSE_SCHEMA_ID;
   projectRef: string;
   jobs: JobListItem[];
   nextCursor: string | null;
@@ -134,6 +121,9 @@ function decodeJobListSuccess(
   expectedProjectRef: string
 ): JobListResult {
   try {
+    if (httpStatus !== 200) {
+      return malformedSuccess(httpStatus);
+    }
     const parsed: unknown = JSON.parse(bodyText);
     const response = parseJobListResponse(parsed, expectedProjectRef);
     if (response === undefined) {
@@ -158,7 +148,7 @@ function parseJobListResponse(
   }
   if (
     !hasExactKeys(value, JOB_LIST_RESPONSE_KEYS) ||
-    value.schema_id !== JOB_LIST_SCHEMA_ID ||
+    value.schema_id !== JOB_LIST_RESPONSE_SCHEMA_ID ||
     !isPublicNonEmptyText(value.project_ref) ||
     value.project_ref !== expectedProjectRef ||
     !Array.isArray(value.jobs) ||
@@ -173,7 +163,7 @@ function parseJobListResponse(
     return undefined;
   }
   return {
-    schemaId: JOB_LIST_SCHEMA_ID,
+    schemaId: JOB_LIST_RESPONSE_SCHEMA_ID,
     projectRef: value.project_ref,
     jobs: jobs as JobListItem[],
     nextCursor: value.next_cursor
@@ -186,7 +176,7 @@ function parseJobListItem(
 ): JobListItem | undefined {
   if (
     !isRecord(value) ||
-    !hasExactKeys(value, JOB_LIST_ITEM_KEYS) ||
+    !hasExactKeys(value, JOB_SNAPSHOT_KEYS) ||
     value.state !== "submitted"
   ) {
     return undefined;

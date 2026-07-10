@@ -26,6 +26,8 @@ const JOB_READ_PATH_TEMPLATE = "/v1/jobs/{job_ref}";
 const UNSAFE_PATH_SEGMENT_RE = /[/?#%\\\s]/;
 const JOB_CREATE_REQUEST_SCHEMA = "JobCreateRequestV1";
 const JOB_CREATE_RESPONSE_SCHEMA = "JobCreateResponseV1";
+const JOB_LIST_RESPONSE_SCHEMA = "JobListResponseV1";
+const JOB_SNAPSHOT_SCHEMA = "JobSnapshotV1";
 const JOB_CREATE_REQUEST_KEYS = [
   "job_ref",
   "operation_ref",
@@ -33,7 +35,8 @@ const JOB_CREATE_REQUEST_KEYS = [
   "analysis_kind_ref",
   "specification"
 ];
-const JOB_CREATE_RESPONSE_KEYS = [
+export const JOB_CREATE_RESPONSE_SCHEMA_ID = "nmr.job.create.response.v1";
+export const JOB_CREATE_RESPONSE_KEYS = [
   "schema_id",
   "actor_ref",
   "analysis_kind_ref",
@@ -44,7 +47,25 @@ const JOB_CREATE_RESPONSE_KEYS = [
   "replayed",
   "request_fingerprint",
   "specification_fingerprint"
-];
+] as const;
+export const JOB_LIST_RESPONSE_SCHEMA_ID = "nmr.job.list.response.v1";
+export const JOB_LIST_RESPONSE_KEYS = [
+  "schema_id",
+  "project_ref",
+  "jobs",
+  "next_cursor"
+] as const;
+export const JOB_SNAPSHOT_KEYS = [
+  "actor_ref",
+  "analysis_kind_ref",
+  "created_at",
+  "job_ref",
+  "operation_ref",
+  "project_ref",
+  "request_fingerprint",
+  "specification_fingerprint",
+  "state"
+] as const;
 const CONTENT_DIGEST_PARAMETER_REF =
   "#/components/parameters/ContentDigestHeader";
 declare const JSON_INTEGER: unique symbol;
@@ -127,6 +148,10 @@ function getJobCreateContractOperation(): PublicApiOperation {
   }
   if (
     !hasClosedObjectSchema(JOB_CREATE_REQUEST_SCHEMA, JOB_CREATE_REQUEST_KEYS) ||
+    !hasReviewedSchemaId(
+      JOB_CREATE_RESPONSE_SCHEMA,
+      JOB_CREATE_RESPONSE_SCHEMA_ID
+    ) ||
     !hasClosedObjectSchema(JOB_CREATE_RESPONSE_SCHEMA, JOB_CREATE_RESPONSE_KEYS)
   ) {
     throw new Error(
@@ -174,7 +199,26 @@ function getJobListContractOperation(): PublicApiOperation {
       "API contract job-list operation must expose the cursor token query schema."
     );
   }
+  if (
+    !hasJsonResponseSchema(operation, "200", JOB_LIST_RESPONSE_SCHEMA) ||
+    !hasReviewedSchemaId(JOB_LIST_RESPONSE_SCHEMA, JOB_LIST_RESPONSE_SCHEMA_ID) ||
+    !hasClosedObjectSchema(JOB_LIST_RESPONSE_SCHEMA, JOB_LIST_RESPONSE_KEYS) ||
+    !hasJobListResponseJobsSchema() ||
+    !hasClosedObjectSchema(JOB_SNAPSHOT_SCHEMA, JOB_SNAPSHOT_KEYS)
+  ) {
+    throw new Error(
+      "API contract job-list response schemas must keep the reviewed closed shapes."
+    );
+  }
   return operation;
+}
+
+export function assertJobCreateResponseContract(): void {
+  getJobCreateContractOperation();
+}
+
+export function assertJobListResponseContract(): void {
+  getJobListContractOperation();
 }
 
 export function buildJobReadPath(jobRef: string): `/${string}` {
@@ -446,7 +490,10 @@ function getJsonContentSchemaRef(value: Record<string, unknown>): unknown {
   return jsonContent.schema.$ref;
 }
 
-function hasClosedObjectSchema(name: string, requiredKeys: string[]): boolean {
+function hasClosedObjectSchema(
+  name: string,
+  requiredKeys: readonly string[]
+): boolean {
   const schema = getComponentSchema(name);
   if (!schema || schema.type !== "object" || schema.additionalProperties !== false) {
     return false;
@@ -457,7 +504,32 @@ function hasClosedObjectSchema(name: string, requiredKeys: string[]): boolean {
   return hasSameStringSet(Object.keys(schema.properties), requiredKeys);
 }
 
-function hasSameStringSet(value: unknown, expected: string[]): boolean {
+function hasReviewedSchemaId(name: string, schemaId: string): boolean {
+  const schema = getComponentSchema(name);
+  const properties = schema?.properties;
+  if (!schema || schema["x-nmr-schema-id"] !== schemaId || !isRecord(properties)) {
+    return false;
+  }
+  const schemaIdProperty = properties.schema_id;
+  return isRecord(schemaIdProperty) && schemaIdProperty.const === schemaId;
+}
+
+function hasJobListResponseJobsSchema(): boolean {
+  const schema = getComponentSchema(JOB_LIST_RESPONSE_SCHEMA);
+  const properties = schema?.properties;
+  if (!schema || !isRecord(properties)) {
+    return false;
+  }
+  const jobs = properties.jobs;
+  return (
+    isRecord(jobs) &&
+    jobs.type === "array" &&
+    isRecord(jobs.items) &&
+    jobs.items.$ref === `#/components/schemas/${JOB_SNAPSHOT_SCHEMA}`
+  );
+}
+
+function hasSameStringSet(value: unknown, expected: readonly string[]): boolean {
   return (
     Array.isArray(value) &&
     value.length === expected.length &&
