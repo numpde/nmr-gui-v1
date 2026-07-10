@@ -273,7 +273,8 @@ guard-runtime-compose-shape:
 		printf '%s\n' 'guard-nmr-api-origin-present passed without NMR_API_ORIGIN.' >&2; \
 		exit 2; \
 	} || test "$$?" -eq 2; \
-	$(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) config --format json >"$$solo_config"; \
+	NMR_API_ORIGIN=http://api.example.test \
+		$(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) config --format json >"$$solo_config"; \
 	NMR_GUI_EDGE_NETWORK=nmr_gui_edge_probe \
 	NMR_API_ORIGIN=https://api.example.test \
 		$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) config --format json >"$$edge_config"; \

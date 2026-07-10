@@ -37,6 +37,8 @@ def assert_dev_solo(config: dict[str, Any]) -> None:
     env = dev.get("environment", {})
     if env.get("NMR_API_ORIGIN_REQUIRE_HTTPS") == "1":
         raise AssertionError("dev/solo must not inherit HTTPS-only behavior")
+    if env.get("NMR_API_ORIGIN") != "http://api.example.test":
+        raise AssertionError("dev/solo must use the controlled HTTP probe API origin")
 
 
 def assert_external_edge_network(config: dict[str, Any], lane: str) -> None:
