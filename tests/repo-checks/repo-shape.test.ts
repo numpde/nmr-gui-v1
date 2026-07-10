@@ -1636,12 +1636,50 @@ describe("repository shape", () => {
     expect(proxy).toContain("if any(ord(char) < 0x21 or ord(char) == 0x7F for char in target):");
   });
 
+  it("keeps runtime env examples lane-owned and documentation-only", () => {
+    const runtimeExampleDir = listDir("config/runtime");
+    expect(runtimeExampleDir).toEqual([
+      "dev-solo.env.example",
+      "edge.env.example"
+    ]);
+    const edgeEnvExample = readRepoFile("config/runtime/edge.env.example");
+    const devSoloEnvExample = readRepoFile(
+      "config/runtime/dev-solo.env.example"
+    );
+
+    expect(edgeEnvExample).toContain("make dev/up");
+    expect(edgeEnvExample).toContain("make web/up");
+    expect(edgeEnvExample).not.toContain("make dev/solo/up");
+    expect(devSoloEnvExample).toContain("make dev/solo/up");
+    expect(devSoloEnvExample).not.toContain("make dev/up");
+    expect(devSoloEnvExample).not.toContain("make web/up");
+
+    for (const example of [edgeEnvExample, devSoloEnvExample]) {
+      expect(example).toContain("Documentation only:");
+      expect(example).toContain(
+        "Compose and Make do not load this file automatically."
+      );
+      expect(example).toContain("NMR_API_ORIGIN=");
+    }
+    expect(edgeEnvExample).toContain("NMR_GUI_EDGE_NETWORK=");
+    expect(edgeEnvExample).not.toContain("NMR_GUI_DEV_HOST_PORT=");
+    expect(devSoloEnvExample).toContain("NMR_GUI_DEV_HOST_PORT=");
+    expect(devSoloEnvExample).not.toContain("NMR_GUI_EDGE_NETWORK=");
+
+    const executableSurface = ["Makefile", ...walk("docker/compose")];
+    for (const relativePath of executableSurface) {
+      expect(
+        readRepoFile(relativePath),
+        `${relativePath} must not load files from config/runtime`
+      ).not.toContain("config/runtime/");
+    }
+  });
+
   it("keeps dev runtime config explicit and splits edge from solo exposure", () => {
     const devBaseCompose = readRepoFile("docker/compose/dev.base.yml");
     const devEdgeCompose = readRepoFile("docker/compose/dev.up.yml");
     const devSoloCompose = readRepoFile("docker/compose/dev.solo.up.yml");
     const sharedEdgeCompose = readRepoFile("docker/compose/shared-edge.yml");
-    const devEnvExample = readRepoFile("config/runtime/dev.env.example");
     expect(devBaseCompose).toContain(
       'NMR_API_ORIGIN: "${NMR_API_ORIGIN:-}"'
     );
@@ -1673,27 +1711,15 @@ describe("repository shape", () => {
     expect(devSoloCompose).not.toContain("NMR_API_ORIGIN_REQUIRE_HTTPS");
     expect(devSoloCompose).not.toContain("networks:");
     expect(devSoloCompose).not.toContain("NMR_GUI_EDGE_NETWORK");
-    expect(devBaseCompose).not.toContain("config/runtime/dev.env.example");
-    expect(devSoloCompose).not.toContain("config/runtime/dev.env.example");
-    expect(devEnvExample).toContain(
-      "NMR_API_ORIGIN=https://127.0.0.1:8000"
-    );
-    expect(devEnvExample).toContain("NMR_GUI_DEV_HOST_PORT=5177");
-    expect(devEnvExample).not.toContain("NMR_GUI_DEV_PORT");
-    expect(devEnvExample).not.toContain(
-      "NMR_API_ORIGIN=http://127.0.0.1:8000"
-    );
   });
 
   it("keeps web runtime config explicit and edge-routed", () => {
     const webCompose = readRepoFile("docker/compose/web.up.yml");
-    const webEnvExample = readRepoFile("config/runtime/web.env.example");
     expect(webCompose).toContain(
       'NMR_API_ORIGIN: "${NMR_API_ORIGIN:-}"'
     );
     expect(webCompose).not.toContain("ports:");
     expect(webCompose).not.toContain("NMR_GUI_WEB_HOST_PORT");
-    expect(webCompose).not.toContain("config/runtime/web.env.example");
 
     const webBuildCompose = readRepoFile(
       "docker/compose/web.build-from-source.yml"
@@ -1710,8 +1736,6 @@ describe("repository shape", () => {
     expect(composeServiceBlock(webCompose, "web")).toContain("edge:");
     expect(webCompose).toContain("aliases:");
     expect(webCompose).toContain("- nmr-gui-web");
-    expect(webEnvExample).toContain("NMR_GUI_EDGE_NETWORK=");
-    expect(webEnvExample).not.toContain("NMR_GUI_WEB_HOST_PORT");
   });
 
   it("keeps web runtime headers and generated config cache posture explicit", () => {
