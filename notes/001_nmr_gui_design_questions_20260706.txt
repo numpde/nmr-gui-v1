@@ -1235,3 +1235,41 @@ the app toolchain explicitly if it needs to import the root snapshot, and keep
 all route/shape constants derived from that one snapshot. The app-owned wrapper
 belongs under `app/src/api/` and should be the only place normal feature code
 touches the raw contract JSON.
+
+Decision 104: API-generated signing credential import
+
+Choice: Supersede the signing-credential persistence clause of Decision 29 and
+the credential behavior in Decisions 30, 31, 32, 36, 39, 85, and 86 with
+direct import of the API's `client-signing.json` artifact. The operator selects
+a JSON file or pastes the complete document; the GUI validates the v1 bootstrap
+identity, imports its PKCS#8 Ed25519 private key as a non-extractable
+signing-only `CryptoKey`, and uses `credential_ref` unchanged as the RFC 9421
+`keyid`.
+
+Consequence: The GUI no longer accepts a raw seed or a separately editable key
+ID, and it does not offer reveal or remember controls. Imported credential
+material and metadata are session-only. The transient JSON is cleared after
+every import attempt; replacement retains the current credential unless a new
+one imports successfully; Forget clears only in-memory state. The supplied
+SPKI key is imported for verification, proved against the private key, and
+hashed for the displayed public-key fingerprint. Invalid JSON, invalid
+documents, malformed PEM, unsupported algorithms or browsers, and unusable key
+material remain distinct safe errors that never echo credential contents.
+
+The old local-storage key ID and seed names remain in production only in a
+narrow, best-effort migration cleanup. Verbose console preference storage is a
+separate diagnostics concern. Native Web Crypto Ed25519 remains the sole
+implementation; unsupported browsers fail explicitly without a JavaScript
+crypto fallback.
+
+Decision 105: UI dependency threshold
+
+Choice: Refine Decisions 43 and 44: use native accessible controls and
+app-owned CSS until a repeated interaction or icon need justifies a dependency.
+
+Consequence: Radix and lucide remain allowed, not mandatory baseline
+dependencies. The current file input, textarea, checkbox, and text-command
+buttons do not justify either package. Keep the existing small global
+stylesheet while the app remains one operational surface; introduce CSS modules
+when a real component boundary needs scoped ownership rather than adding them
+ceremonially.

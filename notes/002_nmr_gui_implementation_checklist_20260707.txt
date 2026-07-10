@@ -493,12 +493,16 @@ Pledge:
 
 Checklist:
 
-- [x] Add `app/src/auth/` modules for key seed parsing, public-key derivation,
-      nonce generation, timestamp policy, PKCS#8 wrapping, and signing.
-- [x] Accept a 32-byte raw private seed as hex text.
-- [x] Accept a credential key id field.
-- [x] Import the seed through a deterministic Ed25519 PKCS#8 wrapper using Web
-      Crypto.
+The raw-seed and separate-key-ID items below record the completed first
+implementation. Decision 104 superseded them; commits `13d6580`, `26999fc`,
+and `4ac873c` replaced and removed those paths.
+
+- [x] Historical: add key seed parsing, derivation, PKCS#8 wrapping, and signing
+      modules. Superseded by direct API credential import.
+- [x] Historical: accept a 32-byte raw private seed as hex text. Removed.
+- [x] Historical: accept a separate credential key ID field. Removed.
+- [x] Historical: import a deterministically wrapped seed with Web Crypto.
+      Replaced by canonical PKCS#8 import from `client-signing.json`.
 - [x] Feature-detect native Web Crypto Ed25519 support and expose an
       unsupported-browser state instead of silently falling back.
 - [x] Do not add a JavaScript crypto fallback dependency in the first version.
@@ -506,18 +510,20 @@ Checklist:
       encoded unpadded base64url.
 - [x] Use browser clock timestamps with `created=now` and `expires=now+60s`.
 - [x] Add app-owned redaction helpers for request previews and logs.
-- [x] Treat key id as displayable credential metadata, but never treat the raw
-      private seed as displayable outside the password input.
+- [x] Historical: display key ID metadata while confining the raw seed to its
+      password input. Replaced by read-only imported Credential ID and no seed
+      input.
 - [x] Add unit tests for:
-      - [x] seed validation and normalization
-      - [x] PKCS#8 wrapper bytes
+      - [x] historical seed validation and normalization, since removed
+      - [x] historical PKCS#8 wrapper bytes, replaced by canonical DER checks
       - [x] 64-byte signatures
       - [x] nonce shape
       - [x] timestamp shape
       - [x] Web Crypto Ed25519 capability detection
       - [x] unsupported-browser state mapping
       - [x] redaction of authorization/signature previews
-      - [x] private seed never appearing in rendered diagnostics/log payloads
+      - [x] credential material never appearing in rendered diagnostics/log
+            payloads
 
 Done means:
 
@@ -545,24 +551,22 @@ Pledge:
 Checklist:
 
 - [x] Implement `app/src/features/auth-diagnostic/`.
-- [x] Add credential key id input.
-- [x] Add raw private seed password input with reveal toggle.
-- [x] Keep reveal state as local UI state only; do not persist it.
-- [x] Default "remember in this browser" to checked; allow opt-out.
-- [x] Store remembered key id metadata only; never store raw private seed in
-      localStorage.
-- [x] Clear any legacy remembered raw seed value on load.
-- [x] Use auth-module-owned, app-scoped `localStorage` keys.
+- [x] Historical: add separate key ID and raw-seed inputs with reveal and
+      remember controls. Decision 104 removed all four controls.
+- [x] Historical: persist key ID metadata but never the raw seed. Current
+      credentials and metadata are entirely session-only.
+- [x] Clear legacy remembered key ID and raw-seed values independently on load.
+- [x] Keep only app-scoped verbose-preference and legacy-cleanup storage keys.
 - [x] Add a clear Forget action.
-- [x] Test that opt-out avoids localStorage writes.
-- [x] Test that Forget removes the exact persisted key id and legacy seed keys.
-- [x] Test that reveal state is not persisted.
-- [x] Test that private seed text appears only in the credential input/reveal
-      state, not in previews, developer panel output, logs, screenshots, or
-      request inspectors.
+- [x] Test that credential JSON, PEM, Credential ID, and `CryptoKey` state are
+      never persisted.
+- [x] Test that mount-time migration cleanup attempts both legacy keys even
+      when one removal fails.
+- [x] Test that transient credential JSON is cleared after every import attempt
+      and never reaches previews, developer output, logs, or request inspectors.
 - [x] Show local signing preview:
-      - [x] normalized key id
-      - [x] derived public key or fingerprint
+      - [x] unchanged imported Credential ID
+      - [x] verified public-key fingerprint
       - [x] signature base
       - [x] signed headers with private material redacted
 - [x] Add optional live authenticated probe after selecting the cheapest safe
@@ -579,14 +583,17 @@ Checklist:
       normal app code.
 - [x] Do not introduce third-party scripts, analytics, remote fonts, or remote
       image assets for the UI.
-- [ ] Use Radix primitives where useful, app-owned CSS, and lucide icons.
+- [x] Use app-owned CSS and native accessible controls; do not add Radix or
+      lucide when the current file, textarea, and text-command controls do not
+      benefit from those dependencies.
 - [x] Avoid landing-page layout, decorative backgrounds, card mosaics, and
       marketing copy.
 
 Done means:
 
-- [x] A local user can enter credentials, preview what will be signed, and run
-      an authenticated probe without exposing private seed material.
+- [x] A local user can import an API-generated credential, preview what will be
+      signed, and run authenticated operations without exposing private key
+      material.
 - [x] Unsupported Web Crypto capability is visible as a product state, not a
       console-only failure.
 
@@ -784,6 +791,20 @@ Checklist:
       matches, rebuilding when stale and reusing a matching image.
       Validated with stale-rebuild and matching-reuse checks, `make tests`, and
       `make tests/repo-checks`.
+- [x] Commit `13d6580`: import the API-generated `client-signing.json`
+      document, validate its v1 identity and canonical Ed25519 PKCS#8/SPKI
+      structures, prove the key pair, and keep the private key non-extractable
+      and signing-only. Validated with adversarial importer coverage,
+      `make tests/unit`, and `make tests/repo-checks`.
+- [x] Commit `26999fc`: bind RFC 9421 signing to the imported credential and
+      replace raw seed/key ID entry with transient file-or-paste import,
+      session-only loaded state, Replace, Cancel, and Forget behavior.
+      Validated with `make tests/unit`, `make tests/repo-checks`, and repeated
+      security, state, and accessibility audits.
+- [x] Commit `4ac873c`: delete the raw-seed, remembered-key-ID, and legacy
+      credential metadata APIs; isolate best-effort legacy-key cleanup from
+      verbose diagnostics preference storage. Validated with `make tests` and
+      repeated DRY, persistence, and regression audits.
 
 Residuals:
 
