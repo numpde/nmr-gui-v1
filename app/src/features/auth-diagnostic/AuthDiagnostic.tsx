@@ -1101,10 +1101,8 @@ function PreviewPanel({
               <input
                 id="job-create-operation-ref"
                 autoComplete="off"
+                readOnly
                 value={jobCreateForm.operationRef}
-                onChange={(event) =>
-                  onJobCreateFormChange({ operationRef: event.currentTarget.value })
-                }
               />
             </label>
             <button

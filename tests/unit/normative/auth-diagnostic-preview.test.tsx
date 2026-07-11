@@ -17,6 +17,7 @@ import type {
 import type {
   JobCreateResult
 } from "../../../src/api/job-create";
+import { createJobCreateOperationRef } from "../../../src/api/job-create-operation-ref";
 import type {
   JobListItem,
   JobListResult,
@@ -39,6 +40,10 @@ import {
   CLIENT_SIGNING_PRIVATE_KEY_PEM as PRIVATE_KEY_PEM
 } from "../helpers/client-signing-credential";
 
+vi.mock("../../../src/api/job-create-operation-ref", () => ({
+  createJobCreateOperationRef: vi.fn()
+}));
+
 const RUNTIME_CONFIG = {
   nmrApiOrigin: "https://api.example.test"
 };
@@ -48,6 +53,8 @@ describe("AuthDiagnostic signing preview", () => {
   beforeEach(() => {
     window.localStorage.clear();
     vi.restoreAllMocks();
+    vi.mocked(createJobCreateOperationRef).mockReset();
+    vi.mocked(createJobCreateOperationRef).mockReturnValue("operation:one");
   });
 
   afterEach(() => {
@@ -1392,7 +1399,6 @@ describe("AuthDiagnostic signing preview", () => {
 
   it.each([
     ["job_ref", "Job-create job_ref must be public non-empty text."],
-    ["operation_ref", "Job-create operation_ref must be public non-empty text."],
     ["project_ref", "Job-create project_ref must be public non-empty text."],
     [
       "analysis_kind_ref",
@@ -1434,6 +1440,9 @@ describe("AuthDiagnostic signing preview", () => {
 
   it("generates a stable operation_ref and replaces it only on request", async () => {
     const user = userEvent.setup();
+    vi.mocked(createJobCreateOperationRef)
+      .mockReturnValueOnce("operation:one")
+      .mockReturnValueOnce("operation:two");
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
       status: "network-error",
       message: "request failed"
@@ -1447,9 +1456,8 @@ describe("AuthDiagnostic signing preview", () => {
 
     await enterReadyCredential(user);
     const operationRef = screen.getByLabelText("operation_ref") as HTMLInputElement;
-    expect(operationRef.value).toMatch(
-      /^operation:job-create:[0-9a-f]{32}$/
-    );
+    expect(operationRef.readOnly).toBe(true);
+    expect(operationRef.value).toBe("operation:one");
     const initialOperationRef = operationRef.value;
 
     await user.type(screen.getByLabelText("job_ref"), "job:one");
@@ -1465,10 +1473,7 @@ describe("AuthDiagnostic signing preview", () => {
     expect(operationRef.value).toBe(initialOperationRef);
 
     await user.click(screen.getByRole("button", { name: "New operation" }));
-    expect(operationRef.value).toMatch(
-      /^operation:job-create:[0-9a-f]{32}$/
-    );
-    expect(operationRef.value).not.toBe(initialOperationRef);
+    expect(operationRef.value).toBe("operation:two");
   });
 
   it("shows successful job-create responses without exposing request data", async () => {
@@ -1633,7 +1638,6 @@ describe("AuthDiagnostic signing preview", () => {
     await enterReadyCredential(user);
     await enterJobCreateFormWithValues(user, {
       jobRef: "job",
-      operationRef: "id",
       projectRef: "id",
       analysisKindRef: "nmr",
       specificationJson: JSON.stringify({ note: "bad" })
@@ -1814,7 +1818,6 @@ async function enterJobCreateForm(
 ) {
   await enterJobCreateFormWithValues(user, {
     jobRef: "job:one",
-    operationRef: "operation:one",
     projectRef: "project:alpha",
     analysisKindRef: "analysis:nmr",
     specificationJson
@@ -1825,15 +1828,12 @@ async function enterJobCreateFormWithValues(
   user: ReturnType<typeof userEvent.setup>,
   values: {
     jobRef: string;
-    operationRef: string;
     projectRef: string;
     analysisKindRef: string;
     specificationJson: string;
   }
 ) {
   await user.type(screen.getByLabelText("job_ref"), values.jobRef);
-  await user.clear(screen.getByLabelText("operation_ref"));
-  await user.type(screen.getByLabelText("operation_ref"), values.operationRef);
   await user.type(getCreateJobSection().getByLabelText("project_ref"), values.projectRef);
   await user.type(screen.getByLabelText("analysis_kind_ref"), values.analysisKindRef);
   const specification = screen.getByLabelText(
