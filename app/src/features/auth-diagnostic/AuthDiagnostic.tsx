@@ -63,8 +63,18 @@ type AuthPreviewPorts = {
 
 type PreviewState =
   | { status: "idle" }
+  | {
+      status: "loading";
+      credentialRevision: number;
+      apiOrigin: string;
+    }
   | { status: "https-required" }
-  | { status: "invalid"; message: string }
+  | {
+      status: "invalid";
+      credentialRevision: number;
+      apiOrigin: string;
+      message: string;
+    }
   | {
       status: "ready";
       credentialRevision: number;
@@ -179,6 +189,7 @@ export function AuthDiagnostic({
   const [importError, setImportError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const fileReadAbortController = useRef<AbortController | null>(null);
   const pasteInputRef = useRef<HTMLTextAreaElement>(null);
   const replaceButtonRef = useRef<HTMLButtonElement>(null);
   const focusAfterImportRef = useRef<"file" | "paste" | "replace" | null>(null);
@@ -257,6 +268,7 @@ export function AuthDiagnostic({
       abortActiveRequest(probeAbortController);
       abortActiveRequest(jobListAbortController);
       abortActiveRequest(jobCreateAbortController);
+      abortActiveRequest(fileReadAbortController);
       probeGeneration.current += 1;
       jobListGeneration.current += 1;
       jobCreateGeneration.current += 1;
@@ -314,6 +326,7 @@ export function AuthDiagnostic({
 
   function cancelCredentialImport() {
     importGeneration.current += 1;
+    abortActiveRequest(fileReadAbortController);
     setImporting(false);
     setImportError(null);
     setPastedJson("");
@@ -394,8 +407,10 @@ export function AuthDiagnostic({
     }
     setImporting(true);
     setImportError(null);
+    const fileReadController = new AbortController();
+    fileReadAbortController.current = fileReadController;
     try {
-      const jsonText = await readBlobText(file);
+      const jsonText = await readBlobText(file, fileReadController.signal);
       if (importGeneration.current !== generation) {
         return;
       }
@@ -407,7 +422,19 @@ export function AuthDiagnostic({
       finishCredentialImportFailure(
         safeCredentialImportError(new Error("Credential file could not be read."))
       );
+    } finally {
+      releaseActiveRequest(fileReadAbortController, fileReadController);
     }
+  }
+
+  function handlePastedJsonChange(event: ChangeEvent<HTMLTextAreaElement>) {
+    const nextValue = event.currentTarget.value;
+    if (utf8ByteLength(nextValue) > MAX_CREDENTIAL_DOCUMENT_BYTES) {
+      setImportError(CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE);
+      return;
+    }
+    setImportError(null);
+    setPastedJson(nextValue);
   }
 
   function forgetCredential() {
@@ -435,6 +462,11 @@ export function AuthDiagnostic({
         setPreview({ status: "https-required" });
         return;
       }
+      setPreview({
+        status: "loading",
+        credentialRevision: currentCredentialRevision,
+        apiOrigin: currentApiOrigin
+      });
 
       try {
         const signingMaterial = await buildProbeSigningMaterial({
@@ -462,6 +494,8 @@ export function AuthDiagnostic({
         if (!cancelled) {
           setPreview({
             status: "invalid",
+            credentialRevision: currentCredentialRevision,
+            apiOrigin: currentApiOrigin,
             message: "Credential signing preview could not be built."
           });
         }
@@ -733,7 +767,7 @@ export function AuthDiagnostic({
       }
       setJobCreate({
         status: "invalid",
-        message: safeSignedActionError(error, "Job create could not be signed.")
+        message: safeJobCreateActionError(error)
       });
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot(null);
@@ -742,6 +776,13 @@ export function AuthDiagnostic({
       releaseActiveRequest(jobCreateAbortController, workflow.controller);
     }
   }
+
+  const currentPreview = deriveCurrentPreview(
+    preview,
+    credential,
+    credentialRevision,
+    apiClient.origin
+  );
 
   return (
     <section className="diagnostic-panel" aria-labelledby="app-title">
@@ -770,8 +811,6 @@ export function AuthDiagnostic({
               id="credential-import-status"
               className="credential-status"
               role="status"
-              aria-live="polite"
-              aria-atomic="true"
             >
               {credentialImportStatus(credential, importMode, importError, importing)}
             </p>
@@ -801,7 +840,7 @@ export function AuthDiagnostic({
                       Paste JSON
                     </button>
                   ) : null}
-                  {credential !== null && importMode === "file" ? (
+                  {importMode === "file" && (credential !== null || importing) ? (
                     <button
                       type="button"
                       className="secondary-button"
@@ -820,7 +859,7 @@ export function AuthDiagnostic({
                         ref={pasteInputRef}
                         autoComplete="off"
                         value={pastedJson}
-                        onChange={(event) => setPastedJson(event.currentTarget.value)}
+                        onChange={handlePastedJsonChange}
                         disabled={importing}
                       />
                     </label>
@@ -884,19 +923,20 @@ export function AuthDiagnostic({
           </div>
         </form>
       </div>
-      <ul
-        className="state-list"
-        aria-label="Workflow state"
-        aria-live="polite"
-        aria-atomic="true"
-      >
+      <ul className="state-list" aria-label="Workflow state">
         <li>
           <span>Credential</span>
           <strong>{credential === null ? "Not loaded" : "Loaded"}</strong>
         </li>
         <li>
           <span>Signing preview</span>
-          <strong>{preview.status === "ready" ? "Ready" : "Unavailable"}</strong>
+          <strong role="status">
+            {currentPreview.status === "ready"
+              ? "Ready"
+              : currentPreview.status === "loading"
+                ? "Preparing"
+                : "Unavailable"}
+          </strong>
         </li>
         <li>
           <span>API probe</span>
@@ -904,7 +944,7 @@ export function AuthDiagnostic({
         </li>
       </ul>
       <PreviewPanel
-        preview={preview}
+        preview={currentPreview}
         probe={probe}
         projectRef={projectRef}
         jobList={jobList}
@@ -967,6 +1007,17 @@ function PreviewPanel({
     );
   }
 
+  if (preview.status === "loading") {
+    return (
+      <section className="preview-panel" aria-label="Signing preview">
+        <h2>Signing preview</h2>
+        <p role="status">
+          Preparing signing preview.
+        </p>
+      </section>
+    );
+  }
+
   if (preview.status === "invalid") {
     return (
       <section className="preview-panel" aria-label="Signing preview">
@@ -1013,7 +1064,9 @@ function PreviewPanel({
         >
           {probe.status === "running" ? "Running probe" : "Run signed probe"}
         </button>
-        <span>{probeMessage(probe)}</span>
+        <span role="status">
+          {probeMessage(probe)}
+        </span>
       </div>
       <section className="job-create-panel" aria-label="Create job">
         <h3>Create job</h3>
@@ -1040,18 +1093,17 @@ function PreviewPanel({
               }
             />
           </label>
-          <div className="field">
+          <label className="field" htmlFor="job-create-project-ref">
             <span>project_ref</span>
             <input
               id="job-create-project-ref"
-              aria-label="create project_ref"
               autoComplete="off"
               value={jobCreateForm.projectRef}
               onChange={(event) =>
                 onJobCreateFormChange({ projectRef: event.currentTarget.value })
               }
             />
-          </div>
+          </label>
           <label className="field" htmlFor="job-create-analysis-kind-ref">
             <span>analysis_kind_ref</span>
             <input
@@ -1086,7 +1138,9 @@ function PreviewPanel({
           >
             {jobCreate.status === "running" ? "Creating job" : "Create job"}
           </button>
-          <span>{jobCreateMessage(jobCreate)}</span>
+          <span role="status">
+            {jobCreateMessage(jobCreate)}
+          </span>
         </div>
         <JobCreateResultView jobCreate={jobCreate} />
       </section>
@@ -1177,23 +1231,67 @@ function previewMatchesCurrentCredential(
   );
 }
 
+function deriveCurrentPreview(
+  preview: PreviewState,
+  credential: ImportedSigningCredential | null,
+  credentialRevision: number,
+  apiOrigin: string
+): PreviewState {
+  if (credential === null) {
+    return { status: "idle" };
+  }
+  if (apiOrigin.startsWith("http://")) {
+    return { status: "https-required" };
+  }
+  if (
+    (preview.status === "ready" ||
+      preview.status === "loading" ||
+      preview.status === "invalid") &&
+    preview.credentialRevision === credentialRevision &&
+    preview.apiOrigin === apiOrigin
+  ) {
+    return preview;
+  }
+  return {
+    status: "loading",
+    credentialRevision,
+    apiOrigin
+  };
+}
+
 function JobListResultView({ jobList }: { jobList: JobListState }) {
   if (jobList.status === "idle") {
-    return <p>Job list not run.</p>;
+    return (
+      <p role="status">
+        Job list not run.
+      </p>
+    );
   }
   if (jobList.status === "running") {
-    return <p>Listing jobs.</p>;
+    return (
+      <p role="status">
+        Listing jobs.
+      </p>
+    );
   }
   if (jobList.status === "invalid") {
-    return <p>{jobList.message}</p>;
+    return (
+      <p role="status">
+        {jobList.message}
+      </p>
+    );
   }
   if (jobList.status !== "success") {
-    return <p>{jobListMessage(jobList)}</p>;
+    return (
+      <p role="status">
+        {jobListMessage(jobList)}
+      </p>
+    );
   }
 
   return (
     <div className="job-list-result">
-      <p>
+      <p role="status">
         First page ({jobList.httpStatus}): {jobList.response.jobs.length} jobs
       </p>
       {jobList.response.jobs.length > 0 ? (
@@ -1434,11 +1532,23 @@ function releaseActiveRequest(
   }
 }
 
-async function readBlobText(blob: Blob): Promise<string> {
+async function readBlobText(blob: Blob, signal?: AbortSignal): Promise<string> {
   if (typeof FileReader !== "undefined") {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
+      const cleanup = () => {
+        signal?.removeEventListener("abort", abortReader);
+      };
+      const abortReader = () => {
+        reader.abort();
+      };
+      if (signal?.aborted) {
+        reject(new Error("Credential file read was aborted."));
+        return;
+      }
+      signal?.addEventListener("abort", abortReader, { once: true });
       reader.onload = () => {
+        cleanup();
         if (typeof reader.result === "string") {
           resolve(reader.result);
         } else {
@@ -1446,20 +1556,34 @@ async function readBlobText(blob: Blob): Promise<string> {
         }
       };
       reader.onerror = () => {
+        cleanup();
         reject(reader.error ?? new Error("Credential file could not be read."));
       };
-      reader.onabort = () =>
+      reader.onabort = () => {
+        cleanup();
         reject(new Error("Credential file read was aborted."));
+      };
       reader.readAsText(blob);
     });
   }
 
+  if (signal?.aborted) {
+    throw new Error("Credential file read was aborted.");
+  }
   const blobWithText = blob as Blob & { text?: () => Promise<string> };
   if (typeof blobWithText.text === "function") {
-    return blobWithText.text();
+    const text = await blobWithText.text();
+    if (signal?.aborted) {
+      throw new Error("Credential file read was aborted.");
+    }
+    return text;
   }
   if (typeof blob.arrayBuffer === "function") {
-    return new TextDecoder().decode(await blob.arrayBuffer());
+    const text = new TextDecoder().decode(await blob.arrayBuffer());
+    if (signal?.aborted) {
+      throw new Error("Credential file read was aborted.");
+    }
+    return text;
   }
   throw new Error("Credential file could not be read.");
 }
@@ -1494,7 +1618,22 @@ function safeSignedActionError(error: unknown, fallback: string): string {
     return fallback;
   }
   const safeMessages = new Set([
-    "Project reference is required for the job-list query.",
+    "Project reference is required for the job-list query."
+  ]);
+  return safeMessages.has(error.message) ? error.message : fallback;
+}
+
+function safeJobCreateActionError(error: unknown): string {
+  const fallback = "Job create could not be signed.";
+  if (!(error instanceof Error)) {
+    return fallback;
+  }
+  const safeMessages = new Set([
+    "Job-create job_ref must be public non-empty text.",
+    "Job-create operation_ref must be public non-empty text.",
+    "Job-create project_ref must be public non-empty text.",
+    "Job-create analysis_kind_ref must be public non-empty text.",
+    "Job-create body exceeds the API contract body budget.",
     "Job-create specification must be valid JSON.",
     "Job-create specification must be a JSON integer tree."
   ]);

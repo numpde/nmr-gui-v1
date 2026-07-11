@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -22,7 +29,10 @@ import {
 } from "../../../src/auth/rfc9421-signing";
 import { readVerboseLogging } from "../../../src/diagnostics/verbose-preference-storage";
 import { AuthDiagnostic } from "../../../src/features/auth-diagnostic/AuthDiagnostic";
-import type { ImportedSigningCredential } from "../../../src/auth/client-signing-credential";
+import {
+  importClientSigningJson as importClientSigningJsonImpl,
+  type ImportedSigningCredential
+} from "../../../src/auth/client-signing-credential";
 
 const RUNTIME_CONFIG = {
   nmrApiOrigin: "https://api.example.test"
@@ -52,6 +62,7 @@ describe("AuthDiagnostic signing preview", () => {
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
   });
 
   it("shows local signing material without exposing imported JSON or PEM", async () => {
@@ -125,6 +136,58 @@ describe("AuthDiagnostic signing preview", () => {
     expect(fileInput.files).toHaveLength(0);
   });
 
+  it("offers a usable cancel while an initial file read is pending", async () => {
+    const user = userEvent.setup();
+    const abortSpy = vi.fn();
+    let pendingReader: PendingFileReader | undefined;
+    const importClientSigningJson = vi.fn(importClientSigningJsonImpl);
+    class PendingFileReader {
+      result: string | null = null;
+      error: DOMException | null = null;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onabort: (() => void) | null = null;
+
+      constructor() {
+        pendingReader = this;
+      }
+
+      readAsText() {}
+
+      abort() {
+        abortSpy();
+        this.onabort?.();
+      }
+    }
+    vi.stubGlobal("FileReader", PendingFileReader);
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ importClientSigningJson }}
+      />
+    );
+
+    const fileInput = screen.getByLabelText(
+      "API client-signing JSON"
+    ) as HTMLInputElement;
+    await user.upload(
+      fileInput,
+      new File([CREDENTIAL_JSON], "pending.json", { type: "application/json" })
+    );
+
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    expect((cancel as HTMLButtonElement).disabled).toBe(false);
+    await user.click(cancel);
+
+    expect(abortSpy).toHaveBeenCalledTimes(1);
+    expect(fileInput.files).toHaveLength(0);
+    pendingReader!.result = CREDENTIAL_JSON;
+    pendingReader!.onload?.();
+    await Promise.resolve();
+    expect(importClientSigningJson).not.toHaveBeenCalled();
+    expect(screen.queryByText(CREDENTIAL_ID)).toBeNull();
+  });
+
   it("retains the loaded credential until replacement succeeds or is cancelled", async () => {
     const user = userEvent.setup();
     render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
@@ -144,18 +207,26 @@ describe("AuthDiagnostic signing preview", () => {
     expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
   });
 
-  it("rejects oversized pasted documents with a bounded safe error", async () => {
+  it("rejects oversized padded ASCII without replacing the last accepted paste", async () => {
     const user = userEvent.setup();
     render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
     await user.click(screen.getByRole("button", { name: "Paste JSON" }));
-    fireEvent.change(screen.getByLabelText("Credential JSON"), {
-      target: { value: "x".repeat(64 * 1024 + 1) }
+    const textarea = screen.getByLabelText("Credential JSON") as HTMLTextAreaElement;
+    const accepted = `${CREDENTIAL_JSON}${" ".repeat(
+      64 * 1024 - new TextEncoder().encode(CREDENTIAL_JSON).length
+    )}`;
+    const oversized = `${accepted} `;
+    fireEvent.change(textarea, {
+      target: { value: accepted }
     });
-    await user.click(screen.getByRole("button", { name: "Import pasted JSON" }));
+    fireEvent.change(textarea, {
+      target: { value: oversized }
+    });
 
     expect(screen.getByRole("alert").textContent).toBe(
       "Client-signing credential import failed. The document is invalid or exceeds the 64 KiB limit."
     );
+    expect(textarea.value).toBe(accepted);
   });
 
   it("invalidates a pending import before rejecting an oversized file selection", async () => {
@@ -221,7 +292,11 @@ describe("AuthDiagnostic signing preview", () => {
 
     await enterReadyCredential(user);
     await replaceCredential(user, false);
-    expect(screen.getByText("Unavailable")).toBeTruthy();
+    expect(screen.getByText("Preparing")).toBeTruthy();
+    expect(screen.getByText("Preparing signing preview.")).toBeTruthy();
+    expect(
+      screen.queryByText("https://api.example.test/v1/jobs/job:diagnostic-probe")
+    ).toBeNull();
     expect(screen.queryByRole("button", { name: "Run signed probe" })).toBeNull();
     expect(buildSigningMaterial).toHaveBeenCalledTimes(2);
     expect(signSigningMaterial).not.toHaveBeenCalled();
@@ -245,13 +320,45 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.type(screen.getByLabelText("project_ref"), "project:alpha");
+    await user.type(jobListProjectRefInput(), "project:alpha");
     await replaceCredential(user, false);
-    expect(screen.getByText("Unavailable")).toBeTruthy();
+    expect(screen.getByText("Preparing")).toBeTruthy();
+    expect(
+      screen.queryByText("https://api.example.test/v1/jobs/job:diagnostic-probe")
+    ).toBeNull();
     expect(screen.queryByRole("button", { name: "List jobs" })).toBeNull();
     expect(buildSigningMaterial).toHaveBeenCalledTimes(2);
     expect(signSigningMaterial).not.toHaveBeenCalled();
     expect(runJobList).not.toHaveBeenCalled();
+  });
+
+  it("does not render a preview from the previous API origin", async () => {
+    const user = userEvent.setup();
+    const buildSigningMaterial = buildSigningMaterialWithPendingPreviewRefresh();
+    const { rerender } = render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ buildSigningMaterial }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    expect(
+      screen.getByText("https://api.example.test/v1/jobs/job:diagnostic-probe")
+    ).toBeTruthy();
+
+    rerender(
+      <AuthDiagnostic
+        runtimeConfig={{ nmrApiOrigin: "https://next-api.example.test" }}
+        authPreviewPorts={{ buildSigningMaterial }}
+      />
+    );
+
+    expect(screen.getByText("Preparing signing preview.")).toBeTruthy();
+    expect(
+      screen.queryByText("https://api.example.test/v1/jobs/job:diagnostic-probe")
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Run signed probe" })).toBeNull();
   });
 
   it("shows an explicit HTTPS-required state for local HTTP API origins", async () => {
@@ -522,7 +629,7 @@ describe("AuthDiagnostic signing preview", () => {
     expect(details.value).toContain('"owner": "probe"');
     expect(details.value).toContain('"responseStatus": 200');
 
-    await user.type(screen.getByLabelText("project_ref"), "project:alpha");
+    await user.type(jobListProjectRefInput(), "project:alpha");
 
     await waitFor(() => {
       expect(screen.getAllByText("Success (200)").length).toBeGreaterThan(0);
@@ -554,7 +661,7 @@ describe("AuthDiagnostic signing preview", () => {
       expect(screen.getAllByText("Running").length).toBeGreaterThan(0);
     });
 
-    await user.type(screen.getByLabelText("project_ref"), "project:alpha");
+    await user.type(jobListProjectRefInput(), "project:alpha");
     resolveProbe?.({
       status: "success",
       httpStatus: 200
@@ -596,7 +703,7 @@ describe("AuthDiagnostic signing preview", () => {
       expect(runProbe).toHaveBeenCalledTimes(1);
     });
 
-    await user.type(screen.getByLabelText("project_ref"), "project:alpha");
+    await user.type(jobListProjectRefInput(), "project:alpha");
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await waitFor(() => {
       expect(screen.getByText("First page (200): 0 jobs")).toBeTruthy();
@@ -640,7 +747,7 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.type(screen.getByLabelText("project_ref"), "project:alpha");
+    await user.type(jobListProjectRefInput(), "project:alpha");
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await waitFor(() => {
       expect(runJobList).toHaveBeenCalledTimes(1);
@@ -858,7 +965,7 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.type(screen.getByLabelText("project_ref"), "project:alpha");
+    await user.type(jobListProjectRefInput(), "project:alpha");
     await user.click(screen.getByRole("button", { name: "List jobs" }));
 
     await waitFor(() => {
@@ -909,7 +1016,7 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.type(screen.getByLabelText("project_ref"), "project:alpha");
+    await user.type(jobListProjectRefInput(), "project:alpha");
     await user.click(screen.getByRole("button", { name: "List jobs" }));
 
     await waitFor(() => {
@@ -938,13 +1045,13 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.type(screen.getByLabelText("project_ref"), "project:alpha");
+    await user.type(jobListProjectRefInput(), "project:alpha");
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await waitFor(() => {
       expect(screen.getByText("First page (200): 0 jobs")).toBeTruthy();
     });
 
-    await user.type(screen.getByLabelText("project_ref"), "-next");
+    await user.type(jobListProjectRefInput(), "-next");
     await waitFor(() => {
       expect(screen.getByText("Job list not run.")).toBeTruthy();
     });
@@ -982,14 +1089,14 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.type(screen.getByLabelText("project_ref"), "project:alpha");
+    await user.type(jobListProjectRefInput(), "project:alpha");
     await user.click(screen.getByLabelText("Verbose console logging"));
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await waitFor(() => {
       expect(runJobList).toHaveBeenCalledTimes(1);
     });
 
-    fireEvent.change(screen.getByLabelText("project_ref"), {
+    fireEvent.change(jobListProjectRefInput(), {
       target: { value: "project:next" }
     });
     expect(jobListSignal?.aborted).toBe(true);
@@ -1021,7 +1128,7 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.type(screen.getByLabelText("project_ref"), "project:alpha*");
+    await user.type(jobListProjectRefInput(), "project:alpha*");
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await waitFor(() => {
       expect(
@@ -1063,7 +1170,7 @@ describe("AuthDiagnostic signing preview", () => {
 
     await enterReadyCredential(user);
     await user.click(screen.getByLabelText("Verbose console logging"));
-    await user.type(screen.getByLabelText("project_ref"), "project:alpha");
+    await user.type(jobListProjectRefInput(), "project:alpha");
     await user.click(screen.getByRole("button", { name: "List jobs" }));
 
     await waitFor(() => {
@@ -1293,6 +1400,48 @@ describe("AuthDiagnostic signing preview", () => {
     expect(runJobCreate).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["job_ref", "Job-create job_ref must be public non-empty text."],
+    ["operation_ref", "Job-create operation_ref must be public non-empty text."],
+    ["project_ref", "Job-create project_ref must be public non-empty text."],
+    [
+      "analysis_kind_ref",
+      "Job-create analysis_kind_ref must be public non-empty text."
+    ]
+  ])("surfaces the contract validation error for %s", async (label, message) => {
+    const user = userEvent.setup();
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
+
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    fireEvent.change(getCreateJobSection().getByLabelText(label), {
+      target: { value: "" }
+    });
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+
+    await waitFor(() => {
+      expect(screen.getByText(message)).toBeTruthy();
+    });
+  });
+
+  it("surfaces the contract body-budget error without exposing an implementation error", async () => {
+    const user = userEvent.setup();
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
+
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    fireEvent.change(screen.getByLabelText("specification JSON"), {
+      target: { value: JSON.stringify({ payload: "x".repeat(65536) }) }
+    });
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Job-create body exceeds the API contract body budget.")
+      ).toBeTruthy();
+    });
+  });
+
   it("shows successful job-create responses without exposing request data", async () => {
     const user = userEvent.setup();
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
@@ -1507,7 +1656,7 @@ describe("AuthDiagnostic signing preview", () => {
         .value
     ).toContain('"owner": "job-create"');
 
-    await user.type(screen.getByLabelText("create project_ref"), "-next");
+    await user.type(getCreateJobSection().getByLabelText("project_ref"), "-next");
     fireEvent.change(screen.getByLabelText("specification JSON"), {
       target: { value: "{\"charge\": 1}" }
     });
@@ -1570,10 +1719,10 @@ describe("AuthDiagnostic signing preview", () => {
     render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
 
     await enterReadyCredential(user);
-    const createProjectRef = screen.getByLabelText(
-      "create project_ref"
+    const createProjectRef = getCreateJobSection().getByLabelText(
+      "project_ref"
     ) as HTMLInputElement;
-    const listProjectRef = screen.getByLabelText("project_ref") as HTMLInputElement;
+    const listProjectRef = jobListProjectRefInput();
 
     await user.type(createProjectRef, "project:create");
     expect(createProjectRef.value).toBe("project:create");
@@ -1584,6 +1733,16 @@ describe("AuthDiagnostic signing preview", () => {
     expect(createProjectRef.value).toBe("project:create");
   });
 });
+
+function getCreateJobSection() {
+  return within(screen.getByRole("region", { name: "Create job" }));
+}
+
+function jobListProjectRefInput(): HTMLInputElement {
+  return within(screen.getByRole("region", { name: "Job list" })).getByLabelText(
+    "project_ref"
+  ) as HTMLInputElement;
+}
 
 async function enterReadyCredential(user: ReturnType<typeof userEvent.setup>) {
   await enterCredential(user);
@@ -1645,7 +1804,7 @@ async function enterJobCreateFormWithValues(
 ) {
   await user.type(screen.getByLabelText("job_ref"), values.jobRef);
   await user.type(screen.getByLabelText("operation_ref"), values.operationRef);
-  await user.type(screen.getByLabelText("create project_ref"), values.projectRef);
+  await user.type(getCreateJobSection().getByLabelText("project_ref"), values.projectRef);
   await user.type(screen.getByLabelText("analysis_kind_ref"), values.analysisKindRef);
   const specification = screen.getByLabelText(
     "specification JSON"

@@ -205,6 +205,8 @@ h1 {
 
 .state-list strong {
   font-size: 1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .preview-panel {
@@ -277,8 +279,16 @@ h1 {
 }
 
 .probe-actions span {
+  min-width: 0;
   color: #26323a;
   font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.job-create-result p,
+.job-list-result p {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .job-create-panel,
