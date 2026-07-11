@@ -146,8 +146,8 @@ type SignedJobCreateContext = {
   credentialId: string;
   signedRequest: Awaited<ReturnType<typeof signRfc9421SigningMaterial>> & {
     method: "POST";
+    body: string;
   };
-  body: string;
   redactedHeaders: Record<string, string>;
   renderSecrets: string[];
   expectedIdentifiers: {
@@ -201,7 +201,11 @@ export function AuthDiagnostic({
   const probeGeneration = useRef(0);
   const jobListGeneration = useRef(0);
   const jobCreateGeneration = useRef(0);
+  const probeAbortController = useRef<AbortController | null>(null);
+  const jobListAbortController = useRef<AbortController | null>(null);
+  const jobCreateAbortController = useRef<AbortController | null>(null);
   const importGeneration = useRef(0);
+  // Keep generation guards because abort cannot roll back a mutation accepted by the server.
   // The latest clicked signed action owns the shared developer details panel;
   // individual result states are still guarded by their own generations.
   const developerDetailsRunId = useRef(0);
@@ -226,6 +230,9 @@ export function AuthDiagnostic({
   );
 
   function invalidateSignedResults() {
+    abortActiveRequest(probeAbortController);
+    abortActiveRequest(jobListAbortController);
+    abortActiveRequest(jobCreateAbortController);
     probeGeneration.current += 1;
     jobListGeneration.current += 1;
     jobCreateGeneration.current += 1;
@@ -242,29 +249,33 @@ export function AuthDiagnostic({
   }, [verboseLogging]);
 
   useEffect(() => {
-    probeGeneration.current += 1;
-    jobListGeneration.current += 1;
-    jobCreateGeneration.current += 1;
-    setPreview({ status: "idle" });
-    setProbe({ status: "idle" });
-    setJobList({ status: "idle" });
-    setJobCreate({ status: "idle" });
-    setDeveloperSnapshot(null);
+    invalidateSignedResults();
   }, [apiClient.origin, credentialRevision]);
 
   useEffect(() => {
+    return () => {
+      abortActiveRequest(probeAbortController);
+      abortActiveRequest(jobListAbortController);
+      abortActiveRequest(jobCreateAbortController);
+      probeGeneration.current += 1;
+      jobListGeneration.current += 1;
+      jobCreateGeneration.current += 1;
+      importGeneration.current += 1;
+    };
+  }, []);
+
+  function updateProjectRef(nextProjectRef: string) {
+    abortActiveRequest(jobListAbortController);
     jobListGeneration.current += 1;
     setJobList({ status: "idle" });
     setDeveloperSnapshot((snapshot) =>
       snapshot?.owner === "job-list" ? null : snapshot
     );
-  }, [projectRef]);
-
-  function updateProjectRef(nextProjectRef: string) {
     setProjectRef(nextProjectRef);
   }
 
   function updateJobCreateForm(nextForm: Partial<JobCreateForm>) {
+    abortActiveRequest(jobCreateAbortController);
     jobCreateGeneration.current += 1;
     setJobCreate({ status: "idle" });
     setDeveloperSnapshot((snapshot) =>
@@ -375,12 +386,12 @@ export function AuthDiagnostic({
     if (file === undefined) {
       return;
     }
+    const generation = importGeneration.current + 1;
+    importGeneration.current = generation;
     if (file.size > MAX_CREDENTIAL_DOCUMENT_BYTES) {
       finishCredentialImportFailure(CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE);
       return;
     }
-    const generation = importGeneration.current + 1;
-    importGeneration.current = generation;
     setImporting(true);
     setImportError(null);
     try {
@@ -466,6 +477,10 @@ export function AuthDiagnostic({
   async function runProbeFromCurrentCredential() {
     const currentDeveloperDetailsRunId = developerDetailsRunId.current + 1;
     developerDetailsRunId.current = currentDeveloperDetailsRunId;
+    const workflow = beginSignedWorkflow(
+      probeGeneration,
+      probeAbortController
+    );
     if (
       credential === null ||
       !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
@@ -474,12 +489,13 @@ export function AuthDiagnostic({
         status: "invalid",
         message: "Enter a valid HTTPS signing credential before running the probe."
       });
+      abortActiveRequest(probeAbortController);
       setDeveloperSnapshot(null);
       return;
     }
 
     setProbe({ status: "running" });
-    const currentProbeGeneration = probeGeneration.current;
+    const currentProbeGeneration = workflow.generation;
     try {
       const signedProbe = await buildSignedProbeContext({
         apiClient,
@@ -501,7 +517,8 @@ export function AuthDiagnostic({
       const result = await ports.runProbe({
         method: "GET",
         url: signedProbe.signedRequest.url,
-        headers: signedProbe.signedRequest.headers
+        headers: signedProbe.signedRequest.headers,
+        signal: workflow.controller.signal
       });
       if (probeGeneration.current !== currentProbeGeneration) {
         return;
@@ -534,12 +551,18 @@ export function AuthDiagnostic({
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot(null);
       }
+    } finally {
+      releaseActiveRequest(probeAbortController, workflow.controller);
     }
   }
 
   async function runJobListFromCurrentCredential() {
     const currentDeveloperDetailsRunId = developerDetailsRunId.current + 1;
     developerDetailsRunId.current = currentDeveloperDetailsRunId;
+    const workflow = beginSignedWorkflow(
+      jobListGeneration,
+      jobListAbortController
+    );
     if (
       credential === null ||
       !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
@@ -548,12 +571,13 @@ export function AuthDiagnostic({
         status: "invalid",
         message: "Enter a valid HTTPS signing credential before listing jobs."
       });
+      abortActiveRequest(jobListAbortController);
       setDeveloperSnapshot(null);
       return;
     }
 
     setJobList({ status: "running" });
-    const currentJobListGeneration = jobListGeneration.current;
+    const currentJobListGeneration = workflow.generation;
     try {
       const signedJobList = await buildSignedJobListContext({
         apiClient,
@@ -581,7 +605,8 @@ export function AuthDiagnostic({
         {
           method: "GET",
           url: signedJobList.signedRequest.url,
-          headers: signedJobList.signedRequest.headers
+          headers: signedJobList.signedRequest.headers,
+          signal: workflow.controller.signal
         },
         projectRef
       );
@@ -623,12 +648,18 @@ export function AuthDiagnostic({
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot(null);
       }
+    } finally {
+      releaseActiveRequest(jobListAbortController, workflow.controller);
     }
   }
 
   async function runJobCreateFromCurrentCredential() {
     const currentDeveloperDetailsRunId = developerDetailsRunId.current + 1;
     developerDetailsRunId.current = currentDeveloperDetailsRunId;
+    const workflow = beginSignedWorkflow(
+      jobCreateGeneration,
+      jobCreateAbortController
+    );
     if (
       credential === null ||
       !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
@@ -637,12 +668,13 @@ export function AuthDiagnostic({
         status: "invalid",
         message: "Enter a valid HTTPS signing credential before creating a job."
       });
+      abortActiveRequest(jobCreateAbortController);
       setDeveloperSnapshot(null);
       return;
     }
 
     setJobCreate({ status: "running" });
-    const currentJobCreateGeneration = jobCreateGeneration.current;
+    const currentJobCreateGeneration = workflow.generation;
     try {
       const signedJobCreate = await buildSignedJobCreateContext({
         apiClient,
@@ -664,10 +696,11 @@ export function AuthDiagnostic({
 
       const result = await ports.runJobCreate(
         {
-          method: "POST",
+          method: signedJobCreate.signedRequest.method,
           url: signedJobCreate.signedRequest.url,
           headers: signedJobCreate.signedRequest.headers,
-          body: signedJobCreate.body
+          body: signedJobCreate.signedRequest.body,
+          signal: workflow.controller.signal
         },
         signedJobCreate.expectedIdentifiers
       );
@@ -705,6 +738,8 @@ export function AuthDiagnostic({
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot(null);
       }
+    } finally {
+      releaseActiveRequest(jobCreateAbortController, workflow.controller);
     }
   }
 
@@ -1294,15 +1329,31 @@ async function buildSignedJobCreateContext({
   if (signedRequest.method !== "POST") {
     throw new Error("Job-create signing produced a non-POST request.");
   }
+  const signedBody = signedRequest.body;
+  if (typeof signedBody !== "string") {
+    throw new Error("Job-create signing produced a POST request without a string body.");
+  }
+  if (signedBody !== body) {
+    throw new Error("Job-create signing changed the request body.");
+  }
+  const signedPostRequest = {
+    method: "POST" as const,
+    url: signedRequest.url,
+    headers: signedRequest.headers,
+    body: signedBody,
+    coveredComponents: signedRequest.coveredComponents,
+    nonce: signedRequest.nonce,
+    created: signedRequest.created,
+    expires: signedRequest.expires
+  };
   return {
     credentialId: signingMaterial.credentialId,
-    signedRequest: { ...signedRequest, method: "POST" },
-    body,
+    signedRequest: signedPostRequest,
     redactedHeaders: redactHeaderPreview(signedRequest.headers),
     renderSecrets: jobCreateRenderSecrets({
       signingSecrets: signingMaterial.renderSecrets,
       signedHeaders: signedRequest.headers,
-      body,
+      body: signedBody,
       rawSpecificationJson: form.specificationJson,
       specification,
       form
@@ -1356,6 +1407,31 @@ function parseSpecificationJson(value: string): JsonIntegerTree {
 
 function utf8ByteLength(value: string): number {
   return new TextEncoder().encode(value).byteLength;
+}
+
+function beginSignedWorkflow(
+  generation: { current: number },
+  controller: { current: AbortController | null }
+): { generation: number; controller: AbortController } {
+  abortActiveRequest(controller);
+  generation.current += 1;
+  const nextController = new AbortController();
+  controller.current = nextController;
+  return { generation: generation.current, controller: nextController };
+}
+
+function abortActiveRequest(controller: { current: AbortController | null }) {
+  controller.current?.abort();
+  controller.current = null;
+}
+
+function releaseActiveRequest(
+  controller: { current: AbortController | null },
+  expectedController: AbortController
+) {
+  if (controller.current === expectedController) {
+    controller.current = null;
+  }
 }
 
 async function readBlobText(blob: Blob): Promise<string> {

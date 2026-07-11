@@ -36,6 +36,7 @@ export type SignedJobListRequest = {
   method: "GET";
   url: string;
   headers: Record<string, string>;
+  signal: AbortSignal;
 };
 
 export type JobListItem = {
@@ -84,7 +85,8 @@ export async function runJobList(
       },
       cache: "no-store",
       credentials: "omit",
-      redirect: "error"
+      redirect: "error",
+      signal: request.signal
     });
 
     if (response.ok) {
@@ -107,7 +109,10 @@ export async function runJobList(
       return { status: "auth-failure", httpStatus: response.status, problem };
     }
     return { status: "problem", httpStatus: response.status, problem };
-  } catch {
+  } catch (error) {
+    if (request.signal.aborted) {
+      throw error;
+    }
     return {
       status: "network-error",
       message: "Job-list request failed."

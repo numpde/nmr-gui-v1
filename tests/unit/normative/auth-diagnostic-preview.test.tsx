@@ -13,7 +13,8 @@ import type {
 import type {
   JobListItem,
   JobListResult,
-  JobListSuccess
+  JobListSuccess,
+  SignedJobListRequest
 } from "../../../src/api/job-list";
 import {
   buildRfc9421SigningMaterial,
@@ -157,6 +158,52 @@ describe("AuthDiagnostic signing preview", () => {
     );
   });
 
+  it("invalidates a pending import before rejecting an oversized file selection", async () => {
+    const user = userEvent.setup();
+    let resolveImport!: (credential: ImportedSigningCredential) => void;
+    const importClientSigningJson = vi.fn(
+      () =>
+        new Promise<ImportedSigningCredential>((resolve) => {
+          resolveImport = resolve;
+        })
+    );
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ importClientSigningJson }}
+      />
+    );
+
+    const fileInput = screen.getByLabelText(
+      "API client-signing JSON"
+    ) as HTMLInputElement;
+    await user.upload(
+      fileInput,
+      new File(["pending"], "pending.json", { type: "application/json" })
+    );
+    await waitFor(() => {
+      expect(importClientSigningJson).toHaveBeenCalledTimes(1);
+    });
+
+    fireEvent.change(fileInput, {
+      target: {
+        files: [
+          new File(["x".repeat(64 * 1024 + 1)], "oversized.json", {
+            type: "application/json"
+          })
+        ]
+      }
+    });
+    resolveImport({} as ImportedSigningCredential);
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toBe(
+        "Client-signing credential import failed. The document is invalid or exceeds the 64 KiB limit."
+      );
+    });
+    expect(screen.queryByText("Credential loaded.")).toBeNull();
+  });
+
   it("clears the probe preview while a replacement is still being prepared", async () => {
     const user = userEvent.setup();
     const buildSigningMaterial = buildSigningMaterialWithPendingPreviewRefresh();
@@ -273,6 +320,37 @@ describe("AuthDiagnostic signing preview", () => {
     expect(screen.getByLabelText("API client-signing JSON")).toBeTruthy();
   });
 
+  it("ignores a pending import completion after unmount", async () => {
+    const user = userEvent.setup();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    let resolveImport!: (credential: ImportedSigningCredential) => void;
+    const importClientSigningJson = vi.fn(
+      () =>
+        new Promise<ImportedSigningCredential>((resolve) => {
+          resolveImport = resolve;
+        })
+    );
+    const { unmount } = render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ importClientSigningJson }}
+      />
+    );
+
+    await user.click(screen.getByRole("button", { name: "Paste JSON" }));
+    await user.type(screen.getByLabelText("Credential JSON"), "pending");
+    await user.click(screen.getByRole("button", { name: "Import pasted JSON" }));
+    await waitFor(() => {
+      expect(importClientSigningJson).toHaveBeenCalledTimes(1);
+    });
+
+    unmount();
+    resolveImport({} as ImportedSigningCredential);
+    await Promise.resolve();
+
+    expect(error).not.toHaveBeenCalled();
+  });
+
   it("runs the signed probe and keeps developer details redacted", async () => {
     const user = userEvent.setup();
     const runProbe = vi.fn(async (): Promise<AuthProbeResult> => ({
@@ -305,7 +383,8 @@ describe("AuthDiagnostic signing preview", () => {
       headers: expect.objectContaining({
         "Signature-Input": expect.stringContaining("sig-abc="),
         Signature: expect.stringContaining("sig-abc=:")
-      })
+      }),
+      signal: expect.any(AbortSignal)
     });
 
     const details = screen.getByLabelText(
@@ -386,11 +465,14 @@ describe("AuthDiagnostic signing preview", () => {
   it("does not restore stale probe errors that finish after a credential edit", async () => {
     const user = userEvent.setup();
     let rejectProbe: ((error: Error) => void) | undefined;
+    let probeSignal: AbortSignal | undefined;
     const runProbe = vi.fn(
-      async (): Promise<AuthProbeResult> =>
-        new Promise((_resolve, reject) => {
+      async (request: SignedAuthProbeRequest): Promise<AuthProbeResult> => {
+        probeSignal = request.signal;
+        return new Promise((_resolve, reject) => {
           rejectProbe = reject;
         })
+      }
     );
     render(
       <AuthDiagnostic
@@ -406,6 +488,7 @@ describe("AuthDiagnostic signing preview", () => {
     });
 
     await replaceCredential(user);
+    expect(probeSignal?.aborted).toBe(true);
     rejectProbe?.(new Error("stale probe failed"));
 
     await waitFor(() => {
@@ -792,7 +875,8 @@ describe("AuthDiagnostic signing preview", () => {
         headers: expect.objectContaining({
           "Signature-Input": expect.stringContaining("sig-abc="),
           Signature: expect.stringContaining("sig-abc=:")
-        })
+        }),
+        signal: expect.any(AbortSignal)
       },
       "project:alpha"
     );
@@ -875,6 +959,47 @@ describe("AuthDiagnostic signing preview", () => {
       expect(screen.getByText("Job list not run.")).toBeTruthy();
     });
     expect(screen.queryByText("First page (200): 0 jobs")).toBeNull();
+  });
+
+  it("aborts job-list synchronously on project_ref edits and suppresses stale errors and logs", async () => {
+    const user = userEvent.setup();
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    let rejectJobList: ((error: Error) => void) | undefined;
+    let jobListSignal: AbortSignal | undefined;
+    const runJobList = vi.fn(
+      async (request: SignedJobListRequest): Promise<JobListResult> => {
+        jobListSignal = request.signal;
+        return new Promise((_resolve, reject) => {
+          rejectJobList = reject;
+        });
+      }
+    );
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runJobList }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await user.type(screen.getByLabelText("project_ref"), "project:alpha");
+    await user.click(screen.getByLabelText("Verbose console logging"));
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await waitFor(() => {
+      expect(runJobList).toHaveBeenCalledTimes(1);
+    });
+
+    fireEvent.change(screen.getByLabelText("project_ref"), {
+      target: { value: "project:next" }
+    });
+    expect(jobListSignal?.aborted).toBe(true);
+    rejectJobList?.(new Error("stale job-list failed"));
+
+    await waitFor(() => {
+      expect(screen.getByText("Job list not run.")).toBeTruthy();
+    });
+    expect(screen.queryByText("stale job-list failed")).toBeNull();
+    expect(log).not.toHaveBeenCalled();
   });
 
   it("keeps job list developer details free of credential and signature leaks", async () => {
@@ -1024,7 +1149,8 @@ describe("AuthDiagnostic signing preview", () => {
           project_ref: "project:alpha",
           analysis_kind_ref: "analysis:nmr",
           specification: { charge: 0, basis: "sto-3g" }
-        })
+        }),
+        signal: expect.any(AbortSignal)
       },
       {
         jobRef: "job:one",
@@ -1033,6 +1159,82 @@ describe("AuthDiagnostic signing preview", () => {
         analysisKindRef: "analysis:nmr"
       }
     );
+  });
+
+  it("rejects a signed job-create body mismatch before transport", async () => {
+    const user = userEvent.setup();
+    const signedBody = "{\"signed\":\"body-b\"}";
+    let bodyReads = 0;
+    const signSigningMaterial = vi.fn(
+      async (
+        credential: ImportedSigningCredential,
+        material: Awaited<ReturnType<typeof buildRfc9421SigningMaterial>>
+      ) => {
+        const signed = await signRfc9421SigningMaterial(credential, material);
+        return {
+          ...signed,
+          get body() {
+            bodyReads += 1;
+            return signedBody;
+          }
+        };
+      }
+    );
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "success",
+      httpStatus: 201,
+      response: validJobCreateResponse()
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ signSigningMaterial, runJobCreate }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Job create could not be signed.")).toBeTruthy();
+    });
+    expect(bodyReads).toBe(1);
+    expect(runJobCreate).not.toHaveBeenCalled();
+  });
+
+  it("rejects a POST signing result without a string body before transport", async () => {
+    const user = userEvent.setup();
+    const signSigningMaterial = vi.fn(
+      async (
+        credential: ImportedSigningCredential,
+        material: Awaited<ReturnType<typeof buildRfc9421SigningMaterial>>
+      ) => {
+        const signed = await signRfc9421SigningMaterial(credential, material);
+        const { body: _body, ...signedWithoutBody } = signed;
+        return signedWithoutBody;
+      }
+    );
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "success",
+      httpStatus: 201,
+      response: validJobCreateResponse()
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ signSigningMaterial, runJobCreate }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Job create could not be signed.")).toBeTruthy();
+    });
+    expect(runJobCreate).not.toHaveBeenCalled();
   });
 
   it("blocks invalid job-create specification JSON before signing", async () => {
@@ -1278,11 +1480,14 @@ describe("AuthDiagnostic signing preview", () => {
   it("does not restore an in-flight job-create result after a form edit", async () => {
     const user = userEvent.setup();
     let resolveJobCreate: ((result: JobCreateResult) => void) | undefined;
+    let jobCreateSignal: AbortSignal | undefined;
     const runJobCreate = vi.fn(
-      async (): Promise<JobCreateResult> =>
-        new Promise((resolve) => {
+      async (request: { signal: AbortSignal }): Promise<JobCreateResult> => {
+        jobCreateSignal = request.signal;
+        return new Promise((resolve) => {
           resolveJobCreate = resolve;
         })
+      }
     );
     render(
       <AuthDiagnostic
@@ -1306,6 +1511,7 @@ describe("AuthDiagnostic signing preview", () => {
     fireEvent.change(screen.getByLabelText("specification JSON"), {
       target: { value: "{\"charge\": 1}" }
     });
+    expect(jobCreateSignal?.aborted).toBe(true);
     resolveJobCreate?.({
       status: "success",
       httpStatus: 201,
@@ -1318,6 +1524,45 @@ describe("AuthDiagnostic signing preview", () => {
     expect(screen.getByText("Create not run")).toBeTruthy();
     expect(screen.queryByText("Created (201): job:one")).toBeNull();
     expect(screen.queryByText("Success (201)")).toBeNull();
+  });
+
+  it("aborts a pending job-create and suppresses its completion after unmount", async () => {
+    const user = userEvent.setup();
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    let resolveJobCreate: ((result: JobCreateResult) => void) | undefined;
+    let jobCreateSignal: AbortSignal | undefined;
+    const runJobCreate = vi.fn(
+      async (request: { signal: AbortSignal }): Promise<JobCreateResult> => {
+        jobCreateSignal = request.signal;
+        return new Promise((resolve) => {
+          resolveJobCreate = resolve;
+        });
+      }
+    );
+    const { unmount } = render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runJobCreate }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await user.click(screen.getByLabelText("Verbose console logging"));
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+    await waitFor(() => {
+      expect(runJobCreate).toHaveBeenCalledTimes(1);
+    });
+
+    unmount();
+    expect(jobCreateSignal?.aborted).toBe(true);
+    resolveJobCreate?.({
+      status: "success",
+      httpStatus: 201,
+      response: validJobCreateResponse()
+    });
+    await Promise.resolve();
+    expect(log).not.toHaveBeenCalled();
   });
 
   it("keeps create and list project_ref fields separate", async () => {

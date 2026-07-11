@@ -15,7 +15,8 @@ const SIGNED_GET: SignedAuthProbeRequest = {
   headers: {
     "Signature-Input": "sig-abc=(...)",
     Signature: "sig-abc=:signature:"
-  }
+  },
+  signal: new AbortController().signal
 };
 
 describe("auth probe API helper", () => {
@@ -77,9 +78,43 @@ describe("auth probe API helper", () => {
       },
       cache: "no-store",
       credentials: "omit",
-      redirect: "error"
+      redirect: "error",
+      signal: SIGNED_GET.signal
     });
   });
+
+  it.each(["pre-aborted", "aborted during fetch"])(
+    "rethrows %s fetch cancellation instead of mapping it to network-error",
+    async (mode) => {
+      const controller = new AbortController();
+      if (mode === "pre-aborted") {
+        controller.abort();
+      }
+      const fetchImpl = vi.fn(
+        async (
+          _url: RequestInfo | URL,
+          options: RequestInit = {}
+        ): Promise<Response> =>
+          new Promise((_resolve, reject) => {
+            const abort = () =>
+              reject(new DOMException("The operation was aborted.", "AbortError"));
+            if (options.signal?.aborted) {
+              abort();
+              return;
+            }
+            options.signal?.addEventListener("abort", abort, { once: true });
+            controller.abort();
+          })
+      );
+
+      await expect(
+        runAuthProbe(
+          { ...SIGNED_GET, signal: controller.signal },
+          fetchImpl
+        )
+      ).rejects.toMatchObject({ name: "AbortError" });
+    }
+  );
 
   it("classifies auth failures and absent diagnostic jobs", async () => {
     const authFailure = vi.fn(

@@ -79,7 +79,8 @@ function signedJobCreateRequest(): SignedJobCreateRequest {
       "Signature-Input": "sig-abc=(...)",
       Signature: "sig-abc=:signature:"
     },
-    body: REQUEST_BODY
+    body: REQUEST_BODY,
+    signal: new AbortController().signal
   };
 }
 
@@ -107,6 +108,7 @@ describe("job-create API transport", () => {
   });
 
   it("sends an already signed JSON POST request with strict fetch options", async () => {
+    const request = signedJobCreateRequest();
     const fetchImpl = vi.fn(
       async () =>
         new Response(validJobCreateResponse(), {
@@ -116,7 +118,7 @@ describe("job-create API transport", () => {
     );
 
     await expect(
-      runJobCreate(signedJobCreateRequest(), EXPECTED_IDENTIFIERS, fetchImpl)
+      runJobCreate(request, EXPECTED_IDENTIFIERS, fetchImpl)
     ).resolves.toMatchObject({
       status: "success",
       httpStatus: 201
@@ -134,7 +136,8 @@ describe("job-create API transport", () => {
       body: REQUEST_BODY,
       cache: "no-store",
       credentials: "omit",
-      redirect: "error"
+      redirect: "error",
+      signal: request.signal
     });
   });
 
@@ -149,6 +152,7 @@ describe("job-create API transport", () => {
       timestamps: TIMESTAMPS
     });
     const signed = await signRfc9421SigningMaterial(SIGNING_CREDENTIAL, material);
+    const signal = new AbortController().signal;
     const fetchImpl = vi.fn(
       async () =>
         new Response(validJobCreateResponse(), {
@@ -174,7 +178,8 @@ describe("job-create API transport", () => {
           method: "POST",
           url: signed.url,
           headers: signed.headers,
-          body: REQUEST_BODY
+          body: REQUEST_BODY,
+          signal
         },
         EXPECTED_IDENTIFIERS,
         fetchImpl
@@ -192,9 +197,44 @@ describe("job-create API transport", () => {
       body: REQUEST_BODY,
       cache: "no-store",
       credentials: "omit",
-      redirect: "error"
+      redirect: "error",
+      signal
     });
   });
+
+  it.each(["pre-aborted", "aborted during fetch"])(
+    "rethrows %s fetch cancellation instead of mapping it to network-error",
+    async (mode) => {
+      const controller = new AbortController();
+      if (mode === "pre-aborted") {
+        controller.abort();
+      }
+      const fetchImpl = vi.fn(
+        async (
+          _url: RequestInfo | URL,
+          options: RequestInit = {}
+        ): Promise<Response> =>
+          new Promise((_resolve, reject) => {
+            const abort = () =>
+              reject(new DOMException("The operation was aborted.", "AbortError"));
+            if (options.signal?.aborted) {
+              abort();
+              return;
+            }
+            options.signal?.addEventListener("abort", abort, { once: true });
+            controller.abort();
+          })
+      );
+
+      await expect(
+        runJobCreate(
+          { ...signedJobCreateRequest(), signal: controller.signal },
+          EXPECTED_IDENTIFIERS,
+          fetchImpl
+        )
+      ).rejects.toMatchObject({ name: "AbortError" });
+    }
+  );
 
   it.each([
     [201, false],

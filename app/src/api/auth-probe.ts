@@ -19,6 +19,7 @@ export type SignedAuthProbeRequest = {
   method: "GET";
   url: string;
   headers: Record<string, string>;
+  signal: AbortSignal;
 };
 
 export type AuthProbeResult =
@@ -51,7 +52,8 @@ export async function runAuthProbe(
       },
       cache: "no-store",
       credentials: "omit",
-      redirect: "error"
+      redirect: "error",
+      signal: request.signal
     });
 
     if (response.ok) {
@@ -88,6 +90,9 @@ export async function runAuthProbe(
     }
     return { status: "problem", httpStatus: response.status, problem };
   } catch (error) {
+    if (request.signal.aborted) {
+      throw error;
+    }
     return {
       status: "network-error",
       message: error instanceof Error ? error.message : "Network request failed."

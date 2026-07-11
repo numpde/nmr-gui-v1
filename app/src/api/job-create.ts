@@ -31,6 +31,7 @@ export type SignedJobCreateRequest = {
   url: string;
   headers: Record<string, string>;
   body: string;
+  signal: AbortSignal;
 };
 
 export type ExpectedJobCreateIdentifiers = {
@@ -85,7 +86,8 @@ export async function runJobCreate(
       body: request.body,
       cache: "no-store",
       credentials: "omit",
-      redirect: "error"
+      redirect: "error",
+      signal: request.signal
     });
 
     if (response.ok) {
@@ -108,7 +110,10 @@ export async function runJobCreate(
       return { status: "auth-failure", httpStatus: response.status, problem };
     }
     return { status: "problem", httpStatus: response.status, problem };
-  } catch {
+  } catch (error) {
+    if (request.signal.aborted) {
+      throw error;
+    }
     return {
       status: "network-error",
       message: "Job-create request failed."

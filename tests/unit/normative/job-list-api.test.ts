@@ -25,7 +25,8 @@ function signedJobListRequest(
     headers: {
       "Signature-Input": "sig-abc=(...)",
       Signature: "sig-abc=:signature:"
-    }
+    },
+    signal: new AbortController().signal
   };
 }
 
@@ -65,6 +66,9 @@ describe("job-list API transport", () => {
   });
 
   it("sends an already signed bodyless GET request with strict fetch options", async () => {
+    const request = signedJobListRequest(
+      "https://api.example.test/v1/jobs?project_ref=project%3Aalpha&limit=25&cursor=next_page-token"
+    );
     const fetchImpl = vi.fn(
       async () =>
         new Response(validJobListResponse(), {
@@ -75,9 +79,7 @@ describe("job-list API transport", () => {
 
     await expect(
       runJobList(
-        signedJobListRequest(
-          "https://api.example.test/v1/jobs?project_ref=project%3Aalpha&limit=25&cursor=next_page-token"
-        ),
+        request,
         "project:alpha",
         fetchImpl
       )
@@ -97,10 +99,45 @@ describe("job-list API transport", () => {
         },
         cache: "no-store",
         credentials: "omit",
-        redirect: "error"
+        redirect: "error",
+        signal: request.signal
       }
     );
   });
+
+  it.each(["pre-aborted", "aborted during fetch"])(
+    "rethrows %s fetch cancellation instead of mapping it to network-error",
+    async (mode) => {
+      const controller = new AbortController();
+      if (mode === "pre-aborted") {
+        controller.abort();
+      }
+      const fetchImpl = vi.fn(
+        async (
+          _url: RequestInfo | URL,
+          options: RequestInit = {}
+        ): Promise<Response> =>
+          new Promise((_resolve, reject) => {
+            const abort = () =>
+              reject(new DOMException("The operation was aborted.", "AbortError"));
+            if (options.signal?.aborted) {
+              abort();
+              return;
+            }
+            options.signal?.addEventListener("abort", abort, { once: true });
+            controller.abort();
+          })
+      );
+
+      await expect(
+        runJobList(
+          { ...signedJobListRequest(), signal: controller.signal },
+          "project:alpha",
+          fetchImpl
+        )
+      ).rejects.toMatchObject({ name: "AbortError" });
+    }
+  );
 
   it("decodes the usable public JobListResponseV1 shape for UI use", async () => {
     const fetchImpl = vi.fn(
