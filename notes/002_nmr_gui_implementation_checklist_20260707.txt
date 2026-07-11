@@ -835,6 +835,9 @@ Checklist:
       credential import, retain it across retries, and replace it only through
       the explicit New operation action. Validated with 224 unit tests, 36 repo
       checks, and independent lifecycle and UX audits.
+- [x] Commit `45e2cab`: make generated `operation_ref` read-only while retaining
+      the explicit New operation lifecycle. Validated with 223 unit tests, 36
+      repo checks, and independent accessibility and interaction audits.
 
 Residuals:
 
