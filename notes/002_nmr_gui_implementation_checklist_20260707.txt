@@ -831,6 +831,10 @@ Checklist:
 - [x] Commit `7326f39`: keep the shared credential fixture in the reviewed
       `tests/unit/helpers` lane rather than introducing an unplanned test
       taxonomy. Validated with `make tests/repo-checks`.
+- [x] Commit `72c71a1`: generate a 128-bit namespaced `operation_ref` after
+      credential import, retain it across retries, and replace it only through
+      the explicit New operation action. Validated with 224 unit tests, 36 repo
+      checks, and independent lifecycle and UX audits.
 
 Residuals:
 
