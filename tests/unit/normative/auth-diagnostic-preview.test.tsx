@@ -33,25 +33,15 @@ import {
   importClientSigningJson as importClientSigningJsonImpl,
   type ImportedSigningCredential
 } from "../../../src/auth/client-signing-credential";
+import {
+  CLIENT_SIGNING_CREDENTIAL_ID as CREDENTIAL_ID,
+  CLIENT_SIGNING_JSON as CREDENTIAL_JSON,
+  CLIENT_SIGNING_PRIVATE_KEY_PEM as PRIVATE_KEY_PEM
+} from "../fixtures/client-signing-credential";
 
 const RUNTIME_CONFIG = {
   nmrApiOrigin: "https://api.example.test"
 };
-const PRIVATE_KEY_PEM = `-----BEGIN PRIVATE KEY-----
-MC4CAQAwBQYDK2VwBCIEIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f
------END PRIVATE KEY-----
-`;
-const CREDENTIAL_JSON = JSON.stringify({
-  schema_id: "nmr.authority_bootstrap.client_signing.v1",
-  profile: "dev",
-  principal_ref: "principal:nmr-dev",
-  credential_ref: "credential:nmr-dev-ed25519",
-  algorithm: "ed25519",
-  private_key_pkcs8_pem: PRIVATE_KEY_PEM,
-  public_key_spki_der_b64:
-    "MCowBQYDK2VwAyEAA6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg="
-});
-const CREDENTIAL_ID = "credential:nmr-dev-ed25519";
 const SPECIFICATION_SECRET = "specification-secret-value";
 
 describe("AuthDiagnostic signing preview", () => {

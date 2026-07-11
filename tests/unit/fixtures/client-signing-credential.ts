@@ -1,0 +1,25 @@
+export const CLIENT_SIGNING_PRIVATE_KEY_PEM = `-----BEGIN PRIVATE KEY-----
+MC4CAQAwBQYDK2VwBCIEIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f
+-----END PRIVATE KEY-----
+`;
+export const CLIENT_SIGNING_PUBLIC_KEY_SPKI_BASE64 =
+  "MCowBQYDK2VwAyEAA6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=";
+export const CLIENT_SIGNING_CREDENTIAL_ID = "credential:nmr-dev-ed25519";
+export const CLIENT_SIGNING_PRINCIPAL_REF = "principal:nmr-dev";
+
+export function clientSigningJson(
+  overrides: Record<string, unknown> = {}
+): string {
+  return JSON.stringify({
+    schema_id: "nmr.authority_bootstrap.client_signing.v1",
+    profile: "dev",
+    principal_ref: CLIENT_SIGNING_PRINCIPAL_REF,
+    credential_ref: CLIENT_SIGNING_CREDENTIAL_ID,
+    algorithm: "ed25519",
+    private_key_pkcs8_pem: CLIENT_SIGNING_PRIVATE_KEY_PEM,
+    public_key_spki_der_b64: CLIENT_SIGNING_PUBLIC_KEY_SPKI_BASE64,
+    ...overrides
+  });
+}
+
+export const CLIENT_SIGNING_JSON = clientSigningJson();
