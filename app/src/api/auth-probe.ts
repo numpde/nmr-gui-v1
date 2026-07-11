@@ -1,7 +1,4 @@
-import {
-  decodeProblemResponseEnvelope,
-  type ApiProblem
-} from "../problem/problem-response";
+import type { ApiProblem } from "../problem/problem-response";
 
 import {
   isAuthStatus,
@@ -9,6 +6,7 @@ import {
 } from "./api-problem-classification";
 import type { ApiClient } from "./client";
 import { buildJobReadPath, getAuthProbeOperation } from "./contract";
+import { executeSignedFetch } from "./signed-fetch-transport";
 
 export const AUTH_PROBE_JOB_REF = "job:diagnostic-probe";
 const AUTHORIZATION_DENIED_PROBLEM_TYPE =
@@ -43,59 +41,39 @@ export async function runAuthProbe(
   request: SignedAuthProbeRequest,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<AuthProbeResult> {
-  try {
-    const response = await fetchImpl(request.url, {
-      method: request.method,
-      headers: {
-        Accept: "application/json, application/problem+json",
-        ...request.headers
-      },
-      cache: "no-store",
-      credentials: "omit",
-      redirect: "error",
-      signal: request.signal
-    });
-
-    if (response.ok) {
-      return { status: "success", httpStatus: response.status };
-    }
-
-    const decodedProblem = decodeProblemResponseEnvelope(
-      response.status,
-      response.headers.get("content-type"),
-      await response.text()
-    );
-    const { problem } = decodedProblem;
-    if (isAuthStatus(response.status) && isLikelyClockSkew(problem)) {
-      return { status: "clock-skew", httpStatus: response.status, problem };
+  const result = await executeSignedFetch(request, fetchImpl);
+  if (result.kind === "response") {
+    const response = result.response;
+    return { status: "success", httpStatus: response.status };
+  }
+  if (result.kind === "problem") {
+    const { httpStatus, problem } = result;
+    if (isAuthStatus(httpStatus) && isLikelyClockSkew(problem)) {
+      return { status: "clock-skew", httpStatus, problem };
     }
     if (
-      response.status === 403 &&
-      decodedProblem.source === "problem-json" &&
+      httpStatus === 403 &&
+      result.problemSource === "problem-json" &&
       problem.status === 403 &&
       problem.type === AUTHORIZATION_DENIED_PROBLEM_TYPE
     ) {
       return { status: "reached-protected-route", httpStatus: 403, problem };
     }
     if (
-      response.status === 404 &&
-      decodedProblem.source === "problem-json" &&
+      httpStatus === 404 &&
+      result.problemSource === "problem-json" &&
       problem.status === 404 &&
       problem.type === NOT_FOUND_PROBLEM_TYPE
     ) {
       return { status: "reached-absent-job", httpStatus: 404, problem };
     }
-    if (isAuthStatus(response.status)) {
-      return { status: "auth-failure", httpStatus: response.status, problem };
+    if (isAuthStatus(httpStatus)) {
+      return { status: "auth-failure", httpStatus, problem };
     }
-    return { status: "problem", httpStatus: response.status, problem };
-  } catch (error) {
-    if (request.signal.aborted) {
-      throw error;
-    }
-    return {
-      status: "network-error",
-      message: error instanceof Error ? error.message : "Network request failed."
-    };
+    return { status: "problem", httpStatus, problem };
   }
+  return {
+    status: "network-error",
+    message: result.message
+  };
 }

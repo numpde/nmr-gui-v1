@@ -438,6 +438,38 @@ describe("job-create API transport", () => {
       message: "Job-create request failed."
     });
   });
+
+  it("maps successful response.text rejection to the existing network error", async () => {
+    const response = new Response("", { status: 201 });
+    vi.spyOn(response, "text").mockRejectedValue(new Error("body read failed"));
+    const fetchImpl = vi.fn(async () => response);
+
+    await expect(
+      runJobCreate(signedJobCreateRequest(), EXPECTED_IDENTIFIERS, fetchImpl)
+    ).resolves.toEqual({
+      status: "network-error",
+      message: "Job-create request failed."
+    });
+  });
+
+  it("rethrows an abort during successful response body read", async () => {
+    const controller = new AbortController();
+    const abort = new DOMException("The operation was aborted.", "AbortError");
+    const response = new Response("", { status: 201 });
+    vi.spyOn(response, "text").mockImplementation(async () => {
+      controller.abort();
+      throw abort;
+    });
+    const fetchImpl = vi.fn(async () => response);
+
+    await expect(
+      runJobCreate(
+        { ...signedJobCreateRequest(), signal: controller.signal },
+        EXPECTED_IDENTIFIERS,
+        fetchImpl
+      )
+    ).rejects.toBe(abort);
+  });
 });
 
 async function digestHeader(body: string): Promise<string> {

@@ -1,7 +1,4 @@
-import {
-  decodeProblemResponseEnvelope,
-  type ApiProblem
-} from "../problem/problem-response";
+import type { ApiProblem } from "../problem/problem-response";
 
 import type { ApiClient } from "./client";
 import {
@@ -25,6 +22,7 @@ import {
   JOB_SNAPSHOT_KEYS
 } from "./contract";
 import { isPublicDateTimeString } from "./public-date-time";
+import { executeSignedFetch } from "./signed-fetch-transport";
 
 export type JobListQuery = {
   projectRef: string;
@@ -76,48 +74,35 @@ export async function runJobList(
   expectedProjectRef: string,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobListResult> {
-  try {
-    const response = await fetchImpl(request.url, {
-      method: request.method,
-      headers: {
-        Accept: "application/json, application/problem+json",
-        ...request.headers
-      },
-      cache: "no-store",
-      credentials: "omit",
-      redirect: "error",
-      signal: request.signal
-    });
-
-    if (response.ok) {
+  const result = await executeSignedFetch(request, fetchImpl);
+  if (result.kind === "response") {
+    try {
       return decodeJobListSuccess(
-        response.status,
-        await response.text(),
+        result.response.status,
+        await result.response.text(),
         expectedProjectRef
       );
+    } catch (error) {
+      if (request.signal.aborted) {
+        throw error;
+      }
+      return { status: "network-error", message: "Job-list request failed." };
     }
-
-    const { problem } = decodeProblemResponseEnvelope(
-      response.status,
-      response.headers.get("content-type"),
-      await response.text()
-    );
-    if (isAuthStatus(response.status) && isLikelyClockSkew(problem)) {
-      return { status: "clock-skew", httpStatus: response.status, problem };
-    }
-    if (isAuthStatus(response.status)) {
-      return { status: "auth-failure", httpStatus: response.status, problem };
-    }
-    return { status: "problem", httpStatus: response.status, problem };
-  } catch (error) {
-    if (request.signal.aborted) {
-      throw error;
-    }
-    return {
-      status: "network-error",
-      message: "Job-list request failed."
-    };
   }
+  if (result.kind === "problem") {
+    const { httpStatus, problem } = result;
+    if (isAuthStatus(httpStatus) && isLikelyClockSkew(problem)) {
+      return { status: "clock-skew", httpStatus, problem };
+    }
+    if (isAuthStatus(httpStatus)) {
+      return { status: "auth-failure", httpStatus, problem };
+    }
+    return { status: "problem", httpStatus, problem };
+  }
+  return {
+    status: "network-error",
+    message: "Job-list request failed."
+  };
 }
 
 function decodeJobListSuccess(
