@@ -805,6 +805,32 @@ Checklist:
       credential metadata APIs; isolate best-effort legacy-key cleanup from
       verbose diagnostics preference storage. Validated with `make tests` and
       repeated DRY, persistence, and regression audits.
+- [x] Commit `d1245e8`: make RFC 9421 signing material a nominal, immutable
+      lifecycle object whose body snapshot is the only body a signed request
+      may send. Validated with focused signing tests and adversarial audits.
+- [x] Commit `fa2695f`: abort superseded probe, job-list, and job-create work;
+      bind request completion to the current credential and form generation;
+      and suppress stale UI and verbose-log results. Validated with
+      concurrency regressions and `make tests`.
+- [x] Commit `f02ee35`: give the fixed non-root dev user bounded writable tmpfs
+      mounts for Vite cache and generated runtime config while keeping source
+      mounts and the root filesystem read-only. Validated with parsed Compose
+      checks and a real `dev/solo/up` runtime probe.
+- [x] Commit `63001e9`: make credential import cancellable while file I/O is
+      pending, enforce the 64 KiB paste budget in UTF-8 bytes, prevent stale
+      signing previews, and improve workflow labels and status ownership.
+      Validated with `make tests`, desktop/mobile browser renders, and repeated
+      accessibility and state audits.
+- [x] Commit `f71371f`: centralize signed API fetch policy while retaining
+      endpoint-owned success decoding and failure messages. Preserve abort and
+      response-body failure semantics, and expose only owned problem metadata.
+      Validated with 222 unit tests and repeated transport audits.
+- [x] Commit `7b74a00`: consolidate the canonical normative signing credential
+      fixture while keeping adversarial mutation baselines and literal protocol
+      expectations independent. Validated with 222 unit tests and DRY audits.
+- [x] Commit `7326f39`: keep the shared credential fixture in the reviewed
+      `tests/unit/helpers` lane rather than introducing an unplanned test
+      taxonomy. Validated with `make tests/repo-checks`.
 
 Residuals:
 
