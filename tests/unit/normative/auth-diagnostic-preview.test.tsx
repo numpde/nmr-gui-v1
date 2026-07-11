@@ -1432,6 +1432,45 @@ describe("AuthDiagnostic signing preview", () => {
     });
   });
 
+  it("generates a stable operation_ref and replaces it only on request", async () => {
+    const user = userEvent.setup();
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "network-error",
+      message: "request failed"
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runJobCreate }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    const operationRef = screen.getByLabelText("operation_ref") as HTMLInputElement;
+    expect(operationRef.value).toMatch(
+      /^operation:job-create:[0-9a-f]{32}$/
+    );
+    const initialOperationRef = operationRef.value;
+
+    await user.type(screen.getByLabelText("job_ref"), "job:one");
+    await user.type(
+      getCreateJobSection().getByLabelText("project_ref"),
+      "project:alpha"
+    );
+    await user.type(screen.getByLabelText("analysis_kind_ref"), "analysis:nmr");
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+    await waitFor(() => {
+      expect(runJobCreate).toHaveBeenCalledOnce();
+    });
+    expect(operationRef.value).toBe(initialOperationRef);
+
+    await user.click(screen.getByRole("button", { name: "New operation" }));
+    expect(operationRef.value).toMatch(
+      /^operation:job-create:[0-9a-f]{32}$/
+    );
+    expect(operationRef.value).not.toBe(initialOperationRef);
+  });
+
   it("shows successful job-create responses without exposing request data", async () => {
     const user = userEvent.setup();
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
@@ -1793,6 +1832,7 @@ async function enterJobCreateFormWithValues(
   }
 ) {
   await user.type(screen.getByLabelText("job_ref"), values.jobRef);
+  await user.clear(screen.getByLabelText("operation_ref"));
   await user.type(screen.getByLabelText("operation_ref"), values.operationRef);
   await user.type(getCreateJobSection().getByLabelText("project_ref"), values.projectRef);
   await user.type(screen.getByLabelText("analysis_kind_ref"), values.analysisKindRef);

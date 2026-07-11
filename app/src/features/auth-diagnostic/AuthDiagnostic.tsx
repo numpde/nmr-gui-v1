@@ -26,6 +26,7 @@ import {
   type JobCreateResult,
   type JobCreateSuccess
 } from "../../api/job-create";
+import { createJobCreateOperationRef } from "../../api/job-create-operation-ref";
 import {
   buildJobListUrl,
   runJobList,
@@ -296,6 +297,10 @@ export function AuthDiagnostic({
     setJobCreateForm((current) => ({ ...current, ...nextForm }));
   }
 
+  function beginNewJobCreateOperation() {
+    updateJobCreateForm({ operationRef: createJobCreateOperationRef() });
+  }
+
   useEffect(() => {
     clearLegacyCredentialStorage();
   }, []);
@@ -378,6 +383,11 @@ export function AuthDiagnostic({
       invalidateSignedResults();
       setCredential(imported);
       setCredentialRevision((current) => current + 1);
+      setJobCreateForm((current) =>
+        current.operationRef === ""
+          ? { ...current, operationRef: createJobCreateOperationRef() }
+          : current
+      );
       setImporting(false);
       setImportError(null);
       setPastedJson("");
@@ -956,6 +966,7 @@ export function AuthDiagnostic({
         onProjectRefChange={updateProjectRef}
         onRunJobList={runJobListFromCurrentCredential}
         onJobCreateFormChange={updateJobCreateForm}
+        onNewJobCreateOperation={beginNewJobCreateOperation}
         onRunJobCreate={runJobCreateFromCurrentCredential}
         onVerboseLoggingChange={setVerboseLogging}
       />
@@ -976,6 +987,7 @@ function PreviewPanel({
   onProjectRefChange,
   onRunJobList,
   onJobCreateFormChange,
+  onNewJobCreateOperation,
   onRunJobCreate,
   onVerboseLoggingChange
 }: {
@@ -991,6 +1003,7 @@ function PreviewPanel({
   onProjectRefChange: (projectRef: string) => void;
   onRunJobList: () => void;
   onJobCreateFormChange: (form: Partial<JobCreateForm>) => void;
+  onNewJobCreateOperation: () => void;
   onRunJobCreate: () => void;
   onVerboseLoggingChange: (enabled: boolean) => void;
 }) {
@@ -1082,17 +1095,26 @@ function PreviewPanel({
               }
             />
           </label>
-          <label className="field" htmlFor="job-create-operation-ref">
-            <span>operation_ref</span>
-            <input
-              id="job-create-operation-ref"
-              autoComplete="off"
-              value={jobCreateForm.operationRef}
-              onChange={(event) =>
-                onJobCreateFormChange({ operationRef: event.currentTarget.value })
-              }
-            />
-          </label>
+          <div className="operation-ref-control">
+            <label className="field" htmlFor="job-create-operation-ref">
+              <span>operation_ref</span>
+              <input
+                id="job-create-operation-ref"
+                autoComplete="off"
+                value={jobCreateForm.operationRef}
+                onChange={(event) =>
+                  onJobCreateFormChange({ operationRef: event.currentTarget.value })
+                }
+              />
+            </label>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={onNewJobCreateOperation}
+            >
+              New operation
+            </button>
+          </div>
           <label className="field" htmlFor="job-create-project-ref">
             <span>project_ref</span>
             <input

@@ -310,6 +310,14 @@ h1 {
   gap: 12px;
 }
 
+.operation-ref-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+  min-width: 0;
+}
+
 .job-list-controls {
   display: grid;
   grid-template-columns: minmax(220px, 360px) auto;
