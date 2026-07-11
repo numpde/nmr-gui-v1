@@ -29,6 +29,7 @@ services:
       - ../../api-contract:/api-contract:ro
       - ../containers/shared/write-runtime-config.sh:/runtime/write-runtime-config.sh:ro
     tmpfs:
-      - /tmp
-      - /app/node_modules/.vite-temp
-      - /app/public
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+      - /app/node_modules/.vite-temp:size=64m,uid=65532,gid=65532,mode=0700,noexec,nosuid,nodev
+      # Vite serves the generated runtime config from this otherwise ephemeral tree.
+      - /app/public:size=1m,uid=65532,gid=65532,mode=0700,noexec,nosuid,nodev

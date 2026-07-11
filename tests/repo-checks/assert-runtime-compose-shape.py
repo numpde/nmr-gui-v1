@@ -30,6 +30,14 @@ def assert_dev_hardening(dev: dict[str, Any]) -> None:
             "dev security_opt must be exactly [no-new-privileges:true]: "
             f"{dev.get('security_opt')!r}"
         )
+    expected_tmpfs = [
+        "/tmp:size=64m,mode=1777,noexec,nosuid,nodev",
+        "/app/node_modules/.vite-temp:size=64m,uid=65532,gid=65532,"
+        "mode=0700,noexec,nosuid,nodev",
+        "/app/public:size=1m,uid=65532,gid=65532,mode=0700,noexec,nosuid,nodev",
+    ]
+    if dev.get("tmpfs") != expected_tmpfs:
+        raise AssertionError(f"dev tmpfs posture drifted: {dev.get('tmpfs')!r}")
 
 
 def assert_dev_solo(config: dict[str, Any], expected_published_port: str) -> None:
