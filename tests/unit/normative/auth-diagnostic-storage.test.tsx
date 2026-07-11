@@ -14,7 +14,7 @@ import {
   CLIENT_SIGNING_CREDENTIAL_ID as CREDENTIAL_ID,
   CLIENT_SIGNING_JSON as CREDENTIAL_JSON,
   CLIENT_SIGNING_PRIVATE_KEY_PEM as PRIVATE_KEY_PEM
-} from "../fixtures/client-signing-credential";
+} from "../helpers/client-signing-credential";
 
 const RUNTIME_CONFIG = {
   nmrApiOrigin: "https://api.example.test"

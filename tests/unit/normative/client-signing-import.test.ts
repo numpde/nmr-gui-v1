@@ -8,7 +8,7 @@ import {
   CLIENT_SIGNING_PRIVATE_KEY_PEM,
   CLIENT_SIGNING_PUBLIC_KEY_SPKI_BASE64,
   clientSigningJson
-} from "../fixtures/client-signing-credential";
+} from "../helpers/client-signing-credential";
 const EXPECTED_FINGERPRINT =
   "oFCDfYUHBYLM9zlLCYiEfMMSy4glm4lImfbyOc8XkaU";
 

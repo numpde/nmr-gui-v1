@@ -17,7 +17,7 @@ import {
   buildRfc9421SigningMaterial,
   signRfc9421SigningMaterial
 } from "../../../src/auth/rfc9421-signing";
-import { CLIENT_SIGNING_JSON } from "../fixtures/client-signing-credential";
+import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
 
 const apiClient = createApiClient({
   nmrApiOrigin: "https://api.example.test"

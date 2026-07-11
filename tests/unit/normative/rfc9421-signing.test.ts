@@ -10,7 +10,7 @@ import {
   importClientSigningJson,
   type ImportedSigningCredential
 } from "../../../src/auth/client-signing-credential";
-import { CLIENT_SIGNING_JSON } from "../fixtures/client-signing-credential";
+import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
 const NONCE = {
   bytes: Uint8Array.from(Array.from({ length: 16 }, (_, index) => index)),
   value: "AAECAwQFBgcICQoLDA0ODw"
