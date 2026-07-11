@@ -1,7 +1,7 @@
 import { base64Encode, base64UrlDecode, base64UrlEncode } from "./encoding";
 import { signEd25519Bytes } from "./ed25519-key";
 import type { ImportedSigningCredential } from "./client-signing-credential";
-import { createRequestNonce, type RequestNonce } from "./nonce";
+import { createRequestNonce } from "./nonce";
 import { createSignatureTimestamps, type SignatureTimestamps } from "./timestamp";
 
 const PROFILE_TAG = "nmr-api-v1";
@@ -16,11 +16,14 @@ const URI_UNRESERVED = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123
 const URI_SUB_DELIMS = "!$&'()*+,;=";
 const PATH_CHARACTERS = new Set(`${URI_UNRESERVED}${URI_SUB_DELIMS}:@/`);
 const QUERY_CHARACTERS = new Set(`${URI_UNRESERVED}${URI_SUB_DELIMS}:@/?`);
+const BUILDER_ONLY_ERROR =
+  "RFC 9421 signing material must be produced by buildRfc9421SigningMaterial.";
+const CONSTRUCTION_TOKEN = Symbol("Rfc9421SigningMaterial construction token");
 
 export type SignableBody = string | Uint8Array;
 
-export type Rfc9421OptionalHeaders = Partial<
-  Record<(typeof OPTIONAL_COMPONENTS)[number], string>
+export type Rfc9421OptionalHeaders = Readonly<
+  Partial<Record<(typeof OPTIONAL_COMPONENTS)[number], string>>
 >;
 
 export type Rfc9421SigningInput = {
@@ -30,8 +33,8 @@ export type Rfc9421SigningInput = {
   body?: SignableBody;
   contentType?: string;
   optionalHeaders?: Rfc9421OptionalHeaders;
-  nonce?: RequestNonce;
-  timestamps?: SignatureTimestamps;
+  nonce?: ReadonlyRequestNonce;
+  timestamps?: Readonly<SignatureTimestamps>;
 };
 
 export type Rfc9421RequestSigningInput = Omit<Rfc9421SigningInput, "credentialId"> & {
@@ -42,6 +45,7 @@ export type Rfc9421SignedRequest = {
   method: string;
   url: string;
   headers: Record<string, string>;
+  body?: SignableBody;
   coveredComponents: string[];
   nonce: string;
   created: number;
@@ -54,18 +58,162 @@ type DerivedTarget = {
   query: string;
 };
 
-export type Rfc9421SigningMaterial = {
-  method: string;
-  url: string;
-  credentialId: string;
-  coveredComponents: string[];
-  signatureInputMember: string;
-  signatureInputHeader: string;
-  signatureBase: string;
-  headers: Record<string, string>;
-  nonce: RequestNonce;
-  timestamps: SignatureTimestamps;
+type ReadonlyRequestNonce = {
+  readonly bytes: Readonly<Uint8Array>;
+  readonly value: string;
 };
+
+export class Rfc9421SigningMaterial {
+  readonly method: string;
+  readonly url: string;
+  readonly credentialId: string;
+  readonly coveredComponents: readonly string[];
+  readonly signatureInputMember: string;
+  readonly signatureInputHeader: string;
+  readonly signatureBase: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly nonce: string;
+  readonly timestamps: Readonly<SignatureTimestamps>;
+  #body: SignableBody | undefined;
+
+  private constructor(
+    token: typeof CONSTRUCTION_TOKEN,
+    preview: {
+      method: string;
+      url: string;
+      credentialId: string;
+      coveredComponents: string[];
+      signatureInputMember: string;
+      signatureInputHeader: string;
+      signatureBase: string;
+      headers: Record<string, string>;
+      nonce: string;
+      timestamps: SignatureTimestamps;
+    },
+    body: SignableBody | undefined
+  ) {
+    if (token !== CONSTRUCTION_TOKEN) {
+      throw new Error(BUILDER_ONLY_ERROR);
+    }
+    this.method = preview.method;
+    this.url = preview.url;
+    this.credentialId = preview.credentialId;
+    this.coveredComponents = Object.freeze([...preview.coveredComponents]);
+    this.signatureInputMember = preview.signatureInputMember;
+    this.signatureInputHeader = preview.signatureInputHeader;
+    this.signatureBase = preview.signatureBase;
+    this.headers = Object.freeze({ ...preview.headers });
+    this.nonce = preview.nonce;
+    this.timestamps = Object.freeze({ ...preview.timestamps });
+    this.#body = body;
+    Object.freeze(this);
+  }
+
+  static async build(
+    input: Rfc9421SigningInput
+  ): Promise<Rfc9421SigningMaterial> {
+    const body =
+      input.body === undefined || typeof input.body === "string"
+        ? input.body
+        : new Uint8Array(input.body);
+    const contentType = input.contentType;
+    const optionalHeaders =
+      input.optionalHeaders === undefined ? undefined : { ...input.optionalHeaders };
+    const nonceInput = input.nonce === undefined
+      ? createRequestNonce()
+      : {
+          bytes: new Uint8Array(input.nonce.bytes),
+          value: input.nonce.value
+        };
+    const timestampsInput = input.timestamps === undefined
+      ? createSignatureTimestamps()
+      : {
+          created: input.timestamps.created,
+          expires: input.timestamps.expires
+        };
+    const method = normalizeMethod(input.method);
+    const target = deriveHttpsTarget(input.url);
+    const credentialId = validateCredentialId(input.credentialId);
+    const nonce = validateNonce(nonceInput);
+    const timestamps = validateTimestamps(timestampsInput);
+    const headers = await buildSignedHeaders(body, contentType, optionalHeaders);
+    const coveredComponents = [
+      ...BASE_COMPONENTS,
+      ...(body === undefined ? [] : BODY_COMPONENTS),
+      ...OPTIONAL_COMPONENTS.filter((name) => headers[toHeaderCase(name)] !== undefined)
+    ];
+
+    const signatureInputMember = serializeSignatureInputMember({
+      coveredComponents,
+      created: timestamps.created,
+      expires: timestamps.expires,
+      nonce,
+      credentialId
+    });
+    const signatureInputHeader = `${SIGNATURE_LABEL}=${signatureInputMember}`;
+    const signatureBase = buildSignatureBase({
+      method,
+      target,
+      headers,
+      coveredComponents,
+      signatureInputMember
+    });
+
+    return new Rfc9421SigningMaterial(
+      CONSTRUCTION_TOKEN,
+      {
+        method,
+        url: input.url,
+        credentialId,
+        coveredComponents,
+        signatureInputMember,
+        signatureInputHeader,
+        signatureBase,
+        headers,
+        nonce,
+        timestamps
+      },
+      body
+    );
+  }
+
+  async sign(
+    credential: ImportedSigningCredential
+  ): Promise<Rfc9421SignedRequest> {
+    if (this.credentialId !== credential.credentialId) {
+      throw new Error(
+        "RFC 9421 signing credential does not match the signing material credential id."
+      );
+    }
+    assertSigningKeyInvariant(credential.signingKey);
+    const signature = await signEd25519Bytes(
+      credential.signingKey,
+      new TextEncoder().encode(this.signatureBase)
+    );
+
+    return {
+      method: this.method,
+      url: this.url,
+      headers: {
+        ...this.headers,
+        "Signature-Input": this.signatureInputHeader,
+        Signature: `${SIGNATURE_LABEL}=:${base64Encode(signature)}:`
+      },
+      ...(this.#body === undefined
+        ? {}
+        : {
+            body:
+              typeof this.#body === "string"
+                ? this.#body
+                : new Uint8Array(this.#body)
+          }),
+      coveredComponents: [...this.coveredComponents],
+      nonce: this.nonce,
+      created: this.timestamps.created,
+      expires: this.timestamps.expires
+    };
+  }
+}
 
 export async function signRfc9421Request(
   input: Rfc9421RequestSigningInput
@@ -82,75 +230,16 @@ export async function signRfc9421SigningMaterial(
   credential: ImportedSigningCredential,
   material: Rfc9421SigningMaterial
 ): Promise<Rfc9421SignedRequest> {
-  if (material.credentialId !== credential.credentialId) {
-    throw new Error(
-      "RFC 9421 signing credential does not match the signing material credential id."
-    );
+  if (!(material instanceof Rfc9421SigningMaterial)) {
+    throw new Error(BUILDER_ONLY_ERROR);
   }
-  assertSigningKeyInvariant(credential.signingKey);
-  const signature = await signEd25519Bytes(
-    credential.signingKey,
-    new TextEncoder().encode(material.signatureBase)
-  );
-
-  return {
-    method: material.method,
-    url: material.url,
-    headers: {
-      ...material.headers,
-      "Signature-Input": material.signatureInputHeader,
-      Signature: `${SIGNATURE_LABEL}=:${base64Encode(signature)}:`
-    },
-    coveredComponents: material.coveredComponents,
-    nonce: material.nonce.value,
-    created: material.timestamps.created,
-    expires: material.timestamps.expires
-  };
+  return material.sign(credential);
 }
 
 export async function buildRfc9421SigningMaterial(
   input: Rfc9421SigningInput
 ): Promise<Rfc9421SigningMaterial> {
-  const method = normalizeMethod(input.method);
-  const target = deriveHttpsTarget(input.url);
-  const credentialId = validateCredentialId(input.credentialId);
-  const nonce = validateNonce(input.nonce ?? createRequestNonce());
-  const timestamps = validateTimestamps(input.timestamps ?? createSignatureTimestamps());
-  const headers = await buildSignedHeaders(input);
-  const coveredComponents = [
-    ...BASE_COMPONENTS,
-    ...(input.body === undefined ? [] : BODY_COMPONENTS),
-    ...OPTIONAL_COMPONENTS.filter((name) => headers[toHeaderCase(name)] !== undefined)
-  ];
-
-  const signatureInputMember = serializeSignatureInputMember({
-    coveredComponents,
-    created: timestamps.created,
-    expires: timestamps.expires,
-    nonce: nonce.value,
-    credentialId
-  });
-  const signatureInputHeader = `${SIGNATURE_LABEL}=${signatureInputMember}`;
-  const signatureBase = buildSignatureBase({
-    method,
-    target,
-    headers,
-    coveredComponents,
-    signatureInputMember
-  });
-
-  return {
-    method,
-    url: input.url,
-    credentialId,
-    coveredComponents,
-    signatureInputMember,
-    signatureInputHeader,
-    signatureBase,
-    headers,
-    nonce,
-    timestamps
-  };
+  return Rfc9421SigningMaterial.build(input);
 }
 
 function validateCredentialId(credentialId: string): string {
@@ -161,20 +250,22 @@ function validateCredentialId(credentialId: string): string {
 }
 
 async function buildSignedHeaders(
-  input: Rfc9421SigningInput
+  body: SignableBody | undefined,
+  contentType: string | undefined,
+  optionalHeaders: Rfc9421OptionalHeaders | undefined
 ): Promise<Record<string, string>> {
   const headers: Record<string, string> = {};
-  if (input.body !== undefined) {
-    const contentType = input.contentType?.trim();
-    if (!contentType) {
+  if (body !== undefined) {
+    const normalizedContentType = contentType?.trim();
+    if (!normalizedContentType) {
       throw new Error("Content-Type is required when signing a request body.");
     }
-    headers["Content-Type"] = canonicalHeaderValue(contentType);
-    headers["Content-Digest"] = await contentDigestHeader(input.body);
+    headers["Content-Type"] = canonicalHeaderValue(normalizedContentType);
+    headers["Content-Digest"] = await contentDigestHeader(body);
   }
 
   for (const name of OPTIONAL_COMPONENTS) {
-    const value = input.optionalHeaders?.[name];
+    const value = optionalHeaders?.[name];
     if (value !== undefined) {
       headers[toHeaderCase(name)] = canonicalHeaderValue(value);
     }
@@ -267,7 +358,7 @@ function normalizeMethod(method: string): string {
   return method;
 }
 
-function validateNonce(nonce: RequestNonce): RequestNonce {
+function validateNonce(nonce: ReadonlyRequestNonce): string {
   if (!/^[A-Za-z0-9_-]+$/.test(nonce.value) || nonce.value.includes("=")) {
     throw new Error("Request nonce must be unpadded base64url text.");
   }
@@ -281,10 +372,12 @@ function validateNonce(nonce: RequestNonce): RequestNonce {
   ) {
     throw new Error("Request nonce bytes must match the encoded nonce value.");
   }
-  return nonce;
+  return nonce.value;
 }
 
-function validateTimestamps(timestamps: SignatureTimestamps): SignatureTimestamps {
+function validateTimestamps(
+  timestamps: Readonly<SignatureTimestamps>
+): SignatureTimestamps {
   const { created, expires } = timestamps;
   if (!Number.isSafeInteger(created) || !Number.isSafeInteger(expires)) {
     throw new Error("Signature timestamps must be safe integer seconds.");
@@ -292,7 +385,7 @@ function validateTimestamps(timestamps: SignatureTimestamps): SignatureTimestamp
   if (created < 0 || expires <= created || expires - created > 300) {
     throw new Error("Signature timestamps must use a positive lifetime of at most 300 seconds.");
   }
-  return timestamps;
+  return { created, expires };
 }
 
 function validateRawUrlPathText(urlText: string): void {

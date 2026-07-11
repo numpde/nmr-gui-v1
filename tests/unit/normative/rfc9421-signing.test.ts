@@ -1,6 +1,7 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
+  Rfc9421SigningMaterial,
   buildRfc9421SigningMaterial,
   signRfc9421Request,
   signRfc9421SigningMaterial
@@ -105,6 +106,7 @@ describe("RFC 9421 signing", () => {
     expect(signed.headers.Signature).toBe(
       "sig-abc=:E2/rYuYKY8CnCcx/0+kylvrNUfDNFYyyRdyObV1atuSI6mti3sPU0pvI/nR96dkvsn5Sa/gZMhFobHcxaS/9Aw==:"
     );
+    expect(signed.body).toBe(BODY);
     expect("signatureBase" in signed).toBe(false);
     expect(JSON.stringify(signed)).not.toContain("00".repeat(32));
   });
@@ -124,8 +126,165 @@ describe("RFC 9421 signing", () => {
     expect(signed.headers["Signature-Input"]).toBe(material.signatureInputHeader);
     expect(signed.method).toBe(material.method);
     expect(signed.url).toBe(material.url);
+    expect(material.nonce).toBe(NONCE.value);
     expect(signed.nonce).toBe(NONCE.value);
     expect(signed.created).toBe(TIMESTAMPS.created);
+    expect("body" in signed).toBe(false);
+  });
+
+  it("rejects direct runtime construction", () => {
+    const RuntimeMaterial = Rfc9421SigningMaterial as unknown as new (
+      ...args: unknown[]
+    ) => Rfc9421SigningMaterial;
+
+    expect(() => new RuntimeMaterial({ arbitrary: true }, "forged body")).toThrow(
+      "RFC 9421 signing material must be produced by buildRfc9421SigningMaterial."
+    );
+  });
+
+  it("returns defensive copies of byte-array request bodies", async () => {
+    const material = await buildRfc9421SigningMaterial({
+      method: "POST",
+      url: "https://api.example.test/v1/jobs",
+      credentialId: "credential:nmr-dev-ed25519",
+      body: new TextEncoder().encode(BODY),
+      contentType: "application/json",
+      nonce: NONCE,
+      timestamps: TIMESTAMPS
+    });
+
+    const first = await signRfc9421SigningMaterial(SIGNING_CREDENTIAL, material);
+    expect(first.body).toBeInstanceOf(Uint8Array);
+    const firstBody = first.body as Uint8Array;
+    firstBody[0] = 0;
+
+    const second = await signRfc9421SigningMaterial(SIGNING_CREDENTIAL, material);
+    expect(second.body).toEqual(new TextEncoder().encode(BODY));
+    expect(second.body).not.toBe(first.body);
+  });
+
+  it("rejects structurally copied material at the signing wrapper boundary", async () => {
+    const built = await buildRfc9421SigningMaterial({
+      method: "GET",
+      url: "https://api.example.test/v1/jobs/job:handcrafted",
+      credentialId: "credential:nmr-dev-ed25519",
+      nonce: NONCE,
+      timestamps: TIMESTAMPS
+    });
+    const handcrafted = {
+      ...built,
+      coveredComponents: [...built.coveredComponents],
+      headers: { ...built.headers },
+      timestamps: { ...built.timestamps }
+    } as unknown as Rfc9421SigningMaterial;
+
+    expect(handcrafted).not.toBeInstanceOf(Rfc9421SigningMaterial);
+    await expect(signRfc9421SigningMaterial(SIGNING_CREDENTIAL, handcrafted)).rejects.toThrow(
+      "RFC 9421 signing material must be produced by buildRfc9421SigningMaterial."
+    );
+  });
+
+  it("snapshots caller-owned inputs before digest awaits", async () => {
+    let releaseDigest!: () => void;
+    let digestStarted!: () => void;
+    const digestGate = new Promise<void>((resolve) => {
+      releaseDigest = resolve;
+    });
+    const digestStartedPromise = new Promise<void>((resolve) => {
+      digestStarted = resolve;
+    });
+    const originalDigest = globalThis.crypto.subtle.digest.bind(
+      globalThis.crypto.subtle
+    );
+    const digestSpy = vi
+      .spyOn(globalThis.crypto.subtle, "digest")
+      .mockImplementation(async (algorithm, data) => {
+        digestStarted();
+        await digestGate;
+        return originalDigest(algorithm, data);
+      });
+    const body = new TextEncoder().encode(BODY);
+    const optionalHeaders = { "if-none-match": "*" };
+    const nonce = {
+      bytes: new Uint8Array(NONCE.bytes),
+      value: NONCE.value
+    };
+    const timestamps = { ...TIMESTAMPS };
+
+    try {
+      const materialPromise = buildRfc9421SigningMaterial({
+        method: "PUT",
+        url: "https://api.example.test/v1/jobs/job:snapshot",
+        credentialId: "credential:nmr-dev-ed25519",
+        body,
+        contentType: "application/json",
+        optionalHeaders,
+        nonce,
+        timestamps
+      });
+      await digestStartedPromise;
+
+      body[0] = 0;
+      optionalHeaders["if-none-match"] = "drifted";
+      nonce.bytes[0] = 0;
+      timestamps.created = 0;
+      releaseDigest();
+
+      const material = await materialPromise;
+      expect(material.headers).toEqual({
+        "Content-Type": "application/json",
+        "Content-Digest": "sha-256=:F39tfKI/h3heYHS6ygjG6eaeOGgteIuhfz+PVYXvGJY=:",
+        "If-None-Match": "*"
+      });
+      expect(material.nonce).toBe(NONCE.value);
+      expect(material.timestamps).toEqual(TIMESTAMPS);
+      expect(material.signatureBase).toContain('"if-none-match": *');
+    } finally {
+      releaseDigest();
+      digestSpy.mockRestore();
+    }
+  });
+
+  it("resists mutation after material construction", async () => {
+    const material = await buildRfc9421SigningMaterial({
+      method: "PUT",
+      url: "https://api.example.test/v1/jobs/job:immutable",
+      credentialId: "credential:nmr-dev-ed25519",
+      body: BODY,
+      contentType: "application/json",
+      optionalHeaders: {
+        "if-none-match": "*"
+      },
+      nonce: NONCE,
+      timestamps: TIMESTAMPS
+    });
+    const signedBeforeMutation = await signRfc9421SigningMaterial(
+      SIGNING_CREDENTIAL,
+      material
+    );
+
+    expect(Object.isFrozen(material)).toBe(true);
+    expect(Object.isFrozen(material.coveredComponents)).toBe(true);
+    expect(Object.isFrozen(material.headers)).toBe(true);
+    expect(Object.isFrozen(material.timestamps)).toBe(true);
+    expect(() => {
+      (material.coveredComponents as string[]).push("@query");
+    }).toThrow();
+    expect(() => {
+      (material.headers as Record<string, string>)["If-None-Match"] = "etag";
+    }).toThrow();
+    expect(() => {
+      (material as { nonce: string }).nonce = "drifted";
+    }).toThrow();
+    expect(() => {
+      (material.timestamps as { created: number }).created = 0;
+    }).toThrow();
+
+    const signedAfterMutation = await signRfc9421SigningMaterial(
+      SIGNING_CREDENTIAL,
+      material
+    );
+    expect(signedAfterMutation).toEqual(signedBeforeMutation);
   });
 
   it("rejects signing keys that violate the imported credential invariant", async () => {
