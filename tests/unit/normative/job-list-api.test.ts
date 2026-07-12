@@ -34,22 +34,25 @@ function validJobListResponse(overrides: Record<string, unknown> = {}): string {
   return JSON.stringify({
     schema_id: "nmr.job.list.response.v1",
     project_ref: "project:alpha",
-    jobs: [
-      {
-        actor_ref: "actor:one",
-        created_at: "2026-07-09T12:00:00Z",
-        analysis_kind_ref: "analysis:nmr",
-        job_ref: "job:one",
-        operation_ref: "operation:one",
-        project_ref: "project:alpha",
-        request_fingerprint: REQUEST_FINGERPRINT,
-        specification_fingerprint: SPECIFICATION_FINGERPRINT,
-        state: "submitted"
-      }
-    ],
+    jobs: [jobSnapshot(1)],
     next_cursor: "next_page-token",
     ...overrides
   });
+}
+
+function jobSnapshot(index: number, projectRef = "project:alpha") {
+  const suffix = index === 1 ? "one" : String(index);
+  return {
+    actor_ref: "actor:one",
+    created_at: "2026-07-09T12:00:00Z",
+    analysis_kind_ref: "analysis:nmr",
+    job_ref: `job:${suffix}`,
+    operation_ref: `operation:${suffix}`,
+    project_ref: projectRef,
+    request_fingerprint: REQUEST_FINGERPRINT,
+    specification_fingerprint: SPECIFICATION_FINGERPRINT,
+    state: "submitted"
+  };
 }
 
 describe("job-list API transport", () => {
@@ -80,7 +83,6 @@ describe("job-list API transport", () => {
     await expect(
       runJobList(
         request,
-        "project:alpha",
         fetchImpl
       )
     ).resolves.toMatchObject({
@@ -100,7 +102,7 @@ describe("job-list API transport", () => {
         cache: "no-store",
         credentials: "omit",
         redirect: "error",
-        signal: request.signal
+        signal: expect.any(AbortSignal)
       }
     );
   });
@@ -132,7 +134,6 @@ describe("job-list API transport", () => {
       await expect(
         runJobList(
           { ...signedJobListRequest(), signal: controller.signal },
-          "project:alpha",
           fetchImpl
         )
       ).rejects.toMatchObject({ name: "AbortError" });
@@ -149,7 +150,7 @@ describe("job-list API transport", () => {
     );
 
     await expect(
-      runJobList(signedJobListRequest(), "project:alpha", fetchImpl)
+      runJobList(signedJobListRequest(), fetchImpl)
     ).resolves.toEqual({
       status: "success",
       httpStatus: 200,
@@ -172,6 +173,98 @@ describe("job-list API transport", () => {
         ]
       }
     });
+  });
+
+  it("derives response correlation from the actual signed URL", async () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(
+          validJobListResponse({
+            project_ref: "project:beta",
+            jobs: [jobSnapshot(1, "project:beta")]
+          }),
+          { status: 200 }
+        )
+    );
+
+    await expect(
+      runJobList(
+        signedJobListRequest(
+          "https://api.example.test/v1/jobs?project_ref=project%3Abeta"
+        ),
+        fetchImpl
+      )
+    ).resolves.toMatchObject({
+      status: "success",
+      response: { projectRef: "project:beta" }
+    });
+  });
+
+  it.each([
+    ["missing project_ref", "limit=1"],
+    ["blank project_ref", "project_ref="],
+    [
+      "duplicate project_ref",
+      "project_ref=project%3Aalpha&project_ref=project%3Abeta"
+    ],
+    ["blank limit", "project_ref=project%3Aalpha&limit="],
+    ["zero limit", "project_ref=project%3Aalpha&limit=0"],
+    ["oversized limit", "project_ref=project%3Aalpha&limit=101"],
+    ["noncanonical limit", "project_ref=project%3Aalpha&limit=01"],
+    [
+      "duplicate limit",
+      "project_ref=project%3Aalpha&limit=1&limit=2"
+    ],
+    ["blank cursor", "project_ref=project%3Aalpha&cursor="],
+    ["invalid cursor", "project_ref=project%3Aalpha&cursor=next%20page"],
+    [
+      "duplicate cursor",
+      "project_ref=project%3Aalpha&cursor=one&cursor=two"
+    ],
+    ["unknown field", "project_ref=project%3Aalpha&extra=value"]
+  ])("rejects a signed URL with %s before transport", async (_name, query) => {
+    const fetchImpl = vi.fn();
+
+    await expect(
+      runJobList(
+        signedJobListRequest(`https://api.example.test/v1/jobs?${query}`),
+        fetchImpl
+      )
+    ).rejects.toThrow("Signed Job-list request");
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "https://api.example.test/v1/projects?project_ref=project%3Aalpha",
+    "https://api.example.test/v1/jobs?project_ref=project%3Aalpha#fragment"
+  ])("rejects a signed URL outside the exact Job-list route: %s", async (url) => {
+    const fetchImpl = vi.fn();
+    await expect(runJobList(signedJobListRequest(url), fetchImpl)).rejects.toThrow();
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the default limit", "project_ref=project%3Aalpha", 51],
+    ["the signed requested limit", "project_ref=project%3Aalpha&limit=1", 2]
+  ])("rejects a success page exceeding %s", async (_name, query, count) => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(
+          validJobListResponse({
+            jobs: Array.from({ length: count }, (_, index) =>
+              jobSnapshot(index + 1)
+            )
+          }),
+          { status: 200 }
+        )
+    );
+
+    await expect(
+      runJobList(
+        signedJobListRequest(`https://api.example.test/v1/jobs?${query}`),
+        fetchImpl
+      )
+    ).resolves.toMatchObject({ status: "malformed-success" });
   });
 
   it.each([
@@ -400,7 +493,7 @@ describe("job-list API transport", () => {
     );
 
     await expect(
-      runJobList(signedJobListRequest(), "project:alpha", fetchImpl)
+      runJobList(signedJobListRequest(), fetchImpl)
     ).resolves.toEqual({
       status: "malformed-success",
       httpStatus: 200,
@@ -417,7 +510,10 @@ describe("job-list API transport", () => {
         new Response(
           JSON.stringify({
             status: 401,
-            title: "Invalid signature"
+            title: "Invalid signature",
+            type: "urn:nmr-api:problem:invalid-signature",
+            instance: "urn:nmr-api:request:req-401",
+            request_id: "req-401"
           }),
           {
             status: 401,
@@ -431,7 +527,10 @@ describe("job-list API transport", () => {
           JSON.stringify({
             status: 403,
             title: "Signature expired",
-            detail: "created timestamp is outside the accepted clock window"
+            detail: "created timestamp is outside the accepted clock window",
+            type: "urn:nmr-api:problem:signature-expired",
+            instance: "urn:nmr-api:request:req-403",
+            request_id: "req-403"
           }),
           {
             status: 403,
@@ -441,21 +540,23 @@ describe("job-list API transport", () => {
     );
 
     await expect(
-      runJobList(signedJobListRequest(), "project:alpha", authFailure)
+      runJobList(signedJobListRequest(), authFailure)
     ).resolves.toEqual({
       status: "auth-failure",
       httpStatus: 401,
-      problem: { status: 401, title: "Invalid signature" }
+      problem: { status: 401, title: "Invalid signature", type: "urn:nmr-api:problem:invalid-signature", requestId: "req-401" }
     });
     await expect(
-      runJobList(signedJobListRequest(), "project:alpha", clockSkew)
+      runJobList(signedJobListRequest(), clockSkew)
     ).resolves.toEqual({
       status: "clock-skew",
       httpStatus: 403,
       problem: {
         status: 403,
         title: "Signature expired",
-        detail: "created timestamp is outside the accepted clock window"
+        detail: "created timestamp is outside the accepted clock window",
+        type: "urn:nmr-api:problem:signature-expired",
+        requestId: "req-403"
       }
     });
   });
@@ -475,47 +576,79 @@ describe("job-list API transport", () => {
     });
 
     await expect(
-      runJobList(signedJobListRequest(), "project:alpha", serverProblem)
+      runJobList(signedJobListRequest(), serverProblem)
     ).resolves.toEqual({
       status: "problem",
       httpStatus: 502,
       problem: { status: 502, title: "HTTP 502" }
     });
     await expect(
-      runJobList(signedJobListRequest(), "project:alpha", networkFailure)
+      runJobList(signedJobListRequest(), networkFailure)
     ).resolves.toEqual({
       status: "network-error",
       message: "Job-list request failed."
     });
   });
 
-  it("maps successful response.text rejection to the existing network error", async () => {
-    const response = new Response("", { status: 200 });
-    vi.spyOn(response, "text").mockRejectedValue(new Error("body read failed"));
+  it("maps successful response body rejection to the existing network error", async () => {
+    const response = new Response(new ReadableStream({
+      start(controller) {
+        controller.error(new Error("body read failed"));
+      }
+    }), { status: 200 });
     const fetchImpl = vi.fn(async () => response);
 
     await expect(
-      runJobList(signedJobListRequest(), "project:alpha", fetchImpl)
+      runJobList(signedJobListRequest(), fetchImpl)
     ).resolves.toEqual({
       status: "network-error",
       message: "Job-list request failed."
     });
+  });
+
+  it("maps the transport deadline to a safe job-list timeout", async () => {
+    vi.useFakeTimers();
+    try {
+      const pending = runJobList(
+        signedJobListRequest(),
+        vi.fn(
+          (_input: string | URL | Request, init?: RequestInit) =>
+            new Promise<Response>((_resolve, reject) => {
+              init?.signal?.addEventListener("abort", () =>
+                reject(init?.signal?.reason)
+              );
+            })
+        )
+      );
+      await vi.advanceTimersByTimeAsync(30_000);
+      await expect(pending).resolves.toEqual({
+        status: "timeout",
+        message: "Job-list request timed out."
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("rethrows an abort during successful response body read", async () => {
     const controller = new AbortController();
     const abort = new DOMException("The operation was aborted.", "AbortError");
-    const response = new Response("", { status: 200 });
-    vi.spyOn(response, "text").mockImplementation(async () => {
-      controller.abort();
-      throw abort;
-    });
-    const fetchImpl = vi.fn(async () => response);
+    const fetchImpl = vi.fn(async (_input: string | URL | Request, init?: RequestInit) =>
+      new Response(new ReadableStream({
+        start(streamController) {
+          init?.signal?.addEventListener(
+            "abort",
+            () => streamController.error(init.signal?.reason),
+            { once: true }
+          );
+          controller.abort(abort);
+        }
+      }), { status: 200 })
+    );
 
     await expect(
       runJobList(
         { ...signedJobListRequest(), signal: controller.signal },
-        "project:alpha",
         fetchImpl
       )
     ).rejects.toBe(abort);

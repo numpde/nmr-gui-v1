@@ -5,7 +5,8 @@ Choice: B. Demo/client app showing the API flow end to end.
 Consequence: The GUI should optimize for explaining and exercising the public
 job workflow rather than for high-volume operations or internal debugging.
 Decision 82 refines the implementation order: start with the auth/signing
-diagnostic, then expand into create, list, read, and analysis status inspection.
+diagnostic, then expand into Project and AnalysisKind discovery, Job create and
+list, and accepted AnalysisResult discovery with verified canonical reads.
 It should not become an admin console with many raw controls, nor a hidden
 developer tool focused only on internal contract probes.
 
@@ -22,9 +23,10 @@ not justify a full admin console in the first version.
 
 Open question: First-run experience
 
-Status: Partly resolved by Decision 82. The initial operational first screen is
-the auth/signing diagnostic. Surrounding first-run onboarding, sample data, and
-how quickly to lead into the full job workflow remain deferred.
+Status: The workflow transition is resolved. The operational screen is an NMR
+workspace; credential import and optional signing diagnostics lead directly to
+Project scope, AnalysisKind discovery, Job create/list, and accepted-result
+inspection. Surrounding first-run onboarding and sample data remain deferred.
 
 Decision 3: Frontend dependency posture
 
@@ -854,21 +856,25 @@ only if multiple named local profiles become a real need.
 Decision 79: API contract update lane
 
 Choice: Use `make api-contract/update-from-api-repo` as the explicit lane that
-writes the generated API contract snapshot from `../nmr-api-v1`.
+writes the generated API contract snapshot from `../nmr-api-v1`. Once contract
+drift becomes an observed integration risk, add the read-only companion
+`make api-contract/check-from-api-repo`.
 
 Consequence: The GUI keeps `api-contract/nmr_api_public.v1.json` as the generated
 API contract snapshot. Updating that file is an intentional write operation.
-There is no separate public `api-contract/check` target initially; contract
-drift checking, if needed, should live as a repo-check under
-`tests/repo-checks/`.
+The check lane compares the snapshot with immutable bytes read from sibling
+`HEAD`; it does not require Docker or modify the checkout. Repository checks
+protect the lane's shape, while operators and integration workflows invoke the
+comparison when the sibling checkout is in scope.
 
 Open 8: API contract drift repo-check
 
-Status: Deferred.
+Status: Resolved by the explicit `api-contract/check-from-api-repo` lane.
 
-Question: Should `make tests/repo-checks` regenerate the API contract from
-`../nmr-api-v1` in a temporary path and compare it with
-`api-contract/nmr_api_public.v1.json`?
+Decision: No. Ordinary repository checks must remain self-contained and not
+require a sibling checkout. They assert the comparison lane's mechanics; the
+explicit lane compares against sibling `HEAD` when cross-repository integration
+is being performed.
 
 Decision 80: repo-check scope
 
@@ -1066,13 +1072,16 @@ buried under a vague `lib/` directory.
 
 Decision 92: initial feature folders
 
-Choice: Use `app/src/features/auth-diagnostic/` first, and add
-`app/src/features/jobs/` when the job workflow starts.
+Choice: Add feature folders only when a coherent ownership boundary is earned,
+not merely because a workflow reaches a new lifecycle stage.
 
-Consequence: The first feature folder maps to the first user-facing workflow:
-credential entry, key id handling, signing preview, live probe, and auth error
-diagnostics. Hyphenated feature folder names are acceptable because these are
-TypeScript source paths, not Python package paths.
+Consequence: The historical `auth-diagnostic` feature remains the integrated
+workspace shell until its Project-workspace controller can move as one stateful
+boundary. `analysis-results` is separate because verified result presentation
+already has a narrow interface and independent resource lifecycle. Do not add a
+ceremonial `jobs` folder that merely redistributes the current shotgun changes.
+Hyphenated feature folder names are acceptable because these are TypeScript
+source paths, not Python package paths.
 
 Decision 93: container folder names
 

@@ -99,7 +99,7 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: guard-docker-base-images/npm-deps-present
 .PHONY: guard-docker-base-images/web-present
 .PHONY: guard-reviewed-top-level
-.PHONY: guard-api-contract-update-worktrees
+.PHONY: guard-api-contract-update-worktree guard-api-contract-sibling-artifact
 .PHONY: npm-deps/image/build-from-package-lock npm-deps/image/ensure-built-from-package-lock npm-deps/update-package-lock
 # Keep public aggregate targets folder-shaped. `make tests` means the tests/
 # inventory; deploy-image checks stay explicit so operators can see when a
@@ -107,7 +107,7 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: tests tests/unit tests/repo-checks
 .PHONY: dev/up dev/down dev/solo/up dev/solo/down
 .PHONY: web/image/build-from-source web/test/runtime-config web/up web/down
-.PHONY: api-contract/update-from-api-repo
+.PHONY: api-contract/update-from-api-repo api-contract/check-from-api-repo
 
 help:
 	@printf '%s\n' \
@@ -131,6 +131,7 @@ help:
 		'  make tests/unit                              Typecheck app; run unit tests.' \
 		'  make tests/repo-checks                       Run repository posture checks.' \
 		'  make tests                                   Run tests/unit then tests/repo-checks.' \
+		'  make api-contract/check-from-api-repo        Check snapshot against ../nmr-api-v1 HEAD.' \
 		'  make guard-runtime-compose-shape             Check rendered runtime Compose lanes.' \
 		'  make web/test/runtime-config                 Reject HTTP; inspect HTTPS runtime/nginx/CSP config.' \
 		'' \
@@ -221,27 +222,21 @@ guard-reviewed-top-level:
 	done < <(find . -mindepth 1 -maxdepth 1 -printf '%f\n' | sort); \
 	exit "$$status"
 
-guard-api-contract-update-worktrees:
-	@# Contract refresh is a generated write lane. Refuse unrelated local dirt
-	@# and refuse to snapshot uncommitted sibling API contract edits.
+guard-api-contract-update-worktree:
+	@# Contract refresh is a generated write lane. Refuse unrelated local dirt.
 	@dirty="$$(git status --porcelain --untracked-files=all -- . \
 		':!api-contract/nmr_api_public.v1.json')"; \
 	if [ -n "$$dirty" ]; then \
 		printf '%s\n' 'Refusing API contract update with unrelated working-tree changes:' >&2; \
 		printf '%s\n' "$$dirty" >&2; \
 		exit 2; \
-	fi; \
-	git -C ../nmr-api-v1 ls-files --error-unmatch \
-		nmr_api/public/openapi/openapi.v1.json >/dev/null; \
-	if [ -n "$$(git -C ../nmr-api-v1 status --porcelain --untracked-files=all)" ]; then \
-		printf '%s\n' 'Refusing to snapshot with a dirty ../nmr-api-v1 worktree.' >&2; \
-		exit 2; \
-	fi; \
-	if ! git -C ../nmr-api-v1 diff --quiet -- \
-		nmr_api/public/openapi/openapi.v1.json; then \
-		printf '%s\n' 'Refusing to snapshot dirty ../nmr-api-v1 public OpenAPI artifact.' >&2; \
-		exit 2; \
 	fi
+
+guard-api-contract-sibling-artifact:
+	@# Unrelated sibling work is allowed. Contract lanes read the immutable
+	@# artifact committed at sibling HEAD, never mutable worktree bytes.
+	@git -C ../nmr-api-v1 cat-file -e \
+		HEAD:nmr_api/public/openapi/openapi.v1.json
 
 guard-nmr-api-origin:
 	@# Compose expands service environment before it decides whether a command
@@ -445,22 +440,34 @@ web/down:
 	NMR_API_ORIGIN=https://down.invalid \
 	$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) down --remove-orphans
 
-api-contract/update-from-api-repo: guard-non-root-host-writes guard-api-contract-update-worktrees npm-deps/image/ensure-built-from-package-lock
-	@output_dir="$$(mktemp -d)"; \
+api-contract/update-from-api-repo: guard-non-root-host-writes guard-api-contract-update-worktree guard-api-contract-sibling-artifact npm-deps/image/ensure-built-from-package-lock
+	@input_dir="$$(mktemp -d)"; \
+	output_dir="$$(mktemp -d)"; \
+	snapshot_tmp="$$(mktemp api-contract/.nmr_api_public.v1.json.XXXXXX)"; \
 	cleanup() { \
 		status="$$?"; \
-		$(COMPOSE_HOST_IDENTITY) \
-		$(FINAL_IMAGE_ENV) \
-		API_CONTRACT_OUTPUT_DIR="$$output_dir" \
-			$(API_CONTRACT_UPDATE_COMPOSE) down --remove-orphans >/dev/null 2>&1 || true; \
-		rm -rf "$$output_dir"; \
+		rm -rf "$$input_dir" "$$output_dir"; \
+		rm -f "$$snapshot_tmp"; \
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
+	git -C ../nmr-api-v1 show \
+		HEAD:nmr_api/public/openapi/openapi.v1.json \
+		>"$$input_dir/openapi.v1.json"; \
 	$(COMPOSE_HOST_IDENTITY) \
 	$(FINAL_IMAGE_ENV) \
+	API_CONTRACT_INPUT_FILE="$$input_dir/openapi.v1.json" \
 	API_CONTRACT_OUTPUT_DIR="$$output_dir" \
 		$(API_CONTRACT_UPDATE_COMPOSE) run --rm --no-deps api-contract-update; \
 	test -f "$$output_dir/nmr_api_public.v1.json"; \
-	mkdir -p api-contract; \
-	cp "$$output_dir/nmr_api_public.v1.json" api-contract/nmr_api_public.v1.json
+	cp "$$output_dir/nmr_api_public.v1.json" "$$snapshot_tmp"; \
+	chmod 0644 "$$snapshot_tmp"; \
+	mv "$$snapshot_tmp" api-contract/nmr_api_public.v1.json
+
+api-contract/check-from-api-repo: guard-api-contract-sibling-artifact
+	@if ! git -C ../nmr-api-v1 show \
+		HEAD:nmr_api/public/openapi/openapi.v1.json \
+		| cmp -s - api-contract/nmr_api_public.v1.json; then \
+		printf '%s\n' 'API contract snapshot differs from ../nmr-api-v1 HEAD; run make api-contract/update-from-api-repo.' >&2; \
+		exit 1; \
+	fi

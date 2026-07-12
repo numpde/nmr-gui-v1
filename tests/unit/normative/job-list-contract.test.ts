@@ -20,10 +20,6 @@ describe("job-list API contract helper", () => {
     expect(JOB_LIST_RESPONSE_SCHEMA_ID).toBe("nmr.job.list.response.v1");
   });
 
-  it("anchors the reviewed JobSnapshotV1 closed item shape", () => {
-    expect(() => assertJobListResponseContract()).not.toThrow();
-  });
-
   it("builds an origin-relative job-list path with strict query encoding", () => {
     expect(
       buildJobListPath({

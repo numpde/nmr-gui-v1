@@ -18,7 +18,14 @@ import {
   type AuthProbeResult
 } from "../../api/auth-probe";
 import { createApiClient } from "../../api/client";
-import { encodeQueryComponent, type JsonIntegerTree } from "../../api/contract";
+import {
+  ANALYSIS_KIND_LIST_MAX_ITEMS,
+  encodeQueryComponent,
+  JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS,
+  JOB_LIST_MAX_ITEMS,
+  PROJECT_LIST_MAX_ITEMS,
+  type JsonIntegerTree
+} from "../../api/contract";
 import {
   buildJobCreateUrl,
   buildUnsignedJobCreateBody,
@@ -27,18 +34,47 @@ import {
   type JobCreateSuccess
 } from "../../api/job-create";
 import { createJobCreateOperationRef } from "../../api/job-create-operation-ref";
+import { createJobRef } from "../../api/job-ref";
 import {
   buildJobListUrl,
   runJobList,
   type JobListResult,
   type JobListSuccess
 } from "../../api/job-list";
+import {
+  buildProjectListUrl,
+  runProjectList,
+  type ProjectListItem,
+  type ProjectListResult
+} from "../../api/project-list";
+import {
+  buildAnalysisKindListUrl,
+  runAnalysisKindList,
+  type AnalysisKindListItem,
+  type AnalysisKindListResult
+} from "../../api/analysis-kind-list";
+import {
+  buildJobAnalysisResultListUrl,
+  runJobAnalysisResultList,
+  type AnalysisResultListItem,
+  type JobAnalysisResultListResult
+} from "../../api/job-analysis-result-list";
+import {
+  buildJobAnalysisResultReadUrl,
+  runJobAnalysisResultRead,
+  type JobAnalysisResultReadResult
+} from "../../api/job-analysis-result-read";
 import type { RuntimeConfig } from "../../config/runtime-config";
 import { verboseLog } from "../../diagnostics/verbose-log";
 import {
   readVerboseLogging,
   writeVerboseLogging
 } from "../../diagnostics/verbose-preference-storage";
+import {
+  AnalysisResultsPanel,
+  type AnalysisResultListState,
+  type AnalysisResultReadState
+} from "../analysis-results/AnalysisResultsPanel";
 
 const MAX_CREDENTIAL_DOCUMENT_BYTES = 64 * 1024;
 const CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE =
@@ -60,7 +96,37 @@ type AuthPreviewPorts = {
   runJobCreate: typeof runJobCreate;
   buildJobListUrl: typeof buildJobListUrl;
   runJobList: typeof runJobList;
+  buildProjectListUrl: typeof buildProjectListUrl;
+  runProjectList: typeof runProjectList;
+  buildAnalysisKindListUrl: typeof buildAnalysisKindListUrl;
+  runAnalysisKindList: typeof runAnalysisKindList;
+  buildJobAnalysisResultListUrl: typeof buildJobAnalysisResultListUrl;
+  runJobAnalysisResultList: typeof runJobAnalysisResultList;
+  buildJobAnalysisResultReadUrl: typeof buildJobAnalysisResultReadUrl;
+  runJobAnalysisResultRead: typeof runJobAnalysisResultRead;
 };
+
+type DiscoveryFailure =
+  | { status: "invalid"; message: string }
+  | { status: "auth-failure" | "clock-skew" | "problem" | "malformed-success"; httpStatus: number; title: string }
+  | { status: "timeout" | "network-error"; message: string }
+  | { status: "response-too-large"; httpStatus: number; message: string };
+
+type ProjectDiscoveryState =
+  | { status: "idle" }
+  | { status: "running"; projects: ProjectListItem[]; loadingMore: boolean; loadingCursor?: string }
+  | { status: "success"; httpStatus: number; projects: ProjectListItem[]; nextCursor: string | null }
+  | (DiscoveryFailure & { projects: ProjectListItem[]; retryCursor?: string });
+
+type AnalysisKindDiscoveryState =
+  | { status: "idle" }
+  | { status: "running"; projectRef: string; analysisKinds: AnalysisKindListItem[]; loadingMore: boolean; loadingCursor?: string }
+  | { status: "success"; httpStatus: number; projectRef: string; analysisKinds: AnalysisKindListItem[]; nextCursor: string | null }
+  | (DiscoveryFailure & {
+      projectRef: string;
+      analysisKinds: AnalysisKindListItem[];
+      retryCursor?: string;
+    });
 
 type PreviewState =
   | { status: "idle" }
@@ -97,18 +163,31 @@ type ProbeState =
   | { status: "auth-failure"; httpStatus: number; title: string }
   | { status: "clock-skew"; httpStatus: number; title: string }
   | { status: "problem"; httpStatus: number; title: string }
+  | { status: "timeout"; message: string }
+  | { status: "response-too-large"; httpStatus: number; message: string }
   | { status: "network-error"; message: string };
+
+type RetainedJobPage = {
+  response?: JobListSuccess;
+  retryCursor?: string;
+};
+
+type JobListFailure = RetainedJobPage & (
+  | { status: "invalid"; message: string }
+  | {
+      status: "auth-failure" | "clock-skew" | "problem" | "malformed-success";
+      httpStatus: number;
+      title: string;
+    }
+  | { status: "timeout" | "network-error"; message: string }
+  | { status: "response-too-large"; httpStatus: number; message: string }
+);
 
 type JobListState =
   | { status: "idle" }
-  | { status: "running" }
-  | { status: "invalid"; message: string }
+  | { status: "running"; response: JobListSuccess | null; loadingMore: boolean; loadingCursor?: string }
   | { status: "success"; httpStatus: number; response: JobListSuccess }
-  | { status: "auth-failure"; httpStatus: number; title: string }
-  | { status: "clock-skew"; httpStatus: number; title: string }
-  | { status: "problem"; httpStatus: number; title: string }
-  | { status: "malformed-success"; httpStatus: number; title: string }
-  | { status: "network-error"; message: string };
+  | JobListFailure;
 
 type JobCreateState =
   | { status: "idle" }
@@ -118,19 +197,37 @@ type JobCreateState =
   | { status: "auth-failure"; httpStatus: number; title: string }
   | { status: "clock-skew"; httpStatus: number; title: string }
   | { status: "problem"; httpStatus: number; title: string }
-  | { status: "malformed-success"; httpStatus: number; title: string }
-  | { status: "network-error"; message: string };
+  | {
+      status: "transport-ambiguous";
+      cause:
+        | "timeout"
+        | "network-error"
+        | "response-too-large"
+        | "malformed-success"
+        | "cancelled";
+      httpStatus?: number;
+      message: string;
+    };
 
-type JobCreateForm = {
+type JobCreateDraft = {
   jobRef: string;
   operationRef: string;
-  projectRef: string;
   analysisKindRef: string;
   specificationJson: string;
 };
 
+type JobCreateAttempt = Readonly<JobCreateDraft & { projectRef: string }>;
+type JobSubmissionIdentity = Pick<JobCreateDraft, "jobRef" | "operationRef">;
+
+function createJobSubmissionIdentity(): JobSubmissionIdentity {
+  return {
+    jobRef: createJobRef(),
+    operationRef: createJobCreateOperationRef()
+  };
+}
+
 type DeveloperSnapshot = {
-  owner: "probe" | "job-list" | "job-create";
+  owner: "probe" | "project-list" | "analysis-kind-list" | "job-list" | "job-create" | "result-list" | "result-read";
   method: string;
   url: string;
   headers: Record<string, string>;
@@ -138,39 +235,23 @@ type DeveloperSnapshot = {
   problemTitle?: string;
 };
 
-type SignedProbeContext = {
-  credentialId: string;
-  signatureBase: string;
+type SignedGetContext = {
   signedRequest: Awaited<ReturnType<typeof signRfc9421SigningMaterial>>;
   redactedHeaders: Record<string, string>;
   renderSecrets: string[];
 };
 
-type SignedJobListContext = {
-  credentialId: string;
-  signedRequest: Awaited<ReturnType<typeof signRfc9421SigningMaterial>>;
-  redactedHeaders: Record<string, string>;
-  renderSecrets: string[];
-};
 
 type SignedJobCreateContext = {
-  credentialId: string;
   signedRequest: Awaited<ReturnType<typeof signRfc9421SigningMaterial>> & {
     method: "POST";
     body: string;
   };
   redactedHeaders: Record<string, string>;
   renderSecrets: string[];
-  expectedIdentifiers: {
-    jobRef: string;
-    operationRef: string;
-    projectRef: string;
-    analysisKindRef: string;
-  };
 };
 
 type SigningMaterialContext = {
-  credentialId: string;
   material: Awaited<ReturnType<typeof buildRfc9421SigningMaterial>>;
   renderSecrets: string[];
 };
@@ -196,31 +277,57 @@ export function AuthDiagnostic({
   const focusAfterImportRef = useRef<"file" | "paste" | "replace" | null>(null);
   const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
   const [probe, setProbe] = useState<ProbeState>({ status: "idle" });
+  const [projectDiscovery, setProjectDiscovery] = useState<ProjectDiscoveryState>({ status: "idle" });
+  const [analysisKindDiscovery, setAnalysisKindDiscovery] =
+    useState<AnalysisKindDiscoveryState>({ status: "idle" });
   const [projectRef, setProjectRef] = useState("");
+  const projectRefRef = useRef("");
   const [jobList, setJobList] = useState<JobListState>({ status: "idle" });
+  const [selectedJobRef, setSelectedJobRef] = useState("");
+  const selectedJobRefRef = useRef("");
+  const [analysisResults, setAnalysisResults] =
+    useState<AnalysisResultListState>({ status: "idle" });
+  const [analysisResultRead, setAnalysisResultRead] =
+    useState<AnalysisResultReadState>({ status: "idle" });
   const [jobCreate, setJobCreate] = useState<JobCreateState>({ status: "idle" });
-  const [jobCreateForm, setJobCreateForm] = useState<JobCreateForm>({
+  const [jobCreateDraft, setJobCreateDraft] = useState<JobCreateDraft>({
     jobRef: "",
     operationRef: "",
-    projectRef: "",
     analysisKindRef: "",
     specificationJson: "{}"
   });
+  const analysisKindRefRef = useRef("");
+  const [jobCreateAttempt, setJobCreateAttempt] =
+    useState<JobCreateAttempt | null>(null);
   const [developerSnapshot, setDeveloperSnapshot] =
     useState<DeveloperSnapshot | null>(null);
   const [verboseLogging, setVerboseLogging] = useState(readVerboseLogging);
   const verboseLoggingRef = useRef(verboseLogging);
   const probeGeneration = useRef(0);
+  const projectDiscoveryGeneration = useRef(0);
+  const analysisKindDiscoveryGeneration = useRef(0);
   const jobListGeneration = useRef(0);
   const jobCreateGeneration = useRef(0);
+  const analysisResultListGeneration = useRef(0);
+  const analysisResultReadGeneration = useRef(0);
   const probeAbortController = useRef<AbortController | null>(null);
+  const projectDiscoveryAbortController = useRef<AbortController | null>(null);
+  const analysisKindDiscoveryAbortController = useRef<AbortController | null>(null);
   const jobListAbortController = useRef<AbortController | null>(null);
   const jobCreateAbortController = useRef<AbortController | null>(null);
+  const analysisResultListAbortController = useRef<AbortController | null>(null);
+  const analysisResultReadAbortController = useRef<AbortController | null>(null);
   const importGeneration = useRef(0);
   // Keep generation guards because abort cannot roll back a mutation accepted by the server.
   // The latest clicked signed action owns the shared developer details panel;
   // individual result states are still guarded by their own generations.
   const developerDetailsRunId = useRef(0);
+  function beginDeveloperDetailsRun(): number {
+    developerDetailsRunId.current += 1;
+    setDeveloperSnapshot(null);
+    return developerDetailsRunId.current;
+  }
+
   const ports = useMemo<AuthPreviewPorts>(
     () => ({
       importClientSigningJson:
@@ -236,22 +343,59 @@ export function AuthDiagnostic({
         authPreviewPorts?.buildUnsignedJobCreateBody ?? buildUnsignedJobCreateBody,
       runJobCreate: authPreviewPorts?.runJobCreate ?? runJobCreate,
       buildJobListUrl: authPreviewPorts?.buildJobListUrl ?? buildJobListUrl,
-      runJobList: authPreviewPorts?.runJobList ?? runJobList
+      runJobList: authPreviewPorts?.runJobList ?? runJobList,
+      buildProjectListUrl: authPreviewPorts?.buildProjectListUrl ?? buildProjectListUrl,
+      runProjectList: authPreviewPorts?.runProjectList ?? runProjectList,
+      buildAnalysisKindListUrl:
+        authPreviewPorts?.buildAnalysisKindListUrl ?? buildAnalysisKindListUrl,
+      runAnalysisKindList:
+        authPreviewPorts?.runAnalysisKindList ?? runAnalysisKindList,
+      buildJobAnalysisResultListUrl:
+        authPreviewPorts?.buildJobAnalysisResultListUrl ?? buildJobAnalysisResultListUrl,
+      runJobAnalysisResultList:
+        authPreviewPorts?.runJobAnalysisResultList ?? runJobAnalysisResultList,
+      buildJobAnalysisResultReadUrl:
+        authPreviewPorts?.buildJobAnalysisResultReadUrl ?? buildJobAnalysisResultReadUrl,
+      runJobAnalysisResultRead:
+        authPreviewPorts?.runJobAnalysisResultRead ?? runJobAnalysisResultRead
     }),
     [authPreviewPorts]
   );
 
   function invalidateSignedResults() {
     abortActiveRequest(probeAbortController);
+    abortActiveRequest(projectDiscoveryAbortController);
+    abortActiveRequest(analysisKindDiscoveryAbortController);
     abortActiveRequest(jobListAbortController);
     abortActiveRequest(jobCreateAbortController);
+    abortActiveRequest(analysisResultListAbortController);
+    abortActiveRequest(analysisResultReadAbortController);
     probeGeneration.current += 1;
+    projectDiscoveryGeneration.current += 1;
+    analysisKindDiscoveryGeneration.current += 1;
     jobListGeneration.current += 1;
     jobCreateGeneration.current += 1;
+    analysisResultListGeneration.current += 1;
+    analysisResultReadGeneration.current += 1;
     setPreview({ status: "idle" });
     setProbe({ status: "idle" });
+    setProjectDiscovery({ status: "idle" });
+    setAnalysisKindDiscovery({ status: "idle" });
+    projectRefRef.current = "";
+    setProjectRef("");
     setJobList({ status: "idle" });
+    selectedJobRefRef.current = "";
+    setSelectedJobRef("");
+    setAnalysisResults({ status: "idle" });
+    setAnalysisResultRead({ status: "idle" });
     setJobCreate({ status: "idle" });
+    analysisKindRefRef.current = "";
+    setJobCreateDraft((current) => ({
+      ...current,
+      analysisKindRef: "",
+      ...(jobCreateAttempt === null ? {} : createJobSubmissionIdentity())
+    }));
+    setJobCreateAttempt(null);
     setDeveloperSnapshot(null);
   }
 
@@ -267,38 +411,138 @@ export function AuthDiagnostic({
   useEffect(() => {
     return () => {
       abortActiveRequest(probeAbortController);
+      abortActiveRequest(projectDiscoveryAbortController);
+      abortActiveRequest(analysisKindDiscoveryAbortController);
       abortActiveRequest(jobListAbortController);
       abortActiveRequest(jobCreateAbortController);
+      abortActiveRequest(analysisResultListAbortController);
+      abortActiveRequest(analysisResultReadAbortController);
       abortActiveRequest(fileReadAbortController);
       probeGeneration.current += 1;
+      projectDiscoveryGeneration.current += 1;
+      analysisKindDiscoveryGeneration.current += 1;
       jobListGeneration.current += 1;
       jobCreateGeneration.current += 1;
+      analysisResultListGeneration.current += 1;
+      analysisResultReadGeneration.current += 1;
       importGeneration.current += 1;
     };
   }, []);
 
   function updateProjectRef(nextProjectRef: string) {
+    if (
+      jobCreate.status === "running" ||
+      jobCreate.status === "transport-ambiguous"
+    ) {
+      return;
+    }
+    const startsNewOperation = jobCreateAttempt !== null;
     abortActiveRequest(jobListAbortController);
+    abortActiveRequest(analysisKindDiscoveryAbortController);
+    abortActiveRequest(jobCreateAbortController);
+    abortActiveRequest(analysisResultListAbortController);
+    abortActiveRequest(analysisResultReadAbortController);
     jobListGeneration.current += 1;
+    analysisKindDiscoveryGeneration.current += 1;
+    jobCreateGeneration.current += 1;
+    analysisResultListGeneration.current += 1;
+    analysisResultReadGeneration.current += 1;
     setJobList({ status: "idle" });
+    selectedJobRefRef.current = "";
+    setSelectedJobRef("");
+    setAnalysisResults({ status: "idle" });
+    setAnalysisResultRead({ status: "idle" });
+    setAnalysisKindDiscovery({ status: "idle" });
+    setJobCreate({ status: "idle" });
+    setJobCreateAttempt(null);
     setDeveloperSnapshot((snapshot) =>
-      snapshot?.owner === "job-list" ? null : snapshot
+      snapshot !== null && ["analysis-kind-list", "job-list", "job-create", "result-list", "result-read"].includes(snapshot.owner)
+        ? null
+        : snapshot
     );
+    projectRefRef.current = nextProjectRef;
     setProjectRef(nextProjectRef);
+    analysisKindRefRef.current = "";
+    setJobCreateDraft((current) => ({
+      ...current,
+      analysisKindRef: "",
+      ...(startsNewOperation
+        ? createJobSubmissionIdentity()
+        : {})
+    }));
+    if (nextProjectRef !== "") {
+      void runAnalysisKindDiscovery(nextProjectRef);
+    }
   }
 
-  function updateJobCreateForm(nextForm: Partial<JobCreateForm>) {
+  function updateAnalysisKindRef(nextAnalysisKindRef: string) {
+    if (
+      jobCreate.status === "running" ||
+      jobCreate.status === "transport-ambiguous"
+    ) {
+      return;
+    }
     abortActiveRequest(jobCreateAbortController);
     jobCreateGeneration.current += 1;
+    const startsNewOperation = jobCreateAttempt !== null;
     setJobCreate({ status: "idle" });
+    setJobCreateAttempt(null);
     setDeveloperSnapshot((snapshot) =>
       snapshot?.owner === "job-create" ? null : snapshot
     );
-    setJobCreateForm((current) => ({ ...current, ...nextForm }));
+    analysisKindRefRef.current = nextAnalysisKindRef;
+    setJobCreateDraft((current) => ({
+      ...current,
+      analysisKindRef: nextAnalysisKindRef,
+      ...(startsNewOperation
+        ? createJobSubmissionIdentity()
+        : {})
+    }));
   }
 
-  function beginNewJobCreateOperation() {
-    updateJobCreateForm({ operationRef: createJobCreateOperationRef() });
+  function updateJobCreateDraft(nextDraft: Partial<JobCreateDraft>) {
+    if (
+      jobCreate.status === "running" ||
+      jobCreate.status === "transport-ambiguous" ||
+      jobCreate.status === "success"
+    ) {
+      return;
+    }
+    abortActiveRequest(jobCreateAbortController);
+    jobCreateGeneration.current += 1;
+    const startsNewOperation = jobCreateAttempt !== null;
+    setJobCreate({ status: "idle" });
+    setJobCreateAttempt(null);
+    setDeveloperSnapshot((snapshot) =>
+      snapshot?.owner === "job-create" ? null : snapshot
+    );
+    if (nextDraft.analysisKindRef !== undefined) {
+      analysisKindRefRef.current = nextDraft.analysisKindRef;
+    }
+    setJobCreateDraft((current) => ({
+      ...current,
+      ...nextDraft,
+      ...(startsNewOperation
+        ? createJobSubmissionIdentity()
+        : {})
+    }));
+  }
+
+  function startNewJobSubmission() {
+    if (jobCreate.status === "running") {
+      return;
+    }
+    abortActiveRequest(jobCreateAbortController);
+    jobCreateGeneration.current += 1;
+    setJobCreate({ status: "idle" });
+    setJobCreateAttempt(null);
+    setDeveloperSnapshot((snapshot) =>
+      snapshot?.owner === "job-create" ? null : snapshot
+    );
+    setJobCreateDraft((current) => ({
+      ...current,
+      ...createJobSubmissionIdentity()
+    }));
   }
 
   useEffect(() => {
@@ -383,9 +627,12 @@ export function AuthDiagnostic({
       invalidateSignedResults();
       setCredential(imported);
       setCredentialRevision((current) => current + 1);
-      setJobCreateForm((current) =>
-        current.operationRef === ""
-          ? { ...current, operationRef: createJobCreateOperationRef() }
+      setJobCreateDraft((current) =>
+        current.operationRef === "" || current.jobRef === ""
+          ? {
+              ...current,
+              ...createJobSubmissionIdentity()
+            }
           : current
       );
       setImporting(false);
@@ -479,9 +726,9 @@ export function AuthDiagnostic({
       });
 
       try {
-        const signingMaterial = await buildProbeSigningMaterial({
-          apiClient,
-          credential,
+        const signingMaterial = await buildSigningMaterialContext({
+          credentialId: credential.credentialId,
+          url: ports.buildProbeUrl(apiClient),
           ports
         });
         if (cancelled) {
@@ -491,7 +738,7 @@ export function AuthDiagnostic({
           status: "ready",
           credentialRevision: currentCredentialRevision,
           apiOrigin: currentApiOrigin,
-          credentialId: signingMaterial.credentialId,
+          credentialId: credential.credentialId,
           fingerprint: credential.publicKeyFingerprint,
           signatureBase: signingMaterial.material.signatureBase,
           probeUrl: signingMaterial.material.url,
@@ -519,8 +766,7 @@ export function AuthDiagnostic({
   }, [apiClient, credential, credentialRevision, ports]);
 
   async function runProbeFromCurrentCredential() {
-    const currentDeveloperDetailsRunId = developerDetailsRunId.current + 1;
-    developerDetailsRunId.current = currentDeveloperDetailsRunId;
+    const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
     const workflow = beginSignedWorkflow(
       probeGeneration,
       probeAbortController
@@ -541,9 +787,9 @@ export function AuthDiagnostic({
     setProbe({ status: "running" });
     const currentProbeGeneration = workflow.generation;
     try {
-      const signedProbe = await buildSignedProbeContext({
-        apiClient,
+      const signedProbe = await buildSignedGetContext({
         credential,
+        url: ports.buildProbeUrl(apiClient),
         ports
       });
       if (probeGeneration.current !== currentProbeGeneration) {
@@ -600,9 +846,213 @@ export function AuthDiagnostic({
     }
   }
 
-  async function runJobListFromCurrentCredential() {
-    const currentDeveloperDetailsRunId = developerDetailsRunId.current + 1;
-    developerDetailsRunId.current = currentDeveloperDetailsRunId;
+  async function runProjectDiscovery(cursor?: string) {
+    const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
+    const previousProjects =
+      projectDiscovery.status === "idle" ? [] : projectDiscovery.projects;
+    const workflow = beginSignedWorkflow(
+      projectDiscoveryGeneration,
+      projectDiscoveryAbortController
+    );
+    if (
+      credential === null ||
+      !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
+    ) {
+      setProjectDiscovery({
+        status: "invalid",
+        message: "Enter a valid HTTPS signing credential before loading projects.",
+        projects: previousProjects
+      });
+      abortActiveRequest(projectDiscoveryAbortController);
+      return;
+    }
+    setProjectDiscovery({
+      status: "running",
+      projects: previousProjects,
+      loadingMore: cursor !== undefined,
+      ...(cursor === undefined ? {} : { loadingCursor: cursor })
+    });
+    try {
+      const url = ports.buildProjectListUrl(apiClient, {
+        limit: PROJECT_LIST_MAX_ITEMS,
+        ...(cursor === undefined ? {} : { cursor })
+      });
+      const signed = await buildSignedGetContext({ credential, url, ports });
+      if (projectDiscoveryGeneration.current !== workflow.generation) return;
+      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+        setDeveloperSnapshot({
+          owner: "project-list",
+          method: signed.signedRequest.method,
+          url: developerSnapshotUrl(signed.signedRequest.url, signed.renderSecrets),
+          headers: signed.redactedHeaders
+        });
+      }
+      const result = await ports.runProjectList({
+        method: "GET",
+        url: signed.signedRequest.url,
+        headers: signed.signedRequest.headers,
+        signal: workflow.controller.signal
+      });
+      if (projectDiscoveryGeneration.current !== workflow.generation) return;
+      const nextDiscovery = projectDiscoveryStateFromResult(
+        result,
+        previousProjects,
+        signed.renderSecrets,
+        cursor
+      );
+      setProjectDiscovery(nextDiscovery);
+      if (
+        nextDiscovery.status === "success" &&
+        nextDiscovery.nextCursor === null &&
+        projectRefRef.current !== "" &&
+        !nextDiscovery.projects.some(
+          (project) => project.projectRef === projectRefRef.current
+        )
+      ) {
+        updateProjectRef("");
+      }
+      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+        setDeveloperSnapshot({
+          owner: "project-list",
+          method: signed.signedRequest.method,
+          url: developerSnapshotUrl(signed.signedRequest.url, signed.renderSecrets),
+          headers: signed.redactedHeaders,
+          ...developerSnapshotFromDiscoveryResult(result, signed.renderSecrets)
+        });
+      }
+      verboseLog({
+        enabled: verboseLoggingRef.current,
+        label: "project-list",
+        headers: signed.signedRequest.headers,
+        status: "httpStatus" in result ? result.httpStatus : result.status
+      });
+    } catch (error) {
+      if (projectDiscoveryGeneration.current !== workflow.generation) return;
+      setProjectDiscovery({
+        status: "invalid",
+        message: safeDiscoveryActionError(error, "Project list could not be signed."),
+        projects: previousProjects,
+        ...(cursor === undefined ? {} : { retryCursor: cursor })
+      });
+      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+        setDeveloperSnapshot(null);
+      }
+    } finally {
+      releaseActiveRequest(projectDiscoveryAbortController, workflow.controller);
+    }
+  }
+
+  async function runAnalysisKindDiscovery(project: string, cursor?: string) {
+    const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
+    const previousKinds =
+      analysisKindDiscovery.status !== "idle" &&
+      analysisKindDiscovery.projectRef === project
+        ? analysisKindDiscovery.analysisKinds
+        : [];
+    const workflow = beginSignedWorkflow(
+      analysisKindDiscoveryGeneration,
+      analysisKindDiscoveryAbortController
+    );
+    if (
+      credential === null ||
+      !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
+    ) {
+      setAnalysisKindDiscovery({
+        status: "invalid",
+        message: "Enter a valid HTTPS signing credential before loading analysis kinds.",
+        projectRef: project,
+        analysisKinds: previousKinds
+      });
+      abortActiveRequest(analysisKindDiscoveryAbortController);
+      return;
+    }
+    setAnalysisKindDiscovery({
+      status: "running",
+      projectRef: project,
+      analysisKinds: previousKinds,
+      loadingMore: cursor !== undefined,
+      ...(cursor === undefined ? {} : { loadingCursor: cursor })
+    });
+    try {
+      const url = ports.buildAnalysisKindListUrl(apiClient, {
+        projectRef: project,
+        limit: ANALYSIS_KIND_LIST_MAX_ITEMS,
+        ...(cursor === undefined ? {} : { cursor })
+      });
+      const signed = await buildSignedGetContext({
+        credential,
+        url,
+        ports,
+        scopeSecrets: jobListRenderSecrets(project)
+      });
+      if (analysisKindDiscoveryGeneration.current !== workflow.generation) return;
+      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+        setDeveloperSnapshot({
+          owner: "analysis-kind-list",
+          method: signed.signedRequest.method,
+          url: developerSnapshotUrl(signed.signedRequest.url, signed.renderSecrets, ["project_ref"]),
+          headers: signed.redactedHeaders
+        });
+      }
+      const result = await ports.runAnalysisKindList({
+        method: "GET",
+        url: signed.signedRequest.url,
+        headers: signed.signedRequest.headers,
+        signal: workflow.controller.signal
+      });
+      if (analysisKindDiscoveryGeneration.current !== workflow.generation) return;
+      const nextDiscovery = analysisKindDiscoveryStateFromResult(
+        result,
+        project,
+        previousKinds,
+        signed.renderSecrets,
+        cursor
+      );
+      setAnalysisKindDiscovery(nextDiscovery);
+      if (
+        nextDiscovery.status === "success" &&
+        nextDiscovery.nextCursor === null &&
+        analysisKindRefRef.current !== "" &&
+        !nextDiscovery.analysisKinds.some(
+          (kind) => kind.analysisKindRef === analysisKindRefRef.current
+        )
+      ) {
+        updateAnalysisKindRef("");
+      }
+      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+        setDeveloperSnapshot({
+          owner: "analysis-kind-list",
+          method: signed.signedRequest.method,
+          url: developerSnapshotUrl(signed.signedRequest.url, signed.renderSecrets, ["project_ref"]),
+          headers: signed.redactedHeaders,
+          ...developerSnapshotFromDiscoveryResult(result, signed.renderSecrets)
+        });
+      }
+      verboseLog({
+        enabled: verboseLoggingRef.current,
+        label: "analysis-kind-list",
+        headers: signed.signedRequest.headers,
+        status: "httpStatus" in result ? result.httpStatus : result.status
+      });
+    } catch (error) {
+      if (analysisKindDiscoveryGeneration.current !== workflow.generation) return;
+      setAnalysisKindDiscovery({
+        status: "invalid",
+        message: safeDiscoveryActionError(error, "Analysis kinds could not be signed."),
+        projectRef: project,
+        analysisKinds: previousKinds,
+        ...(cursor === undefined ? {} : { retryCursor: cursor })
+      });
+      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+        setDeveloperSnapshot(null);
+      }
+    } finally {
+      releaseActiveRequest(analysisKindDiscoveryAbortController, workflow.controller);
+    }
+  }
+
+  async function runJobListFromCurrentCredential(cursor?: string) {
+    const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
     const workflow = beginSignedWorkflow(
       jobListGeneration,
       jobListAbortController
@@ -620,14 +1070,32 @@ export function AuthDiagnostic({
       return;
     }
 
-    setJobList({ status: "running" });
+    const previousResponse =
+      jobList.status === "success"
+        ? jobList.response
+        : jobList.status === "running"
+          ? jobList.response
+          : "response" in jobList
+            ? jobList.response ?? null
+            : null;
+    setJobList({
+      status: "running",
+      response: previousResponse,
+      loadingMore: cursor !== undefined,
+      ...(cursor === undefined ? {} : { loadingCursor: cursor })
+    });
     const currentJobListGeneration = workflow.generation;
     try {
-      const signedJobList = await buildSignedJobListContext({
-        apiClient,
-        credential,
+      const url = ports.buildJobListUrl(apiClient, {
         projectRef,
-        ports
+        limit: JOB_LIST_MAX_ITEMS,
+        ...(cursor === undefined ? {} : { cursor })
+      });
+      const signedJobList = await buildSignedGetContext({
+        credential,
+        url,
+        ports,
+        scopeSecrets: jobListRenderSecrets(projectRef)
       });
       if (jobListGeneration.current !== currentJobListGeneration) {
         return;
@@ -645,23 +1113,36 @@ export function AuthDiagnostic({
         });
       }
 
-      const result = await ports.runJobList(
-        {
-          method: "GET",
-          url: signedJobList.signedRequest.url,
-          headers: signedJobList.signedRequest.headers,
-          signal: workflow.controller.signal
-        },
-        projectRef
-      );
+      const result = await ports.runJobList({
+        method: "GET",
+        url: signedJobList.signedRequest.url,
+        headers: signedJobList.signedRequest.headers,
+        signal: workflow.controller.signal
+      });
       if (jobListGeneration.current !== currentJobListGeneration) {
         return;
       }
       const nextJobList = jobListStateFromResult(
         result,
-        signedJobList.renderSecrets
+        signedJobList.renderSecrets,
+        previousResponse,
+        cursor !== undefined,
+        cursor
       );
       setJobList(nextJobList);
+      if (nextJobList.status === "success") {
+        const currentSelectedJobRef = selectedJobRefRef.current;
+        const selectionStillPresent = nextJobList.response.jobs.some(
+          (job) => job.jobRef === currentSelectedJobRef
+        );
+        if (
+          currentSelectedJobRef !== "" &&
+          !selectionStillPresent &&
+          nextJobList.response.nextCursor === null
+        ) {
+          selectJob("");
+        }
+      }
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot({
           owner: "job-list",
@@ -687,7 +1168,9 @@ export function AuthDiagnostic({
       }
       setJobList({
         status: "invalid",
-        message: safeSignedActionError(error, "Job list could not be signed.")
+        message: safeSignedActionError(error, "Job list could not be signed."),
+        ...(previousResponse === null ? {} : { response: previousResponse }),
+        ...(cursor === undefined ? {} : { retryCursor: cursor })
       });
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot(null);
@@ -697,9 +1180,191 @@ export function AuthDiagnostic({
     }
   }
 
-  async function runJobCreateFromCurrentCredential() {
-    const currentDeveloperDetailsRunId = developerDetailsRunId.current + 1;
-    developerDetailsRunId.current = currentDeveloperDetailsRunId;
+  function selectJob(nextJobRef: string) {
+    if (nextJobRef === selectedJobRefRef.current) return;
+    abortActiveRequest(analysisResultListAbortController);
+    abortActiveRequest(analysisResultReadAbortController);
+    analysisResultListGeneration.current += 1;
+    analysisResultReadGeneration.current += 1;
+    selectedJobRefRef.current = nextJobRef;
+    setSelectedJobRef(nextJobRef);
+    setAnalysisResults({ status: "idle" });
+    setAnalysisResultRead({ status: "idle" });
+    setDeveloperSnapshot((snapshot) =>
+      snapshot?.owner === "result-list" || snapshot?.owner === "result-read"
+        ? null
+        : snapshot
+    );
+  }
+
+  async function runAnalysisResultListForSelectedJob(cursor?: string) {
+    const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
+    if (
+      selectedJobRef === "" ||
+      credential === null ||
+      !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
+    ) {
+      return;
+    }
+    const jobRef = selectedJobRef;
+    abortActiveRequest(analysisResultReadAbortController);
+    analysisResultReadGeneration.current += 1;
+    const workflow = beginSignedWorkflow(
+      analysisResultListGeneration,
+      analysisResultListAbortController
+    );
+    const previousResults = analysisResultItems(analysisResults);
+    setAnalysisResults({
+      status: "running",
+      results: previousResults,
+      loadingMore: cursor !== undefined,
+      ...(cursor === undefined ? {} : { loadingCursor: cursor })
+    });
+    setAnalysisResultRead({ status: "idle" });
+    try {
+      const url = ports.buildJobAnalysisResultListUrl(apiClient, {
+        jobRef,
+        limit: JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS,
+        ...(cursor === undefined ? {} : { cursor })
+      });
+      const signed = await buildSignedGetContext({
+        credential,
+        url,
+        ports,
+        scopeSecrets: [jobRef]
+      });
+      if (analysisResultListGeneration.current !== workflow.generation) return;
+      const result = await ports.runJobAnalysisResultList({
+        method: "GET",
+        url: signed.signedRequest.url,
+        headers: signed.signedRequest.headers,
+        signal: workflow.controller.signal
+      });
+      if (analysisResultListGeneration.current !== workflow.generation) return;
+      setAnalysisResults(
+        analysisResultListStateFromResult(
+          result,
+          previousResults,
+          cursor,
+          signed.renderSecrets
+        )
+      );
+      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+        setDeveloperSnapshot({
+          owner: "result-list",
+          method: "GET",
+          url: developerSnapshotUrl(signed.signedRequest.url, signed.renderSecrets),
+          headers: signed.redactedHeaders,
+          ...developerSnapshotFromResult(result, signed.renderSecrets)
+        });
+      }
+      verboseLog({
+        enabled: verboseLoggingRef.current,
+        label: "result-list",
+        headers: signed.signedRequest.headers,
+        status: "httpStatus" in result ? result.httpStatus : result.status
+      });
+    } catch (error) {
+      if (analysisResultListGeneration.current !== workflow.generation) return;
+      setAnalysisResults({
+        status: "error",
+        results: previousResults,
+        ...(cursor === undefined ? {} : { retryCursor: cursor }),
+        message: safeSignedActionError(error, "Accepted results could not be requested.")
+      });
+      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+        setDeveloperSnapshot(null);
+      }
+    } finally {
+      releaseActiveRequest(analysisResultListAbortController, workflow.controller);
+    }
+  }
+
+  async function openAnalysisResult(item: AnalysisResultListItem) {
+    const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
+    if (
+      selectedJobRef === "" ||
+      credential === null ||
+      !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
+    ) {
+      return;
+    }
+    const jobRef = selectedJobRef;
+    const workflow = beginSignedWorkflow(
+      analysisResultReadGeneration,
+      analysisResultReadAbortController
+    );
+    setAnalysisResultRead({
+      status: "running",
+      analysisResultRef: item.analysisResultRef
+    });
+    const expected = {
+      jobRef,
+      analysisResultRef: item.analysisResultRef,
+      resultSchemaId: item.resultSchemaId,
+      resultFingerprint: item.resultFingerprint,
+      resultByteLength: item.resultByteLength,
+      createdAt: item.createdAt
+    };
+    try {
+      const url = ports.buildJobAnalysisResultReadUrl(apiClient, {
+        jobRef,
+        analysisResultRef: item.analysisResultRef
+      });
+      const signed = await buildSignedGetContext({
+        credential,
+        url,
+        ports,
+        scopeSecrets: [jobRef, item.analysisResultRef, item.resultFingerprint]
+      });
+      if (analysisResultReadGeneration.current !== workflow.generation) return;
+      const result = await ports.runJobAnalysisResultRead(
+        {
+          method: "GET",
+          url: signed.signedRequest.url,
+          headers: signed.signedRequest.headers,
+          signal: workflow.controller.signal
+        },
+        expected
+      );
+      if (analysisResultReadGeneration.current !== workflow.generation) return;
+      setAnalysisResultRead(
+        analysisResultReadStateFromResult(result, item, signed.renderSecrets)
+      );
+      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+        setDeveloperSnapshot({
+          owner: "result-read",
+          method: "GET",
+          url: developerSnapshotUrl(signed.signedRequest.url, signed.renderSecrets),
+          headers: signed.redactedHeaders,
+          ...developerSnapshotFromResult(result, signed.renderSecrets)
+        });
+      }
+      verboseLog({
+        enabled: verboseLoggingRef.current,
+        label: "result-read",
+        headers: signed.signedRequest.headers,
+        status: "httpStatus" in result ? result.httpStatus : result.status
+      });
+    } catch (error) {
+      if (analysisResultReadGeneration.current !== workflow.generation) return;
+      setAnalysisResultRead({
+        status: "error",
+        item,
+        message: safeSignedActionError(error, "Selected result could not be read.")
+      });
+      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+        setDeveloperSnapshot(null);
+      }
+    } finally {
+      releaseActiveRequest(analysisResultReadAbortController, workflow.controller);
+    }
+  }
+
+  async function runJobCreateFromCurrentCredential(
+    attempt: JobCreateAttempt = { ...jobCreateDraft, projectRef }
+  ) {
+    const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
     const workflow = beginSignedWorkflow(
       jobCreateGeneration,
       jobCreateAbortController
@@ -717,13 +1382,15 @@ export function AuthDiagnostic({
       return;
     }
 
+    const frozenAttempt: JobCreateAttempt = { ...attempt };
+    setJobCreateAttempt(frozenAttempt);
     setJobCreate({ status: "running" });
     const currentJobCreateGeneration = workflow.generation;
     try {
       const signedJobCreate = await buildSignedJobCreateContext({
         apiClient,
         credential,
-        form: jobCreateForm,
+        attempt: frozenAttempt,
         ports
       });
       if (jobCreateGeneration.current !== currentJobCreateGeneration) {
@@ -745,8 +1412,7 @@ export function AuthDiagnostic({
           headers: signedJobCreate.signedRequest.headers,
           body: signedJobCreate.signedRequest.body,
           signal: workflow.controller.signal
-        },
-        signedJobCreate.expectedIdentifiers
+        }
       );
       if (jobCreateGeneration.current !== currentJobCreateGeneration) {
         return;
@@ -756,6 +1422,12 @@ export function AuthDiagnostic({
         signedJobCreate.renderSecrets
       );
       setJobCreate(nextJobCreate);
+      if (nextJobCreate.status === "success") {
+        abortActiveRequest(jobListAbortController);
+        jobListGeneration.current += 1;
+        setJobList({ status: "idle" });
+        selectJob(nextJobCreate.response.jobRef);
+      }
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot({
           owner: "job-create",
@@ -787,19 +1459,45 @@ export function AuthDiagnostic({
     }
   }
 
+  function retryExactJobSubmission() {
+    if (
+      jobCreate.status !== "transport-ambiguous" ||
+      jobCreateAttempt === null
+    ) {
+      return;
+    }
+    void runJobCreateFromCurrentCredential(jobCreateAttempt);
+  }
+
+  function cancelJobSubmission() {
+    if (jobCreate.status !== "running" || jobCreateAttempt === null) {
+      return;
+    }
+    abortActiveRequest(jobCreateAbortController);
+    jobCreateGeneration.current += 1;
+    setJobCreate({
+      status: "transport-ambiguous",
+      cause: "cancelled",
+      message: "Submission was cancelled locally, but the API may have accepted it. Retry the exact same submission."
+    });
+  }
+
   const currentPreview = deriveCurrentPreview(
     preview,
     credential,
     credentialRevision,
     apiClient.origin
   );
+  const credentialChangeLocked =
+    jobCreate.status === "running" ||
+    jobCreate.status === "transport-ambiguous";
 
   return (
     <section className="diagnostic-panel" aria-labelledby="app-title">
       <div className="diagnostic-main">
         <div>
           <p className="eyebrow">NMR API v1</p>
-          <h1 id="app-title">Auth diagnostic</h1>
+          <h1 id="app-title">NMR workspace</h1>
         </div>
         <form
           className="credential-form"
@@ -813,10 +1511,14 @@ export function AuthDiagnostic({
             aria-label="Credential import"
             aria-describedby={
               importError === null
-                ? "credential-import-status"
-                : "credential-import-status credential-import-error"
+                ? "credential-trust credential-import-status"
+                : "credential-trust credential-import-status credential-import-error"
             }
           >
+            <p id="credential-trust" className="credential-trust-statement">
+              Your private signing key stays only in this page's memory until
+              refresh or close. It is never stored or sent to the API.
+            </p>
             <p
               id="credential-import-status"
               className="credential-status"
@@ -912,6 +1614,10 @@ export function AuthDiagnostic({
                     className="secondary-button"
                     ref={replaceButtonRef}
                     onClick={() => beginCredentialImport("file")}
+                    disabled={credentialChangeLocked}
+                    aria-describedby={
+                      credentialChangeLocked ? "credential-change-lock" : undefined
+                    }
                   >
                     Replace
                   </button>
@@ -919,10 +1625,20 @@ export function AuthDiagnostic({
                     type="button"
                     className="secondary-button"
                     onClick={forgetCredential}
+                    disabled={credentialChangeLocked}
+                    aria-describedby={
+                      credentialChangeLocked ? "credential-change-lock" : undefined
+                    }
                   >
                     Forget
                   </button>
                 </div>
+                {credentialChangeLocked ? (
+                  <p id="credential-change-lock" className="credential-status">
+                    Retry or explicitly abandon the current submission before
+                    replacing this credential.
+                  </p>
+                ) : null}
               </fieldset>
             )}
             {importError !== null ? (
@@ -949,64 +1665,127 @@ export function AuthDiagnostic({
           </strong>
         </li>
         <li>
-          <span>API probe</span>
+          <span>Credential check</span>
           <strong>{apiProbeSummary(probe, apiClient.origin)}</strong>
         </li>
       </ul>
-      <PreviewPanel
+      <WorkspacePanel
         preview={currentPreview}
         probe={probe}
+        projectDiscovery={projectDiscovery}
+        analysisKindDiscovery={analysisKindDiscovery}
         projectRef={projectRef}
         jobList={jobList}
-        jobCreateForm={jobCreateForm}
+        selectedJobRef={selectedJobRef}
+        analysisResults={analysisResults}
+        analysisResultRead={analysisResultRead}
+        jobCreateDraft={jobCreateDraft}
         jobCreate={jobCreate}
         verboseLogging={verboseLogging}
         developerSnapshot={developerSnapshot}
         onRunProbe={runProbeFromCurrentCredential}
         onProjectRefChange={updateProjectRef}
-        onRunJobList={runJobListFromCurrentCredential}
-        onJobCreateFormChange={updateJobCreateForm}
-        onNewJobCreateOperation={beginNewJobCreateOperation}
-        onRunJobCreate={runJobCreateFromCurrentCredential}
+        onAnalysisKindRefChange={updateAnalysisKindRef}
+        onLoadProjects={() => void runProjectDiscovery()}
+        onLoadMoreProjects={(cursor) => void runProjectDiscovery(cursor)}
+        onLoadAnalysisKinds={() => void runAnalysisKindDiscovery(projectRef)}
+        onLoadMoreAnalysisKinds={(cursor) =>
+          void runAnalysisKindDiscovery(projectRef, cursor)
+        }
+        onRunJobList={() => void runJobListFromCurrentCredential()}
+        onLoadMoreJobs={(cursor) => void runJobListFromCurrentCredential(cursor)}
+        onSelectJob={selectJob}
+        onRefreshResults={() => void runAnalysisResultListForSelectedJob()}
+        onLoadMoreResults={(cursor) => void runAnalysisResultListForSelectedJob(cursor)}
+        onOpenResult={(item) => void openAnalysisResult(item)}
+        onJobCreateDraftChange={updateJobCreateDraft}
+        onRetryExactJobSubmission={retryExactJobSubmission}
+        onCancelJobSubmission={cancelJobSubmission}
+        onStartNewJobSubmission={startNewJobSubmission}
+        onRunJobCreate={() => void runJobCreateFromCurrentCredential()}
         onVerboseLoggingChange={setVerboseLogging}
       />
     </section>
   );
 }
 
-function PreviewPanel({
+function WorkspacePanel({
   preview,
   probe,
+  projectDiscovery,
+  analysisKindDiscovery,
   projectRef,
   jobList,
-  jobCreateForm,
+  selectedJobRef,
+  analysisResults,
+  analysisResultRead,
+  jobCreateDraft,
   jobCreate,
   verboseLogging,
   developerSnapshot,
   onRunProbe,
   onProjectRefChange,
+  onAnalysisKindRefChange,
+  onLoadProjects,
+  onLoadMoreProjects,
+  onLoadAnalysisKinds,
+  onLoadMoreAnalysisKinds,
   onRunJobList,
-  onJobCreateFormChange,
-  onNewJobCreateOperation,
+  onLoadMoreJobs,
+  onSelectJob,
+  onRefreshResults,
+  onLoadMoreResults,
+  onOpenResult,
+  onJobCreateDraftChange,
+  onRetryExactJobSubmission,
+  onCancelJobSubmission,
+  onStartNewJobSubmission,
   onRunJobCreate,
   onVerboseLoggingChange
 }: {
   preview: PreviewState;
   probe: ProbeState;
+  projectDiscovery: ProjectDiscoveryState;
+  analysisKindDiscovery: AnalysisKindDiscoveryState;
   projectRef: string;
   jobList: JobListState;
-  jobCreateForm: JobCreateForm;
+  selectedJobRef: string;
+  analysisResults: AnalysisResultListState;
+  analysisResultRead: AnalysisResultReadState;
+  jobCreateDraft: JobCreateDraft;
   jobCreate: JobCreateState;
   verboseLogging: boolean;
   developerSnapshot: DeveloperSnapshot | null;
   onRunProbe: () => void;
   onProjectRefChange: (projectRef: string) => void;
+  onAnalysisKindRefChange: (analysisKindRef: string) => void;
+  onLoadProjects: () => void;
+  onLoadMoreProjects: (cursor: string) => void;
+  onLoadAnalysisKinds: () => void;
+  onLoadMoreAnalysisKinds: (cursor: string) => void;
   onRunJobList: () => void;
-  onJobCreateFormChange: (form: Partial<JobCreateForm>) => void;
-  onNewJobCreateOperation: () => void;
+  onLoadMoreJobs: (cursor: string) => void;
+  onSelectJob: (jobRef: string) => void;
+  onRefreshResults: () => void;
+  onLoadMoreResults: (cursor: string) => void;
+  onOpenResult: (item: AnalysisResultListItem) => void;
+  onJobCreateDraftChange: (draft: Partial<JobCreateDraft>) => void;
+  onRetryExactJobSubmission: () => void;
+  onCancelJobSubmission: () => void;
+  onStartNewJobSubmission: () => void;
   onRunJobCreate: () => void;
   onVerboseLoggingChange: (enabled: boolean) => void;
 }) {
+  const jobCreateNextActionRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (
+      jobCreate.status === "transport-ambiguous" ||
+      jobCreate.status === "success"
+    ) {
+      jobCreateNextActionRef.current?.focus();
+    }
+  }, [jobCreate.status]);
+
   if (preview.status === "idle") {
     return null;
   }
@@ -1040,9 +1819,17 @@ function PreviewPanel({
     );
   }
 
+  const jobCreateDraftLocked =
+    jobCreate.status === "running" ||
+    jobCreate.status === "transport-ambiguous" ||
+    jobCreate.status === "success";
+  const scopeLocked =
+    jobCreate.status === "running" ||
+    jobCreate.status === "transport-ambiguous";
+
   return (
-    <section className="preview-panel" aria-label="Signing preview">
-      <h2>Signing preview</h2>
+    <section className="preview-panel" aria-label="NMR workspace">
+      <h2>Workspace</h2>
       <dl className="preview-facts">
         <div>
           <dt>Credential ID</dt>
@@ -1052,22 +1839,27 @@ function PreviewPanel({
           <dt>Public key fingerprint</dt>
           <dd>{preview.fingerprint}</dd>
         </div>
-        <div>
-          <dt>Probe URL</dt>
-          <dd>{preview.probeUrl}</dd>
-        </div>
       </dl>
-      <label className="preview-block">
-        <span>Signature base</span>
-        <textarea readOnly value={preview.signatureBase} />
-      </label>
-      <label className="preview-block">
-        <span>Headers to sign</span>
-        <textarea
-          readOnly
-          value={JSON.stringify(preview.headersToSign, null, 2)}
-        />
-      </label>
+      <details className="signing-diagnostics">
+        <summary>Signing diagnostics</summary>
+        <dl className="preview-facts">
+          <div>
+            <dt>Probe URL</dt>
+            <dd>{preview.probeUrl}</dd>
+          </div>
+        </dl>
+        <label className="preview-block">
+          <span>Signature base</span>
+          <textarea readOnly value={preview.signatureBase} />
+        </label>
+        <label className="preview-block">
+          <span>Headers to sign</span>
+          <textarea
+            readOnly
+            value={JSON.stringify(preview.headersToSign, null, 2)}
+          />
+        </label>
+      </details>
       <div className="probe-actions">
         <button
           type="button"
@@ -1075,89 +1867,145 @@ function PreviewPanel({
           onClick={onRunProbe}
           disabled={probe.status === "running"}
         >
-          {probe.status === "running" ? "Running probe" : "Run signed probe"}
+          {probe.status === "running" ? "Checking credential" : "Check API credential"}
         </button>
+        <span>Optional; job actions sign their own requests.</span>
         <span role="status">
           {probeMessage(probe)}
         </span>
       </div>
+      <section className="scope-panel" aria-label="Project scope">
+        <div className="scope-heading">
+          <div>
+            <h3>Project scope</h3>
+            <p>Choose once; job discovery and submission use the same project.</p>
+          </div>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={onLoadProjects}
+            disabled={projectDiscovery.status === "running" || scopeLocked}
+          >
+            {projectDiscovery.status === "running" && !projectDiscovery.loadingMore
+              ? "Loading projects"
+              : "Load projects"}
+          </button>
+        </div>
+        <ProjectDiscoveryView
+          state={projectDiscovery}
+          selectedProjectRef={projectRef}
+          disabled={scopeLocked}
+          onSelect={onProjectRefChange}
+          onLoadMore={onLoadMoreProjects}
+        />
+        {projectRef !== "" ? (
+          <AnalysisKindDiscoveryView
+            state={analysisKindDiscovery}
+            selectedAnalysisKindRef={jobCreateDraft.analysisKindRef}
+            disabled={scopeLocked}
+            onSelect={onAnalysisKindRefChange}
+            onReload={onLoadAnalysisKinds}
+            onLoadMore={onLoadMoreAnalysisKinds}
+          />
+        ) : null}
+      </section>
       <section className="job-create-panel" aria-label="Create job">
         <h3>Create job</h3>
         <div className="job-create-controls">
-          <label className="field" htmlFor="job-create-job-ref">
-            <span>job_ref</span>
-            <input
-              id="job-create-job-ref"
-              autoComplete="off"
-              value={jobCreateForm.jobRef}
-              onChange={(event) =>
-                onJobCreateFormChange({ jobRef: event.currentTarget.value })
-              }
-            />
-          </label>
-          <div className="operation-ref-control">
+          <details className="operation-ref-control">
+            <summary>Advanced submission identity</summary>
+            <label className="field" htmlFor="job-create-job-ref">
+              <span>job_ref</span>
+              <input
+                id="job-create-job-ref"
+                autoComplete="off"
+                readOnly
+                disabled={jobCreateDraftLocked}
+                value={jobCreateDraft.jobRef}
+              />
+            </label>
             <label className="field" htmlFor="job-create-operation-ref">
               <span>operation_ref</span>
               <input
                 id="job-create-operation-ref"
                 autoComplete="off"
                 readOnly
-                value={jobCreateForm.operationRef}
+                value={jobCreateDraft.operationRef}
               />
             </label>
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={onNewJobCreateOperation}
-            >
-              New operation
-            </button>
-          </div>
-          <label className="field" htmlFor="job-create-project-ref">
-            <span>project_ref</span>
-            <input
-              id="job-create-project-ref"
-              autoComplete="off"
-              value={jobCreateForm.projectRef}
-              onChange={(event) =>
-                onJobCreateFormChange({ projectRef: event.currentTarget.value })
-              }
-            />
-          </label>
-          <label className="field" htmlFor="job-create-analysis-kind-ref">
-            <span>analysis_kind_ref</span>
-            <input
-              id="job-create-analysis-kind-ref"
-              autoComplete="off"
-              value={jobCreateForm.analysisKindRef}
-              onChange={(event) =>
-                onJobCreateFormChange({
-                  analysisKindRef: event.currentTarget.value
-                })
-              }
-            />
-          </label>
+          </details>
+          <dl className="preview-facts selected-scope-facts">
+            <div><dt>Project</dt><dd>{projectRef || "Not selected"}</dd></div>
+            <div><dt>Analysis kind</dt><dd>{jobCreateDraft.analysisKindRef || "Not selected"}</dd></div>
+          </dl>
         </div>
         <label className="preview-block">
           <span>specification JSON</span>
           <textarea
-            value={jobCreateForm.specificationJson}
+            value={jobCreateDraft.specificationJson}
+            disabled={jobCreateDraftLocked}
             onChange={(event) =>
-              onJobCreateFormChange({
+              onJobCreateDraftChange({
                 specificationJson: event.currentTarget.value
               })
             }
           />
         </label>
         <div className="probe-actions">
-          <button
-            type="button"
-            className="primary-button"
-            onClick={onRunJobCreate}
-            disabled={jobCreate.status === "running"}
-          >
-            {jobCreate.status === "running" ? "Creating job" : "Create job"}
-          </button>
+          {jobCreate.status === "transport-ambiguous" ? (
+            <>
+              <button
+                type="button"
+                className="primary-button"
+                ref={jobCreateNextActionRef}
+                onClick={onRetryExactJobSubmission}
+              >
+                Retry exact submission
+              </button>
+              <span className="ambiguous-submission-warning">
+                Recommended: retry first. The earlier submission may already
+                have been accepted.
+              </span>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={onStartNewJobSubmission}
+              >
+                Abandon recovery and start new
+              </button>
+            </>
+          ) : jobCreate.status === "success" ? (
+            <button
+              type="button"
+              className="primary-button"
+              ref={jobCreateNextActionRef}
+              onClick={onStartNewJobSubmission}
+            >
+              Start new submission
+            </button>
+          ) : jobCreate.status === "running" ? (
+            <>
+              <button type="button" className="primary-button" disabled>
+                Submitting job
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={onCancelJobSubmission}
+              >
+                Cancel submission
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="primary-button"
+              onClick={onRunJobCreate}
+              disabled={projectRef === "" || jobCreateDraft.analysisKindRef === ""}
+            >
+              Create job
+            </button>
+          )}
           <span role="status">
             {jobCreateMessage(jobCreate)}
           </span>
@@ -1166,29 +2014,36 @@ function PreviewPanel({
       </section>
       <section className="job-list-panel" aria-label="Job list">
         <div className="job-list-controls">
-          <label className="field" htmlFor="project-ref">
-            <span>project_ref</span>
-            <input
-              id="project-ref"
-              autoComplete="off"
-              value={projectRef}
-              onChange={(event) => onProjectRefChange(event.currentTarget.value)}
-            />
-          </label>
+          <p>Selected project: <strong>{projectRef || "None"}</strong></p>
           <button
             type="button"
             className="secondary-button"
             onClick={onRunJobList}
-            disabled={jobList.status === "running"}
+            disabled={jobList.status === "running" || projectRef === ""}
           >
             {jobList.status === "running" ? "Listing jobs" : "List jobs"}
           </button>
         </div>
-        <JobListResultView jobList={jobList} />
+        <JobListResultView
+          jobList={jobList}
+          selectedJobRef={selectedJobRef}
+          onSelectJob={onSelectJob}
+          onLoadMore={onLoadMoreJobs}
+          onRetry={onRunJobList}
+        />
       </section>
-      <section className="developer-panel" aria-label="Developer details">
-        <div className="developer-panel-header">
-          <h3>Developer details</h3>
+      <AnalysisResultsPanel
+        selectedJobRef={selectedJobRef}
+        listState={analysisResults}
+        readState={analysisResultRead}
+        disabled={jobList.status === "running"}
+        onRefresh={onRefreshResults}
+        onLoadMore={onLoadMoreResults}
+        onOpen={onOpenResult}
+      />
+      <details className="developer-panel">
+        <summary>Developer details</summary>
+        <div className="developer-panel-body">
           <label className="checkbox-field">
             <input
               type="checkbox"
@@ -1197,13 +2052,13 @@ function PreviewPanel({
             />
             <span>Verbose console logging</span>
           </label>
+          <textarea
+            readOnly
+            aria-label="Request and response details"
+            value={developerSnapshotText(developerSnapshot)}
+          />
         </div>
-        <textarea
-          readOnly
-          aria-label="Request and response details"
-          value={developerSnapshotText(developerSnapshot)}
-        />
-      </section>
+      </details>
     </section>
   );
 }
@@ -1215,13 +2070,11 @@ function JobCreateResultView({ jobCreate }: { jobCreate: JobCreateState }) {
   return (
     <div className="job-create-result">
       <p>
-        Created ({jobCreate.httpStatus}): {jobCreate.response.jobRef}
+        {jobCreate.response.replayed ? "Already submitted" : "Submitted"} ({
+          jobCreate.httpStatus
+        }): {jobCreate.response.jobRef}
       </p>
       <dl className="preview-facts">
-        <div>
-          <dt>operation_ref</dt>
-          <dd>{jobCreate.response.operationRef}</dd>
-        </div>
         <div>
           <dt>project_ref</dt>
           <dd>{jobCreate.response.projectRef}</dd>
@@ -1235,6 +2088,230 @@ function JobCreateResultView({ jobCreate }: { jobCreate: JobCreateState }) {
           <dd>{jobCreate.response.specificationFingerprint}</dd>
         </div>
       </dl>
+    </div>
+  );
+}
+
+function ProjectDiscoveryView({
+  state,
+  selectedProjectRef,
+  disabled,
+  onSelect,
+  onLoadMore
+}: {
+  state: ProjectDiscoveryState;
+  selectedProjectRef: string;
+  disabled: boolean;
+  onSelect: (projectRef: string) => void;
+  onLoadMore: (cursor: string) => void;
+}) {
+  const projects =
+    state.status === "idle" ? [] : state.projects;
+  const failedCursor =
+    state.status !== "idle" &&
+    state.status !== "running" &&
+    state.status !== "success"
+      ? state.retryCursor
+      : undefined;
+  const nextCursor =
+    state.status === "success"
+      ? state.nextCursor
+      : state.status === "running" && state.loadingMore
+        ? state.loadingCursor ?? null
+        : null;
+  const displayedProjects =
+    selectedProjectRef !== "" &&
+    !projects.some((project) => project.projectRef === selectedProjectRef) &&
+    state.status === "success" &&
+    state.nextCursor !== null
+      ? [...projects, { projectRef: selectedProjectRef }]
+      : projects;
+  if (state.status === "idle") {
+    return <p role="status">Load projects to choose a workspace.</p>;
+  }
+  if (state.status !== "success" && state.status !== "running" && projects.length === 0) {
+    return <p role="alert">{discoveryMessage(state, "Project discovery failed")}</p>;
+  }
+  if (state.status === "running" && projects.length === 0) {
+    return <p role="status">Loading projects.</p>;
+  }
+  if (state.status === "success" && projects.length === 0) {
+    return <p role="status">No projects are available for this credential.</p>;
+  }
+  return (
+    <div className="scope-controls">
+      {state.status !== "success" && state.status !== "running" ? (
+        <>
+          <p role="alert">{discoveryMessage(state, "Project discovery failed")}</p>
+          {failedCursor === undefined ? null : (
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={disabled}
+              onClick={() => onLoadMore(failedCursor)}
+            >
+              Retry project page
+            </button>
+          )}
+        </>
+      ) : null}
+      <p role="status">
+        {state.status === "running" && state.loadingMore
+          ? `Loading more projects; ${projects.length} visible.`
+          : `${projects.length} project${projects.length === 1 ? "" : "s"} visible.`}
+      </p>
+      <label className="field" htmlFor="project-scope">
+        <span>Project</span>
+        <select
+          id="project-scope"
+          value={selectedProjectRef}
+          disabled={disabled}
+          onChange={(event) => onSelect(event.currentTarget.value)}
+        >
+          <option value="">Choose a project</option>
+          {displayedProjects.map((project) => (
+            <option key={project.projectRef} value={project.projectRef}>
+              {project.projectRef}
+            </option>
+          ))}
+        </select>
+      </label>
+      {nextCursor !== null ? (
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={() => {
+            if (state.status !== "running" && !disabled) onLoadMore(nextCursor);
+          }}
+          disabled={disabled}
+          aria-disabled={disabled || state.status === "running"}
+        >
+          {state.status === "running" ? "Loading more projects" : "Load more projects"}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+function AnalysisKindDiscoveryView({
+  state,
+  selectedAnalysisKindRef,
+  disabled,
+  onSelect,
+  onReload,
+  onLoadMore
+}: {
+  state: AnalysisKindDiscoveryState;
+  selectedAnalysisKindRef: string;
+  disabled: boolean;
+  onSelect: (analysisKindRef: string) => void;
+  onReload: () => void;
+  onLoadMore: (cursor: string) => void;
+}) {
+  const kinds =
+    state.status === "idle" ? [] : state.analysisKinds;
+  const nextCursor =
+    state.status === "success"
+      ? state.nextCursor
+      : state.status === "running" && state.loadingMore
+        ? state.loadingCursor ?? null
+        : null;
+  const displayedKinds =
+    selectedAnalysisKindRef !== "" &&
+    !kinds.some((kind) => kind.analysisKindRef === selectedAnalysisKindRef) &&
+    state.status === "success" &&
+    state.nextCursor !== null
+      ? [
+          ...kinds,
+          { analysisKindRef: selectedAnalysisKindRef, name: selectedAnalysisKindRef }
+        ]
+      : kinds;
+  if (state.status === "idle") {
+    return (
+      <div className="scope-controls">
+        <p role="status">Analysis kinds have not been loaded.</p>
+        <button type="button" className="secondary-button" onClick={onReload} disabled={disabled}>
+          Load analysis kinds
+        </button>
+      </div>
+    );
+  }
+  if (state.status !== "success" && state.status !== "running" && kinds.length === 0) {
+    return (
+      <div className="scope-controls">
+        <p role="alert">{discoveryMessage(state, "Analysis-kind discovery failed")}</p>
+        <button type="button" className="secondary-button" onClick={onReload} disabled={disabled}>
+          Retry analysis kinds
+        </button>
+      </div>
+    );
+  }
+  if (state.status === "running" && kinds.length === 0) {
+    return <p role="status">Loading analysis kinds.</p>;
+  }
+  if (state.status === "success" && kinds.length === 0) {
+    return (
+      <div className="scope-controls">
+        <p role="status">No analysis kinds are available for this project.</p>
+        <button type="button" className="secondary-button" onClick={onReload} disabled={disabled}>
+          Refresh analysis kinds
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="scope-controls">
+      {state.status !== "success" && state.status !== "running" ? (
+        <>
+          <p role="alert">{discoveryMessage(state, "Analysis-kind discovery failed")}</p>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() =>
+              state.retryCursor === undefined
+                ? onReload()
+                : onLoadMore(state.retryCursor)
+            }
+            disabled={disabled}
+          >
+            Retry analysis kinds
+          </button>
+        </>
+      ) : null}
+      <p role="status">
+        {state.status === "running" && state.loadingMore
+          ? `Loading more analysis kinds; ${kinds.length} visible.`
+          : `${kinds.length} enabled analysis kind${kinds.length === 1 ? "" : "s"} visible. Submission permission is checked when the Job is created.`}
+      </p>
+      <label className="field" htmlFor="analysis-kind-scope">
+        <span>Analysis kind</span>
+        <select
+          id="analysis-kind-scope"
+          value={selectedAnalysisKindRef}
+          disabled={disabled}
+          onChange={(event) => onSelect(event.currentTarget.value)}
+        >
+          <option value="">Choose an analysis kind</option>
+          {displayedKinds.map((kind) => (
+            <option key={kind.analysisKindRef} value={kind.analysisKindRef}>
+              {kind.name} ({kind.analysisKindRef})
+            </option>
+          ))}
+        </select>
+      </label>
+      {nextCursor !== null ? (
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={() => {
+            if (state.status !== "running" && !disabled) onLoadMore(nextCursor);
+          }}
+          disabled={disabled}
+          aria-disabled={disabled || state.status === "running"}
+        >
+          {state.status === "running" ? "Loading more analysis kinds" : "Load more analysis kinds"}
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -1279,7 +2356,19 @@ function deriveCurrentPreview(
   };
 }
 
-function JobListResultView({ jobList }: { jobList: JobListState }) {
+function JobListResultView({
+  jobList,
+  selectedJobRef,
+  onSelectJob,
+  onLoadMore,
+  onRetry
+}: {
+  jobList: JobListState;
+  selectedJobRef: string;
+  onSelectJob: (jobRef: string) => void;
+  onLoadMore: (cursor: string) => void;
+  onRetry: () => void;
+}) {
   if (jobList.status === "idle") {
     return (
       <p role="status">
@@ -1287,109 +2376,101 @@ function JobListResultView({ jobList }: { jobList: JobListState }) {
       </p>
     );
   }
-  if (jobList.status === "running") {
+  if (jobList.status === "running" && jobList.response === null) {
     return (
       <p role="status">
         Listing jobs.
       </p>
     );
   }
-  if (jobList.status === "invalid") {
-    return (
-      <p role="status">
-        {jobList.message}
-      </p>
-    );
-  }
-  if (jobList.status !== "success") {
-    return (
-      <p role="status">
-        {jobListMessage(jobList)}
-      </p>
-    );
-  }
+  const response: JobListSuccess | null =
+    jobList.status === "success" || jobList.status === "running"
+      ? jobList.response
+      : "response" in jobList
+        ? jobList.response ?? null
+        : null;
+  const failureMessage =
+    jobList.status === "success" || jobList.status === "running"
+      ? null
+      : jobListMessage(jobList);
+  const retryCursor = "retryCursor" in jobList ? jobList.retryCursor : undefined;
+  const nextCursor =
+    jobList.status === "success"
+      ? jobList.response.nextCursor
+      : jobList.status === "running" && jobList.loadingMore
+        ? jobList.loadingCursor ?? null
+        : null;
 
   return (
     <div className="job-list-result">
+      {failureMessage !== null ? (
+        <div>
+          <p role="alert">{failureMessage}</p>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() =>
+              retryCursor === undefined
+                ? onRetry()
+                : onLoadMore(retryCursor)
+            }
+          >
+            Retry jobs
+          </button>
+        </div>
+      ) : null}
       <p role="status">
-        First page ({jobList.httpStatus}): {jobList.response.jobs.length} jobs
+        {jobList.status === "running" && jobList.loadingMore
+          ? `Loading more Jobs; ${response?.jobs.length ?? 0} shown.`
+          : jobList.status === "running"
+            ? `Refreshing Jobs; ${response?.jobs.length ?? 0} previously verified shown.`
+          : `${response?.jobs.length ?? 0} Job${response?.jobs.length === 1 ? "" : "s"} shown.`}
       </p>
-      {jobList.response.jobs.length > 0 ? (
+      {response !== null && response.jobs.length > 0 ? (
         <ul>
-          {jobList.response.jobs.map((job) => (
+          {response.jobs.map((job) => (
             <li key={job.jobRef}>
-              <strong>{job.jobRef}</strong>
-              <span>
-                {job.state} | {job.createdAt} | {job.analysisKindRef}
-              </span>
+              <label>
+                <input
+                  type="radio"
+                  name="selected-job"
+                  checked={selectedJobRef === job.jobRef}
+                  onChange={() => onSelectJob(job.jobRef)}
+                />
+                <strong>{job.jobRef}</strong>
+                <span>Submitted {job.createdAt}; {job.analysisKindRef}</span>
+              </label>
             </li>
           ))}
         </ul>
       ) : null}
-      {jobList.response.nextCursor === null ? null : <p>More jobs available.</p>}
+      {nextCursor !== null ? (
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={() => {
+            if (jobList.status !== "running") onLoadMore(nextCursor);
+          }}
+          aria-disabled={jobList.status === "running"}
+        >
+          {jobList.status === "running" ? "Loading more jobs" : "Load more jobs"}
+        </button>
+      ) : null}
     </div>
   );
 }
 
-async function buildSignedProbeContext({
-  apiClient,
+async function buildSignedGetContext({
   credential,
-  ports
+  url,
+  ports,
+  scopeSecrets = []
 }: {
-  apiClient: ReturnType<typeof createApiClient>;
   credential: ImportedSigningCredential;
+  url: string;
   ports: AuthPreviewPorts;
-}): Promise<SignedProbeContext> {
-  const signingMaterial = await buildProbeSigningMaterial({
-    apiClient,
-    credential,
-    ports
-  });
-  const signedRequest = await ports.signSigningMaterial(
-    credential,
-    signingMaterial.material
-  );
-
-  return {
-    signedRequest,
-    credentialId: signingMaterial.credentialId,
-    signatureBase: signingMaterial.material.signatureBase,
-    redactedHeaders: redactHeaderPreview(signedRequest.headers),
-    renderSecrets: [
-      ...signingMaterial.renderSecrets,
-      ...Object.values(signedRequest.headers)
-    ]
-  };
-}
-
-async function buildProbeSigningMaterial({
-  apiClient,
-  credential,
-  ports
-}: {
-  apiClient: ReturnType<typeof createApiClient>;
-  credential: ImportedSigningCredential;
-  ports: AuthPreviewPorts;
-}): Promise<SigningMaterialContext> {
-  return buildSigningMaterialContext({
-    credentialId: credential.credentialId,
-    url: ports.buildProbeUrl(apiClient),
-    ports
-  });
-}
-
-async function buildSignedJobListContext({
-  apiClient,
-  credential,
-  projectRef,
-  ports
-}: {
-  apiClient: ReturnType<typeof createApiClient>;
-  credential: ImportedSigningCredential;
-  projectRef: string;
-  ports: AuthPreviewPorts;
-}): Promise<SignedJobListContext> {
-  const url = ports.buildJobListUrl(apiClient, { projectRef, limit: 10 });
+  scopeSecrets?: string[];
+}): Promise<SignedGetContext> {
   const signingMaterial = await buildSigningMaterialContext({
     credentialId: credential.credentialId,
     url,
@@ -1399,14 +2480,15 @@ async function buildSignedJobListContext({
     credential,
     signingMaterial.material
   );
-
+  if (signedRequest.method !== "GET" || signedRequest.url !== url) {
+    throw new Error("Signed GET changed the request method or URL.");
+  }
   return {
-    credentialId: signingMaterial.credentialId,
     signedRequest,
     redactedHeaders: redactHeaderPreview(signedRequest.headers),
     renderSecrets: [
       ...signingMaterial.renderSecrets,
-      ...jobListRenderSecrets(projectRef),
+      ...scopeSecrets,
       ...Object.values(signedRequest.headers)
     ]
   };
@@ -1415,26 +2497,27 @@ async function buildSignedJobListContext({
 async function buildSignedJobCreateContext({
   apiClient,
   credential,
-  form,
+  attempt,
   ports
 }: {
   apiClient: ReturnType<typeof createApiClient>;
   credential: ImportedSigningCredential;
-  form: JobCreateForm;
+  attempt: JobCreateAttempt;
   ports: AuthPreviewPorts;
 }): Promise<SignedJobCreateContext> {
-  const specification = parseSpecificationJson(form.specificationJson);
+  const specification = parseSpecificationJson(attempt.specificationJson);
   const body = ports.buildUnsignedJobCreateBody({
-    jobRef: form.jobRef,
-    operationRef: form.operationRef,
-    projectRef: form.projectRef,
-    analysisKindRef: form.analysisKindRef,
+    jobRef: attempt.jobRef,
+    operationRef: attempt.operationRef,
+    projectRef: attempt.projectRef,
+    analysisKindRef: attempt.analysisKindRef,
     specification
   });
+  const url = ports.buildJobCreateUrl(apiClient);
   const signingMaterial = await buildSigningMaterialContext({
     method: "POST",
     credentialId: credential.credentialId,
-    url: ports.buildJobCreateUrl(apiClient),
+    url,
     body,
     contentType: "application/json",
     ports
@@ -1446,6 +2529,9 @@ async function buildSignedJobCreateContext({
 
   if (signedRequest.method !== "POST") {
     throw new Error("Job-create signing produced a non-POST request.");
+  }
+  if (signedRequest.url !== url) {
+    throw new Error("Job-create signing changed the request URL.");
   }
   const signedBody = signedRequest.body;
   if (typeof signedBody !== "string") {
@@ -1465,23 +2551,16 @@ async function buildSignedJobCreateContext({
     expires: signedRequest.expires
   };
   return {
-    credentialId: signingMaterial.credentialId,
     signedRequest: signedPostRequest,
     redactedHeaders: redactHeaderPreview(signedRequest.headers),
     renderSecrets: jobCreateRenderSecrets({
       signingSecrets: signingMaterial.renderSecrets,
       signedHeaders: signedRequest.headers,
       body: signedBody,
-      rawSpecificationJson: form.specificationJson,
+      rawSpecificationJson: attempt.specificationJson,
       specification,
-      form
-    }),
-    expectedIdentifiers: {
-      jobRef: form.jobRef,
-      operationRef: form.operationRef,
-      projectRef: form.projectRef,
-      analysisKindRef: form.analysisKindRef
-    }
+      attempt
+    })
   };
 }
 
@@ -1509,7 +2588,6 @@ async function buildSigningMaterialContext({
   });
 
   return {
-    credentialId,
     material,
     renderSecrets: [credentialId]
   };
@@ -1643,6 +2721,14 @@ function safeSignedActionError(error: unknown, fallback: string): string {
   return safeMessages.has(error.message) ? error.message : fallback;
 }
 
+function safeDiscoveryActionError(error: unknown, fallback: string): string {
+  if (!(error instanceof Error)) return fallback;
+  const safeMessages = new Set([
+    "Project reference is required for the AnalysisKind-list query."
+  ]);
+  return safeMessages.has(error.message) ? error.message : fallback;
+}
+
 function safeJobCreateActionError(error: unknown): string {
   const fallback = "Job create could not be signed.";
   if (!(error instanceof Error)) {
@@ -1681,14 +2767,14 @@ function jobCreateRenderSecrets({
   body,
   rawSpecificationJson,
   specification,
-  form
+  attempt
 }: {
   signingSecrets: readonly string[];
   signedHeaders: Record<string, string>;
   body: string;
   rawSpecificationJson: string;
   specification: JsonIntegerTree;
-  form: JobCreateForm;
+  attempt: JobCreateAttempt;
 }): string[] {
   const serializedSpecification = JSON.stringify(specification);
   // redactText is substring based. Keep full body-bearing values protected, but
@@ -1702,10 +2788,10 @@ function jobCreateRenderSecrets({
       isHighSignalTextSecret
     ),
     ...[
-      form.jobRef,
-      form.operationRef,
-      form.projectRef,
-      form.analysisKindRef
+      attempt.jobRef,
+      attempt.operationRef,
+      attempt.projectRef,
+      attempt.analysisKindRef
     ].filter(isHighSignalIdentifierSecret)
   ];
 }
@@ -1733,9 +2819,16 @@ function probeStateFromResult(
   result: AuthProbeResult,
   secrets: readonly string[] = []
 ): ProbeState {
-  if (result.status === "network-error") {
+  if (result.status === "network-error" || result.status === "timeout") {
     return {
-      status: "network-error",
+      status: result.status,
+      message: redactText(result.message, secrets)
+    };
+  }
+  if (result.status === "response-too-large") {
+    return {
+      status: result.status,
+      httpStatus: result.httpStatus,
       message: redactText(result.message, secrets)
     };
   }
@@ -1753,8 +2846,21 @@ function developerSnapshotFromResult(
   result: AuthProbeResult | JobListResult | JobCreateResult,
   secrets: readonly string[] = []
 ): Pick<DeveloperSnapshot, "responseStatus" | "problemTitle"> {
-  if (result.status === "network-error") {
+  if (
+    result.status === "network-error" ||
+    result.status === "timeout" ||
+    result.status === "transport-ambiguous"
+  ) {
     return {
+      ...("httpStatus" in result
+        ? { responseStatus: result.httpStatus }
+        : {}),
+      problemTitle: redactText(result.message, secrets)
+    };
+  }
+  if (result.status === "response-too-large") {
+    return {
+      responseStatus: result.httpStatus,
       problemTitle: redactText(result.message, secrets)
     };
   }
@@ -1769,13 +2875,136 @@ function developerSnapshotFromResult(
   };
 }
 
+function developerSnapshotFromDiscoveryResult(
+  result: ProjectListResult | AnalysisKindListResult,
+  secrets: readonly string[] = []
+): Pick<DeveloperSnapshot, "responseStatus" | "problemTitle"> {
+  if (result.status === "network-error" || result.status === "timeout") {
+    return { problemTitle: redactText(result.message, secrets) };
+  }
+  if (result.status === "response-too-large") {
+    return {
+      responseStatus: result.httpStatus,
+      problemTitle: redactText(result.message, secrets)
+    };
+  }
+  if (result.status === "success") return { responseStatus: result.httpStatus };
+  return {
+    responseStatus: result.httpStatus,
+    problemTitle: redactText(result.problem.title, secrets)
+  };
+}
+
+function projectDiscoveryStateFromResult(
+  result: ProjectListResult,
+  previousProjects: ProjectListItem[],
+  secrets: readonly string[],
+  retryCursor?: string
+): ProjectDiscoveryState {
+  if (result.status === "success") {
+    return {
+      status: "success",
+      httpStatus: result.httpStatus,
+      projects:
+        retryCursor === undefined
+          ? result.response.projects
+          : appendUniqueBy(
+              previousProjects,
+              result.response.projects,
+              (item) => item.projectRef
+            ),
+      nextCursor: result.response.nextCursor
+    };
+  }
+  return {
+    ...discoveryFailureFromResult(result, secrets),
+    projects: previousProjects,
+    ...(retryCursor === undefined ? {} : { retryCursor })
+  };
+}
+
+function analysisKindDiscoveryStateFromResult(
+  result: AnalysisKindListResult,
+  projectRef: string,
+  previousKinds: AnalysisKindListItem[],
+  secrets: readonly string[],
+  retryCursor?: string
+): AnalysisKindDiscoveryState {
+  if (result.status === "success") {
+    return {
+      status: "success",
+      httpStatus: result.httpStatus,
+      projectRef,
+      analysisKinds:
+        retryCursor === undefined
+          ? result.response.analysisKinds
+          : appendUniqueBy(
+              previousKinds,
+              result.response.analysisKinds,
+              (item) => item.analysisKindRef
+            ),
+      nextCursor: result.response.nextCursor
+    };
+  }
+  return {
+    ...discoveryFailureFromResult(result, secrets),
+    projectRef,
+    analysisKinds: previousKinds,
+    ...(retryCursor === undefined ? {} : { retryCursor })
+  };
+}
+
+function discoveryFailureFromResult(
+  result: Exclude<ProjectListResult | AnalysisKindListResult, { status: "success" }>,
+  secrets: readonly string[]
+): DiscoveryFailure {
+  if (result.status === "network-error" || result.status === "timeout") {
+    return { status: result.status, message: redactText(result.message, secrets) };
+  }
+  if (result.status === "response-too-large") {
+    return {
+      status: result.status,
+      httpStatus: result.httpStatus,
+      message: redactText(result.message, secrets)
+    };
+  }
+  return {
+    status: result.status,
+    httpStatus: result.httpStatus,
+    title: redactText(result.problem.title, secrets)
+  };
+}
+
+function appendUniqueBy<T>(
+  existing: readonly T[],
+  incoming: readonly T[],
+  identity: (item: T) => string
+): T[] {
+  const seen = new Set(existing.map(identity));
+  const appended = incoming.filter((item) => {
+    const key = identity(item);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return [...existing, ...appended];
+}
+
+function discoveryMessage(state: DiscoveryFailure, fallback: string): string {
+  if ("title" in state) return `${fallback} (${state.httpStatus}): ${state.title}`;
+  if (state.status === "response-too-large") return `${state.message} (${state.httpStatus})`;
+  return state.message;
+}
+
 function jobCreateStateFromResult(
   result: JobCreateResult,
   secrets: readonly string[] = []
 ): JobCreateState {
-  if (result.status === "network-error") {
+  if (result.status === "transport-ambiguous") {
     return {
-      status: "network-error",
+      status: "transport-ambiguous",
+      cause: result.cause,
+      ...("httpStatus" in result ? { httpStatus: result.httpStatus } : {}),
       message: redactText(result.message, secrets)
     };
   }
@@ -1791,22 +3020,163 @@ function jobCreateStateFromResult(
 
 function jobListStateFromResult(
   result: JobListResult,
-  secrets: readonly string[] = []
+  secrets: readonly string[] = [],
+  previousResponse: JobListSuccess | null = null,
+  appendPage = false,
+  retryCursor?: string
 ): JobListState {
-  if (result.status === "network-error") {
+  const retained = {
+    ...(previousResponse === null ? {} : { response: previousResponse }),
+    ...(retryCursor === undefined ? {} : { retryCursor })
+  };
+  if (result.status === "network-error" || result.status === "timeout") {
     return {
-      status: "network-error",
-      message: redactText(result.message, secrets)
+      status: result.status,
+      message: redactText(result.message, secrets),
+      ...retained
+    };
+  }
+  if (result.status === "response-too-large") {
+    return {
+      status: result.status,
+      httpStatus: result.httpStatus,
+      message: redactText(result.message, secrets),
+      ...retained
     };
   }
   if (result.status === "success") {
-    return result;
+    const jobs = appendExactUniqueBy(
+      appendPage ? previousResponse?.jobs ?? [] : [],
+      result.response.jobs,
+      (job) => job.jobRef,
+      sameJobListItem
+    );
+    if (jobs === undefined) {
+      return {
+        status: "malformed-success",
+        httpStatus: result.httpStatus,
+        title: "Conflicting Job metadata was returned across pages.",
+        ...retained
+      };
+    }
+    return {
+      ...result,
+      response: {
+        ...result.response,
+        jobs
+      }
+    };
   }
   return {
     status: result.status,
     httpStatus: result.httpStatus,
-    title: redactText(result.problem.title, secrets)
+    title: redactText(result.problem.title, secrets),
+    ...retained
   };
+}
+
+function analysisResultItems(state: AnalysisResultListState): AnalysisResultListItem[] {
+  return state.status === "success" || state.status === "running" || state.status === "error"
+    ? state.results
+    : [];
+}
+
+function analysisResultListStateFromResult(
+  result: JobAnalysisResultListResult,
+  previousResults: AnalysisResultListItem[],
+  cursor: string | undefined,
+  secrets: readonly string[]
+): AnalysisResultListState {
+  if (result.status === "success") {
+    const results = appendExactUniqueBy(
+      cursor === undefined ? [] : previousResults,
+      result.response.results,
+      (item) => item.analysisResultRef,
+      sameAnalysisResultItem
+    );
+    if (results === undefined) {
+      return {
+        status: "error",
+        results: previousResults,
+        ...(cursor === undefined ? {} : { retryCursor: cursor }),
+        message: "Conflicting AnalysisResult metadata was returned across pages."
+      };
+    }
+    return {
+      status: "success",
+      results,
+      nextCursor: result.response.nextCursor
+    };
+  }
+  const message = "message" in result
+    ? result.message
+    : `${result.problem.title} (${result.httpStatus})`;
+  return {
+    status: "error",
+    results: previousResults,
+    ...(cursor === undefined ? {} : { retryCursor: cursor }),
+    message: redactText(message, secrets)
+  };
+}
+
+function appendExactUniqueBy<T>(
+  existing: readonly T[],
+  incoming: readonly T[],
+  identity: (item: T) => string,
+  equal: (left: T, right: T) => boolean
+): T[] | undefined {
+  const byIdentity = new Map(existing.map((item) => [identity(item), item]));
+  const appended = [...existing];
+  for (const item of incoming) {
+    const key = identity(item);
+    const previous = byIdentity.get(key);
+    if (previous !== undefined) {
+      if (!equal(previous, item)) return undefined;
+      continue;
+    }
+    byIdentity.set(key, item);
+    appended.push(item);
+  }
+  return appended;
+}
+
+function sameJobListItem(left: JobListSuccess["jobs"][number], right: JobListSuccess["jobs"][number]): boolean {
+  return (
+    left.actorRef === right.actorRef &&
+    left.analysisKindRef === right.analysisKindRef &&
+    left.createdAt === right.createdAt &&
+    left.jobRef === right.jobRef &&
+    left.operationRef === right.operationRef &&
+    left.projectRef === right.projectRef &&
+    left.requestFingerprint === right.requestFingerprint &&
+    left.specificationFingerprint === right.specificationFingerprint &&
+    left.state === right.state
+  );
+}
+
+function sameAnalysisResultItem(left: AnalysisResultListItem, right: AnalysisResultListItem): boolean {
+  return (
+    left.analysisResultRef === right.analysisResultRef &&
+    left.providerRef === right.providerRef &&
+    left.resultSchemaId === right.resultSchemaId &&
+    left.resultFingerprint === right.resultFingerprint &&
+    left.resultByteLength === right.resultByteLength &&
+    left.createdAt === right.createdAt
+  );
+}
+
+function analysisResultReadStateFromResult(
+  result: JobAnalysisResultReadResult,
+  item: AnalysisResultListItem,
+  secrets: readonly string[]
+): AnalysisResultReadState {
+  if (result.status === "success") {
+    return { status: "success", response: result.response };
+  }
+  const message = "message" in result
+    ? result.message
+    : `${result.problem.title} (${result.httpStatus})`;
+  return { status: "error", item, message: redactText(message, secrets) };
 }
 
 function apiProbeSummary(probe: ProbeState, origin: string): string {
@@ -1827,9 +3197,9 @@ function probeMessage(probe: ProbeState): string {
     case "success":
       return `Success (${probe.httpStatus})`;
     case "reached-protected-route":
-      return `Signed route reached (${probe.httpStatus})`;
+      return `Credential accepted by the API (${probe.httpStatus})`;
     case "reached-absent-job":
-      return `Signed route reached (${probe.httpStatus})`;
+      return `Credential accepted; diagnostic job absent as expected (${probe.httpStatus})`;
     case "auth-failure":
       return `Auth failure (${probe.httpStatus}): ${probe.title}`;
     case "clock-skew":
@@ -1838,6 +3208,10 @@ function probeMessage(probe: ProbeState): string {
       return `Problem (${probe.httpStatus}): ${probe.title}`;
     case "network-error":
       return `Network error: ${probe.message}`;
+    case "timeout":
+      return probe.message;
+    case "response-too-large":
+      return `${probe.message} (${probe.httpStatus})`;
   }
 }
 
@@ -1859,6 +3233,10 @@ function jobListMessage(jobList: Exclude<JobListState, { status: "success" }>): 
       return `Malformed job-list response (${jobList.httpStatus}): ${jobList.title}`;
     case "network-error":
       return `Network error: ${jobList.message}`;
+    case "timeout":
+      return jobList.message;
+    case "response-too-large":
+      return `${jobList.message} (${jobList.httpStatus})`;
   }
 }
 
@@ -1871,17 +3249,15 @@ function jobCreateMessage(jobCreate: JobCreateState): string {
     case "invalid":
       return jobCreate.message;
     case "success":
-      return `Success (${jobCreate.httpStatus})`;
+      return `${jobCreate.response.replayed ? "Already submitted" : "Submitted"} (${jobCreate.httpStatus}): ${jobCreate.response.jobRef}`;
     case "auth-failure":
       return `Auth failure (${jobCreate.httpStatus}): ${jobCreate.title}`;
     case "clock-skew":
       return `Likely clock skew (${jobCreate.httpStatus}): ${jobCreate.title}`;
     case "problem":
       return `Problem (${jobCreate.httpStatus}): ${jobCreate.title}`;
-    case "malformed-success":
-      return `Malformed job-create response (${jobCreate.httpStatus}): ${jobCreate.title}`;
-    case "network-error":
-      return `Network error: ${jobCreate.message}`;
+    case "transport-ambiguous":
+      return jobCreate.message;
   }
 }
 

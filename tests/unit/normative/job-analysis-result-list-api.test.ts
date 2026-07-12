@@ -1,0 +1,176 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { createApiClient } from "../../../src/api/client";
+import {
+  buildJobAnalysisResultListUrl,
+  runJobAnalysisResultList,
+  type SignedJobAnalysisResultListRequest
+} from "../../../src/api/job-analysis-result-list";
+
+const apiClient = createApiClient({ nmrApiOrigin: "https://api.example.test" });
+const RESULT_REF = `analysis_result:sha256:${"a".repeat(64)}`;
+const FINGERPRINT = `sha256:${"b".repeat(64)}`;
+
+function request(
+  url = "https://api.example.test/v1/jobs/job:one/analysis-results?limit=2"
+): SignedJobAnalysisResultListRequest {
+  return {
+    method: "GET",
+    url,
+    headers: { "Signature-Input": "sig=(...)", Signature: "sig=:value:" },
+    signal: new AbortController().signal
+  };
+}
+
+function item(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    analysis_result_ref: RESULT_REF,
+    provider_ref: "provider:one",
+    result_schema_id: "nmr.result.v1",
+    result_fingerprint: FINGERPRINT,
+    result_byte_length: 5,
+    created_at: "2026-07-12T10:00:00Z",
+    ...overrides
+  };
+}
+
+function body(overrides: Record<string, unknown> = {}): string {
+  return JSON.stringify({
+    schema_id: "nmr.job.analysis_result.list.response.v1",
+    job_ref: "job:one",
+    results: [item()],
+    next_cursor: null,
+    ...overrides
+  });
+}
+
+function problem(status: number, title: string, detail?: string): Response {
+  return new Response(
+    JSON.stringify({
+      status,
+      title,
+      detail,
+      type: "urn:nmr-api:problem:test",
+      instance: "urn:nmr-api:request:test",
+      request_id: "request:test"
+    }),
+    { status, headers: { "content-type": "application/problem+json" } }
+  );
+}
+
+describe("Job AnalysisResult list API boundary", () => {
+  it("builds a literal scoped URL and executes the signed bodyless GET", async () => {
+    expect(
+      buildJobAnalysisResultListUrl(apiClient, {
+        jobRef: "job:one",
+        limit: 2,
+        cursor: "next"
+      })
+    ).toBe(
+      "https://api.example.test/v1/jobs/job:one/analysis-results?limit=2&cursor=next"
+    );
+    const signedRequest = request();
+    const fetchImpl = vi.fn(async () => new Response(body(), { status: 200 }));
+    await expect(
+      runJobAnalysisResultList(signedRequest, fetchImpl)
+    ).resolves.toMatchObject({ status: "success", httpStatus: 200 });
+    expect(fetchImpl).toHaveBeenCalledWith(signedRequest.url, {
+      method: "GET",
+      headers: {
+        Accept: "application/json, application/problem+json",
+        "Signature-Input": "sig=(...)",
+        Signature: "sig=:value:"
+      },
+      cache: "no-store",
+      credentials: "omit",
+      redirect: "error",
+      signal: expect.any(AbortSignal)
+    });
+  });
+
+  it("decodes exact metadata correlated to the signed Job scope", async () => {
+    await expect(
+      runJobAnalysisResultList(
+        request(),
+        vi.fn(async () => new Response(body(), { status: 200 }))
+      )
+    ).resolves.toEqual({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: "nmr.job.analysis_result.list.response.v1",
+        jobRef: "job:one",
+        results: [
+          {
+            analysisResultRef: RESULT_REF,
+            providerRef: "provider:one",
+            resultSchemaId: "nmr.result.v1",
+            resultFingerprint: FINGERPRINT,
+            resultByteLength: 5,
+            createdAt: "2026-07-12T10:00:00Z"
+          }
+        ],
+        nextCursor: null
+      }
+    });
+  });
+
+  it.each([
+    ["invalid JSON", "not-json"],
+    ["wrong Job", body({ job_ref: "job:other" })],
+    ["extra envelope key", body({ extra: true })],
+    ["invalid cursor", body({ next_cursor: "next page" })],
+    ["invalid result ref", body({ results: [item({ analysis_result_ref: "bad" })] })],
+    ["invalid provider", body({ results: [item({ provider_ref: "bad" })] })],
+    ["invalid fingerprint", body({ results: [item({ result_fingerprint: "bad" })] })],
+    ["zero byte length", body({ results: [item({ result_byte_length: 0 })] })],
+    ["invalid timestamp", body({ results: [item({ created_at: "today" })] })],
+    ["extra item key", body({ results: [item({ extra: true })] })],
+    ["over requested limit", body({ results: [item(), item({ analysis_result_ref: `analysis_result:sha256:${"c".repeat(64)}` })] })],
+    ["duplicate result ref", body({ results: [item(), item()] })],
+    ["over contract page cap", body({ results: Array.from({ length: 101 }, (_, index) => item({ analysis_result_ref: `analysis_result:sha256:${index.toString(16).padStart(64, "0")}` })) })]
+  ])("rejects malformed success: %s", async (_name, responseBody) => {
+    await expect(
+      runJobAnalysisResultList(
+        request("https://api.example.test/v1/jobs/job:one/analysis-results?limit=1"),
+        vi.fn(async () => new Response(responseBody, { status: 200 }))
+      )
+    ).resolves.toMatchObject({ status: "malformed-success", httpStatus: 200 });
+  });
+
+  it.each([
+    "https://api.example.test/v1/jobs/job:one/analysis-results?limit=1&limit=2",
+    "https://api.example.test/v1/jobs/job:one/analysis-results?cursor=a&cursor=b",
+    "https://api.example.test/v1/jobs/job:one/analysis-results?cursor=bad%20cursor",
+    "https://api.example.test/v1/jobs/job:one/analysis-results?unknown=x",
+    "https://api.example.test/v1/jobs/not-a-ref/analysis-results",
+    "https://api.example.test/v1/jobs/job%3Aone/analysis-results",
+    "https://api.example.test/v1/jobs/job:one/analysis-results#fragment"
+  ])("rejects invalid signed scope before fetch: %s", async (url) => {
+    const fetchImpl = vi.fn();
+    await expect(runJobAnalysisResultList(request(url), fetchImpl)).rejects.toThrow();
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("preserves auth, clock, problem, network, and oversize outcomes", async () => {
+    await expect(runJobAnalysisResultList(request(), vi.fn(async () => problem(401, "Denied")))).resolves.toMatchObject({ status: "auth-failure" });
+    await expect(runJobAnalysisResultList(request(), vi.fn(async () => problem(403, "Expired", "signature clock expired")))).resolves.toMatchObject({ status: "clock-skew" });
+    await expect(runJobAnalysisResultList(request(), vi.fn(async () => problem(503, "Unavailable")))).resolves.toMatchObject({ status: "problem" });
+    await expect(runJobAnalysisResultList(request(), vi.fn(async () => { throw new TypeError("secret"); }))).resolves.toEqual({ status: "network-error", message: "Job-analysis-result-list request failed." });
+    await expect(runJobAnalysisResultList(request(), vi.fn(async () => new Response("x", { status: 200, headers: { "content-length": "1048577" } })))).resolves.toMatchObject({ status: "response-too-large", httpStatus: 200 });
+  });
+
+  it("maps the shared transport deadline", async () => {
+    vi.useFakeTimers();
+    try {
+      const pending = runJobAnalysisResultList(
+        request(),
+        vi.fn((_input, init) => new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal?.reason))))
+      );
+      await vi.advanceTimersByTimeAsync(30_000);
+      await expect(pending).resolves.toEqual({ status: "timeout", message: "Job-analysis-result-list request timed out." });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

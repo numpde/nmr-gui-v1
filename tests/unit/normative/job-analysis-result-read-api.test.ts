@@ -1,0 +1,108 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { createApiClient } from "../../../src/api/client";
+import {
+  buildJobAnalysisResultReadUrl,
+  runJobAnalysisResultRead,
+  type ExpectedAnalysisResultRead,
+  type SignedJobAnalysisResultReadRequest
+} from "../../../src/api/job-analysis-result-read";
+
+const apiClient = createApiClient({ nmrApiOrigin: "https://api.example.test" });
+const RESULT_REF = `analysis_result:sha256:${"a".repeat(64)}`;
+const HELLO_FINGERPRINT =
+  "sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+const expected: ExpectedAnalysisResultRead = {
+  jobRef: "job:one",
+  analysisResultRef: RESULT_REF,
+  resultSchemaId: "nmr.result.v1",
+  resultFingerprint: HELLO_FINGERPRINT,
+  resultByteLength: 5,
+  createdAt: "2026-07-12T10:00:00Z"
+};
+
+function request(): SignedJobAnalysisResultReadRequest {
+  return {
+    method: "GET",
+    url: `https://api.example.test/v1/jobs/job:one/analysis-results/${RESULT_REF}`,
+    headers: { "Signature-Input": "sig=(...)", Signature: "sig=:value:" },
+    signal: new AbortController().signal
+  };
+}
+
+function body(overrides: Record<string, unknown> = {}): string {
+  return JSON.stringify({
+    schema_id: "nmr.job.analysis_result.read.response.v1",
+    job_ref: "job:one",
+    analysis_result_ref: RESULT_REF,
+    result_schema_id: "nmr.result.v1",
+    result_fingerprint: HELLO_FINGERPRINT,
+    result_byte_length: 5,
+    created_at: "2026-07-12T10:00:00Z",
+    canonical_result_base64: "aGVsbG8=",
+    ...overrides
+  });
+}
+
+function problem(status: number, title: string, detail?: string): Response {
+  return new Response(JSON.stringify({ status, title, detail, type: "urn:nmr-api:problem:test", instance: "urn:nmr-api:request:test", request_id: "request:test" }), { status, headers: { "content-type": "application/problem+json" } });
+}
+
+describe("Job AnalysisResult read API boundary", () => {
+  it("builds a literal scoped URL and verifies canonical result bytes", async () => {
+    expect(buildJobAnalysisResultReadUrl(apiClient, { jobRef: "job:one", analysisResultRef: RESULT_REF })).toBe(`https://api.example.test/v1/jobs/job:one/analysis-results/${RESULT_REF}`);
+    await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => new Response(body(), { status: 200 })))).resolves.toEqual({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: "nmr.job.analysis_result.read.response.v1",
+        ...expected,
+        canonicalResultBytes: new Uint8Array([104, 101, 108, 108, 111])
+      }
+    });
+  });
+
+  it.each([
+    ["invalid JSON", "not-json"],
+    ["extra key", body({ extra: true })],
+    ["wrong Job", body({ job_ref: "job:other" })],
+    ["wrong result ref", body({ analysis_result_ref: `analysis_result:sha256:${"b".repeat(64)}` })],
+    ["wrong schema", body({ result_schema_id: "other" })],
+    ["wrong metadata length", body({ result_byte_length: 4 })],
+    ["noncanonical base64", body({ canonical_result_base64: "aGVsbG8" })],
+    ["base64 whitespace", body({ canonical_result_base64: "aGVs bG8=" })],
+    ["decoded length mismatch", body({ canonical_result_base64: "aGk=" })],
+    ["fingerprint mismatch", body({ canonical_result_base64: "d29ybGQ=" })],
+    ["invalid timestamp", body({ created_at: "today" })]
+  ])("rejects malformed success: %s", async (_name, responseBody) => {
+    await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => new Response(responseBody, { status: 200 })))).resolves.toMatchObject({ status: "malformed-success", httpStatus: 200 });
+  });
+
+  it("rejects signed path or selected-metadata mismatch before fetch", async () => {
+    const fetchImpl = vi.fn();
+    await expect(runJobAnalysisResultRead({ ...request(), url: `${request().url}?extra=1` }, expected, fetchImpl)).rejects.toThrow();
+    await expect(runJobAnalysisResultRead({ ...request(), url: `${request().url}#fragment` }, expected, fetchImpl)).rejects.toThrow();
+    await expect(runJobAnalysisResultRead({ ...request(), url: request().url.replace("job:one", "job%3Aone") }, expected, fetchImpl)).rejects.toThrow();
+    await expect(runJobAnalysisResultRead(request(), { ...expected, jobRef: "job:other" }, fetchImpl)).rejects.toThrow("Selected AnalysisResult metadata must match");
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("preserves auth, clock, problem, network, and oversize outcomes", async () => {
+    await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => problem(401, "Denied")))).resolves.toMatchObject({ status: "auth-failure" });
+    await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => problem(403, "Expired", "signature clock expired")))).resolves.toMatchObject({ status: "clock-skew" });
+    await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => problem(503, "Unavailable")))).resolves.toMatchObject({ status: "problem" });
+    await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => { throw new TypeError("secret"); }))).resolves.toEqual({ status: "network-error", message: "Job-analysis-result-read request failed." });
+    await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => new Response("x", { status: 200, headers: { "content-length": "1048577" } })))).resolves.toMatchObject({ status: "response-too-large", httpStatus: 200 });
+  });
+
+  it("maps the shared transport deadline", async () => {
+    vi.useFakeTimers();
+    try {
+      const pending = runJobAnalysisResultRead(request(), expected, vi.fn((_input, init) => new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)))));
+      await vi.advanceTimersByTimeAsync(30_000);
+      await expect(pending).resolves.toEqual({ status: "timeout", message: "Job-analysis-result-read request timed out." });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

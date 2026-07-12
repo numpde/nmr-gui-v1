@@ -25,7 +25,7 @@ services:
           fs.writeFileSync("/out/nmr_api_public.v1.json", raw);
         '
     volumes:
-      - ../../../nmr-api-v1/nmr_api/public/openapi/openapi.v1.json:/input/openapi.v1.json:ro
+      - ${API_CONTRACT_INPUT_FILE:?missing_API_CONTRACT_INPUT_FILE}:/input/openapi.v1.json:ro
       - ${API_CONTRACT_OUTPUT_DIR:?missing_API_CONTRACT_OUTPUT_DIR}:/out:rw
     tmpfs:
       - /tmp

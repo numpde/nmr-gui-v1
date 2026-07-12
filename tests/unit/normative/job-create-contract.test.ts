@@ -18,13 +18,6 @@ describe("job-create API contract helper", () => {
     });
   });
 
-  it("requires the contract-owned Content-Digest header parameter", () => {
-    expect(getJobCreateOperation()).toEqual({
-      method: "POST",
-      pathTemplate: "/v1/jobs"
-    });
-  });
-
   it("anchors the reviewed JobCreateResponseV1 closed envelope", () => {
     expect(() => assertJobCreateResponseContract()).not.toThrow();
     expect(JOB_CREATE_RESPONSE_SCHEMA_ID).toBe("nmr.job.create.response.v1");

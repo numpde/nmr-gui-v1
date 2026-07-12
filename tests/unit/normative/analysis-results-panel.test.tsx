@@ -1,0 +1,250 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { AnalysisResultListItem } from "../../../src/api/job-analysis-result-list";
+import type { JobAnalysisResultReadSuccess } from "../../../src/api/job-analysis-result-read";
+import { AnalysisResultsPanel } from "../../../src/features/analysis-results/AnalysisResultsPanel";
+
+const RESULT_REF = `analysis_result:sha256:${"a".repeat(64)}`;
+const item: AnalysisResultListItem = {
+  analysisResultRef: RESULT_REF,
+  providerRef: "provider:one",
+  resultSchemaId: "nmr.result.v1",
+  resultFingerprint: `sha256:${"b".repeat(64)}`,
+  resultByteLength: 7,
+  createdAt: "2026-07-13T10:00:00Z"
+};
+
+const handlers = {
+  onRefresh: vi.fn(),
+  onLoadMore: vi.fn(),
+  onOpen: vi.fn()
+};
+
+let createdBlob: Blob | undefined;
+const revokeObjectUrl = vi.fn();
+
+beforeEach(() => {
+  createdBlob = undefined;
+  revokeObjectUrl.mockClear();
+  Object.defineProperty(URL, "createObjectURL", {
+    configurable: true,
+    value: vi.fn((blob: Blob) => {
+      createdBlob = blob;
+      return "blob:verified-result";
+    })
+  });
+  Object.defineProperty(URL, "revokeObjectURL", {
+    configurable: true,
+    value: revokeObjectUrl
+  });
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+describe("AnalysisResultsPanel", () => {
+  it("states an empty accepted-result set truthfully", () => {
+    render(
+      <AnalysisResultsPanel
+        selectedJobRef="job:one"
+        listState={{ status: "success", results: [], nextCursor: null }}
+        readState={{ status: "idle" }}
+        disabled={false}
+        {...handlers}
+      />
+    );
+    expect(screen.getByText("No accepted results yet.")).toBeTruthy();
+    expect(screen.queryByText(/complete|running/i)).toBeNull();
+  });
+
+  it("retains page-one metadata and retries the failed page cursor", async () => {
+    const user = userEvent.setup();
+    const onLoadMore = vi.fn();
+    render(
+      <AnalysisResultsPanel
+        selectedJobRef="job:one"
+        listState={{
+          status: "error",
+          results: [item],
+          retryCursor: "page_two",
+          message: "Results page failed."
+        }}
+        readState={{ status: "idle" }}
+        disabled={false}
+        {...handlers}
+        onLoadMore={onLoadMore}
+      />
+    );
+    expect(screen.getByText("provider:one")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Retry results" }));
+    expect(onLoadMore).toHaveBeenCalledWith("page_two");
+  });
+
+  it("keeps pagination focus and the exact cursor while loading", () => {
+    const { rerender } = render(
+      <AnalysisResultsPanel
+        selectedJobRef="job:one"
+        listState={{ status: "success", results: [item], nextCursor: "page_two" }}
+        readState={{ status: "idle" }}
+        disabled={false}
+        {...handlers}
+      />
+    );
+    const loadMore = screen.getByRole("button", { name: "Load more results" });
+    loadMore.focus();
+    rerender(
+      <AnalysisResultsPanel
+        selectedJobRef="job:one"
+        listState={{
+          status: "running",
+          results: [item],
+          loadingMore: true,
+          loadingCursor: "page_two"
+        }}
+        readState={{ status: "idle" }}
+        disabled={false}
+        {...handlers}
+      />
+    );
+    const loading = screen.getByRole("button", { name: "Loading more results" });
+    expect(loading).toBe(loadMore);
+    expect(loading.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(loading);
+  });
+
+  it("labels retained results as previously verified during refresh", () => {
+    render(
+      <AnalysisResultsPanel
+        selectedJobRef="job:one"
+        listState={{ status: "running", results: [item], loadingMore: false }}
+        readState={{ status: "idle" }}
+        disabled={false}
+        {...handlers}
+      />
+    );
+    expect(screen.getByRole("button", { name: "Refreshing results" })).toBeTruthy();
+    expect(
+      screen.getByText("Refreshing accepted results; 1 previously verified shown.")
+    ).toBeTruthy();
+  });
+
+  it("does not describe an initial failed refresh as an empty success", () => {
+    render(
+      <AnalysisResultsPanel
+        selectedJobRef="job:one"
+        listState={{ status: "error", results: [], message: "Refresh failed." }}
+        readState={{ status: "idle" }}
+        disabled={false}
+        {...handlers}
+      />
+    );
+    expect(screen.getByRole("alert").textContent).toContain("Refresh failed.");
+    expect(screen.queryByText("No accepted results yet.")).toBeNull();
+  });
+
+  it("retries a failed read with the exact selected metadata", async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    render(
+      <AnalysisResultsPanel
+        selectedJobRef="job:one"
+        listState={{ status: "success", results: [item], nextCursor: null }}
+        readState={{ status: "error", item, message: "Read failed." }}
+        disabled={false}
+        {...handlers}
+        onOpen={onOpen}
+      />
+    );
+    await user.click(screen.getByRole("button", { name: "Retry selected result" }));
+    expect(onOpen).toHaveBeenCalledWith(item);
+  });
+
+  it("renders verified JSON bytes", () => {
+    const canonicalText = '{ "spectrum": [1.00, 2e0] }\n';
+    const response = readSuccess(new TextEncoder().encode(canonicalText));
+    render(
+      <AnalysisResultsPanel
+        selectedJobRef="job:one"
+        listState={{ status: "success", results: [item], nextCursor: null }}
+        readState={{ status: "success", response }}
+        disabled={false}
+        {...handlers}
+      />
+    );
+    expect(screen.getByText("Integrity verified. SHA-256 and byte length match.")).toBeTruthy();
+    expect((screen.getByLabelText("Canonical JSON result") as HTMLTextAreaElement).value).toBe(canonicalText);
+  });
+
+  it("downloads exact verified binary bytes with a deterministic safe filename", async () => {
+    const { unmount } = render(
+      <AnalysisResultsPanel
+        selectedJobRef="job:one"
+        listState={{ status: "success", results: [item], nextCursor: null }}
+        readState={{ status: "success", response: readSuccess(new Uint8Array([0xff, 0x00])) }}
+        disabled={false}
+        {...handlers}
+      />
+    );
+    expect(screen.getByText(/Binary result: 2 bytes verified/)).toBeTruthy();
+    expect(screen.queryByLabelText("Canonical JSON result")).toBeNull();
+    const download = screen.getByRole("link", { name: "Download verified result" }) as HTMLAnchorElement;
+    expect(download.download).toMatch(/^analysis_result-sha256-[a-f0-9]+--nmr.result.v1\.bin$/);
+    expect(new Uint8Array(await readBlob(createdBlob!))).toEqual(new Uint8Array([0xff, 0x00]));
+    unmount();
+    expect(revokeObjectUrl).toHaveBeenCalledWith("blob:verified-result");
+  });
+
+  it("states when verified-result downloads are unsupported", () => {
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      value: undefined
+    });
+    render(
+      <AnalysisResultsPanel
+        selectedJobRef="job:one"
+        listState={{ status: "success", results: [item], nextCursor: null }}
+        readState={{
+          status: "success",
+          response: readSuccess(new Uint8Array([0xff, 0x00]))
+        }}
+        disabled={false}
+        {...handlers}
+      />
+    );
+
+    expect(
+      screen.getByText(
+        "Verified-result download is not supported by this browser."
+      )
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("link", { name: "Download verified result" })
+    ).toBeNull();
+  });
+});
+
+function readSuccess(bytes: Uint8Array): JobAnalysisResultReadSuccess {
+  return {
+    schemaId: "nmr.job.analysis_result.read.response.v1",
+    jobRef: "job:one",
+    analysisResultRef: RESULT_REF,
+    resultSchemaId: "nmr.result.v1",
+    resultFingerprint: item.resultFingerprint,
+    resultByteLength: bytes.byteLength,
+    createdAt: item.createdAt,
+    canonicalResultBytes: bytes
+  };
+}
+
+function readBlob(blob: Blob): Promise<ArrayBuffer> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as ArrayBuffer);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsArrayBuffer(blob);
+  });
+}

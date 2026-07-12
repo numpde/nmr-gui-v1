@@ -79,8 +79,18 @@ describe("auth probe API helper", () => {
       cache: "no-store",
       credentials: "omit",
       redirect: "error",
-      signal: SIGNED_GET.signal
+      signal: expect.any(AbortSignal)
     });
+  });
+
+  it.each([
+    "https://api.example.test/v1/jobs/job:other",
+    "https://api.example.test/v1/jobs/job:diagnostic-probe?unexpected=1",
+    "https://api.example.test/v1/jobs/job:diagnostic-probe#unexpected"
+  ])("rejects a signed request outside the diagnostic route: %s", async (url) => {
+    const fetchImpl = vi.fn();
+    await expect(runAuthProbe({ ...SIGNED_GET, url }, fetchImpl)).rejects.toThrow();
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it.each(["pre-aborted", "aborted during fetch"])(
@@ -122,7 +132,10 @@ describe("auth probe API helper", () => {
         new Response(
           JSON.stringify({
             status: 401,
-            title: "Invalid signature"
+            title: "Invalid signature",
+            type: "urn:nmr-api:problem:invalid-signature",
+            instance: "urn:nmr-api:request:req-401",
+            request_id: "req-401"
           }),
           {
             status: 401,
@@ -136,7 +149,9 @@ describe("auth probe API helper", () => {
           JSON.stringify({
             status: 404,
             title: "No matching resource",
-            type: "urn:nmr-api:problem:not-found"
+            type: "urn:nmr-api:problem:not-found",
+            instance: "urn:nmr-api:request:req-404",
+            request_id: "req-404"
           }),
           {
             status: 404,
@@ -148,7 +163,12 @@ describe("auth probe API helper", () => {
     await expect(runAuthProbe(SIGNED_GET, authFailure)).resolves.toEqual({
       status: "auth-failure",
       httpStatus: 401,
-      problem: { status: 401, title: "Invalid signature" }
+      problem: {
+        status: 401,
+        title: "Invalid signature",
+        type: "urn:nmr-api:problem:invalid-signature",
+        requestId: "req-401"
+      }
     });
     await expect(runAuthProbe(SIGNED_GET, absentJob)).resolves.toEqual({
       status: "reached-absent-job",
@@ -156,7 +176,8 @@ describe("auth probe API helper", () => {
       problem: {
         status: 404,
         title: "No matching resource",
-        type: "urn:nmr-api:problem:not-found"
+        type: "urn:nmr-api:problem:not-found",
+        requestId: "req-404"
       }
     });
   });
@@ -168,7 +189,9 @@ describe("auth probe API helper", () => {
           JSON.stringify({
             status: 403,
             title: "Authorization denied",
-            type: "urn:nmr-api:problem:authorization-denied"
+            type: "urn:nmr-api:problem:authorization-denied",
+            instance: "urn:nmr-api:request:req-403",
+            request_id: "req-403"
           }),
           {
             status: 403,
@@ -183,7 +206,8 @@ describe("auth probe API helper", () => {
       problem: {
         status: 403,
         title: "Authorization denied",
-        type: "urn:nmr-api:problem:authorization-denied"
+        type: "urn:nmr-api:problem:authorization-denied",
+        requestId: "req-403"
       }
     });
   });
@@ -231,12 +255,12 @@ describe("auth probe API helper", () => {
     await expect(runAuthProbe(SIGNED_GET, mismatchedProblem404)).resolves.toEqual({
       status: "problem",
       httpStatus: 404,
-      problem: { status: 502, title: "Proxy problem" }
+      problem: { status: 404, title: "HTTP 404" }
     });
     await expect(runAuthProbe(SIGNED_GET, genericProblem404)).resolves.toEqual({
       status: "problem",
       httpStatus: 404,
-      problem: { status: 404, title: "Page not found" }
+      problem: { status: 404, title: "HTTP 404" }
     });
   });
 
@@ -247,7 +271,10 @@ describe("auth probe API helper", () => {
           JSON.stringify({
             status: 401,
             title: "Signature expired",
-            detail: "created timestamp is outside the accepted clock window"
+            detail: "created timestamp is outside the accepted clock window",
+            type: "urn:nmr-api:problem:signature-expired",
+            instance: "urn:nmr-api:request:req-clock",
+            request_id: "req-clock"
           }),
           {
             status: 401,
@@ -265,13 +292,39 @@ describe("auth probe API helper", () => {
       problem: {
         status: 401,
         title: "Signature expired",
-        detail: "created timestamp is outside the accepted clock window"
+        detail: "created timestamp is outside the accepted clock window",
+        type: "urn:nmr-api:problem:signature-expired",
+        requestId: "req-clock"
       }
     });
     await expect(runAuthProbe(SIGNED_GET, networkFailure)).resolves.toEqual({
       status: "network-error",
-      message: "Failed to fetch"
+      message: "Authentication probe request failed."
     });
+  });
+
+  it("maps the transport deadline to a safe probe timeout", async () => {
+    vi.useFakeTimers();
+    try {
+      const pending = runAuthProbe(
+        SIGNED_GET,
+        vi.fn(
+          (_input: string | URL | Request, init?: RequestInit) =>
+            new Promise<Response>((_resolve, reject) => {
+              init?.signal?.addEventListener("abort", () =>
+                reject(init?.signal?.reason)
+              );
+            })
+        )
+      );
+      await vi.advanceTimersByTimeAsync(30_000);
+      await expect(pending).resolves.toEqual({
+        status: "timeout",
+        message: "Authentication probe timed out."
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not classify non-auth time wording as clock skew", async () => {
@@ -280,7 +333,10 @@ describe("auth probe API helper", () => {
         new Response(
           JSON.stringify({
             status: 500,
-            title: "Upstream timeout"
+            title: "Upstream timeout",
+            type: "urn:nmr-api:problem:upstream-timeout",
+            instance: "urn:nmr-api:request:req-500",
+            request_id: "req-500"
           }),
           {
             status: 500,
@@ -292,7 +348,12 @@ describe("auth probe API helper", () => {
     await expect(runAuthProbe(SIGNED_GET, serverProblem)).resolves.toEqual({
       status: "problem",
       httpStatus: 500,
-      problem: { status: 500, title: "Upstream timeout" }
+      problem: {
+        status: 500,
+        title: "Upstream timeout",
+        type: "urn:nmr-api:problem:upstream-timeout",
+        requestId: "req-500"
+      }
     });
   });
 });

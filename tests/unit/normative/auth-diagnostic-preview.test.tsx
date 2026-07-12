@@ -24,6 +24,10 @@ import type {
   JobListSuccess,
   SignedJobListRequest
 } from "../../../src/api/job-list";
+import type { ProjectListResult } from "../../../src/api/project-list";
+import type { AnalysisKindListResult } from "../../../src/api/analysis-kind-list";
+import type { JobAnalysisResultListResult } from "../../../src/api/job-analysis-result-list";
+import type { JobAnalysisResultReadResult } from "../../../src/api/job-analysis-result-read";
 import {
   buildRfc9421SigningMaterial,
   signRfc9421SigningMaterial
@@ -44,12 +48,51 @@ vi.mock("../../../src/api/job-create-operation-ref", () => ({
   createJobCreateOperationRef: vi.fn()
 }));
 
+vi.mock("../../../src/api/project-list", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../src/api/project-list")>();
+  return {
+    ...actual,
+    runProjectList: vi.fn(async (): Promise<ProjectListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: "nmr.project.list.response.v1",
+        projects: [
+          { projectRef: "project:alpha" },
+          { projectRef: "project:next" },
+        ],
+        nextCursor: null
+      }
+    }))
+  };
+});
+
+vi.mock("../../../src/api/analysis-kind-list", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../src/api/analysis-kind-list")>();
+  return {
+    ...actual,
+    runAnalysisKindList: vi.fn(async (request): Promise<AnalysisKindListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: "nmr.analysis_kind.list.response.v1",
+        projectRef: new URL(request.url).searchParams.get("project_ref")!,
+        analysisKinds: [
+          { analysisKindRef: "analysis:nmr", name: "NMR" },
+          { analysisKindRef: "nmr", name: "NMR short" }
+        ],
+        nextCursor: null
+      }
+    }))
+  };
+});
+
 const RUNTIME_CONFIG = {
   nmrApiOrigin: "https://api.example.test"
 };
 const SPECIFICATION_SECRET = "specification-secret-value";
 
-describe("AuthDiagnostic signing preview", () => {
+describe("NMR workspace credential and signed workflows", () => {
   beforeEach(() => {
     window.localStorage.clear();
     vi.restoreAllMocks();
@@ -111,7 +154,7 @@ describe("AuthDiagnostic signing preview", () => {
     await enterReadyCredential(user);
     expect(signSigningMaterial).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+    await user.click(screen.getByRole("button", { name: "Check API credential" }));
     await waitFor(() => {
       expect(signSigningMaterial).toHaveBeenCalledTimes(1);
     });
@@ -294,7 +337,7 @@ describe("AuthDiagnostic signing preview", () => {
     expect(
       screen.queryByText("https://api.example.test/v1/jobs/job:diagnostic-probe")
     ).toBeNull();
-    expect(screen.queryByRole("button", { name: "Run signed probe" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Check API credential" })).toBeNull();
     expect(buildSigningMaterial).toHaveBeenCalledTimes(2);
     expect(signSigningMaterial).not.toHaveBeenCalled();
     expect(runProbe).not.toHaveBeenCalled();
@@ -317,7 +360,6 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.type(jobListProjectRefInput(), "project:alpha");
     await replaceCredential(user, false);
     expect(screen.getByText("Preparing")).toBeTruthy();
     expect(
@@ -355,7 +397,7 @@ describe("AuthDiagnostic signing preview", () => {
     expect(
       screen.queryByText("https://api.example.test/v1/jobs/job:diagnostic-probe")
     ).toBeNull();
-    expect(screen.queryByRole("button", { name: "Run signed probe" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Check API credential" })).toBeNull();
   });
 
   it("shows an explicit HTTPS-required state for local HTTP API origins", async () => {
@@ -474,10 +516,14 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+    await user.click(screen.getByRole("button", { name: "Check API credential" }));
 
     await waitFor(() => {
-      expect(screen.getAllByText("Signed route reached (404)").length).toBeGreaterThan(
+      expect(
+        screen.getAllByText(
+          "Credential accepted; diagnostic job absent as expected (404)"
+        ).length
+      ).toBeGreaterThan(
         0
       );
     });
@@ -517,7 +563,7 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+    await user.click(screen.getByRole("button", { name: "Check API credential" }));
     await waitFor(() => {
       expect(screen.getAllByText("Success (200)").length).toBeGreaterThan(0);
     });
@@ -548,7 +594,7 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+    await user.click(screen.getByRole("button", { name: "Check API credential" }));
     await waitFor(() => {
       expect(screen.getAllByText("Running").length).toBeGreaterThan(0);
     });
@@ -586,7 +632,7 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+    await user.click(screen.getByRole("button", { name: "Check API credential" }));
     await waitFor(() => {
       expect(screen.getAllByText("Running").length).toBeGreaterThan(0);
     });
@@ -616,7 +662,7 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+    await user.click(screen.getByRole("button", { name: "Check API credential" }));
     await waitFor(() => {
       expect(screen.getAllByText("Success (200)").length).toBeGreaterThan(0);
     });
@@ -626,12 +672,12 @@ describe("AuthDiagnostic signing preview", () => {
     expect(details.value).toContain('"owner": "probe"');
     expect(details.value).toContain('"responseStatus": 200');
 
-    await user.type(jobListProjectRefInput(), "project:alpha");
+    await selectProjectScope(user);
 
     await waitFor(() => {
       expect(screen.getAllByText("Success (200)").length).toBeGreaterThan(0);
     });
-    expect(details.value).toContain('"owner": "probe"');
+    expect(details.value).toContain('"owner": "analysis-kind-list"');
     expect(details.value).toContain('"responseStatus": 200');
     expect(screen.queryByText("Not run")).toBeNull();
   });
@@ -653,12 +699,12 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+    await user.click(screen.getByRole("button", { name: "Check API credential" }));
     await waitFor(() => {
       expect(screen.getAllByText("Running").length).toBeGreaterThan(0);
     });
 
-    await user.type(jobListProjectRefInput(), "project:alpha");
+    await selectProjectScope(user);
     resolveProbe?.({
       status: "success",
       httpStatus: 200
@@ -670,7 +716,7 @@ describe("AuthDiagnostic signing preview", () => {
     expect(
       (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
         .value
-    ).toContain('"owner": "probe"');
+    ).toContain('"owner": "analysis-kind-list"');
   });
 
   it("keeps newer job-list developer details when an older probe finishes later", async () => {
@@ -695,15 +741,15 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+    await user.click(screen.getByRole("button", { name: "Check API credential" }));
     await waitFor(() => {
       expect(runProbe).toHaveBeenCalledTimes(1);
     });
 
-    await user.type(jobListProjectRefInput(), "project:alpha");
+    await selectProjectScope(user);
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await waitFor(() => {
-      expect(screen.getByText("First page (200): 0 jobs")).toBeTruthy();
+      expect(screen.getByText("0 Jobs shown.")).toBeTruthy();
     });
     const details = screen.getByLabelText(
       "Request and response details"
@@ -744,13 +790,13 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.type(jobListProjectRefInput(), "project:alpha");
+    await selectProjectScope(user);
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await waitFor(() => {
       expect(runJobList).toHaveBeenCalledTimes(1);
     });
 
-    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+    await user.click(screen.getByRole("button", { name: "Check API credential" }));
     await waitFor(() => {
       expect(screen.getAllByText("Success (200)").length).toBeGreaterThan(0);
     });
@@ -766,7 +812,7 @@ describe("AuthDiagnostic signing preview", () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText("First page (200): 0 jobs")).toBeTruthy();
+      expect(screen.getByText("0 Jobs shown.")).toBeTruthy();
     });
     expect(details.value).toContain('"owner": "probe"');
     expect(details.value).toContain("/v1/jobs/job:diagnostic-probe");
@@ -789,7 +835,8 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "Check API credential" }));
     await waitFor(() => {
       expect(screen.getAllByText("Success (200)").length).toBeGreaterThan(0);
     });
@@ -851,19 +898,21 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+    await user.click(screen.getByRole("button", { name: "Check API credential" }));
     await waitFor(() => {
-      expect(screen.getAllByText("Signed route reached (403)").length).toBeGreaterThan(
+      expect(
+        screen.getAllByText("Credential accepted by the API (403)").length
+      ).toBeGreaterThan(
         0
       );
     });
-    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+    await user.click(screen.getByRole("button", { name: "Check API credential" }));
     await waitFor(() => {
       expect(
         screen.getAllByText("Auth failure (401): Invalid signature").length
       ).toBeGreaterThan(0);
     });
-    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+    await user.click(screen.getByRole("button", { name: "Check API credential" }));
     await waitFor(() => {
       expect(
         screen.getAllByText("Likely clock skew (401): Signature expired").length
@@ -886,15 +935,15 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+    await user.click(screen.getByRole("button", { name: "Check API credential" }));
     await waitFor(() => {
       expect(screen.getAllByText("Success (200)").length).toBeGreaterThan(0);
     });
     expect(log).not.toHaveBeenCalled();
 
-    await user.click(screen.getByLabelText("Verbose console logging"));
+    await toggleVerboseLogging(user);
     expect(readVerboseLogging()).toBe(true);
-    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+    await user.click(screen.getByRole("button", { name: "Check API credential" }));
 
     await waitFor(() => {
       expect(log).toHaveBeenCalledWith("[nmr-gui] auth-probe", {
@@ -925,13 +974,13 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.click(screen.getByLabelText("Verbose console logging"));
-    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+    await toggleVerboseLogging(user);
+    await user.click(screen.getByRole("button", { name: "Check API credential" }));
     await waitFor(() => {
       expect(screen.getAllByText("Running").length).toBeGreaterThan(0);
     });
 
-    await user.click(screen.getByLabelText("Verbose console logging"));
+    await toggleVerboseLogging(user);
     resolveProbe?.({
       status: "success",
       httpStatus: 200
@@ -962,7 +1011,7 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.type(jobListProjectRefInput(), "project:alpha");
+    await selectProjectScope(user);
     await user.click(screen.getByRole("button", { name: "List jobs" }));
 
     await waitFor(() => {
@@ -970,7 +1019,7 @@ describe("AuthDiagnostic signing preview", () => {
     });
     expect(buildJobListUrl).toHaveBeenCalledWith(expect.anything(), {
       projectRef: "project:alpha",
-      limit: 10
+      limit: 100
     });
     expect(runJobList).toHaveBeenCalledWith(
       {
@@ -981,8 +1030,7 @@ describe("AuthDiagnostic signing preview", () => {
           Signature: expect.stringContaining("sig-abc=:")
         }),
         signal: expect.any(AbortSignal)
-      },
-      "project:alpha"
+      }
     );
   });
 
@@ -1013,17 +1061,17 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.type(jobListProjectRefInput(), "project:alpha");
+    await selectProjectScope(user);
     await user.click(screen.getByRole("button", { name: "List jobs" }));
 
     await waitFor(() => {
-      expect(screen.getByText("First page (200): 1 jobs")).toBeTruthy();
+      expect(screen.getByText("1 Job shown.")).toBeTruthy();
     });
     expect(screen.getByText("job:one")).toBeTruthy();
     expect(
-      screen.getByText("submitted | 2026-07-09T10:11:12Z | analysis:hnmr")
+      screen.getByText("Submitted 2026-07-09T10:11:12Z; analysis:hnmr")
     ).toBeTruthy();
-    expect(screen.getByText("More jobs available.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Load more jobs" })).toBeTruthy();
     expect(screen.queryByText("Next cursor: next_page")).toBeNull();
   });
 
@@ -1042,27 +1090,46 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.type(jobListProjectRefInput(), "project:alpha");
+    await selectProjectScope(user);
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await waitFor(() => {
-      expect(screen.getByText("First page (200): 0 jobs")).toBeTruthy();
+      expect(screen.getByText("0 Jobs shown.")).toBeTruthy();
     });
 
-    await user.type(jobListProjectRefInput(), "-next");
+    await user.selectOptions(projectScopeSelect(), "project:next");
     await waitFor(() => {
       expect(screen.getByText("Job list not run.")).toBeTruthy();
     });
-    expect(screen.queryByText("First page (200): 0 jobs")).toBeNull();
+    expect(screen.queryByText("0 Jobs shown.")).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await waitFor(() => {
-      expect(screen.getByText("First page (200): 0 jobs")).toBeTruthy();
+      expect(screen.getByText("0 Jobs shown.")).toBeTruthy();
     });
     await replaceCredential(user);
     await waitFor(() => {
       expect(screen.getByText("Job list not run.")).toBeTruthy();
     });
-    expect(screen.queryByText("First page (200): 0 jobs")).toBeNull();
+    expect(screen.queryByText("0 Jobs shown.")).toBeNull();
+  });
+
+  it("clears AnalysisKind scope when credential authority changes", async () => {
+    const user = userEvent.setup();
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    expect((screen.getByLabelText("Analysis kind") as HTMLSelectElement).value)
+      .toBe("analysis:nmr");
+
+    await replaceCredential(user);
+    await selectProjectScope(user);
+
+    expect((screen.getByLabelText("Analysis kind") as HTMLSelectElement).value)
+      .toBe("");
+    expect(
+      (screen.getByRole("button", { name: "Create job" }) as HTMLButtonElement)
+        .disabled
+    ).toBe(true);
   });
 
   it("aborts job-list synchronously on project_ref edits and suppresses stale errors and logs", async () => {
@@ -1086,14 +1153,14 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.type(jobListProjectRefInput(), "project:alpha");
-    await user.click(screen.getByLabelText("Verbose console logging"));
+    await selectProjectScope(user);
+    await toggleVerboseLogging(user);
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await waitFor(() => {
       expect(runJobList).toHaveBeenCalledTimes(1);
     });
 
-    fireEvent.change(jobListProjectRefInput(), {
+    fireEvent.change(projectScopeSelect(), {
       target: { value: "project:next" }
     });
     expect(jobListSignal?.aborted).toBe(true);
@@ -1103,7 +1170,10 @@ describe("AuthDiagnostic signing preview", () => {
       expect(screen.getByText("Job list not run.")).toBeTruthy();
     });
     expect(screen.queryByText("stale job-list failed")).toBeNull();
-    expect(log).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalledWith(
+      "[nmr-gui] job-list",
+      expect.anything()
+    );
   });
 
   it("keeps job list developer details free of credential and signature leaks", async () => {
@@ -1113,7 +1183,7 @@ describe("AuthDiagnostic signing preview", () => {
       httpStatus: 401,
       problem: {
         status: 401,
-        title: `Denied ${CREDENTIAL_ID} project:alpha* project%3Aalpha%2A sig-abc=:secret:`,
+        title: `Denied ${CREDENTIAL_ID} project:alpha project%3Aalpha sig-abc=:secret:`,
         detail: "echoed Signature sig-abc=:secret:"
       }
     }));
@@ -1125,7 +1195,7 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.type(jobListProjectRefInput(), "project:alpha*");
+    await selectProjectScope(user, "project:alpha");
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await waitFor(() => {
       expect(
@@ -1145,8 +1215,8 @@ describe("AuthDiagnostic signing preview", () => {
     );
     expect(details.value).toContain("project_ref=%5Bredacted%5D");
     expect(details.value).not.toContain(CREDENTIAL_ID);
-    expect(details.value).not.toContain("project:alpha*");
-    expect(details.value).not.toContain("project%3Aalpha%2A");
+    expect(details.value).not.toContain("project:alpha");
+    expect(details.value).not.toContain("project%3Aalpha");
     expect(details.value).not.toContain("sig-abc=:secret:");
   });
 
@@ -1166,8 +1236,8 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.click(screen.getByLabelText("Verbose console logging"));
-    await user.type(jobListProjectRefInput(), "project:alpha");
+    await toggleVerboseLogging(user);
+    await selectProjectScope(user);
     await user.click(screen.getByRole("button", { name: "List jobs" }));
 
     await waitFor(() => {
@@ -1203,6 +1273,7 @@ describe("AuthDiagnostic signing preview", () => {
 
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
+    const generatedJobRef = (screen.getByLabelText("job_ref") as HTMLInputElement).value;
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     await waitFor(() => {
@@ -1217,7 +1288,7 @@ describe("AuthDiagnostic signing preview", () => {
       credentialId: "credential:nmr-dev-ed25519",
       contentType: "application/json",
       body: JSON.stringify({
-        job_ref: "job:one",
+        job_ref: generatedJobRef,
         operation_ref: "operation:one",
         project_ref: "project:alpha",
         analysis_kind_ref: "analysis:nmr",
@@ -1248,19 +1319,13 @@ describe("AuthDiagnostic signing preview", () => {
           Signature: expect.stringContaining("sig-abc=:")
         }),
         body: JSON.stringify({
-          job_ref: "job:one",
+          job_ref: generatedJobRef,
           operation_ref: "operation:one",
           project_ref: "project:alpha",
           analysis_kind_ref: "analysis:nmr",
           specification: { charge: 0, basis: "sto-3g" }
         }),
         signal: expect.any(AbortSignal)
-      },
-      {
-        jobRef: "job:one",
-        operationRef: "operation:one",
-        projectRef: "project:alpha",
-        analysisKindRef: "analysis:nmr"
       }
     );
   });
@@ -1358,6 +1423,7 @@ describe("AuthDiagnostic signing preview", () => {
 
     await enterReadyCredential(user);
     await enterJobCreateForm(user, "{not-json");
+    signSigningMaterial.mockClear();
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     await waitFor(() => {
@@ -1386,6 +1452,7 @@ describe("AuthDiagnostic signing preview", () => {
 
     await enterReadyCredential(user);
     await enterJobCreateForm(user, "{\"fractional\": 1.5}");
+    signSigningMaterial.mockClear();
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     await waitFor(() => {
@@ -1397,27 +1464,16 @@ describe("AuthDiagnostic signing preview", () => {
     expect(runJobCreate).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["job_ref", "Job-create job_ref must be public non-empty text."],
-    ["project_ref", "Job-create project_ref must be public non-empty text."],
-    [
-      "analysis_kind_ref",
-      "Job-create analysis_kind_ref must be public non-empty text."
-    ]
-  ])("surfaces the contract validation error for %s", async (label, message) => {
+  it("keeps the generated Job reference valid and read-only", async () => {
     const user = userEvent.setup();
     render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
 
     await enterReadyCredential(user);
-    await enterJobCreateForm(user);
-    fireEvent.change(getCreateJobSection().getByLabelText(label), {
-      target: { value: "" }
-    });
-    await user.click(screen.getByRole("button", { name: "Create job" }));
-
-    await waitFor(() => {
-      expect(screen.getByText(message)).toBeTruthy();
-    });
+    const input = screen.getByLabelText("job_ref") as HTMLInputElement;
+    expect(input.readOnly).toBe(true);
+    expect(input.value).toMatch(/^job:[0-9a-f]{32}$/);
+    fireEvent.change(input, { target: { value: "" } });
+    expect(input.value).toMatch(/^job:[0-9a-f]{32}$/);
   });
 
   it("surfaces the contract body-budget error without exposing an implementation error", async () => {
@@ -1438,15 +1494,23 @@ describe("AuthDiagnostic signing preview", () => {
     });
   });
 
-  it("generates a stable operation_ref and replaces it only on request", async () => {
+  it("retries the exact ambiguous submission and starts a fresh submission explicitly", async () => {
     const user = userEvent.setup();
     vi.mocked(createJobCreateOperationRef)
       .mockReturnValueOnce("operation:one")
       .mockReturnValueOnce("operation:two");
-    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
-      status: "network-error",
-      message: "request failed"
-    }));
+    const runJobCreate = vi
+      .fn<(_request: { body: string }) => Promise<JobCreateResult>>()
+      .mockResolvedValueOnce({
+        status: "transport-ambiguous",
+        cause: "network-error",
+        message: "Job-create outcome is unknown."
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobCreateResponse({ replayed: true })
+      });
     render(
       <AuthDiagnostic
         runtimeConfig={RUNTIME_CONFIG}
@@ -1458,22 +1522,111 @@ describe("AuthDiagnostic signing preview", () => {
     const operationRef = screen.getByLabelText("operation_ref") as HTMLInputElement;
     expect(operationRef.readOnly).toBe(true);
     expect(operationRef.value).toBe("operation:one");
-    const initialOperationRef = operationRef.value;
+    const firstJobRef = (screen.getByLabelText("job_ref") as HTMLInputElement).value;
+    expect(
+      (screen.getByText("Advanced submission identity").parentElement as HTMLDetailsElement)
+        .open
+    ).toBe(false);
 
-    await user.type(screen.getByLabelText("job_ref"), "job:one");
-    await user.type(
-      getCreateJobSection().getByLabelText("project_ref"),
-      "project:alpha"
-    );
-    await user.type(screen.getByLabelText("analysis_kind_ref"), "analysis:nmr");
+    await enterJobCreateForm(user);
     await user.click(screen.getByRole("button", { name: "Create job" }));
     await waitFor(() => {
       expect(runJobCreate).toHaveBeenCalledOnce();
     });
-    expect(operationRef.value).toBe(initialOperationRef);
+    const retryButton = screen.getByRole("button", { name: "Retry exact submission" });
+    expect(retryButton).toBeTruthy();
+    expect(document.activeElement).toBe(retryButton);
+    expect(
+      screen.getByRole("button", { name: "Abandon recovery and start new" })
+    ).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement)
+        .disabled
+    ).toBe(true);
+    expect(
+      (screen.getByRole("button", { name: "Forget" }) as HTMLButtonElement)
+        .disabled
+    ).toBe(true);
+    expect(
+      screen.getByText(
+        "Retry or explicitly abandon the current submission before replacing this credential."
+      )
+    ).toBeTruthy();
+    for (const input of [
+      screen.getByLabelText("job_ref"),
+      screen.getByLabelText("Project"),
+      screen.getByLabelText("Analysis kind"),
+      screen.getByLabelText("specification JSON")
+    ]) {
+      expect((input as HTMLInputElement | HTMLTextAreaElement).disabled).toBe(true);
+    }
 
-    await user.click(screen.getByRole("button", { name: "New operation" }));
+    const firstRequest = runJobCreate.mock.calls[0]?.[0];
+    await user.click(screen.getByRole("button", { name: "Retry exact submission" }));
+    await waitFor(() => {
+      expect(runJobCreate).toHaveBeenCalledTimes(2);
+      expect(
+        screen.getAllByText("Already submitted (200): job:one").length
+      ).toBeGreaterThan(0);
+    });
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Start new submission" })
+    );
+    expect(runJobCreate.mock.calls[1]?.[0]).toMatchObject({
+      body: firstRequest?.body
+    });
+    expect(operationRef.value).toBe("operation:one");
+
+    await user.click(screen.getByRole("button", { name: "Start new submission" }));
     expect(operationRef.value).toBe("operation:two");
+    expect((screen.getByLabelText("job_ref") as HTMLInputElement).value).toMatch(/^job:[0-9a-f]{32}$/);
+    expect((screen.getByLabelText("job_ref") as HTMLInputElement).value).not.toBe(firstJobRef);
+    expect(
+      (screen.getByLabelText("Project") as HTMLSelectElement).value
+    ).toBe("project:alpha");
+    expect(
+      (screen.getByLabelText("Analysis kind") as HTMLSelectElement).value
+    ).toBe("analysis:nmr");
+    expect((screen.getByLabelText("specification JSON") as HTMLTextAreaElement).value)
+      .toBe(JSON.stringify({ charge: 0, basis: "sto-3g" }));
+    expect(screen.getByRole("button", { name: "Create job" })).toBeTruthy();
+  });
+
+  it("rotates operation identity before editing a completed problem attempt", async () => {
+    const user = userEvent.setup();
+    vi.mocked(createJobCreateOperationRef)
+      .mockReturnValueOnce("operation:one")
+      .mockReturnValueOnce("operation:two");
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "problem",
+      httpStatus: 409,
+      problem: { status: 409, title: "Operation fingerprint conflict" }
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runJobCreate }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    const firstJobRef = (screen.getByLabelText("job_ref") as HTMLInputElement).value;
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+    await waitFor(() => {
+      expect(
+        screen.getByText("Problem (409): Operation fingerprint conflict")
+      ).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByLabelText("specification JSON"), {
+      target: { value: JSON.stringify({ charge: 1 }) }
+    });
+
+    expect((screen.getByLabelText("operation_ref") as HTMLInputElement).value)
+      .toBe("operation:two");
+    expect((screen.getByLabelText("job_ref") as HTMLInputElement).value).not.toBe(firstJobRef);
+    expect(screen.getByText("Create not run")).toBeTruthy();
   });
 
   it("shows successful job-create responses without exposing request data", async () => {
@@ -1495,7 +1648,7 @@ describe("AuthDiagnostic signing preview", () => {
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     await waitFor(() => {
-      expect(screen.getByText("Created (201): job:one")).toBeTruthy();
+      expect(screen.getAllByText("Submitted (201): job:one").length).toBeGreaterThan(0);
     });
     expect(screen.getByText("sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")).toBeTruthy();
     const details = screen.getByLabelText(
@@ -1506,6 +1659,46 @@ describe("AuthDiagnostic signing preview", () => {
     expect(details.value).toContain('"Content-Digest": "[redacted]"');
     expect(details.value).not.toContain("specification");
     expect(details.value).not.toContain("charge");
+  });
+
+  it("invalidates an older Job list before selecting a newly created Job", async () => {
+    const user = userEvent.setup();
+    let jobListSignal: AbortSignal | undefined;
+    let resolveJobList!: (result: JobListResult) => void;
+    const runJobList = vi.fn(
+      (request: SignedJobListRequest): Promise<JobListResult> => {
+        jobListSignal = request.signal;
+        return new Promise((resolve) => { resolveJobList = resolve; });
+      }
+    );
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "success",
+      httpStatus: 201,
+      response: validJobCreateResponse()
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runJobList, runJobCreate }}
+      />
+    );
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await waitFor(() => expect(runJobList).toHaveBeenCalledOnce());
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+
+    await waitFor(() => expect(screen.getByText("Job list not run.")).toBeTruthy());
+    expect(jobListSignal?.aborted).toBe(true);
+    expect(screen.getByText("Selected Job:").parentElement?.textContent).toContain("job:one");
+
+    resolveJobList({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [])
+    });
+    await waitFor(() => expect(screen.getByText("Job list not run.")).toBeTruthy());
+    expect(screen.getByText("Selected Job:").parentElement?.textContent).toContain("job:one");
   });
 
   it("logs redacted job-create verbose facts without the request body", async () => {
@@ -1524,7 +1717,7 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.click(screen.getByLabelText("Verbose console logging"));
+    await toggleVerboseLogging(user);
     await enterJobCreateForm(user, JSON.stringify({ secret: SPECIFICATION_SECRET }));
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
@@ -1546,39 +1739,42 @@ describe("AuthDiagnostic signing preview", () => {
 
   it("redacts echoed job-create body, specification, and form identifiers from problem states", async () => {
     const user = userEvent.setup();
+    let generatedJobRef = "";
     const specificationJson =
       "{\n  \"secret\": \"spec-secret\",\n  \"nested\": [\"leaf-secret\"],\n  \"charge\": 0\n}";
-    const serializedBody = JSON.stringify({
-      job_ref: "job:one",
-      operation_ref: "operation:one",
-      project_ref: "project:alpha",
-      analysis_kind_ref: "analysis:nmr",
-      specification: { secret: "spec-secret", nested: ["leaf-secret"], charge: 0 }
-    });
     const serializedSpecification = JSON.stringify({
       secret: "spec-secret",
       nested: ["leaf-secret"],
       charge: 0
     });
-    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
-      status: "auth-failure",
-      httpStatus: 401,
-      problem: {
-        status: 401,
-        title: [
-          "Denied",
-          serializedBody,
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => {
+      const serializedBody = JSON.stringify({
+        job_ref: generatedJobRef,
+        operation_ref: "operation:one",
+        project_ref: "project:alpha",
+        analysis_kind_ref: "analysis:nmr",
+        specification: { secret: "spec-secret", nested: ["leaf-secret"], charge: 0 }
+      });
+      return {
+        status: "auth-failure",
+        httpStatus: 401,
+        problem: {
+          status: 401,
+          title: [
+            "Denied",
+            serializedBody,
           specificationJson,
           serializedSpecification,
           "leaf-secret",
-          "job:one",
+          generatedJobRef,
           "operation:one",
           "project:alpha",
           "analysis:nmr"
-        ].join(" | "),
-        detail: "detail is not rendered"
-      }
-    }));
+          ].join(" | "),
+          detail: "detail is not rendered"
+        }
+      };
+    });
     render(
       <AuthDiagnostic
         runtimeConfig={RUNTIME_CONFIG}
@@ -1588,6 +1784,7 @@ describe("AuthDiagnostic signing preview", () => {
 
     await enterReadyCredential(user);
     await enterJobCreateForm(user, specificationJson);
+    generatedJobRef = (screen.getByLabelText("job_ref") as HTMLInputElement).value;
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     await waitFor(() => {
@@ -1604,12 +1801,11 @@ describe("AuthDiagnostic signing preview", () => {
       '"problemTitle": "Denied | [redacted] | [redacted] | [redacted] | [redacted] | [redacted] | [redacted] | [redacted] | [redacted]"'
     );
     for (const leaked of [
-      serializedBody,
       specificationJson,
       serializedSpecification,
       "spec-secret",
       "leaf-secret",
-      "job:one",
+      generatedJobRef,
       "operation:one",
       "project:alpha",
       "analysis:nmr"
@@ -1638,8 +1834,8 @@ describe("AuthDiagnostic signing preview", () => {
     await enterReadyCredential(user);
     await enterJobCreateFormWithValues(user, {
       jobRef: "job",
-      projectRef: "id",
-      analysisKindRef: "nmr",
+      projectRef: "project:alpha",
+      analysisKindRef: "analysis:nmr",
       specificationJson: JSON.stringify({ note: "bad" })
     });
     await user.click(screen.getByRole("button", { name: "Create job" }));
@@ -1659,7 +1855,7 @@ describe("AuthDiagnostic signing preview", () => {
     );
   });
 
-  it("does not restore an in-flight job-create result after a form edit", async () => {
+  it("locks the form while job creation is in flight", async () => {
     const user = userEvent.setup();
     let resolveJobCreate: ((result: JobCreateResult) => void) | undefined;
     let jobCreateSignal: AbortSignal | undefined;
@@ -1689,11 +1885,21 @@ describe("AuthDiagnostic signing preview", () => {
         .value
     ).toContain('"owner": "job-create"');
 
-    await user.type(getCreateJobSection().getByLabelText("project_ref"), "-next");
+    const projectRefInput = screen.getByLabelText("Project") as HTMLSelectElement;
+    expect(projectRefInput.disabled).toBe(true);
+    expect((screen.getByLabelText("job_ref") as HTMLInputElement).disabled).toBe(true);
+    expect(
+      (screen.getByLabelText("Analysis kind") as HTMLSelectElement).disabled
+    ).toBe(true);
+    expect(
+      (screen.getByLabelText("specification JSON") as HTMLTextAreaElement).disabled
+    ).toBe(true);
+    await user.selectOptions(projectRefInput, "project:next");
     fireEvent.change(screen.getByLabelText("specification JSON"), {
       target: { value: "{\"charge\": 1}" }
     });
-    expect(jobCreateSignal?.aborted).toBe(true);
+    expect(projectRefInput.value).toBe("project:alpha");
+    expect(jobCreateSignal?.aborted).toBe(false);
     resolveJobCreate?.({
       status: "success",
       httpStatus: 201,
@@ -1701,11 +1907,53 @@ describe("AuthDiagnostic signing preview", () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText("No signed request has run.")).toBeTruthy();
+      expect(screen.getAllByText("Submitted (201): job:one").length).toBeGreaterThan(0);
     });
-    expect(screen.getByText("Create not run")).toBeTruthy();
-    expect(screen.queryByText("Created (201): job:one")).toBeNull();
-    expect(screen.queryByText("Success (201)")).toBeNull();
+  });
+
+  it("treats local cancellation as ambiguous and preserves exact retry", async () => {
+    const user = userEvent.setup();
+    let jobCreateSignal: AbortSignal | undefined;
+    const runJobCreate = vi.fn(
+      async (request: { signal: AbortSignal }): Promise<JobCreateResult> => {
+        jobCreateSignal = request.signal;
+        return new Promise(() => {});
+      }
+    );
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runJobCreate }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+    await waitFor(() => {
+      expect(runJobCreate).toHaveBeenCalledOnce();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Cancel submission" }));
+
+    expect(jobCreateSignal?.aborted).toBe(true);
+    const retryButton = screen.getByRole("button", {
+      name: "Retry exact submission"
+    });
+    expect(document.activeElement).toBe(retryButton);
+    expect(
+      screen.getByText(
+        "Submission was cancelled locally, but the API may have accepted it. Retry the exact same submission."
+      )
+    ).toBeTruthy();
+    for (const input of [
+      screen.getByLabelText("job_ref"),
+      screen.getByLabelText("Project"),
+      screen.getByLabelText("Analysis kind"),
+      screen.getByLabelText("specification JSON")
+    ]) {
+      expect((input as HTMLInputElement | HTMLTextAreaElement).disabled).toBe(true);
+    }
   });
 
   it("aborts a pending job-create and suppresses its completion after unmount", async () => {
@@ -1729,8 +1977,8 @@ describe("AuthDiagnostic signing preview", () => {
     );
 
     await enterReadyCredential(user);
-    await user.click(screen.getByLabelText("Verbose console logging"));
     await enterJobCreateForm(user);
+    await toggleVerboseLogging(user);
     await user.click(screen.getByRole("button", { name: "Create job" }));
     await waitFor(() => {
       expect(runJobCreate).toHaveBeenCalledTimes(1);
@@ -1747,23 +1995,602 @@ describe("AuthDiagnostic signing preview", () => {
     expect(log).not.toHaveBeenCalled();
   });
 
-  it("keeps create and list project_ref fields separate", async () => {
+  it("uses one selected project for create and list", async () => {
     const user = userEvent.setup();
     render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
 
     await enterReadyCredential(user);
-    const createProjectRef = getCreateJobSection().getByLabelText(
-      "project_ref"
-    ) as HTMLInputElement;
-    const listProjectRef = jobListProjectRefInput();
+    await selectProjectScope(user);
+    expect(projectScopeSelect().value).toBe("project:alpha");
+    expect(getCreateJobSection().getByText("project:alpha")).toBeTruthy();
+    expect(
+      within(screen.getByRole("region", { name: "Job list" })).getByText(
+        "project:alpha"
+      )
+    ).toBeTruthy();
+  });
 
-    await user.type(createProjectRef, "project:create");
-    expect(createProjectRef.value).toBe("project:create");
-    expect(listProjectRef.value).toBe("");
+  it("loads and appends project pages without replacing earlier choices", async () => {
+    const user = userEvent.setup();
+    let resolveSecondPage!: (result: ProjectListResult) => void;
+    const runProjectList = vi
+      .fn<() => Promise<ProjectListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: "nmr.project.list.response.v1",
+          projects: [{ projectRef: "project:first" }],
+          nextCursor: "page:two"
+        }
+      })
+      .mockImplementationOnce(
+        () => new Promise((resolve) => { resolveSecondPage = resolve; })
+      );
+    const buildProjectListUrl = vi.fn((_client, query) => {
+      const search = new URLSearchParams();
+      search.set("limit", String(query.limit));
+      if (query.cursor !== undefined) search.set("cursor", query.cursor);
+      return `https://api.example.test/v1/projects?${search}`;
+    });
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runProjectList, buildProjectListUrl }}
+      />
+    );
+    await enterReadyCredential(user);
 
-    await user.type(listProjectRef, "project:list");
-    expect(listProjectRef.value).toBe("project:list");
-    expect(createProjectRef.value).toBe("project:create");
+    await user.click(screen.getByRole("button", { name: "Load projects" }));
+    await waitFor(() => expect(screen.getByLabelText("Project")).toBeTruthy());
+    expect(screen.getByText("1 project visible.").getAttribute("role")).toBe("status");
+    expect(buildProjectListUrl).toHaveBeenNthCalledWith(1, expect.anything(), {
+      limit: 100
+    });
+    const loadMore = screen.getByRole("button", { name: "Load more projects" });
+    await user.click(loadMore);
+    const loading = screen.getByRole("button", { name: "Loading more projects" });
+    expect(loading).toBe(loadMore);
+    expect(loading.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(loading);
+    resolveSecondPage({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: "nmr.project.list.response.v1",
+        projects: [{ projectRef: "project:second" }],
+        nextCursor: null
+      }
+    });
+
+    await waitFor(() => {
+      const values = Array.from(projectScopeSelect().options).map((option) => option.value);
+      expect(values).toEqual(["", "project:first", "project:second"]);
+    });
+    expect(screen.getByText("2 projects visible.")).toBeTruthy();
+    expect(buildProjectListUrl).toHaveBeenNthCalledWith(2, expect.anything(), {
+      limit: 100,
+      cursor: "page:two"
+    });
+  });
+
+  it("suppresses stale analysis kinds after a project switch", async () => {
+    const user = userEvent.setup();
+    let resolveFirst!: (result: AnalysisKindListResult) => void;
+    const runAnalysisKindList = vi
+      .fn<() => Promise<AnalysisKindListResult>>()
+      .mockImplementationOnce(
+        () => new Promise((resolve) => { resolveFirst = resolve; })
+      )
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: "nmr.analysis_kind.list.response.v1",
+          projectRef: "project:next",
+          analysisKinds: [{ analysisKindRef: "analysis:new", name: "New" }],
+          nextCursor: null
+        }
+      });
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runAnalysisKindList }}
+      />
+    );
+    await enterReadyCredential(user);
+    await user.click(screen.getByRole("button", { name: "Load projects" }));
+    await waitFor(() => expect(screen.getByLabelText("Project")).toBeTruthy());
+    await user.selectOptions(projectScopeSelect(), "project:alpha");
+    await user.selectOptions(projectScopeSelect(), "project:next");
+    await waitFor(() => expect(screen.getByLabelText("Analysis kind")).toBeTruthy());
+
+    resolveFirst({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: "nmr.analysis_kind.list.response.v1",
+        projectRef: "project:alpha",
+        analysisKinds: [{ analysisKindRef: "analysis:stale", name: "Stale" }],
+        nextCursor: null
+      }
+    });
+    await Promise.resolve();
+    expect(screen.getByRole("option", { name: "New (analysis:new)" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "Stale (analysis:stale)" })).toBeNull();
+  });
+
+  it("states empty and failed project discovery clearly", async () => {
+    const user = userEvent.setup();
+    const runProjectList = vi
+      .fn<() => Promise<ProjectListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: "nmr.project.list.response.v1",
+          projects: [],
+          nextCursor: null
+        }
+      })
+      .mockResolvedValueOnce({
+        status: "network-error",
+        message: "Project-list request failed."
+      });
+    render(
+      <AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{ runProjectList }} />
+    );
+    await enterReadyCredential(user);
+    await user.click(screen.getByRole("button", { name: "Load projects" }));
+    await waitFor(() => {
+      expect(screen.getByText("No projects are available for this credential.")).toBeTruthy();
+    });
+    await user.click(screen.getByRole("button", { name: "Load projects" }));
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toBe("Project-list request failed.");
+    });
+  });
+
+  it("appends and deduplicates Job pages while preserving selection", async () => {
+    const user = userEvent.setup();
+    const firstJob = jobItem("job:first");
+    const secondJob = jobItem("job:second");
+    let resolveSecondPage!: (result: JobListResult) => void;
+    const runJobList = vi
+      .fn<() => Promise<JobListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [firstJob], "page_two")
+      })
+      .mockImplementationOnce(
+        () => new Promise((resolve) => { resolveSecondPage = resolve; })
+      );
+    const buildJobListUrl = vi.fn((_client, query) => {
+      const search = new URLSearchParams({ project_ref: query.projectRef, limit: String(query.limit) });
+      if (query.cursor !== undefined) search.set("cursor", query.cursor);
+      return `https://api.example.test/v1/jobs?${search}`;
+    });
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{ runJobList, buildJobListUrl }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    const loadMore = screen.getByRole("button", { name: "Load more jobs" });
+    await user.click(loadMore);
+    const loading = screen.getByRole("button", { name: "Loading more jobs" });
+    expect(loading).toBe(loadMore);
+    expect(loading.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(loading);
+    resolveSecondPage({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [firstJob, secondJob], null)
+    });
+    await waitFor(() => expect(screen.getByText("2 Jobs shown.")).toBeTruthy());
+    expect((screen.getByLabelText(/job:first/) as HTMLInputElement).checked).toBe(true);
+    expect(buildJobListUrl).toHaveBeenNthCalledWith(2, expect.anything(), {
+      projectRef: "project:alpha",
+      limit: 100,
+      cursor: "page_two"
+    });
+  });
+
+  it("retains Jobs and retries the exact failed pagination cursor", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi
+      .fn<() => Promise<JobListResult>>()
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [jobItem("job:first")], "page_two") })
+      .mockResolvedValueOnce({ status: "network-error", message: "Job page failed." })
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [jobItem("job:second")], null) });
+    const buildJobListUrl = vi.fn((_client, query) => {
+      const search = new URLSearchParams({ project_ref: query.projectRef, limit: String(query.limit) });
+      if (query.cursor !== undefined) search.set("cursor", query.cursor);
+      return `https://api.example.test/v1/jobs?${search}`;
+    });
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{ runJobList, buildJobListUrl }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByRole("button", { name: "Load more jobs" }));
+    await waitFor(() => expect(screen.getByText("Network error: Job page failed.")).toBeTruthy());
+    expect(
+      within(screen.getByRole("region", { name: "Job list" })).getByText("job:first")
+    ).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Retry jobs" }));
+    await waitFor(() => expect(screen.getByText("2 Jobs shown.")).toBeTruthy());
+    expect(buildJobListUrl).toHaveBeenNthCalledWith(3, expect.anything(), {
+      projectRef: "project:alpha",
+      limit: 100,
+      cursor: "page_two"
+    });
+  });
+
+  it("retains verified Jobs and selection when a full refresh fails", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi
+      .fn<() => Promise<JobListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [jobItem("job:first")])
+      })
+      .mockResolvedValueOnce({ status: "network-error", message: "Job refresh failed." });
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{ runJobList }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    const selectedJob = await screen.findByLabelText(/job:first/);
+    await user.click(selectedJob);
+
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+
+    await waitFor(() => expect(screen.getByText("Network error: Job refresh failed.")).toBeTruthy());
+    expect(
+      within(screen.getByRole("region", { name: "Job list" })).getByText("job:first")
+    ).toBeTruthy();
+    expect((screen.getByLabelText(/job:first/) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("does not clear a newer Job selection when an older refresh completes", async () => {
+    const user = userEvent.setup();
+    let resolveRefresh!: (result: JobListResult) => void;
+    const runJobList = vi
+      .fn<() => Promise<JobListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [
+          jobItem("job:first"),
+          jobItem("job:second")
+        ])
+      })
+      .mockImplementationOnce(
+        () => new Promise((resolve) => { resolveRefresh = resolve; })
+      );
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{ runJobList }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(screen.getByLabelText(/job:second/));
+
+    resolveRefresh({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:second")])
+    });
+
+    await waitFor(() => expect(screen.getByText("1 Job shown.")).toBeTruthy());
+    expect((screen.getByLabelText(/job:second/) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("rejects conflicting Job metadata across pages", async () => {
+    const user = userEvent.setup();
+    const first = jobItem("job:first");
+    const runJobList = vi
+      .fn<() => Promise<JobListResult>>()
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [first], "page_two") })
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [{ ...first, analysisKindRef: "analysis:conflict" }], null) });
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{ runJobList }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByRole("button", { name: "Load more jobs" }));
+    await waitFor(() => expect(screen.getByText(/Conflicting Job metadata/)).toBeTruthy());
+    expect(
+      within(screen.getByRole("region", { name: "Job list" })).getByText(
+        /analysis:nmr/
+      )
+    ).toBeTruthy();
+    expect(screen.queryByText(/analysis:conflict/)).toBeNull();
+  });
+
+  it("signs result list/read requests and exposes only verified content", async () => {
+    const user = userEvent.setup();
+    const listed = jobItem("job:first");
+    const resultRef = `analysis_result:sha256:${"a".repeat(64)}`;
+    const resultItem = {
+      analysisResultRef: resultRef,
+      providerRef: "provider:one",
+      resultSchemaId: "nmr.result.v1",
+      resultFingerprint: FINGERPRINT,
+      resultByteLength: 7,
+      createdAt: "2026-07-13T10:00:00Z"
+    };
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [listed])
+    }));
+    const runJobAnalysisResultList = vi.fn(async (): Promise<JobAnalysisResultListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: "nmr.job.analysis_result.list.response.v1",
+        jobRef: "job:first",
+        results: [resultItem],
+        nextCursor: null
+      }
+    }));
+    const runJobAnalysisResultRead = vi.fn(async (): Promise<JobAnalysisResultReadResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: "nmr.job.analysis_result.read.response.v1",
+        jobRef: "job:first",
+        analysisResultRef: resultRef,
+        resultSchemaId: resultItem.resultSchemaId,
+        resultFingerprint: resultItem.resultFingerprint,
+        resultByteLength: 7,
+        createdAt: resultItem.createdAt,
+        canonicalResultBytes: new TextEncoder().encode('{"x":1}')
+      }
+    }));
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{
+      runJobList,
+      runJobAnalysisResultList,
+      runJobAnalysisResultRead
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Refresh results" }));
+    await waitFor(() => expect(screen.getByText("provider:one")).toBeTruthy());
+    await user.click(screen.getByRole("button", { name: new RegExp(`Open result ${resultRef} from provider:one`) }));
+    await waitFor(() => expect(screen.getByText(/Integrity verified/)).toBeTruthy());
+    expect(runJobAnalysisResultList).toHaveBeenCalledWith(expect.objectContaining({
+      method: "GET",
+      url: "https://api.example.test/v1/jobs/job:first/analysis-results?limit=100"
+    }));
+    expect(runJobAnalysisResultRead).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: "GET",
+        url: `https://api.example.test/v1/jobs/job:first/analysis-results/${resultRef}`
+      }),
+      expect.objectContaining({ jobRef: "job:first", analysisResultRef: resultRef })
+    );
+    expect((screen.getByLabelText("Canonical JSON result") as HTMLTextAreaElement).value).toContain('"x"');
+  });
+
+  it("aborts and suppresses stale result discovery after selecting another Job", async () => {
+    const user = userEvent.setup();
+    let resolveResults!: (result: JobAnalysisResultListResult) => void;
+    let resultSignal: AbortSignal | undefined;
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first"), jobItem("job:second")])
+    }));
+    const runJobAnalysisResultList = vi.fn(async (request: { signal: AbortSignal }): Promise<JobAnalysisResultListResult> => {
+      resultSignal = request.signal;
+      return new Promise((resolve) => { resolveResults = resolve; });
+    });
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{ runJobList, runJobAnalysisResultList }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Refresh results" }));
+    await waitFor(() => expect(runJobAnalysisResultList).toHaveBeenCalledOnce());
+    await user.click(screen.getByLabelText(/job:second/));
+    expect(resultSignal?.aborted).toBe(true);
+    resolveResults({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: "nmr.job.analysis_result.list.response.v1",
+        jobRef: "job:first",
+        results: [{
+          analysisResultRef: `analysis_result:sha256:${"c".repeat(64)}`,
+          providerRef: "provider:stale",
+          resultSchemaId: "stale",
+          resultFingerprint: FINGERPRINT,
+          resultByteLength: 1,
+          createdAt: "2026-07-13T10:00:00Z"
+        }],
+        nextCursor: null
+      }
+    });
+    await Promise.resolve();
+    expect(screen.queryByText("provider:stale")).toBeNull();
+    expect(screen.getByText("Results have not been checked.")).toBeTruthy();
+  });
+
+  it("surfaces the transport response limit without duplicating its size policy", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [jobItem("job:first")]) }));
+    const runJobAnalysisResultList = vi.fn(async (): Promise<JobAnalysisResultListResult> => ({ status: "response-too-large", httpStatus: 200, message: "Job-analysis-result-list response exceeded the client limit." }));
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{ runJobList, runJobAnalysisResultList }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Refresh results" }));
+    await waitFor(() => expect(
+      screen.getByText("Job-analysis-result-list response exceeded the client limit.")
+    ).toBeTruthy());
+    expect(screen.queryByText(/1 MiB/)).toBeNull();
+  });
+
+  it("retains verified result metadata when a full refresh fails", async () => {
+    const user = userEvent.setup();
+    const resultRef = `analysis_result:sha256:${"d".repeat(64)}`;
+    const listedResult = { analysisResultRef: resultRef, providerRef: "provider:one", resultSchemaId: "nmr.result.v1", resultFingerprint: FINGERPRINT, resultByteLength: 7, createdAt: "2026-07-13T10:00:00Z" };
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [jobItem("job:first")]) }));
+    const runJobAnalysisResultList = vi
+      .fn<() => Promise<JobAnalysisResultListResult>>()
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.job.analysis_result.list.response.v1", jobRef: "job:first", results: [listedResult], nextCursor: null } })
+      .mockResolvedValueOnce({ status: "network-error", message: "Refresh failed." });
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{ runJobList, runJobAnalysisResultList }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Refresh results" }));
+    await waitFor(() => expect(screen.getByText("provider:one")).toBeTruthy());
+    await user.click(screen.getByRole("button", { name: "Refresh results" }));
+    await waitFor(() => expect(screen.getByText("Refresh failed.")).toBeTruthy());
+    expect(screen.getByText("provider:one")).toBeTruthy();
+    expect(screen.queryByText("No accepted results yet.")).toBeNull();
+  });
+
+  it("rejects conflicting AnalysisResult metadata across pages", async () => {
+    const user = userEvent.setup();
+    const resultRef = `analysis_result:sha256:${"e".repeat(64)}`;
+    const first = { analysisResultRef: resultRef, providerRef: "provider:one", resultSchemaId: "nmr.result.v1", resultFingerprint: FINGERPRINT, resultByteLength: 7, createdAt: "2026-07-13T10:00:00Z" };
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [jobItem("job:first")]) }));
+    const runJobAnalysisResultList = vi
+      .fn<() => Promise<JobAnalysisResultListResult>>()
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.job.analysis_result.list.response.v1", jobRef: "job:first", results: [first], nextCursor: "page_two" } })
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.job.analysis_result.list.response.v1", jobRef: "job:first", results: [{ ...first, providerRef: "provider:conflict" }], nextCursor: null } });
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{ runJobList, runJobAnalysisResultList }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Refresh results" }));
+    await user.click(await screen.findByRole("button", { name: "Load more results" }));
+    await waitFor(() => expect(screen.getByText(/Conflicting AnalysisResult metadata/)).toBeTruthy());
+    expect(screen.getByText("provider:one")).toBeTruthy();
+    expect(screen.queryByText("provider:conflict")).toBeNull();
+  });
+
+  it("redacts result-read errors and retries the exact selected metadata", async () => {
+    const user = userEvent.setup();
+    const resultRef = `analysis_result:sha256:${"f".repeat(64)}`;
+    const listedResult = { analysisResultRef: resultRef, providerRef: "provider:one", resultSchemaId: "nmr.result.v1", resultFingerprint: FINGERPRINT, resultByteLength: 7, createdAt: "2026-07-13T10:00:00Z" };
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [jobItem("job:first")]) }));
+    const runJobAnalysisResultList = vi.fn(async (): Promise<JobAnalysisResultListResult> => ({ status: "success", httpStatus: 200, response: { schemaId: "nmr.job.analysis_result.list.response.v1", jobRef: "job:first", results: [listedResult], nextCursor: null } }));
+    const runJobAnalysisResultRead = vi.fn(async (
+      _request: unknown,
+      _expected: unknown
+    ): Promise<JobAnalysisResultReadResult> => ({ status: "problem", httpStatus: 502, problem: { status: 502, title: `Failed ${resultRef}` } }));
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{ runJobList, runJobAnalysisResultList, runJobAnalysisResultRead }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Refresh results" }));
+    await user.click(await screen.findByRole("button", { name: /Open result/ }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("[redacted]"));
+    expect(screen.getByRole("alert").textContent).not.toContain(resultRef);
+    await user.click(screen.getByRole("button", { name: "Retry selected result" }));
+    await waitFor(() => expect(runJobAnalysisResultRead).toHaveBeenCalledTimes(2));
+    expect(runJobAnalysisResultRead.mock.calls[1]?.[1]).toEqual(runJobAnalysisResultRead.mock.calls[0]?.[1]);
+  });
+
+  it("rejects signed GET method and URL drift before transport", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn();
+    const signSigningMaterial = vi.fn(async (credential, material) => {
+      const signed = await signRfc9421SigningMaterial(credential, material);
+      return material.url.includes("/v1/jobs?")
+        ? { ...signed, method: "POST" as const, url: `${signed.url}/drift` }
+        : signed;
+    });
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{ signSigningMaterial, runJobList }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await waitFor(() => expect(screen.getByText("Job list could not be signed.")).toBeTruthy());
+    expect(runJobList).not.toHaveBeenCalled();
+  });
+
+  it("rejects signed POST URL drift before transport", async () => {
+    const user = userEvent.setup();
+    const runJobCreate = vi.fn();
+    const signSigningMaterial = vi.fn(async (credential, material) => {
+      const signed = await signRfc9421SigningMaterial(credential, material);
+      return material.method === "POST" ? { ...signed, url: `${signed.url}/drift` } : signed;
+    });
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{ signSigningMaterial, runJobCreate }} />);
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+    await waitFor(() => expect(screen.getByText("Job create could not be signed.")).toBeTruthy());
+    expect(runJobCreate).not.toHaveBeenCalled();
+  });
+
+  it("retains and retries an exact failed Project page", async () => {
+    const user = userEvent.setup();
+    const runProjectList = vi
+      .fn<() => Promise<ProjectListResult>>()
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.project.list.response.v1", projects: [{ projectRef: "project:alpha" }], nextCursor: "page_two" } })
+      .mockResolvedValueOnce({ status: "network-error", message: "Project page failed." })
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.project.list.response.v1", projects: [{ projectRef: "project:next" }], nextCursor: null } });
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{ runProjectList }} />);
+    await enterReadyCredential(user);
+    await user.click(screen.getByRole("button", { name: "Load projects" }));
+    await waitFor(() => expect(screen.getByLabelText("Project")).toBeTruthy());
+    await user.selectOptions(projectScopeSelect(), "project:alpha");
+    await user.click(screen.getByRole("button", { name: "Load more projects" }));
+    await waitFor(() => expect(screen.getByText("Project page failed.")).toBeTruthy());
+    expect(projectScopeSelect().value).toBe("project:alpha");
+    await user.click(screen.getByRole("button", { name: "Retry project page" }));
+    await waitFor(() => expect(screen.getByRole("option", { name: "project:next" })).toBeTruthy());
+    expect(projectScopeSelect().value).toBe("project:alpha");
+  });
+
+  it("clears an absent Project only after a paginated refresh is exhaustive", async () => {
+    const user = userEvent.setup();
+    const runProjectList = vi
+      .fn<() => Promise<ProjectListResult>>()
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.project.list.response.v1", projects: [{ projectRef: "project:alpha" }], nextCursor: null } })
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.project.list.response.v1", projects: [{ projectRef: "project:next" }], nextCursor: "page_two" } })
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.project.list.response.v1", projects: [{ projectRef: "project:last" }], nextCursor: null } });
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{ runProjectList }} />);
+    await enterReadyCredential(user);
+    await user.click(screen.getByRole("button", { name: "Load projects" }));
+    await waitFor(() => expect(screen.getByLabelText("Project")).toBeTruthy());
+    await user.selectOptions(projectScopeSelect(), "project:alpha");
+    await user.click(screen.getByRole("button", { name: "Load projects" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Load more projects" })).toBeTruthy());
+    expect(projectScopeSelect().value).toBe("project:alpha");
+    await user.click(screen.getByRole("button", { name: "Load more projects" }));
+    await waitFor(() => expect(projectScopeSelect().value).toBe(""));
+    expect(screen.getByText("Job list not run.")).toBeTruthy();
+  });
+
+  it("retains and retries AnalysisKind pages with permission-honest copy", async () => {
+    const user = userEvent.setup();
+    const runAnalysisKindList = vi
+      .fn<() => Promise<AnalysisKindListResult>>()
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.analysis_kind.list.response.v1", projectRef: "project:alpha", analysisKinds: [{ analysisKindRef: "analysis:first", name: "First" }], nextCursor: "kind_page_two" } })
+      .mockResolvedValueOnce({ status: "network-error", message: "Kind page failed." })
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.analysis_kind.list.response.v1", projectRef: "project:alpha", analysisKinds: [{ analysisKindRef: "analysis:second", name: "Second" }], nextCursor: null } });
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{ runAnalysisKindList }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await waitFor(() => expect(screen.getByRole("option", { name: "First (analysis:first)" })).toBeTruthy());
+    await user.click(screen.getByRole("button", { name: "Load more analysis kinds" }));
+    await waitFor(() => expect(screen.getByText("Kind page failed.")).toBeTruthy());
+    expect(screen.getByRole("option", { name: "First (analysis:first)" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Retry analysis kinds" }));
+    await waitFor(() => expect(screen.getByRole("option", { name: "Second (analysis:second)" })).toBeTruthy());
+    expect(screen.getByText(/Submission permission is checked when the Job is created/)).toBeTruthy();
   });
 });
 
@@ -1771,10 +2598,27 @@ function getCreateJobSection() {
   return within(screen.getByRole("region", { name: "Create job" }));
 }
 
-function jobListProjectRefInput(): HTMLInputElement {
-  return within(screen.getByRole("region", { name: "Job list" })).getByLabelText(
-    "project_ref"
-  ) as HTMLInputElement;
+function projectScopeSelect(): HTMLSelectElement {
+  return screen.getByLabelText("Project") as HTMLSelectElement;
+}
+
+async function selectProjectScope(
+  user: ReturnType<typeof userEvent.setup>,
+  projectRef = "project:alpha"
+) {
+  if (screen.queryByLabelText("Project") === null) {
+    await user.click(screen.getByRole("button", { name: "Load projects" }));
+    await waitFor(() => expect(screen.getByLabelText("Project")).toBeTruthy());
+  }
+  await user.selectOptions(projectScopeSelect(), projectRef);
+  await waitFor(() => expect(screen.getByLabelText("Analysis kind")).toBeTruthy());
+}
+
+async function selectAnalysisKind(
+  user: ReturnType<typeof userEvent.setup>,
+  analysisKindRef = "analysis:nmr"
+) {
+  await user.selectOptions(screen.getByLabelText("Analysis kind"), analysisKindRef);
 }
 
 async function enterReadyCredential(user: ReturnType<typeof userEvent.setup>) {
@@ -1812,6 +2656,17 @@ async function replaceCredential(
   }
 }
 
+async function toggleVerboseLogging(
+  user: ReturnType<typeof userEvent.setup>
+) {
+  const summary = screen.getByText("Developer details");
+  const disclosure = summary.closest("details");
+  if (disclosure?.open !== true) {
+    await user.click(summary);
+  }
+  await user.click(screen.getByLabelText("Verbose console logging"));
+}
+
 async function enterJobCreateForm(
   user: ReturnType<typeof userEvent.setup>,
   specificationJson = JSON.stringify({ charge: 0, basis: "sto-3g" })
@@ -1833,9 +2688,11 @@ async function enterJobCreateFormWithValues(
     specificationJson: string;
   }
 ) {
-  await user.type(screen.getByLabelText("job_ref"), values.jobRef);
-  await user.type(getCreateJobSection().getByLabelText("project_ref"), values.projectRef);
-  await user.type(screen.getByLabelText("analysis_kind_ref"), values.analysisKindRef);
+  expect((screen.getByLabelText("job_ref") as HTMLInputElement).value).toMatch(
+    /^job:[0-9a-f]{32}$/
+  );
+  await selectProjectScope(user, values.projectRef);
+  await selectAnalysisKind(user, values.analysisKindRef);
   const specification = screen.getByLabelText(
     "specification JSON"
   ) as HTMLTextAreaElement;
@@ -1858,6 +2715,20 @@ function buildSigningMaterialWithPendingPreviewRefresh() {
 }
 
 const FINGERPRINT = `sha256:${"a".repeat(64)}`;
+
+function jobItem(jobRef: string): JobListItem {
+  return {
+    actorRef: "actor:one",
+    analysisKindRef: "analysis:nmr",
+    createdAt: "2026-07-13T09:00:00Z",
+    jobRef,
+    operationRef: `operation:${jobRef}`,
+    projectRef: "project:alpha",
+    requestFingerprint: FINGERPRINT,
+    specificationFingerprint: FINGERPRINT,
+    state: "submitted"
+  };
+}
 
 function validJobListResponse(
   projectRef: string,

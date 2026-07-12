@@ -27,6 +27,8 @@ export type AuthProbeResult =
   | { status: "auth-failure"; httpStatus: number; problem: ApiProblem }
   | { status: "clock-skew"; httpStatus: number; problem: ApiProblem }
   | { status: "problem"; httpStatus: number; problem: ApiProblem }
+  | { status: "timeout"; message: string }
+  | { status: "response-too-large"; httpStatus: number; message: string }
   | { status: "network-error"; message: string };
 
 export function buildAuthProbeUrl(apiClient: ApiClient): string {
@@ -41,10 +43,17 @@ export async function runAuthProbe(
   request: SignedAuthProbeRequest,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<AuthProbeResult> {
+  const parsedUrl = new URL(request.url);
+  if (
+    parsedUrl.pathname !== buildJobReadPath(AUTH_PROBE_JOB_REF) ||
+    parsedUrl.search !== "" ||
+    parsedUrl.hash !== ""
+  ) {
+    throw new Error("Signed authentication probe must target the diagnostic Job route.");
+  }
   const result = await executeSignedFetch(request, fetchImpl);
   if (result.kind === "response") {
-    const response = result.response;
-    return { status: "success", httpStatus: response.status };
+    return { status: "success", httpStatus: result.httpStatus };
   }
   if (result.kind === "problem") {
     const { httpStatus, problem } = result;
@@ -72,8 +81,18 @@ export async function runAuthProbe(
     }
     return { status: "problem", httpStatus, problem };
   }
+  if (result.kind === "timeout") {
+    return { status: "timeout", message: "Authentication probe timed out." };
+  }
+  if (result.kind === "response-too-large") {
+    return {
+      status: "response-too-large",
+      httpStatus: result.httpStatus,
+      message: "Authentication probe response exceeded the client limit."
+    };
+  }
   return {
     status: "network-error",
-    message: result.message
+    message: "Authentication probe request failed."
   };
 }

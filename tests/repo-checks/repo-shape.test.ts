@@ -778,6 +778,9 @@ describe("repository shape", () => {
       /make tests\/unit\s+Typecheck app; run unit tests\./
     );
     expect(makefile).toContain(
+      "'  make api-contract/check-from-api-repo        Check snapshot against ../nmr-api-v1 HEAD.'"
+    );
+    expect(makefile).toContain(
       "'  make guard-runtime-compose-shape             Check rendered runtime Compose lanes.'"
     );
     expect(makefile).toContain(
@@ -1935,6 +1938,7 @@ describe("repository shape", () => {
 
     const makefile = readRepoFile("Makefile");
     expect(makefile).not.toMatch(/^api-contract\/check:/m);
+    expect(makefile).toMatch(/^api-contract\/check-from-api-repo:/m);
   });
 
   it("makes the contract snapshot available to TypeScript lanes without copying it under app", () => {
@@ -2077,13 +2081,48 @@ describe("repository shape", () => {
     expect(
       makeRecipeLinesForTarget(makefile, "api-contract/update-from-api-repo").join("\n")
     ).toContain(
-      "$(FINAL_IMAGE_ENV) \\\n\tAPI_CONTRACT_OUTPUT_DIR=\"$$output_dir\" \\\n\t\t$(API_CONTRACT_UPDATE_COMPOSE)"
+      "$(FINAL_IMAGE_ENV) \\\n\tAPI_CONTRACT_INPUT_FILE=\"$$input_dir/openapi.v1.json\" \\\n\tAPI_CONTRACT_OUTPUT_DIR=\"$$output_dir\" \\\n\t\t$(API_CONTRACT_UPDATE_COMPOSE)"
     );
     const apiContractRecipe = makeRecipeLinesForTarget(
       makefile,
       "api-contract/update-from-api-repo"
     ).join("\n");
-    expect(apiContractRecipe.match(/\$\(COMPOSE_HOST_IDENTITY\)/g)).toHaveLength(2);
+    expect(apiContractRecipe.match(/\$\(COMPOSE_HOST_IDENTITY\)/g)).toHaveLength(1);
+    const apiContractCheckRecipe = makeRecipeLinesForTarget(
+      makefile,
+      "api-contract/check-from-api-repo"
+    ).join("\n");
+    expect(apiContractCheckRecipe).toContain(
+      "HEAD:nmr_api/public/openapi/openapi.v1.json"
+    );
+    expect(apiContractCheckRecipe).toContain(
+      "cmp -s - api-contract/nmr_api_public.v1.json"
+    );
+    expect(apiContractCheckRecipe).not.toMatch(/\b(?:cp|mv|install|mkdir|docker)\b/);
+    const siblingArtifactGuard = makeRecipeLinesForTarget(
+      makefile,
+      "guard-api-contract-sibling-artifact"
+    ).join("\n");
+    expect(siblingArtifactGuard).toContain(
+      "git -C ../nmr-api-v1 cat-file -e"
+    );
+    expect(siblingArtifactGuard).not.toContain("status --porcelain");
+    const apiContractUpdateRecipe = makeRecipeLinesForTarget(
+      makefile,
+      "api-contract/update-from-api-repo"
+    ).join("\n");
+    expect(apiContractUpdateRecipe).toContain(
+      "git -C ../nmr-api-v1 show"
+    );
+    expect(apiContractUpdateRecipe).toContain(
+      "mv \"$$snapshot_tmp\" api-contract/nmr_api_public.v1.json"
+    );
+    expect(apiContractUpdateRecipe).toContain("chmod 0644 \"$$snapshot_tmp\"");
+    expect(
+      readRepoFile("docker/compose/api-contract.update-from-api-repo.yml")
+    ).toContain(
+      "${API_CONTRACT_INPUT_FILE:?missing_API_CONTRACT_INPUT_FILE}:/input/openapi.v1.json:ro"
+    );
   });
 
   it("keeps npm dependency Node staging services from pulling at compose runtime", () => {

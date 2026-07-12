@@ -16,9 +16,9 @@ import {
 import {
   buildJobCreateBody,
   buildJobCreatePath,
-  getJobCreateOperation,
   JOB_CREATE_RESPONSE_KEYS,
   JOB_CREATE_RESPONSE_SCHEMA_ID,
+  parseJobCreateBody,
   type JobCreateRequestBody
 } from "./contract";
 import { isPublicDateTimeString } from "./public-date-time";
@@ -30,13 +30,6 @@ export type SignedJobCreateRequest = {
   headers: Record<string, string>;
   body: string;
   signal: AbortSignal;
-};
-
-export type ExpectedJobCreateIdentifiers = {
-  jobRef: string;
-  operationRef: string;
-  projectRef: string;
-  analysisKindRef: string;
 };
 
 export type JobCreateSuccess = {
@@ -57,11 +50,19 @@ export type JobCreateResult =
   | { status: "auth-failure"; httpStatus: number; problem: ApiProblem }
   | { status: "clock-skew"; httpStatus: number; problem: ApiProblem }
   | { status: "problem"; httpStatus: number; problem: ApiProblem }
-  | { status: "malformed-success"; httpStatus: number; problem: ApiProblem }
-  | { status: "network-error"; message: string };
+  | {
+      status: "transport-ambiguous";
+      cause: "timeout" | "network-error";
+      message: string;
+    }
+  | {
+      status: "transport-ambiguous";
+      cause: "response-too-large" | "malformed-success";
+      httpStatus: number;
+      message: string;
+    };
 
 export function buildJobCreateUrl(apiClient: ApiClient): string {
-  getJobCreateOperation();
   return apiClient.url(buildJobCreatePath());
 }
 
@@ -71,23 +72,31 @@ export function buildUnsignedJobCreateBody(body: JobCreateRequestBody): string {
 
 export async function runJobCreate(
   request: SignedJobCreateRequest,
-  expectedIdentifiers: ExpectedJobCreateIdentifiers,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobCreateResult> {
+  const expectedIdentifiers = identifiersFromSignedRequest(request);
   const result = await executeSignedFetch(request, fetchImpl);
   if (result.kind === "response") {
-    try {
-      return decodeJobCreateSuccess(
-        result.response.status,
-        await result.response.text(),
-        expectedIdentifiers
-      );
-    } catch (error) {
-      if (request.signal.aborted) {
-        throw error;
-      }
-      return { status: "network-error", message: "Job-create request failed." };
-    }
+    return decodeJobCreateSuccess(
+      result.httpStatus,
+      result.bodyText,
+      expectedIdentifiers
+    );
+  }
+  if (result.kind === "timeout") {
+    return {
+      status: "transport-ambiguous",
+      cause: "timeout",
+      message: "Job-create outcome is unknown because the request timed out. Retry the exact same submission."
+    };
+  }
+  if (result.kind === "response-too-large") {
+    return {
+      status: "transport-ambiguous",
+      cause: "response-too-large",
+      httpStatus: result.httpStatus,
+      message: "Job-create outcome is unknown because the response exceeded the client limit. Retry the exact same submission."
+    };
   }
   if (result.kind === "problem") {
     const { httpStatus, problem } = result;
@@ -100,22 +109,50 @@ export async function runJobCreate(
     return { status: "problem", httpStatus, problem };
   }
   return {
-    status: "network-error",
-    message: "Job-create request failed."
+    status: "transport-ambiguous",
+    cause: "network-error",
+    message: "Job-create outcome is unknown because the network request failed. Retry the exact same submission."
+  };
+}
+
+function identifiersFromSignedRequest(
+  request: SignedJobCreateRequest
+): Pick<JobCreateRequestBody, "jobRef" | "operationRef" | "projectRef" | "analysisKindRef"> {
+  const parsedUrl = new URL(request.url);
+  if (
+    parsedUrl.pathname !== buildJobCreatePath() ||
+    parsedUrl.search !== "" ||
+    parsedUrl.hash !== ""
+  ) {
+    throw new Error("Signed Job-create request must target the Job-create route.");
+  }
+  const body = parseJobCreateBody(request.body);
+  return {
+    jobRef: body.jobRef,
+    operationRef: body.operationRef,
+    projectRef: body.projectRef,
+    analysisKindRef: body.analysisKindRef
   };
 }
 
 function decodeJobCreateSuccess(
   httpStatus: number,
   bodyText: string,
-  expectedIdentifiers: ExpectedJobCreateIdentifiers
+  expectedIdentifiers: Pick<
+    JobCreateRequestBody,
+    "jobRef" | "operationRef" | "projectRef" | "analysisKindRef"
+  >
 ): JobCreateResult {
   try {
     if (httpStatus !== 200 && httpStatus !== 201) {
       return malformedSuccess(httpStatus);
     }
     const parsed: unknown = JSON.parse(bodyText);
-    const response = parseJobCreateResponse(parsed, expectedIdentifiers);
+    const response = parseJobCreateResponse(
+      httpStatus,
+      parsed,
+      expectedIdentifiers
+    );
     if (response === undefined) {
       return malformedSuccess(httpStatus);
     }
@@ -130,8 +167,12 @@ function decodeJobCreateSuccess(
 }
 
 function parseJobCreateResponse(
+  httpStatus: 200 | 201,
   value: unknown,
-  expectedIdentifiers: ExpectedJobCreateIdentifiers
+  expectedIdentifiers: Pick<
+    JobCreateRequestBody,
+    "jobRef" | "operationRef" | "projectRef" | "analysisKindRef"
+  >
 ): JobCreateSuccess | undefined {
   if (
     !isRecord(value) ||
@@ -147,6 +188,7 @@ function parseJobCreateResponse(
     value.project_ref !== expectedIdentifiers.projectRef ||
     value.analysis_kind_ref !== expectedIdentifiers.analysisKindRef ||
     typeof value.replayed !== "boolean" ||
+    value.replayed !== (httpStatus === 200) ||
     !isSha256Fingerprint(value.request_fingerprint) ||
     !isSha256Fingerprint(value.specification_fingerprint) ||
     !isPublicDateTimeString(value.created_at)
@@ -169,11 +211,9 @@ function parseJobCreateResponse(
 
 function malformedSuccess(httpStatus: number): JobCreateResult {
   return {
-    status: "malformed-success",
+    status: "transport-ambiguous",
+    cause: "malformed-success",
     httpStatus,
-    problem: {
-      status: httpStatus,
-      title: "Malformed job-create response"
-    }
+    message: "Job-create outcome is unknown because the API returned an invalid success response. Retry the exact same submission."
   };
 }

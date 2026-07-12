@@ -3,6 +3,7 @@ export type ApiProblem = {
   title: string;
   detail?: string;
   type?: string;
+  requestId?: string;
 };
 
 export type DecodedProblemResponse = {
@@ -15,6 +16,8 @@ type ProblemJson = {
   title?: unknown;
   detail?: unknown;
   type?: unknown;
+  request_id?: unknown;
+  instance?: unknown;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -38,9 +41,12 @@ export function decodeProblemResponseEnvelope(
     try {
       const parsed: unknown = JSON.parse(bodyText);
       if (isRecord(parsed)) {
+        const authoritative = isContractProblemJson(status, parsed);
         return {
-          problem: problemFromJson(status, parsed),
-          source: "problem-json"
+          problem: authoritative
+            ? problemFromJson(status, parsed)
+            : fallbackProblem(status),
+          source: authoritative ? "problem-json" : "fallback"
         };
       }
     } catch {
@@ -55,6 +61,23 @@ export function decodeProblemResponseEnvelope(
     problem: fallbackProblem(status),
     source: "fallback"
   };
+}
+
+function isContractProblemJson(
+  httpStatus: number,
+  value: ProblemJson
+): boolean {
+  return (
+    value.status === httpStatus &&
+    isNonEmptyString(value.title) &&
+    isNonEmptyString(value.type) &&
+    isNonEmptyString(value.instance) &&
+    optionalRequestId(value.request_id) !== undefined
+  );
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.trim() !== "";
 }
 
 function isProblemJsonContentType(contentType: string | null): boolean {
@@ -79,13 +102,22 @@ function problemFromJson(status: number, problemJson: ProblemJson): ApiProblem {
       : `HTTP ${problemStatus}`;
   const detail = optionalProblemText(problemJson.detail);
   const type = optionalProblemText(problemJson.type);
+  const requestId = optionalRequestId(problemJson.request_id);
 
   return {
     status: problemStatus,
     title,
     ...(detail === undefined ? {} : { detail }),
-    ...(type === undefined ? {} : { type })
+    ...(type === undefined ? {} : { type }),
+    ...(requestId === undefined ? {} : { requestId })
   };
+}
+
+function optionalRequestId(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.trim() === "" || value.length > 128) {
+    return undefined;
+  }
+  return value;
 }
 
 function isHttpStatus(value: number): boolean {

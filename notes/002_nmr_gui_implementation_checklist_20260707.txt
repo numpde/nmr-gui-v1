@@ -465,14 +465,20 @@ Checklist:
 - [x] Do not hand-write or prettify the generated JSON outside the generator.
 - [x] Do not copy the generated contract into `app/src/`, `app/public/`, or any
       other second generated JSON location.
-- [x] Do not add a public `api-contract/check` target initially.
-- [x] Leave contract drift checking as a deferred repo-check unless it becomes
-      needed during implementation.
+- [x] Keep the refresh and comparison operations distinct: the write lane is
+      `make api-contract/update-from-api-repo`; the no-write comparison lane is
+      `make api-contract/check-from-api-repo`.
+- [x] Add contract drift checking once sibling discovery routes make drift a
+      demonstrated integration risk.
+- [x] Read comparison bytes directly from sibling `HEAD`; do not make ordinary
+      repo checks depend on a sibling checkout.
 
 Done means:
 
 - [x] The repo has a committed contract snapshot.
 - [x] Updating that snapshot is an explicit write operation.
+- [x] Checking that snapshot against the sibling artifact is an explicit,
+      deterministic no-write operation.
 - [x] The snapshot remains the single committed API contract source of truth.
 
 

@@ -6,7 +6,6 @@ import {
   buildJobCreateUrl,
   buildUnsignedJobCreateBody,
   runJobCreate,
-  type ExpectedJobCreateIdentifiers,
   type SignedJobCreateRequest
 } from "../../../src/api/job-create";
 import {
@@ -27,12 +26,6 @@ const REQUEST_FINGERPRINT =
   "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const SPECIFICATION_FINGERPRINT =
   "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
-const EXPECTED_IDENTIFIERS: ExpectedJobCreateIdentifiers = {
-  jobRef: "job:one",
-  operationRef: "operation:one",
-  projectRef: "project:alpha",
-  analysisKindRef: "analysis:nmr"
-};
 const REQUEST_BODY = buildUnsignedJobCreateBody({
   jobRef: "job:one",
   operationRef: "operation:one",
@@ -94,6 +87,27 @@ describe("job-create API transport", () => {
     expect(buildJobCreateUrl(apiClient)).toBe("https://api.example.test/v1/jobs");
   });
 
+  it.each([
+    ["wrong route", { url: "https://api.example.test/v1/projects" }],
+    ["query", { url: "https://api.example.test/v1/jobs?unexpected=1" }],
+    ["fragment", { url: "https://api.example.test/v1/jobs#unexpected" }],
+    ["invalid JSON body", { body: "not-json" }],
+    [
+      "open body shape",
+      { body: JSON.stringify({ ...JSON.parse(REQUEST_BODY), unexpected: true }) }
+    ],
+    [
+      "non-integer specification",
+      { body: JSON.stringify({ ...JSON.parse(REQUEST_BODY), specification: { value: 1.5 } }) }
+    ]
+  ])("rejects signed request drift before mutation transport: %s", async (_name, override) => {
+    const fetchImpl = vi.fn();
+    await expect(
+      runJobCreate({ ...signedJobCreateRequest(), ...override }, fetchImpl)
+    ).rejects.toThrow();
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it("sends an already signed JSON POST request with strict fetch options", async () => {
     const request = signedJobCreateRequest();
     const fetchImpl = vi.fn(
@@ -105,7 +119,7 @@ describe("job-create API transport", () => {
     );
 
     await expect(
-      runJobCreate(request, EXPECTED_IDENTIFIERS, fetchImpl)
+      runJobCreate(request, fetchImpl)
     ).resolves.toMatchObject({
       status: "success",
       httpStatus: 201
@@ -124,7 +138,7 @@ describe("job-create API transport", () => {
       cache: "no-store",
       credentials: "omit",
       redirect: "error",
-      signal: request.signal
+      signal: expect.any(AbortSignal)
     });
   });
 
@@ -167,9 +181,7 @@ describe("job-create API transport", () => {
           headers: signed.headers,
           body: REQUEST_BODY,
           signal
-        },
-        EXPECTED_IDENTIFIERS,
-        fetchImpl
+        }, fetchImpl
       )
     ).resolves.toMatchObject({
       status: "success",
@@ -185,7 +197,7 @@ describe("job-create API transport", () => {
       cache: "no-store",
       credentials: "omit",
       redirect: "error",
-      signal
+      signal: expect.any(AbortSignal)
     });
   });
 
@@ -215,9 +227,7 @@ describe("job-create API transport", () => {
 
       await expect(
         runJobCreate(
-          { ...signedJobCreateRequest(), signal: controller.signal },
-          EXPECTED_IDENTIFIERS,
-          fetchImpl
+          { ...signedJobCreateRequest(), signal: controller.signal }, fetchImpl
         )
       ).rejects.toMatchObject({ name: "AbortError" });
     }
@@ -236,7 +246,7 @@ describe("job-create API transport", () => {
     );
 
     await expect(
-      runJobCreate(signedJobCreateRequest(), EXPECTED_IDENTIFIERS, fetchImpl)
+      runJobCreate(signedJobCreateRequest(), fetchImpl)
     ).resolves.toEqual({
       status: "success",
       httpStatus: status,
@@ -268,7 +278,7 @@ describe("job-create API transport", () => {
     );
 
     await expect(
-      runJobCreate(signedJobCreateRequest(), EXPECTED_IDENTIFIERS, fetchImpl)
+      runJobCreate(signedJobCreateRequest(), fetchImpl)
     ).resolves.toMatchObject({
       status: "success",
       response: {
@@ -290,7 +300,7 @@ describe("job-create API transport", () => {
     );
 
     await expect(
-      runJobCreate(signedJobCreateRequest(), EXPECTED_IDENTIFIERS, fetchImpl)
+      runJobCreate(signedJobCreateRequest(), fetchImpl)
     ).resolves.toMatchObject({
       status: "success",
       response: {
@@ -333,7 +343,7 @@ describe("job-create API transport", () => {
       "wrong analysis kind ref",
       validJobCreateResponse({ analysis_kind_ref: "analysis:other" })
     ]
-  ])("returns an explicit problem for malformed 2xx JSON: %s", async (_name, body) => {
+  ])("keeps malformed 2xx JSON retryable as an ambiguous outcome: %s", async (_name, body) => {
     const fetchImpl = vi.fn(
       async () =>
         new Response(body, {
@@ -343,21 +353,47 @@ describe("job-create API transport", () => {
     );
 
     await expect(
-      runJobCreate(signedJobCreateRequest(), EXPECTED_IDENTIFIERS, fetchImpl)
+      runJobCreate(signedJobCreateRequest(), fetchImpl)
     ).resolves.toEqual({
-      status: "malformed-success",
+      status: "transport-ambiguous",
+      cause: "malformed-success",
       httpStatus: 201,
-      problem: {
-        status: 201,
-        title: "Malformed job-create response"
-      }
+      message: "Job-create outcome is unknown because the API returned an invalid success response. Retry the exact same submission."
+    });
+  });
+
+  it.each([
+    [200, false],
+    [201, true]
+  ])("rejects replay/status mismatches for HTTP %s", async (status, replayed) => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(validJobCreateResponse({ replayed }), {
+          status,
+          headers: { "content-type": "application/json" }
+        })
+    );
+
+    await expect(
+      runJobCreate(signedJobCreateRequest(), fetchImpl)
+    ).resolves.toEqual({
+      status: "transport-ambiguous",
+      cause: "malformed-success",
+      httpStatus: status,
+      message: "Job-create outcome is unknown because the API returned an invalid success response. Retry the exact same submission."
     });
   });
 
   it("decodes non-2xx problem envelopes and classifies auth failures and clock skew", async () => {
     const authFailure = vi.fn(
       async () =>
-        new Response(JSON.stringify({ status: 401, title: "Invalid signature" }), {
+        new Response(JSON.stringify({
+          status: 401,
+          title: "Invalid signature",
+          type: "urn:nmr-api:problem:invalid-signature",
+          instance: "urn:nmr-api:request:req-401",
+          request_id: "req-401"
+        }), {
           status: 401,
           headers: { "content-type": "application/problem+json" }
         })
@@ -368,7 +404,10 @@ describe("job-create API transport", () => {
           JSON.stringify({
             status: 403,
             title: "Signature expired",
-            detail: "created timestamp is outside the accepted clock window"
+            detail: "created timestamp is outside the accepted clock window",
+            type: "urn:nmr-api:problem:signature-expired",
+            instance: "urn:nmr-api:request:req-403",
+            request_id: "req-403"
           }),
           {
             status: 403,
@@ -378,21 +417,23 @@ describe("job-create API transport", () => {
     );
 
     await expect(
-      runJobCreate(signedJobCreateRequest(), EXPECTED_IDENTIFIERS, authFailure)
+      runJobCreate(signedJobCreateRequest(), authFailure)
     ).resolves.toEqual({
       status: "auth-failure",
       httpStatus: 401,
-      problem: { status: 401, title: "Invalid signature" }
+      problem: { status: 401, title: "Invalid signature", type: "urn:nmr-api:problem:invalid-signature", requestId: "req-401" }
     });
     await expect(
-      runJobCreate(signedJobCreateRequest(), EXPECTED_IDENTIFIERS, clockSkew)
+      runJobCreate(signedJobCreateRequest(), clockSkew)
     ).resolves.toEqual({
       status: "clock-skew",
       httpStatus: 403,
       problem: {
         status: 403,
         title: "Signature expired",
-        detail: "created timestamp is outside the accepted clock window"
+        detail: "created timestamp is outside the accepted clock window",
+        type: "urn:nmr-api:problem:signature-expired",
+        requestId: "req-403"
       }
     });
   });
@@ -412,48 +453,99 @@ describe("job-create API transport", () => {
     });
 
     await expect(
-      runJobCreate(signedJobCreateRequest(), EXPECTED_IDENTIFIERS, serverProblem)
+      runJobCreate(signedJobCreateRequest(), serverProblem)
     ).resolves.toEqual({
       status: "problem",
       httpStatus: 502,
       problem: { status: 502, title: "HTTP 502" }
     });
     await expect(
-      runJobCreate(signedJobCreateRequest(), EXPECTED_IDENTIFIERS, networkFailure)
+      runJobCreate(signedJobCreateRequest(), networkFailure)
     ).resolves.toEqual({
-      status: "network-error",
-      message: "Job-create request failed."
+      status: "transport-ambiguous",
+      cause: "network-error",
+      message: "Job-create outcome is unknown because the network request failed. Retry the exact same submission."
     });
   });
 
-  it("maps successful response.text rejection to the existing network error", async () => {
-    const response = new Response("", { status: 201 });
-    vi.spyOn(response, "text").mockRejectedValue(new Error("body read failed"));
+  it("maps successful response body rejection to the existing network error", async () => {
+    const response = new Response(new ReadableStream({
+      start(controller) {
+        controller.error(new Error("body read failed"));
+      }
+    }), { status: 201 });
     const fetchImpl = vi.fn(async () => response);
 
     await expect(
-      runJobCreate(signedJobCreateRequest(), EXPECTED_IDENTIFIERS, fetchImpl)
+      runJobCreate(signedJobCreateRequest(), fetchImpl)
     ).resolves.toEqual({
-      status: "network-error",
-      message: "Job-create request failed."
+      status: "transport-ambiguous",
+      cause: "network-error",
+      message: "Job-create outcome is unknown because the network request failed. Retry the exact same submission."
     });
+  });
+
+  it("treats an oversized success response as an ambiguous submission", async () => {
+    const response = new Response(new ReadableStream(), {
+      status: 201,
+      headers: { "content-length": String(1024 * 1024 + 1) }
+    });
+
+    await expect(
+      runJobCreate(
+        signedJobCreateRequest(), vi.fn(async () => response)
+      )
+    ).resolves.toEqual({
+      status: "transport-ambiguous",
+      cause: "response-too-large",
+      httpStatus: 201,
+      message: "Job-create outcome is unknown because the response exceeded the client limit. Retry the exact same submission."
+    });
+  });
+
+  it("maps the transport deadline to a safe job-create timeout", async () => {
+    vi.useFakeTimers();
+    try {
+      const pending = runJobCreate(
+        signedJobCreateRequest(), vi.fn(
+          (_input: string | URL | Request, init?: RequestInit) =>
+            new Promise<Response>((_resolve, reject) => {
+              init?.signal?.addEventListener("abort", () =>
+                reject(init?.signal?.reason)
+              );
+            })
+        )
+      );
+      await vi.advanceTimersByTimeAsync(30_000);
+      await expect(pending).resolves.toEqual({
+        status: "transport-ambiguous",
+        cause: "timeout",
+        message: "Job-create outcome is unknown because the request timed out. Retry the exact same submission."
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("rethrows an abort during successful response body read", async () => {
     const controller = new AbortController();
     const abort = new DOMException("The operation was aborted.", "AbortError");
-    const response = new Response("", { status: 201 });
-    vi.spyOn(response, "text").mockImplementation(async () => {
-      controller.abort();
-      throw abort;
-    });
-    const fetchImpl = vi.fn(async () => response);
+    const fetchImpl = vi.fn(async (_input: string | URL | Request, init?: RequestInit) =>
+      new Response(new ReadableStream({
+        start(streamController) {
+          init?.signal?.addEventListener(
+            "abort",
+            () => streamController.error(init.signal?.reason),
+            { once: true }
+          );
+          controller.abort(abort);
+        }
+      }), { status: 201 })
+    );
 
     await expect(
       runJobCreate(
-        { ...signedJobCreateRequest(), signal: controller.signal },
-        EXPECTED_IDENTIFIERS,
-        fetchImpl
+        { ...signedJobCreateRequest(), signal: controller.signal }, fetchImpl
       )
     ).rejects.toBe(abort);
   });

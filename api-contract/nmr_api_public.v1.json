@@ -4,7 +4,7 @@
   "info": {
     "title": "NMR API v1",
     "version": "0.1.0",
-    "description": "Signed public Job API for NMR processing."
+    "description": "Signed public API for NMR project discovery and Job processing."
   },
   "servers": [
     {
@@ -18,6 +18,122 @@
     }
   ],
   "paths": {
+    "/v1/analysis-kinds": {
+      "get": {
+        "operationId": "analysisKindList",
+        "summary": "List AnalysisKinds enabled for one visible Project.",
+        "security": [{"NmrSignature": [], "NmrSignatureInput": []}],
+        "parameters": [
+          {
+            "name": "project_ref",
+            "in": "query",
+            "required": true,
+            "schema": {"$ref": "#/components/schemas/ResourceRef"}
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {"$ref": "#/components/schemas/AnalysisKindListCursorToken"}
+          }
+        ],
+        "x-nmr-route-name": "analysis_kind_list",
+        "x-nmr-action": "nmr.analysis_kind.list",
+        "x-nmr-request-schema-id": "nmr.analysis_kind.list.request.v1",
+        "x-nmr-response-schema-id": "nmr.analysis_kind.list.response.v1",
+        "x-nmr-canonicalized": true,
+        "x-nmr-requires-content-digest": false,
+        "x-nmr-max-body-bytes": 0,
+        "x-nmr-max-query-bytes": 2048,
+        "responses": {
+          "200": {
+            "description": "AnalysisKinds currently enabled for the Project.",
+            "headers": {
+              "Cache-Control": {"schema": {"type": "string", "const": "no-store"}}
+            },
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/AnalysisKindListResponseV1"}
+              }
+            }
+          },
+          "default": {"$ref": "#/components/responses/ProblemResponse"}
+        }
+      }
+    },
+    "/v1/projects": {
+      "get": {
+        "operationId": "projectList",
+        "summary": "List Projects visible to the authenticated actor.",
+        "description": "Returns current Projects for which the authenticated actor has an active membership.",
+        "security": [
+          {
+            "NmrSignature": [],
+            "NmrSignatureInput": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            },
+            "description": "Maximum number of Projects to return."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectListCursorToken"
+            },
+            "description": "Opaque cursor returned by a previous Project-list response."
+          }
+        ],
+        "x-nmr-route-name": "project_list",
+        "x-nmr-action": "nmr.project.list",
+        "x-nmr-request-schema-id": "nmr.project.list.request.v1",
+        "x-nmr-response-schema-id": "nmr.project.list.response.v1",
+        "x-nmr-canonicalized": true,
+        "x-nmr-requires-content-digest": false,
+        "x-nmr-max-body-bytes": 0,
+        "x-nmr-max-query-bytes": 2048,
+        "responses": {
+          "200": {
+            "description": "Projects visible to the authenticated actor.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectListResponseV1"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ProblemResponse"
+          }
+        }
+      }
+    },
     "/v1/jobs": {
       "post": {
         "operationId": "jobCreate",
@@ -225,6 +341,60 @@
         }
       }
     },
+    "/v1/jobs/{job_ref}/analysis-results": {
+      "get": {
+        "operationId": "jobAnalysisResultList",
+        "summary": "List accepted analysis result metadata for one Job.",
+        "security": [
+          {
+            "NmrSignature": [],
+            "NmrSignatureInput": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_ref",
+            "in": "path",
+            "required": true,
+            "schema": {"$ref": "#/components/schemas/ResourceRef"}
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {"type": "integer", "minimum": 1, "maximum": 100}
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {"$ref": "#/components/schemas/AnalysisResultListCursorToken"}
+          }
+        ],
+        "x-nmr-route-name": "job_analysis_result_list",
+        "x-nmr-action": "nmr.job.result.read",
+        "x-nmr-request-schema-id": "nmr.job.analysis_result.list.request.v1",
+        "x-nmr-response-schema-id": "nmr.job.analysis_result.list.response.v1",
+        "x-nmr-canonicalized": true,
+        "x-nmr-requires-content-digest": false,
+        "x-nmr-max-body-bytes": 0,
+        "x-nmr-max-query-bytes": 2048,
+        "responses": {
+          "200": {
+            "description": "Accepted result metadata for one visible Job.",
+            "headers": {
+              "Cache-Control": {"schema": {"type": "string", "const": "no-store"}}
+            },
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/JobAnalysisResultListResponseV1"}
+              }
+            }
+          },
+          "default": {"$ref": "#/components/responses/ProblemResponse"}
+        }
+      }
+    },
     "/v1/jobs/{job_ref}/analysis-results/{analysis_result_ref}": {
       "get": {
         "operationId": "jobAnalysisResultRead",
@@ -257,7 +427,7 @@
           }
         ],
         "x-nmr-route-name": "job_analysis_result_read",
-        "x-nmr-action": "nmr.job.read",
+        "x-nmr-action": "nmr.job.result.read",
         "x-nmr-request-schema-id": "nmr.job.analysis_result.read.request.v1",
         "x-nmr-response-schema-id": "nmr.job.analysis_result.read.response.v1",
         "x-nmr-canonicalized": true,
@@ -362,6 +532,21 @@
         "type": "string",
         "pattern": "^[A-Za-z0-9_-]+$",
         "description": "Opaque unpadded base64url Job-list cursor token; semantic validity is checked by the server."
+      },
+      "ProjectListCursorToken": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "description": "Opaque unpadded base64url Project-list cursor token; semantic validity is checked by the server."
+      },
+      "AnalysisKindListCursorToken": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "description": "Opaque unpadded base64url cursor bound to one Project and AnalysisKind order."
+      },
+      "AnalysisResultListCursorToken": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "description": "Opaque unpadded base64url cursor bound to one Job and accepted-result order."
       },
       "Fingerprint": {
         "type": "string",
@@ -489,6 +674,110 @@
           },
           "specification_fingerprint": {
             "$ref": "#/components/schemas/Fingerprint"
+          }
+        }
+      },
+      "AnalysisKindListRequestV1": {
+        "x-nmr-schema-id": "nmr.analysis_kind.list.request.v1",
+        "description": "Semantic query shape; byte-level parsing and cursor binding remain server-owned.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["project_ref"],
+        "properties": {
+          "project_ref": {"$ref": "#/components/schemas/ResourceRef"},
+          "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50},
+          "cursor": {"$ref": "#/components/schemas/AnalysisKindListCursorToken"}
+        }
+      },
+      "AnalysisKindItemV1": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["analysis_kind_ref", "name"],
+        "properties": {
+          "analysis_kind_ref": {"$ref": "#/components/schemas/NonEmptyText"},
+          "name": {"$ref": "#/components/schemas/NonEmptyText"}
+        }
+      },
+      "AnalysisKindListResponseV1": {
+        "x-nmr-schema-id": "nmr.analysis_kind.list.response.v1",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["schema_id", "project_ref", "analysis_kinds", "next_cursor"],
+        "properties": {
+          "schema_id": {"type": "string", "const": "nmr.analysis_kind.list.response.v1"},
+          "project_ref": {"$ref": "#/components/schemas/ResourceRef"},
+          "analysis_kinds": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {"$ref": "#/components/schemas/AnalysisKindItemV1"}
+          },
+          "next_cursor": {
+            "oneOf": [
+              {"$ref": "#/components/schemas/AnalysisKindListCursorToken"},
+              {"type": "null"}
+            ]
+          }
+        }
+      },
+      "ProjectListRequestV1": {
+        "x-nmr-schema-id": "nmr.project.list.request.v1",
+        "description": "Semantic query-parameter shape; the byte-level query parser remains authoritative for percent encoding, duplicate-field policy, and cursor decoding.",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 50
+          },
+          "cursor": {
+            "$ref": "#/components/schemas/ProjectListCursorToken"
+          }
+        }
+      },
+      "ProjectItemV1": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "project_ref"
+        ],
+        "properties": {
+          "project_ref": {
+            "$ref": "#/components/schemas/ResourceRef"
+          }
+        }
+      },
+      "ProjectListResponseV1": {
+        "x-nmr-schema-id": "nmr.project.list.response.v1",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schema_id",
+          "projects",
+          "next_cursor"
+        ],
+        "properties": {
+          "schema_id": {
+            "type": "string",
+            "const": "nmr.project.list.response.v1"
+          },
+          "projects": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/ProjectItemV1"
+            }
+          },
+          "next_cursor": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProjectListCursorToken"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -625,6 +914,61 @@
           },
           "job": {
             "$ref": "#/components/schemas/JobSnapshotV1"
+          }
+        }
+      },
+      "AnalysisResultListItemV1": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "analysis_result_ref",
+          "provider_ref",
+          "result_schema_id",
+          "result_fingerprint",
+          "result_byte_length",
+          "created_at"
+        ],
+        "properties": {
+          "analysis_result_ref": {"$ref": "#/components/schemas/AnalysisResultRef"},
+          "provider_ref": {"$ref": "#/components/schemas/ResourceRef"},
+          "result_schema_id": {"$ref": "#/components/schemas/NonEmptyText"},
+          "result_fingerprint": {"$ref": "#/components/schemas/Fingerprint"},
+          "result_byte_length": {"type": "integer", "minimum": 1},
+          "created_at": {"$ref": "#/components/schemas/PublicDateTime"}
+        }
+      },
+      "JobAnalysisResultListRequestV1": {
+        "x-nmr-schema-id": "nmr.job.analysis_result.list.request.v1",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["job_ref"],
+        "properties": {
+          "job_ref": {"$ref": "#/components/schemas/ResourceRef"},
+          "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50},
+          "cursor": {"$ref": "#/components/schemas/AnalysisResultListCursorToken"}
+        }
+      },
+      "JobAnalysisResultListResponseV1": {
+        "x-nmr-schema-id": "nmr.job.analysis_result.list.response.v1",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["schema_id", "job_ref", "results", "next_cursor"],
+        "properties": {
+          "schema_id": {
+            "type": "string",
+            "const": "nmr.job.analysis_result.list.response.v1"
+          },
+          "job_ref": {"$ref": "#/components/schemas/ResourceRef"},
+          "results": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {"$ref": "#/components/schemas/AnalysisResultListItemV1"}
+          },
+          "next_cursor": {
+            "oneOf": [
+              {"$ref": "#/components/schemas/AnalysisResultListCursorToken"},
+              {"type": "null"}
+            ]
           }
         }
       },

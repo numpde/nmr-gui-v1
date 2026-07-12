@@ -23,7 +23,7 @@ const LEGACY_KEY_ID = "nmr-gui-v1.auth.key-id";
 const LEGACY_PRIVATE_SEED = "nmr-gui-v1.auth.private-seed-hex";
 const VERBOSE_LOGGING_KEY = "nmr-gui-v1.auth.verbose-logging";
 
-describe("AuthDiagnostic credential storage", () => {
+describe("NMR workspace credential storage", () => {
   beforeEach(() => {
     window.localStorage.clear();
     vi.restoreAllMocks();
@@ -60,7 +60,7 @@ describe("AuthDiagnostic credential storage", () => {
     );
 
     await enterReadyCredential(user);
-    await user.click(screen.getByRole("button", { name: "Run signed probe" }));
+    await user.click(screen.getByRole("button", { name: "Check API credential" }));
     await screen.findAllByText("Success (200)");
 
     expect(runProbe).toHaveBeenCalledTimes(1);

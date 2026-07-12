@@ -1,0 +1,179 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { createApiClient } from "../../../src/api/client";
+import {
+  buildProjectListUrl,
+  runProjectList,
+  type SignedProjectListRequest
+} from "../../../src/api/project-list";
+
+const apiClient = createApiClient({ nmrApiOrigin: "https://api.example.test" });
+
+function request(
+  url = "https://api.example.test/v1/projects"
+): SignedProjectListRequest {
+  return {
+    method: "GET",
+    url,
+    headers: { "Signature-Input": "sig=(...)", Signature: "sig=:value:" },
+    signal: new AbortController().signal
+  };
+}
+
+function body(overrides: Record<string, unknown> = {}): string {
+  return JSON.stringify({
+    schema_id: "nmr.project.list.response.v1",
+    projects: [{ project_ref: "project:alpha" }],
+    next_cursor: null,
+    ...overrides
+  });
+}
+
+describe("project-list API boundary", () => {
+  it("builds the contract-owned URL and decodes the exact response", async () => {
+    const url = buildProjectListUrl(apiClient, { limit: 10, cursor: "next" });
+    expect(url).toBe("https://api.example.test/v1/projects?limit=10&cursor=next");
+    const fetchImpl = vi.fn(async () => new Response(body(), { status: 200 }));
+    await expect(runProjectList(request(url), fetchImpl)).resolves.toEqual({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: "nmr.project.list.response.v1",
+        projects: [{ projectRef: "project:alpha" }],
+        nextCursor: null
+      }
+    });
+  });
+
+  it("rejects a response larger than the signed page limit", async () => {
+    const responseBody = body({
+      projects: [
+        { project_ref: "project:alpha" },
+        { project_ref: "project:beta" }
+      ]
+    });
+    await expect(
+      runProjectList(
+        request("https://api.example.test/v1/projects?limit=1"),
+        vi.fn(async () => new Response(responseBody, { status: 200 }))
+      )
+    ).resolves.toMatchObject({ status: "malformed-success" });
+  });
+
+  it.each([
+    "https://api.example.test/v1/jobs",
+    "https://api.example.test/v1/projects?unknown=1",
+    "https://api.example.test/v1/projects?limit=1&limit=2",
+    "https://api.example.test/v1/projects?cursor=not%20a%20token"
+  ])("fails before fetch for an invalid signed URL: %s", async (url) => {
+    const fetchImpl = vi.fn();
+    await expect(runProjectList(request(url), fetchImpl)).rejects.toThrow();
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["invalid JSON", "not-json"],
+    ["wrong schema", body({ schema_id: "wrong" })],
+    ["extra envelope key", body({ extra: true })],
+    ["invalid cursor", body({ next_cursor: "next page" })],
+    [
+      "oversized page",
+      body({
+        projects: Array.from({ length: 101 }, (_, index) => ({
+          project_ref: `project:item-${index}`
+        }))
+      })
+    ],
+    ["invalid ResourceRef", body({ projects: [{ project_ref: "alpha" }] })],
+    [
+      "extra item key",
+      body({ projects: [{ project_ref: "project:alpha", name: "Alpha" }] })
+    ]
+  ])("rejects malformed success: %s", async (_name, responseBody) => {
+    const fetchImpl = vi.fn(
+      async () => new Response(responseBody, { status: 200 })
+    );
+    await expect(runProjectList(request(), fetchImpl)).resolves.toEqual({
+      status: "malformed-success",
+      httpStatus: 200,
+      problem: { status: 200, title: "Malformed project-list response" }
+    });
+  });
+
+  it("preserves auth, clock, problem, and network outcomes", async () => {
+    const response = (status: number, title: string, detail?: string) =>
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({
+            status,
+            title,
+            detail,
+            type: `urn:nmr-api:problem:test-${status}`,
+            instance: `urn:nmr-api:request:test-${status}`,
+            request_id: `test-${status}`
+          }), {
+            status,
+            headers: { "content-type": "application/problem+json" }
+          })
+      );
+    await expect(
+      runProjectList(request(), response(401, "Invalid signature"))
+    ).resolves.toMatchObject({ status: "auth-failure", httpStatus: 401 });
+    await expect(
+      runProjectList(
+        request(),
+        response(403, "Signature expired", "outside the accepted clock window")
+      )
+    ).resolves.toMatchObject({ status: "clock-skew", httpStatus: 403 });
+    await expect(
+      runProjectList(request(), response(503, "Unavailable"))
+    ).resolves.toMatchObject({ status: "problem", httpStatus: 503 });
+    await expect(
+      runProjectList(
+        request(),
+        vi.fn(async () => {
+          throw new TypeError("secret-bearing failure");
+        })
+      )
+    ).resolves.toEqual({
+      status: "network-error",
+      message: "Project-list request failed."
+    });
+  });
+
+  it("rethrows fetch cancellation instead of mapping it to network-error", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const fetchImpl = vi.fn(async () => {
+      throw new DOMException("The operation was aborted.", "AbortError");
+    });
+
+    await expect(
+      runProjectList({ ...request(), signal: controller.signal }, fetchImpl)
+    ).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("maps the transport deadline to a safe Project-list timeout", async () => {
+    vi.useFakeTimers();
+    try {
+      const pending = runProjectList(
+        request(),
+        vi.fn(
+          (_input: string | URL | Request, init?: RequestInit) =>
+            new Promise<Response>((_resolve, reject) => {
+              init?.signal?.addEventListener("abort", () =>
+                reject(init?.signal?.reason)
+              );
+            })
+        )
+      );
+      await vi.advanceTimersByTimeAsync(30_000);
+      await expect(pending).resolves.toEqual({
+        status: "timeout",
+        message: "Project-list request timed out."
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
