@@ -2001,7 +2001,12 @@ function WorkspacePanel({
               type="button"
               className="primary-button"
               onClick={onRunJobCreate}
-              disabled={projectRef === "" || jobCreateDraft.analysisKindRef === ""}
+              disabled={
+                projectRef === "" ||
+                jobCreateDraft.analysisKindRef === "" ||
+                projectDiscovery.status === "running" ||
+                analysisKindDiscovery.status === "running"
+              }
             >
               Create job
             </button>

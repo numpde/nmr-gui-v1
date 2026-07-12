@@ -1701,6 +1701,37 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByText("Selected Job:").parentElement?.textContent).toContain("job:one");
   });
 
+  it("does not submit while authoritative Project scope is refreshing", async () => {
+    const user = userEvent.setup();
+    const runProjectList = vi
+      .fn<() => Promise<ProjectListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: "nmr.project.list.response.v1",
+          projects: [{ projectRef: "project:alpha" }],
+          nextCursor: null
+        }
+      })
+      .mockImplementationOnce(() => new Promise(() => undefined));
+    const runJobCreate = vi.fn();
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runProjectList, runJobCreate }}
+      />
+    );
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Load projects" }));
+
+    const create = screen.getByRole("button", { name: "Create job" }) as HTMLButtonElement;
+    expect(create.disabled).toBe(true);
+    await user.click(create);
+    expect(runJobCreate).not.toHaveBeenCalled();
+  });
+
   it("logs redacted job-create verbose facts without the request body", async () => {
     const user = userEvent.setup();
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
