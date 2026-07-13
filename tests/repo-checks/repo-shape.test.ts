@@ -666,7 +666,9 @@ describe("repository shape", () => {
           `${relativePath} must live under a reviewed source root`
         ).toContain(rootEntry);
       } else {
-        expect(["App.tsx", "main.tsx", "vite-env.d.ts"]).toContain(sourcePath);
+        expect(["App.tsx", "bootstrap.tsx", "main.tsx", "vite-env.d.ts"]).toContain(
+          sourcePath
+        );
       }
     }
   });
@@ -979,7 +981,7 @@ describe("repository shape", () => {
     );
   });
 
-  it("keeps CI as a pinned read-only caller of the base-image refresh and unit Make lanes", () => {
+  it("keeps CI as a pinned read-only caller of the complete Make validation lanes", () => {
     expect(listDir(".github/workflows")).toEqual(["ci.yml"]);
     const workflow = readRepoFile(".github/workflows/ci.yml");
 
@@ -1006,7 +1008,8 @@ describe("repository shape", () => {
     );
     expect(runLines).toEqual([
       "        run: make docker/base-images/pull",
-      "        run: make tests/unit"
+      "        run: make tests",
+      "        run: make web/test/runtime-config"
     ]);
     expect(workflow).not.toContain("actions/setup-node");
   });

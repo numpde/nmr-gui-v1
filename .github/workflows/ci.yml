@@ -15,8 +15,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  tests-unit:
-    name: make tests/unit
+  validation:
+    name: make tests and web/test/runtime-config
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -27,5 +27,8 @@ jobs:
       - name: Pull Docker base images
         run: make docker/base-images/pull
 
-      - name: Run unit test lane
-        run: make tests/unit
+      - name: Run test lanes
+        run: make tests
+
+      - name: Verify production runtime image
+        run: make web/test/runtime-config
