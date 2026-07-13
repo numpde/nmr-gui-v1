@@ -574,6 +574,7 @@ export function AuthDiagnostic({
   }
 
   function cancelCredentialImport() {
+    if (credentialChangeLocked) return;
     importGeneration.current += 1;
     abortActiveRequest(fileReadAbortController);
     setImporting(false);
@@ -585,6 +586,7 @@ export function AuthDiagnostic({
   }
 
   function beginCredentialImport(mode: "file" | "paste") {
+    if (credentialChangeLocked) return;
     setImportError(null);
     setImportMode(mode);
     if (mode === "paste") {
@@ -610,6 +612,7 @@ export function AuthDiagnostic({
     jsonText: string,
     expectedGeneration?: number
   ) {
+    if (credentialChangeLocked) return;
     const generation = expectedGeneration ?? importGeneration.current + 1;
     importGeneration.current = generation;
     setImporting(true);
@@ -652,6 +655,7 @@ export function AuthDiagnostic({
   async function handleCredentialFileChange(
     event: ChangeEvent<HTMLInputElement>
   ) {
+    if (credentialChangeLocked) return;
     const file = event.currentTarget.files?.[0];
     if (file === undefined) {
       return;
@@ -685,6 +689,7 @@ export function AuthDiagnostic({
   }
 
   function handlePastedJsonChange(event: ChangeEvent<HTMLTextAreaElement>) {
+    if (credentialChangeLocked) return;
     const nextValue = event.currentTarget.value;
     if (utf8ByteLength(nextValue) > MAX_CREDENTIAL_DOCUMENT_BYTES) {
       setImportError(CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE);
@@ -695,6 +700,7 @@ export function AuthDiagnostic({
   }
 
   function forgetCredential() {
+    if (credentialChangeLocked) return;
     invalidateSignedResults();
     setCredential(null);
     setCredentialRevision((current) => current + 1);
@@ -1364,6 +1370,7 @@ export function AuthDiagnostic({
   async function runJobCreateFromCurrentCredential(
     attempt: JobCreateAttempt = { ...jobCreateDraft, projectRef }
   ) {
+    if (importMode !== null) return;
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
     const workflow = beginSignedWorkflow(
       jobCreateGeneration,
@@ -1537,7 +1544,7 @@ export function AuthDiagnostic({
                       type="file"
                       accept="application/json,.json"
                       onChange={(event) => void handleCredentialFileChange(event)}
-                      disabled={importing}
+                      disabled={importing || credentialChangeLocked}
                     />
                   </label>
                 ) : null}
@@ -1547,7 +1554,7 @@ export function AuthDiagnostic({
                       type="button"
                       className="secondary-button"
                       onClick={() => beginCredentialImport("paste")}
-                      disabled={importing}
+                      disabled={importing || credentialChangeLocked}
                     >
                       Paste JSON
                     </button>
@@ -1557,6 +1564,7 @@ export function AuthDiagnostic({
                       type="button"
                       className="secondary-button"
                       onClick={cancelCredentialImport}
+                      disabled={credentialChangeLocked}
                     >
                       Cancel
                     </button>
@@ -1572,7 +1580,7 @@ export function AuthDiagnostic({
                         autoComplete="off"
                         value={pastedJson}
                         onChange={handlePastedJsonChange}
-                        disabled={importing}
+                        disabled={importing || credentialChangeLocked}
                       />
                     </label>
                     <div className="credential-actions">
@@ -1580,7 +1588,7 @@ export function AuthDiagnostic({
                         type="button"
                         className="primary-button"
                         onClick={() => void importCredentialText(pastedJson)}
-                        disabled={importing}
+                        disabled={importing || credentialChangeLocked}
                       >
                         {importing ? "Importing credential" : "Import pasted JSON"}
                       </button>
@@ -1588,6 +1596,7 @@ export function AuthDiagnostic({
                         type="button"
                         className="secondary-button"
                         onClick={cancelCredentialImport}
+                        disabled={credentialChangeLocked}
                       >
                         Cancel
                       </button>
@@ -1681,6 +1690,7 @@ export function AuthDiagnostic({
         analysisResultRead={analysisResultRead}
         jobCreateDraft={jobCreateDraft}
         jobCreate={jobCreate}
+        credentialImportOpen={importMode !== null}
         verboseLogging={verboseLogging}
         developerSnapshot={developerSnapshot}
         onRunProbe={runProbeFromCurrentCredential}
@@ -1721,6 +1731,7 @@ function WorkspacePanel({
   analysisResultRead,
   jobCreateDraft,
   jobCreate,
+  credentialImportOpen,
   verboseLogging,
   developerSnapshot,
   onRunProbe,
@@ -1754,6 +1765,7 @@ function WorkspacePanel({
   analysisResultRead: AnalysisResultReadState;
   jobCreateDraft: JobCreateDraft;
   jobCreate: JobCreateState;
+  credentialImportOpen: boolean;
   verboseLogging: boolean;
   developerSnapshot: DeveloperSnapshot | null;
   onRunProbe: () => void;
@@ -2005,7 +2017,8 @@ function WorkspacePanel({
                 projectRef === "" ||
                 jobCreateDraft.analysisKindRef === "" ||
                 projectDiscovery.status === "running" ||
-                analysisKindDiscovery.status === "running"
+                analysisKindDiscovery.status === "running" ||
+                credentialImportOpen
               }
             >
               Create job

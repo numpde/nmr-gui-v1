@@ -1942,6 +1942,75 @@ describe("NMR workspace credential and signed workflows", () => {
     });
   });
 
+  it("requires an open credential replacement to be cancelled before job creation", async () => {
+    const user = userEvent.setup();
+    const importClientSigningJson = vi.fn(importClientSigningJsonImpl);
+    const runJobCreate = vi.fn(
+      async (): Promise<JobCreateResult> => new Promise(() => undefined)
+    );
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ importClientSigningJson, runJobCreate }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    importClientSigningJson.mockClear();
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Replace" }));
+    await user.click(screen.getByRole("button", { name: "Paste JSON" }));
+    fireEvent.change(screen.getByLabelText("Credential JSON"), {
+      target: { value: CREDENTIAL_JSON }
+    });
+
+    const create = screen.getByRole("button", {
+      name: "Create job"
+    }) as HTMLButtonElement;
+    expect(create.disabled).toBe(true);
+    await user.click(create);
+    expect(runJobCreate).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByLabelText("Credential JSON")).toBeNull();
+    expect(create.disabled).toBe(false);
+    await user.click(create);
+    await waitFor(() => expect(runJobCreate).toHaveBeenCalledOnce());
+    expect(importClientSigningJson).not.toHaveBeenCalled();
+  });
+
+  it("does not start job creation while credential import is in flight", async () => {
+    const user = userEvent.setup();
+    const importClientSigningJson = vi.fn(importClientSigningJsonImpl);
+    const runJobCreate = vi.fn();
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ importClientSigningJson, runJobCreate }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Replace" }));
+    await user.click(screen.getByRole("button", { name: "Paste JSON" }));
+    fireEvent.change(screen.getByLabelText("Credential JSON"), {
+      target: { value: CREDENTIAL_JSON }
+    });
+    importClientSigningJson.mockImplementationOnce(
+      () => new Promise(() => undefined)
+    );
+    await user.click(screen.getByRole("button", { name: "Import pasted JSON" }));
+    await waitFor(() => expect(importClientSigningJson).toHaveBeenCalledTimes(2));
+
+    const create = screen.getByRole("button", {
+      name: "Create job"
+    }) as HTMLButtonElement;
+    expect(create.disabled).toBe(true);
+    await user.click(create);
+    expect(runJobCreate).not.toHaveBeenCalled();
+  });
+
   it("treats local cancellation as ambiguous and preserves exact retry", async () => {
     const user = userEvent.setup();
     let jobCreateSignal: AbortSignal | undefined;
