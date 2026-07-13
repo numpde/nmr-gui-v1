@@ -955,8 +955,9 @@ optional live authenticated API probe.
 Consequence: The GUI should let the user inspect the normalized key id, derived
 public key/fingerprint, signature base, and signed headers with secret material
 redacted before sending a request. A live probe then sends one cheap
-authenticated request selected from the API contract and reports success,
-failure, and likely clock-skew/auth errors.
+authenticated request selected from the API contract and reports success or
+the public authentication failure. It must not infer a private server-side
+cause from problem prose.
 
 Decision 84: e2e API provisioning
 

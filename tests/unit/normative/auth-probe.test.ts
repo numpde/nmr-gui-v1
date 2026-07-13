@@ -365,8 +365,8 @@ describe("auth probe API helper", () => {
     });
   });
 
-  it("classifies likely auth clock-skew and network failures", async () => {
-    const clockSkew = vi.fn(
+  it("does not infer a private auth cause from problem prose", async () => {
+    const clockLikeAuthFailure = vi.fn(
       async () =>
         new Response(
           JSON.stringify({
@@ -387,8 +387,8 @@ describe("auth probe API helper", () => {
       throw new TypeError("Failed to fetch");
     });
 
-    await expect(runAuthProbe(SIGNED_GET, clockSkew)).resolves.toEqual({
-      status: "clock-skew",
+    await expect(runAuthProbe(SIGNED_GET, clockLikeAuthFailure)).resolves.toEqual({
+      status: "auth-failure",
       httpStatus: 401,
       problem: {
         status: 401,

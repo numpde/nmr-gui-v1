@@ -1,9 +1,6 @@
 import type { ApiProblem } from "../problem/problem-response";
 
-import {
-  isAuthStatus,
-  isLikelyClockSkew
-} from "./api-problem-classification";
+import { isAuthStatus } from "./api-problem-classification";
 import type { ApiClient } from "./client";
 import { hasExactKeys, isRecord } from "./api-response-shape";
 import {
@@ -32,7 +29,6 @@ export type AuthProbeResult =
   | { status: "reached-protected-route"; httpStatus: 403; problem: ApiProblem }
   | { status: "reached-absent-job"; httpStatus: 404; problem: ApiProblem }
   | { status: "auth-failure"; httpStatus: number; problem: ApiProblem }
-  | { status: "clock-skew"; httpStatus: number; problem: ApiProblem }
   | { status: "problem"; httpStatus: number; problem: ApiProblem }
   | { status: "timeout"; message: string }
   | { status: "response-too-large"; httpStatus: number; message: string }
@@ -67,9 +63,6 @@ export async function runAuthProbe(
   }
   if (result.kind === "problem") {
     const { httpStatus, problem } = result;
-    if (isAuthStatus(httpStatus) && isLikelyClockSkew(problem)) {
-      return { status: "clock-skew", httpStatus, problem };
-    }
     if (
       httpStatus === 403 &&
       result.problemSource === "problem-json" &&

@@ -1,7 +1,7 @@
 import type { ApiProblem } from "../problem/problem-response";
 
 import type { ApiClient } from "./client";
-import { isAuthStatus, isLikelyClockSkew } from "./api-problem-classification";
+import { isAuthStatus } from "./api-problem-classification";
 import {
   isAnalysisResultListCursorToken,
   isAnalysisResultListCursorTokenOrNull,
@@ -55,7 +55,6 @@ export type JobAnalysisResultListResult =
       response: JobAnalysisResultListSuccess;
     }
   | { status: "auth-failure"; httpStatus: number; problem: ApiProblem }
-  | { status: "clock-skew"; httpStatus: number; problem: ApiProblem }
   | { status: "problem"; httpStatus: number; problem: ApiProblem }
   | { status: "malformed-success"; httpStatus: number; problem: ApiProblem }
   | { status: "timeout"; message: string }
@@ -96,9 +95,6 @@ export async function runJobAnalysisResultList(
   }
   if (result.kind === "problem") {
     const { httpStatus, problem } = result;
-    if (isAuthStatus(httpStatus) && isLikelyClockSkew(problem)) {
-      return { status: "clock-skew", httpStatus, problem };
-    }
     if (isAuthStatus(httpStatus)) {
       return { status: "auth-failure", httpStatus, problem };
     }

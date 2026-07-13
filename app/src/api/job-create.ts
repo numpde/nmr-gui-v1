@@ -1,10 +1,7 @@
 import type { ApiProblem } from "../problem/problem-response";
 
 import type { ApiClient } from "./client";
-import {
-  isAuthStatus,
-  isLikelyClockSkew
-} from "./api-problem-classification";
+import { isAuthStatus } from "./api-problem-classification";
 import {
   isPublicNonEmptyText,
   isSha256Fingerprint
@@ -48,7 +45,6 @@ export type JobCreateSuccess = {
 export type JobCreateResult =
   | { status: "success"; httpStatus: 200 | 201; response: JobCreateSuccess }
   | { status: "auth-failure"; httpStatus: number; problem: ApiProblem }
-  | { status: "clock-skew"; httpStatus: number; problem: ApiProblem }
   | { status: "problem"; httpStatus: number; problem: ApiProblem }
   | {
       status: "transport-ambiguous";
@@ -103,9 +99,6 @@ export async function runJobCreate(
   }
   if (result.kind === "problem") {
     const { httpStatus, problem } = result;
-    if (isAuthStatus(httpStatus) && isLikelyClockSkew(problem)) {
-      return { status: "clock-skew", httpStatus, problem };
-    }
     if (isAuthStatus(httpStatus)) {
       return { status: "auth-failure", httpStatus, problem };
     }

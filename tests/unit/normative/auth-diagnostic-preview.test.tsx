@@ -858,7 +858,7 @@ describe("NMR workspace credential and signed workflows", () => {
     ).toBe("No signed request has run.");
   });
 
-  it("shows route-reached, auth failure, and likely clock-skew probe states", async () => {
+  it("shows route-reached and auth failures without inferring their cause", async () => {
     const user = userEvent.setup();
     const probeResults: AuthProbeResult[] = [
       {
@@ -876,7 +876,7 @@ describe("NMR workspace credential and signed workflows", () => {
         problem: { status: 401, title: "Invalid signature" }
       },
       {
-        status: "clock-skew",
+        status: "auth-failure",
         httpStatus: 401,
         problem: { status: 401, title: "Signature expired" }
       }
@@ -915,7 +915,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Check API credential" }));
     await waitFor(() => {
       expect(
-        screen.getAllByText("Likely clock skew (401): Signature expired").length
+        screen.getAllByText("Auth failure (401): Signature expired").length
       ).toBeGreaterThan(0);
     });
   });

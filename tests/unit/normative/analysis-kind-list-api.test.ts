@@ -160,7 +160,7 @@ describe("analysis-kind-list API boundary", () => {
         request(),
         response(403, "Signature expired", "outside the accepted clock window")
       )
-    ).resolves.toMatchObject({ status: "clock-skew", httpStatus: 403 });
+    ).resolves.toMatchObject({ status: "auth-failure", httpStatus: 403 });
     await expect(
       runAnalysisKindList(
         request(),

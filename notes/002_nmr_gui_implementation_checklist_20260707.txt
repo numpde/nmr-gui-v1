@@ -577,8 +577,8 @@ Checklist:
       - [x] signed headers with private material redacted
 - [x] Add optional live authenticated probe after selecting the cheapest safe
       API endpoint from the generated contract.
-- [x] Show API success, auth failure, problem response, and likely clock-skew
-      failure states.
+- [x] Show API success, auth failure, and problem response states without
+      inferring private authentication causes from problem prose.
 - [x] Show an unsupported-browser state when native Web Crypto Ed25519 is not
       available.
 - [x] Add developer panel with request/response details and verbose

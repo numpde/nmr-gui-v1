@@ -108,7 +108,7 @@ type AuthPreviewPorts = {
 
 type DiscoveryFailure =
   | { status: "invalid"; message: string }
-  | { status: "auth-failure" | "clock-skew" | "problem" | "malformed-success"; httpStatus: number; title: string }
+  | { status: "auth-failure" | "problem" | "malformed-success"; httpStatus: number; title: string }
   | { status: "timeout" | "network-error"; message: string }
   | { status: "response-too-large"; httpStatus: number; message: string };
 
@@ -161,7 +161,6 @@ type ProbeState =
   | { status: "reached-protected-route"; httpStatus: number; title: string }
   | { status: "reached-absent-job"; httpStatus: number; title: string }
   | { status: "auth-failure"; httpStatus: number; title: string }
-  | { status: "clock-skew"; httpStatus: number; title: string }
   | { status: "problem"; httpStatus: number; title: string }
   | { status: "timeout"; message: string }
   | { status: "response-too-large"; httpStatus: number; message: string }
@@ -175,7 +174,7 @@ type RetainedJobPage = {
 type JobListFailure = RetainedJobPage & (
   | { status: "invalid"; message: string }
   | {
-      status: "auth-failure" | "clock-skew" | "problem" | "malformed-success";
+      status: "auth-failure" | "problem" | "malformed-success";
       httpStatus: number;
       title: string;
     }
@@ -195,7 +194,6 @@ type JobCreateState =
   | { status: "invalid"; message: string }
   | { status: "success"; httpStatus: number; response: JobCreateSuccess }
   | { status: "auth-failure"; httpStatus: number; title: string }
-  | { status: "clock-skew"; httpStatus: number; title: string }
   | { status: "problem"; httpStatus: number; title: string }
   | {
       status: "transport-ambiguous";
@@ -3220,8 +3218,6 @@ function probeMessage(probe: ProbeState): string {
       return `Credential accepted; diagnostic job absent as expected (${probe.httpStatus})`;
     case "auth-failure":
       return `Auth failure (${probe.httpStatus}): ${probe.title}`;
-    case "clock-skew":
-      return `Likely clock skew (${probe.httpStatus}): ${probe.title}`;
     case "problem":
       return `Problem (${probe.httpStatus}): ${probe.title}`;
     case "network-error":
@@ -3243,8 +3239,6 @@ function jobListMessage(jobList: Exclude<JobListState, { status: "success" }>): 
       return jobList.message;
     case "auth-failure":
       return `Auth failure (${jobList.httpStatus}): ${jobList.title}`;
-    case "clock-skew":
-      return `Likely clock skew (${jobList.httpStatus}): ${jobList.title}`;
     case "problem":
       return `Problem (${jobList.httpStatus}): ${jobList.title}`;
     case "malformed-success":
@@ -3270,8 +3264,6 @@ function jobCreateMessage(jobCreate: JobCreateState): string {
       return `${jobCreate.response.replayed ? "Already submitted" : "Submitted"} (${jobCreate.httpStatus}): ${jobCreate.response.jobRef}`;
     case "auth-failure":
       return `Auth failure (${jobCreate.httpStatus}): ${jobCreate.title}`;
-    case "clock-skew":
-      return `Likely clock skew (${jobCreate.httpStatus}): ${jobCreate.title}`;
     case "problem":
       return `Problem (${jobCreate.httpStatus}): ${jobCreate.title}`;
     case "transport-ambiguous":

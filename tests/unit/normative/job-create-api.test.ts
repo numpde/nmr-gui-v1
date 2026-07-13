@@ -457,7 +457,7 @@ describe("job-create API transport", () => {
     });
   });
 
-  it("decodes non-2xx problem envelopes and classifies auth failures and clock skew", async () => {
+  it("classifies auth failures without inferring a private server-side cause", async () => {
     const authFailure = vi.fn(
       async () =>
         new Response(JSON.stringify({
@@ -471,7 +471,7 @@ describe("job-create API transport", () => {
           headers: { "content-type": "application/problem+json" }
         })
     );
-    const clockSkew = vi.fn(
+    const clockLikeAuthFailure = vi.fn(
       async () =>
         new Response(
           JSON.stringify({
@@ -497,9 +497,9 @@ describe("job-create API transport", () => {
       problem: { status: 401, title: "Invalid signature", type: "urn:nmr-api:problem:invalid-signature", requestId: "req-401" }
     });
     await expect(
-      runJobCreate(signedJobCreateRequest(), clockSkew)
+      runJobCreate(signedJobCreateRequest(), clockLikeAuthFailure)
     ).resolves.toEqual({
-      status: "clock-skew",
+      status: "auth-failure",
       httpStatus: 403,
       problem: {
         status: 403,
