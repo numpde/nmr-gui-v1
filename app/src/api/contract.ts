@@ -15,6 +15,7 @@ import {
   PROJECT_LIST_CURSOR_PATTERN,
   RESOURCE_REF_PATTERN
 } from "./api-scalars";
+import { hasExactKeys } from "./api-response-shape";
 
 type PublicApiContract = {
   components?: unknown;
@@ -24,10 +25,12 @@ type PublicApiContract = {
 type PublicApiOperation = {
   security?: unknown;
   parameters?: unknown;
+  responses?: unknown;
   "x-nmr-requires-content-digest"?: unknown;
   "x-nmr-max-body-bytes"?: unknown;
   "x-nmr-max-specification-depth"?: unknown;
   "x-nmr-max-query-bytes"?: unknown;
+  "x-nmr-outcome-certainty"?: unknown;
 };
 
 const publicApiContract = apiContract as PublicApiContract;
@@ -212,6 +215,15 @@ export function getJobCreateOperation(): ApiOperation {
     method: "POST",
     pathTemplate: JOB_CREATE_PATH_TEMPLATE
   };
+}
+
+export function isDefinitiveJobCreateRejectionStatus(
+  httpStatus: number
+): boolean {
+  const certainty = requireJobCreateOutcomeCertainty(
+    getJobCreateContractOperation()
+  );
+  return certainty.rejectedStatuses.includes(httpStatus);
 }
 
 export function getProjectListOperation(): ApiOperation {
@@ -447,7 +459,7 @@ function getJobAnalysisResultReadContractOperation(): PublicApiOperation {
     !hasRequiredPathParameterSchemaRef(
       operation.parameters,
       "job_ref",
-      "NonEmptyText"
+      "ResourceRef"
     ) ||
     !hasRequiredPathParameterSchemaRef(
       operation.parameters,
@@ -529,6 +541,7 @@ function getJobCreateContractOperation(): PublicApiOperation {
       "API contract job-create operation must be signed, content-bearing, and budgeted."
     );
   }
+  requireJobCreateOutcomeCertainty(operation);
   if (
     !hasJsonRequestBodySchema(operation, JOB_CREATE_REQUEST_SCHEMA) ||
     !hasJsonResponseSchema(operation, "200", JOB_CREATE_RESPONSE_SCHEMA) ||
@@ -551,6 +564,69 @@ function getJobCreateContractOperation(): PublicApiOperation {
     );
   }
   return operation;
+}
+
+type JobCreateOutcomeCertainty = Readonly<{
+  rejectedStatuses: readonly number[];
+}>;
+
+function requireJobCreateOutcomeCertainty(
+  operation: PublicApiOperation
+): JobCreateOutcomeCertainty {
+  const certainty = operation["x-nmr-outcome-certainty"];
+  if (
+    !isRecord(certainty) ||
+    !hasExactKeys(certainty, [
+      "committed-statuses",
+      "otherwise",
+      "rejected-statuses"
+    ]) ||
+    !hasExactNumberArray(certainty["committed-statuses"], [200, 201]) ||
+    certainty.otherwise !== "unconfirmed" ||
+    !isUniqueHttpStatusArray(certainty["rejected-statuses"]) ||
+    certainty["rejected-statuses"].some((status) => status === 200 || status === 201) ||
+    !hasResponseEntries(
+      operation.responses,
+      [...certainty["rejected-statuses"], "default"]
+    )
+  ) {
+    throw new Error(
+      "API contract Job-create operation must publish closed outcome certainty."
+    );
+  }
+  return { rejectedStatuses: certainty["rejected-statuses"] };
+}
+
+function hasResponseEntries(
+  responses: unknown,
+  statuses: readonly (number | string)[]
+): boolean {
+  return (
+    isRecord(responses) &&
+    statuses.every((status) =>
+      Object.prototype.hasOwnProperty.call(responses, String(status))
+    )
+  );
+}
+
+function hasExactNumberArray(value: unknown, expected: readonly number[]): boolean {
+  return (
+    Array.isArray(value) &&
+    value.length === expected.length &&
+    value.every((item, index) => item === expected[index])
+  );
+}
+
+function isUniqueHttpStatusArray(value: unknown): value is number[] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every(
+      (status) =>
+        Number.isInteger(status) && status >= 400 && status <= 499
+    ) &&
+    new Set(value).size === value.length
+  );
 }
 
 function getJobListContractOperation(): PublicApiOperation {
@@ -1341,7 +1417,7 @@ function hasAnalysisResultReadResponseSchema(): boolean {
     hasPropertySchemaRef(
       JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA,
       "job_ref",
-      "NonEmptyText"
+      "ResourceRef"
     ) &&
     hasPropertySchemaRef(
       JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA,

@@ -129,7 +129,7 @@ describe("job-create API transport", () => {
     await expect(
       runJobCreate(request, fetchImpl)
     ).resolves.toMatchObject({
-      status: "success",
+      status: "committed",
       httpStatus: 201
     });
 
@@ -192,7 +192,7 @@ describe("job-create API transport", () => {
         }, fetchImpl
       )
     ).resolves.toMatchObject({
-      status: "success",
+      status: "committed",
       httpStatus: 201
     });
     expect(fetchImpl).toHaveBeenCalledWith("https://api.example.test/v1/jobs", {
@@ -256,7 +256,7 @@ describe("job-create API transport", () => {
     await expect(
       runJobCreate(signedJobCreateRequest(), fetchImpl)
     ).resolves.toEqual({
-      status: "success",
+      status: "committed",
       httpStatus: status,
       response: {
         schemaId: "nmr.job.create.response.v1",
@@ -288,7 +288,7 @@ describe("job-create API transport", () => {
     await expect(
       runJobCreate(signedJobCreateRequest(), fetchImpl)
     ).resolves.toMatchObject({
-      status: "success",
+      status: "committed",
       response: {
         createdAt: "2026-07-09T12:00:00.123456Z"
       }
@@ -310,7 +310,7 @@ describe("job-create API transport", () => {
     await expect(
       runJobCreate(signedJobCreateRequest(), fetchImpl)
     ).resolves.toMatchObject({
-      status: "success",
+      status: "committed",
       response: {
         createdAt: "2026-07-09T12:00:00+00:00"
       }
@@ -363,10 +363,10 @@ describe("job-create API transport", () => {
     await expect(
       runJobCreate(signedJobCreateRequest(), fetchImpl)
     ).resolves.toEqual({
-      status: "transport-ambiguous",
+      status: "unconfirmed",
       cause: "malformed-success",
       httpStatus: 201,
-      message: "Job-create outcome is unknown because the API returned an invalid success response. Retry the exact same submission."
+      message: "The API response could not be verified, so acceptance is unconfirmed. Retry the same submission."
     });
   });
 
@@ -392,10 +392,10 @@ describe("job-create API transport", () => {
     await expect(
       runJobCreate(signedJobCreateRequest(), vi.fn(async () => response()))
     ).resolves.toEqual({
-      status: "transport-ambiguous",
+      status: "unconfirmed",
       cause: "malformed-success",
       httpStatus: 201,
-      message: "Job-create outcome is unknown because the API returned an invalid success response. Retry the exact same submission."
+      message: "The API response could not be verified, so acceptance is unconfirmed. Retry the same submission."
     });
   });
 
@@ -411,13 +411,13 @@ describe("job-create API transport", () => {
     await expect(
       runJobCreate(signedJobCreateRequest(), vi.fn(async () => response))
     ).resolves.toEqual({
-      status: "auth-failure",
+      status: "rejected",
       httpStatus: 401,
       problem: { status: 401, title: "HTTP 401" }
     });
   });
 
-  it("keeps an oversized non-success response definitive", async () => {
+  it("keeps an oversized server-error response unconfirmed", async () => {
     const response = new Response(new ReadableStream(), {
       status: 503,
       headers: {
@@ -429,11 +429,48 @@ describe("job-create API transport", () => {
     await expect(
       runJobCreate(signedJobCreateRequest(), vi.fn(async () => response))
     ).resolves.toEqual({
-      status: "problem",
+      status: "unconfirmed",
+      cause: "unconfirmed-response",
       httpStatus: 503,
-      problem: { status: 503, title: "HTTP 503" }
+      problem: { status: 503, title: "HTTP 503" },
+      message: "Job-create acceptance is unconfirmed because the API did not return a definitive outcome. Retry the same submission."
     });
   });
+
+  it.each([404, 422, 500, 503])(
+    "keeps unpublished response status %s unconfirmed",
+    async (httpStatus) => {
+      const response = new Response(
+        JSON.stringify({
+          status: httpStatus,
+          title: "No definitive outcome",
+          type: "urn:nmr-api:problem:unconfirmed-test",
+          instance: `urn:nmr-api:request:req-${httpStatus}`,
+          request_id: `req-${httpStatus}`
+        }),
+        {
+          status: httpStatus,
+          headers: { "content-type": "application/problem+json" }
+        }
+      );
+
+      await expect(
+        runJobCreate(signedJobCreateRequest(), vi.fn(async () => response))
+      ).resolves.toEqual({
+        status: "unconfirmed",
+        cause: "unconfirmed-response",
+        httpStatus,
+        problem: {
+          status: httpStatus,
+          title: "No definitive outcome",
+          type: "urn:nmr-api:problem:unconfirmed-test",
+          requestId: `req-${httpStatus}`
+        },
+        message:
+          "Job-create acceptance is unconfirmed because the API did not return a definitive outcome. Retry the same submission."
+      });
+    }
+  );
 
   it.each([
     [200, false],
@@ -450,10 +487,10 @@ describe("job-create API transport", () => {
     await expect(
       runJobCreate(signedJobCreateRequest(), fetchImpl)
     ).resolves.toEqual({
-      status: "transport-ambiguous",
+      status: "unconfirmed",
       cause: "malformed-success",
       httpStatus: status,
-      message: "Job-create outcome is unknown because the API returned an invalid success response. Retry the exact same submission."
+      message: "The API response could not be verified, so acceptance is unconfirmed. Retry the same submission."
     });
   });
 
@@ -492,14 +529,14 @@ describe("job-create API transport", () => {
     await expect(
       runJobCreate(signedJobCreateRequest(), authFailure)
     ).resolves.toEqual({
-      status: "auth-failure",
+      status: "rejected",
       httpStatus: 401,
       problem: { status: 401, title: "Invalid signature", type: "urn:nmr-api:problem:invalid-signature", requestId: "req-401" }
     });
     await expect(
       runJobCreate(signedJobCreateRequest(), clockLikeAuthFailure)
     ).resolves.toEqual({
-      status: "auth-failure",
+      status: "rejected",
       httpStatus: 403,
       problem: {
         status: 403,
@@ -511,7 +548,7 @@ describe("job-create API transport", () => {
     });
   });
 
-  it("classifies generic API problems and network errors without leaking request details", async () => {
+  it("keeps server errors and network failures unconfirmed without leaking request details", async () => {
     const serverProblem = vi.fn(
       async () =>
         new Response("<h1>bad gateway</h1>", {
@@ -528,16 +565,18 @@ describe("job-create API transport", () => {
     await expect(
       runJobCreate(signedJobCreateRequest(), serverProblem)
     ).resolves.toEqual({
-      status: "problem",
+      status: "unconfirmed",
+      cause: "unconfirmed-response",
       httpStatus: 502,
-      problem: { status: 502, title: "HTTP 502" }
+      problem: { status: 502, title: "HTTP 502" },
+      message: "Job-create acceptance is unconfirmed because the API did not return a definitive outcome. Retry the same submission."
     });
     await expect(
       runJobCreate(signedJobCreateRequest(), networkFailure)
     ).resolves.toEqual({
-      status: "transport-ambiguous",
+      status: "unconfirmed",
       cause: "network-error",
-      message: "Job-create outcome is unknown because the network request failed. Retry the exact same submission."
+      message: "The API did not confirm whether this job was accepted because the network request failed. Retry the same submission."
     });
   });
 
@@ -555,9 +594,9 @@ describe("job-create API transport", () => {
     await expect(
       runJobCreate(signedJobCreateRequest(), fetchImpl)
     ).resolves.toEqual({
-      status: "transport-ambiguous",
+      status: "unconfirmed",
       cause: "network-error",
-      message: "Job-create outcome is unknown because the network request failed. Retry the exact same submission."
+      message: "The API did not confirm whether this job was accepted because the network request failed. Retry the same submission."
     });
   });
 
@@ -575,10 +614,10 @@ describe("job-create API transport", () => {
         signedJobCreateRequest(), vi.fn(async () => response)
       )
     ).resolves.toEqual({
-      status: "transport-ambiguous",
+      status: "unconfirmed",
       cause: "response-too-large",
       httpStatus: 201,
-      message: "Job-create outcome is unknown because the response exceeded the client limit. Retry the exact same submission."
+      message: "The API response exceeded the client limit, so acceptance is unconfirmed. Retry the same submission."
     });
   });
 
@@ -597,9 +636,9 @@ describe("job-create API transport", () => {
       );
       await vi.advanceTimersByTimeAsync(30_000);
       await expect(pending).resolves.toEqual({
-        status: "transport-ambiguous",
+        status: "unconfirmed",
         cause: "timeout",
-        message: "Job-create outcome is unknown because the request timed out. Retry the exact same submission."
+        message: "The API did not confirm whether this job was accepted because the response timed out. Retry the same submission."
       });
     } finally {
       vi.useRealTimers();

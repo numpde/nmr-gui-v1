@@ -6,6 +6,7 @@ import {
   buildJobCreatePath,
   getJobCreateOperation,
   getJobSpecificationMaxDepth,
+  isDefinitiveJobCreateRejectionStatus,
   JOB_CREATE_RESPONSE_SCHEMA_ID,
   jsonInteger,
   parseJobCreateBody,
@@ -24,6 +25,15 @@ describe("job-create API contract helper", () => {
   it("anchors the reviewed JobCreateResponseV1 closed envelope", () => {
     expect(() => assertJobCreateResponseContract()).not.toThrow();
     expect(JOB_CREATE_RESPONSE_SCHEMA_ID).toBe("nmr.job.create.response.v1");
+  });
+
+  it("derives definitive rejection statuses from the API contract", () => {
+    for (const status of [400, 401, 403, 409]) {
+      expect(isDefinitiveJobCreateRejectionStatus(status)).toBe(true);
+    }
+    for (const status of [404, 422, 500, 503]) {
+      expect(isDefinitiveJobCreateRejectionStatus(status)).toBe(false);
+    }
   });
 
   it("builds the closed JSON request body shape", () => {

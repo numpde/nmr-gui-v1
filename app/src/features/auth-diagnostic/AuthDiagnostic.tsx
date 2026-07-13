@@ -32,8 +32,7 @@ import {
   buildJobCreateUrl,
   buildUnsignedJobCreateBody,
   runJobCreate,
-  type JobCreateResult,
-  type JobCreateSuccess
+  type JobCreateResult
 } from "../../api/job-create";
 import { createJobCreateOperationRef } from "../../api/job-create-operation-ref";
 import { createJobRef } from "../../api/job-ref";
@@ -77,6 +76,33 @@ import {
   type AnalysisResultListState,
   type AnalysisResultReadState
 } from "../analysis-results/AnalysisResultsPanel";
+import {
+  beginJobCreateSigning,
+  createJobCreateWorkflow,
+  editJobCreateDraft,
+  ensureJobCreateIdentity,
+  jobCreateCanChangeScope,
+  jobCreateCanEdit,
+  jobCreateCanRetryAtOrigin,
+  jobCreateDraft,
+  jobCreateLocksCredential,
+  jobCreateMessage,
+  markJobCreateAwaitingConfirmation,
+  recordJobCreatePortFailure,
+  recordJobCreatePreparationFailure,
+  recordJobCreatePreHandoffFailure,
+  recordJobCreateResult,
+  retryJobCreateUnchanged,
+  resetJobCreateForCredentialChange,
+  resetJobCreateForOriginChange,
+  startNewJobCreate,
+  stopWaitingForJobCreate,
+  type JobCreateDraft,
+  type JobCreateIdentity,
+  type JobCreateSigningWorkflow,
+  type JobCreateWorkflow,
+  type PreparedJobCreateAttempt
+} from "./job-create-workflow";
 
 const MAX_CREDENTIAL_DOCUMENT_BYTES = 64 * 1024;
 const CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE =
@@ -190,36 +216,7 @@ type JobListState =
   | { status: "success"; httpStatus: number; response: JobListSuccess }
   | JobListFailure;
 
-type JobCreateState =
-  | { status: "idle" }
-  | { status: "running" }
-  | { status: "invalid"; message: string }
-  | { status: "success"; httpStatus: number; response: JobCreateSuccess }
-  | { status: "auth-failure"; httpStatus: number; title: string }
-  | { status: "problem"; httpStatus: number; title: string }
-  | {
-      status: "transport-ambiguous";
-      cause:
-        | "timeout"
-        | "network-error"
-        | "response-too-large"
-        | "malformed-success"
-        | "cancelled";
-      httpStatus?: number;
-      message: string;
-    };
-
-type JobCreateDraft = {
-  jobRef: string;
-  operationRef: string;
-  analysisKindRef: string;
-  specificationJson: string;
-};
-
-type JobCreateAttempt = Readonly<JobCreateDraft & { projectRef: string }>;
-type JobSubmissionIdentity = Pick<JobCreateDraft, "jobRef" | "operationRef">;
-
-function createJobSubmissionIdentity(): JobSubmissionIdentity {
+function createJobSubmissionIdentity(): JobCreateIdentity {
   return {
     jobRef: createJobRef(),
     operationRef: createJobCreateOperationRef()
@@ -249,13 +246,6 @@ type SignedJobCreateContext = {
   };
   redactedHeaders: Record<string, string>;
   renderSecrets: string[];
-};
-
-type PreparedJobCreateContext = {
-  attempt: JobCreateAttempt;
-  body: string;
-  specification: JsonIntegerTree;
-  url: string;
 };
 
 type SigningMaterialContext = {
@@ -296,16 +286,15 @@ export function AuthDiagnostic({
     useState<AnalysisResultListState>({ status: "idle" });
   const [analysisResultRead, setAnalysisResultRead] =
     useState<AnalysisResultReadState>({ status: "idle" });
-  const [jobCreate, setJobCreate] = useState<JobCreateState>({ status: "idle" });
-  const [jobCreateDraft, setJobCreateDraft] = useState<JobCreateDraft>({
-    jobRef: "",
-    operationRef: "",
-    analysisKindRef: "",
-    specificationJson: "{}"
-  });
+  const [jobCreate, setJobCreate] = useState<JobCreateWorkflow>(() =>
+    createJobCreateWorkflow({
+      jobRef: "",
+      operationRef: "",
+      analysisKindRef: "",
+      specificationJson: "{}"
+    })
+  );
   const analysisKindRefRef = useRef("");
-  const [jobCreateAttempt, setJobCreateAttempt] =
-    useState<JobCreateAttempt | null>(null);
   const [developerSnapshot, setDeveloperSnapshot] =
     useState<DeveloperSnapshot | null>(null);
   const [verboseLogging, setVerboseLogging] = useState(readVerboseLogging);
@@ -325,6 +314,7 @@ export function AuthDiagnostic({
   const analysisResultListAbortController = useRef<AbortController | null>(null);
   const analysisResultReadAbortController = useRef<AbortController | null>(null);
   const importGeneration = useRef(0);
+  const previousApiOrigin = useRef(apiClient.origin);
   // Keep generation guards because abort cannot roll back a mutation accepted by the server.
   // The latest clicked signed action owns the shared developer details panel;
   // individual result states are still guarded by their own generations.
@@ -369,7 +359,9 @@ export function AuthDiagnostic({
     [authPreviewPorts]
   );
 
-  function invalidateSignedResults() {
+  function invalidateSignedResults(
+    reason: "credential-change" | "origin-change"
+  ) {
     abortActiveRequest(probeAbortController);
     abortActiveRequest(projectDiscoveryAbortController);
     abortActiveRequest(analysisKindDiscoveryAbortController);
@@ -395,14 +387,18 @@ export function AuthDiagnostic({
     setSelectedJobRef("");
     setAnalysisResults({ status: "idle" });
     setAnalysisResultRead({ status: "idle" });
-    setJobCreate({ status: "idle" });
     analysisKindRefRef.current = "";
-    setJobCreateDraft((current) => ({
-      ...current,
-      analysisKindRef: "",
-      ...(jobCreateAttempt === null ? {} : createJobSubmissionIdentity())
-    }));
-    setJobCreateAttempt(null);
+    setJobCreate((current) =>
+      reason === "credential-change"
+        ? resetJobCreateForCredentialChange(
+            current,
+            createJobSubmissionIdentity
+          )
+        : resetJobCreateForOriginChange(
+            current,
+            createJobSubmissionIdentity
+          )
+    );
     setDeveloperSnapshot(null);
   }
 
@@ -412,8 +408,10 @@ export function AuthDiagnostic({
   }, [verboseLogging]);
 
   useEffect(() => {
-    invalidateSignedResults();
-  }, [apiClient.origin, credentialRevision]);
+    if (previousApiOrigin.current === apiClient.origin) return;
+    previousApiOrigin.current = apiClient.origin;
+    invalidateSignedResults("origin-change");
+  }, [apiClient.origin]);
 
   useEffect(() => {
     return () => {
@@ -437,13 +435,9 @@ export function AuthDiagnostic({
   }, []);
 
   function updateProjectRef(nextProjectRef: string) {
-    if (
-      jobCreate.status === "running" ||
-      jobCreate.status === "transport-ambiguous"
-    ) {
+    if (!jobCreateCanChangeScope(jobCreate)) {
       return;
     }
-    const startsNewOperation = jobCreateAttempt !== null;
     abortActiveRequest(jobListAbortController);
     abortActiveRequest(analysisKindDiscoveryAbortController);
     abortActiveRequest(jobCreateAbortController);
@@ -460,8 +454,6 @@ export function AuthDiagnostic({
     setAnalysisResults({ status: "idle" });
     setAnalysisResultRead({ status: "idle" });
     setAnalysisKindDiscovery({ status: "idle" });
-    setJobCreate({ status: "idle" });
-    setJobCreateAttempt(null);
     setDeveloperSnapshot((snapshot) =>
       snapshot !== null && ["analysis-kind-list", "job-list", "job-create", "result-list", "result-read"].includes(snapshot.owner)
         ? null
@@ -470,86 +462,69 @@ export function AuthDiagnostic({
     projectRefRef.current = nextProjectRef;
     setProjectRef(nextProjectRef);
     analysisKindRefRef.current = "";
-    setJobCreateDraft((current) => ({
-      ...current,
-      analysisKindRef: "",
-      ...(startsNewOperation
-        ? createJobSubmissionIdentity()
-        : {})
-    }));
+    setJobCreate((current) =>
+      editJobCreateDraft(
+        current,
+        { analysisKindRef: "" },
+        createJobSubmissionIdentity
+      )
+    );
     if (nextProjectRef !== "") {
       void runAnalysisKindDiscovery(nextProjectRef);
     }
   }
 
   function updateAnalysisKindRef(nextAnalysisKindRef: string) {
-    if (
-      jobCreate.status === "running" ||
-      jobCreate.status === "transport-ambiguous"
-    ) {
+    if (!jobCreateCanChangeScope(jobCreate)) {
       return;
     }
     abortActiveRequest(jobCreateAbortController);
     jobCreateGeneration.current += 1;
-    const startsNewOperation = jobCreateAttempt !== null;
-    setJobCreate({ status: "idle" });
-    setJobCreateAttempt(null);
     setDeveloperSnapshot((snapshot) =>
       snapshot?.owner === "job-create" ? null : snapshot
     );
     analysisKindRefRef.current = nextAnalysisKindRef;
-    setJobCreateDraft((current) => ({
-      ...current,
-      analysisKindRef: nextAnalysisKindRef,
-      ...(startsNewOperation
-        ? createJobSubmissionIdentity()
-        : {})
-    }));
+    setJobCreate((current) =>
+      editJobCreateDraft(
+        current,
+        { analysisKindRef: nextAnalysisKindRef },
+        createJobSubmissionIdentity
+      )
+    );
   }
 
   function updateJobCreateDraft(nextDraft: Partial<JobCreateDraft>) {
-    if (
-      jobCreate.status === "running" ||
-      jobCreate.status === "transport-ambiguous" ||
-      jobCreate.status === "success"
-    ) {
+    if (!jobCreateCanEdit(jobCreate)) {
       return;
     }
     abortActiveRequest(jobCreateAbortController);
     jobCreateGeneration.current += 1;
-    const startsNewOperation = jobCreateAttempt !== null;
-    setJobCreate({ status: "idle" });
-    setJobCreateAttempt(null);
     setDeveloperSnapshot((snapshot) =>
       snapshot?.owner === "job-create" ? null : snapshot
     );
     if (nextDraft.analysisKindRef !== undefined) {
       analysisKindRefRef.current = nextDraft.analysisKindRef;
     }
-    setJobCreateDraft((current) => ({
-      ...current,
-      ...nextDraft,
-      ...(startsNewOperation
-        ? createJobSubmissionIdentity()
-        : {})
-    }));
+    setJobCreate((current) =>
+      editJobCreateDraft(current, nextDraft, createJobSubmissionIdentity)
+    );
   }
 
   function startNewJobSubmission() {
-    if (jobCreate.status === "running") {
+    if (
+      jobCreate.tag === "signing" ||
+      jobCreate.tag === "awaiting-confirmation"
+    ) {
       return;
     }
     abortActiveRequest(jobCreateAbortController);
     jobCreateGeneration.current += 1;
-    setJobCreate({ status: "idle" });
-    setJobCreateAttempt(null);
     setDeveloperSnapshot((snapshot) =>
       snapshot?.owner === "job-create" ? null : snapshot
     );
-    setJobCreateDraft((current) => ({
-      ...current,
-      ...createJobSubmissionIdentity()
-    }));
+    setJobCreate((current) =>
+      startNewJobCreate(current, createJobSubmissionIdentity())
+    );
   }
 
   useEffect(() => {
@@ -634,16 +609,11 @@ export function AuthDiagnostic({
       if (importGeneration.current !== generation) {
         return;
       }
-      invalidateSignedResults();
+      invalidateSignedResults("credential-change");
       setCredential(imported);
       setCredentialRevision((current) => current + 1);
-      setJobCreateDraft((current) =>
-        current.operationRef === "" || current.jobRef === ""
-          ? {
-              ...current,
-              ...createJobSubmissionIdentity()
-            }
-          : current
+      setJobCreate((current) =>
+        ensureJobCreateIdentity(current, createJobSubmissionIdentity)
       );
       setImporting(false);
       setImportError(null);
@@ -708,7 +678,7 @@ export function AuthDiagnostic({
 
   function forgetCredential() {
     if (credentialChangeLocked) return;
-    invalidateSignedResults();
+    invalidateSignedResults("credential-change");
     setCredential(null);
     setCredentialRevision((current) => current + 1);
     setImportMode("file");
@@ -1374,139 +1344,182 @@ export function AuthDiagnostic({
     }
   }
 
-  async function runJobCreateFromCurrentCredential(
-    attempt: JobCreateAttempt = { ...jobCreateDraft, projectRef }
-  ) {
+  function submitJobCreate() {
     if (importMode !== null) return;
+    let prepared: PreparedJobCreateAttempt;
+    try {
+      prepared = prepareJobCreateContext({
+        apiClient,
+        draft: jobCreateDraft(jobCreate),
+        projectRef,
+        ports
+      });
+    } catch (error) {
+      setJobCreate((current) =>
+        recordJobCreatePreparationFailure(
+          current,
+          safeJobCreateActionError(error)
+        )
+      );
+      setDeveloperSnapshot(null);
+      return;
+    }
+    const signing = beginJobCreateSigning(jobCreate, prepared);
+    setJobCreate(signing);
+    void executeJobCreateSigning(signing);
+  }
+
+  function retrySameJobSubmission() {
+    if (!jobCreateCanRetryAtOrigin(jobCreate, apiClient.origin)) {
+      return;
+    }
+    const signing = retryJobCreateUnchanged(jobCreate);
+    setJobCreate(signing);
+    void executeJobCreateSigning(signing);
+  }
+
+  async function executeJobCreateSigning(
+    signing: JobCreateSigningWorkflow
+  ) {
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
+    abortActiveRequest(jobCreateAbortController);
+    jobCreateGeneration.current += 1;
+    const generation = jobCreateGeneration.current;
     if (
       credential === null ||
       !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
     ) {
-      setJobCreate({
-        status: "invalid",
-        message: "Enter a valid HTTPS signing credential before creating a job."
-      });
+      setJobCreate(
+        recordJobCreatePreHandoffFailure(
+          signing,
+          "Enter a valid HTTPS signing credential before creating a job."
+        )
+      );
       setDeveloperSnapshot(null);
       return;
     }
 
-    const frozenAttempt: JobCreateAttempt = { ...attempt };
-    let prepared: PreparedJobCreateContext;
+    let signedJobCreate: SignedJobCreateContext;
     try {
-      prepared = prepareJobCreateContext({
-        apiClient,
-        attempt: frozenAttempt,
+      signedJobCreate = await buildSignedJobCreateContext({
+        credential,
+        prepared: signing.attempt,
         ports
       });
     } catch (error) {
-      setJobCreate({
-        status: "invalid",
-        message: safeJobCreateActionError(error)
-      });
-      setDeveloperSnapshot(null);
+      if (jobCreateGeneration.current !== generation) return;
+      setJobCreate(
+        recordJobCreatePreHandoffFailure(
+          signing,
+          safeJobCreateActionError(error)
+        )
+      );
+      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+        setDeveloperSnapshot(null);
+      }
       return;
     }
-    const workflow = beginSignedWorkflow(
-      jobCreateGeneration,
-      jobCreateAbortController
-    );
-    setJobCreateAttempt(frozenAttempt);
-    setJobCreate({ status: "running" });
-    const currentJobCreateGeneration = workflow.generation;
-    try {
-      const signedJobCreate = await buildSignedJobCreateContext({
-        credential,
-        prepared,
-        ports
-      });
-      if (jobCreateGeneration.current !== currentJobCreateGeneration) {
-        return;
-      }
-      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
-        setDeveloperSnapshot({
-          owner: "job-create",
-          method: signedJobCreate.signedRequest.method,
-          url: signedJobCreate.signedRequest.url,
-          headers: signedJobCreate.redactedHeaders
-        });
-      }
+    if (jobCreateGeneration.current !== generation) return;
 
-      const result = await ports.runJobCreate(
-        {
-          method: signedJobCreate.signedRequest.method,
-          url: signedJobCreate.signedRequest.url,
-          headers: signedJobCreate.signedRequest.headers,
-          body: signedJobCreate.signedRequest.body,
-          signal: workflow.controller.signal
-        }
+    if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+      setDeveloperSnapshot({
+        owner: "job-create",
+        method: signedJobCreate.signedRequest.method,
+        url: signedJobCreate.signedRequest.url,
+        headers: signedJobCreate.redactedHeaders
+      });
+    }
+
+    const awaiting = markJobCreateAwaitingConfirmation(signing);
+    const controller = new AbortController();
+    jobCreateAbortController.current = controller;
+    setJobCreate(awaiting);
+    let result: JobCreateResult;
+    try {
+      result = await ports.runJobCreate({
+        method: signedJobCreate.signedRequest.method,
+        url: signedJobCreate.signedRequest.url,
+        headers: signedJobCreate.signedRequest.headers,
+        body: signedJobCreate.signedRequest.body,
+        signal: controller.signal
+      });
+    } catch {
+      if (jobCreateGeneration.current !== generation) return;
+      setJobCreate(
+        recordJobCreatePortFailure(
+          awaiting,
+          "The API did not confirm whether this job was accepted. Retry the same submission."
+        )
       );
-      if (jobCreateGeneration.current !== currentJobCreateGeneration) {
-        return;
-      }
-      const nextJobCreate = jobCreateStateFromResult(
-        result,
-        signedJobCreate.renderSecrets
-      );
-      setJobCreate(nextJobCreate);
-      if (nextJobCreate.status === "success") {
-        abortActiveRequest(jobListAbortController);
-        jobListGeneration.current += 1;
-        setJobList({ status: "idle" });
-        selectJob(nextJobCreate.response.jobRef);
-      }
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot({
           owner: "job-create",
           method: signedJobCreate.signedRequest.method,
           url: signedJobCreate.signedRequest.url,
           headers: signedJobCreate.redactedHeaders,
-          ...developerSnapshotFromResult(result, signedJobCreate.renderSecrets)
+          problemTitle:
+            "The Job-create request was handed off, but the client port did not return an outcome."
         });
       }
       verboseLog({
         enabled: verboseLoggingRef.current,
         label: "job-create",
         headers: signedJobCreate.signedRequest.headers,
-        status: "httpStatus" in result ? result.httpStatus : result.status
+        status: "unconfirmed"
       });
-    } catch (error) {
-      if (jobCreateGeneration.current !== currentJobCreateGeneration) {
-        return;
-      }
-      setJobCreate({
-        status: "invalid",
-        message: safeJobCreateActionError(error)
-      });
-      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
-        setDeveloperSnapshot(null);
-      }
+      return;
     } finally {
-      releaseActiveRequest(jobCreateAbortController, workflow.controller);
+      releaseActiveRequest(jobCreateAbortController, controller);
     }
+    if (jobCreateGeneration.current !== generation) return;
+
+    const nextJobCreate = recordJobCreateResult(
+      awaiting,
+      result,
+      (value) => redactText(value, signedJobCreate.renderSecrets)
+    );
+    setJobCreate(nextJobCreate);
+    if (nextJobCreate.tag === "committed") {
+      abortActiveRequest(jobListAbortController);
+      jobListGeneration.current += 1;
+      setJobList({ status: "idle" });
+      selectJob(nextJobCreate.response.jobRef);
+    }
+    if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+      setDeveloperSnapshot({
+        owner: "job-create",
+        method: signedJobCreate.signedRequest.method,
+        url: signedJobCreate.signedRequest.url,
+        headers: signedJobCreate.redactedHeaders,
+        ...developerSnapshotFromResult(result, signedJobCreate.renderSecrets)
+      });
+    }
+    verboseLog({
+      enabled: verboseLoggingRef.current,
+      label: "job-create",
+      headers: signedJobCreate.signedRequest.headers,
+      status: "httpStatus" in result ? result.httpStatus : result.status
+    });
   }
 
-  function retryExactJobSubmission() {
-    if (
-      jobCreate.status !== "transport-ambiguous" ||
-      jobCreateAttempt === null
-    ) {
-      return;
-    }
-    void runJobCreateFromCurrentCredential(jobCreateAttempt);
+  function cancelJobCreatePreparation() {
+    if (jobCreate.tag !== "signing") return;
+    jobCreateGeneration.current += 1;
+    setJobCreate(
+      recordJobCreatePreHandoffFailure(
+        jobCreate,
+        jobCreate.resume.tag === "editing"
+          ? "Preparation cancelled. Nothing was sent."
+          : "Retry preparation cancelled."
+      )
+    );
   }
 
-  function cancelJobSubmission() {
-    if (jobCreate.status !== "running" || jobCreateAttempt === null) {
-      return;
-    }
+  function stopWaitingForJobSubmission() {
+    if (jobCreate.tag !== "awaiting-confirmation") return;
     abortActiveRequest(jobCreateAbortController);
     jobCreateGeneration.current += 1;
-    setJobCreate({
-      status: "transport-ambiguous",
-      cause: "cancelled",
-      message: "Submission was cancelled locally, but the API may have accepted it. Retry the exact same submission."
-    });
+    setJobCreate(stopWaitingForJobCreate(jobCreate));
   }
 
   const currentPreview = deriveCurrentPreview(
@@ -1515,9 +1528,8 @@ export function AuthDiagnostic({
     credentialRevision,
     apiClient.origin
   );
-  const credentialChangeLocked =
-    jobCreate.status === "running" ||
-    jobCreate.status === "transport-ambiguous";
+  const credentialChangeLocked = jobCreateLocksCredential(jobCreate);
+  const currentJobCreateDraft = jobCreateDraft(jobCreate);
 
   return (
     <section className="diagnostic-panel" aria-labelledby="app-title">
@@ -1704,11 +1716,12 @@ export function AuthDiagnostic({
         projectDiscovery={projectDiscovery}
         analysisKindDiscovery={analysisKindDiscovery}
         projectRef={projectRef}
+        apiOrigin={apiClient.origin}
         jobList={jobList}
         selectedJobRef={selectedJobRef}
         analysisResults={analysisResults}
         analysisResultRead={analysisResultRead}
-        jobCreateDraft={jobCreateDraft}
+        jobCreateDraft={currentJobCreateDraft}
         jobCreate={jobCreate}
         credentialImportOpen={importMode !== null}
         verboseLogging={verboseLogging}
@@ -1729,10 +1742,11 @@ export function AuthDiagnostic({
         onLoadMoreResults={(cursor) => void runAnalysisResultListForSelectedJob(cursor)}
         onOpenResult={(item) => void openAnalysisResult(item)}
         onJobCreateDraftChange={updateJobCreateDraft}
-        onRetryExactJobSubmission={retryExactJobSubmission}
-        onCancelJobSubmission={cancelJobSubmission}
+        onRetrySameJobSubmission={retrySameJobSubmission}
+        onCancelJobCreatePreparation={cancelJobCreatePreparation}
+        onStopWaitingForJobSubmission={stopWaitingForJobSubmission}
         onStartNewJobSubmission={startNewJobSubmission}
-        onRunJobCreate={() => void runJobCreateFromCurrentCredential()}
+        onRunJobCreate={submitJobCreate}
         onVerboseLoggingChange={setVerboseLogging}
       />
     </section>
@@ -1745,6 +1759,7 @@ function WorkspacePanel({
   projectDiscovery,
   analysisKindDiscovery,
   projectRef,
+  apiOrigin,
   jobList,
   selectedJobRef,
   analysisResults,
@@ -1768,8 +1783,9 @@ function WorkspacePanel({
   onLoadMoreResults,
   onOpenResult,
   onJobCreateDraftChange,
-  onRetryExactJobSubmission,
-  onCancelJobSubmission,
+  onRetrySameJobSubmission,
+  onCancelJobCreatePreparation,
+  onStopWaitingForJobSubmission,
   onStartNewJobSubmission,
   onRunJobCreate,
   onVerboseLoggingChange
@@ -1779,12 +1795,13 @@ function WorkspacePanel({
   projectDiscovery: ProjectDiscoveryState;
   analysisKindDiscovery: AnalysisKindDiscoveryState;
   projectRef: string;
+  apiOrigin: string;
   jobList: JobListState;
   selectedJobRef: string;
   analysisResults: AnalysisResultListState;
   analysisResultRead: AnalysisResultReadState;
   jobCreateDraft: JobCreateDraft;
-  jobCreate: JobCreateState;
+  jobCreate: JobCreateWorkflow;
   credentialImportOpen: boolean;
   verboseLogging: boolean;
   developerSnapshot: DeveloperSnapshot | null;
@@ -1802,21 +1819,34 @@ function WorkspacePanel({
   onLoadMoreResults: (cursor: string) => void;
   onOpenResult: (item: AnalysisResultListItem) => void;
   onJobCreateDraftChange: (draft: Partial<JobCreateDraft>) => void;
-  onRetryExactJobSubmission: () => void;
-  onCancelJobSubmission: () => void;
+  onRetrySameJobSubmission: () => void;
+  onCancelJobCreatePreparation: () => void;
+  onStopWaitingForJobSubmission: () => void;
   onStartNewJobSubmission: () => void;
   onRunJobCreate: () => void;
   onVerboseLoggingChange: (enabled: boolean) => void;
 }) {
+  const jobCreateRetryAllowed = jobCreateCanRetryAtOrigin(
+    jobCreate,
+    apiOrigin
+  );
+  const jobCreateRetryBlocked =
+    (jobCreate.tag === "unconfirmed" || jobCreate.tag === "rejected") &&
+    !jobCreateRetryAllowed;
   const jobCreateNextActionRef = useRef<HTMLButtonElement>(null);
+  const previousJobCreateTag = useRef(jobCreate.tag);
   useEffect(() => {
+    const previousTag = previousJobCreateTag.current;
+    previousJobCreateTag.current = jobCreate.tag;
     if (
-      jobCreate.status === "transport-ambiguous" ||
-      jobCreate.status === "success"
+      jobCreate.tag === "unconfirmed" ||
+      jobCreate.tag === "committed" ||
+      jobCreate.tag === "rejected" ||
+      (jobCreate.tag === "editing" && previousTag === "signing")
     ) {
       jobCreateNextActionRef.current?.focus();
     }
-  }, [jobCreate.status]);
+  }, [jobCreate.tag, jobCreateRetryAllowed, preview.status]);
 
   if (preview.status === "idle") {
     return null;
@@ -1851,13 +1881,14 @@ function WorkspacePanel({
     );
   }
 
-  const jobCreateDraftLocked =
-    jobCreate.status === "running" ||
-    jobCreate.status === "transport-ambiguous" ||
-    jobCreate.status === "success";
-  const scopeLocked =
-    jobCreate.status === "running" ||
-    jobCreate.status === "transport-ambiguous";
+  const jobCreateDraftLocked = !jobCreateCanEdit(jobCreate);
+  const scopeLocked = !jobCreateCanChangeScope(jobCreate);
+  const jobCreateProjectRef =
+    jobCreate.tag === "editing" ? projectRef : jobCreate.attempt.projectRef;
+  const frozenRecoveryProjectRef =
+    jobCreate.tag === "unconfirmed" && projectRef === ""
+      ? jobCreate.attempt.projectRef
+      : null;
 
   return (
     <section className="preview-panel" aria-label="NMR workspace">
@@ -1910,36 +1941,53 @@ function WorkspacePanel({
         <div className="scope-heading">
           <div>
             <h3>Project scope</h3>
-            <p>Choose once; job discovery and submission use the same project.</p>
+            <p>
+              {frozenRecoveryProjectRef === null
+                ? "Choose once; job discovery and submission use the same project."
+                : "The unconfirmed submission keeps its original project while workspace scope is reset."}
+            </p>
           </div>
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={onLoadProjects}
-            disabled={projectDiscovery.status === "running" || scopeLocked}
-          >
-            {projectDiscovery.status === "running" && !projectDiscovery.loadingMore
-              ? "Loading projects"
-              : "Load projects"}
-          </button>
+          {frozenRecoveryProjectRef === null ? (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={onLoadProjects}
+              disabled={projectDiscovery.status === "running" || scopeLocked}
+            >
+              {projectDiscovery.status === "running" && !projectDiscovery.loadingMore
+                ? "Loading projects"
+                : "Load projects"}
+            </button>
+          ) : null}
         </div>
-        <ProjectDiscoveryView
-          state={projectDiscovery}
-          selectedProjectRef={projectRef}
-          disabled={scopeLocked}
-          onSelect={onProjectRefChange}
-          onLoadMore={onLoadMoreProjects}
-        />
-        {projectRef !== "" ? (
-          <AnalysisKindDiscoveryView
-            state={analysisKindDiscovery}
-            selectedAnalysisKindRef={jobCreateDraft.analysisKindRef}
-            disabled={scopeLocked}
-            onSelect={onAnalysisKindRefChange}
-            onReload={onLoadAnalysisKinds}
-            onLoadMore={onLoadMoreAnalysisKinds}
-          />
-        ) : null}
+        {frozenRecoveryProjectRef === null ? (
+          <>
+            <ProjectDiscoveryView
+              state={projectDiscovery}
+              selectedProjectRef={projectRef}
+              disabled={scopeLocked}
+              onSelect={onProjectRefChange}
+              onLoadMore={onLoadMoreProjects}
+            />
+            {projectRef !== "" ? (
+              <AnalysisKindDiscoveryView
+                state={analysisKindDiscovery}
+                selectedAnalysisKindRef={jobCreateDraft.analysisKindRef}
+                disabled={scopeLocked}
+                onSelect={onAnalysisKindRefChange}
+                onReload={onLoadAnalysisKinds}
+                onLoadMore={onLoadMoreAnalysisKinds}
+              />
+            ) : null}
+          </>
+        ) : (
+          <dl className="preview-facts">
+            <div>
+              <dt>Submission being recovered</dt>
+              <dd>{frozenRecoveryProjectRef}</dd>
+            </div>
+          </dl>
+        )}
       </section>
       <section className="job-create-panel" aria-label="Create job">
         <h3>Create job</h3>
@@ -1967,7 +2015,7 @@ function WorkspacePanel({
             </label>
           </details>
           <dl className="preview-facts selected-scope-facts">
-            <div><dt>Project</dt><dd>{projectRef || "Not selected"}</dd></div>
+            <div><dt>Project</dt><dd>{jobCreateProjectRef || "Not selected"}</dd></div>
             <div><dt>Analysis kind</dt><dd>{jobCreateDraft.analysisKindRef || "Not selected"}</dd></div>
           </dl>
         </div>
@@ -1984,29 +2032,31 @@ function WorkspacePanel({
           />
         </label>
         <div className="probe-actions">
-          {jobCreate.status === "transport-ambiguous" ? (
+          {jobCreate.tag === "unconfirmed" ? (
             <>
               <button
                 type="button"
                 className="primary-button"
-                ref={jobCreateNextActionRef}
-                onClick={onRetryExactJobSubmission}
+                ref={jobCreateRetryAllowed ? jobCreateNextActionRef : undefined}
+                onClick={onRetrySameJobSubmission}
+                disabled={!jobCreateRetryAllowed}
               >
-                Retry exact submission
+                Retry same submission
               </button>
               <span className="ambiguous-submission-warning">
-                Recommended: retry first. The earlier submission may already
-                have been accepted.
+                Uses the same Job and operation identifiers. The earlier job
+                may already exist.
               </span>
               <button
                 type="button"
                 className="secondary-button"
+                ref={!jobCreateRetryAllowed ? jobCreateNextActionRef : undefined}
                 onClick={onStartNewJobSubmission}
               >
-                Abandon recovery and start new
+                Start a different submission
               </button>
             </>
-          ) : jobCreate.status === "success" ? (
+          ) : jobCreate.tag === "committed" ? (
             <button
               type="button"
               className="primary-button"
@@ -2015,23 +2065,51 @@ function WorkspacePanel({
             >
               Start new submission
             </button>
-          ) : jobCreate.status === "running" ? (
+          ) : jobCreate.tag === "signing" ? (
             <>
               <button type="button" className="primary-button" disabled>
-                Submitting job
+                {jobCreate.resume.tag === "editing"
+                  ? "Preparing secure submission"
+                  : "Preparing a safe retry"}
               </button>
               <button
                 type="button"
                 className="secondary-button"
-                onClick={onCancelJobSubmission}
+                onClick={onCancelJobCreatePreparation}
               >
-                Cancel submission
+                {jobCreate.resume.tag === "editing"
+                  ? "Cancel preparation"
+                  : "Cancel retry preparation"}
               </button>
             </>
+          ) : jobCreate.tag === "awaiting-confirmation" ? (
+            <>
+              <button type="button" className="primary-button" disabled>
+                Waiting for API confirmation
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={onStopWaitingForJobSubmission}
+              >
+                Stop waiting
+              </button>
+            </>
+          ) : jobCreate.tag === "rejected" ? (
+            <button
+              type="button"
+              className="secondary-button"
+              ref={jobCreateNextActionRef}
+              onClick={onRetrySameJobSubmission}
+              disabled={credentialImportOpen || !jobCreateRetryAllowed}
+            >
+              Try same submission again
+            </button>
           ) : (
             <button
               type="button"
               className="primary-button"
+              ref={jobCreateNextActionRef}
               onClick={onRunJobCreate}
               disabled={
                 projectRef === "" ||
@@ -2045,7 +2123,9 @@ function WorkspacePanel({
             </button>
           )}
           <span role="status">
-            {jobCreateMessage(jobCreate)}
+            {jobCreateRetryBlocked
+              ? "This submission targets a different API origin. Restore that origin to retry, or start a different submission."
+              : jobCreateMessage(jobCreate)}
           </span>
         </div>
         <JobCreateResultView jobCreate={jobCreate} />
@@ -2101,8 +2181,8 @@ function WorkspacePanel({
   );
 }
 
-function JobCreateResultView({ jobCreate }: { jobCreate: JobCreateState }) {
-  if (jobCreate.status !== "success") {
+function JobCreateResultView({ jobCreate }: { jobCreate: JobCreateWorkflow }) {
+  if (jobCreate.tag !== "committed") {
     return null;
   }
   return (
@@ -2534,23 +2614,25 @@ async function buildSignedGetContext({
 
 function prepareJobCreateContext({
   apiClient,
-  attempt,
+  draft,
+  projectRef,
   ports
 }: {
   apiClient: ReturnType<typeof createApiClient>;
-  attempt: JobCreateAttempt;
+  draft: JobCreateDraft;
+  projectRef: string;
   ports: AuthPreviewPorts;
-}): PreparedJobCreateContext {
-  const specification = parseJobSpecificationJson(attempt.specificationJson);
+}): PreparedJobCreateAttempt {
+  const specification = parseJobSpecificationJson(draft.specificationJson);
   const body = ports.buildUnsignedJobCreateBody({
-    jobRef: attempt.jobRef,
-    operationRef: attempt.operationRef,
-    projectRef: attempt.projectRef,
-    analysisKindRef: attempt.analysisKindRef,
+    jobRef: draft.jobRef,
+    operationRef: draft.operationRef,
+    projectRef,
+    analysisKindRef: draft.analysisKindRef,
     specification
   });
   const url = ports.buildJobCreateUrl(apiClient);
-  return { attempt, body, specification, url };
+  return { draft: { ...draft }, projectRef, body, specification, url };
 }
 
 async function buildSignedJobCreateContext({
@@ -2559,10 +2641,10 @@ async function buildSignedJobCreateContext({
   ports
 }: {
   credential: ImportedSigningCredential;
-  prepared: PreparedJobCreateContext;
+  prepared: PreparedJobCreateAttempt;
   ports: AuthPreviewPorts;
 }): Promise<SignedJobCreateContext> {
-  const { attempt, body, specification, url } = prepared;
+  const { body, draft, specification, url } = prepared;
   const signingMaterial = await buildSigningMaterialContext({
     method: "POST",
     credentialId: credential.credentialId,
@@ -2606,9 +2688,9 @@ async function buildSignedJobCreateContext({
       signingSecrets: signingMaterial.renderSecrets,
       signedHeaders: signedRequest.headers,
       body: signedBody,
-      rawSpecificationJson: attempt.specificationJson,
+      rawSpecificationJson: draft.specificationJson,
       specification,
-      attempt
+      attempt: prepared
     })
   };
 }
@@ -2816,7 +2898,7 @@ function jobCreateRenderSecrets({
   body: string;
   rawSpecificationJson: string;
   specification: JsonIntegerTree;
-  attempt: JobCreateAttempt;
+  attempt: PreparedJobCreateAttempt;
 }): string[] {
   const serializedSpecification = JSON.stringify(specification);
   // redactText is substring based. Keep full body-bearing values protected, but
@@ -2830,10 +2912,10 @@ function jobCreateRenderSecrets({
       isHighSignalTextSecret
     ),
     ...[
-      attempt.jobRef,
-      attempt.operationRef,
+      attempt.draft.jobRef,
+      attempt.draft.operationRef,
       attempt.projectRef,
-      attempt.analysisKindRef
+      attempt.draft.analysisKindRef
     ].filter(isHighSignalIdentifierSecret)
   ];
 }
@@ -2891,13 +2973,19 @@ function developerSnapshotFromResult(
   if (
     result.status === "network-error" ||
     result.status === "timeout" ||
-    result.status === "transport-ambiguous"
+    result.status === "unconfirmed"
   ) {
     return {
       ...("httpStatus" in result
         ? { responseStatus: result.httpStatus }
         : {}),
-      problemTitle: redactText(result.message, secrets)
+      problemTitle: redactText(
+        result.status === "unconfirmed" &&
+          result.cause === "unconfirmed-response"
+          ? result.problem.title
+          : result.message,
+        secrets
+      )
     };
   }
   if (result.status === "response-too-large") {
@@ -2906,7 +2994,7 @@ function developerSnapshotFromResult(
       problemTitle: redactText(result.message, secrets)
     };
   }
-  if (result.status === "success") {
+  if (result.status === "success" || result.status === "committed") {
     return {
       responseStatus: result.httpStatus
     };
@@ -3036,28 +3124,6 @@ function discoveryMessage(state: DiscoveryFailure, fallback: string): string {
   if ("title" in state) return `${fallback} (${state.httpStatus}): ${state.title}`;
   if (state.status === "response-too-large") return `${state.message} (${state.httpStatus})`;
   return state.message;
-}
-
-function jobCreateStateFromResult(
-  result: JobCreateResult,
-  secrets: readonly string[] = []
-): JobCreateState {
-  if (result.status === "transport-ambiguous") {
-    return {
-      status: "transport-ambiguous",
-      cause: result.cause,
-      ...("httpStatus" in result ? { httpStatus: result.httpStatus } : {}),
-      message: redactText(result.message, secrets)
-    };
-  }
-  if (result.status === "success") {
-    return result;
-  }
-  return {
-    status: result.status,
-    httpStatus: result.httpStatus,
-    title: redactText(result.problem.title, secrets)
-  };
 }
 
 function jobListStateFromResult(
@@ -3275,25 +3341,6 @@ function jobListMessage(jobList: Exclude<JobListState, { status: "success" }>): 
       return jobList.message;
     case "response-too-large":
       return `${jobList.message} (${jobList.httpStatus})`;
-  }
-}
-
-function jobCreateMessage(jobCreate: JobCreateState): string {
-  switch (jobCreate.status) {
-    case "idle":
-      return "Create not run";
-    case "running":
-      return "Creating job";
-    case "invalid":
-      return jobCreate.message;
-    case "success":
-      return `${jobCreate.response.replayed ? "Already submitted" : "Submitted"} (${jobCreate.httpStatus}): ${jobCreate.response.jobRef}`;
-    case "auth-failure":
-      return `Auth failure (${jobCreate.httpStatus}): ${jobCreate.title}`;
-    case "problem":
-      return `Problem (${jobCreate.httpStatus}): ${jobCreate.title}`;
-    case "transport-ambiguous":
-      return jobCreate.message;
   }
 }
 

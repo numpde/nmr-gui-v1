@@ -1,0 +1,261 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  beginJobCreateSigning,
+  createJobCreateWorkflow,
+  editJobCreateDraft,
+  jobCreateDraft,
+  jobCreateCanRetryAtOrigin,
+  jobCreateLocksCredential,
+  markJobCreateAwaitingConfirmation,
+  recordJobCreatePreHandoffFailure,
+  recordJobCreateResult,
+  retryJobCreateUnchanged,
+  resetJobCreateForCredentialChange,
+  resetJobCreateForOriginChange,
+  startNewJobCreate,
+  stopWaitingForJobCreate,
+  type JobCreateDraft,
+  type PreparedJobCreateAttempt
+} from "../../../src/features/auth-diagnostic/job-create-workflow";
+
+const DRAFT: JobCreateDraft = {
+  jobRef: "job:one",
+  operationRef: "operation:one",
+  analysisKindRef: "analysis:nmr",
+  specificationJson: "{}"
+};
+
+const ATTEMPT: PreparedJobCreateAttempt = {
+  draft: DRAFT,
+  projectRef: "project:alpha",
+  body: JSON.stringify({
+    job_ref: DRAFT.jobRef,
+    operation_ref: DRAFT.operationRef,
+    project_ref: "project:alpha",
+    analysis_kind_ref: DRAFT.analysisKindRef,
+    specification: {}
+  }),
+  specification: {},
+  url: "https://api.example.test/v1/jobs"
+};
+
+describe("Job-create workflow", () => {
+  it("keeps the draft identity when preparation fails before handoff", () => {
+    const signing = beginJobCreateSigning(
+      createJobCreateWorkflow(DRAFT),
+      ATTEMPT
+    );
+
+    const editing = recordJobCreatePreHandoffFailure(
+      signing,
+      "Submission could not be signed."
+    );
+
+    expect(editing).toMatchObject({ tag: "editing", draft: DRAFT });
+    expect(jobCreateDraft(editing)).toBe(DRAFT);
+    expect(jobCreateLocksCredential(editing)).toBe(false);
+  });
+
+  it("keeps an unconfirmed attempt frozen through retry preparation failure", () => {
+    const awaiting = markJobCreateAwaitingConfirmation(
+      beginJobCreateSigning(createJobCreateWorkflow(DRAFT), ATTEMPT)
+    );
+    const unconfirmed = stopWaitingForJobCreate(awaiting);
+    const retry = retryJobCreateUnchanged(unconfirmed);
+
+    expect(retry.attempt).toBe(ATTEMPT);
+    const restored = recordJobCreatePreHandoffFailure(
+      retry,
+      "The safe retry could not be prepared."
+    );
+    expect(restored).toMatchObject({
+      tag: "unconfirmed",
+      attempt: ATTEMPT,
+      retryIssue: "The safe retry could not be prepared."
+    });
+    expect(jobCreateLocksCredential(restored)).toBe(true);
+  });
+
+  it("records only semantic committed and rejected outcomes", () => {
+    const awaiting = markJobCreateAwaitingConfirmation(
+      beginJobCreateSigning(createJobCreateWorkflow(DRAFT), ATTEMPT)
+    );
+    const response = {
+      schemaId: "nmr.job.create.response.v1" as const,
+      actorRef: "actor:one",
+      analysisKindRef: DRAFT.analysisKindRef,
+      createdAt: "2026-07-13T09:00:00Z",
+      jobRef: DRAFT.jobRef,
+      operationRef: DRAFT.operationRef,
+      projectRef: ATTEMPT.projectRef,
+      replayed: false,
+      requestFingerprint: `sha256:${"a".repeat(64)}`,
+      specificationFingerprint: `sha256:${"b".repeat(64)}`
+    };
+
+    expect(
+      recordJobCreateResult(
+        awaiting,
+        { status: "committed", httpStatus: 201, response },
+        String
+      )
+    ).toMatchObject({ tag: "committed", attempt: ATTEMPT, response });
+    expect(
+      recordJobCreateResult(
+        awaiting,
+        {
+          status: "rejected",
+          httpStatus: 409,
+          problem: { status: 409, title: "Operation conflict" }
+        },
+        String
+      )
+    ).toMatchObject({
+      tag: "rejected",
+      attempt: ATTEMPT,
+      rejection: { httpStatus: 409, title: "Operation conflict" }
+    });
+  });
+
+  it("rotates identity exactly once on the first edit after rejection", () => {
+    const awaiting = markJobCreateAwaitingConfirmation(
+      beginJobCreateSigning(createJobCreateWorkflow(DRAFT), ATTEMPT)
+    );
+    const rejected = recordJobCreateResult(
+      awaiting,
+      {
+        status: "rejected",
+        httpStatus: 409,
+        problem: { status: 409, title: "Operation conflict" }
+      },
+      String
+    );
+    let identityCalls = 0;
+    const edited = editJobCreateDraft(
+      rejected,
+      { specificationJson: "{\"charge\":1}" },
+      () => {
+        identityCalls += 1;
+        return { jobRef: "job:two", operationRef: "operation:two" };
+      }
+    );
+    const editedAgain = editJobCreateDraft(
+      edited,
+      { specificationJson: "{\"charge\":2}" },
+      () => {
+        identityCalls += 1;
+        return { jobRef: "job:three", operationRef: "operation:three" };
+      }
+    );
+
+    expect(jobCreateDraft(editedAgain)).toMatchObject({
+      jobRef: "job:two",
+      operationRef: "operation:two",
+      specificationJson: "{\"charge\":2}"
+    });
+    expect(identityCalls).toBe(1);
+  });
+
+  it("requires explicit abandonment before replacing an unconfirmed identity", () => {
+    const unconfirmed = stopWaitingForJobCreate(
+      markJobCreateAwaitingConfirmation(
+        beginJobCreateSigning(createJobCreateWorkflow(DRAFT), ATTEMPT)
+      )
+    );
+
+    expect(() =>
+      editJobCreateDraft(unconfirmed, { specificationJson: "{}" }, () => ({
+        jobRef: "job:two",
+        operationRef: "operation:two"
+      }))
+    ).toThrow("Cannot edit Job-create while unconfirmed.");
+    expect(
+      startNewJobCreate(unconfirmed, {
+        jobRef: "job:two",
+        operationRef: "operation:two"
+      })
+    ).toMatchObject({
+      tag: "editing",
+      draft: { jobRef: "job:two", operationRef: "operation:two" }
+    });
+  });
+
+  it("rotates a rejected identity when the credential authority changes", () => {
+    const rejected = recordJobCreateResult(
+      markJobCreateAwaitingConfirmation(
+        beginJobCreateSigning(createJobCreateWorkflow(DRAFT), ATTEMPT)
+      ),
+      {
+        status: "rejected",
+        httpStatus: 409,
+        problem: { status: 409, title: "Operation conflict" }
+      },
+      String
+    );
+
+    expect(
+      resetJobCreateForCredentialChange(rejected, () => ({
+        jobRef: "job:two",
+        operationRef: "operation:two"
+      }))
+    ).toMatchObject({
+      tag: "editing",
+      draft: {
+        jobRef: "job:two",
+        operationRef: "operation:two",
+        analysisKindRef: ""
+      }
+    });
+  });
+
+  it("preserves an unconfirmed attempt but blocks retry at another origin", () => {
+    const unconfirmed = stopWaitingForJobCreate(
+      markJobCreateAwaitingConfirmation(
+        beginJobCreateSigning(createJobCreateWorkflow(DRAFT), ATTEMPT)
+      )
+    );
+    const changed = resetJobCreateForOriginChange(unconfirmed, () => ({
+      jobRef: "job:unused",
+      operationRef: "operation:unused"
+    }));
+
+    expect(changed).toMatchObject({
+      tag: "unconfirmed",
+      attempt: ATTEMPT,
+      uncertainty: { cause: "stopped-waiting" }
+    });
+    expect(jobCreateCanRetryAtOrigin(changed, "https://next.example.test"))
+      .toBe(false);
+    expect(jobCreateCanRetryAtOrigin(changed, "https://api.example.test"))
+      .toBe(true);
+  });
+
+  it("rotates a rejected retry identity if the origin changes during signing", () => {
+    const rejected = recordJobCreateResult(
+      markJobCreateAwaitingConfirmation(
+        beginJobCreateSigning(createJobCreateWorkflow(DRAFT), ATTEMPT)
+      ),
+      {
+        status: "rejected",
+        httpStatus: 409,
+        problem: { status: 409, title: "Operation conflict" }
+      },
+      String
+    );
+
+    expect(
+      resetJobCreateForOriginChange(
+        retryJobCreateUnchanged(rejected),
+        () => ({ jobRef: "job:two", operationRef: "operation:two" })
+      )
+    ).toMatchObject({
+      tag: "editing",
+      draft: {
+        jobRef: "job:two",
+        operationRef: "operation:two",
+        analysisKindRef: ""
+      }
+    });
+  });
+});

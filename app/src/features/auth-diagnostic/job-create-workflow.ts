@@ -1,0 +1,439 @@
+import type { JsonIntegerTree } from "../../api/contract";
+import type { JobCreateResult, JobCreateSuccess } from "../../api/job-create";
+
+export type JobCreateDraft = Readonly<{
+  jobRef: string;
+  operationRef: string;
+  analysisKindRef: string;
+  specificationJson: string;
+}>;
+
+export type JobCreateIdentity = Pick<
+  JobCreateDraft,
+  "jobRef" | "operationRef"
+>;
+
+export type PreparedJobCreateAttempt = Readonly<{
+  draft: JobCreateDraft;
+  projectRef: string;
+  body: string;
+  specification: JsonIntegerTree;
+  url: string;
+}>;
+
+export type JobCreateRejection = Readonly<{
+  httpStatus: number;
+  title: string;
+}>;
+
+export type JobCreateUncertainty = Readonly<{
+  cause:
+    | "timeout"
+    | "network-error"
+    | "response-too-large"
+    | "malformed-success"
+    | "unconfirmed-response"
+    | "port-threw"
+    | "stopped-waiting"
+    | "context-changed";
+  httpStatus?: number;
+  message: string;
+}>;
+
+type SigningResume =
+  | { tag: "editing" }
+  | { tag: "rejected"; rejection: JobCreateRejection }
+  | { tag: "unconfirmed"; uncertainty: JobCreateUncertainty };
+
+export type JobCreateWorkflow =
+  | { tag: "editing"; draft: JobCreateDraft; issue?: string }
+  | {
+      tag: "signing";
+      attempt: PreparedJobCreateAttempt;
+      resume: SigningResume;
+    }
+  | { tag: "awaiting-confirmation"; attempt: PreparedJobCreateAttempt }
+  | {
+      tag: "unconfirmed";
+      attempt: PreparedJobCreateAttempt;
+      uncertainty: JobCreateUncertainty;
+      retryIssue?: string;
+    }
+  | {
+      tag: "rejected";
+      attempt: PreparedJobCreateAttempt;
+      rejection: JobCreateRejection;
+      retryIssue?: string;
+    }
+  | {
+      tag: "committed";
+      attempt: PreparedJobCreateAttempt;
+      httpStatus: 200 | 201;
+      response: JobCreateSuccess;
+    };
+
+export type JobCreateSigningWorkflow = Extract<
+  JobCreateWorkflow,
+  { tag: "signing" }
+>;
+
+export function createJobCreateWorkflow(
+  draft: JobCreateDraft
+): JobCreateWorkflow {
+  return { tag: "editing", draft };
+}
+
+export function ensureJobCreateIdentity(
+  workflow: JobCreateWorkflow,
+  createIdentity: () => JobCreateIdentity
+): JobCreateWorkflow {
+  if (workflow.tag !== "editing") {
+    return workflow;
+  }
+  if (workflow.draft.jobRef !== "" && workflow.draft.operationRef !== "") {
+    return workflow;
+  }
+  return {
+    tag: "editing",
+    draft: { ...workflow.draft, ...createIdentity() }
+  };
+}
+
+export function jobCreateDraft(
+  workflow: JobCreateWorkflow
+): JobCreateDraft {
+  return workflow.tag === "editing" ? workflow.draft : workflow.attempt.draft;
+}
+
+export function editJobCreateDraft(
+  workflow: JobCreateWorkflow,
+  patch: Partial<JobCreateDraft>,
+  createIdentity: () => JobCreateIdentity
+): JobCreateWorkflow {
+  if (workflow.tag === "editing") {
+    return {
+      tag: "editing",
+      draft: { ...workflow.draft, ...patch }
+    };
+  }
+  if (workflow.tag === "rejected" || workflow.tag === "committed") {
+    return {
+      tag: "editing",
+      draft: {
+        ...workflow.attempt.draft,
+        ...createIdentity(),
+        ...patch
+      }
+    };
+  }
+  throw new Error(`Cannot edit Job-create while ${workflow.tag}.`);
+}
+
+export function startNewJobCreate(
+  workflow: JobCreateWorkflow,
+  nextIdentity: JobCreateIdentity
+): JobCreateWorkflow {
+  if (
+    workflow.tag === "signing" ||
+    workflow.tag === "awaiting-confirmation"
+  ) {
+    throw new Error(`Cannot start a new Job-create while ${workflow.tag}.`);
+  }
+  return {
+    tag: "editing",
+    draft: { ...jobCreateDraft(workflow), ...nextIdentity }
+  };
+}
+
+export function resetJobCreateForCredentialChange(
+  workflow: JobCreateWorkflow,
+  createIdentity: () => JobCreateIdentity
+): JobCreateWorkflow {
+  if (jobCreateLocksCredential(workflow)) {
+    throw new Error(`Cannot change credential while ${workflow.tag}.`);
+  }
+  if (workflow.tag === "rejected" || workflow.tag === "committed") {
+    return {
+      tag: "editing",
+      draft: {
+        ...workflow.attempt.draft,
+        ...createIdentity(),
+        analysisKindRef: ""
+      }
+    };
+  }
+  const draft = jobCreateDraft(workflow);
+  return {
+    tag: "editing",
+    draft: { ...draft, analysisKindRef: "" }
+  };
+}
+
+export function resetJobCreateForOriginChange(
+  workflow: JobCreateWorkflow,
+  createIdentity: () => JobCreateIdentity
+): JobCreateWorkflow {
+  if (
+    workflow.tag === "signing" &&
+    workflow.resume.tag === "unconfirmed"
+  ) {
+    return {
+      tag: "unconfirmed",
+      attempt: workflow.attempt,
+      uncertainty: workflow.resume.uncertainty
+    };
+  }
+  if (workflow.tag === "awaiting-confirmation") {
+    return contextChanged(workflow.attempt);
+  }
+  if (workflow.tag === "unconfirmed") {
+    return workflow;
+  }
+  if (
+    workflow.tag === "rejected" ||
+    workflow.tag === "committed" ||
+    (workflow.tag === "signing" && workflow.resume.tag === "rejected")
+  ) {
+    return {
+      tag: "editing",
+      draft: {
+        ...workflow.attempt.draft,
+        ...createIdentity(),
+        analysisKindRef: ""
+      }
+    };
+  }
+  const draft = jobCreateDraft(workflow);
+  return {
+    tag: "editing",
+    draft: { ...draft, analysisKindRef: "" }
+  };
+}
+
+export function recordJobCreatePreparationFailure(
+  workflow: JobCreateWorkflow,
+  message: string
+): JobCreateWorkflow {
+  if (workflow.tag !== "editing") {
+    throw new Error(`Cannot record preparation failure while ${workflow.tag}.`);
+  }
+  return {
+    tag: "editing",
+    draft: workflow.draft,
+    issue: message
+  };
+}
+
+export function beginJobCreateSigning(
+  workflow: JobCreateWorkflow,
+  attempt: PreparedJobCreateAttempt
+): JobCreateSigningWorkflow {
+  if (workflow.tag !== "editing" || !sameDraft(workflow.draft, attempt.draft)) {
+    throw new Error("Prepared Job-create attempt does not match the editable draft.");
+  }
+  return { tag: "signing", attempt, resume: { tag: "editing" } };
+}
+
+export function retryJobCreateUnchanged(
+  workflow: JobCreateWorkflow
+): JobCreateSigningWorkflow {
+  if (workflow.tag === "rejected") {
+    return {
+      tag: "signing",
+      attempt: workflow.attempt,
+      resume: { tag: "rejected", rejection: workflow.rejection }
+    };
+  }
+  if (workflow.tag === "unconfirmed") {
+    return {
+      tag: "signing",
+      attempt: workflow.attempt,
+      resume: { tag: "unconfirmed", uncertainty: workflow.uncertainty }
+    };
+  }
+  throw new Error(`Cannot retry Job-create while ${workflow.tag}.`);
+}
+
+export function recordJobCreatePreHandoffFailure(
+  workflow: JobCreateWorkflow,
+  message: string
+): JobCreateWorkflow {
+  if (workflow.tag !== "signing") {
+    throw new Error(`Cannot record signing failure while ${workflow.tag}.`);
+  }
+  if (workflow.resume.tag === "editing") {
+    return {
+      tag: "editing",
+      draft: workflow.attempt.draft,
+      issue: message
+    };
+  }
+  if (workflow.resume.tag === "rejected") {
+    return {
+      tag: "rejected",
+      attempt: workflow.attempt,
+      rejection: workflow.resume.rejection,
+      retryIssue: message
+    };
+  }
+  return {
+    tag: "unconfirmed",
+    attempt: workflow.attempt,
+    uncertainty: workflow.resume.uncertainty,
+    retryIssue: message
+  };
+}
+
+export function markJobCreateAwaitingConfirmation(
+  workflow: JobCreateWorkflow
+): JobCreateWorkflow {
+  if (workflow.tag !== "signing") {
+    throw new Error(`Cannot hand off Job-create while ${workflow.tag}.`);
+  }
+  return { tag: "awaiting-confirmation", attempt: workflow.attempt };
+}
+
+export function recordJobCreateResult(
+  workflow: JobCreateWorkflow,
+  result: JobCreateResult,
+  redact: (value: string) => string
+): JobCreateWorkflow {
+  if (workflow.tag !== "awaiting-confirmation") {
+    throw new Error(`Cannot record Job-create result while ${workflow.tag}.`);
+  }
+  if (result.status === "committed") {
+    return {
+      tag: "committed",
+      attempt: workflow.attempt,
+      httpStatus: result.httpStatus,
+      response: result.response
+    };
+  }
+  if (result.status === "rejected") {
+    return {
+      tag: "rejected",
+      attempt: workflow.attempt,
+      rejection: {
+        httpStatus: result.httpStatus,
+        title: redact(result.problem.title)
+      }
+    };
+  }
+  return {
+    tag: "unconfirmed",
+    attempt: workflow.attempt,
+    uncertainty: {
+      cause: result.cause,
+      ...("httpStatus" in result ? { httpStatus: result.httpStatus } : {}),
+      message: redact(result.message)
+    }
+  };
+}
+
+export function recordJobCreatePortFailure(
+  workflow: JobCreateWorkflow,
+  message: string
+): JobCreateWorkflow {
+  if (workflow.tag !== "awaiting-confirmation") {
+    throw new Error(`Cannot record Job-create port failure while ${workflow.tag}.`);
+  }
+  return {
+    tag: "unconfirmed",
+    attempt: workflow.attempt,
+    uncertainty: { cause: "port-threw", message }
+  };
+}
+
+export function stopWaitingForJobCreate(
+  workflow: JobCreateWorkflow
+): JobCreateWorkflow {
+  if (workflow.tag !== "awaiting-confirmation") {
+    throw new Error(`Cannot stop waiting for Job-create while ${workflow.tag}.`);
+  }
+  return {
+    tag: "unconfirmed",
+    attempt: workflow.attempt,
+    uncertainty: {
+      cause: "stopped-waiting",
+      message:
+        "Stopped waiting. The API did not confirm whether this job was accepted. Retry the same submission."
+    }
+  };
+}
+
+export function jobCreateCanEdit(workflow: JobCreateWorkflow): boolean {
+  return workflow.tag === "editing" || workflow.tag === "rejected";
+}
+
+export function jobCreateCanChangeScope(workflow: JobCreateWorkflow): boolean {
+  return (
+    workflow.tag === "editing" ||
+    workflow.tag === "rejected" ||
+    workflow.tag === "committed"
+  );
+}
+
+export function jobCreateLocksCredential(workflow: JobCreateWorkflow): boolean {
+  return (
+    workflow.tag === "signing" ||
+    workflow.tag === "awaiting-confirmation" ||
+    workflow.tag === "unconfirmed"
+  );
+}
+
+export function jobCreateCanRetryAtOrigin(
+  workflow: JobCreateWorkflow,
+  apiOrigin: string
+): boolean {
+  return (
+    (workflow.tag === "rejected" || workflow.tag === "unconfirmed") &&
+    new URL(workflow.attempt.url).origin === apiOrigin
+  );
+}
+
+export function jobCreateMessage(workflow: JobCreateWorkflow): string {
+  switch (workflow.tag) {
+    case "editing":
+      return workflow.issue ?? "Create not run";
+    case "signing":
+      return workflow.resume.tag === "editing"
+        ? "Preparing secure submission"
+        : "Preparing a safe retry";
+    case "awaiting-confirmation":
+      return "Waiting for API confirmation";
+    case "unconfirmed":
+      return workflow.retryIssue === undefined
+        ? workflow.uncertainty.message
+        : `${workflow.retryIssue} The earlier submission is still unconfirmed.`;
+    case "rejected":
+      return (
+        workflow.retryIssue ??
+        `Not accepted (${workflow.rejection.httpStatus}): ${workflow.rejection.title}`
+      );
+    case "committed":
+      return `${workflow.response.replayed ? "Already submitted" : "Submitted"} (${workflow.httpStatus}): ${workflow.response.jobRef}`;
+  }
+}
+
+function sameDraft(left: JobCreateDraft, right: JobCreateDraft): boolean {
+  return (
+    left.jobRef === right.jobRef &&
+    left.operationRef === right.operationRef &&
+    left.analysisKindRef === right.analysisKindRef &&
+    left.specificationJson === right.specificationJson
+  );
+}
+
+function contextChanged(
+  attempt: PreparedJobCreateAttempt
+): JobCreateWorkflow {
+  return {
+    tag: "unconfirmed",
+    attempt,
+    uncertainty: {
+      cause: "context-changed",
+      message:
+        "The API origin changed before job acceptance was confirmed. Retry the same submission or start a different submission."
+    }
+  };
+}

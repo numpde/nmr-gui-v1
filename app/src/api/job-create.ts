@@ -1,7 +1,6 @@
 import type { ApiProblem } from "../problem/problem-response";
 
 import type { ApiClient } from "./client";
-import { isAuthStatus } from "./api-problem-classification";
 import {
   isPublicNonEmptyText,
   isSha256Fingerprint
@@ -13,6 +12,7 @@ import {
 import {
   buildJobCreateBody,
   buildJobCreatePath,
+  isDefinitiveJobCreateRejectionStatus,
   JOB_CREATE_RESPONSE_KEYS,
   JOB_CREATE_RESPONSE_SCHEMA_ID,
   parseJobCreateBody,
@@ -43,19 +43,31 @@ export type JobCreateSuccess = {
 };
 
 export type JobCreateResult =
-  | { status: "success"; httpStatus: 200 | 201; response: JobCreateSuccess }
-  | { status: "auth-failure"; httpStatus: number; problem: ApiProblem }
-  | { status: "problem"; httpStatus: number; problem: ApiProblem }
+  | { status: "committed"; httpStatus: 200 | 201; response: JobCreateSuccess }
   | {
-      status: "transport-ambiguous";
+      status: "rejected";
+      httpStatus: number;
+      problem: ApiProblem;
+    }
+  | {
+      status: "unconfirmed";
       cause: "timeout" | "network-error";
       message: string;
     }
   | {
-      status: "transport-ambiguous";
-      cause: "response-too-large" | "malformed-success";
+      status: "unconfirmed";
+      cause:
+        | "response-too-large"
+        | "malformed-success";
       httpStatus: number;
       message: string;
+    }
+  | {
+      status: "unconfirmed";
+      cause: "unconfirmed-response";
+      httpStatus: number;
+      message: string;
+      problem: ApiProblem;
     };
 
 export function buildJobCreateUrl(apiClient: ApiClient): string {
@@ -84,30 +96,41 @@ export async function runJobCreate(
   }
   if (result.kind === "timeout") {
     return {
-      status: "transport-ambiguous",
+      status: "unconfirmed",
       cause: "timeout",
-      message: "Job-create outcome is unknown because the request timed out. Retry the exact same submission."
+      message: "The API did not confirm whether this job was accepted because the response timed out. Retry the same submission."
     };
   }
   if (result.kind === "response-too-large") {
     return {
-      status: "transport-ambiguous",
+      status: "unconfirmed",
       cause: "response-too-large",
       httpStatus: result.httpStatus,
-      message: "Job-create outcome is unknown because the response exceeded the client limit. Retry the exact same submission."
+      message: "The API response exceeded the client limit, so acceptance is unconfirmed. Retry the same submission."
     };
   }
   if (result.kind === "problem") {
     const { httpStatus, problem } = result;
-    if (isAuthStatus(httpStatus)) {
-      return { status: "auth-failure", httpStatus, problem };
+    if (isDefinitiveJobCreateRejectionStatus(httpStatus)) {
+      return {
+        status: "rejected",
+        httpStatus,
+        problem
+      };
     }
-    return { status: "problem", httpStatus, problem };
+    return {
+      status: "unconfirmed",
+      cause: "unconfirmed-response",
+      httpStatus,
+      problem,
+      message:
+        "Job-create acceptance is unconfirmed because the API did not return a definitive outcome. Retry the same submission."
+    };
   }
   return {
-    status: "transport-ambiguous",
+    status: "unconfirmed",
     cause: "network-error",
-    message: "Job-create outcome is unknown because the network request failed. Retry the exact same submission."
+    message: "The API did not confirm whether this job was accepted because the network request failed. Retry the same submission."
   };
 }
 
@@ -153,7 +176,7 @@ function decodeJobCreateSuccess(
       return malformedSuccess(httpStatus);
     }
     return {
-      status: "success",
+      status: "committed",
       httpStatus,
       response
     };
@@ -207,9 +230,9 @@ function parseJobCreateResponse(
 
 function malformedSuccess(httpStatus: number): JobCreateResult {
   return {
-    status: "transport-ambiguous",
+    status: "unconfirmed",
     cause: "malformed-success",
     httpStatus,
-    message: "Job-create outcome is unknown because the API returned an invalid success response. Retry the exact same submission."
+    message: "The API response could not be verified, so acceptance is unconfirmed. Retry the same submission."
   };
 }

@@ -138,7 +138,7 @@
       "post": {
         "operationId": "jobCreate",
         "summary": "Create or replay a submitted NMR job.",
-        "description": "Creates a submitted Job aggregate after signed-request authentication, authorization, and canonical request fingerprinting.",
+        "description": "Creates a submitted Job aggregate after signed-request authentication, authorization, and canonical request fingerprinting. Status 200 or 201 confirms a durable matching Job-create outcome. Status 400, 401, 403, or 409 confirms that the attempt's mutation transaction did not commit. Every other outcome is unconfirmed and requires retrying the same idempotent attempt.",
         "security": [
           {
             "NmrSignature": [],
@@ -160,6 +160,11 @@
         "x-nmr-max-body-bytes": 65536,
         "x-nmr-max-specification-depth": 64,
         "x-nmr-max-query-bytes": 0,
+        "x-nmr-outcome-certainty": {
+          "committed-statuses": [200, 201],
+          "rejected-statuses": [400, 401, 403, 409],
+          "otherwise": "unconfirmed"
+        },
         "requestBody": {
           "required": true,
           "content": {
@@ -208,6 +213,15 @@
             }
           },
           "400": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "401": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "409": {
             "$ref": "#/components/responses/ProblemResponse"
           },
           "default": {
@@ -416,7 +430,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/NonEmptyText"
+              "$ref": "#/components/schemas/ResourceRef"
             },
             "description": "Job reference from the public route path."
           },
@@ -987,7 +1001,7 @@
         ],
         "properties": {
           "job_ref": {
-            "$ref": "#/components/schemas/NonEmptyText"
+            "$ref": "#/components/schemas/ResourceRef"
           },
           "analysis_result_ref": {
             "$ref": "#/components/schemas/AnalysisResultRef"
@@ -1014,7 +1028,7 @@
             "const": "nmr.job.analysis_result.read.response.v1"
           },
           "job_ref": {
-            "$ref": "#/components/schemas/NonEmptyText"
+            "$ref": "#/components/schemas/ResourceRef"
           },
           "analysis_result_ref": {
             "$ref": "#/components/schemas/AnalysisResultRef"
