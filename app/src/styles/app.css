@@ -276,14 +276,14 @@ h1 {
   font-size: 0.8125rem;
 }
 
-.probe-actions {
+.workflow-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
   align-items: center;
 }
 
-.probe-actions span {
+.workflow-actions span {
   min-width: 0;
   color: #26323a;
   font-weight: 700;

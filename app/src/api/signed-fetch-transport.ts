@@ -14,13 +14,7 @@ export type SignedFetchRequest = SignedFetchRequestBase & (
   | { method: "POST"; body: string }
 );
 
-export type SignedFetchResult =
-  | { kind: "response"; httpStatus: number; bodyText: string }
-  | {
-      kind: "malformed-response";
-      httpStatus: number;
-      reason: "content-type" | "invalid-utf8";
-    }
+type SignedFetchFailure =
   | {
       kind: "problem";
       httpStatus: number;
@@ -28,8 +22,32 @@ export type SignedFetchResult =
       problemSource: ReturnType<typeof decodeProblemResponseEnvelope>["source"];
     }
   | { kind: "network-error"; message: string }
-  | { kind: "timeout" }
-  | { kind: "response-too-large"; httpStatus: number };
+  | { kind: "timeout" };
+
+export type SignedJsonFetchResult =
+  | { kind: "response"; httpStatus: number; bodyText: string }
+  | {
+      kind: "malformed-response";
+      httpStatus: number;
+      reason: "content-type" | "invalid-utf8";
+    }
+  | { kind: "response-too-large"; httpStatus: number }
+  | SignedFetchFailure;
+
+export type SignedNoContentSuccess = {
+  kind: "no-content";
+  httpStatus: 204;
+  cacheControl: "no-store";
+};
+
+export type SignedNoContentFetchResult =
+  | { kind: "no-content-response"; httpStatus: 204 }
+  | {
+      kind: "malformed-response";
+      httpStatus: number;
+      reason: "status" | "content-type" | "cache-control";
+    }
+  | SignedFetchFailure;
 
 export const SIGNED_FETCH_TIMEOUT_MS = 30_000;
 export const SIGNED_FETCH_MAX_RESPONSE_BYTES = 1024 * 1024;
@@ -37,10 +55,40 @@ export const SIGNED_FETCH_MAX_RESPONSE_BYTES = 1024 * 1024;
 class ResponseTooLargeError extends Error {}
 class InvalidUtf8Error extends Error {}
 
-export async function executeSignedFetch(
+export async function executeSignedJsonFetch(
   request: SignedFetchRequest,
   fetchImpl: typeof fetch = globalThis.fetch
-): Promise<SignedFetchResult> {
+): Promise<SignedJsonFetchResult> {
+  return executeSignedFetch(request, { kind: "json" }, fetchImpl);
+}
+
+export async function executeSignedNoContentFetch(
+  request: SignedFetchRequest,
+  success: SignedNoContentSuccess,
+  fetchImpl: typeof fetch = globalThis.fetch
+): Promise<SignedNoContentFetchResult> {
+  return executeSignedFetch(request, success, fetchImpl);
+}
+
+type SignedSuccessExpectation =
+  | { kind: "json" }
+  | SignedNoContentSuccess;
+
+function executeSignedFetch(
+  request: SignedFetchRequest,
+  success: { kind: "json" },
+  fetchImpl: typeof fetch
+): Promise<SignedJsonFetchResult>;
+function executeSignedFetch(
+  request: SignedFetchRequest,
+  success: SignedNoContentSuccess,
+  fetchImpl: typeof fetch
+): Promise<SignedNoContentFetchResult>;
+async function executeSignedFetch(
+  request: SignedFetchRequest,
+  success: SignedSuccessExpectation,
+  fetchImpl: typeof fetch
+): Promise<SignedJsonFetchResult | SignedNoContentFetchResult> {
   if (request.signal.aborted) {
     throw request.signal.reason ??
       new DOMException("The operation was aborted.", "AbortError");
@@ -63,12 +111,12 @@ export async function executeSignedFetch(
   };
   request.signal.addEventListener("abort", abortFromCaller, { once: true });
   let receivedNonSuccessStatus: number | null = null;
-  const timeoutOutcome = (): SignedFetchResult =>
+  const timeoutOutcome = (): SignedFetchFailure =>
     receivedNonSuccessStatus === null
       ? { kind: "timeout" }
       : fallbackProblem(receivedNonSuccessStatus);
-  let resolveTimeout!: (result: SignedFetchResult) => void;
-  const timeoutResult = new Promise<SignedFetchResult>((resolve) => {
+  let resolveTimeout!: (result: SignedFetchFailure) => void;
+  const timeoutResult = new Promise<SignedFetchFailure>((resolve) => {
     resolveTimeout = resolve;
   });
   const timeout = globalThis.setTimeout(() => {
@@ -85,13 +133,14 @@ export async function executeSignedFetch(
   try {
     const operation = performSignedFetch(
       request,
+      success,
       transportController.signal,
       fetchImpl,
       (httpStatus) => {
         receivedNonSuccessStatus = httpStatus;
       }
     )
-      .catch((error: unknown): SignedFetchResult => {
+      .catch((error: unknown): SignedFetchFailure => {
         if (abortCause === "caller") {
           throw request.signal.reason ?? error;
         }
@@ -112,10 +161,11 @@ export async function executeSignedFetch(
 
 async function performSignedFetch(
   request: SignedFetchRequest,
+  success: SignedSuccessExpectation,
   signal: AbortSignal,
   fetchImpl: typeof fetch,
   observeNonSuccessStatus: (httpStatus: number) => void
-): Promise<SignedFetchResult> {
+): Promise<SignedJsonFetchResult | SignedNoContentFetchResult> {
     const response = await fetchImpl(request.url, {
       method: request.method,
       headers: {
@@ -130,6 +180,31 @@ async function performSignedFetch(
     });
     if (!response.ok) {
       observeNonSuccessStatus(response.status);
+    }
+    if (response.ok && success.kind === "no-content") {
+      await response.body?.cancel().catch(() => undefined);
+      if (response.status !== success.httpStatus) {
+        return {
+          kind: "malformed-response",
+          httpStatus: response.status,
+          reason: "status"
+        };
+      }
+      if (response.headers.get("content-type") !== null) {
+        return {
+          kind: "malformed-response",
+          httpStatus: response.status,
+          reason: "content-type"
+        };
+      }
+      if (response.headers.get("cache-control") !== success.cacheControl) {
+        return {
+          kind: "malformed-response",
+          httpStatus: response.status,
+          reason: "cache-control"
+        };
+      }
+      return { kind: "no-content-response", httpStatus: success.httpStatus };
     }
     if (response.ok && !isJsonContentType(response.headers.get("content-type"))) {
       await response.body?.cancel().catch(() => undefined);
@@ -181,7 +256,7 @@ function isJsonContentType(contentType: string | null): boolean {
   return contentType?.split(";", 1)[0]?.trim().toLowerCase() === "application/json";
 }
 
-function fallbackProblem(httpStatus: number): SignedFetchResult {
+function fallbackProblem(httpStatus: number): SignedFetchFailure {
   const decoded = decodeProblemResponseEnvelope(httpStatus, null, "");
   return {
     kind: "problem",

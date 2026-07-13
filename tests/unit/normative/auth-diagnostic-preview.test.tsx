@@ -11,9 +11,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
-  AuthProbeResult,
-  SignedAuthProbeRequest
-} from "../../../src/api/auth-probe";
+  AuthenticationVerificationResult,
+  SignedAuthenticationVerificationRequest
+} from "../../../src/api/authentication-verification";
 import type {
   JobCreateResult
 } from "../../../src/api/job-create";
@@ -117,11 +117,11 @@ describe("NMR workspace credential and signed workflows", () => {
     const headersToSign = screen.getByLabelText("Headers to sign") as HTMLTextAreaElement;
     expect(signatureBase.value).toContain('"@method": GET');
     expect(signatureBase.value).toContain('"@authority": api.example.test');
-    expect(signatureBase.value).toContain('"@path": /v1/jobs/job:diagnostic-probe');
+    expect(signatureBase.value).toContain('"@path": /v1/authentication/verify');
     expect(signatureBase.value).toContain('"@query": ?');
     expect(signatureBase.value).toContain('"@signature-params":');
     expect(headersToSign.value).toBe("{}");
-    expect(screen.getByText("https://api.example.test/v1/jobs/job:diagnostic-probe")).toBeTruthy();
+    expect(screen.getByText("https://api.example.test/v1/authentication/verify")).toBeTruthy();
     expect(
       (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
         .value
@@ -141,7 +141,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }
   });
 
-  it("does not create a signature until the user runs the probe", async () => {
+  it("does not create a signature until the user verifies authentication", async () => {
     const user = userEvent.setup();
     const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
     render(
@@ -154,7 +154,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     expect(signSigningMaterial).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole("button", { name: "Check API credential" }));
+    await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
       expect(signSigningMaterial).toHaveBeenCalledTimes(1);
     });
@@ -333,18 +333,18 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.queryByText("Credential loaded.")).toBeNull();
   });
 
-  it("clears the probe preview while a replacement is still being prepared", async () => {
+  it("clears the verification preview while a replacement is being prepared", async () => {
     const user = userEvent.setup();
     const buildSigningMaterial = buildSigningMaterialWithPendingPreviewRefresh();
     const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
-    const runProbe = vi.fn(async (): Promise<AuthProbeResult> => ({
+    const runAuthenticationVerification = vi.fn(async (): Promise<AuthenticationVerificationResult> => ({
       status: "success",
-      httpStatus: 200
+      httpStatus: 204
     }));
     render(
       <AuthDiagnostic
         runtimeConfig={RUNTIME_CONFIG}
-        authPreviewPorts={{ buildSigningMaterial, signSigningMaterial, runProbe }}
+        authPreviewPorts={{ buildSigningMaterial, signSigningMaterial, runAuthenticationVerification }}
       />
     );
 
@@ -353,12 +353,12 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByText("Preparing")).toBeTruthy();
     expect(screen.getByText("Preparing signing preview.")).toBeTruthy();
     expect(
-      screen.queryByText("https://api.example.test/v1/jobs/job:diagnostic-probe")
+      screen.queryByText("https://api.example.test/v1/authentication/verify")
     ).toBeNull();
-    expect(screen.queryByRole("button", { name: "Check API credential" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Verify API authentication" })).toBeNull();
     expect(buildSigningMaterial).toHaveBeenCalledTimes(2);
     expect(signSigningMaterial).not.toHaveBeenCalled();
-    expect(runProbe).not.toHaveBeenCalled();
+    expect(runAuthenticationVerification).not.toHaveBeenCalled();
   });
 
   it("clears the job-list preview while a replacement is still being prepared", async () => {
@@ -381,7 +381,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await replaceCredential(user, false);
     expect(screen.getByText("Preparing")).toBeTruthy();
     expect(
-      screen.queryByText("https://api.example.test/v1/jobs/job:diagnostic-probe")
+      screen.queryByText("https://api.example.test/v1/authentication/verify")
     ).toBeNull();
     expect(screen.queryByRole("button", { name: "List jobs" })).toBeNull();
     expect(buildSigningMaterial).toHaveBeenCalledTimes(2);
@@ -401,7 +401,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     expect(
-      screen.getByText("https://api.example.test/v1/jobs/job:diagnostic-probe")
+      screen.getByText("https://api.example.test/v1/authentication/verify")
     ).toBeTruthy();
 
     rerender(
@@ -413,9 +413,9 @@ describe("NMR workspace credential and signed workflows", () => {
 
     expect(screen.getByText("Preparing signing preview.")).toBeTruthy();
     expect(
-      screen.queryByText("https://api.example.test/v1/jobs/job:diagnostic-probe")
+      screen.queryByText("https://api.example.test/v1/authentication/verify")
     ).toBeNull();
-    expect(screen.queryByRole("button", { name: "Check API credential" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Verify API authentication" })).toBeNull();
   });
 
   it("shows an explicit HTTPS-required state for local HTTP API origins", async () => {
@@ -515,40 +515,30 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(error).not.toHaveBeenCalled();
   });
 
-  it("runs the signed probe and keeps developer details redacted", async () => {
+  it("runs authentication verification and keeps developer details redacted", async () => {
     const user = userEvent.setup();
-    const runProbe = vi.fn(async (): Promise<AuthProbeResult> => ({
-      status: "reached-absent-job",
-      httpStatus: 404,
-      problem: {
-        status: 404,
-        title: `Job not found ${CREDENTIAL_ID} sig-abc=:secret:`,
-        detail: "echoed Signature sig-abc=:secret:",
-        requestId: `request:${CREDENTIAL_ID}`
-      }
+    const runAuthenticationVerification = vi.fn(async (): Promise<AuthenticationVerificationResult> => ({
+      status: "success",
+      httpStatus: 204
     }));
     render(
       <AuthDiagnostic
         runtimeConfig={RUNTIME_CONFIG}
-        authPreviewPorts={{ runProbe }}
+        authPreviewPorts={{ runAuthenticationVerification }}
       />
     );
 
     await enterReadyCredential(user);
-    await user.click(screen.getByRole("button", { name: "Check API credential" }));
+    await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
 
     await waitFor(() => {
       expect(
-        screen.getAllByText(
-          "Credential accepted; diagnostic job absent as expected (404)"
-        ).length
-      ).toBeGreaterThan(
-        0
-      );
+        screen.getAllByText("API authenticated the signed request (204)").length
+      ).toBeGreaterThan(0);
     });
-    expect(runProbe).toHaveBeenCalledWith({
+    expect(runAuthenticationVerification).toHaveBeenCalledWith({
       method: "GET",
-      url: "https://api.example.test/v1/jobs/job:diagnostic-probe",
+      url: "https://api.example.test/v1/authentication/verify",
       headers: expect.objectContaining({
         "Signature-Input": expect.stringContaining("sig-abc="),
         Signature: expect.stringContaining("sig-abc=:")
@@ -560,39 +550,34 @@ describe("NMR workspace credential and signed workflows", () => {
       "Request and response details"
     ) as HTMLTextAreaElement;
     expect(details.value).toContain('"kind": "response"');
-    expect(details.value).toContain('"status": 404');
-    expect(details.value).toContain('"summary": "Job not found [redacted]');
-    expect(details.value).toContain('"requestId": "request:[redacted]"');
+    expect(details.value).toContain('"status": 204');
     expect(details.value).toContain('"Signature-Input": "[redacted]"');
     expect(details.value).toContain('"Signature": "[redacted]"');
-    expect(details.value).not.toContain("problemDetail");
     expect(details.value).not.toContain(CREDENTIAL_ID);
-    expect(details.value).not.toContain("sig-abc=:secret:");
   });
 
-  it("classifies a malformed probe success as a client-side outcome", async () => {
+  it("classifies malformed verification success as a client-side outcome", async () => {
     const user = userEvent.setup();
-    const runProbe = vi.fn(async (): Promise<AuthProbeResult> => ({
-      status: "malformed-success",
-      httpStatus: 200,
-      problem: {
-        status: 200,
-        title: "Malformed authentication-probe response"
-      }
+    const runAuthenticationVerification = vi.fn(async (): Promise<AuthenticationVerificationResult> => ({
+      status: "malformed-response",
+      httpStatus: 204,
+      reason: "cache-control",
+      message: "Authentication-verification response did not match the API contract."
     }));
     render(
       <AuthDiagnostic
         runtimeConfig={RUNTIME_CONFIG}
-        authPreviewPorts={{ runProbe }}
+        authPreviewPorts={{ runAuthenticationVerification }}
       />
     );
 
     await enterReadyCredential(user);
-    await user.click(screen.getByRole("button", { name: "Check API credential" }));
+    await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
       expect(
-        screen.getAllByText("Malformed authentication-probe response (200)")
-          .length
+        screen.getAllByText(
+          "Authentication-verification response did not match the API contract. (204)"
+        ).length
       ).toBeGreaterThan(0);
     });
 
@@ -601,26 +586,26 @@ describe("NMR workspace credential and signed workflows", () => {
     ) as HTMLTextAreaElement;
     expect(details.value).toContain('"kind": "client"');
     expect(details.value).toContain('"cause": "malformed-response"');
-    expect(details.value).toContain('"responseStatus": 200');
+    expect(details.value).toContain('"responseStatus": 204');
   });
 
-  it("clears stale probe results when credential inputs change", async () => {
+  it("clears stale verification results when credential inputs change", async () => {
     const user = userEvent.setup();
-    const runProbe = vi.fn(async (): Promise<AuthProbeResult> => ({
+    const runAuthenticationVerification = vi.fn(async (): Promise<AuthenticationVerificationResult> => ({
       status: "success",
-      httpStatus: 200
+      httpStatus: 204
     }));
     render(
       <AuthDiagnostic
         runtimeConfig={RUNTIME_CONFIG}
-        authPreviewPorts={{ runProbe }}
+        authPreviewPorts={{ runAuthenticationVerification }}
       />
     );
 
     await enterReadyCredential(user);
-    await user.click(screen.getByRole("button", { name: "Check API credential" }));
+    await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getAllByText("Success (200)").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("API authenticated the signed request (204)").length).toBeGreaterThan(0);
     });
 
     await replaceCredential(user);
@@ -629,144 +614,144 @@ describe("NMR workspace credential and signed workflows", () => {
       expect(screen.getByText("No signed request has run.")).toBeTruthy();
     });
     expect(screen.getByText("Not run")).toBeTruthy();
-    expect(screen.queryByText("Success (200)")).toBeNull();
+    expect(screen.queryByText("API authenticated the signed request (204)")).toBeNull();
   });
 
-  it("does not restore stale probe results that finish after a credential edit", async () => {
+  it("does not restore stale verification results after a credential edit", async () => {
     const user = userEvent.setup();
-    let resolveProbe: ((result: AuthProbeResult) => void) | undefined;
-    const runProbe = vi.fn(
-      async (): Promise<AuthProbeResult> =>
+    let resolveVerification: ((result: AuthenticationVerificationResult) => void) | undefined;
+    const runAuthenticationVerification = vi.fn(
+      async (): Promise<AuthenticationVerificationResult> =>
         new Promise((resolve) => {
-          resolveProbe = resolve;
+          resolveVerification = resolve;
         })
     );
     render(
       <AuthDiagnostic
         runtimeConfig={RUNTIME_CONFIG}
-        authPreviewPorts={{ runProbe }}
+        authPreviewPorts={{ runAuthenticationVerification }}
       />
     );
 
     await enterReadyCredential(user);
-    await user.click(screen.getByRole("button", { name: "Check API credential" }));
+    await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getAllByText("Running").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("Verifying authentication").length).toBeGreaterThan(0);
     });
 
     await replaceCredential(user);
-    resolveProbe?.({
+    resolveVerification?.({
       status: "success",
-      httpStatus: 200
+      httpStatus: 204
     });
 
     await waitFor(() => {
       expect(screen.getByText("No signed request has run.")).toBeTruthy();
     });
     expect(screen.getByText("Not run")).toBeTruthy();
-    expect(screen.queryByText("Success (200)")).toBeNull();
+    expect(screen.queryByText("API authenticated the signed request (204)")).toBeNull();
   });
 
-  it("does not restore stale probe errors that finish after a credential edit", async () => {
+  it("does not restore stale verification errors after a credential edit", async () => {
     const user = userEvent.setup();
-    let rejectProbe: ((error: Error) => void) | undefined;
-    let probeSignal: AbortSignal | undefined;
-    const runProbe = vi.fn(
-      async (request: SignedAuthProbeRequest): Promise<AuthProbeResult> => {
-        probeSignal = request.signal;
+    let rejectVerification: ((error: Error) => void) | undefined;
+    let verificationSignal: AbortSignal | undefined;
+    const runAuthenticationVerification = vi.fn(
+      async (request: SignedAuthenticationVerificationRequest): Promise<AuthenticationVerificationResult> => {
+        verificationSignal = request.signal;
         return new Promise((_resolve, reject) => {
-          rejectProbe = reject;
+          rejectVerification = reject;
         })
       }
     );
     render(
       <AuthDiagnostic
         runtimeConfig={RUNTIME_CONFIG}
-        authPreviewPorts={{ runProbe }}
+        authPreviewPorts={{ runAuthenticationVerification }}
       />
     );
 
     await enterReadyCredential(user);
-    await user.click(screen.getByRole("button", { name: "Check API credential" }));
+    await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getAllByText("Running").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("Verifying authentication").length).toBeGreaterThan(0);
     });
 
     await replaceCredential(user);
-    expect(probeSignal?.aborted).toBe(true);
-    rejectProbe?.(new Error("stale probe failed"));
+    expect(verificationSignal?.aborted).toBe(true);
+    rejectVerification?.(new Error("stale verification failed"));
 
     await waitFor(() => {
       expect(screen.getByText("No signed request has run.")).toBeTruthy();
     });
     expect(screen.getByText("Not run")).toBeTruthy();
-    expect(screen.queryByText("stale probe failed")).toBeNull();
+    expect(screen.queryByText("stale verification failed")).toBeNull();
   });
 
-  it("keeps successful probe result and developer details when project_ref changes", async () => {
+  it("keeps successful verification details when project_ref changes", async () => {
     const user = userEvent.setup();
-    const runProbe = vi.fn(async (): Promise<AuthProbeResult> => ({
+    const runAuthenticationVerification = vi.fn(async (): Promise<AuthenticationVerificationResult> => ({
       status: "success",
-      httpStatus: 200
+      httpStatus: 204
     }));
     render(
       <AuthDiagnostic
         runtimeConfig={RUNTIME_CONFIG}
-        authPreviewPorts={{ runProbe }}
+        authPreviewPorts={{ runAuthenticationVerification }}
       />
     );
 
     await enterReadyCredential(user);
-    await user.click(screen.getByRole("button", { name: "Check API credential" }));
+    await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getAllByText("Success (200)").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("API authenticated the signed request (204)").length).toBeGreaterThan(0);
     });
     const details = screen.getByLabelText(
       "Request and response details"
     ) as HTMLTextAreaElement;
-    expect(details.value).toContain('"owner": "probe"');
-    expect(details.value).toContain('"status": 200');
+    expect(details.value).toContain('"owner": "authentication-verification"');
+    expect(details.value).toContain('"status": 204');
 
     await selectProjectScope(user);
 
     await waitFor(() => {
-      expect(screen.getAllByText("Success (200)").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("API authenticated the signed request (204)").length).toBeGreaterThan(0);
     });
     expect(details.value).toContain('"owner": "analysis-kind-list"');
     expect(details.value).toContain('"status": 200');
     expect(screen.queryByText("Not run")).toBeNull();
   });
 
-  it("allows an in-flight probe to complete after project_ref changes", async () => {
+  it("allows in-flight verification to complete after project_ref changes", async () => {
     const user = userEvent.setup();
-    let resolveProbe: ((result: AuthProbeResult) => void) | undefined;
-    const runProbe = vi.fn(
-      async (): Promise<AuthProbeResult> =>
+    let resolveVerification: ((result: AuthenticationVerificationResult) => void) | undefined;
+    const runAuthenticationVerification = vi.fn(
+      async (): Promise<AuthenticationVerificationResult> =>
         new Promise((resolve) => {
-          resolveProbe = resolve;
+          resolveVerification = resolve;
         })
     );
     render(
       <AuthDiagnostic
         runtimeConfig={RUNTIME_CONFIG}
-        authPreviewPorts={{ runProbe }}
+        authPreviewPorts={{ runAuthenticationVerification }}
       />
     );
 
     await enterReadyCredential(user);
-    await user.click(screen.getByRole("button", { name: "Check API credential" }));
+    await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getAllByText("Running").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("Verifying authentication").length).toBeGreaterThan(0);
     });
 
     await selectProjectScope(user);
-    resolveProbe?.({
+    resolveVerification?.({
       status: "success",
-      httpStatus: 200
+      httpStatus: 204
     });
 
     await waitFor(() => {
-      expect(screen.getAllByText("Success (200)").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("API authenticated the signed request (204)").length).toBeGreaterThan(0);
     });
     expect(
       (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
@@ -774,13 +759,13 @@ describe("NMR workspace credential and signed workflows", () => {
     ).toContain('"owner": "analysis-kind-list"');
   });
 
-  it("keeps newer job-list developer details when an older probe finishes later", async () => {
+  it("keeps newer job-list developer details when older verification finishes", async () => {
     const user = userEvent.setup();
-    let resolveProbe: ((result: AuthProbeResult) => void) | undefined;
-    const runProbe = vi.fn(
-      async (): Promise<AuthProbeResult> =>
+    let resolveVerification: ((result: AuthenticationVerificationResult) => void) | undefined;
+    const runAuthenticationVerification = vi.fn(
+      async (): Promise<AuthenticationVerificationResult> =>
         new Promise((resolve) => {
-          resolveProbe = resolve;
+          resolveVerification = resolve;
         })
     );
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
@@ -791,14 +776,14 @@ describe("NMR workspace credential and signed workflows", () => {
     render(
       <AuthDiagnostic
         runtimeConfig={RUNTIME_CONFIG}
-        authPreviewPorts={{ runProbe, runJobList }}
+        authPreviewPorts={{ runAuthenticationVerification, runJobList }}
       />
     );
 
     await enterReadyCredential(user);
-    await user.click(screen.getByRole("button", { name: "Check API credential" }));
+    await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(runProbe).toHaveBeenCalledTimes(1);
+      expect(runAuthenticationVerification).toHaveBeenCalledTimes(1);
     });
 
     await selectProjectScope(user);
@@ -811,20 +796,20 @@ describe("NMR workspace credential and signed workflows", () => {
     ) as HTMLTextAreaElement;
     expect(details.value).toContain('"owner": "job-list"');
 
-    resolveProbe?.({
+    resolveVerification?.({
       status: "success",
-      httpStatus: 200
+      httpStatus: 204
     });
 
     await waitFor(() => {
-      expect(screen.getAllByText("Success (200)").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("API authenticated the signed request (204)").length).toBeGreaterThan(0);
     });
     expect(details.value).toContain('"owner": "job-list"');
     expect(details.value).toContain("project_ref=%5Bredacted%5D");
     expect(details.value).not.toContain("project%3Aalpha");
   });
 
-  it("keeps newer probe developer details when an older job-list finishes later", async () => {
+  it("keeps newer verification details when an older job list finishes", async () => {
     const user = userEvent.setup();
     let resolveJobList: ((result: JobListResult) => void) | undefined;
     const runJobList = vi.fn(
@@ -833,14 +818,14 @@ describe("NMR workspace credential and signed workflows", () => {
           resolveJobList = resolve;
         })
     );
-    const runProbe = vi.fn(async (): Promise<AuthProbeResult> => ({
+    const runAuthenticationVerification = vi.fn(async (): Promise<AuthenticationVerificationResult> => ({
       status: "success",
-      httpStatus: 200
+      httpStatus: 204
     }));
     render(
       <AuthDiagnostic
         runtimeConfig={RUNTIME_CONFIG}
-        authPreviewPorts={{ runJobList, runProbe }}
+        authPreviewPorts={{ runJobList, runAuthenticationVerification }}
       />
     );
 
@@ -851,14 +836,14 @@ describe("NMR workspace credential and signed workflows", () => {
       expect(runJobList).toHaveBeenCalledTimes(1);
     });
 
-    await user.click(screen.getByRole("button", { name: "Check API credential" }));
+    await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getAllByText("Success (200)").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("API authenticated the signed request (204)").length).toBeGreaterThan(0);
     });
     const details = screen.getByLabelText(
       "Request and response details"
     ) as HTMLTextAreaElement;
-    expect(details.value).toContain('"owner": "probe"');
+    expect(details.value).toContain('"owner": "authentication-verification"');
 
     resolveJobList?.({
       status: "success",
@@ -869,15 +854,15 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(screen.getByText("0 Jobs shown.")).toBeTruthy();
     });
-    expect(details.value).toContain('"owner": "probe"');
-    expect(details.value).toContain("/v1/jobs/job:diagnostic-probe");
+    expect(details.value).toContain('"owner": "authentication-verification"');
+    expect(details.value).toContain("/v1/authentication/verify");
   });
 
   it("clears previous developer details when the current job-list fails before request details exist", async () => {
     const user = userEvent.setup();
-    const runProbe = vi.fn(async (): Promise<AuthProbeResult> => ({
+    const runAuthenticationVerification = vi.fn(async (): Promise<AuthenticationVerificationResult> => ({
       status: "success",
-      httpStatus: 200
+      httpStatus: 204
     }));
     const buildJobListUrl = vi.fn(() => {
       throw new Error("Project reference is required for the job-list query.");
@@ -885,20 +870,20 @@ describe("NMR workspace credential and signed workflows", () => {
     render(
       <AuthDiagnostic
         runtimeConfig={RUNTIME_CONFIG}
-        authPreviewPorts={{ runProbe, buildJobListUrl }}
+        authPreviewPorts={{ runAuthenticationVerification, buildJobListUrl }}
       />
     );
 
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "Check API credential" }));
+    await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getAllByText("Success (200)").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("API authenticated the signed request (204)").length).toBeGreaterThan(0);
     });
     expect(
       (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
         .value
-    ).toContain('"owner": "probe"');
+    ).toContain('"owner": "authentication-verification"');
 
     await user.click(screen.getByRole("button", { name: "List jobs" }));
 
@@ -913,11 +898,11 @@ describe("NMR workspace credential and signed workflows", () => {
     ).toBe("No signed request has run.");
   });
 
-  it("shows route-reached and auth failures without inferring their cause", async () => {
+  it("keeps 403 distinct from authentication failure", async () => {
     const user = userEvent.setup();
-    const probeResults: AuthProbeResult[] = [
+    const verificationResults: AuthenticationVerificationResult[] = [
       {
-        status: "reached-protected-route",
+        status: "problem",
         httpStatus: 403,
         problem: {
           status: 403,
@@ -926,21 +911,21 @@ describe("NMR workspace credential and signed workflows", () => {
         }
       },
       {
-        status: "auth-failure",
+        status: "authentication-failure",
         httpStatus: 401,
         problem: { status: 401, title: "Invalid signature" }
       },
       {
-        status: "auth-failure",
+        status: "authentication-failure",
         httpStatus: 401,
         problem: { status: 401, title: "Signature expired" }
       }
     ];
-    const runProbe = vi.fn(
-      async (_request: SignedAuthProbeRequest): Promise<AuthProbeResult> => {
-        const result = probeResults.shift();
+    const runAuthenticationVerification = vi.fn(
+      async (_request: SignedAuthenticationVerificationRequest): Promise<AuthenticationVerificationResult> => {
+        const result = verificationResults.shift();
         if (result === undefined) {
-          throw new Error("Unexpected probe call.");
+          throw new Error("Unexpected authentication-verification call.");
         }
         return result;
       }
@@ -948,101 +933,101 @@ describe("NMR workspace credential and signed workflows", () => {
     render(
       <AuthDiagnostic
         runtimeConfig={RUNTIME_CONFIG}
-        authPreviewPorts={{ runProbe }}
+        authPreviewPorts={{ runAuthenticationVerification }}
       />
     );
 
     await enterReadyCredential(user);
-    await user.click(screen.getByRole("button", { name: "Check API credential" }));
+    await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
       expect(
-        screen.getAllByText("Credential accepted by the API (403)").length
+        screen.getAllByText("Problem (403): Authorization denied").length
       ).toBeGreaterThan(
         0
       );
     });
-    await user.click(screen.getByRole("button", { name: "Check API credential" }));
+    await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
       expect(
-        screen.getAllByText("Auth failure (401): Invalid signature").length
+        screen.getAllByText("Authentication failed (401): Invalid signature").length
       ).toBeGreaterThan(0);
     });
-    await user.click(screen.getByRole("button", { name: "Check API credential" }));
+    await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
       expect(
-        screen.getAllByText("Auth failure (401): Signature expired").length
+        screen.getAllByText("Authentication failed (401): Signature expired").length
       ).toBeGreaterThan(0);
     });
   });
 
-  it("persists verbose logging only when the user enables it and logs redacted probe facts", async () => {
+  it("persists opt-in verbose logging and redacts verification facts", async () => {
     const user = userEvent.setup();
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    const runProbe = vi.fn(async (): Promise<AuthProbeResult> => ({
+    const runAuthenticationVerification = vi.fn(async (): Promise<AuthenticationVerificationResult> => ({
       status: "success",
-      httpStatus: 200
+      httpStatus: 204
     }));
     render(
       <AuthDiagnostic
         runtimeConfig={RUNTIME_CONFIG}
-        authPreviewPorts={{ runProbe }}
+        authPreviewPorts={{ runAuthenticationVerification }}
       />
     );
 
     await enterReadyCredential(user);
-    await user.click(screen.getByRole("button", { name: "Check API credential" }));
+    await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getAllByText("Success (200)").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("API authenticated the signed request (204)").length).toBeGreaterThan(0);
     });
     expect(log).not.toHaveBeenCalled();
 
     await toggleVerboseLogging(user);
     expect(readVerboseLogging()).toBe(true);
-    await user.click(screen.getByRole("button", { name: "Check API credential" }));
+    await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
 
     await waitFor(() => {
-      expect(log).toHaveBeenCalledWith("[nmr-gui] auth-probe", {
+      expect(log).toHaveBeenCalledWith("[nmr-gui] authentication-verification", {
         headers: {
           "Signature-Input": "[redacted]",
           Signature: "[redacted]"
         },
-        status: 200
+        status: 204
       });
     });
   });
 
-  it("honors verbose logging opt-out before an in-flight probe completes", async () => {
+  it("honors verbose logging opt-out before verification completes", async () => {
     const user = userEvent.setup();
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    let resolveProbe: ((result: AuthProbeResult) => void) | undefined;
-    const runProbe = vi.fn(
-      async (): Promise<AuthProbeResult> =>
+    let resolveVerification: ((result: AuthenticationVerificationResult) => void) | undefined;
+    const runAuthenticationVerification = vi.fn(
+      async (): Promise<AuthenticationVerificationResult> =>
         new Promise((resolve) => {
-          resolveProbe = resolve;
+          resolveVerification = resolve;
         })
     );
     render(
       <AuthDiagnostic
         runtimeConfig={RUNTIME_CONFIG}
-        authPreviewPorts={{ runProbe }}
+        authPreviewPorts={{ runAuthenticationVerification }}
       />
     );
 
     await enterReadyCredential(user);
     await toggleVerboseLogging(user);
-    await user.click(screen.getByRole("button", { name: "Check API credential" }));
+    await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getAllByText("Running").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("Verifying authentication").length).toBeGreaterThan(0);
     });
 
     await toggleVerboseLogging(user);
-    resolveProbe?.({
+    resolveVerification?.({
       status: "success",
-      httpStatus: 200
+      httpStatus: 204
     });
 
     await waitFor(() => {
-      expect(screen.getAllByText("Success (200)").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("API authenticated the signed request (204)").length).toBeGreaterThan(0);
     });
     expect(log).not.toHaveBeenCalled();
   });
@@ -1906,14 +1891,14 @@ describe("NMR workspace credential and signed workflows", () => {
       cause: "network-error",
       message: "The API did not confirm acceptance."
     }));
-    const runProbe = vi.fn(async (): Promise<AuthProbeResult> => ({
+    const runAuthenticationVerification = vi.fn(async (): Promise<AuthenticationVerificationResult> => ({
       status: "success",
-      httpStatus: 200
+      httpStatus: 204
     }));
     render(
       <AuthDiagnostic
         runtimeConfig={RUNTIME_CONFIG}
-        authPreviewPorts={{ signSigningMaterial, runJobCreate, runProbe }}
+        authPreviewPorts={{ signSigningMaterial, runJobCreate, runAuthenticationVerification }}
       />
     );
 
@@ -1921,12 +1906,12 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterJobCreateForm(user);
     await user.click(screen.getByRole("button", { name: "Create job" }));
     await screen.findByRole("button", { name: "Retry same submission" });
-    await user.click(screen.getByRole("button", { name: "Check API credential" }));
+    await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
       expect(
         (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
           .value
-      ).toContain('"owner": "probe"');
+      ).toContain('"owner": "authentication-verification"');
     });
     signSigningMaterial.mockImplementationOnce(() => new Promise<never>(() => {}));
 

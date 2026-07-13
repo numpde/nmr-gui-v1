@@ -18,6 +18,45 @@
     }
   ],
   "paths": {
+    "/v1/authentication/verify": {
+      "get": {
+        "operationId": "authenticationVerify",
+        "summary": "Verify signed-request authentication.",
+        "description": "Confirms that this API authority accepted the signed request and constructed an active authenticated actor. This operation performs no business-resource lookup or authorization decision. Each accepted signature consumes its nonce.",
+        "security": [
+          {
+            "NmrSignature": [],
+            "NmrSignatureInput": []
+          }
+        ],
+        "x-nmr-route-name": "authentication_verify",
+        "x-nmr-requires-content-digest": false,
+        "x-nmr-max-body-bytes": 0,
+        "x-nmr-max-query-bytes": 0,
+        "responses": {
+          "204": {
+            "description": "The signed request authenticated an active actor.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "503": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "default": {
+            "$ref": "#/components/responses/ProblemResponse"
+          }
+        }
+      }
+    },
     "/v1/analysis-kinds": {
       "get": {
         "operationId": "analysisKindList",

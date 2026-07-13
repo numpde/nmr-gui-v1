@@ -19,7 +19,7 @@ import {
   getAnalysisKindListOperation,
   type AnalysisKindListQuery
 } from "./contract";
-import { executeSignedFetch } from "./signed-fetch-transport";
+import { executeSignedJsonFetch } from "./signed-fetch-transport";
 
 export type { AnalysisKindListQuery } from "./contract";
 
@@ -60,7 +60,7 @@ export async function runAnalysisKindList(
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<AnalysisKindListResult> {
   const requestScope = listScopeFromSignedRequest(request.url);
-  const result = await executeSignedFetch(request, fetchImpl);
+  const result = await executeSignedJsonFetch(request, fetchImpl);
   if (result.kind === "response") {
     return decodeAnalysisKindListSuccess(
       result.httpStatus,

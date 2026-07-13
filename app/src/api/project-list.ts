@@ -18,7 +18,7 @@ import {
   PROJECT_LIST_RESPONSE_SCHEMA_ID,
   type ProjectListQuery
 } from "./contract";
-import { executeSignedFetch } from "./signed-fetch-transport";
+import { executeSignedJsonFetch } from "./signed-fetch-transport";
 
 export type { ProjectListQuery } from "./contract";
 
@@ -58,7 +58,7 @@ export async function runProjectList(
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<ProjectListResult> {
   const requestedLimit = listLimitFromSignedRequest(request.url);
-  const result = await executeSignedFetch(request, fetchImpl);
+  const result = await executeSignedJsonFetch(request, fetchImpl);
   if (result.kind === "response") {
     return decodeProjectListSuccess(result.httpStatus, result.bodyText, requestedLimit);
   }

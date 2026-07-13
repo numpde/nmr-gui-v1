@@ -1,13 +1,20 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  executeSignedFetch,
+  executeSignedJsonFetch,
+  executeSignedNoContentFetch,
   SIGNED_FETCH_MAX_RESPONSE_BYTES,
   SIGNED_FETCH_TIMEOUT_MS,
   type SignedFetchRequest
 } from "../../../src/api/signed-fetch-transport";
 
 type SignedGetRequest = Extract<SignedFetchRequest, { method: "GET" }>;
+
+const NO_CONTENT_SUCCESS = {
+  kind: "no-content",
+  httpStatus: 204,
+  cacheControl: "no-store"
+} as const;
 
 function request(overrides: Partial<SignedGetRequest> = {}): SignedGetRequest {
   return {
@@ -38,7 +45,7 @@ describe("signed fetch transport", () => {
         })
     );
 
-    await expect(executeSignedFetch(request({ signal }), fetchImpl)).resolves.toMatchObject({
+    await expect(executeSignedJsonFetch(request({ signal }), fetchImpl)).resolves.toMatchObject({
       kind: "response"
     });
     expect(fetchImpl).toHaveBeenCalledWith(request({ signal }).url, {
@@ -72,7 +79,7 @@ describe("signed fetch transport", () => {
       })
     );
 
-    await expect(executeSignedFetch(request(), fetchImpl)).resolves.toMatchObject({
+    await expect(executeSignedJsonFetch(request(), fetchImpl)).resolves.toMatchObject({
       kind: "problem",
       httpStatus: 422,
       problem: { status: 422, title: "Invalid job" },
@@ -88,10 +95,97 @@ describe("signed fetch transport", () => {
       })
     );
 
-    await expect(executeSignedFetch(request(), fetchImpl)).resolves.toEqual({
+    await expect(executeSignedJsonFetch(request(), fetchImpl)).resolves.toEqual({
       kind: "response",
       httpStatus: 200,
       bodyText: "{}"
+    });
+  });
+
+  it("accepts only the exact no-content success contract", async () => {
+    const response = new Response(null, {
+      status: 204,
+      headers: { "cache-control": "no-store" }
+    });
+
+    await expect(
+      executeSignedNoContentFetch(
+        request(),
+        NO_CONTENT_SUCCESS,
+        vi.fn(async () => response)
+      )
+    ).resolves.toEqual({
+      kind: "no-content-response",
+      httpStatus: 204
+    });
+  });
+
+  it.each([
+    {
+      name: "status",
+      response: () =>
+        new Response(null, {
+          status: 200,
+          headers: { "cache-control": "no-store" }
+        }),
+      reason: "status"
+    },
+    {
+      name: "content type",
+      response: () =>
+        new Response(null, {
+          status: 204,
+          headers: {
+            "cache-control": "no-store",
+            "content-type": "application/json"
+          }
+        }),
+      reason: "content-type"
+    },
+    {
+      name: "cache policy",
+      response: () => new Response(null, { status: 204 }),
+      reason: "cache-control"
+    }
+  ])("rejects no-content success with the wrong $name", async ({ response, reason }) => {
+    await expect(
+      executeSignedNoContentFetch(
+        request(),
+        NO_CONTENT_SUCCESS,
+        vi.fn(async () => response())
+      )
+    ).resolves.toEqual({
+      kind: "malformed-response",
+      httpStatus: reason === "status" ? 200 : 204,
+      reason
+    });
+  });
+
+  it("preserves non-success Problems in the no-content lane", async () => {
+    const response = new Response(
+      JSON.stringify({
+        status: 401,
+        title: "Authentication failed",
+        type: "urn:nmr-api:problem:authentication",
+        instance: "urn:nmr-api:request:test",
+        request_id: "request:test"
+      }),
+      {
+        status: 401,
+        headers: { "content-type": "application/problem+json" }
+      }
+    );
+
+    await expect(
+      executeSignedNoContentFetch(
+        request(),
+        NO_CONTENT_SUCCESS,
+        vi.fn(async () => response)
+      )
+    ).resolves.toMatchObject({
+      kind: "problem",
+      httpStatus: 401,
+      problem: { status: 401, title: "Authentication failed" }
     });
   });
 
@@ -107,7 +201,7 @@ describe("signed fetch transport", () => {
       });
 
       await expect(
-        executeSignedFetch(request(), vi.fn(async () => response))
+        executeSignedJsonFetch(request(), vi.fn(async () => response))
       ).resolves.toEqual({
         kind: "malformed-response",
         httpStatus: 200,
@@ -130,7 +224,7 @@ describe("signed fetch transport", () => {
     });
 
     await expect(
-      executeSignedFetch(request(), vi.fn(async () => response))
+      executeSignedJsonFetch(request(), vi.fn(async () => response))
     ).resolves.toEqual({
       kind: "malformed-response",
       httpStatus: 200,
@@ -145,7 +239,7 @@ describe("signed fetch transport", () => {
     });
 
     await expect(
-      executeSignedFetch(request(), vi.fn(async () => response))
+      executeSignedJsonFetch(request(), vi.fn(async () => response))
     ).resolves.toEqual({
       kind: "problem",
       httpStatus: 403,
@@ -165,7 +259,7 @@ describe("signed fetch transport", () => {
     });
 
     await expect(
-      executeSignedFetch(request(), vi.fn(async () => response))
+      executeSignedJsonFetch(request(), vi.fn(async () => response))
     ).resolves.toEqual({
       kind: "problem",
       httpStatus: 503,
@@ -182,7 +276,7 @@ describe("signed fetch transport", () => {
         status: httpStatus,
         headers: { "content-type": "application/problem+json" }
       });
-      const pending = executeSignedFetch(request(), vi.fn(async () => response));
+      const pending = executeSignedJsonFetch(request(), vi.fn(async () => response));
 
       await vi.advanceTimersByTimeAsync(SIGNED_FETCH_TIMEOUT_MS);
 
@@ -203,7 +297,7 @@ describe("signed fetch transport", () => {
       status: 503,
       headers: { "content-type": "application/problem+json" }
     });
-    const pending = executeSignedFetch(
+    const pending = executeSignedJsonFetch(
       request({ signal: controller.signal }),
       vi.fn(async () => response)
     );
@@ -221,7 +315,7 @@ describe("signed fetch transport", () => {
       throw new Error("socket closed");
     });
 
-    await expect(executeSignedFetch(request(), fetchImpl)).resolves.toEqual({
+    await expect(executeSignedJsonFetch(request(), fetchImpl)).resolves.toEqual({
       kind: "network-error",
       message: "socket closed"
     });
@@ -234,7 +328,7 @@ describe("signed fetch transport", () => {
     const fetchImpl = vi.fn();
 
     await expect(
-      executeSignedFetch(request({ signal: controller.signal }), fetchImpl)
+      executeSignedJsonFetch(request({ signal: controller.signal }), fetchImpl)
     ).rejects.toBe(abort);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
@@ -253,7 +347,7 @@ describe("signed fetch transport", () => {
         })
     );
 
-    const pending = executeSignedFetch(
+    const pending = executeSignedJsonFetch(
       request({ signal: controller.signal }),
       fetchImpl
     );
@@ -275,7 +369,7 @@ describe("signed fetch transport", () => {
         })
     );
 
-    const pending = executeSignedFetch(request(), fetchImpl);
+    const pending = executeSignedJsonFetch(request(), fetchImpl);
     await vi.advanceTimersByTimeAsync(SIGNED_FETCH_TIMEOUT_MS);
 
     await expect(pending).resolves.toEqual({ kind: "timeout" });
@@ -283,7 +377,7 @@ describe("signed fetch transport", () => {
 
   it("settles the deadline even when the fetch replacement ignores abort", async () => {
     vi.useFakeTimers();
-    const pending = executeSignedFetch(
+    const pending = executeSignedJsonFetch(
       request(),
       vi.fn(() => new Promise<Response>(() => undefined))
     );
@@ -298,7 +392,7 @@ describe("signed fetch transport", () => {
     vi.useFakeTimers();
     const controller = new AbortController();
     const abort = new DOMException("Cancelled by caller.", "AbortError");
-    const pending = executeSignedFetch(
+    const pending = executeSignedJsonFetch(
       request({ signal: controller.signal }),
       vi.fn(() => new Promise<Response>(() => undefined))
     );
@@ -314,7 +408,7 @@ describe("signed fetch transport", () => {
   it("keeps the first abort cause when the deadline wins", async () => {
     vi.useFakeTimers();
     const controller = new AbortController();
-    const pending = executeSignedFetch(
+    const pending = executeSignedJsonFetch(
       request({ signal: controller.signal }),
       vi.fn(() => new Promise<Response>(() => undefined))
     );
@@ -344,7 +438,7 @@ describe("signed fetch transport", () => {
         )
     );
 
-    const pending = executeSignedFetch(request(), fetchImpl);
+    const pending = executeSignedJsonFetch(request(), fetchImpl);
     await vi.advanceTimersByTimeAsync(SIGNED_FETCH_TIMEOUT_MS);
 
     await expect(pending).resolves.toEqual({ kind: "timeout" });
@@ -354,7 +448,7 @@ describe("signed fetch transport", () => {
     vi.useFakeTimers();
 
     await expect(
-      executeSignedFetch(
+      executeSignedJsonFetch(
         request(),
         vi.fn(async () => new Response("ok", {
           status: 200,
@@ -379,7 +473,7 @@ describe("signed fetch transport", () => {
     });
 
     await expect(
-      executeSignedFetch(request(), vi.fn(async () => response))
+      executeSignedJsonFetch(request(), vi.fn(async () => response))
     ).resolves.toEqual({ kind: "response-too-large", httpStatus: 200 });
     expect(cancel).toHaveBeenCalledOnce();
   });
@@ -403,7 +497,7 @@ describe("signed fetch transport", () => {
     );
 
     await expect(
-      executeSignedFetch(request(), vi.fn(async () => response))
+      executeSignedJsonFetch(request(), vi.fn(async () => response))
     ).resolves.toEqual({ kind: "response-too-large", httpStatus: 200 });
     expect(cancel).toHaveBeenCalledOnce();
   });
@@ -418,7 +512,7 @@ describe("signed fetch transport", () => {
     });
 
     await expect(
-      executeSignedFetch(request(), vi.fn(async () => response))
+      executeSignedJsonFetch(request(), vi.fn(async () => response))
     ).resolves.toEqual({
       kind: "problem",
       httpStatus: 503,

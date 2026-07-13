@@ -26,6 +26,8 @@ type PublicApiOperation = {
   security?: unknown;
   parameters?: unknown;
   responses?: unknown;
+  requestBody?: unknown;
+  "x-nmr-route-name"?: unknown;
   "x-nmr-requires-content-digest"?: unknown;
   "x-nmr-max-body-bytes"?: unknown;
   "x-nmr-max-specification-depth"?: unknown;
@@ -34,6 +36,14 @@ type PublicApiOperation = {
 };
 
 const publicApiContract = apiContract as PublicApiContract;
+const AUTHENTICATION_VERIFICATION_PATH_TEMPLATE =
+  "/v1/authentication/verify";
+const AUTHENTICATION_VERIFICATION_EXTENSIONS = new Set([
+  "x-nmr-route-name",
+  "x-nmr-requires-content-digest",
+  "x-nmr-max-body-bytes",
+  "x-nmr-max-query-bytes"
+]);
 const JOB_CREATE_PATH_TEMPLATE = "/v1/jobs";
 const JOB_LIST_PATH_TEMPLATE = "/v1/jobs";
 const JOB_READ_PATH_TEMPLATE = "/v1/jobs/{job_ref}";
@@ -161,43 +171,50 @@ export type ApiOperation = {
   pathTemplate: string;
 };
 
-export function getAuthProbeOperation(): ApiOperation {
-  const pathItem = publicApiContract.paths[JOB_READ_PATH_TEMPLATE];
-  if (!isRecord(pathItem)) {
-    throw new Error("API contract does not expose the job-read probe route.");
+export type AuthenticationVerificationOperation = {
+  method: "GET";
+  pathTemplate: typeof AUTHENTICATION_VERIFICATION_PATH_TEMPLATE;
+  success: {
+    kind: "no-content";
+    httpStatus: 204;
+    cacheControl: "no-store";
+  };
+};
+
+export function getAuthenticationVerificationOperation(): AuthenticationVerificationOperation {
+  const pathItem = publicApiContract.paths[AUTHENTICATION_VERIFICATION_PATH_TEMPLATE];
+  if (!isRecord(pathItem) || pathItem.parameters !== undefined) {
+    throw new Error(
+      "API contract authentication-verification path must not declare parameters."
+    );
   }
-  const getOperation = pathItem.get;
-  if (!isRecord(getOperation)) {
-    throw new Error("API contract does not expose the job-read GET operation.");
-  }
-  const operation = getOperation as PublicApiOperation;
+  const operation = getContractGetOperation(
+    AUTHENTICATION_VERIFICATION_PATH_TEMPLATE,
+    "authentication-verification"
+  );
   if (
+    operation["x-nmr-route-name"] !== "authentication_verify" ||
     !requiresNmrHttpSignatures(operation.security) ||
     operation["x-nmr-requires-content-digest"] !== false ||
     operation["x-nmr-max-body-bytes"] !== 0 ||
-    !hasJsonResponseSchema(operation, "200", JOB_READ_RESPONSE_SCHEMA) ||
-    !hasReviewedSchemaId(
-      JOB_READ_RESPONSE_SCHEMA,
-      JOB_READ_RESPONSE_SCHEMA_ID
-    ) ||
-    !hasClosedObjectSchema(
-      JOB_READ_RESPONSE_SCHEMA,
-      JOB_READ_RESPONSE_KEYS
-    ) ||
-    !hasPropertySchemaRef(
-      JOB_READ_RESPONSE_SCHEMA,
-      "job",
-      JOB_SNAPSHOT_SCHEMA
-    ) ||
-    !hasJobSnapshotSchema()
+    operation["x-nmr-max-query-bytes"] !== 0 ||
+    operation.parameters !== undefined ||
+    operation.requestBody !== undefined ||
+    !hasAuthenticationVerificationResponses(operation) ||
+    !hasOnlyAuthenticationVerificationExtensions(operation)
   ) {
     throw new Error(
-      "API contract job-read probe operation and response must keep the reviewed shape."
+      "API contract authentication-verification operation must remain an exact signed no-content boundary."
     );
   }
   return {
     method: "GET",
-    pathTemplate: JOB_READ_PATH_TEMPLATE
+    pathTemplate: AUTHENTICATION_VERIFICATION_PATH_TEMPLATE,
+    success: {
+      kind: "no-content",
+      httpStatus: 204,
+      cacheControl: "no-store"
+    }
   };
 }
 
@@ -1233,6 +1250,47 @@ function hasJsonResponseSchema(
     isRecord(response) &&
     getJsonContentSchemaRef(response) === `#/components/schemas/${schemaName}`
   );
+}
+
+function hasAuthenticationVerificationResponses(
+  operation: PublicApiOperation
+): boolean {
+  const responses = operation.responses;
+  if (!isRecord(responses)) {
+    return false;
+  }
+  if (!hasExactKeys(responses, ["204", "401", "503", "default"])) {
+    return false;
+  }
+  const success = responses["204"];
+  if (
+    !isRecord(success) ||
+    "content" in success ||
+    !isRecord(success.headers)
+  ) {
+    return false;
+  }
+  const cacheControl = success.headers["Cache-Control"];
+  if (
+    !isRecord(cacheControl) ||
+    !isRecord(cacheControl.schema) ||
+    cacheControl.schema.const !== "no-store"
+  ) {
+    return false;
+  }
+  return ["401", "503", "default"].every(
+    (status) =>
+      isRecord(responses[status]) &&
+      responses[status].$ref === "#/components/responses/ProblemResponse"
+  );
+}
+
+function hasOnlyAuthenticationVerificationExtensions(
+  operation: PublicApiOperation
+): boolean {
+  return Object.keys(operation)
+    .filter((name) => name.startsWith("x-nmr-"))
+    .every((name) => AUTHENTICATION_VERIFICATION_EXTENSIONS.has(name));
 }
 
 function getJsonContentSchemaRef(value: Record<string, unknown>): unknown {

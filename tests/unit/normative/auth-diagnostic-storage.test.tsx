@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AuthProbeResult } from "../../../src/api/auth-probe";
+import type { AuthenticationVerificationResult } from "../../../src/api/authentication-verification";
 import { clearLegacyCredentialStorage } from "../../../src/auth/legacy-credential-cleanup";
 import {
   readVerboseLogging,
@@ -46,24 +46,28 @@ describe("NMR workspace credential storage", () => {
     expect(JSON.stringify(window.localStorage)).not.toContain(CREDENTIAL_JSON);
   });
 
-  it("does not persist imported credentials after a signed probe", async () => {
+  it("does not persist credentials after authentication verification", async () => {
     const user = userEvent.setup();
-    const runProbe = vi.fn(async (): Promise<AuthProbeResult> => ({
-      status: "success",
-      httpStatus: 200
-    }));
+    const runAuthenticationVerification = vi.fn(
+      async (): Promise<AuthenticationVerificationResult> => ({
+        status: "success",
+        httpStatus: 204
+      })
+    );
     render(
       <AuthDiagnostic
         runtimeConfig={RUNTIME_CONFIG}
-        authPreviewPorts={{ runProbe }}
+        authPreviewPorts={{ runAuthenticationVerification }}
       />
     );
 
     await enterReadyCredential(user);
-    await user.click(screen.getByRole("button", { name: "Check API credential" }));
-    await screen.findAllByText("Success (200)");
+    await user.click(
+      screen.getByRole("button", { name: "Verify API authentication" })
+    );
+    await screen.findAllByText("API authenticated the signed request (204)");
 
-    expect(runProbe).toHaveBeenCalledTimes(1);
+    expect(runAuthenticationVerification).toHaveBeenCalledTimes(1);
     expect(window.localStorage.getItem(LEGACY_KEY_ID)).toBeNull();
     expect(window.localStorage.getItem(LEGACY_PRIVATE_SEED)).toBeNull();
   });

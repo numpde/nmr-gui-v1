@@ -21,7 +21,7 @@ import {
   type JobAnalysisResultListQuery
 } from "./contract";
 import { isPublicDateTimeString } from "./public-date-time";
-import { executeSignedFetch } from "./signed-fetch-transport";
+import { executeSignedJsonFetch } from "./signed-fetch-transport";
 
 export type { JobAnalysisResultListQuery } from "./contract";
 
@@ -73,7 +73,7 @@ export async function runJobAnalysisResultList(
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobAnalysisResultListResult> {
   const scope = listScopeFromSignedRequest(request.url);
-  const result = await executeSignedFetch(request, fetchImpl);
+  const result = await executeSignedJsonFetch(request, fetchImpl);
   if (result.kind === "response") {
     return decodeSuccess(result.httpStatus, result.bodyText, scope);
   }

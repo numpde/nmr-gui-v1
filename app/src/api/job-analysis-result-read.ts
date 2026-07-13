@@ -17,7 +17,7 @@ import {
   type JobAnalysisResultReadPath
 } from "./contract";
 import { isPublicDateTimeString } from "./public-date-time";
-import { executeSignedFetch } from "./signed-fetch-transport";
+import { executeSignedJsonFetch } from "./signed-fetch-transport";
 
 export type { JobAnalysisResultReadPath } from "./contract";
 
@@ -76,7 +76,7 @@ export async function runJobAnalysisResultRead(
       "Selected AnalysisResult metadata must match the signed read request scope."
     );
   }
-  const result = await executeSignedFetch(request, fetchImpl);
+  const result = await executeSignedJsonFetch(request, fetchImpl);
   if (result.kind === "response") {
     return decodeSuccess(result.httpStatus, result.bodyText, expected);
   }

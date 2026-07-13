@@ -21,7 +21,7 @@ import {
   type JobListQuery
 } from "./contract";
 import { parseJobSnapshot, type JobSnapshot } from "./job-snapshot";
-import { executeSignedFetch } from "./signed-fetch-transport";
+import { executeSignedJsonFetch } from "./signed-fetch-transport";
 
 export type { JobListQuery } from "./contract";
 
@@ -59,7 +59,7 @@ export async function runJobList(
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobListResult> {
   const expectedRequest = expectedJobListRequestFromSignedUrl(request.url);
-  const result = await executeSignedFetch(request, fetchImpl);
+  const result = await executeSignedJsonFetch(request, fetchImpl);
   if (result.kind === "response") {
     return decodeJobListSuccess(
       result.httpStatus,

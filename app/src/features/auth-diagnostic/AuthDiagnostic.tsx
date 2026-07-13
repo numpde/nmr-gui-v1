@@ -13,10 +13,10 @@ import {
   signRfc9421SigningMaterial
 } from "../../auth/rfc9421-signing";
 import {
-  buildAuthProbeUrl,
-  runAuthProbe,
-  type AuthProbeResult
-} from "../../api/auth-probe";
+  buildAuthenticationVerificationUrl,
+  runAuthenticationVerification,
+  type AuthenticationVerificationResult
+} from "../../api/authentication-verification";
 import { createApiClient } from "../../api/client";
 import {
   ANALYSIS_KIND_LIST_MAX_ITEMS,
@@ -118,8 +118,8 @@ type AuthPreviewPorts = {
   importClientSigningJson: typeof importClientSigningJson;
   buildSigningMaterial: typeof buildRfc9421SigningMaterial;
   signSigningMaterial: typeof signRfc9421SigningMaterial;
-  buildProbeUrl: typeof buildAuthProbeUrl;
-  runProbe: typeof runAuthProbe;
+  buildAuthenticationVerificationUrl: typeof buildAuthenticationVerificationUrl;
+  runAuthenticationVerification: typeof runAuthenticationVerification;
   buildJobCreateUrl: typeof buildJobCreateUrl;
   buildUnsignedJobCreateBody: typeof buildUnsignedJobCreateBody;
   runJobCreate: typeof runJobCreate;
@@ -178,22 +178,19 @@ type PreviewState =
       credentialId: string;
       fingerprint: string;
       signatureBase: string;
-      probeUrl: string;
+      verificationUrl: string;
       headersToSign: Record<string, string>;
     };
 
-type ProbeState =
+type AuthenticationVerificationState =
   | { status: "idle" }
   | { status: "running" }
   | { status: "invalid"; message: string }
-  | { status: "success"; httpStatus: number }
-  | { status: "reached-protected-route"; httpStatus: number; title: string }
-  | { status: "reached-absent-job"; httpStatus: number; title: string }
-  | { status: "auth-failure"; httpStatus: number; title: string }
+  | { status: "success"; httpStatus: 204 }
+  | { status: "authentication-failure"; httpStatus: 401; title: string }
   | { status: "problem"; httpStatus: number; title: string }
-  | { status: "malformed-success"; httpStatus: number; title: string }
+  | { status: "malformed-response"; httpStatus: number; message: string }
   | { status: "timeout"; message: string }
-  | { status: "response-too-large"; httpStatus: number; message: string }
   | { status: "network-error"; message: string };
 
 type RetainedJobPage = {
@@ -256,7 +253,7 @@ type DeveloperOutcome =
     };
 
 type DeveloperSnapshot = {
-  owner: "probe" | "project-list" | "analysis-kind-list" | "job-list" | "job-create" | "result-list" | "result-read";
+  owner: "authentication-verification" | "project-list" | "analysis-kind-list" | "job-list" | "job-create" | "result-list" | "result-read";
   method: string;
   url: string;
   headers: Record<string, string>;
@@ -304,7 +301,8 @@ export function AuthDiagnostic({
   const replaceButtonRef = useRef<HTMLButtonElement>(null);
   const focusAfterImportRef = useRef<"file" | "paste" | "replace" | null>(null);
   const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
-  const [probe, setProbe] = useState<ProbeState>({ status: "idle" });
+  const [authenticationVerification, setAuthenticationVerification] =
+    useState<AuthenticationVerificationState>({ status: "idle" });
   const [projectDiscovery, setProjectDiscovery] = useState<ProjectDiscoveryState>({ status: "idle" });
   const [analysisKindDiscovery, setAnalysisKindDiscovery] =
     useState<AnalysisKindDiscoveryState>({ status: "idle" });
@@ -330,14 +328,15 @@ export function AuthDiagnostic({
     useState<DeveloperSnapshot | null>(null);
   const [verboseLogging, setVerboseLogging] = useState(readVerboseLogging);
   const verboseLoggingRef = useRef(verboseLogging);
-  const probeGeneration = useRef(0);
+  const authenticationVerificationGeneration = useRef(0);
   const projectDiscoveryGeneration = useRef(0);
   const analysisKindDiscoveryGeneration = useRef(0);
   const jobListGeneration = useRef(0);
   const jobCreateGeneration = useRef(0);
   const analysisResultListGeneration = useRef(0);
   const analysisResultReadGeneration = useRef(0);
-  const probeAbortController = useRef<AbortController | null>(null);
+  const authenticationVerificationAbortController =
+    useRef<AbortController | null>(null);
   const projectDiscoveryAbortController = useRef<AbortController | null>(null);
   const analysisKindDiscoveryAbortController = useRef<AbortController | null>(null);
   const jobListAbortController = useRef<AbortController | null>(null);
@@ -368,8 +367,12 @@ export function AuthDiagnostic({
         authPreviewPorts?.buildSigningMaterial ?? buildRfc9421SigningMaterial,
       signSigningMaterial:
         authPreviewPorts?.signSigningMaterial ?? signRfc9421SigningMaterial,
-      buildProbeUrl: authPreviewPorts?.buildProbeUrl ?? buildAuthProbeUrl,
-      runProbe: authPreviewPorts?.runProbe ?? runAuthProbe,
+      buildAuthenticationVerificationUrl:
+        authPreviewPorts?.buildAuthenticationVerificationUrl ??
+        buildAuthenticationVerificationUrl,
+      runAuthenticationVerification:
+        authPreviewPorts?.runAuthenticationVerification ??
+        runAuthenticationVerification,
       buildJobCreateUrl: authPreviewPorts?.buildJobCreateUrl ?? buildJobCreateUrl,
       buildUnsignedJobCreateBody:
         authPreviewPorts?.buildUnsignedJobCreateBody ?? buildUnsignedJobCreateBody,
@@ -397,14 +400,14 @@ export function AuthDiagnostic({
   function invalidateSignedResults(
     reason: "credential-change" | "origin-change"
   ) {
-    abortActiveRequest(probeAbortController);
+    abortActiveRequest(authenticationVerificationAbortController);
     abortActiveRequest(projectDiscoveryAbortController);
     abortActiveRequest(analysisKindDiscoveryAbortController);
     abortActiveRequest(jobListAbortController);
     abortActiveRequest(jobCreateAbortController);
     abortActiveRequest(analysisResultListAbortController);
     abortActiveRequest(analysisResultReadAbortController);
-    probeGeneration.current += 1;
+    authenticationVerificationGeneration.current += 1;
     projectDiscoveryGeneration.current += 1;
     analysisKindDiscoveryGeneration.current += 1;
     jobListGeneration.current += 1;
@@ -412,7 +415,7 @@ export function AuthDiagnostic({
     analysisResultListGeneration.current += 1;
     analysisResultReadGeneration.current += 1;
     setPreview({ status: "idle" });
-    setProbe({ status: "idle" });
+    setAuthenticationVerification({ status: "idle" });
     setProjectDiscovery({ status: "idle" });
     setAnalysisKindDiscovery({ status: "idle" });
     projectRefRef.current = "";
@@ -457,7 +460,7 @@ export function AuthDiagnostic({
 
   useEffect(() => {
     return () => {
-      abortActiveRequest(probeAbortController);
+      abortActiveRequest(authenticationVerificationAbortController);
       abortActiveRequest(projectDiscoveryAbortController);
       abortActiveRequest(analysisKindDiscoveryAbortController);
       abortActiveRequest(jobListAbortController);
@@ -465,7 +468,7 @@ export function AuthDiagnostic({
       abortActiveRequest(analysisResultListAbortController);
       abortActiveRequest(analysisResultReadAbortController);
       abortActiveRequest(fileReadAbortController);
-      probeGeneration.current += 1;
+      authenticationVerificationGeneration.current += 1;
       projectDiscoveryGeneration.current += 1;
       analysisKindDiscoveryGeneration.current += 1;
       jobListGeneration.current += 1;
@@ -768,7 +771,7 @@ export function AuthDiagnostic({
       try {
         const signingMaterial = await buildSigningMaterialContext({
           credentialId: credential.credentialId,
-          url: ports.buildProbeUrl(apiClient),
+          url: ports.buildAuthenticationVerificationUrl(apiClient),
           ports
         });
         if (cancelled) {
@@ -781,7 +784,7 @@ export function AuthDiagnostic({
           credentialId: credential.credentialId,
           fingerprint: credential.publicKeyFingerprint,
           signatureBase: signingMaterial.material.signatureBase,
-          probeUrl: signingMaterial.material.url,
+          verificationUrl: signingMaterial.material.url,
           headersToSign: redactHeaderPreview(
             signingMaterial.material.headers,
             signingMaterial.renderSecrets
@@ -805,84 +808,103 @@ export function AuthDiagnostic({
     };
   }, [apiClient, credential, credentialRevision, ports]);
 
-  async function runProbeFromCurrentCredential() {
+  async function verifyAuthentication() {
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
     const workflow = beginSignedWorkflow(
-      probeGeneration,
-      probeAbortController
+      authenticationVerificationGeneration,
+      authenticationVerificationAbortController
     );
     if (
       credential === null ||
       !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
     ) {
-      setProbe({
+      setAuthenticationVerification({
         status: "invalid",
-        message: "Enter a valid HTTPS signing credential before running the probe."
+        message: "Enter a valid HTTPS signing credential before verifying authentication."
       });
-      abortActiveRequest(probeAbortController);
+      abortActiveRequest(authenticationVerificationAbortController);
       setDeveloperSnapshot(null);
       return;
     }
 
-    setProbe({ status: "running" });
-    const currentProbeGeneration = workflow.generation;
+    setAuthenticationVerification({ status: "running" });
+    const currentVerificationGeneration = workflow.generation;
     try {
-      const signedProbe = await buildSignedGetContext({
+      const signedVerification = await buildSignedGetContext({
         credential,
-        url: ports.buildProbeUrl(apiClient),
+        url: ports.buildAuthenticationVerificationUrl(apiClient),
         ports
       });
-      if (probeGeneration.current !== currentProbeGeneration) {
+      if (
+        authenticationVerificationGeneration.current !==
+        currentVerificationGeneration
+      ) {
         return;
       }
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot({
-          owner: "probe",
-          method: signedProbe.signedRequest.method,
-          url: signedProbe.signedRequest.url,
-          headers: signedProbe.redactedHeaders
+          owner: "authentication-verification",
+          method: signedVerification.signedRequest.method,
+          url: signedVerification.signedRequest.url,
+          headers: signedVerification.redactedHeaders
         });
       }
 
-      const result = await ports.runProbe({
+      const result = await ports.runAuthenticationVerification({
         method: "GET",
-        url: signedProbe.signedRequest.url,
-        headers: signedProbe.signedRequest.headers,
+        url: signedVerification.signedRequest.url,
+        headers: signedVerification.signedRequest.headers,
         signal: workflow.controller.signal
       });
-      if (probeGeneration.current !== currentProbeGeneration) {
+      if (
+        authenticationVerificationGeneration.current !==
+        currentVerificationGeneration
+      ) {
         return;
       }
-      const nextProbe = probeStateFromResult(result, signedProbe.renderSecrets);
-      setProbe(nextProbe);
+      setAuthenticationVerification(
+        authenticationVerificationStateFromResult(
+          result,
+          signedVerification.renderSecrets
+        )
+      );
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot({
-          owner: "probe",
-          method: signedProbe.signedRequest.method,
-          url: signedProbe.signedRequest.url,
-          headers: signedProbe.redactedHeaders,
-          ...developerSnapshotFromResult(result, signedProbe.renderSecrets)
+          owner: "authentication-verification",
+          method: signedVerification.signedRequest.method,
+          url: signedVerification.signedRequest.url,
+          headers: signedVerification.redactedHeaders,
+          ...developerSnapshotFromResult(
+            result,
+            signedVerification.renderSecrets
+          )
         });
       }
       verboseLog({
         enabled: verboseLoggingRef.current,
-        label: "auth-probe",
-        headers: signedProbe.signedRequest.headers,
+        label: "authentication-verification",
+        headers: signedVerification.signedRequest.headers,
         status: "httpStatus" in result ? result.httpStatus : result.status
       });
     } catch {
-      if (probeGeneration.current !== currentProbeGeneration) {
+      if (
+        authenticationVerificationGeneration.current !==
+        currentVerificationGeneration
+      ) {
         return;
       }
-      setProbe({
+      setAuthenticationVerification({
         status: "invalid",
-        message: "Probe could not be signed."
+        message: "Authentication verification could not be signed."
       });
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot(null);
       }
     } finally {
-      releaseActiveRequest(probeAbortController, workflow.controller);
+      releaseActiveRequest(
+        authenticationVerificationAbortController,
+        workflow.controller
+      );
     }
   }
 
@@ -1809,13 +1831,18 @@ export function AuthDiagnostic({
           </strong>
         </li>
         <li>
-          <span>Credential check</span>
-          <strong>{apiProbeSummary(probe, apiClient.origin)}</strong>
+          <span>API authentication</span>
+          <strong>
+            {authenticationVerificationSummary(
+              authenticationVerification,
+              apiClient.origin
+            )}
+          </strong>
         </li>
       </ul>
       <WorkspacePanel
         preview={currentPreview}
-        probe={probe}
+        authenticationVerification={authenticationVerification}
         projectDiscovery={projectDiscovery}
         analysisKindDiscovery={analysisKindDiscovery}
         projectRef={projectRef}
@@ -1833,7 +1860,7 @@ export function AuthDiagnostic({
         credentialImportOpen={importMode !== null}
         verboseLogging={verboseLogging}
         developerSnapshot={developerSnapshot}
-        onRunProbe={runProbeFromCurrentCredential}
+        onVerifyAuthentication={() => void verifyAuthentication()}
         onProjectRefChange={updateProjectRef}
         onAnalysisKindRefChange={updateAnalysisKindRef}
         onLoadProjects={() => void runProjectDiscovery()}
@@ -1862,7 +1889,7 @@ export function AuthDiagnostic({
 
 function WorkspacePanel({
   preview,
-  probe,
+  authenticationVerification,
   projectDiscovery,
   analysisKindDiscovery,
   projectRef,
@@ -1877,7 +1904,7 @@ function WorkspacePanel({
   credentialImportOpen,
   verboseLogging,
   developerSnapshot,
-  onRunProbe,
+  onVerifyAuthentication,
   onProjectRefChange,
   onAnalysisKindRefChange,
   onLoadProjects,
@@ -1899,7 +1926,7 @@ function WorkspacePanel({
   onVerboseLoggingChange
 }: {
   preview: PreviewState;
-  probe: ProbeState;
+  authenticationVerification: AuthenticationVerificationState;
   projectDiscovery: ProjectDiscoveryState;
   analysisKindDiscovery: AnalysisKindDiscoveryState;
   projectRef: string;
@@ -1914,7 +1941,7 @@ function WorkspacePanel({
   credentialImportOpen: boolean;
   verboseLogging: boolean;
   developerSnapshot: DeveloperSnapshot | null;
-  onRunProbe: () => void;
+  onVerifyAuthentication: () => void;
   onProjectRefChange: (projectRef: string) => void;
   onAnalysisKindRefChange: (analysisKindRef: string) => void;
   onLoadProjects: () => void;
@@ -2049,8 +2076,8 @@ function WorkspacePanel({
         <summary>Signing diagnostics</summary>
         <dl className="preview-facts">
           <div>
-            <dt>Probe URL</dt>
-            <dd>{preview.probeUrl}</dd>
+            <dt>Verification URL</dt>
+            <dd>{preview.verificationUrl}</dd>
           </div>
         </dl>
         <label className="preview-block">
@@ -2065,18 +2092,20 @@ function WorkspacePanel({
           />
         </label>
       </details>
-      <div className="probe-actions">
+      <div className="workflow-actions">
         <button
           type="button"
           className="primary-button"
-          onClick={onRunProbe}
-          disabled={probe.status === "running"}
+          onClick={onVerifyAuthentication}
+          disabled={authenticationVerification.status === "running"}
         >
-          {probe.status === "running" ? "Checking credential" : "Check API credential"}
+          {authenticationVerification.status === "running"
+            ? "Verifying authentication"
+            : "Verify API authentication"}
         </button>
-        <span>Optional; job actions sign their own requests.</span>
+        <span>Optional; each operation authenticates its own signed request.</span>
         <span role="status">
-          {probeMessage(probe)}
+          {authenticationVerificationMessage(authenticationVerification)}
         </span>
       </div>
       <section className="scope-panel" aria-label="Project scope">
@@ -2172,7 +2201,7 @@ function WorkspacePanel({
             }
           />
         </label>
-        <div className="probe-actions" ref={jobCreateActionGroupRef}>
+        <div className="workflow-actions" ref={jobCreateActionGroupRef}>
           {jobCreate.tag === "unconfirmed" ? (
             <>
               <button
@@ -3087,17 +3116,17 @@ function paginationRenderSecrets(
   return cursor === undefined ? [...scopeSecrets] : [...scopeSecrets, cursor];
 }
 
-function probeStateFromResult(
-  result: AuthProbeResult,
+function authenticationVerificationStateFromResult(
+  result: AuthenticationVerificationResult,
   secrets: readonly string[] = []
-): ProbeState {
+): AuthenticationVerificationState {
   if (result.status === "network-error" || result.status === "timeout") {
     return {
       status: result.status,
       message: redactText(result.message, secrets)
     };
   }
-  if (result.status === "response-too-large") {
+  if (result.status === "malformed-response") {
     return {
       status: result.status,
       httpStatus: result.httpStatus,
@@ -3107,15 +3136,27 @@ function probeStateFromResult(
   if (result.status === "success") {
     return result;
   }
+  if (result.status === "authentication-failure") {
+    return {
+      status: "authentication-failure",
+      httpStatus: result.httpStatus,
+      title: redactText(result.problem.title, secrets)
+    };
+  }
   return {
-    status: result.status,
+    status: "problem",
     httpStatus: result.httpStatus,
     title: redactText(result.problem.title, secrets)
   };
 }
 
 function developerSnapshotFromResult(
-  result: AuthProbeResult | JobListResult | JobCreateResult,
+  result:
+    | AuthenticationVerificationResult
+    | JobListResult
+    | JobCreateResult
+    | JobAnalysisResultListResult
+    | JobAnalysisResultReadResult,
   secrets: readonly string[] = []
 ): Pick<DeveloperSnapshot, "outcome"> {
   if (result.status === "network-error" || result.status === "timeout") {
@@ -3129,6 +3170,16 @@ function developerSnapshotFromResult(
   }
   if (result.status === "unconfirmed") {
     return developerSnapshotFromUnconfirmedJobCreateResult(result, secrets);
+  }
+  if (result.status === "malformed-response") {
+    return {
+      outcome: {
+        kind: "client",
+        cause: "malformed-response",
+        responseStatus: result.httpStatus,
+        message: redactText(result.message, secrets)
+      }
+    };
   }
   if (result.status === "response-too-large") {
     return {
@@ -3512,39 +3563,38 @@ function analysisResultReadStateFromResult(
   return { status: "error", item, message: redactText(message, secrets) };
 }
 
-function apiProbeSummary(probe: ProbeState, origin: string): string {
-  if (probe.status === "idle") {
+function authenticationVerificationSummary(
+  verification: AuthenticationVerificationState,
+  origin: string
+): string {
+  if (verification.status === "idle") {
     return origin;
   }
-  return probeMessage(probe);
+  return authenticationVerificationMessage(verification);
 }
 
-function probeMessage(probe: ProbeState): string {
-  switch (probe.status) {
+function authenticationVerificationMessage(
+  verification: AuthenticationVerificationState
+): string {
+  switch (verification.status) {
     case "idle":
       return "Not run";
     case "running":
-      return "Running";
+      return "Verifying authentication";
     case "invalid":
-      return probe.message;
+      return verification.message;
     case "success":
-      return `Success (${probe.httpStatus})`;
-    case "reached-protected-route":
-      return `Credential accepted by the API (${probe.httpStatus})`;
-    case "reached-absent-job":
-      return `Credential accepted; diagnostic job absent as expected (${probe.httpStatus})`;
-    case "auth-failure":
-      return `Auth failure (${probe.httpStatus}): ${probe.title}`;
+      return `API authenticated the signed request (${verification.httpStatus})`;
+    case "authentication-failure":
+      return `Authentication failed (${verification.httpStatus}): ${verification.title}`;
     case "problem":
-      return `Problem (${probe.httpStatus}): ${probe.title}`;
-    case "malformed-success":
-      return `${probe.title} (${probe.httpStatus})`;
+      return `Problem (${verification.httpStatus}): ${verification.title}`;
+    case "malformed-response":
+      return `${verification.message} (${verification.httpStatus})`;
     case "network-error":
-      return `Network error: ${probe.message}`;
+      return `Network error: ${verification.message}`;
     case "timeout":
-      return probe.message;
-    case "response-too-large":
-      return `${probe.message} (${probe.httpStatus})`;
+      return verification.message;
   }
 }
 

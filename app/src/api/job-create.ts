@@ -19,7 +19,7 @@ import {
   type JobCreateRequestBody
 } from "./contract";
 import { isPublicDateTimeString } from "./public-date-time";
-import { executeSignedFetch } from "./signed-fetch-transport";
+import { executeSignedJsonFetch } from "./signed-fetch-transport";
 
 export type SignedJobCreateRequest = {
   method: "POST";
@@ -83,7 +83,7 @@ export async function runJobCreate(
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobCreateResult> {
   const expectedIdentifiers = identifiersFromSignedRequest(request);
-  const result = await executeSignedFetch(request, fetchImpl);
+  const result = await executeSignedJsonFetch(request, fetchImpl);
   if (result.kind === "response") {
     return decodeJobCreateSuccess(
       result.httpStatus,
