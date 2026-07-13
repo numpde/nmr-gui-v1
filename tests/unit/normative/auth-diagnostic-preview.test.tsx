@@ -505,7 +505,8 @@ describe("NMR workspace credential and signed workflows", () => {
       problem: {
         status: 404,
         title: `Job not found ${CREDENTIAL_ID} sig-abc=:secret:`,
-        detail: "echoed Signature sig-abc=:secret:"
+        detail: "echoed Signature sig-abc=:secret:",
+        requestId: `request:${CREDENTIAL_ID}`
       }
     }));
     render(
@@ -540,13 +541,49 @@ describe("NMR workspace credential and signed workflows", () => {
     const details = screen.getByLabelText(
       "Request and response details"
     ) as HTMLTextAreaElement;
-    expect(details.value).toContain('"responseStatus": 404');
-    expect(details.value).toContain('"problemTitle": "Job not found [redacted]');
+    expect(details.value).toContain('"kind": "response"');
+    expect(details.value).toContain('"status": 404');
+    expect(details.value).toContain('"summary": "Job not found [redacted]');
+    expect(details.value).toContain('"requestId": "request:[redacted]"');
     expect(details.value).toContain('"Signature-Input": "[redacted]"');
     expect(details.value).toContain('"Signature": "[redacted]"');
     expect(details.value).not.toContain("problemDetail");
     expect(details.value).not.toContain(CREDENTIAL_ID);
     expect(details.value).not.toContain("sig-abc=:secret:");
+  });
+
+  it("classifies a malformed probe success as a client-side outcome", async () => {
+    const user = userEvent.setup();
+    const runProbe = vi.fn(async (): Promise<AuthProbeResult> => ({
+      status: "malformed-success",
+      httpStatus: 200,
+      problem: {
+        status: 200,
+        title: "Malformed authentication-probe response"
+      }
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runProbe }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await user.click(screen.getByRole("button", { name: "Check API credential" }));
+    await waitFor(() => {
+      expect(
+        screen.getAllByText("Malformed authentication-probe response (200)")
+          .length
+      ).toBeGreaterThan(0);
+    });
+
+    const details = screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement;
+    expect(details.value).toContain('"kind": "client"');
+    expect(details.value).toContain('"cause": "malformed-response"');
+    expect(details.value).toContain('"responseStatus": 200');
   });
 
   it("clears stale probe results when credential inputs change", async () => {
@@ -670,7 +707,7 @@ describe("NMR workspace credential and signed workflows", () => {
       "Request and response details"
     ) as HTMLTextAreaElement;
     expect(details.value).toContain('"owner": "probe"');
-    expect(details.value).toContain('"responseStatus": 200');
+    expect(details.value).toContain('"status": 200');
 
     await selectProjectScope(user);
 
@@ -678,7 +715,7 @@ describe("NMR workspace credential and signed workflows", () => {
       expect(screen.getAllByText("Success (200)").length).toBeGreaterThan(0);
     });
     expect(details.value).toContain('"owner": "analysis-kind-list"');
-    expect(details.value).toContain('"responseStatus": 200');
+    expect(details.value).toContain('"status": 200');
     expect(screen.queryByText("Not run")).toBeNull();
   });
 
@@ -1211,7 +1248,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(details.value).toContain('"Signature-Input": "[redacted]"');
     expect(details.value).toContain('"Signature": "[redacted]"');
     expect(details.value).toContain(
-      '"problemTitle": "Denied [redacted] [redacted] [redacted] [redacted]"'
+      '"summary": "Denied [redacted] [redacted] [redacted] [redacted]"'
     );
     expect(details.value).toContain("project_ref=%5Bredacted%5D");
     expect(details.value).not.toContain(CREDENTIAL_ID);
@@ -1578,6 +1615,9 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(
       screen.getByRole("button", { name: "Preparing secure submission" })
     ).toBeTruthy();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Cancel preparation" })
+    );
     expect(runJobCreate).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Cancel preparation" }));
 
@@ -1651,14 +1691,18 @@ describe("NMR workspace credential and signed workflows", () => {
         "Retry or explicitly abandon the current submission before replacing this credential."
       )
     ).toBeTruthy();
-    for (const input of [
-      screen.getByLabelText("job_ref"),
-      screen.getByLabelText("Project"),
-      screen.getByLabelText("Analysis kind"),
-      screen.getByLabelText("specification JSON")
-    ]) {
-      expect((input as HTMLInputElement | HTMLTextAreaElement).disabled).toBe(true);
-    }
+    expect((screen.getByLabelText("Project") as HTMLSelectElement).disabled)
+      .toBe(true);
+    expect((screen.getByLabelText("Analysis kind") as HTMLSelectElement).disabled)
+      .toBe(true);
+    const frozenJobRef = screen.getByLabelText("job_ref") as HTMLInputElement;
+    const frozenSpecification = screen.getByLabelText(
+      "specification JSON"
+    ) as HTMLTextAreaElement;
+    expect(frozenJobRef.disabled).toBe(false);
+    expect(frozenJobRef.readOnly).toBe(true);
+    expect(frozenSpecification.disabled).toBe(false);
+    expect(frozenSpecification.readOnly).toBe(true);
 
     const firstRequest = runJobCreate.mock.calls[0]?.[0];
     await user.click(screen.getByRole("button", { name: "Retry same submission" }));
@@ -1718,11 +1762,14 @@ describe("NMR workspace credential and signed workflows", () => {
         "The API did not confirm whether this job was accepted. Retry the same submission."
       )
     ).toBeTruthy();
-    expect(
-      (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
-        .value
-    ).toContain(
-      '"problemTitle": "The Job-create request was handed off, but the client port did not return an outcome."'
+    const details = screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement;
+    expect(details.value).toContain(
+      '"cause": "port-failure"'
+    );
+    expect(details.value).toContain(
+      '"message": "The Job-create request was handed off, but the client port did not return an outcome."'
     );
 
     await user.click(screen.getByRole("button", { name: "Retry same submission" }));
@@ -1740,7 +1787,11 @@ describe("NMR workspace credential and signed workflows", () => {
       status: "unconfirmed",
       cause: "unconfirmed-response",
       httpStatus: 503,
-      problem: { status: 503, title: "Service unavailable" },
+      problem: {
+        status: 503,
+        title: "Service unavailable",
+        requestId: "request:job-create-503"
+      },
       message:
         "The API returned a server error before acceptance could be confirmed. The job may still have been accepted."
     }));
@@ -1758,7 +1809,11 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(
       (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
         .value
-    ).toContain('"problemTitle": "Service unavailable"');
+    ).toContain('"summary": "Service unavailable"');
+    expect(
+      (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
+        .value
+    ).toContain('"requestId": "request:job-create-503"');
     signSigningMaterial.mockRejectedValueOnce(new Error("retry signer failed"));
 
     await user.click(screen.getByRole("button", { name: "Retry same submission" }));
@@ -1771,8 +1826,98 @@ describe("NMR workspace credential and signed workflows", () => {
     });
     expect(runJobCreate).toHaveBeenCalledOnce();
     expect(screen.getByRole("button", { name: "Retry same submission" })).toBeTruthy();
-    expect((screen.getByLabelText("specification JSON") as HTMLTextAreaElement).disabled)
-      .toBe(true);
+    expect(
+      (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
+        .value
+    ).toContain('"requestId": "request:job-create-503"');
+    const frozenSpecification = screen.getByLabelText(
+      "specification JSON"
+    ) as HTMLTextAreaElement;
+    expect(frozenSpecification.disabled).toBe(false);
+    expect(frozenSpecification.readOnly).toBe(true);
+  });
+
+  it("preserves prior response evidence when retry preparation is cancelled", async () => {
+    const user = userEvent.setup();
+    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "unconfirmed",
+      cause: "unconfirmed-response",
+      httpStatus: 503,
+      problem: {
+        status: 503,
+        title: "Service unavailable",
+        requestId: "request:retry-cancel"
+      },
+      message: "The API did not confirm acceptance."
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ signSigningMaterial, runJobCreate }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+    await screen.findByRole("button", { name: "Retry same submission" });
+    const details = screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement;
+    expect(details.value).toContain('"requestId": "request:retry-cancel"');
+    signSigningMaterial.mockImplementationOnce(() => new Promise<never>(() => {}));
+
+    await user.click(screen.getByRole("button", { name: "Retry same submission" }));
+    const cancel = screen.getByRole("button", {
+      name: "Cancel retry preparation"
+    });
+    expect(document.activeElement).toBe(cancel);
+    await user.click(cancel);
+
+    expect(screen.getByText(/Retry preparation cancelled\./)).toBeTruthy();
+    expect(details.value).toContain('"requestId": "request:retry-cancel"');
+    expect(runJobCreate).toHaveBeenCalledOnce();
+  });
+
+  it("does not preserve unrelated diagnostics when an exact retry starts", async () => {
+    const user = userEvent.setup();
+    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "unconfirmed",
+      cause: "network-error",
+      message: "The API did not confirm acceptance."
+    }));
+    const runProbe = vi.fn(async (): Promise<AuthProbeResult> => ({
+      status: "success",
+      httpStatus: 200
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ signSigningMaterial, runJobCreate, runProbe }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+    await screen.findByRole("button", { name: "Retry same submission" });
+    await user.click(screen.getByRole("button", { name: "Check API credential" }));
+    await waitFor(() => {
+      expect(
+        (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
+          .value
+      ).toContain('"owner": "probe"');
+    });
+    signSigningMaterial.mockImplementationOnce(() => new Promise<never>(() => {}));
+
+    await user.click(screen.getByRole("button", { name: "Retry same submission" }));
+
+    expect(
+      (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
+        .value
+    ).toBe("No signed request has run.");
   });
 
   it("rotates operation identity before editing a completed problem attempt", async () => {
@@ -1874,6 +2019,10 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Create job" }));
     await screen.findByRole("button", { name: "Retry same submission" });
     const firstRequest = runJobCreate.mock.calls[0]?.[0];
+    const details = screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement;
+    expect(details.value).toContain('"cause": "network-error"');
 
     rerender(
       <AuthDiagnostic
@@ -1896,6 +2045,7 @@ describe("NMR workspace credential and signed workflows", () => {
     );
     expect(screen.queryByRole("button", { name: "Load projects" })).toBeNull();
     expect(screen.getByText("Submission being recovered")).toBeTruthy();
+    expect(details.value).toContain('"cause": "network-error"');
     expect(
       within(screen.getByRole("region", { name: "Create job" })).getByText(
         "project:alpha"
@@ -1915,12 +2065,187 @@ describe("NMR workspace credential and signed workflows", () => {
     }) as HTMLButtonElement;
     expect(restoredRetry.disabled).toBe(false);
     expect(screen.getByText("The API did not confirm acceptance.")).toBeTruthy();
+    expect(details.value).toContain('"cause": "network-error"');
     await user.click(restoredRetry);
     await waitFor(() => expect(runJobCreate).toHaveBeenCalledTimes(2));
     expect(runJobCreate.mock.calls[1]?.[0]).toMatchObject({
       url: firstRequest?.url,
       body: firstRequest?.body
     });
+  });
+
+  it("gates an exact rejected retry until project refresh settles", async () => {
+    const user = userEvent.setup();
+    let resolveRefresh: ((result: ProjectListResult) => void) | undefined;
+    const runProjectList = vi
+      .fn<() => Promise<ProjectListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: "nmr.project.list.response.v1",
+          projects: [{ projectRef: "project:alpha" }],
+          nextCursor: null
+        }
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveRefresh = resolve;
+          })
+      );
+    const runJobCreate = vi
+      .fn<(_request: { url: string; body: string }) => Promise<JobCreateResult>>()
+      .mockResolvedValueOnce({
+        status: "rejected",
+        httpStatus: 409,
+        problem: { status: 409, title: "Temporary conflict" }
+      })
+      .mockResolvedValueOnce({
+        status: "committed",
+        httpStatus: 200,
+        response: validJobCreateResponse({ replayed: true })
+      });
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runProjectList, runJobCreate }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+    const retry = await screen.findByRole("button", {
+      name: "Try same submission again"
+    });
+    const firstRequest = runJobCreate.mock.calls[0]?.[0];
+
+    await user.click(screen.getByRole("button", { name: "Load projects" }));
+    expect((retry as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      screen.getByText(
+        "Not accepted (409): Temporary conflict Wait for the scope refresh to finish before retrying."
+      )
+    ).toBeTruthy();
+    await user.click(retry);
+    expect(runJobCreate).toHaveBeenCalledOnce();
+
+    resolveRefresh?.({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: "nmr.project.list.response.v1",
+        projects: [{ projectRef: "project:alpha" }],
+        nextCursor: null
+      }
+    });
+    await waitFor(() => expect((retry as HTMLButtonElement).disabled).toBe(false));
+    await user.click(retry);
+    await waitFor(() => expect(runJobCreate).toHaveBeenCalledTimes(2));
+    expect(runJobCreate.mock.calls[1]?.[0]).toMatchObject({
+      url: firstRequest?.url,
+      body: firstRequest?.body
+    });
+  });
+
+  it("rotates rejected submission identity when refresh removes its project", async () => {
+    const user = userEvent.setup();
+    vi.mocked(createJobCreateOperationRef)
+      .mockReturnValueOnce("operation:one")
+      .mockReturnValueOnce("operation:two");
+    let resolveRefresh: ((result: ProjectListResult) => void) | undefined;
+    const runProjectList = vi
+      .fn<() => Promise<ProjectListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: "nmr.project.list.response.v1",
+          projects: [{ projectRef: "project:alpha" }],
+          nextCursor: null
+        }
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveRefresh = resolve;
+          })
+      );
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "rejected",
+      httpStatus: 409,
+      problem: { status: 409, title: "Temporary conflict" }
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runProjectList, runJobCreate }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    const firstJobRef = (screen.getByLabelText("job_ref") as HTMLInputElement)
+      .value;
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+    await screen.findByRole("button", { name: "Try same submission again" });
+    await user.click(screen.getByRole("button", { name: "Load projects" }));
+
+    resolveRefresh?.({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: "nmr.project.list.response.v1",
+        projects: [{ projectRef: "project:next" }],
+        nextCursor: null
+      }
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Try same submission again" }))
+        .toBeNull();
+    });
+    expect((screen.getByLabelText("Project") as HTMLSelectElement).value).toBe("");
+    expect((screen.getByLabelText("operation_ref") as HTMLInputElement).value)
+      .toBe("operation:two");
+    expect((screen.getByLabelText("job_ref") as HTMLInputElement).value)
+      .not.toBe(firstJobRef);
+    expect(runJobCreate).toHaveBeenCalledOnce();
+  });
+
+  it("explains and clears the credential-replacement retry gate", async () => {
+    const user = userEvent.setup();
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "rejected",
+      httpStatus: 409,
+      problem: { status: 409, title: "Temporary conflict" }
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ runJobCreate }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+    const retry = await screen.findByRole("button", {
+      name: "Try same submission again"
+    }) as HTMLButtonElement;
+    await user.click(screen.getByRole("button", { name: "Replace" }));
+
+    expect(retry.disabled).toBe(true);
+    expect(
+      screen.getByText(
+        "Not accepted (409): Temporary conflict Finish or cancel credential replacement before retrying."
+      )
+    ).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(retry.disabled).toBe(false);
+    expect(screen.getByText("Not accepted (409): Temporary conflict")).toBeTruthy();
   });
 
   it("shows successful job-create responses without exposing request data", async () => {
@@ -2123,7 +2448,7 @@ describe("NMR workspace credential and signed workflows", () => {
       "Request and response details"
     ) as HTMLTextAreaElement;
     expect(details.value).toContain(
-      '"problemTitle": "Denied | [redacted] | [redacted] | [redacted] | [redacted] | [redacted] | [redacted] | [redacted] | [redacted]"'
+      '"summary": "Denied | [redacted] | [redacted] | [redacted] | [redacted] | [redacted] | [redacted] | [redacted] | [redacted]"'
     );
     for (const leaked of [
       specificationJson,
@@ -2176,7 +2501,7 @@ describe("NMR workspace credential and signed workflows", () => {
       (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
         .value
     ).toContain(
-      '"problemTitle": "Invalid project id for job specification"'
+      '"summary": "Invalid project id for job specification"'
     );
   });
 
@@ -2209,21 +2534,32 @@ describe("NMR workspace credential and signed workflows", () => {
       (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
         .value
     ).toContain('"owner": "job-create"');
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Stop waiting" })
+    );
 
     const projectRefInput = screen.getByLabelText("Project") as HTMLSelectElement;
     expect(projectRefInput.disabled).toBe(true);
-    expect((screen.getByLabelText("job_ref") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText("job_ref") as HTMLInputElement).disabled).toBe(false);
+    expect((screen.getByLabelText("job_ref") as HTMLInputElement).readOnly).toBe(true);
     expect(
       (screen.getByLabelText("Analysis kind") as HTMLSelectElement).disabled
     ).toBe(true);
     expect(
-      (screen.getByLabelText("specification JSON") as HTMLTextAreaElement).disabled
+      (screen.getByLabelText("specification JSON") as HTMLTextAreaElement).readOnly
     ).toBe(true);
     await user.selectOptions(projectRefInput, "project:next");
-    fireEvent.change(screen.getByLabelText("specification JSON"), {
+    const specification = screen.getByLabelText(
+      "specification JSON"
+    ) as HTMLTextAreaElement;
+    const frozenSpecification = specification.value;
+    specification.focus();
+    expect(document.activeElement).toBe(specification);
+    fireEvent.change(specification, {
       target: { value: "{\"charge\": 1}" }
     });
     expect(projectRefInput.value).toBe("project:alpha");
+    expect(specification.value).toBe(frozenSpecification);
     expect(jobCreateSignal?.aborted).toBe(false);
     resolveJobCreate?.({
       status: "committed",
@@ -2234,6 +2570,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(screen.getAllByText("Submitted (201): job:one").length).toBeGreaterThan(0);
     });
+    expect(document.activeElement).toBe(specification);
   });
 
   it("requires an open credential replacement to be cancelled before job creation", async () => {
@@ -2340,14 +2677,25 @@ describe("NMR workspace credential and signed workflows", () => {
         "Stopped waiting. The API did not confirm whether this job was accepted. Retry the same submission."
       )
     ).toBeTruthy();
-    for (const input of [
-      screen.getByLabelText("job_ref"),
-      screen.getByLabelText("Project"),
-      screen.getByLabelText("Analysis kind"),
-      screen.getByLabelText("specification JSON")
-    ]) {
-      expect((input as HTMLInputElement | HTMLTextAreaElement).disabled).toBe(true);
-    }
+    expect((screen.getByLabelText("Project") as HTMLSelectElement).disabled)
+      .toBe(true);
+    expect((screen.getByLabelText("Analysis kind") as HTMLSelectElement).disabled)
+      .toBe(true);
+    expect((screen.getByLabelText("job_ref") as HTMLInputElement).readOnly)
+      .toBe(true);
+    const stoppedSpecification = screen.getByLabelText(
+      "specification JSON"
+    ) as HTMLTextAreaElement;
+    expect(stoppedSpecification.disabled).toBe(false);
+    expect(stoppedSpecification.readOnly).toBe(true);
+    const details = screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement;
+    expect(details.value).toContain('"owner": "job-create"');
+    expect(details.value).toContain('"cause": "stopped-waiting"');
+    expect(details.value).toContain(
+      '"message": "Stopped waiting. The API did not confirm whether this job was accepted. Retry the same submission."'
+    );
   });
 
   it("aborts a pending job-create and suppresses its completion after unmount", async () => {
@@ -2826,6 +3174,12 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => expect(
       screen.getByText("Job-analysis-result-list response exceeded the client limit.")
     ).toBeTruthy());
+    const details = screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement;
+    expect(details.value).toContain('"kind": "client"');
+    expect(details.value).toContain('"cause": "response-too-large"');
+    expect(details.value).toContain('"responseStatus": 200');
     expect(screen.queryByText(/1 MiB/)).toBeNull();
   });
 

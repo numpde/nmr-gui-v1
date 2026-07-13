@@ -472,6 +472,29 @@ describe("job-create API transport", () => {
     }
   );
 
+  it.each([202, 204, 206, 299])(
+    "keeps unpublished success status %s unconfirmed",
+    async (httpStatus) => {
+      const response = new Response(
+        httpStatus === 204 ? null : validJobCreateResponse(),
+        {
+          status: httpStatus,
+          headers: { "content-type": "application/json" }
+        }
+      );
+
+      await expect(
+        runJobCreate(signedJobCreateRequest(), vi.fn(async () => response))
+      ).resolves.toEqual({
+        status: "unconfirmed",
+        cause: "malformed-success",
+        httpStatus,
+        message:
+          "The API response could not be verified, so acceptance is unconfirmed. Retry the same submission."
+      });
+    }
+  );
+
   it.each([
     [200, false],
     [201, true]

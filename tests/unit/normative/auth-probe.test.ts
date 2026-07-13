@@ -133,7 +133,7 @@ describe("auth probe API helper", () => {
     await expect(
       runAuthProbe(SIGNED_GET, vi.fn(async () => response))
     ).resolves.toEqual({
-      status: "problem",
+      status: "malformed-success",
       httpStatus: 200,
       problem: {
         status: 200,
@@ -151,7 +151,7 @@ describe("auth probe API helper", () => {
     await expect(
       runAuthProbe(SIGNED_GET, vi.fn(async () => response))
     ).resolves.toEqual({
-      status: "problem",
+      status: "malformed-success",
       httpStatus: 200,
       problem: {
         status: 200,

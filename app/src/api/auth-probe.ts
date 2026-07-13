@@ -30,6 +30,7 @@ export type AuthProbeResult =
   | { status: "reached-absent-job"; httpStatus: 404; problem: ApiProblem }
   | { status: "auth-failure"; httpStatus: number; problem: ApiProblem }
   | { status: "problem"; httpStatus: number; problem: ApiProblem }
+  | { status: "malformed-success"; httpStatus: number; problem: ApiProblem }
   | { status: "timeout"; message: string }
   | { status: "response-too-large"; httpStatus: number; message: string }
   | { status: "network-error"; message: string };
@@ -126,7 +127,7 @@ function decodeAuthProbeSuccess(
 
 function malformedAuthProbeSuccess(httpStatus: number): AuthProbeResult {
   return {
-    status: "problem",
+    status: "malformed-success",
     httpStatus,
     problem: {
       status: httpStatus,

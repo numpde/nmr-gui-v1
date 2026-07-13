@@ -174,23 +174,26 @@ describe("signed fetch transport", () => {
     });
   });
 
-  it("keeps a received non-success status authoritative across the body deadline", async () => {
-    vi.useFakeTimers();
-    const response = new Response(new ReadableStream(), {
-      status: 503,
-      headers: { "content-type": "application/problem+json" }
-    });
-    const pending = executeSignedFetch(request(), vi.fn(async () => response));
+  it.each([401, 503])(
+    "keeps received non-success status %s authoritative across the body deadline",
+    async (httpStatus) => {
+      vi.useFakeTimers();
+      const response = new Response(new ReadableStream(), {
+        status: httpStatus,
+        headers: { "content-type": "application/problem+json" }
+      });
+      const pending = executeSignedFetch(request(), vi.fn(async () => response));
 
-    await vi.advanceTimersByTimeAsync(SIGNED_FETCH_TIMEOUT_MS);
+      await vi.advanceTimersByTimeAsync(SIGNED_FETCH_TIMEOUT_MS);
 
-    await expect(pending).resolves.toEqual({
-      kind: "problem",
-      httpStatus: 503,
-      problem: { status: 503, title: "HTTP 503" },
-      problemSource: "fallback"
-    });
-  });
+      await expect(pending).resolves.toEqual({
+        kind: "problem",
+        httpStatus,
+        problem: { status: httpStatus, title: `HTTP ${httpStatus}` },
+        problemSource: "fallback"
+      });
+    }
+  );
 
   it("keeps caller cancellation authoritative after non-success headers", async () => {
     vi.useFakeTimers();

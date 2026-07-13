@@ -190,6 +190,7 @@ type ProbeState =
   | { status: "reached-absent-job"; httpStatus: number; title: string }
   | { status: "auth-failure"; httpStatus: number; title: string }
   | { status: "problem"; httpStatus: number; title: string }
+  | { status: "malformed-success"; httpStatus: number; title: string }
   | { status: "timeout"; message: string }
   | { status: "response-too-large"; httpStatus: number; message: string }
   | { status: "network-error"; message: string };
@@ -223,13 +224,42 @@ function createJobSubmissionIdentity(): JobCreateIdentity {
   };
 }
 
+type DeveloperOutcome =
+  | {
+      kind: "response";
+      status: number;
+      summary?: never;
+      requestId?: never;
+    }
+  | {
+      kind: "response";
+      status: number;
+      summary: string;
+      requestId?: string;
+    }
+  | {
+      kind: "transport";
+      cause: "timeout" | "network-error";
+      message: string;
+    }
+  | {
+      kind: "client";
+      cause: "malformed-response" | "response-too-large";
+      responseStatus: number;
+      message: string;
+    }
+  | {
+      kind: "client";
+      cause: "port-failure" | "stopped-waiting";
+      message: string;
+    };
+
 type DeveloperSnapshot = {
   owner: "probe" | "project-list" | "analysis-kind-list" | "job-list" | "job-create" | "result-list" | "result-read";
   method: string;
   url: string;
   headers: Record<string, string>;
-  responseStatus?: number;
-  problemTitle?: string;
+  outcome?: DeveloperOutcome;
 };
 
 type SignedGetContext = {
@@ -319,9 +349,13 @@ export function AuthDiagnostic({
   // The latest clicked signed action owns the shared developer details panel;
   // individual result states are still guarded by their own generations.
   const developerDetailsRunId = useRef(0);
-  function beginDeveloperDetailsRun(): number {
+  function beginDeveloperDetailsRun(
+    retainedOwner?: DeveloperSnapshot["owner"]
+  ): number {
     developerDetailsRunId.current += 1;
-    setDeveloperSnapshot(null);
+    setDeveloperSnapshot((snapshot) =>
+      snapshot?.owner === retainedOwner ? snapshot : null
+    );
     return developerDetailsRunId.current;
   }
 
@@ -399,7 +433,14 @@ export function AuthDiagnostic({
             createJobSubmissionIdentity
           )
     );
-    setDeveloperSnapshot(null);
+    // Job-create details are historical submission evidence. Their URL records
+    // the old origin, so origin invalidation must not race workflow state to
+    // decide whether they survive.
+    setDeveloperSnapshot((snapshot) =>
+      reason === "origin-change" && snapshot?.owner === "job-create"
+        ? snapshot
+        : null
+    );
   }
 
   useEffect(() => {
@@ -1370,7 +1411,12 @@ export function AuthDiagnostic({
   }
 
   function retrySameJobSubmission() {
-    if (!jobCreateCanRetryAtOrigin(jobCreate, apiClient.origin)) {
+    if (
+      importMode !== null ||
+      projectDiscovery.status === "running" ||
+      analysisKindDiscovery.status === "running" ||
+      !jobCreateCanRetryAtOrigin(jobCreate, apiClient.origin)
+    ) {
       return;
     }
     const signing = retryJobCreateUnchanged(jobCreate);
@@ -1381,7 +1427,10 @@ export function AuthDiagnostic({
   async function executeJobCreateSigning(
     signing: JobCreateSigningWorkflow
   ) {
-    const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
+    const retainPriorEvidence = signing.resume.tag !== "editing";
+    const currentDeveloperDetailsRunId = beginDeveloperDetailsRun(
+      retainPriorEvidence ? "job-create" : undefined
+    );
     abortActiveRequest(jobCreateAbortController);
     jobCreateGeneration.current += 1;
     const generation = jobCreateGeneration.current;
@@ -1395,7 +1444,9 @@ export function AuthDiagnostic({
           "Enter a valid HTTPS signing credential before creating a job."
         )
       );
-      setDeveloperSnapshot(null);
+      if (!retainPriorEvidence) {
+        setDeveloperSnapshot(null);
+      }
       return;
     }
 
@@ -1414,7 +1465,10 @@ export function AuthDiagnostic({
           safeJobCreateActionError(error)
         )
       );
-      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+      if (
+        !retainPriorEvidence &&
+        developerDetailsRunId.current === currentDeveloperDetailsRunId
+      ) {
         setDeveloperSnapshot(null);
       }
       return;
@@ -1457,8 +1511,12 @@ export function AuthDiagnostic({
           method: signedJobCreate.signedRequest.method,
           url: signedJobCreate.signedRequest.url,
           headers: signedJobCreate.redactedHeaders,
-          problemTitle:
-            "The Job-create request was handed off, but the client port did not return an outcome."
+          outcome: {
+            kind: "client",
+            cause: "port-failure",
+            message:
+              "The Job-create request was handed off, but the client port did not return an outcome."
+          }
         });
       }
       verboseLog({
@@ -1519,7 +1577,25 @@ export function AuthDiagnostic({
     if (jobCreate.tag !== "awaiting-confirmation") return;
     abortActiveRequest(jobCreateAbortController);
     jobCreateGeneration.current += 1;
-    setJobCreate(stopWaitingForJobCreate(jobCreate));
+    const stopped = stopWaitingForJobCreate(jobCreate);
+    setJobCreate(stopped);
+    setDeveloperSnapshot((snapshot) =>
+      snapshot?.owner === "job-create"
+        ? {
+            ...snapshot,
+            outcome: {
+              kind: "client",
+              cause: "stopped-waiting",
+              message: jobCreateMessage(stopped)
+            }
+          }
+        : snapshot
+    );
+    verboseLog({
+      enabled: verboseLoggingRef.current,
+      label: "job-create",
+      status: "stopped-waiting"
+    });
   }
 
   const currentPreview = deriveCurrentPreview(
@@ -1723,6 +1799,10 @@ export function AuthDiagnostic({
         analysisResultRead={analysisResultRead}
         jobCreateDraft={currentJobCreateDraft}
         jobCreate={jobCreate}
+        scopeRefreshRunning={
+          projectDiscovery.status === "running" ||
+          analysisKindDiscovery.status === "running"
+        }
         credentialImportOpen={importMode !== null}
         verboseLogging={verboseLogging}
         developerSnapshot={developerSnapshot}
@@ -1766,6 +1846,7 @@ function WorkspacePanel({
   analysisResultRead,
   jobCreateDraft,
   jobCreate,
+  scopeRefreshRunning,
   credentialImportOpen,
   verboseLogging,
   developerSnapshot,
@@ -1802,6 +1883,7 @@ function WorkspacePanel({
   analysisResultRead: AnalysisResultReadState;
   jobCreateDraft: JobCreateDraft;
   jobCreate: JobCreateWorkflow;
+  scopeRefreshRunning: boolean;
   credentialImportOpen: boolean;
   verboseLogging: boolean;
   developerSnapshot: DeveloperSnapshot | null;
@@ -1826,27 +1908,60 @@ function WorkspacePanel({
   onRunJobCreate: () => void;
   onVerboseLoggingChange: (enabled: boolean) => void;
 }) {
-  const jobCreateRetryAllowed = jobCreateCanRetryAtOrigin(
+  const jobCreateOriginAllowsRetry = jobCreateCanRetryAtOrigin(
     jobCreate,
     apiOrigin
   );
-  const jobCreateRetryBlocked =
-    (jobCreate.tag === "unconfirmed" || jobCreate.tag === "rejected") &&
-    !jobCreateRetryAllowed;
+  const jobCreateHasRetry =
+    jobCreate.tag === "unconfirmed" || jobCreate.tag === "rejected";
+  const jobCreateRetryBlock = !jobCreateHasRetry
+    ? null
+    : !jobCreateOriginAllowsRetry
+      ? "origin"
+      : credentialImportOpen
+        ? "credential-import"
+        : scopeRefreshRunning
+          ? "scope-refresh"
+          : null;
+  const jobCreateRetryAllowed =
+    jobCreateHasRetry && jobCreateRetryBlock === null;
+  let jobCreateStatusMessage = jobCreateMessage(jobCreate);
+  if (jobCreateRetryBlock === "origin") {
+    jobCreateStatusMessage =
+      "This submission targets a different API origin. Restore that origin to retry, or start a different submission.";
+  } else if (jobCreateRetryBlock === "credential-import") {
+    jobCreateStatusMessage +=
+      " Finish or cancel credential replacement before retrying.";
+  } else if (jobCreateRetryBlock === "scope-refresh") {
+    jobCreateStatusMessage +=
+      " Wait for the scope refresh to finish before retrying.";
+  }
   const jobCreateNextActionRef = useRef<HTMLButtonElement>(null);
+  const jobCreateActionGroupRef = useRef<HTMLDivElement>(null);
   const previousJobCreateTag = useRef(jobCreate.tag);
   useEffect(() => {
     const previousTag = previousJobCreateTag.current;
     previousJobCreateTag.current = jobCreate.tag;
+    const activeElement = document.activeElement;
+    const focusRemainsInWorkflow =
+      activeElement === document.body ||
+      (activeElement !== null &&
+        jobCreateActionGroupRef.current?.contains(activeElement) === true);
+    if (!focusRemainsInWorkflow) {
+      return;
+    }
     if (
       jobCreate.tag === "unconfirmed" ||
       jobCreate.tag === "committed" ||
       jobCreate.tag === "rejected" ||
+      jobCreate.tag === "signing" ||
       (jobCreate.tag === "editing" && previousTag === "signing")
     ) {
       jobCreateNextActionRef.current?.focus();
+    } else if (jobCreate.tag === "awaiting-confirmation") {
+      jobCreateNextActionRef.current?.focus();
     }
-  }, [jobCreate.tag, jobCreateRetryAllowed, preview.status]);
+  }, [jobCreate.tag, preview.status]);
 
   if (preview.status === "idle") {
     return null;
@@ -2000,7 +2115,6 @@ function WorkspacePanel({
                 id="job-create-job-ref"
                 autoComplete="off"
                 readOnly
-                disabled={jobCreateDraftLocked}
                 value={jobCreateDraft.jobRef}
               />
             </label>
@@ -2023,7 +2137,7 @@ function WorkspacePanel({
           <span>specification JSON</span>
           <textarea
             value={jobCreateDraft.specificationJson}
-            disabled={jobCreateDraftLocked}
+            readOnly={jobCreateDraftLocked}
             onChange={(event) =>
               onJobCreateDraftChange({
                 specificationJson: event.currentTarget.value
@@ -2031,7 +2145,7 @@ function WorkspacePanel({
             }
           />
         </label>
-        <div className="probe-actions">
+        <div className="probe-actions" ref={jobCreateActionGroupRef}>
           {jobCreate.tag === "unconfirmed" ? (
             <>
               <button
@@ -2075,6 +2189,7 @@ function WorkspacePanel({
               <button
                 type="button"
                 className="secondary-button"
+                ref={jobCreateNextActionRef}
                 onClick={onCancelJobCreatePreparation}
               >
                 {jobCreate.resume.tag === "editing"
@@ -2090,6 +2205,7 @@ function WorkspacePanel({
               <button
                 type="button"
                 className="secondary-button"
+                ref={jobCreateNextActionRef}
                 onClick={onStopWaitingForJobSubmission}
               >
                 Stop waiting
@@ -2123,9 +2239,7 @@ function WorkspacePanel({
             </button>
           )}
           <span role="status">
-            {jobCreateRetryBlocked
-              ? "This submission targets a different API origin. Restore that origin to retry, or start a different submission."
-              : jobCreateMessage(jobCreate)}
+            {jobCreateStatusMessage}
           </span>
         </div>
         <JobCreateResultView jobCreate={jobCreate} />
@@ -2969,59 +3083,136 @@ function probeStateFromResult(
 function developerSnapshotFromResult(
   result: AuthProbeResult | JobListResult | JobCreateResult,
   secrets: readonly string[] = []
-): Pick<DeveloperSnapshot, "responseStatus" | "problemTitle"> {
-  if (
-    result.status === "network-error" ||
-    result.status === "timeout" ||
-    result.status === "unconfirmed"
-  ) {
+): Pick<DeveloperSnapshot, "outcome"> {
+  if (result.status === "network-error" || result.status === "timeout") {
     return {
-      ...("httpStatus" in result
-        ? { responseStatus: result.httpStatus }
-        : {}),
-      problemTitle: redactText(
-        result.status === "unconfirmed" &&
-          result.cause === "unconfirmed-response"
-          ? result.problem.title
-          : result.message,
-        secrets
-      )
+      outcome: {
+        kind: "transport",
+        cause: result.status,
+        message: redactText(result.message, secrets)
+      }
     };
+  }
+  if (result.status === "unconfirmed") {
+    return developerSnapshotFromUnconfirmedJobCreateResult(result, secrets);
   }
   if (result.status === "response-too-large") {
     return {
-      responseStatus: result.httpStatus,
-      problemTitle: redactText(result.message, secrets)
+      outcome: {
+        kind: "client",
+        cause: "response-too-large",
+        responseStatus: result.httpStatus,
+        message: redactText(result.message, secrets)
+      }
+    };
+  }
+  if (result.status === "malformed-success") {
+    return {
+      outcome: {
+        kind: "client",
+        cause: "malformed-response",
+        responseStatus: result.httpStatus,
+        message: redactText(result.problem.title, secrets)
+      }
     };
   }
   if (result.status === "success" || result.status === "committed") {
     return {
-      responseStatus: result.httpStatus
+      outcome: { kind: "response", status: result.httpStatus }
     };
   }
-  return {
-    responseStatus: result.httpStatus,
-    problemTitle: redactText(result.problem.title, secrets)
-  };
+  return developerResponseOutcome(result.httpStatus, result.problem, secrets);
+}
+
+function developerSnapshotFromUnconfirmedJobCreateResult(
+  result: Extract<JobCreateResult, { status: "unconfirmed" }>,
+  secrets: readonly string[]
+): Pick<DeveloperSnapshot, "outcome"> {
+  switch (result.cause) {
+    case "timeout":
+    case "network-error":
+      return {
+        outcome: {
+          kind: "transport",
+          cause: result.cause,
+          message: redactText(result.message, secrets)
+        }
+      };
+    case "unconfirmed-response":
+      return developerResponseOutcome(
+        result.httpStatus,
+        result.problem,
+        secrets
+      );
+    case "response-too-large":
+    case "malformed-success":
+      return {
+        outcome: {
+          kind: "client",
+          cause:
+            result.cause === "response-too-large"
+              ? "response-too-large"
+              : "malformed-response",
+          responseStatus: result.httpStatus,
+          message: redactText(result.message, secrets)
+        }
+      };
+  }
 }
 
 function developerSnapshotFromDiscoveryResult(
   result: ProjectListResult | AnalysisKindListResult,
   secrets: readonly string[] = []
-): Pick<DeveloperSnapshot, "responseStatus" | "problemTitle"> {
+): Pick<DeveloperSnapshot, "outcome"> {
   if (result.status === "network-error" || result.status === "timeout") {
-    return { problemTitle: redactText(result.message, secrets) };
+    return {
+      outcome: {
+        kind: "transport",
+        cause: result.status,
+        message: redactText(result.message, secrets)
+      }
+    };
   }
   if (result.status === "response-too-large") {
     return {
-      responseStatus: result.httpStatus,
-      problemTitle: redactText(result.message, secrets)
+      outcome: {
+        kind: "client",
+        cause: "response-too-large",
+        responseStatus: result.httpStatus,
+        message: redactText(result.message, secrets)
+      }
     };
   }
-  if (result.status === "success") return { responseStatus: result.httpStatus };
+  if (result.status === "malformed-success") {
+    return {
+      outcome: {
+        kind: "client",
+        cause: "malformed-response",
+        responseStatus: result.httpStatus,
+        message: redactText(result.problem.title, secrets)
+      }
+    };
+  }
+  if (result.status === "success") {
+    return { outcome: { kind: "response", status: result.httpStatus } };
+  }
+  return developerResponseOutcome(result.httpStatus, result.problem, secrets);
+}
+
+function developerResponseOutcome(
+  status: number,
+  problem: { title: string; requestId?: string },
+  secrets: readonly string[]
+): Pick<DeveloperSnapshot, "outcome"> {
   return {
-    responseStatus: result.httpStatus,
-    problemTitle: redactText(result.problem.title, secrets)
+    outcome: {
+      kind: "response",
+      status,
+      summary: redactText(problem.title, secrets),
+      ...(problem.requestId === undefined
+        ? {}
+        : { requestId: redactText(problem.requestId, secrets) })
+    }
   };
 }
 
@@ -3312,6 +3503,8 @@ function probeMessage(probe: ProbeState): string {
       return `Auth failure (${probe.httpStatus}): ${probe.title}`;
     case "problem":
       return `Problem (${probe.httpStatus}): ${probe.title}`;
+    case "malformed-success":
+      return `${probe.title} (${probe.httpStatus})`;
     case "network-error":
       return `Network error: ${probe.message}`;
     case "timeout":
