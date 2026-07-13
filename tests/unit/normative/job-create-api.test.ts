@@ -82,6 +82,14 @@ function validJobCreateResponse(
   });
 }
 
+function invalidUtf8Json(jsonText: string): Uint8Array {
+  const bytes = new TextEncoder().encode(jsonText);
+  const marker = bytes.indexOf("~".charCodeAt(0));
+  if (marker < 0) throw new Error("Invalid UTF-8 test body requires a marker.");
+  bytes[marker] = 0xff;
+  return bytes;
+}
+
 describe("job-create API transport", () => {
   it("builds the contract-owned POST URL", () => {
     expect(buildJobCreateUrl(apiClient)).toBe("https://api.example.test/v1/jobs");
@@ -363,6 +371,71 @@ describe("job-create API transport", () => {
   });
 
   it.each([
+    [
+      "wrong media type",
+      () => new Response(validJobCreateResponse(), {
+        status: 201,
+        headers: { "content-type": "text/html" }
+      })
+    ],
+    [
+      "invalid UTF-8",
+      () => new Response(
+        invalidUtf8Json(validJobCreateResponse({ actor_ref: "actor:~" })),
+        {
+          status: 201,
+          headers: { "content-type": "application/json" }
+        }
+      )
+    ]
+  ])("keeps a malformed success representation retryable: %s", async (_name, response) => {
+    await expect(
+      runJobCreate(signedJobCreateRequest(), vi.fn(async () => response()))
+    ).resolves.toEqual({
+      status: "transport-ambiguous",
+      cause: "malformed-success",
+      httpStatus: 201,
+      message: "Job-create outcome is unknown because the API returned an invalid success response. Retry the exact same submission."
+    });
+  });
+
+  it("keeps a corrupt non-success response definitive", async () => {
+    const response = new Response(
+      invalidUtf8Json('{"status":401,"title":"Invalid ~ signature"}'),
+      {
+        status: 401,
+        headers: { "content-type": "application/problem+json" }
+      }
+    );
+
+    await expect(
+      runJobCreate(signedJobCreateRequest(), vi.fn(async () => response))
+    ).resolves.toEqual({
+      status: "auth-failure",
+      httpStatus: 401,
+      problem: { status: 401, title: "HTTP 401" }
+    });
+  });
+
+  it("keeps an oversized non-success response definitive", async () => {
+    const response = new Response(new ReadableStream(), {
+      status: 503,
+      headers: {
+        "content-type": "application/problem+json",
+        "content-length": String(1024 * 1024 + 1)
+      }
+    });
+
+    await expect(
+      runJobCreate(signedJobCreateRequest(), vi.fn(async () => response))
+    ).resolves.toEqual({
+      status: "problem",
+      httpStatus: 503,
+      problem: { status: 503, title: "HTTP 503" }
+    });
+  });
+
+  it.each([
     [200, false],
     [201, true]
   ])("rejects replay/status mismatches for HTTP %s", async (status, replayed) => {
@@ -473,7 +546,10 @@ describe("job-create API transport", () => {
       start(controller) {
         controller.error(new Error("body read failed"));
       }
-    }), { status: 201 });
+    }), {
+      status: 201,
+      headers: { "content-type": "application/json" }
+    });
     const fetchImpl = vi.fn(async () => response);
 
     await expect(
@@ -488,7 +564,10 @@ describe("job-create API transport", () => {
   it("treats an oversized success response as an ambiguous submission", async () => {
     const response = new Response(new ReadableStream(), {
       status: 201,
-      headers: { "content-length": String(1024 * 1024 + 1) }
+      headers: {
+        "content-type": "application/json",
+        "content-length": String(1024 * 1024 + 1)
+      }
     });
 
     await expect(
@@ -540,7 +619,10 @@ describe("job-create API transport", () => {
           );
           controller.abort(abort);
         }
-      }), { status: 201 })
+      }), {
+        status: 201,
+        headers: { "content-type": "application/json" }
+      })
     );
 
     await expect(

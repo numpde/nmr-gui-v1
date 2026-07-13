@@ -78,6 +78,9 @@ export async function runJobAnalysisResultList(
   if (result.kind === "response") {
     return decodeSuccess(result.httpStatus, result.bodyText, scope);
   }
+  if (result.kind === "malformed-response") {
+    return malformedSuccess(result.httpStatus);
+  }
   if (result.kind === "timeout") {
     return {
       status: "timeout",

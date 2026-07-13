@@ -19,6 +19,36 @@ const SIGNED_GET: SignedAuthProbeRequest = {
   signal: new AbortController().signal
 };
 
+function invalidUtf8Json(jsonText: string): Uint8Array {
+  const bytes = new TextEncoder().encode(jsonText);
+  const marker = bytes.indexOf("~".charCodeAt(0));
+  if (marker < 0) throw new Error("Invalid UTF-8 test body requires a marker.");
+  bytes[marker] = 0xff;
+  return bytes;
+}
+
+function validProbeSuccess(
+  jobOverrides: Record<string, unknown> = {},
+  responseOverrides: Record<string, unknown> = {}
+): string {
+  return JSON.stringify({
+    schema_id: "nmr.job.read.response.v1",
+    job: {
+      actor_ref: "actor:one",
+      analysis_kind_ref: "analysis:nmr",
+      created_at: "2026-07-09T12:00:00Z",
+      job_ref: AUTH_PROBE_JOB_REF,
+      operation_ref: "operation:one",
+      project_ref: "project:alpha",
+      request_fingerprint: `sha256:${"a".repeat(64)}`,
+      specification_fingerprint: `sha256:${"b".repeat(64)}`,
+      state: "submitted",
+      ...jobOverrides
+    },
+    ...responseOverrides
+  });
+}
+
 describe("auth probe API helper", () => {
   it("selects the contract-owned signed bodyless Job-read operation", () => {
     expect(getAuthProbeOperation()).toEqual({
@@ -63,7 +93,12 @@ describe("auth probe API helper", () => {
   );
 
   it("sends a no-store signed GET request", async () => {
-    const fetchImpl = vi.fn(async () => new Response("{}", { status: 200 }));
+    const fetchImpl = vi.fn(async () =>
+      new Response(validProbeSuccess(), {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      })
+    );
 
     await expect(runAuthProbe(SIGNED_GET, fetchImpl)).resolves.toEqual({
       status: "success",
@@ -80,6 +115,48 @@ describe("auth probe API helper", () => {
       credentials: "omit",
       redirect: "error",
       signal: expect.any(AbortSignal)
+    });
+  });
+
+  it.each([
+    ["invalid JSON", "not-json"],
+    ["wrong schema", validProbeSuccess({}, { schema_id: "wrong" })],
+    ["open envelope", validProbeSuccess({}, { unexpected: true })],
+    ["wrong Job", validProbeSuccess({ job_ref: "job:other" })],
+    ["open Job", validProbeSuccess({ unexpected: true })]
+  ])("does not use a malformed Job-read success as auth proof: %s", async (_name, body) => {
+    const response = new Response(body, {
+      status: 200,
+      headers: { "content-type": "application/json" }
+    });
+
+    await expect(
+      runAuthProbe(SIGNED_GET, vi.fn(async () => response))
+    ).resolves.toEqual({
+      status: "problem",
+      httpStatus: 200,
+      problem: {
+        status: 200,
+        title: "Malformed authentication-probe response"
+      }
+    });
+  });
+
+  it("does not report a wrong-media success as an authenticated probe", async () => {
+    const response = new Response("{}", {
+      status: 200,
+      headers: { "content-type": "text/html" }
+    });
+
+    await expect(
+      runAuthProbe(SIGNED_GET, vi.fn(async () => response))
+    ).resolves.toEqual({
+      status: "problem",
+      httpStatus: 200,
+      problem: {
+        status: 200,
+        title: "Malformed authentication-probe response"
+      }
     });
   });
 
@@ -258,6 +335,30 @@ describe("auth probe API helper", () => {
       problem: { status: 404, title: "HTTP 404" }
     });
     await expect(runAuthProbe(SIGNED_GET, genericProblem404)).resolves.toEqual({
+      status: "problem",
+      httpStatus: 404,
+      problem: { status: 404, title: "HTTP 404" }
+    });
+  });
+
+  it("does not use a corrupt problem body as protected-route proof", async () => {
+    const response = new Response(
+      invalidUtf8Json(JSON.stringify({
+        status: 404,
+        title: "No matching ~ resource",
+        type: "urn:nmr-api:problem:not-found",
+        instance: "urn:nmr-api:request:req-404",
+        request_id: "req-404"
+      })),
+      {
+        status: 404,
+        headers: { "content-type": "application/problem+json" }
+      }
+    );
+
+    await expect(
+      runAuthProbe(SIGNED_GET, vi.fn(async () => response))
+    ).resolves.toEqual({
       status: "problem",
       httpStatus: 404,
       problem: { status: 404, title: "HTTP 404" }

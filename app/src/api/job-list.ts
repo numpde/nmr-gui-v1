@@ -8,8 +8,7 @@ import {
 import {
   isJobListCursorToken,
   isJobListCursorTokenOrNull,
-  isPublicNonEmptyText,
-  isSha256Fingerprint
+  isPublicNonEmptyText
 } from "./api-scalars";
 import {
   hasExactKeys,
@@ -22,10 +21,9 @@ import {
   JOB_LIST_MAX_ITEMS,
   JOB_LIST_RESPONSE_KEYS,
   JOB_LIST_RESPONSE_SCHEMA_ID,
-  JOB_SNAPSHOT_KEYS,
   type JobListQuery
 } from "./contract";
-import { isPublicDateTimeString } from "./public-date-time";
+import { parseJobSnapshot, type JobSnapshot } from "./job-snapshot";
 import { executeSignedFetch } from "./signed-fetch-transport";
 
 export type { JobListQuery } from "./contract";
@@ -37,17 +35,7 @@ export type SignedJobListRequest = {
   signal: AbortSignal;
 };
 
-export type JobListItem = {
-  actorRef: string;
-  createdAt: string;
-  jobRef: string;
-  operationRef: string;
-  projectRef: string;
-  requestFingerprint: string;
-  specificationFingerprint: string;
-  state: "submitted";
-  analysisKindRef: string;
-};
+export type JobListItem = JobSnapshot;
 
 export type JobListSuccess = {
   schemaId: typeof JOB_LIST_RESPONSE_SCHEMA_ID;
@@ -83,6 +71,9 @@ export async function runJobList(
       expectedRequest.projectRef,
       expectedRequest.limit
     );
+  }
+  if (result.kind === "malformed-response") {
+    return malformedSuccess(result.httpStatus);
   }
   if (result.kind === "timeout") {
     return { status: "timeout", message: "Job-list request timed out." };
@@ -158,16 +149,18 @@ function parseJobListResponse(
   ) {
     return undefined;
   }
-  const jobs = value.jobs.map((job) =>
-    parseJobListItem(job, expectedProjectRef)
-  );
-  if (jobs.some((job) => job === undefined)) {
-    return undefined;
+  const jobs: JobListItem[] = [];
+  for (const rawJob of value.jobs) {
+    const job = parseJobSnapshot(rawJob);
+    if (job === undefined || job.projectRef !== expectedProjectRef) {
+      return undefined;
+    }
+    jobs.push(job);
   }
   return {
     schemaId: JOB_LIST_RESPONSE_SCHEMA_ID,
     projectRef: value.project_ref,
-    jobs: jobs as JobListItem[],
+    jobs,
     nextCursor: value.next_cursor
   };
 }
@@ -220,43 +213,6 @@ function isValidSignedLimit(value: string | undefined): boolean {
   if (!/^[1-9][0-9]*$/.test(value)) return false;
   const limit = Number(value);
   return Number.isInteger(limit) && limit <= JOB_LIST_MAX_ITEMS;
-}
-
-function parseJobListItem(
-  value: unknown,
-  expectedProjectRef: string
-): JobListItem | undefined {
-  if (
-    !isRecord(value) ||
-    !hasExactKeys(value, JOB_SNAPSHOT_KEYS) ||
-    value.state !== "submitted"
-  ) {
-    return undefined;
-  }
-  if (
-    !isPublicNonEmptyText(value.actor_ref) ||
-    !isPublicNonEmptyText(value.analysis_kind_ref) ||
-    !isPublicNonEmptyText(value.job_ref) ||
-    !isPublicNonEmptyText(value.operation_ref) ||
-    !isPublicNonEmptyText(value.project_ref) ||
-    value.project_ref !== expectedProjectRef ||
-    !isSha256Fingerprint(value.request_fingerprint) ||
-    !isSha256Fingerprint(value.specification_fingerprint) ||
-    !isPublicDateTimeString(value.created_at)
-  ) {
-    return undefined;
-  }
-  return {
-    actorRef: value.actor_ref,
-    analysisKindRef: value.analysis_kind_ref,
-    createdAt: value.created_at,
-    jobRef: value.job_ref,
-    operationRef: value.operation_ref,
-    projectRef: value.project_ref,
-    requestFingerprint: value.request_fingerprint,
-    specificationFingerprint: value.specification_fingerprint,
-    state: "submitted"
-  };
 }
 
 function malformedSuccess(httpStatus: number): JobListResult {

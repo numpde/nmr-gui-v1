@@ -83,6 +83,9 @@ export async function runJobCreate(
       expectedIdentifiers
     );
   }
+  if (result.kind === "malformed-response") {
+    return malformedSuccess(result.httpStatus);
+  }
   if (result.kind === "timeout") {
     return {
       status: "transport-ambiguous",

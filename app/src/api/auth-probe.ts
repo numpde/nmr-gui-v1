@@ -5,7 +5,14 @@ import {
   isLikelyClockSkew
 } from "./api-problem-classification";
 import type { ApiClient } from "./client";
-import { buildJobReadPath, getAuthProbeOperation } from "./contract";
+import { hasExactKeys, isRecord } from "./api-response-shape";
+import {
+  buildJobReadPath,
+  getAuthProbeOperation,
+  JOB_READ_RESPONSE_KEYS,
+  JOB_READ_RESPONSE_SCHEMA_ID
+} from "./contract";
+import { parseJobSnapshot } from "./job-snapshot";
 import { executeSignedFetch } from "./signed-fetch-transport";
 
 export const AUTH_PROBE_JOB_REF = "job:diagnostic-probe";
@@ -53,7 +60,10 @@ export async function runAuthProbe(
   }
   const result = await executeSignedFetch(request, fetchImpl);
   if (result.kind === "response") {
-    return { status: "success", httpStatus: result.httpStatus };
+    return decodeAuthProbeSuccess(result.httpStatus, result.bodyText);
+  }
+  if (result.kind === "malformed-response") {
+    return malformedAuthProbeSuccess(result.httpStatus);
   }
   if (result.kind === "problem") {
     const { httpStatus, problem } = result;
@@ -94,5 +104,40 @@ export async function runAuthProbe(
   return {
     status: "network-error",
     message: "Authentication probe request failed."
+  };
+}
+
+function decodeAuthProbeSuccess(
+  httpStatus: number,
+  bodyText: string
+): AuthProbeResult {
+  try {
+    const value: unknown = JSON.parse(bodyText);
+    if (
+      httpStatus !== 200 ||
+      !isRecord(value) ||
+      !hasExactKeys(value, JOB_READ_RESPONSE_KEYS) ||
+      value.schema_id !== JOB_READ_RESPONSE_SCHEMA_ID
+    ) {
+      return malformedAuthProbeSuccess(httpStatus);
+    }
+    const job = parseJobSnapshot(value.job);
+    if (job?.jobRef !== AUTH_PROBE_JOB_REF) {
+      return malformedAuthProbeSuccess(httpStatus);
+    }
+    return { status: "success", httpStatus };
+  } catch {
+    return malformedAuthProbeSuccess(httpStatus);
+  }
+}
+
+function malformedAuthProbeSuccess(httpStatus: number): AuthProbeResult {
+  return {
+    status: "problem",
+    httpStatus,
+    problem: {
+      status: httpStatus,
+      title: "Malformed authentication-probe response"
+    }
   };
 }

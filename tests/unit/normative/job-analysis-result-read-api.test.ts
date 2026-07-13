@@ -51,7 +51,7 @@ function problem(status: number, title: string, detail?: string): Response {
 describe("Job AnalysisResult read API boundary", () => {
   it("builds a literal scoped URL and verifies canonical result bytes", async () => {
     expect(buildJobAnalysisResultReadUrl(apiClient, { jobRef: "job:one", analysisResultRef: RESULT_REF })).toBe(`https://api.example.test/v1/jobs/job:one/analysis-results/${RESULT_REF}`);
-    await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => new Response(body(), { status: 200 })))).resolves.toEqual({
+    await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => new Response(body(), { status: 200, headers: { "content-type": "application/json" } })))).resolves.toEqual({
       status: "success",
       httpStatus: 200,
       response: {
@@ -75,7 +75,7 @@ describe("Job AnalysisResult read API boundary", () => {
     ["fingerprint mismatch", body({ canonical_result_base64: "d29ybGQ=" })],
     ["invalid timestamp", body({ created_at: "today" })]
   ])("rejects malformed success: %s", async (_name, responseBody) => {
-    await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => new Response(responseBody, { status: 200 })))).resolves.toMatchObject({ status: "malformed-success", httpStatus: 200 });
+    await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => new Response(responseBody, { status: 200, headers: { "content-type": "application/json" } })))).resolves.toMatchObject({ status: "malformed-success", httpStatus: 200 });
   });
 
   it("rejects signed path or selected-metadata mismatch before fetch", async () => {
@@ -92,7 +92,7 @@ describe("Job AnalysisResult read API boundary", () => {
     await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => problem(403, "Expired", "signature clock expired")))).resolves.toMatchObject({ status: "clock-skew" });
     await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => problem(503, "Unavailable")))).resolves.toMatchObject({ status: "problem" });
     await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => { throw new TypeError("secret"); }))).resolves.toEqual({ status: "network-error", message: "Job-analysis-result-read request failed." });
-    await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => new Response("x", { status: 200, headers: { "content-length": "1048577" } })))).resolves.toMatchObject({ status: "response-too-large", httpStatus: 200 });
+    await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => new Response("x", { status: 200, headers: { "content-type": "application/json", "content-length": "1048577" } })))).resolves.toMatchObject({ status: "response-too-large", httpStatus: 200 });
   });
 
   it("maps the shared transport deadline", async () => {

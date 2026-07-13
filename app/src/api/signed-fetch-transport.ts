@@ -17,6 +17,11 @@ export type SignedFetchRequest = SignedFetchRequestBase & (
 export type SignedFetchResult =
   | { kind: "response"; httpStatus: number; bodyText: string }
   | {
+      kind: "malformed-response";
+      httpStatus: number;
+      reason: "content-type" | "invalid-utf8";
+    }
+  | {
       kind: "problem";
       httpStatus: number;
       problem: ApiProblem;
@@ -30,6 +35,7 @@ export const SIGNED_FETCH_TIMEOUT_MS = 30_000;
 export const SIGNED_FETCH_MAX_RESPONSE_BYTES = 1024 * 1024;
 
 class ResponseTooLargeError extends Error {}
+class InvalidUtf8Error extends Error {}
 
 export async function executeSignedFetch(
   request: SignedFetchRequest,
@@ -56,6 +62,11 @@ export async function executeSignedFetch(
     rejectCaller(reason);
   };
   request.signal.addEventListener("abort", abortFromCaller, { once: true });
+  let receivedNonSuccessStatus: number | null = null;
+  const timeoutOutcome = (): SignedFetchResult =>
+    receivedNonSuccessStatus === null
+      ? { kind: "timeout" }
+      : fallbackProblem(receivedNonSuccessStatus);
   let resolveTimeout!: (result: SignedFetchResult) => void;
   const timeoutResult = new Promise<SignedFetchResult>((resolve) => {
     resolveTimeout = resolve;
@@ -68,17 +79,24 @@ export async function executeSignedFetch(
     transportController.abort(
       new DOMException("The signed request timed out.", "TimeoutError")
     );
-    resolveTimeout({ kind: "timeout" });
+    resolveTimeout(timeoutOutcome());
   }, SIGNED_FETCH_TIMEOUT_MS);
 
   try {
-    const operation = performSignedFetch(request, transportController.signal, fetchImpl)
+    const operation = performSignedFetch(
+      request,
+      transportController.signal,
+      fetchImpl,
+      (httpStatus) => {
+        receivedNonSuccessStatus = httpStatus;
+      }
+    )
       .catch((error: unknown): SignedFetchResult => {
         if (abortCause === "caller") {
           throw request.signal.reason ?? error;
         }
         if (abortCause === "timeout") {
-          return { kind: "timeout" };
+          return timeoutOutcome();
         }
         return {
           kind: "network-error",
@@ -95,7 +113,8 @@ export async function executeSignedFetch(
 async function performSignedFetch(
   request: SignedFetchRequest,
   signal: AbortSignal,
-  fetchImpl: typeof fetch
+  fetchImpl: typeof fetch,
+  observeNonSuccessStatus: (httpStatus: number) => void
 ): Promise<SignedFetchResult> {
     const response = await fetchImpl(request.url, {
       method: request.method,
@@ -109,6 +128,17 @@ async function performSignedFetch(
       redirect: "error",
       signal
     });
+    if (!response.ok) {
+      observeNonSuccessStatus(response.status);
+    }
+    if (response.ok && !isJsonContentType(response.headers.get("content-type"))) {
+      await response.body?.cancel().catch(() => undefined);
+      return {
+        kind: "malformed-response",
+        httpStatus: response.status,
+        reason: "content-type"
+      };
+    }
     let bodyText: string;
     try {
       bodyText = await readBoundedBody(
@@ -116,8 +146,18 @@ async function performSignedFetch(
         SIGNED_FETCH_MAX_RESPONSE_BYTES
       );
     } catch (error) {
+      if (!response.ok) {
+        return fallbackProblem(response.status);
+      }
       if (error instanceof ResponseTooLargeError) {
         return { kind: "response-too-large", httpStatus: response.status };
+      }
+      if (error instanceof InvalidUtf8Error) {
+        return {
+          kind: "malformed-response",
+          httpStatus: response.status,
+          reason: "invalid-utf8"
+        };
       }
       throw error;
     }
@@ -137,6 +177,20 @@ async function performSignedFetch(
     };
 }
 
+function isJsonContentType(contentType: string | null): boolean {
+  return contentType?.split(";", 1)[0]?.trim().toLowerCase() === "application/json";
+}
+
+function fallbackProblem(httpStatus: number): SignedFetchResult {
+  const decoded = decodeProblemResponseEnvelope(httpStatus, null, "");
+  return {
+    kind: "problem",
+    httpStatus,
+    problem: decoded.problem,
+    problemSource: decoded.source
+  };
+}
+
 async function readBoundedBody(response: Response, maxBytes: number): Promise<string> {
   const contentLength = response.headers.get("content-length");
   if (
@@ -144,28 +198,37 @@ async function readBoundedBody(response: Response, maxBytes: number): Promise<st
     /^\d+$/.test(contentLength) &&
     Number(contentLength) > maxBytes
   ) {
-    await response.body?.cancel();
+    await response.body?.cancel().catch(() => undefined);
     throw new ResponseTooLargeError();
   }
   if (response.body === null) {
     return "";
   }
   const reader = response.body.getReader();
-  const decoder = new TextDecoder();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
   let byteLength = 0;
   let bodyText = "";
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) {
-        return bodyText + decoder.decode();
+        try {
+          return bodyText + decoder.decode();
+        } catch {
+          throw new InvalidUtf8Error();
+        }
       }
       byteLength += value.byteLength;
       if (byteLength > maxBytes) {
-        await reader.cancel();
+        await reader.cancel().catch(() => undefined);
         throw new ResponseTooLargeError();
       }
-      bodyText += decoder.decode(value, { stream: true });
+      try {
+        bodyText += decoder.decode(value, { stream: true });
+      } catch {
+        await reader.cancel().catch(() => undefined);
+        throw new InvalidUtf8Error();
+      }
     }
   } finally {
     reader.releaseLock();

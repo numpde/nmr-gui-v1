@@ -40,6 +40,14 @@ function validJobListResponse(overrides: Record<string, unknown> = {}): string {
   });
 }
 
+function invalidUtf8Json(jsonText: string): Uint8Array {
+  const bytes = new TextEncoder().encode(jsonText);
+  const marker = bytes.indexOf("~".charCodeAt(0));
+  if (marker < 0) throw new Error("Invalid UTF-8 test body requires a marker.");
+  bytes[marker] = 0xff;
+  return bytes;
+}
+
 function jobSnapshot(index: number, projectRef = "project:alpha") {
   const suffix = index === 1 ? "one" : String(index);
   return {
@@ -183,7 +191,10 @@ describe("job-list API transport", () => {
             project_ref: "project:beta",
             jobs: [jobSnapshot(1, "project:beta")]
           }),
-          { status: 200 }
+          {
+            status: 200,
+            headers: { "content-type": "application/json" }
+          }
         )
     );
 
@@ -255,7 +266,10 @@ describe("job-list API transport", () => {
               jobSnapshot(index + 1)
             )
           }),
-          { status: 200 }
+          {
+            status: 200,
+            headers: { "content-type": "application/json" }
+          }
         )
     );
 
@@ -504,6 +518,36 @@ describe("job-list API transport", () => {
     });
   });
 
+  it.each([
+    [
+      "wrong media type",
+      () => new Response(validJobListResponse(), {
+        status: 200,
+        headers: { "content-type": "text/html" }
+      })
+    ],
+    [
+      "invalid UTF-8",
+      () => new Response(
+        invalidUtf8Json(validJobListResponse({
+          jobs: [{ ...jobSnapshot(1), actor_ref: "actor:~" }]
+        })),
+        {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        }
+      )
+    ]
+  ])("rejects a malformed success representation: %s", async (_name, response) => {
+    await expect(
+      runJobList(signedJobListRequest(), vi.fn(async () => response()))
+    ).resolves.toEqual({
+      status: "malformed-success",
+      httpStatus: 200,
+      problem: { status: 200, title: "Malformed job-list response" }
+    });
+  });
+
   it("decodes non-2xx problem envelopes and classifies auth failures and clock skew", async () => {
     const authFailure = vi.fn(
       async () =>
@@ -595,7 +639,10 @@ describe("job-list API transport", () => {
       start(controller) {
         controller.error(new Error("body read failed"));
       }
-    }), { status: 200 });
+    }), {
+      status: 200,
+      headers: { "content-type": "application/json" }
+    });
     const fetchImpl = vi.fn(async () => response);
 
     await expect(
@@ -643,7 +690,10 @@ describe("job-list API transport", () => {
           );
           controller.abort(abort);
         }
-      }), { status: 200 })
+      }), {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      })
     );
 
     await expect(

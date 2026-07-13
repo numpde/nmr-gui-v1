@@ -38,7 +38,12 @@ describe("analysis-kind-list API boundary", () => {
       cursor: "next"
     });
     expect(url).toBe("https://api.example.test/v1/analysis-kinds?project_ref=project%3Aalpha&limit=10&cursor=next");
-    const fetchImpl = vi.fn(async () => new Response(body(), { status: 200 }));
+    const fetchImpl = vi.fn(async () =>
+      new Response(body(), {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      })
+    );
     await expect(
       runAnalysisKindList(request(url), fetchImpl)
     ).resolves.toEqual({
@@ -63,7 +68,12 @@ describe("analysis-kind-list API boundary", () => {
     await expect(
       runAnalysisKindList(
         request("https://api.example.test/v1/analysis-kinds?project_ref=project%3Aalpha&limit=1"),
-        vi.fn(async () => new Response(responseBody, { status: 200 }))
+        vi.fn(async () =>
+          new Response(responseBody, {
+            status: 200,
+            headers: { "content-type": "application/json" }
+          })
+        )
       )
     ).resolves.toMatchObject({ status: "malformed-success" });
   });
@@ -105,7 +115,11 @@ describe("analysis-kind-list API boundary", () => {
     ]
   ])("rejects malformed success: %s", async (_name, responseBody) => {
     const fetchImpl = vi.fn(
-      async () => new Response(responseBody, { status: 200 })
+      async () =>
+        new Response(responseBody, {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        })
     );
     await expect(
       runAnalysisKindList(request(), fetchImpl)

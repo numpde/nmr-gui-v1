@@ -63,6 +63,9 @@ export async function runProjectList(
   if (result.kind === "response") {
     return decodeProjectListSuccess(result.httpStatus, result.bodyText, requestedLimit);
   }
+  if (result.kind === "malformed-response") {
+    return malformedSuccess(result.httpStatus);
+  }
   if (result.kind === "timeout") {
     return { status: "timeout", message: "Project-list request timed out." };
   }

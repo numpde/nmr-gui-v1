@@ -70,7 +70,12 @@ describe("Job AnalysisResult list API boundary", () => {
       "https://api.example.test/v1/jobs/job:one/analysis-results?limit=2&cursor=next"
     );
     const signedRequest = request();
-    const fetchImpl = vi.fn(async () => new Response(body(), { status: 200 }));
+    const fetchImpl = vi.fn(async () =>
+      new Response(body(), {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      })
+    );
     await expect(
       runJobAnalysisResultList(signedRequest, fetchImpl)
     ).resolves.toMatchObject({ status: "success", httpStatus: 200 });
@@ -92,7 +97,12 @@ describe("Job AnalysisResult list API boundary", () => {
     await expect(
       runJobAnalysisResultList(
         request(),
-        vi.fn(async () => new Response(body(), { status: 200 }))
+        vi.fn(async () =>
+          new Response(body(), {
+            status: 200,
+            headers: { "content-type": "application/json" }
+          })
+        )
       )
     ).resolves.toEqual({
       status: "success",
@@ -133,7 +143,12 @@ describe("Job AnalysisResult list API boundary", () => {
     await expect(
       runJobAnalysisResultList(
         request("https://api.example.test/v1/jobs/job:one/analysis-results?limit=1"),
-        vi.fn(async () => new Response(responseBody, { status: 200 }))
+        vi.fn(async () =>
+          new Response(responseBody, {
+            status: 200,
+            headers: { "content-type": "application/json" }
+          })
+        )
       )
     ).resolves.toMatchObject({ status: "malformed-success", httpStatus: 200 });
   });
@@ -157,7 +172,7 @@ describe("Job AnalysisResult list API boundary", () => {
     await expect(runJobAnalysisResultList(request(), vi.fn(async () => problem(403, "Expired", "signature clock expired")))).resolves.toMatchObject({ status: "clock-skew" });
     await expect(runJobAnalysisResultList(request(), vi.fn(async () => problem(503, "Unavailable")))).resolves.toMatchObject({ status: "problem" });
     await expect(runJobAnalysisResultList(request(), vi.fn(async () => { throw new TypeError("secret"); }))).resolves.toEqual({ status: "network-error", message: "Job-analysis-result-list request failed." });
-    await expect(runJobAnalysisResultList(request(), vi.fn(async () => new Response("x", { status: 200, headers: { "content-length": "1048577" } })))).resolves.toMatchObject({ status: "response-too-large", httpStatus: 200 });
+    await expect(runJobAnalysisResultList(request(), vi.fn(async () => new Response("x", { status: 200, headers: { "content-type": "application/json", "content-length": "1048577" } })))).resolves.toMatchObject({ status: "response-too-large", httpStatus: 200 });
   });
 
   it("maps the shared transport deadline", async () => {

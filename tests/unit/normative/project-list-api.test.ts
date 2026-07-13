@@ -33,7 +33,12 @@ describe("project-list API boundary", () => {
   it("builds the contract-owned URL and decodes the exact response", async () => {
     const url = buildProjectListUrl(apiClient, { limit: 10, cursor: "next" });
     expect(url).toBe("https://api.example.test/v1/projects?limit=10&cursor=next");
-    const fetchImpl = vi.fn(async () => new Response(body(), { status: 200 }));
+    const fetchImpl = vi.fn(async () =>
+      new Response(body(), {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      })
+    );
     await expect(runProjectList(request(url), fetchImpl)).resolves.toEqual({
       status: "success",
       httpStatus: 200,
@@ -55,7 +60,12 @@ describe("project-list API boundary", () => {
     await expect(
       runProjectList(
         request("https://api.example.test/v1/projects?limit=1"),
-        vi.fn(async () => new Response(responseBody, { status: 200 }))
+        vi.fn(async () =>
+          new Response(responseBody, {
+            status: 200,
+            headers: { "content-type": "application/json" }
+          })
+        )
       )
     ).resolves.toMatchObject({ status: "malformed-success" });
   });
@@ -91,7 +101,11 @@ describe("project-list API boundary", () => {
     ]
   ])("rejects malformed success: %s", async (_name, responseBody) => {
     const fetchImpl = vi.fn(
-      async () => new Response(responseBody, { status: 200 })
+      async () =>
+        new Response(responseBody, {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        })
     );
     await expect(runProjectList(request(), fetchImpl)).resolves.toEqual({
       status: "malformed-success",

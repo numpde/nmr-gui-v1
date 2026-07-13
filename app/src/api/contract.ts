@@ -43,6 +43,7 @@ const UNSAFE_PATH_SEGMENT_RE = /[/?#%\\\s]/;
 const JOB_CREATE_REQUEST_SCHEMA = "JobCreateRequestV1";
 const JOB_CREATE_RESPONSE_SCHEMA = "JobCreateResponseV1";
 const JOB_LIST_RESPONSE_SCHEMA = "JobListResponseV1";
+const JOB_READ_RESPONSE_SCHEMA = "JobReadResponseV1";
 const JOB_SNAPSHOT_SCHEMA = "JobSnapshotV1";
 const PROJECT_LIST_RESPONSE_SCHEMA = "ProjectListResponseV1";
 const PROJECT_ITEM_SCHEMA = "ProjectItemV1";
@@ -84,6 +85,8 @@ export const JOB_LIST_RESPONSE_KEYS = [
   "jobs",
   "next_cursor"
 ] as const;
+export const JOB_READ_RESPONSE_SCHEMA_ID = "nmr.job.read.response.v1";
+export const JOB_READ_RESPONSE_KEYS = ["schema_id", "job"] as const;
 export const JOB_SNAPSHOT_KEYS = [
   "actor_ref",
   "analysis_kind_ref",
@@ -167,10 +170,25 @@ export function getAuthProbeOperation(): ApiOperation {
   if (
     !requiresNmrHttpSignatures(operation.security) ||
     operation["x-nmr-requires-content-digest"] !== false ||
-    operation["x-nmr-max-body-bytes"] !== 0
+    operation["x-nmr-max-body-bytes"] !== 0 ||
+    !hasJsonResponseSchema(operation, "200", JOB_READ_RESPONSE_SCHEMA) ||
+    !hasReviewedSchemaId(
+      JOB_READ_RESPONSE_SCHEMA,
+      JOB_READ_RESPONSE_SCHEMA_ID
+    ) ||
+    !hasClosedObjectSchema(
+      JOB_READ_RESPONSE_SCHEMA,
+      JOB_READ_RESPONSE_KEYS
+    ) ||
+    !hasPropertySchemaRef(
+      JOB_READ_RESPONSE_SCHEMA,
+      "job",
+      JOB_SNAPSHOT_SCHEMA
+    ) ||
+    !hasJobSnapshotSchema()
   ) {
     throw new Error(
-      "API contract job-read probe operation must be signed and bodyless."
+      "API contract job-read probe operation and response must keep the reviewed shape."
     );
   }
   return {
@@ -553,7 +571,14 @@ function getJobListContractOperation(): PublicApiOperation {
       "API contract job-list operation must be signed, bodyless, and query-bounded."
     );
   }
-  if (!hasRequiredQueryParameter(operation.parameters, "project_ref")) {
+  if (
+    !hasRequiredQueryParameter(operation.parameters, "project_ref") ||
+    !hasQueryParameterSchemaRef(
+      operation.parameters,
+      "project_ref",
+      "NonEmptyText"
+    )
+  ) {
     throw new Error(
       "API contract job-list operation must require project_ref in the query."
     );
@@ -581,8 +606,18 @@ function getJobListContractOperation(): PublicApiOperation {
     !hasJsonResponseSchema(operation, "200", JOB_LIST_RESPONSE_SCHEMA) ||
     !hasReviewedSchemaId(JOB_LIST_RESPONSE_SCHEMA, JOB_LIST_RESPONSE_SCHEMA_ID) ||
     !hasClosedObjectSchema(JOB_LIST_RESPONSE_SCHEMA, JOB_LIST_RESPONSE_KEYS) ||
+    !hasPropertySchemaRef(
+      JOB_LIST_RESPONSE_SCHEMA,
+      "project_ref",
+      "NonEmptyText"
+    ) ||
+    !hasNullablePropertySchemaRef(
+      JOB_LIST_RESPONSE_SCHEMA,
+      "next_cursor",
+      "JobListCursorToken"
+    ) ||
     !hasJobListResponseJobsSchema() ||
-    !hasClosedObjectSchema(JOB_SNAPSHOT_SCHEMA, JOB_SNAPSHOT_KEYS)
+    !hasJobSnapshotSchema()
   ) {
     throw new Error(
       "API contract job-list response schemas must keep the reviewed closed shapes."
@@ -1140,6 +1175,42 @@ function hasJobListResponseJobsSchema(): boolean {
     jobs.type === "array" &&
     isRecord(jobs.items) &&
     jobs.items.$ref === `#/components/schemas/${JOB_SNAPSHOT_SCHEMA}`
+  );
+}
+
+function hasJobSnapshotSchema(): boolean {
+  const properties = getComponentSchema(JOB_SNAPSHOT_SCHEMA)?.properties;
+  if (
+    !hasClosedObjectSchema(JOB_SNAPSHOT_SCHEMA, JOB_SNAPSHOT_KEYS) ||
+    !isRecord(properties)
+  ) {
+    return false;
+  }
+  const state = properties.state;
+  return (
+    hasPropertySchemaRef(JOB_SNAPSHOT_SCHEMA, "actor_ref", "NonEmptyText") &&
+    hasPropertySchemaRef(
+      JOB_SNAPSHOT_SCHEMA,
+      "analysis_kind_ref",
+      "NonEmptyText"
+    ) &&
+    hasPropertySchemaRef(JOB_SNAPSHOT_SCHEMA, "created_at", "PublicDateTime") &&
+    hasPropertySchemaRef(JOB_SNAPSHOT_SCHEMA, "job_ref", "NonEmptyText") &&
+    hasPropertySchemaRef(JOB_SNAPSHOT_SCHEMA, "operation_ref", "NonEmptyText") &&
+    hasPropertySchemaRef(JOB_SNAPSHOT_SCHEMA, "project_ref", "NonEmptyText") &&
+    hasPropertySchemaRef(
+      JOB_SNAPSHOT_SCHEMA,
+      "request_fingerprint",
+      "Fingerprint"
+    ) &&
+    hasPropertySchemaRef(
+      JOB_SNAPSHOT_SCHEMA,
+      "specification_fingerprint",
+      "Fingerprint"
+    ) &&
+    isRecord(state) &&
+    state.type === "string" &&
+    state.const === "submitted"
   );
 }
 

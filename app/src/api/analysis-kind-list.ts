@@ -69,6 +69,9 @@ export async function runAnalysisKindList(
       requestScope
     );
   }
+  if (result.kind === "malformed-response") {
+    return malformedSuccess(result.httpStatus);
+  }
   if (result.kind === "timeout") {
     return {
       status: "timeout",

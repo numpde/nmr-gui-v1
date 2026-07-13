@@ -32,7 +32,10 @@ describe("signed fetch transport", () => {
     const signal = new AbortController().signal;
     const fetchImpl = vi.fn(
       async (_input: string | URL | Request, _init?: RequestInit) =>
-        new Response("ok", { status: 200 })
+        new Response("ok", {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        })
     );
 
     await expect(executeSignedFetch(request({ signal }), fetchImpl)).resolves.toMatchObject({
@@ -75,6 +78,139 @@ describe("signed fetch transport", () => {
       problem: { status: 422, title: "Invalid job" },
       problemSource: "problem-json"
     });
+  });
+
+  it("accepts a parameterized case-insensitive JSON success media type", async () => {
+    const fetchImpl = vi.fn(async () =>
+      new Response("{}", {
+        status: 200,
+        headers: { "content-type": "Application/JSON; Charset=UTF-8" }
+      })
+    );
+
+    await expect(executeSignedFetch(request(), fetchImpl)).resolves.toEqual({
+      kind: "response",
+      httpStatus: 200,
+      bodyText: "{}"
+    });
+  });
+
+  it.each([null, "text/html"])(
+    "rejects a successful response with non-JSON media type: %s",
+    async (contentType) => {
+      const cancel = vi.fn();
+      const response = new Response(new ReadableStream({ cancel }), {
+        status: 200,
+        ...(contentType === null
+          ? {}
+          : { headers: { "content-type": contentType } })
+      });
+
+      await expect(
+        executeSignedFetch(request(), vi.fn(async () => response))
+      ).resolves.toEqual({
+        kind: "malformed-response",
+        httpStatus: 200,
+        reason: "content-type"
+      });
+      expect(cancel).toHaveBeenCalledOnce();
+    }
+  );
+
+  it("rejects malformed UTF-8 across streamed chunks", async () => {
+    const response = new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array([0x7b, 0x22, 0x78, 0x22, 0x3a, 0xc3]));
+        controller.enqueue(new Uint8Array([0x28, 0x7d]));
+        controller.close();
+      }
+    }), {
+      status: 200,
+      headers: { "content-type": "application/json" }
+    });
+
+    await expect(
+      executeSignedFetch(request(), vi.fn(async () => response))
+    ).resolves.toEqual({
+      kind: "malformed-response",
+      httpStatus: 200,
+      reason: "invalid-utf8"
+    });
+  });
+
+  it("uses a fallback problem for malformed UTF-8 in a non-success response", async () => {
+    const response = new Response(new Uint8Array([0x7b, 0xff, 0x7d]), {
+      status: 403,
+      headers: { "content-type": "application/problem+json" }
+    });
+
+    await expect(
+      executeSignedFetch(request(), vi.fn(async () => response))
+    ).resolves.toEqual({
+      kind: "problem",
+      httpStatus: 403,
+      problem: { status: 403, title: "HTTP 403" },
+      problemSource: "fallback"
+    });
+  });
+
+  it("uses a fallback problem when a non-success response body fails", async () => {
+    const response = new Response(new ReadableStream({
+      start(controller) {
+        controller.error(new Error("body read failed"));
+      }
+    }), {
+      status: 503,
+      headers: { "content-type": "application/problem+json" }
+    });
+
+    await expect(
+      executeSignedFetch(request(), vi.fn(async () => response))
+    ).resolves.toEqual({
+      kind: "problem",
+      httpStatus: 503,
+      problem: { status: 503, title: "HTTP 503" },
+      problemSource: "fallback"
+    });
+  });
+
+  it("keeps a received non-success status authoritative across the body deadline", async () => {
+    vi.useFakeTimers();
+    const response = new Response(new ReadableStream(), {
+      status: 503,
+      headers: { "content-type": "application/problem+json" }
+    });
+    const pending = executeSignedFetch(request(), vi.fn(async () => response));
+
+    await vi.advanceTimersByTimeAsync(SIGNED_FETCH_TIMEOUT_MS);
+
+    await expect(pending).resolves.toEqual({
+      kind: "problem",
+      httpStatus: 503,
+      problem: { status: 503, title: "HTTP 503" },
+      problemSource: "fallback"
+    });
+  });
+
+  it("keeps caller cancellation authoritative after non-success headers", async () => {
+    vi.useFakeTimers();
+    const controller = new AbortController();
+    const abort = new DOMException("Cancelled by caller.", "AbortError");
+    const response = new Response(new ReadableStream(), {
+      status: 503,
+      headers: { "content-type": "application/problem+json" }
+    });
+    const pending = executeSignedFetch(
+      request({ signal: controller.signal }),
+      vi.fn(async () => response)
+    );
+
+    await vi.advanceTimersByTimeAsync(0);
+    controller.abort(abort);
+
+    await expect(pending).rejects.toBe(abort);
+    await vi.advanceTimersByTimeAsync(SIGNED_FETCH_TIMEOUT_MS);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("normalizes ordinary fetch rejection", async () => {
@@ -201,7 +337,7 @@ describe("signed fetch transport", () => {
               );
             }
           }),
-          { status: 200 }
+          { status: 200, headers: { "content-type": "application/json" } }
         )
     );
 
@@ -217,18 +353,24 @@ describe("signed fetch transport", () => {
     await expect(
       executeSignedFetch(
         request(),
-        vi.fn(async () => new Response("ok", { status: 200 }))
+        vi.fn(async () => new Response("ok", {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        }))
       )
     ).resolves.toEqual({ kind: "response", httpStatus: 200, bodyText: "ok" });
     expect(vi.getTimerCount()).toBe(0);
   });
 
   it("rejects an oversized declared body and cancels its stream", async () => {
-    const cancel = vi.fn();
+    const cancel = vi.fn(async () => {
+      throw new Error("cancel failed");
+    });
     const body = new ReadableStream({ cancel });
     const response = new Response(body, {
       status: 200,
       headers: {
+        "content-type": "application/json",
         "content-length": String(SIGNED_FETCH_MAX_RESPONSE_BYTES + 1)
       }
     });
@@ -241,7 +383,9 @@ describe("signed fetch transport", () => {
 
   it("rejects a chunked body when its bytes exceed the client limit", async () => {
     const oversized = new Uint8Array(SIGNED_FETCH_MAX_RESPONSE_BYTES + 1);
-    const cancel = vi.fn();
+    const cancel = vi.fn(async () => {
+      throw new Error("cancel failed");
+    });
     const response = new Response(
       new ReadableStream({
         start(controller) {
@@ -249,12 +393,34 @@ describe("signed fetch transport", () => {
         },
         cancel
       }),
-      { status: 503 }
+      {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      }
     );
 
     await expect(
       executeSignedFetch(request(), vi.fn(async () => response))
-    ).resolves.toEqual({ kind: "response-too-large", httpStatus: 503 });
+    ).resolves.toEqual({ kind: "response-too-large", httpStatus: 200 });
     expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it("uses a fallback problem for an oversized non-success response", async () => {
+    const response = new Response(new ReadableStream(), {
+      status: 503,
+      headers: {
+        "content-type": "application/problem+json",
+        "content-length": String(SIGNED_FETCH_MAX_RESPONSE_BYTES + 1)
+      }
+    });
+
+    await expect(
+      executeSignedFetch(request(), vi.fn(async () => response))
+    ).resolves.toEqual({
+      kind: "problem",
+      httpStatus: 503,
+      problem: { status: 503, title: "HTTP 503" },
+      problemSource: "fallback"
+    });
   });
 });
