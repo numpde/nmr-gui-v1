@@ -5,7 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AnalysisResultListItem } from "../../../src/api/job-analysis-result-list";
 import type { JobAnalysisResultReadSuccess } from "../../../src/api/job-analysis-result-read";
-import { AnalysisResultsPanel } from "../../../src/features/analysis-results/AnalysisResultsPanel";
+import {
+  AnalysisResultsPanel,
+  type AnalysisResultListState,
+  type AnalysisResultReadState
+} from "../../../src/features/analysis-results/AnalysisResultsPanel";
 
 const RESULT_REF = `analysis_result:sha256:${"a".repeat(64)}`;
 const item: AnalysisResultListItem = {
@@ -160,6 +164,48 @@ describe("AnalysisResultsPanel", () => {
       />
     );
     await user.click(screen.getByRole("button", { name: "Retry selected result" }));
+    expect(onOpen).toHaveBeenCalledWith(item);
+  });
+
+  it("holds failed-read recovery while the selected Job is revalidated", async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    const props = {
+      selectedJobRef: "job:one",
+      listState: {
+        status: "success",
+        results: [item],
+        nextCursor: null
+      } satisfies AnalysisResultListState,
+      readState: {
+        status: "error",
+        item,
+        message: "Read failed."
+      } satisfies AnalysisResultReadState,
+      ...handlers,
+      onOpen
+    };
+    const { rerender } = render(
+      <AnalysisResultsPanel {...props} disabled />
+    );
+    const retry = screen.getByRole("button", {
+      name: "Retry selected result"
+    }) as HTMLButtonElement;
+    const alert = screen.getByRole("alert");
+    expect(document.activeElement).toBe(alert);
+    expect(retry.disabled).toBe(true);
+    await user.click(retry);
+    expect(onOpen).not.toHaveBeenCalled();
+
+    rerender(<AnalysisResultsPanel {...props} disabled={false} />);
+    const enabledRetry = screen.getByRole("button", {
+      name: "Retry selected result"
+    }) as HTMLButtonElement;
+    expect(enabledRetry).toBe(retry);
+    expect(screen.getByRole("alert")).toBe(alert);
+    expect(document.activeElement).toBe(alert);
+    expect(enabledRetry.disabled).toBe(false);
+    await user.click(enabledRetry);
     expect(onOpen).toHaveBeenCalledWith(item);
   });
 

@@ -175,6 +175,7 @@ export function AnalysisResultsPanel({
       <ResultReadView
         state={readState}
         statusRef={readStatusRef}
+        disabled={disabled}
         onRetry={(item) => onOpen(item)}
       />
     </section>
@@ -184,10 +185,12 @@ export function AnalysisResultsPanel({
 function ResultReadView({
   state,
   statusRef,
+  disabled,
   onRetry
 }: {
   state: AnalysisResultReadState;
   statusRef: RefObject<HTMLDivElement>;
+  disabled: boolean;
   onRetry: (item: AnalysisResultListItem) => void;
 }) {
   if (state.status === "idle") return null;
@@ -201,6 +204,7 @@ function ResultReadView({
         <button
           type="button"
           className="secondary-button"
+          disabled={disabled}
           onClick={() => onRetry(state.item)}
         >
           Retry selected result
