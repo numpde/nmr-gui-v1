@@ -66,6 +66,7 @@ import {
   type JobAnalysisResultReadResult
 } from "../../api/job-analysis-result-read";
 import type { RuntimeConfig } from "../../config/runtime-config";
+import { developerSnapshotUrl } from "../../diagnostics/developer-snapshot-url";
 import { verboseLog } from "../../diagnostics/verbose-log";
 import {
   readVerboseLogging,
@@ -710,11 +711,26 @@ export function AuthDiagnostic({
     if (credentialChangeLocked) return;
     const nextValue = event.currentTarget.value;
     if (utf8ByteLength(nextValue) > MAX_CREDENTIAL_DOCUMENT_BYTES) {
+      setPastedJson("");
       setImportError(CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE);
       return;
     }
     setImportError(null);
     setPastedJson(nextValue);
+  }
+
+  function canSubmitPastedCredential() {
+    return (
+      !importing &&
+      !credentialChangeLocked &&
+      importError === null &&
+      pastedJson !== ""
+    );
+  }
+
+  function submitPastedCredential() {
+    if (!canSubmitPastedCredential()) return;
+    void importCredentialText(pastedJson);
   }
 
   function forgetCredential() {
@@ -901,7 +917,12 @@ export function AuthDiagnostic({
         limit: PROJECT_LIST_MAX_ITEMS,
         ...(cursor === undefined ? {} : { cursor })
       });
-      const signed = await buildSignedGetContext({ credential, url, ports });
+      const signed = await buildSignedGetContext({
+        credential,
+        url,
+        ports,
+        scopeSecrets: paginationRenderSecrets([], cursor)
+      });
       if (projectDiscoveryGeneration.current !== workflow.generation) return;
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot({
@@ -1007,7 +1028,10 @@ export function AuthDiagnostic({
         credential,
         url,
         ports,
-        scopeSecrets: jobListRenderSecrets(project)
+        scopeSecrets: paginationRenderSecrets(
+          jobListRenderSecrets(project),
+          cursor
+        )
       });
       if (analysisKindDiscoveryGeneration.current !== workflow.generation) return;
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
@@ -1119,7 +1143,10 @@ export function AuthDiagnostic({
         credential,
         url,
         ports,
-        scopeSecrets: jobListRenderSecrets(projectRef)
+        scopeSecrets: paginationRenderSecrets(
+          jobListRenderSecrets(projectRef),
+          cursor
+        )
       });
       if (jobListGeneration.current !== currentJobListGeneration) {
         return;
@@ -1255,7 +1282,7 @@ export function AuthDiagnostic({
         credential,
         url,
         ports,
-        scopeSecrets: [jobRef]
+        scopeSecrets: paginationRenderSecrets([jobRef], cursor)
       });
       if (analysisResultListGeneration.current !== workflow.generation) return;
       const result = await ports.runJobAnalysisResultList({
@@ -1695,8 +1722,8 @@ export function AuthDiagnostic({
                       <button
                         type="button"
                         className="primary-button"
-                        onClick={() => void importCredentialText(pastedJson)}
-                        disabled={importing || credentialChangeLocked}
+                        onClick={submitPastedCredential}
+                        disabled={!canSubmitPastedCredential()}
                       >
                         {importing ? "Importing credential" : "Import pasted JSON"}
                       </button>
@@ -3053,6 +3080,13 @@ function jobListRenderSecrets(projectRef: string): string[] {
   return [projectRef, encodeQueryComponent(projectRef)];
 }
 
+function paginationRenderSecrets(
+  scopeSecrets: readonly string[],
+  cursor: string | undefined
+): string[] {
+  return cursor === undefined ? [...scopeSecrets] : [...scopeSecrets, cursor];
+}
+
 function probeStateFromResult(
   result: AuthProbeResult,
   secrets: readonly string[] = []
@@ -3541,25 +3575,12 @@ function developerSnapshotText(snapshot: DeveloperSnapshot | null): string {
   if (snapshot === null) {
     return "No signed request has run.";
   }
-  return JSON.stringify(snapshot, null, 2);
-}
-
-function developerSnapshotUrl(
-  url: string,
-  secrets: readonly string[],
-  redactedQueryParams: readonly string[] = []
-): string {
-  // Signed URLs can carry caller scope in the query string. Keep enough shape
-  // for debugging without echoing the project boundary into shared diagnostics.
-  try {
-    const parsedUrl = new URL(url);
-    for (const paramName of redactedQueryParams) {
-      if (parsedUrl.searchParams.has(paramName)) {
-        parsedUrl.searchParams.set(paramName, "[redacted]");
-      }
-    }
-    return redactText(parsedUrl.toString(), secrets);
-  } catch {
-    return redactText(url, secrets);
-  }
+  return JSON.stringify(
+    {
+      ...snapshot,
+      url: developerSnapshotUrl(snapshot.url, [])
+    },
+    null,
+    2
+  );
 }

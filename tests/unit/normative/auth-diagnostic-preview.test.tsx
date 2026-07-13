@@ -247,9 +247,15 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
   });
 
-  it("rejects oversized padded ASCII without replacing the last accepted paste", async () => {
+  it("clears and blocks a retained paste after an oversized edit", async () => {
     const user = userEvent.setup();
-    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
+    const importClientSigningJson = vi.fn(importClientSigningJsonImpl);
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ importClientSigningJson }}
+      />
+    );
     await user.click(screen.getByRole("button", { name: "Paste JSON" }));
     const textarea = screen.getByLabelText("Credential JSON") as HTMLTextAreaElement;
     const accepted = `${CREDENTIAL_JSON}${" ".repeat(
@@ -266,7 +272,19 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByRole("alert").textContent).toBe(
       "Client-signing credential import failed. The document is invalid or exceeds the 64 KiB limit."
     );
-    expect(textarea.value).toBe(accepted);
+    expect(textarea.value).toBe("");
+    const importButton = screen.getByRole("button", {
+      name: "Import pasted JSON"
+    }) as HTMLButtonElement;
+    expect(importButton.disabled).toBe(true);
+    await user.click(importButton);
+    expect(importClientSigningJson).not.toHaveBeenCalled();
+
+    fireEvent.change(textarea, { target: { value: CREDENTIAL_JSON } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(importButton.disabled).toBe(false);
+    await user.click(importButton);
+    await waitFor(() => expect(importClientSigningJson).toHaveBeenCalledOnce());
   });
 
   it("invalidates a pending import before rejecting an oversized file selection", async () => {
@@ -2931,6 +2949,11 @@ describe("NMR workspace credential and signed workflows", () => {
     });
     await waitFor(() => expect(screen.getByText("2 Jobs shown.")).toBeTruthy());
     expect((screen.getByLabelText(/job:first/) as HTMLInputElement).checked).toBe(true);
+    const developerDetails = screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement;
+    expect(developerDetails.value).toContain("cursor=%5Bredacted%5D");
+    expect(developerDetails.value).not.toContain("page_two");
     expect(buildJobListUrl).toHaveBeenNthCalledWith(2, expect.anything(), {
       projectRef: "project:alpha",
       limit: 100,
@@ -2943,7 +2966,15 @@ describe("NMR workspace credential and signed workflows", () => {
     const runJobList = vi
       .fn<() => Promise<JobListResult>>()
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [jobItem("job:first")], "page_two") })
-      .mockResolvedValueOnce({ status: "network-error", message: "Job page failed." })
+      .mockResolvedValueOnce({
+        status: "problem",
+        httpStatus: 503,
+        problem: {
+          status: 503,
+          title: "Job page page_two failed.",
+          requestId: "request:page_two"
+        }
+      })
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [jobItem("job:second")], null) });
     const buildJobListUrl = vi.fn((_client, query) => {
       const search = new URLSearchParams({ project_ref: query.projectRef, limit: String(query.limit) });
@@ -2955,7 +2986,14 @@ describe("NMR workspace credential and signed workflows", () => {
     await selectProjectScope(user);
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByRole("button", { name: "Load more jobs" }));
-    await waitFor(() => expect(screen.getByText("Network error: Job page failed.")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByText("Problem (503): Job page [redacted] failed.")).toBeTruthy()
+    );
+    const developerDetails = screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement;
+    expect(developerDetails.value).not.toContain("page_two");
+    expect(developerDetails.value).toContain('"requestId": "request:[redacted]"');
     expect(
       within(screen.getByRole("region", { name: "Job list" })).getByText("job:first")
     ).toBeTruthy();
