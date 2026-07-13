@@ -106,7 +106,7 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 # target builds or runs production-like containers.
 .PHONY: tests tests/unit tests/repo-checks
 .PHONY: dev/up dev/down dev/solo/up dev/solo/down
-.PHONY: web/image/build-from-source web/test/runtime-config web/up web/down
+.PHONY: web/image/build-from-source web/test/runtime web/up web/down
 .PHONY: api-contract/update-from-api-repo api-contract/check-from-api-repo
 
 help:
@@ -115,7 +115,7 @@ help:
 		'' \
 		'Hot path:' \
 		'  make docker/base-images/pull                 Pull pinned base images once per daemon.' \
-		'  make tests web/test/runtime-config           Build deps/web image; run local gates.' \
+		'  make tests web/test/runtime                  Build deps/web image; run local gates.' \
 		'  NMR_API_ORIGIN=... NMR_GUI_EDGE_NETWORK=... make web/up' \
 		'                                                Start edge-routed nginx web container.' \
 		'' \
@@ -133,7 +133,7 @@ help:
 		'  make tests                                   Run tests/unit then tests/repo-checks.' \
 		'  make api-contract/check-from-api-repo        Check snapshot against ../nmr-api-v1 HEAD.' \
 		'  make guard-runtime-compose-shape             Check rendered runtime Compose lanes.' \
-		'  make web/test/runtime-config                 Reject HTTP; inspect HTTPS runtime/nginx/CSP config.' \
+		'  make web/test/runtime                        Inspect config; smoke-test the production web process.' \
 		'' \
 		'Development runtime:' \
 		'  NMR_API_ORIGIN=... NMR_GUI_EDGE_NETWORK=... make dev/up' \
@@ -414,7 +414,7 @@ dev/solo/down:
 web/image/build-from-source: guard-docker-base-images/web-present npm-deps/image/ensure-built-from-package-lock
 	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(WEB_BUILD_COMPOSE) build web
 
-web/test/runtime-config: web/image/build-from-source
+web/test/runtime: guard-docker-base-images/npm-deps-present web/image/build-from-source
 	! docker run --rm \
 		-e NMR_API_ORIGIN=http://api.example.test:8080 \
 		$(WEB_IMAGE) \
@@ -431,6 +431,63 @@ web/test/runtime-config: web/image/build-from-source
 			grep -F "\"nmrApiOrigin\":\"https://api.example.test:8443\"" \
 				/tmp/runtime-config.js >/dev/null; \
 			! grep -F "connect-src '\''self'\'' http: https:" /tmp/nginx.conf >/dev/null'
+	@cid_dir="$$(mktemp -d)"; \
+	cidfile="$$cid_dir/web.cid"; \
+	web_cid=""; \
+	cleanup() { \
+		status="$$?"; \
+		trap - EXIT INT TERM; \
+		if [ -z "$$web_cid" ] && [ -s "$$cidfile" ]; then \
+			web_cid="$$(cat "$$cidfile")"; \
+		fi; \
+		if [ -n "$$web_cid" ]; then \
+			if [ "$$status" -ne 0 ]; then \
+				docker logs "$$web_cid" >&2 || true; \
+			fi; \
+			if docker rm --force "$$web_cid" >/dev/null; then \
+				:; \
+			else \
+				remove_status="$$?"; \
+				if [ "$$status" -eq 0 ]; then \
+					status="$$remove_status"; \
+				fi; \
+			fi; \
+		fi; \
+		rm -f "$$cidfile"; \
+		rmdir "$$cid_dir"; \
+		exit "$$status"; \
+	}; \
+	trap cleanup EXIT; \
+	trap 'exit 130' INT; \
+	trap 'exit 143' TERM; \
+	docker run --detach \
+		--cidfile "$$cidfile" \
+		--init \
+		--network none \
+		--read-only \
+		--security-opt no-new-privileges:true \
+		--cap-drop ALL \
+		--pids-limit 128 \
+		--memory 256m \
+		--tmpfs /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777 \
+		-e NMR_API_ORIGIN=https://api.example.test:8443 \
+		$(WEB_IMAGE) >/dev/null; \
+	web_cid="$$(cat "$$cidfile")"; \
+	docker run --rm \
+		--network "container:$$web_cid" \
+		--read-only \
+		--security-opt no-new-privileges:true \
+		--cap-drop ALL \
+		--pids-limit 32 \
+		--memory 64m \
+		--tmpfs /tmp:rw,noexec,nosuid,nodev,size=8m,mode=1777 \
+		--user 65532:65532 \
+		-e PYTHONDONTWRITEBYTECODE=1 \
+		-e EXPECTED_NMR_API_ORIGIN=https://api.example.test:8443 \
+		-v "$(CURDIR)/tests/repo-checks/live-web-smoke.py:/probe/live-web-smoke.py:ro" \
+		--entrypoint python3 \
+		$(DOCKER_BASE_IMAGE_PYTHON_PROXY) \
+		/probe/live-web-smoke.py
 
 web/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https web/image/build-from-source
 	$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) up --remove-orphans web

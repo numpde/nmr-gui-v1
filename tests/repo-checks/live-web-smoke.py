@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Probe the production web image through its default nginx process."""
+
+from __future__ import annotations
+
+import http.client
+import os
+import re
+import socket
+import time
+
+
+HOST = "127.0.0.1"
+PORT = 8080
+READINESS_SECONDS = 5.0
+RESPONSE_LIMIT_BYTES = 8 * 1024 * 1024
+EXPECTED_ORIGIN = os.environ["EXPECTED_NMR_API_ORIGIN"]
+EXPECTED_CSP = (
+    "default-src 'self'; "
+    f"connect-src 'self' {EXPECTED_ORIGIN}; "
+    "img-src 'self' data:; "
+    "object-src 'none'; "
+    "base-uri 'none'; "
+    "frame-ancestors 'none'; "
+    "form-action 'none'"
+)
+ASSET_RE = re.compile(
+    r'(?:src|href)="(?P<path>/assets/[A-Za-z0-9._-]+-'
+    r'[A-Za-z0-9_-]{8,}\.(?P<extension>js|css))"'
+)
+
+
+class SmokeFailure(AssertionError):
+    pass
+
+
+def fetch(path: str) -> tuple[int, dict[str, str], bytes]:
+    connection = http.client.HTTPConnection(HOST, PORT, timeout=1.0)
+    try:
+        connection.request("GET", path, headers={"Connection": "close"})
+        response = connection.getresponse()
+        headers = {name.lower(): value for name, value in response.getheaders()}
+        body = response.read(RESPONSE_LIMIT_BYTES + 1)
+    finally:
+        connection.close()
+    if len(body) > RESPONSE_LIMIT_BYTES:
+        raise SmokeFailure(
+            f"{path}: response exceeded {RESPONSE_LIMIT_BYTES} bytes"
+        )
+    return response.status, headers, body
+
+
+def await_index() -> tuple[int, dict[str, str], bytes]:
+    deadline = time.monotonic() + READINESS_SECONDS
+    last_error: BaseException | None = None
+    while time.monotonic() < deadline:
+        try:
+            return fetch("/index.html")
+        except (ConnectionError, http.client.HTTPException, socket.timeout) as error:
+            last_error = error
+            time.sleep(0.05)
+    raise SmokeFailure(
+        f"web process did not serve /index.html within {READINESS_SECONDS:g}s: "
+        f"{last_error}"
+    )
+
+
+def require_status(path: str, status: int) -> None:
+    if status != 200:
+        raise SmokeFailure(f"{path}: expected status 200, got {status}")
+
+
+def require_header(
+    path: str, headers: dict[str, str], name: str, expected: str
+) -> None:
+    actual = headers.get(name.lower())
+    if actual != expected:
+        raise SmokeFailure(
+            f"{path}: expected {name} {expected!r}, got {actual!r}"
+        )
+
+
+def require_content_type(
+    path: str, headers: dict[str, str], allowed: set[str]
+) -> None:
+    actual = headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if actual not in allowed:
+        raise SmokeFailure(
+            f"{path}: expected Content-Type in {sorted(allowed)!r}, got {actual!r}"
+        )
+
+
+def require_security_headers(path: str, headers: dict[str, str]) -> None:
+    require_header(path, headers, "Content-Security-Policy", EXPECTED_CSP)
+    require_header(path, headers, "Referrer-Policy", "no-referrer")
+    require_header(path, headers, "X-Content-Type-Options", "nosniff")
+
+
+def main() -> int:
+    index_status, index_headers, index_body = await_index()
+    require_status("/index.html", index_status)
+    require_content_type("/index.html", index_headers, {"text/html"})
+    require_security_headers("/index.html", index_headers)
+    require_header("/index.html", index_headers, "Cache-Control", "no-store")
+    index_text = index_body.decode("utf-8", errors="strict")
+    if '<div id="root"></div>' not in index_text:
+        raise SmokeFailure("/index.html: missing application root")
+    if 'src="/runtime-config.js"' not in index_text:
+        raise SmokeFailure("/index.html: missing runtime-config.js script")
+
+    runtime_path = "/runtime-config.js"
+    runtime_status, runtime_headers, runtime_body = fetch(runtime_path)
+    require_status(runtime_path, runtime_status)
+    require_content_type(
+        runtime_path,
+        runtime_headers,
+        {"application/javascript", "text/javascript"},
+    )
+    require_security_headers(runtime_path, runtime_headers)
+    require_header(runtime_path, runtime_headers, "Cache-Control", "no-store")
+    expected_runtime_body = (
+        'window.__NMR_GUI_RUNTIME_CONFIG__ = '
+        f'{{"nmrApiOrigin":"{EXPECTED_ORIGIN}"}};\n'
+    ).encode()
+    if runtime_body != expected_runtime_body:
+        raise SmokeFailure(f"{runtime_path}: runtime config body did not match")
+
+    asset_match = ASSET_RE.search(index_text)
+    if asset_match is None:
+        raise SmokeFailure("/index.html: no hash-named JS or CSS asset found")
+    asset_path = asset_match.group("path")
+    extension = asset_match.group("extension")
+    asset_status, asset_headers, asset_body = fetch(asset_path)
+    require_status(asset_path, asset_status)
+    require_content_type(
+        asset_path,
+        asset_headers,
+        {"application/javascript", "text/javascript"}
+        if extension == "js"
+        else {"text/css"},
+    )
+    require_security_headers(asset_path, asset_headers)
+    require_header(
+        asset_path,
+        asset_headers,
+        "Cache-Control",
+        "public, max-age=31536000, immutable",
+    )
+    if not asset_body:
+        raise SmokeFailure(f"{asset_path}: asset body was empty")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except SmokeFailure as error:
+        raise SystemExit(f"live web smoke failed: {error}") from error

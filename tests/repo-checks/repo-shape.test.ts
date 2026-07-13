@@ -721,7 +721,7 @@ describe("repository shape", () => {
     // but ambient environment values should not silently become repo defaults.
     expect(makefile).not.toMatch(/^\w[\w./-]*\s*\?=/m);
     expect(makefile).toContain(
-      "'  make tests web/test/runtime-config           Build deps/web image; run local gates.'"
+      "'  make tests web/test/runtime                  Build deps/web image; run local gates.'"
     );
     expect(makefile).toContain(
       "'  NMR_API_ORIGIN=... NMR_GUI_EDGE_NETWORK=... make web/up'"
@@ -818,7 +818,7 @@ describe("repository shape", () => {
     );
     expect(makefile).not.toMatch(/^web\/build-from-source:/m);
     expect(makefile).toMatch(
-      /^web\/test\/runtime-config: web\/image\/build-from-source$/m
+      /^web\/test\/runtime: guard-docker-base-images\/npm-deps-present web\/image\/build-from-source$/m
     );
     expect(makefile).toMatch(
       /^web\/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https web\/image\/build-from-source$/m
@@ -830,7 +830,7 @@ describe("repository shape", () => {
     expect(makefile).not.toContain("'  make checks'");
     expect(makefile).not.toContain("'  make web/build-from-source'");
     expect(makefile).toMatch(
-      /make web\/test\/runtime-config\s+Reject HTTP; inspect HTTPS runtime\/nginx\/CSP config\./
+      /make web\/test\/runtime\s+Inspect config; smoke-test the production web process\./
     );
     expect(makefile).not.toContain("Start local nginx web runtime");
     expect(makefile).not.toContain("NMR_GUI_WEB_HOST_PORT");
@@ -1009,7 +1009,7 @@ describe("repository shape", () => {
     expect(runLines).toEqual([
       "        run: make docker/base-images/pull",
       "        run: make tests",
-      "        run: make web/test/runtime-config"
+      "        run: make web/test/runtime"
     ]);
     expect(workflow).not.toContain("actions/setup-node");
   });
@@ -1812,6 +1812,10 @@ describe("repository shape", () => {
       "docker/containers/web/runtime-config-entrypoint.sh"
     );
     const makefile = readRepoFile("Makefile");
+    const runtimeRecipe = makeRecipeLinesForTarget(
+      makefile,
+      "web/test/runtime"
+    ).join("\n");
     const webDockerfile = readRepoFile("docker/containers/web/Dockerfile");
     const sharedRuntimeWriter = readRepoFile(
       "docker/containers/shared/write-runtime-config.sh"
@@ -1825,13 +1829,14 @@ describe("repository shape", () => {
     expect(entrypoint).toContain(
       "/runtime/write-runtime-config.sh /tmp/runtime-config.js"
     );
+    expect(entrypoint).not.toContain("/tmp/validated-api-origin");
     expect(entrypoint).toContain("/runtime/nginx.conf.template > /tmp/nginx.conf");
     expect(webDockerfile).toContain(
       'CMD ["nginx", "-c", "/tmp/nginx.conf", "-g", "daemon off;"]'
     );
     expect(entrypoint).not.toContain("set -- nginx");
     expect(makefile).toContain(
-      "web/test/runtime-config: web/image/build-from-source"
+      "web/test/runtime: guard-docker-base-images/npm-deps-present web/image/build-from-source"
     );
     expect(makefile).toContain("NMR_API_ORIGIN=http://api.example.test:8080");
     expect(makefile).toContain("nginx -T -c /tmp/nginx.conf");
@@ -1841,26 +1846,50 @@ describe("repository shape", () => {
     expect(entrypoint).not.toContain("window.__NMR_GUI_RUNTIME_CONFIG__");
     expect(sharedRuntimeWriter).toContain("NMR_API_ORIGIN");
     expect(sharedRuntimeWriter).toContain("window.__NMR_GUI_RUNTIME_CONFIG__");
-    expect(sharedRuntimeWriter).toContain("*[!0-9A-Fa-f:.]*");
+    expect(sharedRuntimeWriter).toContain('host="[::1]"');
     expect(sharedRuntimeWriter).toContain("NMR_API_ORIGIN_REQUIRE_HTTPS");
     expect(entrypoint).toContain("/tmp/runtime-config.js");
     expect(entrypoint).toContain("/tmp/nginx.conf");
     expect(entrypoint).toContain("export NMR_API_ORIGIN_REQUIRE_HTTPS=1");
     expect(entrypoint).not.toContain("/usr/share/nginx/html/runtime-config.js");
+    expect(runtimeRecipe).toContain('--network "container:$$web_cid"');
+    expect(runtimeRecipe).toContain("--network none");
+    expect(runtimeRecipe).toContain("--init");
+    expect(runtimeRecipe).toContain('--cidfile "$$cidfile"');
+    expect(runtimeRecipe.indexOf("trap cleanup EXIT")).toBeLessThan(
+      runtimeRecipe.indexOf("docker run --detach")
+    );
+    expect(runtimeRecipe).not.toMatch(/(?:^|\s)(?:-p|--publish)(?:\s|=)/m);
+    expect(runtimeRecipe).toContain(
+      "tests/repo-checks/live-web-smoke.py:/probe/live-web-smoke.py:ro"
+    );
   });
 
   it("exercises the shared runtime config writer contract", () => {
     const scriptPath = repoPath("docker/containers/shared/write-runtime-config.sh");
     const validOrigins = [
       "https://api.example.test",
+      "https://api.example.test:8443",
       "https://127.0.0.1:8000",
       "https://[::1]:8000"
     ];
     const invalidOrigins = [
       "ftp://api.example.test",
+      "HTTPS://api.example.test",
+      "https://API.example.test",
+      "https://api.example.test/",
+      "https://api.example.test.",
       "https://api.example.test/v1",
       "https://user:pass@api.example.test",
+      "https://api.example.test:443",
+      "https://api.example.test:08443",
       "https://api.example.test:70000",
+      "https://127.1:8000",
+      "https://127.00.0.1:8000",
+      "https://256.0.0.1:8000",
+      "https://api.123",
+      "https://-api.example.test",
+      "https://[2001:db8::1]:8000",
       "https://api.example.test\";alert(1)//"
     ];
 
@@ -1874,6 +1903,7 @@ describe("repository shape", () => {
         expect(readFileSync(outputPath, "utf8")).toBe(
           `window.__NMR_GUI_RUNTIME_CONFIG__ = {"nmrApiOrigin":"${origin}"};\n`
         );
+        expect(new URL(origin).origin).toBe(origin);
       } finally {
         rmSync(tempDir, { recursive: true, force: true });
       }
@@ -1910,6 +1940,28 @@ describe("repository shape", () => {
       expect(existsSync(outputPath)).toBe(false);
     } finally {
       rmSync(prodHttpTempDir, { recursive: true, force: true });
+    }
+
+    const prodNonCanonicalTempDir = mkdtempSync(
+      path.join(os.tmpdir(), "nmr-runtime-config-")
+    );
+    try {
+      const outputPath = path.join(prodNonCanonicalTempDir, "runtime-config.js");
+      const result = spawnSync(scriptPath, [outputPath], {
+        env: {
+          ...process.env,
+          NMR_API_ORIGIN: "HTTPS://api.example.test",
+          NMR_API_ORIGIN_REQUIRE_HTTPS: "1"
+        },
+        encoding: "utf8"
+      });
+      expect(result.status).toBe(2);
+      expect(result.stderr).toBe(
+        "NMR_API_ORIGIN must use a canonical HTTP(S) origin with lowercase DNS, IPv4, or [::1].\n"
+      );
+      expect(existsSync(outputPath)).toBe(false);
+    } finally {
+      rmSync(prodNonCanonicalTempDir, { recursive: true, force: true });
     }
 
     for (const origin of invalidOrigins) {

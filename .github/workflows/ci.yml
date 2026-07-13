@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   validation:
-    name: make tests and web/test/runtime-config
+    name: make tests and web/test/runtime
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -31,4 +31,4 @@ jobs:
         run: make tests
 
       - name: Verify production runtime image
-        run: make web/test/runtime-config
+        run: make web/test/runtime

@@ -8,13 +8,17 @@ describe("runtime config", () => {
     delete window.__NMR_GUI_RUNTIME_CONFIG__;
   });
 
-  it("normalizes a valid API origin", () => {
-    window.__NMR_GUI_RUNTIME_CONFIG__ = {
-      nmrApiOrigin: "https://api.example.test:8443"
-    };
+  it.each([
+    "https://api.example.test",
+    "https://api.example.test:8443",
+    "http://127.0.0.1:8000",
+    "https://[::1]",
+    "https://[::1]:8443"
+  ])("accepts canonical API origin %s without normalization", (nmrApiOrigin) => {
+    window.__NMR_GUI_RUNTIME_CONFIG__ = { nmrApiOrigin };
 
     expect(readRuntimeConfig()).toEqual({
-      nmrApiOrigin: "https://api.example.test:8443"
+      nmrApiOrigin
     });
   });
 
@@ -28,13 +32,24 @@ describe("runtime config", () => {
     ["https://api.example.test/v1"],
     ["https://api.example.test?debug=1"],
     ["https://api.example.test#fragment"],
+    ["HTTPS://api.example.test"],
+    ["https://API.example.test"],
+    ["https://api.example.test/"],
+    ["https://api.example.test:443"],
+    ["http://api.example.test:80"],
+    ["https://api.example.test:08443"],
+    ["http://127.1:8000"],
+    ["http://127.00.0.1:8000"],
+    ["http://256.0.0.1:8000"],
+    ["https://api.0x7f"],
+    ["https://[2001:db8::1]:8443"],
     ["not a url"],
     [42]
   ])("rejects invalid API origin %j", (nmrApiOrigin) => {
     window.__NMR_GUI_RUNTIME_CONFIG__ = { nmrApiOrigin };
 
     expect(() => readRuntimeConfig()).toThrow(
-      "Runtime config nmrApiOrigin must be an HTTP(S) origin."
+      "Runtime config nmrApiOrigin must use a canonical HTTP(S) origin with lowercase DNS, IPv4, or [::1]."
     );
   });
 });

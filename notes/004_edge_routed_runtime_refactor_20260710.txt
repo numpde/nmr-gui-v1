@@ -57,6 +57,12 @@ is not a Docker-internal upstream. Edge dev sets
 supports loading the GUI and local smoke only. Signed probes, job submission,
 and job listing still require an HTTPS API origin.
 
+Runtime origins are accepted only in canonical form so the generated browser
+config and nginx CSP use identical bytes: lowercase DNS, canonical IPv4, or
+the exact `[::1]` development loopback, with an optional canonical nondefault
+port. General IPv6 requires a real canonicalizer and is deliberately not
+approximated in the shared POSIX-shell writer.
+
 Compose and Make ownership
 --------------------------
 
@@ -117,9 +123,9 @@ The durable contract is positive ownership plus rendered behavior:
   the exact Compose and runtime-example inventory;
 - repo-checks exercise the shared runtime-config writer, including HTTP solo
   acceptance and the HTTPS-required failure diagnostic;
-- `web/test/runtime-config` rejects an HTTP API origin, then runs the web image
-  entrypoint with `nginx -T` for HTTPS and inspects generated runtime, nginx,
-  and CSP configuration.
+- `web/test/runtime` rejects an HTTP API origin, inspects generated runtime,
+  nginx, and CSP configuration, then starts the hardened image through its
+  default process and probes the index, runtime config, and a built asset.
 
 Source checks may verify that the supported target and file inventory remains
 exact. They should not grow a historical stale-name denylist or attempt to

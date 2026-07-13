@@ -2,6 +2,9 @@ export type RuntimeConfig = {
   nmrApiOrigin: string;
 };
 
+const INVALID_ORIGIN_MESSAGE =
+  "Runtime config nmrApiOrigin must use a canonical HTTP(S) origin with lowercase DNS, IPv4, or [::1].";
+
 declare global {
   interface Window {
     __NMR_GUI_RUNTIME_CONFIG__?: {
@@ -12,14 +15,14 @@ declare global {
 
 function validateHttpOrigin(value: unknown): string {
   if (typeof value !== "string") {
-    throw new Error("Runtime config nmrApiOrigin must be an HTTP(S) origin.");
+    throw new Error(INVALID_ORIGIN_MESSAGE);
   }
 
   let url: URL;
   try {
     url = new URL(value);
   } catch {
-    throw new Error("Runtime config nmrApiOrigin must be an HTTP(S) origin.");
+    throw new Error(INVALID_ORIGIN_MESSAGE);
   }
   if (
     !["http:", "https:"].includes(url.protocol) ||
@@ -27,12 +30,45 @@ function validateHttpOrigin(value: unknown): string {
     url.password !== "" ||
     url.pathname !== "/" ||
     url.search !== "" ||
-    url.hash !== ""
+    url.hash !== "" ||
+    url.origin !== value ||
+    !isCanonicalSupportedHost(url.hostname)
   ) {
-    throw new Error("Runtime config nmrApiOrigin must be an HTTP(S) origin.");
+    throw new Error(INVALID_ORIGIN_MESSAGE);
   }
 
-  return url.origin;
+  return value;
+}
+
+function isCanonicalSupportedHost(hostname: string): boolean {
+  if (hostname === "[::1]") {
+    return true;
+  }
+  if (/^[0-9.]+$/.test(hostname)) {
+    const octets = hostname.split(".");
+    return (
+      octets.length === 4 &&
+      octets.every(
+        (octet) =>
+          /^(?:0|[1-9][0-9]{0,2})$/.test(octet) && Number(octet) <= 255
+      )
+    );
+  }
+  if (hostname.length > 253 || !/^[a-z0-9.-]+$/.test(hostname)) {
+    return false;
+  }
+  const labels = hostname.split(".");
+  const finalLabel = labels.at(-1) ?? "";
+  return (
+    !finalLabel.startsWith("0x") &&
+    /[a-z]/.test(finalLabel) &&
+    labels.every(
+      (label) =>
+        label.length >= 1 &&
+        label.length <= 63 &&
+        /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
+    )
+  );
 }
 
 export function readRuntimeConfig(): RuntimeConfig {

@@ -9,7 +9,10 @@ set -eu
 export NMR_API_ORIGIN_REQUIRE_HTTPS=1
 /runtime/write-runtime-config.sh /tmp/runtime-config.js
 
-escaped_origin="$(printf '%s' "$NMR_API_ORIGIN" | sed 's/[&|]/\\&/g')"
+# The writer validates without normalizing, so the accepted environment bytes
+# are exactly the browser origin written above and the CSP source rendered here.
+validated_origin="$NMR_API_ORIGIN"
+escaped_origin="$(printf '%s' "$validated_origin" | sed 's/[&|]/\\&/g')"
 sed "s|__NMR_API_ORIGIN__|$escaped_origin|g" \
   /runtime/nginx.conf.template > /tmp/nginx.conf
 
