@@ -23,6 +23,8 @@ import {
   encodeQueryComponent,
   JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS,
   JOB_LIST_MAX_ITEMS,
+  getJobSpecificationMaxDepth,
+  parseJobSpecificationJson,
   PROJECT_LIST_MAX_ITEMS,
   type JsonIntegerTree
 } from "../../api/contract";
@@ -247,6 +249,13 @@ type SignedJobCreateContext = {
   };
   redactedHeaders: Record<string, string>;
   renderSecrets: string[];
+};
+
+type PreparedJobCreateContext = {
+  attempt: JobCreateAttempt;
+  body: string;
+  specification: JsonIntegerTree;
+  url: string;
 };
 
 type SigningMaterialContext = {
@@ -1370,10 +1379,6 @@ export function AuthDiagnostic({
   ) {
     if (importMode !== null) return;
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
-    const workflow = beginSignedWorkflow(
-      jobCreateGeneration,
-      jobCreateAbortController
-    );
     if (
       credential === null ||
       !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
@@ -1382,20 +1387,37 @@ export function AuthDiagnostic({
         status: "invalid",
         message: "Enter a valid HTTPS signing credential before creating a job."
       });
-      abortActiveRequest(jobCreateAbortController);
       setDeveloperSnapshot(null);
       return;
     }
 
     const frozenAttempt: JobCreateAttempt = { ...attempt };
+    let prepared: PreparedJobCreateContext;
+    try {
+      prepared = prepareJobCreateContext({
+        apiClient,
+        attempt: frozenAttempt,
+        ports
+      });
+    } catch (error) {
+      setJobCreate({
+        status: "invalid",
+        message: safeJobCreateActionError(error)
+      });
+      setDeveloperSnapshot(null);
+      return;
+    }
+    const workflow = beginSignedWorkflow(
+      jobCreateGeneration,
+      jobCreateAbortController
+    );
     setJobCreateAttempt(frozenAttempt);
     setJobCreate({ status: "running" });
     const currentJobCreateGeneration = workflow.generation;
     try {
       const signedJobCreate = await buildSignedJobCreateContext({
-        apiClient,
         credential,
-        attempt: frozenAttempt,
+        prepared,
         ports
       });
       if (jobCreateGeneration.current !== currentJobCreateGeneration) {
@@ -2510,18 +2532,16 @@ async function buildSignedGetContext({
   };
 }
 
-async function buildSignedJobCreateContext({
+function prepareJobCreateContext({
   apiClient,
-  credential,
   attempt,
   ports
 }: {
   apiClient: ReturnType<typeof createApiClient>;
-  credential: ImportedSigningCredential;
   attempt: JobCreateAttempt;
   ports: AuthPreviewPorts;
-}): Promise<SignedJobCreateContext> {
-  const specification = parseSpecificationJson(attempt.specificationJson);
+}): PreparedJobCreateContext {
+  const specification = parseJobSpecificationJson(attempt.specificationJson);
   const body = ports.buildUnsignedJobCreateBody({
     jobRef: attempt.jobRef,
     operationRef: attempt.operationRef,
@@ -2530,6 +2550,19 @@ async function buildSignedJobCreateContext({
     specification
   });
   const url = ports.buildJobCreateUrl(apiClient);
+  return { attempt, body, specification, url };
+}
+
+async function buildSignedJobCreateContext({
+  credential,
+  prepared,
+  ports
+}: {
+  credential: ImportedSigningCredential;
+  prepared: PreparedJobCreateContext;
+  ports: AuthPreviewPorts;
+}): Promise<SignedJobCreateContext> {
+  const { attempt, body, specification, url } = prepared;
   const signingMaterial = await buildSigningMaterialContext({
     method: "POST",
     credentialId: credential.credentialId,
@@ -2607,14 +2640,6 @@ async function buildSigningMaterialContext({
     material,
     renderSecrets: [credentialId]
   };
-}
-
-function parseSpecificationJson(value: string): JsonIntegerTree {
-  try {
-    return JSON.parse(value) as JsonIntegerTree;
-  } catch {
-    throw new Error("Job-create specification must be valid JSON.");
-  }
 }
 
 function utf8ByteLength(value: string): number {
@@ -2757,7 +2782,8 @@ function safeJobCreateActionError(error: unknown): string {
     "Job-create analysis_kind_ref must be public non-empty text.",
     "Job-create body exceeds the API contract body budget.",
     "Job-create specification must be valid JSON.",
-    "Job-create specification must be a JSON integer tree."
+    "Job-create specification must be a JSON integer tree.",
+    `Job-create specification exceeds the API contract nesting-depth limit of ${getJobSpecificationMaxDepth()}.`
   ]);
   return safeMessages.has(error.message) ? error.message : fallback;
 }

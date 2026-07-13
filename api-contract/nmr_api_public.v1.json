@@ -158,6 +158,7 @@
         "x-nmr-canonicalized": true,
         "x-nmr-requires-content-digest": true,
         "x-nmr-max-body-bytes": 65536,
+        "x-nmr-max-specification-depth": 64,
         "x-nmr-max-query-bytes": 0,
         "requestBody": {
           "required": true,
@@ -205,6 +206,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/ProblemResponse"
           },
           "default": {
             "$ref": "#/components/responses/ProblemResponse"
@@ -561,7 +565,7 @@
         "format": "date-time"
       },
       "JsonIntegerTreeV1": {
-        "description": "JSON value tree accepted in Job specifications: null, text, boolean, integer, arrays, and objects.",
+        "description": "JSON value tree accepted in Job specifications: null, text, boolean, integer, arrays, and objects. A scalar root has depth zero; a root array or object has depth one; every child array or object adds one level, up to the Job-create operation's x-nmr-max-specification-depth limit.",
         "oneOf": [
           {
             "type": "null"

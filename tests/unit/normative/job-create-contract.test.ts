@@ -5,8 +5,11 @@ import {
   buildJobCreateBody,
   buildJobCreatePath,
   getJobCreateOperation,
+  getJobSpecificationMaxDepth,
   JOB_CREATE_RESPONSE_SCHEMA_ID,
   jsonInteger,
+  parseJobCreateBody,
+  parseJobSpecificationJson,
   type JsonIntegerTree
 } from "../../../src/api/contract";
 
@@ -105,15 +108,22 @@ describe("job-create API contract helper", () => {
     ).toThrow("Job-create specification must be a JSON integer tree.");
   });
 
-  it("rejects non-plain objects and toJSON hooks in the specification JSON tree", () => {
+  it("rejects non-data objects and serialization hooks in the specification tree", () => {
     class Specification {
       basis = "sto-3g";
     }
 
+    const accessorObject: Record<string, JsonIntegerTree> = {};
+    Object.defineProperty(accessorObject, "value", {
+      enumerable: true,
+      get: () => nestedSpecification(65)
+    });
+
     for (const specification of [
       new Date("2026-07-09T12:00:00Z"),
       new Specification(),
-      { toJSON: () => ({ basis: "sto-3g" }) }
+      { toJSON: () => ({ basis: "sto-3g" }) },
+      accessorObject
     ]) {
       expect(() =>
         buildJobCreateBody({
@@ -127,6 +137,32 @@ describe("job-create API contract helper", () => {
     }
   });
 
+  it("serializes an owned array copy instead of invoking serialization hooks", () => {
+    let hookCalls = 0;
+    const specification = [jsonInteger(1)] as JsonIntegerTree[] & {
+      toJSON?: () => JsonIntegerTree;
+    };
+    const prototype = Object.create(Array.prototype) as {
+      toJSON?: () => JsonIntegerTree;
+    };
+    prototype.toJSON = () => {
+      hookCalls += 1;
+      return nestedSpecification(65);
+    };
+    Object.setPrototypeOf(specification, prototype);
+
+    expect(
+      buildJobCreateBody({
+        jobRef: "job:one",
+        operationRef: "operation:one",
+        projectRef: "project:alpha",
+        analysisKindRef: "analysis:nmr",
+        specification
+      })
+    ).toContain('"specification":[1]');
+    expect(hookCalls).toBe(0);
+  });
+
   it("rejects a body that exceeds the contract body byte budget", () => {
     expect(() =>
       buildJobCreateBody({
@@ -138,4 +174,77 @@ describe("job-create API contract helper", () => {
       })
     ).toThrow("Job-create body exceeds the API contract body budget.");
   });
+
+  it("enforces the contract-owned specification nesting depth", () => {
+    expect(getJobSpecificationMaxDepth()).toBe(64);
+    const accepted = nestedSpecificationJson(64);
+    expect(parseJobSpecificationJson(accepted)).toBeTruthy();
+    expect(() => parseJobSpecificationJson(nestedSpecificationJson(65))).toThrow(
+      "Job-create specification exceeds the API contract nesting-depth limit of 64."
+    );
+
+    const body = JSON.stringify({
+      job_ref: "job:one",
+      operation_ref: "operation:one",
+      project_ref: "project:alpha",
+      analysis_kind_ref: "analysis:nmr",
+      specification: JSON.parse(accepted)
+    });
+    expect(parseJobCreateBody(body).jobRef).toBe("job:one");
+    expect(() =>
+      parseJobCreateBody(
+        body.replace(accepted, nestedSpecificationJson(65))
+      )
+    ).toThrow(
+      "Job-create specification exceeds the API contract nesting-depth limit of 64."
+    );
+  });
+
+  it("does not count JSON delimiters inside specification strings", () => {
+    expect(parseJobSpecificationJson('{"literal":"[{\\\"still text\\\"}]"}')).toEqual({
+      literal: '[{"still text"}]'
+    });
+  });
+
+  it("accepts empty object names allowed by the public specification schema", () => {
+    expect(parseJobSpecificationJson('{"":null}')).toEqual({ "": null });
+    expect(parseJobSpecificationJson('{"toJSON":1}')).toEqual({ toJSON: 1 });
+  });
+
+  it("serializes an owned request envelope despite ambient hooks", () => {
+    const original = Object.getOwnPropertyDescriptor(Object.prototype, "toJSON");
+    Object.defineProperty(Object.prototype, "toJSON", {
+      configurable: true,
+      value: () => ({ specification: nestedSpecification(65) })
+    });
+    try {
+      expect(
+        buildJobCreateBody({
+          jobRef: "job:one",
+          operationRef: "operation:one",
+          projectRef: "project:alpha",
+          analysisKindRef: "analysis:nmr",
+          specification: { basis: "sto-3g" }
+        })
+      ).toBe(
+        '{"job_ref":"job:one","operation_ref":"operation:one","project_ref":"project:alpha","analysis_kind_ref":"analysis:nmr","specification":{"basis":"sto-3g"}}'
+      );
+    } finally {
+      if (original === undefined) {
+        delete (Object.prototype as { toJSON?: unknown }).toJSON;
+      } else {
+        Object.defineProperty(Object.prototype, "toJSON", original);
+      }
+    }
+  });
 });
+
+function nestedSpecificationJson(depth: number): string {
+  return "[".repeat(depth) + "null" + "]".repeat(depth);
+}
+
+function nestedSpecification(depth: number): JsonIntegerTree {
+  let value: JsonIntegerTree = null;
+  for (let index = 0; index < depth; index += 1) value = [value];
+  return value;
+}

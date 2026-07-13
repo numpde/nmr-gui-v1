@@ -1464,6 +1464,55 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(runJobCreate).not.toHaveBeenCalled();
   });
 
+  it("blocks over-depth job-create specifications before signing", async () => {
+    const user = userEvent.setup();
+    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "success",
+      httpStatus: 201,
+      response: validJobCreateResponse()
+    }));
+    const specificationJson =
+      "[".repeat(65) + "null" + "]".repeat(65);
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ signSigningMaterial, runJobCreate }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user, specificationJson);
+    const jobRef = (screen.getByLabelText("job_ref") as HTMLInputElement).value;
+    const operationRef = (
+      screen.getByLabelText("operation_ref") as HTMLInputElement
+    ).value;
+    signSigningMaterial.mockClear();
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "Job-create specification exceeds the API contract nesting-depth limit of 64."
+        )
+      ).toBeTruthy();
+    });
+    expect(
+      (screen.getByLabelText("specification JSON") as HTMLTextAreaElement).value
+    ).toBe(specificationJson);
+    fireEvent.change(screen.getByLabelText("specification JSON"), {
+      target: { value: "{}" }
+    });
+    expect((screen.getByLabelText("job_ref") as HTMLInputElement).value).toBe(
+      jobRef
+    );
+    expect(
+      (screen.getByLabelText("operation_ref") as HTMLInputElement).value
+    ).toBe(operationRef);
+    expect(signSigningMaterial).not.toHaveBeenCalled();
+    expect(runJobCreate).not.toHaveBeenCalled();
+  });
+
   it("keeps the generated Job reference valid and read-only", async () => {
     const user = userEvent.setup();
     render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);

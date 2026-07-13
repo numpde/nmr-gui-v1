@@ -26,6 +26,7 @@ type PublicApiOperation = {
   parameters?: unknown;
   "x-nmr-requires-content-digest"?: unknown;
   "x-nmr-max-body-bytes"?: unknown;
+  "x-nmr-max-specification-depth"?: unknown;
   "x-nmr-max-query-bytes"?: unknown;
 };
 
@@ -521,6 +522,7 @@ function getJobCreateContractOperation(): PublicApiOperation {
     !hasRequiredContentDigestHeader(operation.parameters) ||
     operation["x-nmr-requires-content-digest"] !== true ||
     operation["x-nmr-max-body-bytes"] !== 65536 ||
+    !isPositiveInteger(operation["x-nmr-max-specification-depth"]) ||
     operation["x-nmr-max-query-bytes"] !== 0
   ) {
     throw new Error(
@@ -689,22 +691,47 @@ export function jsonInteger(value: number): JsonInteger {
   return value as JsonInteger;
 }
 
+export function getJobSpecificationMaxDepth(): number {
+  const maximumDepth = getJobCreateContractOperation()[
+    "x-nmr-max-specification-depth"
+  ];
+  if (!isPositiveInteger(maximumDepth)) {
+    throw new Error(
+      "API contract job-create operation must have a specification depth budget."
+    );
+  }
+  return maximumDepth;
+}
+
+export function parseJobSpecificationJson(value: string): JsonIntegerTree {
+  const maximumDepth = getJobSpecificationMaxDepth();
+  assertJsonContainerDepth(value, maximumDepth);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    throw new Error("Job-create specification must be valid JSON.");
+  }
+  return normalizeJsonIntegerTree(parsed, maximumDepth);
+}
+
 export function buildJobCreateBody(body: JobCreateRequestBody): string {
   const operation = getJobCreateContractOperation();
   requirePublicNonEmptyText("job_ref", body.jobRef);
   requirePublicNonEmptyText("operation_ref", body.operationRef);
   requirePublicNonEmptyText("project_ref", body.projectRef);
   requirePublicNonEmptyText("analysis_kind_ref", body.analysisKindRef);
-  if (!isJsonIntegerTree(body.specification)) {
-    throw new Error("Job-create specification must be a JSON integer tree.");
-  }
-  const bodyText = JSON.stringify({
-    job_ref: body.jobRef,
-    operation_ref: body.operationRef,
-    project_ref: body.projectRef,
-    analysis_kind_ref: body.analysisKindRef,
-    specification: body.specification
-  });
+  const specification = normalizeJsonIntegerTree(
+    body.specification,
+    getJobSpecificationMaxDepth()
+  );
+  const request: Record<string, unknown> = Object.create(null);
+  request.job_ref = body.jobRef;
+  request.operation_ref = body.operationRef;
+  request.project_ref = body.projectRef;
+  request.analysis_kind_ref = body.analysisKindRef;
+  request.specification = specification;
+  const bodyText = JSON.stringify(request);
   if (bodyText === undefined) {
     throw new Error("Job-create request body must be a JSON integer tree.");
   }
@@ -715,6 +742,8 @@ export function buildJobCreateBody(body: JobCreateRequestBody): string {
 export function parseJobCreateBody(bodyText: string): JobCreateRequestBody {
   const operation = getJobCreateContractOperation();
   assertJobCreateBodyBudget(operation, bodyText);
+  const maximumDepth = getJobSpecificationMaxDepth();
+  assertJsonContainerDepth(bodyText, maximumDepth + 1, maximumDepth);
   let value: unknown;
   try {
     value = JSON.parse(bodyText);
@@ -727,17 +756,20 @@ export function parseJobCreateBody(bodyText: string): JobCreateRequestBody {
     !isPublicNonEmptyText(value.job_ref) ||
     !isPublicNonEmptyText(value.operation_ref) ||
     !isPublicNonEmptyText(value.project_ref) ||
-    !isPublicNonEmptyText(value.analysis_kind_ref) ||
-    !isJsonIntegerTree(value.specification)
+    !isPublicNonEmptyText(value.analysis_kind_ref)
   ) {
     throw new Error("Signed Job-create request body must match JobCreateRequestV1.");
   }
+  const specification = normalizeJsonIntegerTree(
+    value.specification,
+    maximumDepth
+  );
   return {
     jobRef: value.job_ref,
     operationRef: value.operation_ref,
     projectRef: value.project_ref,
     analysisKindRef: value.analysis_kind_ref,
-    specification: value.specification
+    specification
   };
 }
 
@@ -1394,45 +1426,115 @@ function hasSameStringSet(value: unknown, expected: readonly string[]): boolean 
   );
 }
 
-function isJsonIntegerTree(value: unknown): value is JsonIntegerTree {
-  if (
-    value === null ||
-    typeof value === "string" ||
-    typeof value === "boolean"
-  ) {
-    return true;
+function normalizeJsonIntegerTree(
+  value: unknown,
+  maximumDepth: number,
+  depth = 0
+): JsonIntegerTree {
+  if (value === null || typeof value === "string" || typeof value === "boolean") {
+    return value;
   }
   if (typeof value === "number") {
     // Browser JSON numbers outside Number.isSafeInteger cannot be preserved as
-    // exact integer values, so reject them before signing the request body.
-    return Number.isSafeInteger(value);
+    // exact integer values, so reject them before signing.
+    if (Number.isSafeInteger(value)) return value as JsonInteger;
+    throw new Error("Job-create specification must be a JSON integer tree.");
   }
   if (Array.isArray(value)) {
-    return isDenseArray(value) && value.every(isJsonIntegerTree);
+    assertSpecificationContainerDepth(depth, maximumDepth);
+    const items = jsonArrayDataItems(value);
+    if (items === undefined) {
+      throw new Error("Job-create specification must be a JSON integer tree.");
+    }
+    const normalized = items.map((item) =>
+      normalizeJsonIntegerTree(item, maximumDepth, depth + 1)
+    );
+    Object.defineProperty(normalized, "toJSON", {
+      value: undefined,
+      enumerable: false
+    });
+    return normalized;
   }
   if (!isPlainJsonObject(value)) {
-    return false;
+    throw new Error("Job-create specification must be a JSON integer tree.");
   }
-  return Object.entries(value).every(
-    ([key, entry]) => key !== "" && isJsonIntegerTree(entry)
-  );
+  assertSpecificationContainerDepth(depth, maximumDepth);
+  const normalized: Record<string, JsonIntegerTree> = Object.create(null);
+  for (const [key, descriptor] of Object.entries(
+    Object.getOwnPropertyDescriptors(value)
+  )) {
+    if (!descriptor.enumerable) continue;
+    if (!("value" in descriptor)) {
+      throw new Error("Job-create specification must be a JSON integer tree.");
+    }
+    normalized[key] = normalizeJsonIntegerTree(
+      descriptor.value,
+      maximumDepth,
+      depth + 1
+    );
+  }
+  return normalized;
 }
 
-function isDenseArray(value: unknown[]): boolean {
-  for (let index = 0; index < value.length; index += 1) {
-    if (!Object.prototype.hasOwnProperty.call(value, index)) {
-      return false;
+function assertJsonContainerDepth(
+  value: string,
+  maximumContainerDepth: number,
+  specificationMaximumDepth = maximumContainerDepth
+): void {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (const character of value) {
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (character === "\\") {
+        escaped = true;
+      } else if (character === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (character === '"') {
+      inString = true;
+    } else if (character === "[" || character === "{") {
+      depth += 1;
+      if (depth > maximumContainerDepth) {
+        throw new Error(specificationDepthError(specificationMaximumDepth));
+      }
+    } else if (character === "]" || character === "}") {
+      depth -= 1;
     }
   }
-  return true;
+}
+
+function assertSpecificationContainerDepth(
+  depth: number,
+  maximumDepth: number
+): void {
+  if (depth >= maximumDepth) {
+    throw new Error(specificationDepthError(maximumDepth));
+  }
+}
+
+function specificationDepthError(maximumDepth: number): string {
+  return `Job-create specification exceeds the API contract nesting-depth limit of ${maximumDepth}.`;
+}
+
+function jsonArrayDataItems(value: unknown[]): unknown[] | undefined {
+  const items: unknown[] = [];
+  for (let index = 0; index < value.length; index += 1) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+    if (descriptor === undefined || !("value" in descriptor)) return undefined;
+    items.push(descriptor.value);
+  }
+  return items;
 }
 
 function isPlainJsonObject(
   value: unknown
 ): value is Record<string, JsonIntegerTree> {
-  if (!isRecord(value) || Object.prototype.hasOwnProperty.call(value, "toJSON")) {
-    return false;
-  }
+  if (!isRecord(value)) return false;
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 }
