@@ -271,7 +271,7 @@
       "get": {
         "operationId": "jobList",
         "summary": "List Jobs visible in a project.",
-        "description": "Returns checked submitted Job snapshots visible to the authenticated actor under the project collection scope.",
+        "description": "Returns checked current Job snapshots visible to the authenticated actor under the project collection scope.",
         "security": [
           {
             "NmrSignature": [],
@@ -347,7 +347,7 @@
       "get": {
         "operationId": "jobRead",
         "summary": "Read one visible Job.",
-        "description": "Returns one checked submitted Job snapshot if the authenticated actor may see it.",
+        "description": "Returns one checked current Job snapshot if the authenticated actor may see it.",
         "security": [
           {
             "NmrSignature": [],
@@ -375,7 +375,7 @@
         "x-nmr-max-query-bytes": 0,
         "responses": {
           "200": {
-            "description": "Visible submitted Job snapshot.",
+            "description": "Visible current Job snapshot.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -395,6 +395,76 @@
           "default": {
             "$ref": "#/components/responses/ProblemResponse"
           }
+        }
+      }
+    },
+    "/v1/jobs/{job_ref}/cancellation": {
+      "put": {
+        "operationId": "jobCancellation",
+        "summary": "Cancel one submitted Job.",
+        "description": "Commits the exact submitted-to-cancelled lifecycle transition. A 200 response is the original actor's exact replay; a 201 response is a fresh cancellation.",
+        "security": [
+          {
+            "NmrSignature": [],
+            "NmrSignatureInput": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_ref",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/NonEmptyText"
+            }
+          }
+        ],
+        "x-nmr-route-name": "job_cancellation",
+        "x-nmr-action": "nmr.job.cancel",
+        "x-nmr-request-schema-id": "nmr.job.cancellation.request.v1",
+        "x-nmr-response-schema-id": "nmr.job.cancellation.response.v1",
+        "x-nmr-canonicalized": true,
+        "x-nmr-requires-content-digest": false,
+        "x-nmr-max-body-bytes": 0,
+        "x-nmr-max-query-bytes": 0,
+        "responses": {
+          "200": {
+            "description": "The same principal replayed the committed cancellation.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {"type": "string", "const": "no-store"}
+              },
+              "Location": {
+                "schema": {"type": "string", "pattern": "^/v1/jobs/[^/]+/cancellation$"}
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/JobCancellationResponseV1"}
+              }
+            }
+          },
+          "201": {
+            "description": "A fresh Job cancellation was committed.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {"type": "string", "const": "no-store"}
+              },
+              "Location": {
+                "schema": {"type": "string", "pattern": "^/v1/jobs/[^/]+/cancellation$"}
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/JobCancellationResponseV1"}
+              }
+            }
+          },
+          "400": {"$ref": "#/components/responses/ProblemResponse"},
+          "401": {"$ref": "#/components/responses/ProblemResponse"},
+          "403": {"$ref": "#/components/responses/ProblemResponse"},
+          "503": {"$ref": "#/components/responses/ProblemResponse"},
+          "default": {"$ref": "#/components/responses/ProblemResponse"}
         }
       }
     },
@@ -734,6 +804,47 @@
           }
         }
       },
+      "JobCancellationRequestV1": {
+        "x-nmr-schema-id": "nmr.job.cancellation.request.v1",
+        "description": "Semantic path request whose canonical application bytes also bind the cancellation action.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["job_ref"],
+        "properties": {
+          "job_ref": {"$ref": "#/components/schemas/NonEmptyText"}
+        }
+      },
+      "JobCancellationResponseV1": {
+        "x-nmr-schema-id": "nmr.job.cancellation.response.v1",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schema_id",
+          "actor_ref",
+          "cancelled_at",
+          "job_ref",
+          "operation_ref",
+          "replayed",
+          "request_fingerprint",
+          "state"
+        ],
+        "properties": {
+          "schema_id": {
+            "type": "string",
+            "const": "nmr.job.cancellation.response.v1"
+          },
+          "actor_ref": {"$ref": "#/components/schemas/NonEmptyText"},
+          "cancelled_at": {"$ref": "#/components/schemas/PublicDateTime"},
+          "job_ref": {"$ref": "#/components/schemas/NonEmptyText"},
+          "operation_ref": {
+            "type": "string",
+            "pattern": "^job_cancellation:sha256:[0-9a-f]{64}$"
+          },
+          "replayed": {"type": "boolean"},
+          "request_fingerprint": {"$ref": "#/components/schemas/Fingerprint"},
+          "state": {"type": "string", "const": "cancelled"}
+        }
+      },
       "AnalysisKindListRequestV1": {
         "x-nmr-schema-id": "nmr.analysis_kind.list.request.v1",
         "description": "Semantic query shape; byte-level parsing and cursor binding remain server-owned.",
@@ -902,7 +1013,7 @@
           },
           "state": {
             "type": "string",
-            "const": "submitted"
+            "enum": ["submitted", "cancelled"]
           }
         }
       },

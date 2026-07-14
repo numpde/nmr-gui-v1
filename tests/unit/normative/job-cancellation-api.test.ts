@@ -1,0 +1,218 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { createApiClient } from "../../../src/api/client";
+import {
+  buildJobCancellationUrl,
+  runJobCancellation,
+  type SignedJobCancellationRequest
+} from "../../../src/api/job-cancellation";
+
+const JOB_REF = "job:nmr-dev";
+const PATH = `/v1/jobs/${JOB_REF}/cancellation`;
+const REQUEST: SignedJobCancellationRequest = {
+  method: "PUT",
+  url: `https://api.example.test${PATH}`,
+  headers: {
+    "Signature-Input": "sig-abc=(...)",
+    Signature: "sig-abc=:signature:"
+  },
+  signal: new AbortController().signal
+};
+
+describe("Job cancellation API", () => {
+  it("builds the exact raw-resource-ref route", () => {
+    const client = createApiClient({ nmrApiOrigin: "https://api.example.test" });
+
+    expect(buildJobCancellationUrl(client, JOB_REF)).toBe(REQUEST.url);
+    expect(() => buildJobCancellationUrl(client, "job%3Anmr-dev")).toThrow();
+    expect(() => buildJobCancellationUrl(client, "../job:nmr-dev")).toThrow();
+  });
+
+  it.each([
+    `${REQUEST.url}?unexpected=1`,
+    `${REQUEST.url}#fragment`,
+    `${REQUEST.url}/`
+  ])("rejects a noncanonical signed target before fetch: %s", async (url) => {
+    const fetchImpl = vi.fn();
+
+    await expect(
+      runJobCancellation({ ...REQUEST, url }, fetchImpl)
+    ).rejects.toThrow(
+      "Signed Job-cancellation request must target its exact contract route."
+    );
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { httpStatus: 201, replayed: false },
+    { httpStatus: 200, replayed: true }
+  ])(
+    "accepts the exact committed $httpStatus response",
+    async ({ httpStatus, replayed }) => {
+      const fetchImpl = vi.fn(
+        async (_input: string | URL | Request, _init?: RequestInit) =>
+          cancellationResponse({ httpStatus, replayed })
+      );
+
+      await expect(runJobCancellation(REQUEST, fetchImpl)).resolves.toEqual({
+        status: "committed",
+        httpStatus,
+        response: cancellationBody({ replayed })
+      });
+      expect(fetchImpl.mock.calls[0]?.[1]).not.toHaveProperty("body");
+    }
+  );
+
+  it.each([
+    {
+      name: "status/replay binding",
+      response: () => cancellationResponse({ httpStatus: 201, replayed: true })
+    },
+    {
+      name: "job binding",
+      response: () =>
+        cancellationResponse({
+          httpStatus: 201,
+          replayed: false,
+          jobRef: "job:other"
+        })
+    },
+    {
+      name: "cache policy",
+      response: () =>
+        cancellationResponse({
+          httpStatus: 201,
+          replayed: false,
+          cacheControl: "private"
+        })
+    },
+    {
+      name: "location",
+      response: () =>
+        cancellationResponse({
+          httpStatus: 201,
+          replayed: false,
+          location: "/v1/jobs/job:other/cancellation"
+        })
+    }
+  ])("keeps malformed committed response unconfirmed: $name", async ({ response }) => {
+    await expect(
+      runJobCancellation(REQUEST, vi.fn(async () => response()))
+    ).resolves.toMatchObject({
+      status: "unconfirmed",
+      cause: "malformed-success"
+    });
+  });
+
+  it.each([
+    { httpStatus: 400, cause: "invalid-request" },
+    { httpStatus: 401, cause: "authentication-failure" },
+    { httpStatus: 403, cause: "denied" }
+  ])(
+    "classifies definitive $httpStatus rejection as $cause",
+    async ({ httpStatus, cause }) => {
+      await expect(
+        runJobCancellation(
+          REQUEST,
+          vi.fn(async () => problemResponse(httpStatus))
+        )
+      ).resolves.toMatchObject({ status: "rejected", cause, httpStatus });
+    }
+  );
+
+  it("keeps dependency failure unconfirmed", async () => {
+    await expect(
+      runJobCancellation(REQUEST, vi.fn(async () => problemResponse(503)))
+    ).resolves.toMatchObject({
+      status: "unconfirmed",
+      cause: "unconfirmed-response",
+      httpStatus: 503
+    });
+  });
+
+  it("keeps network failure unconfirmed", async () => {
+    await expect(
+      runJobCancellation(
+        REQUEST,
+        vi.fn(async () => {
+          throw new Error("private network detail");
+        })
+      )
+    ).resolves.toEqual({
+      status: "unconfirmed",
+      cause: "network-error",
+      message: "The Job-cancellation response was not received."
+    });
+  });
+});
+
+function cancellationBody({
+  replayed,
+  jobRef = JOB_REF
+}: {
+  replayed: boolean;
+  jobRef?: string;
+}) {
+  return {
+    schemaId: "nmr.job.cancellation.response.v1" as const,
+    actorRef: "principal:nmr-dev",
+    cancelledAt: "2026-07-14T12:00:00Z",
+    jobRef,
+    operationRef: `job_cancellation:sha256:${"a".repeat(64)}`,
+    replayed,
+    requestFingerprint: `sha256:${"b".repeat(64)}`,
+    state: "cancelled" as const
+  };
+}
+
+function cancellationResponse({
+  httpStatus,
+  replayed,
+  jobRef = JOB_REF,
+  cacheControl = "no-store",
+  location = PATH
+}: {
+  httpStatus: number;
+  replayed: boolean;
+  jobRef?: string;
+  cacheControl?: string;
+  location?: string;
+}): Response {
+  const body = cancellationBody({ replayed, jobRef });
+  return new Response(
+    JSON.stringify({
+      schema_id: body.schemaId,
+      actor_ref: body.actorRef,
+      cancelled_at: body.cancelledAt,
+      job_ref: body.jobRef,
+      operation_ref: body.operationRef,
+      replayed: body.replayed,
+      request_fingerprint: body.requestFingerprint,
+      state: body.state
+    }),
+    {
+      status: httpStatus,
+      headers: {
+        "content-type": "application/json",
+        "cache-control": cacheControl,
+        location
+      }
+    }
+  );
+}
+
+function problemResponse(httpStatus: number): Response {
+  return new Response(
+    JSON.stringify({
+      status: httpStatus,
+      title: `Problem ${httpStatus}`,
+      type: `urn:nmr-api:problem:${httpStatus}`,
+      instance: `urn:nmr-api:request:req-${httpStatus}`,
+      request_id: `req-${httpStatus}`
+    }),
+    {
+      status: httpStatus,
+      headers: { "content-type": "application/problem+json" }
+    }
+  );
+}

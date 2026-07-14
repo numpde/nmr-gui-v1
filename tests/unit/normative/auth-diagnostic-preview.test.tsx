@@ -17,6 +17,10 @@ import type {
 import type {
   JobCreateResult
 } from "../../../src/api/job-create";
+import type {
+  JobCancellationResult,
+  SignedJobCancellationRequest
+} from "../../../src/api/job-cancellation";
 import { createJobCreateOperationRef } from "../../../src/api/job-create-operation-ref";
 import type {
   JobListItem,
@@ -1109,7 +1113,9 @@ describe("NMR workspace credential and signed workflows", () => {
     });
     expect(screen.getByText("job:one")).toBeTruthy();
     expect(
-      screen.getByText("Submitted 2026-07-09T10:11:12Z; analysis:hnmr")
+      screen.getByText(
+        "Created 2026-07-09T10:11:12Z; analysis:hnmr; Status: Submitted"
+      )
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Load more jobs" })).toBeTruthy();
     expect(screen.queryByText("Next cursor: next_page")).toBeNull();
@@ -1380,6 +1386,7 @@ describe("NMR workspace credential and signed workflows", () => {
         material: Awaited<ReturnType<typeof buildRfc9421SigningMaterial>>
       ) => {
         const signed = await signRfc9421SigningMaterial(credential, material);
+        if (material.method !== "POST") return signed;
         return {
           ...signed,
           get body() {
@@ -1691,7 +1698,7 @@ describe("NMR workspace credential and signed workflows", () => {
     ).toBe(true);
     expect(
       screen.getByText(
-        "Retry or explicitly abandon the current submission before replacing this credential."
+        "Finish or resolve the current signed mutation before replacing this credential."
       )
     ).toBeTruthy();
     expect((screen.getByLabelText("Project") as HTMLSelectElement).disabled)
@@ -2980,7 +2987,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(developerDetails.value).not.toContain("page_two");
     expect(developerDetails.value).toContain('"requestId": "request:[redacted]"');
     expect(
-      within(screen.getByRole("region", { name: "Job list" })).getByText("job:first")
+      within(screen.getByRole("region", { name: "Job list" })).getAllByText("job:first")
     ).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Retry jobs" }));
     await waitFor(() => expect(screen.getByText("2 Jobs shown.")).toBeTruthy());
@@ -3012,7 +3019,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await waitFor(() => expect(screen.getByText("Network error: Job refresh failed.")).toBeTruthy());
     expect(
-      within(screen.getByRole("region", { name: "Job list" })).getByText("job:first")
+      within(screen.getByRole("region", { name: "Job list" })).getAllByText("job:first")
     ).toBeTruthy();
     expect((screen.getByLabelText(/job:first/) as HTMLInputElement).checked).toBe(true);
   });
@@ -3049,6 +3056,311 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await waitFor(() => expect(screen.getByText("1 Job shown.")).toBeTruthy());
     expect((screen.getByLabelText(/job:second/) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("cancels the selected Job and does not regress it on a stale refresh", async () => {
+    const user = userEvent.setup();
+    const listed = jobItem("job:first");
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [listed])
+    }));
+    const runJobCancellation = vi.fn(async (): Promise<JobCancellationResult> => ({
+      status: "committed",
+      httpStatus: 201,
+      response: validJobCancellationResponse("job:first")
+    }));
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{
+      runJobList,
+      runJobCancellation
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
+    expect(screen.getByText(/does not stop a provider process already running/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Confirm cancellation" }));
+
+    await waitFor(() => expect(screen.getByText(/Job cancelled/)).toBeTruthy());
+    expect(runJobCancellation).toHaveBeenCalledWith({
+      method: "PUT",
+      url: "https://api.example.test/v1/jobs/job:first/cancellation",
+      headers: expect.objectContaining({
+        "Signature-Input": expect.stringContaining('"@method" "@authority" "@path" "@query"')
+      }),
+      signal: expect.any(AbortSignal)
+    });
+    expect((screen.getByLabelText(/job:first/) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByText(/Status: Cancelled/)).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
+    expect(screen.getByText(/Status: Cancelled/)).toBeTruthy();
+  });
+
+  it("freshly signs a retry when cancellation is unconfirmed", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobCancellation = vi
+      .fn<(request: SignedJobCancellationRequest) => Promise<JobCancellationResult>>()
+      .mockResolvedValueOnce({
+        status: "unconfirmed",
+        cause: "network-error",
+        message: "The response was lost."
+      })
+      .mockResolvedValueOnce({
+        status: "committed",
+        httpStatus: 200,
+        response: validJobCancellationResponse("job:first", true)
+      });
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{
+      runJobList,
+      runJobCancellation
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
+    await user.click(screen.getByRole("button", { name: "Confirm cancellation" }));
+    await user.click(await screen.findByRole("button", { name: "Retry same cancellation" }));
+
+    await waitFor(() => expect(runJobCancellation).toHaveBeenCalledTimes(2));
+    const firstSignatureInput = runJobCancellation.mock.calls[0]![0].headers["Signature-Input"];
+    const secondSignatureInput = runJobCancellation.mock.calls[1]![0].headers["Signature-Input"];
+    expect(firstSignatureInput).not.toBe(secondSignatureInput);
+    expect(screen.getByText(/Cancellation already recorded/)).toBeTruthy();
+  });
+
+  it("preserves earlier uncertainty when retry preparation fails", async () => {
+    const user = userEvent.setup();
+    let cancellationSignatures = 0;
+    const signSigningMaterial = vi.fn(
+      async (
+        credential: ImportedSigningCredential,
+        material: Awaited<ReturnType<typeof buildRfc9421SigningMaterial>>
+      ) => {
+        if (material.method === "PUT") {
+          cancellationSignatures += 1;
+          if (cancellationSignatures === 2) {
+            throw new Error("private signing failure");
+          }
+        }
+        return signRfc9421SigningMaterial(credential, material);
+      }
+    );
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobCancellation = vi.fn(async (): Promise<JobCancellationResult> => ({
+      status: "unconfirmed",
+      cause: "network-error",
+      message: "The response was lost."
+    }));
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{
+      signSigningMaterial,
+      runJobList,
+      runJobCancellation
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
+    await user.click(screen.getByRole("button", { name: "Confirm cancellation" }));
+    await user.click(await screen.findByRole("button", { name: "Retry same cancellation" }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/earlier cancellation remains unconfirmed/)).toBeTruthy();
+    });
+    expect(runJobCancellation).toHaveBeenCalledOnce();
+    expect(
+      (screen.getByLabelText("Request and response details") as HTMLTextAreaElement).value
+    ).toContain('"cause": "network-error"');
+    expect((screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement).disabled)
+      .toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "Stop tracking cancellation" }));
+    expect(screen.getByText(/No longer retrying this cancellation/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement).disabled)
+      .toBe(false);
+    expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
+  });
+
+  it("does not let a rejected retry erase an earlier unconfirmed cancellation", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobCancellation = vi
+      .fn<(request: SignedJobCancellationRequest) => Promise<JobCancellationResult>>()
+      .mockResolvedValueOnce({
+        status: "unconfirmed",
+        cause: "network-error",
+        message: "The response was lost."
+      })
+      .mockResolvedValueOnce({
+        status: "rejected",
+        cause: "authentication-failure",
+        httpStatus: 401,
+        problem: { status: 401, title: "Authentication failed" }
+      });
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{
+      runJobList,
+      runJobCancellation
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
+    await user.click(screen.getByRole("button", { name: "Confirm cancellation" }));
+    await user.click(await screen.findByRole("button", { name: "Retry same cancellation" }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/earlier cancellation remains unconfirmed/)).toBeTruthy();
+    });
+    expect(screen.getByText(/retry was rejected with HTTP 401/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Retry same cancellation" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
+    expect(screen.queryByText(/signing credential was not accepted/)).toBeNull();
+  });
+
+  it("stops waiting locally without claiming the cancellation stopped", async () => {
+    const user = userEvent.setup();
+    let cancellationSignal: AbortSignal | undefined;
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobCancellation = vi.fn(
+      (request: SignedJobCancellationRequest) => {
+        cancellationSignal = request.signal;
+        return new Promise<JobCancellationResult>(() => {});
+      }
+    );
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{
+      runJobList,
+      runJobCancellation
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
+    await user.click(screen.getByRole("button", { name: "Confirm cancellation" }));
+    await user.click(await screen.findByRole("button", { name: "Stop waiting" }));
+
+    expect(cancellationSignal?.aborted).toBe(true);
+    expect(screen.getByText(/may still have committed/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Retry same cancellation" })).toBeTruthy();
+  });
+
+  it("disarms confirmation when Job selection changes", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [
+        jobItem("job:first"),
+        jobItem("job:second")
+      ])
+    }));
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{ runJobList }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
+    await user.click(screen.getByLabelText(/job:second/));
+
+    expect(screen.queryByRole("button", { name: "Confirm cancellation" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
+  });
+
+  it("keeps cancellation denial distinct from authentication failure", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobCancellation = vi.fn(async (): Promise<JobCancellationResult> => ({
+      status: "rejected",
+      cause: "denied",
+      httpStatus: 403,
+      problem: { status: 403, title: "Forbidden" }
+    }));
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{
+      runJobList,
+      runJobCancellation
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
+    await user.click(screen.getByRole("button", { name: "Confirm cancellation" }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Cancellation was not permitted/)).toBeTruthy();
+    });
+    expect(screen.queryByText(/signing credential was not accepted/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
+  });
+
+  it("commits cancellation to its captured Job when selection changes in flight", async () => {
+    const user = userEvent.setup();
+    let resolveCancellation!: (result: JobCancellationResult) => void;
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [
+        jobItem("job:first"),
+        jobItem("job:second")
+      ])
+    }));
+    const runJobCancellation = vi.fn(
+      () => new Promise<JobCancellationResult>((resolve) => {
+        resolveCancellation = resolve;
+      })
+    );
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{
+      runJobList,
+      runJobCancellation
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
+    await user.click(screen.getByRole("button", { name: "Confirm cancellation" }));
+    await waitFor(() => expect(runJobCancellation).toHaveBeenCalledOnce());
+    await user.click(screen.getByLabelText(/job:second/));
+    resolveCancellation({
+      status: "committed",
+      httpStatus: 201,
+      response: validJobCancellationResponse("job:first")
+    });
+
+    await waitFor(() => expect(screen.getByText(/Job cancelled/)).toBeTruthy());
+    expect((screen.getByLabelText(/job:second/) as HTMLInputElement).checked).toBe(true);
+    const firstRow = screen.getByLabelText(/job:first/).closest("label");
+    expect(firstRow?.textContent).toContain("Status: Cancelled");
   });
 
   it("rejects conflicting Job metadata across pages", async () => {
@@ -3529,5 +3841,21 @@ function validJobCreateResponse(
     requestFingerprint: FINGERPRINT,
     specificationFingerprint: `sha256:${"b".repeat(64)}`,
     ...overrides
+  };
+}
+
+function validJobCancellationResponse(
+  jobRef: string,
+  replayed = false
+): Extract<JobCancellationResult, { status: "committed" }>["response"] {
+  return {
+    schemaId: "nmr.job.cancellation.response.v1",
+    actorRef: "actor:one",
+    cancelledAt: "2026-07-14T11:00:00Z",
+    jobRef,
+    operationRef: `job_cancellation:sha256:${"c".repeat(64)}`,
+    replayed,
+    requestFingerprint: FINGERPRINT,
+    state: "cancelled"
   };
 }

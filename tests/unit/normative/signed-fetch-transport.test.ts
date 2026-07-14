@@ -98,8 +98,31 @@ describe("signed fetch transport", () => {
     await expect(executeSignedJsonFetch(request(), fetchImpl)).resolves.toEqual({
       kind: "response",
       httpStatus: 200,
-      bodyText: "{}"
+      bodyText: "{}",
+      responseHeaders: { cacheControl: null, location: null }
     });
+  });
+
+  it("sends a signed bodyless PUT without inventing request content", async () => {
+    const fetchImpl = vi.fn(
+      async (_input: string | URL | Request, _init?: RequestInit) =>
+        new Response("{}", {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        })
+    );
+    const putRequest: Extract<SignedFetchRequest, { method: "PUT" }> = {
+      ...request(),
+      method: "PUT"
+    };
+
+    await executeSignedJsonFetch(putRequest, fetchImpl);
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      putRequest.url,
+      expect.objectContaining({ method: "PUT" })
+    );
+    expect(fetchImpl.mock.calls[0]?.[1]).not.toHaveProperty("body");
   });
 
   it("accepts only the exact no-content success contract", async () => {
@@ -455,7 +478,12 @@ describe("signed fetch transport", () => {
           headers: { "content-type": "application/json" }
         }))
       )
-    ).resolves.toEqual({ kind: "response", httpStatus: 200, bodyText: "ok" });
+    ).resolves.toEqual({
+      kind: "response",
+      httpStatus: 200,
+      bodyText: "ok",
+      responseHeaders: { cacheControl: null, location: null }
+    });
     expect(vi.getTimerCount()).toBe(0);
   });
 

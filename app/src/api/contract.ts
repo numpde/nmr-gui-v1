@@ -28,6 +28,10 @@ type PublicApiOperation = {
   responses?: unknown;
   requestBody?: unknown;
   "x-nmr-route-name"?: unknown;
+  "x-nmr-action"?: unknown;
+  "x-nmr-request-schema-id"?: unknown;
+  "x-nmr-response-schema-id"?: unknown;
+  "x-nmr-canonicalized"?: unknown;
   "x-nmr-requires-content-digest"?: unknown;
   "x-nmr-max-body-bytes"?: unknown;
   "x-nmr-max-specification-depth"?: unknown;
@@ -47,6 +51,8 @@ const AUTHENTICATION_VERIFICATION_EXTENSIONS = new Set([
 const JOB_CREATE_PATH_TEMPLATE = "/v1/jobs";
 const JOB_LIST_PATH_TEMPLATE = "/v1/jobs";
 const JOB_READ_PATH_TEMPLATE = "/v1/jobs/{job_ref}";
+const JOB_CANCELLATION_PATH_TEMPLATE =
+  "/v1/jobs/{job_ref}/cancellation";
 const PROJECT_LIST_PATH_TEMPLATE = "/v1/projects";
 const ANALYSIS_KIND_LIST_PATH_TEMPLATE = "/v1/analysis-kinds";
 const JOB_ANALYSIS_RESULT_LIST_PATH_TEMPLATE =
@@ -58,6 +64,8 @@ const JOB_CREATE_REQUEST_SCHEMA = "JobCreateRequestV1";
 const JOB_CREATE_RESPONSE_SCHEMA = "JobCreateResponseV1";
 const JOB_LIST_RESPONSE_SCHEMA = "JobListResponseV1";
 const JOB_READ_RESPONSE_SCHEMA = "JobReadResponseV1";
+const JOB_CANCELLATION_REQUEST_SCHEMA = "JobCancellationRequestV1";
+const JOB_CANCELLATION_RESPONSE_SCHEMA = "JobCancellationResponseV1";
 const JOB_SNAPSHOT_SCHEMA = "JobSnapshotV1";
 const PROJECT_LIST_RESPONSE_SCHEMA = "ProjectListResponseV1";
 const PROJECT_ITEM_SCHEMA = "ProjectItemV1";
@@ -101,6 +109,23 @@ export const JOB_LIST_RESPONSE_KEYS = [
 ] as const;
 export const JOB_READ_RESPONSE_SCHEMA_ID = "nmr.job.read.response.v1";
 export const JOB_READ_RESPONSE_KEYS = ["schema_id", "job"] as const;
+export const JOB_CANCELLATION_REQUEST_SCHEMA_ID =
+  "nmr.job.cancellation.request.v1";
+const JOB_CANCELLATION_REQUEST_KEYS = ["job_ref"] as const;
+export const JOB_CANCELLATION_RESPONSE_SCHEMA_ID =
+  "nmr.job.cancellation.response.v1";
+export const JOB_CANCELLATION_RESPONSE_KEYS = [
+  "schema_id",
+  "actor_ref",
+  "cancelled_at",
+  "job_ref",
+  "operation_ref",
+  "replayed",
+  "request_fingerprint",
+  "state"
+] as const;
+export const JOB_CANCELLATION_OPERATION_REF_PATTERN =
+  "^job_cancellation:sha256:[0-9a-f]{64}$";
 export const JOB_SNAPSHOT_KEYS = [
   "actor_ref",
   "analysis_kind_ref",
@@ -167,7 +192,7 @@ const CONTENT_DIGEST_PARAMETER_REF =
 declare const JSON_INTEGER: unique symbol;
 
 export type ApiOperation = {
-  method: "GET" | "POST";
+  method: "GET" | "POST" | "PUT";
   pathTemplate: string;
 };
 
@@ -231,6 +256,14 @@ export function getJobCreateOperation(): ApiOperation {
   return {
     method: "POST",
     pathTemplate: JOB_CREATE_PATH_TEMPLATE
+  };
+}
+
+export function getJobCancellationOperation(): ApiOperation {
+  getJobCancellationContractOperation();
+  return {
+    method: "PUT",
+    pathTemplate: JOB_CANCELLATION_PATH_TEMPLATE
   };
 }
 
@@ -583,6 +616,65 @@ function getJobCreateContractOperation(): PublicApiOperation {
   return operation;
 }
 
+function getJobCancellationContractOperation(): PublicApiOperation {
+  const pathItem = publicApiContract.paths[JOB_CANCELLATION_PATH_TEMPLATE];
+  if (!isRecord(pathItem) || !isRecord(pathItem.put)) {
+    throw new Error(
+      "API contract does not expose the Job-cancellation PUT operation."
+    );
+  }
+  const operation = pathItem.put as PublicApiOperation;
+  if (
+    !requiresNmrHttpSignatures(operation.security) ||
+    operation["x-nmr-route-name"] !== "job_cancellation" ||
+    operation["x-nmr-action"] !== "nmr.job.cancel" ||
+    operation["x-nmr-request-schema-id"] !==
+      JOB_CANCELLATION_REQUEST_SCHEMA_ID ||
+    operation["x-nmr-response-schema-id"] !==
+      JOB_CANCELLATION_RESPONSE_SCHEMA_ID ||
+    operation["x-nmr-canonicalized"] !== true ||
+    operation["x-nmr-requires-content-digest"] !== false ||
+    operation["x-nmr-max-body-bytes"] !== 0 ||
+    operation["x-nmr-max-query-bytes"] !== 0 ||
+    operation.requestBody !== undefined ||
+    !Array.isArray(operation.parameters) ||
+    operation.parameters.length !== 1 ||
+    !hasRequiredPathParameterSchemaRef(
+      operation.parameters,
+      "job_ref",
+      "NonEmptyText"
+    ) ||
+    !hasExactJobCancellationResponses(operation) ||
+    !hasDeclaredSchemaId(
+      JOB_CANCELLATION_REQUEST_SCHEMA,
+      JOB_CANCELLATION_REQUEST_SCHEMA_ID
+    ) ||
+    !hasClosedObjectSchema(
+      JOB_CANCELLATION_REQUEST_SCHEMA,
+      JOB_CANCELLATION_REQUEST_KEYS
+    ) ||
+    !hasPropertySchemaRef(
+      JOB_CANCELLATION_REQUEST_SCHEMA,
+      "job_ref",
+      "NonEmptyText"
+    ) ||
+    !hasReviewedSchemaId(
+      JOB_CANCELLATION_RESPONSE_SCHEMA,
+      JOB_CANCELLATION_RESPONSE_SCHEMA_ID
+    ) ||
+    !hasClosedObjectSchema(
+      JOB_CANCELLATION_RESPONSE_SCHEMA,
+      JOB_CANCELLATION_RESPONSE_KEYS
+    ) ||
+    !hasJobCancellationResponseSchema()
+  ) {
+    throw new Error(
+      "API contract Job-cancellation operation must remain an exact signed bodyless mutation."
+    );
+  }
+  return operation;
+}
+
 type JobCreateOutcomeCertainty = Readonly<{
   rejectedStatuses: readonly number[];
 }>;
@@ -745,11 +837,26 @@ export function assertJobAnalysisResultReadResponseContract(): void {
   getJobAnalysisResultReadContractOperation();
 }
 
+export function assertJobCancellationResponseContract(): void {
+  getJobCancellationContractOperation();
+}
+
 export function buildJobReadPath(jobRef: string): `/${string}` {
   if (jobRef === "" || UNSAFE_PATH_SEGMENT_RE.test(jobRef)) {
     throw new Error("Job reference is not safe for a route path segment.");
   }
   return JOB_READ_PATH_TEMPLATE.replace("{job_ref}", jobRef) as `/${string}`;
+}
+
+export function buildJobCancellationPath(jobRef: string): `/${string}` {
+  getJobCancellationContractOperation();
+  if (!isResourceRef(jobRef) || UNSAFE_PATH_SEGMENT_RE.test(jobRef)) {
+    throw new Error("Job reference is not safe for the cancellation route.");
+  }
+  return JOB_CANCELLATION_PATH_TEMPLATE.replace(
+    "{job_ref}",
+    jobRef
+  ) as `/${string}`;
 }
 
 export type JsonInteger = number & {
@@ -1285,6 +1392,94 @@ function hasAuthenticationVerificationResponses(
   );
 }
 
+function hasExactJobCancellationResponses(
+  operation: PublicApiOperation
+): boolean {
+  const responses = operation.responses;
+  if (
+    !isRecord(responses) ||
+    !hasExactKeys(responses, [
+      "200",
+      "201",
+      "400",
+      "401",
+      "403",
+      "503",
+      "default"
+    ])
+  ) {
+    return false;
+  }
+  return (
+    hasJobCancellationSuccessResponse(responses["200"]) &&
+    hasJobCancellationSuccessResponse(responses["201"]) &&
+    ["400", "401", "403", "503", "default"].every(
+      (status) =>
+        isRecord(responses[status]) &&
+        responses[status].$ref === "#/components/responses/ProblemResponse"
+    )
+  );
+}
+
+function hasJobCancellationSuccessResponse(response: unknown): boolean {
+  if (!isRecord(response) || !isRecord(response.headers)) {
+    return false;
+  }
+  const cacheControl = response.headers["Cache-Control"];
+  const location = response.headers.Location;
+  return (
+    hasExactKeys(response.headers, ["Cache-Control", "Location"]) &&
+    isRecord(cacheControl) &&
+    isRecord(cacheControl.schema) &&
+    cacheControl.schema.const === "no-store" &&
+    isRecord(location) &&
+    isRecord(location.schema) &&
+    location.schema.pattern === "^/v1/jobs/[^/]+/cancellation$" &&
+    getJsonContentSchemaRef(response) ===
+      `#/components/schemas/${JOB_CANCELLATION_RESPONSE_SCHEMA}`
+  );
+}
+
+function hasJobCancellationResponseSchema(): boolean {
+  const properties = getComponentSchema(
+    JOB_CANCELLATION_RESPONSE_SCHEMA
+  )?.properties;
+  if (!isRecord(properties)) {
+    return false;
+  }
+  const operationRef = properties.operation_ref;
+  const replayed = properties.replayed;
+  const state = properties.state;
+  return (
+    hasPropertySchemaRef(
+      JOB_CANCELLATION_RESPONSE_SCHEMA,
+      "actor_ref",
+      "NonEmptyText"
+    ) &&
+    hasPropertySchemaRef(
+      JOB_CANCELLATION_RESPONSE_SCHEMA,
+      "cancelled_at",
+      "PublicDateTime"
+    ) &&
+    hasPropertySchemaRef(
+      JOB_CANCELLATION_RESPONSE_SCHEMA,
+      "job_ref",
+      "NonEmptyText"
+    ) &&
+    hasPropertySchemaRef(
+      JOB_CANCELLATION_RESPONSE_SCHEMA,
+      "request_fingerprint",
+      "Fingerprint"
+    ) &&
+    isRecord(operationRef) &&
+    operationRef.pattern === JOB_CANCELLATION_OPERATION_REF_PATTERN &&
+    isRecord(replayed) &&
+    replayed.type === "boolean" &&
+    isRecord(state) &&
+    state.const === "cancelled"
+  );
+}
+
 function hasOnlyAuthenticationVerificationExtensions(
   operation: PublicApiOperation
 ): boolean {
@@ -1327,6 +1522,10 @@ function hasReviewedSchemaId(name: string, schemaId: string): boolean {
   }
   const schemaIdProperty = properties.schema_id;
   return isRecord(schemaIdProperty) && schemaIdProperty.const === schemaId;
+}
+
+function hasDeclaredSchemaId(name: string, schemaId: string): boolean {
+  return getComponentSchema(name)?.["x-nmr-schema-id"] === schemaId;
 }
 
 function hasJobListResponseJobsSchema(): boolean {
@@ -1376,7 +1575,7 @@ function hasJobSnapshotSchema(): boolean {
     ) &&
     isRecord(state) &&
     state.type === "string" &&
-    state.const === "submitted"
+    hasSameStringSet(state.enum, ["submitted", "cancelled"])
   );
 }
 

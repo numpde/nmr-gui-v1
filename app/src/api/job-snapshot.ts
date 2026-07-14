@@ -15,14 +15,14 @@ export type JobSnapshot = {
   projectRef: string;
   requestFingerprint: string;
   specificationFingerprint: string;
-  state: "submitted";
+  state: "submitted" | "cancelled";
 };
 
 export function parseJobSnapshot(value: unknown): JobSnapshot | undefined {
   if (
     !isRecord(value) ||
     !hasExactKeys(value, JOB_SNAPSHOT_KEYS) ||
-    value.state !== "submitted" ||
+    (value.state !== "submitted" && value.state !== "cancelled") ||
     !isPublicNonEmptyText(value.actor_ref) ||
     !isPublicNonEmptyText(value.analysis_kind_ref) ||
     !isPublicNonEmptyText(value.job_ref) ||
@@ -43,6 +43,6 @@ export function parseJobSnapshot(value: unknown): JobSnapshot | undefined {
     projectRef: value.project_ref,
     requestFingerprint: value.request_fingerprint,
     specificationFingerprint: value.specification_fingerprint,
-    state: "submitted"
+    state: value.state
   };
 }

@@ -1,0 +1,240 @@
+import type { ApiProblem } from "../problem/problem-response";
+
+import type { ApiClient } from "./client";
+import {
+  buildJobCancellationPath,
+  getJobCancellationOperation,
+  JOB_CANCELLATION_OPERATION_REF_PATTERN,
+  JOB_CANCELLATION_RESPONSE_KEYS,
+  JOB_CANCELLATION_RESPONSE_SCHEMA_ID
+} from "./contract";
+import {
+  isPublicNonEmptyText,
+  isSha256Fingerprint
+} from "./api-scalars";
+import { hasExactKeys, isRecord } from "./api-response-shape";
+import { isPublicDateTimeString } from "./public-date-time";
+import { executeSignedJsonFetch } from "./signed-fetch-transport";
+
+export type SignedJobCancellationRequest = {
+  method: "PUT";
+  url: string;
+  headers: Record<string, string>;
+  signal: AbortSignal;
+};
+
+export type JobCancellationSuccess = {
+  schemaId: typeof JOB_CANCELLATION_RESPONSE_SCHEMA_ID;
+  actorRef: string;
+  cancelledAt: string;
+  jobRef: string;
+  operationRef: string;
+  replayed: boolean;
+  requestFingerprint: string;
+  state: "cancelled";
+};
+
+export type JobCancellationResult =
+  | {
+      status: "committed";
+      httpStatus: 200 | 201;
+      response: JobCancellationSuccess;
+    }
+  | {
+      status: "rejected";
+      cause: "invalid-request" | "authentication-failure" | "denied";
+      httpStatus: 400 | 401 | 403;
+      problem: ApiProblem;
+    }
+  | {
+      status: "unconfirmed";
+      cause: "timeout" | "network-error";
+      message: string;
+    }
+  | {
+      status: "unconfirmed";
+      cause: "response-too-large" | "malformed-success";
+      httpStatus: number;
+      message: string;
+    }
+  | {
+      status: "unconfirmed";
+      cause: "unconfirmed-response";
+      httpStatus: number;
+      problem: ApiProblem;
+      message: string;
+    };
+
+export function buildJobCancellationUrl(
+  apiClient: ApiClient,
+  jobRef: string
+): string {
+  return apiClient.url(buildJobCancellationPath(jobRef));
+}
+
+export async function runJobCancellation(
+  request: SignedJobCancellationRequest,
+  fetchImpl: typeof fetch = globalThis.fetch
+): Promise<JobCancellationResult> {
+  const expected = expectedCancellationFromSignedUrl(request.url);
+  const result = await executeSignedJsonFetch(request, fetchImpl);
+  if (result.kind === "response") {
+    return decodeJobCancellationSuccess(
+      result.httpStatus,
+      result.bodyText,
+      result.responseHeaders,
+      expected
+    );
+  }
+  if (result.kind === "malformed-response") {
+    return malformedSuccess(result.httpStatus);
+  }
+  if (result.kind === "timeout") {
+    return {
+      status: "unconfirmed",
+      cause: "timeout",
+      message: "Job cancellation timed out before its response was confirmed."
+    };
+  }
+  if (result.kind === "response-too-large") {
+    return {
+      status: "unconfirmed",
+      cause: "response-too-large",
+      httpStatus: result.httpStatus,
+      message: "Job cancellation returned a response larger than the client limit."
+    };
+  }
+  if (result.kind === "problem") {
+    if (result.httpStatus === 400) {
+      return {
+        status: "rejected",
+        cause: "invalid-request",
+        httpStatus: 400,
+        problem: result.problem
+      };
+    }
+    if (result.httpStatus === 401) {
+      return {
+        status: "rejected",
+        cause: "authentication-failure",
+        httpStatus: 401,
+        problem: result.problem
+      };
+    }
+    if (result.httpStatus === 403) {
+      return {
+        status: "rejected",
+        cause: "denied",
+        httpStatus: 403,
+        problem: result.problem
+      };
+    }
+    return {
+      status: "unconfirmed",
+      cause: "unconfirmed-response",
+      httpStatus: result.httpStatus,
+      problem: result.problem,
+      message: "The API did not return a definitive Job-cancellation outcome."
+    };
+  }
+  return {
+    status: "unconfirmed",
+    cause: "network-error",
+    message: "The Job-cancellation response was not received."
+  };
+}
+
+function expectedCancellationFromSignedUrl(url: string): {
+  jobRef: string;
+  location: string;
+} {
+  const operation = getJobCancellationOperation();
+  const parsed = new URL(url);
+  const [prefix, suffix] = operation.pathTemplate.split("{job_ref}");
+  if (
+    prefix === undefined ||
+    suffix === undefined ||
+    !parsed.pathname.startsWith(prefix) ||
+    !parsed.pathname.endsWith(suffix) ||
+    parsed.search !== "" ||
+    parsed.hash !== ""
+  ) {
+    throw new Error(
+      "Signed Job-cancellation request must target its exact contract route."
+    );
+  }
+  const jobRef = parsed.pathname.slice(prefix.length, -suffix.length);
+  const location = buildJobCancellationPath(jobRef);
+  if (parsed.pathname !== location) {
+    throw new Error(
+      "Signed Job-cancellation request must target its exact contract route."
+    );
+  }
+  return { jobRef, location };
+}
+
+function decodeJobCancellationSuccess(
+  httpStatus: number,
+  bodyText: string,
+  responseHeaders: { cacheControl: string | null; location: string | null },
+  expected: { jobRef: string; location: string }
+): JobCancellationResult {
+  try {
+    const parsed: unknown = JSON.parse(bodyText);
+    const response = parseJobCancellationResponse(parsed, expected.jobRef);
+    if (
+      response === undefined ||
+      (httpStatus !== 200 && httpStatus !== 201) ||
+      response.replayed !== (httpStatus === 200) ||
+      responseHeaders.cacheControl !== "no-store" ||
+      responseHeaders.location !== expected.location
+    ) {
+      return malformedSuccess(httpStatus);
+    }
+    return { status: "committed", httpStatus, response };
+  } catch {
+    return malformedSuccess(httpStatus);
+  }
+}
+
+function parseJobCancellationResponse(
+  value: unknown,
+  expectedJobRef: string
+): JobCancellationSuccess | undefined {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, JOB_CANCELLATION_RESPONSE_KEYS) ||
+    value.schema_id !== JOB_CANCELLATION_RESPONSE_SCHEMA_ID ||
+    !isPublicNonEmptyText(value.actor_ref) ||
+    !isPublicDateTimeString(value.cancelled_at) ||
+    value.job_ref !== expectedJobRef ||
+    typeof value.operation_ref !== "string" ||
+    !new RegExp(JOB_CANCELLATION_OPERATION_REF_PATTERN).test(
+      value.operation_ref
+    ) ||
+    typeof value.replayed !== "boolean" ||
+    !isSha256Fingerprint(value.request_fingerprint) ||
+    value.state !== "cancelled"
+  ) {
+    return undefined;
+  }
+  return {
+    schemaId: JOB_CANCELLATION_RESPONSE_SCHEMA_ID,
+    actorRef: value.actor_ref,
+    cancelledAt: value.cancelled_at,
+    jobRef: value.job_ref,
+    operationRef: value.operation_ref,
+    replayed: value.replayed,
+    requestFingerprint: value.request_fingerprint,
+    state: "cancelled"
+  };
+}
+
+function malformedSuccess(httpStatus: number): JobCancellationResult {
+  return {
+    status: "unconfirmed",
+    cause: "malformed-success",
+    httpStatus,
+    message: "Job cancellation returned a response that did not match its contract."
+  };
+}

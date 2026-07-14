@@ -11,6 +11,7 @@ type SignedFetchRequestBase = {
 
 export type SignedFetchRequest = SignedFetchRequestBase & (
   | { method: "GET"; body?: never }
+  | { method: "PUT"; body?: never }
   | { method: "POST"; body: string }
 );
 
@@ -25,7 +26,15 @@ type SignedFetchFailure =
   | { kind: "timeout" };
 
 export type SignedJsonFetchResult =
-  | { kind: "response"; httpStatus: number; bodyText: string }
+  | {
+      kind: "response";
+      httpStatus: number;
+      bodyText: string;
+      responseHeaders: {
+        cacheControl: string | null;
+        location: string | null;
+      };
+    }
   | {
       kind: "malformed-response";
       httpStatus: number;
@@ -237,7 +246,15 @@ async function performSignedFetch(
       throw error;
     }
     if (response.ok) {
-      return { kind: "response", httpStatus: response.status, bodyText };
+      return {
+        kind: "response",
+        httpStatus: response.status,
+        bodyText,
+        responseHeaders: {
+          cacheControl: response.headers.get("cache-control"),
+          location: response.headers.get("location")
+        }
+      };
     }
     const decoded = decodeProblemResponseEnvelope(
       response.status,
