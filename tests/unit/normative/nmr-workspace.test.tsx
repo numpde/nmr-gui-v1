@@ -618,7 +618,16 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(screen.getByText("No signed request has run.")).toBeTruthy();
     });
-    expect(screen.getByText("Not run")).toBeTruthy();
+    expect(
+      within(screen.getByText("API authentication").closest("li")!).getByText(
+        "Not run"
+      )
+    ).toBeTruthy();
+    expect(
+      within(screen.getByText("API origin").closest("li")!).getByText(
+        RUNTIME_CONFIG.nmrApiOrigin
+      )
+    ).toBeTruthy();
     expect(screen.queryByText("API authenticated the signed request (204)")).toBeNull();
   });
 
@@ -653,7 +662,11 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(screen.getByText("No signed request has run.")).toBeTruthy();
     });
-    expect(screen.getByText("Not run")).toBeTruthy();
+    expect(
+      within(screen.getByText("API authentication").closest("li")!).getByText(
+        "Not run"
+      )
+    ).toBeTruthy();
     expect(screen.queryByText("API authenticated the signed request (204)")).toBeNull();
   });
 
@@ -689,7 +702,11 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(screen.getByText("No signed request has run.")).toBeTruthy();
     });
-    expect(screen.getByText("Not run")).toBeTruthy();
+    expect(
+      within(screen.getByText("API authentication").closest("li")!).getByText(
+        "Not run"
+      )
+    ).toBeTruthy();
     expect(screen.queryByText("stale verification failed")).toBeNull();
   });
 

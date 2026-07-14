@@ -2161,13 +2161,12 @@ export function NmrWorkspace({
           </strong>
         </li>
         <li>
+          <span>API origin</span>
+          <strong>{apiClient.origin}</strong>
+        </li>
+        <li>
           <span>API authentication</span>
-          <strong>
-            {authenticationVerificationSummary(
-              authenticationVerification,
-              apiClient.origin
-            )}
-          </strong>
+          <strong>{authenticationVerificationMessage(authenticationVerification)}</strong>
         </li>
       </ul>
       <WorkspacePanel
@@ -4450,16 +4449,6 @@ function analysisResultReadStateFromResult(
     ? result.message
     : `${result.problem.title} (${result.httpStatus})`;
   return { status: "error", item, message: redactText(message, secrets) };
-}
-
-function authenticationVerificationSummary(
-  verification: AuthenticationVerificationState,
-  origin: string
-): string {
-  if (verification.status === "idle") {
-    return origin;
-  }
-  return authenticationVerificationMessage(verification);
 }
 
 function authenticationVerificationMessage(
