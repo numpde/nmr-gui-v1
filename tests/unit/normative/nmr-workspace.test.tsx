@@ -3522,6 +3522,9 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Stop tracking cancellation" }));
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
+    expect(
+      screen.queryByLabelText("Unresolved Job cancellation evidence")
+    ).toBeNull();
     await user.click(screen.getByLabelText(/job:second/));
     expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
   });

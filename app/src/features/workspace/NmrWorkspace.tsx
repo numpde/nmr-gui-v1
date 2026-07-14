@@ -1367,6 +1367,13 @@ export function NmrWorkspace({
       if (nextJobList.status === "success") {
         const freshJobs =
           result.status === "success" ? result.response.jobs : [];
+        const cancellationResolved =
+          jobCancellation.status === "not-tracked" &&
+          freshJobs.some(
+            (job) =>
+              job.jobRef === jobCancellation.jobRef &&
+              job.state === "cancelled"
+          );
         setJobCancellation((current) =>
           current.status === "not-tracked" &&
           freshJobs.some(
@@ -1385,6 +1392,9 @@ export function NmrWorkspace({
               ? { status: "idle" }
               : current
         );
+        if (cancellationResolved) {
+          clearMutationEvidence("job-cancellation");
+        }
         const currentSelectedJobRef = selectedJobRefRef.current;
         const selectionStillPresent = nextJobList.response.jobs.some(
           (job) => job.jobRef === currentSelectedJobRef
