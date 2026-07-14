@@ -106,6 +106,15 @@ describe("analysis-kind-list API boundary", () => {
     ],
     ["empty name", body({ analysis_kinds: [{ analysis_kind_ref: "a", name: "" }] })],
     [
+      "duplicate AnalysisKind identity",
+      body({
+        analysis_kinds: [
+          { analysis_kind_ref: "analysis:nmr", name: "NMR" },
+          { analysis_kind_ref: "analysis:nmr", name: "NMR" }
+        ]
+      })
+    ],
+    [
       "extra item key",
       body({
         analysis_kinds: [

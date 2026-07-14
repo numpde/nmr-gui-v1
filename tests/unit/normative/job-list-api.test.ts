@@ -290,6 +290,24 @@ describe("job-list API transport", () => {
     ["wrong project", validJobListResponse({ project_ref: "project:other" })],
     ["extra top-level key", validJobListResponse({ extra: "unexpected" })],
     ["missing jobs array", validJobListResponse({ jobs: undefined })],
+    [
+      "duplicate Job reference",
+      validJobListResponse({
+        jobs: [
+          jobSnapshot(1),
+          { ...jobSnapshot(2), job_ref: "job:one" }
+        ]
+      })
+    ],
+    [
+      "duplicate Job operation reference",
+      validJobListResponse({
+        jobs: [
+          jobSnapshot(1),
+          { ...jobSnapshot(2), operation_ref: "operation:one" }
+        ]
+      })
+    ],
     ["bad next cursor", validJobListResponse({ next_cursor: 123 })],
     [
       "invalid next cursor token",

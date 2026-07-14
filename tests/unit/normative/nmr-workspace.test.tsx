@@ -2363,7 +2363,11 @@ describe("NMR workspace credential and signed workflows", () => {
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
       httpStatus: 200,
-      response: validJobListResponse("project:alpha", [conflictingJob!])
+      response: validJobListResponse(
+        "project:alpha",
+        [conflictingJob!],
+        "page_two"
+      )
     }));
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobCreate,
@@ -2385,10 +2389,10 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await user.click(screen.getByRole("button", { name: "List jobs" }));
 
-    const startDifferent = await screen.findByRole("button", {
+    await screen.findByText(/Exact retry is unsafe/);
+    const startDifferent = screen.getByRole("button", {
       name: "Start different submission"
     });
-    expect(screen.getByText(/Exact retry is unsafe/)).toBeTruthy();
     expect(screen.queryByRole("button", {
       name: "Resume same submission"
     })).toBeNull();
@@ -4545,6 +4549,37 @@ describe("NMR workspace credential and signed workflows", () => {
       )
     ).toBeTruthy();
     expect(screen.queryByText(/analysis:conflict/)).toBeNull();
+  });
+
+  it("rejects a Job operation identity reused across pages", async () => {
+    const user = userEvent.setup();
+    const first = jobItem("job:first");
+    const runJobList = vi
+      .fn<() => Promise<JobListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [first], "page_two")
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [{
+          ...jobItem("job:second"),
+          operationRef: first.operationRef
+        }])
+      });
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByRole("button", { name: "Load more jobs" }));
+
+    await screen.findByText(/Conflicting Job metadata/);
+    expect(screen.getByLabelText(/job:first/)).toBeTruthy();
+    expect(screen.queryByLabelText(/job:second/)).toBeNull();
   });
 
   it("signs result list/read requests and exposes only verified content", async () => {

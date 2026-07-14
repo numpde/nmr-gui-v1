@@ -127,11 +127,20 @@ function parseJobListResponse(
     return undefined;
   }
   const jobs: JobListItem[] = [];
+  const jobRefs = new Set<string>();
+  const operationRefs = new Set<string>();
   for (const rawJob of value.jobs) {
     const job = parseJobSnapshot(rawJob);
-    if (job === undefined || job.projectRef !== expectedProjectRef) {
+    if (
+      job === undefined ||
+      job.projectRef !== expectedProjectRef ||
+      jobRefs.has(job.jobRef) ||
+      operationRefs.has(job.operationRef)
+    ) {
       return undefined;
     }
+    jobRefs.add(job.jobRef);
+    operationRefs.add(job.operationRef);
     jobs.push(job);
   }
   return {

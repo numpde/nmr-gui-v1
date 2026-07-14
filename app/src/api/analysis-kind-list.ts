@@ -156,7 +156,11 @@ function decodeAnalysisKindListSuccess(
       return malformedSuccess(httpStatus);
     }
     const analysisKinds = value.analysis_kinds.map(parseAnalysisKindListItem);
-    if (analysisKinds.some((item) => item === undefined)) {
+    if (
+      analysisKinds.some((item) => item === undefined) ||
+      new Set(analysisKinds.map((item) => item?.analysisKindRef)).size !==
+        analysisKinds.length
+    ) {
       return malformedSuccess(httpStatus);
     }
     return {

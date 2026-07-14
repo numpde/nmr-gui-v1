@@ -129,7 +129,11 @@ function decodeProjectListSuccess(
       return malformedSuccess(httpStatus);
     }
     const projects = value.projects.map(parseProjectListItem);
-    if (projects.some((project) => project === undefined)) {
+    if (
+      projects.some((project) => project === undefined) ||
+      new Set(projects.map((project) => project?.projectRef)).size !==
+        projects.length
+    ) {
       return malformedSuccess(httpStatus);
     }
     return {

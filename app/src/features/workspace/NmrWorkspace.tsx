@@ -4656,10 +4656,25 @@ function reconcileJobListItems(
   appendPage: boolean
 ): JobListItem[] | undefined {
   const previousByRef = new Map(previous.map((job) => [job.jobRef, job]));
+  const previousByOperationRef = new Map(
+    previous.map((job) => [job.operationRef, job])
+  );
   const reconciled = appendPage ? [...previous] : [];
   const indices = new Map(reconciled.map((job, index) => [job.jobRef, index]));
+  const operationOwners = new Map(
+    reconciled.map((job) => [job.operationRef, job.jobRef])
+  );
   for (const job of incoming) {
     const prior = previousByRef.get(job.jobRef);
+    const priorOperationOwner = previousByOperationRef.get(job.operationRef);
+    if (
+      (priorOperationOwner !== undefined &&
+        priorOperationOwner.jobRef !== job.jobRef) ||
+      (operationOwners.has(job.operationRef) &&
+        operationOwners.get(job.operationRef) !== job.jobRef)
+    ) {
+      return undefined;
+    }
     const index = indices.get(job.jobRef);
     const known = index === undefined ? prior : reconciled[index];
     if (known !== undefined && !sameJobListItemFacts(known, job)) {
@@ -4671,6 +4686,7 @@ function reconcileJobListItems(
         : job;
     if (index === undefined) {
       indices.set(job.jobRef, reconciled.length);
+      operationOwners.set(job.operationRef, job.jobRef);
       reconciled.push(next);
     } else {
       reconciled[index] = next;
