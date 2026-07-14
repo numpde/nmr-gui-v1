@@ -179,7 +179,7 @@ function expectedCancellationFromSignedUrl(url: string): {
 async function decodeJobCancellationSuccess(
   httpStatus: number,
   bodyText: string,
-  responseHeaders: { cacheControl: string | null; location: string | null },
+  responseHeaders: { location: string | null },
   expected: { jobRef: string; location: string }
 ): Promise<JobCancellationResult> {
   try {
@@ -200,7 +200,6 @@ async function decodeJobCancellationSuccess(
       response === undefined ||
       (httpStatus !== 200 && httpStatus !== 201) ||
       response.replayed !== (httpStatus === 200) ||
-      responseHeaders.cacheControl !== "no-store" ||
       responseHeaders.location !== expected.location
     ) {
       return malformedSuccess(httpStatus);

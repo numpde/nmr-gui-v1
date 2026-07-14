@@ -41,7 +41,7 @@ describe("analysis-kind-list API boundary", () => {
     const fetchImpl = vi.fn(async () =>
       new Response(body(), {
         status: 200,
-        headers: { "content-type": "application/json" }
+        headers: { "content-type": "application/json", "cache-control": "no-store" }
       })
     );
     await expect(
@@ -71,7 +71,7 @@ describe("analysis-kind-list API boundary", () => {
         vi.fn(async () =>
           new Response(responseBody, {
             status: 200,
-            headers: { "content-type": "application/json" }
+            headers: { "content-type": "application/json", "cache-control": "no-store" }
           })
         )
       )
@@ -118,7 +118,7 @@ describe("analysis-kind-list API boundary", () => {
       async () =>
         new Response(responseBody, {
           status: 200,
-          headers: { "content-type": "application/json" }
+          headers: { "content-type": "application/json", "cache-control": "no-store" }
         })
     );
     await expect(

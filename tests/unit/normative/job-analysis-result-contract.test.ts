@@ -52,14 +52,14 @@ describe("Job AnalysisResult API contract helpers", () => {
     ).toBe(`/v1/jobs/job:one/analysis-results/${RESULT_REF}`);
   });
 
-  it.each(["", "job/one", "job%3Aone", "job one", "job?one", "job#one"])(
+  it.each(["", "plain-ref", "job/one", "job%3Aone", "job one", "job?one", "job#one"])(
     "rejects an unsafe list job ref: %s",
     (jobRef) => {
       expect(() => buildJobAnalysisResultListPath({ jobRef })).toThrow();
     }
   );
 
-  it.each(["", "job/one", "job%3Aone", "job one", "job?one", "job#one"])(
+  it.each(["", "plain-ref", "job/one", "job%3Aone", "job one", "job?one", "job#one"])(
     "rejects an unsafe read job ref: %s",
     (jobRef) => {
       expect(() =>

@@ -41,7 +41,7 @@ describe("signed fetch transport", () => {
       async (_input: string | URL | Request, _init?: RequestInit) =>
         new Response("ok", {
           status: 200,
-          headers: { "content-type": "application/json" }
+          headers: { "content-type": "application/json", "cache-control": "no-store" }
         })
     );
 
@@ -91,7 +91,10 @@ describe("signed fetch transport", () => {
     const fetchImpl = vi.fn(async () =>
       new Response("{}", {
         status: 200,
-        headers: { "content-type": "Application/JSON; Charset=UTF-8" }
+        headers: {
+          "content-type": "Application/JSON; Charset=UTF-8",
+          "cache-control": "no-store"
+        }
       })
     );
 
@@ -99,7 +102,7 @@ describe("signed fetch transport", () => {
       kind: "response",
       httpStatus: 200,
       bodyText: "{}",
-      responseHeaders: { cacheControl: null, location: null }
+      responseHeaders: { location: null }
     });
   });
 
@@ -108,7 +111,7 @@ describe("signed fetch transport", () => {
       async (_input: string | URL | Request, _init?: RequestInit) =>
         new Response("{}", {
           status: 200,
-          headers: { "content-type": "application/json" }
+          headers: { "content-type": "application/json", "cache-control": "no-store" }
         })
     );
     const putRequest: Extract<SignedFetchRequest, { method: "PUT" }> = {
@@ -123,6 +126,21 @@ describe("signed fetch transport", () => {
       expect.objectContaining({ method: "PUT" })
     );
     expect(fetchImpl.mock.calls[0]?.[1]).not.toHaveProperty("body");
+  });
+
+  it("rejects a JSON success without the contract cache policy", async () => {
+    const response = new Response("{}", {
+      status: 200,
+      headers: { "content-type": "application/json" }
+    });
+
+    await expect(
+      executeSignedJsonFetch(request(), vi.fn(async () => response))
+    ).resolves.toEqual({
+      kind: "malformed-response",
+      httpStatus: 200,
+      reason: "cache-control"
+    });
   });
 
   it("accepts only the exact no-content success contract", async () => {
@@ -243,7 +261,7 @@ describe("signed fetch transport", () => {
       }
     }), {
       status: 200,
-      headers: { "content-type": "application/json" }
+      headers: { "content-type": "application/json", "cache-control": "no-store" }
     });
 
     await expect(
@@ -457,7 +475,7 @@ describe("signed fetch transport", () => {
               );
             }
           }),
-          { status: 200, headers: { "content-type": "application/json" } }
+          { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store" } }
         )
     );
 
@@ -475,14 +493,14 @@ describe("signed fetch transport", () => {
         request(),
         vi.fn(async () => new Response("ok", {
           status: 200,
-          headers: { "content-type": "application/json" }
+          headers: { "content-type": "application/json", "cache-control": "no-store" }
         }))
       )
     ).resolves.toEqual({
       kind: "response",
       httpStatus: 200,
       bodyText: "ok",
-      responseHeaders: { cacheControl: null, location: null }
+      responseHeaders: { location: null }
     });
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -496,6 +514,7 @@ describe("signed fetch transport", () => {
       status: 200,
       headers: {
         "content-type": "application/json",
+        "cache-control": "no-store",
         "content-length": String(SIGNED_FETCH_MAX_RESPONSE_BYTES + 1)
       }
     });
@@ -520,7 +539,7 @@ describe("signed fetch transport", () => {
       }),
       {
         status: 200,
-        headers: { "content-type": "application/json" }
+        headers: { "content-type": "application/json", "cache-control": "no-store" }
       }
     );
 

@@ -1644,7 +1644,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(runJobCreate).not.toHaveBeenCalled();
   });
 
-  it("retries the exact ambiguous submission and starts a fresh submission explicitly", async () => {
+  it("requires exact recovery before starting a fresh submission", async () => {
     const user = userEvent.setup();
     vi.mocked(createJobCreateOperationRef)
       .mockReturnValueOnce("operation:one")
@@ -1687,21 +1687,24 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(retryButton).toBeTruthy();
     expect(document.activeElement).toBe(retryButton);
     expect(
-      screen.getByRole("button", { name: "Start a different submission" })
+      screen.getByText(/Starting a different submission could duplicate a Job/)
     ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Start a different submission" })
+    ).toBeNull();
     expect(
       (screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement)
         .disabled
-    ).toBe(true);
+    ).toBe(false);
     expect(
       (screen.getByRole("button", { name: "Forget" }) as HTMLButtonElement)
         .disabled
-    ).toBe(true);
+    ).toBe(false);
     expect(
-      screen.getByText(
+      screen.queryByText(
         "Finish or resolve the current signed mutation before replacing this credential."
       )
-    ).toBeTruthy();
+    ).toBeNull();
     expect((screen.getByLabelText("Project") as HTMLSelectElement).disabled)
       .toBe(true);
     expect((screen.getByLabelText("Analysis kind") as HTMLSelectElement).disabled)
@@ -1743,7 +1746,9 @@ describe("NMR workspace credential and signed workflows", () => {
     ).toBe("analysis:nmr");
     expect((screen.getByLabelText("specification JSON") as HTMLTextAreaElement).value)
       .toBe(JSON.stringify({ charge: 0, basis: "sto-3g" }));
-    expect(screen.getByRole("button", { name: "Create job" })).toBeTruthy();
+    const createNext = screen.getByRole("button", { name: "Create job" });
+    expect(createNext).toBeTruthy();
+    expect(document.activeElement).toBe(createNext);
   });
 
   it("keeps a port failure unconfirmed and retries the same prepared request", async () => {
@@ -1931,6 +1936,60 @@ describe("NMR workspace credential and signed workflows", () => {
     ).toBe("No signed request has run.");
   });
 
+  it("keeps an earlier submission unconfirmed when its exact retry is rejected", async () => {
+    const user = userEvent.setup();
+    const runJobCreate = vi
+      .fn<() => Promise<JobCreateResult>>()
+      .mockResolvedValueOnce({
+        status: "unconfirmed",
+        cause: "network-error",
+        message: "The API did not confirm acceptance."
+      })
+      .mockResolvedValueOnce({
+        status: "rejected",
+        httpStatus: 403,
+        problem: { status: 403, title: "Different principal" }
+      });
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{
+      runJobCreate
+    }} />);
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    const jobRef = (screen.getByLabelText("job_ref") as HTMLInputElement).value;
+    const operationRef = (
+      screen.getByLabelText("operation_ref") as HTMLInputElement
+    ).value;
+
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+    await screen.findByRole("button", {
+      name: "Retry same submission"
+    });
+    expect((screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement).disabled)
+      .toBe(false);
+    await replaceCredential(user);
+    expect((screen.getByLabelText("job_ref") as HTMLInputElement).value)
+      .toBe(jobRef);
+    expect((screen.getByLabelText("operation_ref") as HTMLInputElement).value)
+      .toBe(operationRef);
+    await user.click(screen.getByRole("button", {
+      name: "Retry same submission"
+    }));
+
+    await screen.findByText(
+      /The retry was not accepted \(403\): Different principal.*earlier submission is still unconfirmed/
+    );
+    expect(screen.getByRole("button", { name: "Retry same submission" }))
+      .toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try same submission again" }))
+      .toBeNull();
+    expect((screen.getByLabelText("job_ref") as HTMLInputElement).value)
+      .toBe(jobRef);
+    expect((screen.getByLabelText("operation_ref") as HTMLInputElement).value)
+      .toBe(operationRef);
+    expect((screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement).disabled)
+      .toBe(false);
+  });
+
   it("rotates operation identity before editing a completed problem attempt", async () => {
     const user = userEvent.setup();
     vi.mocked(createJobCreateOperationRef)
@@ -2048,11 +2107,13 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(blockedRetry.disabled).toBe(true);
     expect(
       screen.getByText(
-        "This submission targets a different API origin. Restore that origin to retry, or start a different submission."
+        "This submission targets a different API origin. Restore that origin to retry the preserved submission."
       )
     ).toBeTruthy();
     expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Start a different submission" })
+      screen.getByText(
+        "This submission targets a different API origin. Restore that origin to retry the preserved submission."
+      )
     );
     expect(screen.queryByRole("button", { name: "Load projects" })).toBeNull();
     expect(screen.getByText("Submission being recovered")).toBeTruthy();
@@ -2321,6 +2382,12 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => expect(screen.getByText("Job list not run.")).toBeTruthy());
     expect(jobListSignal?.aborted).toBe(true);
     expect(screen.getByText("Selected Job:").parentElement?.textContent).toContain("job:one");
+    expect(
+      screen.getByText(
+        /Job job:one is not in the current page. Load or refresh Jobs to verify its lifecycle state/
+      )
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
 
     resolveJobList({
       status: "success",
@@ -3023,6 +3090,10 @@ describe("NMR workspace credential and signed workflows", () => {
       within(screen.getByRole("region", { name: "Job list" })).getAllByText("job:first")
     ).toBeTruthy();
     expect((screen.getByLabelText(/job:first/) as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
+    expect(
+      screen.getByText(/Refresh Jobs successfully before starting a cancellation/)
+    ).toBeTruthy();
   });
 
   it("does not clear a newer Job selection when an older refresh completes", async () => {
@@ -3082,6 +3153,10 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     expect(screen.getByText(/does not stop a provider process already running/)).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement)
+        .disabled
+    ).toBe(true);
     await user.click(screen.getByRole("button", { name: /Confirm cancellation for job:first/ }));
 
     await waitFor(() => expect(screen.getByText(/Job cancelled/)).toBeTruthy());
@@ -3095,10 +3170,59 @@ describe("NMR workspace credential and signed workflows", () => {
     });
     expect((screen.getByLabelText(/job:first/) as HTMLInputElement).checked).toBe(true);
     expect(screen.getByText(/Status: Cancelled/)).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement)
+        .disabled
+    ).toBe(false);
 
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
     expect(screen.getByText(/Status: Cancelled/)).toBeTruthy();
+  });
+
+  it("does not confirm cancellation from a stale or incomplete Job page", async () => {
+    const user = userEvent.setup();
+    let resolveRefresh!: (result: JobListResult) => void;
+    const runJobList = vi
+      .fn<() => Promise<JobListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [jobItem("job:first")])
+      })
+      .mockImplementationOnce(
+        () => new Promise((resolve) => { resolveRefresh = resolve; })
+      );
+    const runJobCancellation = vi.fn();
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{
+      runJobList,
+      runJobCancellation
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
+    const confirm = screen.getByRole("button", {
+      name: /Confirm cancellation for job:first/
+    }) as HTMLButtonElement;
+
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    expect(confirm.disabled).toBe(true);
+    resolveRefresh({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse(
+        "project:alpha",
+        [jobItem("job:second")],
+        "job_page_two"
+      )
+    });
+
+    await waitFor(() => expect(screen.getByText("1 Job shown.")).toBeTruthy());
+    expect(confirm.disabled).toBe(true);
+    await user.click(confirm);
+    expect(runJobCancellation).not.toHaveBeenCalled();
   });
 
   it("settles an overlapping Job refresh when cancellation commits", async () => {
@@ -3106,12 +3230,13 @@ describe("NMR workspace credential and signed workflows", () => {
     let resolveRefresh!: (result: JobListResult) => void;
     let resolveCancellation!: (result: JobCancellationResult) => void;
     const listed = jobItem("job:first");
+    const other = jobItem("job:second");
     const runJobList = vi
       .fn<() => Promise<JobListResult>>()
       .mockResolvedValueOnce({
         status: "success",
         httpStatus: 200,
-        response: validJobListResponse("project:alpha", [listed])
+        response: validJobListResponse("project:alpha", [listed, other])
       })
       .mockImplementationOnce(
         () => new Promise((resolve) => { resolveRefresh = resolve; })
@@ -3144,12 +3269,15 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => expect(screen.getByText(/Job cancelled/)).toBeTruthy());
     expect(screen.queryByText(/Refreshing Jobs/)).toBeNull();
     expect(screen.getByText(/Status: Cancelled/)).toBeTruthy();
+    expect(screen.getByText(/Job refresh was interrupted/)).toBeTruthy();
     expect(document.activeElement?.textContent).toContain("Job cancelled");
+    await user.click(screen.getByLabelText(/job:second/));
+    expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
 
     resolveRefresh({
       status: "success",
       httpStatus: 200,
-      response: validJobListResponse("project:alpha", [listed])
+      response: validJobListResponse("project:alpha", [listed, other])
     });
     await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
     expect(screen.getByText(/Status: Cancelled/)).toBeTruthy();
@@ -3302,6 +3430,60 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(details).toContain('"owner": "job-cancellation"');
     expect(details).toContain('"cause": "port-failure"');
     expect(details).not.toContain("private transport detail");
+  });
+
+  it("allows a replacement credential to resolve the same cancellation", async () => {
+    const user = userEvent.setup();
+    let importCount = 0;
+    const importClientSigningJson = vi.fn(async (jsonText: string) => {
+      const imported = await importClientSigningJsonImpl(jsonText);
+      importCount += 1;
+      return importCount === 1
+        ? imported
+        : {
+            ...imported,
+            credentialId: "credential:replacement",
+            publicKeyFingerprint: `sha256:${"f".repeat(64)}`
+          };
+    });
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobCancellation = vi.fn(async (): Promise<JobCancellationResult> => ({
+      status: "unconfirmed",
+      cause: "network-error",
+      message: "The response was lost."
+    }));
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{
+      importClientSigningJson,
+      runJobList,
+      runJobCancellation
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
+    await user.click(screen.getByRole("button", {
+      name: /Confirm cancellation for job:first/
+    }));
+    await user.click(await screen.findByRole("button", {
+      name: "Stop tracking cancellation"
+    }));
+
+    await replaceCredential(user);
+
+    const resume = screen.getByRole("button", {
+      name: "Resume same cancellation"
+    }) as HTMLButtonElement;
+    expect(resume.disabled).toBe(false);
+    await user.click(resume);
+    await user.click(screen.getByRole("button", {
+      name: "Retry same cancellation"
+    }));
+    await waitFor(() => expect(runJobCancellation).toHaveBeenCalledTimes(2));
   });
 
   it("does not let a rejected retry erase an earlier unconfirmed cancellation", async () => {
@@ -3833,6 +4015,70 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Retry analysis kinds" }));
     await waitFor(() => expect(screen.getByRole("option", { name: "Second (analysis:second)" })).toBeTruthy());
     expect(screen.getByText(/Submission permission is checked when the Job is created/)).toBeTruthy();
+  });
+
+  it("rejects conflicting AnalysisKind identity facts across pages", async () => {
+    const user = userEvent.setup();
+    const runAnalysisKindList = vi
+      .fn<() => Promise<AnalysisKindListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: "nmr.analysis_kind.list.response.v1",
+          projectRef: "project:alpha",
+          analysisKinds: [{ analysisKindRef: "analysis:first", name: "First" }],
+          nextCursor: "kind_page_two"
+        }
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: "nmr.analysis_kind.list.response.v1",
+          projectRef: "project:alpha",
+          analysisKinds: [
+            { analysisKindRef: "analysis:first", name: "Conflicting" }
+          ],
+          nextCursor: null
+        }
+      });
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{
+      runAnalysisKindList
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "Load more analysis kinds" }));
+
+    await screen.findByText(/Conflicting AnalysisKind metadata/);
+    expect(screen.getByRole("option", { name: "First (analysis:first)" })).toBeTruthy();
+    expect(screen.queryByText("Conflicting")).toBeNull();
+  });
+
+  it("rejects conflicting AnalysisKind identity facts on the first page", async () => {
+    const user = userEvent.setup();
+    const runAnalysisKindList = vi.fn(async (): Promise<AnalysisKindListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: "nmr.analysis_kind.list.response.v1",
+        projectRef: "project:alpha",
+        analysisKinds: [
+          { analysisKindRef: "analysis:first", name: "First" },
+          { analysisKindRef: "analysis:first", name: "Conflicting" }
+        ],
+        nextCursor: null
+      }
+    }));
+    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{
+      runAnalysisKindList
+    }} />);
+    await enterReadyCredential(user);
+    await user.click(screen.getByRole("button", { name: "Load projects" }));
+    await user.selectOptions(await screen.findByLabelText("Project"), "project:alpha");
+
+    await screen.findByText(/Conflicting AnalysisKind metadata/);
+    expect(screen.queryByRole("option", { name: /analysis:first/ })).toBeNull();
   });
 });
 

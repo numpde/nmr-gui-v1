@@ -4,6 +4,7 @@ import {
   beginJobCreateSigning,
   createJobCreateWorkflow,
   editJobCreateDraft,
+  jobCreateCanChangeScope,
   jobCreateDraft,
   jobCreateCanRetryAtOrigin,
   jobCreateLocksCredential,
@@ -74,7 +75,54 @@ describe("Job-create workflow", () => {
       attempt: ATTEMPT,
       retryIssue: "The safe retry could not be prepared."
     });
-    expect(jobCreateLocksCredential(restored)).toBe(true);
+    expect(jobCreateLocksCredential(restored)).toBe(false);
+    expect(jobCreateCanChangeScope(restored)).toBe(false);
+  });
+
+  it("does not let a rejected retry erase an earlier unconfirmed submission", () => {
+    const firstAttempt = markJobCreateAwaitingConfirmation(
+      beginJobCreateSigning(createJobCreateWorkflow(DRAFT), ATTEMPT)
+    );
+    const unconfirmed = stopWaitingForJobCreate(firstAttempt);
+    const retry = markJobCreateAwaitingConfirmation(
+      retryJobCreateUnchanged(unconfirmed)
+    );
+
+    const preserved = recordJobCreateResult(
+      retry,
+      {
+        status: "rejected",
+        httpStatus: 403,
+        problem: { status: 403, title: "Different principal" }
+      },
+      String
+    );
+
+    expect(preserved).toMatchObject({
+      tag: "unconfirmed",
+      attempt: ATTEMPT,
+      uncertainty: { cause: "stopped-waiting" },
+      retryIssue: "The retry was not accepted (403): Different principal"
+    });
+    expect(jobCreateLocksCredential(preserved)).toBe(false);
+    expect(jobCreateCanChangeScope(preserved)).toBe(false);
+  });
+
+  it("preserves an unconfirmed attempt across credential replacement", () => {
+    const unconfirmed = stopWaitingForJobCreate(
+      markJobCreateAwaitingConfirmation(
+        beginJobCreateSigning(createJobCreateWorkflow(DRAFT), ATTEMPT)
+      )
+    );
+
+    const preserved = resetJobCreateForCredentialChange(
+      unconfirmed,
+      () => ({ jobRef: "job:unused", operationRef: "operation:unused" })
+    );
+
+    expect(preserved).toBe(unconfirmed);
+    expect(jobCreateDraft(preserved)).toBe(DRAFT);
+    expect(jobCreateLocksCredential(preserved)).toBe(false);
   });
 
   it("records only semantic committed and rejected outcomes", () => {
@@ -157,7 +205,7 @@ describe("Job-create workflow", () => {
     expect(identityCalls).toBe(1);
   });
 
-  it("requires explicit abandonment before replacing an unconfirmed identity", () => {
+  it("does not abandon an unconfirmed identity", () => {
     const unconfirmed = stopWaitingForJobCreate(
       markJobCreateAwaitingConfirmation(
         beginJobCreateSigning(createJobCreateWorkflow(DRAFT), ATTEMPT)
@@ -170,15 +218,12 @@ describe("Job-create workflow", () => {
         operationRef: "operation:two"
       }))
     ).toThrow("Cannot edit Job-create while unconfirmed.");
-    expect(
+    expect(() =>
       startNewJobCreate(unconfirmed, {
         jobRef: "job:two",
         operationRef: "operation:two"
       })
-    ).toMatchObject({
-      tag: "editing",
-      draft: { jobRef: "job:two", operationRef: "operation:two" }
-    });
+    ).toThrow("Cannot start a new Job-create while unconfirmed.");
   });
 
   it("rotates a rejected identity when the credential authority changes", () => {

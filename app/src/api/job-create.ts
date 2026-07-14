@@ -18,6 +18,10 @@ import {
   parseJobCreateBody,
   type JobCreateRequestBody
 } from "./contract";
+import {
+  jobCreateFingerprints,
+  type JobCreateFingerprints
+} from "./job-create-identity";
 import { isPublicDateTimeString } from "./public-date-time";
 import { executeSignedJsonFetch } from "./signed-fetch-transport";
 
@@ -82,13 +86,13 @@ export async function runJobCreate(
   request: SignedJobCreateRequest,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobCreateResult> {
-  const expectedIdentifiers = identifiersFromSignedRequest(request);
+  const expectedRequest = requestFromSignedRequest(request);
   const result = await executeSignedJsonFetch(request, fetchImpl);
   if (result.kind === "response") {
-    return decodeJobCreateSuccess(
+    return await decodeJobCreateSuccess(
       result.httpStatus,
       result.bodyText,
-      expectedIdentifiers
+      expectedRequest
     );
   }
   if (result.kind === "malformed-response") {
@@ -134,9 +138,9 @@ export async function runJobCreate(
   };
 }
 
-function identifiersFromSignedRequest(
+function requestFromSignedRequest(
   request: SignedJobCreateRequest
-): Pick<JobCreateRequestBody, "jobRef" | "operationRef" | "projectRef" | "analysisKindRef"> {
+): JobCreateRequestBody {
   const parsedUrl = new URL(request.url);
   if (
     parsedUrl.pathname !== buildJobCreatePath() ||
@@ -145,32 +149,25 @@ function identifiersFromSignedRequest(
   ) {
     throw new Error("Signed Job-create request must target the Job-create route.");
   }
-  const body = parseJobCreateBody(request.body);
-  return {
-    jobRef: body.jobRef,
-    operationRef: body.operationRef,
-    projectRef: body.projectRef,
-    analysisKindRef: body.analysisKindRef
-  };
+  return parseJobCreateBody(request.body);
 }
 
-function decodeJobCreateSuccess(
+async function decodeJobCreateSuccess(
   httpStatus: number,
   bodyText: string,
-  expectedIdentifiers: Pick<
-    JobCreateRequestBody,
-    "jobRef" | "operationRef" | "projectRef" | "analysisKindRef"
-  >
-): JobCreateResult {
+  expectedRequest: JobCreateRequestBody
+): Promise<JobCreateResult> {
   try {
     if (httpStatus !== 200 && httpStatus !== 201) {
       return malformedSuccess(httpStatus);
     }
+    const expectedFingerprints = await jobCreateFingerprints(expectedRequest);
     const parsed: unknown = JSON.parse(bodyText);
     const response = parseJobCreateResponse(
       httpStatus,
       parsed,
-      expectedIdentifiers
+      expectedRequest,
+      expectedFingerprints
     );
     if (response === undefined) {
       return malformedSuccess(httpStatus);
@@ -191,7 +188,8 @@ function parseJobCreateResponse(
   expectedIdentifiers: Pick<
     JobCreateRequestBody,
     "jobRef" | "operationRef" | "projectRef" | "analysisKindRef"
-  >
+  >,
+  expectedFingerprints: JobCreateFingerprints
 ): JobCreateSuccess | undefined {
   if (
     !isRecord(value) ||
@@ -209,7 +207,10 @@ function parseJobCreateResponse(
     typeof value.replayed !== "boolean" ||
     value.replayed !== (httpStatus === 200) ||
     !isSha256Fingerprint(value.request_fingerprint) ||
+    value.request_fingerprint !== expectedFingerprints.requestFingerprint ||
     !isSha256Fingerprint(value.specification_fingerprint) ||
+    value.specification_fingerprint !==
+      expectedFingerprints.specificationFingerprint ||
     !isPublicDateTimeString(value.created_at)
   ) {
     return undefined;

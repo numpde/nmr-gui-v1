@@ -73,7 +73,7 @@ describe("Job AnalysisResult list API boundary", () => {
     const fetchImpl = vi.fn(async () =>
       new Response(body(), {
         status: 200,
-        headers: { "content-type": "application/json" }
+        headers: { "content-type": "application/json", "cache-control": "no-store" }
       })
     );
     await expect(
@@ -100,7 +100,7 @@ describe("Job AnalysisResult list API boundary", () => {
         vi.fn(async () =>
           new Response(body(), {
             status: 200,
-            headers: { "content-type": "application/json" }
+            headers: { "content-type": "application/json", "cache-control": "no-store" }
           })
         )
       )
@@ -146,7 +146,7 @@ describe("Job AnalysisResult list API boundary", () => {
         vi.fn(async () =>
           new Response(responseBody, {
             status: 200,
-            headers: { "content-type": "application/json" }
+            headers: { "content-type": "application/json", "cache-control": "no-store" }
           })
         )
       )
@@ -172,7 +172,7 @@ describe("Job AnalysisResult list API boundary", () => {
     await expect(runJobAnalysisResultList(request(), vi.fn(async () => problem(403, "Expired", "signature clock expired")))).resolves.toMatchObject({ status: "auth-failure" });
     await expect(runJobAnalysisResultList(request(), vi.fn(async () => problem(503, "Unavailable")))).resolves.toMatchObject({ status: "problem" });
     await expect(runJobAnalysisResultList(request(), vi.fn(async () => { throw new TypeError("secret"); }))).resolves.toEqual({ status: "network-error", message: "Job-analysis-result-list request failed." });
-    await expect(runJobAnalysisResultList(request(), vi.fn(async () => new Response("x", { status: 200, headers: { "content-type": "application/json", "content-length": "1048577" } })))).resolves.toMatchObject({ status: "response-too-large", httpStatus: 200 });
+    await expect(runJobAnalysisResultList(request(), vi.fn(async () => new Response("x", { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store", "content-length": "1048577" } })))).resolves.toMatchObject({ status: "response-too-large", httpStatus: 200 });
   });
 
   it("maps the shared transport deadline", async () => {

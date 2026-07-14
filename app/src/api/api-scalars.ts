@@ -20,6 +20,8 @@ const CANONICAL_BASE64_RE =
   /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 const PUBLIC_NON_EMPTY_TEXT_RE =
   /[\u0000-\u001F\u007F-\u009F\u00AD\u061C\u200B-\u200F\u2028-\u202E\u2060-\u206F\uFEFF\uFFF9-\uFFFB]/u;
+const RAW_SIGNED_PATH_SEGMENT_RE =
+  /^(?!\.{1,2}$)[A-Za-z0-9._~!$&'()*+,;=:@-]+$/;
 
 export function isPublicNonEmptyText(value: unknown): value is string {
   return (
@@ -27,6 +29,12 @@ export function isPublicNonEmptyText(value: unknown): value is string {
     value.length > 0 &&
     value.trim() === value &&
     !PUBLIC_NON_EMPTY_TEXT_RE.test(value)
+  );
+}
+
+export function isRawSignedPathSegment(value: unknown): value is string {
+  return (
+    isPublicNonEmptyText(value) && RAW_SIGNED_PATH_SEGMENT_RE.test(value)
   );
 }
 

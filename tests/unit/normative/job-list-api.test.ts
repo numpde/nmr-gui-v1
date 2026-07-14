@@ -84,7 +84,7 @@ describe("job-list API transport", () => {
       async () =>
         new Response(validJobListResponse(), {
           status: 200,
-          headers: { "content-type": "application/json" }
+          headers: { "content-type": "application/json", "cache-control": "no-store" }
         })
     );
 
@@ -153,7 +153,7 @@ describe("job-list API transport", () => {
       async () =>
         new Response(validJobListResponse({ next_cursor: null }), {
           status: 200,
-          headers: { "content-type": "application/json" }
+          headers: { "content-type": "application/json", "cache-control": "no-store" }
         })
     );
 
@@ -193,7 +193,7 @@ describe("job-list API transport", () => {
           }),
           {
             status: 200,
-            headers: { "content-type": "application/json" }
+            headers: { "content-type": "application/json", "cache-control": "no-store" }
           }
         )
     );
@@ -268,7 +268,7 @@ describe("job-list API transport", () => {
           }),
           {
             status: 200,
-            headers: { "content-type": "application/json" }
+            headers: { "content-type": "application/json", "cache-control": "no-store" }
           }
         )
     );
@@ -502,7 +502,7 @@ describe("job-list API transport", () => {
       async () =>
         new Response(body, {
           status: 200,
-          headers: { "content-type": "application/json" }
+          headers: { "content-type": "application/json", "cache-control": "no-store" }
         })
     );
 
@@ -534,7 +534,7 @@ describe("job-list API transport", () => {
         })),
         {
           status: 200,
-          headers: { "content-type": "application/json" }
+          headers: { "content-type": "application/json", "cache-control": "no-store" }
         }
       )
     ]
@@ -641,7 +641,7 @@ describe("job-list API transport", () => {
       }
     }), {
       status: 200,
-      headers: { "content-type": "application/json" }
+      headers: { "content-type": "application/json", "cache-control": "no-store" }
     });
     const fetchImpl = vi.fn(async () => response);
 
@@ -692,7 +692,7 @@ describe("job-list API transport", () => {
         }
       }), {
         status: 200,
-        headers: { "content-type": "application/json" }
+        headers: { "content-type": "application/json", "cache-control": "no-store" }
       })
     );
 

@@ -52,7 +52,11 @@ export type JobCreateWorkflow =
       attempt: PreparedJobCreateAttempt;
       resume: SigningResume;
     }
-  | { tag: "awaiting-confirmation"; attempt: PreparedJobCreateAttempt }
+  | {
+      tag: "awaiting-confirmation";
+      attempt: PreparedJobCreateAttempt;
+      resume: SigningResume;
+    }
   | {
       tag: "unconfirmed";
       attempt: PreparedJobCreateAttempt;
@@ -133,15 +137,12 @@ export function startNewJobCreate(
   workflow: JobCreateWorkflow,
   nextIdentity: JobCreateIdentity
 ): JobCreateWorkflow {
-  if (
-    workflow.tag === "signing" ||
-    workflow.tag === "awaiting-confirmation"
-  ) {
+  if (workflow.tag !== "committed") {
     throw new Error(`Cannot start a new Job-create while ${workflow.tag}.`);
   }
   return {
     tag: "editing",
-    draft: { ...jobCreateDraft(workflow), ...nextIdentity }
+    draft: { ...workflow.attempt.draft, ...nextIdentity }
   };
 }
 
@@ -151,6 +152,9 @@ export function resetJobCreateForCredentialChange(
 ): JobCreateWorkflow {
   if (jobCreateLocksCredential(workflow)) {
     throw new Error(`Cannot change credential while ${workflow.tag}.`);
+  }
+  if (workflow.tag === "unconfirmed") {
+    return workflow;
   }
   if (workflow.tag === "rejected" || workflow.tag === "committed") {
     return {
@@ -184,7 +188,12 @@ export function resetJobCreateForOriginChange(
     };
   }
   if (workflow.tag === "awaiting-confirmation") {
-    return contextChanged(workflow.attempt);
+    return workflow.resume.tag === "unconfirmed"
+      ? preservePriorUncertainty(
+          workflow,
+          "The retry was interrupted by an API origin change."
+        )
+      : contextChanged(workflow.attempt);
   }
   if (workflow.tag === "unconfirmed") {
     return workflow;
@@ -290,7 +299,11 @@ export function markJobCreateAwaitingConfirmation(
   if (workflow.tag !== "signing") {
     throw new Error(`Cannot hand off Job-create while ${workflow.tag}.`);
   }
-  return { tag: "awaiting-confirmation", attempt: workflow.attempt };
+  return {
+    tag: "awaiting-confirmation",
+    attempt: workflow.attempt,
+    resume: workflow.resume
+  };
 }
 
 export function recordJobCreateResult(
@@ -310,13 +323,20 @@ export function recordJobCreateResult(
     };
   }
   if (result.status === "rejected") {
+    const rejection = {
+      httpStatus: result.httpStatus,
+      title: redact(result.problem.title)
+    };
+    if (workflow.resume.tag === "unconfirmed") {
+      return preservePriorUncertainty(
+        workflow,
+        `The retry was not accepted (${rejection.httpStatus}): ${rejection.title}`
+      );
+    }
     return {
       tag: "rejected",
       attempt: workflow.attempt,
-      rejection: {
-        httpStatus: result.httpStatus,
-        title: redact(result.problem.title)
-      }
+      rejection
     };
   }
   return {
@@ -337,6 +357,9 @@ export function recordJobCreatePortFailure(
   if (workflow.tag !== "awaiting-confirmation") {
     throw new Error(`Cannot record Job-create port failure while ${workflow.tag}.`);
   }
+  if (workflow.resume.tag === "unconfirmed") {
+    return preservePriorUncertainty(workflow, message);
+  }
   return {
     tag: "unconfirmed",
     attempt: workflow.attempt,
@@ -349,6 +372,12 @@ export function stopWaitingForJobCreate(
 ): JobCreateWorkflow {
   if (workflow.tag !== "awaiting-confirmation") {
     throw new Error(`Cannot stop waiting for Job-create while ${workflow.tag}.`);
+  }
+  if (workflow.resume.tag === "unconfirmed") {
+    return preservePriorUncertainty(
+      workflow,
+      "Stopped waiting for the retry."
+    );
   }
   return {
     tag: "unconfirmed",
@@ -376,8 +405,7 @@ export function jobCreateCanChangeScope(workflow: JobCreateWorkflow): boolean {
 export function jobCreateLocksCredential(workflow: JobCreateWorkflow): boolean {
   return (
     workflow.tag === "signing" ||
-    workflow.tag === "awaiting-confirmation" ||
-    workflow.tag === "unconfirmed"
+    workflow.tag === "awaiting-confirmation"
   );
 }
 
@@ -433,7 +461,22 @@ function contextChanged(
     uncertainty: {
       cause: "context-changed",
       message:
-        "The API origin changed before job acceptance was confirmed. Retry the same submission or start a different submission."
+        "The API origin changed before job acceptance was confirmed. Restore that origin to retry the same submission."
     }
+  };
+}
+
+function preservePriorUncertainty(
+  workflow: Extract<JobCreateWorkflow, { tag: "awaiting-confirmation" }>,
+  retryIssue: string
+): JobCreateWorkflow {
+  if (workflow.resume.tag !== "unconfirmed") {
+    throw new Error("Job-create retry has no prior uncertainty to preserve.");
+  }
+  return {
+    tag: "unconfirmed",
+    attempt: workflow.attempt,
+    uncertainty: workflow.resume.uncertainty,
+    retryIssue
   };
 }

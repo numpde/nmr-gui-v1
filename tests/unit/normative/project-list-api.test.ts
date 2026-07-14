@@ -36,7 +36,7 @@ describe("project-list API boundary", () => {
     const fetchImpl = vi.fn(async () =>
       new Response(body(), {
         status: 200,
-        headers: { "content-type": "application/json" }
+        headers: { "content-type": "application/json", "cache-control": "no-store" }
       })
     );
     await expect(runProjectList(request(url), fetchImpl)).resolves.toEqual({
@@ -63,7 +63,7 @@ describe("project-list API boundary", () => {
         vi.fn(async () =>
           new Response(responseBody, {
             status: 200,
-            headers: { "content-type": "application/json" }
+            headers: { "content-type": "application/json", "cache-control": "no-store" }
           })
         )
       )
@@ -104,7 +104,7 @@ describe("project-list API boundary", () => {
       async () =>
         new Response(responseBody, {
           status: 200,
-          headers: { "content-type": "application/json" }
+          headers: { "content-type": "application/json", "cache-control": "no-store" }
         })
     );
     await expect(runProjectList(request(), fetchImpl)).resolves.toEqual({

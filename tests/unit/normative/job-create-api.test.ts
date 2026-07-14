@@ -8,6 +8,7 @@ import {
   runJobCreate,
   type SignedJobCreateRequest
 } from "../../../src/api/job-create";
+import { jobCreateFingerprints } from "../../../src/api/job-create-identity";
 import {
   importClientSigningJson,
   type ImportedSigningCredential
@@ -23,9 +24,9 @@ const apiClient = createApiClient({
 });
 
 const REQUEST_FINGERPRINT =
-  "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+  "sha256:0313d3cb9193db8d1dcf50d0758e1c4391ca320112475825ed4b5ee8c125b784";
 const SPECIFICATION_FINGERPRINT =
-  "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+  "sha256:a19b141c4642d9bcb1c5a3098763eb120d6e1ae3ea1afa98058dabb0e3448781";
 const REQUEST_BODY = buildUnsignedJobCreateBody({
   jobRef: "job:one",
   operationRef: "operation:one",
@@ -91,6 +92,23 @@ function invalidUtf8Json(jsonText: string): Uint8Array {
 }
 
 describe("job-create API transport", () => {
+  it("orders Unicode keys by code point like the API canonicalizer", async () => {
+    await expect(
+      jobCreateFingerprints({
+        jobRef: "job:unicode",
+        operationRef: "operation:unicode",
+        projectRef: "project:alpha",
+        analysisKindRef: "analysis:nmr",
+        specification: { "😀": jsonInteger(1), "\uE000": jsonInteger(2) }
+      })
+    ).resolves.toEqual({
+      requestFingerprint:
+        "sha256:c628fa0f39d205d62bc6d99c3be6fbd3728157314129326d50c5e7d29a1dcf04",
+      specificationFingerprint:
+        "sha256:c5a7dfb42c639188a05d990503ae009c7bdf0fe3870f7868b3e8a72fc615e02d"
+    });
+  });
+
   it("builds the contract-owned POST URL", () => {
     expect(buildJobCreateUrl(apiClient)).toBe("https://api.example.test/v1/jobs");
   });
@@ -122,7 +140,7 @@ describe("job-create API transport", () => {
       async () =>
         new Response(validJobCreateResponse(), {
           status: 201,
-          headers: { "content-type": "application/json" }
+          headers: { "content-type": "application/json", "cache-control": "no-store" }
         })
     );
 
@@ -166,7 +184,7 @@ describe("job-create API transport", () => {
       async () =>
         new Response(validJobCreateResponse(), {
           status: 201,
-          headers: { "content-type": "application/json" }
+          headers: { "content-type": "application/json", "cache-control": "no-store" }
         })
     );
 
@@ -249,7 +267,7 @@ describe("job-create API transport", () => {
       async () =>
         new Response(validJobCreateResponse({ replayed }), {
           status,
-          headers: { "content-type": "application/json" }
+          headers: { "content-type": "application/json", "cache-control": "no-store" }
         })
     );
 
@@ -273,6 +291,54 @@ describe("job-create API transport", () => {
     });
   });
 
+  it.each([
+    ["request", { request_fingerprint: `sha256:${"0".repeat(64)}` }],
+    ["specification", { specification_fingerprint: `sha256:${"0".repeat(64)}` }]
+  ])("keeps success with a mismatched %s fingerprint unconfirmed", async (_name, override) => {
+    const response = new Response(validJobCreateResponse(override), {
+      status: 201,
+      headers: {
+        "content-type": "application/json",
+        "cache-control": "no-store"
+      }
+    });
+
+    await expect(
+      runJobCreate(signedJobCreateRequest(), vi.fn(async () => response))
+    ).resolves.toMatchObject({
+      status: "unconfirmed",
+      cause: "malformed-success",
+      httpStatus: 201
+    });
+  });
+
+  it("hashes identity only after receiving a success response", async () => {
+    const fetchImpl = vi.fn(async () =>
+      new Response(validJobCreateResponse(), {
+        status: 201,
+        headers: {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        }
+      })
+    );
+    const digestSpy = vi
+      .spyOn(globalThis.crypto.subtle, "digest")
+      .mockRejectedValueOnce(new Error("digest unavailable"));
+    try {
+      await expect(
+        runJobCreate(signedJobCreateRequest(), fetchImpl)
+      ).resolves.toMatchObject({
+        status: "unconfirmed",
+        cause: "malformed-success",
+        httpStatus: 201
+      });
+      expect(fetchImpl).toHaveBeenCalledOnce();
+    } finally {
+      digestSpy.mockRestore();
+    }
+  });
+
   it("accepts API-rendered fractional created_at timestamps", async () => {
     const fetchImpl = vi.fn(
       async () =>
@@ -280,7 +346,7 @@ describe("job-create API transport", () => {
           validJobCreateResponse({ created_at: "2026-07-09T12:00:00.123456Z" }),
           {
             status: 201,
-            headers: { "content-type": "application/json" }
+            headers: { "content-type": "application/json", "cache-control": "no-store" }
           }
         )
     );
@@ -302,7 +368,7 @@ describe("job-create API transport", () => {
           validJobCreateResponse({ created_at: "2026-07-09T12:00:00+00:00" }),
           {
             status: 201,
-            headers: { "content-type": "application/json" }
+            headers: { "content-type": "application/json", "cache-control": "no-store" }
           }
         )
     );
@@ -356,7 +422,7 @@ describe("job-create API transport", () => {
       async () =>
         new Response(body, {
           status: 201,
-          headers: { "content-type": "application/json" }
+          headers: { "content-type": "application/json", "cache-control": "no-store" }
         })
     );
 
@@ -384,7 +450,7 @@ describe("job-create API transport", () => {
         invalidUtf8Json(validJobCreateResponse({ actor_ref: "actor:~" })),
         {
           status: 201,
-          headers: { "content-type": "application/json" }
+          headers: { "content-type": "application/json", "cache-control": "no-store" }
         }
       )
     ]
@@ -479,7 +545,7 @@ describe("job-create API transport", () => {
         httpStatus === 204 ? null : validJobCreateResponse(),
         {
           status: httpStatus,
-          headers: { "content-type": "application/json" }
+          headers: { "content-type": "application/json", "cache-control": "no-store" }
         }
       );
 
@@ -503,7 +569,7 @@ describe("job-create API transport", () => {
       async () =>
         new Response(validJobCreateResponse({ replayed }), {
           status,
-          headers: { "content-type": "application/json" }
+          headers: { "content-type": "application/json", "cache-control": "no-store" }
         })
     );
 
@@ -610,7 +676,7 @@ describe("job-create API transport", () => {
       }
     }), {
       status: 201,
-      headers: { "content-type": "application/json" }
+      headers: { "content-type": "application/json", "cache-control": "no-store" }
     });
     const fetchImpl = vi.fn(async () => response);
 
@@ -628,6 +694,7 @@ describe("job-create API transport", () => {
       status: 201,
       headers: {
         "content-type": "application/json",
+        "cache-control": "no-store",
         "content-length": String(1024 * 1024 + 1)
       }
     });
@@ -683,7 +750,7 @@ describe("job-create API transport", () => {
         }
       }), {
         status: 201,
-        headers: { "content-type": "application/json" }
+        headers: { "content-type": "application/json", "cache-control": "no-store" }
       })
     );
 

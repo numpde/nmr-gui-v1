@@ -31,14 +31,13 @@ export type SignedJsonFetchResult =
       httpStatus: number;
       bodyText: string;
       responseHeaders: {
-        cacheControl: string | null;
         location: string | null;
       };
     }
   | {
       kind: "malformed-response";
       httpStatus: number;
-      reason: "content-type" | "invalid-utf8";
+      reason: "content-type" | "invalid-utf8" | "cache-control";
     }
   | { kind: "response-too-large"; httpStatus: number }
   | SignedFetchFailure;
@@ -223,6 +222,14 @@ async function performSignedFetch(
         reason: "content-type"
       };
     }
+    if (response.ok && response.headers.get("cache-control") !== "no-store") {
+      await response.body?.cancel().catch(() => undefined);
+      return {
+        kind: "malformed-response",
+        httpStatus: response.status,
+        reason: "cache-control"
+      };
+    }
     let bodyText: string;
     try {
       bodyText = await readBoundedBody(
@@ -251,7 +258,6 @@ async function performSignedFetch(
         httpStatus: response.status,
         bodyText,
         responseHeaders: {
-          cacheControl: response.headers.get("cache-control"),
           location: response.headers.get("location")
         }
       };
