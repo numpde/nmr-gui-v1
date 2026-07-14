@@ -244,9 +244,17 @@ type JobCancellationAttempt = {
   apiOrigin: string;
 };
 
+type JobCancellationNotTracked = {
+  status: "not-tracked";
+  message: string;
+} & JobCancellationAttempt;
+
 type JobCancellationState =
   | { status: "idle" }
-  | ({ status: "confirming" } & JobCancellationAttempt)
+  | ({
+      status: "confirming";
+      previous?: JobCancellationNotTracked;
+    } & JobCancellationAttempt)
   | ({
       status: "preparing";
       priorOutcomeUnconfirmed: boolean;
@@ -266,8 +274,28 @@ type JobCancellationState =
       status: "unconfirmed";
       message: string;
     } & JobCancellationAttempt)
-  | ({ status: "not-tracked"; message: string } & JobCancellationAttempt)
+  | JobCancellationNotTracked
   | ({ status: "invalid"; message: string } & JobCancellationAttempt);
+
+function dismissJobCancellationConfirmation(
+  state: JobCancellationState
+): JobCancellationState {
+  return state.status === "confirming"
+    ? state.previous ?? { status: "idle" }
+    : state;
+}
+
+function hasUnresolvedJobCancellationEvidence(
+  state: JobCancellationState
+): boolean {
+  return (
+    state.status === "running" ||
+    state.status === "unconfirmed" ||
+    state.status === "not-tracked" ||
+    (state.status === "confirming" && state.previous !== undefined) ||
+    (state.status === "preparing" && state.priorOutcomeUnconfirmed)
+  );
+}
 
 function createJobSubmissionIdentity(): JobCreateIdentity {
   return {
@@ -531,11 +559,7 @@ export function NmrWorkspace({
     reason: "credential-change" | "origin-change"
   ) {
     const preserveCancellationEvidence =
-      jobCancellation.status === "running" ||
-      jobCancellation.status === "unconfirmed" ||
-      jobCancellation.status === "not-tracked" ||
-      (jobCancellation.status === "preparing" &&
-        jobCancellation.priorOutcomeUnconfirmed);
+      hasUnresolvedJobCancellationEvidence(jobCancellation);
     const preserveJobCreateEvidence =
       jobCreate.tag === "unconfirmed" ||
       jobCreate.tag === "not-tracked" ||
@@ -556,7 +580,9 @@ export function NmrWorkspace({
     setAnalysisResults({ status: "idle" });
     setAnalysisResultRead({ status: "idle" });
     setJobCancellation((current) => {
-      if (current.status === "confirming") return { status: "idle" };
+      if (current.status === "confirming") {
+        return dismissJobCancellationConfirmation(current);
+      }
       if (current.status === "preparing") {
         return current.priorOutcomeUnconfirmed
           ? {
@@ -652,9 +678,7 @@ export function NmrWorkspace({
     setSelectedJobRef("");
     setAnalysisResults({ status: "idle" });
     setAnalysisResultRead({ status: "idle" });
-    setJobCancellation((current) =>
-      current.status === "confirming" ? { status: "idle" } : current
-    );
+    setJobCancellation(dismissJobCancellationConfirmation);
     setAnalysisKindDiscovery({ status: "idle" });
     clearMutationEvidence("job-create");
     setDeveloperDetails((current) =>
@@ -1331,7 +1355,7 @@ export function NmrWorkspace({
                     result.status === "success" &&
                     result.response.nextCursor === null &&
                     !freshJobs.some((job) => job.jobRef === current.jobRef)))
-              ? { status: "idle" }
+              ? dismissJobCancellationConfirmation(current)
               : current
         );
         const currentSelectedJobRef = selectedJobRefRef.current;
@@ -1388,9 +1412,7 @@ export function NmrWorkspace({
     signedRequestLifetimes.cancelMany(["result-list", "result-read"]);
     selectedJobRefRef.current = nextJobRef;
     setSelectedJobRef(nextJobRef);
-    setJobCancellation((current) =>
-      current.status === "confirming" ? { status: "idle" } : current
-    );
+    setJobCancellation(dismissJobCancellationConfirmation);
     setAnalysisResults({ status: "idle" });
     setAnalysisResultRead({ status: "idle" });
     setDeveloperDetails((current) =>
@@ -1402,18 +1424,19 @@ export function NmrWorkspace({
   }
 
   function beginJobCancellation(jobRef: string) {
-    clearMutationEvidence("job-cancellation");
+    const previous =
+      jobCancellation.status === "not-tracked" ? jobCancellation : undefined;
+    if (previous === undefined) clearMutationEvidence("job-cancellation");
     setJobCancellation({
       status: "confirming",
       jobRef,
-      apiOrigin: apiClient.origin
+      apiOrigin: apiClient.origin,
+      ...(previous === undefined ? {} : { previous })
     });
   }
 
   function keepSelectedJob() {
-    setJobCancellation((current) =>
-      current.status === "confirming" ? { status: "idle" } : current
-    );
+    setJobCancellation(dismissJobCancellationConfirmation);
   }
 
   async function cancelJob(
@@ -2296,7 +2319,10 @@ export function NmrWorkspace({
                 job.state === "submitted"
             )
           ) return;
-          void cancelJob(jobCancellation);
+          void cancelJob({
+            jobRef: jobCancellation.jobRef,
+            apiOrigin: jobCancellation.apiOrigin
+          });
         }}
         onRetryJobCancellation={() => {
           if (jobCancellation.status !== "unconfirmed") return;
@@ -3256,11 +3282,12 @@ function JobCancellationPanel({
   const nextActionRef = useRef<HTMLButtonElement>(null);
   const outcomeRef = useRef<HTMLDivElement>(null);
   const restoreCancelFocus = useRef(false);
-  const previousStatus = useRef(state.status);
+  const previousStatus = useRef<JobCancellationState["status"] | null>(null);
   useEffect(() => {
     const priorStatus = previousStatus.current;
     previousStatus.current = state.status;
     if (priorStatus === state.status) return;
+    if (priorStatus === null && document.activeElement !== document.body) return;
     if (state.status === "confirming") {
       confirmButtonRef.current?.focus();
     } else if (
@@ -3359,7 +3386,7 @@ function JobCancellationPanel({
             type="button"
             className="secondary-button"
             onClick={() => {
-              restoreCancelFocus.current = true;
+              restoreCancelFocus.current = state.previous === undefined;
               onKeep();
             }}
           >
