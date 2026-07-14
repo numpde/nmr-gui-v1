@@ -59,7 +59,7 @@ type ReadonlyRequestNonce = {
   readonly value: string;
 };
 
-export class Rfc9421SigningMaterial {
+class Rfc9421SigningMaterial {
   readonly method: string;
   readonly url: string;
   readonly credentialId: string;

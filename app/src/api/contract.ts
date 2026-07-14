@@ -335,14 +335,6 @@ export function getJobListOperation(): ApiOperation {
   };
 }
 
-export function getJobCreateOperation(): ApiOperation {
-  getJobCreateContractOperation();
-  return {
-    method: "POST",
-    pathTemplate: JOB_CREATE_PATH_TEMPLATE
-  };
-}
-
 export function getJobCancellationOperation(): ApiOperation {
   getJobCancellationContractOperation();
   return {
@@ -368,22 +360,6 @@ export function getProjectListOperation(): ApiOperation {
 export function getAnalysisKindListOperation(): ApiOperation {
   getAnalysisKindListContractOperation();
   return { method: "GET", pathTemplate: ANALYSIS_KIND_LIST_PATH_TEMPLATE };
-}
-
-export function getJobAnalysisResultListOperation(): ApiOperation {
-  getJobAnalysisResultListContractOperation();
-  return {
-    method: "GET",
-    pathTemplate: JOB_ANALYSIS_RESULT_LIST_PATH_TEMPLATE
-  };
-}
-
-export function getJobAnalysisResultReadOperation(): ApiOperation {
-  getJobAnalysisResultReadContractOperation();
-  return {
-    method: "GET",
-    pathTemplate: JOB_ANALYSIS_RESULT_READ_PATH_TEMPLATE
-  };
 }
 
 function getProjectListContractOperation(): PublicApiOperation {

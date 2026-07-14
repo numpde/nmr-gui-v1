@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
-  Rfc9421SigningMaterial,
   buildRfc9421SigningMaterial,
   signRfc9421SigningMaterial
 } from "../../../src/auth/rfc9421-signing";
@@ -20,6 +19,9 @@ const TIMESTAMPS = {
 };
 const BODY = `{"project":"project:test"}`;
 let SIGNING_CREDENTIAL: ImportedSigningCredential;
+type SigningMaterial = Awaited<
+  ReturnType<typeof buildRfc9421SigningMaterial>
+>;
 
 beforeAll(async () => {
   SIGNING_CREDENTIAL = await importClientSigningJson(
@@ -106,10 +108,17 @@ describe("RFC 9421 signing", () => {
     expect("body" in signed).toBe(false);
   });
 
-  it("rejects direct runtime construction", () => {
-    const RuntimeMaterial = Rfc9421SigningMaterial as unknown as new (
+  it("rejects direct runtime construction through a built value", async () => {
+    const built = await buildRfc9421SigningMaterial({
+      method: "GET",
+      url: "https://api.example.test/v1/jobs/job:constructor",
+      credentialId: "credential:nmr-dev-ed25519",
+      nonce: NONCE,
+      timestamps: TIMESTAMPS
+    });
+    const RuntimeMaterial = built.constructor as new (
       ...args: unknown[]
-    ) => Rfc9421SigningMaterial;
+    ) => SigningMaterial;
 
     expect(() => new RuntimeMaterial({ arbitrary: true }, "forged body")).toThrow(
       "RFC 9421 signing material must be produced by buildRfc9421SigningMaterial."
@@ -150,9 +159,8 @@ describe("RFC 9421 signing", () => {
       coveredComponents: [...built.coveredComponents],
       headers: { ...built.headers },
       timestamps: { ...built.timestamps }
-    } as unknown as Rfc9421SigningMaterial;
+    } as unknown as SigningMaterial;
 
-    expect(handcrafted).not.toBeInstanceOf(Rfc9421SigningMaterial);
     await expect(signRfc9421SigningMaterial(SIGNING_CREDENTIAL, handcrafted)).rejects.toThrow(
       "RFC 9421 signing material must be produced by buildRfc9421SigningMaterial."
     );
