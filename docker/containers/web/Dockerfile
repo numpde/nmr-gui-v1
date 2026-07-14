@@ -8,7 +8,7 @@ FROM ${NODE_IMAGE} AS build
 
 WORKDIR /app
 
-COPY app/package.json app/package-lock.json ./
+COPY app/package.json ./
 COPY --from=npm_deps /app/node_modules ./node_modules
 COPY app/index.html app/tsconfig.json app/vite.config.ts ./
 COPY app/src ./src

@@ -823,11 +823,17 @@ describe("repository shape", () => {
     );
     expect(makefile).not.toContain("npm-deps/build-from-package-lock");
     expect(makefile).toMatch(/^tests: tests\/unit tests\/repo-checks$/m);
-    for (const target of ["tests/unit", "tests/repo-checks", "dev/up", "dev/solo/up", "web/image/build-from-source", "api-contract/update-from-api-repo"]) {
+    for (const target of ["tests/unit", "tests/repo-checks", "dev/up", "dev/solo/up", "web/image/build-from-source"]) {
       expect(makefile).toMatch(
         new RegExp(`^${target.replaceAll("/", "\\/")}\\s*:[^\\n]*npm-deps/image/ensure-built-from-package-lock`, "m")
       );
     }
+    expect(makefile).toMatch(
+      /^api-contract\/update-from-api-repo:[^\n]*guard-docker-base-images\/node-present/m
+    );
+    expect(makefile).not.toMatch(
+      /^api-contract\/update-from-api-repo:[^\n]*npm-deps\/image\/ensure-built-from-package-lock/m
+    );
     expect(makefile).toMatch(
       /^dev\/down:\n\tNMR_GUI_EDGE_NETWORK=__nmr_gui_down_unused__ \\\n\tNMR_API_ORIGIN=https:\/\/down\.invalid \\\n\t\$\(FINAL_IMAGE_ENV\) \$\(DEV_COMPOSE\) down --remove-orphans$/m
     );
@@ -947,7 +953,7 @@ describe("repository shape", () => {
 
     const baseImageGuardRecipe = makeRecipeLinesForTarget(
       makefile,
-      "guard-docker-base-images/npm-deps-present guard-docker-base-images/web-present"
+      "guard-docker-base-images/node-present guard-docker-base-images/npm-deps-present guard-docker-base-images/web-present"
     ).join("\n");
     expect(baseImageGuardRecipe).toContain("docker image inspect \"$$image\"");
     expect(baseImageGuardRecipe).toContain("make docker/base-images/pull");
@@ -1345,16 +1351,12 @@ describe("repository shape", () => {
       "!app/",
       "!app/index.html",
       "!app/package.json",
-      "!app/package-lock.json",
       "!app/tsconfig.json",
       "!app/vite.config.ts",
       "!app/src/",
       "!app/src/**",
       "!docker/",
       "!docker/containers/",
-      "!docker/containers/https-egress-proxy/",
-      "!docker/containers/https-egress-proxy/Dockerfile",
-      "!docker/containers/https-egress-proxy/https_egress_proxy.py",
       "!docker/containers/shared/",
       "!docker/containers/shared/write-runtime-config.sh",
       "!docker/containers/web/",
@@ -2111,10 +2113,6 @@ describe("repository shape", () => {
         "image: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}"
       ],
       [
-        "docker/compose/api-contract.update-from-api-repo.yml",
-        "image: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}"
-      ],
-      [
         "docker/compose/web.build-from-source.yml",
         "image: ${WEB_IMAGE:?missing_WEB_IMAGE}"
       ],
@@ -2140,6 +2138,11 @@ describe("repository shape", () => {
         "image: nmr-gui/web:built-from-source"
       );
     }
+    expect(
+      readRepoFile("docker/compose/api-contract.update-from-api-repo.yml")
+    ).toContain(
+      "image: ${DOCKER_BASE_IMAGE_NODE:?missing_DOCKER_BASE_IMAGE_NODE}"
+    );
 
     expect(webDockerfile).toContain("ARG NPM_DEPS_IMAGE");
     expect(webDockerfile).toContain("FROM ${NPM_DEPS_IMAGE} AS npm_deps");
@@ -2154,7 +2157,7 @@ describe("repository shape", () => {
     expect(
       makeRecipeLinesForTarget(makefile, "api-contract/update-from-api-repo").join("\n")
     ).toContain(
-      "$(FINAL_IMAGE_ENV) \\\n\tAPI_CONTRACT_INPUT_FILE=\"$$input_dir/openapi.v1.json\" \\\n\tAPI_CONTRACT_OUTPUT_DIR=\"$$output_dir\" \\\n\t\t$(API_CONTRACT_UPDATE_COMPOSE)"
+      "DOCKER_BASE_IMAGE_NODE=$(DOCKER_BASE_IMAGE_NODE) \\\n\tAPI_CONTRACT_INPUT_FILE=\"$$input_dir/openapi.v1.json\" \\\n\tAPI_CONTRACT_OUTPUT_DIR=\"$$output_dir\" \\\n\t\t$(API_CONTRACT_UPDATE_COMPOSE)"
     );
     const apiContractRecipe = makeRecipeLinesForTarget(
       makefile,

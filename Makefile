@@ -96,6 +96,7 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: guard-nmr-api-origin guard-nmr-api-origin-present
 .PHONY: guard-nmr-api-origin-https guard-nmr-gui-edge-network-present
 .PHONY: guard-runtime-compose-shape
+.PHONY: guard-docker-base-images/node-present
 .PHONY: guard-docker-base-images/npm-deps-present
 .PHONY: guard-docker-base-images/web-present
 .PHONY: guard-reviewed-top-level
@@ -175,9 +176,10 @@ guard-non-root-host-writes:
 		exit 2; \
 	esac
 
+guard-docker-base-images/node-present: DOCKER_BASE_IMAGES_REQUIRED = $(DOCKER_BASE_IMAGE_NODE)
 guard-docker-base-images/npm-deps-present: DOCKER_BASE_IMAGES_REQUIRED = $(DOCKER_BASE_IMAGES_NPM_DEPS)
 guard-docker-base-images/web-present: DOCKER_BASE_IMAGES_REQUIRED = $(DOCKER_BASE_IMAGES_WEB)
-guard-docker-base-images/npm-deps-present guard-docker-base-images/web-present:
+guard-docker-base-images/node-present guard-docker-base-images/npm-deps-present guard-docker-base-images/web-present:
 	@# Keep image guards lane-scoped; only this shared recipe owns the probe.
 	@missing=0; \
 	for image in $(DOCKER_BASE_IMAGES_REQUIRED); do \
@@ -497,7 +499,7 @@ web/down:
 	NMR_API_ORIGIN=https://down.invalid \
 	$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) down --remove-orphans
 
-api-contract/update-from-api-repo: guard-non-root-host-writes guard-api-contract-update-worktree guard-api-contract-sibling-artifact npm-deps/image/ensure-built-from-package-lock
+api-contract/update-from-api-repo: guard-non-root-host-writes guard-docker-base-images/node-present guard-api-contract-update-worktree guard-api-contract-sibling-artifact
 	@input_dir="$$(mktemp -d)"; \
 	output_dir="$$(mktemp -d)"; \
 	snapshot_tmp="$$(mktemp api-contract/.nmr_api_public.v1.json.XXXXXX)"; \
@@ -512,7 +514,7 @@ api-contract/update-from-api-repo: guard-non-root-host-writes guard-api-contract
 		HEAD:nmr_api/public/openapi/openapi.v1.json \
 		>"$$input_dir/openapi.v1.json"; \
 	$(COMPOSE_HOST_IDENTITY) \
-	$(FINAL_IMAGE_ENV) \
+	DOCKER_BASE_IMAGE_NODE=$(DOCKER_BASE_IMAGE_NODE) \
 	API_CONTRACT_INPUT_FILE="$$input_dir/openapi.v1.json" \
 	API_CONTRACT_OUTPUT_DIR="$$output_dir" \
 		$(API_CONTRACT_UPDATE_COMPOSE) run --rm --no-deps api-contract-update; \

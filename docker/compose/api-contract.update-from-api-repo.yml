@@ -1,6 +1,6 @@
 services:
   api-contract-update:
-    image: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}
+    image: ${DOCKER_BASE_IMAGE_NODE:?missing_DOCKER_BASE_IMAGE_NODE}
     pull_policy: never
     user: "${LOCAL_UID:?missing_LOCAL_UID}:${LOCAL_GID:?missing_LOCAL_GID}"
     working_dir: /work
