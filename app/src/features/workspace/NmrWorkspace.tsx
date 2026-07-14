@@ -593,6 +593,20 @@ export function NmrWorkspace({
   }, [verboseLogging]);
 
   useEffect(() => {
+    if (
+      jobList.status !== "success" ||
+      jobCancellation.status !== "not-tracked" ||
+      jobCancellation.apiOrigin !== apiClient.origin ||
+      !jobList.response.jobs.some(
+        (job) =>
+          job.jobRef === jobCancellation.jobRef && job.state === "cancelled"
+      )
+    ) return;
+    setJobCancellation({ status: "idle" });
+    clearMutationEvidence("job-cancellation");
+  }, [apiClient.origin, jobCancellation, jobList]);
+
+  useEffect(() => {
     if (previousApiOrigin.current === apiClient.origin) return;
     previousApiOrigin.current = apiClient.origin;
     invalidateSignedResults("origin-change");
@@ -1290,21 +1304,8 @@ export function NmrWorkspace({
       if (nextJobList.status === "success") {
         const freshJobs =
           result.status === "success" ? result.response.jobs : [];
-        const cancellationResolved =
-          jobCancellation.status === "not-tracked" &&
-          freshJobs.some(
-            (job) =>
-              job.jobRef === jobCancellation.jobRef &&
-              job.state === "cancelled"
-          );
         setJobCancellation((current) =>
-          current.status === "not-tracked" &&
-          freshJobs.some(
-            (job) =>
-              job.jobRef === current.jobRef && job.state === "cancelled"
-          )
-            ? { status: "idle" }
-            : current.status === "confirming" &&
+          current.status === "confirming" &&
                 (freshJobs.some(
                   (job) => job.jobRef === current.jobRef && job.state !== "submitted"
                 ) ||
@@ -1315,9 +1316,6 @@ export function NmrWorkspace({
               ? { status: "idle" }
               : current
         );
-        if (cancellationResolved) {
-          clearMutationEvidence("job-cancellation");
-        }
         const currentSelectedJobRef = selectedJobRefRef.current;
         const selectionStillPresent = nextJobList.response.jobs.some(
           (job) => job.jobRef === currentSelectedJobRef

@@ -3529,6 +3529,118 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
   });
 
+  it("resolves evidence when tracking stops during a pending Job refresh", async () => {
+    const user = userEvent.setup();
+    let resolveRefresh!: (result: JobListResult) => void;
+    const runJobList = vi
+      .fn<() => Promise<JobListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [jobItem("job:first")])
+      })
+      .mockImplementationOnce(
+        () => new Promise((resolve) => { resolveRefresh = resolve; })
+      );
+    const runJobCancellation = vi.fn(async (): Promise<JobCancellationResult> => ({
+      status: "unconfirmed",
+      cause: "network-error",
+      message: "The response was lost."
+    }));
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobCancellation
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
+    await user.click(screen.getByRole("button", {
+      name: /Confirm cancellation for job:first/
+    }));
+    await screen.findByRole("button", { name: "Retry same cancellation" });
+
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(screen.getByRole("button", {
+      name: "Stop tracking cancellation"
+    }));
+    resolveRefresh({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [
+        { ...jobItem("job:first"), state: "cancelled" }
+      ])
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.queryByLabelText("Unresolved Job cancellation evidence")
+      ).toBeNull();
+    });
+    expect(screen.queryByRole("button", {
+      name: "Resume same cancellation"
+    })).toBeNull();
+  });
+
+  it("does not erase evidence when tracking resumes during a pending refresh", async () => {
+    const user = userEvent.setup();
+    let resolveRefresh!: (result: JobListResult) => void;
+    const runJobList = vi
+      .fn<() => Promise<JobListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [jobItem("job:first")])
+      })
+      .mockImplementationOnce(
+        () => new Promise((resolve) => { resolveRefresh = resolve; })
+      );
+    const runJobCancellation = vi.fn(async (): Promise<JobCancellationResult> => ({
+      status: "unconfirmed",
+      cause: "network-error",
+      message: "The response was lost."
+    }));
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobCancellation
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
+    await user.click(screen.getByRole("button", {
+      name: /Confirm cancellation for job:first/
+    }));
+    await screen.findByRole("button", { name: "Retry same cancellation" });
+
+    await user.click(screen.getByRole("button", {
+      name: "Stop tracking cancellation"
+    }));
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(screen.getByRole("button", {
+      name: "Resume same cancellation"
+    }));
+    resolveRefresh({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [
+        { ...jobItem("job:first"), state: "cancelled" }
+      ])
+    });
+
+    await screen.findByRole("button", { name: "List jobs" });
+    await waitFor(() => {
+      expect(screen.getByRole("button", {
+        name: "Retry same cancellation"
+      })).toBeTruthy();
+    });
+    expect(screen.getByLabelText(
+      "Unresolved Job cancellation evidence"
+    )).toBeTruthy();
+  });
+
   it("retains signed request evidence when the cancellation port throws", async () => {
     const user = userEvent.setup();
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
