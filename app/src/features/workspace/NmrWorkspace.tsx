@@ -84,6 +84,7 @@ import {
   type AnalysisResultListState,
   type AnalysisResultReadState
 } from "../analysis-results/AnalysisResultsPanel";
+import { useFocusOwnership } from "../focus-ownership";
 import {
   beginJobCreateSigning,
   createJobCreateWorkflow,
@@ -2542,18 +2543,12 @@ function WorkspacePanel({
   const jobCreateEditingRef = useRef<HTMLTextAreaElement>(null);
   const jobCreateRecoveryStatusRef = useRef<HTMLSpanElement>(null);
   const jobCreateActionGroupRef = useRef<HTMLDivElement>(null);
+  const jobCreateFocusOwned = useFocusOwnership(jobCreateActionGroupRef);
   const previousJobCreateTag = useRef(jobCreate.tag);
   useEffect(() => {
     const previousTag = previousJobCreateTag.current;
     previousJobCreateTag.current = jobCreate.tag;
-    const activeElement = document.activeElement;
-    const focusRemainsInWorkflow =
-      activeElement === document.body ||
-      (activeElement !== null &&
-        jobCreateActionGroupRef.current?.contains(activeElement) === true);
-    if (!focusRemainsInWorkflow) {
-      return;
-    }
+    if (!jobCreateFocusOwned.current) return;
     if (
       jobCreate.tag === "editing" &&
       (previousTag === "not-tracked" || previousTag === "collision")
@@ -3344,6 +3339,8 @@ function JobCancellationPanel({
   onStopTracking: () => void;
   onResumeTracking: () => void;
 }) {
+  const panelRef = useRef<HTMLElement>(null);
+  const focusOwned = useFocusOwnership(panelRef);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
   const nextActionRef = useRef<HTMLButtonElement>(null);
@@ -3354,7 +3351,10 @@ function JobCancellationPanel({
     const priorStatus = previousStatus.current;
     previousStatus.current = state.status;
     if (priorStatus === state.status) return;
-    if (priorStatus === null && document.activeElement !== document.body) return;
+    if (!focusOwned.current) {
+      restoreCancelFocus.current = false;
+      return;
+    }
     if (state.status === "confirming") {
       confirmButtonRef.current?.focus();
     } else if (
@@ -3389,7 +3389,11 @@ function JobCancellationPanel({
     selectedJob?.jobRef === state.jobRef &&
     selectedJob.state === "submitted";
   return (
-    <section className="job-cancellation-panel" aria-label="Job lifecycle">
+    <section
+      ref={panelRef}
+      className="job-cancellation-panel"
+      aria-label="Job lifecycle"
+    >
       <h3>Job lifecycle</h3>
       {selectedJob === null ? (
         <p role="status">

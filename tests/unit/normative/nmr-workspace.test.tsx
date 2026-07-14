@@ -2908,6 +2908,8 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(projectRefInput.value).toBe("project:alpha");
     expect(specification.value).toBe(frozenSpecification);
     expect(jobCreateSignal?.aborted).toBe(false);
+    specification.blur();
+    expect(document.activeElement).toBe(document.body);
     resolveJobCreate?.({
       status: "committed",
       httpStatus: 201,
@@ -2917,7 +2919,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(screen.getAllByText("Submitted (201): job:one").length).toBeGreaterThan(0);
     });
-    expect(document.activeElement).toBe(specification);
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("requires an open credential replacement to be cancelled before job creation", async () => {
@@ -3623,7 +3625,13 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", { name: /Confirm cancellation for job:first/ }));
     await waitFor(() => expect(runJobCancellation).toHaveBeenCalledOnce());
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    const refreshJobs = screen.getByRole("button", { name: "List jobs" });
+    await user.click(refreshJobs);
+    const competingFocus = document.createElement("button");
+    document.body.append(competingFocus);
+    competingFocus.focus();
+    competingFocus.remove();
+    expect(document.activeElement).toBe(document.body);
     expect(screen.getByText(/Refreshing Jobs/)).toBeTruthy();
 
     resolveCancellation({
@@ -3636,7 +3644,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.queryByText(/Refreshing Jobs/)).toBeNull();
     expect(screen.getByText(/Status: Cancelled/)).toBeTruthy();
     expect(screen.getByText(/Job refresh was interrupted/)).toBeTruthy();
-    expect(document.activeElement?.textContent).toContain("Job cancelled");
+    expect(document.activeElement).toBe(document.body);
     await user.click(screen.getByLabelText(/job:second/));
     expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
 
@@ -3906,7 +3914,8 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    const refreshJobs = screen.getByRole("button", { name: "List jobs" });
+    await user.click(refreshJobs);
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", {
@@ -3919,18 +3928,20 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
 
     await user.click(screen.getByRole("button", { name: "List jobs" }));
+    const competingFocus = document.createElement("button");
+    document.body.append(competingFocus);
+    competingFocus.focus();
+    competingFocus.remove();
+    expect(document.activeElement).toBe(document.body);
 
     expect(await screen.findByRole("button", {
       name: "Resume same cancellation"
     })).toBeTruthy();
-    const restoredOutcome = screen.getByText(
-      /No longer retrying this cancellation/
-    ).closest('[tabindex="-1"]');
-    expect(restoredOutcome).not.toBeNull();
+    expect(screen.getByText(/No longer retrying this cancellation/)).toBeTruthy();
     expect(screen.getByLabelText(
       "Unresolved Job cancellation evidence"
     )).toBeTruthy();
-    expect(document.activeElement).toBe(restoredOutcome);
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("abandons a stopped cancellation only when a different one is confirmed", async () => {
@@ -4518,6 +4529,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: /Confirm cancellation for job:first/ }));
     await waitFor(() => expect(runJobCancellation).toHaveBeenCalledOnce());
     await user.click(screen.getByLabelText(/job:second/));
+    const secondSelection = screen.getByLabelText(/job:second/);
     resolveCancellation({
       status: "committed",
       httpStatus: 201,
@@ -4525,6 +4537,7 @@ describe("NMR workspace credential and signed workflows", () => {
     });
 
     await waitFor(() => expect(screen.getByText(/Job cancelled/)).toBeTruthy());
+    expect(document.activeElement).toBe(secondSelection);
     expect((screen.getByLabelText(/job:second/) as HTMLInputElement).checked).toBe(true);
     const firstRow = screen.getByLabelText(/job:first/).closest("label");
     expect(firstRow?.textContent).toContain("Status: Cancelled");

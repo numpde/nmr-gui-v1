@@ -209,6 +209,73 @@ describe("AnalysisResultsPanel", () => {
     expect(onOpen).toHaveBeenCalledWith(item);
   });
 
+  it("focuses a completed read when its initiating control still owns focus", async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    const props = {
+      selectedJobRef: "job:one",
+      listState: {
+        status: "success",
+        results: [item],
+        nextCursor: null
+      } satisfies AnalysisResultListState,
+      disabled: false,
+      onOpen,
+      onRefresh: handlers.onRefresh,
+      onLoadMore: handlers.onLoadMore
+    };
+    const { rerender } = render(
+      <AnalysisResultsPanel {...props} readState={{ status: "idle" }} />
+    );
+    await user.click(screen.getByRole("button", { name: /Open result/ }));
+    rerender(<AnalysisResultsPanel {...props} readState={{
+      status: "running",
+      analysisResultRef: RESULT_REF
+    }} />);
+    rerender(<AnalysisResultsPanel {...props} readState={{
+      status: "success",
+      response: readSuccess(new TextEncoder().encode("{}"))
+    }} />);
+
+    expect(document.activeElement).toBe(
+      screen.getByText(/Integrity verified/).closest('[tabindex="-1"]')
+    );
+  });
+
+  it("does not steal focus when a read completes after the user moves away", async () => {
+    const user = userEvent.setup();
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    const props = {
+      selectedJobRef: "job:one",
+      listState: {
+        status: "success",
+        results: [item],
+        nextCursor: null
+      } satisfies AnalysisResultListState,
+      disabled: false,
+      ...handlers
+    };
+    const { rerender } = render(
+      <AnalysisResultsPanel {...props} readState={{ status: "idle" }} />
+    );
+    await user.click(screen.getByRole("button", { name: /Open result/ }));
+    rerender(<AnalysisResultsPanel {...props} readState={{
+      status: "running",
+      analysisResultRef: RESULT_REF
+    }} />);
+    outside.focus();
+    outside.remove();
+    expect(document.activeElement).toBe(document.body);
+
+    rerender(<AnalysisResultsPanel {...props} readState={{
+      status: "success",
+      response: readSuccess(new TextEncoder().encode("{}"))
+    }} />);
+
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("renders verified JSON bytes", () => {
     const canonicalText = '{ "spectrum": [1.00, 2e0] }\n';
     const response = readSuccess(new TextEncoder().encode(canonicalText));

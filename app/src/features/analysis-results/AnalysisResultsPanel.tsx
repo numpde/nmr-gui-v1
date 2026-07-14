@@ -3,6 +3,7 @@ import type { RefObject } from "react";
 
 import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
 import type { JobAnalysisResultReadSuccess } from "../../api/job-analysis-result-read";
+import { useFocusOwnership } from "../focus-ownership";
 
 type AnalysisResultFailure = {
   status: "error";
@@ -50,11 +51,28 @@ export function AnalysisResultsPanel({
   onOpen: (item: AnalysisResultListItem) => void;
 }) {
   const readStatusRef = useRef<HTMLDivElement>(null);
+  const readInitiatorRef = useRef<HTMLButtonElement | null>(null);
+  const readFocusOwned = useFocusOwnership(readInitiatorRef, false);
+  const previousReadStatus = useRef<AnalysisResultReadState["status"] | null>(
+    null
+  );
   useEffect(() => {
-    if (readState.status === "success" || readState.status === "error") {
+    const previousStatus = previousReadStatus.current;
+    previousReadStatus.current = readState.status;
+    if (previousStatus === readState.status) return;
+    if (readState.status === "idle") {
+      readInitiatorRef.current = null;
+      readFocusOwned.current = false;
+      return;
+    }
+    if (
+      (readState.status === "success" || readState.status === "error") &&
+      (readFocusOwned.current ||
+        (previousStatus === null && document.activeElement === document.body))
+    ) {
       readStatusRef.current?.focus();
     }
-  }, [readState]);
+  }, [readState.status]);
 
   const results =
     listState.status === "success" ||
@@ -139,7 +157,11 @@ export function AnalysisResultsPanel({
                     className="secondary-button"
                     aria-label={`Open result ${result.analysisResultRef} from ${result.providerRef}`}
                     disabled={disabled || readState.status === "running"}
-                    onClick={() => onOpen(result)}
+                    onClick={(event) => {
+                      readInitiatorRef.current = event.currentTarget;
+                      readFocusOwned.current = true;
+                      onOpen(result);
+                    }}
                   >
                     Open result
                   </button>
@@ -176,7 +198,11 @@ export function AnalysisResultsPanel({
         state={readState}
         statusRef={readStatusRef}
         disabled={disabled}
-        onRetry={(item) => onOpen(item)}
+        onRetry={(item, initiator) => {
+          readInitiatorRef.current = initiator;
+          readFocusOwned.current = true;
+          onOpen(item);
+        }}
       />
     </section>
   );
@@ -191,7 +217,7 @@ function ResultReadView({
   state: AnalysisResultReadState;
   statusRef: RefObject<HTMLDivElement>;
   disabled: boolean;
-  onRetry: (item: AnalysisResultListItem) => void;
+  onRetry: (item: AnalysisResultListItem, initiator: HTMLButtonElement) => void;
 }) {
   if (state.status === "idle") return null;
   if (state.status === "running") {
@@ -205,7 +231,7 @@ function ResultReadView({
           type="button"
           className="secondary-button"
           disabled={disabled}
-          onClick={() => onRetry(state.item)}
+          onClick={(event) => onRetry(state.item, event.currentTarget)}
         >
           Retry selected result
         </button>
