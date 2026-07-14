@@ -495,6 +495,56 @@ describe("signed fetch transport", () => {
     });
   });
 
+  it("normalizes a success-body stream failure as network I/O", async () => {
+    const response = new Response(new ReadableStream({
+      start(controller) {
+        controller.error(new Error("body stream failed"));
+      }
+    }), {
+      status: 200,
+      headers: {
+        "content-type": "application/json",
+        "cache-control": "no-store"
+      }
+    });
+
+    await expect(
+      executeSignedJsonFetch(request(), vi.fn(async () => response))
+    ).resolves.toEqual({
+      kind: "network-error",
+      message: "body stream failed"
+    });
+  });
+
+  it("does not launder local response-policy defects as network failures", async () => {
+    const defect = new Error("response policy defect");
+    const response = {
+      get ok(): boolean {
+        throw defect;
+      }
+    } as Response;
+
+    await expect(
+      executeSignedJsonFetch(request(), vi.fn(async () => response))
+    ).rejects.toBe(defect);
+  });
+
+  it("does not launder local request-construction defects as network failures", async () => {
+    const defect = new Error("request construction defect");
+    const malformedRequest = request();
+    Object.defineProperty(malformedRequest, "headers", {
+      get() {
+        throw defect;
+      }
+    });
+    const fetchImpl = vi.fn();
+
+    await expect(
+      executeSignedJsonFetch(malformedRequest, fetchImpl)
+    ).rejects.toBe(defect);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it("preserves pre-aborted rejection", async () => {
     const controller = new AbortController();
     const abort = new DOMException("The operation was aborted.", "AbortError");

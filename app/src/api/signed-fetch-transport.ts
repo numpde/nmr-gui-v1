@@ -64,6 +64,11 @@ export const SIGNED_FETCH_MAX_RESPONSE_BYTES = 1024 * 1024;
 
 class ResponseTooLargeError extends Error {}
 class InvalidUtf8Error extends Error {}
+class SignedFetchIoError extends Error {
+  constructor(readonly failure: unknown) {
+    super("Signed fetch I/O failed.");
+  }
+}
 
 export async function executeSignedJsonFetch(
   request: SignedFetchRequest,
@@ -169,10 +174,16 @@ async function executeSignedFetch(
         if (abortCause === "timeout") {
           return timeoutOutcome();
         }
-        return {
-          kind: "network-error",
-          message: error instanceof Error ? error.message : "Network request failed."
-        };
+        if (error instanceof SignedFetchIoError) {
+          return {
+            kind: "network-error",
+            message:
+              error.failure instanceof Error
+                ? error.failure.message
+                : "Network request failed."
+          };
+        }
+        throw error;
       });
     return await Promise.race([operation, timeoutResult, callerCancellation]);
   } finally {
@@ -192,7 +203,8 @@ async function performSignedFetch(
     requestId: string | undefined
   ) => void
 ): Promise<SignedJsonFetchResult | SignedNoContentFetchResult> {
-    const response = await fetchImpl(request.url, {
+    const url = request.url;
+    const init: RequestInit = {
       method: request.method,
       headers: {
         Accept: "application/json, application/problem+json",
@@ -203,7 +215,13 @@ async function performSignedFetch(
       credentials: "omit",
       redirect: "error",
       signal
-    });
+    };
+    let response: Response;
+    try {
+      response = await fetchImpl(url, init);
+    } catch (error) {
+      throw new SignedFetchIoError(error);
+    }
     const problemContract = !response.ok
       ? getProblemResponseContract()
       : null;
@@ -294,7 +312,12 @@ async function performSignedFetch(
         SIGNED_FETCH_MAX_RESPONSE_BYTES
       );
     } catch (error) {
-      if (!response.ok) {
+      if (
+        !response.ok &&
+        (error instanceof ResponseTooLargeError ||
+          error instanceof InvalidUtf8Error ||
+          error instanceof SignedFetchIoError)
+      ) {
         return fallbackProblem(
           response.status,
           [...problemContractIssues, "body"],
@@ -405,7 +428,14 @@ async function readBoundedBody(response: Response, maxBytes: number): Promise<st
   let bodyText = "";
   try {
     while (true) {
-      const { done, value } = await reader.read();
+      let chunk: ReadableStreamReadResult<Uint8Array>;
+      const pendingRead = reader.read();
+      try {
+        chunk = await pendingRead;
+      } catch (error) {
+        throw new SignedFetchIoError(error);
+      }
+      const { done, value } = chunk;
       if (done) {
         try {
           return bodyText + decoder.decode();
