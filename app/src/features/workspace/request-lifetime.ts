@@ -1,0 +1,83 @@
+export const SIGNED_REQUEST_OWNERS = [
+  "authentication-verification",
+  "project-discovery",
+  "analysis-kind-discovery",
+  "job-list",
+  "job-cancellation",
+  "job-create",
+  "result-list",
+  "result-read"
+] as const;
+
+export type SignedRequestOwner = (typeof SIGNED_REQUEST_OWNERS)[number];
+
+export type RequestLease = Readonly<{
+  owner: SignedRequestOwner;
+  generation: number;
+  signal: AbortSignal;
+}>;
+
+type Lifetime = {
+  generation: number;
+  controller: AbortController | null;
+};
+
+export function createRequestLifetimeRegistry() {
+  const lifetimes = new Map<SignedRequestOwner, Lifetime>();
+
+  function lifetime(owner: SignedRequestOwner): Lifetime {
+    const current = lifetimes.get(owner);
+    if (current !== undefined) return current;
+    const created = { generation: 0, controller: null };
+    lifetimes.set(owner, created);
+    return created;
+  }
+
+  function cancel(owner: SignedRequestOwner) {
+    const current = lifetime(owner);
+    const controller = current.controller;
+    current.generation += 1;
+    current.controller = null;
+    controller?.abort();
+  }
+
+  function begin(owner: SignedRequestOwner): RequestLease {
+    cancel(owner);
+    const current = lifetime(owner);
+    const controller = new AbortController();
+    current.controller = controller;
+    return {
+      owner,
+      generation: current.generation,
+      signal: controller.signal
+    };
+  }
+
+  function isCurrent(lease: RequestLease): boolean {
+    return lifetime(lease.owner).generation === lease.generation;
+  }
+
+  function releaseController(lease: RequestLease) {
+    const current = lifetime(lease.owner);
+    if (current.controller?.signal === lease.signal) {
+      current.controller = null;
+    }
+  }
+
+  function cancelMany(owners: readonly SignedRequestOwner[]) {
+    for (const owner of owners) cancel(owner);
+  }
+
+  function cancelAll() {
+    cancelMany(SIGNED_REQUEST_OWNERS);
+  }
+
+  return {
+    begin,
+    cancel,
+    cancelMany,
+    cancelAll,
+    isCurrent,
+    releaseController
+  };
+}

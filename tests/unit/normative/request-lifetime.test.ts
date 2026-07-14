@@ -1,0 +1,80 @@
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  createRequestLifetimeRegistry,
+  SIGNED_REQUEST_OWNERS
+} from "../../../src/features/workspace/request-lifetime";
+
+describe("signed request lifetime registry", () => {
+  it("aborts and stales the preceding lease for one owner only", () => {
+    const registry = createRequestLifetimeRegistry();
+    const first = registry.begin("job-list");
+    const unrelated = registry.begin("result-list");
+    const abort = vi.fn();
+    let currentDuringAbort = true;
+    first.signal.addEventListener("abort", () => {
+      currentDuringAbort = registry.isCurrent(first);
+      abort();
+    });
+
+    const second = registry.begin("job-list");
+
+    expect(abort).toHaveBeenCalledOnce();
+    expect(currentDuringAbort).toBe(false);
+    expect(first.signal.aborted).toBe(true);
+    expect(registry.isCurrent(first)).toBe(false);
+    expect(registry.isCurrent(second)).toBe(true);
+    expect(registry.isCurrent(unrelated)).toBe(true);
+  });
+
+  it("cancels atomically even when no controller is active", () => {
+    const registry = createRequestLifetimeRegistry();
+    const released = registry.begin("job-create");
+    registry.releaseController(released);
+
+    expect(registry.isCurrent(released)).toBe(true);
+    registry.cancel("job-create");
+    expect(registry.isCurrent(released)).toBe(false);
+
+    const next = registry.begin("job-create");
+    registry.cancel("job-create");
+    expect(next.signal.aborted).toBe(true);
+    expect(registry.isCurrent(next)).toBe(false);
+  });
+
+  it("does not let stale release clear a newer lease", () => {
+    const registry = createRequestLifetimeRegistry();
+    const first = registry.begin("job-cancellation");
+    const second = registry.begin("job-cancellation");
+
+    registry.releaseController(first);
+    registry.cancel("job-cancellation");
+
+    expect(second.signal.aborted).toBe(true);
+    expect(registry.isCurrent(second)).toBe(false);
+  });
+
+  it("cancels exactly the requested owner set", () => {
+    const registry = createRequestLifetimeRegistry();
+    const jobList = registry.begin("job-list");
+    const resultList = registry.begin("result-list");
+    const resultRead = registry.begin("result-read");
+
+    registry.cancelMany(["job-list", "result-read"]);
+
+    expect(jobList.signal.aborted).toBe(true);
+    expect(resultRead.signal.aborted).toBe(true);
+    expect(resultList.signal.aborted).toBe(false);
+    expect(registry.isCurrent(resultList)).toBe(true);
+  });
+
+  it("cancels every declared signed request owner", () => {
+    const registry = createRequestLifetimeRegistry();
+    const leases = SIGNED_REQUEST_OWNERS.map((owner) => registry.begin(owner));
+
+    registry.cancelAll();
+
+    expect(leases.every((lease) => lease.signal.aborted)).toBe(true);
+    expect(leases.every((lease) => !registry.isCurrent(lease))).toBe(true);
+  });
+});

@@ -111,6 +111,7 @@ import {
   type JobCreateWorkflow,
   type PreparedJobCreateAttempt
 } from "./job-create-workflow";
+import { createRequestLifetimeRegistry } from "./request-lifetime";
 
 const MAX_CREDENTIAL_DOCUMENT_BYTES = 64 * 1024;
 const CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE =
@@ -394,25 +395,9 @@ export function NmrWorkspace({
     useState<MutationDeveloperEvidence>({});
   const [verboseLogging, setVerboseLogging] = useState(readVerboseLogging);
   const verboseLoggingRef = useRef(verboseLogging);
-  const authenticationVerificationGeneration = useRef(0);
-  const projectDiscoveryGeneration = useRef(0);
-  const analysisKindDiscoveryGeneration = useRef(0);
-  const jobListGeneration = useRef(0);
-  const jobCancellationGeneration = useRef(0);
-  const jobCreateGeneration = useRef(0);
-  const analysisResultListGeneration = useRef(0);
-  const analysisResultReadGeneration = useRef(0);
-  const authenticationVerificationAbortController =
-    useRef<AbortController | null>(null);
-  const projectDiscoveryAbortController = useRef<AbortController | null>(null);
-  const analysisKindDiscoveryAbortController = useRef<AbortController | null>(null);
-  const jobListAbortController = useRef<AbortController | null>(null);
-  const jobCancellationAbortController = useRef<AbortController | null>(null);
-  const jobCreateAbortController = useRef<AbortController | null>(null);
+  const [signedRequestLifetimes] = useState(createRequestLifetimeRegistry);
   const jobCancellationEvidenceRunId = useRef<number | null>(null);
   const jobCreateEvidenceRunId = useRef<number | null>(null);
-  const analysisResultListAbortController = useRef<AbortController | null>(null);
-  const analysisResultReadAbortController = useRef<AbortController | null>(null);
   const importGeneration = useRef(0);
   const previousApiOrigin = useRef(apiClient.origin);
   // Keep generation guards because abort cannot roll back a mutation accepted by the server.
@@ -543,22 +528,7 @@ export function NmrWorkspace({
         (jobCreate.tag === "awaiting-confirmation" ||
           (jobCreate.tag === "signing" &&
             jobCreate.resume.tag === "unconfirmed")));
-    abortActiveRequest(authenticationVerificationAbortController);
-    abortActiveRequest(projectDiscoveryAbortController);
-    abortActiveRequest(analysisKindDiscoveryAbortController);
-    abortActiveRequest(jobListAbortController);
-    abortActiveRequest(jobCancellationAbortController);
-    abortActiveRequest(jobCreateAbortController);
-    abortActiveRequest(analysisResultListAbortController);
-    abortActiveRequest(analysisResultReadAbortController);
-    authenticationVerificationGeneration.current += 1;
-    projectDiscoveryGeneration.current += 1;
-    analysisKindDiscoveryGeneration.current += 1;
-    jobListGeneration.current += 1;
-    jobCancellationGeneration.current += 1;
-    jobCreateGeneration.current += 1;
-    analysisResultListGeneration.current += 1;
-    analysisResultReadGeneration.current += 1;
+    signedRequestLifetimes.cancelAll();
     setPreview({ status: "idle" });
     setAuthenticationVerification({ status: "idle" });
     setProjectDiscovery({ status: "idle" });
@@ -630,23 +600,8 @@ export function NmrWorkspace({
 
   useEffect(() => {
     return () => {
-      abortActiveRequest(authenticationVerificationAbortController);
-      abortActiveRequest(projectDiscoveryAbortController);
-      abortActiveRequest(analysisKindDiscoveryAbortController);
-      abortActiveRequest(jobListAbortController);
-      abortActiveRequest(jobCancellationAbortController);
-      abortActiveRequest(jobCreateAbortController);
-      abortActiveRequest(analysisResultListAbortController);
-      abortActiveRequest(analysisResultReadAbortController);
+      signedRequestLifetimes.cancelAll();
       abortActiveRequest(fileReadAbortController);
-      authenticationVerificationGeneration.current += 1;
-      projectDiscoveryGeneration.current += 1;
-      analysisKindDiscoveryGeneration.current += 1;
-      jobListGeneration.current += 1;
-      jobCancellationGeneration.current += 1;
-      jobCreateGeneration.current += 1;
-      analysisResultListGeneration.current += 1;
-      analysisResultReadGeneration.current += 1;
       importGeneration.current += 1;
     };
   }, []);
@@ -655,16 +610,13 @@ export function NmrWorkspace({
     if (!jobCreateCanChangeScope(jobCreate)) {
       return;
     }
-    abortActiveRequest(jobListAbortController);
-    abortActiveRequest(analysisKindDiscoveryAbortController);
-    abortActiveRequest(jobCreateAbortController);
-    abortActiveRequest(analysisResultListAbortController);
-    abortActiveRequest(analysisResultReadAbortController);
-    jobListGeneration.current += 1;
-    analysisKindDiscoveryGeneration.current += 1;
-    jobCreateGeneration.current += 1;
-    analysisResultListGeneration.current += 1;
-    analysisResultReadGeneration.current += 1;
+    signedRequestLifetimes.cancelMany([
+      "job-list",
+      "analysis-kind-discovery",
+      "job-create",
+      "result-list",
+      "result-read"
+    ]);
     setJobList({ status: "idle" });
     selectedJobRefRef.current = "";
     setSelectedJobRef("");
@@ -699,8 +651,7 @@ export function NmrWorkspace({
     if (!jobCreateCanChangeScope(jobCreate)) {
       return;
     }
-    abortActiveRequest(jobCreateAbortController);
-    jobCreateGeneration.current += 1;
+    signedRequestLifetimes.cancel("job-create");
     clearMutationEvidence("job-create");
     analysisKindRefRef.current = nextAnalysisKindRef;
     setJobCreate((current) =>
@@ -716,8 +667,7 @@ export function NmrWorkspace({
     if (!jobCreateCanEdit(jobCreate)) {
       return;
     }
-    abortActiveRequest(jobCreateAbortController);
-    jobCreateGeneration.current += 1;
+    signedRequestLifetimes.cancel("job-create");
     clearMutationEvidence("job-create");
     if (nextDraft.analysisKindRef !== undefined) {
       analysisKindRefRef.current = nextDraft.analysisKindRef;
@@ -729,8 +679,7 @@ export function NmrWorkspace({
 
   function startNewJobSubmission() {
     if (jobCreate.tag !== "committed") return;
-    abortActiveRequest(jobCreateAbortController);
-    jobCreateGeneration.current += 1;
+    signedRequestLifetimes.cancel("job-create");
     clearMutationEvidence("job-create");
     setJobCreate((current) =>
       startNewJobCreate(current, createJobSubmissionIdentity())
@@ -971,10 +920,7 @@ export function NmrWorkspace({
 
   async function verifyAuthentication() {
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
-    const workflow = beginSignedWorkflow(
-      authenticationVerificationGeneration,
-      authenticationVerificationAbortController
-    );
+    const workflow = signedRequestLifetimes.begin("authentication-verification");
     if (
       credential === null ||
       !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
@@ -983,23 +929,19 @@ export function NmrWorkspace({
         status: "invalid",
         message: "Enter a valid HTTPS signing credential before verifying authentication."
       });
-      abortActiveRequest(authenticationVerificationAbortController);
+      signedRequestLifetimes.cancel("authentication-verification");
       setDeveloperSnapshot(null);
       return;
     }
 
     setAuthenticationVerification({ status: "running" });
-    const currentVerificationGeneration = workflow.generation;
     try {
       const signedVerification = await buildSignedBodylessContext({
         credential,
         url: ports.buildAuthenticationVerificationUrl(apiClient),
         ports
       });
-      if (
-        authenticationVerificationGeneration.current !==
-        currentVerificationGeneration
-      ) {
+      if (!signedRequestLifetimes.isCurrent(workflow)) {
         return;
       }
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
@@ -1015,12 +957,9 @@ export function NmrWorkspace({
         method: "GET",
         url: signedVerification.signedRequest.url,
         headers: signedVerification.signedRequest.headers,
-        signal: workflow.controller.signal
+        signal: workflow.signal
       });
-      if (
-        authenticationVerificationGeneration.current !==
-        currentVerificationGeneration
-      ) {
+      if (!signedRequestLifetimes.isCurrent(workflow)) {
         return;
       }
       setAuthenticationVerification(
@@ -1048,10 +987,7 @@ export function NmrWorkspace({
         status: "httpStatus" in result ? result.httpStatus : result.status
       });
     } catch {
-      if (
-        authenticationVerificationGeneration.current !==
-        currentVerificationGeneration
-      ) {
+      if (!signedRequestLifetimes.isCurrent(workflow)) {
         return;
       }
       setAuthenticationVerification({
@@ -1062,10 +998,7 @@ export function NmrWorkspace({
         setDeveloperSnapshot(null);
       }
     } finally {
-      releaseActiveRequest(
-        authenticationVerificationAbortController,
-        workflow.controller
-      );
+      signedRequestLifetimes.releaseController(workflow);
     }
   }
 
@@ -1073,10 +1006,7 @@ export function NmrWorkspace({
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
     const previousProjects =
       projectDiscovery.status === "idle" ? [] : projectDiscovery.projects;
-    const workflow = beginSignedWorkflow(
-      projectDiscoveryGeneration,
-      projectDiscoveryAbortController
-    );
+    const workflow = signedRequestLifetimes.begin("project-discovery");
     if (
       credential === null ||
       !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
@@ -1086,7 +1016,7 @@ export function NmrWorkspace({
         message: "Enter a valid HTTPS signing credential before loading projects.",
         projects: previousProjects
       });
-      abortActiveRequest(projectDiscoveryAbortController);
+      signedRequestLifetimes.cancel("project-discovery");
       return;
     }
     setProjectDiscovery({
@@ -1106,7 +1036,7 @@ export function NmrWorkspace({
         ports,
         scopeSecrets: paginationRenderSecrets([], cursor)
       });
-      if (projectDiscoveryGeneration.current !== workflow.generation) return;
+      if (!signedRequestLifetimes.isCurrent(workflow)) return;
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot({
           owner: "project-list",
@@ -1119,9 +1049,9 @@ export function NmrWorkspace({
         method: "GET",
         url: signed.signedRequest.url,
         headers: signed.signedRequest.headers,
-        signal: workflow.controller.signal
+        signal: workflow.signal
       });
-      if (projectDiscoveryGeneration.current !== workflow.generation) return;
+      if (!signedRequestLifetimes.isCurrent(workflow)) return;
       const nextDiscovery = projectDiscoveryStateFromResult(
         result,
         previousProjects,
@@ -1155,7 +1085,7 @@ export function NmrWorkspace({
         status: "httpStatus" in result ? result.httpStatus : result.status
       });
     } catch (error) {
-      if (projectDiscoveryGeneration.current !== workflow.generation) return;
+      if (!signedRequestLifetimes.isCurrent(workflow)) return;
       setProjectDiscovery({
         status: "invalid",
         message: safeDiscoveryActionError(error, "Project list could not be signed."),
@@ -1166,7 +1096,7 @@ export function NmrWorkspace({
         setDeveloperSnapshot(null);
       }
     } finally {
-      releaseActiveRequest(projectDiscoveryAbortController, workflow.controller);
+      signedRequestLifetimes.releaseController(workflow);
     }
   }
 
@@ -1177,10 +1107,7 @@ export function NmrWorkspace({
       analysisKindDiscovery.projectRef === project
         ? analysisKindDiscovery.analysisKinds
         : [];
-    const workflow = beginSignedWorkflow(
-      analysisKindDiscoveryGeneration,
-      analysisKindDiscoveryAbortController
-    );
+    const workflow = signedRequestLifetimes.begin("analysis-kind-discovery");
     if (
       credential === null ||
       !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
@@ -1191,7 +1118,7 @@ export function NmrWorkspace({
         projectRef: project,
         analysisKinds: previousKinds
       });
-      abortActiveRequest(analysisKindDiscoveryAbortController);
+      signedRequestLifetimes.cancel("analysis-kind-discovery");
       return;
     }
     setAnalysisKindDiscovery({
@@ -1216,7 +1143,7 @@ export function NmrWorkspace({
           cursor
         )
       });
-      if (analysisKindDiscoveryGeneration.current !== workflow.generation) return;
+      if (!signedRequestLifetimes.isCurrent(workflow)) return;
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot({
           owner: "analysis-kind-list",
@@ -1229,9 +1156,9 @@ export function NmrWorkspace({
         method: "GET",
         url: signed.signedRequest.url,
         headers: signed.signedRequest.headers,
-        signal: workflow.controller.signal
+        signal: workflow.signal
       });
-      if (analysisKindDiscoveryGeneration.current !== workflow.generation) return;
+      if (!signedRequestLifetimes.isCurrent(workflow)) return;
       const nextDiscovery = analysisKindDiscoveryStateFromResult(
         result,
         project,
@@ -1266,7 +1193,7 @@ export function NmrWorkspace({
         status: "httpStatus" in result ? result.httpStatus : result.status
       });
     } catch (error) {
-      if (analysisKindDiscoveryGeneration.current !== workflow.generation) return;
+      if (!signedRequestLifetimes.isCurrent(workflow)) return;
       setAnalysisKindDiscovery({
         status: "invalid",
         message: safeDiscoveryActionError(error, "Analysis kinds could not be signed."),
@@ -1278,16 +1205,13 @@ export function NmrWorkspace({
         setDeveloperSnapshot(null);
       }
     } finally {
-      releaseActiveRequest(analysisKindDiscoveryAbortController, workflow.controller);
+      signedRequestLifetimes.releaseController(workflow);
     }
   }
 
   async function runJobListFromCurrentCredential(cursor?: string) {
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
-    const workflow = beginSignedWorkflow(
-      jobListGeneration,
-      jobListAbortController
-    );
+    const workflow = signedRequestLifetimes.begin("job-list");
     if (
       credential === null ||
       !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
@@ -1296,7 +1220,7 @@ export function NmrWorkspace({
         status: "invalid",
         message: "Enter a valid HTTPS signing credential before listing jobs."
       });
-      abortActiveRequest(jobListAbortController);
+      signedRequestLifetimes.cancel("job-list");
       setDeveloperSnapshot(null);
       return;
     }
@@ -1315,7 +1239,6 @@ export function NmrWorkspace({
       loadingMore: cursor !== undefined,
       ...(cursor === undefined ? {} : { loadingCursor: cursor })
     });
-    const currentJobListGeneration = workflow.generation;
     try {
       const url = ports.buildJobListUrl(apiClient, {
         projectRef,
@@ -1331,7 +1254,7 @@ export function NmrWorkspace({
           cursor
         )
       });
-      if (jobListGeneration.current !== currentJobListGeneration) {
+      if (!signedRequestLifetimes.isCurrent(workflow)) {
         return;
       }
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
@@ -1351,9 +1274,9 @@ export function NmrWorkspace({
         method: "GET",
         url: signedJobList.signedRequest.url,
         headers: signedJobList.signedRequest.headers,
-        signal: workflow.controller.signal
+        signal: workflow.signal
       });
-      if (jobListGeneration.current !== currentJobListGeneration) {
+      if (!signedRequestLifetimes.isCurrent(workflow)) {
         return;
       }
       const nextJobList = jobListStateFromResult(
@@ -1427,7 +1350,7 @@ export function NmrWorkspace({
         status: "httpStatus" in result ? result.httpStatus : result.status
       });
     } catch (error) {
-      if (jobListGeneration.current !== currentJobListGeneration) {
+      if (!signedRequestLifetimes.isCurrent(workflow)) {
         return;
       }
       setJobList({
@@ -1440,16 +1363,13 @@ export function NmrWorkspace({
         setDeveloperSnapshot(null);
       }
     } finally {
-      releaseActiveRequest(jobListAbortController, workflow.controller);
+      signedRequestLifetimes.releaseController(workflow);
     }
   }
 
   function selectJob(nextJobRef: string) {
     if (nextJobRef === selectedJobRefRef.current) return;
-    abortActiveRequest(analysisResultListAbortController);
-    abortActiveRequest(analysisResultReadAbortController);
-    analysisResultListGeneration.current += 1;
-    analysisResultReadGeneration.current += 1;
+    signedRequestLifetimes.cancelMany(["result-list", "result-read"]);
     selectedJobRefRef.current = nextJobRef;
     setSelectedJobRef(nextJobRef);
     setJobCancellation((current) =>
@@ -1517,10 +1437,7 @@ export function NmrWorkspace({
       return;
     }
 
-    const workflow = beginSignedWorkflow(
-      jobCancellationGeneration,
-      jobCancellationAbortController
-    );
+    const workflow = signedRequestLifetimes.begin("job-cancellation");
     setJobCancellation({
       ...attempt,
       status: "preparing",
@@ -1537,7 +1454,7 @@ export function NmrWorkspace({
         ports,
         scopeSecrets: [attempt.jobRef]
       });
-      if (jobCancellationGeneration.current !== workflow.generation) return;
+      if (!signedRequestLifetimes.isCurrent(workflow)) return;
       requestSnapshot = {
         owner: "job-cancellation",
         method: signed.signedRequest.method,
@@ -1556,9 +1473,9 @@ export function NmrWorkspace({
         method: "PUT",
         url: signed.signedRequest.url,
         headers: signed.signedRequest.headers,
-        signal: workflow.controller.signal
+        signal: workflow.signal
       });
-      if (jobCancellationGeneration.current !== workflow.generation) return;
+      if (!signedRequestLifetimes.isCurrent(workflow)) return;
       const next = jobCancellationStateFromResult(
         result,
         attempt,
@@ -1566,8 +1483,7 @@ export function NmrWorkspace({
         priorOutcomeUnconfirmed
       );
       if (next.status === "committed") {
-        abortActiveRequest(jobListAbortController);
-        jobListGeneration.current += 1;
+        signedRequestLifetimes.cancel("job-list");
         setJobList((current) =>
           markRetainedJobCancelled(current, attempt.jobRef)
         );
@@ -1595,7 +1511,7 @@ export function NmrWorkspace({
         status: "httpStatus" in result ? result.httpStatus : result.status
       });
     } catch (error) {
-      if (jobCancellationGeneration.current !== workflow.generation) return;
+      if (!signedRequestLifetimes.isCurrent(workflow)) return;
       if (handedOff || priorOutcomeUnconfirmed) {
         setJobCancellation({
           ...attempt,
@@ -1639,14 +1555,13 @@ export function NmrWorkspace({
         }
       }
     } finally {
-      releaseActiveRequest(jobCancellationAbortController, workflow.controller);
+      signedRequestLifetimes.releaseController(workflow);
     }
   }
 
   function cancelJobCancellationPreparation() {
     if (jobCancellation.status !== "preparing") return;
-    abortActiveRequest(jobCancellationAbortController);
-    jobCancellationGeneration.current += 1;
+    signedRequestLifetimes.cancel("job-cancellation");
     setJobCancellation(
       jobCancellation.priorOutcomeUnconfirmed
         ? {
@@ -1664,8 +1579,7 @@ export function NmrWorkspace({
 
   function stopWaitingForJobCancellation() {
     if (jobCancellation.status !== "running") return;
-    abortActiveRequest(jobCancellationAbortController);
-    jobCancellationGeneration.current += 1;
+    signedRequestLifetimes.cancel("job-cancellation");
     setJobCancellation({
       ...jobCancellation,
       status: "unconfirmed",
@@ -1727,12 +1641,8 @@ export function NmrWorkspace({
       return;
     }
     const jobRef = selectedJobRef;
-    abortActiveRequest(analysisResultReadAbortController);
-    analysisResultReadGeneration.current += 1;
-    const workflow = beginSignedWorkflow(
-      analysisResultListGeneration,
-      analysisResultListAbortController
-    );
+    signedRequestLifetimes.cancel("result-read");
+    const workflow = signedRequestLifetimes.begin("result-list");
     const previousResults = analysisResultItems(analysisResults);
     setAnalysisResults({
       status: "running",
@@ -1753,14 +1663,14 @@ export function NmrWorkspace({
         ports,
         scopeSecrets: paginationRenderSecrets([jobRef], cursor)
       });
-      if (analysisResultListGeneration.current !== workflow.generation) return;
+      if (!signedRequestLifetimes.isCurrent(workflow)) return;
       const result = await ports.runJobAnalysisResultList({
         method: "GET",
         url: signed.signedRequest.url,
         headers: signed.signedRequest.headers,
-        signal: workflow.controller.signal
+        signal: workflow.signal
       });
-      if (analysisResultListGeneration.current !== workflow.generation) return;
+      if (!signedRequestLifetimes.isCurrent(workflow)) return;
       setAnalysisResults(
         analysisResultListStateFromResult(
           result,
@@ -1785,7 +1695,7 @@ export function NmrWorkspace({
         status: "httpStatus" in result ? result.httpStatus : result.status
       });
     } catch (error) {
-      if (analysisResultListGeneration.current !== workflow.generation) return;
+      if (!signedRequestLifetimes.isCurrent(workflow)) return;
       setAnalysisResults({
         status: "error",
         results: previousResults,
@@ -1796,7 +1706,7 @@ export function NmrWorkspace({
         setDeveloperSnapshot(null);
       }
     } finally {
-      releaseActiveRequest(analysisResultListAbortController, workflow.controller);
+      signedRequestLifetimes.releaseController(workflow);
     }
   }
 
@@ -1810,10 +1720,7 @@ export function NmrWorkspace({
       return;
     }
     const jobRef = selectedJobRef;
-    const workflow = beginSignedWorkflow(
-      analysisResultReadGeneration,
-      analysisResultReadAbortController
-    );
+    const workflow = signedRequestLifetimes.begin("result-read");
     setAnalysisResultRead({
       status: "running",
       analysisResultRef: item.analysisResultRef
@@ -1837,17 +1744,17 @@ export function NmrWorkspace({
         ports,
         scopeSecrets: [jobRef, item.analysisResultRef, item.resultFingerprint]
       });
-      if (analysisResultReadGeneration.current !== workflow.generation) return;
+      if (!signedRequestLifetimes.isCurrent(workflow)) return;
       const result = await ports.runJobAnalysisResultRead(
         {
           method: "GET",
           url: signed.signedRequest.url,
           headers: signed.signedRequest.headers,
-          signal: workflow.controller.signal
+          signal: workflow.signal
         },
         expected
       );
-      if (analysisResultReadGeneration.current !== workflow.generation) return;
+      if (!signedRequestLifetimes.isCurrent(workflow)) return;
       setAnalysisResultRead(
         analysisResultReadStateFromResult(result, item, signed.renderSecrets)
       );
@@ -1867,7 +1774,7 @@ export function NmrWorkspace({
         status: "httpStatus" in result ? result.httpStatus : result.status
       });
     } catch (error) {
-      if (analysisResultReadGeneration.current !== workflow.generation) return;
+      if (!signedRequestLifetimes.isCurrent(workflow)) return;
       setAnalysisResultRead({
         status: "error",
         item,
@@ -1877,7 +1784,7 @@ export function NmrWorkspace({
         setDeveloperSnapshot(null);
       }
     } finally {
-      releaseActiveRequest(analysisResultReadAbortController, workflow.controller);
+      signedRequestLifetimes.releaseController(workflow);
     }
   }
 
@@ -1927,9 +1834,7 @@ export function NmrWorkspace({
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun(
       retainPriorEvidence ? "job-create" : undefined
     );
-    abortActiveRequest(jobCreateAbortController);
-    jobCreateGeneration.current += 1;
-    const generation = jobCreateGeneration.current;
+    const workflow = signedRequestLifetimes.begin("job-create");
     if (
       credential === null ||
       !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
@@ -1943,6 +1848,7 @@ export function NmrWorkspace({
       if (!retainPriorEvidence) {
         clearMutationEvidence("job-create");
       }
+      signedRequestLifetimes.releaseController(workflow);
       return;
     }
 
@@ -1954,7 +1860,7 @@ export function NmrWorkspace({
         ports
       });
     } catch (error) {
-      if (jobCreateGeneration.current !== generation) return;
+      if (!signedRequestLifetimes.isCurrent(workflow)) return;
       setJobCreate(
         recordJobCreatePreHandoffFailure(
           signing,
@@ -1967,9 +1873,10 @@ export function NmrWorkspace({
       ) {
         clearMutationEvidence("job-create");
       }
+        signedRequestLifetimes.releaseController(workflow);
       return;
     }
-    if (jobCreateGeneration.current !== generation) return;
+    if (!signedRequestLifetimes.isCurrent(workflow)) return;
 
     const requestSnapshot: MutationDeveloperSnapshot = {
       owner: "job-create",
@@ -1985,8 +1892,6 @@ export function NmrWorkspace({
     );
 
     const awaiting = markJobCreateAwaitingConfirmation(signing);
-    const controller = new AbortController();
-    jobCreateAbortController.current = controller;
     setJobCreate(awaiting);
     let result: JobCreateResult;
     try {
@@ -1995,10 +1900,10 @@ export function NmrWorkspace({
         url: signedJobCreate.signedRequest.url,
         headers: signedJobCreate.signedRequest.headers,
         body: signedJobCreate.signedRequest.body,
-        signal: controller.signal
+        signal: workflow.signal
       });
     } catch {
-      if (jobCreateGeneration.current !== generation) return;
+      if (!signedRequestLifetimes.isCurrent(workflow)) return;
       setJobCreate(
         recordJobCreatePortFailure(
           awaiting,
@@ -2027,9 +1932,9 @@ export function NmrWorkspace({
       });
       return;
     } finally {
-      releaseActiveRequest(jobCreateAbortController, controller);
+      signedRequestLifetimes.releaseController(workflow);
     }
-    if (jobCreateGeneration.current !== generation) return;
+    if (!signedRequestLifetimes.isCurrent(workflow)) return;
 
     const nextJobCreate = recordJobCreateResult(
       awaiting,
@@ -2038,8 +1943,7 @@ export function NmrWorkspace({
     );
     setJobCreate(nextJobCreate);
     if (nextJobCreate.tag === "committed") {
-      abortActiveRequest(jobListAbortController);
-      jobListGeneration.current += 1;
+      signedRequestLifetimes.cancel("job-list");
       setJobList({ status: "idle" });
       selectJob(nextJobCreate.response.jobRef);
     }
@@ -2068,7 +1972,7 @@ export function NmrWorkspace({
 
   function cancelJobCreatePreparation() {
     if (jobCreate.tag !== "signing") return;
-    jobCreateGeneration.current += 1;
+    signedRequestLifetimes.cancel("job-create");
     setJobCreate(
       recordJobCreatePreHandoffFailure(
         jobCreate,
@@ -2084,8 +1988,7 @@ export function NmrWorkspace({
 
   function stopWaitingForJobSubmission() {
     if (jobCreate.tag !== "awaiting-confirmation") return;
-    abortActiveRequest(jobCreateAbortController);
-    jobCreateGeneration.current += 1;
+    signedRequestLifetimes.cancel("job-create");
     const stopped = stopWaitingForJobCreate(jobCreate);
     setJobCreate(stopped);
     const revise = (snapshot: MutationDeveloperSnapshot) => ({
@@ -3774,17 +3677,6 @@ async function buildSigningMaterialContext({
 
 function utf8ByteLength(value: string): number {
   return new TextEncoder().encode(value).byteLength;
-}
-
-function beginSignedWorkflow(
-  generation: { current: number },
-  controller: { current: AbortController | null }
-): { generation: number; controller: AbortController } {
-  abortActiveRequest(controller);
-  generation.current += 1;
-  const nextController = new AbortController();
-  controller.current = nextController;
-  return { generation: generation.current, controller: nextController };
 }
 
 function abortActiveRequest(controller: { current: AbortController | null }) {
