@@ -45,7 +45,7 @@ function body(overrides: Record<string, unknown> = {}): string {
 }
 
 function problem(status: number, title: string, detail?: string): Response {
-  return new Response(JSON.stringify({ status, title, detail, type: "urn:nmr-api:problem:test", instance: "urn:nmr-api:request:test", request_id: "request:test" }), { status, headers: { "content-type": "application/problem+json" } });
+  return new Response(JSON.stringify({ status, title, detail, type: "urn:nmr-api:problem:test", instance: "urn:nmr-api:request:test", request_id: "request:test" }), { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store", "x-request-id": "request:test" } });
 }
 
 describe("Job AnalysisResult read API boundary", () => {

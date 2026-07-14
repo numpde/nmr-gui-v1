@@ -1,7 +1,9 @@
 import {
   decodeProblemResponseEnvelope,
-  type ApiProblem
+  type ApiProblem,
+  type ProblemResponseContractIssue
 } from "../problem/problem-response";
+import { getProblemResponseContract } from "./contract";
 
 type SignedFetchRequestBase = {
   url: string;
@@ -20,7 +22,7 @@ type SignedFetchFailure =
       kind: "problem";
       httpStatus: number;
       problem: ApiProblem;
-      problemSource: ReturnType<typeof decodeProblemResponseEnvelope>["source"];
+      contractIssues?: readonly ProblemResponseContractIssue[];
     }
   | { kind: "network-error"; message: string }
   | { kind: "timeout" };
@@ -118,11 +120,19 @@ async function executeSignedFetch(
     rejectCaller(reason);
   };
   request.signal.addEventListener("abort", abortFromCaller, { once: true });
-  let receivedNonSuccessStatus: number | null = null;
+  let receivedNonSuccess: {
+    httpStatus: number;
+    contractIssues: readonly ProblemResponseContractIssue[];
+    requestId?: string;
+  } | null = null;
   const timeoutOutcome = (): SignedFetchFailure =>
-    receivedNonSuccessStatus === null
+    receivedNonSuccess === null
       ? { kind: "timeout" }
-      : fallbackProblem(receivedNonSuccessStatus);
+      : fallbackProblem(
+          receivedNonSuccess.httpStatus,
+          withContractIssue(receivedNonSuccess.contractIssues, "body"),
+          receivedNonSuccess.requestId
+        );
   let resolveTimeout!: (result: SignedFetchFailure) => void;
   const timeoutResult = new Promise<SignedFetchFailure>((resolve) => {
     resolveTimeout = resolve;
@@ -144,8 +154,12 @@ async function executeSignedFetch(
       success,
       transportController.signal,
       fetchImpl,
-      (httpStatus) => {
-        receivedNonSuccessStatus = httpStatus;
+      (httpStatus, contractIssues, requestId) => {
+        receivedNonSuccess = {
+          httpStatus,
+          contractIssues: [...contractIssues],
+          ...(requestId === undefined ? {} : { requestId })
+        };
       }
     )
       .catch((error: unknown): SignedFetchFailure => {
@@ -172,7 +186,11 @@ async function performSignedFetch(
   success: SignedSuccessExpectation,
   signal: AbortSignal,
   fetchImpl: typeof fetch,
-  observeNonSuccessStatus: (httpStatus: number) => void
+  observeNonSuccessStatus: (
+    httpStatus: number,
+    contractIssues: readonly ProblemResponseContractIssue[],
+    requestId: string | undefined
+  ) => void
 ): Promise<SignedJsonFetchResult | SignedNoContentFetchResult> {
     const response = await fetchImpl(request.url, {
       method: request.method,
@@ -186,8 +204,47 @@ async function performSignedFetch(
       redirect: "error",
       signal
     });
+    const problemContract = !response.ok
+      ? getProblemResponseContract()
+      : null;
+    const problemContractIssues: ProblemResponseContractIssue[] = [];
+    if (
+      problemContract !== null &&
+      response.headers.get("cache-control") !== problemContract.cacheControl
+    ) {
+      problemContractIssues.push("cache-control");
+    }
+    if (
+      problemContract !== null &&
+      !isMediaType(
+        response.headers.get("content-type"),
+        problemContract.contentType
+      )
+    ) {
+      problemContractIssues.push("content-type");
+    }
+    const responseRequestId = response.headers.get("x-request-id");
+    const validResponseRequestId =
+      problemContract !== null &&
+      responseRequestId !== null &&
+      responseRequestId.length >= problemContract.requestIdMinLength &&
+      responseRequestId.length <= problemContract.requestIdMaxLength
+        ? responseRequestId
+        : undefined;
+    if (
+      problemContract !== null &&
+      (responseRequestId === null ||
+        responseRequestId.length < problemContract.requestIdMinLength ||
+        responseRequestId.length > problemContract.requestIdMaxLength)
+    ) {
+      problemContractIssues.push("request-id");
+    }
     if (!response.ok) {
-      observeNonSuccessStatus(response.status);
+      observeNonSuccessStatus(
+        response.status,
+        problemContractIssues,
+        validResponseRequestId
+      );
     }
     if (response.ok && success.kind === "no-content") {
       await response.body?.cancel().catch(() => undefined);
@@ -238,7 +295,11 @@ async function performSignedFetch(
       );
     } catch (error) {
       if (!response.ok) {
-        return fallbackProblem(response.status);
+        return fallbackProblem(
+          response.status,
+          [...problemContractIssues, "body"],
+          validResponseRequestId
+        );
       }
       if (error instanceof ResponseTooLargeError) {
         return { kind: "response-too-large", httpStatus: response.status };
@@ -267,26 +328,62 @@ async function performSignedFetch(
       response.headers.get("content-type"),
       bodyText
     );
+    if (
+      decoded.source === "fallback" &&
+      !problemContractIssues.includes("content-type")
+    ) {
+      problemContractIssues.push("body");
+    }
+    if (
+      decoded.source === "problem-json" &&
+      responseRequestId !== decoded.problem.requestId &&
+      !problemContractIssues.includes("request-id")
+    ) {
+      problemContractIssues.push("request-id");
+    }
     return {
       kind: "problem",
       httpStatus: response.status,
-      problem: decoded.problem,
-      problemSource: decoded.source
+      problem:
+        decoded.source === "fallback" && validResponseRequestId !== undefined
+          ? { ...decoded.problem, requestId: validResponseRequestId }
+          : decoded.problem,
+      ...(problemContractIssues.length === 0
+        ? {}
+        : { contractIssues: problemContractIssues })
     };
 }
 
 function isJsonContentType(contentType: string | null): boolean {
-  return contentType?.split(";", 1)[0]?.trim().toLowerCase() === "application/json";
+  return isMediaType(contentType, "application/json");
 }
 
-function fallbackProblem(httpStatus: number): SignedFetchFailure {
+function isMediaType(contentType: string | null, expected: string): boolean {
+  return contentType?.split(";", 1)[0]?.trim().toLowerCase() === expected;
+}
+
+function fallbackProblem(
+  httpStatus: number,
+  contractIssues: readonly ProblemResponseContractIssue[] = [],
+  requestId?: string
+): SignedFetchFailure {
   const decoded = decodeProblemResponseEnvelope(httpStatus, null, "");
   return {
     kind: "problem",
     httpStatus,
-    problem: decoded.problem,
-    problemSource: decoded.source
+    problem:
+      requestId === undefined
+        ? decoded.problem
+        : { ...decoded.problem, requestId },
+    ...(contractIssues.length === 0 ? {} : { contractIssues })
   };
+}
+
+function withContractIssue(
+  issues: readonly ProblemResponseContractIssue[],
+  issue: ProblemResponseContractIssue
+): readonly ProblemResponseContractIssue[] {
+  return issues.includes(issue) ? issues : [...issues, issue];
 }
 
 async function readBoundedBody(response: Response, maxBytes: number): Promise<string> {

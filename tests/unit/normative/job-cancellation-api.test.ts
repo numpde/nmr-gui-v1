@@ -70,6 +70,20 @@ describe("Job cancellation API", () => {
     }
   );
 
+  it("preserves definitive rejection while reporting ProblemResponse drift", async () => {
+    const response = problemResponse(403);
+    response.headers.delete("cache-control");
+
+    await expect(
+      runJobCancellation(REQUEST, vi.fn(async () => response))
+    ).resolves.toMatchObject({
+      status: "rejected",
+      cause: "denied",
+      httpStatus: 403,
+      contractIssues: ["cache-control"]
+    });
+  });
+
   it.each([
     {
       name: "status/replay binding",
@@ -256,7 +270,7 @@ function problemResponse(httpStatus: number): Response {
     }),
     {
       status: httpStatus,
-      headers: { "content-type": "application/problem+json" }
+      headers: { "content-type": "application/problem+json", "cache-control": "no-store", "x-request-id": `req-${httpStatus}` }
     }
   );
 }

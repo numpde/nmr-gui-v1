@@ -65,7 +65,7 @@ describe("signed fetch transport", () => {
     expect(transportSignal?.aborted).toBe(false);
   });
 
-  it("decodes non-2xx problem JSON and reports its source", async () => {
+  it("decodes a contract-conforming non-2xx problem", async () => {
     const fetchImpl = vi.fn(async () =>
       new Response(JSON.stringify({
         status: 422,
@@ -75,15 +75,128 @@ describe("signed fetch transport", () => {
         request_id: "req-422"
       }), {
         status: 422,
-        headers: { "content-type": "application/problem+json; charset=utf-8" }
+        headers: {
+          "content-type": "application/problem+json; charset=utf-8",
+          "cache-control": "no-store",
+          "x-request-id": "req-422"
+        }
       })
     );
 
     await expect(executeSignedJsonFetch(request(), fetchImpl)).resolves.toMatchObject({
       kind: "problem",
       httpStatus: 422,
-      problem: { status: 422, title: "Invalid job" },
-      problemSource: "problem-json"
+      problem: { status: 422, title: "Invalid job" }
+    });
+  });
+
+  it("keeps a definitive Problem while reporting cache-policy drift", async () => {
+    const response = new Response(JSON.stringify({
+      status: 403,
+      title: "Denied",
+      type: "urn:nmr-api:problem:denied",
+      instance: "urn:nmr-api:request:req-403",
+      request_id: "req-403"
+    }), {
+      status: 403,
+      headers: {
+        "content-type": "application/problem+json",
+        "x-request-id": "req-403"
+      }
+    });
+
+    await expect(
+      executeSignedJsonFetch(request(), vi.fn(async () => response))
+    ).resolves.toEqual({
+      kind: "problem",
+      httpStatus: 403,
+      problem: {
+        status: 403,
+        title: "Denied",
+        type: "urn:nmr-api:problem:denied",
+        requestId: "req-403"
+      },
+      contractIssues: ["cache-control"]
+    });
+  });
+
+  it.each([
+    [undefined, "req-403"],
+    ["different-request", "req-403"],
+    ["req-403", "different-request"]
+  ])(
+    "reports missing or conflicting response correlation: header=%s body=%s",
+    async (headerRequestId, bodyRequestId) => {
+      const response = new Response(JSON.stringify({
+        status: 403,
+        title: "Denied",
+        type: "urn:nmr-api:problem:denied",
+        instance: "urn:nmr-api:request:req-403",
+        request_id: bodyRequestId
+      }), {
+        status: 403,
+        headers: {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          ...(headerRequestId === undefined
+            ? {}
+            : { "x-request-id": headerRequestId })
+        }
+      });
+
+      await expect(
+        executeSignedJsonFetch(request(), vi.fn(async () => response))
+      ).resolves.toMatchObject({ contractIssues: ["request-id"] });
+    }
+  );
+
+  it.each([
+    { detail: "" },
+    { detail: 7 },
+    { code: "" },
+    { code: false }
+  ])("reports a schema-invalid optional Problem field: %j", async (field) => {
+    const response = new Response(JSON.stringify({
+      status: 403,
+      title: "Denied",
+      type: "urn:nmr-api:problem:denied",
+      instance: "urn:nmr-api:request:req-403",
+      request_id: "req-403",
+      ...field
+    }), {
+      status: 403,
+      headers: {
+        "content-type": "application/problem+json",
+        "cache-control": "no-store",
+        "x-request-id": "req-403"
+      }
+    });
+
+    await expect(
+      executeSignedJsonFetch(request(), vi.fn(async () => response))
+    ).resolves.toMatchObject({ contractIssues: ["body"] });
+  });
+
+  it("rejects ambiguous duplicate Problem members without losing correlation", async () => {
+    const response = new Response(
+      '{"status":403,"title":"Denied","type":"urn:nmr-api:problem:denied","instance":"urn:nmr-api:request:req-403","request_id":"other","request_id":"req-403"}',
+      {
+        status: 403,
+        headers: {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "x-request-id": "req-403"
+        }
+      }
+    );
+
+    await expect(
+      executeSignedJsonFetch(request(), vi.fn(async () => response))
+    ).resolves.toEqual({
+      kind: "problem",
+      httpStatus: 403,
+      problem: { status: 403, title: "HTTP 403", requestId: "req-403" },
+      contractIssues: ["body"]
     });
   });
 
@@ -213,7 +326,11 @@ describe("signed fetch transport", () => {
       }),
       {
         status: 401,
-        headers: { "content-type": "application/problem+json" }
+        headers: {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "x-request-id": "request:test"
+        }
       }
     );
 
@@ -276,7 +393,11 @@ describe("signed fetch transport", () => {
   it("uses a fallback problem for malformed UTF-8 in a non-success response", async () => {
     const response = new Response(new Uint8Array([0x7b, 0xff, 0x7d]), {
       status: 403,
-      headers: { "content-type": "application/problem+json" }
+      headers: {
+        "content-type": "application/problem+json",
+        "cache-control": "no-store",
+        "x-request-id": "request:test"
+      }
     });
 
     await expect(
@@ -284,8 +405,8 @@ describe("signed fetch transport", () => {
     ).resolves.toEqual({
       kind: "problem",
       httpStatus: 403,
-      problem: { status: 403, title: "HTTP 403" },
-      problemSource: "fallback"
+      problem: { status: 403, title: "HTTP 403", requestId: "request:test" },
+      contractIssues: ["body"]
     });
   });
 
@@ -296,7 +417,11 @@ describe("signed fetch transport", () => {
       }
     }), {
       status: 503,
-      headers: { "content-type": "application/problem+json" }
+      headers: {
+        "content-type": "application/problem+json",
+        "cache-control": "no-store",
+        "x-request-id": "request:test"
+      }
     });
 
     await expect(
@@ -304,8 +429,8 @@ describe("signed fetch transport", () => {
     ).resolves.toEqual({
       kind: "problem",
       httpStatus: 503,
-      problem: { status: 503, title: "HTTP 503" },
-      problemSource: "fallback"
+      problem: { status: 503, title: "HTTP 503", requestId: "request:test" },
+      contractIssues: ["body"]
     });
   });
 
@@ -315,7 +440,11 @@ describe("signed fetch transport", () => {
       vi.useFakeTimers();
       const response = new Response(new ReadableStream(), {
         status: httpStatus,
-        headers: { "content-type": "application/problem+json" }
+        headers: {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "x-request-id": "request:test"
+        }
       });
       const pending = executeSignedJsonFetch(request(), vi.fn(async () => response));
 
@@ -324,8 +453,12 @@ describe("signed fetch transport", () => {
       await expect(pending).resolves.toEqual({
         kind: "problem",
         httpStatus,
-        problem: { status: httpStatus, title: `HTTP ${httpStatus}` },
-        problemSource: "fallback"
+        problem: {
+          status: httpStatus,
+          title: `HTTP ${httpStatus}`,
+          requestId: "request:test"
+        },
+        contractIssues: ["body"]
       });
     }
   );
@@ -554,6 +687,8 @@ describe("signed fetch transport", () => {
       status: 503,
       headers: {
         "content-type": "application/problem+json",
+        "cache-control": "no-store",
+        "x-request-id": "request:test",
         "content-length": String(SIGNED_FETCH_MAX_RESPONSE_BYTES + 1)
       }
     });
@@ -563,8 +698,8 @@ describe("signed fetch transport", () => {
     ).resolves.toEqual({
       kind: "problem",
       httpStatus: 503,
-      problem: { status: 503, title: "HTTP 503" },
-      problemSource: "fallback"
+      problem: { status: 503, title: "HTTP 503", requestId: "request:test" },
+      contractIssues: ["body"]
     });
   });
 });

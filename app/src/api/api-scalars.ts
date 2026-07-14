@@ -1,3 +1,5 @@
+import { isWellFormedUnicode } from "../protocol/unicode";
+
 export const JOB_LIST_CURSOR_PATTERN = "^[A-Za-z0-9_-]+$";
 export const PROJECT_LIST_CURSOR_PATTERN = "^[A-Za-z0-9_-]+$";
 export const ANALYSIS_KIND_LIST_CURSOR_PATTERN = "^[A-Za-z0-9_-]+$";
@@ -26,6 +28,7 @@ const RAW_SIGNED_PATH_SEGMENT_RE =
 export function isPublicNonEmptyText(value: unknown): value is string {
   return (
     typeof value === "string" &&
+    isWellFormedUnicode(value) &&
     value.length > 0 &&
     value.trim() === value &&
     !PUBLIC_NON_EMPTY_TEXT_RE.test(value)

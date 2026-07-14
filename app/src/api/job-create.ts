@@ -1,4 +1,7 @@
-import type { ApiProblem } from "../problem/problem-response";
+import {
+  problemResponseEvidence,
+  type ProblemResponseEvidence
+} from "../problem/problem-response";
 
 import type { ApiClient } from "./client";
 import {
@@ -48,11 +51,10 @@ export type JobCreateSuccess = {
 
 export type JobCreateResult =
   | { status: "committed"; httpStatus: 200 | 201; response: JobCreateSuccess }
-  | {
+  | ({
       status: "rejected";
       httpStatus: number;
-      problem: ApiProblem;
-    }
+    } & ProblemResponseEvidence)
   | {
       status: "unconfirmed";
       cause: "timeout" | "network-error";
@@ -66,13 +68,12 @@ export type JobCreateResult =
       httpStatus: number;
       message: string;
     }
-  | {
+  | ({
       status: "unconfirmed";
       cause: "unconfirmed-response";
       httpStatus: number;
       message: string;
-      problem: ApiProblem;
-    };
+    } & ProblemResponseEvidence);
 
 export function buildJobCreateUrl(apiClient: ApiClient): string {
   return apiClient.url(buildJobCreatePath());
@@ -114,19 +115,19 @@ export async function runJobCreate(
     };
   }
   if (result.kind === "problem") {
-    const { httpStatus, problem } = result;
+    const { httpStatus } = result;
     if (isDefinitiveJobCreateRejectionStatus(httpStatus)) {
       return {
         status: "rejected",
         httpStatus,
-        problem
+        ...problemResponseEvidence(result)
       };
     }
     return {
       status: "unconfirmed",
       cause: "unconfirmed-response",
       httpStatus,
-      problem,
+      ...problemResponseEvidence(result),
       message:
         "Job-create acceptance is unconfirmed because the API did not return a definitive outcome. Retry the same submission."
     };

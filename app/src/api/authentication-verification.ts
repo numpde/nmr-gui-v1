@@ -1,4 +1,7 @@
-import type { ApiProblem } from "../problem/problem-response";
+import {
+  problemResponseEvidence,
+  type ProblemResponseEvidence
+} from "../problem/problem-response";
 
 import type { ApiClient } from "./client";
 import { getAuthenticationVerificationOperation } from "./contract";
@@ -16,8 +19,8 @@ export type SignedAuthenticationVerificationRequest = {
 
 export type AuthenticationVerificationResult =
   | { status: "success"; httpStatus: 204 }
-  | { status: "authentication-failure"; httpStatus: 401; problem: ApiProblem }
-  | { status: "problem"; httpStatus: number; problem: ApiProblem }
+  | ({ status: "authentication-failure"; httpStatus: 401 } & ProblemResponseEvidence)
+  | ({ status: "problem"; httpStatus: number } & ProblemResponseEvidence)
   | {
       status: "malformed-response";
       httpStatus: number;
@@ -72,13 +75,13 @@ export async function runAuthenticationVerification(
       return {
         status: "authentication-failure",
         httpStatus: 401,
-        problem: result.problem
+        ...problemResponseEvidence(result)
       };
     }
     return {
       status: "problem",
       httpStatus: result.httpStatus,
-      problem: result.problem
+      ...problemResponseEvidence(result)
     };
   }
   if (result.kind === "timeout") {

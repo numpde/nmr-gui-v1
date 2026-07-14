@@ -54,7 +54,7 @@ function problem(status: number, title: string, detail?: string): Response {
       instance: "urn:nmr-api:request:test",
       request_id: "request:test"
     }),
-    { status, headers: { "content-type": "application/problem+json" } }
+    { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store", "x-request-id": "request:test" } }
   );
 }
 

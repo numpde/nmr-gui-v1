@@ -17,6 +17,11 @@ import {
   RESOURCE_REF_PATTERN
 } from "./api-scalars";
 import { hasExactKeys } from "./api-response-shape";
+import {
+  DuplicateJsonObjectNameError,
+  parseJsonWithUniqueObjectNames
+} from "../protocol/strict-json";
+import { isWellFormedUnicode } from "../protocol/unicode";
 
 type PublicApiContract = {
   components?: unknown;
@@ -63,6 +68,9 @@ const JOB_ANALYSIS_RESULT_READ_PATH_TEMPLATE =
   "/v1/jobs/{job_ref}/analysis-results/{analysis_result_ref}";
 const UNSAFE_PATH_SEGMENT_RE = /[/?#%\\\s]/;
 const JOB_CREATE_REQUEST_SCHEMA = "JobCreateRequestV1";
+const JOB_SPECIFICATION_SCHEMA = "JobSpecificationV1";
+const JSON_INTEGER_TREE_SCHEMA = "JsonIntegerTreeV1";
+const PROBLEM_DETAILS_SCHEMA = "ProblemDetailsV1";
 const JOB_CREATE_RESPONSE_SCHEMA = "JobCreateResponseV1";
 const JOB_LIST_RESPONSE_SCHEMA = "JobListResponseV1";
 const JOB_READ_RESPONSE_SCHEMA = "JobReadResponseV1";
@@ -202,6 +210,79 @@ export type ApiOperation = {
   pathTemplate: string;
 };
 
+export type ProblemResponseContract = {
+  cacheControl: "no-store";
+  contentType: "application/problem+json";
+  requestIdMinLength: 1;
+  requestIdMaxLength: 128;
+};
+
+export function getProblemResponseContract(): ProblemResponseContract {
+  const response = getComponentResponse("ProblemResponse");
+  const headers = response?.headers;
+  const cacheControl = isRecord(headers) ? headers["Cache-Control"] : undefined;
+  const requestId = isRecord(headers) ? headers["X-Request-ID"] : undefined;
+  const schema = getComponentSchema(PROBLEM_DETAILS_SCHEMA);
+  const properties = schema?.properties;
+  if (
+    !response ||
+    !hasExactKeys(response, ["content", "description", "headers"]) ||
+    typeof response.description !== "string" ||
+    !isRecord(headers) ||
+    !hasExactKeys(headers, ["Cache-Control", "X-Request-ID"]) ||
+    !isRecord(cacheControl) ||
+    !isRecord(cacheControl.schema) ||
+    !hasExactKeys(cacheControl.schema, ["const", "type"]) ||
+    cacheControl.schema.type !== "string" ||
+    cacheControl.schema.const !== "no-store" ||
+    !isRecord(requestId) ||
+    !isRecord(requestId.schema) ||
+    !hasExactKeys(requestId.schema, ["maxLength", "minLength", "type"]) ||
+    requestId.schema.type !== "string" ||
+    requestId.schema.minLength !== 1 ||
+    requestId.schema.maxLength !== 128 ||
+    getProblemContentSchemaRef(response) !==
+      `#/components/schemas/${PROBLEM_DETAILS_SCHEMA}` ||
+    !schema ||
+    !hasExactKeys(schema, [
+      "additionalProperties",
+      "properties",
+      "required",
+      "type"
+    ]) ||
+    schema.type !== "object" ||
+    schema.additionalProperties !== true ||
+    !hasSameStringSet(schema.required, [
+      "type",
+      "title",
+      "status",
+      "instance",
+      "request_id"
+    ]) ||
+    !isRecord(properties) ||
+    !hasExactKeys(properties, [
+      "code",
+      "detail",
+      "instance",
+      "request_id",
+      "status",
+      "title",
+      "type"
+    ]) ||
+    !hasProblemDetailsProperties(properties)
+  ) {
+    throw new Error(
+      "API contract ProblemResponse must keep its reviewed media, cache, request-ID, and problem-details shape."
+    );
+  }
+  return {
+    cacheControl: "no-store",
+    contentType: "application/problem+json",
+    requestIdMinLength: 1,
+    requestIdMaxLength: 128
+  };
+}
+
 export type AuthenticationVerificationOperation = {
   method: "GET";
   pathTemplate: typeof AUTHENTICATION_VERIFICATION_PATH_TEMPLATE;
@@ -213,6 +294,7 @@ export type AuthenticationVerificationOperation = {
 };
 
 export function getAuthenticationVerificationOperation(): AuthenticationVerificationOperation {
+  getProblemResponseContract();
   const pathItem = publicApiContract.paths[AUTHENTICATION_VERIFICATION_PATH_TEMPLATE];
   if (!isRecord(pathItem) || pathItem.parameters !== undefined) {
     throw new Error(
@@ -503,6 +585,7 @@ function getJobAnalysisResultListContractOperation(): PublicApiOperation {
 }
 
 function getJobAnalysisResultReadContractOperation(): PublicApiOperation {
+  getProblemResponseContract();
   const operation = getContractGetOperation(
     JOB_ANALYSIS_RESULT_READ_PATH_TEMPLATE,
     "job-analysis-result-read"
@@ -512,6 +595,7 @@ function getJobAnalysisResultReadContractOperation(): PublicApiOperation {
     operation["x-nmr-requires-content-digest"] !== false ||
     operation["x-nmr-max-body-bytes"] !== 0 ||
     operation["x-nmr-max-query-bytes"] !== 0 ||
+    !hasReviewedProblemResponseRefs(operation.responses) ||
     !hasRequiredPathParameterSchemaRef(
       operation.parameters,
       "job_ref",
@@ -563,11 +647,13 @@ function assertDiscoveryGetOperation(
   operation: PublicApiOperation,
   operationName: string
 ): void {
+  getProblemResponseContract();
   if (
     !requiresNmrHttpSignatures(operation.security) ||
     operation["x-nmr-requires-content-digest"] !== false ||
     operation["x-nmr-max-body-bytes"] !== 0 ||
-    !isPositiveInteger(operation["x-nmr-max-query-bytes"])
+    !isPositiveInteger(operation["x-nmr-max-query-bytes"]) ||
+    !hasReviewedProblemResponseRefs(operation.responses)
   ) {
     throw new Error(
       `API contract ${operationName} operation must be signed, bodyless, and query-bounded.`
@@ -576,6 +662,7 @@ function assertDiscoveryGetOperation(
 }
 
 function getJobCreateContractOperation(): PublicApiOperation {
+  getProblemResponseContract();
   const pathItem = publicApiContract.paths[JOB_CREATE_PATH_TEMPLATE];
   if (!isRecord(pathItem)) {
     throw new Error("API contract does not expose the job-create route.");
@@ -596,7 +683,8 @@ function getJobCreateContractOperation(): PublicApiOperation {
     operation["x-nmr-request-schema-id"] !== JOB_CREATE_REQUEST_SCHEMA_ID ||
     operation["x-nmr-specification-schema-id"] !==
       JOB_SPECIFICATION_SCHEMA_ID ||
-    operation["x-nmr-response-schema-id"] !== JOB_CREATE_RESPONSE_SCHEMA_ID
+    operation["x-nmr-response-schema-id"] !== JOB_CREATE_RESPONSE_SCHEMA_ID ||
+    !hasReviewedProblemResponseRefs(operation.responses)
   ) {
     throw new Error(
       "API contract job-create operation must be signed, content-bearing, and budgeted."
@@ -614,6 +702,22 @@ function getJobCreateContractOperation(): PublicApiOperation {
   }
   if (
     !hasClosedObjectSchema(JOB_CREATE_REQUEST_SCHEMA, JOB_CREATE_REQUEST_KEYS) ||
+    !hasExactPropertySchemaRef(
+      JOB_CREATE_REQUEST_SCHEMA,
+      "specification",
+      JOB_SPECIFICATION_SCHEMA
+    ) ||
+    !hasDeclaredSchemaId(
+      JOB_SPECIFICATION_SCHEMA,
+      JOB_SPECIFICATION_SCHEMA_ID
+    ) ||
+    !hasExactKeys(getComponentSchema(JOB_SPECIFICATION_SCHEMA) ?? {}, [
+      "$ref",
+      "x-nmr-schema-id"
+    ]) ||
+    getComponentSchema(JOB_SPECIFICATION_SCHEMA)?.$ref !==
+      `#/components/schemas/${JSON_INTEGER_TREE_SCHEMA}` ||
+    !hasJsonIntegerTreeSchema() ||
     !hasReviewedSchemaId(
       JOB_CREATE_RESPONSE_SCHEMA,
       JOB_CREATE_RESPONSE_SCHEMA_ID
@@ -628,6 +732,7 @@ function getJobCreateContractOperation(): PublicApiOperation {
 }
 
 function getJobCancellationContractOperation(): PublicApiOperation {
+  getProblemResponseContract();
   const pathItem = publicApiContract.paths[JOB_CANCELLATION_PATH_TEMPLATE];
   if (!isRecord(pathItem) || !isRecord(pathItem.put)) {
     throw new Error(
@@ -648,6 +753,7 @@ function getJobCancellationContractOperation(): PublicApiOperation {
     operation["x-nmr-max-body-bytes"] !== 0 ||
     operation["x-nmr-max-query-bytes"] !== 0 ||
     operation.requestBody !== undefined ||
+    !hasReviewedProblemResponseRefs(operation.responses) ||
     !Array.isArray(operation.parameters) ||
     operation.parameters.length !== 1 ||
     !hasRequiredPathParameterSchemaRef(
@@ -729,6 +835,22 @@ function hasResponseEntries(
   );
 }
 
+function hasReviewedProblemResponseRefs(responses: unknown): boolean {
+  if (!isRecord(responses)) return false;
+  const problemResponses = Object.entries(responses).filter(
+    ([status]) => !/^2[0-9]{2}$/.test(status)
+  );
+  return (
+    problemResponses.length > 0 &&
+    problemResponses.every(
+      ([, response]) =>
+        isRecord(response) &&
+        hasExactKeys(response, ["$ref"]) &&
+        response.$ref === "#/components/responses/ProblemResponse"
+    )
+  );
+}
+
 function hasExactNumberArray(value: unknown, expected: readonly number[]): boolean {
   return (
     Array.isArray(value) &&
@@ -750,6 +872,7 @@ function isUniqueHttpStatusArray(value: unknown): value is number[] {
 }
 
 function getJobListContractOperation(): PublicApiOperation {
+  getProblemResponseContract();
   const pathItem = publicApiContract.paths[JOB_LIST_PATH_TEMPLATE];
   if (!isRecord(pathItem)) {
     throw new Error("API contract does not expose the job-list route.");
@@ -763,7 +886,8 @@ function getJobListContractOperation(): PublicApiOperation {
     !requiresNmrHttpSignatures(operation.security) ||
     operation["x-nmr-requires-content-digest"] !== false ||
     operation["x-nmr-max-body-bytes"] !== 0 ||
-    !isPositiveInteger(operation["x-nmr-max-query-bytes"])
+    !isPositiveInteger(operation["x-nmr-max-query-bytes"]) ||
+    !hasReviewedProblemResponseRefs(operation.responses)
   ) {
     throw new Error(
       "API contract job-list operation must be signed, bodyless, and query-bounded."
@@ -919,8 +1043,13 @@ export function parseJobSpecificationJson(value: string): JsonIntegerTree {
   assertJsonContainerDepth(value, maximumDepth);
   let parsed: unknown;
   try {
-    parsed = JSON.parse(value);
-  } catch {
+    parsed = parseJsonWithUniqueObjectNames(value);
+  } catch (error) {
+    if (error instanceof DuplicateJsonObjectNameError) {
+      throw new Error(
+        "Job-create specification must not contain duplicate object names."
+      );
+    }
     throw new Error("Job-create specification must be valid JSON.");
   }
   return normalizeJsonIntegerTree(parsed, maximumDepth);
@@ -957,8 +1086,13 @@ export function parseJobCreateBody(bodyText: string): JobCreateRequestBody {
   assertJsonContainerDepth(bodyText, maximumDepth + 1, maximumDepth);
   let value: unknown;
   try {
-    value = JSON.parse(bodyText);
-  } catch {
+    value = parseJsonWithUniqueObjectNames(bodyText);
+  } catch (error) {
+    if (error instanceof DuplicateJsonObjectNameError) {
+      throw new Error(
+        "Signed Job-create request body must not contain duplicate object names."
+      );
+    }
     throw new Error("Signed Job-create request body must be valid JSON.");
   }
   if (
@@ -1343,6 +1477,119 @@ function getComponentSchema(name: string): Record<string, unknown> | undefined {
   return isRecord(schema) ? schema : undefined;
 }
 
+function getComponentResponse(name: string): Record<string, unknown> | undefined {
+  const components = publicApiContract.components;
+  if (!isRecord(components) || !isRecord(components.responses)) {
+    return undefined;
+  }
+  const response = components.responses[name];
+  return isRecord(response) ? response : undefined;
+}
+
+function getProblemContentSchemaRef(
+  response: Record<string, unknown>
+): unknown {
+  const content = response.content;
+  if (!isRecord(content) || !hasExactKeys(content, ["application/problem+json"])) {
+    return undefined;
+  }
+  const representation = content["application/problem+json"];
+  return isRecord(representation) &&
+    hasExactKeys(representation, ["schema"]) &&
+    isRecord(representation.schema) &&
+    hasExactKeys(representation.schema, ["$ref"])
+    ? representation.schema.$ref
+    : undefined;
+}
+
+function hasProblemDetailsProperties(
+  properties: Record<string, unknown>
+): boolean {
+  const nonEmptyText = ["code", "detail", "instance", "title", "type"].every(
+    (name) => {
+      const property = properties[name];
+      return (
+        isRecord(property) &&
+        hasExactKeys(property, ["minLength", "type"]) &&
+        property.type === "string" &&
+        property.minLength === 1
+      );
+    }
+  );
+  const requestId = properties.request_id;
+  const status = properties.status;
+  return (
+    nonEmptyText &&
+    isRecord(requestId) &&
+    hasExactKeys(requestId, ["maxLength", "minLength", "type"]) &&
+    requestId.type === "string" &&
+    requestId.minLength === 1 &&
+    requestId.maxLength === 128 &&
+    isRecord(status) &&
+    hasExactKeys(status, ["maximum", "minimum", "type"]) &&
+    status.type === "integer" &&
+    status.minimum === 100 &&
+    status.maximum === 599
+  );
+}
+
+function hasJsonIntegerTreeSchema(): boolean {
+  const schema = getComponentSchema(JSON_INTEGER_TREE_SCHEMA);
+  if (
+    !schema ||
+    !hasExactKeys(schema, ["description", "oneOf"]) ||
+    typeof schema.description !== "string"
+  ) {
+    return false;
+  }
+  const oneOf = schema.oneOf;
+  if (!Array.isArray(oneOf) || oneOf.length !== 6) return false;
+  const recursiveRef = `#/components/schemas/${JSON_INTEGER_TREE_SCHEMA}`;
+  return (
+    ["null", "string", "boolean", "integer"].every((type) =>
+      oneOf.some(
+        (branch) =>
+          isRecord(branch) &&
+          hasExactKeys(branch, ["type"]) &&
+          branch.type === type
+      )
+    ) &&
+    oneOf.some(
+      (branch) =>
+        isRecord(branch) &&
+        hasExactKeys(branch, ["items", "type"]) &&
+        branch.type === "array" &&
+        isRecord(branch.items) &&
+        hasExactKeys(branch.items, ["$ref"]) &&
+        branch.items.$ref === recursiveRef
+    ) &&
+    oneOf.some(
+      (branch) =>
+        isRecord(branch) &&
+        hasExactKeys(branch, ["additionalProperties", "type"]) &&
+        branch.type === "object" &&
+        isRecord(branch.additionalProperties) &&
+        hasExactKeys(branch.additionalProperties, ["$ref"]) &&
+        branch.additionalProperties.$ref === recursiveRef
+    )
+  );
+}
+
+function hasExactPropertySchemaRef(
+  schemaName: string,
+  propertyName: string,
+  referencedSchemaName: string
+): boolean {
+  const schema = getComponentSchema(schemaName);
+  const properties = schema?.properties;
+  const property = isRecord(properties) ? properties[propertyName] : undefined;
+  return (
+    isRecord(property) &&
+    hasExactKeys(property, ["$ref"]) &&
+    property.$ref === `#/components/schemas/${referencedSchemaName}`
+  );
+}
+
 function hasJsonRequestBodySchema(
   operation: Record<string, unknown>,
   schemaName: string
@@ -1399,6 +1646,7 @@ function hasAuthenticationVerificationResponses(
   return ["401", "503", "default"].every(
     (status) =>
       isRecord(responses[status]) &&
+      hasExactKeys(responses[status], ["$ref"]) &&
       responses[status].$ref === "#/components/responses/ProblemResponse"
   );
 }
@@ -1775,8 +2023,12 @@ function normalizeJsonIntegerTree(
   maximumDepth: number,
   depth = 0
 ): JsonIntegerTree {
-  if (value === null || typeof value === "string" || typeof value === "boolean") {
+  if (value === null || typeof value === "boolean") {
     return value;
+  }
+  if (typeof value === "string") {
+    if (isWellFormedUnicode(value)) return value;
+    throw new Error("Job-create specification strings must be valid Unicode.");
   }
   if (typeof value === "number") {
     // Browser JSON numbers outside Number.isSafeInteger cannot be preserved as
@@ -1808,6 +2060,9 @@ function normalizeJsonIntegerTree(
     Object.getOwnPropertyDescriptors(value)
   )) {
     if (!descriptor.enumerable) continue;
+    if (!isWellFormedUnicode(key)) {
+      throw new Error("Job-create specification object names must be valid Unicode.");
+    }
     if (!("value" in descriptor)) {
       throw new Error("Job-create specification must be a JSON integer tree.");
     }

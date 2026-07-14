@@ -62,6 +62,7 @@ describe("job-create API contract helper", () => {
 
   it.each([
     ["job_ref", { jobRef: "" }],
+    ["job_ref", { jobRef: "job:\ud800" }],
     ["operation_ref", { operationRef: " operation:one" }],
     ["project_ref", { projectRef: "project:alpha " }],
     ["analysis_kind_ref", { analysisKindRef: "analysis:\u200Bnmr" }]
@@ -219,6 +220,35 @@ describe("job-create API contract helper", () => {
   it("accepts empty object names allowed by the public specification schema", () => {
     expect(parseJobSpecificationJson('{"":null}')).toEqual({ "": null });
     expect(parseJobSpecificationJson('{"toJSON":1}')).toEqual({ toJSON: 1 });
+  });
+
+  it("rejects duplicate object names before changing the visible specification", () => {
+    expect(() => parseJobSpecificationJson('{"basis":1,"basis":2}')).toThrow(
+      "Job-create specification must not contain duplicate object names."
+    );
+    expect(() =>
+      parseJobSpecificationJson('{"nested":{"basis":1,"b\\u0061sis":2}}')
+    ).toThrow("Job-create specification must not contain duplicate object names.");
+  });
+
+  it("rejects lone surrogates while accepting Unicode scalar strings", () => {
+    expect(() => parseJobSpecificationJson('{"value":"\\ud800"}')).toThrow(
+      "Job-create specification strings must be valid Unicode."
+    );
+    expect(() => parseJobSpecificationJson('{"\\udc00":null}')).toThrow(
+      "Job-create specification object names must be valid Unicode."
+    );
+    expect(parseJobSpecificationJson('{"value":"😀"}')).toEqual({ value: "😀" });
+  });
+
+  it("rejects duplicate names in an externally supplied signed body", () => {
+    expect(() =>
+      parseJobCreateBody(
+        '{"job_ref":"job:one","job_ref":"job:two","operation_ref":"operation:one","project_ref":"project:alpha","analysis_kind_ref":"analysis:nmr","specification":null}'
+      )
+    ).toThrow(
+      "Signed Job-create request body must not contain duplicate object names."
+    );
   });
 
   it("serializes an owned request envelope despite ambient hooks", () => {

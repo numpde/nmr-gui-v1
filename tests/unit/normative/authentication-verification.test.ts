@@ -134,7 +134,7 @@ function problemResponse(httpStatus: number, title: string): Response {
     }),
     {
       status: httpStatus,
-      headers: { "content-type": "application/problem+json" }
+      headers: { "content-type": "application/problem+json", "cache-control": "no-store", "x-request-id": `req-${httpStatus}` }
     }
   );
 }

@@ -79,6 +79,7 @@ import {
   readVerboseLogging,
   writeVerboseLogging
 } from "../../diagnostics/verbose-preference-storage";
+import type { ProblemResponseEvidence } from "../../problem/problem-response";
 import {
   AnalysisResultsPanel,
   type AnalysisResultListState,
@@ -273,6 +274,7 @@ type DeveloperOutcome =
       status: number;
       summary: string;
       requestId?: string;
+      contractIssues?: ProblemResponseEvidence["contractIssues"];
     }
   | {
       kind: "transport";
@@ -2343,6 +2345,9 @@ function WorkspacePanel({
   );
   const jobCreateHasRetry =
     jobCreate.tag === "unconfirmed" || jobCreate.tag === "rejected";
+  const jobCreateRetryOrigin = jobCreateHasRetry
+    ? new URL(jobCreate.attempt.url).origin
+    : null;
   const jobCreateRetryBlock = !jobCreateHasRetry
     ? null
     : !jobCreateOriginAllowsRetry
@@ -2357,7 +2362,7 @@ function WorkspacePanel({
   let jobCreateStatusMessage = jobCreateMessage(jobCreate);
   if (jobCreateRetryBlock === "origin") {
     jobCreateStatusMessage =
-      "This submission targets a different API origin. Restore that origin to retry the preserved submission.";
+      `This submission targets a different API origin. Restore ${jobCreateRetryOrigin} to retry the preserved submission.`;
   } else if (jobCreateRetryBlock === "credential-import") {
     jobCreateStatusMessage +=
       " Finish or cancel credential replacement before retrying.";
@@ -3255,7 +3260,8 @@ function JobCancellationPanel({
           </button>
           {state.apiOrigin !== currentApiOrigin ? (
             <p role="status">
-              Restore the original API origin before retrying this request.
+              Restore API origin <strong>{state.apiOrigin}</strong> before
+              retrying this request.
             </p>
           ) : null}
           <button
@@ -3743,7 +3749,10 @@ function safeJobCreateActionError(error: unknown): string {
     "Job-create analysis_kind_ref must be public non-empty text.",
     "Job-create body exceeds the API contract body budget.",
     "Job-create specification must be valid JSON.",
+    "Job-create specification must not contain duplicate object names.",
     "Job-create specification must be a JSON integer tree.",
+    "Job-create specification strings must be valid Unicode.",
+    "Job-create specification object names must be valid Unicode.",
     `Job-create specification exceeds the API contract nesting-depth limit of ${getJobSpecificationMaxDepth()}.`
   ]);
   return safeMessages.has(error.message) ? error.message : fallback;
@@ -3915,7 +3924,7 @@ function developerSnapshotFromResult(
       outcome: { kind: "response", status: result.httpStatus }
     };
   }
-  return developerResponseOutcome(result.httpStatus, result.problem, secrets);
+  return developerResponseOutcome(result.httpStatus, result, secrets);
 }
 
 function developerSnapshotFromUnconfirmedJobCreateResult(
@@ -3935,7 +3944,7 @@ function developerSnapshotFromUnconfirmedJobCreateResult(
     case "unconfirmed-response":
       return developerResponseOutcome(
         result.httpStatus,
-        result.problem,
+        result,
         secrets
       );
     case "response-too-large":
@@ -3990,14 +3999,15 @@ function developerSnapshotFromDiscoveryResult(
   if (result.status === "success") {
     return { outcome: { kind: "response", status: result.httpStatus } };
   }
-  return developerResponseOutcome(result.httpStatus, result.problem, secrets);
+  return developerResponseOutcome(result.httpStatus, result, secrets);
 }
 
 function developerResponseOutcome(
   status: number,
-  problem: { title: string; requestId?: string },
+  response: ProblemResponseEvidence,
   secrets: readonly string[]
 ): Pick<DeveloperSnapshot, "outcome"> {
+  const { problem } = response;
   return {
     outcome: {
       kind: "response",
@@ -4005,7 +4015,10 @@ function developerResponseOutcome(
       summary: redactText(problem.title, secrets),
       ...(problem.requestId === undefined
         ? {}
-        : { requestId: redactText(problem.requestId, secrets) })
+        : { requestId: redactText(problem.requestId, secrets) }),
+      ...(response.contractIssues === undefined
+        ? {}
+        : { contractIssues: response.contractIssues })
     }
   };
 }
@@ -4235,7 +4248,7 @@ function developerSnapshotFromJobCancellationResult(
     return { outcome: { kind: "response", status: result.httpStatus } };
   }
   if (result.status === "rejected") {
-    return developerResponseOutcome(result.httpStatus, result.problem, secrets);
+    return developerResponseOutcome(result.httpStatus, result, secrets);
   }
   if (!("httpStatus" in result)) {
     return {
@@ -4247,7 +4260,7 @@ function developerSnapshotFromJobCancellationResult(
     };
   }
   if (result.cause === "unconfirmed-response") {
-    return developerResponseOutcome(result.httpStatus, result.problem, secrets);
+    return developerResponseOutcome(result.httpStatus, result, secrets);
   }
   return {
     outcome: {

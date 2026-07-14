@@ -470,7 +470,7 @@ describe("job-create API transport", () => {
       invalidUtf8Json('{"status":401,"title":"Invalid ~ signature"}'),
       {
         status: 401,
-        headers: { "content-type": "application/problem+json" }
+        headers: { "content-type": "application/problem+json", "cache-control": "no-store", "x-request-id": "request:test" }
       }
     );
 
@@ -479,7 +479,8 @@ describe("job-create API transport", () => {
     ).resolves.toEqual({
       status: "rejected",
       httpStatus: 401,
-      problem: { status: 401, title: "HTTP 401" }
+      problem: { status: 401, title: "HTTP 401", requestId: "request:test" },
+      contractIssues: ["body"]
     });
   });
 
@@ -488,6 +489,7 @@ describe("job-create API transport", () => {
       status: 503,
       headers: {
         "content-type": "application/problem+json",
+        "x-request-id": "request:test",
         "content-length": String(1024 * 1024 + 1)
       }
     });
@@ -498,7 +500,8 @@ describe("job-create API transport", () => {
       status: "unconfirmed",
       cause: "unconfirmed-response",
       httpStatus: 503,
-      problem: { status: 503, title: "HTTP 503" },
+      problem: { status: 503, title: "HTTP 503", requestId: "request:test" },
+      contractIssues: ["cache-control", "body"],
       message: "Job-create acceptance is unconfirmed because the API did not return a definitive outcome. Retry the same submission."
     });
   });
@@ -516,7 +519,7 @@ describe("job-create API transport", () => {
         }),
         {
           status: httpStatus,
-          headers: { "content-type": "application/problem+json" }
+          headers: { "content-type": "application/problem+json", "cache-control": "no-store", "x-request-id": `req-${httpStatus}` }
         }
       );
 
@@ -594,7 +597,7 @@ describe("job-create API transport", () => {
           request_id: "req-401"
         }), {
           status: 401,
-          headers: { "content-type": "application/problem+json" }
+          headers: { "content-type": "application/problem+json", "cache-control": "no-store", "x-request-id": "req-401" }
         })
     );
     const clockLikeAuthFailure = vi.fn(
@@ -610,7 +613,7 @@ describe("job-create API transport", () => {
           }),
           {
             status: 403,
-            headers: { "content-type": "application/problem+json" }
+            headers: { "content-type": "application/problem+json", "cache-control": "no-store", "x-request-id": "req-403" }
           }
         )
     );
@@ -658,6 +661,7 @@ describe("job-create API transport", () => {
       cause: "unconfirmed-response",
       httpStatus: 502,
       problem: { status: 502, title: "HTTP 502" },
+      contractIssues: ["cache-control", "content-type", "request-id"],
       message: "Job-create acceptance is unconfirmed because the API did not return a definitive outcome. Retry the same submission."
     });
     await expect(

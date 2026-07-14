@@ -561,7 +561,7 @@ describe("job-list API transport", () => {
           }),
           {
             status: 401,
-            headers: { "content-type": "application/problem+json" }
+            headers: { "content-type": "application/problem+json", "cache-control": "no-store", "x-request-id": "req-401" }
           }
         )
     );
@@ -578,7 +578,7 @@ describe("job-list API transport", () => {
           }),
           {
             status: 403,
-            headers: { "content-type": "application/problem+json" }
+            headers: { "content-type": "application/problem+json", "cache-control": "no-store", "x-request-id": "req-403" }
           }
         )
     );
@@ -624,7 +624,8 @@ describe("job-list API transport", () => {
     ).resolves.toEqual({
       status: "problem",
       httpStatus: 502,
-      problem: { status: 502, title: "HTTP 502" }
+      problem: { status: 502, title: "HTTP 502" },
+      contractIssues: ["cache-control", "content-type", "request-id"]
     });
     await expect(
       runJobList(signedJobListRequest(), networkFailure)

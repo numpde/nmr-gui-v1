@@ -1,4 +1,7 @@
-import type { ApiProblem } from "../problem/problem-response";
+import {
+  problemResponseEvidence,
+  type ProblemResponseEvidence
+} from "../problem/problem-response";
 
 import type { ApiClient } from "./client";
 import {
@@ -43,12 +46,11 @@ export type JobCancellationResult =
       httpStatus: 200 | 201;
       response: JobCancellationSuccess;
     }
-  | {
+  | ({
       status: "rejected";
       cause: "invalid-request" | "authentication-failure" | "denied";
       httpStatus: 400 | 401 | 403;
-      problem: ApiProblem;
-    }
+    } & ProblemResponseEvidence)
   | {
       status: "unconfirmed";
       cause: "timeout" | "network-error";
@@ -60,13 +62,12 @@ export type JobCancellationResult =
       httpStatus: number;
       message: string;
     }
-  | {
+  | ({
       status: "unconfirmed";
       cause: "unconfirmed-response";
       httpStatus: number;
-      problem: ApiProblem;
       message: string;
-    };
+    } & ProblemResponseEvidence);
 
 export function buildJobCancellationUrl(
   apiClient: ApiClient,
@@ -113,7 +114,7 @@ export async function runJobCancellation(
         status: "rejected",
         cause: "invalid-request",
         httpStatus: 400,
-        problem: result.problem
+        ...problemResponseEvidence(result)
       };
     }
     if (result.httpStatus === 401) {
@@ -121,7 +122,7 @@ export async function runJobCancellation(
         status: "rejected",
         cause: "authentication-failure",
         httpStatus: 401,
-        problem: result.problem
+        ...problemResponseEvidence(result)
       };
     }
     if (result.httpStatus === 403) {
@@ -129,14 +130,14 @@ export async function runJobCancellation(
         status: "rejected",
         cause: "denied",
         httpStatus: 403,
-        problem: result.problem
+        ...problemResponseEvidence(result)
       };
     }
     return {
       status: "unconfirmed",
       cause: "unconfirmed-response",
       httpStatus: result.httpStatus,
-      problem: result.problem,
+      ...problemResponseEvidence(result),
       message: "The API did not return a definitive Job-cancellation outcome."
     };
   }

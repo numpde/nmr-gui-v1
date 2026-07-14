@@ -645,6 +645,7 @@ describe("repository shape", () => {
       "diagnostics",
       "features",
       "problem",
+      "protocol",
       "styles",
       "ui"
     ];
@@ -693,6 +694,13 @@ describe("repository shape", () => {
       if (relativePath.startsWith("app/src/problem/")) {
         expect(resolvedImports).not.toContainEqual(
           expect.stringMatching(/^app\/src\/(?:api|auth|features|ui)\//)
+        );
+      }
+      if (relativePath.startsWith("app/src/protocol/")) {
+        expect(resolvedImports).not.toContainEqual(
+          expect.stringMatching(
+            /^app\/src\/(?:api|auth|features|problem|ui)\//
+          )
         );
       }
       if (!relativePath.startsWith("app/src/api/")) {

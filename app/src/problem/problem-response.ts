@@ -1,3 +1,6 @@
+import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
+import { isWellFormedUnicode } from "../protocol/unicode";
+
 export type ApiProblem = {
   status: number;
   title: string;
@@ -6,12 +9,35 @@ export type ApiProblem = {
   requestId?: string;
 };
 
+export type ProblemResponseContractIssue =
+  | "body"
+  | "cache-control"
+  | "content-type"
+  | "request-id";
+
+export type ProblemResponseEvidence = {
+  problem: ApiProblem;
+  contractIssues?: readonly ProblemResponseContractIssue[];
+};
+
+export function problemResponseEvidence(
+  response: ProblemResponseEvidence
+): ProblemResponseEvidence {
+  return {
+    problem: response.problem,
+    ...(response.contractIssues === undefined
+      ? {}
+      : { contractIssues: response.contractIssues })
+  };
+}
+
 export type DecodedProblemResponse = {
   problem: ApiProblem;
   source: "problem-json" | "fallback";
 };
 
 type ProblemJson = {
+  code?: unknown;
   status?: unknown;
   title?: unknown;
   detail?: unknown;
@@ -39,7 +65,7 @@ export function decodeProblemResponseEnvelope(
 ): DecodedProblemResponse {
   if (isProblemJsonContentType(contentType)) {
     try {
-      const parsed: unknown = JSON.parse(bodyText);
+      const parsed = parseJsonWithUniqueObjectNames(bodyText);
       if (isRecord(parsed)) {
         const authoritative = isContractProblemJson(status, parsed);
         return {
@@ -72,12 +98,22 @@ function isContractProblemJson(
     isNonEmptyString(value.title) &&
     isNonEmptyString(value.type) &&
     isNonEmptyString(value.instance) &&
-    optionalRequestId(value.request_id) !== undefined
+    optionalRequestId(value.request_id) !== undefined &&
+    isOptionalNonEmptyString(value.detail) &&
+    isOptionalNonEmptyString(value.code)
   );
 }
 
+function isOptionalNonEmptyString(value: unknown): boolean {
+  return value === undefined || isNonEmptyString(value);
+}
+
 function isNonEmptyString(value: unknown): value is string {
-  return typeof value === "string" && value.trim() !== "";
+  return (
+    typeof value === "string" &&
+    isWellFormedUnicode(value) &&
+    value.trim() !== ""
+  );
 }
 
 function isProblemJsonContentType(contentType: string | null): boolean {
@@ -114,7 +150,12 @@ function problemFromJson(status: number, problemJson: ProblemJson): ApiProblem {
 }
 
 function optionalRequestId(value: unknown): string | undefined {
-  if (typeof value !== "string" || value.trim() === "" || value.length > 128) {
+  if (
+    typeof value !== "string" ||
+    !isWellFormedUnicode(value) ||
+    value.trim() === "" ||
+    value.length > 128
+  ) {
     return undefined;
   }
   return value;

@@ -146,7 +146,7 @@ describe("analysis-kind-list API boundary", () => {
             request_id: `test-${status}`
           }), {
             status,
-            headers: { "content-type": "application/problem+json" }
+            headers: { "content-type": "application/problem+json", "cache-control": "no-store", "x-request-id": `test-${status}` }
           })
       );
     await expect(

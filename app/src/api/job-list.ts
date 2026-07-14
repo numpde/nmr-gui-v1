@@ -1,4 +1,8 @@
-import type { ApiProblem } from "../problem/problem-response";
+import {
+  problemResponseEvidence,
+  type ApiProblem,
+  type ProblemResponseEvidence
+} from "../problem/problem-response";
 
 import type { ApiClient } from "./client";
 import { isAuthStatus } from "./api-problem-classification";
@@ -43,8 +47,8 @@ export type JobListSuccess = {
 
 export type JobListResult =
   | { status: "success"; httpStatus: number; response: JobListSuccess }
-  | { status: "auth-failure"; httpStatus: number; problem: ApiProblem }
-  | { status: "problem"; httpStatus: number; problem: ApiProblem }
+  | ({ status: "auth-failure"; httpStatus: number } & ProblemResponseEvidence)
+  | ({ status: "problem"; httpStatus: number } & ProblemResponseEvidence)
   | { status: "malformed-success"; httpStatus: number; problem: ApiProblem }
   | { status: "timeout"; message: string }
   | { status: "response-too-large"; httpStatus: number; message: string }
@@ -82,11 +86,11 @@ export async function runJobList(
     };
   }
   if (result.kind === "problem") {
-    const { httpStatus, problem } = result;
+    const { httpStatus } = result;
     if (isAuthStatus(httpStatus)) {
-      return { status: "auth-failure", httpStatus, problem };
+      return { status: "auth-failure", httpStatus, ...problemResponseEvidence(result) };
     }
-    return { status: "problem", httpStatus, problem };
+    return { status: "problem", httpStatus, ...problemResponseEvidence(result) };
   }
   return {
     status: "network-error",

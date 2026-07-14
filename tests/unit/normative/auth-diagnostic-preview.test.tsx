@@ -1516,6 +1516,37 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(runJobCreate).not.toHaveBeenCalled();
   });
 
+  it("explains ambiguous duplicate specification names before signing", async () => {
+    const user = userEvent.setup();
+    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "committed",
+      httpStatus: 201,
+      response: validJobCreateResponse()
+    }));
+    render(
+      <AuthDiagnostic
+        runtimeConfig={RUNTIME_CONFIG}
+        authPreviewPorts={{ signSigningMaterial, runJobCreate }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user, '{"basis":1,"b\\u0061sis":2}');
+    signSigningMaterial.mockClear();
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "Job-create specification must not contain duplicate object names."
+        )
+      ).toBeTruthy();
+    });
+    expect(signSigningMaterial).not.toHaveBeenCalled();
+    expect(runJobCreate).not.toHaveBeenCalled();
+  });
+
   it("blocks over-depth job-create specifications before signing", async () => {
     const user = userEvent.setup();
     const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
@@ -2107,12 +2138,12 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(blockedRetry.disabled).toBe(true);
     expect(
       screen.getByText(
-        "This submission targets a different API origin. Restore that origin to retry the preserved submission."
+        "This submission targets a different API origin. Restore https://api.example.test to retry the preserved submission."
       )
     ).toBeTruthy();
     expect(document.activeElement).toBe(
       screen.getByText(
-        "This submission targets a different API origin. Restore that origin to retry the preserved submission."
+        "This submission targets a different API origin. Restore https://api.example.test to retry the preserved submission."
       )
     );
     expect(screen.queryByRole("button", { name: "Load projects" })).toBeNull();
@@ -3644,7 +3675,8 @@ describe("NMR workspace credential and signed workflows", () => {
       status: "rejected",
       cause: "denied",
       httpStatus: 403,
-      problem: { status: 403, title: "Forbidden" }
+      problem: { status: 403, title: "Forbidden" },
+      contractIssues: ["cache-control"]
     }));
     render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} authPreviewPorts={{
       runJobList,
@@ -3662,6 +3694,10 @@ describe("NMR workspace credential and signed workflows", () => {
     });
     expect(screen.queryByText(/signing credential was not accepted/)).toBeNull();
     expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
+    expect(
+      (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
+        .value
+    ).toContain('"contractIssues": [\n      "cache-control"');
   });
 
   it("commits cancellation to its captured Job when selection changes in flight", async () => {
