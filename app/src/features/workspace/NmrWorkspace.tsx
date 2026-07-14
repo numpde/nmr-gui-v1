@@ -300,6 +300,21 @@ type DeveloperSnapshot = {
   outcome?: DeveloperOutcome;
 };
 
+type MutationOwner = "job-create" | "job-cancellation";
+type MutationDeveloperSnapshot = DeveloperSnapshot & { owner: MutationOwner };
+type DeveloperDetails = {
+  snapshot: DeveloperSnapshot;
+  mutationRunId?: number;
+};
+type MutationEvidenceRecord = {
+  snapshot: MutationDeveloperSnapshot;
+  mutationRunId: number;
+};
+type MutationDeveloperEvidence = Partial<
+  Record<MutationOwner, MutationEvidenceRecord>
+>;
+type EvidenceRetention = "replace" | "preserve" | "clear";
+
 type SignedBodylessContext<Method extends "GET" | "PUT"> = {
   signedRequest: Awaited<ReturnType<typeof signRfc9421SigningMaterial>> & {
     method: Method;
@@ -369,8 +384,14 @@ export function NmrWorkspace({
     })
   );
   const analysisKindRefRef = useRef("");
-  const [developerSnapshot, setDeveloperSnapshot] =
-    useState<DeveloperSnapshot | null>(null);
+  const [developerDetails, setDeveloperDetails] =
+    useState<DeveloperDetails | null>(null);
+  const developerSnapshot = developerDetails?.snapshot ?? null;
+  function setDeveloperSnapshot(snapshot: DeveloperSnapshot | null) {
+    setDeveloperDetails(snapshot === null ? null : { snapshot });
+  }
+  const [mutationDeveloperEvidence, setMutationDeveloperEvidence] =
+    useState<MutationDeveloperEvidence>({});
   const [verboseLogging, setVerboseLogging] = useState(readVerboseLogging);
   const verboseLoggingRef = useRef(verboseLogging);
   const authenticationVerificationGeneration = useRef(0);
@@ -388,6 +409,8 @@ export function NmrWorkspace({
   const jobListAbortController = useRef<AbortController | null>(null);
   const jobCancellationAbortController = useRef<AbortController | null>(null);
   const jobCreateAbortController = useRef<AbortController | null>(null);
+  const jobCancellationEvidenceRunId = useRef<number | null>(null);
+  const jobCreateEvidenceRunId = useRef<number | null>(null);
   const analysisResultListAbortController = useRef<AbortController | null>(null);
   const analysisResultReadAbortController = useRef<AbortController | null>(null);
   const importGeneration = useRef(0);
@@ -400,10 +423,67 @@ export function NmrWorkspace({
     retainedOwner?: DeveloperSnapshot["owner"]
   ): number {
     developerDetailsRunId.current += 1;
-    setDeveloperSnapshot((snapshot) =>
-      snapshot?.owner === retainedOwner ? snapshot : null
+    setDeveloperDetails((current) =>
+      current?.snapshot.owner === retainedOwner ? current : null
     );
     return developerDetailsRunId.current;
+  }
+
+  function publishMutationEvidence(
+    snapshot: MutationDeveloperSnapshot,
+    runId: number,
+    retention: EvidenceRetention
+  ) {
+    setMutationDeveloperEvidence((current) => {
+      if (retention === "preserve") return current;
+      const next = { ...current };
+      if (retention === "replace") {
+        next[snapshot.owner] = { snapshot, mutationRunId: runId };
+      } else delete next[snapshot.owner];
+      return next;
+    });
+    if (developerDetailsRunId.current === runId) {
+      setDeveloperDetails({ snapshot, mutationRunId: runId });
+    }
+  }
+
+  function reviseMutationEvidence(
+    owner: MutationOwner,
+    runId: number,
+    revise: (snapshot: MutationDeveloperSnapshot) => MutationDeveloperSnapshot
+  ) {
+    setMutationDeveloperEvidence((current) => {
+      const record = current[owner];
+      return record === undefined || record.mutationRunId !== runId
+        ? current
+        : {
+            ...current,
+            [owner]: { ...record, snapshot: revise(record.snapshot) }
+          };
+    });
+    setDeveloperDetails((current) => {
+      if (
+        current === null ||
+        current.mutationRunId !== runId ||
+        current.snapshot.owner !== owner
+      ) return current;
+      return {
+        ...current,
+        snapshot: revise({ ...current.snapshot, owner })
+      };
+    });
+  }
+
+  function clearMutationEvidence(owner: MutationOwner) {
+    setMutationDeveloperEvidence((current) => {
+      if (current[owner] === undefined) return current;
+      const next = { ...current };
+      delete next[owner];
+      return next;
+    });
+    setDeveloperDetails((current) =>
+      current?.snapshot.owner === owner ? null : current
+    );
   }
 
   const ports = useMemo<WorkspacePorts>(
@@ -451,6 +531,18 @@ export function NmrWorkspace({
   function invalidateSignedResults(
     reason: "credential-change" | "origin-change"
   ) {
+    const preserveCancellationEvidence =
+      jobCancellation.status === "running" ||
+      jobCancellation.status === "unconfirmed" ||
+      jobCancellation.status === "not-tracked" ||
+      (jobCancellation.status === "preparing" &&
+        jobCancellation.priorOutcomeUnconfirmed);
+    const preserveJobCreateEvidence =
+      jobCreate.tag === "unconfirmed" ||
+      (reason === "origin-change" &&
+        (jobCreate.tag === "awaiting-confirmation" ||
+          (jobCreate.tag === "signing" &&
+            jobCreate.resume.tag === "unconfirmed")));
     abortActiveRequest(authenticationVerificationAbortController);
     abortActiveRequest(projectDiscoveryAbortController);
     abortActiveRequest(analysisKindDiscoveryAbortController);
@@ -510,14 +602,17 @@ export function NmrWorkspace({
             createJobSubmissionIdentity
           )
     );
-    // Job-create details are historical submission evidence. Their URL records
-    // the old origin, so origin invalidation must not race workflow state to
-    // decide whether they survive.
-    setDeveloperSnapshot((snapshot) =>
-      snapshot?.owner === "job-cancellation" ||
-        (snapshot?.owner === "job-create" &&
-          (reason === "origin-change" || jobCreate.tag === "unconfirmed"))
-        ? snapshot
+    setMutationDeveloperEvidence((current) => {
+      const next = { ...current };
+      if (!preserveCancellationEvidence) delete next["job-cancellation"];
+      if (!preserveJobCreateEvidence) delete next["job-create"];
+      return next;
+    });
+    setDeveloperDetails((current) =>
+      (current?.snapshot.owner === "job-cancellation" &&
+        preserveCancellationEvidence) ||
+      (current?.snapshot.owner === "job-create" && preserveJobCreateEvidence)
+        ? current
         : null
     );
   }
@@ -579,10 +674,11 @@ export function NmrWorkspace({
       current.status === "confirming" ? { status: "idle" } : current
     );
     setAnalysisKindDiscovery({ status: "idle" });
-    setDeveloperSnapshot((snapshot) =>
-      snapshot !== null && ["analysis-kind-list", "job-list", "job-create", "result-list", "result-read"].includes(snapshot.owner)
+    clearMutationEvidence("job-create");
+    setDeveloperDetails((current) =>
+      current !== null && ["analysis-kind-list", "job-list", "result-list", "result-read"].includes(current.snapshot.owner)
         ? null
-        : snapshot
+        : current
     );
     projectRefRef.current = nextProjectRef;
     setProjectRef(nextProjectRef);
@@ -605,9 +701,7 @@ export function NmrWorkspace({
     }
     abortActiveRequest(jobCreateAbortController);
     jobCreateGeneration.current += 1;
-    setDeveloperSnapshot((snapshot) =>
-      snapshot?.owner === "job-create" ? null : snapshot
-    );
+    clearMutationEvidence("job-create");
     analysisKindRefRef.current = nextAnalysisKindRef;
     setJobCreate((current) =>
       editJobCreateDraft(
@@ -624,9 +718,7 @@ export function NmrWorkspace({
     }
     abortActiveRequest(jobCreateAbortController);
     jobCreateGeneration.current += 1;
-    setDeveloperSnapshot((snapshot) =>
-      snapshot?.owner === "job-create" ? null : snapshot
-    );
+    clearMutationEvidence("job-create");
     if (nextDraft.analysisKindRef !== undefined) {
       analysisKindRefRef.current = nextDraft.analysisKindRef;
     }
@@ -639,9 +731,7 @@ export function NmrWorkspace({
     if (jobCreate.tag !== "committed") return;
     abortActiveRequest(jobCreateAbortController);
     jobCreateGeneration.current += 1;
-    setDeveloperSnapshot((snapshot) =>
-      snapshot?.owner === "job-create" ? null : snapshot
-    );
+    clearMutationEvidence("job-create");
     setJobCreate((current) =>
       startNewJobCreate(current, createJobSubmissionIdentity())
     );
@@ -1357,14 +1447,16 @@ export function NmrWorkspace({
     );
     setAnalysisResults({ status: "idle" });
     setAnalysisResultRead({ status: "idle" });
-    setDeveloperSnapshot((snapshot) =>
-      snapshot?.owner === "result-list" || snapshot?.owner === "result-read"
+    setDeveloperDetails((current) =>
+      current?.snapshot.owner === "result-list" ||
+      current?.snapshot.owner === "result-read"
         ? null
-        : snapshot
+        : current
     );
   }
 
   function beginJobCancellation(jobRef: string) {
+    clearMutationEvidence("job-cancellation");
     setJobCancellation({
       status: "confirming",
       jobRef,
@@ -1385,6 +1477,7 @@ export function NmrWorkspace({
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun(
       priorOutcomeUnconfirmed ? "job-cancellation" : undefined
     );
+    if (!priorOutcomeUnconfirmed) clearMutationEvidence("job-cancellation");
     const failPreparation = (initialMessage: string, retryMessage: string) => {
       setJobCancellation({
         ...attempt,
@@ -1424,6 +1517,7 @@ export function NmrWorkspace({
       priorOutcomeUnconfirmed
     });
     let handedOff = false;
+    let requestSnapshot: MutationDeveloperSnapshot | null = null;
     try {
       const url = ports.buildJobCancellationUrl(apiClient, attempt.jobRef);
       const signed = await buildSignedBodylessContext({
@@ -1434,14 +1528,18 @@ export function NmrWorkspace({
         scopeSecrets: [attempt.jobRef]
       });
       if (jobCancellationGeneration.current !== workflow.generation) return;
-      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
-        setDeveloperSnapshot({
-          owner: "job-cancellation",
-          method: signed.signedRequest.method,
-          url: developerSnapshotUrl(signed.signedRequest.url, signed.renderSecrets),
-          headers: signed.redactedHeaders
-        });
-      }
+      requestSnapshot = {
+        owner: "job-cancellation",
+        method: signed.signedRequest.method,
+        url: developerSnapshotUrl(signed.signedRequest.url, signed.renderSecrets),
+        headers: signed.redactedHeaders
+      };
+      jobCancellationEvidenceRunId.current = currentDeveloperDetailsRunId;
+      publishMutationEvidence(
+        requestSnapshot,
+        currentDeveloperDetailsRunId,
+        priorOutcomeUnconfirmed ? "preserve" : "replace"
+      );
       setJobCancellation({ ...attempt, status: "running" });
       handedOff = true;
       const result = await ports.runJobCancellation({
@@ -1465,18 +1563,21 @@ export function NmrWorkspace({
         );
       }
       setJobCancellation(next);
-      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
-        setDeveloperSnapshot({
-          owner: "job-cancellation",
-          method: signed.signedRequest.method,
-          url: developerSnapshotUrl(signed.signedRequest.url, signed.renderSecrets),
-          headers: signed.redactedHeaders,
+      publishMutationEvidence(
+        {
+          ...requestSnapshot,
           ...developerSnapshotFromJobCancellationResult(
             result,
             signed.renderSecrets
           )
-        });
-      }
+        },
+        currentDeveloperDetailsRunId,
+        next.status === "unconfirmed"
+          ? priorOutcomeUnconfirmed
+            ? "preserve"
+            : "replace"
+          : "clear"
+      );
       verboseLog({
         enabled: verboseLoggingRef.current,
         label: "job-cancellation",
@@ -1503,22 +1604,27 @@ export function NmrWorkspace({
           )
         });
       }
-      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
-        if (!priorOutcomeUnconfirmed && !handedOff) {
-          setDeveloperSnapshot(null);
-        } else if (handedOff) {
-          setDeveloperSnapshot((snapshot) =>
-            snapshot?.owner === "job-cancellation"
-              ? {
-                  ...snapshot,
-                  outcome: {
-                    kind: "client",
-                    cause: "port-failure",
-                    message:
-                      "The cancellation transport failed after request handoff; its outcome is unconfirmed."
-                  }
-                }
-              : snapshot
+      if (!priorOutcomeUnconfirmed && !handedOff) {
+        clearMutationEvidence("job-cancellation");
+      } else if (handedOff && requestSnapshot !== null) {
+        const outcome = {
+          kind: "client" as const,
+          cause: "port-failure" as const,
+          message:
+            "The cancellation transport failed after request handoff; its outcome is unconfirmed."
+        };
+        if (priorOutcomeUnconfirmed) {
+          if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+            setDeveloperDetails({
+              snapshot: { ...requestSnapshot, outcome },
+              mutationRunId: currentDeveloperDetailsRunId
+            });
+          }
+        } else {
+          publishMutationEvidence(
+            { ...requestSnapshot, outcome },
+            currentDeveloperDetailsRunId,
+            "replace"
           );
         }
       }
@@ -1541,6 +1647,9 @@ export function NmrWorkspace({
           }
         : { status: "idle" }
     );
+    if (!jobCancellation.priorOutcomeUnconfirmed) {
+      clearMutationEvidence("job-cancellation");
+    }
   }
 
   function stopWaitingForJobCancellation() {
@@ -1553,18 +1662,21 @@ export function NmrWorkspace({
       message:
         "Stopped waiting locally. The cancellation may still have committed; retry the same cancellation to resolve it."
     });
-    setDeveloperSnapshot((snapshot) =>
-      snapshot?.owner === "job-cancellation"
-        ? {
-            ...snapshot,
-            outcome: {
-              kind: "client",
-              cause: "stopped-waiting",
-              message: "Stopped waiting for the Job-cancellation response."
-            }
-          }
-        : snapshot
-    );
+    const revise = (snapshot: MutationDeveloperSnapshot) => ({
+      ...snapshot,
+      outcome: {
+        kind: "client" as const,
+        cause: "stopped-waiting" as const,
+        message: "Stopped waiting for the Job-cancellation response."
+      }
+    });
+    if (jobCancellationEvidenceRunId.current !== null) {
+      reviseMutationEvidence(
+        "job-cancellation",
+        jobCancellationEvidenceRunId.current,
+        revise
+      );
+    }
   }
 
   function stopTrackingJobCancellation() {
@@ -1776,7 +1888,7 @@ export function NmrWorkspace({
           safeJobCreateActionError(error)
         )
       );
-      setDeveloperSnapshot(null);
+      clearMutationEvidence("job-create");
       return;
     }
     const signing = beginJobCreateSigning(jobCreate, prepared);
@@ -1801,7 +1913,7 @@ export function NmrWorkspace({
   async function executeJobCreateSigning(
     signing: JobCreateSigningWorkflow
   ) {
-    const retainPriorEvidence = signing.resume.tag !== "editing";
+    const retainPriorEvidence = signing.resume.tag === "unconfirmed";
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun(
       retainPriorEvidence ? "job-create" : undefined
     );
@@ -1819,7 +1931,7 @@ export function NmrWorkspace({
         )
       );
       if (!retainPriorEvidence) {
-        setDeveloperSnapshot(null);
+        clearMutationEvidence("job-create");
       }
       return;
     }
@@ -1843,20 +1955,24 @@ export function NmrWorkspace({
         !retainPriorEvidence &&
         developerDetailsRunId.current === currentDeveloperDetailsRunId
       ) {
-        setDeveloperSnapshot(null);
+        clearMutationEvidence("job-create");
       }
       return;
     }
     if (jobCreateGeneration.current !== generation) return;
 
-    if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
-      setDeveloperSnapshot({
-        owner: "job-create",
-        method: signedJobCreate.signedRequest.method,
-        url: signedJobCreate.signedRequest.url,
-        headers: signedJobCreate.redactedHeaders
-      });
-    }
+    const requestSnapshot: MutationDeveloperSnapshot = {
+      owner: "job-create",
+      method: signedJobCreate.signedRequest.method,
+      url: signedJobCreate.signedRequest.url,
+      headers: signedJobCreate.redactedHeaders
+    };
+    jobCreateEvidenceRunId.current = currentDeveloperDetailsRunId;
+    publishMutationEvidence(
+      requestSnapshot,
+      currentDeveloperDetailsRunId,
+      retainPriorEvidence ? "preserve" : "replace"
+    );
 
     const awaiting = markJobCreateAwaitingConfirmation(signing);
     const controller = new AbortController();
@@ -1879,20 +1995,20 @@ export function NmrWorkspace({
           "The API did not confirm whether this job was accepted. Retry the same submission."
         )
       );
-      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
-        setDeveloperSnapshot({
-          owner: "job-create",
-          method: signedJobCreate.signedRequest.method,
-          url: signedJobCreate.signedRequest.url,
-          headers: signedJobCreate.redactedHeaders,
-          outcome: {
-            kind: "client",
-            cause: "port-failure",
-            message:
-              "The Job-create request was handed off, but the client port did not return an outcome."
-          }
-        });
-      }
+      const failureSnapshot: MutationDeveloperSnapshot = {
+        ...requestSnapshot,
+        outcome: {
+          kind: "client",
+          cause: "port-failure",
+          message:
+            "The Job-create request was handed off, but the client port did not return an outcome."
+        }
+      };
+      publishMutationEvidence(
+        failureSnapshot,
+        currentDeveloperDetailsRunId,
+        retainPriorEvidence ? "preserve" : "replace"
+      );
       verboseLog({
         enabled: verboseLoggingRef.current,
         label: "job-create",
@@ -1917,15 +2033,21 @@ export function NmrWorkspace({
       setJobList({ status: "idle" });
       selectJob(nextJobCreate.response.jobRef);
     }
-    if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
-      setDeveloperSnapshot({
+    publishMutationEvidence(
+      {
         owner: "job-create",
         method: signedJobCreate.signedRequest.method,
         url: signedJobCreate.signedRequest.url,
         headers: signedJobCreate.redactedHeaders,
         ...developerSnapshotFromResult(result, signedJobCreate.renderSecrets)
-      });
-    }
+      },
+      currentDeveloperDetailsRunId,
+      nextJobCreate.tag === "unconfirmed"
+        ? retainPriorEvidence
+          ? "preserve"
+          : "replace"
+        : "clear"
+    );
     verboseLog({
       enabled: verboseLoggingRef.current,
       label: "job-create",
@@ -1945,6 +2067,9 @@ export function NmrWorkspace({
           : "Retry preparation cancelled."
       )
     );
+    if (jobCreate.resume.tag !== "unconfirmed") {
+      clearMutationEvidence("job-create");
+    }
   }
 
   function stopWaitingForJobSubmission() {
@@ -1953,18 +2078,21 @@ export function NmrWorkspace({
     jobCreateGeneration.current += 1;
     const stopped = stopWaitingForJobCreate(jobCreate);
     setJobCreate(stopped);
-    setDeveloperSnapshot((snapshot) =>
-      snapshot?.owner === "job-create"
-        ? {
-            ...snapshot,
-            outcome: {
-              kind: "client",
-              cause: "stopped-waiting",
-              message: jobCreateMessage(stopped)
-            }
-          }
-        : snapshot
-    );
+    const revise = (snapshot: MutationDeveloperSnapshot) => ({
+      ...snapshot,
+      outcome: {
+        kind: "client" as const,
+        cause: "stopped-waiting" as const,
+        message: jobCreateMessage(stopped)
+      }
+    });
+    if (jobCreateEvidenceRunId.current !== null) {
+      reviseMutationEvidence(
+        "job-create",
+        jobCreateEvidenceRunId.current,
+        revise
+      );
+    }
     verboseLog({
       enabled: verboseLoggingRef.current,
       label: "job-create",
@@ -2190,6 +2318,8 @@ export function NmrWorkspace({
         credentialImportOpen={importMode !== null}
         verboseLogging={verboseLogging}
         developerSnapshot={developerSnapshot}
+        developerMutationRunId={developerDetails?.mutationRunId}
+        mutationDeveloperEvidence={mutationDeveloperEvidence}
         onVerifyAuthentication={() => void verifyAuthentication()}
         onProjectRefChange={updateProjectRef}
         onAnalysisKindRefChange={updateAnalysisKindRef}
@@ -2258,6 +2388,8 @@ function WorkspacePanel({
   credentialImportOpen,
   verboseLogging,
   developerSnapshot,
+  developerMutationRunId,
+  mutationDeveloperEvidence,
   onVerifyAuthentication,
   onProjectRefChange,
   onAnalysisKindRefChange,
@@ -2304,6 +2436,8 @@ function WorkspacePanel({
   credentialImportOpen: boolean;
   verboseLogging: boolean;
   developerSnapshot: DeveloperSnapshot | null;
+  developerMutationRunId: number | undefined;
+  mutationDeveloperEvidence: MutationDeveloperEvidence;
   onVerifyAuthentication: () => void;
   onProjectRefChange: (projectRef: string) => void;
   onAnalysisKindRefChange: (analysisKindRef: string) => void;
@@ -2333,6 +2467,15 @@ function WorkspacePanel({
   onRunJobCreate: () => void;
   onVerboseLoggingChange: (enabled: boolean) => void;
 }) {
+  const visibleMutationEvidence = (
+    ["job-create", "job-cancellation"] as const
+  ).flatMap((owner) => {
+    const record = mutationDeveloperEvidence[owner];
+    return record === undefined ||
+      record.mutationRunId === developerMutationRunId
+      ? []
+      : [{ owner, snapshot: record.snapshot }];
+  });
   const jobCreateOriginAllowsRetry = jobCreateCanRetryAtOrigin(
     jobCreate,
     apiOrigin
@@ -2745,11 +2888,27 @@ function WorkspacePanel({
             />
             <span>Verbose console logging</span>
           </label>
-          <textarea
-            readOnly
-            aria-label="Request and response details"
-            value={developerSnapshotText(developerSnapshot)}
-          />
+          <label className="preview-block">
+            <span>Request and response details</span>
+            <textarea
+              readOnly
+              aria-label="Request and response details"
+              value={developerSnapshotText(developerSnapshot)}
+            />
+          </label>
+          {visibleMutationEvidence.map(({ owner, snapshot }) => (
+            <label className="preview-block" key={owner}>
+              <span>
+                {owner === "job-create"
+                  ? "Unresolved Job submission evidence"
+                  : "Unresolved Job cancellation evidence"}
+              </span>
+              <textarea
+                readOnly
+                value={developerSnapshotText(snapshot)}
+              />
+            </label>
+          ))}
         </div>
       </details>
     </section>
@@ -4505,7 +4664,7 @@ function jobStateLabel(state: JobListItem["state"]): string {
 
 function developerSnapshotText(snapshot: DeveloperSnapshot | null): string {
   if (snapshot === null) {
-    return "No signed request has run.";
+    return "The current action has not produced signed request details.";
   }
   return JSON.stringify(
     {

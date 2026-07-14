@@ -130,7 +130,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(
       (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
         .value
-    ).toBe("No signed request has run.");
+    ).toBe("The current action has not produced signed request details.");
 
     const nonInputText = Array.from(container.querySelectorAll("*"))
       .filter((element) => element.tagName !== "INPUT")
@@ -616,7 +616,9 @@ describe("NMR workspace credential and signed workflows", () => {
     await replaceCredential(user);
 
     await waitFor(() => {
-      expect(screen.getByText("No signed request has run.")).toBeTruthy();
+      expect(screen.getByText(
+        "The current action has not produced signed request details."
+      )).toBeTruthy();
     });
     expect(
       within(screen.getByText("API authentication").closest("li")!).getByText(
@@ -660,7 +662,9 @@ describe("NMR workspace credential and signed workflows", () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText("No signed request has run.")).toBeTruthy();
+      expect(screen.getByText(
+        "The current action has not produced signed request details."
+      )).toBeTruthy();
     });
     expect(
       within(screen.getByText("API authentication").closest("li")!).getByText(
@@ -700,7 +704,9 @@ describe("NMR workspace credential and signed workflows", () => {
     rejectVerification?.(new Error("stale verification failed"));
 
     await waitFor(() => {
-      expect(screen.getByText("No signed request has run.")).toBeTruthy();
+      expect(screen.getByText(
+        "The current action has not produced signed request details."
+      )).toBeTruthy();
     });
     expect(
       within(screen.getByText("API authentication").closest("li")!).getByText(
@@ -917,7 +923,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(
       (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
         .value
-    ).toBe("No signed request has run.");
+    ).toBe("The current action has not produced signed request details.");
   });
 
   it("keeps 403 distinct from authentication failure", async () => {
@@ -1780,6 +1786,9 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(runJobCreate.mock.calls[1]?.[0]).toMatchObject({
       body: firstRequest?.body
     });
+    expect(
+      screen.queryByLabelText("Unresolved Job submission evidence")
+    ).toBeNull();
     expect(operationRef.value).toBe("operation:one");
 
     await user.click(screen.getByRole("button", { name: "Start new submission" }));
@@ -1944,7 +1953,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(runJobCreate).toHaveBeenCalledOnce();
   });
 
-  it("does not preserve unrelated diagnostics when an exact retry starts", async () => {
+  it("keeps unresolved mutation evidence beside unrelated diagnostics", async () => {
     const user = userEvent.setup();
     const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
@@ -1974,6 +1983,11 @@ describe("NMR workspace credential and signed workflows", () => {
           .value
       ).toContain('"owner": "authentication-verification"');
     });
+    const retained = screen.getByLabelText(
+      "Unresolved Job submission evidence"
+    ) as HTMLTextAreaElement;
+    expect(retained.value).toContain('"owner": "job-create"');
+    expect(retained.value).toContain('"cause": "network-error"');
     signSigningMaterial.mockImplementationOnce(() => new Promise<never>(() => {}));
 
     await user.click(screen.getByRole("button", { name: "Retry same submission" }));
@@ -1981,7 +1995,12 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(
       (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
         .value
-    ).toBe("No signed request has run.");
+    ).toBe("The current action has not produced signed request details.");
+    expect(
+      (screen.getByLabelText(
+        "Unresolved Job submission evidence"
+      ) as HTMLTextAreaElement).value
+    ).toContain('"cause": "network-error"');
   });
 
   it("keeps an earlier submission unconfirmed when its exact retry is rejected", async () => {
@@ -2036,6 +2055,15 @@ describe("NMR workspace credential and signed workflows", () => {
       .toBe(operationRef);
     expect((screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement).disabled)
       .toBe(false);
+    const retained = screen.getByLabelText(
+      "Unresolved Job submission evidence"
+    ) as HTMLTextAreaElement;
+    expect(retained.value).toContain('"cause": "network-error"');
+    const latest = screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement;
+    expect(latest.value).toContain('"status": 403');
+    expect(latest.value).toContain('"summary": "Different principal"');
   });
 
   it("rotates operation identity before editing a completed problem attempt", async () => {
@@ -2824,6 +2852,51 @@ describe("NMR workspace credential and signed workflows", () => {
     );
   });
 
+  it("keeps the original evidence when stopping an exact submission retry", async () => {
+    const user = userEvent.setup();
+    const runJobCreate = vi
+      .fn<() => Promise<JobCreateResult>>()
+      .mockResolvedValueOnce({
+        status: "unconfirmed",
+        cause: "unconfirmed-response",
+        httpStatus: 503,
+        problem: {
+          status: 503,
+          title: "Original response",
+          requestId: "request:original-attempt"
+        },
+        message: "The original response was ambiguous."
+      })
+      .mockImplementationOnce(() => new Promise(() => {}));
+    render(
+      <NmrWorkspace
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={{ runJobCreate }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+    await user.click(await screen.findByRole("button", {
+      name: "Retry same submission"
+    }));
+    await waitFor(() => expect(runJobCreate).toHaveBeenCalledTimes(2));
+    await user.click(screen.getByRole("button", { name: "Stop waiting" }));
+
+    const retained = screen.getByLabelText(
+      "Unresolved Job submission evidence"
+    ) as HTMLTextAreaElement;
+    expect(retained.value).toContain('"requestId": "request:original-attempt"');
+    expect(retained.value).toContain('"summary": "Original response"');
+    expect(retained.value).not.toContain('"cause": "stopped-waiting"');
+    const latest = screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement;
+    expect(latest.value).toContain('"cause": "stopped-waiting"');
+    expect(latest.value).not.toContain("request:original-attempt");
+  });
+
   it("aborts a pending job-create and suppresses its completion after unmount", async () => {
     const user = userEvent.setup();
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
@@ -3367,6 +3440,9 @@ describe("NMR workspace credential and signed workflows", () => {
     const secondSignatureInput = runJobCancellation.mock.calls[1]![0].headers["Signature-Input"];
     expect(firstSignatureInput).not.toBe(secondSignatureInput);
     expect(screen.getByText(/Cancellation already recorded/)).toBeTruthy();
+    expect(
+      screen.queryByLabelText("Unresolved Job cancellation evidence")
+    ).toBeNull();
   });
 
   it("preserves earlier uncertainty when retry preparation fails", async () => {
@@ -3573,6 +3649,60 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByRole("button", { name: "Retry same cancellation" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
     expect(screen.queryByText(/signing credential was not accepted/)).toBeNull();
+    const retained = screen.getByLabelText(
+      "Unresolved Job cancellation evidence"
+    ) as HTMLTextAreaElement;
+    expect(retained.value).toContain('"cause": "network-error"');
+    const latest = screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement;
+    expect(latest.value).toContain('"status": 401');
+    expect(latest.value).toContain('"summary": "Authentication failed"');
+  });
+
+  it("keeps the original evidence when stopping an exact cancellation retry", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobCancellation = vi
+      .fn<() => Promise<JobCancellationResult>>()
+      .mockResolvedValueOnce({
+        status: "unconfirmed",
+        cause: "network-error",
+        message: "The original response was lost."
+      })
+      .mockImplementationOnce(() => new Promise(() => {}));
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobCancellation
+    }} />);
+
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
+    await user.click(screen.getByRole("button", {
+      name: /Confirm cancellation for job:first/
+    }));
+    await user.click(await screen.findByRole("button", {
+      name: "Retry same cancellation"
+    }));
+    await waitFor(() => expect(runJobCancellation).toHaveBeenCalledTimes(2));
+    await user.click(screen.getByRole("button", { name: "Stop waiting" }));
+
+    const retained = screen.getByLabelText(
+      "Unresolved Job cancellation evidence"
+    ) as HTMLTextAreaElement;
+    expect(retained.value).toContain('"cause": "network-error"');
+    expect(retained.value).not.toContain('"cause": "stopped-waiting"');
+    const latest = screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement;
+    expect(latest.value).toContain('"cause": "stopped-waiting"');
   });
 
   it("can cancel local cancellation preparation without inventing uncertainty", async () => {
