@@ -13,7 +13,11 @@ export function writeVerboseLogging(
   storage = safeLocalStorage()
 ): void {
   try {
-    storage?.setItem(VERBOSE_LOGGING_STORAGE_KEY, enabled ? "true" : "false");
+    if (enabled) {
+      storage?.setItem(VERBOSE_LOGGING_STORAGE_KEY, "true");
+    } else {
+      storage?.removeItem(VERBOSE_LOGGING_STORAGE_KEY);
+    }
   } catch {
     // The preference is optional; diagnostics still work when storage is unavailable.
   }

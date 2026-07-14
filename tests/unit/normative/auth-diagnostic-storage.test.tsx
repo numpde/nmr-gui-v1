@@ -4,7 +4,6 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AuthenticationVerificationResult } from "../../../src/api/authentication-verification";
-import { clearLegacyCredentialStorage } from "../../../src/auth/legacy-credential-cleanup";
 import {
   readVerboseLogging,
   writeVerboseLogging
@@ -19,8 +18,6 @@ import {
 const RUNTIME_CONFIG = {
   nmrApiOrigin: "https://api.example.test"
 };
-const LEGACY_KEY_ID = "nmr-gui-v1.auth.key-id";
-const LEGACY_PRIVATE_SEED = "nmr-gui-v1.auth.private-seed-hex";
 const VERBOSE_LOGGING_KEY = "nmr-gui-v1.auth.verbose-logging";
 
 describe("NMR workspace credential storage", () => {
@@ -39,11 +36,7 @@ describe("NMR workspace credential storage", () => {
 
     await enterReadyCredential(user);
 
-    expect(window.localStorage.getItem(LEGACY_KEY_ID)).toBeNull();
-    expect(window.localStorage.getItem(LEGACY_PRIVATE_SEED)).toBeNull();
-    expect(JSON.stringify(window.localStorage)).not.toContain(CREDENTIAL_ID);
-    expect(JSON.stringify(window.localStorage)).not.toContain(PRIVATE_KEY_PEM);
-    expect(JSON.stringify(window.localStorage)).not.toContain(CREDENTIAL_JSON);
+    expectNoCredentialMaterialInLocalStorage();
   });
 
   it("does not persist credentials after authentication verification", async () => {
@@ -68,19 +61,7 @@ describe("NMR workspace credential storage", () => {
     await screen.findAllByText("API authenticated the signed request (204)");
 
     expect(runAuthenticationVerification).toHaveBeenCalledTimes(1);
-    expect(window.localStorage.getItem(LEGACY_KEY_ID)).toBeNull();
-    expect(window.localStorage.getItem(LEGACY_PRIVATE_SEED)).toBeNull();
-  });
-
-  it("clears legacy credential storage on load", () => {
-    window.localStorage.setItem(LEGACY_KEY_ID, "credential:old");
-    window.localStorage.setItem(LEGACY_PRIVATE_SEED, "legacy-secret");
-
-    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
-
-    expect(window.localStorage.getItem(LEGACY_KEY_ID)).toBeNull();
-    expect(window.localStorage.getItem(LEGACY_PRIVATE_SEED)).toBeNull();
-    expect(screen.queryByText("credential:old")).toBeNull();
+    expectNoCredentialMaterialInLocalStorage();
   });
 
   it("forgets the imported credential from memory", async () => {
@@ -140,11 +121,11 @@ describe("NMR workspace credential storage", () => {
 
     expect(readVerboseLogging()).toBe(true);
     expect(window.localStorage.getItem(VERBOSE_LOGGING_KEY)).toBe("true");
-    expect(window.localStorage.getItem(LEGACY_KEY_ID)).toBeNull();
-    expect(window.localStorage.getItem(LEGACY_PRIVATE_SEED)).toBeNull();
+    expectNoCredentialMaterialInLocalStorage([VERBOSE_LOGGING_KEY]);
 
     writeVerboseLogging(false);
     expect(readVerboseLogging()).toBe(false);
+    expect(window.localStorage.getItem(VERBOSE_LOGGING_KEY)).toBeNull();
   });
 
   it("treats verbose logging as off when localStorage throws", () => {
@@ -158,23 +139,17 @@ describe("NMR workspace credential storage", () => {
     expect(readVerboseLogging()).toBe(false);
     expect(() => writeVerboseLogging(true)).not.toThrow();
   });
-
-  it("attempts each legacy key independently when removal fails", () => {
-    const removed: string[] = [];
-    const storage = {
-      removeItem(key: string) {
-        removed.push(key);
-        if (key === LEGACY_KEY_ID) {
-          throw new Error("blocked");
-        }
-      }
-    } as unknown as Storage;
-
-    clearLegacyCredentialStorage(storage);
-
-    expect(removed).toEqual([LEGACY_KEY_ID, LEGACY_PRIVATE_SEED]);
-  });
 });
+
+function expectNoCredentialMaterialInLocalStorage(
+  allowedKeys: readonly string[] = []
+): void {
+  expect(Object.keys(window.localStorage).sort()).toEqual([...allowedKeys].sort());
+  const stored = JSON.stringify(window.localStorage);
+  expect(stored).not.toContain(CREDENTIAL_ID);
+  expect(stored).not.toContain(PRIVATE_KEY_PEM);
+  expect(stored).not.toContain(CREDENTIAL_JSON);
+}
 
 async function enterReadyCredential(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: "Paste JSON" }));

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 
-import { clearLegacyCredentialStorage } from "../../auth/legacy-credential-cleanup";
 import {
   ClientSigningImportError,
   importClientSigningJson,
@@ -647,10 +646,6 @@ export function AuthDiagnostic({
       startNewJobCreate(current, createJobSubmissionIdentity())
     );
   }
-
-  useEffect(() => {
-    clearLegacyCredentialStorage();
-  }, []);
 
   useEffect(() => {
     const focusTarget = focusAfterImportRef.current;

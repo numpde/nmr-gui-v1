@@ -637,6 +637,16 @@ describe("repository shape", () => {
     }
   });
 
+  it("keeps browser persistence at the reviewed diagnostics boundary", () => {
+    const storageOwners = sourceFiles().filter((relativePath) =>
+      /\b(?:localStorage|sessionStorage)\b/.test(readRepoFile(relativePath))
+    );
+
+    expect(storageOwners).toEqual([
+      "app/src/diagnostics/verbose-preference-storage.ts"
+    ]);
+  });
+
   it("keeps app source ownership under reviewed top-level folders", () => {
     const allowedSourceRoots = [
       "api",

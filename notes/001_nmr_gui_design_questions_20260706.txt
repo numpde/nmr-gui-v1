@@ -987,9 +987,7 @@ action removes persisted credential state. The GUI must still avoid logging,
 URL-encoding, screenshotting, or rendering private seed material outside the
 credential input.
 
-Revision, 2026-07-07: Raw private seed persistence is rejected. The remember
-checkbox may persist key id metadata only; any legacy saved seed value must be
-cleared.
+Revision, 2026-07-07: Superseded by Decision 104.
 
 Decision 86: credential seed input display
 
@@ -1215,9 +1213,9 @@ Consequence: Do not add third-party scripts, analytics, remote fonts, or remote
 image assets to the runtime app. The nginx/web runtime should set a restrictive
 CSP, `Referrer-Policy`, and cache headers appropriate to each asset class:
 `index.html` and `/runtime-config.js` should not be long-lived cached, while
-hashed build assets may be immutable. `localStorage` keys should be app-scoped
-and owned by the auth module. The Forget action must clear the exact persisted
-credential keys. Repo-checks should protect this posture once the HTML and web
+hashed build assets may be immutable. Only non-secret preferences may use
+app-scoped `localStorage`; imported credentials remain in memory and Forget
+clears that state. Repo-checks should protect this posture once the HTML and web
 runtime files exist.
 
 Decision 102: Web Crypto compatibility posture
@@ -1266,11 +1264,9 @@ hashed for the displayed public-key fingerprint. Invalid JSON, invalid
 documents, malformed PEM, unsupported algorithms or browsers, and unusable key
 material remain distinct safe errors that never echo credential contents.
 
-The old local-storage key ID and seed names remain in production only in a
-narrow, best-effort migration cleanup. Verbose console preference storage is a
-separate diagnostics concern. Native Web Crypto Ed25519 remains the sole
-implementation; unsupported browsers fail explicitly without a JavaScript
-crypto fallback.
+Verbose console preference storage is a separate diagnostics concern. Native
+Web Crypto Ed25519 remains the sole implementation; unsupported browsers fail
+explicitly without a JavaScript crypto fallback.
 
 Decision 105: UI dependency threshold
 

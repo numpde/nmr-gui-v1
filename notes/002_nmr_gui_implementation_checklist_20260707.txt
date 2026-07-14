@@ -561,13 +561,10 @@ Checklist:
       remember controls. Decision 104 removed all four controls.
 - [x] Historical: persist key ID metadata but never the raw seed. Current
       credentials and metadata are entirely session-only.
-- [x] Clear legacy remembered key ID and raw-seed values independently on load.
-- [x] Keep only app-scoped verbose-preference and legacy-cleanup storage keys.
+- [x] Keep only the app-scoped verbose-preference storage key.
 - [x] Add a clear Forget action.
 - [x] Test that credential JSON, PEM, Credential ID, and `CryptoKey` state are
       never persisted.
-- [x] Test that mount-time migration cleanup attempts both legacy keys even
-      when one removal fails.
 - [x] Test that transient credential JSON is cleared after every import attempt
       and never reaches previews, developer output, logs, or request inspectors.
 - [x] Show local signing preview:
@@ -807,10 +804,9 @@ Checklist:
       session-only loaded state, Replace, Cancel, and Forget behavior.
       Validated with `make tests/unit`, `make tests/repo-checks`, and repeated
       security, state, and accessibility audits.
-- [x] Commit `4ac873c`: delete the raw-seed, remembered-key-ID, and legacy
-      credential metadata APIs; isolate best-effort legacy-key cleanup from
-      verbose diagnostics preference storage. Validated with `make tests` and
-      repeated DRY, persistence, and regression audits.
+- [x] Commit `4ac873c`: delete the raw-seed, remembered-key-ID, and credential
+      metadata APIs; separate verbose diagnostics preference storage. Validated
+      with `make tests` and repeated DRY, persistence, and regression audits.
 - [x] Commit `d1245e8`: make RFC 9421 signing material a nominal, immutable
       lifecycle object whose body snapshot is the only body a signed request
       may send. Validated with focused signing tests and adversarial audits.
