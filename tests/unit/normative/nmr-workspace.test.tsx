@@ -3917,6 +3917,31 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.queryByText("No accepted results yet.")).toBeNull();
   });
 
+  it("rejects conflicting AnalysisResult metadata across full refreshes", async () => {
+    const user = userEvent.setup();
+    const resultRef = `analysis_result:sha256:${"d".repeat(64)}`;
+    const first = { analysisResultRef: resultRef, providerRef: "provider:one", resultSchemaId: "nmr.result.v1", resultFingerprint: FINGERPRINT, resultByteLength: 7, createdAt: "2026-07-13T10:00:00Z" };
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [jobItem("job:first")]) }));
+    const runJobAnalysisResultList = vi
+      .fn<() => Promise<JobAnalysisResultListResult>>()
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.job.analysis_result.list.response.v1", jobRef: "job:first", results: [first], nextCursor: null } })
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.job.analysis_result.list.response.v1", jobRef: "job:first", results: [{ ...first, resultFingerprint: `sha256:${"0".repeat(64)}` }], nextCursor: null } });
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Refresh results" }));
+    await waitFor(() => expect(screen.getByText("provider:one")).toBeTruthy());
+
+    await user.click(screen.getByRole("button", { name: "Refresh results" }));
+
+    await waitFor(() => expect(screen.getByText("Conflicting metadata was returned for a previously verified AnalysisResult.")).toBeTruthy());
+    expect(screen.getByText("provider:one")).toBeTruthy();
+    expect(screen.getByText(FINGERPRINT)).toBeTruthy();
+    expect(screen.queryByText(`sha256:${"0".repeat(64)}`)).toBeNull();
+  });
+
   it("rejects conflicting AnalysisResult metadata across pages", async () => {
     const user = userEvent.setup();
     const resultRef = `analysis_result:sha256:${"e".repeat(64)}`;
@@ -3933,7 +3958,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
     await user.click(await screen.findByRole("button", { name: "Load more results" }));
-    await waitFor(() => expect(screen.getByText(/Conflicting AnalysisResult metadata/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Conflicting metadata was returned for a previously verified AnalysisResult.")).toBeTruthy());
     expect(screen.getByText("provider:one")).toBeTruthy();
     expect(screen.queryByText("provider:conflict")).toBeNull();
   });

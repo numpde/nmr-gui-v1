@@ -4309,18 +4309,18 @@ function analysisResultListStateFromResult(
   secrets: readonly string[]
 ): AnalysisResultListState {
   if (result.status === "success") {
-    const results = appendExactUniqueBy(
-      cursor === undefined ? [] : previousResults,
+    const results = reconcileAnalysisResultItems(
+      previousResults,
       result.response.results,
-      (item) => item.analysisResultRef,
-      sameAnalysisResultItem
+      cursor !== undefined
     );
     if (results === undefined) {
       return {
         status: "error",
         results: previousResults,
         ...(cursor === undefined ? {} : { retryCursor: cursor }),
-        message: "Conflicting AnalysisResult metadata was returned across pages."
+        message:
+          "Conflicting metadata was returned for a previously verified AnalysisResult."
       };
     }
     return {
@@ -4338,6 +4338,30 @@ function analysisResultListStateFromResult(
     ...(cursor === undefined ? {} : { retryCursor: cursor }),
     message: redactText(message, secrets)
   };
+}
+
+function reconcileAnalysisResultItems(
+  previous: readonly AnalysisResultListItem[],
+  incoming: readonly AnalysisResultListItem[],
+  appendPage: boolean
+): AnalysisResultListItem[] | undefined {
+  const knownByRef = new Map(
+    previous.map((item) => [item.analysisResultRef, item])
+  );
+  const reconciled = appendPage ? [...previous] : [];
+  const seen = new Set(reconciled.map((item) => item.analysisResultRef));
+  for (const item of incoming) {
+    const prior = knownByRef.get(item.analysisResultRef);
+    if (prior !== undefined && !sameAnalysisResultItem(prior, item)) {
+      return undefined;
+    }
+    knownByRef.set(item.analysisResultRef, item);
+    if (!seen.has(item.analysisResultRef)) {
+      reconciled.push(item);
+      seen.add(item.analysisResultRef);
+    }
+  }
+  return reconciled;
 }
 
 function appendExactUniqueBy<T>(
