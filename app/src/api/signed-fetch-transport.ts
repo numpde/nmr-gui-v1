@@ -27,7 +27,7 @@ type SignedFetchFailure =
   | { kind: "network-error"; message: string }
   | { kind: "timeout" };
 
-type SignedJsonFetchResult =
+export type SignedJsonFetchResult =
   | {
       kind: "response";
       httpStatus: number;

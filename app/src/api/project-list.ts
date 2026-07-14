@@ -1,12 +1,6 @@
-import {
-  problemResponseEvidence,
-  type ApiProblem,
-  type ProblemResponseEvidence
-} from "../problem/problem-response";
 import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
-import { isAuthStatus } from "./api-problem-classification";
 import {
   isProjectListCursorToken,
   isProjectListCursorTokenOrNull,
@@ -24,6 +18,12 @@ import {
   type ProjectListQuery
 } from "./contract";
 import { executeSignedJsonFetch } from "./signed-fetch-transport";
+import {
+  malformedSignedReadFailure,
+  mapSignedReadFailure,
+  type SignedReadFailure,
+  type SignedReadFailureMessages
+} from "./signed-read-failure";
 
 export type { ProjectListQuery } from "./contract";
 
@@ -44,12 +44,14 @@ type ProjectListSuccess = {
 
 export type ProjectListResult =
   | { status: "success"; httpStatus: number; response: ProjectListSuccess }
-  | ({ status: "auth-failure"; httpStatus: number } & ProblemResponseEvidence)
-  | ({ status: "problem"; httpStatus: number } & ProblemResponseEvidence)
-  | { status: "malformed-success"; httpStatus: number; problem: ApiProblem }
-  | { status: "timeout"; message: string }
-  | { status: "response-too-large"; httpStatus: number; message: string }
-  | { status: "network-error"; message: string };
+  | SignedReadFailure;
+
+const FAILURE_MESSAGES = {
+  malformedResponseTitle: "Malformed project-list response",
+  timeout: "Project-list request timed out.",
+  responseTooLarge: "Project-list response exceeded the client limit.",
+  networkError: "Project-list request failed."
+} satisfies SignedReadFailureMessages;
 
 export function buildProjectListUrl(
   apiClient: ApiClient,
@@ -67,27 +69,7 @@ export async function runProjectList(
   if (result.kind === "response") {
     return decodeProjectListSuccess(result.httpStatus, result.bodyText, requestedLimit);
   }
-  if (result.kind === "malformed-response") {
-    return malformedSuccess(result.httpStatus);
-  }
-  if (result.kind === "timeout") {
-    return { status: "timeout", message: "Project-list request timed out." };
-  }
-  if (result.kind === "response-too-large") {
-    return {
-      status: "response-too-large",
-      httpStatus: result.httpStatus,
-      message: "Project-list response exceeded the client limit."
-    };
-  }
-  if (result.kind === "problem") {
-    const { httpStatus } = result;
-    if (isAuthStatus(httpStatus)) {
-      return { status: "auth-failure", httpStatus, ...problemResponseEvidence(result) };
-    }
-    return { status: "problem", httpStatus, ...problemResponseEvidence(result) };
-  }
-  return { status: "network-error", message: "Project-list request failed." };
+  return mapSignedReadFailure(result, FAILURE_MESSAGES);
 }
 
 function listLimitFromSignedRequest(url: string): number {
@@ -176,9 +158,5 @@ function parseProjectListItem(value: unknown): ProjectListItem | undefined {
 }
 
 function malformedSuccess(httpStatus: number): ProjectListResult {
-  return {
-    status: "malformed-success",
-    httpStatus,
-    problem: { status: httpStatus, title: "Malformed project-list response" }
-  };
+  return malformedSignedReadFailure(httpStatus, FAILURE_MESSAGES.malformedResponseTitle);
 }

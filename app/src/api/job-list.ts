@@ -1,12 +1,6 @@
-import {
-  problemResponseEvidence,
-  type ApiProblem,
-  type ProblemResponseEvidence
-} from "../problem/problem-response";
 import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
-import { isAuthStatus } from "./api-problem-classification";
 import {
   isJobListCursorToken,
   isJobListCursorTokenOrNull,
@@ -27,6 +21,12 @@ import {
 } from "./contract";
 import { parseJobSnapshot, type JobSnapshot } from "./job-snapshot";
 import { executeSignedJsonFetch } from "./signed-fetch-transport";
+import {
+  malformedSignedReadFailure,
+  mapSignedReadFailure,
+  type SignedReadFailure,
+  type SignedReadFailureMessages
+} from "./signed-read-failure";
 
 export type { JobListQuery } from "./contract";
 
@@ -48,12 +48,14 @@ export type JobListSuccess = {
 
 export type JobListResult =
   | { status: "success"; httpStatus: number; response: JobListSuccess }
-  | ({ status: "auth-failure"; httpStatus: number } & ProblemResponseEvidence)
-  | ({ status: "problem"; httpStatus: number } & ProblemResponseEvidence)
-  | { status: "malformed-success"; httpStatus: number; problem: ApiProblem }
-  | { status: "timeout"; message: string }
-  | { status: "response-too-large"; httpStatus: number; message: string }
-  | { status: "network-error"; message: string };
+  | SignedReadFailure;
+
+const FAILURE_MESSAGES = {
+  malformedResponseTitle: "Malformed job-list response",
+  timeout: "Job-list request timed out.",
+  responseTooLarge: "Job-list response exceeded the client limit.",
+  networkError: "Job-list request failed."
+} satisfies SignedReadFailureMessages;
 
 export function buildJobListUrl(apiClient: ApiClient, query: JobListQuery): string {
   return apiClient.url(buildJobListPath(query));
@@ -73,30 +75,7 @@ export async function runJobList(
       expectedRequest.limit
     );
   }
-  if (result.kind === "malformed-response") {
-    return malformedSuccess(result.httpStatus);
-  }
-  if (result.kind === "timeout") {
-    return { status: "timeout", message: "Job-list request timed out." };
-  }
-  if (result.kind === "response-too-large") {
-    return {
-      status: "response-too-large",
-      httpStatus: result.httpStatus,
-      message: "Job-list response exceeded the client limit."
-    };
-  }
-  if (result.kind === "problem") {
-    const { httpStatus } = result;
-    if (isAuthStatus(httpStatus)) {
-      return { status: "auth-failure", httpStatus, ...problemResponseEvidence(result) };
-    }
-    return { status: "problem", httpStatus, ...problemResponseEvidence(result) };
-  }
-  return {
-    status: "network-error",
-    message: "Job-list request failed."
-  };
+  return mapSignedReadFailure(result, FAILURE_MESSAGES);
 }
 
 function decodeJobListSuccess(
@@ -214,12 +193,5 @@ function isValidSignedLimit(value: string | undefined): boolean {
 }
 
 function malformedSuccess(httpStatus: number): JobListResult {
-  return {
-    status: "malformed-success",
-    httpStatus,
-    problem: {
-      status: httpStatus,
-      title: "Malformed job-list response"
-    }
-  };
+  return malformedSignedReadFailure(httpStatus, FAILURE_MESSAGES.malformedResponseTitle);
 }

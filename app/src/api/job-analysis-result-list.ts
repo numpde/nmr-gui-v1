@@ -1,12 +1,6 @@
-import {
-  problemResponseEvidence,
-  type ApiProblem,
-  type ProblemResponseEvidence
-} from "../problem/problem-response";
 import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
-import { isAuthStatus } from "./api-problem-classification";
 import {
   isAnalysisResultListCursorToken,
   isAnalysisResultListCursorTokenOrNull,
@@ -27,6 +21,12 @@ import {
 } from "./contract";
 import { isPublicDateTimeString } from "./public-date-time";
 import { executeSignedJsonFetch } from "./signed-fetch-transport";
+import {
+  malformedSignedReadFailure,
+  mapSignedReadFailure,
+  type SignedReadFailure,
+  type SignedReadFailureMessages
+} from "./signed-read-failure";
 
 export type { JobAnalysisResultListQuery } from "./contract";
 
@@ -59,12 +59,15 @@ export type JobAnalysisResultListResult =
       httpStatus: number;
       response: JobAnalysisResultListSuccess;
     }
-  | ({ status: "auth-failure"; httpStatus: number } & ProblemResponseEvidence)
-  | ({ status: "problem"; httpStatus: number } & ProblemResponseEvidence)
-  | { status: "malformed-success"; httpStatus: number; problem: ApiProblem }
-  | { status: "timeout"; message: string }
-  | { status: "response-too-large"; httpStatus: number; message: string }
-  | { status: "network-error"; message: string };
+  | SignedReadFailure;
+
+const FAILURE_MESSAGES = {
+  malformedResponseTitle: "Malformed job-analysis-result-list response",
+  timeout: "Job-analysis-result-list request timed out.",
+  responseTooLarge:
+    "Job-analysis-result-list response exceeded the client limit.",
+  networkError: "Job-analysis-result-list request failed."
+} satisfies SignedReadFailureMessages;
 
 export function buildJobAnalysisResultListUrl(
   apiClient: ApiClient,
@@ -82,33 +85,7 @@ export async function runJobAnalysisResultList(
   if (result.kind === "response") {
     return decodeSuccess(result.httpStatus, result.bodyText, scope);
   }
-  if (result.kind === "malformed-response") {
-    return malformedSuccess(result.httpStatus);
-  }
-  if (result.kind === "timeout") {
-    return {
-      status: "timeout",
-      message: "Job-analysis-result-list request timed out."
-    };
-  }
-  if (result.kind === "response-too-large") {
-    return {
-      status: "response-too-large",
-      httpStatus: result.httpStatus,
-      message: "Job-analysis-result-list response exceeded the client limit."
-    };
-  }
-  if (result.kind === "problem") {
-    const { httpStatus } = result;
-    if (isAuthStatus(httpStatus)) {
-      return { status: "auth-failure", httpStatus, ...problemResponseEvidence(result) };
-    }
-    return { status: "problem", httpStatus, ...problemResponseEvidence(result) };
-  }
-  return {
-    status: "network-error",
-    message: "Job-analysis-result-list request failed."
-  };
+  return mapSignedReadFailure(result, FAILURE_MESSAGES);
 }
 
 type SignedListScope = { jobRef: string; limit: number };
@@ -242,12 +219,5 @@ function parseItem(value: unknown): AnalysisResultListItem | undefined {
 }
 
 function malformedSuccess(httpStatus: number): JobAnalysisResultListResult {
-  return {
-    status: "malformed-success",
-    httpStatus,
-    problem: {
-      status: httpStatus,
-      title: "Malformed job-analysis-result-list response"
-    }
-  };
+  return malformedSignedReadFailure(httpStatus, FAILURE_MESSAGES.malformedResponseTitle);
 }

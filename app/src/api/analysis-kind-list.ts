@@ -1,12 +1,6 @@
-import {
-  problemResponseEvidence,
-  type ApiProblem,
-  type ProblemResponseEvidence
-} from "../problem/problem-response";
 import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
-import { isAuthStatus } from "./api-problem-classification";
 import {
   isAnalysisKindListCursorToken,
   isAnalysisKindListCursorTokenOrNull,
@@ -25,6 +19,12 @@ import {
   type AnalysisKindListQuery
 } from "./contract";
 import { executeSignedJsonFetch } from "./signed-fetch-transport";
+import {
+  malformedSignedReadFailure,
+  mapSignedReadFailure,
+  type SignedReadFailure,
+  type SignedReadFailureMessages
+} from "./signed-read-failure";
 
 export type { AnalysisKindListQuery } from "./contract";
 
@@ -46,12 +46,14 @@ type AnalysisKindListSuccess = {
 
 export type AnalysisKindListResult =
   | { status: "success"; httpStatus: number; response: AnalysisKindListSuccess }
-  | ({ status: "auth-failure"; httpStatus: number } & ProblemResponseEvidence)
-  | ({ status: "problem"; httpStatus: number } & ProblemResponseEvidence)
-  | { status: "malformed-success"; httpStatus: number; problem: ApiProblem }
-  | { status: "timeout"; message: string }
-  | { status: "response-too-large"; httpStatus: number; message: string }
-  | { status: "network-error"; message: string };
+  | SignedReadFailure;
+
+const FAILURE_MESSAGES = {
+  malformedResponseTitle: "Malformed analysis-kind-list response",
+  timeout: "Analysis-kind-list request timed out.",
+  responseTooLarge: "Analysis-kind-list response exceeded the client limit.",
+  networkError: "Analysis-kind-list request failed."
+} satisfies SignedReadFailureMessages;
 
 export function buildAnalysisKindListUrl(
   apiClient: ApiClient,
@@ -73,33 +75,7 @@ export async function runAnalysisKindList(
       requestScope
     );
   }
-  if (result.kind === "malformed-response") {
-    return malformedSuccess(result.httpStatus);
-  }
-  if (result.kind === "timeout") {
-    return {
-      status: "timeout",
-      message: "Analysis-kind-list request timed out."
-    };
-  }
-  if (result.kind === "response-too-large") {
-    return {
-      status: "response-too-large",
-      httpStatus: result.httpStatus,
-      message: "Analysis-kind-list response exceeded the client limit."
-    };
-  }
-  if (result.kind === "problem") {
-    const { httpStatus } = result;
-    if (isAuthStatus(httpStatus)) {
-      return { status: "auth-failure", httpStatus, ...problemResponseEvidence(result) };
-    }
-    return { status: "problem", httpStatus, ...problemResponseEvidence(result) };
-  }
-  return {
-    status: "network-error",
-    message: "Analysis-kind-list request failed."
-  };
+  return mapSignedReadFailure(result, FAILURE_MESSAGES);
 }
 
 type SignedListScope = { projectRef: string; limit: number };
@@ -213,12 +189,5 @@ function parseAnalysisKindListItem(
 }
 
 function malformedSuccess(httpStatus: number): AnalysisKindListResult {
-  return {
-    status: "malformed-success",
-    httpStatus,
-    problem: {
-      status: httpStatus,
-      title: "Malformed analysis-kind-list response"
-    }
-  };
+  return malformedSignedReadFailure(httpStatus, FAILURE_MESSAGES.malformedResponseTitle);
 }
