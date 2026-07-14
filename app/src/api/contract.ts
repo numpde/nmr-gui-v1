@@ -60,6 +60,8 @@ const JOB_ANALYSIS_RESULT_LIST_PATH_TEMPLATE =
 const JOB_ANALYSIS_RESULT_READ_PATH_TEMPLATE =
   "/v1/jobs/{job_ref}/analysis-results/{analysis_result_ref}";
 const UNSAFE_PATH_SEGMENT_RE = /[/?#%\\\s]/;
+const RAW_SIGNED_PATH_SEGMENT_RE =
+  /^(?!\.{1,2}$)[A-Za-z0-9._~!$&'()*+,;=:@-]+$/;
 const JOB_CREATE_REQUEST_SCHEMA = "JobCreateRequestV1";
 const JOB_CREATE_RESPONSE_SCHEMA = "JobCreateResponseV1";
 const JOB_LIST_RESPONSE_SCHEMA = "JobListResponseV1";
@@ -109,6 +111,7 @@ export const JOB_LIST_RESPONSE_KEYS = [
 ] as const;
 export const JOB_READ_RESPONSE_SCHEMA_ID = "nmr.job.read.response.v1";
 export const JOB_READ_RESPONSE_KEYS = ["schema_id", "job"] as const;
+export const JOB_CANCELLATION_ACTION = "nmr.job.cancel";
 export const JOB_CANCELLATION_REQUEST_SCHEMA_ID =
   "nmr.job.cancellation.request.v1";
 const JOB_CANCELLATION_REQUEST_KEYS = ["job_ref"] as const;
@@ -627,7 +630,7 @@ function getJobCancellationContractOperation(): PublicApiOperation {
   if (
     !requiresNmrHttpSignatures(operation.security) ||
     operation["x-nmr-route-name"] !== "job_cancellation" ||
-    operation["x-nmr-action"] !== "nmr.job.cancel" ||
+    operation["x-nmr-action"] !== JOB_CANCELLATION_ACTION ||
     operation["x-nmr-request-schema-id"] !==
       JOB_CANCELLATION_REQUEST_SCHEMA_ID ||
     operation["x-nmr-response-schema-id"] !==
@@ -850,7 +853,10 @@ export function buildJobReadPath(jobRef: string): `/${string}` {
 
 export function buildJobCancellationPath(jobRef: string): `/${string}` {
   getJobCancellationContractOperation();
-  if (!isResourceRef(jobRef) || UNSAFE_PATH_SEGMENT_RE.test(jobRef)) {
+  if (
+    !isPublicNonEmptyText(jobRef) ||
+    !RAW_SIGNED_PATH_SEGMENT_RE.test(jobRef)
+  ) {
     throw new Error("Job reference is not safe for the cancellation route.");
   }
   return JOB_CANCELLATION_PATH_TEMPLATE.replace(

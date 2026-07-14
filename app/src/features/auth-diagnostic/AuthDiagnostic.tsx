@@ -229,6 +229,10 @@ type JobCancellationAttempt = { jobRef: string; apiOrigin: string };
 type JobCancellationState =
   | { status: "idle" }
   | ({ status: "confirming" } & JobCancellationAttempt)
+  | ({
+      status: "preparing";
+      priorOutcomeUnconfirmed: boolean;
+    } & JobCancellationAttempt)
   | ({ status: "running" } & JobCancellationAttempt)
   | ({
       status: "committed";
@@ -472,6 +476,17 @@ export function AuthDiagnostic({
     setAnalysisResultRead({ status: "idle" });
     setJobCancellation((current) => {
       if (current.status === "confirming") return { status: "idle" };
+      if (current.status === "preparing") {
+        return current.priorOutcomeUnconfirmed
+          ? {
+              status: "unconfirmed",
+              jobRef: current.jobRef,
+              apiOrigin: current.apiOrigin,
+              message:
+                "The earlier cancellation remains unconfirmed. Restore its request context before retrying."
+            }
+          : { status: "idle" };
+      }
       if (current.status !== "running") return current;
       return {
         status: "unconfirmed",
@@ -1266,13 +1281,25 @@ export function AuthDiagnostic({
       );
       setJobList(nextJobList);
       if (nextJobList.status === "success") {
+        const freshJobs =
+          result.status === "success" ? result.response.jobs : [];
         setJobCancellation((current) =>
           current.status === "not-tracked" &&
-          nextJobList.response.jobs.some(
-            (job) => job.jobRef === current.jobRef
+          freshJobs.some(
+            (job) =>
+              job.jobRef === current.jobRef && job.state === "cancelled"
           )
             ? { status: "idle" }
-            : current
+            : current.status === "confirming" &&
+                (freshJobs.some(
+                  (job) => job.jobRef === current.jobRef && job.state !== "submitted"
+                ) ||
+                  (cursor === undefined &&
+                    result.status === "success" &&
+                    result.response.nextCursor === null &&
+                    !freshJobs.some((job) => job.jobRef === current.jobRef)))
+              ? { status: "idle" }
+              : current
         );
         const currentSelectedJobRef = selectedJobRefRef.current;
         const selectionStillPresent = nextJobList.response.jobs.some(
@@ -1399,7 +1426,8 @@ export function AuthDiagnostic({
     );
     setJobCancellation({
       ...attempt,
-      status: "running"
+      status: "preparing",
+      priorOutcomeUnconfirmed
     });
     let handedOff = false;
     try {
@@ -1420,6 +1448,7 @@ export function AuthDiagnostic({
           headers: signed.redactedHeaders
         });
       }
+      setJobCancellation({ ...attempt, status: "running" });
       handedOff = true;
       const result = await ports.runJobCancellation({
         method: "PUT",
@@ -1480,15 +1509,45 @@ export function AuthDiagnostic({
           )
         });
       }
-      if (
-        !priorOutcomeUnconfirmed &&
-        developerDetailsRunId.current === currentDeveloperDetailsRunId
-      ) {
-        setDeveloperSnapshot(null);
+      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+        if (!priorOutcomeUnconfirmed && !handedOff) {
+          setDeveloperSnapshot(null);
+        } else if (handedOff) {
+          setDeveloperSnapshot((snapshot) =>
+            snapshot?.owner === "job-cancellation"
+              ? {
+                  ...snapshot,
+                  outcome: {
+                    kind: "client",
+                    cause: "port-failure",
+                    message:
+                      "The cancellation transport failed after request handoff; its outcome is unconfirmed."
+                  }
+                }
+              : snapshot
+          );
+        }
       }
     } finally {
       releaseActiveRequest(jobCancellationAbortController, workflow.controller);
     }
+  }
+
+  function cancelJobCancellationPreparation() {
+    if (jobCancellation.status !== "preparing") return;
+    abortActiveRequest(jobCancellationAbortController);
+    jobCancellationGeneration.current += 1;
+    setJobCancellation(
+      jobCancellation.priorOutcomeUnconfirmed
+        ? {
+            jobRef: jobCancellation.jobRef,
+            apiOrigin: jobCancellation.apiOrigin,
+            status: "unconfirmed",
+            message:
+              "The earlier cancellation remains unconfirmed. Retry preparation was cancelled before a request was sent."
+          }
+        : { status: "idle" }
+    );
   }
 
   function stopWaitingForJobCancellation() {
@@ -1525,6 +1584,20 @@ export function AuthDiagnostic({
             status: "not-tracked",
             message:
               "No longer retrying this cancellation. It may still have committed; refresh Jobs before acting on its state."
+          }
+        : current
+    );
+  }
+
+  function resumeTrackingJobCancellation() {
+    setJobCancellation((current) =>
+      current.status === "not-tracked"
+        ? {
+            jobRef: current.jobRef,
+            apiOrigin: current.apiOrigin,
+            status: "unconfirmed",
+            message:
+              "Cancellation remains unconfirmed. Retry the same cancellation to resolve it."
           }
         : current
     );
@@ -1915,6 +1988,7 @@ export function AuthDiagnostic({
   );
   const credentialChangeLocked =
     jobCreateLocksCredential(jobCreate) ||
+    jobCancellation.status === "preparing" ||
     jobCancellation.status === "running" ||
     jobCancellation.status === "unconfirmed";
   const currentJobCreateDraft = jobCreateDraft(jobCreate);
@@ -2147,7 +2221,9 @@ export function AuthDiagnostic({
           void cancelJob(jobCancellation, true);
         }}
         onStopWaitingForJobCancellation={stopWaitingForJobCancellation}
+        onCancelJobCancellationPreparation={cancelJobCancellationPreparation}
         onStopTrackingJobCancellation={stopTrackingJobCancellation}
+        onResumeTrackingJobCancellation={resumeTrackingJobCancellation}
         onRefreshResults={() => void runAnalysisResultListForSelectedJob()}
         onLoadMoreResults={(cursor) => void runAnalysisResultListForSelectedJob(cursor)}
         onOpenResult={(item) => void openAnalysisResult(item)}
@@ -2195,8 +2271,10 @@ function WorkspacePanel({
   onKeepSelectedJob,
   onConfirmJobCancellation,
   onRetryJobCancellation,
+  onCancelJobCancellationPreparation,
   onStopWaitingForJobCancellation,
   onStopTrackingJobCancellation,
+  onResumeTrackingJobCancellation,
   onRefreshResults,
   onLoadMoreResults,
   onOpenResult,
@@ -2239,8 +2317,10 @@ function WorkspacePanel({
   onKeepSelectedJob: () => void;
   onConfirmJobCancellation: () => void;
   onRetryJobCancellation: () => void;
+  onCancelJobCancellationPreparation: () => void;
   onStopWaitingForJobCancellation: () => void;
   onStopTrackingJobCancellation: () => void;
+  onResumeTrackingJobCancellation: () => void;
   onRefreshResults: () => void;
   onLoadMoreResults: (cursor: string) => void;
   onOpenResult: (item: AnalysisResultListItem) => void;
@@ -2627,8 +2707,10 @@ function WorkspacePanel({
           onKeep={onKeepSelectedJob}
           onConfirm={onConfirmJobCancellation}
           onRetry={onRetryJobCancellation}
+          onCancelPreparation={onCancelJobCancellationPreparation}
           onStopWaiting={onStopWaitingForJobCancellation}
           onStopTracking={onStopTrackingJobCancellation}
+          onResumeTracking={onResumeTrackingJobCancellation}
         />
       </section>
       <AnalysisResultsPanel
@@ -2965,8 +3047,10 @@ function JobCancellationPanel({
   onKeep,
   onConfirm,
   onRetry,
+  onCancelPreparation,
   onStopWaiting,
-  onStopTracking
+  onStopTracking,
+  onResumeTracking
 }: {
   selectedJob: JobListItem | null;
   state: JobCancellationState;
@@ -2977,31 +3061,47 @@ function JobCancellationPanel({
   onKeep: () => void;
   onConfirm: () => void;
   onRetry: () => void;
+  onCancelPreparation: () => void;
   onStopWaiting: () => void;
   onStopTracking: () => void;
+  onResumeTracking: () => void;
 }) {
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
+  const nextActionRef = useRef<HTMLButtonElement>(null);
+  const outcomeRef = useRef<HTMLDivElement>(null);
+  const restoreCancelFocus = useRef(false);
   const previousStatus = useRef(state.status);
   useEffect(() => {
+    const priorStatus = previousStatus.current;
+    previousStatus.current = state.status;
+    if (priorStatus === state.status) return;
     if (state.status === "confirming") {
       confirmButtonRef.current?.focus();
     } else if (
-      state.status === "idle" &&
-      previousStatus.current === "confirming"
+      state.status === "preparing" ||
+      state.status === "running" ||
+      state.status === "unconfirmed"
     ) {
+      nextActionRef.current?.focus();
+    } else if (state.status === "idle" && restoreCancelFocus.current) {
+      restoreCancelFocus.current = false;
       cancelButtonRef.current?.focus();
+    } else {
+      outcomeRef.current?.focus();
     }
-    previousStatus.current = state.status;
   }, [state.status]);
   const mutationActive =
     state.status === "confirming" ||
+    state.status === "preparing" ||
     state.status === "running" ||
-    state.status === "unconfirmed" ||
-    state.status === "not-tracked";
+    state.status === "unconfirmed";
+  const stoppedTargetSelected =
+    state.status === "not-tracked" && state.jobRef === selectedJob?.jobRef;
   const canBegin =
     selectedJob?.state === "submitted" &&
     !mutationActive &&
+    !stoppedTargetSelected &&
     !listRefreshing &&
     !credentialImportOpen;
   return (
@@ -3017,12 +3117,25 @@ function JobCancellationPanel({
       )}
 
       {state.status !== "idle" ? (
-        <h4>Cancellation for {state.jobRef}</h4>
+        <h4
+          id={
+            state.status === "confirming"
+              ? "job-cancellation-confirmation-title"
+              : undefined
+          }
+        >
+          Cancellation for {state.jobRef}
+        </h4>
       ) : null}
 
       {state.status === "confirming" ? (
-        <div className="workflow-actions">
-          <p>
+        <div
+          className="workflow-actions"
+          role="group"
+          aria-labelledby="job-cancellation-confirmation-title"
+          aria-describedby="job-cancellation-confirmation-description"
+        >
+          <p id="job-cancellation-confirmation-description">
             Cancel <strong>{state.jobRef}</strong>? Cancellation is permanent.
             It prevents new productive provider work but does not stop a provider
             process already running or remove accepted results.
@@ -3032,11 +3145,40 @@ function JobCancellationPanel({
             className="primary-button"
             onClick={onConfirm}
             ref={confirmButtonRef}
+            aria-label={`Confirm cancellation for ${state.jobRef}`}
           >
             Confirm cancellation
           </button>
-          <button type="button" className="secondary-button" onClick={onKeep}>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => {
+              restoreCancelFocus.current = true;
+              onKeep();
+            }}
+          >
             Keep Job
+          </button>
+        </div>
+      ) : state.status === "preparing" ? (
+        <div className="workflow-actions">
+          <p role="status">
+            {state.priorOutcomeUnconfirmed
+              ? `Preparing a safe retry for ${state.jobRef}.`
+              : `Preparing cancellation for ${state.jobRef}.`}
+          </p>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => {
+              restoreCancelFocus.current = true;
+              onCancelPreparation();
+            }}
+            ref={nextActionRef}
+          >
+            {state.priorOutcomeUnconfirmed
+              ? "Cancel retry preparation"
+              : "Cancel preparation"}
           </button>
         </div>
       ) : state.status === "running" ? (
@@ -3046,6 +3188,7 @@ function JobCancellationPanel({
             type="button"
             className="secondary-button"
             onClick={onStopWaiting}
+            ref={nextActionRef}
           >
             Stop waiting
           </button>
@@ -3059,6 +3202,11 @@ function JobCancellationPanel({
             type="button"
             className="primary-button"
             onClick={onRetry}
+            ref={
+              state.apiOrigin === currentApiOrigin && !credentialImportOpen
+                ? nextActionRef
+                : undefined
+            }
             disabled={
               state.apiOrigin !== currentApiOrigin || credentialImportOpen
             }
@@ -3074,12 +3222,17 @@ function JobCancellationPanel({
             type="button"
             className="secondary-button"
             onClick={onStopTracking}
+            ref={
+              state.apiOrigin !== currentApiOrigin || credentialImportOpen
+                ? nextActionRef
+                : undefined
+            }
           >
             Stop tracking cancellation
           </button>
         </div>
       ) : state.status === "committed" ? (
-        <div>
+        <div ref={outcomeRef} tabIndex={-1}>
           <p role="status">
             {state.response.replayed
               ? "Cancellation already recorded for"
@@ -3099,13 +3252,24 @@ function JobCancellationPanel({
           </details>
         </div>
       ) : state.status === "not-tracked" ? (
-        <p role="alert">
-          Cancellation for <strong>{state.jobRef}</strong>: {state.message}
-        </p>
+        <div ref={outcomeRef} tabIndex={-1}>
+          <p role="alert">
+            Cancellation for <strong>{state.jobRef}</strong>: {state.message}
+          </p>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={onResumeTracking}
+          >
+            Resume same cancellation
+          </button>
+        </div>
       ) : state.status === "rejected" || state.status === "invalid" ? (
-        <p role="alert">
-          Cancellation for <strong>{state.jobRef}</strong>: {state.message}
-        </p>
+        <div ref={outcomeRef} tabIndex={-1}>
+          <p role="alert">
+            Cancellation for <strong>{state.jobRef}</strong>: {state.message}
+          </p>
+        </div>
       ) : null}
 
       {canBegin ? (
@@ -3195,7 +3359,7 @@ function JobListResultView({
           : `${response?.jobs.length ?? 0} Job${response?.jobs.length === 1 ? "" : "s"} shown.`}
       </p>
       {response !== null && response.jobs.length > 0 ? (
-        <ul>
+        <ul role="radiogroup" aria-label="Select a Job">
           {response.jobs.map((job) => (
             <li key={job.jobRef}>
               <label>
@@ -4030,11 +4194,16 @@ function markRetainedJobCancelled(
 ): JobListState {
   if (state.status === "idle") return state;
   const response = state.response;
-  if (response === null || response === undefined) return state;
+  if (response === null || response === undefined) {
+    return state.status === "running" ? { status: "idle" } : state;
+  }
   const jobs = response.jobs.map((job) =>
     job.jobRef === jobRef ? { ...job, state: "cancelled" as const } : job
   );
-  return { ...state, response: { ...response, jobs } };
+  const patchedResponse = { ...response, jobs };
+  return state.status === "running"
+    ? { status: "success", httpStatus: 200, response: patchedResponse }
+    : { ...state, response: patchedResponse };
 }
 
 function analysisResultItems(state: AnalysisResultListState): AnalysisResultListItem[] {

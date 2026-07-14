@@ -4,7 +4,9 @@ import type { ApiClient } from "./client";
 import {
   buildJobCancellationPath,
   getJobCancellationOperation,
+  JOB_CANCELLATION_ACTION,
   JOB_CANCELLATION_OPERATION_REF_PATTERN,
+  JOB_CANCELLATION_REQUEST_SCHEMA_ID,
   JOB_CANCELLATION_RESPONSE_KEYS,
   JOB_CANCELLATION_RESPONSE_SCHEMA_ID
 } from "./contract";
@@ -15,6 +17,7 @@ import {
 import { hasExactKeys, isRecord } from "./api-response-shape";
 import { isPublicDateTimeString } from "./public-date-time";
 import { executeSignedJsonFetch } from "./signed-fetch-transport";
+import { sha256Fingerprint } from "./sha256-fingerprint";
 
 export type SignedJobCancellationRequest = {
   method: "PUT";
@@ -79,7 +82,7 @@ export async function runJobCancellation(
   const expected = expectedCancellationFromSignedUrl(request.url);
   const result = await executeSignedJsonFetch(request, fetchImpl);
   if (result.kind === "response") {
-    return decodeJobCancellationSuccess(
+    return await decodeJobCancellationSuccess(
       result.httpStatus,
       result.bodyText,
       result.responseHeaders,
@@ -173,15 +176,26 @@ function expectedCancellationFromSignedUrl(url: string): {
   return { jobRef, location };
 }
 
-function decodeJobCancellationSuccess(
+async function decodeJobCancellationSuccess(
   httpStatus: number,
   bodyText: string,
   responseHeaders: { cacheControl: string | null; location: string | null },
   expected: { jobRef: string; location: string }
-): JobCancellationResult {
+): Promise<JobCancellationResult> {
   try {
+    const requestFingerprint = await sha256Fingerprint(
+      JSON.stringify({
+        action: JOB_CANCELLATION_ACTION,
+        job_ref: expected.jobRef,
+        schema_id: JOB_CANCELLATION_REQUEST_SCHEMA_ID
+      })
+    );
     const parsed: unknown = JSON.parse(bodyText);
-    const response = parseJobCancellationResponse(parsed, expected.jobRef);
+    const response = parseJobCancellationResponse(
+      parsed,
+      expected.jobRef,
+      requestFingerprint
+    );
     if (
       response === undefined ||
       (httpStatus !== 200 && httpStatus !== 201) ||
@@ -199,7 +213,8 @@ function decodeJobCancellationSuccess(
 
 function parseJobCancellationResponse(
   value: unknown,
-  expectedJobRef: string
+  expectedJobRef: string,
+  expectedRequestFingerprint: string
 ): JobCancellationSuccess | undefined {
   if (
     !isRecord(value) ||
@@ -214,6 +229,7 @@ function parseJobCancellationResponse(
     ) ||
     typeof value.replayed !== "boolean" ||
     !isSha256Fingerprint(value.request_fingerprint) ||
+    value.request_fingerprint !== expectedRequestFingerprint ||
     value.state !== "cancelled"
   ) {
     return undefined;

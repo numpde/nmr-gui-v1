@@ -20,12 +20,19 @@ const REQUEST: SignedJobCancellationRequest = {
 };
 
 describe("Job cancellation API", () => {
-  it("builds the exact raw-resource-ref route", () => {
+  it("builds the exact raw non-empty-text route", () => {
     const client = createApiClient({ nmrApiOrigin: "https://api.example.test" });
 
     expect(buildJobCancellationUrl(client, JOB_REF)).toBe(REQUEST.url);
+    expect(buildJobCancellationUrl(client, "plain-ref")).toBe(
+      "https://api.example.test/v1/jobs/plain-ref/cancellation"
+    );
     expect(() => buildJobCancellationUrl(client, "job%3Anmr-dev")).toThrow();
     expect(() => buildJobCancellationUrl(client, "../job:nmr-dev")).toThrow();
+    expect(() => buildJobCancellationUrl(client, ".")).toThrow();
+    expect(() => buildJobCancellationUrl(client, "..")).toThrow();
+    expect(() => buildJobCancellationUrl(client, "café")).toThrow();
+    expect(() => buildJobCancellationUrl(client, "job[one")).toThrow();
   });
 
   it.each([
@@ -94,6 +101,15 @@ describe("Job cancellation API", () => {
           replayed: false,
           location: "/v1/jobs/job:other/cancellation"
         })
+    },
+    {
+      name: "request fingerprint binding",
+      response: () =>
+        cancellationResponse({
+          httpStatus: 201,
+          replayed: false,
+          requestFingerprint: `sha256:${"b".repeat(64)}`
+        })
     }
   ])("keeps malformed committed response unconfirmed: $name", async ({ response }) => {
     await expect(
@@ -102,6 +118,25 @@ describe("Job cancellation API", () => {
       status: "unconfirmed",
       cause: "malformed-success"
     });
+  });
+
+  it("treats fingerprint verification failure as post-response uncertainty", async () => {
+    const fetchImpl = vi.fn(async () =>
+      cancellationResponse({ httpStatus: 201, replayed: false })
+    );
+    const digestSpy = vi
+      .spyOn(globalThis.crypto.subtle, "digest")
+      .mockRejectedValueOnce(new Error("digest unavailable"));
+    try {
+      await expect(runJobCancellation(REQUEST, fetchImpl)).resolves.toMatchObject({
+        status: "unconfirmed",
+        cause: "malformed-success",
+        httpStatus: 201
+      });
+      expect(fetchImpl).toHaveBeenCalledOnce();
+    } finally {
+      digestSpy.mockRestore();
+    }
   });
 
   it.each([
@@ -148,10 +183,13 @@ describe("Job cancellation API", () => {
 
 function cancellationBody({
   replayed,
-  jobRef = JOB_REF
+  jobRef = JOB_REF,
+  requestFingerprint =
+    "sha256:2ce52f739c3929230e92985dbea707aef6f3e477b595e660fcd43f8a6c5f1e99"
 }: {
   replayed: boolean;
   jobRef?: string;
+  requestFingerprint?: string;
 }) {
   return {
     schemaId: "nmr.job.cancellation.response.v1" as const,
@@ -160,7 +198,7 @@ function cancellationBody({
     jobRef,
     operationRef: `job_cancellation:sha256:${"a".repeat(64)}`,
     replayed,
-    requestFingerprint: `sha256:${"b".repeat(64)}`,
+    requestFingerprint,
     state: "cancelled" as const
   };
 }
@@ -169,16 +207,22 @@ function cancellationResponse({
   httpStatus,
   replayed,
   jobRef = JOB_REF,
+  requestFingerprint,
   cacheControl = "no-store",
   location = PATH
 }: {
   httpStatus: number;
   replayed: boolean;
   jobRef?: string;
+  requestFingerprint?: string;
   cacheControl?: string;
   location?: string;
 }): Response {
-  const body = cancellationBody({ replayed, jobRef });
+  const body = cancellationBody({
+    replayed,
+    jobRef,
+    ...(requestFingerprint === undefined ? {} : { requestFingerprint })
+  });
   return new Response(
     JSON.stringify({
       schema_id: body.schemaId,

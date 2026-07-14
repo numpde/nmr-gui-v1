@@ -18,6 +18,7 @@ import {
 } from "./contract";
 import { isPublicDateTimeString } from "./public-date-time";
 import { executeSignedJsonFetch } from "./signed-fetch-transport";
+import { sha256Fingerprint } from "./sha256-fingerprint";
 
 export type { JobAnalysisResultReadPath } from "./contract";
 
@@ -198,19 +199,6 @@ async function decodeSuccess(
 function decodeCanonicalBase64(value: string): Uint8Array {
   const decoded = globalThis.atob(value);
   return Uint8Array.from(decoded, (character) => character.charCodeAt(0));
-}
-
-async function sha256Fingerprint(value: Uint8Array): Promise<string> {
-  const digestInput = new Uint8Array(value.byteLength);
-  digestInput.set(value);
-  const digest = await globalThis.crypto.subtle.digest(
-    "SHA-256",
-    digestInput.buffer
-  );
-  const hex = Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, "0")
-  ).join("");
-  return `sha256:${hex}`;
 }
 
 function malformedSuccess(httpStatus: number): JobAnalysisResultReadResult {
