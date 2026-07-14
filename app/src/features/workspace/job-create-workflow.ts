@@ -64,6 +64,12 @@ export type JobCreateWorkflow =
       retryIssue?: string;
     }
   | {
+      tag: "not-tracked";
+      attempt: PreparedJobCreateAttempt;
+      uncertainty: JobCreateUncertainty;
+      retryIssue?: string;
+    }
+  | {
       tag: "rejected";
       attempt: PreparedJobCreateAttempt;
       rejection: JobCreateRejection;
@@ -153,7 +159,7 @@ export function resetJobCreateForCredentialChange(
   if (jobCreateLocksCredential(workflow)) {
     throw new Error(`Cannot change credential while ${workflow.tag}.`);
   }
-  if (workflow.tag === "unconfirmed") {
+  if (workflow.tag === "unconfirmed" || workflow.tag === "not-tracked") {
     return workflow;
   }
   if (workflow.tag === "rejected" || workflow.tag === "committed") {
@@ -195,7 +201,7 @@ export function resetJobCreateForOriginChange(
         )
       : contextChanged(workflow.attempt);
   }
-  if (workflow.tag === "unconfirmed") {
+  if (workflow.tag === "unconfirmed" || workflow.tag === "not-tracked") {
     return workflow;
   }
   if (
@@ -390,6 +396,37 @@ export function stopWaitingForJobCreate(
   };
 }
 
+export function stopTrackingJobCreate(
+  workflow: JobCreateWorkflow
+): JobCreateWorkflow {
+  if (workflow.tag !== "unconfirmed") {
+    throw new Error(`Cannot stop tracking Job-create while ${workflow.tag}.`);
+  }
+  return { ...workflow, tag: "not-tracked" };
+}
+
+export function resumeTrackingJobCreate(
+  workflow: JobCreateWorkflow
+): JobCreateWorkflow {
+  if (workflow.tag !== "not-tracked") {
+    throw new Error(`Cannot resume tracking Job-create while ${workflow.tag}.`);
+  }
+  return { ...workflow, tag: "unconfirmed" };
+}
+
+export function startDifferentJobCreate(
+  workflow: JobCreateWorkflow,
+  nextIdentity: JobCreateIdentity
+): JobCreateWorkflow {
+  if (workflow.tag !== "not-tracked") {
+    throw new Error(`Cannot replace Job-create while ${workflow.tag}.`);
+  }
+  return {
+    tag: "editing",
+    draft: { ...workflow.attempt.draft, ...nextIdentity }
+  };
+}
+
 export function jobCreateCanEdit(workflow: JobCreateWorkflow): boolean {
   return workflow.tag === "editing" || workflow.tag === "rejected";
 }
@@ -433,6 +470,8 @@ export function jobCreateMessage(workflow: JobCreateWorkflow): string {
       return workflow.retryIssue === undefined
         ? workflow.uncertainty.message
         : `${workflow.retryIssue} The earlier submission is still unconfirmed.`;
+    case "not-tracked":
+      return "No longer tracking the earlier submission. It may still have been accepted.";
     case "rejected":
       return (
         workflow.retryIssue ??

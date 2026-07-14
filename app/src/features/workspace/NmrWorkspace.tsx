@@ -103,7 +103,10 @@ import {
   retryJobCreateUnchanged,
   resetJobCreateForCredentialChange,
   resetJobCreateForOriginChange,
+  resumeTrackingJobCreate,
+  startDifferentJobCreate,
   startNewJobCreate,
+  stopTrackingJobCreate,
   stopWaitingForJobCreate,
   type JobCreateDraft,
   type JobCreateIdentity,
@@ -524,6 +527,7 @@ export function NmrWorkspace({
         jobCancellation.priorOutcomeUnconfirmed);
     const preserveJobCreateEvidence =
       jobCreate.tag === "unconfirmed" ||
+      jobCreate.tag === "not-tracked" ||
       (reason === "origin-change" &&
         (jobCreate.tag === "awaiting-confirmation" ||
           (jobCreate.tag === "signing" &&
@@ -2011,6 +2015,28 @@ export function NmrWorkspace({
     });
   }
 
+  function stopTrackingJobSubmission() {
+    if (jobCreate.tag !== "unconfirmed") return;
+    setJobCreate(stopTrackingJobCreate(jobCreate));
+  }
+
+  function resumeTrackingJobSubmission() {
+    if (
+      jobCreate.tag !== "not-tracked" ||
+      importMode !== null ||
+      new URL(jobCreate.attempt.url).origin !== apiClient.origin
+    ) return;
+    setJobCreate(resumeTrackingJobCreate(jobCreate));
+  }
+
+  function startDifferentJobSubmission() {
+    if (jobCreate.tag !== "not-tracked") return;
+    const nextIdentity = createJobSubmissionIdentity();
+    signedRequestLifetimes.cancel("job-create");
+    clearMutationEvidence("job-create");
+    setJobCreate(startDifferentJobCreate(jobCreate, nextIdentity));
+  }
+
   const currentPreview = deriveCurrentPreview(
     preview,
     credential,
@@ -2273,6 +2299,9 @@ export function NmrWorkspace({
         onRetrySameJobSubmission={retrySameJobSubmission}
         onCancelJobCreatePreparation={cancelJobCreatePreparation}
         onStopWaitingForJobSubmission={stopWaitingForJobSubmission}
+        onStopTrackingJobSubmission={stopTrackingJobSubmission}
+        onResumeTrackingJobSubmission={resumeTrackingJobSubmission}
+        onStartDifferentJobSubmission={startDifferentJobSubmission}
         onStartNewJobSubmission={startNewJobSubmission}
         onRunJobCreate={submitJobCreate}
         onVerboseLoggingChange={setVerboseLogging}
@@ -2326,6 +2355,9 @@ function WorkspacePanel({
   onRetrySameJobSubmission,
   onCancelJobCreatePreparation,
   onStopWaitingForJobSubmission,
+  onStopTrackingJobSubmission,
+  onResumeTrackingJobSubmission,
+  onStartDifferentJobSubmission,
   onStartNewJobSubmission,
   onRunJobCreate,
   onVerboseLoggingChange
@@ -2374,6 +2406,9 @@ function WorkspacePanel({
   onRetrySameJobSubmission: () => void;
   onCancelJobCreatePreparation: () => void;
   onStopWaitingForJobSubmission: () => void;
+  onStopTrackingJobSubmission: () => void;
+  onResumeTrackingJobSubmission: () => void;
+  onStartDifferentJobSubmission: () => void;
   onStartNewJobSubmission: () => void;
   onRunJobCreate: () => void;
   onVerboseLoggingChange: (enabled: boolean) => void;
@@ -2396,6 +2431,13 @@ function WorkspacePanel({
   const jobCreateRetryOrigin = jobCreateHasRetry
     ? new URL(jobCreate.attempt.url).origin
     : null;
+  const jobCreateNotTrackedOriginMatches =
+    jobCreate.tag !== "not-tracked" ||
+    new URL(jobCreate.attempt.url).origin === apiOrigin;
+  const jobCreateCanResumeTracking =
+    jobCreate.tag === "not-tracked" &&
+    jobCreateNotTrackedOriginMatches &&
+    !credentialImportOpen;
   const jobCreateRetryBlock = !jobCreateHasRetry
     ? null
     : !jobCreateOriginAllowsRetry
@@ -2419,6 +2461,7 @@ function WorkspacePanel({
       " Wait for the scope refresh to finish before retrying.";
   }
   const jobCreateNextActionRef = useRef<HTMLButtonElement>(null);
+  const jobCreateEditingRef = useRef<HTMLTextAreaElement>(null);
   const jobCreateRecoveryStatusRef = useRef<HTMLSpanElement>(null);
   const jobCreateActionGroupRef = useRef<HTMLDivElement>(null);
   const previousJobCreateTag = useRef(jobCreate.tag);
@@ -2433,8 +2476,11 @@ function WorkspacePanel({
     if (!focusRemainsInWorkflow) {
       return;
     }
-    if (
+    if (jobCreate.tag === "editing" && previousTag === "not-tracked") {
+      jobCreateEditingRef.current?.focus();
+    } else if (
       jobCreate.tag === "unconfirmed" ||
+      jobCreate.tag === "not-tracked" ||
       jobCreate.tag === "committed" ||
       jobCreate.tag === "rejected" ||
       jobCreate.tag === "signing" ||
@@ -2485,7 +2531,8 @@ function WorkspacePanel({
   const jobCreateProjectRef =
     jobCreate.tag === "editing" ? projectRef : jobCreate.attempt.projectRef;
   const frozenRecoveryProjectRef =
-    jobCreate.tag === "unconfirmed" && projectRef === ""
+    (jobCreate.tag === "unconfirmed" || jobCreate.tag === "not-tracked") &&
+    projectRef === ""
       ? jobCreate.attempt.projectRef
       : null;
   const retainedJobList =
@@ -2630,6 +2677,7 @@ function WorkspacePanel({
         <label className="preview-block">
           <span>specification JSON</span>
           <textarea
+            ref={jobCreateEditingRef}
             value={jobCreateDraft.specificationJson}
             readOnly={jobCreateDraftLocked}
             onChange={(event) =>
@@ -2655,6 +2703,43 @@ function WorkspacePanel({
                 Uses the preserved Job and operation identifiers. Starting a
                 different submission could duplicate a Job whose response was lost.
               </span>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={onStopTrackingJobSubmission}
+              >
+                Stop tracking submission
+              </button>
+            </>
+          ) : jobCreate.tag === "not-tracked" ? (
+            <>
+              <button
+                type="button"
+                className="secondary-button"
+                ref={jobCreateCanResumeTracking ? jobCreateNextActionRef : undefined}
+                onClick={onResumeTrackingJobSubmission}
+                disabled={!jobCreateCanResumeTracking}
+              >
+                Resume same submission
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                ref={!jobCreateCanResumeTracking ? jobCreateNextActionRef : undefined}
+                onClick={onStartDifferentJobSubmission}
+              >
+                Start different submission
+              </button>
+              <span className="ambiguous-submission-warning">
+                The earlier Job may already exist. Starting a different
+                submission rotates both identifiers and stops exact recovery.
+              </span>
+              {!jobCreateNotTrackedOriginMatches ? (
+                <span role="status">
+                  Restore {new URL(jobCreate.attempt.url).origin} to resume the
+                  same submission, or start a different submission here.
+                </span>
+              ) : null}
             </>
           ) : jobCreate.tag === "committed" ? (
             <button

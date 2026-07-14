@@ -2200,6 +2200,19 @@ describe("NMR workspace credential and signed workflows", () => {
       )
     ).toBeTruthy();
     expect(runJobCreate).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole("button", {
+      name: "Stop tracking submission"
+    }));
+    expect((screen.getByRole("button", {
+      name: "Resume same submission"
+    }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", {
+      name: "Start different submission"
+    }) as HTMLButtonElement).disabled).toBe(false);
+    expect(document.activeElement).toBe(screen.getByRole("button", {
+      name: "Start different submission"
+    }));
+    expect(screen.getByText(/or start a different submission here/)).toBeTruthy();
 
     rerender(
       <NmrWorkspace
@@ -2208,6 +2221,9 @@ describe("NMR workspace credential and signed workflows", () => {
       />
     );
     await screen.findByText("Ready");
+    await user.click(screen.getByRole("button", {
+      name: "Resume same submission"
+    }));
     const restoredRetry = screen.getByRole("button", {
       name: "Retry same submission"
     }) as HTMLButtonElement;
@@ -2220,6 +2236,66 @@ describe("NMR workspace credential and signed workflows", () => {
       url: firstRequest?.url,
       body: firstRequest?.body
     });
+  });
+
+  it("can abandon an unconfirmed submission while its origin is unavailable", async () => {
+    const user = userEvent.setup();
+    vi.mocked(createJobCreateOperationRef)
+      .mockReturnValueOnce("operation:one")
+      .mockReturnValueOnce("operation:two");
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "unconfirmed",
+      cause: "network-error",
+      message: "The API did not confirm acceptance."
+    }));
+    const { rerender } = render(
+      <NmrWorkspace
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={{ runJobCreate }}
+      />
+    );
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    const originalJobRef = (
+      screen.getByLabelText("job_ref") as HTMLInputElement
+    ).value;
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+    await screen.findByRole("button", { name: "Retry same submission" });
+
+    rerender(
+      <NmrWorkspace
+        runtimeConfig={{ nmrApiOrigin: "https://next-api.example.test" }}
+        workspacePorts={{ runJobCreate }}
+      />
+    );
+    await screen.findByText("Ready");
+    await user.click(screen.getByRole("button", {
+      name: "Stop tracking submission"
+    }));
+    await user.click(screen.getByRole("button", {
+      name: "Start different submission"
+    }));
+
+    expect((screen.getByLabelText("job_ref") as HTMLInputElement).value)
+      .not.toBe(originalJobRef);
+    expect((screen.getByLabelText("operation_ref") as HTMLInputElement).value)
+      .toBe("operation:two");
+    const specification = screen.getByLabelText(
+      "specification JSON"
+    ) as HTMLTextAreaElement;
+    expect(specification.readOnly).toBe(false);
+    expect(document.activeElement).toBe(specification);
+    expect((screen.getByRole("button", {
+      name: "Create job"
+    }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByLabelText(
+      "Unresolved Job submission evidence"
+    )).toBeNull();
+    expect((screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement).value).toBe(
+      "The current action has not produced signed request details."
+    );
   });
 
   it("gates an exact rejected retry until project refresh settles", async () => {
@@ -2798,6 +2874,9 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("treats local cancellation as ambiguous and preserves exact retry", async () => {
     const user = userEvent.setup();
+    vi.mocked(createJobCreateOperationRef)
+      .mockReturnValueOnce("operation:one")
+      .mockReturnValueOnce("operation:two");
     let jobCreateSignal: AbortSignal | undefined;
     const runJobCreate = vi.fn(
       async (request: { signal: AbortSignal }): Promise<JobCreateResult> => {
@@ -2849,6 +2928,55 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(details.value).toContain('"cause": "stopped-waiting"');
     expect(details.value).toContain(
       '"message": "Stopped waiting. The API did not confirm whether this job was accepted. Retry the same submission."'
+    );
+
+    const originalJobRef = (
+      screen.getByLabelText("job_ref") as HTMLInputElement
+    ).value;
+    await user.click(screen.getByRole("button", {
+      name: "Stop tracking submission"
+    }));
+    expect(screen.getByRole("button", {
+      name: "Resume same submission"
+    })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", {
+      name: "Resume same submission"
+    }));
+    expect((screen.getByLabelText("job_ref") as HTMLInputElement).value)
+      .toBe(originalJobRef);
+    await user.click(screen.getByRole("button", {
+      name: "Resume same submission"
+    }));
+    expect(screen.getByRole("button", {
+      name: "Retry same submission"
+    })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", {
+      name: "Retry same submission"
+    }));
+    await user.click(screen.getByRole("button", {
+      name: "Stop tracking submission"
+    }));
+    await user.click(screen.getByRole("button", {
+      name: "Start different submission"
+    }));
+
+    expect((screen.getByLabelText("job_ref") as HTMLInputElement).value)
+      .not.toBe(originalJobRef);
+    expect((screen.getByLabelText("operation_ref") as HTMLInputElement).value)
+      .toBe("operation:two");
+    expect((screen.getByLabelText("specification JSON") as HTMLTextAreaElement).value)
+      .toBe(JSON.stringify({ charge: 0, basis: "sto-3g" }));
+    expect(screen.getByRole("button", { name: "Create job" })).toBeTruthy();
+    expect(document.activeElement).toBe(
+      screen.getByLabelText("specification JSON")
+    );
+    expect(screen.queryByLabelText(
+      "Unresolved Job submission evidence"
+    )).toBeNull();
+    expect((screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement).value).toBe(
+      "The current action has not produced signed request details."
     );
   });
 

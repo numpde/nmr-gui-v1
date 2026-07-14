@@ -14,7 +14,10 @@ import {
   retryJobCreateUnchanged,
   resetJobCreateForCredentialChange,
   resetJobCreateForOriginChange,
+  resumeTrackingJobCreate,
+  startDifferentJobCreate,
   startNewJobCreate,
+  stopTrackingJobCreate,
   stopWaitingForJobCreate,
   type JobCreateDraft,
   type PreparedJobCreateAttempt
@@ -224,6 +227,38 @@ describe("Job-create workflow", () => {
         operationRef: "operation:two"
       })
     ).toThrow("Cannot start a new Job-create while unconfirmed.");
+  });
+
+  it("requires an explicit stop before rotating an unconfirmed identity", () => {
+    const unconfirmed = stopWaitingForJobCreate(
+      markJobCreateAwaitingConfirmation(
+        beginJobCreateSigning(createJobCreateWorkflow(DRAFT), ATTEMPT)
+      )
+    );
+    if (unconfirmed.tag !== "unconfirmed") {
+      throw new Error("Expected an unconfirmed fixture.");
+    }
+    const notTracked = stopTrackingJobCreate(unconfirmed);
+
+    expect(notTracked).toMatchObject({
+      tag: "not-tracked",
+      attempt: ATTEMPT,
+      uncertainty: unconfirmed.uncertainty
+    });
+    expect(resumeTrackingJobCreate(notTracked)).toEqual(unconfirmed);
+    expect(
+      startDifferentJobCreate(notTracked, {
+        jobRef: "job:two",
+        operationRef: "operation:two"
+      })
+    ).toEqual({
+      tag: "editing",
+      draft: {
+        ...DRAFT,
+        jobRef: "job:two",
+        operationRef: "operation:two"
+      }
+    });
   });
 
   it("rotates a rejected identity when the credential authority changes", () => {
