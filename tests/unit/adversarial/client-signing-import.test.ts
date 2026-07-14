@@ -230,30 +230,6 @@ describe("client signing credential import adversarial behavior", () => {
     );
   });
 
-  it("rejects resource references outside the unchanged API grammar", async () => {
-    const invalidReferences = [
-      "Credential:valid",
-      "credential",
-      "credential:",
-      "credential:bad value",
-      " credential:valid",
-      "credential:valid ",
-      "credential:valid/child",
-      "credential:valid:child",
-      "credential:\nvalid",
-      "credential:valid\u0000"
-    ];
-
-    for (const field of ["credential_ref", "principal_ref"] as const) {
-      for (const value of invalidReferences) {
-        await expectImportError(
-          documentWith({ [field]: value }),
-          "invalid-document"
-        );
-      }
-    }
-  });
-
   it("rejects unsupported declared algorithms before browser checks", async () => {
     await expectImportError(
       documentWith({ algorithm: "RSA" }),

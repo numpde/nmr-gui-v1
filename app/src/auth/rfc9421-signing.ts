@@ -10,7 +10,6 @@ const BASE_COMPONENTS = ["@method", "@authority", "@path", "@query"] as const;
 const BODY_COMPONENTS = ["content-type", "content-digest"] as const;
 const OPTIONAL_COMPONENTS = ["range", "if-match", "if-none-match"] as const;
 const TOKEN_RE = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
-const API_RESOURCE_REF_RE = /^[a-z][a-z0-9_]*:[A-Za-z0-9_.-]+$/;
 const HEADER_NAME_RE = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const URI_UNRESERVED = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
 const URI_SUB_DELIMS = "!$&'()*+,;=";
@@ -228,9 +227,10 @@ export async function buildRfc9421SigningMaterial(
 }
 
 function validateCredentialId(credentialId: string): string {
-  if (!API_RESOURCE_REF_RE.test(credentialId)) {
-    throw new Error("RFC 9421 credential id must be a valid API resource reference.");
+  if (credentialId === "") {
+    throw new Error("RFC 9421 credential id must not be empty.");
   }
+  assertSfStringValue(credentialId);
   return credentialId;
 }
 
@@ -461,7 +461,19 @@ function canonicalHeaderValue(value: string): string {
 }
 
 function serializeSfString(value: string): string {
+  assertSfStringValue(value);
   return `"${value.replaceAll("\\", "\\\\").replaceAll("\"", "\\\"")}"`;
+}
+
+function assertSfStringValue(value: string): void {
+  for (const character of value) {
+    const codePoint = character.codePointAt(0);
+    if (codePoint === undefined || codePoint < 0x20 || codePoint > 0x7e) {
+      throw new Error(
+        "RFC 9421 string values must contain only printable ASCII."
+      );
+    }
+  }
 }
 
 function assertSigningKeyInvariant(key: CryptoKey): void {

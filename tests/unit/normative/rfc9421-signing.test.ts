@@ -329,8 +329,8 @@ describe("RFC 9421 signing", () => {
     expect(material.signatureBase).toContain('"@query": ?\n');
   });
 
-  it("preserves a valid API credential reference exactly in RFC serialization", async () => {
-    const credentialId = "credential:Operator_KEY.v1-Ed25519";
+  it("preserves and escapes a printable RFC 9421 key identifier", async () => {
+    const credentialId = 'operator key "primary"\\ed25519';
     const material = await buildRfc9421SigningMaterial({
       method: "GET",
       url: "https://api.example.test/v1/jobs/job:abc",
@@ -340,8 +340,12 @@ describe("RFC 9421 signing", () => {
     });
 
     expect(material.credentialId).toBe(credentialId);
-    expect(material.signatureInputHeader).toContain(`keyid="${credentialId}"`);
-    expect(material.signatureBase).toContain(`keyid="${credentialId}"`);
+    expect(material.signatureInputHeader).toContain(
+      'keyid="operator key \\"primary\\"\\\\ed25519"'
+    );
+    expect(material.signatureBase).toContain(
+      'keyid="operator key \\"primary\\"\\\\ed25519"'
+    );
   });
 
   it("rejects targets and body headers outside the API request profile", async () => {
@@ -431,17 +435,17 @@ describe("RFC 9421 signing", () => {
       })
     ).rejects.toThrow("Signed request method must be an uppercase HTTP token.");
 
-    await expect(
-      buildRfc9421SigningMaterial({
-        method: "GET",
-        url: "https://api.example.test/v1/jobs/job:abc",
-        credentialId: " credential:nmr-dev-ed25519 ",
-        nonce: NONCE,
-        timestamps: TIMESTAMPS
-      })
-    ).rejects.toThrow(
-      "RFC 9421 credential id must be a valid API resource reference."
-    );
+    for (const credentialId of ["", "credential:bad\nvalue", "credential:café"]) {
+      await expect(
+        buildRfc9421SigningMaterial({
+          method: "GET",
+          url: "https://api.example.test/v1/jobs/job:abc",
+          credentialId,
+          nonce: NONCE,
+          timestamps: TIMESTAMPS
+        })
+      ).rejects.toThrow(/credential id must not be empty|printable ASCII/);
+    }
 
     await expect(
       buildRfc9421SigningMaterial({
