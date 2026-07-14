@@ -224,8 +224,19 @@ type JobListFailure = RetainedJobPage & (
 
 type JobListState =
   | { status: "idle" }
-  | { status: "running"; response: JobListSuccess | null; loadingMore: boolean; loadingCursor?: string }
-  | { status: "success"; httpStatus: number; response: JobListSuccess }
+  | {
+      status: "running";
+      apiOrigin: string;
+      response: JobListSuccess | null;
+      loadingMore: boolean;
+      loadingCursor?: string;
+    }
+  | {
+      status: "success";
+      apiOrigin: string;
+      httpStatus: number;
+      response: JobListSuccess;
+    }
   | JobListFailure;
 
 type JobCancellationAttempt = {
@@ -599,6 +610,7 @@ export function NmrWorkspace({
   useEffect(() => {
     if (
       jobList.status !== "success" ||
+      jobList.apiOrigin !== apiClient.origin ||
       jobCancellation.status !== "not-tracked" ||
       jobCancellation.apiOrigin !== apiClient.origin ||
       !jobList.response.jobs.some(
@@ -1253,6 +1265,7 @@ export function NmrWorkspace({
             : null;
     setJobList({
       status: "running",
+      apiOrigin: apiClient.origin,
       response: previousResponse,
       loadingMore: cursor !== undefined,
       ...(cursor === undefined ? {} : { loadingCursor: cursor })
@@ -1299,6 +1312,7 @@ export function NmrWorkspace({
       }
       const nextJobList = jobListStateFromResult(
         result,
+        apiClient.origin,
         signedJobList.renderSecrets,
         previousResponse,
         cursor !== undefined,
@@ -4282,6 +4296,7 @@ function discoveryMessage(state: DiscoveryFailure, fallback: string): string {
 
 function jobListStateFromResult(
   result: JobListResult,
+  apiOrigin: string,
   secrets: readonly string[] = [],
   previousResponse: JobListSuccess | null = null,
   appendPage = false,
@@ -4322,6 +4337,7 @@ function jobListStateFromResult(
     }
     return {
       ...result,
+      apiOrigin,
       response: {
         ...result.response,
         jobs
@@ -4428,7 +4444,12 @@ function markRetainedJobCancelled(
   const patchedResponse = { ...response, jobs };
   if (state.status === "running") {
     return state.loadingMore
-      ? { status: "success", httpStatus: 200, response: patchedResponse }
+      ? {
+          status: "success",
+          apiOrigin: state.apiOrigin,
+          httpStatus: 200,
+          response: patchedResponse
+        }
       : {
           status: "invalid",
           message:

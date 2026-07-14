@@ -3769,6 +3769,73 @@ describe("NMR workspace credential and signed workflows", () => {
     )).toBeTruthy();
   });
 
+  it("does not reconcile cancellation evidence from another API origin", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi
+      .fn<() => Promise<JobListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [jobItem("job:first")])
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [
+          { ...jobItem("job:first"), state: "cancelled" }
+        ])
+      });
+    const runJobCancellation = vi.fn(async (): Promise<JobCancellationResult> => ({
+      status: "unconfirmed",
+      cause: "network-error",
+      message: "The response was lost."
+    }));
+    const { rerender } = render(
+      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+        runJobList,
+        runJobCancellation
+      }} />
+    );
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
+    await user.click(screen.getByRole("button", {
+      name: /Confirm cancellation for job:first/
+    }));
+    await screen.findByRole("button", { name: "Retry same cancellation" });
+    await user.click(screen.getByRole("button", {
+      name: "Stop tracking cancellation"
+    }));
+
+    rerender(
+      <NmrWorkspace
+        runtimeConfig={{ nmrApiOrigin: "https://other-api.example.test" }}
+        workspacePorts={{ runJobList, runJobCancellation }}
+      />
+    );
+    await screen.findByText("Ready");
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await screen.findByRole("button", { name: "List jobs" });
+    expect(screen.getByText(/Status: Cancelled/)).toBeTruthy();
+
+    rerender(
+      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+        runJobList,
+        runJobCancellation
+      }} />
+    );
+    await screen.findByText("Ready");
+    expect(screen.getByRole("button", {
+      name: "Resume same cancellation"
+    })).toBeTruthy();
+    expect(screen.getByLabelText(
+      "Unresolved Job cancellation evidence"
+    )).toBeTruthy();
+  });
+
   it("retains signed request evidence when the cancellation port throws", async () => {
     const user = userEvent.setup();
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
