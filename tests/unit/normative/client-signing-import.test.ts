@@ -73,6 +73,18 @@ describe("client signing credential import", () => {
     ).rejects.toThrow();
   });
 
+  it("rejects duplicate credential document members", async () => {
+    const ambiguous = clientSigningJson().replace(
+      '"algorithm":"ed25519"',
+      '"algorithm":"rsa","algorithm":"ed25519"'
+    );
+
+    await expect(importClientSigningJson(ambiguous)).rejects.toMatchObject({
+      name: "ClientSigningImportError",
+      kind: "invalid-document"
+    });
+  });
+
   it("accepts LF, CRLF, and one optional final newline", async () => {
     const variants = [
       CLIENT_SIGNING_PRIVATE_KEY_PEM,

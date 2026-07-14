@@ -647,6 +647,17 @@ describe("repository shape", () => {
     ]);
   });
 
+  it("keeps raw JSON parsing at reviewed non-authoritative boundaries", () => {
+    const directJsonParseOwners = sourceFiles().filter((relativePath) =>
+      /\bJSON\.parse\s*\(/.test(readRepoFile(relativePath))
+    );
+
+    expect(directJsonParseOwners).toEqual([
+      "app/src/features/analysis-results/AnalysisResultsPanel.tsx",
+      "app/src/protocol/strict-json.ts"
+    ]);
+  });
+
   it("keeps app source ownership under reviewed top-level folders", () => {
     const allowedSourceRoots = [
       "api",

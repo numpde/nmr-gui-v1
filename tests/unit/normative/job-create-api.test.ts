@@ -312,6 +312,28 @@ describe("job-create API transport", () => {
     });
   });
 
+  it("keeps a duplicate-member success response unconfirmed", async () => {
+    const ambiguous = validJobCreateResponse().replace(
+      '"replayed":false',
+      '"replayed":true,"replayed":false'
+    );
+    const response = new Response(ambiguous, {
+      status: 201,
+      headers: {
+        "content-type": "application/json",
+        "cache-control": "no-store"
+      }
+    });
+
+    await expect(
+      runJobCreate(signedJobCreateRequest(), vi.fn(async () => response))
+    ).resolves.toMatchObject({
+      status: "unconfirmed",
+      cause: "malformed-success",
+      httpStatus: 201
+    });
+  });
+
   it("hashes identity only after receiving a success response", async () => {
     const fetchImpl = vi.fn(async () =>
       new Response(validJobCreateResponse(), {

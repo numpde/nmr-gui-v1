@@ -3,6 +3,7 @@ import {
   type ApiProblem,
   type ProblemResponseEvidence
 } from "../problem/problem-response";
+import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
 import { isAuthStatus } from "./api-problem-classification";
@@ -147,7 +148,7 @@ async function decodeSuccess(
 ): Promise<JobAnalysisResultReadResult> {
   try {
     if (httpStatus !== 200) return malformedSuccess(httpStatus);
-    const value: unknown = JSON.parse(bodyText);
+    const value = parseJsonWithUniqueObjectNames(bodyText);
     if (
       !isRecord(value) ||
       !hasExactKeys(value, JOB_ANALYSIS_RESULT_READ_RESPONSE_KEYS) ||

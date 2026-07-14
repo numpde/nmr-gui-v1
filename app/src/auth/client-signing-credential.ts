@@ -5,6 +5,10 @@ import {
   isNotSupportedErrorLike,
   type Ed25519CredentialSubtleCrypto
 } from "./ed25519-key";
+import {
+  DuplicateJsonObjectNameError,
+  parseJsonWithUniqueObjectNames
+} from "../protocol/strict-json";
 
 const CLIENT_SIGNING_SCHEMA_ID = "nmr.authority_bootstrap.client_signing.v1";
 
@@ -84,8 +88,11 @@ type ClientSigningDocument = {
 function parseJsonDocument(jsonText: string): Record<string, unknown> {
   let value: unknown;
   try {
-    value = JSON.parse(jsonText);
-  } catch {
+    value = parseJsonWithUniqueObjectNames(jsonText);
+  } catch (error) {
+    if (error instanceof DuplicateJsonObjectNameError) {
+      throw new ClientSigningImportError("invalid-document");
+    }
     throw new ClientSigningImportError("invalid-json");
   }
 

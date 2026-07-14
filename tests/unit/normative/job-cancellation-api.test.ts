@@ -134,6 +134,30 @@ describe("Job cancellation API", () => {
     });
   });
 
+  it("keeps a duplicate-member committed response unconfirmed", async () => {
+    const valid = cancellationResponse({ httpStatus: 201, replayed: false });
+    const ambiguous = (await valid.text()).replace(
+      '"state":"cancelled"',
+      '"state":"submitted","state":"cancelled"'
+    );
+    const response = new Response(ambiguous, {
+      status: 201,
+      headers: {
+        "content-type": "application/json",
+        "cache-control": "no-store",
+        location: PATH
+      }
+    });
+
+    await expect(
+      runJobCancellation(REQUEST, vi.fn(async () => response))
+    ).resolves.toMatchObject({
+      status: "unconfirmed",
+      cause: "malformed-success",
+      httpStatus: 201
+    });
+  });
+
   it("treats fingerprint verification failure as post-response uncertainty", async () => {
     const fetchImpl = vi.fn(async () =>
       cancellationResponse({ httpStatus: 201, replayed: false })

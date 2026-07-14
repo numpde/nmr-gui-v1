@@ -3,6 +3,7 @@ import {
   type ApiProblem,
   type ProblemResponseEvidence
 } from "../problem/problem-response";
+import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
 import { isAuthStatus } from "./api-problem-classification";
@@ -108,7 +109,7 @@ function decodeJobListSuccess(
     if (httpStatus !== 200) {
       return malformedSuccess(httpStatus);
     }
-    const parsed: unknown = JSON.parse(bodyText);
+    const parsed = parseJsonWithUniqueObjectNames(bodyText);
     const response = parseJobListResponse(
       parsed,
       expectedProjectRef,

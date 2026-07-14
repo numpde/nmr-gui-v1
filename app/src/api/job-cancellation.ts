@@ -2,6 +2,7 @@ import {
   problemResponseEvidence,
   type ProblemResponseEvidence
 } from "../problem/problem-response";
+import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
 import {
@@ -191,7 +192,7 @@ async function decodeJobCancellationSuccess(
         schema_id: JOB_CANCELLATION_REQUEST_SCHEMA_ID
       })
     );
-    const parsed: unknown = JSON.parse(bodyText);
+    const parsed = parseJsonWithUniqueObjectNames(bodyText);
     const response = parseJobCancellationResponse(
       parsed,
       expected.jobRef,

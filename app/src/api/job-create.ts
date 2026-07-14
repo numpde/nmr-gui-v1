@@ -2,6 +2,7 @@ import {
   problemResponseEvidence,
   type ProblemResponseEvidence
 } from "../problem/problem-response";
+import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
 import {
@@ -163,7 +164,7 @@ async function decodeJobCreateSuccess(
       return malformedSuccess(httpStatus);
     }
     const expectedFingerprints = await jobCreateFingerprints(expectedRequest);
-    const parsed: unknown = JSON.parse(bodyText);
+    const parsed = parseJsonWithUniqueObjectNames(bodyText);
     const response = parseJobCreateResponse(
       httpStatus,
       parsed,
