@@ -3428,6 +3428,13 @@ function JobCancellationPanel({
             It prevents new productive provider work but does not stop a provider
             process already running or remove accepted results.
           </p>
+          {state.previous === undefined ? null : (
+            <p role="alert">
+              Confirming will abandon recovery and evidence for the unresolved
+              cancellation of <strong>{state.previous.jobRef}</strong>, even if
+              this new cancellation cannot be prepared.
+            </p>
+          )}
           <button
             type="button"
             className="primary-button"

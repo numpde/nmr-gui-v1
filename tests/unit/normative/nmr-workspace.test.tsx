@@ -3965,6 +3965,10 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByLabelText(/job:second/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
 
+    expect(screen.getByRole("alert").textContent).toContain(
+      "abandon recovery and evidence for the unresolved cancellation of job:first"
+    );
+
     await user.click(screen.getByRole("button", {
       name: /Confirm cancellation for job:second/
     }));
