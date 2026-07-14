@@ -1,7 +1,7 @@
 import "./styles/app.css";
 
 import type { RuntimeConfig } from "./config/runtime-config";
-import { AuthDiagnostic } from "./features/auth-diagnostic/AuthDiagnostic";
+import { NmrWorkspace } from "./features/workspace/NmrWorkspace";
 
 type AppProps = {
   runtimeConfig: RuntimeConfig;
@@ -10,7 +10,7 @@ type AppProps = {
 export function App({ runtimeConfig }: AppProps) {
   return (
     <main className="app-shell">
-      <AuthDiagnostic runtimeConfig={runtimeConfig} />
+      <NmrWorkspace runtimeConfig={runtimeConfig} />
     </main>
   );
 }

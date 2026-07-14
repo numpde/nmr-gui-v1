@@ -31,7 +31,7 @@ export function problemResponseEvidence(
   };
 }
 
-export type DecodedProblemResponse = {
+type DecodedProblemResponse = {
   problem: ApiProblem;
   source: "problem-json" | "fallback";
 };
@@ -48,14 +48,6 @@ type ProblemJson = {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-export function decodeProblemResponse(
-  status: number,
-  contentType: string | null,
-  bodyText: string
-): ApiProblem {
-  return decodeProblemResponseEnvelope(status, contentType, bodyText).problem;
 }
 
 export function decodeProblemResponseEnvelope(

@@ -45,7 +45,7 @@ export type AnalysisResultListItem = {
   createdAt: string;
 };
 
-export type JobAnalysisResultListSuccess = {
+type JobAnalysisResultListSuccess = {
   schemaId: typeof JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID;
   jobRef: string;
   results: AnalysisResultListItem[];

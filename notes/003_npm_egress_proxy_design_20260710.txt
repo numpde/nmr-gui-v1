@@ -135,10 +135,9 @@ Implementation currently enforces:
   independently checked.
 - Unit and repo-check lanes execute package tooling with `network_mode: none`,
   read-only project mounts, and tmpfs scratch paths.
-- The current interactive dev runtime executes package tooling and exposes a
-  loopback server. Under the edge-routed refactor in note 004, that loopback
-  behavior moves to `dev/solo/up`, while `dev/up` becomes reachable only
-  through the Traefik edge network. Its safety claim is not "no communication";
+- The interactive dev runtimes are split deliberately: `dev/solo/up` exposes a
+  loopback server, while `dev/up` is reachable only through the Traefik edge
+  network. Their safety claim is not "no communication";
   it is that source mounts stay read-only, writes stay tmpfs-only, and the lane
   is not used to produce dependency or deployable artifacts.
 - Only the proxy service joins the egress-capable npm network; npm-running

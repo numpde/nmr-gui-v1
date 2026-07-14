@@ -27,7 +27,7 @@ type SignedFetchFailure =
   | { kind: "network-error"; message: string }
   | { kind: "timeout" };
 
-export type SignedJsonFetchResult =
+type SignedJsonFetchResult =
   | {
       kind: "response";
       httpStatus: number;
@@ -44,7 +44,7 @@ export type SignedJsonFetchResult =
   | { kind: "response-too-large"; httpStatus: number }
   | SignedFetchFailure;
 
-export type SignedNoContentSuccess = {
+type SignedNoContentSuccess = {
   kind: "no-content";
   httpStatus: 204;
   cacheControl: "no-store";

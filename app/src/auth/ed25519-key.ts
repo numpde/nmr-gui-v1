@@ -22,7 +22,7 @@ export type Ed25519CredentialSubtleCrypto = Pick<
   "digest" | "importKey" | "sign" | "verify"
 >;
 
-export type ImportedEd25519KeyPair = {
+type ImportedEd25519KeyPair = {
   signingKey: CryptoKey;
   publicKey: CryptoKey;
   publicKeyFingerprint: string;
@@ -120,7 +120,7 @@ export async function importEd25519KeyPair(
   };
 }
 
-export async function spkiSha256Fingerprint(
+async function spkiSha256Fingerprint(
   spkiDer: Uint8Array,
   subtle: Pick<SubtleCrypto, "digest">
 ): Promise<string> {

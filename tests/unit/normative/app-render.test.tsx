@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { App } from "../../../src/App";
 
 describe("App skeleton", () => {
-  it("renders the auth diagnostic shell without API access", () => {
+  it("renders the NMR workspace without API access", () => {
     render(<App runtimeConfig={{ nmrApiOrigin: "http://127.0.0.1:8000" }} />);
 
     expect(screen.getByRole("heading", { name: "NMR workspace" })).toBeTruthy();

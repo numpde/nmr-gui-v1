@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  assertJobAnalysisResultListResponseContract,
-  assertJobAnalysisResultReadResponseContract,
   buildJobAnalysisResultListPath,
   buildJobAnalysisResultReadPath,
   getJobAnalysisResultListOperation,
@@ -24,8 +22,6 @@ describe("Job AnalysisResult API contract helpers", () => {
       pathTemplate:
         "/v1/jobs/{job_ref}/analysis-results/{analysis_result_ref}"
     });
-    expect(() => assertJobAnalysisResultListResponseContract()).not.toThrow();
-    expect(() => assertJobAnalysisResultReadResponseContract()).not.toThrow();
     expect(JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID).toBe(
       "nmr.job.analysis_result.list.response.v1"
     );

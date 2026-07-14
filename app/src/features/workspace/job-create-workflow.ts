@@ -21,12 +21,12 @@ export type PreparedJobCreateAttempt = Readonly<{
   url: string;
 }>;
 
-export type JobCreateRejection = Readonly<{
+type JobCreateRejection = Readonly<{
   httpStatus: number;
   title: string;
 }>;
 
-export type JobCreateUncertainty = Readonly<{
+type JobCreateUncertainty = Readonly<{
   cause:
     | "timeout"
     | "network-error"

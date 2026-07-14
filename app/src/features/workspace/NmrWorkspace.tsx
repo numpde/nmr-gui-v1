@@ -116,12 +116,12 @@ const MAX_CREDENTIAL_DOCUMENT_BYTES = 64 * 1024;
 const CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE =
   "Client-signing credential import failed. The document is invalid or exceeds the 64 KiB limit.";
 
-type AuthDiagnosticProps = {
+type NmrWorkspaceProps = {
   runtimeConfig: RuntimeConfig;
-  authPreviewPorts?: Partial<AuthPreviewPorts>;
+  workspacePorts?: Partial<WorkspacePorts>;
 };
 
-type AuthPreviewPorts = {
+type WorkspacePorts = {
   importClientSigningJson: typeof importClientSigningJson;
   buildSigningMaterial: typeof buildRfc9421SigningMaterial;
   signSigningMaterial: typeof signRfc9421SigningMaterial;
@@ -324,10 +324,10 @@ type SigningMaterialContext = {
   renderSecrets: string[];
 };
 
-export function AuthDiagnostic({
+export function NmrWorkspace({
   runtimeConfig,
-  authPreviewPorts
-}: AuthDiagnosticProps) {
+  workspacePorts
+}: NmrWorkspaceProps) {
   const apiClient = useMemo(
     () => createApiClient(runtimeConfig),
     [runtimeConfig.nmrApiOrigin]
@@ -406,46 +406,46 @@ export function AuthDiagnostic({
     return developerDetailsRunId.current;
   }
 
-  const ports = useMemo<AuthPreviewPorts>(
+  const ports = useMemo<WorkspacePorts>(
     () => ({
       importClientSigningJson:
-        authPreviewPorts?.importClientSigningJson ?? importClientSigningJson,
+        workspacePorts?.importClientSigningJson ?? importClientSigningJson,
       buildSigningMaterial:
-        authPreviewPorts?.buildSigningMaterial ?? buildRfc9421SigningMaterial,
+        workspacePorts?.buildSigningMaterial ?? buildRfc9421SigningMaterial,
       signSigningMaterial:
-        authPreviewPorts?.signSigningMaterial ?? signRfc9421SigningMaterial,
+        workspacePorts?.signSigningMaterial ?? signRfc9421SigningMaterial,
       buildAuthenticationVerificationUrl:
-        authPreviewPorts?.buildAuthenticationVerificationUrl ??
+        workspacePorts?.buildAuthenticationVerificationUrl ??
         buildAuthenticationVerificationUrl,
       runAuthenticationVerification:
-        authPreviewPorts?.runAuthenticationVerification ??
+        workspacePorts?.runAuthenticationVerification ??
         runAuthenticationVerification,
-      buildJobCreateUrl: authPreviewPorts?.buildJobCreateUrl ?? buildJobCreateUrl,
+      buildJobCreateUrl: workspacePorts?.buildJobCreateUrl ?? buildJobCreateUrl,
       buildUnsignedJobCreateBody:
-        authPreviewPorts?.buildUnsignedJobCreateBody ?? buildUnsignedJobCreateBody,
-      runJobCreate: authPreviewPorts?.runJobCreate ?? runJobCreate,
+        workspacePorts?.buildUnsignedJobCreateBody ?? buildUnsignedJobCreateBody,
+      runJobCreate: workspacePorts?.runJobCreate ?? runJobCreate,
       buildJobCancellationUrl:
-        authPreviewPorts?.buildJobCancellationUrl ?? buildJobCancellationUrl,
+        workspacePorts?.buildJobCancellationUrl ?? buildJobCancellationUrl,
       runJobCancellation:
-        authPreviewPorts?.runJobCancellation ?? runJobCancellation,
-      buildJobListUrl: authPreviewPorts?.buildJobListUrl ?? buildJobListUrl,
-      runJobList: authPreviewPorts?.runJobList ?? runJobList,
-      buildProjectListUrl: authPreviewPorts?.buildProjectListUrl ?? buildProjectListUrl,
-      runProjectList: authPreviewPorts?.runProjectList ?? runProjectList,
+        workspacePorts?.runJobCancellation ?? runJobCancellation,
+      buildJobListUrl: workspacePorts?.buildJobListUrl ?? buildJobListUrl,
+      runJobList: workspacePorts?.runJobList ?? runJobList,
+      buildProjectListUrl: workspacePorts?.buildProjectListUrl ?? buildProjectListUrl,
+      runProjectList: workspacePorts?.runProjectList ?? runProjectList,
       buildAnalysisKindListUrl:
-        authPreviewPorts?.buildAnalysisKindListUrl ?? buildAnalysisKindListUrl,
+        workspacePorts?.buildAnalysisKindListUrl ?? buildAnalysisKindListUrl,
       runAnalysisKindList:
-        authPreviewPorts?.runAnalysisKindList ?? runAnalysisKindList,
+        workspacePorts?.runAnalysisKindList ?? runAnalysisKindList,
       buildJobAnalysisResultListUrl:
-        authPreviewPorts?.buildJobAnalysisResultListUrl ?? buildJobAnalysisResultListUrl,
+        workspacePorts?.buildJobAnalysisResultListUrl ?? buildJobAnalysisResultListUrl,
       runJobAnalysisResultList:
-        authPreviewPorts?.runJobAnalysisResultList ?? runJobAnalysisResultList,
+        workspacePorts?.runJobAnalysisResultList ?? runJobAnalysisResultList,
       buildJobAnalysisResultReadUrl:
-        authPreviewPorts?.buildJobAnalysisResultReadUrl ?? buildJobAnalysisResultReadUrl,
+        workspacePorts?.buildJobAnalysisResultReadUrl ?? buildJobAnalysisResultReadUrl,
       runJobAnalysisResultRead:
-        authPreviewPorts?.runJobAnalysisResultRead ?? runJobAnalysisResultRead
+        workspacePorts?.runJobAnalysisResultRead ?? runJobAnalysisResultRead
     }),
-    [authPreviewPorts]
+    [workspacePorts]
   );
 
   function invalidateSignedResults(
@@ -3461,7 +3461,7 @@ async function buildSignedBodylessContext<Method extends "GET" | "PUT">({
   method?: Method;
   credential: ImportedSigningCredential;
   url: string;
-  ports: AuthPreviewPorts;
+  ports: WorkspacePorts;
   scopeSecrets?: string[];
 }): Promise<SignedBodylessContext<Method>> {
   const signingMaterial = await buildSigningMaterialContext({
@@ -3501,7 +3501,7 @@ function prepareJobCreateContext({
   apiClient: ReturnType<typeof createApiClient>;
   draft: JobCreateDraft;
   projectRef: string;
-  ports: AuthPreviewPorts;
+  ports: WorkspacePorts;
 }): PreparedJobCreateAttempt {
   const specification = parseJobSpecificationJson(draft.specificationJson);
   const body = ports.buildUnsignedJobCreateBody({
@@ -3522,7 +3522,7 @@ async function buildSignedJobCreateContext({
 }: {
   credential: ImportedSigningCredential;
   prepared: PreparedJobCreateAttempt;
-  ports: AuthPreviewPorts;
+  ports: WorkspacePorts;
 }): Promise<SignedJobCreateContext> {
   const { body, draft, specification, url } = prepared;
   const signingMaterial = await buildSigningMaterialContext({
@@ -3588,7 +3588,7 @@ async function buildSigningMaterialContext({
   url: string;
   body?: string;
   contentType?: string;
-  ports: AuthPreviewPorts;
+  ports: WorkspacePorts;
 }): Promise<SigningMaterialContext> {
   const material = await ports.buildSigningMaterial({
     method,

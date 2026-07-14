@@ -1084,7 +1084,7 @@ describe("repository shape", () => {
 
   it("keeps browser runtime assets local to the app bundle", () => {
     const allowedHttpLiterals = new Map([
-      ["app/src/features/auth-diagnostic/AuthDiagnostic.tsx", ['startsWith("http://")']]
+      ["app/src/features/workspace/NmrWorkspace.tsx", ['startsWith("http://")']]
     ]);
     const runtimeAssetFiles = [
       "app/index.html",

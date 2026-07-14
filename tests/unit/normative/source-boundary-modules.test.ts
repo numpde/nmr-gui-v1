@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
-import {
-  decodeProblemResponse,
-  decodeProblemResponseEnvelope
-} from "../../../src/problem/problem-response";
+import { decodeProblemResponseEnvelope } from "../../../src/problem/problem-response";
+
+const decodeProblem = (
+  status: number,
+  contentType: string | null,
+  bodyText: string
+) => decodeProblemResponseEnvelope(status, contentType, bodyText).problem;
 
 describe("source boundary modules", () => {
   it("builds API URLs from runtime config", () => {
@@ -18,7 +21,7 @@ describe("source boundary modules", () => {
 
   it("decodes RFC 7807 problem details without requiring a live API", () => {
     expect(
-      decodeProblemResponse(
+      decodeProblem(
         401,
         "application/problem+json",
         JSON.stringify({
@@ -41,7 +44,7 @@ describe("source boundary modules", () => {
 
   it("accepts only bounded non-empty Problem request identifiers", () => {
     const problem = (requestId: unknown) =>
-      decodeProblemResponse(
+      decodeProblem(
         500,
         "application/problem+json",
         JSON.stringify({
@@ -63,7 +66,7 @@ describe("source boundary modules", () => {
 
   it("normalizes problem details at the transport boundary", () => {
     expect(
-      decodeProblemResponse(
+      decodeProblem(
         500,
         "application/problem+json",
         JSON.stringify({
@@ -78,7 +81,7 @@ describe("source boundary modules", () => {
       title: "HTTP 500"
     });
     expect(
-      decodeProblemResponse(
+      decodeProblem(
         502,
         "application/problem+json",
         JSON.stringify({
@@ -95,12 +98,12 @@ describe("source boundary modules", () => {
   });
 
   it("falls back when a response is not a usable problem document", () => {
-    expect(decodeProblemResponse(502, "text/plain", "bad gateway")).toEqual({
+    expect(decodeProblem(502, "text/plain", "bad gateway")).toEqual({
       status: 502,
       title: "HTTP 502"
     });
     expect(
-      decodeProblemResponse(500, "application/problem+json", "not-json")
+      decodeProblem(500, "application/problem+json", "not-json")
     ).toEqual({
       status: 500,
       title: "HTTP 500"

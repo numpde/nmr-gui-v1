@@ -3,7 +3,6 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
   Rfc9421SigningMaterial,
   buildRfc9421SigningMaterial,
-  signRfc9421Request,
   signRfc9421SigningMaterial
 } from "../../../src/auth/rfc9421-signing";
 import {
@@ -73,22 +72,11 @@ describe("RFC 9421 signing", () => {
         '"@signature-params": ("@method" "@authority" "@path" "@query" "content-type" "content-digest" "if-none-match");created=1782360000;expires=1782360060;nonce="AAECAwQFBgcICQoLDA0ODw";keyid="credential:nmr-dev-ed25519";tag="nmr-api-v1"'
       ].join("\n")
     );
-  });
 
-  it("signs deterministic request headers without exposing credential material", async () => {
-    const signed = await signRfc9421Request({
-      method: "PUT",
-      url: "https://api.example.test/v1/jobs/018f-test?project_id=project%3Atest",
-      credential: SIGNING_CREDENTIAL,
-      body: BODY,
-      contentType: "application/json",
-      optionalHeaders: {
-        "if-none-match": "*"
-      },
-      nonce: NONCE,
-      timestamps: TIMESTAMPS
-    });
-
+    const signed = await signRfc9421SigningMaterial(
+      SIGNING_CREDENTIAL,
+      material
+    );
     expect(signed.headers.Signature).toBe(
       "sig-abc=:E2/rYuYKY8CnCcx/0+kylvrNUfDNFYyyRdyObV1atuSI6mti3sPU0pvI/nR96dkvsn5Sa/gZMhFobHcxaS/9Aw==:"
     );

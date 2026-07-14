@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  assertJobListResponseContract,
   buildJobListPath,
   getJobListOperation,
   JOB_LIST_RESPONSE_SCHEMA_ID,
@@ -16,7 +15,6 @@ describe("job-list API contract helper", () => {
   });
 
   it("anchors the reviewed 200 JobListResponseV1 closed envelope", () => {
-    expect(() => assertJobListResponseContract()).not.toThrow();
     expect(JOB_LIST_RESPONSE_SCHEMA_ID).toBe("nmr.job.list.response.v1");
   });
 

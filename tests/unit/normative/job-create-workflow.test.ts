@@ -18,7 +18,7 @@ import {
   stopWaitingForJobCreate,
   type JobCreateDraft,
   type PreparedJobCreateAttempt
-} from "../../../src/features/auth-diagnostic/job-create-workflow";
+} from "../../../src/features/workspace/job-create-workflow";
 
 const DRAFT: JobCreateDraft = {
   jobRef: "job:one",

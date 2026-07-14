@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
-  assertAnalysisKindListResponseContract,
   buildAnalysisKindListPath,
   getAnalysisKindListOperation
 } from "../../../src/api/contract";
@@ -13,7 +12,6 @@ describe("analysis-kind-list API contract helper", () => {
       method: "GET",
       pathTemplate: "/v1/analysis-kinds"
     });
-    expect(() => assertAnalysisKindListResponseContract()).not.toThrow();
     expect(ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID).toBe(
       "nmr.analysis_kind.list.response.v1"
     );

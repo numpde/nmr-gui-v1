@@ -8,7 +8,7 @@ import {
   readVerboseLogging,
   writeVerboseLogging
 } from "../../../src/diagnostics/verbose-preference-storage";
-import { AuthDiagnostic } from "../../../src/features/auth-diagnostic/AuthDiagnostic";
+import { NmrWorkspace } from "../../../src/features/workspace/NmrWorkspace";
 import {
   CLIENT_SIGNING_CREDENTIAL_ID as CREDENTIAL_ID,
   CLIENT_SIGNING_JSON as CREDENTIAL_JSON,
@@ -32,7 +32,7 @@ describe("NMR workspace credential storage", () => {
 
   it("keeps imported credential material out of durable storage", async () => {
     const user = userEvent.setup();
-    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
 
     await enterReadyCredential(user);
 
@@ -48,9 +48,9 @@ describe("NMR workspace credential storage", () => {
       })
     );
     render(
-      <AuthDiagnostic
+      <NmrWorkspace
         runtimeConfig={RUNTIME_CONFIG}
-        authPreviewPorts={{ runAuthenticationVerification }}
+        workspacePorts={{ runAuthenticationVerification }}
       />
     );
 
@@ -66,7 +66,7 @@ describe("NMR workspace credential storage", () => {
 
   it("forgets the imported credential from memory", async () => {
     const user = userEvent.setup();
-    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
 
     await enterReadyCredential(user);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Replace" }));
@@ -82,7 +82,7 @@ describe("NMR workspace credential storage", () => {
 
   it("keeps the current credential while a replacement is cancelled", async () => {
     const user = userEvent.setup();
-    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
 
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Replace" }));
@@ -110,7 +110,7 @@ describe("NMR workspace credential storage", () => {
       throw new DOMException("blocked", "SecurityError");
     });
 
-    render(<AuthDiagnostic runtimeConfig={RUNTIME_CONFIG} />);
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
     await enterReadyCredential(user);
 
     expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);

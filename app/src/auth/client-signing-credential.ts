@@ -23,7 +23,7 @@ const ERROR_MESSAGES = {
     "Client-signing credential import failed.\nThe supplied Ed25519 key material is unusable."
 } as const;
 
-export type ClientSigningImportErrorKind = keyof typeof ERROR_MESSAGES;
+type ClientSigningImportErrorKind = keyof typeof ERROR_MESSAGES;
 
 export class ClientSigningImportError extends Error {
   readonly kind: ClientSigningImportErrorKind;

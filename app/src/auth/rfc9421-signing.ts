@@ -20,13 +20,13 @@ const BUILDER_ONLY_ERROR =
   "RFC 9421 signing material must be produced by buildRfc9421SigningMaterial.";
 const CONSTRUCTION_TOKEN = Symbol("Rfc9421SigningMaterial construction token");
 
-export type SignableBody = string | Uint8Array;
+type SignableBody = string | Uint8Array;
 
-export type Rfc9421OptionalHeaders = Readonly<
+type Rfc9421OptionalHeaders = Readonly<
   Partial<Record<(typeof OPTIONAL_COMPONENTS)[number], string>>
 >;
 
-export type Rfc9421SigningInput = {
+type Rfc9421SigningInput = {
   method: string;
   url: string;
   credentialId: string;
@@ -37,11 +37,7 @@ export type Rfc9421SigningInput = {
   timestamps?: Readonly<SignatureTimestamps>;
 };
 
-export type Rfc9421RequestSigningInput = Omit<Rfc9421SigningInput, "credentialId"> & {
-  credential: ImportedSigningCredential;
-};
-
-export type Rfc9421SignedRequest = {
+type Rfc9421SignedRequest = {
   method: string;
   url: string;
   headers: Record<string, string>;
@@ -213,17 +209,6 @@ export class Rfc9421SigningMaterial {
       expires: this.timestamps.expires
     };
   }
-}
-
-export async function signRfc9421Request(
-  input: Rfc9421RequestSigningInput
-): Promise<Rfc9421SignedRequest> {
-  const { credential, ...signingInput } = input;
-  const material = await buildRfc9421SigningMaterial({
-    ...signingInput,
-    credentialId: credential.credentialId
-  });
-  return signRfc9421SigningMaterial(credential, material);
 }
 
 export async function signRfc9421SigningMaterial(

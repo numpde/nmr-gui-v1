@@ -450,10 +450,10 @@ Decision 40: Derived public key diagnostics
 Choice: Derived public key or fingerprint may be shown in the diagnostic UI, but
 may be logged only when verbose browser logging is enabled.
 
-Consequence: The auth diagnostic may display non-secret derived public
-credential diagnostics such as public key or fingerprint to help users verify
-setup. Console logging of those diagnostics is allowed only in verbose mode. It
-must never log the private seed.
+Consequence: The workspace credential region may display non-secret derived
+public credential diagnostics such as public key or fingerprint to help users
+verify setup. Console logging of those diagnostics is allowed only in verbose
+mode. It must never log private credential material.
 
 Open question: Developer panel auth header display
 
@@ -511,32 +511,28 @@ tests can be added later when a concrete workflow or regression warrants them.
 
 Decision 46: GitHub Actions CI
 
-Choice: Add CI, but do not require CI to run the full local `make tests`
-inventory.
+Choice: CI runs the repository-owned aggregate `make tests` and the production
+runtime smoke lane `make web/test/runtime`.
 
-Consequence: CI should run a reviewed deterministic subset of the test tree and
-posture checks that are suitable for GitHub Actions. Expensive, live API, or
-host-sensitive e2e tests may remain local-only unless later made reliable in
-CI. The CI workflow should be explicit about which `make tests/...` targets it
-runs rather than using a misleading broad aggregate.
+Consequence: Unit and repo-shape checks share one maintained local/CI authority.
+Live API and host-sensitive end-to-end checks remain outside CI unless they gain
+a deterministic repository-owned lane.
 
 Decision 47: Initial CI test scope
 
-Choice: CI initially runs only `make tests/unit`.
+Choice: Superseded. The initial unit-only scope expanded to `make tests`, whose
+owned dependencies are `tests/unit` and `tests/repo-checks`.
 
-Consequence: The first GitHub Actions workflow should be narrow and
-deterministic. It should not run e2e, live API tests, or repo-checks until those
-lanes are designed and stable enough for CI. Local validation remains broader
-through explicit Make targets.
+Consequence: The workflow does not duplicate the aggregate's membership. Adding
+or removing a maintained test lane is a Makefile ownership decision.
 
 Decision 48: CI runtime
 
 Choice: CI uses Docker-backed Make targets only.
 
 Consequence: GitHub Actions should not set up Node directly or run npm commands
-outside the reviewed Make/Compose lanes. The workflow should check out the repo
-and invoke `make tests/unit`, letting the repository-owned container posture
-define the test runtime.
+outside the reviewed Make/Compose lanes. The workflow invokes maintained Make
+targets and lets the repository-owned container posture define the runtime.
 
 Decision 49: Dependency materialization location
 
@@ -947,10 +943,10 @@ Consequence: The first usable screen proves runtime config, credential entry,
 key id handling, Ed25519 signing, RFC9421 header construction, request/response
 visibility, and safe verbose logging before adding the full NMR job workflow.
 
-Decision 83: auth diagnostic layers
+Decision 83: authentication workspace layers
 
-Choice: The auth diagnostic includes both a local signing preview and an
-optional live authenticated API probe.
+Choice: The workspace includes both a local signing preview and an optional
+live authenticated API probe.
 
 Consequence: The GUI should let the user inspect the normalized key id, derived
 public key/fingerprint, signature base, and signed headers with secret material
@@ -1007,14 +1003,13 @@ redacted and must never include private seed material.
 
 Decision 88: CI workflow shape
 
-Choice: Use one initial workflow file, `.github/workflows/ci.yml`, with workflow
-name `CI` and an initial precise job for `make tests/unit`.
+Choice: Use one workflow file, `.github/workflows/ci.yml`, with workflow name
+`CI` and one validation job for the maintained test and runtime-smoke targets.
 
-Consequence: The repository has one obvious CI entrypoint while CI scope is
-small. Additional jobs can be added to the same workflow when they share the
-same PR/push trigger and permission posture. Split into separate workflows only
-when a lane has a materially different schedule, authority, or runtime profile,
-such as nightly e2e or release publishing.
+Consequence: The repository has one obvious CI entrypoint. Add jobs to the same
+workflow when they share its trigger and permission posture; split only for a
+materially different schedule, authority, or runtime profile such as nightly
+e2e or release publishing.
 
 Decision 89: CI action pinning and permissions
 
@@ -1035,11 +1030,10 @@ dependencies, including workflow actions, as a supply-chain control.
 
 Open 10: unit and repo-check bundling
 
-Status: Deferred.
+Status: Resolved.
 
-Question: Should CI's initial `make tests/unit` job include repo-checks, or
-should `make tests/unit` and `make tests/repo-checks` stay completely separate
-until CI scope expands?
+Answer: `make tests` owns the CI aggregate and depends on the still-separate
+`make tests/unit` and `make tests/repo-checks` lanes.
 
 Design guidance: AI-assisted UI work must be steered away from generic SaaS
 slop: card mosaics, decorative gradients, marketing copy, equal-weight panels,
@@ -1074,13 +1068,12 @@ Decision 92: initial feature folders
 Choice: Add feature folders only when a coherent ownership boundary is earned,
 not merely because a workflow reaches a new lifecycle stage.
 
-Consequence: The historical `auth-diagnostic` feature remains the integrated
-workspace shell until its Project-workspace controller can move as one stateful
-boundary. `analysis-results` is separate because verified result presentation
-already has a narrow interface and independent resource lifecycle. Do not add a
-ceremonial `jobs` folder that merely redistributes the current shotgun changes.
-Hyphenated feature folder names are acceptable because these are TypeScript
-source paths, not Python package paths.
+Consequence: The integrated controller moved as one stateful boundary to
+`features/workspace/NmrWorkspace.tsx` after it grew beyond authentication to own
+Projects, AnalysisKinds, Jobs, cancellation, and result discovery.
+`analysis-results` remains separate because verified result presentation has a
+narrow interface and independent resource lifecycle. Do not add ceremonial
+feature folders that merely redistribute the controller's state transitions.
 
 Decision 93: container folder names
 

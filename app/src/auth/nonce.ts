@@ -2,7 +2,7 @@ import { base64UrlEncode } from "./encoding";
 
 const MINIMUM_NONCE_BYTES = 16;
 
-export type RequestNonce = {
+type RequestNonce = {
   bytes: Uint8Array;
   value: string;
 };

@@ -539,12 +539,12 @@ Done means:
 - [x] Secret handling rules are executable.
 
 
-Chunk 8: auth diagnostic UI
----------------------------
+Chunk 8: workspace UI
+---------------------
 
 Boundary:
 
-First usable GUI workflow.
+First usable GUI workflow, now the integrated NMR workspace.
 
 Pledge:
 
@@ -556,7 +556,9 @@ Pledge:
 
 Checklist:
 
-- [x] Implement `app/src/features/auth-diagnostic/`.
+- [x] Implement the initial auth diagnostic, then rename its expanded product
+      boundary to `app/src/features/workspace/` once it owned Projects,
+      AnalysisKinds, Jobs, cancellation, and AnalysisResults.
 - [x] Historical: add separate key ID and raw-seed inputs with reveal and
       remember controls. Decision 104 removed all four controls.
 - [x] Historical: persist key ID metadata but never the raw seed. Current
@@ -843,9 +845,6 @@ Checklist:
 
 Residuals:
 
-- [ ] CI's test scope remains only `make tests/unit` by prior decision, after
-      the explicit `make docker/base-images/pull` refresh needed on fresh
-      runners. Revisit before accepting untrusted PRs or broader collaboration.
 - [x] Docker base-image pulls are explicit operator work, isolated in
       `make docker/base-images/pull`. Ordinary dependency, test, dev, and web
       build lanes run lane-scoped base-image guards first and fail fast if
@@ -854,7 +853,3 @@ Residuals:
 - [ ] Docker base-image pulls intentionally still use the Docker daemon's normal
       registry path. The implemented proxy boundary governs npm dependency
       fetch/update traffic, not daemon-level base image refresh.
-- [ ] Repo-checks currently inspect the mounted working tree, not a tracked-file
-      manifest or `git archive` snapshot. That catches local artifact hygiene
-      but can make repo-checks sensitive to ignored developer clutter. Revisit
-      before making repo-checks the CI or release authority.

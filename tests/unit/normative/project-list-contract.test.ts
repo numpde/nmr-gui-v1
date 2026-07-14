@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  assertProjectListResponseContract,
   buildProjectListPath,
   getProjectListOperation,
   PROJECT_LIST_RESPONSE_SCHEMA_ID
@@ -13,7 +12,6 @@ describe("project-list API contract helper", () => {
       method: "GET",
       pathTemplate: "/v1/projects"
     });
-    expect(() => assertProjectListResponseContract()).not.toThrow();
     expect(PROJECT_LIST_RESPONSE_SCHEMA_ID).toBe("nmr.project.list.response.v1");
   });
 

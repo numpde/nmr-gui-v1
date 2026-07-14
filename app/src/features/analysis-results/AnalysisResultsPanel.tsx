@@ -4,7 +4,7 @@ import type { RefObject } from "react";
 import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
 import type { JobAnalysisResultReadSuccess } from "../../api/job-analysis-result-read";
 
-export type AnalysisResultFailure = {
+type AnalysisResultFailure = {
   status: "error";
   message: string;
   results: AnalysisResultListItem[];

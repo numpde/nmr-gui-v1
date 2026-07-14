@@ -7,7 +7,7 @@ const SECRET_HEADER_NAMES = new Set([
   "signature-input"
 ]);
 
-export type HeaderPreview = Record<string, string>;
+type HeaderPreview = Record<string, string>;
 
 export function redactText(value: string, secrets: readonly string[] = []): string {
   let redacted = value

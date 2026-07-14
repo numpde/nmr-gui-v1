@@ -35,7 +35,7 @@ export type SignedProjectListRequest = {
 
 export type ProjectListItem = { projectRef: string };
 
-export type ProjectListSuccess = {
+type ProjectListSuccess = {
   schemaId: typeof PROJECT_LIST_RESPONSE_SCHEMA_ID;
   projects: ProjectListItem[];
   nextCursor: string | null;

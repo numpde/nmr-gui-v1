@@ -57,7 +57,6 @@ const AUTHENTICATION_VERIFICATION_EXTENSIONS = new Set([
 ]);
 const JOB_CREATE_PATH_TEMPLATE = "/v1/jobs";
 const JOB_LIST_PATH_TEMPLATE = "/v1/jobs";
-const JOB_READ_PATH_TEMPLATE = "/v1/jobs/{job_ref}";
 const JOB_CANCELLATION_PATH_TEMPLATE =
   "/v1/jobs/{job_ref}/cancellation";
 const PROJECT_LIST_PATH_TEMPLATE = "/v1/projects";
@@ -73,7 +72,6 @@ const JSON_INTEGER_TREE_SCHEMA = "JsonIntegerTreeV1";
 const PROBLEM_DETAILS_SCHEMA = "ProblemDetailsV1";
 const JOB_CREATE_RESPONSE_SCHEMA = "JobCreateResponseV1";
 const JOB_LIST_RESPONSE_SCHEMA = "JobListResponseV1";
-const JOB_READ_RESPONSE_SCHEMA = "JobReadResponseV1";
 const JOB_CANCELLATION_REQUEST_SCHEMA = "JobCancellationRequestV1";
 const JOB_CANCELLATION_RESPONSE_SCHEMA = "JobCancellationResponseV1";
 const JOB_SNAPSHOT_SCHEMA = "JobSnapshotV1";
@@ -120,8 +118,6 @@ export const JOB_LIST_RESPONSE_KEYS = [
   "jobs",
   "next_cursor"
 ] as const;
-export const JOB_READ_RESPONSE_SCHEMA_ID = "nmr.job.read.response.v1";
-export const JOB_READ_RESPONSE_KEYS = ["schema_id", "job"] as const;
 export const JOB_CANCELLATION_ACTION = "nmr.job.cancel";
 export const JOB_CANCELLATION_REQUEST_SCHEMA_ID =
   "nmr.job.cancellation.request.v1";
@@ -205,12 +201,12 @@ const CONTENT_DIGEST_PARAMETER_REF =
   "#/components/parameters/ContentDigestHeader";
 declare const JSON_INTEGER: unique symbol;
 
-export type ApiOperation = {
+type ApiOperation = {
   method: "GET" | "POST" | "PUT";
   pathTemplate: string;
 };
 
-export type ProblemResponseContract = {
+type ProblemResponseContract = {
   cacheControl: "no-store";
   contentType: "application/problem+json";
   requestIdMinLength: 1;
@@ -283,7 +279,7 @@ export function getProblemResponseContract(): ProblemResponseContract {
   };
 }
 
-export type AuthenticationVerificationOperation = {
+type AuthenticationVerificationOperation = {
   method: "GET";
   pathTemplate: typeof AUTHENTICATION_VERIFICATION_PATH_TEMPLATE;
   success: {
@@ -948,41 +944,6 @@ function getJobListContractOperation(): PublicApiOperation {
   return operation;
 }
 
-export function assertJobCreateResponseContract(): void {
-  getJobCreateContractOperation();
-}
-
-export function assertJobListResponseContract(): void {
-  getJobListContractOperation();
-}
-
-export function assertProjectListResponseContract(): void {
-  getProjectListContractOperation();
-}
-
-export function assertAnalysisKindListResponseContract(): void {
-  getAnalysisKindListContractOperation();
-}
-
-export function assertJobAnalysisResultListResponseContract(): void {
-  getJobAnalysisResultListContractOperation();
-}
-
-export function assertJobAnalysisResultReadResponseContract(): void {
-  getJobAnalysisResultReadContractOperation();
-}
-
-export function assertJobCancellationResponseContract(): void {
-  getJobCancellationContractOperation();
-}
-
-export function buildJobReadPath(jobRef: string): `/${string}` {
-  if (jobRef === "" || UNSAFE_PATH_SEGMENT_RE.test(jobRef)) {
-    throw new Error("Job reference is not safe for a route path segment.");
-  }
-  return JOB_READ_PATH_TEMPLATE.replace("{job_ref}", jobRef) as `/${string}`;
-}
-
 export function buildJobCancellationPath(jobRef: string): `/${string}` {
   getJobCancellationContractOperation();
   if (!isRawSignedPathSegment(jobRef)) {
@@ -994,7 +955,7 @@ export function buildJobCancellationPath(jobRef: string): `/${string}` {
   ) as `/${string}`;
 }
 
-export type JsonInteger = number & {
+type JsonInteger = number & {
   readonly [JSON_INTEGER]: "JsonInteger";
 };
 

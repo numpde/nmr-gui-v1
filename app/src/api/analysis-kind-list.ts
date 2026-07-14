@@ -36,7 +36,7 @@ export type SignedAnalysisKindListRequest = {
 
 export type AnalysisKindListItem = { analysisKindRef: string; name: string };
 
-export type AnalysisKindListSuccess = {
+type AnalysisKindListSuccess = {
   schemaId: typeof ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID;
   projectRef: string;
   analysisKinds: AnalysisKindListItem[];
