@@ -96,6 +96,7 @@ import {
   jobCreateLocksCredential,
   jobCreateMessage,
   markJobCreateAwaitingConfirmation,
+  observeJobCreateFromSnapshot,
   recordJobCreatePortFailure,
   recordJobCreatePreparationFailure,
   recordJobCreatePreHandoffFailure,
@@ -426,6 +427,8 @@ export function NmrWorkspace({
       specificationJson: "{}"
     })
   );
+  const jobCreateRef = useRef(jobCreate);
+  jobCreateRef.current = jobCreate;
   const analysisKindRefRef = useRef("");
   const [developerDetails, setDeveloperDetails] =
     useState<DeveloperDetails | null>(null);
@@ -563,6 +566,7 @@ export function NmrWorkspace({
     const preserveJobCreateEvidence =
       jobCreate.tag === "unconfirmed" ||
       jobCreate.tag === "not-tracked" ||
+      jobCreate.tag === "collision" ||
       (reason === "origin-change" &&
         (jobCreate.tag === "awaiting-confirmation" ||
           (jobCreate.tag === "signing" &&
@@ -649,6 +653,40 @@ export function NmrWorkspace({
   }, [apiClient.origin, jobCancellation, jobList]);
 
   useEffect(() => {
+    if (
+      jobList.status !== "success" ||
+      jobList.apiOrigin !== apiClient.origin ||
+      (jobCreate.tag !== "unconfirmed" && jobCreate.tag !== "not-tracked") ||
+      new URL(jobCreate.attempt.url).origin !== apiClient.origin
+    ) return;
+    const candidate = jobCreate;
+    const snapshot = jobList.response.jobs.find(
+      (job) =>
+        job.jobRef === candidate.attempt.draft.jobRef ||
+        job.operationRef === candidate.attempt.draft.operationRef
+    );
+    if (snapshot === undefined) return;
+    let active = true;
+    void (async () => {
+      try {
+        const next = await observeJobCreateFromSnapshot(candidate, snapshot);
+        if (!active || jobCreateRef.current !== candidate) return;
+        if (next === candidate) return;
+        setJobCreate((current) => current === candidate ? next : current);
+      } catch {
+        // An invalid retained request cannot be proven from a Job snapshot.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [apiClient.origin, jobCreate, jobList]);
+
+  useEffect(() => {
+    if (jobCreate.tag === "observed") clearMutationEvidence("job-create");
+  }, [jobCreate.tag]);
+
+  useEffect(() => {
     if (previousApiOrigin.current === apiClient.origin) return;
     previousApiOrigin.current = apiClient.origin;
     invalidateSignedResults("origin-change");
@@ -732,7 +770,7 @@ export function NmrWorkspace({
   }
 
   function startNewJobSubmission() {
-    if (jobCreate.tag !== "committed") return;
+    if (jobCreate.tag !== "committed" && jobCreate.tag !== "observed") return;
     signedRequestLifetimes.cancel("job-create");
     clearMutationEvidence("job-create");
     setJobCreate((current) =>
@@ -2067,7 +2105,7 @@ export function NmrWorkspace({
   }
 
   function startDifferentJobSubmission() {
-    if (jobCreate.tag !== "not-tracked") return;
+    if (jobCreate.tag !== "not-tracked" && jobCreate.tag !== "collision") return;
     const nextIdentity = createJobSubmissionIdentity();
     signedRequestLifetimes.cancel("job-create");
     clearMutationEvidence("job-create");
@@ -2516,12 +2554,17 @@ function WorkspacePanel({
     if (!focusRemainsInWorkflow) {
       return;
     }
-    if (jobCreate.tag === "editing" && previousTag === "not-tracked") {
+    if (
+      jobCreate.tag === "editing" &&
+      (previousTag === "not-tracked" || previousTag === "collision")
+    ) {
       jobCreateEditingRef.current?.focus();
     } else if (
       jobCreate.tag === "unconfirmed" ||
       jobCreate.tag === "not-tracked" ||
       jobCreate.tag === "committed" ||
+      jobCreate.tag === "observed" ||
+      jobCreate.tag === "collision" ||
       jobCreate.tag === "rejected" ||
       jobCreate.tag === "signing" ||
       (jobCreate.tag === "editing" &&
@@ -2781,7 +2824,16 @@ function WorkspacePanel({
                 </span>
               ) : null}
             </>
-          ) : jobCreate.tag === "committed" ? (
+          ) : jobCreate.tag === "collision" ? (
+            <button
+              type="button"
+              className="primary-button"
+              onClick={onStartDifferentJobSubmission}
+              ref={jobCreateNextActionRef}
+            >
+              Start different submission
+            </button>
+          ) : jobCreate.tag === "committed" || jobCreate.tag === "observed" ? (
             <button
               type="button"
               className="primary-button"
@@ -2952,6 +3004,21 @@ function WorkspacePanel({
 }
 
 function JobCreateResultView({ jobCreate }: { jobCreate: JobCreateWorkflow }) {
+  if (jobCreate.tag === "observed") {
+    return (
+      <div className="job-create-result">
+        <p>
+          Submission verified in Jobs: {jobCreate.snapshot.jobRef}. The original
+          create receipt was not recovered.
+        </p>
+        <dl className="preview-facts">
+          <div><dt>project_ref</dt><dd>{jobCreate.snapshot.projectRef}</dd></div>
+          <div><dt>analysis_kind_ref</dt><dd>{jobCreate.snapshot.analysisKindRef}</dd></div>
+          <div><dt>Job state</dt><dd>{jobStateLabel(jobCreate.snapshot.state)}</dd></div>
+        </dl>
+      </div>
+    );
+  }
   if (jobCreate.tag !== "committed") {
     return null;
   }

@@ -1,5 +1,10 @@
-import type { JsonIntegerTree } from "../../api/contract";
+import {
+  parseJobCreateBody,
+  type JsonIntegerTree
+} from "../../api/contract";
 import type { JobCreateResult, JobCreateSuccess } from "../../api/job-create";
+import { jobCreateFingerprints } from "../../api/job-create-identity";
+import type { JobSnapshot } from "../../api/job-snapshot";
 
 export type JobCreateDraft = Readonly<{
   jobRef: string;
@@ -80,6 +85,16 @@ export type JobCreateWorkflow =
       attempt: PreparedJobCreateAttempt;
       httpStatus: 200 | 201;
       response: JobCreateSuccess;
+    }
+  | {
+      tag: "observed";
+      attempt: PreparedJobCreateAttempt;
+      snapshot: JobSnapshot;
+    }
+  | {
+      tag: "collision";
+      attempt: PreparedJobCreateAttempt;
+      snapshot: JobSnapshot;
     };
 
 export type JobCreateSigningWorkflow = Extract<
@@ -126,7 +141,11 @@ export function editJobCreateDraft(
       draft: { ...workflow.draft, ...patch }
     };
   }
-  if (workflow.tag === "rejected" || workflow.tag === "committed") {
+  if (
+    workflow.tag === "rejected" ||
+    workflow.tag === "committed" ||
+    workflow.tag === "observed"
+  ) {
     return {
       tag: "editing",
       draft: {
@@ -143,7 +162,7 @@ export function startNewJobCreate(
   workflow: JobCreateWorkflow,
   nextIdentity: JobCreateIdentity
 ): JobCreateWorkflow {
-  if (workflow.tag !== "committed") {
+  if (workflow.tag !== "committed" && workflow.tag !== "observed") {
     throw new Error(`Cannot start a new Job-create while ${workflow.tag}.`);
   }
   return {
@@ -159,10 +178,18 @@ export function resetJobCreateForCredentialChange(
   if (jobCreateLocksCredential(workflow)) {
     throw new Error(`Cannot change credential while ${workflow.tag}.`);
   }
-  if (workflow.tag === "unconfirmed" || workflow.tag === "not-tracked") {
+  if (
+    workflow.tag === "unconfirmed" ||
+    workflow.tag === "not-tracked" ||
+    workflow.tag === "collision"
+  ) {
     return workflow;
   }
-  if (workflow.tag === "rejected" || workflow.tag === "committed") {
+  if (
+    workflow.tag === "rejected" ||
+    workflow.tag === "committed" ||
+    workflow.tag === "observed"
+  ) {
     return {
       tag: "editing",
       draft: {
@@ -201,12 +228,17 @@ export function resetJobCreateForOriginChange(
         )
       : contextChanged(workflow.attempt);
   }
-  if (workflow.tag === "unconfirmed" || workflow.tag === "not-tracked") {
+  if (
+    workflow.tag === "unconfirmed" ||
+    workflow.tag === "not-tracked" ||
+    workflow.tag === "collision"
+  ) {
     return workflow;
   }
   if (
     workflow.tag === "rejected" ||
     workflow.tag === "committed" ||
+    workflow.tag === "observed" ||
     (workflow.tag === "signing" && workflow.resume.tag === "rejected")
   ) {
     return {
@@ -418,13 +450,37 @@ export function startDifferentJobCreate(
   workflow: JobCreateWorkflow,
   nextIdentity: JobCreateIdentity
 ): JobCreateWorkflow {
-  if (workflow.tag !== "not-tracked") {
+  if (workflow.tag !== "not-tracked" && workflow.tag !== "collision") {
     throw new Error(`Cannot replace Job-create while ${workflow.tag}.`);
   }
   return {
     tag: "editing",
     draft: { ...workflow.attempt.draft, ...nextIdentity }
   };
+}
+
+export async function observeJobCreateFromSnapshot(
+  workflow: JobCreateWorkflow,
+  snapshot: JobSnapshot
+): Promise<JobCreateWorkflow> {
+  if (workflow.tag !== "unconfirmed" && workflow.tag !== "not-tracked") {
+    return workflow;
+  }
+  const { draft } = workflow.attempt;
+  if (
+    snapshot.jobRef !== draft.jobRef &&
+    snapshot.operationRef !== draft.operationRef
+  ) return workflow;
+  const request = parseJobCreateBody(workflow.attempt.body);
+  const fingerprints = await jobCreateFingerprints(request);
+  return snapshot.jobRef === draft.jobRef &&
+    snapshot.operationRef === draft.operationRef &&
+    snapshot.projectRef === workflow.attempt.projectRef &&
+    snapshot.analysisKindRef === draft.analysisKindRef &&
+    snapshot.requestFingerprint === fingerprints.requestFingerprint &&
+    snapshot.specificationFingerprint === fingerprints.specificationFingerprint
+    ? { tag: "observed", attempt: workflow.attempt, snapshot }
+    : { tag: "collision", attempt: workflow.attempt, snapshot };
 }
 
 export function jobCreateCanEdit(workflow: JobCreateWorkflow): boolean {
@@ -435,7 +491,8 @@ export function jobCreateCanChangeScope(workflow: JobCreateWorkflow): boolean {
   return (
     workflow.tag === "editing" ||
     workflow.tag === "rejected" ||
-    workflow.tag === "committed"
+    workflow.tag === "committed" ||
+    workflow.tag === "observed"
   );
 }
 
@@ -479,6 +536,10 @@ export function jobCreateMessage(workflow: JobCreateWorkflow): string {
       );
     case "committed":
       return `${workflow.response.replayed ? "Already submitted" : "Submitted"} (${workflow.httpStatus}): ${workflow.response.jobRef}`;
+    case "observed":
+      return `Submission verified in Jobs: ${workflow.snapshot.jobRef}`;
+    case "collision":
+      return `A different Job occupies ${workflow.snapshot.jobRef}. Exact retry is unsafe; start a different submission.`;
   }
 }
 

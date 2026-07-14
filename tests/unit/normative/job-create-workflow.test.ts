@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { parseJobCreateBody } from "../../../src/api/contract";
+import { jobCreateFingerprints } from "../../../src/api/job-create-identity";
 
 import {
   beginJobCreateSigning,
@@ -9,6 +11,7 @@ import {
   jobCreateCanRetryAtOrigin,
   jobCreateLocksCredential,
   markJobCreateAwaitingConfirmation,
+  observeJobCreateFromSnapshot,
   recordJobCreatePreHandoffFailure,
   recordJobCreateResult,
   retryJobCreateUnchanged,
@@ -45,6 +48,43 @@ const ATTEMPT: PreparedJobCreateAttempt = {
 };
 
 describe("Job-create workflow", () => {
+  it("observes an uncertain create only when retained request and snapshot match", async () => {
+    const unconfirmed = stopWaitingForJobCreate(markJobCreateAwaitingConfirmation(
+      beginJobCreateSigning(createJobCreateWorkflow(DRAFT), ATTEMPT)
+    ));
+    const fingerprints = await jobCreateFingerprints(
+      parseJobCreateBody(ATTEMPT.body)
+    );
+    const snapshot = {
+      actorRef: "actor:one",
+      analysisKindRef: DRAFT.analysisKindRef,
+      createdAt: "2026-07-15T00:00:00Z",
+      jobRef: DRAFT.jobRef,
+      operationRef: DRAFT.operationRef,
+      projectRef: ATTEMPT.projectRef,
+      ...fingerprints,
+      state: "submitted" as const
+    };
+
+    const observed = await observeJobCreateFromSnapshot(
+      unconfirmed,
+      snapshot
+    );
+    expect(observed).toMatchObject({ tag: "observed", attempt: ATTEMPT, snapshot });
+    expect(await observeJobCreateFromSnapshot(
+      unconfirmed,
+      { ...snapshot, operationRef: "operation:different" }
+    )).toMatchObject({ tag: "collision", attempt: ATTEMPT });
+    expect(await observeJobCreateFromSnapshot(
+      unconfirmed,
+      { ...snapshot, jobRef: "job:different" }
+    )).toMatchObject({ tag: "collision", attempt: ATTEMPT });
+    expect(await observeJobCreateFromSnapshot(
+      unconfirmed,
+      { ...snapshot, requestFingerprint: `sha256:${"c".repeat(64)}` }
+    )).toMatchObject({ tag: "collision", attempt: ATTEMPT });
+  });
+
   it("keeps the draft identity when preparation fails before handoff", () => {
     const signing = beginJobCreateSigning(
       createJobCreateWorkflow(DRAFT),

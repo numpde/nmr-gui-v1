@@ -23,6 +23,7 @@ import type {
   SignedJobCancellationRequest
 } from "../../../src/api/job-cancellation";
 import { createJobCreateOperationRef } from "../../../src/api/job-create-operation-ref";
+import { jobCreateFingerprints } from "../../../src/api/job-create-identity";
 import type {
   JobListItem,
   JobListResult,
@@ -30,6 +31,7 @@ import type {
   SignedJobListRequest
 } from "../../../src/api/job-list";
 import type { ProjectListResult } from "../../../src/api/project-list";
+import { parseJobSpecificationJson } from "../../../src/api/contract";
 import type { AnalysisKindListResult } from "../../../src/api/analysis-kind-list";
 import type { JobAnalysisResultListResult } from "../../../src/api/job-analysis-result-list";
 import type { JobAnalysisResultReadResult } from "../../../src/api/job-analysis-result-read";
@@ -2296,6 +2298,117 @@ describe("NMR workspace credential and signed workflows", () => {
     ) as HTMLTextAreaElement).value).toBe(
       "The current action has not produced signed request details."
     );
+  });
+
+  it("resolves an unconfirmed submission from an exact fresh Job observation", async () => {
+    const user = userEvent.setup();
+    const specification = { charge: 0, basis: "sto-3g" };
+    let observedJob: JobListItem | undefined;
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "unconfirmed",
+      cause: "network-error",
+      message: "The API did not confirm acceptance."
+    }));
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [observedJob!])
+    }));
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobCreate,
+      runJobList
+    }} />);
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user, JSON.stringify(specification));
+    const jobRef = (screen.getByLabelText("job_ref") as HTMLInputElement).value;
+    const fingerprints = await jobCreateFingerprints({
+      jobRef,
+      operationRef: "operation:one",
+      projectRef: "project:alpha",
+      analysisKindRef: "analysis:nmr",
+      specification: parseJobSpecificationJson(JSON.stringify(specification))
+    });
+    observedJob = {
+      ...jobItem(jobRef),
+      operationRef: "operation:one",
+      ...fingerprints
+    };
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+    await user.click(await screen.findByRole("button", {
+      name: "Stop tracking submission"
+    }));
+
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+
+    expect(await screen.findByRole("button", {
+      name: "Start new submission"
+    })).toBeTruthy();
+    expect(screen.getByText(/original create receipt was not recovered/)).toBeTruthy();
+    expect(screen.queryByLabelText(
+      "Unresolved Job submission evidence"
+    )).toBeNull();
+  });
+
+  it("blocks exact retry on an observed identity collision and offers a fresh identity", async () => {
+    const user = userEvent.setup();
+    vi.mocked(createJobCreateOperationRef)
+      .mockReturnValueOnce("operation:one")
+      .mockReturnValueOnce("operation:two");
+    let conflictingJob: JobListItem | undefined;
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "unconfirmed",
+      cause: "network-error",
+      message: "The API did not confirm acceptance."
+    }));
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [conflictingJob!])
+    }));
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobCreate,
+      runJobList
+    }} />);
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    const originalJobRef = (
+      screen.getByLabelText("job_ref") as HTMLInputElement
+    ).value;
+    conflictingJob = {
+      ...jobItem(originalJobRef),
+      operationRef: "operation:different"
+    };
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+    await user.click(await screen.findByRole("button", {
+      name: "Stop tracking submission"
+    }));
+
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+
+    const startDifferent = await screen.findByRole("button", {
+      name: "Start different submission"
+    });
+    expect(screen.getByText(/Exact retry is unsafe/)).toBeTruthy();
+    expect(screen.queryByRole("button", {
+      name: "Resume same submission"
+    })).toBeNull();
+    expect(screen.getByLabelText(
+      "Unresolved Job submission evidence"
+    )).toBeTruthy();
+
+    await user.click(startDifferent);
+
+    expect((screen.getByLabelText("job_ref") as HTMLInputElement).value)
+      .not.toBe(originalJobRef);
+    expect((screen.getByLabelText("operation_ref") as HTMLInputElement).value)
+      .toBe("operation:two");
+    const specification = screen.getByLabelText(
+      "specification JSON"
+    ) as HTMLTextAreaElement;
+    expect(document.activeElement).toBe(specification);
+    expect(screen.queryByLabelText(
+      "Unresolved Job submission evidence"
+    )).toBeNull();
   });
 
   it("gates an exact rejected retry until project refresh settles", async () => {
