@@ -35,6 +35,7 @@ const DRAFT: JobCreateDraft = {
 };
 
 const ATTEMPT: PreparedJobCreateAttempt = {
+  actorRef: "actor:one",
   draft: DRAFT,
   projectRef: "project:alpha",
   body: JSON.stringify({
@@ -90,6 +91,10 @@ describe("Job-create workflow", () => {
       snapshot
     );
     expect(observed).toMatchObject({ tag: "observed", attempt: ATTEMPT, snapshot });
+    expect(await observeJobCreateFromSnapshot(
+      unconfirmed,
+      { ...snapshot, actorRef: "actor:different" }
+    )).toMatchObject({ tag: "collision", attempt: ATTEMPT });
     expect(await observeJobCreateFromSnapshot(
       unconfirmed,
       { ...snapshot, operationRef: "operation:different" }

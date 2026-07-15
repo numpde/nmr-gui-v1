@@ -23,6 +23,7 @@ import {
 } from "../../../src/features/workspace/job-cancellation-workflow";
 
 const ATTEMPT: JobCancellationAttempt = {
+  actorRef: "actor:one",
   jobRef: "job:one",
   apiOrigin: "https://api.example.test"
 };
@@ -142,11 +143,18 @@ describe("Job-cancellation workflow", () => {
     expect(hasUnresolvedJobCancellationEvidence(stopped)).toBe(true);
     expect(resumeTrackingJobCancellation(
       stopped,
-      "https://other-api.example.test"
+      "https://other-api.example.test",
+      ATTEMPT.actorRef
     )).toBe(stopped);
     expect(resumeTrackingJobCancellation(
       stopped,
-      ATTEMPT.apiOrigin
+      ATTEMPT.apiOrigin,
+      "actor:different"
+    )).toBe(stopped);
+    expect(resumeTrackingJobCancellation(
+      stopped,
+      ATTEMPT.apiOrigin,
+      ATTEMPT.actorRef
     )).toMatchObject({ ...ATTEMPT, status: "unconfirmed" });
   });
 

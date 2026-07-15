@@ -46,6 +46,7 @@ import {
   cancelJobCancellationPreparation as cancelJobCancellationPreparationState,
   dismissJobCancellationConfirmation,
   hasUnresolvedJobCancellationEvidence,
+  jobCancellationActorMatches,
   jobCancellationIsRetry,
   jobCancellationLifecycleIsCancelled,
   jobCancellationLocksCredential,
@@ -123,6 +124,7 @@ import {
   ensureJobCreateIdentity,
   jobCreateCanChangeScope,
   jobCreateCanEdit,
+  jobCreateCanRetryAsActor,
   jobCreateCanRetryAtOrigin,
   jobCreateDraft,
   jobCreateHasTabLocalRecovery,
@@ -1517,10 +1519,19 @@ export function NmrWorkspace({
   }
 
   function beginJobCancellation(jobRef: string) {
+    if (
+      credential === null ||
+      !previewMatchesCurrentCredential(
+        preview,
+        credentialRevision,
+        apiClient.origin
+      )
+    ) return;
     if (jobCancellation.status !== "not-tracked") {
       discardMutationEvidence("job-cancellation");
     }
     setJobCancellation(beginJobCancellationConfirmation(jobCancellation, {
+      actorRef: credential.principalRef,
       jobRef,
       apiOrigin: apiClient.origin
     }));
@@ -1564,6 +1575,13 @@ export function NmrWorkspace({
       );
       return;
     }
+    if (credential.principalRef !== preparing.actorRef) {
+      failPreparation(
+        "The signing principal changed before cancellation. Start again with the current credential.",
+        `The earlier cancellation remains unconfirmed. Import a credential for ${preparing.actorRef} before retrying.`
+      );
+      return;
+    }
 
     const workflow = signedRequestLifetimes.begin("job-cancellation");
     setJobCancellation(preparing);
@@ -1600,7 +1618,7 @@ export function NmrWorkspace({
         url: signed.signedRequest.url,
         expectedApiOrigin: running.apiOrigin,
         headers: signed.signedRequest.headers,
-        expectedActorRef: credential.principalRef,
+        expectedActorRef: preparing.actorRef,
         signal: workflow.signal
       });
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
@@ -1720,7 +1738,8 @@ export function NmrWorkspace({
     if (importMode !== null) return;
     setJobCancellation(resumeTrackingJobCancellationState(
       jobCancellation,
-      apiClient.origin
+      apiClient.origin,
+      credential?.principalRef ?? null
     ));
   }
 
@@ -1913,10 +1932,19 @@ export function NmrWorkspace({
   }
 
   function submitJobCreate() {
-    if (importMode !== null) return;
+    if (
+      importMode !== null ||
+      credential === null ||
+      !previewMatchesCurrentCredential(
+        preview,
+        credentialRevision,
+        apiClient.origin
+      )
+    ) return;
     let prepared: PreparedJobCreateAttempt;
     try {
       prepared = prepareJobCreateContext({
+        actorRef: credential.principalRef,
         apiClient,
         draft: jobCreateDraft(jobCreate),
         projectRef,
@@ -1942,7 +1970,11 @@ export function NmrWorkspace({
       importMode !== null ||
       projectDiscovery.status === "running" ||
       analysisKindDiscovery.status === "running" ||
-      !jobCreateCanRetryAtOrigin(jobCreate, apiClient.origin)
+      !jobCreateCanRetryAtOrigin(jobCreate, apiClient.origin) ||
+      !jobCreateCanRetryAsActor(
+        jobCreate,
+        credential?.principalRef ?? null
+      )
     ) {
       return;
     }
@@ -1970,6 +2002,16 @@ export function NmrWorkspace({
       if (!retainPriorEvidence) {
         discardMutationEvidence("job-create");
       }
+      signedRequestLifetimes.releaseController(workflow);
+      return;
+    }
+    if (credential.principalRef !== signing.attempt.actorRef) {
+      setJobCreate(
+        recordJobCreatePreHandoffFailure(
+          signing,
+          `Import a credential for ${signing.attempt.actorRef} before retrying this submission.`
+        )
+      );
       signedRequestLifetimes.releaseController(workflow);
       return;
     }
@@ -2025,7 +2067,7 @@ export function NmrWorkspace({
         expectedApiOrigin: apiClient.origin,
         headers: signedJobCreate.signedRequest.headers,
         body: signedJobCreate.signedRequest.body,
-        expectedActorRef: credential.principalRef,
+        expectedActorRef: signing.attempt.actorRef,
         signal: workflow.signal
       });
     } catch {
@@ -2148,7 +2190,8 @@ export function NmrWorkspace({
     if (
       jobCreate.tag !== "not-tracked" ||
       importMode !== null ||
-      new URL(jobCreate.attempt.url).origin !== apiClient.origin
+      new URL(jobCreate.attempt.url).origin !== apiClient.origin ||
+      jobCreate.attempt.actorRef !== credential?.principalRef
     ) return;
     setJobCreate(resumeTrackingJobCreate(jobCreate));
   }
@@ -2373,6 +2416,7 @@ export function NmrWorkspace({
       ) : null}
       <WorkspacePanel
         preview={currentPreview}
+        currentPrincipalRef={credential?.principalRef ?? null}
         authenticationVerification={authenticationVerification}
         projectDiscovery={projectDiscovery}
         analysisKindDiscovery={analysisKindDiscovery}
@@ -2411,6 +2455,10 @@ export function NmrWorkspace({
         onConfirmJobCancellation={() => {
           if (
             jobCancellation.status !== "confirming" ||
+            !jobCancellationActorMatches(
+              jobCancellation,
+              credential?.principalRef ?? null
+            ) ||
             !isCurrentJobList(jobList, apiClient.origin) ||
             importMode !== null ||
             !jobList.response.jobs.some(
@@ -2422,7 +2470,13 @@ export function NmrWorkspace({
           void cancelJob(prepareJobCancellation(jobCancellation));
         }}
         onRetryJobCancellation={() => {
-          if (jobCancellation.status !== "unconfirmed") return;
+          if (
+            jobCancellation.status !== "unconfirmed" ||
+            !jobCancellationActorMatches(
+              jobCancellation,
+              credential?.principalRef ?? null
+            )
+          ) return;
           void cancelJob(prepareJobCancellation(jobCancellation));
         }}
         onStopWaitingForJobCancellation={stopWaitingForJobCancellation}
@@ -2450,6 +2504,7 @@ export function NmrWorkspace({
 
 function WorkspacePanel({
   preview,
+  currentPrincipalRef,
   authenticationVerification,
   projectDiscovery,
   analysisKindDiscovery,
@@ -2502,6 +2557,7 @@ function WorkspacePanel({
   onVerboseLoggingChange
 }: {
   preview: PreviewState;
+  currentPrincipalRef: string | null;
   authenticationVerification: AuthenticationVerificationState;
   projectDiscovery: ProjectDiscoveryState;
   analysisKindDiscovery: AnalysisKindDiscoveryState;
@@ -2581,6 +2637,10 @@ function WorkspacePanel({
     jobCreate,
     apiOrigin
   );
+  const jobCreateActorAllowsRetry = jobCreateCanRetryAsActor(
+    jobCreate,
+    currentPrincipalRef
+  );
   const jobCreateHasRetry =
     jobCreate.tag === "unconfirmed" || jobCreate.tag === "rejected";
   const jobCreateRetryOrigin = jobCreateHasRetry
@@ -2589,25 +2649,34 @@ function WorkspacePanel({
   const jobCreateNotTrackedOriginMatches =
     jobCreate.tag !== "not-tracked" ||
     new URL(jobCreate.attempt.url).origin === apiOrigin;
+  const jobCreateNotTrackedActorMatches =
+    jobCreate.tag !== "not-tracked" ||
+    jobCreate.attempt.actorRef === currentPrincipalRef;
   const jobCreateCanResumeTracking =
     jobCreate.tag === "not-tracked" &&
     jobCreateNotTrackedOriginMatches &&
+    jobCreateNotTrackedActorMatches &&
     !credentialImportOpen;
   const jobCreateRetryBlock = !jobCreateHasRetry
     ? null
     : !jobCreateOriginAllowsRetry
       ? "origin"
-      : credentialImportOpen
-        ? "credential-import"
-        : scopeRefreshRunning
-          ? "scope-refresh"
-          : null;
+      : !jobCreateActorAllowsRetry
+        ? "actor"
+        : credentialImportOpen
+          ? "credential-import"
+          : scopeRefreshRunning
+            ? "scope-refresh"
+            : null;
   const jobCreateRetryAllowed =
     jobCreateHasRetry && jobCreateRetryBlock === null;
   let jobCreateStatusMessage = jobCreateMessage(jobCreate);
   if (jobCreateRetryBlock === "origin") {
     jobCreateStatusMessage =
       `This submission targets a different API origin. Restore ${jobCreateRetryOrigin} to retry the preserved submission.`;
+  } else if (jobCreateRetryBlock === "actor" && jobCreateHasRetry) {
+    jobCreateStatusMessage =
+      `This submission was signed as ${jobCreate.attempt.actorRef}. Import a credential for that principal to retry the preserved submission.`;
   } else if (jobCreateRetryBlock === "credential-import") {
     jobCreateStatusMessage +=
       " Finish or cancel credential replacement before retrying.";
@@ -2714,6 +2783,10 @@ function WorkspacePanel({
     <section className="preview-panel" aria-label="NMR workspace">
       <h2>Workspace</h2>
       <dl className="preview-facts">
+        <div>
+          <dt>Signing principal</dt>
+          <dd>{currentPrincipalRef}</dd>
+        </div>
         <div>
           <dt>Credential ID</dt>
           <dd>{preview.credentialId}</dd>
@@ -2906,6 +2979,13 @@ function WorkspacePanel({
                   same submission, or start a different submission here.
                 </span>
               ) : null}
+              {!jobCreateNotTrackedActorMatches ? (
+                <span role="status">
+                  This submission was signed as {jobCreate.attempt.actorRef}.
+                  Import a credential for that principal to resume it, or start
+                  a different submission here.
+                </span>
+              ) : null}
             </>
           ) : jobCreate.tag === "collision" ? (
             <button
@@ -3026,6 +3106,7 @@ function WorkspacePanel({
           selectedJobRef={selectedJobRef}
           state={jobCancellation}
           currentApiOrigin={apiOrigin}
+          currentPrincipalRef={currentPrincipalRef}
           listRefreshing={jobList.status === "running"}
           listCurrent={listCurrent}
           cancellationLifecycleCancelled={cancellationLifecycleCancelled}
@@ -3405,6 +3486,7 @@ function JobCancellationPanel({
   selectedJobRef,
   state,
   currentApiOrigin,
+  currentPrincipalRef,
   listRefreshing,
   listCurrent,
   cancellationLifecycleCancelled,
@@ -3423,6 +3505,7 @@ function JobCancellationPanel({
   selectedJobRef: string;
   state: JobCancellationState;
   currentApiOrigin: string;
+  currentPrincipalRef: string | null;
   listRefreshing: boolean;
   listCurrent: boolean;
   cancellationLifecycleCancelled: boolean;
@@ -3475,6 +3558,10 @@ function JobCancellationPanel({
     state.status === "unconfirmed";
   const stoppedTargetSelected =
     state.status === "not-tracked" && state.jobRef === selectedJob?.jobRef;
+  const actorMatches = jobCancellationActorMatches(
+    state,
+    currentPrincipalRef
+  );
   const canBegin =
     selectedJob?.state === "submitted" &&
     !mutationActive &&
@@ -3548,6 +3635,7 @@ function JobCancellationPanel({
               !listCurrent ||
               listRefreshing ||
               credentialImportOpen ||
+              !actorMatches ||
               !confirmationTargetCurrent
             }
           >
@@ -3616,12 +3704,14 @@ function JobCancellationPanel({
             onClick={onRetry}
             ref={
               state.apiOrigin === currentApiOrigin &&
+              actorMatches &&
               !credentialImportOpen
                 ? nextActionRef
                 : undefined
             }
             disabled={
               state.apiOrigin !== currentApiOrigin ||
+              !actorMatches ||
               credentialImportOpen
             }
           >
@@ -3633,6 +3723,12 @@ function JobCancellationPanel({
             <p role="status">
               Restore API origin <strong>{state.apiOrigin}</strong> before
               retrying this request.
+            </p>
+          ) : null}
+          {!actorMatches ? (
+            <p role="status">
+              This cancellation was signed as <strong>{state.actorRef}</strong>.
+              Import a credential for that principal to retry it.
             </p>
           ) : null}
           <button
@@ -3648,6 +3744,7 @@ function JobCancellationPanel({
             }}
             ref={
               state.apiOrigin !== currentApiOrigin ||
+              !actorMatches ||
               credentialImportOpen
                 ? nextActionRef
                 : undefined
@@ -3694,7 +3791,9 @@ function JobCancellationPanel({
             className="secondary-button"
             onClick={onResumeTracking}
             disabled={
-              state.apiOrigin !== currentApiOrigin || credentialImportOpen
+              state.apiOrigin !== currentApiOrigin ||
+              !actorMatches ||
+              credentialImportOpen
             }
           >
             Resume same cancellation
@@ -3703,6 +3802,12 @@ function JobCancellationPanel({
             <p role="status">
               Restore API origin <strong>{state.apiOrigin}</strong> to resume
               this cancellation.
+            </p>
+          ) : null}
+          {!actorMatches ? (
+            <p role="status">
+              This cancellation was signed as <strong>{state.actorRef}</strong>.
+              Import a credential for that principal to resume it.
             </p>
           ) : null}
         </div>
@@ -3887,11 +3992,13 @@ async function buildSignedBodylessContext<Method extends "GET" | "PUT">({
 }
 
 function prepareJobCreateContext({
+  actorRef,
   apiClient,
   draft,
   projectRef,
   ports
 }: {
+  actorRef: string;
   apiClient: ReturnType<typeof createApiClient>;
   draft: JobCreateDraft;
   projectRef: string;
@@ -3906,7 +4013,14 @@ function prepareJobCreateContext({
     specification
   });
   const url = ports.buildJobCreateUrl(apiClient);
-  return { draft: { ...draft }, projectRef, body, specification, url };
+  return {
+    actorRef,
+    draft: { ...draft },
+    projectRef,
+    body,
+    specification,
+    url
+  };
 }
 
 async function buildSignedJobCreateContext({

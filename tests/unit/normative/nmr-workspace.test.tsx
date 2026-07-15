@@ -2186,6 +2186,67 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(latest.value).toContain('"summary": "Different principal"');
   });
 
+  it("requires the original principal to retry an unconfirmed submission", async () => {
+    const user = userEvent.setup();
+    let importCount = 0;
+    const importClientSigningJson = vi.fn(async (jsonText: string) => {
+      const imported = await importClientSigningJsonImpl(jsonText);
+      importCount += 1;
+      return importCount === 2
+        ? {
+            ...imported,
+            credentialId: "credential:nmr-run-ed25519",
+            principalRef: "principal:nmr-run",
+            publicKeyFingerprint: `sha256:${"f".repeat(64)}`
+          }
+        : imported;
+    });
+    const runJobCreate = vi
+      .fn<(request: { expectedActorRef: string }) => Promise<JobCreateResult>>()
+      .mockResolvedValueOnce({
+        status: "unconfirmed",
+        cause: "network-error",
+        message: "The response was lost."
+      })
+      .mockResolvedValueOnce({
+        status: "committed",
+        httpStatus: 200,
+        response: validJobCreateResponse({ replayed: true })
+      });
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      importClientSigningJson,
+      runJobCreate
+    }} />);
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+    await screen.findByRole("button", { name: "Retry same submission" });
+    const evidenceBeforeReplacement = (
+      screen.getByLabelText("Request and response details") as HTMLTextAreaElement
+    ).value;
+
+    await replaceCredential(user);
+
+    const blockedRetry = screen.getByRole("button", {
+      name: "Retry same submission"
+    }) as HTMLButtonElement;
+    expect(blockedRetry.disabled).toBe(true);
+    expect(screen.getByText(/signed as principal:nmr-dev/)).toBeTruthy();
+    expect((
+      screen.getByLabelText("Request and response details") as HTMLTextAreaElement
+    ).value).toBe(evidenceBeforeReplacement);
+    await user.click(blockedRetry);
+    expect(runJobCreate).toHaveBeenCalledOnce();
+
+    await replaceCredential(user);
+    await user.click(screen.getByRole("button", {
+      name: "Retry same submission"
+    }));
+    await waitFor(() => expect(runJobCreate).toHaveBeenCalledTimes(2));
+    expect(runJobCreate.mock.calls.map(([request]) => request.expectedActorRef))
+      .toEqual(["principal:nmr-dev", "principal:nmr-dev"]);
+  });
+
   it("rotates operation identity before editing a completed problem attempt", async () => {
     const user = userEvent.setup();
     vi.mocked(createJobCreateOperationRef)
@@ -2448,6 +2509,7 @@ describe("NMR workspace credential and signed workflows", () => {
     });
     observedJob = {
       ...jobItem(jobRef),
+      actorRef: "principal:nmr-dev",
       operationRef: "operation:one",
       ...fingerprints
     };
@@ -4432,20 +4494,20 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(details).not.toContain("private transport detail");
   });
 
-  it("allows a replacement credential to retry the same cancellation", async () => {
+  it("requires the original principal to retry an unconfirmed cancellation", async () => {
     const user = userEvent.setup();
     let importCount = 0;
     const importClientSigningJson = vi.fn(async (jsonText: string) => {
       const imported = await importClientSigningJsonImpl(jsonText);
       importCount += 1;
-      return importCount === 1
-        ? imported
-        : {
+      return importCount === 2
+        ? {
             ...imported,
             credentialId: "credential:nmr-run-ed25519",
             principalRef: "principal:nmr-run",
             publicKeyFingerprint: `sha256:${"f".repeat(64)}`
-          };
+          }
+        : imported;
     });
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
@@ -4485,13 +4547,24 @@ describe("NMR workspace credential and signed workflows", () => {
     expect((
       screen.getByLabelText("Request and response details") as HTMLTextAreaElement
     ).value).toBe(evidenceBeforeReplacement);
+    const blockedRetry = screen.getByRole("button", {
+      name: "Retry same cancellation"
+    }) as HTMLButtonElement;
+    expect(blockedRetry.disabled).toBe(true);
+    expect(screen.getByText(/signed as/).textContent).toContain(
+      "principal:nmr-dev"
+    );
+    await user.click(blockedRetry);
+    expect(runJobCancellation).toHaveBeenCalledOnce();
+
+    await replaceCredential(user);
     await user.click(screen.getByRole("button", {
       name: "Retry same cancellation"
     }));
     await waitFor(() => expect(runJobCancellation).toHaveBeenCalledTimes(2));
     expect(runJobCancellation.mock.calls.map(([request]) =>
       request.expectedActorRef
-    )).toEqual(["principal:nmr-dev", "principal:nmr-run"]);
+    )).toEqual(["principal:nmr-dev", "principal:nmr-dev"]);
   });
 
   it("does not let a rejected retry erase an earlier unconfirmed cancellation", async () => {

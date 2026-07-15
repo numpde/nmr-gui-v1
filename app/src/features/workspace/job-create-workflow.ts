@@ -19,6 +19,7 @@ export type JobCreateIdentity = Pick<
 >;
 
 export type PreparedJobCreateAttempt = Readonly<{
+  actorRef: string;
   draft: JobCreateDraft;
   projectRef: string;
   body: string;
@@ -475,6 +476,7 @@ export async function observeJobCreateFromSnapshot(
   const fingerprints = await jobCreateFingerprints(request);
   return snapshot.jobRef === draft.jobRef &&
     snapshot.operationRef === draft.operationRef &&
+    snapshot.actorRef === workflow.attempt.actorRef &&
     snapshot.projectRef === workflow.attempt.projectRef &&
     snapshot.analysisKindRef === draft.analysisKindRef &&
     snapshot.requestFingerprint === fingerprints.requestFingerprint &&
@@ -522,6 +524,16 @@ export function jobCreateCanRetryAtOrigin(
   return (
     (workflow.tag === "rejected" || workflow.tag === "unconfirmed") &&
     new URL(workflow.attempt.url).origin === apiOrigin
+  );
+}
+
+export function jobCreateCanRetryAsActor(
+  workflow: JobCreateWorkflow,
+  actorRef: string | null
+): boolean {
+  return (
+    (workflow.tag === "rejected" || workflow.tag === "unconfirmed") &&
+    workflow.attempt.actorRef === actorRef
   );
 }
 
