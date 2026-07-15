@@ -13,6 +13,7 @@ import {
 export type SignedAuthenticationVerificationRequest = {
   method: "GET";
   url: string;
+  expectedApiOrigin: string;
   headers: Record<string, string>;
   signal: AbortSignal;
 };

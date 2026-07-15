@@ -546,6 +546,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(runAuthenticationVerification).toHaveBeenCalledWith({
       method: "GET",
       url: "https://api.example.test/v1/authentication/verify",
+      expectedApiOrigin: "https://api.example.test",
       headers: expect.objectContaining({
         "Signature-Input": expect.stringContaining("sig-abc="),
         Signature: expect.stringContaining("sig-abc=:")
@@ -1159,6 +1160,7 @@ describe("NMR workspace credential and signed workflows", () => {
       {
         method: "GET",
         url: "https://api.example.test/v1/jobs?project_ref=project%3Aalpha",
+        expectedApiOrigin: "https://api.example.test",
         headers: expect.objectContaining({
           "Signature-Input": expect.stringContaining("sig-abc="),
           Signature: expect.stringContaining("sig-abc=:")
@@ -1446,6 +1448,7 @@ describe("NMR workspace credential and signed workflows", () => {
       {
         method: "POST",
         url: "https://api.example.test/v1/jobs",
+        expectedApiOrigin: "https://api.example.test",
         headers: expect.objectContaining({
           "Content-Type": "application/json",
           "Content-Digest": expect.stringMatching(/^sha-256=:/),
@@ -3612,6 +3615,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(runJobCancellation).toHaveBeenCalledWith({
       method: "PUT",
       url: "https://api.example.test/v1/jobs/job:first/cancellation",
+      expectedApiOrigin: "https://api.example.test",
       headers: expect.objectContaining({
         "Signature-Input": expect.stringContaining('"@method" "@authority" "@path" "@query"')
       }),
@@ -5104,6 +5108,26 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Create job" }));
     await waitFor(() => expect(screen.getByText("Job create could not be signed.")).toBeTruthy());
     expect(runJobCreate).not.toHaveBeenCalled();
+  });
+
+  it("rejects a wrong-origin Job-create builder before handoff", async () => {
+    const user = userEvent.setup();
+    const runJobCreate = vi.fn();
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      buildJobCreateUrl: () => "https://other.example.test/v1/jobs",
+      runJobCreate
+    }} />);
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+
+    await waitFor(() => expect(screen.getByText(
+      "Job create could not be signed."
+    )).toBeTruthy());
+    expect(runJobCreate).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", {
+      name: "Retry same submission"
+    })).toBeNull();
   });
 
   it("retains and retries an exact failed Project page", async () => {

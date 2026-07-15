@@ -25,6 +25,7 @@ function request(): SignedJobAnalysisResultReadRequest {
   return {
     method: "GET",
     url: `https://api.example.test/v1/jobs/job:one/analysis-results/${RESULT_REF}`,
+    expectedApiOrigin: "https://api.example.test",
     headers: { "Signature-Input": "sig=(...)", Signature: "sig=:value:" },
     signal: new AbortController().signal
   };

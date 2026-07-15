@@ -22,6 +22,7 @@ function signedJobListRequest(
   return {
     method: "GET",
     url,
+    expectedApiOrigin: "https://api.example.test",
     headers: {
       "Signature-Input": "sig-abc=(...)",
       Signature: "sig-abc=:signature:"

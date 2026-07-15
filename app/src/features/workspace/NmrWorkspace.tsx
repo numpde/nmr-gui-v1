@@ -17,6 +17,7 @@ import {
   type AuthenticationVerificationResult
 } from "../../api/authentication-verification";
 import { createApiClient } from "../../api/client";
+import { assertSignedRequestApiOrigin } from "../../api/signed-fetch-transport";
 import {
   ANALYSIS_KIND_LIST_MAX_ITEMS,
   encodeQueryComponent,
@@ -1029,6 +1030,7 @@ export function NmrWorkspace({
       const signedVerification = await buildSignedBodylessContext<"GET">({
         credential,
         url: ports.buildAuthenticationVerificationUrl(apiClient),
+        expectedApiOrigin: apiClient.origin,
         ports
       });
       if (!signedRequestLifetimes.isCurrent(workflow)) {
@@ -1046,6 +1048,7 @@ export function NmrWorkspace({
       const result = await ports.runAuthenticationVerification({
         method: "GET",
         url: signedVerification.signedRequest.url,
+        expectedApiOrigin: apiClient.origin,
         headers: signedVerification.signedRequest.headers,
         signal: workflow.signal
       });
@@ -1127,6 +1130,7 @@ export function NmrWorkspace({
       const signed = await buildSignedBodylessContext<"GET">({
         credential,
         url,
+        expectedApiOrigin: apiClient.origin,
         ports,
         scopeSecrets: paginationRenderSecrets([], cursor)
       });
@@ -1139,6 +1143,7 @@ export function NmrWorkspace({
       const result = await ports.runProjectList({
         method: "GET",
         url: signed.signedRequest.url,
+        expectedApiOrigin: apiClient.origin,
         headers: signed.signedRequest.headers,
         signal: workflow.signal
       });
@@ -1235,6 +1240,7 @@ export function NmrWorkspace({
       const signed = await buildSignedBodylessContext<"GET">({
         credential,
         url,
+        expectedApiOrigin: apiClient.origin,
         ports,
         scopeSecrets: paginationRenderSecrets(
           jobListRenderSecrets(project),
@@ -1254,6 +1260,7 @@ export function NmrWorkspace({
       const result = await ports.runAnalysisKindList({
         method: "GET",
         url: signed.signedRequest.url,
+        expectedApiOrigin: apiClient.origin,
         headers: signed.signedRequest.headers,
         signal: workflow.signal
       });
@@ -1360,6 +1367,7 @@ export function NmrWorkspace({
       const signedJobList = await buildSignedBodylessContext<"GET">({
         credential,
         url,
+        expectedApiOrigin: apiClient.origin,
         ports,
         scopeSecrets: paginationRenderSecrets(
           jobListRenderSecrets(projectRef),
@@ -1382,6 +1390,7 @@ export function NmrWorkspace({
       const result = await ports.runJobList({
         method: "GET",
         url: signedJobList.signedRequest.url,
+        expectedApiOrigin: apiClient.origin,
         headers: signedJobList.signedRequest.headers,
         signal: workflow.signal
       });
@@ -1542,6 +1551,7 @@ export function NmrWorkspace({
         method: "PUT",
         credential,
         url,
+        expectedApiOrigin: preparing.apiOrigin,
         ports,
         scopeSecrets: [preparing.jobRef]
       });
@@ -1563,6 +1573,7 @@ export function NmrWorkspace({
       const result = await ports.runJobCancellation({
         method: "PUT",
         url: signed.signedRequest.url,
+        expectedApiOrigin: running.apiOrigin,
         headers: signed.signedRequest.headers,
         expectedActorRef: credential.principalRef,
         signal: workflow.signal
@@ -1719,6 +1730,7 @@ export function NmrWorkspace({
       const signed = await buildSignedBodylessContext<"GET">({
         credential,
         url,
+        expectedApiOrigin: apiClient.origin,
         ports,
         scopeSecrets: paginationRenderSecrets([jobRef], cursor)
       });
@@ -1731,6 +1743,7 @@ export function NmrWorkspace({
       const result = await ports.runJobAnalysisResultList({
         method: "GET",
         url: signed.signedRequest.url,
+        expectedApiOrigin: apiClient.origin,
         headers: signed.signedRequest.headers,
         signal: workflow.signal
       });
@@ -1815,6 +1828,7 @@ export function NmrWorkspace({
       const signed = await buildSignedBodylessContext<"GET">({
         credential,
         url,
+        expectedApiOrigin: apiClient.origin,
         ports,
         scopeSecrets: [jobRef, item.analysisResultRef, item.resultFingerprint]
       });
@@ -1828,6 +1842,7 @@ export function NmrWorkspace({
         {
           method: "GET",
           url: signed.signedRequest.url,
+          expectedApiOrigin: apiClient.origin,
           headers: signed.signedRequest.headers,
           signal: workflow.signal
         },
@@ -1939,6 +1954,7 @@ export function NmrWorkspace({
       signedJobCreate = await buildSignedJobCreateContext({
         credential,
         prepared: signing.attempt,
+        expectedApiOrigin: apiClient.origin,
         ports
       });
     } catch (error) {
@@ -1980,6 +1996,7 @@ export function NmrWorkspace({
       result = await ports.runJobCreate({
         method: signedJobCreate.signedRequest.method,
         url: signedJobCreate.signedRequest.url,
+        expectedApiOrigin: apiClient.origin,
         headers: signedJobCreate.signedRequest.headers,
         body: signedJobCreate.signedRequest.body,
         expectedActorRef: credential.principalRef,
@@ -3805,12 +3822,14 @@ async function buildSignedBodylessContext<Method extends "GET" | "PUT">({
   method = "GET" as Method,
   credential,
   url,
+  expectedApiOrigin,
   ports,
   scopeSecrets = []
 }: {
   method?: Method;
   credential: ImportedSigningCredential;
   url: string;
+  expectedApiOrigin: string;
   ports: WorkspacePorts;
   scopeSecrets?: string[];
 }): Promise<SignedBodylessContext<Method>> {
@@ -3831,6 +3850,7 @@ async function buildSignedBodylessContext<Method extends "GET" | "PUT">({
   ) {
     throw new Error("Signed bodyless request changed its method, URL, or body.");
   }
+  assertSignedRequestApiOrigin(signedRequest.url, expectedApiOrigin);
   return {
     signedRequest: signedRequest as SignedBodylessContext<Method>["signedRequest"],
     redactedHeaders: redactHeaderPreview(signedRequest.headers),
@@ -3868,10 +3888,12 @@ function prepareJobCreateContext({
 async function buildSignedJobCreateContext({
   credential,
   prepared,
+  expectedApiOrigin,
   ports
 }: {
   credential: ImportedSigningCredential;
   prepared: PreparedJobCreateAttempt;
+  expectedApiOrigin: string;
   ports: WorkspacePorts;
 }): Promise<SignedJobCreateContext> {
   const { body, draft, specification, url } = prepared;
@@ -3894,6 +3916,7 @@ async function buildSignedJobCreateContext({
   if (signedRequest.url !== url) {
     throw new Error("Job-create signing changed the request URL.");
   }
+  assertSignedRequestApiOrigin(signedRequest.url, expectedApiOrigin);
   const signedBody = signedRequest.body;
   if (typeof signedBody !== "string") {
     throw new Error("Job-create signing produced a POST request without a string body.");

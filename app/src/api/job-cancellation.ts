@@ -27,6 +27,7 @@ import { sha256Fingerprint } from "./sha256-fingerprint";
 export type SignedJobCancellationRequest = {
   method: "PUT";
   url: string;
+  expectedApiOrigin: string;
   headers: Record<string, string>;
   expectedActorRef: string;
   signal: AbortSignal;

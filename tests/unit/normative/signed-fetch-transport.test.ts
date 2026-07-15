@@ -20,6 +20,7 @@ function request(overrides: Partial<SignedGetRequest> = {}): SignedGetRequest {
   return {
     method: "GET",
     url: "https://api.example.test/v1/jobs",
+    expectedApiOrigin: "https://api.example.test",
     headers: {
       Accept: "application/vnd.signed-request+json",
       "Signature-Input": "sig-abc=(...)",
@@ -33,6 +34,41 @@ function request(overrides: Partial<SignedGetRequest> = {}): SignedGetRequest {
 describe("signed fetch transport", () => {
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("rejects a bodyless request outside its trusted API origin before fetch", async () => {
+    const fetchImpl = vi.fn();
+    await expect(executeSignedNoContentFetch(
+      request({ url: "https://other.example.test/v1/authentication/verify" }),
+      NO_CONTENT_SUCCESS,
+      fetchImpl
+    )).rejects.toThrow("expected API origin");
+    await expect(executeSignedNoContentFetch(
+      request({
+        url: "http://api.example.test/v1/authentication/verify",
+        expectedApiOrigin: "http://api.example.test"
+      }),
+      NO_CONTENT_SUCCESS,
+      fetchImpl
+    )).rejects.toThrow("expected API origin");
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("rejects a body-bearing request with mismatched or malformed authority", async () => {
+    const fetchImpl = vi.fn();
+    const postRequest: SignedFetchRequest = {
+      method: "POST",
+      url: "https://user@api.example.test/v1/jobs",
+      expectedApiOrigin: "https://api.example.test/path",
+      headers: { Signature: "sig=:value:" },
+      body: "sensitive specification",
+      signal: new AbortController().signal
+    };
+    await expect(executeSignedJsonFetch(
+      postRequest,
+      fetchImpl
+    )).rejects.toThrow("expected API origin");
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it("preserves signed headers over shared defaults and passes exact options", async () => {

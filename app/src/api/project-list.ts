@@ -25,6 +25,7 @@ export type { ProjectListQuery } from "./contract";
 export type SignedProjectListRequest = {
   method: "GET";
   url: string;
+  expectedApiOrigin: string;
   headers: Record<string, string>;
   signal: AbortSignal;
 };

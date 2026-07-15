@@ -15,6 +15,7 @@ const PATH = `/v1/jobs/${JOB_REF}/cancellation`;
 const REQUEST: SignedJobCancellationRequest = {
   method: "PUT",
   url: `https://api.example.test${PATH}`,
+  expectedApiOrigin: "https://api.example.test",
   headers: {
     "Signature-Input": "sig-abc=(...)",
     Signature: "sig-abc=:signature:"

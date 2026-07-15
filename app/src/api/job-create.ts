@@ -32,6 +32,7 @@ import { executeSignedJsonFetch } from "./signed-fetch-transport";
 export type SignedJobCreateRequest = {
   method: "POST";
   url: string;
+  expectedApiOrigin: string;
   headers: Record<string, string>;
   body: string;
   expectedActorRef: string;

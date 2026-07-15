@@ -29,6 +29,7 @@ export type { AnalysisKindListQuery } from "./contract";
 export type SignedAnalysisKindListRequest = {
   method: "GET";
   url: string;
+  expectedApiOrigin: string;
   headers: Record<string, string>;
   signal: AbortSignal;
 };

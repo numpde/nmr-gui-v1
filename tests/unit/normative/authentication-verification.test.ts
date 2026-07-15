@@ -11,6 +11,7 @@ import { getAuthenticationVerificationOperation } from "../../../src/api/contrac
 const SIGNED_GET: SignedAuthenticationVerificationRequest = {
   method: "GET",
   url: "https://api.example.test/v1/authentication/verify",
+  expectedApiOrigin: "https://api.example.test",
   headers: {
     "Signature-Input": "sig-abc=(...)",
     Signature: "sig-abc=:signature:"

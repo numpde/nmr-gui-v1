@@ -17,6 +17,7 @@ function request(
   return {
     method: "GET",
     url,
+    expectedApiOrigin: "https://api.example.test",
     headers: { "Signature-Input": "sig=(...)", Signature: "sig=:value:" },
     signal: new AbortController().signal
   };

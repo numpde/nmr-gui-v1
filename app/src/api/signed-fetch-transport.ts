@@ -7,6 +7,7 @@ import { getProblemResponseContract } from "./contract";
 
 type SignedFetchRequestBase = {
   url: string;
+  expectedApiOrigin: string;
   headers: Record<string, string>;
   signal: AbortSignal;
 };
@@ -120,6 +121,7 @@ async function executeSignedFetch(
   success: SignedSuccessExpectation,
   fetchImpl: typeof fetch
 ): Promise<SignedJsonFetchResult | SignedNoContentFetchResult> {
+  assertSignedRequestApiOrigin(request.url, request.expectedApiOrigin);
   if (request.signal.aborted) {
     throw request.signal.reason ??
       new DOMException("The operation was aborted.", "AbortError");
@@ -205,6 +207,32 @@ async function executeSignedFetch(
   } finally {
     globalThis.clearTimeout(timeout);
     request.signal.removeEventListener("abort", abortFromCaller);
+  }
+}
+
+export function assertSignedRequestApiOrigin(
+  url: string,
+  expectedApiOrigin: string
+): void {
+  let expected: URL;
+  let target: URL;
+  try {
+    expected = new URL(expectedApiOrigin);
+    target = new URL(url);
+  } catch {
+    throw new Error("Signed request must have a valid expected API origin.");
+  }
+  if (
+    expected.protocol !== "https:" ||
+    expected.origin !== expectedApiOrigin ||
+    expected.pathname !== "/" ||
+    expected.search !== "" ||
+    expected.hash !== "" ||
+    target.username !== "" ||
+    target.password !== "" ||
+    target.origin !== expectedApiOrigin
+  ) {
+    throw new Error("Signed request URL must match its expected API origin.");
   }
 }
 

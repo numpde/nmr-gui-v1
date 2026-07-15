@@ -54,6 +54,7 @@ function signedJobCreateRequest(): SignedJobCreateRequest {
   return {
     method: "POST",
     url: "https://api.example.test/v1/jobs",
+    expectedApiOrigin: "https://api.example.test",
     headers: {
       "Content-Type": "application/json",
       "Content-Digest": "sha-256=:digest:",
@@ -206,6 +207,7 @@ describe("job-create API transport", () => {
         {
           method: "POST",
           url: signed.url,
+          expectedApiOrigin: "https://api.example.test",
           headers: signed.headers,
           body: REQUEST_BODY,
           expectedActorRef: SIGNING_CREDENTIAL.principalRef,

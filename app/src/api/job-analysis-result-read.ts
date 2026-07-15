@@ -32,6 +32,7 @@ export type { JobAnalysisResultReadPath } from "./contract";
 export type SignedJobAnalysisResultReadRequest = {
   method: "GET";
   url: string;
+  expectedApiOrigin: string;
   headers: Record<string, string>;
   signal: AbortSignal;
 };

@@ -32,6 +32,7 @@ export type { JobAnalysisResultListQuery } from "./contract";
 export type SignedJobAnalysisResultListRequest = {
   method: "GET";
   url: string;
+  expectedApiOrigin: string;
   headers: Record<string, string>;
   signal: AbortSignal;
 };
