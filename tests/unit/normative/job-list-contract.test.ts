@@ -4,6 +4,7 @@ import {
   buildJobListPath,
   getJobListOperation,
   JOB_LIST_RESPONSE_SCHEMA_ID,
+  parseJobListRequestUrl,
 } from "../../../src/api/contract";
 
 describe("job-list API contract helper", () => {
@@ -31,9 +32,20 @@ describe("job-list API contract helper", () => {
   });
 
   it("omits optional query parameters when they are undefined", () => {
-    expect(buildJobListPath({ projectRef: "project:alpha" })).toBe(
+    const path = buildJobListPath({ projectRef: "project:alpha" });
+    expect(path).toBe(
       "/v1/jobs?project_ref=project%3Aalpha"
     );
+    expect(parseJobListRequestUrl(`https://api.example.test${path}`)).toEqual({
+      projectRef: "project:alpha",
+      limit: 50
+    });
+  });
+
+  it("rejects signed queries beyond the reviewed byte budget", () => {
+    expect(() => parseJobListRequestUrl(
+      `https://api.example.test/v1/jobs?project_ref=${"a".repeat(2049)}`
+    )).toThrow("query exceeds the API contract query budget");
   });
 
   it.each(["", " ", " project:alpha", "project:alpha "])(

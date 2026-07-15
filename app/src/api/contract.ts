@@ -1112,7 +1112,7 @@ export type JobListQuery = {
 export function buildJobListPath(query: JobListQuery): `/${string}` {
   const operation = getJobListContractOperation();
   const projectRef = query.projectRef;
-  if (projectRef === "" || projectRef !== projectRef.trim()) {
+  if (!isPublicNonEmptyText(projectRef)) {
     throw new Error("Project reference is required for the job-list query.");
   }
   const queryParts = [`project_ref=${encodeQueryComponent(projectRef)}`];
@@ -1137,6 +1137,33 @@ export function buildJobListPath(query: JobListQuery): `/${string}` {
   return `${JOB_LIST_PATH_TEMPLATE}?${queryString}` as `/${string}`;
 }
 
+export function parseJobListRequestUrl(url: string): {
+  projectRef: string;
+  limit: number;
+  cursor?: string;
+} {
+  const parsed = parseListRequestUrl(
+    url,
+    {
+      expectedPath: JOB_LIST_PATH_TEMPLATE,
+      operation: getJobListContractOperation(),
+      allowedNames: ["project_ref", "limit", "cursor"],
+      defaultLimit: JOB_LIST_DEFAULT_LIMIT,
+      maxItems: JOB_LIST_MAX_ITEMS,
+      isCursor: isJobListCursorToken,
+      label: "Job-list"
+    }
+  );
+  const projectRefs = parsed.url.searchParams.getAll("project_ref");
+  const projectRef = projectRefs[0];
+  if (projectRefs.length !== 1 || !isPublicNonEmptyText(projectRef)) {
+    throw new Error(
+      "Signed Job-list request must contain one valid project_ref."
+    );
+  }
+  return { projectRef, ...parsed.pagination };
+}
+
 export type ProjectListQuery = { limit?: number; cursor?: string };
 
 export function buildProjectListPath(query: ProjectListQuery = {}): `/${string}` {
@@ -1149,6 +1176,24 @@ export function buildProjectListPath(query: ProjectListQuery = {}): `/${string}`
     isProjectListCursorToken,
     "Project-list"
   );
+}
+
+export function parseProjectListRequestUrl(url: string): {
+  limit: number;
+  cursor?: string;
+} {
+  return parseListRequestUrl(
+    url,
+    {
+      expectedPath: PROJECT_LIST_PATH_TEMPLATE,
+      operation: getProjectListContractOperation(),
+      allowedNames: ["limit", "cursor"],
+      defaultLimit: PROJECT_LIST_DEFAULT_LIMIT,
+      maxItems: PROJECT_LIST_MAX_ITEMS,
+      isCursor: isProjectListCursorToken,
+      label: "Project-list"
+    }
+  ).pagination;
 }
 
 export type AnalysisKindListQuery = {
@@ -1177,6 +1222,33 @@ export function buildAnalysisKindListPath(
     isAnalysisKindListCursorToken,
     "Analysis-kind-list"
   );
+}
+
+export function parseAnalysisKindListRequestUrl(url: string): {
+  projectRef: string;
+  limit: number;
+  cursor?: string;
+} {
+  const parsed = parseListRequestUrl(
+    url,
+    {
+      expectedPath: ANALYSIS_KIND_LIST_PATH_TEMPLATE,
+      operation: getAnalysisKindListContractOperation(),
+      allowedNames: ["project_ref", "limit", "cursor"],
+      defaultLimit: ANALYSIS_KIND_LIST_DEFAULT_LIMIT,
+      maxItems: ANALYSIS_KIND_LIST_MAX_ITEMS,
+      isCursor: isAnalysisKindListCursorToken,
+      label: "Analysis-kind-list"
+    }
+  );
+  const projectRefs = parsed.url.searchParams.getAll("project_ref");
+  const projectRef = projectRefs[0];
+  if (projectRefs.length !== 1 || !isResourceRef(projectRef)) {
+    throw new Error(
+      "Signed AnalysisKind-list request must contain one valid project_ref."
+    );
+  }
+  return { projectRef, ...parsed.pagination };
 }
 
 export type JobAnalysisResultListQuery = {
@@ -1221,53 +1293,29 @@ export function parseJobAnalysisResultListRequestUrl(
   url: string
 ): ParsedJobAnalysisResultListRequest {
   const operation = getJobAnalysisResultListContractOperation();
-  const parsed = new URL(url);
+  const parsedUrl = new URL(url);
   const jobRef = parseLiteralJobRefPath(
-    parsed.pathname,
+    parsedUrl.pathname,
     JOB_ANALYSIS_RESULT_LIST_PATH_TEMPLATE
   );
-  if (jobRef === undefined || parsed.hash !== "") {
+  if (jobRef === undefined) {
     throw new Error(
       "Signed Job-analysis-result-list request must contain one valid literal job_ref path scope."
     );
   }
-  for (const name of parsed.searchParams.keys()) {
-    if (name !== "limit" && name !== "cursor") {
-      throw new Error(
-        "Signed Job-analysis-result-list request contains an unsupported query field."
-      );
+  const parsed = parseListRequestUrl(
+    url,
+    {
+      expectedPath: parsedUrl.pathname,
+      operation,
+      allowedNames: ["limit", "cursor"],
+      defaultLimit: JOB_ANALYSIS_RESULT_LIST_DEFAULT_LIMIT,
+      maxItems: JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS,
+      isCursor: isAnalysisResultListCursorToken,
+      label: "Job-analysis-result-list"
     }
-  }
-  const limits = parsed.searchParams.getAll("limit");
-  const cursors = parsed.searchParams.getAll("cursor");
-  if (limits.length > 1 || cursors.length > 1) {
-    throw new Error(
-      "Signed Job-analysis-result-list request must not duplicate query fields."
-    );
-  }
-  const cursor = cursors[0];
-  if (cursor !== undefined && !isAnalysisResultListCursorToken(cursor)) {
-    throw new Error(
-      "Signed Job-analysis-result-list request has an invalid cursor."
-    );
-  }
-  const limit = limits.length === 0
-    ? JOB_ANALYSIS_RESULT_LIST_DEFAULT_LIMIT
-    : parseSignedJobAnalysisResultListLimit(limits[0]!);
-  const maxQueryBytes = operation["x-nmr-max-query-bytes"];
-  if (
-    !isPositiveInteger(maxQueryBytes) ||
-    byteLength(parsed.search.slice(1)) > maxQueryBytes
-  ) {
-    throw new Error(
-      "Signed Job-analysis-result-list query exceeds the API contract query budget."
-    );
-  }
-  return {
-    jobRef,
-    limit,
-    ...(cursor === undefined ? {} : { cursor })
-  };
+  );
+  return { jobRef, ...parsed.pagination };
 }
 
 export type JobAnalysisResultReadPath = {
@@ -1349,19 +1397,65 @@ function parseLiteralJobRefPath(
   return jobRef.includes("%") || !isResourceRef(jobRef) ? undefined : jobRef;
 }
 
-function parseSignedJobAnalysisResultListLimit(value: string): number {
-  if (!/^[1-9][0-9]*$/.test(value)) {
+function parseListRequestUrl(
+  url: string,
+  options: {
+    expectedPath: string;
+    operation: PublicApiOperation;
+    allowedNames: readonly string[];
+    defaultLimit: number;
+    maxItems: number;
+    isCursor: (value: unknown) => value is string;
+    label: string;
+  }
+): { url: URL; pagination: { limit: number; cursor?: string } } {
+  const parsed = new URL(url);
+  if (parsed.pathname !== options.expectedPath || parsed.hash !== "") {
     throw new Error(
-      "Signed Job-analysis-result-list request has an invalid limit."
+      `Signed ${options.label} request must target its contract route.`
     );
   }
-  const limit = Number(value);
-  if (!Number.isInteger(limit) || limit > JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS) {
+  for (const name of parsed.searchParams.keys()) {
+    if (!options.allowedNames.includes(name)) {
+      throw new Error(
+        `Signed ${options.label} request contains an unsupported query field.`
+      );
+    }
+  }
+  const limits = parsed.searchParams.getAll("limit");
+  const cursors = parsed.searchParams.getAll("cursor");
+  if (limits.length > 1 || cursors.length > 1) {
     throw new Error(
-      "Signed Job-analysis-result-list request has an invalid limit."
+      `Signed ${options.label} request must not duplicate query fields.`
     );
   }
-  return limit;
+  const limitText = limits[0];
+  if (limitText !== undefined && !/^[1-9][0-9]*$/.test(limitText)) {
+    throw new Error(`Signed ${options.label} request has an invalid limit.`);
+  }
+  const limit = limitText === undefined
+    ? options.defaultLimit
+    : Number(limitText);
+  if (!Number.isInteger(limit) || limit > options.maxItems) {
+    throw new Error(`Signed ${options.label} request has an invalid limit.`);
+  }
+  const cursor = cursors[0];
+  if (cursor !== undefined && !options.isCursor(cursor)) {
+    throw new Error(`Signed ${options.label} request has an invalid cursor.`);
+  }
+  const maxQueryBytes = options.operation["x-nmr-max-query-bytes"];
+  if (
+    !isPositiveInteger(maxQueryBytes) ||
+    byteLength(parsed.search.slice(1)) > maxQueryBytes
+  ) {
+    throw new Error(
+      `Signed ${options.label} query exceeds the API contract query budget.`
+    );
+  }
+  return {
+    url: parsed,
+    pagination: { limit, ...(cursor === undefined ? {} : { cursor }) }
+  };
 }
 
 function buildOptionalListQueryPath(

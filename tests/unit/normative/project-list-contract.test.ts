@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildProjectListPath,
   getProjectListOperation,
+  parseProjectListRequestUrl,
   PROJECT_LIST_RESPONSE_SCHEMA_ID
 } from "../../../src/api/contract";
 
@@ -20,6 +21,15 @@ describe("project-list API contract helper", () => {
     expect(buildProjectListPath({ limit: 25, cursor: "next_page-token" })).toBe(
       "/v1/projects?limit=25&cursor=next_page-token"
     );
+    expect(parseProjectListRequestUrl(
+      "https://api.example.test/v1/projects?limit=25&cursor=next_page-token"
+    )).toEqual({ limit: 25, cursor: "next_page-token" });
+  });
+
+  it("rejects signed queries beyond the reviewed byte budget", () => {
+    expect(() => parseProjectListRequestUrl(
+      `https://api.example.test/v1/projects?cursor=${"a".repeat(2049)}`
+    )).toThrow("query exceeds the API contract query budget");
   });
 
   it.each([0, 101, 1.5, Number.NaN])("rejects invalid limit %s", (limit) => {

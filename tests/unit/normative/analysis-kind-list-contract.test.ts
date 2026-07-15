@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
   buildAnalysisKindListPath,
-  getAnalysisKindListOperation
+  getAnalysisKindListOperation,
+  parseAnalysisKindListRequestUrl
 } from "../../../src/api/contract";
 
 describe("analysis-kind-list API contract helper", () => {
@@ -27,6 +28,19 @@ describe("analysis-kind-list API contract helper", () => {
     ).toBe(
       "/v1/analysis-kinds?project_ref=project%3Aalpha&limit=25&cursor=next_page-token"
     );
+    expect(parseAnalysisKindListRequestUrl(
+      "https://api.example.test/v1/analysis-kinds?project_ref=project%3Aalpha&limit=25&cursor=next_page-token"
+    )).toEqual({
+      projectRef: "project:alpha",
+      limit: 25,
+      cursor: "next_page-token"
+    });
+  });
+
+  it("rejects signed queries beyond the reviewed byte budget", () => {
+    expect(() => parseAnalysisKindListRequestUrl(
+      `https://api.example.test/v1/analysis-kinds?project_ref=project%3Aalpha&cursor=${"a".repeat(2049)}`
+    )).toThrow("query exceeds the API contract query budget");
   });
 
   it.each(["", " project:alpha", "project:alpha ", "Project:alpha", "alpha"])(

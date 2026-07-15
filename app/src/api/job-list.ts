@@ -1,22 +1,17 @@
 import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
-import {
-  isJobListCursorToken,
-  isJobListCursorTokenOrNull,
-  isPublicNonEmptyText
-} from "./api-scalars";
+import { isJobListCursorTokenOrNull, isPublicNonEmptyText } from "./api-scalars";
 import {
   hasExactKeys,
   isRecord
 } from "./api-response-shape";
 import {
   buildJobListPath,
-  getJobListOperation,
-  JOB_LIST_DEFAULT_LIMIT,
   JOB_LIST_MAX_ITEMS,
   JOB_LIST_RESPONSE_KEYS,
   JOB_LIST_RESPONSE_SCHEMA_ID,
+  parseJobListRequestUrl,
   type JobListQuery
 } from "./contract";
 import { parseJobSnapshot, type JobSnapshot } from "./job-snapshot";
@@ -65,7 +60,7 @@ export async function runJobList(
   request: SignedJobListRequest,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobListResult> {
-  const expectedRequest = expectedJobListRequestFromSignedUrl(request.url);
+  const expectedRequest = parseJobListRequestUrl(request.url);
   const result = await executeSignedJsonFetch(request, fetchImpl);
   if (result.kind === "response") {
     return decodeJobListSuccess(
@@ -149,56 +144,6 @@ function parseJobListResponse(
     jobs,
     nextCursor: value.next_cursor
   };
-}
-
-function expectedJobListRequestFromSignedUrl(url: string): {
-  projectRef: string;
-  limit: number;
-} {
-  const parsed = new URL(url);
-  if (
-    parsed.pathname !== getJobListOperation().pathTemplate ||
-    parsed.hash !== ""
-  ) {
-    throw new Error("Signed Job-list request must target the Job-list route.");
-  }
-  const searchParams = parsed.searchParams;
-  if (
-    Array.from(searchParams.keys()).some(
-      (name) => name !== "project_ref" && name !== "limit" && name !== "cursor"
-    )
-  ) {
-    throw new Error("Signed Job-list request has unsupported query fields.");
-  }
-  const projectRefs = searchParams.getAll("project_ref");
-  const limits = searchParams.getAll("limit");
-  const cursors = searchParams.getAll("cursor");
-  const projectRef = projectRefs[0];
-  if (projectRefs.length !== 1 || !isPublicNonEmptyText(projectRef)) {
-    throw new Error(
-      "Signed Job-list request must contain one valid project_ref."
-    );
-  }
-  if (limits.length > 1 || !isValidSignedLimit(limits[0])) {
-    throw new Error("Signed Job-list request has an invalid limit.");
-  }
-  if (
-    cursors.length > 1 ||
-    (cursors.length === 1 && !isJobListCursorToken(cursors[0]))
-  ) {
-    throw new Error("Signed Job-list request has an invalid cursor.");
-  }
-  return {
-    projectRef,
-    limit: limits.length === 0 ? JOB_LIST_DEFAULT_LIMIT : Number(limits[0])
-  };
-}
-
-function isValidSignedLimit(value: string | undefined): boolean {
-  if (value === undefined) return true;
-  if (!/^[1-9][0-9]*$/.test(value)) return false;
-  const limit = Number(value);
-  return Number.isInteger(limit) && limit <= JOB_LIST_MAX_ITEMS;
 }
 
 function malformedSuccess(httpStatus: number): JobListResult {

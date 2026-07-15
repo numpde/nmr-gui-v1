@@ -1,20 +1,15 @@
 import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
-import {
-  isProjectListCursorToken,
-  isProjectListCursorTokenOrNull,
-  isResourceRef
-} from "./api-scalars";
+import { isProjectListCursorTokenOrNull, isResourceRef } from "./api-scalars";
 import { hasExactKeys, isRecord } from "./api-response-shape";
 import {
   buildProjectListPath,
-  getProjectListOperation,
   PROJECT_ITEM_KEYS,
-  PROJECT_LIST_DEFAULT_LIMIT,
   PROJECT_LIST_MAX_ITEMS,
   PROJECT_LIST_RESPONSE_KEYS,
   PROJECT_LIST_RESPONSE_SCHEMA_ID,
+  parseProjectListRequestUrl,
   type ProjectListQuery
 } from "./contract";
 import { executeSignedJsonFetch } from "./signed-fetch-transport";
@@ -64,49 +59,12 @@ export async function runProjectList(
   request: SignedProjectListRequest,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<ProjectListResult> {
-  const requestedLimit = listLimitFromSignedRequest(request.url);
+  const { limit: requestedLimit } = parseProjectListRequestUrl(request.url);
   const result = await executeSignedJsonFetch(request, fetchImpl);
   if (result.kind === "response") {
     return decodeProjectListSuccess(result.httpStatus, result.bodyText, requestedLimit);
   }
   return mapSignedReadFailure(result, FAILURE_MESSAGES);
-}
-
-function listLimitFromSignedRequest(url: string): number {
-  const parsed = new URL(url);
-  if (
-    parsed.pathname !== getProjectListOperation().pathTemplate ||
-    parsed.hash !== ""
-  ) {
-    throw new Error("Signed Project-list request must target the Project-list route.");
-  }
-  for (const name of parsed.searchParams.keys()) {
-    if (name !== "limit" && name !== "cursor") {
-      throw new Error("Signed Project-list request contains an unsupported query field.");
-    }
-  }
-  const limits = parsed.searchParams.getAll("limit");
-  const cursors = parsed.searchParams.getAll("cursor");
-  if (limits.length > 1 || cursors.length > 1) {
-    throw new Error("Signed Project-list request must not duplicate query fields.");
-  }
-  if (cursors.length === 1 && !isProjectListCursorToken(cursors[0])) {
-    throw new Error("Signed Project-list request has an invalid cursor.");
-  }
-  return limits.length === 0
-    ? PROJECT_LIST_DEFAULT_LIMIT
-    : parseSignedLimit(limits[0]!);
-}
-
-function parseSignedLimit(value: string): number {
-  if (!/^[1-9][0-9]*$/.test(value)) {
-    throw new Error("Signed Project-list request has an invalid limit.");
-  }
-  const limit = Number(value);
-  if (!Number.isInteger(limit) || limit > PROJECT_LIST_MAX_ITEMS) {
-    throw new Error("Signed Project-list request has an invalid limit.");
-  }
-  return limit;
 }
 
 function decodeProjectListSuccess(
