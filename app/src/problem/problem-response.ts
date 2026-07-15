@@ -1,6 +1,7 @@
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 import { isWellFormedUnicode } from "../protocol/unicode";
+import { isProblemRequestId } from "./problem-request-id";
 
 export type ApiProblem = {
   status: number;
@@ -91,7 +92,7 @@ function isContractProblemJson(
     isNonEmptyString(value.title) &&
     isNonEmptyString(value.type) &&
     isNonEmptyString(value.instance) &&
-    isRequestId(value.request_id)
+    isProblemRequestId(value.request_id)
   );
 }
 
@@ -122,15 +123,6 @@ function problemFromJson(
     type: problemJson.type.trim(),
     requestId: problemJson.request_id
   };
-}
-
-function isRequestId(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    isWellFormedUnicode(value) &&
-    value.trim() !== "" &&
-    value.length <= 128
-  );
 }
 
 function fallbackProblem(status: number): ApiProblem {

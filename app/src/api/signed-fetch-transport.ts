@@ -3,6 +3,7 @@ import {
   type ApiProblem,
   type ProblemResponseContractIssue
 } from "../problem/problem-response";
+import { isProblemRequestId } from "../problem/problem-request-id";
 import { getProblemResponseContract } from "./contract";
 
 type SignedFetchRequestBase = {
@@ -315,17 +316,12 @@ async function performSignedFetch(
     }
     const responseRequestId = response.headers.get("x-request-id");
     const validResponseRequestId =
-      problemContract !== null &&
-      responseRequestId !== null &&
-      responseRequestId.length >= problemContract.requestIdMinLength &&
-      responseRequestId.length <= problemContract.requestIdMaxLength
+      problemContract !== null && isProblemRequestId(responseRequestId)
         ? responseRequestId
         : undefined;
     if (
       problemContract !== null &&
-      (responseRequestId === null ||
-        responseRequestId.length < problemContract.requestIdMinLength ||
-        responseRequestId.length > problemContract.requestIdMaxLength)
+      validResponseRequestId === undefined
     ) {
       problemContractIssues.push("request-id");
     }
@@ -433,7 +429,7 @@ async function performSignedFetch(
     }
     if (
       decoded.source === "problem-json" &&
-      responseRequestId !== decoded.problem.requestId &&
+      validResponseRequestId !== decoded.problem.requestId &&
       !problemContractIssues.includes("request-id")
     ) {
       problemContractIssues.push("request-id");

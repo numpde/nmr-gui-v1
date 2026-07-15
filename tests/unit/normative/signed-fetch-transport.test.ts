@@ -213,10 +213,11 @@ describe("signed fetch transport", () => {
 
   it.each([
     [undefined, "req-403"],
+    ["request id", "req-403"],
     ["different-request", "req-403"],
     ["req-403", "different-request"]
   ])(
-    "reports missing or conflicting response correlation: header=%s body=%s",
+    "reports missing, invalid, or conflicting response correlation: header=%s body=%s",
     async (headerRequestId, bodyRequestId) => {
       const response = new Response(JSON.stringify({
         status: 403,
@@ -237,7 +238,10 @@ describe("signed fetch transport", () => {
 
       await expect(
         executeSignedJsonFetch(request(), vi.fn(async () => response))
-      ).resolves.toMatchObject({ contractIssues: ["request-id"] });
+      ).resolves.toMatchObject({
+        problem: { requestId: bodyRequestId },
+        contractIssues: ["request-id"]
+      });
     }
   );
 
@@ -499,6 +503,29 @@ describe("signed fetch transport", () => {
       contractIssues: ["body"]
     });
   });
+
+  it.each([" ", "request id", "request\tid", "request\u0001id", "request\u007fid", "requête"])(
+    "does not promote an invalid response request ID into fallback evidence: %j",
+    async (requestId) => {
+      const response = new Response("not-json", {
+        status: 403,
+        headers: {
+          "content-type": "application/problem+json",
+          "cache-control": "no-store",
+          "x-request-id": requestId
+        }
+      });
+
+      await expect(
+        executeSignedJsonFetch(request(), vi.fn(async () => response))
+      ).resolves.toEqual({
+        kind: "problem",
+        httpStatus: 403,
+        problem: { status: 403, title: "HTTP 403" },
+        contractIssues: ["request-id", "body"]
+      });
+    }
+  );
 
   it("uses a fallback problem when a non-success response body fails", async () => {
     const response = new Response(new ReadableStream({

@@ -62,6 +62,10 @@ import {
   parseJsonWithUniqueObjectNames
 } from "../protocol/strict-json";
 import { isWellFormedUnicode } from "../protocol/unicode";
+import {
+  PROBLEM_REQUEST_ID_MAX_LENGTH,
+  PROBLEM_REQUEST_ID_MIN_LENGTH
+} from "../problem/problem-request-id";
 
 type PublicApiContract = {
   components?: unknown;
@@ -257,8 +261,6 @@ type ApiOperation<Method extends "GET" | "POST" | "PUT"> = {
 type ProblemResponseContract = {
   cacheControl: "no-store";
   contentType: "application/problem+json";
-  requestIdMinLength: 1;
-  requestIdMaxLength: 128;
 };
 
 export function getProblemResponseContract(): ProblemResponseContract {
@@ -283,8 +285,8 @@ export function getProblemResponseContract(): ProblemResponseContract {
     !isRecord(requestId.schema) ||
     !hasExactKeys(requestId.schema, ["maxLength", "minLength", "type"]) ||
     requestId.schema.type !== "string" ||
-    requestId.schema.minLength !== 1 ||
-    requestId.schema.maxLength !== 128 ||
+    requestId.schema.minLength !== PROBLEM_REQUEST_ID_MIN_LENGTH ||
+    requestId.schema.maxLength !== PROBLEM_REQUEST_ID_MAX_LENGTH ||
     getProblemContentSchemaRef(response) !==
       `#/components/schemas/${PROBLEM_DETAILS_SCHEMA}` ||
     !schema ||
@@ -319,9 +321,7 @@ export function getProblemResponseContract(): ProblemResponseContract {
   }
   return {
     cacheControl: "no-store",
-    contentType: "application/problem+json",
-    requestIdMinLength: 1,
-    requestIdMaxLength: 128
+    contentType: "application/problem+json"
   };
 }
 
@@ -2026,8 +2026,8 @@ function hasProblemDetailsProperties(
     isRecord(requestId) &&
     hasExactKeys(requestId, ["maxLength", "minLength", "type"]) &&
     requestId.type === "string" &&
-    requestId.minLength === 1 &&
-    requestId.maxLength === 128 &&
+    requestId.minLength === PROBLEM_REQUEST_ID_MIN_LENGTH &&
+    requestId.maxLength === PROBLEM_REQUEST_ID_MAX_LENGTH &&
     isRecord(status) &&
     hasExactKeys(status, ["maximum", "minimum", "type"]) &&
     status.type === "integer" &&

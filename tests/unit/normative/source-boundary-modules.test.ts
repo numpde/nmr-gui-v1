@@ -40,7 +40,7 @@ describe("source boundary modules", () => {
     });
   });
 
-  it("accepts only bounded non-empty Problem request identifiers", () => {
+  it("accepts only bounded visible-ASCII Problem request identifiers", () => {
     const problem = (requestId: unknown) =>
       decodeProblem(
         500,
@@ -54,12 +54,23 @@ describe("source boundary modules", () => {
         })
       );
 
-    expect(problem("r".repeat(128))).toMatchObject({
-      requestId: "r".repeat(128)
-    });
-    expect(problem(" ")).not.toHaveProperty("requestId");
-    expect(problem("r".repeat(129))).not.toHaveProperty("requestId");
-    expect(problem(123)).not.toHaveProperty("requestId");
+    for (const requestId of ["!", "request:01HZX", "~".repeat(128)]) {
+      expect(problem(requestId)).toMatchObject({ requestId });
+    }
+    for (const requestId of [
+      "",
+      " ",
+      "request id",
+      "request\tid",
+      "request\u0001id",
+      "request\u007fid",
+      "requête",
+      "\ud800",
+      "r".repeat(129),
+      123
+    ]) {
+      expect(problem(requestId)).not.toHaveProperty("requestId");
+    }
   });
 
   it("normalizes problem details at the transport boundary", () => {
