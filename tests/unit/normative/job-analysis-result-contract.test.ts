@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildJobAnalysisResultListPath,
   buildJobAnalysisResultReadPath,
+  getJobAnalysisResultReadMaxResponseBytes,
   JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
   JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID
 } from "../../../src/api/contract";
@@ -17,6 +18,7 @@ describe("Job AnalysisResult API contract helpers", () => {
     expect(JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID).toBe(
       "nmr.job.analysis_result.read.response.v1"
     );
+    expect(getJobAnalysisResultReadMaxResponseBytes()).toBe(1_179_648);
   });
 
   it("preserves literal colon-bearing refs in deterministic route paths", () => {

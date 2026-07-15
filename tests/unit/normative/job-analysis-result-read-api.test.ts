@@ -92,7 +92,7 @@ describe("Job AnalysisResult read API boundary", () => {
     await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => problem(403, "Expired", "signature clock expired")))).resolves.toMatchObject({ status: "auth-failure" });
     await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => problem(503, "Unavailable")))).resolves.toMatchObject({ status: "problem" });
     await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => { throw new TypeError("secret"); }))).resolves.toEqual({ status: "network-error", message: "Job-analysis-result-read request failed." });
-    await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => new Response("x", { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store", "content-length": "1048577" } })))).resolves.toMatchObject({ status: "response-too-large", httpStatus: 200 });
+    await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => new Response("x", { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store", "content-length": "1179649" } })))).resolves.toMatchObject({ status: "response-too-large", httpStatus: 200 });
   });
 
   it("maps the shared transport deadline", async () => {

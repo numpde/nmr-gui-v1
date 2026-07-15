@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   executeSignedJsonFetch,
   executeSignedNoContentFetch,
-  SIGNED_FETCH_MAX_RESPONSE_BYTES,
+  SIGNED_FETCH_DEFAULT_MAX_RESPONSE_BYTES,
   SIGNED_FETCH_TIMEOUT_MS,
   type SignedFetchRequest
 } from "../../../src/api/signed-fetch-transport";
@@ -698,7 +698,7 @@ describe("signed fetch transport", () => {
       headers: {
         "content-type": "application/json",
         "cache-control": "no-store",
-        "content-length": String(SIGNED_FETCH_MAX_RESPONSE_BYTES + 1)
+        "content-length": String(SIGNED_FETCH_DEFAULT_MAX_RESPONSE_BYTES + 1)
       }
     });
 
@@ -708,8 +708,51 @@ describe("signed fetch transport", () => {
     expect(cancel).toHaveBeenCalledOnce();
   });
 
+  it("honors an explicit route response budget without changing the default", async () => {
+    const body = new Uint8Array(SIGNED_FETCH_DEFAULT_MAX_RESPONSE_BYTES + 1);
+    body.fill(0x20);
+    const routeLimit = body.byteLength;
+    const response = new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(body);
+          controller.close();
+        }
+      }),
+      {
+        status: 200,
+        headers: {
+          "content-type": "application/json",
+          "cache-control": "no-store"
+        }
+      }
+    );
+
+    const result = await executeSignedJsonFetch(
+      request(),
+      vi.fn(async () => response),
+      { maxResponseBytes: routeLimit }
+    );
+    expect(result).toMatchObject({ kind: "response", httpStatus: 200 });
+    if (result.kind !== "response") throw new Error("Expected a response.");
+    expect(result.bodyText).toHaveLength(routeLimit);
+  });
+
+  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
+    "rejects an invalid route response budget: %s",
+    async (maxResponseBytes) => {
+      const fetchImpl = vi.fn();
+      await expect(
+        executeSignedJsonFetch(request(), fetchImpl, { maxResponseBytes })
+      ).rejects.toThrow("positive safe integer");
+      expect(fetchImpl).not.toHaveBeenCalled();
+    }
+  );
+
   it("rejects a chunked body when its bytes exceed the client limit", async () => {
-    const oversized = new Uint8Array(SIGNED_FETCH_MAX_RESPONSE_BYTES + 1);
+    const oversized = new Uint8Array(
+      SIGNED_FETCH_DEFAULT_MAX_RESPONSE_BYTES + 1
+    );
     const cancel = vi.fn(async () => {
       throw new Error("cancel failed");
     });
@@ -739,7 +782,7 @@ describe("signed fetch transport", () => {
         "content-type": "application/problem+json",
         "cache-control": "no-store",
         "x-request-id": "request:test",
-        "content-length": String(SIGNED_FETCH_MAX_RESPONSE_BYTES + 1)
+        "content-length": String(SIGNED_FETCH_DEFAULT_MAX_RESPONSE_BYTES + 1)
       }
     });
 

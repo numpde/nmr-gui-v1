@@ -566,6 +566,7 @@
         "x-nmr-requires-content-digest": false,
         "x-nmr-max-body-bytes": 0,
         "x-nmr-max-query-bytes": 0,
+        "x-nmr-max-response-bytes": 1179648,
         "responses": {
           "200": {
             "description": "Canonical bytes for one visible accepted AnalysisResult.",

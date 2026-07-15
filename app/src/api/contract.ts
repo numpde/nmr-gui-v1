@@ -43,6 +43,7 @@ type PublicApiOperation = {
   "x-nmr-max-body-bytes"?: unknown;
   "x-nmr-max-specification-depth"?: unknown;
   "x-nmr-max-query-bytes"?: unknown;
+  "x-nmr-max-response-bytes"?: unknown;
   "x-nmr-outcome-certainty"?: unknown;
 };
 
@@ -579,6 +580,8 @@ function getJobAnalysisResultReadContractOperation(): PublicApiOperation {
     operation["x-nmr-requires-content-digest"] !== false ||
     operation["x-nmr-max-body-bytes"] !== 0 ||
     operation["x-nmr-max-query-bytes"] !== 0 ||
+    !Number.isSafeInteger(operation["x-nmr-max-response-bytes"]) ||
+    Number(operation["x-nmr-max-response-bytes"]) <= 0 ||
     !hasReviewedProblemResponseRefs(operation.responses) ||
     !hasRequiredPathParameterSchemaRef(
       operation.parameters,
@@ -612,6 +615,12 @@ function getJobAnalysisResultReadContractOperation(): PublicApiOperation {
     );
   }
   return operation;
+}
+
+export function getJobAnalysisResultReadMaxResponseBytes(): number {
+  return getJobAnalysisResultReadContractOperation()[
+    "x-nmr-max-response-bytes"
+  ] as number;
 }
 
 function getContractGetOperation(
