@@ -88,6 +88,32 @@ describe("Job AnalysisResult read API boundary", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it("reports local fingerprint verification failure without blaming the API", async () => {
+    const digestSpy = vi
+      .spyOn(globalThis.crypto.subtle, "digest")
+      .mockRejectedValueOnce(new Error("digest unavailable"));
+    try {
+      await expect(runJobAnalysisResultRead(
+        request(),
+        expected,
+        vi.fn(async () => new Response(body(), {
+          status: 200,
+          headers: {
+            "content-type": "application/json",
+            "cache-control": "no-store"
+          }
+        }))
+      )).resolves.toEqual({
+        status: "response-processing-failure",
+        httpStatus: 200,
+        message:
+          "This client could not verify the selected result fingerprint. Retry the result read."
+      });
+    } finally {
+      digestSpy.mockRestore();
+    }
+  });
+
   it("preserves authentication, authorization, problem, network, and oversize outcomes", async () => {
     await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => problem(401, "Authentication failed")))).resolves.toMatchObject({ status: "authentication-failure" });
     await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => problem(403, "Authorization denied")))).resolves.toMatchObject({ status: "problem" });

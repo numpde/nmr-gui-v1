@@ -2,7 +2,7 @@ import {
   problemResponseEvidence,
   type ProblemResponseEvidence
 } from "../problem/problem-response";
-import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
+import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
 import {
@@ -68,7 +68,8 @@ export type JobCreateResult =
       status: "unconfirmed";
       cause:
         | "response-too-large"
-        | "malformed-success";
+        | "malformed-success"
+        | "response-processing-failure";
       httpStatus: number;
       message: string;
     }
@@ -172,30 +173,30 @@ async function decodeJobCreateSuccess(
   expectedRequest: JobCreateRequestBody,
   expectedActorRef: string
 ): Promise<JobCreateResult> {
-  try {
-    if (httpStatus !== 200 && httpStatus !== 201) {
-      return malformedSuccess(httpStatus);
-    }
-    const expectedFingerprints = await jobCreateFingerprints(expectedRequest);
-    const parsed = parseJsonWithUniqueObjectNames(bodyText);
-    const response = parseJobCreateResponse(
-      httpStatus,
-      parsed,
-      expectedRequest,
-      expectedFingerprints,
-      expectedActorRef
-    );
-    if (response === undefined) {
-      return malformedSuccess(httpStatus);
-    }
-    return {
-      status: "committed",
-      httpStatus,
-      response
-    };
-  } catch {
+  if (httpStatus !== 200 && httpStatus !== 201) {
     return malformedSuccess(httpStatus);
   }
+  const parsed = tryParseJsonWithUniqueObjectNames(bodyText);
+  if (!parsed.ok) return malformedSuccess(httpStatus);
+  const response = parseJobCreateResponse(
+    httpStatus,
+    parsed.value,
+    expectedRequest,
+    expectedActorRef
+  );
+  if (response === undefined) return malformedSuccess(httpStatus);
+  let expectedFingerprints: JobCreateFingerprints;
+  try {
+    expectedFingerprints = await jobCreateFingerprints(expectedRequest);
+  } catch {
+    return responseProcessingFailure(httpStatus);
+  }
+  if (
+    response.requestFingerprint !== expectedFingerprints.requestFingerprint ||
+    response.specificationFingerprint !==
+      expectedFingerprints.specificationFingerprint
+  ) return malformedSuccess(httpStatus);
+  return { status: "committed", httpStatus, response };
 }
 
 function parseJobCreateResponse(
@@ -205,7 +206,6 @@ function parseJobCreateResponse(
     JobCreateRequestBody,
     "jobRef" | "operationRef" | "projectRef" | "analysisKindRef"
   >,
-  expectedFingerprints: JobCreateFingerprints,
   expectedActorRef: string
 ): JobCreateSuccess | undefined {
   if (
@@ -224,10 +224,7 @@ function parseJobCreateResponse(
     typeof value.replayed !== "boolean" ||
     value.replayed !== (httpStatus === 200) ||
     !isSha256Fingerprint(value.request_fingerprint) ||
-    value.request_fingerprint !== expectedFingerprints.requestFingerprint ||
     !isSha256Fingerprint(value.specification_fingerprint) ||
-    value.specification_fingerprint !==
-      expectedFingerprints.specificationFingerprint ||
     !isPublicDateTimeString(value.created_at)
   ) {
     return undefined;
@@ -252,5 +249,15 @@ function malformedSuccess(httpStatus: number): JobCreateResult {
     cause: "malformed-success",
     httpStatus,
     message: "The API response could not be verified, so acceptance is unconfirmed. Retry the same submission."
+  };
+}
+
+function responseProcessingFailure(httpStatus: number): JobCreateResult {
+  return {
+    status: "unconfirmed",
+    cause: "response-processing-failure",
+    httpStatus,
+    message:
+      "This client could not verify the Job-create receipt, so acceptance is unconfirmed. Retry the same submission."
   };
 }

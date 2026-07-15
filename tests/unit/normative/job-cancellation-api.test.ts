@@ -218,10 +218,35 @@ describe("Job cancellation API", () => {
     try {
       await expect(runJobCancellation(REQUEST, fetchImpl)).resolves.toMatchObject({
         status: "unconfirmed",
+        cause: "response-processing-failure",
+        httpStatus: 201,
+        message:
+          "This client could not verify the Job-cancellation receipt, so cancellation is unconfirmed. Retry the same cancellation."
+      });
+      expect(fetchImpl).toHaveBeenCalledOnce();
+    } finally {
+      digestSpy.mockRestore();
+    }
+  });
+
+  it("rejects a malformed candidate before local fingerprint verification", async () => {
+    const digestSpy = vi
+      .spyOn(globalThis.crypto.subtle, "digest")
+      .mockRejectedValue(new Error("digest unavailable"));
+    try {
+      await expect(runJobCancellation(
+        REQUEST,
+        vi.fn(async () => cancellationResponse({
+          httpStatus: 201,
+          replayed: false,
+          actorRef: "principal:other"
+        }))
+      )).resolves.toMatchObject({
+        status: "unconfirmed",
         cause: "malformed-success",
         httpStatus: 201
       });
-      expect(fetchImpl).toHaveBeenCalledOnce();
+      expect(digestSpy).not.toHaveBeenCalled();
     } finally {
       digestSpy.mockRestore();
     }

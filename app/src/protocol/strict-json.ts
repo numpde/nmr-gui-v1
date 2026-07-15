@@ -1,10 +1,25 @@
 export class DuplicateJsonObjectNameError extends SyntaxError {}
 
+export type StrictJsonParseResult =
+  | { ok: true; value: unknown }
+  | { ok: false };
+
 /** Parse JSON without accepting the ambiguous last-name-wins object behavior. */
 export function parseJsonWithUniqueObjectNames(text: string): unknown {
   const value: unknown = JSON.parse(text);
   inspectValue(text, { index: 0 });
   return value;
+}
+
+export function tryParseJsonWithUniqueObjectNames(
+  text: string
+): StrictJsonParseResult {
+  try {
+    return { ok: true, value: parseJsonWithUniqueObjectNames(text) };
+  } catch (error) {
+    if (error instanceof SyntaxError) return { ok: false };
+    throw error;
+  }
 }
 
 type Cursor = { index: number };

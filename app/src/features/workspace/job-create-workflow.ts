@@ -38,6 +38,7 @@ type JobCreateUncertainty = Readonly<{
     | "network-error"
     | "response-too-large"
     | "malformed-success"
+    | "response-processing-failure"
     | "unconfirmed-response"
     | "port-threw"
     | "stopped-waiting"

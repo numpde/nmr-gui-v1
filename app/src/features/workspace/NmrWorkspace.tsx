@@ -359,9 +359,14 @@ type DeveloperOutcome =
     }
   | {
       kind: "client";
+      cause: "response-processing-failure";
+      responseStatus?: number;
+      message: string;
+    }
+  | {
+      kind: "client";
       cause:
         | "port-failure"
-        | "response-processing-failure"
         | "stopped-waiting";
       message: string;
     };
@@ -4403,6 +4408,16 @@ function developerSnapshotFromResult(
   if (result.status === "unconfirmed") {
     return developerSnapshotFromUnconfirmedJobCreateResult(result, secrets);
   }
+  if (result.status === "response-processing-failure") {
+    return {
+      outcome: {
+        kind: "client",
+        cause: "response-processing-failure",
+        responseStatus: result.httpStatus,
+        message: redactText(result.message, secrets)
+      }
+    };
+  }
   if (result.status === "malformed-response") {
     return {
       outcome: {
@@ -4481,13 +4496,16 @@ function developerSnapshotFromUnconfirmedJobCreateResult(
       );
     case "response-too-large":
     case "malformed-success":
+    case "response-processing-failure":
       return {
         outcome: {
           kind: "client",
           cause:
             result.cause === "response-too-large"
               ? "response-too-large"
-              : "malformed-response",
+              : result.cause === "malformed-success"
+                ? "malformed-response"
+                : "response-processing-failure",
           responseStatus: result.httpStatus,
           message: redactText(result.message, secrets)
         }
@@ -4771,7 +4789,9 @@ function developerSnapshotFromJobCancellationResult(
       cause:
         result.cause === "response-too-large"
           ? "response-too-large"
-          : "malformed-response",
+          : result.cause === "malformed-success"
+            ? "malformed-response"
+            : "response-processing-failure",
       responseStatus: result.httpStatus,
       message: redactText(result.message, secrets)
     }

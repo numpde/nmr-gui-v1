@@ -357,10 +357,40 @@ describe("job-create API transport", () => {
         runJobCreate(signedJobCreateRequest(), fetchImpl)
       ).resolves.toMatchObject({
         status: "unconfirmed",
+        cause: "response-processing-failure",
+        httpStatus: 201,
+        message:
+          "This client could not verify the Job-create receipt, so acceptance is unconfirmed. Retry the same submission."
+      });
+      expect(fetchImpl).toHaveBeenCalledOnce();
+    } finally {
+      digestSpy.mockRestore();
+    }
+  });
+
+  it("rejects a malformed candidate before local fingerprint verification", async () => {
+    const digestSpy = vi
+      .spyOn(globalThis.crypto.subtle, "digest")
+      .mockRejectedValue(new Error("digest unavailable"));
+    try {
+      await expect(runJobCreate(
+        signedJobCreateRequest(),
+        vi.fn(async () => new Response(
+          validJobCreateResponse({ actor_ref: "principal:other" }),
+          {
+            status: 201,
+            headers: {
+              "content-type": "application/json",
+              "cache-control": "no-store"
+            }
+          }
+        ))
+      )).resolves.toMatchObject({
+        status: "unconfirmed",
         cause: "malformed-success",
         httpStatus: 201
       });
-      expect(fetchImpl).toHaveBeenCalledOnce();
+      expect(digestSpy).not.toHaveBeenCalled();
     } finally {
       digestSpy.mockRestore();
     }
