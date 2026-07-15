@@ -311,6 +311,59 @@ describe("AnalysisResultsPanel", () => {
     expect(revokeObjectUrl).toHaveBeenCalledWith("blob:verified-result");
   });
 
+  it("never reuses a prior result download link for new verified bytes", async () => {
+    const firstBytes = new Uint8Array([0xff, 0x00]);
+    const secondBytes = new Uint8Array([0xfe, 0x01]);
+    const createdBlobs: Blob[] = [];
+    vi.mocked(URL.createObjectURL).mockImplementation((value) => {
+      if (!(value instanceof Blob)) throw new Error("Expected a result Blob.");
+      const blob = value;
+      createdBlobs.push(blob);
+      return `blob:verified-result-${createdBlobs.length}`;
+    });
+    const props = {
+      selectedJobRef: "job:one",
+      listState: {
+        status: "success",
+        results: [item],
+        nextCursor: null
+      } satisfies AnalysisResultListState,
+      disabled: false,
+      ...handlers
+    };
+    const { rerender } = render(
+      <AnalysisResultsPanel
+        {...props}
+        readState={{ status: "success", response: readSuccess(firstBytes) }}
+      />
+    );
+    const firstLink = screen.getByRole("link", {
+      name: "Download verified result"
+    });
+    expect(firstLink.getAttribute("href")).toBe("blob:verified-result-1");
+
+    rerender(
+      <AnalysisResultsPanel
+        {...props}
+        readState={{
+          status: "success",
+          response: readSuccess(secondBytes, {
+            analysisResultRef: `analysis_result:sha256:${"c".repeat(64)}`,
+            resultFingerprint: `sha256:${"d".repeat(64)}`
+          })
+        }}
+      />
+    );
+
+    const secondLink = screen.getByRole("link", {
+      name: "Download verified result"
+    });
+    expect(secondLink).not.toBe(firstLink);
+    expect(secondLink.getAttribute("href")).toBe("blob:verified-result-2");
+    expect(revokeObjectUrl).toHaveBeenCalledWith("blob:verified-result-1");
+    expect(new Uint8Array(await readBlob(createdBlobs[1]!))).toEqual(secondBytes);
+  });
+
   it("states when verified-result downloads are unsupported", () => {
     Object.defineProperty(URL, "createObjectURL", {
       configurable: true,
@@ -340,7 +393,10 @@ describe("AnalysisResultsPanel", () => {
   });
 });
 
-function readSuccess(bytes: Uint8Array): JobAnalysisResultReadSuccess {
+function readSuccess(
+  bytes: Uint8Array,
+  overrides: Partial<JobAnalysisResultReadSuccess> = {}
+): JobAnalysisResultReadSuccess {
   return {
     schemaId: "nmr.job.analysis_result.read.response.v1",
     jobRef: "job:one",
@@ -349,7 +405,8 @@ function readSuccess(bytes: Uint8Array): JobAnalysisResultReadSuccess {
     resultFingerprint: item.resultFingerprint,
     resultByteLength: bytes.byteLength,
     createdAt: item.createdAt,
-    canonicalResultBytes: bytes
+    canonicalResultBytes: bytes,
+    ...overrides
   };
 }
 

@@ -249,10 +249,18 @@ function VerifiedResultView({
   statusRef: RefObject<HTMLDivElement>;
 }) {
   const preview = resultPreview(response.canonicalResultBytes);
-  const [downloadUrl, setDownloadUrl] = useState<string | null | undefined>();
+  const [download, setDownload] = useState<{
+    source: Uint8Array;
+    kind: "json" | "binary";
+    url: string | null;
+  }>();
   useEffect(() => {
     if (typeof URL.createObjectURL !== "function") {
-      setDownloadUrl(null);
+      setDownload({
+        source: response.canonicalResultBytes,
+        kind: preview.kind,
+        url: null
+      });
       return;
     }
     const bytes = new Uint8Array(response.canonicalResultBytes.byteLength);
@@ -262,11 +270,20 @@ function VerifiedResultView({
         type: preview.kind === "json" ? "application/json" : "application/octet-stream"
       })
     );
-    setDownloadUrl(url);
+    setDownload({
+      source: response.canonicalResultBytes,
+      kind: preview.kind,
+      url
+    });
     return () => {
       if (typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(url);
     };
   }, [response.canonicalResultBytes, preview.kind]);
+  const downloadUrl =
+    download?.source === response.canonicalResultBytes &&
+    download.kind === preview.kind
+      ? download.url
+      : undefined;
   const filename = verifiedResultFilename(response, preview.kind);
   return (
     <div ref={statusRef} tabIndex={-1} className="result-read-view">
