@@ -69,6 +69,13 @@ import {
   CLIENT_SIGNING_JSON as CREDENTIAL_JSON,
   CLIENT_SIGNING_PRIVATE_KEY_PEM as PRIVATE_KEY_PEM
 } from "../helpers/client-signing-credential";
+import {
+  testAnalysisKindListCursor,
+  testAnalysisResultListCursor,
+  testJobListCursor,
+  testProjectListCursor
+} from "../helpers/list-cursor-token";
+import type { JobListCursorToken } from "../../../src/api/list-cursor-token";
 
 const testAnalysisKindRef = (value: string) =>
   requireAnalysisKindRef("test analysis kind", value);
@@ -1284,7 +1291,7 @@ describe("NMR workspace credential and signed workflows", () => {
           specificationFingerprint: FINGERPRINT,
           state: "submitted"
         }
-      ], "next_page")
+      ], testJobListCursor("page_two"))
     }));
     render(
       <NmrWorkspace
@@ -1307,7 +1314,7 @@ describe("NMR workspace credential and signed workflows", () => {
       )
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Load more jobs" })).toBeTruthy();
-    expect(screen.queryByText("Next cursor: next_page")).toBeNull();
+    expect(screen.queryByText("Next cursor: page_two")).toBeNull();
   });
 
   it("clears stale job list results when project_ref or credential inputs change", async () => {
@@ -3779,7 +3786,7 @@ describe("NMR workspace credential and signed workflows", () => {
         response: {
           schemaId: "nmr.project.list.response.v1",
           projects: [{ projectRef: "project:first" }],
-          nextCursor: "page:two"
+          nextCursor: testProjectListCursor("page_two")
         }
       })
       .mockImplementationOnce(
@@ -3828,7 +3835,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByText("2 projects visible.")).toBeTruthy();
     expect(buildProjectListUrl).toHaveBeenNthCalledWith(2, expect.anything(), {
       limit: 100,
-      cursor: "page:two"
+      cursor: "page_two"
     });
   });
 
@@ -3919,7 +3926,11 @@ describe("NMR workspace credential and signed workflows", () => {
       .mockResolvedValueOnce({
         status: "success",
         httpStatus: 200,
-        response: validJobListResponse("project:alpha", [firstJob], "page_two")
+        response: validJobListResponse(
+          "project:alpha",
+          [firstJob],
+          testJobListCursor("page_two")
+        )
       })
       .mockImplementationOnce(
         () => new Promise((resolve) => { resolveSecondPage = resolve; })
@@ -3963,7 +3974,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const user = userEvent.setup();
     const runJobList = vi
       .fn<() => Promise<JobListResult>>()
-      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [jobItem("job:first")], "page_two") })
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [jobItem("job:first")], testJobListCursor("page_two")) })
       .mockResolvedValueOnce({
         status: "problem",
         httpStatus: 503,
@@ -4194,7 +4205,7 @@ describe("NMR workspace credential and signed workflows", () => {
       response: validJobListResponse(
         "project:alpha",
         [jobItem("job:second")],
-        "job_page_two"
+        testJobListCursor("job_page_two")
       )
     });
 
@@ -5295,7 +5306,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const first = jobItem("job:first");
     const runJobList = vi
       .fn<() => Promise<JobListResult>>()
-      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [first], "page_two") })
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [first], testJobListCursor("page_two")) })
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [{ ...first, analysisKindRef: testAnalysisKindRef("conflict") }], null) });
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
     await enterReadyCredential(user);
@@ -5324,7 +5335,11 @@ describe("NMR workspace credential and signed workflows", () => {
       .mockResolvedValueOnce({
         status: "success",
         httpStatus: 200,
-        response: validJobListResponse("project:alpha", [first], "page_two")
+        response: validJobListResponse(
+          "project:alpha",
+          [first],
+          testJobListCursor("page_two")
+        )
       })
       .mockResolvedValueOnce({
         status: "success",
@@ -5669,7 +5684,7 @@ describe("NMR workspace credential and signed workflows", () => {
           schemaId: "nmr.job.analysis_result.list.response.v1",
           jobRef: TEST_JOB_REFS.first,
           results: [listedResult],
-          nextCursor: "page_two"
+          nextCursor: testAnalysisResultListCursor("page_two")
         }
       })
       .mockImplementationOnce(() => new Promise((resolve) => {
@@ -5786,7 +5801,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [jobItem("job:first")]) }));
     const runJobAnalysisResultList = vi
       .fn<() => Promise<JobAnalysisResultListResult>>()
-      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.job.analysis_result.list.response.v1", jobRef: TEST_JOB_REFS.first, results: [first], nextCursor: "page_two" } })
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.job.analysis_result.list.response.v1", jobRef: TEST_JOB_REFS.first, results: [first], nextCursor: testAnalysisResultListCursor("page_two") } })
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.job.analysis_result.list.response.v1", jobRef: TEST_JOB_REFS.first, results: [{ ...first, providerRef: testProviderRef("provider:conflict") }], nextCursor: null } });
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList }} />);
     await enterReadyCredential(user);
@@ -5885,7 +5900,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const user = userEvent.setup();
     const runProjectList = vi
       .fn<() => Promise<ProjectListResult>>()
-      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.project.list.response.v1", projects: [{ projectRef: "project:alpha" }], nextCursor: "page_two" } })
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.project.list.response.v1", projects: [{ projectRef: "project:alpha" }], nextCursor: testProjectListCursor("page_two") } })
       .mockResolvedValueOnce({ status: "network-error", message: "Project page failed." })
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.project.list.response.v1", projects: [{ projectRef: "project:next" }], nextCursor: null } });
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runProjectList }} />);
@@ -5906,7 +5921,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const runProjectList = vi
       .fn<() => Promise<ProjectListResult>>()
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.project.list.response.v1", projects: [{ projectRef: "project:alpha" }], nextCursor: null } })
-      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.project.list.response.v1", projects: [{ projectRef: "project:next" }], nextCursor: "page_two" } })
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.project.list.response.v1", projects: [{ projectRef: "project:next" }], nextCursor: testProjectListCursor("page_two") } })
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.project.list.response.v1", projects: [{ projectRef: "project:last" }], nextCursor: null } });
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runProjectList }} />);
     await enterReadyCredential(user);
@@ -5925,7 +5940,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const user = userEvent.setup();
     const runAnalysisKindList = vi
       .fn<() => Promise<AnalysisKindListResult>>()
-      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.analysis_kind.list.response.v1", projectRef: "project:alpha", analysisKinds: [{ analysisKindRef: testAnalysisKindRef("first"), name: "First" }], nextCursor: "a2luZA" } })
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.analysis_kind.list.response.v1", projectRef: "project:alpha", analysisKinds: [{ analysisKindRef: testAnalysisKindRef("first"), name: "First" }], nextCursor: testAnalysisKindListCursor("a2luZA") } })
       .mockResolvedValueOnce({ status: "network-error", message: "Kind page failed." })
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.analysis_kind.list.response.v1", projectRef: "project:alpha", analysisKinds: [{ analysisKindRef: testAnalysisKindRef("second"), name: "Second" }], nextCursor: null } });
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runAnalysisKindList }} />);
@@ -5951,7 +5966,7 @@ describe("NMR workspace credential and signed workflows", () => {
           schemaId: "nmr.analysis_kind.list.response.v1",
           projectRef: "project:alpha",
           analysisKinds: [{ analysisKindRef: testAnalysisKindRef("first"), name: "First" }],
-          nextCursor: "a2luZA"
+          nextCursor: testAnalysisKindListCursor("a2luZA")
         }
       })
       .mockResolvedValueOnce({
@@ -6163,7 +6178,7 @@ function jobItem(jobRef: string): JobListItem {
 function validJobListResponse(
   projectRef: string,
   jobs: JobListItem[],
-  nextCursor: string | null = null
+  nextCursor: JobListCursorToken | null = null
 ): JobListSuccess {
   return {
     schemaId: "nmr.job.list.response.v1" as const,

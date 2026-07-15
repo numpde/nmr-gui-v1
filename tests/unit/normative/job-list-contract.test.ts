@@ -6,6 +6,8 @@ import {
   JOB_LIST_RESPONSE_SCHEMA_ID,
   parseJobListRequestUrl,
 } from "../../../src/api/contract";
+import type { JobListCursorToken } from "../../../src/api/list-cursor-token";
+import { testJobListCursor } from "../helpers/list-cursor-token";
 
 describe("job-list API contract helper", () => {
   it("selects the contract-owned signed bodyless Job-list operation", () => {
@@ -25,7 +27,7 @@ describe("job-list API contract helper", () => {
       buildJobListPath({
         projectRef: "project:alpha beta+gamma",
         limit: 25,
-        cursor: "bmV4dA"
+        cursor: testJobListCursor("bmV4dA")
       })
     ).toBe(
       "/v1/jobs?project_ref=project%3Aalpha%20beta%2Bgamma&limit=25&cursor=bmV4dA"
@@ -71,7 +73,10 @@ describe("job-list API contract helper", () => {
     "rejects an invalid cursor token when cursor is provided: %s",
     (cursor) => {
       expect(() =>
-        buildJobListPath({ projectRef: "project:alpha", cursor })
+        buildJobListPath({
+          projectRef: "project:alpha",
+          cursor: cursor as JobListCursorToken
+        })
       ).toThrow("Job-list cursor must be an unpadded base64url token.");
     }
   );

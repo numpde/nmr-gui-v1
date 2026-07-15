@@ -7,6 +7,7 @@ import {
   type SignedJobAnalysisResultListRequest
 } from "../../../src/api/job-analysis-result-list";
 import { requireJobRef } from "../../../src/api/job-ref";
+import { testAnalysisResultListCursor } from "../helpers/list-cursor-token";
 
 const apiClient = createApiClient({ nmrApiOrigin: "https://api.example.test" });
 const RESULT_REF = `analysis_result:sha256:${"a".repeat(64)}`;
@@ -66,7 +67,7 @@ describe("Job AnalysisResult list API boundary", () => {
       buildJobAnalysisResultListUrl(apiClient, {
         jobRef: JOB_REF,
         limit: 2,
-        cursor: "next"
+        cursor: testAnalysisResultListCursor("next")
       })
     ).toBe(
       "https://api.example.test/v1/jobs/job:one/analysis-results?limit=2&cursor=next"

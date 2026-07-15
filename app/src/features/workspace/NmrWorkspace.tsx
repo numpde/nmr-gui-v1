@@ -85,6 +85,12 @@ import {
   createJobRef,
   type JobRef
 } from "../../api/job-ref";
+import type {
+  AnalysisKindListCursorToken,
+  AnalysisResultListCursorToken,
+  JobListCursorToken,
+  ProjectListCursorToken
+} from "../../api/list-cursor-token";
 import {
   buildJobListUrl,
   runJobList,
@@ -253,18 +259,18 @@ type DiscoveryFailure =
 
 type ProjectDiscoveryState =
   | { status: "idle" }
-  | { status: "running"; projects: ProjectListItem[]; loadingMore: boolean; loadingCursor?: string }
-  | { status: "success"; httpStatus: number; projects: ProjectListItem[]; nextCursor: string | null }
-  | (DiscoveryFailure & { projects: ProjectListItem[]; retryCursor?: string });
+  | { status: "running"; projects: ProjectListItem[]; loadingMore: boolean; loadingCursor?: ProjectListCursorToken }
+  | { status: "success"; httpStatus: number; projects: ProjectListItem[]; nextCursor: ProjectListCursorToken | null }
+  | (DiscoveryFailure & { projects: ProjectListItem[]; retryCursor?: ProjectListCursorToken });
 
 type AnalysisKindDiscoveryState =
   | { status: "idle" }
-  | { status: "running"; projectRef: string; analysisKinds: AnalysisKindListItem[]; loadingMore: boolean; loadingCursor?: string }
-  | { status: "success"; httpStatus: number; projectRef: string; analysisKinds: AnalysisKindListItem[]; nextCursor: string | null }
+  | { status: "running"; projectRef: string; analysisKinds: AnalysisKindListItem[]; loadingMore: boolean; loadingCursor?: AnalysisKindListCursorToken }
+  | { status: "success"; httpStatus: number; projectRef: string; analysisKinds: AnalysisKindListItem[]; nextCursor: AnalysisKindListCursorToken | null }
   | (DiscoveryFailure & {
       projectRef: string;
       analysisKinds: AnalysisKindListItem[];
-      retryCursor?: string;
+      retryCursor?: AnalysisKindListCursorToken;
     });
 
 type PreviewState =
@@ -305,7 +311,7 @@ type AuthenticationVerificationState =
 
 type RetainedJobPage = {
   response?: JobListSuccess;
-  retryCursor?: string;
+  retryCursor?: JobListCursorToken;
 };
 
 type JobListFailure = RetainedJobPage & (
@@ -330,7 +336,7 @@ type JobListState =
       apiOrigin: string;
       response: JobListSuccess | null;
       loadingMore: boolean;
-      loadingCursor?: string;
+      loadingCursor?: JobListCursorToken;
     }
   | {
       status: "success";
@@ -1274,7 +1280,7 @@ export function NmrWorkspace({
     }
   }
 
-  async function runProjectDiscovery(cursor?: string) {
+  async function runProjectDiscovery(cursor?: ProjectListCursorToken) {
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
     const previousProjects =
       projectDiscovery.status === "idle" ? [] : projectDiscovery.projects;
@@ -1378,7 +1384,10 @@ export function NmrWorkspace({
     }
   }
 
-  async function runAnalysisKindDiscovery(project: string, cursor?: string) {
+  async function runAnalysisKindDiscovery(
+    project: string,
+    cursor?: AnalysisKindListCursorToken
+  ) {
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
     const previousKinds =
       analysisKindDiscovery.status !== "idle" &&
@@ -1502,7 +1511,7 @@ export function NmrWorkspace({
     }
   }
 
-  async function runJobListFromCurrentCredential(cursor?: string) {
+  async function runJobListFromCurrentCredential(cursor?: JobListCursorToken) {
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
     const workflow = signedRequestLifetimes.begin("job-list");
     if (
@@ -1910,7 +1919,9 @@ export function NmrWorkspace({
     ));
   }
 
-  async function runAnalysisResultListForSelectedJob(cursor?: string) {
+  async function runAnalysisResultListForSelectedJob(
+    cursor?: AnalysisResultListCursorToken
+  ) {
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
     if (
       selectedJobRef === null ||
@@ -2862,11 +2873,11 @@ function WorkspacePanel({
   onProjectRefChange: (projectRef: string) => void;
   onAnalysisKindRefChange: (analysisKindRef: AnalysisKindRef | null) => void;
   onLoadProjects: () => void;
-  onLoadMoreProjects: (cursor: string) => void;
+  onLoadMoreProjects: (cursor: ProjectListCursorToken) => void;
   onLoadAnalysisKinds: () => void;
-  onLoadMoreAnalysisKinds: (cursor: string) => void;
+  onLoadMoreAnalysisKinds: (cursor: AnalysisKindListCursorToken) => void;
   onRunJobList: () => void;
-  onLoadMoreJobs: (cursor: string) => void;
+  onLoadMoreJobs: (cursor: JobListCursorToken) => void;
   onSelectJob: (jobRef: JobRef | null) => void;
   onBeginJobCancellation: (jobRef: JobRef) => void;
   onKeepSelectedJob: () => void;
@@ -2878,7 +2889,7 @@ function WorkspacePanel({
   onAcceptCancelledJobWithoutReceipt: () => void;
   onResumeTrackingJobCancellation: () => void;
   onRefreshResults: () => void;
-  onLoadMoreResults: (cursor: string) => void;
+  onLoadMoreResults: (cursor: AnalysisResultListCursorToken) => void;
   onOpenResult: (item: AnalysisResultListItem) => void;
   onJobCreateDraftChange: (draft: JobCreateDraftPatch) => void;
   onRetrySameJobSubmission: () => void;
@@ -3508,7 +3519,7 @@ function ProjectDiscoveryView({
   selectedProjectRef: string;
   disabled: boolean;
   onSelect: (projectRef: string) => void;
-  onLoadMore: (cursor: string) => void;
+  onLoadMore: (cursor: ProjectListCursorToken) => void;
 }) {
   const projects =
     state.status === "idle" ? [] : state.projects;
@@ -3611,7 +3622,7 @@ function AnalysisKindDiscoveryView({
   disabled: boolean;
   onSelect: (analysisKindRef: AnalysisKindRef | null) => void;
   onReload: () => void;
-  onLoadMore: (cursor: string) => void;
+  onLoadMore: (cursor: AnalysisKindListCursorToken) => void;
 }) {
   const kinds =
     state.status === "idle" ? [] : state.analysisKinds;
@@ -4134,7 +4145,7 @@ function JobListResultView({
   jobList: JobListState;
   selectedJobRef: JobRef | null;
   onSelectJob: (jobRef: JobRef | null) => void;
-  onLoadMore: (cursor: string) => void;
+  onLoadMore: (cursor: JobListCursorToken) => void;
   onRetry: () => void;
 }) {
   if (jobList.status === "idle") {
@@ -4851,7 +4862,7 @@ function projectDiscoveryStateFromResult(
   result: ProjectListResult,
   previousProjects: ProjectListItem[],
   secrets: readonly string[],
-  retryCursor?: string
+  retryCursor?: ProjectListCursorToken
 ): ProjectDiscoveryState {
   if (result.status === "success") {
     return {
@@ -4880,7 +4891,7 @@ function analysisKindDiscoveryUpdateFromResult(
   projectRef: string,
   previousKinds: AnalysisKindListItem[],
   secrets: readonly string[],
-  retryCursor?: string
+  retryCursor?: AnalysisKindListCursorToken
 ): ReconciledRead<AnalysisKindDiscoveryState> {
   if (result.status === "success") {
     const analysisKinds = appendExactUniqueBy(
@@ -4992,7 +5003,7 @@ function jobListUpdateFromResult(
   secrets: readonly string[] = [],
   previousResponse: JobListSuccess | null = null,
   appendPage = false,
-  retryCursor?: string
+  retryCursor?: JobListCursorToken
 ): ReconciledRead<JobListState> {
   const retained = {
     ...(previousResponse === null ? {} : { response: previousResponse }),
@@ -5151,7 +5162,7 @@ function analysisResultItems(state: AnalysisResultListState): AnalysisResultList
 function analysisResultListUpdateFromResult(
   result: JobAnalysisResultListResult,
   previousResults: AnalysisResultListItem[],
-  cursor: string | undefined,
+  cursor: AnalysisResultListCursorToken | undefined,
   secrets: readonly string[]
 ): ReconciledRead<AnalysisResultListState> {
   if (result.status === "success") {

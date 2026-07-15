@@ -6,6 +6,7 @@ import {
   runJobList,
   type SignedJobListRequest
 } from "../../../src/api/job-list";
+import { testJobListCursor } from "../helpers/list-cursor-token";
 
 const apiClient = createApiClient({
   nmrApiOrigin: "https://api.example.test"
@@ -70,7 +71,7 @@ describe("job-list API transport", () => {
       buildJobListUrl(apiClient, {
         projectRef: "project:alpha",
         limit: 25,
-        cursor: "bmV4dA"
+        cursor: testJobListCursor("bmV4dA")
       })
     ).toBe(
       "https://api.example.test/v1/jobs?project_ref=project%3Aalpha&limit=25&cursor=bmV4dA"

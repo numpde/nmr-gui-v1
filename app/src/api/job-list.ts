@@ -1,7 +1,11 @@
 import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
-import { isJobListCursorTokenOrNull, isPublicNonEmptyText } from "./api-scalars";
+import { isPublicNonEmptyText } from "./api-scalars";
+import {
+  isJobListCursorTokenOrNull,
+  type JobListCursorToken
+} from "./list-cursor-token";
 import {
   hasExactKeys,
   isRecord
@@ -40,7 +44,7 @@ export type JobListSuccess = {
   schemaId: typeof JOB_LIST_RESPONSE_SCHEMA_ID;
   projectRef: string;
   jobs: JobListItem[];
-  nextCursor: string | null;
+  nextCursor: JobListCursorToken | null;
 };
 
 export type JobListResult =

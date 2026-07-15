@@ -6,10 +6,13 @@ import {
 } from "./analysis-kind-ref";
 import type { ApiClient } from "./client";
 import {
-  isAnalysisKindListCursorTokenOrNull,
   isPublicNonEmptyText,
   isResourceRef
 } from "./api-scalars";
+import {
+  isAnalysisKindListCursorTokenOrNull,
+  type AnalysisKindListCursorToken
+} from "./list-cursor-token";
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import {
   ANALYSIS_KIND_ITEM_KEYS,
@@ -48,7 +51,7 @@ type AnalysisKindListSuccess = {
   schemaId: typeof ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID;
   projectRef: string;
   analysisKinds: AnalysisKindListItem[];
-  nextCursor: string | null;
+  nextCursor: AnalysisKindListCursorToken | null;
 };
 
 export type AnalysisKindListResult =

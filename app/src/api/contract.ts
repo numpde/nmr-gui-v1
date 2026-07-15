@@ -9,18 +9,24 @@ import {
   type AnalysisKindRef
 } from "./analysis-kind-ref";
 import {
+  isPublicNonEmptyText,
+  isResourceRef,
+  RESOURCE_REF_PATTERN
+} from "./api-scalars";
+import {
   ANALYSIS_KIND_LIST_CURSOR_PATTERN,
   ANALYSIS_RESULT_LIST_CURSOR_PATTERN,
   isAnalysisKindListCursorToken,
   isAnalysisResultListCursorToken,
   isJobListCursorToken,
   isProjectListCursorToken,
-  isPublicNonEmptyText,
-  isResourceRef,
   JOB_LIST_CURSOR_PATTERN,
   PROJECT_LIST_CURSOR_PATTERN,
-  RESOURCE_REF_PATTERN
-} from "./api-scalars";
+  type AnalysisKindListCursorToken,
+  type AnalysisResultListCursorToken,
+  type JobListCursorToken,
+  type ProjectListCursorToken
+} from "./list-cursor-token";
 import {
   ANALYSIS_RESULT_REF_PATTERN,
   isAnalysisResultRef,
@@ -1379,7 +1385,7 @@ function assertJobSpecificationEnvelopeBudget(
 export type JobListQuery = {
   projectRef: string;
   limit?: number;
-  cursor?: string;
+  cursor?: JobListCursorToken;
 };
 
 export function buildJobListPath(query: JobListQuery): `/${string}` {
@@ -1413,7 +1419,7 @@ export function buildJobListPath(query: JobListQuery): `/${string}` {
 export function parseJobListRequestUrl(url: string): {
   projectRef: string;
   limit: number;
-  cursor?: string;
+  cursor?: JobListCursorToken;
 } {
   const parsed = parseListRequestUrl(
     url,
@@ -1437,7 +1443,10 @@ export function parseJobListRequestUrl(url: string): {
   return { projectRef, ...parsed.pagination };
 }
 
-export type ProjectListQuery = { limit?: number; cursor?: string };
+export type ProjectListQuery = {
+  limit?: number;
+  cursor?: ProjectListCursorToken;
+};
 
 export function buildProjectListPath(query: ProjectListQuery = {}): `/${string}` {
   const operation = getProjectListContractOperation();
@@ -1453,7 +1462,7 @@ export function buildProjectListPath(query: ProjectListQuery = {}): `/${string}`
 
 export function parseProjectListRequestUrl(url: string): {
   limit: number;
-  cursor?: string;
+  cursor?: ProjectListCursorToken;
 } {
   return parseListRequestUrl(
     url,
@@ -1472,7 +1481,7 @@ export function parseProjectListRequestUrl(url: string): {
 export type AnalysisKindListQuery = {
   projectRef: string;
   limit?: number;
-  cursor?: string;
+  cursor?: AnalysisKindListCursorToken;
 };
 
 export function buildAnalysisKindListPath(
@@ -1500,7 +1509,7 @@ export function buildAnalysisKindListPath(
 export function parseAnalysisKindListRequestUrl(url: string): {
   projectRef: string;
   limit: number;
-  cursor?: string;
+  cursor?: AnalysisKindListCursorToken;
 } {
   const parsed = parseListRequestUrl(
     url,
@@ -1527,7 +1536,7 @@ export function parseAnalysisKindListRequestUrl(url: string): {
 export type JobAnalysisResultListQuery = {
   jobRef: JobRef;
   limit?: number;
-  cursor?: string;
+  cursor?: AnalysisResultListCursorToken;
 };
 
 export function buildJobAnalysisResultListPath(
@@ -1555,7 +1564,7 @@ export function buildJobAnalysisResultListPath(
 export type ParsedJobAnalysisResultListRequest = Readonly<{
   jobRef: JobRef;
   limit: number;
-  cursor?: string;
+  cursor?: AnalysisResultListCursorToken;
 }>;
 
 export function parseJobAnalysisResultListRequestUrl(
@@ -1670,7 +1679,7 @@ function parseLiteralPathParameter<Value extends string>(
   return value.includes("%") || !accepts(value) ? undefined : value;
 }
 
-function parseListRequestUrl(
+function parseListRequestUrl<Cursor extends string>(
   url: string,
   options: {
     expectedPath: string;
@@ -1678,10 +1687,10 @@ function parseListRequestUrl(
     allowedNames: readonly string[];
     defaultLimit: number;
     maxItems: number;
-    isCursor: (value: unknown) => value is string;
+    isCursor: (value: unknown) => value is Cursor;
     label: string;
   }
-): { url: URL; pagination: { limit: number; cursor?: string } } {
+): { url: URL; pagination: { limit: number; cursor?: Cursor } } {
   const parsed = new URL(url);
   if (parsed.pathname !== options.expectedPath || parsed.hash !== "") {
     throw new Error(
@@ -1731,12 +1740,12 @@ function parseListRequestUrl(
   };
 }
 
-function buildOptionalListQueryPath(
+function buildOptionalListQueryPath<Cursor extends string>(
   path: string,
   operation: PublicApiOperation,
   leadingQueryParts: string[],
-  query: { limit?: number; cursor?: string },
-  isCursor: (value: unknown) => value is string,
+  query: { limit?: number; cursor?: Cursor },
+  isCursor: (value: unknown) => value is Cursor,
   label: string
 ): `/${string}` {
   const queryParts = [...leadingQueryParts];
@@ -1899,9 +1908,11 @@ function hasCursorTokenParameter(
   pattern = JOB_LIST_CURSOR_PATTERN
 ): boolean {
   const schema = getQueryParameterSchema(parameters, "cursor");
+  const component = getComponentSchema(schemaName);
   return (
     schema?.["$ref"] === `#/components/schemas/${schemaName}` &&
-    getComponentSchema(schemaName)?.pattern === pattern
+    component?.type === "string" &&
+    component.pattern === pattern
   );
 }
 

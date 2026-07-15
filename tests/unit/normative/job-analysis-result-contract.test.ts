@@ -15,6 +15,8 @@ import {
   requireAnalysisResultRef,
   type AnalysisResultRef
 } from "../../../src/api/analysis-result-ref";
+import type { AnalysisResultListCursorToken } from "../../../src/api/list-cursor-token";
+import { testAnalysisResultListCursor } from "../helpers/list-cursor-token";
 
 const RESULT_REF = requireAnalysisResultRef(
   "test AnalysisResult reference",
@@ -50,7 +52,7 @@ describe("Job AnalysisResult API contract helpers", () => {
     const listPath = buildJobAnalysisResultListPath({
       jobRef: JOB_REF,
       limit: 25,
-      cursor: "bmV4dA"
+      cursor: testAnalysisResultListCursor("bmV4dA")
     });
     expect(listPath).toBe(
       "/v1/jobs/job:one/analysis-results?limit=25&cursor=bmV4dA"
@@ -137,7 +139,10 @@ describe("Job AnalysisResult API contract helpers", () => {
     "rejects invalid list cursor %s",
     (cursor) => {
       expect(() =>
-        buildJobAnalysisResultListPath({ jobRef: JOB_REF, cursor })
+        buildJobAnalysisResultListPath({
+          jobRef: JOB_REF,
+          cursor: cursor as AnalysisResultListCursorToken
+        })
       ).toThrow(
         "Job-analysis-result-list cursor must be an unpadded base64url token."
       );
@@ -156,7 +161,7 @@ describe("Job AnalysisResult API contract helpers", () => {
     expect(() =>
       buildJobAnalysisResultListPath({
         jobRef: JOB_REF,
-        cursor: "a".repeat(2052)
+        cursor: testAnalysisResultListCursor("a".repeat(2052))
       })
     ).toThrow(
       "Job-analysis-result-list query exceeds the API contract query budget."

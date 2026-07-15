@@ -4,6 +4,7 @@ import type { RefObject } from "react";
 import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
 import type { JobAnalysisResultReadSuccess } from "../../api/job-analysis-result-read";
 import type { JobRef } from "../../api/job-ref";
+import type { AnalysisResultListCursorToken } from "../../api/list-cursor-token";
 import { useFocusOwnership } from "../focus-ownership";
 import {
   admitAnalysisResultRead,
@@ -25,7 +26,7 @@ export function AnalysisResultsPanel({
   readState: AnalysisResultReadState;
   disabled: boolean;
   onRefresh: () => void;
-  onLoadMore: (cursor: string) => void;
+  onLoadMore: (cursor: AnalysisResultListCursorToken) => void;
   onOpen: (item: AnalysisResultListItem) => void;
 }) {
   const readStatusRef = useRef<HTMLDivElement>(null);

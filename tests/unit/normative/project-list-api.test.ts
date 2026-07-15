@@ -6,6 +6,7 @@ import {
   runProjectList,
   type SignedProjectListRequest
 } from "../../../src/api/project-list";
+import { testProjectListCursor } from "../helpers/list-cursor-token";
 
 const apiClient = createApiClient({ nmrApiOrigin: "https://api.example.test" });
 
@@ -32,7 +33,10 @@ function body(overrides: Record<string, unknown> = {}): string {
 
 describe("project-list API boundary", () => {
   it("builds the contract-owned URL and decodes the exact response", async () => {
-    const url = buildProjectListUrl(apiClient, { limit: 10, cursor: "next" });
+    const url = buildProjectListUrl(apiClient, {
+      limit: 10,
+      cursor: testProjectListCursor("next")
+    });
     expect(url).toBe("https://api.example.test/v1/projects?limit=10&cursor=next");
     const fetchImpl = vi.fn(async () =>
       new Response(body(), {

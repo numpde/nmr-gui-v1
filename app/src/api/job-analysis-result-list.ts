@@ -2,10 +2,13 @@ import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
 import {
-  isAnalysisResultListCursorTokenOrNull,
   isPublicNonEmptyText,
   isSafeIntegerInRange
 } from "./api-scalars";
+import {
+  isAnalysisResultListCursorTokenOrNull,
+  type AnalysisResultListCursorToken
+} from "./list-cursor-token";
 import {
   isAnalysisResultRef,
   type AnalysisResultRef
@@ -60,7 +63,7 @@ type JobAnalysisResultListSuccess = {
   schemaId: typeof JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID;
   jobRef: JobRef;
   results: AnalysisResultListItem[];
-  nextCursor: string | null;
+  nextCursor: AnalysisResultListCursorToken | null;
 };
 
 export type JobAnalysisResultListResult =

@@ -6,6 +6,7 @@ import {
   type SignedAnalysisKindListRequest
 } from "../../../src/api/analysis-kind-list";
 import { createApiClient } from "../../../src/api/client";
+import { testAnalysisKindListCursor } from "../helpers/list-cursor-token";
 
 const apiClient = createApiClient({ nmrApiOrigin: "https://api.example.test" });
 
@@ -36,7 +37,7 @@ describe("analysis-kind-list API boundary", () => {
     const url = buildAnalysisKindListUrl(apiClient, {
       projectRef: "project:alpha",
       limit: 10,
-      cursor: "next"
+      cursor: testAnalysisKindListCursor("next")
     });
     expect(url).toBe("https://api.example.test/v1/analysis-kinds?project_ref=project%3Aalpha&limit=10&cursor=next");
     const fetchImpl = vi.fn(async () =>

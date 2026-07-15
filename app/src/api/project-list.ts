@@ -1,7 +1,11 @@
 import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
-import { isProjectListCursorTokenOrNull, isResourceRef } from "./api-scalars";
+import { isResourceRef } from "./api-scalars";
+import {
+  isProjectListCursorTokenOrNull,
+  type ProjectListCursorToken
+} from "./list-cursor-token";
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import {
   buildProjectListPath,
@@ -36,7 +40,7 @@ export type ProjectListItem = { projectRef: string };
 type ProjectListSuccess = {
   schemaId: typeof PROJECT_LIST_RESPONSE_SCHEMA_ID;
   projects: ProjectListItem[];
-  nextCursor: string | null;
+  nextCursor: ProjectListCursorToken | null;
 };
 
 export type ProjectListResult =

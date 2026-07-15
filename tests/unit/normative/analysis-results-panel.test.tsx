@@ -9,6 +9,7 @@ import { requireJobRef } from "../../../src/api/job-ref";
 import { requireProviderRef } from "../../../src/api/provider-ref";
 import { requireAnalysisResultRef } from "../../../src/api/analysis-result-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
+import { testAnalysisResultListCursor } from "../helpers/list-cursor-token";
 import {
   AnalysisResultsPanel
 } from "../../../src/features/analysis-results/AnalysisResultsPanel";
@@ -86,7 +87,7 @@ describe("AnalysisResultsPanel", () => {
         listState={{
           status: "error",
           results: [item],
-          retryCursor: "page_two",
+          retryCursor: testAnalysisResultListCursor("page_two"),
           message: "Results page failed."
         }}
         readState={{ status: "idle" }}
@@ -106,7 +107,11 @@ describe("AnalysisResultsPanel", () => {
     const { rerender } = render(
       <AnalysisResultsPanel
         selectedJobRef={JOB_REF}
-        listState={{ status: "success", results: [item], nextCursor: "page_two" }}
+        listState={{
+          status: "success",
+          results: [item],
+          nextCursor: testAnalysisResultListCursor("page_two")
+        }}
         readState={{ status: "idle" }}
         disabled={false}
         {...handlers}
@@ -122,7 +127,7 @@ describe("AnalysisResultsPanel", () => {
           status: "running",
           results: [item],
           loadingMore: true,
-          loadingCursor: "page_two"
+          loadingCursor: testAnalysisResultListCursor("page_two")
         }}
         readState={{ status: "idle" }}
         disabled={false}
@@ -184,7 +189,7 @@ describe("AnalysisResultsPanel", () => {
       status: "running",
       results: [item],
       loadingMore: true,
-      loadingCursor: "page_two"
+      loadingCursor: testAnalysisResultListCursor("page_two")
     }, { ...item })).toBe(item);
   });
 

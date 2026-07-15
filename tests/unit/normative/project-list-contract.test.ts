@@ -6,6 +6,8 @@ import {
   parseProjectListRequestUrl,
   PROJECT_LIST_RESPONSE_SCHEMA_ID
 } from "../../../src/api/contract";
+import type { ProjectListCursorToken } from "../../../src/api/list-cursor-token";
+import { testProjectListCursor } from "../helpers/list-cursor-token";
 
 describe("project-list API contract helper", () => {
   it("selects the reviewed signed bodyless operation and closed response", () => {
@@ -19,7 +21,10 @@ describe("project-list API contract helper", () => {
 
   it("builds the optional pagination query deterministically", () => {
     expect(buildProjectListPath()).toBe("/v1/projects");
-    expect(buildProjectListPath({ limit: 25, cursor: "bmV4dA" })).toBe(
+    expect(buildProjectListPath({
+      limit: 25,
+      cursor: testProjectListCursor("bmV4dA")
+    })).toBe(
       "/v1/projects?limit=25&cursor=bmV4dA"
     );
     expect(parseProjectListRequestUrl(
@@ -42,14 +47,18 @@ describe("project-list API contract helper", () => {
   it.each(["", "abc=", "abc+def", "abc/def", "abc def"])(
     "rejects invalid cursor %s",
     (cursor) => {
-      expect(() => buildProjectListPath({ cursor })).toThrow(
+      expect(() => buildProjectListPath({
+        cursor: cursor as ProjectListCursorToken
+      })).toThrow(
         "Project-list cursor must be an unpadded base64url token."
       );
     }
   );
 
   it("enforces the query byte budget", () => {
-    expect(() => buildProjectListPath({ cursor: "a".repeat(2052) })).toThrow(
+    expect(() => buildProjectListPath({
+      cursor: testProjectListCursor("a".repeat(2052))
+    })).toThrow(
       "Project-list query exceeds the API contract query budget."
     );
   });

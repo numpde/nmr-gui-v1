@@ -1,12 +1,13 @@
 import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
 import type { JobAnalysisResultReadSuccess } from "../../api/job-analysis-result-read";
 import type { AnalysisResultRef } from "../../api/analysis-result-ref";
+import type { AnalysisResultListCursorToken } from "../../api/list-cursor-token";
 
 type AnalysisResultFailure = {
   status: "error";
   message: string;
   results: AnalysisResultListItem[];
-  retryCursor?: string;
+  retryCursor?: AnalysisResultListCursorToken;
 };
 
 export type AnalysisResultListState =
@@ -15,12 +16,12 @@ export type AnalysisResultListState =
       status: "running";
       results: AnalysisResultListItem[];
       loadingMore: boolean;
-      loadingCursor?: string;
+      loadingCursor?: AnalysisResultListCursorToken;
     }
   | {
       status: "success";
       results: AnalysisResultListItem[];
-      nextCursor: string | null;
+      nextCursor: AnalysisResultListCursorToken | null;
     }
   | AnalysisResultFailure;
 
