@@ -1967,7 +1967,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(runJobCreate).toHaveBeenCalledOnce();
     expect(screen.getByRole("button", { name: "Retry same submission" })).toBeTruthy();
     expect(
-      (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
+      (screen.getByLabelText("Unresolved Job submission evidence") as HTMLTextAreaElement)
         .value
     ).toContain('"requestId": "request:job-create-503"');
     const frozenSpecification = screen.getByLabelText(
@@ -2016,7 +2016,11 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(cancel);
 
     expect(screen.getByText(/Retry preparation cancelled\./)).toBeTruthy();
-    expect(details.value).toContain('"requestId": "request:retry-cancel"');
+    expect((screen.getByLabelText(
+      "Unresolved Job submission evidence"
+    ) as HTMLTextAreaElement).value).toContain(
+      '"requestId": "request:retry-cancel"'
+    );
     expect(runJobCreate).toHaveBeenCalledOnce();
   });
 
@@ -3822,7 +3826,9 @@ describe("NMR workspace credential and signed workflows", () => {
     });
     expect(runJobCancellation).toHaveBeenCalledOnce();
     expect(
-      (screen.getByLabelText("Request and response details") as HTMLTextAreaElement).value
+      (screen.getByLabelText(
+        "Unresolved Job cancellation evidence"
+      ) as HTMLTextAreaElement).value
     ).toContain('"cause": "network-error"');
     expect((screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement).disabled)
       .toBe(false);
@@ -4447,7 +4453,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(latest.value).toContain('"summary": "Authentication failed"');
   });
 
-  it("keeps the original evidence when stopping an exact cancellation retry", async () => {
+  it("keeps both cancellation attempts when a read takes developer focus", async () => {
     const user = userEvent.setup();
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
@@ -4479,6 +4485,8 @@ describe("NMR workspace credential and signed workflows", () => {
       name: "Retry same cancellation"
     }));
     await waitFor(() => expect(runJobCancellation).toHaveBeenCalledTimes(2));
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
     await user.click(screen.getByRole("button", { name: "Stop waiting" }));
 
     const retained = screen.getByLabelText(
@@ -4486,10 +4494,15 @@ describe("NMR workspace credential and signed workflows", () => {
     ) as HTMLTextAreaElement;
     expect(retained.value).toContain('"cause": "network-error"');
     expect(retained.value).not.toContain('"cause": "stopped-waiting"');
-    const latest = screen.getByLabelText(
+    const latestRetry = screen.getByLabelText(
+      "Latest Job cancellation attempt details"
+    ) as HTMLTextAreaElement;
+    expect(latestRetry.value).toContain('"cause": "stopped-waiting"');
+    const current = screen.getByLabelText(
       "Request and response details"
     ) as HTMLTextAreaElement;
-    expect(latest.value).toContain('"cause": "stopped-waiting"');
+    expect(current.value).toContain("/v1/jobs?");
+    expect(current.value).not.toContain('"cause": "stopped-waiting"');
   });
 
   it("can cancel local cancellation preparation without inventing uncertainty", async () => {

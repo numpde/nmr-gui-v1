@@ -140,6 +140,15 @@ import {
   type PreparedJobCreateAttempt
 } from "./job-create-workflow";
 import { createRequestLifetimeRegistry } from "./request-lifetime";
+import {
+  discardMutationTrace,
+  publishMutationTrace,
+  reviseMutationTrace,
+  unpinMutationTrace,
+  type EvidencePublication,
+  type MutationEvidenceLedger,
+  type MutationTrace
+} from "./mutation-evidence-ledger";
 
 const MAX_CREDENTIAL_DOCUMENT_BYTES = 64 * 1024;
 const CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE =
@@ -360,14 +369,10 @@ type DeveloperDetails = {
   snapshot: DeveloperSnapshot;
   mutationRunId?: number;
 };
-type MutationEvidenceRecord = {
-  snapshot: MutationDeveloperSnapshot;
-  mutationRunId: number;
-};
-type MutationDeveloperEvidence = Partial<
-  Record<MutationOwner, MutationEvidenceRecord>
+type MutationDeveloperEvidence = MutationEvidenceLedger<
+  MutationOwner,
+  MutationDeveloperSnapshot
 >;
-type EvidenceRetention = "replace" | "preserve" | "clear";
 
 type AggregationConflict = {
   responseStatus: number;
@@ -469,29 +474,20 @@ export function NmrWorkspace({
   // The latest clicked signed action owns the shared developer details panel;
   // individual result states are still guarded by their own generations.
   const developerDetailsRunId = useRef(0);
-  function beginDeveloperDetailsRun(
-    retainedOwner?: DeveloperSnapshot["owner"]
-  ): number {
+  function beginDeveloperDetailsRun(): number {
     developerDetailsRunId.current += 1;
-    setDeveloperDetails((current) =>
-      current?.snapshot.owner === retainedOwner ? current : null
-    );
+    setDeveloperDetails(null);
     return developerDetailsRunId.current;
   }
 
   function publishMutationEvidence(
     snapshot: MutationDeveloperSnapshot,
     runId: number,
-    retention: EvidenceRetention
+    publication: EvidencePublication
   ) {
-    setMutationDeveloperEvidence((current) => {
-      if (retention === "preserve") return current;
-      const next = { ...current };
-      if (retention === "replace") {
-        next[snapshot.owner] = { snapshot, mutationRunId: runId };
-      } else delete next[snapshot.owner];
-      return next;
-    });
+    setMutationDeveloperEvidence((current) =>
+      publishMutationTrace(current, snapshot, runId, publication)
+    );
     if (developerDetailsRunId.current === runId) {
       setDeveloperDetails({ snapshot, mutationRunId: runId });
     }
@@ -502,15 +498,9 @@ export function NmrWorkspace({
     runId: number,
     revise: (snapshot: MutationDeveloperSnapshot) => MutationDeveloperSnapshot
   ) {
-    setMutationDeveloperEvidence((current) => {
-      const record = current[owner];
-      return record === undefined || record.mutationRunId !== runId
-        ? current
-        : {
-            ...current,
-            [owner]: { ...record, snapshot: revise(record.snapshot) }
-          };
-    });
+    setMutationDeveloperEvidence((current) =>
+      reviseMutationTrace(current, owner, runId, revise)
+    );
     setDeveloperDetails((current) => {
       if (
         current === null ||
@@ -524,15 +514,18 @@ export function NmrWorkspace({
     });
   }
 
-  function clearMutationEvidence(owner: MutationOwner) {
-    setMutationDeveloperEvidence((current) => {
-      if (current[owner] === undefined) return current;
-      const next = { ...current };
-      delete next[owner];
-      return next;
-    });
+  function discardMutationEvidence(owner: MutationOwner) {
+    setMutationDeveloperEvidence((current) =>
+      discardMutationTrace(current, owner)
+    );
     setDeveloperDetails((current) =>
       current?.snapshot.owner === owner ? null : current
+    );
+  }
+
+  function unpinMutationEvidence(owner: MutationOwner) {
+    setMutationDeveloperEvidence((current) =>
+      unpinMutationTrace(current, owner)
     );
   }
 
@@ -651,7 +644,7 @@ export function NmrWorkspace({
     );
     if (reconciled === jobCancellation) return;
     setJobCancellation(reconciled);
-    clearMutationEvidence("job-cancellation");
+    unpinMutationEvidence("job-cancellation");
   }, [apiClient.origin, jobCancellation, jobList]);
 
   useEffect(() => {
@@ -685,7 +678,7 @@ export function NmrWorkspace({
   }, [apiClient.origin, jobCreate, jobList]);
 
   useEffect(() => {
-    if (jobCreate.tag === "observed") clearMutationEvidence("job-create");
+    if (jobCreate.tag === "observed") unpinMutationEvidence("job-create");
   }, [jobCreate.tag]);
 
   useEffect(() => {
@@ -720,7 +713,7 @@ export function NmrWorkspace({
     setAnalysisResultRead({ status: "idle" });
     setJobCancellation(dismissJobCancellationConfirmation);
     setAnalysisKindDiscovery({ status: "idle" });
-    clearMutationEvidence("job-create");
+    discardMutationEvidence("job-create");
     setDeveloperDetails((current) =>
       current !== null && ["analysis-kind-list", "job-list", "result-list", "result-read"].includes(current.snapshot.owner)
         ? null
@@ -746,7 +739,7 @@ export function NmrWorkspace({
       return;
     }
     signedRequestLifetimes.cancel("job-create");
-    clearMutationEvidence("job-create");
+    discardMutationEvidence("job-create");
     analysisKindRefRef.current = nextAnalysisKindRef;
     setJobCreate((current) =>
       editJobCreateDraft(
@@ -762,7 +755,7 @@ export function NmrWorkspace({
       return;
     }
     signedRequestLifetimes.cancel("job-create");
-    clearMutationEvidence("job-create");
+    discardMutationEvidence("job-create");
     if (nextDraft.analysisKindRef !== undefined) {
       analysisKindRefRef.current = nextDraft.analysisKindRef;
     }
@@ -774,7 +767,7 @@ export function NmrWorkspace({
   function startNewJobSubmission() {
     if (jobCreate.tag !== "committed" && jobCreate.tag !== "observed") return;
     signedRequestLifetimes.cancel("job-create");
-    clearMutationEvidence("job-create");
+    discardMutationEvidence("job-create");
     setJobCreate((current) =>
       startNewJobCreate(current, createJobSubmissionIdentity())
     );
@@ -1491,7 +1484,7 @@ export function NmrWorkspace({
 
   function beginJobCancellation(jobRef: string) {
     if (jobCancellation.status !== "not-tracked") {
-      clearMutationEvidence("job-cancellation");
+      discardMutationEvidence("job-cancellation");
     }
     setJobCancellation(beginJobCancellationConfirmation(jobCancellation, {
       jobRef,
@@ -1507,10 +1500,8 @@ export function NmrWorkspace({
     preparing: JobCancellationPreparing
   ) {
     const retrying = jobCancellationIsRetry(preparing);
-    const currentDeveloperDetailsRunId = beginDeveloperDetailsRun(
-      retrying ? "job-cancellation" : undefined
-    );
-    if (!retrying) clearMutationEvidence("job-cancellation");
+    const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
+    if (!retrying) discardMutationEvidence("job-cancellation");
     const failPreparation = (initialMessage: string, retryMessage: string) => {
       setJobCancellation(recordJobCancellationPreparationFailure(
         preparing,
@@ -1564,7 +1555,7 @@ export function NmrWorkspace({
       publishMutationEvidence(
         requestSnapshot,
         currentDeveloperDetailsRunId,
-        retrying ? "preserve" : "replace"
+        retrying ? "retry" : "initial"
       );
       running = markJobCancellationRunning(preparing);
       setJobCancellation(running);
@@ -1595,9 +1586,9 @@ export function NmrWorkspace({
         currentDeveloperDetailsRunId,
         next.status === "unconfirmed"
           ? retrying
-            ? "preserve"
-            : "replace"
-          : "clear"
+            ? "retry"
+            : "initial"
+          : "resolved"
       );
       verboseLog({
         enabled: verboseLoggingRef.current,
@@ -1619,7 +1610,7 @@ export function NmrWorkspace({
         );
       }
       if (!retrying && running === null) {
-        clearMutationEvidence("job-cancellation");
+        discardMutationEvidence("job-cancellation");
       } else if (running !== null && requestSnapshot !== null) {
         const outcome = {
           kind: "client" as const,
@@ -1627,20 +1618,11 @@ export function NmrWorkspace({
           message:
             "The cancellation transport failed after request handoff; its outcome is unconfirmed."
         };
-        if (retrying) {
-          if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
-            setDeveloperDetails({
-              snapshot: { ...requestSnapshot, outcome },
-              mutationRunId: currentDeveloperDetailsRunId
-            });
-          }
-        } else {
-          publishMutationEvidence(
-            { ...requestSnapshot, outcome },
-            currentDeveloperDetailsRunId,
-            "replace"
-          );
-        }
+        publishMutationEvidence(
+          { ...requestSnapshot, outcome },
+          currentDeveloperDetailsRunId,
+          retrying ? "retry" : "initial"
+        );
       }
     } finally {
       signedRequestLifetimes.releaseController(workflow);
@@ -1653,7 +1635,7 @@ export function NmrWorkspace({
     signedRequestLifetimes.cancel("job-cancellation");
     setJobCancellation(cancelJobCancellationPreparationState(jobCancellation));
     if (!retrying) {
-      clearMutationEvidence("job-cancellation");
+      discardMutationEvidence("job-cancellation");
     }
   }
 
@@ -1694,7 +1676,7 @@ export function NmrWorkspace({
       jobCancellation,
       observation
     ));
-    clearMutationEvidence("job-cancellation");
+    unpinMutationEvidence("job-cancellation");
   }
 
   function resumeTrackingJobCancellation() {
@@ -1906,7 +1888,7 @@ export function NmrWorkspace({
           safeJobCreateActionError(error)
         )
       );
-      clearMutationEvidence("job-create");
+      discardMutationEvidence("job-create");
       return;
     }
     const signing = beginJobCreateSigning(jobCreate, prepared);
@@ -1932,9 +1914,7 @@ export function NmrWorkspace({
     signing: JobCreateSigningWorkflow
   ) {
     const retainPriorEvidence = signing.resume.tag === "unconfirmed";
-    const currentDeveloperDetailsRunId = beginDeveloperDetailsRun(
-      retainPriorEvidence ? "job-create" : undefined
-    );
+    const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
     const workflow = signedRequestLifetimes.begin("job-create");
     if (
       credential === null ||
@@ -1947,7 +1927,7 @@ export function NmrWorkspace({
         )
       );
       if (!retainPriorEvidence) {
-        clearMutationEvidence("job-create");
+        discardMutationEvidence("job-create");
       }
       signedRequestLifetimes.releaseController(workflow);
       return;
@@ -1972,7 +1952,7 @@ export function NmrWorkspace({
         !retainPriorEvidence &&
         developerDetailsRunId.current === currentDeveloperDetailsRunId
       ) {
-        clearMutationEvidence("job-create");
+        discardMutationEvidence("job-create");
       }
         signedRequestLifetimes.releaseController(workflow);
       return;
@@ -1989,7 +1969,7 @@ export function NmrWorkspace({
     publishMutationEvidence(
       requestSnapshot,
       currentDeveloperDetailsRunId,
-      retainPriorEvidence ? "preserve" : "replace"
+      retainPriorEvidence ? "retry" : "initial"
     );
 
     const awaiting = markJobCreateAwaitingConfirmation(signing);
@@ -2024,7 +2004,7 @@ export function NmrWorkspace({
       publishMutationEvidence(
         failureSnapshot,
         currentDeveloperDetailsRunId,
-        retainPriorEvidence ? "preserve" : "replace"
+        retainPriorEvidence ? "retry" : "initial"
       );
       verboseLog({
         enabled: verboseLoggingRef.current,
@@ -2060,9 +2040,9 @@ export function NmrWorkspace({
       currentDeveloperDetailsRunId,
       nextJobCreate.tag === "unconfirmed"
         ? retainPriorEvidence
-          ? "preserve"
-          : "replace"
-        : "clear"
+          ? "retry"
+          : "initial"
+        : "resolved"
     );
     verboseLog({
       enabled: verboseLoggingRef.current,
@@ -2084,7 +2064,7 @@ export function NmrWorkspace({
       )
     );
     if (jobCreate.resume.tag !== "unconfirmed") {
-      clearMutationEvidence("job-create");
+      discardMutationEvidence("job-create");
     }
   }
 
@@ -2133,7 +2113,7 @@ export function NmrWorkspace({
     if (jobCreate.tag !== "not-tracked" && jobCreate.tag !== "collision") return;
     const nextIdentity = createJobSubmissionIdentity();
     signedRequestLifetimes.cancel("job-create");
-    clearMutationEvidence("job-create");
+    discardMutationEvidence("job-create");
     setJobCreate(startDifferentJobCreate(jobCreate, nextIdentity));
   }
 
@@ -2517,10 +2497,25 @@ function WorkspacePanel({
     ["job-create", "job-cancellation"] as const
   ).flatMap((owner) => {
     const record = mutationDeveloperEvidence[owner];
-    return record === undefined ||
-      record.mutationRunId === developerMutationRunId
-      ? []
-      : [{ owner, snapshot: record.snapshot }];
+    if (record === undefined) return [];
+    const visible: Array<{
+      owner: MutationOwner;
+      kind: "unresolved" | "latest";
+      trace: MutationTrace<MutationDeveloperSnapshot>;
+    }> = [];
+    if (
+      record.unresolved !== undefined &&
+      record.unresolved.mutationRunId !== developerMutationRunId
+    ) {
+      visible.push({ owner, kind: "unresolved", trace: record.unresolved });
+    }
+    if (
+      record.latest.mutationRunId !== developerMutationRunId &&
+      record.latest.mutationRunId !== record.unresolved?.mutationRunId
+    ) {
+      visible.push({ owner, kind: "latest", trace: record.latest });
+    }
+    return visible;
   });
   const jobCreateOriginAllowsRetry = jobCreateCanRetryAtOrigin(
     jobCreate,
@@ -3014,16 +3009,20 @@ function WorkspacePanel({
               value={developerSnapshotText(developerSnapshot)}
             />
           </label>
-          {visibleMutationEvidence.map(({ owner, snapshot }) => (
-            <label className="preview-block" key={owner}>
+          {visibleMutationEvidence.map(({ owner, kind, trace }) => (
+            <label className="preview-block" key={`${owner}:${kind}`}>
               <span>
-                {owner === "job-create"
-                  ? "Unresolved Job submission evidence"
-                  : "Unresolved Job cancellation evidence"}
+                {kind === "unresolved"
+                  ? owner === "job-create"
+                    ? "Unresolved Job submission evidence"
+                    : "Unresolved Job cancellation evidence"
+                  : owner === "job-create"
+                    ? "Latest Job submission attempt details"
+                    : "Latest Job cancellation attempt details"}
               </span>
               <textarea
                 readOnly
-                value={developerSnapshotText(snapshot)}
+                value={developerSnapshotText(trace.snapshot)}
               />
             </label>
           ))}
