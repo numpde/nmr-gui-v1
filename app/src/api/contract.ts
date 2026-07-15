@@ -450,7 +450,11 @@ function getProjectListContractOperation(): PublicApiOperation {
       "ProjectListCursorToken",
       PROJECT_LIST_CURSOR_PATTERN
     ) ||
-    !hasJsonResponseSchema(operation, "200", PROJECT_LIST_RESPONSE_SCHEMA) ||
+    !hasStandardJsonSuccessResponse(
+      operation,
+      "200",
+      PROJECT_LIST_RESPONSE_SCHEMA
+    ) ||
     !hasReviewedSchemaId(
       PROJECT_LIST_RESPONSE_SCHEMA,
       PROJECT_LIST_RESPONSE_SCHEMA_ID
@@ -507,7 +511,7 @@ function getAnalysisKindListContractOperation(): PublicApiOperation {
       "AnalysisKindListCursorToken",
       ANALYSIS_KIND_LIST_CURSOR_PATTERN
     ) ||
-    !hasJsonResponseSchema(
+    !hasStandardJsonSuccessResponse(
       operation,
       "200",
       ANALYSIS_KIND_LIST_RESPONSE_SCHEMA
@@ -583,7 +587,7 @@ function getJobAnalysisResultListContractOperation(): PublicApiOperation {
       "AnalysisResultListCursorToken",
       ANALYSIS_RESULT_LIST_CURSOR_PATTERN
     ) ||
-    !hasJsonResponseSchema(
+    !hasStandardJsonSuccessResponse(
       operation,
       "200",
       JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA
@@ -648,7 +652,7 @@ function getJobAnalysisResultReadContractOperation(): PublicApiOperation {
       "analysis_result_ref",
       "AnalysisResultRef"
     ) ||
-    !hasJsonResponseSchema(
+    !hasStandardJsonSuccessResponse(
       operation,
       "200",
       JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA
@@ -741,11 +745,19 @@ function getJobCreateContractOperation(): PublicApiOperation {
   requireMutationOutcomeCertainty(operation, "Job-create");
   if (
     !hasJsonRequestBodySchema(operation, JOB_CREATE_REQUEST_SCHEMA) ||
-    !hasJsonResponseSchema(operation, "200", JOB_CREATE_RESPONSE_SCHEMA) ||
-    !hasJsonResponseSchema(operation, "201", JOB_CREATE_RESPONSE_SCHEMA)
+    !hasStandardJsonSuccessResponse(
+      operation,
+      "200",
+      JOB_CREATE_RESPONSE_SCHEMA
+    ) ||
+    !hasStandardJsonSuccessResponse(
+      operation,
+      "201",
+      JOB_CREATE_RESPONSE_SCHEMA
+    )
   ) {
     throw new Error(
-      "API contract job-create operation must use JSON request and response schemas."
+      "API contract job-create operation must use reviewed request and response shapes."
     );
   }
   if (
@@ -987,7 +999,11 @@ function getJobListContractOperation(): PublicApiOperation {
     );
   }
   if (
-    !hasJsonResponseSchema(operation, "200", JOB_LIST_RESPONSE_SCHEMA) ||
+    !hasStandardJsonSuccessResponse(
+      operation,
+      "200",
+      JOB_LIST_RESPONSE_SCHEMA
+    ) ||
     !hasReviewedSchemaId(JOB_LIST_RESPONSE_SCHEMA, JOB_LIST_RESPONSE_SCHEMA_ID) ||
     !hasClosedObjectSchema(JOB_LIST_RESPONSE_SCHEMA, JOB_LIST_RESPONSE_KEYS) ||
     !hasPropertySchemaRef(
@@ -1038,7 +1054,11 @@ function getJobReadContractOperation(): PublicApiOperation {
       "NonEmptyText"
     ) ||
     !hasReviewedProblemResponseRefs(operation.responses) ||
-    !hasJsonResponseSchema(operation, "200", JOB_READ_RESPONSE_SCHEMA) ||
+    !hasStandardJsonSuccessResponse(
+      operation,
+      "200",
+      JOB_READ_RESPONSE_SCHEMA
+    ) ||
     !hasReviewedSchemaId(
       JOB_READ_RESPONSE_SCHEMA,
       JOB_READ_RESPONSE_SCHEMA_ID
@@ -1941,7 +1961,7 @@ function hasJsonRequestBodySchema(
   return getJsonContentSchemaRef(requestBody) === `#/components/schemas/${schemaName}`;
 }
 
-function hasJsonResponseSchema(
+function hasStandardJsonSuccessResponse(
   operation: Record<string, unknown>,
   status: string,
   schemaName: string
@@ -1951,9 +1971,40 @@ function hasJsonResponseSchema(
     return false;
   }
   const response = responses[status];
+  const headers = isRecord(response) ? response.headers : undefined;
+  const cacheControl = isRecord(headers) ? headers["Cache-Control"] : undefined;
+  const cacheControlSchema = isRecord(cacheControl)
+    ? cacheControl.schema
+    : undefined;
   return (
     isRecord(response) &&
-    getJsonContentSchemaRef(response) === `#/components/schemas/${schemaName}`
+    isRecord(headers) &&
+    hasExactKeys(headers, ["Cache-Control"]) &&
+    isRecord(cacheControl) &&
+    hasExactKeys(cacheControl, ["schema"]) &&
+    isRecord(cacheControlSchema) &&
+    hasExactKeys(cacheControlSchema, ["const", "type"]) &&
+    cacheControlSchema.type === "string" &&
+    cacheControlSchema.const === "no-store" &&
+    hasExactJsonContentSchemaRef(response, schemaName)
+  );
+}
+
+function hasExactJsonContentSchemaRef(
+  value: Record<string, unknown>,
+  schemaName: string
+): boolean {
+  const content = value.content;
+  const jsonContent = isRecord(content) ? content["application/json"] : undefined;
+  const schema = isRecord(jsonContent) ? jsonContent.schema : undefined;
+  return (
+    isRecord(content) &&
+    hasExactKeys(content, ["application/json"]) &&
+    isRecord(jsonContent) &&
+    hasExactKeys(jsonContent, ["schema"]) &&
+    isRecord(schema) &&
+    hasExactKeys(schema, ["$ref"]) &&
+    schema.$ref === `#/components/schemas/${schemaName}`
   );
 }
 
