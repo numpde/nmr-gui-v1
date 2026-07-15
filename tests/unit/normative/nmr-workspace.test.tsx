@@ -4602,6 +4602,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(screen.getByText(/Cancellation was not permitted/)).toBeTruthy();
     });
+    expect(screen.getByText(/This request did not cancel the Job/)).toBeTruthy();
     expect(screen.queryByText(/signing credential was not accepted/)).toBeNull();
     expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
     expect(

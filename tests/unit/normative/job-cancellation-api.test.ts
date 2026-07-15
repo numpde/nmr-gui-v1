@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
 import {
+  isDefinitiveJobCancellationRejectionStatus
+} from "../../../src/api/contract";
+import {
   buildJobCancellationUrl,
   runJobCancellation,
   type SignedJobCancellationRequest
@@ -20,6 +23,15 @@ const REQUEST: SignedJobCancellationRequest = {
 };
 
 describe("Job cancellation API", () => {
+  it("derives definitive rejection statuses from the API contract", () => {
+    for (const status of [400, 401, 403]) {
+      expect(isDefinitiveJobCancellationRejectionStatus(status)).toBe(true);
+    }
+    for (const status of [404, 409, 422, 500, 503]) {
+      expect(isDefinitiveJobCancellationRejectionStatus(status)).toBe(false);
+    }
+  });
+
   it("builds the exact raw non-empty-text route", () => {
     const client = createApiClient({ nmrApiOrigin: "https://api.example.test" });
 

@@ -8,6 +8,7 @@ import type { ApiClient } from "./client";
 import {
   buildJobCancellationPath,
   getJobCancellationOperation,
+  isDefinitiveJobCancellationRejectionStatus,
   JOB_CANCELLATION_ACTION,
   JOB_CANCELLATION_OPERATION_REF_PATTERN,
   JOB_CANCELLATION_REQUEST_SCHEMA_ID,
@@ -110,27 +111,12 @@ export async function runJobCancellation(
     };
   }
   if (result.kind === "problem") {
-    if (result.httpStatus === 400) {
+    if (isDefinitiveJobCancellationRejectionStatus(result.httpStatus)) {
+      const cause = jobCancellationRejectionCause(result.httpStatus);
       return {
         status: "rejected",
-        cause: "invalid-request",
-        httpStatus: 400,
-        ...problemResponseEvidence(result)
-      };
-    }
-    if (result.httpStatus === 401) {
-      return {
-        status: "rejected",
-        cause: "authentication-failure",
-        httpStatus: 401,
-        ...problemResponseEvidence(result)
-      };
-    }
-    if (result.httpStatus === 403) {
-      return {
-        status: "rejected",
-        cause: "denied",
-        httpStatus: 403,
+        cause,
+        httpStatus: result.httpStatus,
         ...problemResponseEvidence(result)
       };
     }
@@ -147,6 +133,19 @@ export async function runJobCancellation(
     cause: "network-error",
     message: "The Job-cancellation response was not received."
   };
+}
+
+function jobCancellationRejectionCause(
+  httpStatus: 400 | 401 | 403
+): "invalid-request" | "authentication-failure" | "denied" {
+  switch (httpStatus) {
+    case 400:
+      return "invalid-request";
+    case 401:
+      return "authentication-failure";
+    case 403:
+      return "denied";
+  }
 }
 
 function expectedCancellationFromSignedUrl(url: string): {

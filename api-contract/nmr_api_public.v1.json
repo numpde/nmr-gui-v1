@@ -402,7 +402,7 @@
       "put": {
         "operationId": "jobCancellation",
         "summary": "Cancel one submitted Job.",
-        "description": "Commits the exact submitted-to-cancelled lifecycle transition. A 200 response is the original actor's exact replay; a 201 response is a fresh cancellation.",
+        "description": "Commits the exact submitted-to-cancelled lifecycle transition. Status 200 or 201 confirms a durable matching Job-cancellation outcome. Status 400, 401, or 403 confirms that this attempt's mutation transaction did not commit. Every other outcome is unconfirmed and requires retrying the same idempotent cancellation.",
         "security": [
           {
             "NmrSignature": [],
@@ -427,6 +427,11 @@
         "x-nmr-requires-content-digest": false,
         "x-nmr-max-body-bytes": 0,
         "x-nmr-max-query-bytes": 0,
+        "x-nmr-outcome-certainty": {
+          "committed-statuses": [200, 201],
+          "rejected-statuses": [400, 401, 403],
+          "otherwise": "unconfirmed"
+        },
         "responses": {
           "200": {
             "description": "The same principal replayed the committed cancellation.",

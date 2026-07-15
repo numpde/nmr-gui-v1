@@ -4619,10 +4619,10 @@ function jobCancellationStateFromResult(
   if (result.status === "rejected") {
     const message =
       result.cause === "invalid-request"
-        ? "The cancellation request was invalid."
+        ? "The cancellation request was invalid. This request did not cancel the Job."
         : result.cause === "authentication-failure"
           ? "The signing credential was not accepted. This request did not cancel the Job."
-          : "Cancellation was not permitted. Refresh Jobs to check the current state.";
+          : "Cancellation was not permitted. This request did not cancel the Job. Refresh Jobs to check the current state.";
     return {
       ...attempt,
       status: "rejected",

@@ -346,8 +346,20 @@ export function getJobCancellationOperation(): ApiOperation {
 export function isDefinitiveJobCreateRejectionStatus(
   httpStatus: number
 ): boolean {
-  const certainty = requireJobCreateOutcomeCertainty(
-    getJobCreateContractOperation()
+  const certainty = requireMutationOutcomeCertainty(
+    getJobCreateContractOperation(),
+    "Job-create"
+  );
+  return certainty.rejectedStatuses.includes(httpStatus);
+}
+
+export function isDefinitiveJobCancellationRejectionStatus(
+  httpStatus: number
+): httpStatus is 400 | 401 | 403 {
+  const certainty = requireMutationOutcomeCertainty(
+    getJobCancellationContractOperation(),
+    "Job-cancellation",
+    [400, 401, 403]
   );
   return certainty.rejectedStatuses.includes(httpStatus);
 }
@@ -662,7 +674,7 @@ function getJobCreateContractOperation(): PublicApiOperation {
       "API contract job-create operation must be signed, content-bearing, and budgeted."
     );
   }
-  requireJobCreateOutcomeCertainty(operation);
+  requireMutationOutcomeCertainty(operation, "Job-create");
   if (
     !hasJsonRequestBodySchema(operation, JOB_CREATE_REQUEST_SCHEMA) ||
     !hasJsonResponseSchema(operation, "200", JOB_CREATE_RESPONSE_SCHEMA) ||
@@ -712,6 +724,11 @@ function getJobCancellationContractOperation(): PublicApiOperation {
     );
   }
   const operation = pathItem.put as PublicApiOperation;
+  requireMutationOutcomeCertainty(
+    operation,
+    "Job-cancellation",
+    [400, 401, 403]
+  );
   if (
     !requiresNmrHttpSignatures(operation.security) ||
     operation["x-nmr-route-name"] !== "job_cancellation" ||
@@ -764,13 +781,15 @@ function getJobCancellationContractOperation(): PublicApiOperation {
   return operation;
 }
 
-type JobCreateOutcomeCertainty = Readonly<{
+type MutationOutcomeCertainty = Readonly<{
   rejectedStatuses: readonly number[];
 }>;
 
-function requireJobCreateOutcomeCertainty(
-  operation: PublicApiOperation
-): JobCreateOutcomeCertainty {
+function requireMutationOutcomeCertainty(
+  operation: PublicApiOperation,
+  operationName: string,
+  expectedRejectedStatuses?: readonly number[]
+): MutationOutcomeCertainty {
   const certainty = operation["x-nmr-outcome-certainty"];
   if (
     !isRecord(certainty) ||
@@ -782,14 +801,21 @@ function requireJobCreateOutcomeCertainty(
     !hasExactNumberArray(certainty["committed-statuses"], [200, 201]) ||
     certainty.otherwise !== "unconfirmed" ||
     !isUniqueHttpStatusArray(certainty["rejected-statuses"]) ||
-    certainty["rejected-statuses"].some((status) => status === 200 || status === 201) ||
+    certainty["rejected-statuses"].some(
+      (status) => status === 200 || status === 201
+    ) ||
+    (expectedRejectedStatuses !== undefined &&
+      !hasExactNumberArray(
+        certainty["rejected-statuses"],
+        expectedRejectedStatuses
+      )) ||
     !hasResponseEntries(
       operation.responses,
       [...certainty["rejected-statuses"], "default"]
     )
   ) {
     throw new Error(
-      "API contract Job-create operation must publish closed outcome certainty."
+      `API contract ${operationName} operation must publish closed outcome certainty.`
     );
   }
   return { rejectedStatuses: certainty["rejected-statuses"] };
