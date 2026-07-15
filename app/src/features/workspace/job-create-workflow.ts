@@ -503,6 +503,18 @@ export function jobCreateLocksCredential(workflow: JobCreateWorkflow): boolean {
   );
 }
 
+export function jobCreateHasTabLocalRecovery(
+  workflow: JobCreateWorkflow
+): boolean {
+  return (
+    workflow.tag === "awaiting-confirmation" ||
+    workflow.tag === "unconfirmed" ||
+    workflow.tag === "not-tracked" ||
+    workflow.tag === "collision" ||
+    (workflow.tag === "signing" && workflow.resume.tag === "unconfirmed")
+  );
+}
+
 export function jobCreateCanRetryAtOrigin(
   workflow: JobCreateWorkflow,
   apiOrigin: string

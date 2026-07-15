@@ -9,6 +9,7 @@ import {
   jobCreateCanChangeScope,
   jobCreateDraft,
   jobCreateCanRetryAtOrigin,
+  jobCreateHasTabLocalRecovery,
   jobCreateLocksCredential,
   markJobCreateAwaitingConfirmation,
   observeJobCreateFromSnapshot,
@@ -48,6 +49,24 @@ const ATTEMPT: PreparedJobCreateAttempt = {
 };
 
 describe("Job-create workflow", () => {
+  it("identifies only states whose exact recovery is tab-local", () => {
+    const editing = createJobCreateWorkflow(DRAFT);
+    const initialSigning = beginJobCreateSigning(editing, ATTEMPT);
+    const awaiting = markJobCreateAwaitingConfirmation(initialSigning);
+    const unconfirmed = stopWaitingForJobCreate(awaiting);
+
+    expect(jobCreateHasTabLocalRecovery(editing)).toBe(false);
+    expect(jobCreateHasTabLocalRecovery(initialSigning)).toBe(false);
+    expect(jobCreateHasTabLocalRecovery(awaiting)).toBe(true);
+    expect(jobCreateHasTabLocalRecovery(unconfirmed)).toBe(true);
+    expect(jobCreateHasTabLocalRecovery(
+      retryJobCreateUnchanged(unconfirmed)
+    )).toBe(true);
+    expect(jobCreateHasTabLocalRecovery(
+      stopTrackingJobCreate(unconfirmed)
+    )).toBe(true);
+  });
+
   it("observes an uncertain create only when retained request and snapshot match", async () => {
     const unconfirmed = stopWaitingForJobCreate(markJobCreateAwaitingConfirmation(
       beginJobCreateSigning(createJobCreateWorkflow(DRAFT), ATTEMPT)

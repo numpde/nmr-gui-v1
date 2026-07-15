@@ -117,6 +117,7 @@ import {
   jobCreateCanEdit,
   jobCreateCanRetryAtOrigin,
   jobCreateDraft,
+  jobCreateHasTabLocalRecovery,
   jobCreateLocksCredential,
   jobCreateMessage,
   markJobCreateAwaitingConfirmation,
@@ -2126,6 +2127,18 @@ export function NmrWorkspace({
   const credentialChangeLocked =
     jobCreateLocksCredential(jobCreate) ||
     jobCancellationLocksCredential(jobCancellation);
+  const tabLocalMutationRecovery =
+    jobCreateHasTabLocalRecovery(jobCreate) ||
+    hasUnresolvedJobCancellationEvidence(jobCancellation);
+  useEffect(() => {
+    if (!tabLocalMutationRecovery) return;
+    const preventRecoveryLoss = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", preventRecoveryLoss);
+    return () => window.removeEventListener("beforeunload", preventRecoveryLoss);
+  }, [tabLocalMutationRecovery]);
   const currentJobCreateDraft = jobCreateDraft(jobCreate);
 
   return (
@@ -2311,6 +2324,12 @@ export function NmrWorkspace({
           <strong>{authenticationVerificationMessage(authenticationVerification)}</strong>
         </li>
       </ul>
+      {tabLocalMutationRecovery ? (
+        <p className="ambiguous-submission-warning" role="alert">
+          Exact retry details exist only in this tab. Reloading or closing it
+          discards mutation recovery, even if you re-import the credential.
+        </p>
+      ) : null}
       <WorkspacePanel
         preview={currentPreview}
         authenticationVerification={authenticationVerification}

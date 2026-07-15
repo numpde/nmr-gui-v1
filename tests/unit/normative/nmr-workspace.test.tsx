@@ -1806,6 +1806,12 @@ describe("NMR workspace credential and signed workflows", () => {
     });
     const retryButton = screen.getByRole("button", { name: "Retry same submission" });
     expect(retryButton).toBeTruthy();
+    expect(screen.getByText(
+      /Exact retry details exist only in this tab/
+    )).toBeTruthy();
+    const guardedUnload = new Event("beforeunload", { cancelable: true });
+    expect(window.dispatchEvent(guardedUnload)).toBe(false);
+    expect(guardedUnload.defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(retryButton);
     expect(
       screen.getByText(/Starting a different submission could duplicate a Job/)
@@ -1856,6 +1862,12 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(
       screen.queryByLabelText("Unresolved Job submission evidence")
     ).toBeNull();
+    expect(screen.queryByText(
+      /Exact retry details exist only in this tab/
+    )).toBeNull();
+    const safeUnload = new Event("beforeunload", { cancelable: true });
+    expect(window.dispatchEvent(safeUnload)).toBe(true);
+    expect(safeUnload.defaultPrevented).toBe(false);
     expect(operationRef.value).toBe("operation:one");
 
     await user.click(screen.getByRole("button", { name: "Start new submission" }));
@@ -4097,7 +4109,9 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByLabelText(/job:second/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
 
-    expect(screen.getByRole("alert").textContent).toContain(
+    expect(within(
+      screen.getByRole("region", { name: "Job lifecycle" })
+    ).getByRole("alert").textContent).toContain(
       "abandon recovery and evidence for the unresolved cancellation of job:first"
     );
 
