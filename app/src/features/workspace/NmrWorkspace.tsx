@@ -2215,8 +2215,7 @@ export function NmrWorkspace({
     jobCreateLocksCredential(jobCreate) ||
     jobCancellation.status === "confirming" ||
     jobCancellation.status === "preparing" ||
-    jobCancellation.status === "running" ||
-    jobCancellation.status === "unconfirmed";
+    jobCancellation.status === "running";
   const currentJobCreateDraft = jobCreateDraft(jobCreate);
 
   return (

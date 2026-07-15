@@ -3823,7 +3823,7 @@ describe("NMR workspace credential and signed workflows", () => {
       (screen.getByLabelText("Request and response details") as HTMLTextAreaElement).value
     ).toContain('"cause": "network-error"');
     expect((screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement).disabled)
-      .toBe(true);
+      .toBe(false);
 
     await user.click(screen.getByRole("button", { name: "Stop tracking cancellation" }));
     expect(screen.getByText(/No longer retrying this cancellation/)).toBeTruthy();
@@ -4319,7 +4319,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(details).not.toContain("private transport detail");
   });
 
-  it("allows a replacement credential to resolve the same cancellation", async () => {
+  it("allows a replacement credential to retry the same cancellation", async () => {
     const user = userEvent.setup();
     let importCount = 0;
     const importClientSigningJson = vi.fn(async (jsonText: string) => {
@@ -4356,17 +4356,19 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", {
       name: /Confirm cancellation for job:first/
     }));
-    await user.click(await screen.findByRole("button", {
-      name: "Stop tracking cancellation"
-    }));
+    await screen.findByRole("button", { name: "Retry same cancellation" });
+    const evidenceBeforeReplacement = (
+      screen.getByLabelText("Request and response details") as HTMLTextAreaElement
+    ).value;
 
     await replaceCredential(user);
 
-    const resume = screen.getByRole("button", {
+    expect(screen.queryByRole("button", {
       name: "Resume same cancellation"
-    }) as HTMLButtonElement;
-    expect(resume.disabled).toBe(false);
-    await user.click(resume);
+    })).toBeNull();
+    expect((
+      screen.getByLabelText("Request and response details") as HTMLTextAreaElement
+    ).value).toBe(evidenceBeforeReplacement);
     await user.click(screen.getByRole("button", {
       name: "Retry same cancellation"
     }));
