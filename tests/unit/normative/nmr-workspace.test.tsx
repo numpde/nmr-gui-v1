@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
 import {
+  startTransition,
+  useLayoutEffect,
+  useState
+} from "react";
+import {
   act,
   cleanup,
   fireEvent,
@@ -16,7 +21,8 @@ import type {
   SignedAuthenticationVerificationRequest
 } from "../../../src/api/authentication-verification";
 import type {
-  JobCreateResult
+  JobCreateResult,
+  SignedJobCreateRequest
 } from "../../../src/api/job-create";
 import type {
   JobCancellationResult,
@@ -423,6 +429,67 @@ describe("NMR workspace credential and signed workflows", () => {
       screen.queryByText("https://api.example.test/v1/authentication/verify")
     ).toBeNull();
     expect(screen.queryByRole("button", { name: "Verify API authentication" })).toBeNull();
+  });
+
+  it("invalidates an in-flight Job-create lease when a new API origin commits", async () => {
+    const user = userEvent.setup();
+    const nextOrigin = "https://next-api.example.test";
+    let changeOrigin!: () => void;
+    let requestSignal: AbortSignal | undefined;
+    let signalAbortedAtParentLayout = false;
+    let finishCreate!: (result: JobCreateResult) => void;
+    const runJobCreate = vi.fn((request: SignedJobCreateRequest) => {
+      requestSignal = request.signal;
+      return new Promise<JobCreateResult>((resolve) => {
+        finishCreate = resolve;
+      });
+    });
+
+    function OriginChangeHarness() {
+      const [origin, setOrigin] = useState(RUNTIME_CONFIG.nmrApiOrigin);
+      changeOrigin = () => {
+        startTransition(() => setOrigin(nextOrigin));
+      };
+      useLayoutEffect(() => {
+        if (origin !== nextOrigin) return;
+        signalAbortedAtParentLayout = requestSignal?.aborted === true;
+      }, [origin]);
+      return (
+        <NmrWorkspace
+          runtimeConfig={{ nmrApiOrigin: origin }}
+          workspacePorts={{ runJobCreate }}
+        />
+      );
+    }
+
+    render(<OriginChangeHarness />);
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+    await waitFor(() => expect(runJobCreate).toHaveBeenCalledOnce());
+    expect(screen.getByRole("button", { name: "Stop waiting" })).toBeTruthy();
+
+    await act(async () => changeOrigin());
+
+    expect(signalAbortedAtParentLayout).toBe(true);
+    expect(screen.queryByRole("button", { name: "Stop waiting" })).toBeNull();
+    expect(screen.getByText("Submission being recovered")).toBeTruthy();
+    expect((
+      screen.getByLabelText("Request and response details") as HTMLTextAreaElement
+    ).value).toContain("https://api.example.test/v1/jobs");
+
+    await act(async () => {
+      finishCreate({
+        status: "committed",
+        httpStatus: 201,
+        response: validJobCreateResponse({ replayed: false })
+      });
+      await Promise.resolve();
+    });
+    expect((screen.getByRole("button", {
+      name: "Retry same submission"
+    }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("Submission being recovered")).toBeTruthy();
   });
 
   it("shows an explicit HTTPS-required state for local HTTP API origins", async () => {

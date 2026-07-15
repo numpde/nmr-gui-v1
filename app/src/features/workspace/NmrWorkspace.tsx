@@ -715,7 +715,7 @@ export function NmrWorkspace({
     if (jobCreate.tag === "observed") unpinMutationEvidence("job-create");
   }, [jobCreate.tag]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (previousApiOrigin.current === apiClient.origin) return;
     previousApiOrigin.current = apiClient.origin;
     invalidateSignedResults("origin-change");
