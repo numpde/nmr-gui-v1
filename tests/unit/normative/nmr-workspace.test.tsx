@@ -3782,6 +3782,40 @@ describe("NMR workspace credential and signed workflows", () => {
     ).toBeTruthy();
   });
 
+  it("admits AnalysisKind scope only from discovered options", async () => {
+    const user = userEvent.setup();
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
+
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    const analysisKindSelect = screen.getByLabelText(
+      "Analysis kind"
+    ) as HTMLSelectElement;
+    const undiscoveredRef = testAnalysisKindRef("forged");
+    const undiscoveredOption = document.createElement("option");
+    undiscoveredOption.value = undiscoveredRef;
+    undiscoveredOption.textContent = "Forged";
+    analysisKindSelect.append(undiscoveredOption);
+
+    fireEvent.change(analysisKindSelect, {
+      target: { value: undiscoveredRef }
+    });
+
+    expect(getCreateJobSection().getByText("Not selected")).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Create job" }) as HTMLButtonElement)
+        .disabled
+    ).toBe(true);
+
+    await user.selectOptions(analysisKindSelect, "nmr");
+
+    expect(getCreateJobSection().getByText("nmr")).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Create job" }) as HTMLButtonElement)
+        .disabled
+    ).toBe(false);
+  });
+
   it("loads and appends project pages without replacing earlier choices", async () => {
     const user = userEvent.setup();
     let resolveSecondPage!: (result: ProjectListResult) => void;

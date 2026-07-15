@@ -23,10 +23,7 @@ import {
   runAuthenticationVerification,
   type AuthenticationVerificationResult
 } from "../../api/authentication-verification";
-import {
-  requireAnalysisKindRef,
-  type AnalysisKindRef
-} from "../../api/analysis-kind-ref";
+import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import { createApiClient } from "../../api/client";
 import { assertSignedRequestApiOrigin } from "../../api/signed-fetch-transport";
 import {
@@ -3728,16 +3725,17 @@ function AnalysisKindDiscoveryView({
           id="analysis-kind-scope"
           value={selectedAnalysisKindRef ?? ""}
           disabled={disabled}
-          onChange={(event) =>
-            onSelect(
-              event.currentTarget.value === ""
-                ? null
-                : requireAnalysisKindRef(
-                    "Selected analysis kind",
-                    event.currentTarget.value
-                  )
-            )
-          }
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            if (value === "") {
+              onSelect(null);
+              return;
+            }
+            const selected = displayedKinds.find(
+              (kind) => kind.analysisKindRef === value
+            );
+            if (selected !== undefined) onSelect(selected.analysisKindRef);
+          }}
         >
           <option value="">Choose an analysis kind</option>
           {displayedKinds.map((kind) => (
