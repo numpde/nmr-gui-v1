@@ -11,8 +11,15 @@ import {
   parseJobAnalysisResultReadRequestUrl
 } from "../../../src/api/contract";
 import { requireJobRef, type JobRef } from "../../../src/api/job-ref";
+import {
+  requireAnalysisResultRef,
+  type AnalysisResultRef
+} from "../../../src/api/analysis-result-ref";
 
-const RESULT_REF = `analysis_result:sha256:${"a".repeat(64)}`;
+const RESULT_REF = requireAnalysisResultRef(
+  "test AnalysisResult reference",
+  `analysis_result:sha256:${"a".repeat(64)}`
+);
 const JOB_REF = requireJobRef("test Job reference", "job:one");
 
 describe("Job AnalysisResult API contract helpers", () => {
@@ -141,7 +148,7 @@ describe("Job AnalysisResult API contract helpers", () => {
     expect(() =>
       buildJobAnalysisResultReadPath({
         jobRef: JOB_REF,
-        analysisResultRef: "analysis_result:one"
+        analysisResultRef: "analysis_result:one" as AnalysisResultRef
       })
     ).toThrow(
       "Analysis-result reference is required for the job-analysis-result-read path."

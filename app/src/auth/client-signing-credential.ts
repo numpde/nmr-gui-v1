@@ -9,6 +9,7 @@ import {
   DuplicateJsonObjectNameError,
   parseJsonWithUniqueObjectNames
 } from "../protocol/strict-json";
+import { isRecord } from "../protocol/object-shape";
 
 const CLIENT_SIGNING_SCHEMA_ID = "nmr.authority_bootstrap.client_signing.v1";
 
@@ -99,10 +100,10 @@ function parseJsonDocument(jsonText: string): Record<string, unknown> {
     throw new ClientSigningImportError("invalid-json");
   }
 
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+  if (!isRecord(value)) {
     throw new ClientSigningImportError("invalid-document");
   }
-  return value as Record<string, unknown>;
+  return value;
 }
 
 function validateClientSigningDocument(

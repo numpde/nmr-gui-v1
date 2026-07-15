@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { requireJobRef } from "../../../src/api/job-ref";
+import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 
 import {
   acceptCancelledJobWithoutReceipt,
@@ -125,7 +126,10 @@ describe("Job-cancellation workflow", () => {
         jobRef: ATTEMPT.jobRef,
         operationRef: "operation:one",
         replayed: true,
-        requestFingerprint: `sha256:${"a".repeat(64)}`,
+        requestFingerprint: requireSha256Fingerprint(
+          "test fingerprint",
+          `sha256:${"a".repeat(64)}`
+        ),
         state: "cancelled"
       }
     })).toMatchObject({ ...ATTEMPT, status: "committed" });

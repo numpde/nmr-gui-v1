@@ -7,6 +7,8 @@ import type { AnalysisResultListItem } from "../../../src/api/job-analysis-resul
 import type { JobAnalysisResultReadSuccess } from "../../../src/api/job-analysis-result-read";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireProviderRef } from "../../../src/api/provider-ref";
+import { requireAnalysisResultRef } from "../../../src/api/analysis-result-ref";
+import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import {
   AnalysisResultsPanel
 } from "../../../src/features/analysis-results/AnalysisResultsPanel";
@@ -16,13 +18,17 @@ import {
   type AnalysisResultReadState
 } from "../../../src/features/analysis-results/analysis-result-state";
 
-const RESULT_REF = `analysis_result:sha256:${"a".repeat(64)}`;
+const resultRef = (hex: string) =>
+  requireAnalysisResultRef("test AnalysisResult reference", `analysis_result:sha256:${hex}`);
+const fingerprint = (hex: string) =>
+  requireSha256Fingerprint("test fingerprint", `sha256:${hex}`);
+const RESULT_REF = resultRef("a".repeat(64));
 const JOB_REF = requireJobRef("test Job reference", "job:one");
 const item: AnalysisResultListItem = {
   analysisResultRef: RESULT_REF,
   providerRef: requireProviderRef("test provider reference", "provider:one"),
   resultSchemaId: "nmr.result.v1",
-  resultFingerprint: `sha256:${"b".repeat(64)}`,
+  resultFingerprint: fingerprint("b".repeat(64)),
   resultByteLength: 7,
   createdAt: "2026-07-13T10:00:00Z"
 };
@@ -167,7 +173,7 @@ describe("AnalysisResultsPanel", () => {
     expect(admitAnalysisResultRead(state, { ...item })).toBe(item);
     expect(admitAnalysisResultRead(state, {
       ...item,
-      resultFingerprint: `sha256:${"c".repeat(64)}`
+      resultFingerprint: fingerprint("c".repeat(64))
     })).toBeUndefined();
     expect(admitAnalysisResultRead({
       status: "running",
@@ -394,8 +400,8 @@ describe("AnalysisResultsPanel", () => {
         readState={{
           status: "success",
           response: readSuccess(secondBytes, {
-            analysisResultRef: `analysis_result:sha256:${"c".repeat(64)}`,
-            resultFingerprint: `sha256:${"d".repeat(64)}`
+            analysisResultRef: resultRef("c".repeat(64)),
+            resultFingerprint: fingerprint("d".repeat(64))
           })
         }}
       />

@@ -17,14 +17,17 @@ import {
   parseJobCancellationRequestUrl
 } from "./contract";
 import {
-  isPublicNonEmptyText,
-  isSha256Fingerprint
+  isPublicNonEmptyText
 } from "./api-scalars";
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import { isPublicDateTimeString } from "./public-date-time";
 import { serializeJsonIntegerTreeInCanonicalOrder } from "./json-integer-tree";
 import { executeSignedJsonFetch } from "./signed-fetch-transport";
-import { sha256Fingerprint } from "./sha256-fingerprint";
+import {
+  isSha256Fingerprint,
+  sha256Fingerprint,
+  type Sha256Fingerprint
+} from "./sha256-fingerprint";
 import { isJobRef, type JobRef } from "./job-ref";
 
 export type SignedJobCancellationRequest = {
@@ -43,7 +46,7 @@ export type JobCancellationSuccess = {
   jobRef: JobRef;
   operationRef: string;
   replayed: boolean;
-  requestFingerprint: string;
+  requestFingerprint: Sha256Fingerprint;
   state: "cancelled";
 };
 
@@ -202,7 +205,7 @@ async function decodeJobCancellationSuccess(
   ) {
     return malformedSuccess(httpStatus);
   }
-  let requestFingerprint: string;
+  let requestFingerprint: Sha256Fingerprint;
   try {
     requestFingerprint = await sha256Fingerprint(
       serializeJsonIntegerTreeInCanonicalOrder({

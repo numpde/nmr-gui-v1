@@ -3,10 +3,13 @@ import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 import type { ApiClient } from "./client";
 import {
   isAnalysisResultListCursorTokenOrNull,
-  isAnalysisResultRef,
   isPublicNonEmptyText,
-  isSha256Fingerprint
+  isSafeIntegerInRange
 } from "./api-scalars";
+import {
+  isAnalysisResultRef,
+  type AnalysisResultRef
+} from "./analysis-result-ref";
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import {
   ANALYSIS_RESULT_LIST_ITEM_KEYS,
@@ -29,6 +32,10 @@ import {
 } from "./signed-read-failure";
 import { isJobRef, type JobRef } from "./job-ref";
 import { isProviderRef, type ProviderRef } from "./provider-ref";
+import {
+  isSha256Fingerprint,
+  type Sha256Fingerprint
+} from "./sha256-fingerprint";
 
 export type { JobAnalysisResultListQuery } from "./contract";
 
@@ -41,10 +48,10 @@ export type SignedJobAnalysisResultListRequest = {
 };
 
 export type AnalysisResultListItem = {
-  analysisResultRef: string;
+  analysisResultRef: AnalysisResultRef;
   providerRef: ProviderRef;
   resultSchemaId: string;
-  resultFingerprint: string;
+  resultFingerprint: Sha256Fingerprint;
   resultByteLength: number;
   createdAt: string;
 };
@@ -155,9 +162,7 @@ function parseItem(
     !isProviderRef(value.provider_ref) ||
     !isPublicNonEmptyText(value.result_schema_id) ||
     !isSha256Fingerprint(value.result_fingerprint) ||
-    !Number.isSafeInteger(value.result_byte_length) ||
-    (value.result_byte_length as number) < 1 ||
-    (value.result_byte_length as number) > maxResultBytes ||
+    !isSafeIntegerInRange(value.result_byte_length, 1, maxResultBytes) ||
     !isPublicDateTimeString(value.created_at)
   ) {
     return undefined;
@@ -167,7 +172,7 @@ function parseItem(
     providerRef: value.provider_ref,
     resultSchemaId: value.result_schema_id,
     resultFingerprint: value.result_fingerprint,
-    resultByteLength: value.result_byte_length as number,
+    resultByteLength: value.result_byte_length,
     createdAt: value.created_at
   };
 }

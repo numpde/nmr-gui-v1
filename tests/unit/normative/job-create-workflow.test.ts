@@ -3,6 +3,7 @@ import { requireAnalysisKindRef } from "../../../src/api/analysis-kind-ref";
 import { parseJobCreateBody } from "../../../src/api/contract";
 import { jobCreateFingerprints } from "../../../src/api/job-create-identity";
 import { requireJobRef } from "../../../src/api/job-ref";
+import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 
 import {
   beginJobCreateSigning,
@@ -46,6 +47,8 @@ import {
 } from "../../../src/features/workspace/job-create-runtime";
 
 const testJobRef = (value: string) => requireJobRef("test Job reference", value);
+const testFingerprint = (value: string) =>
+  requireSha256Fingerprint("test fingerprint", value);
 const ANALYSIS_KIND_REF = requireAnalysisKindRef("test analysis kind", "nmr");
 
 const DRAFT = {
@@ -235,7 +238,7 @@ describe("Job-create workflow", () => {
     )).toMatchObject({ tag: "collision", attempt: ATTEMPT });
     expect(await observeJobCreateFromSnapshot(
       unconfirmed,
-      { ...snapshot, requestFingerprint: `sha256:${"c".repeat(64)}` }
+      { ...snapshot, requestFingerprint: testFingerprint(`sha256:${"c".repeat(64)}`) }
     )).toMatchObject({ tag: "collision", attempt: ATTEMPT });
   });
 
@@ -564,8 +567,8 @@ describe("Job-create workflow", () => {
       operationRef: DRAFT.identity.operationRef,
       projectRef: ATTEMPT.projectRef,
       replayed: false,
-      requestFingerprint: `sha256:${"a".repeat(64)}`,
-      specificationFingerprint: `sha256:${"b".repeat(64)}`
+      requestFingerprint: testFingerprint(`sha256:${"a".repeat(64)}`),
+      specificationFingerprint: testFingerprint(`sha256:${"b".repeat(64)}`)
     };
 
     expect(

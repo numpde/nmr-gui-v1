@@ -1,6 +1,5 @@
 import {
-  isPublicNonEmptyText,
-  isSha256Fingerprint
+  isPublicNonEmptyText
 } from "./api-scalars";
 import {
   isAnalysisKindRef,
@@ -10,6 +9,10 @@ import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import { JOB_SNAPSHOT_KEYS } from "./contract";
 import { isJobRef, type JobRef } from "./job-ref";
 import { isPublicDateTimeString } from "./public-date-time";
+import {
+  isSha256Fingerprint,
+  type Sha256Fingerprint
+} from "./sha256-fingerprint";
 
 export type JobSnapshot = {
   actorRef: string;
@@ -18,8 +21,8 @@ export type JobSnapshot = {
   jobRef: JobRef;
   operationRef: string;
   projectRef: string;
-  requestFingerprint: string;
-  specificationFingerprint: string;
+  requestFingerprint: Sha256Fingerprint;
+  specificationFingerprint: Sha256Fingerprint;
   state: "submitted" | "cancelled";
 };
 

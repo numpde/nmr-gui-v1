@@ -8,11 +8,18 @@ import {
   type SignedJobAnalysisResultReadRequest
 } from "../../../src/api/job-analysis-result-read";
 import { requireJobRef } from "../../../src/api/job-ref";
+import { requireAnalysisResultRef } from "../../../src/api/analysis-result-ref";
+import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 
 const apiClient = createApiClient({ nmrApiOrigin: "https://api.example.test" });
-const RESULT_REF = `analysis_result:sha256:${"a".repeat(64)}`;
-const HELLO_FINGERPRINT =
-  "sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+const RESULT_REF = requireAnalysisResultRef(
+  "test AnalysisResult reference",
+  `analysis_result:sha256:${"a".repeat(64)}`
+);
+const HELLO_FINGERPRINT = requireSha256Fingerprint(
+  "test fingerprint",
+  "sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+);
 const JOB_REF = requireJobRef("test Job reference", "job:one");
 const expected: ExpectedAnalysisResultRead = {
   jobRef: JOB_REF,

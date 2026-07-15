@@ -5,11 +5,14 @@ import {
   type JobCreateRequestBody
 } from "./contract";
 import { serializeJsonIntegerTreeInCanonicalOrder } from "./json-integer-tree";
-import { sha256Fingerprint } from "./sha256-fingerprint";
+import {
+  sha256Fingerprint,
+  type Sha256Fingerprint
+} from "./sha256-fingerprint";
 
 export type JobCreateFingerprints = {
-  requestFingerprint: string;
-  specificationFingerprint: string;
+  requestFingerprint: Sha256Fingerprint;
+  specificationFingerprint: Sha256Fingerprint;
 };
 
 export async function jobCreateFingerprints(

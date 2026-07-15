@@ -1,5 +1,6 @@
 import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
 import type { JobAnalysisResultReadSuccess } from "../../api/job-analysis-result-read";
+import type { AnalysisResultRef } from "../../api/analysis-result-ref";
 
 type AnalysisResultFailure = {
   status: "error";
@@ -25,7 +26,7 @@ export type AnalysisResultListState =
 
 export type AnalysisResultReadState =
   | { status: "idle" }
-  | { status: "running"; analysisResultRef: string }
+  | { status: "running"; analysisResultRef: AnalysisResultRef }
   | { status: "success"; response: JobAnalysisResultReadSuccess }
   | { status: "error"; item: AnalysisResultListItem; message: string };
 

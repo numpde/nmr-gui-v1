@@ -6,8 +6,7 @@ import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
 import {
-  isPublicNonEmptyText,
-  isSha256Fingerprint
+  isPublicNonEmptyText
 } from "./api-scalars";
 import {
   hasExactKeys,
@@ -34,6 +33,10 @@ import {
 import { isPublicDateTimeString } from "./public-date-time";
 import { isJobRef, type JobRef } from "./job-ref";
 import { executeSignedJsonFetch } from "./signed-fetch-transport";
+import {
+  isSha256Fingerprint,
+  type Sha256Fingerprint
+} from "./sha256-fingerprint";
 
 export type SignedJobCreateRequest = {
   method: "POST";
@@ -54,8 +57,8 @@ export type JobCreateSuccess = {
   operationRef: string;
   projectRef: string;
   replayed: boolean;
-  requestFingerprint: string;
-  specificationFingerprint: string;
+  requestFingerprint: Sha256Fingerprint;
+  specificationFingerprint: Sha256Fingerprint;
 };
 
 export type JobCreateResult =

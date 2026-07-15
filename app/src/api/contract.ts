@@ -11,13 +11,8 @@ import {
 import {
   ANALYSIS_KIND_LIST_CURSOR_PATTERN,
   ANALYSIS_RESULT_LIST_CURSOR_PATTERN,
-  ANALYSIS_RESULT_REF_PATTERN,
-  FINGERPRINT_MAX_LENGTH,
-  FINGERPRINT_MIN_LENGTH,
-  FINGERPRINT_PATTERN,
   isAnalysisKindListCursorToken,
   isAnalysisResultListCursorToken,
-  isAnalysisResultRef,
   isJobListCursorToken,
   isProjectListCursorToken,
   isPublicNonEmptyText,
@@ -26,6 +21,11 @@ import {
   PROJECT_LIST_CURSOR_PATTERN,
   RESOURCE_REF_PATTERN
 } from "./api-scalars";
+import {
+  ANALYSIS_RESULT_REF_PATTERN,
+  isAnalysisResultRef,
+  type AnalysisResultRef
+} from "./analysis-result-ref";
 import {
   isJobRef,
   JOB_REF_MAX_LENGTH,
@@ -41,12 +41,16 @@ import {
   PROVIDER_REF_PATTERN
 } from "./provider-ref";
 import {
+  SHA256_FINGERPRINT_LENGTH,
+  SHA256_FINGERPRINT_PATTERN
+} from "./sha256-fingerprint";
+import {
   jsonInteger,
   serializeJsonIntegerTreeInCanonicalOrder,
   serializeJsonIntegerTreeInPropertyOrder,
   type JsonIntegerTree
 } from "./json-integer-tree";
-import { hasExactKeys } from "../protocol/object-shape";
+import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import {
   DuplicateJsonObjectNameError,
   parseJsonWithUniqueObjectNames
@@ -1587,7 +1591,7 @@ export function parseJobAnalysisResultListRequestUrl(
 
 export type JobAnalysisResultReadPath = {
   jobRef: JobRef;
-  analysisResultRef: string;
+  analysisResultRef: AnalysisResultRef;
 };
 
 export function buildJobAnalysisResultReadPath(
@@ -1755,10 +1759,6 @@ function buildOptionalListQueryPath(
     throw new Error(`${label} query exceeds the API contract query budget.`);
   }
   return `${path}?${queryString}` as `/${string}`;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isPositiveInteger(value: unknown): value is number {
@@ -2421,9 +2421,9 @@ function hasFingerprintSchema(): boolean {
   const schema = getComponentSchema("Fingerprint");
   return (
     schema?.type === "string" &&
-    schema.minLength === FINGERPRINT_MIN_LENGTH &&
-    schema.maxLength === FINGERPRINT_MAX_LENGTH &&
-    schema.pattern === FINGERPRINT_PATTERN &&
+    schema.minLength === SHA256_FINGERPRINT_LENGTH &&
+    schema.maxLength === SHA256_FINGERPRINT_LENGTH &&
+    schema.pattern === SHA256_FINGERPRINT_PATTERN &&
     schema["x-nmr-runtime-validator"] === "require_sha256_fingerprint"
   );
 }

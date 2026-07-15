@@ -2,11 +2,14 @@ import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
 import {
-  canonicalBase64DecodedByteLength,
-  isAnalysisResultRef,
   isPublicNonEmptyText,
-  isSha256Fingerprint
+  isSafeIntegerInRange,
+  parseCanonicalBase64
 } from "./api-scalars";
+import {
+  isAnalysisResultRef,
+  type AnalysisResultRef
+} from "./analysis-result-ref";
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import {
   buildJobAnalysisResultReadPath,
@@ -25,7 +28,11 @@ import {
   type SignedReadFailure,
   type SignedReadFailureMessages
 } from "./signed-read-failure";
-import { sha256Fingerprint } from "./sha256-fingerprint";
+import {
+  isSha256Fingerprint,
+  sha256Fingerprint,
+  type Sha256Fingerprint
+} from "./sha256-fingerprint";
 import { isJobRef, type JobRef } from "./job-ref";
 
 export type { JobAnalysisResultReadPath } from "./contract";
@@ -40,9 +47,9 @@ export type SignedJobAnalysisResultReadRequest = {
 
 export type ExpectedAnalysisResultRead = {
   jobRef: JobRef;
-  analysisResultRef: string;
+  analysisResultRef: AnalysisResultRef;
   resultSchemaId: string;
-  resultFingerprint: string;
+  resultFingerprint: Sha256Fingerprint;
   resultByteLength: number;
   createdAt: string;
 };
@@ -129,26 +136,24 @@ async function decodeSuccess(
     value.result_schema_id !== expected.resultSchemaId ||
     !isSha256Fingerprint(value.result_fingerprint) ||
     value.result_fingerprint !== expected.resultFingerprint ||
-    !Number.isSafeInteger(value.result_byte_length) ||
-    (value.result_byte_length as number) < 1 ||
-    (value.result_byte_length as number) > maxResultBytes ||
+    !isSafeIntegerInRange(value.result_byte_length, 1, maxResultBytes) ||
     value.result_byte_length !== expected.resultByteLength ||
     !isPublicDateTimeString(value.created_at) ||
     value.created_at !== expected.createdAt
   ) {
     return malformedSuccess(httpStatus);
   }
-  const decodedLength = canonicalBase64DecodedByteLength(
+  const canonicalResult = parseCanonicalBase64(
     value.canonical_result_base64
   );
-  if (decodedLength !== value.result_byte_length) {
+  if (canonicalResult?.decodedByteLength !== value.result_byte_length) {
     return malformedSuccess(httpStatus);
   }
   let canonicalResultBytes: Uint8Array;
-  let fingerprint: string;
+  let fingerprint: Sha256Fingerprint;
   try {
     canonicalResultBytes = decodeCanonicalBase64(
-      value.canonical_result_base64 as string
+      canonicalResult.encoded
     );
     fingerprint = await sha256Fingerprint(canonicalResultBytes);
   } catch {
@@ -166,7 +171,7 @@ async function decodeSuccess(
       analysisResultRef: value.analysis_result_ref,
       resultSchemaId: value.result_schema_id,
       resultFingerprint: value.result_fingerprint,
-      resultByteLength: value.result_byte_length as number,
+      resultByteLength: value.result_byte_length,
       createdAt: value.created_at,
       canonicalResultBytes
     }
