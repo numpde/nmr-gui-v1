@@ -13,7 +13,6 @@ import {
   isResourceRef,
   RESOURCE_REF_PATTERN
 } from "./api-scalars";
-import { CANONICAL_BASE64_PATTERN } from "./canonical-base64";
 import {
   ANALYSIS_KIND_LIST_CURSOR_PATTERN,
   ANALYSIS_RESULT_LIST_CURSOR_PATTERN,
@@ -58,6 +57,7 @@ import {
   type JsonIntegerTree
 } from "./json-integer-tree";
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
+import { CANONICAL_BASE64_PATTERN } from "../protocol/canonical-base64";
 import {
   DuplicateJsonObjectNameError,
   parseJsonWithUniqueObjectNames

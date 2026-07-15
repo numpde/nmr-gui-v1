@@ -1,3 +1,5 @@
+import { parseCanonicalBase64 } from "../protocol/canonical-base64";
+import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
@@ -5,12 +7,10 @@ import {
   isPublicNonEmptyText,
   isSafeIntegerInRange
 } from "./api-scalars";
-import { parseCanonicalBase64 } from "./canonical-base64";
 import {
   isAnalysisResultRef,
   type AnalysisResultRef
 } from "./analysis-result-ref";
-import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import {
   buildJobAnalysisResultReadPath,
   getAnalysisResultMaxBytes,

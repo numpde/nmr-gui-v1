@@ -1,4 +1,5 @@
-import { base64Encode, base64UrlEncode } from "./encoding";
+import { parseCanonicalBase64 } from "../protocol/canonical-base64";
+import { base64UrlEncode } from "./encoding";
 
 const ED25519_PKCS8_PREFIX = Uint8Array.from([
   0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04,
@@ -161,19 +162,15 @@ function normalizePemLineEndings(value: string): string {
 }
 
 function decodeCanonicalBase64(value: string): Uint8Array {
-  if (
-    value.length === 0 ||
-    !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)
-  ) {
+  const canonical = parseCanonicalBase64(value);
+  if (canonical === undefined) {
     throw new Error("Malformed base64.");
   }
 
   try {
-    const bytes = Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
-    if (base64Encode(bytes) !== value) {
-      throw new Error("Noncanonical base64.");
-    }
-    return bytes;
+    return Uint8Array.from(atob(canonical.encoded), (character) =>
+      character.charCodeAt(0)
+    );
   } catch {
     throw new Error("Malformed base64.");
   }

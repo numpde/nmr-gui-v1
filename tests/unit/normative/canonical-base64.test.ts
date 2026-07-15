@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseCanonicalBase64 } from "../../../src/api/canonical-base64";
+import { parseCanonicalBase64 } from "../../../src/protocol/canonical-base64";
 
 describe("canonical Base64", () => {
   it.each([
