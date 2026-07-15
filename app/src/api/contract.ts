@@ -58,6 +58,7 @@ const AUTHENTICATION_VERIFICATION_EXTENSIONS = new Set([
 ]);
 const JOB_CREATE_PATH_TEMPLATE = "/v1/jobs";
 const JOB_LIST_PATH_TEMPLATE = "/v1/jobs";
+const JOB_READ_PATH_TEMPLATE = "/v1/jobs/{job_ref}";
 const JOB_CANCELLATION_PATH_TEMPLATE =
   "/v1/jobs/{job_ref}/cancellation";
 const PROJECT_LIST_PATH_TEMPLATE = "/v1/projects";
@@ -73,6 +74,8 @@ const JSON_INTEGER_TREE_SCHEMA = "JsonIntegerTreeV1";
 const PROBLEM_DETAILS_SCHEMA = "ProblemDetailsV1";
 const JOB_CREATE_RESPONSE_SCHEMA = "JobCreateResponseV1";
 const JOB_LIST_RESPONSE_SCHEMA = "JobListResponseV1";
+const JOB_READ_REQUEST_SCHEMA = "JobReadRequestV1";
+const JOB_READ_RESPONSE_SCHEMA = "JobReadResponseV1";
 const JOB_CANCELLATION_REQUEST_SCHEMA = "JobCancellationRequestV1";
 const JOB_CANCELLATION_RESPONSE_SCHEMA = "JobCancellationResponseV1";
 const JOB_SNAPSHOT_SCHEMA = "JobSnapshotV1";
@@ -119,6 +122,10 @@ export const JOB_LIST_RESPONSE_KEYS = [
   "jobs",
   "next_cursor"
 ] as const;
+export const JOB_READ_RESPONSE_SCHEMA_ID = "nmr.job.read.response.v1";
+export const JOB_READ_RESPONSE_KEYS = ["schema_id", "job"] as const;
+const JOB_READ_REQUEST_SCHEMA_ID = "nmr.job.read.request.v1";
+const JOB_READ_REQUEST_KEYS = ["job_ref"] as const;
 export const JOB_CANCELLATION_ACTION = "nmr.job.cancel";
 export const JOB_CANCELLATION_REQUEST_SCHEMA_ID =
   "nmr.job.cancellation.request.v1";
@@ -349,6 +356,14 @@ export function getJobListOperation(): ApiOperation<"GET"> {
   return {
     method: "GET",
     pathTemplate: JOB_LIST_PATH_TEMPLATE
+  };
+}
+
+export function getJobReadOperation(): ApiOperation<"GET"> {
+  getJobReadContractOperation();
+  return {
+    method: "GET",
+    pathTemplate: JOB_READ_PATH_TEMPLATE
   };
 }
 
@@ -995,6 +1010,54 @@ function getJobListContractOperation(): PublicApiOperation {
   return operation;
 }
 
+function getJobReadContractOperation(): PublicApiOperation {
+  getProblemResponseContract();
+  const operation = getContractGetOperation(JOB_READ_PATH_TEMPLATE, "job-read");
+  if (
+    operation["x-nmr-route-name"] !== "job_read" ||
+    operation["x-nmr-action"] !== "nmr.job.read" ||
+    operation["x-nmr-request-schema-id"] !== JOB_READ_REQUEST_SCHEMA_ID ||
+    operation["x-nmr-response-schema-id"] !== JOB_READ_RESPONSE_SCHEMA_ID ||
+    operation["x-nmr-canonicalized"] !== true ||
+    !requiresNmrHttpSignatures(operation.security) ||
+    operation["x-nmr-requires-content-digest"] !== false ||
+    operation["x-nmr-max-body-bytes"] !== 0 ||
+    operation["x-nmr-max-query-bytes"] !== 0 ||
+    !Array.isArray(operation.parameters) ||
+    operation.parameters.length !== 1 ||
+    !hasRequiredPathParameterSchemaRef(
+      operation.parameters,
+      "job_ref",
+      "NonEmptyText"
+    ) ||
+    !hasDeclaredSchemaId(JOB_READ_REQUEST_SCHEMA, JOB_READ_REQUEST_SCHEMA_ID) ||
+    !hasClosedObjectSchema(JOB_READ_REQUEST_SCHEMA, JOB_READ_REQUEST_KEYS) ||
+    !hasExactPropertySchemaRef(
+      JOB_READ_REQUEST_SCHEMA,
+      "job_ref",
+      "NonEmptyText"
+    ) ||
+    !hasReviewedProblemResponseRefs(operation.responses) ||
+    !hasJsonResponseSchema(operation, "200", JOB_READ_RESPONSE_SCHEMA) ||
+    !hasReviewedSchemaId(
+      JOB_READ_RESPONSE_SCHEMA,
+      JOB_READ_RESPONSE_SCHEMA_ID
+    ) ||
+    !hasClosedObjectSchema(JOB_READ_RESPONSE_SCHEMA, JOB_READ_RESPONSE_KEYS) ||
+    !hasExactPropertySchemaRef(
+      JOB_READ_RESPONSE_SCHEMA,
+      "job",
+      JOB_SNAPSHOT_SCHEMA
+    ) ||
+    !hasJobSnapshotSchema()
+  ) {
+    throw new Error(
+      "API contract job-read operation and schema must keep the reviewed shape."
+    );
+  }
+  return operation;
+}
+
 export function buildJobCancellationPath(jobRef: string): `/${string}` {
   getJobCancellationContractOperation();
   if (!isRawSignedPathSegment(jobRef)) {
@@ -1004,6 +1067,41 @@ export function buildJobCancellationPath(jobRef: string): `/${string}` {
     "{job_ref}",
     jobRef
   ) as `/${string}`;
+}
+
+export type JobReadPath = { jobRef: string };
+
+export function buildJobReadPath(input: JobReadPath): `/${string}` {
+  getJobReadContractOperation();
+  if (!isRawSignedPathSegment(input.jobRef)) {
+    throw new Error("Job reference is not safe for the job-read path.");
+  }
+  return JOB_READ_PATH_TEMPLATE.replace(
+    "{job_ref}",
+    input.jobRef
+  ) as `/${string}`;
+}
+
+export function parseJobReadRequestUrl(url: string): JobReadPath {
+  getJobReadContractOperation();
+  const parsed = new URL(url);
+  const jobRef = parseLiteralPathParameter(
+    parsed.pathname,
+    JOB_READ_PATH_TEMPLATE,
+    "{job_ref}",
+    isRawSignedPathSegment
+  );
+  if (
+    parsed.search !== "" ||
+    parsed.hash !== "" ||
+    jobRef === undefined ||
+    parsed.pathname !== JOB_READ_PATH_TEMPLATE.replace("{job_ref}", jobRef)
+  ) {
+    throw new Error(
+      "Signed Job-read request must contain valid literal Job path scope."
+    );
+  }
+  return { jobRef };
 }
 
 type JsonInteger = number & {
@@ -1334,9 +1432,11 @@ export function parseJobAnalysisResultListRequestUrl(
 ): ParsedJobAnalysisResultListRequest {
   const operation = getJobAnalysisResultListContractOperation();
   const parsedUrl = new URL(url);
-  const jobRef = parseLiteralJobRefPath(
+  const jobRef = parseLiteralPathParameter(
     parsedUrl.pathname,
-    JOB_ANALYSIS_RESULT_LIST_PATH_TEMPLATE
+    JOB_ANALYSIS_RESULT_LIST_PATH_TEMPLATE,
+    "{job_ref}",
+    isResourceRef
   );
   if (jobRef === undefined) {
     throw new Error(
@@ -1401,7 +1501,12 @@ export function parseJobAnalysisResultReadRequestUrl(
   const resultSeparator = parsed.pathname.lastIndexOf("/");
   const collectionPath = parsed.pathname.slice(0, resultSeparator);
   const analysisResultRef = parsed.pathname.slice(resultSeparator + 1);
-  const jobRef = parseLiteralJobRefPath(collectionPath, collectionTemplate);
+  const jobRef = parseLiteralPathParameter(
+    collectionPath,
+    collectionTemplate,
+    "{job_ref}",
+    isResourceRef
+  );
   if (
     parsed.search !== "" ||
     parsed.hash !== "" ||
@@ -1419,22 +1524,23 @@ export function parseJobAnalysisResultReadRequestUrl(
   return { jobRef, analysisResultRef };
 }
 
-function parseLiteralJobRefPath(
+function parseLiteralPathParameter(
   pathname: string,
-  template: string
+  template: string,
+  marker: string,
+  accepts: (value: unknown) => value is string
 ): string | undefined {
-  const marker = "{job_ref}";
   const markerIndex = template.indexOf(marker);
   if (markerIndex < 0 || template.indexOf(marker, markerIndex + 1) >= 0) {
-    throw new Error("API contract path must contain exactly one job_ref parameter.");
+    throw new Error("API contract path must contain its parameter exactly once.");
   }
   const prefix = template.slice(0, markerIndex);
   const suffix = template.slice(markerIndex + marker.length);
   if (!pathname.startsWith(prefix) || !pathname.endsWith(suffix)) {
     return undefined;
   }
-  const jobRef = pathname.slice(prefix.length, pathname.length - suffix.length);
-  return jobRef.includes("%") || !isResourceRef(jobRef) ? undefined : jobRef;
+  const value = pathname.slice(prefix.length, pathname.length - suffix.length);
+  return value.includes("%") || !accepts(value) ? undefined : value;
 }
 
 function parseListRequestUrl(

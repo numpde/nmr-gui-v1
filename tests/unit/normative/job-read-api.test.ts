@@ -1,0 +1,161 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { createApiClient } from "../../../src/api/client";
+import {
+  buildJobReadUrl,
+  runJobRead,
+  type SignedJobReadRequest
+} from "../../../src/api/job-read";
+
+const API_CLIENT = createApiClient({ nmrApiOrigin: "https://api.example.test" });
+const JOB_REF = "job:one";
+const JOB = {
+  actor_ref: "principal:one",
+  analysis_kind_ref: "analysis:nmr",
+  created_at: "2026-07-15T00:00:00Z",
+  job_ref: JOB_REF,
+  operation_ref: "operation:one",
+  project_ref: "project:one",
+  request_fingerprint: `sha256:${"a".repeat(64)}`,
+  specification_fingerprint: `sha256:${"b".repeat(64)}`,
+  state: "submitted"
+};
+
+function request(overrides: Partial<SignedJobReadRequest> = {}): SignedJobReadRequest {
+  return {
+    method: "GET",
+    url: buildJobReadUrl(API_CLIENT, { jobRef: JOB_REF }),
+    expectedApiOrigin: API_CLIENT.origin,
+    headers: {},
+    signal: new AbortController().signal,
+    ...overrides
+  };
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "cache-control": "no-store",
+      "content-type": "application/json"
+    }
+  });
+}
+
+describe("Job-read API", () => {
+  it("returns one exact checked Job snapshot", async () => {
+    const result = await runJobRead(
+      request(),
+      vi.fn(async () =>
+        jsonResponse({
+          schema_id: "nmr.job.read.response.v1",
+          job: JOB
+        })
+      )
+    );
+
+    expect(result).toEqual({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: "nmr.job.read.response.v1",
+        job: {
+          actorRef: "principal:one",
+          analysisKindRef: "analysis:nmr",
+          createdAt: "2026-07-15T00:00:00Z",
+          jobRef: JOB_REF,
+          operationRef: "operation:one",
+          projectRef: "project:one",
+          requestFingerprint: `sha256:${"a".repeat(64)}`,
+          specificationFingerprint: `sha256:${"b".repeat(64)}`,
+          state: "submitted"
+        }
+      }
+    });
+  });
+
+  it.each([
+    { schema_id: "wrong", job: JOB },
+    { schema_id: "nmr.job.read.response.v1", job: { ...JOB, job_ref: "job:other" } },
+    { schema_id: "nmr.job.read.response.v1", job: { ...JOB, extra: true } },
+    { schema_id: "nmr.job.read.response.v1", job: JOB, extra: true }
+  ])("rejects response drift", async (body) => {
+    await expect(
+      runJobRead(request(), vi.fn(async () => jsonResponse(body)))
+    ).resolves.toMatchObject({ status: "malformed-success", httpStatus: 200 });
+  });
+
+  it("rejects duplicate response members", async () => {
+    const response = new Response(
+      `{"schema_id":"nmr.job.read.response.v1","job":${JSON.stringify(JOB)},"job":${JSON.stringify(JOB)}}`,
+      {
+        status: 200,
+        headers: {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        }
+      }
+    );
+    await expect(
+      runJobRead(request(), vi.fn(async () => response))
+    ).resolves.toMatchObject({ status: "malformed-success", httpStatus: 200 });
+  });
+
+  it("preserves signed-read authentication failure classification", async () => {
+    const response = new Response(
+      JSON.stringify({
+        type: "urn:nmr-api:problem:authentication-failed",
+        title: "Authentication failed",
+        status: 401,
+        instance: "urn:nmr-api:request:req-1",
+        request_id: "req-1"
+      }),
+      {
+        status: 401,
+        headers: {
+          "cache-control": "no-store",
+          "content-type": "application/problem+json"
+        }
+      }
+    );
+    await expect(
+      runJobRead(request(), vi.fn(async () => response))
+    ).resolves.toMatchObject({ status: "authentication-failure", httpStatus: 401 });
+  });
+
+  it.each([403, 404])(
+    "preserves HTTP %s as an ordinary Problem result",
+    async (status) => {
+      const response = new Response(
+        JSON.stringify({
+          type: "urn:nmr-api:problem:job-unavailable",
+          title: "Job unavailable",
+          status,
+          instance: `urn:nmr-api:request:req-${status}`,
+          request_id: `req-${status}`
+        }),
+        {
+          status,
+          headers: {
+            "cache-control": "no-store",
+            "content-type": "application/problem+json"
+          }
+        }
+      );
+      await expect(
+        runJobRead(request(), vi.fn(async () => response))
+      ).resolves.toMatchObject({ status: "problem", httpStatus: status });
+    }
+  );
+
+  it("rejects a signed URL outside the requested route before fetch", async () => {
+    const fetchImpl = vi.fn();
+    await expect(
+      runJobRead(
+        request({ url: "https://api.example.test/v1/jobs/job:one?extra=true" }),
+        fetchImpl
+      )
+    ).rejects.toThrow();
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
