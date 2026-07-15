@@ -4555,13 +4555,18 @@ describe("NMR workspace credential and signed workflows", () => {
     await selectProjectScope(user);
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByRole("button", { name: "Load more jobs" }));
-    await waitFor(() => expect(screen.getByText(/Conflicting Job metadata/)).toBeTruthy());
+    await within(screen.getByRole("region", { name: "Job list" }))
+      .findByText(/Conflicting Job metadata/);
     expect(
       within(screen.getByRole("region", { name: "Job list" })).getByText(
         /analysis:nmr/
       )
     ).toBeTruthy();
     expect(screen.queryByText(/analysis:conflict/)).toBeNull();
+    expectDeveloperAggregationConflict(
+      "job-list",
+      "Conflicting Job metadata was returned."
+    );
   });
 
   it("rejects a Job operation identity reused across pages", async () => {
@@ -4590,7 +4595,8 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByRole("button", { name: "Load more jobs" }));
 
-    await screen.findByText(/Conflicting Job metadata/);
+    await within(screen.getByRole("region", { name: "Job list" }))
+      .findByText(/Conflicting Job metadata/);
     expect(screen.getByLabelText(/job:first/)).toBeTruthy();
     expect(screen.queryByLabelText(/job:second/)).toBeNull();
   });
@@ -4770,7 +4776,8 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
 
-    await waitFor(() => expect(screen.getByText("Conflicting metadata was returned for a previously verified AnalysisResult.")).toBeTruthy());
+    await within(screen.getByRole("region", { name: "Analysis results" }))
+      .findByText("Conflicting metadata was returned for a previously verified AnalysisResult.");
     expect(screen.getByText("provider:one")).toBeTruthy();
     expect(screen.getByText(FINGERPRINT)).toBeTruthy();
     expect(screen.queryByText(`sha256:${"0".repeat(64)}`)).toBeNull();
@@ -4792,9 +4799,14 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
     await user.click(await screen.findByRole("button", { name: "Load more results" }));
-    await waitFor(() => expect(screen.getByText("Conflicting metadata was returned for a previously verified AnalysisResult.")).toBeTruthy());
+    await within(screen.getByRole("region", { name: "Analysis results" }))
+      .findByText("Conflicting metadata was returned for a previously verified AnalysisResult.");
     expect(screen.getByText("provider:one")).toBeTruthy();
     expect(screen.queryByText("provider:conflict")).toBeNull();
+    expectDeveloperAggregationConflict(
+      "result-list",
+      "Conflicting metadata was returned for a previously verified AnalysisResult."
+    );
   });
 
   it("redacts result-read errors and retries the exact selected metadata", async () => {
@@ -4945,9 +4957,14 @@ describe("NMR workspace credential and signed workflows", () => {
     await selectProjectScope(user);
     await user.click(screen.getByRole("button", { name: "Load more analysis kinds" }));
 
-    await screen.findByText(/Conflicting AnalysisKind metadata/);
+    await within(screen.getByRole("region", { name: "Project scope" }))
+      .findByText(/Conflicting AnalysisKind metadata/);
     expect(screen.getByRole("option", { name: "First (analysis:first)" })).toBeTruthy();
     expect(screen.queryByText("Conflicting")).toBeNull();
+    expectDeveloperAggregationConflict(
+      "analysis-kind-list",
+      "Conflicting AnalysisKind metadata was returned."
+    );
   });
 
   it("rejects conflicting AnalysisKind identity facts on the first page", async () => {
@@ -4972,13 +4989,29 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Load projects" }));
     await user.selectOptions(await screen.findByLabelText("Project"), "project:alpha");
 
-    await screen.findByText(/Conflicting AnalysisKind metadata/);
+    await within(screen.getByRole("region", { name: "Project scope" }))
+      .findByText(/Conflicting AnalysisKind metadata/);
     expect(screen.queryByRole("option", { name: /analysis:first/ })).toBeNull();
   });
 });
 
 function getCreateJobSection() {
   return within(screen.getByRole("region", { name: "Create job" }));
+}
+
+function expectDeveloperAggregationConflict(owner: string, message: string) {
+  const details = screen.getByLabelText(
+    "Request and response details"
+  ) as HTMLTextAreaElement;
+  expect(JSON.parse(details.value)).toMatchObject({
+    owner,
+    outcome: {
+      kind: "client",
+      cause: "aggregation-conflict",
+      responseStatus: 200,
+      message
+    }
+  });
 }
 
 function projectScopeSelect(): HTMLSelectElement {

@@ -152,7 +152,15 @@ type WorkspacePorts = {
 
 type DiscoveryFailure =
   | { status: "invalid"; message: string }
-  | { status: "auth-failure" | "problem" | "malformed-success"; httpStatus: number; title: string }
+  | {
+      status:
+        | "auth-failure"
+        | "problem"
+        | "malformed-success"
+        | "aggregation-conflict";
+      httpStatus: number;
+      title: string;
+    }
   | { status: "timeout" | "network-error"; message: string }
   | { status: "response-too-large"; httpStatus: number; message: string };
 
@@ -216,7 +224,11 @@ type RetainedJobPage = {
 type JobListFailure = RetainedJobPage & (
   | { status: "invalid"; message: string }
   | {
-      status: "auth-failure" | "problem" | "malformed-success";
+      status:
+        | "auth-failure"
+        | "problem"
+        | "malformed-success"
+        | "aggregation-conflict";
       httpStatus: number;
       title: string;
     }
@@ -327,7 +339,10 @@ type DeveloperOutcome =
     }
   | {
       kind: "client";
-      cause: "malformed-response" | "response-too-large";
+      cause:
+        | "malformed-response"
+        | "response-too-large"
+        | "aggregation-conflict";
       responseStatus: number;
       message: string;
     }
@@ -359,6 +374,16 @@ type MutationDeveloperEvidence = Partial<
   Record<MutationOwner, MutationEvidenceRecord>
 >;
 type EvidenceRetention = "replace" | "preserve" | "clear";
+
+type AggregationConflict = {
+  responseStatus: number;
+  message: string;
+};
+
+type ReconciledRead<State> = {
+  state: State;
+  aggregationConflict: AggregationConflict | null;
+};
 
 type SignedBodylessContext<Method extends "GET" | "PUT"> = {
   signedRequest: Awaited<ReturnType<typeof signRfc9421SigningMaterial>> & {
@@ -1168,7 +1193,7 @@ export function NmrWorkspace({
           method: signed.signedRequest.method,
           url: developerSnapshotUrl(signed.signedRequest.url, signed.renderSecrets),
           headers: signed.redactedHeaders,
-          ...developerSnapshotFromDiscoveryResult(result, signed.renderSecrets)
+          ...developerSnapshotFromResult(result, signed.renderSecrets)
         });
       }
       verboseLog({
@@ -1252,13 +1277,14 @@ export function NmrWorkspace({
         signal: workflow.signal
       });
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
-      const nextDiscovery = analysisKindDiscoveryStateFromResult(
+      const update = analysisKindDiscoveryUpdateFromResult(
         result,
         project,
         previousKinds,
         signed.renderSecrets,
         cursor
       );
+      const nextDiscovery = update.state;
       setAnalysisKindDiscovery(nextDiscovery);
       if (
         nextDiscovery.status === "success" &&
@@ -1276,7 +1302,11 @@ export function NmrWorkspace({
           method: signed.signedRequest.method,
           url: developerSnapshotUrl(signed.signedRequest.url, signed.renderSecrets, ["project_ref"]),
           headers: signed.redactedHeaders,
-          ...developerSnapshotFromDiscoveryResult(result, signed.renderSecrets)
+          ...developerSnapshotFromReconciledRead(
+            result,
+            update.aggregationConflict,
+            signed.renderSecrets
+          )
         });
       }
       verboseLog({
@@ -1373,7 +1403,7 @@ export function NmrWorkspace({
       if (!signedRequestLifetimes.isCurrent(workflow)) {
         return;
       }
-      const nextJobList = jobListStateFromResult(
+      const update = jobListUpdateFromResult(
         result,
         apiClient.origin,
         signedJobList.renderSecrets,
@@ -1381,6 +1411,7 @@ export function NmrWorkspace({
         cursor !== undefined,
         cursor
       );
+      const nextJobList = update.state;
       setJobList(nextJobList);
       if (nextJobList.status === "success") {
         const freshJobs =
@@ -1419,7 +1450,11 @@ export function NmrWorkspace({
             ["project_ref"]
           ),
           headers: signedJobList.redactedHeaders,
-          ...developerSnapshotFromResult(result, signedJobList.renderSecrets)
+          ...developerSnapshotFromReconciledRead(
+            result,
+            update.aggregationConflict,
+            signedJobList.renderSecrets
+          )
         });
       }
       verboseLog({
@@ -1749,21 +1784,24 @@ export function NmrWorkspace({
         signal: workflow.signal
       });
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
-      setAnalysisResults(
-        analysisResultListStateFromResult(
-          result,
-          previousResults,
-          cursor,
-          signed.renderSecrets
-        )
+      const update = analysisResultListUpdateFromResult(
+        result,
+        previousResults,
+        cursor,
+        signed.renderSecrets
       );
+      setAnalysisResults(update.state);
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot({
           owner: "result-list",
           method: "GET",
           url: developerSnapshotUrl(signed.signedRequest.url, signed.renderSecrets),
           headers: signed.redactedHeaders,
-          ...developerSnapshotFromResult(result, signed.renderSecrets)
+          ...developerSnapshotFromReconciledRead(
+            result,
+            update.aggregationConflict,
+            signed.renderSecrets
+          )
         });
       }
       verboseLog({
@@ -4128,6 +4166,8 @@ function authenticationVerificationStateFromResult(
 function developerSnapshotFromResult(
   result:
     | AuthenticationVerificationResult
+    | ProjectListResult
+    | AnalysisKindListResult
     | JobListResult
     | JobCreateResult
     | JobAnalysisResultListResult
@@ -4184,6 +4224,24 @@ function developerSnapshotFromResult(
   return developerResponseOutcome(result.httpStatus, result, secrets);
 }
 
+function developerSnapshotFromReconciledRead(
+  result: AnalysisKindListResult | JobListResult | JobAnalysisResultListResult,
+  aggregationConflict: AggregationConflict | null,
+  secrets: readonly string[]
+): Pick<DeveloperSnapshot, "outcome"> {
+  if (aggregationConflict === null) {
+    return developerSnapshotFromResult(result, secrets);
+  }
+  return {
+    outcome: {
+      kind: "client",
+      cause: "aggregation-conflict",
+      responseStatus: aggregationConflict.responseStatus,
+      message: redactText(aggregationConflict.message, secrets)
+    }
+  };
+}
+
 function developerSnapshotFromUnconfirmedJobCreateResult(
   result: Extract<JobCreateResult, { status: "unconfirmed" }>,
   secrets: readonly string[]
@@ -4218,45 +4276,6 @@ function developerSnapshotFromUnconfirmedJobCreateResult(
         }
       };
   }
-}
-
-function developerSnapshotFromDiscoveryResult(
-  result: ProjectListResult | AnalysisKindListResult,
-  secrets: readonly string[] = []
-): Pick<DeveloperSnapshot, "outcome"> {
-  if (result.status === "network-error" || result.status === "timeout") {
-    return {
-      outcome: {
-        kind: "transport",
-        cause: result.status,
-        message: redactText(result.message, secrets)
-      }
-    };
-  }
-  if (result.status === "response-too-large") {
-    return {
-      outcome: {
-        kind: "client",
-        cause: "response-too-large",
-        responseStatus: result.httpStatus,
-        message: redactText(result.message, secrets)
-      }
-    };
-  }
-  if (result.status === "malformed-success") {
-    return {
-      outcome: {
-        kind: "client",
-        cause: "malformed-response",
-        responseStatus: result.httpStatus,
-        message: redactText(result.problem.title, secrets)
-      }
-    };
-  }
-  if (result.status === "success") {
-    return { outcome: { kind: "response", status: result.httpStatus } };
-  }
-  return developerResponseOutcome(result.httpStatus, result, secrets);
 }
 
 function developerResponseOutcome(
@@ -4308,13 +4327,13 @@ function projectDiscoveryStateFromResult(
   };
 }
 
-function analysisKindDiscoveryStateFromResult(
+function analysisKindDiscoveryUpdateFromResult(
   result: AnalysisKindListResult,
   projectRef: string,
   previousKinds: AnalysisKindListItem[],
   secrets: readonly string[],
   retryCursor?: string
-): AnalysisKindDiscoveryState {
+): ReconciledRead<AnalysisKindDiscoveryState> {
   if (result.status === "success") {
     const analysisKinds = appendExactUniqueBy(
       retryCursor === undefined ? [] : previousKinds,
@@ -4323,28 +4342,41 @@ function analysisKindDiscoveryStateFromResult(
       sameAnalysisKindItem
     );
     if (analysisKinds === undefined) {
+      const aggregationConflict = {
+        responseStatus: result.httpStatus,
+        message: "Conflicting AnalysisKind metadata was returned."
+      };
       return {
-        status: "malformed-success",
-        httpStatus: result.httpStatus,
-        title: "Conflicting AnalysisKind metadata was returned across pages.",
-        projectRef,
-        analysisKinds: previousKinds,
-        ...(retryCursor === undefined ? {} : { retryCursor })
+        state: {
+          status: "aggregation-conflict",
+          httpStatus: result.httpStatus,
+          title: aggregationConflict.message,
+          projectRef,
+          analysisKinds: previousKinds,
+          ...(retryCursor === undefined ? {} : { retryCursor })
+        },
+        aggregationConflict
       };
     }
     return {
-      status: "success",
-      httpStatus: result.httpStatus,
-      projectRef,
-      analysisKinds,
-      nextCursor: result.response.nextCursor
+      state: {
+        status: "success",
+        httpStatus: result.httpStatus,
+        projectRef,
+        analysisKinds,
+        nextCursor: result.response.nextCursor
+      },
+      aggregationConflict: null
     };
   }
   return {
-    ...discoveryFailureFromResult(result, secrets),
-    projectRef,
-    analysisKinds: previousKinds,
-    ...(retryCursor === undefined ? {} : { retryCursor })
+    state: {
+      ...discoveryFailureFromResult(result, secrets),
+      projectRef,
+      analysisKinds: previousKinds,
+      ...(retryCursor === undefined ? {} : { retryCursor })
+    },
+    aggregationConflict: null
   };
 }
 
@@ -4399,31 +4431,37 @@ function discoveryMessage(state: DiscoveryFailure, fallback: string): string {
   return state.message;
 }
 
-function jobListStateFromResult(
+function jobListUpdateFromResult(
   result: JobListResult,
   apiOrigin: string,
   secrets: readonly string[] = [],
   previousResponse: JobListSuccess | null = null,
   appendPage = false,
   retryCursor?: string
-): JobListState {
+): ReconciledRead<JobListState> {
   const retained = {
     ...(previousResponse === null ? {} : { response: previousResponse }),
     ...(retryCursor === undefined ? {} : { retryCursor })
   };
   if (result.status === "network-error" || result.status === "timeout") {
     return {
-      status: result.status,
-      message: redactText(result.message, secrets),
-      ...retained
+      state: {
+        status: result.status,
+        message: redactText(result.message, secrets),
+        ...retained
+      },
+      aggregationConflict: null
     };
   }
   if (result.status === "response-too-large") {
     return {
-      status: result.status,
-      httpStatus: result.httpStatus,
-      message: redactText(result.message, secrets),
-      ...retained
+      state: {
+        status: result.status,
+        httpStatus: result.httpStatus,
+        message: redactText(result.message, secrets),
+        ...retained
+      },
+      aggregationConflict: null
     };
   }
   if (result.status === "success") {
@@ -4433,27 +4471,40 @@ function jobListStateFromResult(
       appendPage
     );
     if (jobs === undefined) {
+      const aggregationConflict = {
+        responseStatus: result.httpStatus,
+        message: "Conflicting Job metadata was returned."
+      };
       return {
-        status: "malformed-success",
-        httpStatus: result.httpStatus,
-        title: "Conflicting Job metadata was returned across pages.",
-        ...retained
+        state: {
+          status: "aggregation-conflict",
+          httpStatus: result.httpStatus,
+          title: aggregationConflict.message,
+          ...retained
+        },
+        aggregationConflict
       };
     }
     return {
-      ...result,
-      apiOrigin,
-      response: {
-        ...result.response,
-        jobs
-      }
+      state: {
+        ...result,
+        apiOrigin,
+        response: {
+          ...result.response,
+          jobs
+        }
+      },
+      aggregationConflict: null
     };
   }
   return {
-    status: result.status,
-    httpStatus: result.httpStatus,
-    title: redactText(result.problem.title, secrets),
-    ...retained
+    state: {
+      status: result.status,
+      httpStatus: result.httpStatus,
+      title: redactText(result.problem.title, secrets),
+      ...retained
+    },
+    aggregationConflict: null
   };
 }
 
@@ -4571,12 +4622,12 @@ function analysisResultItems(state: AnalysisResultListState): AnalysisResultList
     : [];
 }
 
-function analysisResultListStateFromResult(
+function analysisResultListUpdateFromResult(
   result: JobAnalysisResultListResult,
   previousResults: AnalysisResultListItem[],
   cursor: string | undefined,
   secrets: readonly string[]
-): AnalysisResultListState {
+): ReconciledRead<AnalysisResultListState> {
   if (result.status === "success") {
     const results = reconcileAnalysisResultItems(
       previousResults,
@@ -4584,28 +4635,41 @@ function analysisResultListStateFromResult(
       cursor !== undefined
     );
     if (results === undefined) {
-      return {
-        status: "error",
-        results: previousResults,
-        ...(cursor === undefined ? {} : { retryCursor: cursor }),
+      const aggregationConflict = {
+        responseStatus: result.httpStatus,
         message:
           "Conflicting metadata was returned for a previously verified AnalysisResult."
       };
+      return {
+        state: {
+          status: "error",
+          results: previousResults,
+          ...(cursor === undefined ? {} : { retryCursor: cursor }),
+          message: aggregationConflict.message
+        },
+        aggregationConflict
+      };
     }
     return {
-      status: "success",
-      results,
-      nextCursor: result.response.nextCursor
+      state: {
+        status: "success",
+        results,
+        nextCursor: result.response.nextCursor
+      },
+      aggregationConflict: null
     };
   }
   const message = "message" in result
     ? result.message
     : `${result.problem.title} (${result.httpStatus})`;
   return {
-    status: "error",
-    results: previousResults,
-    ...(cursor === undefined ? {} : { retryCursor: cursor }),
-    message: redactText(message, secrets)
+    state: {
+      status: "error",
+      results: previousResults,
+      ...(cursor === undefined ? {} : { retryCursor: cursor }),
+      message: redactText(message, secrets)
+    },
+    aggregationConflict: null
   };
 }
 
@@ -4776,6 +4840,8 @@ function jobListMessage(jobList: Exclude<JobListState, { status: "success" }>): 
       return `Problem (${jobList.httpStatus}): ${jobList.title}`;
     case "malformed-success":
       return `Malformed job-list response (${jobList.httpStatus}): ${jobList.title}`;
+    case "aggregation-conflict":
+      return `Job-list conflict (${jobList.httpStatus}): ${jobList.title}`;
     case "network-error":
       return `Network error: ${jobList.message}`;
     case "timeout":
