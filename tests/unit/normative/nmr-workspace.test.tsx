@@ -928,6 +928,70 @@ describe("NMR workspace credential and signed workflows", () => {
     ).toBe("The current action has not produced signed request details.");
   });
 
+  it("retains signed request evidence when the job-list port throws", async () => {
+    const user = userEvent.setup();
+    const privateFailure = "private job-list adapter failure";
+    const runJobList = vi.fn().mockRejectedValue(new Error(privateFailure));
+    render(
+      <NmrWorkspace
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={{ runJobList }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+
+    await screen.findByText("Job list could not be loaded.");
+    const details = screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement;
+    expect(JSON.parse(details.value)).toMatchObject({
+      owner: "job-list",
+      method: "GET",
+      outcome: {
+        kind: "client",
+        cause: "port-failure",
+        message: "The job-list port failed after signed request handoff."
+      }
+    });
+    expect(details.value).not.toContain(privateFailure);
+    expect(details.value).not.toContain("project:alpha");
+    expect(details.value).toContain("project_ref=%5Bredacted%5D");
+  });
+
+  it("distinguishes response processing from a job-list port failure", async () => {
+    const user = userEvent.setup();
+    const privateFailure = "private response accessor failure";
+    const result = {
+      status: "success",
+      httpStatus: 200,
+      get response(): never {
+        throw new Error(privateFailure);
+      }
+    } as JobListResult;
+    const runJobList = vi.fn(async () => result);
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList
+    }} />);
+
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+
+    await screen.findByText("Job list could not be loaded.");
+    const details = screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement;
+    expect(JSON.parse(details.value).outcome).toEqual({
+      kind: "client",
+      cause: "response-processing-failure",
+      message: "The job-list response could not be processed."
+    });
+    expect(details.value).not.toContain(privateFailure);
+  });
+
   it("keeps 403 distinct from authentication failure", async () => {
     const user = userEvent.setup();
     const verificationResults: AuthenticationVerificationResult[] = [
@@ -4734,8 +4798,18 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
     await waitFor(() => expect(runJobAnalysisResultList).toHaveBeenCalledOnce());
+    const pendingDetails = screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement;
+    const pendingSnapshot = JSON.parse(pendingDetails.value);
+    expect(pendingSnapshot).toMatchObject({ owner: "result-list", method: "GET" });
+    expect(pendingSnapshot).not.toHaveProperty("outcome");
+    expect(pendingDetails.value).not.toContain("job:first");
     await user.click(screen.getByLabelText(/job:second/));
     expect(resultSignal?.aborted).toBe(true);
+    expect(pendingDetails.value).toBe(
+      "The current action has not produced signed request details."
+    );
     resolveResults({
       status: "success",
       httpStatus: 200,
@@ -4756,6 +4830,76 @@ describe("NMR workspace credential and signed workflows", () => {
     await Promise.resolve();
     expect(screen.queryByText("provider:stale")).toBeNull();
     expect(screen.getByText("Results have not been checked.")).toBeTruthy();
+  });
+
+  it("tracks a pending result read and retains safe evidence on port failure", async () => {
+    const user = userEvent.setup();
+    const resultRef = `analysis_result:sha256:${"d".repeat(64)}`;
+    const listedResult = {
+      analysisResultRef: resultRef,
+      providerRef: "provider:one",
+      resultSchemaId: "nmr.result.v1",
+      resultFingerprint: FINGERPRINT,
+      resultByteLength: 7,
+      createdAt: "2026-07-13T10:00:00Z"
+    };
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobAnalysisResultList = vi.fn(
+      async (): Promise<JobAnalysisResultListResult> => ({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: "nmr.job.analysis_result.list.response.v1",
+          jobRef: "job:first",
+          results: [listedResult],
+          nextCursor: null
+        }
+      })
+    );
+    let rejectRead!: (reason: unknown) => void;
+    const runJobAnalysisResultRead = vi.fn(
+      () => new Promise<JobAnalysisResultReadResult>((_resolve, reject) => {
+        rejectRead = reject;
+      })
+    );
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobAnalysisResultList,
+      runJobAnalysisResultRead
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Refresh results" }));
+    await user.click(await screen.findByRole("button", { name: /Open result/ }));
+    await waitFor(() => expect(runJobAnalysisResultRead).toHaveBeenCalledOnce());
+
+    const details = screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement;
+    expect(JSON.parse(details.value)).toMatchObject({
+      owner: "result-read",
+      method: "GET"
+    });
+    expect(JSON.parse(details.value)).not.toHaveProperty("outcome");
+    expect(details.value).not.toContain(resultRef);
+    expect(details.value).not.toContain(FINGERPRINT);
+
+    const privateFailure = `private ${resultRef} ${FINGERPRINT}`;
+    rejectRead(new Error(privateFailure));
+    await screen.findByText("Selected result could not be read.");
+    expect(JSON.parse(details.value).outcome).toEqual({
+      kind: "client",
+      cause: "port-failure",
+      message: "The result-read port failed after signed request handoff."
+    });
+    expect(details.value).not.toContain(privateFailure);
+    expect(screen.getByRole("button", { name: "Retry selected result" })).toBeTruthy();
   });
 
   it("surfaces the transport response limit without duplicating its size policy", async () => {

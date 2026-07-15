@@ -348,7 +348,10 @@ type DeveloperOutcome =
     }
   | {
       kind: "client";
-      cause: "port-failure" | "stopped-waiting";
+      cause:
+        | "port-failure"
+        | "response-processing-failure"
+        | "stopped-waiting";
       message: string;
     };
 
@@ -361,6 +364,9 @@ type DeveloperSnapshot = {
 };
 
 type MutationOwner = "job-create" | "job-cancellation";
+type ReadDeveloperOwner = Exclude<DeveloperSnapshot["owner"], MutationOwner>;
+type ReadDeveloperSnapshot = DeveloperSnapshot & { owner: ReadDeveloperOwner };
+type ReadFailurePhase = "port" | "response-processing";
 type MutationDeveloperSnapshot = DeveloperSnapshot & { owner: MutationOwner };
 type DeveloperDetails = {
   snapshot: DeveloperSnapshot;
@@ -1061,8 +1067,10 @@ export function NmrWorkspace({
     }
 
     setAuthenticationVerification({ status: "running" });
+    let requestSnapshot: ReadDeveloperSnapshot | null = null;
+    let failurePhase!: ReadFailurePhase;
     try {
-      const signedVerification = await buildSignedBodylessContext({
+      const signedVerification = await buildSignedBodylessContext<"GET">({
         credential,
         url: ports.buildAuthenticationVerificationUrl(apiClient),
         ports
@@ -1070,21 +1078,22 @@ export function NmrWorkspace({
       if (!signedRequestLifetimes.isCurrent(workflow)) {
         return;
       }
+      requestSnapshot = developerSnapshotFromSignedRead(
+        "authentication-verification",
+        signedVerification
+      );
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
-        setDeveloperSnapshot({
-          owner: "authentication-verification",
-          method: signedVerification.signedRequest.method,
-          url: signedVerification.signedRequest.url,
-          headers: signedVerification.redactedHeaders
-        });
+        setDeveloperSnapshot(requestSnapshot);
       }
 
+      failurePhase = "port";
       const result = await ports.runAuthenticationVerification({
         method: "GET",
         url: signedVerification.signedRequest.url,
         headers: signedVerification.signedRequest.headers,
         signal: workflow.signal
       });
+      failurePhase = "response-processing";
       if (!signedRequestLifetimes.isCurrent(workflow)) {
         return;
       }
@@ -1096,10 +1105,7 @@ export function NmrWorkspace({
       );
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot({
-          owner: "authentication-verification",
-          method: signedVerification.signedRequest.method,
-          url: signedVerification.signedRequest.url,
-          headers: signedVerification.redactedHeaders,
+          ...requestSnapshot,
           ...developerSnapshotFromResult(
             result,
             signedVerification.renderSecrets
@@ -1116,12 +1122,16 @@ export function NmrWorkspace({
       if (!signedRequestLifetimes.isCurrent(workflow)) {
         return;
       }
-      setAuthenticationVerification({
-        status: "invalid",
-        message: "Authentication verification could not be signed."
-      });
+      const message = requestSnapshot === null
+        ? "Authentication verification could not be signed."
+        : "Authentication verification failed.";
+      setAuthenticationVerification({ status: "invalid", message });
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
-        setDeveloperSnapshot(null);
+        setDeveloperSnapshot(
+          requestSnapshot === null
+            ? null
+            : developerSnapshotFromReadFailure(requestSnapshot, failurePhase)
+        );
       }
     } finally {
       signedRequestLifetimes.releaseController(workflow);
@@ -1151,32 +1161,32 @@ export function NmrWorkspace({
       loadingMore: cursor !== undefined,
       ...(cursor === undefined ? {} : { loadingCursor: cursor })
     });
+    let requestSnapshot: ReadDeveloperSnapshot | null = null;
+    let failurePhase!: ReadFailurePhase;
     try {
       const url = ports.buildProjectListUrl(apiClient, {
         limit: PROJECT_LIST_MAX_ITEMS,
         ...(cursor === undefined ? {} : { cursor })
       });
-      const signed = await buildSignedBodylessContext({
+      const signed = await buildSignedBodylessContext<"GET">({
         credential,
         url,
         ports,
         scopeSecrets: paginationRenderSecrets([], cursor)
       });
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
+      requestSnapshot = developerSnapshotFromSignedRead("project-list", signed);
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
-        setDeveloperSnapshot({
-          owner: "project-list",
-          method: signed.signedRequest.method,
-          url: developerSnapshotUrl(signed.signedRequest.url, signed.renderSecrets),
-          headers: signed.redactedHeaders
-        });
+        setDeveloperSnapshot(requestSnapshot);
       }
+      failurePhase = "port";
       const result = await ports.runProjectList({
         method: "GET",
         url: signed.signedRequest.url,
         headers: signed.signedRequest.headers,
         signal: workflow.signal
       });
+      failurePhase = "response-processing";
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
       const nextDiscovery = projectDiscoveryStateFromResult(
         result,
@@ -1197,10 +1207,7 @@ export function NmrWorkspace({
       }
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot({
-          owner: "project-list",
-          method: signed.signedRequest.method,
-          url: developerSnapshotUrl(signed.signedRequest.url, signed.renderSecrets),
-          headers: signed.redactedHeaders,
+          ...requestSnapshot,
           ...developerSnapshotFromResult(result, signed.renderSecrets)
         });
       }
@@ -1212,14 +1219,21 @@ export function NmrWorkspace({
       });
     } catch (error) {
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
+      const message = requestSnapshot === null
+        ? safeDiscoveryActionError(error, "Project list could not be signed.")
+        : "Project list could not be loaded.";
       setProjectDiscovery({
         status: "invalid",
-        message: safeDiscoveryActionError(error, "Project list could not be signed."),
+        message,
         projects: previousProjects,
         ...(cursor === undefined ? {} : { retryCursor: cursor })
       });
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
-        setDeveloperSnapshot(null);
+        setDeveloperSnapshot(
+          requestSnapshot === null
+            ? null
+            : developerSnapshotFromReadFailure(requestSnapshot, failurePhase)
+        );
       }
     } finally {
       signedRequestLifetimes.releaseController(workflow);
@@ -1254,13 +1268,15 @@ export function NmrWorkspace({
       loadingMore: cursor !== undefined,
       ...(cursor === undefined ? {} : { loadingCursor: cursor })
     });
+    let requestSnapshot: ReadDeveloperSnapshot | null = null;
+    let failurePhase!: ReadFailurePhase;
     try {
       const url = ports.buildAnalysisKindListUrl(apiClient, {
         projectRef: project,
         limit: ANALYSIS_KIND_LIST_MAX_ITEMS,
         ...(cursor === undefined ? {} : { cursor })
       });
-      const signed = await buildSignedBodylessContext({
+      const signed = await buildSignedBodylessContext<"GET">({
         credential,
         url,
         ports,
@@ -1270,20 +1286,22 @@ export function NmrWorkspace({
         )
       });
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
+      requestSnapshot = developerSnapshotFromSignedRead(
+        "analysis-kind-list",
+        signed,
+        ["project_ref"]
+      );
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
-        setDeveloperSnapshot({
-          owner: "analysis-kind-list",
-          method: signed.signedRequest.method,
-          url: developerSnapshotUrl(signed.signedRequest.url, signed.renderSecrets, ["project_ref"]),
-          headers: signed.redactedHeaders
-        });
+        setDeveloperSnapshot(requestSnapshot);
       }
+      failurePhase = "port";
       const result = await ports.runAnalysisKindList({
         method: "GET",
         url: signed.signedRequest.url,
         headers: signed.signedRequest.headers,
         signal: workflow.signal
       });
+      failurePhase = "response-processing";
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
       const update = analysisKindDiscoveryUpdateFromResult(
         result,
@@ -1306,10 +1324,7 @@ export function NmrWorkspace({
       }
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot({
-          owner: "analysis-kind-list",
-          method: signed.signedRequest.method,
-          url: developerSnapshotUrl(signed.signedRequest.url, signed.renderSecrets, ["project_ref"]),
-          headers: signed.redactedHeaders,
+          ...requestSnapshot,
           ...developerSnapshotFromReconciledRead(
             result,
             update.aggregationConflict,
@@ -1325,15 +1340,22 @@ export function NmrWorkspace({
       });
     } catch (error) {
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
+      const message = requestSnapshot === null
+        ? safeDiscoveryActionError(error, "Analysis kinds could not be signed.")
+        : "Analysis kinds could not be loaded.";
       setAnalysisKindDiscovery({
         status: "invalid",
-        message: safeDiscoveryActionError(error, "Analysis kinds could not be signed."),
+        message,
         projectRef: project,
         analysisKinds: previousKinds,
         ...(cursor === undefined ? {} : { retryCursor: cursor })
       });
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
-        setDeveloperSnapshot(null);
+        setDeveloperSnapshot(
+          requestSnapshot === null
+            ? null
+            : developerSnapshotFromReadFailure(requestSnapshot, failurePhase)
+        );
       }
     } finally {
       signedRequestLifetimes.releaseController(workflow);
@@ -1371,13 +1393,15 @@ export function NmrWorkspace({
       loadingMore: cursor !== undefined,
       ...(cursor === undefined ? {} : { loadingCursor: cursor })
     });
+    let requestSnapshot: ReadDeveloperSnapshot | null = null;
+    let failurePhase!: ReadFailurePhase;
     try {
       const url = ports.buildJobListUrl(apiClient, {
         projectRef,
         limit: JOB_LIST_MAX_ITEMS,
         ...(cursor === undefined ? {} : { cursor })
       });
-      const signedJobList = await buildSignedBodylessContext({
+      const signedJobList = await buildSignedBodylessContext<"GET">({
         credential,
         url,
         ports,
@@ -1389,25 +1413,23 @@ export function NmrWorkspace({
       if (!signedRequestLifetimes.isCurrent(workflow)) {
         return;
       }
+      requestSnapshot = developerSnapshotFromSignedRead(
+        "job-list",
+        signedJobList,
+        ["project_ref"]
+      );
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
-        setDeveloperSnapshot({
-          owner: "job-list",
-          method: signedJobList.signedRequest.method,
-          url: developerSnapshotUrl(
-            signedJobList.signedRequest.url,
-            signedJobList.renderSecrets,
-            ["project_ref"]
-          ),
-          headers: signedJobList.redactedHeaders
-        });
+        setDeveloperSnapshot(requestSnapshot);
       }
 
+      failurePhase = "port";
       const result = await ports.runJobList({
         method: "GET",
         url: signedJobList.signedRequest.url,
         headers: signedJobList.signedRequest.headers,
         signal: workflow.signal
       });
+      failurePhase = "response-processing";
       if (!signedRequestLifetimes.isCurrent(workflow)) {
         return;
       }
@@ -1450,14 +1472,7 @@ export function NmrWorkspace({
       }
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot({
-          owner: "job-list",
-          method: signedJobList.signedRequest.method,
-          url: developerSnapshotUrl(
-            signedJobList.signedRequest.url,
-            signedJobList.renderSecrets,
-            ["project_ref"]
-          ),
-          headers: signedJobList.redactedHeaders,
+          ...requestSnapshot,
           ...developerSnapshotFromReconciledRead(
             result,
             update.aggregationConflict,
@@ -1475,14 +1490,21 @@ export function NmrWorkspace({
       if (!signedRequestLifetimes.isCurrent(workflow)) {
         return;
       }
+      const message = requestSnapshot === null
+        ? safeSignedActionError(error, "Job list could not be signed.")
+        : "Job list could not be loaded.";
       setJobList({
         status: "invalid",
-        message: safeSignedActionError(error, "Job list could not be signed."),
+        message,
         ...(previousResponse === null ? {} : { response: previousResponse }),
         ...(cursor === undefined ? {} : { retryCursor: cursor })
       });
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
-        setDeveloperSnapshot(null);
+        setDeveloperSnapshot(
+          requestSnapshot === null
+            ? null
+            : developerSnapshotFromReadFailure(requestSnapshot, failurePhase)
+        );
       }
     } finally {
       signedRequestLifetimes.releaseController(workflow);
@@ -1568,7 +1590,7 @@ export function NmrWorkspace({
     let requestSnapshot: MutationDeveloperSnapshot | null = null;
     try {
       const url = ports.buildJobCancellationUrl(apiClient, attempt.jobRef);
-      const signed = await buildSignedBodylessContext({
+      const signed = await buildSignedBodylessContext<"PUT">({
         method: "PUT",
         credential,
         url,
@@ -1772,25 +1794,33 @@ export function NmrWorkspace({
       ...(cursor === undefined ? {} : { loadingCursor: cursor })
     });
     setAnalysisResultRead({ status: "idle" });
+    let requestSnapshot: ReadDeveloperSnapshot | null = null;
+    let failurePhase!: ReadFailurePhase;
     try {
       const url = ports.buildJobAnalysisResultListUrl(apiClient, {
         jobRef,
         limit: JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS,
         ...(cursor === undefined ? {} : { cursor })
       });
-      const signed = await buildSignedBodylessContext({
+      const signed = await buildSignedBodylessContext<"GET">({
         credential,
         url,
         ports,
         scopeSecrets: paginationRenderSecrets([jobRef], cursor)
       });
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
+      requestSnapshot = developerSnapshotFromSignedRead("result-list", signed);
+      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+        setDeveloperSnapshot(requestSnapshot);
+      }
+      failurePhase = "port";
       const result = await ports.runJobAnalysisResultList({
         method: "GET",
         url: signed.signedRequest.url,
         headers: signed.signedRequest.headers,
         signal: workflow.signal
       });
+      failurePhase = "response-processing";
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
       const update = analysisResultListUpdateFromResult(
         result,
@@ -1801,10 +1831,7 @@ export function NmrWorkspace({
       setAnalysisResults(update.state);
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot({
-          owner: "result-list",
-          method: "GET",
-          url: developerSnapshotUrl(signed.signedRequest.url, signed.renderSecrets),
-          headers: signed.redactedHeaders,
+          ...requestSnapshot,
           ...developerSnapshotFromReconciledRead(
             result,
             update.aggregationConflict,
@@ -1820,14 +1847,21 @@ export function NmrWorkspace({
       });
     } catch (error) {
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
+      const message = requestSnapshot === null
+        ? safeSignedActionError(error, "Accepted results could not be requested.")
+        : "Accepted results could not be requested.";
       setAnalysisResults({
         status: "error",
         results: previousResults,
         ...(cursor === undefined ? {} : { retryCursor: cursor }),
-        message: safeSignedActionError(error, "Accepted results could not be requested.")
+        message
       });
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
-        setDeveloperSnapshot(null);
+        setDeveloperSnapshot(
+          requestSnapshot === null
+            ? null
+            : developerSnapshotFromReadFailure(requestSnapshot, failurePhase)
+        );
       }
     } finally {
       signedRequestLifetimes.releaseController(workflow);
@@ -1857,18 +1891,25 @@ export function NmrWorkspace({
       resultByteLength: item.resultByteLength,
       createdAt: item.createdAt
     };
+    let requestSnapshot: ReadDeveloperSnapshot | null = null;
+    let failurePhase!: ReadFailurePhase;
     try {
       const url = ports.buildJobAnalysisResultReadUrl(apiClient, {
         jobRef,
         analysisResultRef: item.analysisResultRef
       });
-      const signed = await buildSignedBodylessContext({
+      const signed = await buildSignedBodylessContext<"GET">({
         credential,
         url,
         ports,
         scopeSecrets: [jobRef, item.analysisResultRef, item.resultFingerprint]
       });
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
+      requestSnapshot = developerSnapshotFromSignedRead("result-read", signed);
+      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+        setDeveloperSnapshot(requestSnapshot);
+      }
+      failurePhase = "port";
       const result = await ports.runJobAnalysisResultRead(
         {
           method: "GET",
@@ -1878,16 +1919,14 @@ export function NmrWorkspace({
         },
         expected
       );
+      failurePhase = "response-processing";
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
       setAnalysisResultRead(
         analysisResultReadStateFromResult(result, item, signed.renderSecrets)
       );
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot({
-          owner: "result-read",
-          method: "GET",
-          url: developerSnapshotUrl(signed.signedRequest.url, signed.renderSecrets),
-          headers: signed.redactedHeaders,
+          ...requestSnapshot,
           ...developerSnapshotFromResult(result, signed.renderSecrets)
         });
       }
@@ -1899,13 +1938,20 @@ export function NmrWorkspace({
       });
     } catch (error) {
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
+      const message = requestSnapshot === null
+        ? safeSignedActionError(error, "Selected result could not be read.")
+        : "Selected result could not be read.";
       setAnalysisResultRead({
         status: "error",
         item,
-        message: safeSignedActionError(error, "Selected result could not be read.")
+        message
       });
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
-        setDeveloperSnapshot(null);
+        setDeveloperSnapshot(
+          requestSnapshot === null
+            ? null
+            : developerSnapshotFromReadFailure(requestSnapshot, failurePhase)
+        );
       }
     } finally {
       signedRequestLifetimes.releaseController(workflow);
@@ -4168,6 +4214,40 @@ function authenticationVerificationStateFromResult(
     status: "problem",
     httpStatus: result.httpStatus,
     title: redactText(result.problem.title, secrets)
+  };
+}
+
+function developerSnapshotFromSignedRead(
+  owner: ReadDeveloperOwner,
+  signed: SignedBodylessContext<"GET">,
+  sensitiveQueryNames: readonly string[] = []
+): ReadDeveloperSnapshot {
+  return {
+    owner,
+    method: signed.signedRequest.method,
+    url: developerSnapshotUrl(
+      signed.signedRequest.url,
+      signed.renderSecrets,
+      sensitiveQueryNames
+    ),
+    headers: signed.redactedHeaders
+  };
+}
+
+function developerSnapshotFromReadFailure(
+  requestSnapshot: ReadDeveloperSnapshot,
+  phase: ReadFailurePhase
+): ReadDeveloperSnapshot {
+  const portFailed = phase === "port";
+  return {
+    ...requestSnapshot,
+    outcome: {
+      kind: "client",
+      cause: portFailed ? "port-failure" : "response-processing-failure",
+      message: portFailed
+        ? `The ${requestSnapshot.owner} port failed after signed request handoff.`
+        : `The ${requestSnapshot.owner} response could not be processed.`
+    }
   };
 }
 

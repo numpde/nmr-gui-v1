@@ -45,4 +45,12 @@ describe("verbose logging", () => {
       status: 401
     });
   });
+
+  it("does not let a failing console sink escape into workflow code", () => {
+    vi.spyOn(console, "log").mockImplementation(() => {
+      throw new Error("console unavailable");
+    });
+
+    expect(() => verboseLog({ enabled: true, label: "probe" })).not.toThrow();
+  });
 });

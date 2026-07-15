@@ -12,10 +12,14 @@ export function verboseLog(event: VerboseLogEvent): void {
     return;
   }
 
-  console.log(`[nmr-gui] ${event.label}`, {
-    ...(event.headers === undefined
-      ? {}
-      : { headers: redactHeaderPreview(event.headers) }),
-    ...(event.status === undefined ? {} : { status: event.status })
-  });
+  try {
+    console.log(`[nmr-gui] ${event.label}`, {
+      ...(event.headers === undefined
+        ? {}
+        : { headers: redactHeaderPreview(event.headers) }),
+      ...(event.status === undefined ? {} : { status: event.status })
+    });
+  } catch {
+    // Optional diagnostics cannot control workflow state.
+  }
 }
