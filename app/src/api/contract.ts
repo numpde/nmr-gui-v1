@@ -1211,6 +1211,65 @@ export function buildJobAnalysisResultListPath(
   );
 }
 
+export type ParsedJobAnalysisResultListRequest = Readonly<{
+  jobRef: string;
+  limit: number;
+  cursor?: string;
+}>;
+
+export function parseJobAnalysisResultListRequestUrl(
+  url: string
+): ParsedJobAnalysisResultListRequest {
+  const operation = getJobAnalysisResultListContractOperation();
+  const parsed = new URL(url);
+  const jobRef = parseLiteralJobRefPath(
+    parsed.pathname,
+    JOB_ANALYSIS_RESULT_LIST_PATH_TEMPLATE
+  );
+  if (jobRef === undefined || parsed.hash !== "") {
+    throw new Error(
+      "Signed Job-analysis-result-list request must contain one valid literal job_ref path scope."
+    );
+  }
+  for (const name of parsed.searchParams.keys()) {
+    if (name !== "limit" && name !== "cursor") {
+      throw new Error(
+        "Signed Job-analysis-result-list request contains an unsupported query field."
+      );
+    }
+  }
+  const limits = parsed.searchParams.getAll("limit");
+  const cursors = parsed.searchParams.getAll("cursor");
+  if (limits.length > 1 || cursors.length > 1) {
+    throw new Error(
+      "Signed Job-analysis-result-list request must not duplicate query fields."
+    );
+  }
+  const cursor = cursors[0];
+  if (cursor !== undefined && !isAnalysisResultListCursorToken(cursor)) {
+    throw new Error(
+      "Signed Job-analysis-result-list request has an invalid cursor."
+    );
+  }
+  const limit = limits.length === 0
+    ? JOB_ANALYSIS_RESULT_LIST_DEFAULT_LIMIT
+    : parseSignedJobAnalysisResultListLimit(limits[0]!);
+  const maxQueryBytes = operation["x-nmr-max-query-bytes"];
+  if (
+    !isPositiveInteger(maxQueryBytes) ||
+    byteLength(parsed.search.slice(1)) > maxQueryBytes
+  ) {
+    throw new Error(
+      "Signed Job-analysis-result-list query exceeds the API contract query budget."
+    );
+  }
+  return {
+    jobRef,
+    limit,
+    ...(cursor === undefined ? {} : { cursor })
+  };
+}
+
 export type JobAnalysisResultReadPath = {
   jobRef: string;
   analysisResultRef: string;
@@ -1234,6 +1293,75 @@ export function buildJobAnalysisResultReadPath(
     "{job_ref}",
     input.jobRef
   ).replace("{analysis_result_ref}", input.analysisResultRef) as `/${string}`;
+}
+
+export function parseJobAnalysisResultReadRequestUrl(
+  url: string
+): JobAnalysisResultReadPath {
+  getJobAnalysisResultReadContractOperation();
+  const parsed = new URL(url);
+  const resultMarker = "/{analysis_result_ref}";
+  if (!JOB_ANALYSIS_RESULT_READ_PATH_TEMPLATE.endsWith(resultMarker)) {
+    throw new Error(
+      "API contract job-analysis-result-read path must end with its result parameter."
+    );
+  }
+  const collectionTemplate = JOB_ANALYSIS_RESULT_READ_PATH_TEMPLATE.slice(
+    0,
+    -resultMarker.length
+  );
+  const resultSeparator = parsed.pathname.lastIndexOf("/");
+  const collectionPath = parsed.pathname.slice(0, resultSeparator);
+  const analysisResultRef = parsed.pathname.slice(resultSeparator + 1);
+  const jobRef = parseLiteralJobRefPath(collectionPath, collectionTemplate);
+  if (
+    parsed.search !== "" ||
+    parsed.hash !== "" ||
+    jobRef === undefined ||
+    analysisResultRef.includes("%") ||
+    !isAnalysisResultRef(analysisResultRef) ||
+    parsed.pathname !== JOB_ANALYSIS_RESULT_READ_PATH_TEMPLATE
+      .replace("{job_ref}", jobRef)
+      .replace("{analysis_result_ref}", analysisResultRef)
+  ) {
+    throw new Error(
+      "Signed Job-analysis-result-read request must contain valid literal result path scope."
+    );
+  }
+  return { jobRef, analysisResultRef };
+}
+
+function parseLiteralJobRefPath(
+  pathname: string,
+  template: string
+): string | undefined {
+  const marker = "{job_ref}";
+  const markerIndex = template.indexOf(marker);
+  if (markerIndex < 0 || template.indexOf(marker, markerIndex + 1) >= 0) {
+    throw new Error("API contract path must contain exactly one job_ref parameter.");
+  }
+  const prefix = template.slice(0, markerIndex);
+  const suffix = template.slice(markerIndex + marker.length);
+  if (!pathname.startsWith(prefix) || !pathname.endsWith(suffix)) {
+    return undefined;
+  }
+  const jobRef = pathname.slice(prefix.length, pathname.length - suffix.length);
+  return jobRef.includes("%") || !isResourceRef(jobRef) ? undefined : jobRef;
+}
+
+function parseSignedJobAnalysisResultListLimit(value: string): number {
+  if (!/^[1-9][0-9]*$/.test(value)) {
+    throw new Error(
+      "Signed Job-analysis-result-list request has an invalid limit."
+    );
+  }
+  const limit = Number(value);
+  if (!Number.isInteger(limit) || limit > JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS) {
+    throw new Error(
+      "Signed Job-analysis-result-list request has an invalid limit."
+    );
+  }
+  return limit;
 }
 
 function buildOptionalListQueryPath(

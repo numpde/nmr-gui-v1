@@ -2,7 +2,6 @@ import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
 import {
-  isAnalysisResultListCursorToken,
   isAnalysisResultListCursorTokenOrNull,
   isAnalysisResultRef,
   isPublicNonEmptyText,
@@ -13,10 +12,10 @@ import { hasExactKeys, isRecord } from "./api-response-shape";
 import {
   ANALYSIS_RESULT_LIST_ITEM_KEYS,
   buildJobAnalysisResultListPath,
-  JOB_ANALYSIS_RESULT_LIST_DEFAULT_LIMIT,
   JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS,
   JOB_ANALYSIS_RESULT_LIST_RESPONSE_KEYS,
   JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
+  parseJobAnalysisResultListRequestUrl,
   type JobAnalysisResultListQuery
 } from "./contract";
 import { isPublicDateTimeString } from "./public-date-time";
@@ -80,7 +79,7 @@ export async function runJobAnalysisResultList(
   request: SignedJobAnalysisResultListRequest,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobAnalysisResultListResult> {
-  const scope = listScopeFromSignedRequest(request.url);
+  const scope = parseJobAnalysisResultListRequestUrl(request.url);
   const result = await executeSignedJsonFetch(request, fetchImpl);
   if (result.kind === "response") {
     return decodeSuccess(result.httpStatus, result.bodyText, scope);
@@ -88,72 +87,10 @@ export async function runJobAnalysisResultList(
   return mapSignedReadFailure(result, FAILURE_MESSAGES);
 }
 
-type SignedListScope = { jobRef: string; limit: number };
-
-function listScopeFromSignedRequest(url: string): SignedListScope {
-  const parsed = new URL(url);
-  const match = /^\/v1\/jobs\/([^/]+)\/analysis-results$/.exec(
-    parsed.pathname
-  );
-  const jobRef = literalPathSegment(match?.[1]);
-  if (!isResourceRef(jobRef) || parsed.hash !== "") {
-    throw new Error(
-      "Signed Job-analysis-result-list request must contain one valid job_ref path scope."
-    );
-  }
-  for (const name of parsed.searchParams.keys()) {
-    if (name !== "limit" && name !== "cursor") {
-      throw new Error(
-        "Signed Job-analysis-result-list request contains an unsupported query field."
-      );
-    }
-  }
-  const limits = parsed.searchParams.getAll("limit");
-  const cursors = parsed.searchParams.getAll("cursor");
-  if (limits.length > 1 || cursors.length > 1) {
-    throw new Error(
-      "Signed Job-analysis-result-list request must not duplicate query fields."
-    );
-  }
-  if (cursors.length === 1 && !isAnalysisResultListCursorToken(cursors[0])) {
-    throw new Error(
-      "Signed Job-analysis-result-list request has an invalid cursor."
-    );
-  }
-  const limit =
-    limits.length === 0
-      ? JOB_ANALYSIS_RESULT_LIST_DEFAULT_LIMIT
-      : parseSignedLimit(limits[0]!);
-  return { jobRef, limit };
-}
-
-function parseSignedLimit(value: string): number {
-  if (!/^[1-9][0-9]*$/.test(value)) {
-    throw new Error(
-      "Signed Job-analysis-result-list request has an invalid limit."
-    );
-  }
-  const limit = Number(value);
-  if (
-    !Number.isInteger(limit) ||
-    limit < 1 ||
-    limit > JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS
-  ) {
-    throw new Error(
-      "Signed Job-analysis-result-list request has an invalid limit."
-    );
-  }
-  return limit;
-}
-
-function literalPathSegment(value: string | undefined): string | undefined {
-  return value === undefined || value.includes("%") ? undefined : value;
-}
-
 function decodeSuccess(
   httpStatus: number,
   bodyText: string,
-  scope: SignedListScope
+  scope: { jobRef: string; limit: number }
 ): JobAnalysisResultListResult {
   try {
     if (httpStatus !== 200) return malformedSuccess(httpStatus);

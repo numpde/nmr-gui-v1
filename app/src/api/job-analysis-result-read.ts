@@ -14,6 +14,7 @@ import {
   getJobAnalysisResultReadMaxResponseBytes,
   JOB_ANALYSIS_RESULT_READ_RESPONSE_KEYS,
   JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
+  parseJobAnalysisResultReadRequestUrl,
   type JobAnalysisResultReadPath
 } from "./contract";
 import { isPublicDateTimeString } from "./public-date-time";
@@ -77,7 +78,7 @@ export async function runJobAnalysisResultRead(
   expected: ExpectedAnalysisResultRead,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobAnalysisResultReadResult> {
-  const requestScope = readScopeFromSignedRequest(request.url);
+  const requestScope = parseJobAnalysisResultReadRequestUrl(request.url);
   if (
     requestScope.jobRef !== expected.jobRef ||
     requestScope.analysisResultRef !== expected.analysisResultRef
@@ -93,32 +94,6 @@ export async function runJobAnalysisResultRead(
     return decodeSuccess(result.httpStatus, result.bodyText, expected);
   }
   return mapSignedReadFailure(result, FAILURE_MESSAGES);
-}
-
-function readScopeFromSignedRequest(url: string): {
-  jobRef: string;
-  analysisResultRef: string;
-} {
-  const parsed = new URL(url);
-  const match =
-    /^\/v1\/jobs\/([^/]+)\/analysis-results\/([^/]+)$/.exec(parsed.pathname);
-  const jobRef = literalPathSegment(match?.[1]);
-  const analysisResultRef = literalPathSegment(match?.[2]);
-  if (
-    parsed.search !== "" ||
-    parsed.hash !== "" ||
-    !isResourceRef(jobRef) ||
-    !isAnalysisResultRef(analysisResultRef)
-  ) {
-    throw new Error(
-      "Signed Job-analysis-result-read request must contain valid literal result path scope."
-    );
-  }
-  return { jobRef, analysisResultRef };
-}
-
-function literalPathSegment(value: string | undefined): string | undefined {
-  return value === undefined || value.includes("%") ? undefined : value;
 }
 
 async function decodeSuccess(
