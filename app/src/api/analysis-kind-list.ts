@@ -6,9 +6,9 @@ import {
 } from "./analysis-kind-ref";
 import type { ApiClient } from "./client";
 import {
-  isPublicNonEmptyText,
-  isResourceRef
+  isPublicNonEmptyText
 } from "./api-scalars";
+import { isResourceRef, type ResourceRef } from "./resource-ref";
 import {
   isAnalysisKindListCursorTokenOrNull,
   type AnalysisKindListCursorToken
@@ -49,7 +49,7 @@ export type AnalysisKindListItem = {
 
 type AnalysisKindListSuccess = {
   schemaId: typeof ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID;
-  projectRef: string;
+  projectRef: ResourceRef;
   analysisKinds: AnalysisKindListItem[];
   nextCursor: AnalysisKindListCursorToken | null;
 };
@@ -97,7 +97,7 @@ export async function runAnalysisKindList(
 function decodeAnalysisKindListSuccess(
   httpStatus: number,
   bodyText: string,
-  scope: { projectRef: string; limit: number }
+  scope: { projectRef: ResourceRef; limit: number }
 ): AnalysisKindListResult {
   try {
     if (httpStatus !== 200) return malformedSuccess(httpStatus);

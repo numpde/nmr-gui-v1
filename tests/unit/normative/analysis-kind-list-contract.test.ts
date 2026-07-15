@@ -7,9 +7,14 @@ import {
   parseAnalysisKindListRequestUrl
 } from "../../../src/api/contract";
 import type { AnalysisKindListCursorToken } from "../../../src/api/list-cursor-token";
+import {
+  requireResourceRef,
+  type ResourceRef
+} from "../../../src/api/resource-ref";
 import { testAnalysisKindListCursor } from "../helpers/list-cursor-token";
 
 describe("analysis-kind-list API contract helper", () => {
+  const projectRef = requireResourceRef("test project", "project:alpha");
   it("selects the reviewed signed bodyless operation and closed response", () => {
     expect(getAnalysisKindListOperation()).toEqual({
       method: "GET",
@@ -24,7 +29,7 @@ describe("analysis-kind-list API contract helper", () => {
   it("builds the required Project scope before optional pagination", () => {
     expect(
       buildAnalysisKindListPath({
-        projectRef: "project:alpha",
+        projectRef,
         limit: 25,
         cursor: testAnalysisKindListCursor("bmV4dA")
       })
@@ -48,16 +53,18 @@ describe("analysis-kind-list API contract helper", () => {
 
   it.each(["", " project:alpha", "project:alpha ", "Project:alpha", "alpha"])(
     "rejects invalid project_ref %s",
-    (projectRef) => {
-      expect(() => buildAnalysisKindListPath({ projectRef })).toThrow(
-        "Project reference is required for the analysis-kind-list query."
-      );
+    (invalidProjectRef) => {
+      expect(() =>
+        buildAnalysisKindListPath({
+          projectRef: invalidProjectRef as ResourceRef
+        })
+      ).toThrow("Project reference is required for the analysis-kind-list query.");
     }
   );
 
   it.each([0, 101, 1.5, Number.NaN])("rejects invalid limit %s", (limit) => {
     expect(() =>
-      buildAnalysisKindListPath({ projectRef: "project:alpha", limit })
+      buildAnalysisKindListPath({ projectRef, limit })
     ).toThrow("Analysis-kind-list limit must match the API contract bounds.");
   });
 
@@ -66,7 +73,7 @@ describe("analysis-kind-list API contract helper", () => {
     (cursor) => {
       expect(() =>
         buildAnalysisKindListPath({
-          projectRef: "project:alpha",
+          projectRef,
           cursor: cursor as AnalysisKindListCursorToken
         })
       ).toThrow(
@@ -78,7 +85,7 @@ describe("analysis-kind-list API contract helper", () => {
   it("enforces the query byte budget", () => {
     expect(() =>
       buildAnalysisKindListPath({
-        projectRef: "project:alpha",
+        projectRef,
         cursor: testAnalysisKindListCursor("a".repeat(2052))
       })
     ).toThrow("Analysis-kind-list query exceeds the API contract query budget.");

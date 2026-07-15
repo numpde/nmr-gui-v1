@@ -9,10 +9,13 @@ import {
   type AnalysisKindRef
 } from "./analysis-kind-ref";
 import {
-  isPublicNonEmptyText,
-  isResourceRef,
-  RESOURCE_REF_PATTERN
+  isPublicNonEmptyText
 } from "./api-scalars";
+import {
+  isResourceRef,
+  RESOURCE_REF_PATTERN,
+  type ResourceRef
+} from "./resource-ref";
 import {
   ANALYSIS_KIND_LIST_CURSOR_PATTERN,
   ANALYSIS_RESULT_LIST_CURSOR_PATTERN,
@@ -539,7 +542,7 @@ function getProjectListContractOperation(): PublicApiOperation {
       "next_cursor",
       "ProjectListCursorToken"
     ) ||
-    getComponentSchema("ResourceRef")?.pattern !== RESOURCE_REF_PATTERN
+    !hasResourceRefSchema()
   ) {
     throw new Error(
       "API contract project-list operation and schemas must keep the reviewed shapes."
@@ -610,7 +613,7 @@ function getAnalysisKindListContractOperation(): PublicApiOperation {
       "next_cursor",
       "AnalysisKindListCursorToken"
     ) ||
-    getComponentSchema("ResourceRef")?.pattern !== RESOURCE_REF_PATTERN ||
+    !hasResourceRefSchema() ||
     !hasAnalysisKindRefSchema()
   ) {
     throw new Error(
@@ -1480,7 +1483,7 @@ export function parseProjectListRequestUrl(url: string): {
 }
 
 export type AnalysisKindListQuery = {
-  projectRef: string;
+  projectRef: ResourceRef;
   limit?: number;
   cursor?: AnalysisKindListCursorToken;
 };
@@ -1508,7 +1511,7 @@ export function buildAnalysisKindListPath(
 }
 
 export function parseAnalysisKindListRequestUrl(url: string): {
-  projectRef: string;
+  projectRef: ResourceRef;
   limit: number;
   cursor?: AnalysisKindListCursorToken;
 } {
@@ -2386,6 +2389,15 @@ function hasJobRefSchema(): boolean {
     schema.maxLength === JOB_REF_MAX_LENGTH &&
     schema.pattern === JOB_REF_PATTERN &&
     schema["x-nmr-runtime-validator"] === "require_job_ref"
+  );
+}
+
+function hasResourceRefSchema(): boolean {
+  const schema = getComponentSchema("ResourceRef");
+  return (
+    schema?.type === "string" &&
+    schema.pattern === RESOURCE_REF_PATTERN &&
+    schema["x-nmr-runtime-validator"] === "require_resource_ref"
   );
 }
 

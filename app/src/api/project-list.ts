@@ -1,7 +1,7 @@
 import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
-import { isResourceRef } from "./api-scalars";
+import { isResourceRef, type ResourceRef } from "./resource-ref";
 import {
   isProjectListCursorTokenOrNull,
   type ProjectListCursorToken
@@ -35,7 +35,7 @@ export type SignedProjectListRequest = {
   signal: AbortSignal;
 };
 
-export type ProjectListItem = { projectRef: string };
+export type ProjectListItem = { projectRef: ResourceRef };
 
 type ProjectListSuccess = {
   schemaId: typeof PROJECT_LIST_RESPONSE_SCHEMA_ID;

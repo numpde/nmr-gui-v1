@@ -91,6 +91,7 @@ import type {
   JobListCursorToken,
   ProjectListCursorToken
 } from "../../api/list-cursor-token";
+import type { ResourceRef } from "../../api/resource-ref";
 import {
   buildJobListUrl,
   runJobList,
@@ -265,10 +266,10 @@ type ProjectDiscoveryState =
 
 type AnalysisKindDiscoveryState =
   | { status: "idle" }
-  | { status: "running"; projectRef: string; analysisKinds: AnalysisKindListItem[]; loadingMore: boolean; loadingCursor?: AnalysisKindListCursorToken }
-  | { status: "success"; httpStatus: number; projectRef: string; analysisKinds: AnalysisKindListItem[]; nextCursor: AnalysisKindListCursorToken | null }
+  | { status: "running"; projectRef: ResourceRef; analysisKinds: AnalysisKindListItem[]; loadingMore: boolean; loadingCursor?: AnalysisKindListCursorToken }
+  | { status: "success"; httpStatus: number; projectRef: ResourceRef; analysisKinds: AnalysisKindListItem[]; nextCursor: AnalysisKindListCursorToken | null }
   | (DiscoveryFailure & {
-      projectRef: string;
+      projectRef: ResourceRef;
       analysisKinds: AnalysisKindListItem[];
       retryCursor?: AnalysisKindListCursorToken;
     });
@@ -517,8 +518,8 @@ export function NmrWorkspace({
   const [projectDiscovery, setProjectDiscovery] = useState<ProjectDiscoveryState>({ status: "idle" });
   const [analysisKindDiscovery, setAnalysisKindDiscovery] =
     useState<AnalysisKindDiscoveryState>({ status: "idle" });
-  const [projectRef, setProjectRef] = useState("");
-  const projectRefRef = useRef("");
+  const [projectRef, setProjectRef] = useState<ResourceRef | null>(null);
+  const projectRefRef = useRef<ResourceRef | null>(null);
   const [jobList, setJobList] = useState<JobListState>({ status: "idle" });
   const [selectedJobRef, setSelectedJobRef] = useState<JobRef | null>(null);
   const selectedJobRefRef = useRef<JobRef | null>(null);
@@ -818,8 +819,8 @@ export function NmrWorkspace({
     setAuthenticationVerification({ status: "idle" });
     setProjectDiscovery({ status: "idle" });
     setAnalysisKindDiscovery({ status: "idle" });
-    projectRefRef.current = "";
-    setProjectRef("");
+    projectRefRef.current = null;
+    setProjectRef(null);
     setJobList({ status: "idle" });
     selectedJobRefRef.current = null;
     setSelectedJobRef(null);
@@ -883,7 +884,7 @@ export function NmrWorkspace({
     };
   }, []);
 
-  function updateProjectRef(nextProjectRef: string) {
+  function updateProjectRef(nextProjectRef: ResourceRef | null) {
     if (!jobCreateCanChangeScope(jobCreate)) {
       return;
     }
@@ -916,7 +917,7 @@ export function NmrWorkspace({
         createJobSubmissionIdentity
       )
     );
-    if (nextProjectRef !== "") {
+    if (nextProjectRef !== null) {
       void runAnalysisKindDiscovery(nextProjectRef);
     }
   }
@@ -1342,12 +1343,12 @@ export function NmrWorkspace({
       if (
         nextDiscovery.status === "success" &&
         nextDiscovery.nextCursor === null &&
-        projectRefRef.current !== "" &&
+        projectRefRef.current !== null &&
         !nextDiscovery.projects.some(
           (project) => project.projectRef === projectRefRef.current
         )
       ) {
-        updateProjectRef("");
+        updateProjectRef(null);
       }
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot({
@@ -1385,7 +1386,7 @@ export function NmrWorkspace({
   }
 
   async function runAnalysisKindDiscovery(
-    project: string,
+    project: ResourceRef,
     cursor?: AnalysisKindListCursorToken
   ) {
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
@@ -1514,6 +1515,15 @@ export function NmrWorkspace({
   async function runJobListFromCurrentCredential(cursor?: JobListCursorToken) {
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
     const workflow = signedRequestLifetimes.begin("job-list");
+    if (projectRef === null) {
+      setJobList({
+        status: "invalid",
+        message: "Select a project before listing jobs."
+      });
+      signedRequestLifetimes.cancel("job-list");
+      setDeveloperSnapshot(null);
+      return;
+    }
     if (
       credential === null ||
       !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
@@ -2116,6 +2126,7 @@ export function NmrWorkspace({
   function submitJobCreate() {
     if (
       importMode !== null ||
+      projectRef === null ||
       credential === null ||
       !previewMatchesCurrentCredential(
         preview,
@@ -2731,10 +2742,12 @@ export function NmrWorkspace({
         onAnalysisKindRefChange={updateAnalysisKindRef}
         onLoadProjects={() => void runProjectDiscovery()}
         onLoadMoreProjects={(cursor) => void runProjectDiscovery(cursor)}
-        onLoadAnalysisKinds={() => void runAnalysisKindDiscovery(projectRef)}
-        onLoadMoreAnalysisKinds={(cursor) =>
-          void runAnalysisKindDiscovery(projectRef, cursor)
-        }
+        onLoadAnalysisKinds={() => {
+          if (projectRef !== null) void runAnalysisKindDiscovery(projectRef);
+        }}
+        onLoadMoreAnalysisKinds={(cursor) => {
+          if (projectRef !== null) void runAnalysisKindDiscovery(projectRef, cursor);
+        }}
         onRunJobList={() => void runJobListFromCurrentCredential()}
         onLoadMoreJobs={(cursor) => void runJobListFromCurrentCredential(cursor)}
         onSelectJob={selectJob}
@@ -2851,7 +2864,7 @@ function WorkspacePanel({
   authenticationVerification: AuthenticationVerificationState;
   projectDiscovery: ProjectDiscoveryState;
   analysisKindDiscovery: AnalysisKindDiscoveryState;
-  projectRef: string;
+  projectRef: ResourceRef | null;
   apiOrigin: string;
   jobList: JobListState;
   selectedJobRef: JobRef | null;
@@ -2870,7 +2883,7 @@ function WorkspacePanel({
   developerMutationRunId: number | undefined;
   mutationDeveloperEvidence: MutationDeveloperEvidence;
   onVerifyAuthentication: () => void;
-  onProjectRefChange: (projectRef: string) => void;
+  onProjectRefChange: (projectRef: ResourceRef | null) => void;
   onAnalysisKindRefChange: (analysisKindRef: AnalysisKindRef | null) => void;
   onLoadProjects: () => void;
   onLoadMoreProjects: (cursor: ProjectListCursorToken) => void;
@@ -3023,7 +3036,7 @@ function WorkspacePanel({
     jobCreate.tag === "editing" ? projectRef : jobCreate.attempt.projectRef;
   const frozenRecoveryProjectRef =
     (jobCreate.tag === "unconfirmed" || jobCreate.tag === "not-tracked") &&
-    projectRef === ""
+    projectRef === null
       ? jobCreate.attempt.projectRef
       : null;
   const retainedJobList =
@@ -3132,7 +3145,7 @@ function WorkspacePanel({
               onSelect={onProjectRefChange}
               onLoadMore={onLoadMoreProjects}
             />
-            {projectRef !== "" ? (
+            {projectRef !== null ? (
               <AnalysisKindDiscoveryView
                 state={analysisKindDiscovery}
                 selectedAnalysisKindRef={jobCreateDraft.analysisKindRef}
@@ -3344,7 +3357,7 @@ function WorkspacePanel({
               ref={jobCreateNextActionRef}
               onClick={onRunJobCreate}
               disabled={
-                projectRef === "" ||
+                projectRef === null ||
                 jobCreateDraft.analysisKindRef === null ||
                 projectDiscovery.status === "running" ||
                 analysisKindDiscovery.status === "running" ||
@@ -3374,12 +3387,12 @@ function WorkspacePanel({
       </section>
       <section className="job-list-panel" aria-label="Job list">
         <div className="job-list-controls">
-          <p>Selected project: <strong>{projectRef || "None"}</strong></p>
+          <p>Selected project: <strong>{projectRef ?? "None"}</strong></p>
           <button
             type="button"
             className="secondary-button"
             onClick={onRunJobList}
-            disabled={jobList.status === "running" || projectRef === ""}
+            disabled={jobList.status === "running" || projectRef === null}
           >
             {jobList.status === "running" ? "Listing jobs" : "List jobs"}
           </button>
@@ -3516,9 +3529,9 @@ function ProjectDiscoveryView({
   onLoadMore
 }: {
   state: ProjectDiscoveryState;
-  selectedProjectRef: string;
+  selectedProjectRef: ResourceRef | null;
   disabled: boolean;
-  onSelect: (projectRef: string) => void;
+  onSelect: (projectRef: ResourceRef | null) => void;
   onLoadMore: (cursor: ProjectListCursorToken) => void;
 }) {
   const projects =
@@ -3536,7 +3549,7 @@ function ProjectDiscoveryView({
         ? state.loadingCursor ?? null
         : null;
   const displayedProjects =
-    selectedProjectRef !== "" &&
+    selectedProjectRef !== null &&
     !projects.some((project) => project.projectRef === selectedProjectRef) &&
     state.status === "success" &&
     state.nextCursor !== null
@@ -3580,9 +3593,19 @@ function ProjectDiscoveryView({
         <span>Project</span>
         <select
           id="project-scope"
-          value={selectedProjectRef}
+          value={selectedProjectRef ?? ""}
           disabled={disabled}
-          onChange={(event) => onSelect(event.currentTarget.value)}
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            if (value === "") {
+              onSelect(null);
+              return;
+            }
+            const selected = displayedProjects.find(
+              (project) => project.projectRef === value
+            );
+            if (selected !== undefined) onSelect(selected.projectRef);
+          }}
         >
           <option value="">Choose a project</option>
           {displayedProjects.map((project) => (
@@ -4888,7 +4911,7 @@ function projectDiscoveryStateFromResult(
 
 function analysisKindDiscoveryUpdateFromResult(
   result: AnalysisKindListResult,
-  projectRef: string,
+  projectRef: ResourceRef,
   previousKinds: AnalysisKindListItem[],
   secrets: readonly string[],
   retryCursor?: AnalysisKindListCursorToken
