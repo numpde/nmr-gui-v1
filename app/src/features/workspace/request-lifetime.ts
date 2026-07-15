@@ -3,6 +3,7 @@ export const SIGNED_REQUEST_OWNERS = [
   "project-discovery",
   "analysis-kind-discovery",
   "job-list",
+  "job-create-observation",
   "job-cancellation",
   "job-create",
   "result-list",

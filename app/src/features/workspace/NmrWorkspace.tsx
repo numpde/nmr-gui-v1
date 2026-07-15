@@ -83,6 +83,11 @@ import {
   type JobListSuccess
 } from "../../api/job-list";
 import {
+  buildJobReadUrl,
+  runJobRead,
+  type JobReadResult
+} from "../../api/job-read";
+import {
   buildProjectListUrl,
   runProjectList,
   type ProjectListItem,
@@ -155,6 +160,14 @@ import {
   type JobCreateWorkflow,
   type PreparedJobCreateAttempt
 } from "./job-create-workflow";
+import {
+  admitJobCreateObservation,
+  jobCreateObservationBlockedMessage,
+  jobCreateObservationDecision,
+  jobCreateOwnsRecoveryAttempt,
+  type JobCreateObservationDecision,
+  type JobCreateObservationState
+} from "./job-create-observation";
 import { createRequestLifetimeRegistry } from "./request-lifetime";
 import {
   discardMutationTrace,
@@ -188,6 +201,8 @@ type WorkspacePorts = {
   runJobCancellation: typeof runJobCancellation;
   buildJobListUrl: typeof buildJobListUrl;
   runJobList: typeof runJobList;
+  buildJobReadUrl: typeof buildJobReadUrl;
+  runJobRead: typeof runJobRead;
   buildProjectListUrl: typeof buildProjectListUrl;
   runProjectList: typeof runProjectList;
   buildAnalysisKindListUrl: typeof buildAnalysisKindListUrl;
@@ -374,7 +389,7 @@ type DeveloperOutcome =
     };
 
 type DeveloperSnapshot = {
-  owner: "authentication-verification" | "project-list" | "analysis-kind-list" | "job-list" | "job-create" | "job-cancellation" | "result-list" | "result-read";
+  owner: "authentication-verification" | "project-list" | "analysis-kind-list" | "job-list" | "job-create-observation" | "job-create" | "job-cancellation" | "result-list" | "result-read";
   method: string;
   url: string;
   headers: Record<string, string>;
@@ -473,6 +488,12 @@ export function NmrWorkspace({
       specificationJson: "{}"
     })
   );
+  const jobCreateRef = useRef(jobCreate);
+  useLayoutEffect(() => {
+    jobCreateRef.current = jobCreate;
+  }, [jobCreate]);
+  const [jobCreateObservation, setJobCreateObservation] =
+    useState<JobCreateObservationState>({ status: "idle" });
   const analysisKindRefRef = useRef("");
   const [developerDetails, setDeveloperDetails] =
     useState<DeveloperDetails | null>(null);
@@ -589,6 +610,8 @@ export function NmrWorkspace({
         workspacePorts?.runJobCancellation ?? runJobCancellation,
       buildJobListUrl: workspacePorts?.buildJobListUrl ?? buildJobListUrl,
       runJobList: workspacePorts?.runJobList ?? runJobList,
+      buildJobReadUrl: workspacePorts?.buildJobReadUrl ?? buildJobReadUrl,
+      runJobRead: workspacePorts?.runJobRead ?? runJobRead,
       buildProjectListUrl: workspacePorts?.buildProjectListUrl ?? buildProjectListUrl,
       runProjectList: workspacePorts?.runProjectList ?? runProjectList,
       buildAnalysisKindListUrl:
@@ -635,6 +658,7 @@ export function NmrWorkspace({
     setJobCancellation((current) =>
       resetJobCancellationForContextChange(current, reason)
     );
+    setJobCreateObservation({ status: "idle" });
     analysisKindRefRef.current = "";
     setJobCreate((current) =>
       reason === "credential-change"
@@ -682,36 +706,6 @@ export function NmrWorkspace({
     setJobCancellation(reconciled);
     unpinMutationEvidence("job-cancellation");
   }, [apiClient.origin, jobCancellation, jobList]);
-
-  useEffect(() => {
-    if (
-      jobList.status !== "success" ||
-      jobList.apiOrigin !== apiClient.origin ||
-      (jobCreate.tag !== "unconfirmed" && jobCreate.tag !== "not-tracked") ||
-      new URL(jobCreate.attempt.url).origin !== apiClient.origin
-    ) return;
-    const candidate = jobCreate;
-    const snapshot = jobList.response.jobs.find(
-      (job) =>
-        job.jobRef === candidate.attempt.draft.jobRef ||
-        job.operationRef === candidate.attempt.draft.operationRef
-    );
-    if (snapshot === undefined) return;
-    let active = true;
-    void (async () => {
-      try {
-        const next = await observeJobCreateFromSnapshot(candidate, snapshot);
-        if (!active) return;
-        if (next === candidate) return;
-        setJobCreate((current) => current === candidate ? next : current);
-      } catch {
-        // An invalid retained request cannot be proven from a Job snapshot.
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [apiClient.origin, jobCreate, jobList]);
 
   useEffect(() => {
     if (jobCreate.tag === "observed") unpinMutationEvidence("job-create");
@@ -803,6 +797,7 @@ export function NmrWorkspace({
   function startNewJobSubmission() {
     if (jobCreate.tag !== "committed" && jobCreate.tag !== "observed") return;
     signedRequestLifetimes.cancel("job-create");
+    cancelJobCreateObservation();
     discardMutationEvidence("job-create");
     setJobCreate((current) =>
       startNewJobCreate(current, createJobSubmissionIdentity())
@@ -1996,6 +1991,7 @@ export function NmrWorkspace({
 
   function retrySameJobSubmission() {
     if (jobCreateRetry.status !== "ready") return;
+    cancelJobCreateObservation();
     const signing = retryJobCreateUnchanged(jobCreateRetry.workflow);
     setJobCreate(signing);
     void executeJobCreateSigning(signing);
@@ -2156,6 +2152,129 @@ export function NmrWorkspace({
     });
   }
 
+  function currentJobCreateObservationDecision(): JobCreateObservationDecision {
+    return jobCreateObservationDecision(jobCreate, {
+      apiOrigin: apiClient.origin,
+      actorRef: credential?.principalRef ?? null,
+      credentialImportOpen: importMode !== null,
+      credentialReady:
+        credential !== null &&
+        previewMatchesCurrentCredential(
+          preview,
+          credentialRevision,
+          apiClient.origin
+        )
+    });
+  }
+
+  function cancelJobCreateObservation() {
+    signedRequestLifetimes.cancel("job-create-observation");
+    setJobCreateObservation({ status: "idle" });
+    setDeveloperDetails((current) =>
+      current?.snapshot.owner === "job-create-observation" ? null : current
+    );
+  }
+
+  async function checkJobCreateReference() {
+    const decision = currentJobCreateObservationDecision();
+    const currentCredential = credential;
+    if (
+      decision.status !== "ready" ||
+      currentCredential === null ||
+      admitJobCreateObservation(jobCreate, jobCreateObservation).status ===
+        "running"
+    ) return;
+    const { attempt } = decision;
+    const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
+    const workflow = signedRequestLifetimes.begin("job-create-observation");
+    setJobCreateObservation({ status: "running", attempt });
+    let requestSnapshot: ReadDeveloperSnapshot | null = null;
+    let failurePhase!: ReadFailurePhase;
+    try {
+      const url = ports.buildJobReadUrl(apiClient, {
+        jobRef: attempt.draft.jobRef
+      });
+      const signed = await buildSignedBodylessContext<"GET">({
+        credential: currentCredential,
+        url,
+        expectedApiOrigin: apiClient.origin,
+        ports,
+        scopeSecrets: [
+          attempt.actorRef,
+          attempt.projectRef,
+          attempt.draft.jobRef,
+          attempt.draft.operationRef
+        ]
+      });
+      if (!signedRequestLifetimes.isCurrent(workflow)) return;
+      requestSnapshot = developerSnapshotFromSignedRead(
+        "job-create-observation",
+        signed
+      );
+      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+        setDeveloperSnapshot(requestSnapshot);
+      }
+      failurePhase = "port";
+      const result = await ports.runJobRead({
+        method: "GET",
+        url: signed.signedRequest.url,
+        expectedApiOrigin: apiClient.origin,
+        headers: signed.signedRequest.headers,
+        signal: workflow.signal
+      });
+      failurePhase = "response-processing";
+      if (!signedRequestLifetimes.isCurrent(workflow)) return;
+      if (!jobCreateOwnsRecoveryAttempt(jobCreateRef.current, attempt)) return;
+      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+        setDeveloperSnapshot({
+          ...requestSnapshot,
+          ...developerSnapshotFromResult(result, signed.renderSecrets)
+        });
+      }
+      if (result.status === "success") {
+        const observed = await observeJobCreateFromSnapshot(
+          jobCreateRef.current,
+          result.response.job
+        );
+        if (
+          !signedRequestLifetimes.isCurrent(workflow) ||
+          !jobCreateOwnsRecoveryAttempt(jobCreateRef.current, attempt)
+        ) return;
+        setJobCreate((current) =>
+          jobCreateOwnsRecoveryAttempt(current, attempt) ? observed : current
+        );
+        setJobCreateObservation({ status: "idle" });
+        return;
+      }
+      if (!jobCreateOwnsRecoveryAttempt(jobCreateRef.current, attempt)) return;
+      setJobCreateObservation(
+        jobCreateObservationFailure(attempt, result, signed.renderSecrets)
+      );
+    } catch (error) {
+      if (
+        !signedRequestLifetimes.isCurrent(workflow) ||
+        !jobCreateOwnsRecoveryAttempt(jobCreateRef.current, attempt)
+      ) return;
+      setJobCreateObservation({
+        status: "failure",
+        attempt,
+        message:
+          requestSnapshot === null
+            ? safeSignedActionError(error, "Job reference could not be checked.")
+            : "Job reference could not be checked."
+      });
+      if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
+        setDeveloperSnapshot(
+          requestSnapshot === null
+            ? null
+            : developerSnapshotFromReadFailure(requestSnapshot, failurePhase)
+        );
+      }
+    } finally {
+      signedRequestLifetimes.releaseController(workflow);
+    }
+  }
+
   function cancelJobCreatePreparation() {
     if (jobCreate.tag !== "signing") return;
     signedRequestLifetimes.cancel("job-create");
@@ -2218,6 +2337,7 @@ export function NmrWorkspace({
     if (jobCreate.tag !== "not-tracked" && jobCreate.tag !== "collision") return;
     const nextIdentity = createJobSubmissionIdentity();
     signedRequestLifetimes.cancel("job-create");
+    cancelJobCreateObservation();
     discardMutationEvidence("job-create");
     setJobCreate(startDifferentJobCreate(jobCreate, nextIdentity));
   }
@@ -2227,6 +2347,12 @@ export function NmrWorkspace({
     credential,
     credentialRevision,
     apiClient.origin
+  );
+  const jobCreateObservationAdmission =
+    currentJobCreateObservationDecision();
+  const admittedJobCreateObservation = admitJobCreateObservation(
+    jobCreate,
+    jobCreateObservation
   );
   const jobCreateRetry = jobCreateRetryDecision(jobCreate, {
     apiOrigin: apiClient.origin,
@@ -2466,6 +2592,8 @@ export function NmrWorkspace({
         jobCreateDraft={currentJobCreateDraft}
         jobCreate={jobCreate}
         jobCreateRetry={jobCreateRetry}
+        jobCreateObservation={admittedJobCreateObservation}
+        jobCreateObservationDecision={jobCreateObservationAdmission}
         credentialImportOpen={importMode !== null}
         verboseLogging={verboseLogging}
         developerSnapshot={developerSnapshot}
@@ -2519,6 +2647,7 @@ export function NmrWorkspace({
         onOpenResult={(item) => void openAnalysisResult(item)}
         onJobCreateDraftChange={updateJobCreateDraft}
         onRetrySameJobSubmission={retrySameJobSubmission}
+        onCheckJobReference={() => void checkJobCreateReference()}
         onCancelJobCreatePreparation={cancelJobCreatePreparation}
         onStopWaitingForJobSubmission={stopWaitingForJobSubmission}
         onStopTrackingJobSubmission={stopTrackingJobSubmission}
@@ -2549,6 +2678,8 @@ function WorkspacePanel({
   jobCreateDraft,
   jobCreate,
   jobCreateRetry,
+  jobCreateObservation,
+  jobCreateObservationDecision,
   credentialImportOpen,
   verboseLogging,
   developerSnapshot,
@@ -2578,6 +2709,7 @@ function WorkspacePanel({
   onOpenResult,
   onJobCreateDraftChange,
   onRetrySameJobSubmission,
+  onCheckJobReference,
   onCancelJobCreatePreparation,
   onStopWaitingForJobSubmission,
   onStopTrackingJobSubmission,
@@ -2603,6 +2735,8 @@ function WorkspacePanel({
   jobCreateDraft: JobCreateDraft;
   jobCreate: JobCreateWorkflow;
   jobCreateRetry: JobCreateRetryDecision;
+  jobCreateObservation: JobCreateObservationState;
+  jobCreateObservationDecision: JobCreateObservationDecision;
   credentialImportOpen: boolean;
   verboseLogging: boolean;
   developerSnapshot: DeveloperSnapshot | null;
@@ -2632,6 +2766,7 @@ function WorkspacePanel({
   onOpenResult: (item: AnalysisResultListItem) => void;
   onJobCreateDraftChange: (draft: Partial<JobCreateDraft>) => void;
   onRetrySameJobSubmission: () => void;
+  onCheckJobReference: () => void;
   onCancelJobCreatePreparation: () => void;
   onStopWaitingForJobSubmission: () => void;
   onStopTrackingJobSubmission: () => void;
@@ -2677,6 +2812,15 @@ function WorkspacePanel({
     jobCreateNotTrackedActorMatches &&
     !credentialImportOpen;
   const jobCreateRetryAllowed = jobCreateRetry.status === "ready";
+  const jobCreateObservationStatus =
+    jobCreateObservation.status === "running"
+      ? "Checking the preserved Job reference without resubmitting."
+      : jobCreateObservationDecision.status === "blocked"
+        ? jobCreateObservationBlockedMessage(jobCreateObservationDecision)
+        : jobCreateObservation.status === "not-visible" ||
+            jobCreateObservation.status === "failure"
+          ? jobCreateObservation.message
+          : "Looks up the preserved Job reference without resubmitting.";
   const jobCreateStatusMessage =
     jobCreateRetry.status === "blocked"
       ? jobCreateRetryBlockedMessage(jobCreateRetry)
@@ -2924,6 +3068,28 @@ function WorkspacePanel({
           />
         </label>
         <div className="workflow-actions" ref={jobCreateActionGroupRef}>
+          {jobCreate.tag === "unconfirmed" ||
+          jobCreate.tag === "not-tracked" ? (
+            <>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={onCheckJobReference}
+                aria-describedby="job-create-observation-status"
+                disabled={
+                  jobCreateObservation.status === "running" ||
+                  jobCreateObservationDecision.status !== "ready"
+                }
+              >
+                {jobCreateObservation.status === "running"
+                  ? "Checking Job reference"
+                  : "Check Job reference"}
+              </button>
+              <span id="job-create-observation-status" role="status">
+                {jobCreateObservationStatus}
+              </span>
+            </>
+          ) : null}
           {jobCreate.tag === "unconfirmed" ? (
             <>
               <button
@@ -4397,6 +4563,7 @@ function developerSnapshotFromResult(
     | ProjectListResult
     | AnalysisKindListResult
     | JobListResult
+    | JobReadResult
     | JobCreateResult
     | JobAnalysisResultListResult
     | JobAnalysisResultReadResult,
@@ -5007,6 +5174,34 @@ function analysisResultReadStateFromResult(
     ? result.message
     : `${result.problem.title} (${result.httpStatus})`;
   return { status: "error", item, message: redactText(message, secrets) };
+}
+
+function jobCreateObservationFailure(
+  attempt: PreparedJobCreateAttempt,
+  result: Exclude<JobReadResult, { status: "success" }>,
+  secrets: readonly string[]
+): JobCreateObservationState {
+  if (
+    result.status === "problem" &&
+    (result.httpStatus === 403 || result.httpStatus === 404)
+  ) {
+    return {
+      status: "not-visible",
+      attempt,
+      httpStatus: result.httpStatus,
+      message:
+        `No Job is visible for this reference (${result.httpStatus}). ` +
+        "That does not confirm whether the submission was accepted."
+    };
+  }
+  const message = "message" in result
+    ? result.message
+    : `${result.problem.title} (${result.httpStatus})`;
+  return {
+    status: "failure",
+    attempt,
+    message: redactText(message, secrets)
+  };
 }
 
 function authenticationVerificationMessage(

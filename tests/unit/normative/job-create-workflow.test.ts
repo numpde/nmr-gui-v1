@@ -26,6 +26,11 @@ import {
   type JobCreateDraft,
   type PreparedJobCreateAttempt
 } from "../../../src/features/workspace/job-create-workflow";
+import {
+  admitJobCreateObservation,
+  jobCreateObservationDecision,
+  jobCreateOwnsRecoveryAttempt
+} from "../../../src/features/workspace/job-create-observation";
 
 const DRAFT: JobCreateDraft = {
   jobRef: "job:one",
@@ -110,6 +115,69 @@ describe("Job-create workflow", () => {
       ...RETRY_CONTEXT,
       scopeRefreshRunning: true
     })).toMatchObject({ status: "blocked", reason: "scope-refresh" });
+  });
+
+  it("admits exact observation only for the retained recovery attempt", () => {
+    const editing = createJobCreateWorkflow(DRAFT);
+    const unconfirmed = stopWaitingForJobCreate(
+      markJobCreateAwaitingConfirmation(beginJobCreateSigning(editing, ATTEMPT))
+    );
+    const readyContext = {
+      apiOrigin: RETRY_CONTEXT.apiOrigin,
+      actorRef: RETRY_CONTEXT.actorRef,
+      credentialImportOpen: false,
+      credentialReady: true
+    };
+
+    expect(jobCreateObservationDecision(editing, readyContext)).toEqual({
+      status: "unavailable"
+    });
+    expect(jobCreateObservationDecision(unconfirmed, readyContext)).toEqual({
+      status: "ready",
+      attempt: ATTEMPT
+    });
+    expect(jobCreateObservationDecision(
+      stopTrackingJobCreate(unconfirmed),
+      readyContext
+    )).toEqual({ status: "ready", attempt: ATTEMPT });
+    expect(jobCreateObservationDecision(unconfirmed, {
+      ...readyContext,
+      apiOrigin: "https://next.example.test",
+      actorRef: "actor:other",
+      credentialImportOpen: true,
+      credentialReady: false
+    })).toMatchObject({ status: "blocked", reason: "api-origin" });
+    expect(jobCreateObservationDecision(unconfirmed, {
+      ...readyContext,
+      actorRef: "actor:other",
+      credentialImportOpen: true,
+      credentialReady: false
+    })).toMatchObject({ status: "blocked", reason: "actor" });
+    expect(jobCreateObservationDecision(unconfirmed, {
+      ...readyContext,
+      credentialImportOpen: true,
+      credentialReady: false
+    })).toMatchObject({ status: "blocked", reason: "credential-import" });
+    expect(jobCreateObservationDecision(unconfirmed, {
+      ...readyContext,
+      credentialReady: false
+    })).toMatchObject({ status: "blocked", reason: "credential" });
+
+    expect(jobCreateOwnsRecoveryAttempt(unconfirmed, ATTEMPT)).toBe(true);
+    expect(jobCreateOwnsRecoveryAttempt(unconfirmed, {
+      ...ATTEMPT,
+      body: `${ATTEMPT.body} `
+    })).toBe(false);
+    expect(jobCreateOwnsRecoveryAttempt(editing, ATTEMPT)).toBe(false);
+    expect(admitJobCreateObservation(editing, {
+      status: "running",
+      attempt: ATTEMPT
+    })).toEqual({ status: "idle" });
+    expect(admitJobCreateObservation(unconfirmed, {
+      status: "failure",
+      attempt: ATTEMPT,
+      message: "Still uncertain."
+    })).toMatchObject({ status: "failure", attempt: ATTEMPT });
   });
 
   it("observes an uncertain create only when retained request and snapshot match", async () => {
