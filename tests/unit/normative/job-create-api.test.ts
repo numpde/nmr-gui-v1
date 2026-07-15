@@ -61,6 +61,7 @@ function signedJobCreateRequest(): SignedJobCreateRequest {
       Signature: "sig-abc=:signature:"
     },
     body: REQUEST_BODY,
+    expectedActorRef: SIGNING_CREDENTIAL.principalRef,
     signal: new AbortController().signal
   };
 }
@@ -69,7 +70,7 @@ function validJobCreateResponse(
   overrides: Record<string, unknown> = {}
 ): string {
   return JSON.stringify({
-    actor_ref: "actor:one",
+    actor_ref: "principal:nmr-dev",
     created_at: "2026-07-09T12:00:00Z",
     analysis_kind_ref: "analysis:nmr",
     job_ref: "job:one",
@@ -117,6 +118,7 @@ describe("job-create API transport", () => {
     ["wrong route", { url: "https://api.example.test/v1/projects" }],
     ["query", { url: "https://api.example.test/v1/jobs?unexpected=1" }],
     ["fragment", { url: "https://api.example.test/v1/jobs#unexpected" }],
+    ["invalid expected actor", { expectedActorRef: "principal:\u200Bbad" }],
     ["invalid JSON body", { body: "not-json" }],
     [
       "open body shape",
@@ -206,6 +208,7 @@ describe("job-create API transport", () => {
           url: signed.url,
           headers: signed.headers,
           body: REQUEST_BODY,
+          expectedActorRef: SIGNING_CREDENTIAL.principalRef,
           signal
         }, fetchImpl
       )
@@ -278,7 +281,7 @@ describe("job-create API transport", () => {
       httpStatus: status,
       response: {
         schemaId: "nmr.job.create.response.v1",
-        actorRef: "actor:one",
+        actorRef: "principal:nmr-dev",
         analysisKindRef: "analysis:nmr",
         createdAt: "2026-07-09T12:00:00Z",
         jobRef: "job:one",
@@ -414,6 +417,10 @@ describe("job-create API transport", () => {
     ["extra top-level key", validJobCreateResponse({ extra: "unexpected" })],
     ["bad replayed", validJobCreateResponse({ replayed: "false" })],
     ["bad actor ref", validJobCreateResponse({ actor_ref: "actor:\u200Bone" })],
+    [
+      "wrong actor",
+      validJobCreateResponse({ actor_ref: "principal:nmr-run" })
+    ],
     [
       "bad request fingerprint",
       validJobCreateResponse({ request_fingerprint: "sha256:request" })

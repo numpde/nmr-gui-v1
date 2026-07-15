@@ -41,6 +41,7 @@ export class ClientSigningImportError extends Error {
 
 export type ImportedSigningCredential = {
   credentialId: string;
+  principalRef: string;
   signingKey: CryptoKey;
   publicKeyFingerprint: string;
 };
@@ -68,6 +69,7 @@ export async function importClientSigningJson(
     );
     return {
       credentialId: validated.credentialId,
+      principalRef: validated.principalRef,
       signingKey: imported.signingKey,
       publicKeyFingerprint: imported.publicKeyFingerprint
     };
@@ -81,6 +83,7 @@ export async function importClientSigningJson(
 
 type ClientSigningDocument = {
   credentialId: string;
+  principalRef: string;
   privateKeyPem: string;
   publicKeyBase64: string;
 };
@@ -137,6 +140,7 @@ function validateClientSigningDocument(
 
   return {
     credentialId: document.credential_ref,
+    principalRef: expectedPrincipalRef,
     privateKeyPem: document.private_key_pkcs8_pem,
     publicKeyBase64: document.public_key_spki_der_b64
   };

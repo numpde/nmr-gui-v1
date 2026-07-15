@@ -1454,6 +1454,7 @@ describe("NMR workspace credential and signed workflows", () => {
           ),
           Signature: expect.stringContaining("sig-abc=:")
         }),
+        expectedActorRef: "principal:nmr-dev",
         body: JSON.stringify({
           job_ref: generatedJobRef,
           operation_ref: "operation:one",
@@ -3598,6 +3599,7 @@ describe("NMR workspace credential and signed workflows", () => {
       headers: expect.objectContaining({
         "Signature-Input": expect.stringContaining('"@method" "@authority" "@path" "@query"')
       }),
+      expectedActorRef: "principal:nmr-dev",
       signal: expect.any(AbortSignal)
     });
     expect((screen.getByLabelText(/job:first/) as HTMLInputElement).checked).toBe(true);
@@ -4329,7 +4331,8 @@ describe("NMR workspace credential and signed workflows", () => {
         ? imported
         : {
             ...imported,
-            credentialId: "credential:replacement",
+            credentialId: "credential:nmr-run-ed25519",
+            principalRef: "principal:nmr-run",
             publicKeyFingerprint: `sha256:${"f".repeat(64)}`
           };
     });
@@ -4338,7 +4341,9 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: validJobListResponse("project:alpha", [jobItem("job:first")])
     }));
-    const runJobCancellation = vi.fn(async (): Promise<JobCancellationResult> => ({
+    const runJobCancellation = vi.fn<
+      (_request: SignedJobCancellationRequest) => Promise<JobCancellationResult>
+    >(async () => ({
       status: "unconfirmed",
       cause: "network-error",
       message: "The response was lost."
@@ -4373,6 +4378,9 @@ describe("NMR workspace credential and signed workflows", () => {
       name: "Retry same cancellation"
     }));
     await waitFor(() => expect(runJobCancellation).toHaveBeenCalledTimes(2));
+    expect(runJobCancellation.mock.calls.map(([request]) =>
+      request.expectedActorRef
+    )).toEqual(["principal:nmr-dev", "principal:nmr-run"]);
   });
 
   it("does not let a rejected retry erase an earlier unconfirmed cancellation", async () => {

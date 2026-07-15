@@ -19,6 +19,7 @@ const REQUEST: SignedJobCancellationRequest = {
     "Signature-Input": "sig-abc=(...)",
     Signature: "sig-abc=:signature:"
   },
+  expectedActorRef: "principal:nmr-dev",
   signal: new AbortController().signal
 };
 
@@ -62,6 +63,20 @@ describe("Job cancellation API", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it("rejects an invalid expected actor before fetch", async () => {
+    const fetchImpl = vi.fn();
+
+    await expect(
+      runJobCancellation(
+        { ...REQUEST, expectedActorRef: "principal:\u200Bbad" },
+        fetchImpl
+      )
+    ).rejects.toThrow(
+      "Signed Job-cancellation request must identify its expected actor."
+    );
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it.each([
     { httpStatus: 201, replayed: false },
     { httpStatus: 200, replayed: true }
@@ -97,6 +112,15 @@ describe("Job cancellation API", () => {
   });
 
   it.each([
+    {
+      name: "actor binding",
+      response: () =>
+        cancellationResponse({
+          httpStatus: 201,
+          replayed: false,
+          actorRef: "principal:nmr-run"
+        })
+    },
     {
       name: "status/replay binding",
       response: () => cancellationResponse({ httpStatus: 201, replayed: true })
@@ -233,17 +257,19 @@ describe("Job cancellation API", () => {
 
 function cancellationBody({
   replayed,
+  actorRef = "principal:nmr-dev",
   jobRef = JOB_REF,
   requestFingerprint =
     "sha256:2ce52f739c3929230e92985dbea707aef6f3e477b595e660fcd43f8a6c5f1e99"
 }: {
   replayed: boolean;
+  actorRef?: string;
   jobRef?: string;
   requestFingerprint?: string;
 }) {
   return {
     schemaId: "nmr.job.cancellation.response.v1" as const,
-    actorRef: "principal:nmr-dev",
+    actorRef,
     cancelledAt: "2026-07-14T12:00:00Z",
     jobRef,
     operationRef: `job_cancellation:sha256:${"a".repeat(64)}`,
@@ -256,6 +282,7 @@ function cancellationBody({
 function cancellationResponse({
   httpStatus,
   replayed,
+  actorRef,
   jobRef = JOB_REF,
   requestFingerprint,
   cacheControl = "no-store",
@@ -263,6 +290,7 @@ function cancellationResponse({
 }: {
   httpStatus: number;
   replayed: boolean;
+  actorRef?: string;
   jobRef?: string;
   requestFingerprint?: string;
   cacheControl?: string;
@@ -270,6 +298,7 @@ function cancellationResponse({
 }): Response {
   const body = cancellationBody({
     replayed,
+    ...(actorRef === undefined ? {} : { actorRef }),
     jobRef,
     ...(requestFingerprint === undefined ? {} : { requestFingerprint })
   });

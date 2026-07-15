@@ -1616,6 +1616,7 @@ export function NmrWorkspace({
         method: "PUT",
         url: signed.signedRequest.url,
         headers: signed.signedRequest.headers,
+        expectedActorRef: credential.principalRef,
         signal: workflow.signal
       });
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
@@ -2070,6 +2071,7 @@ export function NmrWorkspace({
         url: signedJobCreate.signedRequest.url,
         headers: signedJobCreate.signedRequest.headers,
         body: signedJobCreate.signedRequest.body,
+        expectedActorRef: credential.principalRef,
         signal: workflow.signal
       });
     } catch {

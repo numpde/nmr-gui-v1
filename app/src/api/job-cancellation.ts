@@ -28,6 +28,7 @@ export type SignedJobCancellationRequest = {
   method: "PUT";
   url: string;
   headers: Record<string, string>;
+  expectedActorRef: string;
   signal: AbortSignal;
 };
 
@@ -82,7 +83,7 @@ export async function runJobCancellation(
   request: SignedJobCancellationRequest,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobCancellationResult> {
-  const expected = expectedCancellationFromSignedUrl(request.url);
+  const expected = expectedCancellationFromSignedRequest(request);
   const result = await executeSignedJsonFetch(request, fetchImpl);
   if (result.kind === "response") {
     return await decodeJobCancellationSuccess(
@@ -148,12 +149,20 @@ function jobCancellationRejectionCause(
   }
 }
 
-function expectedCancellationFromSignedUrl(url: string): {
+function expectedCancellationFromSignedRequest(
+  request: SignedJobCancellationRequest
+): {
   jobRef: string;
   location: string;
+  actorRef: string;
 } {
+  if (!isPublicNonEmptyText(request.expectedActorRef)) {
+    throw new Error(
+      "Signed Job-cancellation request must identify its expected actor."
+    );
+  }
   const operation = getJobCancellationOperation();
-  const parsed = new URL(url);
+  const parsed = new URL(request.url);
   const [prefix, suffix] = operation.pathTemplate.split("{job_ref}");
   if (
     prefix === undefined ||
@@ -174,14 +183,14 @@ function expectedCancellationFromSignedUrl(url: string): {
       "Signed Job-cancellation request must target its exact contract route."
     );
   }
-  return { jobRef, location };
+  return { jobRef, location, actorRef: request.expectedActorRef };
 }
 
 async function decodeJobCancellationSuccess(
   httpStatus: number,
   bodyText: string,
   responseHeaders: { location: string | null },
-  expected: { jobRef: string; location: string }
+  expected: { jobRef: string; location: string; actorRef: string }
 ): Promise<JobCancellationResult> {
   try {
     const requestFingerprint = await sha256Fingerprint(
@@ -195,7 +204,8 @@ async function decodeJobCancellationSuccess(
     const response = parseJobCancellationResponse(
       parsed,
       expected.jobRef,
-      requestFingerprint
+      requestFingerprint,
+      expected.actorRef
     );
     if (
       response === undefined ||
@@ -214,13 +224,14 @@ async function decodeJobCancellationSuccess(
 function parseJobCancellationResponse(
   value: unknown,
   expectedJobRef: string,
-  expectedRequestFingerprint: string
+  expectedRequestFingerprint: string,
+  expectedActorRef: string
 ): JobCancellationSuccess | undefined {
   if (
     !isRecord(value) ||
     !hasExactKeys(value, JOB_CANCELLATION_RESPONSE_KEYS) ||
     value.schema_id !== JOB_CANCELLATION_RESPONSE_SCHEMA_ID ||
-    !isPublicNonEmptyText(value.actor_ref) ||
+    value.actor_ref !== expectedActorRef ||
     !isPublicDateTimeString(value.cancelled_at) ||
     value.job_ref !== expectedJobRef ||
     typeof value.operation_ref !== "string" ||

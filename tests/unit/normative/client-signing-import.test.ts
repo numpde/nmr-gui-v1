@@ -18,6 +18,7 @@ describe("client signing credential import", () => {
 
     expect(imported).toMatchObject({
       credentialId: "credential:nmr-dev-ed25519",
+      principalRef: "principal:nmr-dev",
       publicKeyFingerprint: EXPECTED_FINGERPRINT
     });
     expect(imported.signingKey).toMatchObject({
@@ -54,6 +55,7 @@ describe("client signing credential import", () => {
     );
 
     expect(credential.credentialId).toBe(credentialRef);
+    expect(credential.principalRef).toBe("principal:nmr-run");
     expect(signature).toHaveLength(64);
     await expect(
       globalThis.crypto.subtle.verify(

@@ -34,6 +34,7 @@ export type SignedJobCreateRequest = {
   url: string;
   headers: Record<string, string>;
   body: string;
+  expectedActorRef: string;
   signal: AbortSignal;
 };
 
@@ -94,7 +95,8 @@ export async function runJobCreate(
     return await decodeJobCreateSuccess(
       result.httpStatus,
       result.bodyText,
-      expectedRequest
+      expectedRequest,
+      request.expectedActorRef
     );
   }
   if (result.kind === "malformed-response") {
@@ -143,6 +145,9 @@ export async function runJobCreate(
 function requestFromSignedRequest(
   request: SignedJobCreateRequest
 ): JobCreateRequestBody {
+  if (!isPublicNonEmptyText(request.expectedActorRef)) {
+    throw new Error("Signed Job-create request must identify its expected actor.");
+  }
   const parsedUrl = new URL(request.url);
   if (
     parsedUrl.pathname !== buildJobCreatePath() ||
@@ -157,7 +162,8 @@ function requestFromSignedRequest(
 async function decodeJobCreateSuccess(
   httpStatus: number,
   bodyText: string,
-  expectedRequest: JobCreateRequestBody
+  expectedRequest: JobCreateRequestBody,
+  expectedActorRef: string
 ): Promise<JobCreateResult> {
   try {
     if (httpStatus !== 200 && httpStatus !== 201) {
@@ -169,7 +175,8 @@ async function decodeJobCreateSuccess(
       httpStatus,
       parsed,
       expectedRequest,
-      expectedFingerprints
+      expectedFingerprints,
+      expectedActorRef
     );
     if (response === undefined) {
       return malformedSuccess(httpStatus);
@@ -191,13 +198,14 @@ function parseJobCreateResponse(
     JobCreateRequestBody,
     "jobRef" | "operationRef" | "projectRef" | "analysisKindRef"
   >,
-  expectedFingerprints: JobCreateFingerprints
+  expectedFingerprints: JobCreateFingerprints,
+  expectedActorRef: string
 ): JobCreateSuccess | undefined {
   if (
     !isRecord(value) ||
     !hasExactKeys(value, JOB_CREATE_RESPONSE_KEYS) ||
     value.schema_id !== JOB_CREATE_RESPONSE_SCHEMA_ID ||
-    !isPublicNonEmptyText(value.actor_ref) ||
+    value.actor_ref !== expectedActorRef ||
     !isPublicNonEmptyText(value.analysis_kind_ref) ||
     !isPublicNonEmptyText(value.job_ref) ||
     !isPublicNonEmptyText(value.operation_ref) ||
