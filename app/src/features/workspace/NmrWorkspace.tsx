@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from "react";
 import type { ChangeEvent } from "react";
 
 import {
@@ -470,6 +477,23 @@ export function NmrWorkspace({
   const [signedRequestLifetimes] = useState(createRequestLifetimeRegistry);
   const jobCancellationEvidenceRunId = useRef<number | null>(null);
   const jobCreateEvidenceRunId = useRef<number | null>(null);
+  const unloadRecoveryListenerAttachedRef = useRef(false);
+  const preventRecoveryLoss = useCallback((event: BeforeUnloadEvent) => {
+    event.preventDefault();
+    event.returnValue = "";
+  }, []);
+  const syncUnloadRecoveryListener = useCallback((required: boolean) => {
+    if (unloadRecoveryListenerAttachedRef.current === required) return;
+    if (required) {
+      window.addEventListener("beforeunload", preventRecoveryLoss);
+    } else {
+      window.removeEventListener("beforeunload", preventRecoveryLoss);
+    }
+    unloadRecoveryListenerAttachedRef.current = required;
+  }, [preventRecoveryLoss]);
+  function armUnloadRecovery() {
+    syncUnloadRecoveryListener(true);
+  }
   const importGeneration = useRef(0);
   const previousApiOrigin = useRef(apiClient.origin);
   // Keep generation guards because abort cannot roll back a mutation accepted by the server.
@@ -1570,6 +1594,7 @@ export function NmrWorkspace({
       );
       running = markJobCancellationRunning(preparing);
       setJobCancellation(running);
+      armUnloadRecovery();
       const result = await ports.runJobCancellation({
         method: "PUT",
         url: signed.signedRequest.url,
@@ -1993,6 +2018,7 @@ export function NmrWorkspace({
     setJobCreate(awaiting);
     let result: JobCreateResult;
     try {
+      armUnloadRecovery();
       result = await ports.runJobCreate({
         method: signedJobCreate.signedRequest.method,
         url: signedJobCreate.signedRequest.url,
@@ -2147,15 +2173,13 @@ export function NmrWorkspace({
   const tabLocalMutationRecovery =
     jobCreateHasTabLocalRecovery(jobCreate) ||
     hasUnresolvedJobCancellationEvidence(jobCancellation);
-  useEffect(() => {
-    if (!tabLocalMutationRecovery) return;
-    const preventRecoveryLoss = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", preventRecoveryLoss);
-    return () => window.removeEventListener("beforeunload", preventRecoveryLoss);
-  }, [tabLocalMutationRecovery]);
+  useLayoutEffect(() => {
+    syncUnloadRecoveryListener(tabLocalMutationRecovery);
+  }, [tabLocalMutationRecovery, syncUnloadRecoveryListener]);
+  useLayoutEffect(
+    () => () => syncUnloadRecoveryListener(false),
+    [syncUnloadRecoveryListener]
+  );
   const currentJobCreateDraft = jobCreateDraft(jobCreate);
 
   return (

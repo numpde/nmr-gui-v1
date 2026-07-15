@@ -1890,6 +1890,40 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(document.activeElement).toBe(createNext);
   });
 
+  it("guards recovery before handing off a Job-create request", async () => {
+    const user = userEvent.setup();
+    let handoffWasGuarded = false;
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => {
+      const unload = new Event("beforeunload", { cancelable: true });
+      handoffWasGuarded = !window.dispatchEvent(unload) && unload.defaultPrevented;
+      return {
+        status: "committed",
+        httpStatus: 201,
+        response: validJobCreateResponse()
+      };
+    });
+    render(
+      <NmrWorkspace
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={{ runJobCreate }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+
+    await waitFor(() => expect(runJobCreate).toHaveBeenCalledOnce());
+    expect(handoffWasGuarded).toBe(true);
+    await waitFor(() => {
+      expect(screen.getAllByText("Submitted (201): job:one").length)
+        .toBeGreaterThan(0);
+    });
+    const settledUnload = new Event("beforeunload", { cancelable: true });
+    expect(window.dispatchEvent(settledUnload)).toBe(true);
+    expect(settledUnload.defaultPrevented).toBe(false);
+  });
+
   it("keeps a port failure unconfirmed and retries the same prepared request", async () => {
     const user = userEvent.setup();
     const runJobCreate = vi
@@ -3632,6 +3666,45 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
     expect(screen.getByText(/Status: Cancelled/)).toBeTruthy();
+  });
+
+  it("guards recovery before handing off a Job-cancellation request", async () => {
+    const user = userEvent.setup();
+    let handoffWasGuarded = false;
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobCancellation = vi.fn(async (): Promise<JobCancellationResult> => {
+      const unload = new Event("beforeunload", { cancelable: true });
+      handoffWasGuarded = !window.dispatchEvent(unload) && unload.defaultPrevented;
+      return {
+        status: "committed",
+        httpStatus: 201,
+        response: validJobCancellationResponse("job:first")
+      };
+    });
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobCancellation
+    }} />);
+
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
+    await user.click(screen.getByRole("button", {
+      name: /Confirm cancellation for job:first/
+    }));
+
+    await waitFor(() => expect(runJobCancellation).toHaveBeenCalledOnce());
+    expect(handoffWasGuarded).toBe(true);
+    await waitFor(() => expect(screen.getByText(/Job cancelled/)).toBeTruthy());
+    const settledUnload = new Event("beforeunload", { cancelable: true });
+    expect(window.dispatchEvent(settledUnload)).toBe(true);
+    expect(settledUnload.defaultPrevented).toBe(false);
   });
 
   it("does not confirm cancellation from a stale or incomplete Job page", async () => {
