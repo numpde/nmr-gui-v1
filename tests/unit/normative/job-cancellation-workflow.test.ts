@@ -1,0 +1,235 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  acceptCancelledJobWithoutReceipt,
+  beginJobCancellationConfirmation,
+  cancelJobCancellationPreparation,
+  dismissJobCancellationConfirmation,
+  hasUnresolvedJobCancellationEvidence,
+  jobCancellationIsRetry,
+  jobCancellationLifecycleIsCancelled,
+  markJobCancellationRunning,
+  prepareJobCancellation,
+  recordJobCancellationPortFailure,
+  recordJobCancellationPreparationFailure,
+  recordJobCancellationResult,
+  reconcileStoppedJobCancellation,
+  resetJobCancellationForContextChange,
+  resumeTrackingJobCancellation,
+  stopTrackingJobCancellation,
+  stopWaitingForJobCancellation,
+  type JobCancellationAttempt,
+  type JobCancellationState
+} from "../../../src/features/workspace/job-cancellation-workflow";
+
+const ATTEMPT: JobCancellationAttempt = {
+  jobRef: "job:one",
+  apiOrigin: "https://api.example.test"
+};
+
+function confirming(state: JobCancellationState = { status: "idle" }) {
+  return beginJobCancellationConfirmation(state, ATTEMPT);
+}
+
+function unconfirmed(): JobCancellationState {
+  return stopWaitingForJobCancellation(
+    markJobCancellationRunning(prepareJobCancellation(confirming()))
+  );
+}
+
+describe("Job-cancellation workflow", () => {
+  it("records definitive outcomes only after request handoff", () => {
+    const running = markJobCancellationRunning(
+      prepareJobCancellation(confirming())
+    );
+    expect(recordJobCancellationResult(running, {
+      status: "rejected",
+      cause: "authentication-failure",
+      httpStatus: 401,
+      problem: { status: 401, title: "Denied" }
+    })).toMatchObject({
+      ...ATTEMPT,
+      status: "rejected",
+      httpStatus: 401,
+      message: expect.stringMatching(/not accepted/)
+    });
+    expect(recordJobCancellationResult(running, {
+      status: "unconfirmed",
+      cause: "network-error",
+      message: "lost"
+    })).toMatchObject({ ...ATTEMPT, status: "unconfirmed" });
+  });
+
+  it("carries prior uncertainty through every retry phase", () => {
+    const retryPreparing = prepareJobCancellation(unconfirmed());
+    expect(jobCancellationIsRetry(retryPreparing)).toBe(true);
+    const retryRunning = markJobCancellationRunning(retryPreparing);
+    expect(jobCancellationIsRetry(retryRunning)).toBe(true);
+    expect(recordJobCancellationResult(retryRunning, {
+      status: "rejected",
+      cause: "denied",
+      httpStatus: 403,
+      problem: { status: 403, title: "Different principal" }
+    })).toMatchObject({
+      ...ATTEMPT,
+      status: "unconfirmed",
+      message: expect.stringMatching(/earlier cancellation remains unconfirmed/)
+    });
+    expect(recordJobCancellationPortFailure(retryRunning)).toMatchObject({
+      ...ATTEMPT,
+      status: "unconfirmed",
+      message: expect.stringMatching(/earlier cancellation remains unconfirmed/)
+    });
+    expect(stopWaitingForJobCancellation(retryRunning)).toMatchObject({
+      ...ATTEMPT,
+      status: "unconfirmed",
+      message: expect.stringMatching(/earlier cancellation remains unconfirmed/)
+    });
+    expect(recordJobCancellationResult(retryRunning, {
+      status: "committed",
+      httpStatus: 200,
+      response: {
+        schemaId: "nmr.job.cancellation.response.v1",
+        actorRef: "actor:one",
+        cancelledAt: "2026-07-15T00:00:00Z",
+        jobRef: ATTEMPT.jobRef,
+        operationRef: "operation:one",
+        replayed: true,
+        requestFingerprint: `sha256:${"a".repeat(64)}`,
+        state: "cancelled"
+      }
+    })).toMatchObject({ ...ATTEMPT, status: "committed" });
+  });
+
+  it("distinguishes initial and retry preparation failures", () => {
+    const initial = prepareJobCancellation(confirming());
+    expect(recordJobCancellationPreparationFailure(
+      initial,
+      "No request was sent.",
+      "unused"
+    )).toEqual({ ...ATTEMPT, status: "invalid", message: "No request was sent." });
+    expect(cancelJobCancellationPreparation(initial)).toEqual({ status: "idle" });
+
+    const retry = prepareJobCancellation(unconfirmed());
+    expect(recordJobCancellationPreparationFailure(
+      retry,
+      "unused",
+      "Earlier uncertainty retained."
+    )).toEqual({
+      ...ATTEMPT,
+      status: "unconfirmed",
+      message: "Earlier uncertainty retained."
+    });
+    expect(cancelJobCancellationPreparation(retry)).toMatchObject({
+      ...ATTEMPT,
+      status: "unconfirmed"
+    });
+  });
+
+  it("preserves a stopped recovery when another confirmation is declined", () => {
+    const stopped = stopTrackingJobCancellation(unconfirmed());
+    const nextAttempt = { ...ATTEMPT, jobRef: "job:two" };
+    const nextConfirmation = beginJobCancellationConfirmation(
+      stopped,
+      nextAttempt
+    );
+    expect(dismissJobCancellationConfirmation(nextConfirmation)).toBe(stopped);
+  });
+
+  it("keeps exact attempt identity through stop and resume", () => {
+    const uncertain = unconfirmed();
+    const stopped = stopTrackingJobCancellation(uncertain);
+    expect(hasUnresolvedJobCancellationEvidence(stopped)).toBe(true);
+    expect(resumeTrackingJobCancellation(
+      stopped,
+      "https://other-api.example.test"
+    )).toBe(stopped);
+    expect(resumeTrackingJobCancellation(
+      stopped,
+      ATTEMPT.apiOrigin
+    )).toMatchObject({ ...ATTEMPT, status: "unconfirmed" });
+  });
+
+  it("requires an exact cancelled observation before discarding recovery", () => {
+    const uncertain = unconfirmed();
+    const exact = { ...ATTEMPT, state: "cancelled" as const };
+    expect(jobCancellationLifecycleIsCancelled(uncertain, exact)).toBe(true);
+    expect(acceptCancelledJobWithoutReceipt(uncertain, exact)).toEqual({
+      status: "idle"
+    });
+    for (const observation of [
+      { ...exact, apiOrigin: "https://other-api.example.test" },
+      { ...exact, jobRef: "job:other" },
+      { ...exact, state: "submitted" as const }
+    ]) {
+      expect(jobCancellationLifecycleIsCancelled(
+        uncertain,
+        observation
+      )).toBe(false);
+      expect(() => acceptCancelledJobWithoutReceipt(
+        uncertain,
+        observation
+      )).toThrow("exact cancelled lifecycle observation");
+    }
+    const stopped = stopTrackingJobCancellation(uncertain);
+    expect(reconcileStoppedJobCancellation(stopped, exact)).toEqual({
+      status: "idle"
+    });
+    expect(reconcileStoppedJobCancellation(
+      stopped,
+      { ...exact, state: "submitted" }
+    )).toBe(stopped);
+  });
+
+  it("owns context interruption for every in-flight phase", () => {
+    const initialPreparing = prepareJobCancellation(confirming());
+    const retryPreparing = prepareJobCancellation(unconfirmed());
+    expect(resetJobCancellationForContextChange(
+      initialPreparing,
+      "origin-change"
+    )).toEqual({ status: "idle" });
+    expect(resetJobCancellationForContextChange(
+      retryPreparing,
+      "origin-change"
+    )).toMatchObject({ ...ATTEMPT, status: "unconfirmed" });
+    expect(resetJobCancellationForContextChange(
+      markJobCancellationRunning(initialPreparing),
+      "origin-change"
+    )).toMatchObject({ ...ATTEMPT, status: "unconfirmed" });
+    expect(resetJobCancellationForContextChange(
+      markJobCancellationRunning(retryPreparing),
+      "origin-change"
+    )).toMatchObject({
+      ...ATTEMPT,
+      status: "unconfirmed",
+      message: expect.stringMatching(/earlier cancellation remains unconfirmed/)
+    });
+
+    const stopped = stopTrackingJobCancellation(unconfirmed());
+    const pendingOther = beginJobCancellationConfirmation(
+      stopped,
+      { ...ATTEMPT, jobRef: "job:two" }
+    );
+    expect(resetJobCancellationForContextChange(
+      pendingOther,
+      "origin-change"
+    )).toBe(stopped);
+    expect(resetJobCancellationForContextChange(
+      stopped,
+      "origin-change"
+    )).toBe(stopped);
+  });
+
+  it("rejects impossible transition sources", () => {
+    expect(() => prepareJobCancellation({ status: "idle" })).toThrow(
+      "Cannot prepare Job cancellation"
+    );
+    expect(() => stopTrackingJobCancellation({ status: "idle" })).toThrow(
+      "Cannot stop tracking Job cancellation"
+    );
+    expect(() => beginJobCancellationConfirmation(
+      markJobCancellationRunning(prepareJobCancellation(confirming())),
+      { ...ATTEMPT, jobRef: "job:two" }
+    )).toThrow("Cannot begin Job-cancellation confirmation");
+  });
+});

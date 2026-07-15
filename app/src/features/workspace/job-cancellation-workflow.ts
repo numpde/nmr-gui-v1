@@ -1,0 +1,352 @@
+import type {
+  JobCancellationResult,
+  JobCancellationSuccess
+} from "../../api/job-cancellation";
+import type { JobSnapshot } from "../../api/job-snapshot";
+
+export type JobCancellationAttempt = Readonly<{
+  jobRef: string;
+  apiOrigin: string;
+}>;
+
+export type JobCancellationNotTracked = Readonly<{
+  status: "not-tracked";
+  message: string;
+}> & JobCancellationAttempt;
+
+type JobCancellationResume = "initial" | "unconfirmed";
+
+export type JobCancellationObservation = Readonly<
+  Pick<JobSnapshot, "jobRef" | "state"> & { apiOrigin: string }
+>;
+
+export type JobCancellationState =
+  | { status: "idle" }
+  | ({
+      status: "confirming";
+      previous?: JobCancellationNotTracked;
+    } & JobCancellationAttempt)
+  | ({ status: "preparing"; resume: JobCancellationResume } &
+      JobCancellationAttempt)
+  | ({ status: "running"; resume: JobCancellationResume } &
+      JobCancellationAttempt)
+  | ({
+      status: "committed";
+      httpStatus: 200 | 201;
+      response: JobCancellationSuccess;
+    } & JobCancellationAttempt)
+  | ({
+      status: "rejected";
+      httpStatus: 400 | 401 | 403;
+      message: string;
+    } & JobCancellationAttempt)
+  | ({ status: "unconfirmed"; message: string } & JobCancellationAttempt)
+  | JobCancellationNotTracked
+  | ({ status: "invalid"; message: string } & JobCancellationAttempt);
+
+export type JobCancellationPreparing = Extract<
+  JobCancellationState,
+  { status: "preparing" }
+>;
+
+export type JobCancellationRunning = Extract<
+  JobCancellationState,
+  { status: "running" }
+>;
+
+export function beginJobCancellationConfirmation(
+  state: JobCancellationState,
+  attempt: JobCancellationAttempt
+): JobCancellationState {
+  if (
+    state.status === "confirming" ||
+    state.status === "preparing" ||
+    state.status === "running" ||
+    state.status === "unconfirmed"
+  ) {
+    throw new Error(
+      `Cannot begin Job-cancellation confirmation while ${state.status}.`
+    );
+  }
+  return {
+    ...attempt,
+    status: "confirming",
+    ...(state.status === "not-tracked" ? { previous: state } : {})
+  };
+}
+
+export function dismissJobCancellationConfirmation(
+  state: JobCancellationState
+): JobCancellationState {
+  return state.status === "confirming"
+    ? state.previous ?? { status: "idle" }
+    : state;
+}
+
+export function prepareJobCancellation(
+  state: JobCancellationState
+): JobCancellationPreparing {
+  if (state.status === "confirming") {
+    return {
+      jobRef: state.jobRef,
+      apiOrigin: state.apiOrigin,
+      status: "preparing",
+      resume: "initial"
+    };
+  }
+  if (state.status === "unconfirmed") {
+    return {
+      jobRef: state.jobRef,
+      apiOrigin: state.apiOrigin,
+      status: "preparing",
+      resume: "unconfirmed"
+    };
+  }
+  throw new Error(`Cannot prepare Job cancellation while ${state.status}.`);
+}
+
+export function jobCancellationIsRetry(
+  state: JobCancellationPreparing | JobCancellationRunning
+): boolean {
+  return state.resume === "unconfirmed";
+}
+
+export function recordJobCancellationPreparationFailure(
+  state: JobCancellationPreparing,
+  initialMessage: string,
+  retryMessage: string
+): JobCancellationState {
+  return state.resume === "unconfirmed"
+    ? {
+        jobRef: state.jobRef,
+        apiOrigin: state.apiOrigin,
+        status: "unconfirmed",
+        message: retryMessage
+      }
+    : {
+        jobRef: state.jobRef,
+        apiOrigin: state.apiOrigin,
+        status: "invalid",
+        message: initialMessage
+      };
+}
+
+export function cancelJobCancellationPreparation(
+  state: JobCancellationPreparing
+): JobCancellationState {
+  return state.resume === "unconfirmed"
+    ? {
+        jobRef: state.jobRef,
+        apiOrigin: state.apiOrigin,
+        status: "unconfirmed",
+        message:
+          "The earlier cancellation remains unconfirmed. Retry preparation was cancelled before a request was sent."
+      }
+    : { status: "idle" };
+}
+
+export function markJobCancellationRunning(
+  state: JobCancellationPreparing
+): JobCancellationRunning {
+  return { ...state, status: "running" };
+}
+
+export function recordJobCancellationResult(
+  state: JobCancellationRunning,
+  result: JobCancellationResult
+): JobCancellationState {
+  if (result.status === "committed") {
+    return {
+      jobRef: state.jobRef,
+      apiOrigin: state.apiOrigin,
+      ...result
+    };
+  }
+  if (state.resume === "unconfirmed") {
+    const retryContext =
+      result.status === "rejected"
+        ? `The retry was rejected with HTTP ${result.httpStatus}.`
+        : "The retry also returned an unconfirmed outcome.";
+    return {
+      jobRef: state.jobRef,
+      apiOrigin: state.apiOrigin,
+      status: "unconfirmed",
+      message: `The earlier cancellation remains unconfirmed. ${retryContext}`
+    };
+  }
+  if (result.status === "rejected") {
+    const message =
+      result.cause === "invalid-request"
+        ? "The cancellation request was invalid. This request did not cancel the Job."
+        : result.cause === "authentication-failure"
+          ? "The signing credential was not accepted. This request did not cancel the Job."
+          : "Cancellation was not permitted. This request did not cancel the Job. Refresh Jobs to check the current state.";
+    return {
+      jobRef: state.jobRef,
+      apiOrigin: state.apiOrigin,
+      status: "rejected",
+      httpStatus: result.httpStatus,
+      message
+    };
+  }
+  return {
+    jobRef: state.jobRef,
+    apiOrigin: state.apiOrigin,
+    status: "unconfirmed",
+    message:
+      "Cancellation is unconfirmed. The request may have committed, but its response could not be verified. Retry the same cancellation."
+  };
+}
+
+export function recordJobCancellationPortFailure(
+  state: JobCancellationRunning
+): JobCancellationState {
+  return {
+    jobRef: state.jobRef,
+    apiOrigin: state.apiOrigin,
+    status: "unconfirmed",
+    message:
+      state.resume === "unconfirmed"
+        ? "The earlier cancellation remains unconfirmed. Its retry transport failed after request handoff."
+        : "Cancellation is unconfirmed. Retry the same cancellation."
+  };
+}
+
+export function stopWaitingForJobCancellation(
+  state: JobCancellationRunning
+): JobCancellationState {
+  return {
+    jobRef: state.jobRef,
+    apiOrigin: state.apiOrigin,
+    status: "unconfirmed",
+    message:
+      state.resume === "unconfirmed"
+        ? "Stopped waiting for the retry. The earlier cancellation remains unconfirmed."
+        : "Stopped waiting locally. The cancellation may still have committed; retry the same cancellation to resolve it."
+  };
+}
+
+export function stopTrackingJobCancellation(
+  state: JobCancellationState
+): JobCancellationState {
+  if (state.status !== "unconfirmed") {
+    throw new Error(`Cannot stop tracking Job cancellation while ${state.status}.`);
+  }
+  return {
+    ...state,
+    status: "not-tracked",
+    message:
+      "No longer retrying this cancellation. It may still have committed; refresh Jobs before acting on its state."
+  };
+}
+
+export function resumeTrackingJobCancellation(
+  state: JobCancellationState,
+  apiOrigin: string
+): JobCancellationState {
+  if (state.status !== "not-tracked" || state.apiOrigin !== apiOrigin) {
+    return state;
+  }
+  return {
+    ...state,
+    status: "unconfirmed",
+    message:
+      "Cancellation remains unconfirmed. Retry the same cancellation to resolve it."
+  };
+}
+
+export function acceptCancelledJobWithoutReceipt(
+  state: JobCancellationState,
+  observation: JobCancellationObservation
+): JobCancellationState {
+  if (!jobCancellationLifecycleIsCancelled(state, observation)) {
+    throw new Error(
+      "Cannot accept Job cancellation without an exact cancelled lifecycle observation."
+    );
+  }
+  return { status: "idle" };
+}
+
+export function reconcileStoppedJobCancellation(
+  state: JobCancellationState,
+  observation: JobCancellationObservation
+): JobCancellationState {
+  return state.status === "not-tracked" &&
+    observation.apiOrigin === state.apiOrigin &&
+    observation.jobRef === state.jobRef &&
+    observation.state === "cancelled"
+    ? { status: "idle" }
+    : state;
+}
+
+export function jobCancellationLifecycleIsCancelled(
+  state: JobCancellationState,
+  observation: JobCancellationObservation
+): boolean {
+  return (
+    state.status === "unconfirmed" &&
+    observation.apiOrigin === state.apiOrigin &&
+    observation.jobRef === state.jobRef &&
+    observation.state === "cancelled"
+  );
+}
+
+export function resetJobCancellationForContextChange(
+  state: JobCancellationState,
+  reason: "credential-change" | "origin-change"
+): JobCancellationState {
+  if (
+    reason === "origin-change" &&
+    (state.status === "committed" ||
+      state.status === "rejected" ||
+      state.status === "invalid")
+  ) {
+    return { status: "idle" };
+  }
+  if (state.status === "confirming") {
+    return dismissJobCancellationConfirmation(state);
+  }
+  if (state.status === "preparing") {
+    return state.resume === "unconfirmed"
+      ? {
+          jobRef: state.jobRef,
+          apiOrigin: state.apiOrigin,
+          status: "unconfirmed",
+          message:
+            "The earlier cancellation remains unconfirmed. Restore its request context before retrying."
+        }
+      : { status: "idle" };
+  }
+  if (state.status !== "running") return state;
+  return {
+    jobRef: state.jobRef,
+    apiOrigin: state.apiOrigin,
+    status: "unconfirmed",
+    message:
+      state.resume === "unconfirmed"
+        ? "The earlier cancellation remains unconfirmed because its retry was interrupted. Restore its request context before retrying."
+        : "Cancellation is unconfirmed because its response was interrupted. Retry against the same API origin."
+  };
+}
+
+export function hasUnresolvedJobCancellationEvidence(
+  state: JobCancellationState
+): boolean {
+  return (
+    state.status === "running" ||
+    state.status === "unconfirmed" ||
+    state.status === "not-tracked" ||
+    (state.status === "confirming" && state.previous !== undefined) ||
+    (state.status === "preparing" && state.resume === "unconfirmed")
+  );
+}
+
+export function jobCancellationLocksCredential(
+  state: JobCancellationState
+): boolean {
+  return (
+    state.status === "confirming" ||
+    state.status === "preparing" ||
+    state.status === "running"
+  );
+}

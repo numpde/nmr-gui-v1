@@ -30,9 +30,32 @@ import {
 import {
   buildJobCancellationUrl,
   runJobCancellation,
-  type JobCancellationResult,
-  type JobCancellationSuccess
+  type JobCancellationResult
 } from "../../api/job-cancellation";
+import {
+  acceptCancelledJobWithoutReceipt as acceptCancelledJobWithoutReceiptState,
+  beginJobCancellationConfirmation,
+  cancelJobCancellationPreparation as cancelJobCancellationPreparationState,
+  dismissJobCancellationConfirmation,
+  hasUnresolvedJobCancellationEvidence,
+  jobCancellationIsRetry,
+  jobCancellationLifecycleIsCancelled,
+  jobCancellationLocksCredential,
+  markJobCancellationRunning,
+  prepareJobCancellation,
+  recordJobCancellationPortFailure,
+  recordJobCancellationPreparationFailure,
+  recordJobCancellationResult,
+  reconcileStoppedJobCancellation,
+  resetJobCancellationForContextChange,
+  resumeTrackingJobCancellation as resumeTrackingJobCancellationState,
+  stopTrackingJobCancellation as stopTrackingJobCancellationState,
+  stopWaitingForJobCancellation as stopWaitingForJobCancellationState,
+  type JobCancellationPreparing,
+  type JobCancellationObservation,
+  type JobCancellationRunning,
+  type JobCancellationState
+} from "./job-cancellation-workflow";
 import {
   buildJobCreateUrl,
   buildUnsignedJobCreateBody,
@@ -253,64 +276,6 @@ type JobListState =
     }
   | JobListFailure;
 
-type JobCancellationAttempt = {
-  jobRef: string;
-  apiOrigin: string;
-};
-
-type JobCancellationNotTracked = {
-  status: "not-tracked";
-  message: string;
-} & JobCancellationAttempt;
-
-type JobCancellationState =
-  | { status: "idle" }
-  | ({
-      status: "confirming";
-      previous?: JobCancellationNotTracked;
-    } & JobCancellationAttempt)
-  | ({
-      status: "preparing";
-      priorOutcomeUnconfirmed: boolean;
-    } & JobCancellationAttempt)
-  | ({ status: "running" } & JobCancellationAttempt)
-  | ({
-      status: "committed";
-      httpStatus: 200 | 201;
-      response: JobCancellationSuccess;
-    } & JobCancellationAttempt)
-  | ({
-      status: "rejected";
-      httpStatus: 400 | 401 | 403;
-      message: string;
-    } & JobCancellationAttempt)
-  | ({
-      status: "unconfirmed";
-      message: string;
-    } & JobCancellationAttempt)
-  | JobCancellationNotTracked
-  | ({ status: "invalid"; message: string } & JobCancellationAttempt);
-
-function dismissJobCancellationConfirmation(
-  state: JobCancellationState
-): JobCancellationState {
-  return state.status === "confirming"
-    ? state.previous ?? { status: "idle" }
-    : state;
-}
-
-function hasUnresolvedJobCancellationEvidence(
-  state: JobCancellationState
-): boolean {
-  return (
-    state.status === "running" ||
-    state.status === "unconfirmed" ||
-    state.status === "not-tracked" ||
-    (state.status === "confirming" && state.previous !== undefined) ||
-    (state.status === "preparing" && state.priorOutcomeUnconfirmed)
-  );
-}
-
 function isCurrentJobList(
   state: JobListState,
   apiOrigin: string
@@ -318,20 +283,20 @@ function isCurrentJobList(
   return state.status === "success" && state.apiOrigin === apiOrigin;
 }
 
-function jobListConfirmsCancellationLifecycle(
+function currentJobCancellationObservation(
   jobList: JobListState,
   apiOrigin: string,
   cancellation: JobCancellationState
-): boolean {
-  return (
-    cancellation.status === "unconfirmed" &&
-    cancellation.apiOrigin === apiOrigin &&
-    isCurrentJobList(jobList, apiOrigin) &&
-    jobList.response.jobs.some(
-      (job) =>
-        job.jobRef === cancellation.jobRef && job.state === "cancelled"
-    )
+): JobCancellationObservation | undefined {
+  if (!isCurrentJobList(jobList, apiOrigin) || !("jobRef" in cancellation)) {
+    return undefined;
+  }
+  const observed = jobList.response.jobs.find(
+    (job) => job.jobRef === cancellation.jobRef
   );
+  return observed === undefined
+    ? undefined
+    : { apiOrigin, jobRef: observed.jobRef, state: observed.state };
 }
 
 function createJobSubmissionIdentity(): JobCreateIdentity {
@@ -638,36 +603,9 @@ export function NmrWorkspace({
     setSelectedJobRef("");
     setAnalysisResults({ status: "idle" });
     setAnalysisResultRead({ status: "idle" });
-    setJobCancellation((current) => {
-      if (
-        reason === "origin-change" &&
-        (current.status === "committed" ||
-          current.status === "rejected" ||
-          current.status === "invalid")
-      ) {
-        return { status: "idle" };
-      }
-      if (current.status === "confirming") {
-        return dismissJobCancellationConfirmation(current);
-      }
-      if (current.status === "preparing") {
-        return current.priorOutcomeUnconfirmed
-          ? {
-              ...current,
-              status: "unconfirmed",
-              message:
-                "The earlier cancellation remains unconfirmed. Restore its request context before retrying."
-            }
-          : { status: "idle" };
-      }
-      if (current.status !== "running") return current;
-      return {
-        ...current,
-        status: "unconfirmed",
-        message:
-          "Cancellation is unconfirmed because its response was interrupted. Retry against the same API origin."
-      };
-    });
+    setJobCancellation((current) =>
+      resetJobCancellationForContextChange(current, reason)
+    );
     analysisKindRefRef.current = "";
     setJobCreate((current) =>
       reason === "credential-change"
@@ -701,17 +639,18 @@ export function NmrWorkspace({
   }, [verboseLogging]);
 
   useEffect(() => {
-    if (
-      jobList.status !== "success" ||
-      jobList.apiOrigin !== apiClient.origin ||
-      jobCancellation.status !== "not-tracked" ||
-      jobCancellation.apiOrigin !== apiClient.origin ||
-      !jobList.response.jobs.some(
-        (job) =>
-          job.jobRef === jobCancellation.jobRef && job.state === "cancelled"
-      )
-    ) return;
-    setJobCancellation({ status: "idle" });
+    const observation = currentJobCancellationObservation(
+      jobList,
+      apiClient.origin,
+      jobCancellation
+    );
+    if (observation === undefined) return;
+    const reconciled = reconcileStoppedJobCancellation(
+      jobCancellation,
+      observation
+    );
+    if (reconciled === jobCancellation) return;
+    setJobCancellation(reconciled);
     clearMutationEvidence("job-cancellation");
   }, [apiClient.origin, jobCancellation, jobList]);
 
@@ -1551,15 +1490,13 @@ export function NmrWorkspace({
   }
 
   function beginJobCancellation(jobRef: string) {
-    const previous =
-      jobCancellation.status === "not-tracked" ? jobCancellation : undefined;
-    if (previous === undefined) clearMutationEvidence("job-cancellation");
-    setJobCancellation({
-      status: "confirming",
+    if (jobCancellation.status !== "not-tracked") {
+      clearMutationEvidence("job-cancellation");
+    }
+    setJobCancellation(beginJobCancellationConfirmation(jobCancellation, {
       jobRef,
-      apiOrigin: apiClient.origin,
-      ...(previous === undefined ? {} : { previous })
-    });
+      apiOrigin: apiClient.origin
+    }));
   }
 
   function keepSelectedJob() {
@@ -1567,21 +1504,21 @@ export function NmrWorkspace({
   }
 
   async function cancelJob(
-    attempt: JobCancellationAttempt,
-    priorOutcomeUnconfirmed = false
+    preparing: JobCancellationPreparing
   ) {
+    const retrying = jobCancellationIsRetry(preparing);
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun(
-      priorOutcomeUnconfirmed ? "job-cancellation" : undefined
+      retrying ? "job-cancellation" : undefined
     );
-    if (!priorOutcomeUnconfirmed) clearMutationEvidence("job-cancellation");
+    if (!retrying) clearMutationEvidence("job-cancellation");
     const failPreparation = (initialMessage: string, retryMessage: string) => {
-      setJobCancellation({
-        ...attempt,
-        status: priorOutcomeUnconfirmed ? "unconfirmed" : "invalid",
-        message: priorOutcomeUnconfirmed ? retryMessage : initialMessage
-      });
+      setJobCancellation(recordJobCancellationPreparationFailure(
+        preparing,
+        initialMessage,
+        retryMessage
+      ));
     };
-    if (attempt.apiOrigin !== apiClient.origin) {
+    if (preparing.apiOrigin !== apiClient.origin) {
       failPreparation(
         "The API origin changed. Refresh Jobs before starting a new cancellation.",
         "The earlier cancellation remains unconfirmed. Restore its API origin before retrying."
@@ -1604,21 +1541,17 @@ export function NmrWorkspace({
     }
 
     const workflow = signedRequestLifetimes.begin("job-cancellation");
-    setJobCancellation({
-      ...attempt,
-      status: "preparing",
-      priorOutcomeUnconfirmed
-    });
-    let handedOff = false;
+    setJobCancellation(preparing);
+    let running: JobCancellationRunning | null = null;
     let requestSnapshot: MutationDeveloperSnapshot | null = null;
     try {
-      const url = ports.buildJobCancellationUrl(apiClient, attempt.jobRef);
+      const url = ports.buildJobCancellationUrl(apiClient, preparing.jobRef);
       const signed = await buildSignedBodylessContext<"PUT">({
         method: "PUT",
         credential,
         url,
         ports,
-        scopeSecrets: [attempt.jobRef]
+        scopeSecrets: [preparing.jobRef]
       });
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
       requestSnapshot = {
@@ -1631,10 +1564,10 @@ export function NmrWorkspace({
       publishMutationEvidence(
         requestSnapshot,
         currentDeveloperDetailsRunId,
-        priorOutcomeUnconfirmed ? "preserve" : "replace"
+        retrying ? "preserve" : "replace"
       );
-      setJobCancellation({ ...attempt, status: "running" });
-      handedOff = true;
+      running = markJobCancellationRunning(preparing);
+      setJobCancellation(running);
       const result = await ports.runJobCancellation({
         method: "PUT",
         url: signed.signedRequest.url,
@@ -1643,16 +1576,11 @@ export function NmrWorkspace({
         signal: workflow.signal
       });
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
-      const next = jobCancellationStateFromResult(
-        result,
-        attempt,
-        signed.renderSecrets,
-        priorOutcomeUnconfirmed
-      );
+      const next = recordJobCancellationResult(running, result);
       if (next.status === "committed") {
         signedRequestLifetimes.cancel("job-list");
         setJobList((current) =>
-          markRetainedJobCancelled(current, attempt.jobRef)
+          markRetainedJobCancelled(current, preparing.jobRef)
         );
       }
       setJobCancellation(next);
@@ -1666,7 +1594,7 @@ export function NmrWorkspace({
         },
         currentDeveloperDetailsRunId,
         next.status === "unconfirmed"
-          ? priorOutcomeUnconfirmed
+          ? retrying
             ? "preserve"
             : "replace"
           : "clear"
@@ -1679,34 +1607,27 @@ export function NmrWorkspace({
       });
     } catch (error) {
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
-      if (handedOff || priorOutcomeUnconfirmed) {
-        setJobCancellation({
-          ...attempt,
-          status: "unconfirmed",
-          message: handedOff
-            ? "Cancellation is unconfirmed. Retry the same cancellation."
-            : "The earlier cancellation remains unconfirmed; its retry could not be prepared."
-        });
+      if (running !== null) {
+        setJobCancellation(recordJobCancellationPortFailure(running));
       } else {
-        setJobCancellation({
-          ...attempt,
-          status: "invalid",
-          message: safeSignedActionError(
+        failPreparation(
+          safeSignedActionError(
             error,
             "Cancellation could not be prepared. No request was sent."
-          )
-        });
+          ),
+          "The earlier cancellation remains unconfirmed; its retry could not be prepared."
+        );
       }
-      if (!priorOutcomeUnconfirmed && !handedOff) {
+      if (!retrying && running === null) {
         clearMutationEvidence("job-cancellation");
-      } else if (handedOff && requestSnapshot !== null) {
+      } else if (running !== null && requestSnapshot !== null) {
         const outcome = {
           kind: "client" as const,
           cause: "port-failure" as const,
           message:
             "The cancellation transport failed after request handoff; its outcome is unconfirmed."
         };
-        if (priorOutcomeUnconfirmed) {
+        if (retrying) {
           if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
             setDeveloperDetails({
               snapshot: { ...requestSnapshot, outcome },
@@ -1728,18 +1649,10 @@ export function NmrWorkspace({
 
   function cancelJobCancellationPreparation() {
     if (jobCancellation.status !== "preparing") return;
+    const retrying = jobCancellationIsRetry(jobCancellation);
     signedRequestLifetimes.cancel("job-cancellation");
-    setJobCancellation(
-      jobCancellation.priorOutcomeUnconfirmed
-        ? {
-            ...jobCancellation,
-            status: "unconfirmed",
-            message:
-              "The earlier cancellation remains unconfirmed. Retry preparation was cancelled before a request was sent."
-          }
-        : { status: "idle" }
-    );
-    if (!jobCancellation.priorOutcomeUnconfirmed) {
+    setJobCancellation(cancelJobCancellationPreparationState(jobCancellation));
+    if (!retrying) {
       clearMutationEvidence("job-cancellation");
     }
   }
@@ -1747,12 +1660,7 @@ export function NmrWorkspace({
   function stopWaitingForJobCancellation() {
     if (jobCancellation.status !== "running") return;
     signedRequestLifetimes.cancel("job-cancellation");
-    setJobCancellation({
-      ...jobCancellation,
-      status: "unconfirmed",
-      message:
-        "Stopped waiting locally. The cancellation may still have committed; retry the same cancellation to resolve it."
-    });
+    setJobCancellation(stopWaitingForJobCancellationState(jobCancellation));
     const revise = (snapshot: MutationDeveloperSnapshot) => ({
       ...snapshot,
       outcome: {
@@ -1771,41 +1679,30 @@ export function NmrWorkspace({
   }
 
   function stopTrackingJobCancellation() {
-    setJobCancellation((current) =>
-      current.status === "unconfirmed"
-        ? {
-            ...current,
-            status: "not-tracked",
-            message:
-              "No longer retrying this cancellation. It may still have committed; refresh Jobs before acting on its state."
-          }
-        : current
-    );
+    if (jobCancellation.status !== "unconfirmed") return;
+    setJobCancellation(stopTrackingJobCancellationState(jobCancellation));
   }
 
   function acceptCancelledJobWithoutReceipt() {
-    if (!jobListConfirmsCancellationLifecycle(
+    const observation = currentJobCancellationObservation(
       jobList,
       apiClient.origin,
       jobCancellation
-    )) return;
-    setJobCancellation({ status: "idle" });
+    );
+    if (observation === undefined) return;
+    setJobCancellation(acceptCancelledJobWithoutReceiptState(
+      jobCancellation,
+      observation
+    ));
     clearMutationEvidence("job-cancellation");
   }
 
   function resumeTrackingJobCancellation() {
     if (importMode !== null) return;
-    setJobCancellation((current) =>
-      current.status === "not-tracked" &&
-      current.apiOrigin === apiClient.origin
-        ? {
-            ...current,
-            status: "unconfirmed",
-            message:
-              "Cancellation remains unconfirmed. Retry the same cancellation to resolve it."
-          }
-        : current
-    );
+    setJobCancellation(resumeTrackingJobCancellationState(
+      jobCancellation,
+      apiClient.origin
+    ));
   }
 
   async function runAnalysisResultListForSelectedJob(cursor?: string) {
@@ -2248,9 +2145,7 @@ export function NmrWorkspace({
   );
   const credentialChangeLocked =
     jobCreateLocksCredential(jobCreate) ||
-    jobCancellation.status === "confirming" ||
-    jobCancellation.status === "preparing" ||
-    jobCancellation.status === "running";
+    jobCancellationLocksCredential(jobCancellation);
   const currentJobCreateDraft = jobCreateDraft(jobCreate);
 
   return (
@@ -2484,14 +2379,11 @@ export function NmrWorkspace({
                 job.state === "submitted"
             )
           ) return;
-          void cancelJob({
-            jobRef: jobCancellation.jobRef,
-            apiOrigin: jobCancellation.apiOrigin
-          });
+          void cancelJob(prepareJobCancellation(jobCancellation));
         }}
         onRetryJobCancellation={() => {
           if (jobCancellation.status !== "unconfirmed") return;
-          void cancelJob(jobCancellation, true);
+          void cancelJob(prepareJobCancellation(jobCancellation));
         }}
         onStopWaitingForJobCancellation={stopWaitingForJobCancellation}
         onCancelJobCancellationPreparation={cancelJobCancellationPreparation}
@@ -2751,8 +2643,17 @@ function WorkspacePanel({
   const selectedJob =
     retainedJobList?.jobs.find((job) => job.jobRef === selectedJobRef) ?? null;
   const listCurrent = isCurrentJobList(jobList, apiOrigin);
+  const cancellationObservation = currentJobCancellationObservation(
+    jobList,
+    apiOrigin,
+    jobCancellation
+  );
   const cancellationLifecycleCancelled =
-    jobListConfirmsCancellationLifecycle(jobList, apiOrigin, jobCancellation);
+    cancellationObservation !== undefined &&
+    jobCancellationLifecycleIsCancelled(
+      jobCancellation,
+      cancellationObservation
+    );
 
   return (
     <section className="preview-panel" aria-label="NMR workspace">
@@ -3613,7 +3514,7 @@ function JobCancellationPanel({
       ) : state.status === "preparing" ? (
         <div className="workflow-actions">
           <p role="status">
-            {state.priorOutcomeUnconfirmed
+            {jobCancellationIsRetry(state)
               ? `Preparing a safe retry for ${state.jobRef}.`
               : `Preparing cancellation for ${state.jobRef}.`}
           </p>
@@ -3626,7 +3527,7 @@ function JobCancellationPanel({
             }}
             ref={nextActionRef}
           >
-            {state.priorOutcomeUnconfirmed
+            {jobCancellationIsRetry(state)
               ? "Cancel retry preparation"
               : "Cancel preparation"}
           </button>
@@ -4659,48 +4560,6 @@ function jobListUpdateFromResult(
       ...retained
     },
     aggregationConflict: null
-  };
-}
-
-function jobCancellationStateFromResult(
-  result: JobCancellationResult,
-  attempt: JobCancellationAttempt,
-  secrets: readonly string[],
-  priorOutcomeUnconfirmed: boolean
-): JobCancellationState {
-  if (result.status === "committed") {
-    return { ...attempt, ...result };
-  }
-  if (priorOutcomeUnconfirmed) {
-    const retryContext =
-      result.status === "rejected"
-        ? `The retry was rejected with HTTP ${result.httpStatus}.`
-        : "The retry also returned an unconfirmed outcome.";
-    return {
-      ...attempt,
-      status: "unconfirmed",
-      message: `The earlier cancellation remains unconfirmed. ${retryContext}`
-    };
-  }
-  if (result.status === "rejected") {
-    const message =
-      result.cause === "invalid-request"
-        ? "The cancellation request was invalid. This request did not cancel the Job."
-        : result.cause === "authentication-failure"
-          ? "The signing credential was not accepted. This request did not cancel the Job."
-          : "Cancellation was not permitted. This request did not cancel the Job. Refresh Jobs to check the current state.";
-    return {
-      ...attempt,
-      status: "rejected",
-      httpStatus: result.httpStatus,
-      message: redactText(message, secrets)
-    };
-  }
-  return {
-    ...attempt,
-    status: "unconfirmed",
-    message:
-      "Cancellation is unconfirmed. The request may have committed, but its response could not be verified. Retry the same cancellation."
   };
 }
 
