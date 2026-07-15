@@ -16,6 +16,7 @@ import {
 import {
   buildJobCreateBody,
   buildJobCreatePath,
+  getJobCreateOperation,
   isDefinitiveJobCreateRejectionStatus,
   JOB_CREATE_RESPONSE_KEYS,
   JOB_CREATE_RESPONSE_SCHEMA_ID,
@@ -90,8 +91,13 @@ export async function runJobCreate(
   request: SignedJobCreateRequest,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobCreateResult> {
+  const operation = getJobCreateOperation();
   const expectedRequest = requestFromSignedRequest(request);
-  const result = await executeSignedJsonFetch(request, fetchImpl);
+  const result = await executeSignedJsonFetch(
+    request,
+    operation.method,
+    fetchImpl
+  );
   if (result.kind === "response") {
     return await decodeJobCreateSuccess(
       result.httpStatus,

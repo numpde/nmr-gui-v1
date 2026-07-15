@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  executeSignedJsonFetch,
-  executeSignedNoContentFetch,
+  executeSignedJsonFetch as executeSignedJsonFetchWithMethod,
+  executeSignedNoContentFetch as executeSignedNoContentFetchWithMethod,
   SIGNED_FETCH_DEFAULT_MAX_RESPONSE_BYTES,
   SIGNED_FETCH_TIMEOUT_MS,
+  type SignedJsonFetchOptions,
   type SignedFetchRequest
 } from "../../../src/api/signed-fetch-transport";
 
@@ -15,6 +16,32 @@ const NO_CONTENT_SUCCESS = {
   httpStatus: 204,
   cacheControl: "no-store"
 } as const;
+
+function executeSignedJsonFetch(
+  signedRequest: SignedFetchRequest,
+  fetchImpl: typeof fetch = globalThis.fetch,
+  options: SignedJsonFetchOptions = {}
+) {
+  return executeSignedJsonFetchWithMethod(
+    signedRequest,
+    signedRequest.method,
+    fetchImpl,
+    options
+  );
+}
+
+function executeSignedNoContentFetch(
+  signedRequest: SignedFetchRequest,
+  success: typeof NO_CONTENT_SUCCESS,
+  fetchImpl: typeof fetch = globalThis.fetch
+) {
+  return executeSignedNoContentFetchWithMethod(
+    signedRequest,
+    signedRequest.method,
+    success,
+    fetchImpl
+  );
+}
 
 function request(overrides: Partial<SignedGetRequest> = {}): SignedGetRequest {
   return {
@@ -34,6 +61,31 @@ function request(overrides: Partial<SignedGetRequest> = {}): SignedGetRequest {
 describe("signed fetch transport", () => {
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("rejects runtime method and body-shape mismatches before fetch", async () => {
+    const fetchImpl = vi.fn();
+    await expect(executeSignedJsonFetchWithMethod(
+      { ...request(), method: "DELETE" } as unknown as SignedFetchRequest,
+      "DELETE" as never,
+      fetchImpl
+    )).rejects.toThrow("unsupported method");
+    await expect(executeSignedJsonFetchWithMethod(
+      request(),
+      "PUT",
+      fetchImpl
+    )).rejects.toThrow("method must match");
+    await expect(executeSignedJsonFetchWithMethod(
+      { ...request(), body: "unexpected" } as SignedFetchRequest,
+      "GET",
+      fetchImpl
+    )).rejects.toThrow("bodyless request");
+    await expect(executeSignedJsonFetchWithMethod(
+      { ...request(), method: "POST" } as SignedFetchRequest,
+      "POST",
+      fetchImpl
+    )).rejects.toThrow("must carry its string body");
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it("rejects a bodyless request outside its trusted API origin before fetch", async () => {

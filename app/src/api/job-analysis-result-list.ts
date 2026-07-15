@@ -12,6 +12,7 @@ import { hasExactKeys, isRecord } from "./api-response-shape";
 import {
   ANALYSIS_RESULT_LIST_ITEM_KEYS,
   buildJobAnalysisResultListPath,
+  getJobAnalysisResultListOperation,
   JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS,
   JOB_ANALYSIS_RESULT_LIST_RESPONSE_KEYS,
   JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
@@ -80,8 +81,13 @@ export async function runJobAnalysisResultList(
   request: SignedJobAnalysisResultListRequest,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobAnalysisResultListResult> {
+  const operation = getJobAnalysisResultListOperation();
   const scope = parseJobAnalysisResultListRequestUrl(request.url);
-  const result = await executeSignedJsonFetch(request, fetchImpl);
+  const result = await executeSignedJsonFetch(
+    request,
+    operation.method,
+    fetchImpl
+  );
   if (result.kind === "response") {
     return decodeSuccess(result.httpStatus, result.bodyText, scope);
   }

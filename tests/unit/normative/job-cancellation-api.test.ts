@@ -78,6 +78,19 @@ describe("Job cancellation API", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it("rejects a runtime method mismatch before cancellation handoff", async () => {
+    const fetchImpl = vi.fn();
+    const malformed = {
+      ...REQUEST,
+      method: "POST"
+    } as unknown as SignedJobCancellationRequest;
+
+    await expect(runJobCancellation(malformed, fetchImpl)).rejects.toThrow(
+      "method must match"
+    );
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it.each([
     { httpStatus: 201, replayed: false },
     { httpStatus: 200, replayed: true }

@@ -13,6 +13,7 @@ import {
   ANALYSIS_KIND_LIST_RESPONSE_KEYS,
   ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
   buildAnalysisKindListPath,
+  getAnalysisKindListOperation,
   parseAnalysisKindListRequestUrl,
   type AnalysisKindListQuery
 } from "./contract";
@@ -65,8 +66,13 @@ export async function runAnalysisKindList(
   request: SignedAnalysisKindListRequest,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<AnalysisKindListResult> {
+  const operation = getAnalysisKindListOperation();
   const requestScope = parseAnalysisKindListRequestUrl(request.url);
-  const result = await executeSignedJsonFetch(request, fetchImpl);
+  const result = await executeSignedJsonFetch(
+    request,
+    operation.method,
+    fetchImpl
+  );
   if (result.kind === "response") {
     return decodeAnalysisKindListSuccess(
       result.httpStatus,

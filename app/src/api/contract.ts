@@ -202,8 +202,8 @@ const CONTENT_DIGEST_PARAMETER_REF =
   "#/components/parameters/ContentDigestHeader";
 declare const JSON_INTEGER: unique symbol;
 
-type ApiOperation = {
-  method: "GET" | "POST" | "PUT";
+type ApiOperation<Method extends "GET" | "POST" | "PUT"> = {
+  method: Method;
   pathTemplate: string;
 };
 
@@ -328,7 +328,7 @@ export function getAuthenticationVerificationOperation(): AuthenticationVerifica
   };
 }
 
-export function getJobListOperation(): ApiOperation {
+export function getJobListOperation(): ApiOperation<"GET"> {
   getJobListContractOperation();
   return {
     method: "GET",
@@ -336,11 +336,19 @@ export function getJobListOperation(): ApiOperation {
   };
 }
 
-export function getJobCancellationOperation(): ApiOperation {
+export function getJobCancellationOperation(): ApiOperation<"PUT"> {
   getJobCancellationContractOperation();
   return {
     method: "PUT",
     pathTemplate: JOB_CANCELLATION_PATH_TEMPLATE
+  };
+}
+
+export function getJobCreateOperation(): ApiOperation<"POST"> {
+  getJobCreateContractOperation();
+  return {
+    method: "POST",
+    pathTemplate: JOB_CREATE_PATH_TEMPLATE
   };
 }
 
@@ -365,14 +373,30 @@ export function isDefinitiveJobCancellationRejectionStatus(
   return certainty.rejectedStatuses.includes(httpStatus);
 }
 
-export function getProjectListOperation(): ApiOperation {
+export function getProjectListOperation(): ApiOperation<"GET"> {
   getProjectListContractOperation();
   return { method: "GET", pathTemplate: PROJECT_LIST_PATH_TEMPLATE };
 }
 
-export function getAnalysisKindListOperation(): ApiOperation {
+export function getAnalysisKindListOperation(): ApiOperation<"GET"> {
   getAnalysisKindListContractOperation();
   return { method: "GET", pathTemplate: ANALYSIS_KIND_LIST_PATH_TEMPLATE };
+}
+
+export function getJobAnalysisResultListOperation(): ApiOperation<"GET"> {
+  getJobAnalysisResultListContractOperation();
+  return {
+    method: "GET",
+    pathTemplate: JOB_ANALYSIS_RESULT_LIST_PATH_TEMPLATE
+  };
+}
+
+export function getJobAnalysisResultReadOperation(): ApiOperation<"GET"> {
+  getJobAnalysisResultReadContractOperation();
+  return {
+    method: "GET",
+    pathTemplate: JOB_ANALYSIS_RESULT_READ_PATH_TEMPLATE
+  };
 }
 
 function getProjectListContractOperation(): PublicApiOperation {

@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   buildJobAnalysisResultListPath,
   buildJobAnalysisResultReadPath,
+  getJobAnalysisResultListOperation,
   getJobAnalysisResultReadMaxResponseBytes,
+  getJobAnalysisResultReadOperation,
   JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
   JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
   parseJobAnalysisResultListRequestUrl,
@@ -13,6 +15,18 @@ import {
 const RESULT_REF = `analysis_result:sha256:${"a".repeat(64)}`;
 
 describe("Job AnalysisResult API contract helpers", () => {
+  it("exposes the validated execution operations", () => {
+    expect(getJobAnalysisResultListOperation()).toEqual({
+      method: "GET",
+      pathTemplate: "/v1/jobs/{job_ref}/analysis-results"
+    });
+    expect(getJobAnalysisResultReadOperation()).toEqual({
+      method: "GET",
+      pathTemplate:
+        "/v1/jobs/{job_ref}/analysis-results/{analysis_result_ref}"
+    });
+  });
+
   it("anchors both reviewed response schemas", () => {
     expect(JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID).toBe(
       "nmr.job.analysis_result.list.response.v1"

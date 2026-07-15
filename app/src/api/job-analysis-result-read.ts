@@ -12,6 +12,7 @@ import { hasExactKeys, isRecord } from "./api-response-shape";
 import {
   buildJobAnalysisResultReadPath,
   getJobAnalysisResultReadMaxResponseBytes,
+  getJobAnalysisResultReadOperation,
   JOB_ANALYSIS_RESULT_READ_RESPONSE_KEYS,
   JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
   parseJobAnalysisResultReadRequestUrl,
@@ -79,6 +80,7 @@ export async function runJobAnalysisResultRead(
   expected: ExpectedAnalysisResultRead,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobAnalysisResultReadResult> {
+  const operation = getJobAnalysisResultReadOperation();
   const requestScope = parseJobAnalysisResultReadRequestUrl(request.url);
   if (
     requestScope.jobRef !== expected.jobRef ||
@@ -88,9 +90,12 @@ export async function runJobAnalysisResultRead(
       "Selected AnalysisResult metadata must match the signed read request scope."
     );
   }
-  const result = await executeSignedJsonFetch(request, fetchImpl, {
-    maxResponseBytes: getJobAnalysisResultReadMaxResponseBytes()
-  });
+  const result = await executeSignedJsonFetch(
+    request,
+    operation.method,
+    fetchImpl,
+    { maxResponseBytes: getJobAnalysisResultReadMaxResponseBytes() }
+  );
   if (result.kind === "response") {
     return decodeSuccess(result.httpStatus, result.bodyText, expected);
   }

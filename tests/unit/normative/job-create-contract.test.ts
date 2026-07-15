@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildJobCreateBody,
   buildJobCreatePath,
+  getJobCreateOperation,
   getJobSpecificationMaxDepth,
   isDefinitiveJobCreateRejectionStatus,
   JOB_CREATE_RESPONSE_SCHEMA_ID,
@@ -13,6 +14,13 @@ import {
 } from "../../../src/api/contract";
 
 describe("job-create API contract helper", () => {
+  it("exposes the validated execution operation", () => {
+    expect(getJobCreateOperation()).toEqual({
+      method: "POST",
+      pathTemplate: "/v1/jobs"
+    });
+  });
+
   it("anchors the reviewed JobCreateResponseV1 closed envelope", () => {
     expect(JOB_CREATE_RESPONSE_SCHEMA_ID).toBe("nmr.job.create.response.v1");
   });

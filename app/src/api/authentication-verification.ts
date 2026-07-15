@@ -57,6 +57,7 @@ export async function runAuthenticationVerification(
 
   const result = await executeSignedNoContentFetch(
     request,
+    operation.method,
     operation.success,
     fetchImpl
   );

@@ -8,6 +8,7 @@ import {
 } from "./api-response-shape";
 import {
   buildJobListPath,
+  getJobListOperation,
   JOB_LIST_MAX_ITEMS,
   JOB_LIST_RESPONSE_KEYS,
   JOB_LIST_RESPONSE_SCHEMA_ID,
@@ -61,8 +62,13 @@ export async function runJobList(
   request: SignedJobListRequest,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobListResult> {
+  const operation = getJobListOperation();
   const expectedRequest = parseJobListRequestUrl(request.url);
-  const result = await executeSignedJsonFetch(request, fetchImpl);
+  const result = await executeSignedJsonFetch(
+    request,
+    operation.method,
+    fetchImpl
+  );
   if (result.kind === "response") {
     return decodeJobListSuccess(
       result.httpStatus,

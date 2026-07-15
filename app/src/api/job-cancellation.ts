@@ -84,8 +84,13 @@ export async function runJobCancellation(
   request: SignedJobCancellationRequest,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobCancellationResult> {
+  const operation = getJobCancellationOperation();
   const expected = expectedCancellationFromSignedRequest(request);
-  const result = await executeSignedJsonFetch(request, fetchImpl);
+  const result = await executeSignedJsonFetch(
+    request,
+    operation.method,
+    fetchImpl
+  );
   if (result.kind === "response") {
     return await decodeJobCancellationSuccess(
       result.httpStatus,

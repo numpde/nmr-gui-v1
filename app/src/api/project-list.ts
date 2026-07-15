@@ -5,6 +5,7 @@ import { isProjectListCursorTokenOrNull, isResourceRef } from "./api-scalars";
 import { hasExactKeys, isRecord } from "./api-response-shape";
 import {
   buildProjectListPath,
+  getProjectListOperation,
   PROJECT_ITEM_KEYS,
   PROJECT_LIST_MAX_ITEMS,
   PROJECT_LIST_RESPONSE_KEYS,
@@ -60,8 +61,13 @@ export async function runProjectList(
   request: SignedProjectListRequest,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<ProjectListResult> {
+  const operation = getProjectListOperation();
   const { limit: requestedLimit } = parseProjectListRequestUrl(request.url);
-  const result = await executeSignedJsonFetch(request, fetchImpl);
+  const result = await executeSignedJsonFetch(
+    request,
+    operation.method,
+    fetchImpl
+  );
   if (result.kind === "response") {
     return decodeProjectListSuccess(result.httpStatus, result.bodyText, requestedLimit);
   }

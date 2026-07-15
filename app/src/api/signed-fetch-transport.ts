@@ -18,6 +18,8 @@ export type SignedFetchRequest = SignedFetchRequestBase & (
   | { method: "POST"; body: string }
 );
 
+export type SignedFetchMethod = SignedFetchRequest["method"];
+
 type SignedFetchFailure =
   | {
       kind: "problem";
@@ -77,6 +79,7 @@ class SignedFetchIoError extends Error {
 
 export async function executeSignedJsonFetch(
   request: SignedFetchRequest,
+  expectedMethod: SignedFetchMethod,
   fetchImpl: typeof fetch = globalThis.fetch,
   options: SignedJsonFetchOptions = {}
 ): Promise<SignedJsonFetchResult> {
@@ -89,6 +92,7 @@ export async function executeSignedJsonFetch(
   }
   return executeSignedFetch(
     request,
+    expectedMethod,
     { kind: "json", maxResponseBytes },
     fetchImpl
   );
@@ -96,10 +100,11 @@ export async function executeSignedJsonFetch(
 
 export async function executeSignedNoContentFetch(
   request: SignedFetchRequest,
+  expectedMethod: SignedFetchMethod,
   success: SignedNoContentSuccess,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<SignedNoContentFetchResult> {
-  return executeSignedFetch(request, success, fetchImpl);
+  return executeSignedFetch(request, expectedMethod, success, fetchImpl);
 }
 
 type SignedSuccessExpectation =
@@ -108,19 +113,23 @@ type SignedSuccessExpectation =
 
 function executeSignedFetch(
   request: SignedFetchRequest,
+  expectedMethod: SignedFetchMethod,
   success: { kind: "json"; maxResponseBytes: number },
   fetchImpl: typeof fetch
 ): Promise<SignedJsonFetchResult>;
 function executeSignedFetch(
   request: SignedFetchRequest,
+  expectedMethod: SignedFetchMethod,
   success: SignedNoContentSuccess,
   fetchImpl: typeof fetch
 ): Promise<SignedNoContentFetchResult>;
 async function executeSignedFetch(
   request: SignedFetchRequest,
+  expectedMethod: SignedFetchMethod,
   success: SignedSuccessExpectation,
   fetchImpl: typeof fetch
 ): Promise<SignedJsonFetchResult | SignedNoContentFetchResult> {
+  assertSignedRequestEnvelope(request, expectedMethod);
   assertSignedRequestApiOrigin(request.url, request.expectedApiOrigin);
   if (request.signal.aborted) {
     throw request.signal.reason ??
@@ -207,6 +216,31 @@ async function executeSignedFetch(
   } finally {
     globalThis.clearTimeout(timeout);
     request.signal.removeEventListener("abort", abortFromCaller);
+  }
+}
+
+function assertSignedRequestEnvelope(
+  request: SignedFetchRequest,
+  expectedMethod: SignedFetchMethod
+): void {
+  if (
+    expectedMethod !== "GET" &&
+    expectedMethod !== "PUT" &&
+    expectedMethod !== "POST"
+  ) {
+    throw new Error("Signed request API operation uses an unsupported method.");
+  }
+  if (request.method !== expectedMethod) {
+    throw new Error("Signed request method must match its API operation.");
+  }
+  if (expectedMethod === "POST") {
+    if (typeof request.body !== "string") {
+      throw new Error("Signed POST request must carry its string body.");
+    }
+    return;
+  }
+  if (request.body !== undefined) {
+    throw new Error("Signed bodyless request must not carry a body.");
   }
 }
 
