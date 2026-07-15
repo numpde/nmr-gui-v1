@@ -610,6 +610,14 @@ export function NmrWorkspace({
     setAnalysisResults({ status: "idle" });
     setAnalysisResultRead({ status: "idle" });
     setJobCancellation((current) => {
+      if (
+        reason === "origin-change" &&
+        (current.status === "committed" ||
+          current.status === "rejected" ||
+          current.status === "invalid")
+      ) {
+        return { status: "idle" };
+      }
       if (current.status === "confirming") {
         return dismissJobCancellationConfirmation(current);
       }

@@ -3886,6 +3886,51 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(document.activeElement).toBe(restoredOutcome);
   });
 
+  it("clears a resolved cancellation when API authority changes", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobCancellation = vi.fn(async (): Promise<JobCancellationResult> => ({
+      status: "committed",
+      httpStatus: 201,
+      response: validJobCancellationResponse("job:first")
+    }));
+    const { rerender } = render(
+      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+        runJobList,
+        runJobCancellation
+      }} />
+    );
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
+    await user.click(screen.getByRole("button", {
+      name: /Confirm cancellation for job:first/
+    }));
+    const oldReceipt = (await screen.findByText(/Job cancelled/)).closest(
+      '[tabindex="-1"]'
+    );
+    expect(oldReceipt).not.toBeNull();
+
+    rerender(
+      <NmrWorkspace
+        runtimeConfig={{ nmrApiOrigin: "https://next-api.example.test" }}
+        workspacePorts={{ runJobList, runJobCancellation }}
+      />
+    );
+
+    const lifecycle = await screen.findByRole("region", { name: "Job lifecycle" });
+    expect(within(lifecycle).getByText(/Choose a Job/)).toBeTruthy();
+    expect(screen.queryByText(/Job cancelled/)).toBeNull();
+    expect(oldReceipt?.isConnected).toBe(false);
+    expect(document.activeElement).not.toBe(oldReceipt);
+  });
+
   it("preserves a stopped cancellation when refresh dismisses another confirmation", async () => {
     const user = userEvent.setup();
     const runJobList = vi
