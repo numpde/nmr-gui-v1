@@ -113,11 +113,13 @@ import {
   writeVerboseLogging
 } from "../../diagnostics/verbose-preference-storage";
 import type { ProblemResponseEvidence } from "../../problem/problem-response";
+import { AnalysisResultsPanel } from "../analysis-results/AnalysisResultsPanel";
 import {
-  AnalysisResultsPanel,
+  admitAnalysisResultRead,
+  sameAnalysisResultItem,
   type AnalysisResultListState,
   type AnalysisResultReadState
-} from "../analysis-results/AnalysisResultsPanel";
+} from "../analysis-results/analysis-result-state";
 import { useFocusOwnership } from "../focus-ownership";
 import {
   beginJobCreateSigning,
@@ -1776,7 +1778,10 @@ export function NmrWorkspace({
       return;
     }
     const jobRef = selectedJobRef;
-    signedRequestLifetimes.cancel("result-read");
+    if (cursor === undefined) {
+      signedRequestLifetimes.cancel("result-read");
+      setAnalysisResultRead({ status: "idle" });
+    }
     const workflow = signedRequestLifetimes.begin("result-list");
     const previousResults = analysisResultItems(analysisResults);
     setAnalysisResults({
@@ -1785,7 +1790,6 @@ export function NmrWorkspace({
       loadingMore: cursor !== undefined,
       ...(cursor === undefined ? {} : { loadingCursor: cursor })
     });
-    setAnalysisResultRead({ status: "idle" });
     let requestSnapshot: ReadDeveloperSnapshot | null = null;
     let failurePhase!: ReadFailurePhase;
     try {
@@ -1862,7 +1866,9 @@ export function NmrWorkspace({
     }
   }
 
-  async function openAnalysisResult(item: AnalysisResultListItem) {
+  async function openAnalysisResult(candidate: AnalysisResultListItem) {
+    const item = admitAnalysisResultRead(analysisResults, candidate);
+    if (item === undefined) return;
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
     if (
       selectedJobRef === "" ||
@@ -4986,17 +4992,6 @@ function sameJobListItemFacts(left: JobListItem, right: JobListItem): boolean {
     left.projectRef === right.projectRef &&
     left.requestFingerprint === right.requestFingerprint &&
     left.specificationFingerprint === right.specificationFingerprint
-  );
-}
-
-function sameAnalysisResultItem(left: AnalysisResultListItem, right: AnalysisResultListItem): boolean {
-  return (
-    left.analysisResultRef === right.analysisResultRef &&
-    left.providerRef === right.providerRef &&
-    left.resultSchemaId === right.resultSchemaId &&
-    left.resultFingerprint === right.resultFingerprint &&
-    left.resultByteLength === right.resultByteLength &&
-    left.createdAt === right.createdAt
   );
 }
 

@@ -6,10 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnalysisResultListItem } from "../../../src/api/job-analysis-result-list";
 import type { JobAnalysisResultReadSuccess } from "../../../src/api/job-analysis-result-read";
 import {
-  AnalysisResultsPanel,
+  AnalysisResultsPanel
+} from "../../../src/features/analysis-results/AnalysisResultsPanel";
+import {
+  admitAnalysisResultRead,
   type AnalysisResultListState,
   type AnalysisResultReadState
-} from "../../../src/features/analysis-results/AnalysisResultsPanel";
+} from "../../../src/features/analysis-results/analysis-result-state";
 
 const RESULT_REF = `analysis_result:sha256:${"a".repeat(64)}`;
 const item: AnalysisResultListItem = {
@@ -88,7 +91,9 @@ describe("AnalysisResultsPanel", () => {
     expect(onLoadMore).toHaveBeenCalledWith("page_two");
   });
 
-  it("keeps pagination focus and the exact cursor while loading", () => {
+  it("keeps retained results readable while an append page loads", async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
     const { rerender } = render(
       <AnalysisResultsPanel
         selectedJobRef="job:one"
@@ -96,6 +101,7 @@ describe("AnalysisResultsPanel", () => {
         readState={{ status: "idle" }}
         disabled={false}
         {...handlers}
+        onOpen={onOpen}
       />
     );
     const loadMore = screen.getByRole("button", { name: "Load more results" });
@@ -112,15 +118,22 @@ describe("AnalysisResultsPanel", () => {
         readState={{ status: "idle" }}
         disabled={false}
         {...handlers}
+        onOpen={onOpen}
       />
     );
     const loading = screen.getByRole("button", { name: "Loading more results" });
     expect(loading).toBe(loadMore);
     expect(loading.getAttribute("aria-disabled")).toBe("true");
     expect(document.activeElement).toBe(loading);
+    const open = screen.getByRole("button", { name: /Open result/ }) as HTMLButtonElement;
+    expect(open.disabled).toBe(false);
+    await user.click(open);
+    expect(onOpen).toHaveBeenCalledWith(item);
   });
 
-  it("labels retained results as previously verified during refresh", () => {
+  it("holds retained-result reads while replacement membership is refreshing", async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
     render(
       <AnalysisResultsPanel
         selectedJobRef="job:one"
@@ -128,12 +141,42 @@ describe("AnalysisResultsPanel", () => {
         readState={{ status: "idle" }}
         disabled={false}
         {...handlers}
+        onOpen={onOpen}
       />
     );
     expect(screen.getByRole("button", { name: "Refreshing results" })).toBeTruthy();
     expect(
       screen.getByText("Refreshing accepted results; 1 previously verified shown.")
     ).toBeTruthy();
+    const open = screen.getByRole("button", { name: /Open result/ }) as HTMLButtonElement;
+    expect(open.disabled).toBe(true);
+    await user.click(open);
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("admits only exact canonical metadata from a settled retained set", () => {
+    const state = {
+      status: "error",
+      results: [item],
+      message: "Refresh failed."
+    } satisfies AnalysisResultListState;
+
+    expect(admitAnalysisResultRead(state, { ...item })).toBe(item);
+    expect(admitAnalysisResultRead(state, {
+      ...item,
+      resultFingerprint: `sha256:${"c".repeat(64)}`
+    })).toBeUndefined();
+    expect(admitAnalysisResultRead({
+      status: "running",
+      results: [item],
+      loadingMore: false
+    }, item)).toBeUndefined();
+    expect(admitAnalysisResultRead({
+      status: "running",
+      results: [item],
+      loadingMore: true,
+      loadingCursor: "page_two"
+    }, { ...item })).toBe(item);
   });
 
   it("does not describe an initial failed refresh as an empty success", () => {

@@ -4,34 +4,11 @@ import type { RefObject } from "react";
 import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
 import type { JobAnalysisResultReadSuccess } from "../../api/job-analysis-result-read";
 import { useFocusOwnership } from "../focus-ownership";
-
-type AnalysisResultFailure = {
-  status: "error";
-  message: string;
-  results: AnalysisResultListItem[];
-  retryCursor?: string;
-};
-
-export type AnalysisResultListState =
-  | { status: "idle" }
-  | {
-      status: "running";
-      results: AnalysisResultListItem[];
-      loadingMore: boolean;
-      loadingCursor?: string;
-    }
-  | {
-      status: "success";
-      results: AnalysisResultListItem[];
-      nextCursor: string | null;
-    }
-  | AnalysisResultFailure;
-
-export type AnalysisResultReadState =
-  | { status: "idle" }
-  | { status: "running"; analysisResultRef: string }
-  | { status: "success"; response: JobAnalysisResultReadSuccess }
-  | { status: "error"; item: AnalysisResultListItem; message: string };
+import {
+  admitAnalysisResultRead,
+  type AnalysisResultListState,
+  type AnalysisResultReadState
+} from "./analysis-result-state";
 
 export function AnalysisResultsPanel({
   selectedJobRef,
@@ -156,7 +133,11 @@ export function AnalysisResultsPanel({
                     type="button"
                     className="secondary-button"
                     aria-label={`Open result ${result.analysisResultRef} from ${result.providerRef}`}
-                    disabled={disabled || readState.status === "running"}
+                    disabled={
+                      disabled ||
+                      readState.status === "running" ||
+                      admitAnalysisResultRead(listState, result) === undefined
+                    }
                     onClick={(event) => {
                       readInitiatorRef.current = event.currentTarget;
                       readFocusOwned.current = true;
@@ -197,7 +178,11 @@ export function AnalysisResultsPanel({
       <ResultReadView
         state={readState}
         statusRef={readStatusRef}
-        disabled={disabled}
+        disabled={
+          disabled ||
+          (readState.status === "error" &&
+            admitAnalysisResultRead(listState, readState.item) === undefined)
+        }
         onRetry={(item, initiator) => {
           readInitiatorRef.current = initiator;
           readFocusOwned.current = true;

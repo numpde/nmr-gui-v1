@@ -5239,6 +5239,175 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.queryByText(/1 MiB/)).toBeNull();
   });
 
+  it("rejects retained-result reads until replacement membership settles", async () => {
+    const user = userEvent.setup();
+    const resultRef = `analysis_result:sha256:${"d".repeat(64)}`;
+    const listedResult = {
+      analysisResultRef: resultRef,
+      providerRef: "provider:one",
+      resultSchemaId: "nmr.result.v1",
+      resultFingerprint: FINGERPRINT,
+      resultByteLength: 7,
+      createdAt: "2026-07-13T10:00:00Z"
+    };
+    let finishRefresh!: (result: JobAnalysisResultListResult) => void;
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobAnalysisResultList = vi
+      .fn<() => Promise<JobAnalysisResultListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: "nmr.job.analysis_result.list.response.v1",
+          jobRef: "job:first",
+          results: [listedResult],
+          nextCursor: null
+        }
+      })
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        finishRefresh = resolve;
+      }));
+    const runJobAnalysisResultRead = vi.fn(
+      async (): Promise<JobAnalysisResultReadResult> => ({
+        status: "network-error",
+        message: "Read failed."
+      })
+    );
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobAnalysisResultList,
+      runJobAnalysisResultRead
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Refresh results" }));
+    const open = await screen.findByRole("button", { name: /Open result/ }) as HTMLButtonElement;
+
+    await user.click(screen.getByRole("button", { name: "Refresh results" }));
+    await waitFor(() => expect(runJobAnalysisResultList).toHaveBeenCalledTimes(2));
+    expect(open.disabled).toBe(true);
+    open.removeAttribute("disabled");
+    await user.click(open);
+    expect(runJobAnalysisResultRead).not.toHaveBeenCalled();
+
+    finishRefresh({ status: "network-error", message: "Refresh failed." });
+    await screen.findByText("Refresh failed.");
+    expect(open.disabled).toBe(false);
+    await user.click(open);
+    await waitFor(() => expect(runJobAnalysisResultRead).toHaveBeenCalledOnce());
+  });
+
+  it("preserves reads across pagination but invalidates them for replacement refresh", async () => {
+    const user = userEvent.setup();
+    const resultRef = `analysis_result:sha256:${"e".repeat(64)}`;
+    const listedResult = {
+      analysisResultRef: resultRef,
+      providerRef: "provider:one",
+      resultSchemaId: "nmr.result.v1",
+      resultFingerprint: FINGERPRINT,
+      resultByteLength: 7,
+      createdAt: "2026-07-13T10:00:00Z"
+    };
+    const readSuccess: JobAnalysisResultReadResult = {
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: "nmr.job.analysis_result.read.response.v1",
+        jobRef: "job:first",
+        analysisResultRef: resultRef,
+        resultSchemaId: listedResult.resultSchemaId,
+        resultFingerprint: listedResult.resultFingerprint,
+        resultByteLength: listedResult.resultByteLength,
+        createdAt: listedResult.createdAt,
+        canonicalResultBytes: new TextEncoder().encode('{"verified":true}')
+      }
+    };
+    let finishPage!: (result: JobAnalysisResultListResult) => void;
+    let finishRefresh!: (result: JobAnalysisResultListResult) => void;
+    let finishRead!: (result: JobAnalysisResultReadResult) => void;
+    const readSignals: AbortSignal[] = [];
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobAnalysisResultList = vi
+      .fn<() => Promise<JobAnalysisResultListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: "nmr.job.analysis_result.list.response.v1",
+          jobRef: "job:first",
+          results: [listedResult],
+          nextCursor: "page_two"
+        }
+      })
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        finishPage = resolve;
+      }))
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        finishRefresh = resolve;
+      }));
+    const runJobAnalysisResultRead = vi.fn(
+      (request: { signal: AbortSignal }) => {
+        readSignals.push(request.signal);
+        return new Promise<JobAnalysisResultReadResult>((resolve) => {
+          finishRead = resolve;
+        });
+      }
+    );
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobAnalysisResultList,
+      runJobAnalysisResultRead
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Refresh results" }));
+    await user.click(await screen.findByRole("button", { name: /Open result/ }));
+    await waitFor(() => expect(runJobAnalysisResultRead).toHaveBeenCalledOnce());
+
+    await user.click(screen.getByRole("button", { name: "Load more results" }));
+    await waitFor(() => expect(runJobAnalysisResultList).toHaveBeenCalledTimes(2));
+    expect(readSignals[0]?.aborted).toBe(false);
+    finishRead(readSuccess);
+    await screen.findByText(/Integrity verified/);
+    finishPage({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: "nmr.job.analysis_result.list.response.v1",
+        jobRef: "job:first",
+        results: [],
+        nextCursor: null
+      }
+    });
+    await waitFor(() => expect(
+      screen.getByText("1 accepted result shown.")
+    ).toBeTruthy());
+
+    await user.click(screen.getByRole("button", { name: /Open result/ }));
+    await waitFor(() => expect(runJobAnalysisResultRead).toHaveBeenCalledTimes(2));
+    await user.click(screen.getByRole("button", { name: "Refresh results" }));
+    await waitFor(() => expect(runJobAnalysisResultList).toHaveBeenCalledTimes(3));
+    expect(readSignals[1]?.aborted).toBe(true);
+    expect(screen.queryByText(/Integrity verified/)).toBeNull();
+    finishRead(readSuccess);
+    await Promise.resolve();
+    expect(screen.queryByText(/Integrity verified/)).toBeNull();
+    finishRefresh({ status: "network-error", message: "Refresh failed." });
+    await screen.findByText("Refresh failed.");
+  });
+
   it("retains verified result metadata when a full refresh fails", async () => {
     const user = userEvent.setup();
     const resultRef = `analysis_result:sha256:${"d".repeat(64)}`;
