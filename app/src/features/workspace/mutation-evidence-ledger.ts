@@ -13,6 +13,26 @@ export type MutationEvidenceLedger<Owner extends PropertyKey, Snapshot> =
 
 export type EvidencePublication = "initial" | "retry" | "resolved";
 
+export function publishMutationRecord<Snapshot>(
+  previous: MutationEvidenceRecord<Snapshot> | undefined,
+  snapshot: Snapshot,
+  mutationRunId: number,
+  publication: EvidencePublication
+): MutationEvidenceRecord<Snapshot> {
+  const trace = { snapshot, mutationRunId };
+  if (publication === "initial") {
+    return { latest: trace, unresolved: trace };
+  }
+  if (publication === "retry") {
+    const unresolved = previous?.unresolved;
+    if (unresolved === undefined) {
+      throw new Error("Mutation retry has no unresolved evidence anchor.");
+    }
+    return { latest: trace, unresolved };
+  }
+  return { latest: trace };
+}
+
 export function publishMutationTrace<
   Owner extends PropertyKey,
   Snapshot extends { owner: Owner }
@@ -22,34 +42,24 @@ export function publishMutationTrace<
   mutationRunId: number,
   publication: EvidencePublication
 ): MutationEvidenceLedger<Owner, Snapshot> {
-  const trace = { snapshot, mutationRunId };
-  const previous = ledger[snapshot.owner];
-  let record: MutationEvidenceRecord<Snapshot>;
-  if (publication === "initial") {
-    record = { latest: trace, unresolved: trace };
-  } else if (publication === "retry") {
-    const unresolved = previous?.unresolved;
-    if (unresolved === undefined) {
-      throw new Error("Mutation retry has no unresolved evidence anchor.");
-    }
-    record = { latest: trace, unresolved };
-  } else {
-    record = { latest: trace };
-  }
+  const record = publishMutationRecord(
+    ledger[snapshot.owner],
+    snapshot,
+    mutationRunId,
+    publication
+  );
   return {
     ...ledger,
     [snapshot.owner]: record
   };
 }
 
-export function reviseMutationTrace<Owner extends PropertyKey, Snapshot>(
-  ledger: MutationEvidenceLedger<Owner, Snapshot>,
-  owner: Owner,
+export function reviseMutationRecord<Snapshot>(
+  record: MutationEvidenceRecord<Snapshot> | undefined,
   mutationRunId: number,
   revise: (snapshot: Snapshot) => Snapshot
-): MutationEvidenceLedger<Owner, Snapshot> {
-  const record = ledger[owner];
-  if (record === undefined) return ledger;
+): MutationEvidenceRecord<Snapshot> | undefined {
+  if (record === undefined) return undefined;
   const latest = record.latest.mutationRunId === mutationRunId
     ? { ...record.latest, snapshot: revise(record.latest.snapshot) }
     : record.latest;
@@ -60,14 +70,35 @@ export function reviseMutationTrace<Owner extends PropertyKey, Snapshot>(
       }
     : record.unresolved;
   return latest === record.latest && unresolved === record.unresolved
+    ? record
+    : {
+        latest,
+        ...(unresolved === undefined ? {} : { unresolved })
+      };
+}
+
+export function reviseMutationTrace<Owner extends PropertyKey, Snapshot>(
+  ledger: MutationEvidenceLedger<Owner, Snapshot>,
+  owner: Owner,
+  mutationRunId: number,
+  revise: (snapshot: Snapshot) => Snapshot
+): MutationEvidenceLedger<Owner, Snapshot> {
+  const record = ledger[owner];
+  const revised = reviseMutationRecord(record, mutationRunId, revise);
+  return revised === record
     ? ledger
     : {
         ...ledger,
-        [owner]: {
-          latest,
-          ...(unresolved === undefined ? {} : { unresolved })
-        }
+        ...(revised === undefined ? {} : { [owner]: revised })
       };
+}
+
+export function unpinMutationRecord<Snapshot>(
+  record: MutationEvidenceRecord<Snapshot> | undefined
+): MutationEvidenceRecord<Snapshot> | undefined {
+  return record?.unresolved === undefined
+    ? record
+    : { latest: record.latest };
 }
 
 export function unpinMutationTrace<Owner extends PropertyKey, Snapshot>(
@@ -75,8 +106,10 @@ export function unpinMutationTrace<Owner extends PropertyKey, Snapshot>(
   owner: Owner
 ): MutationEvidenceLedger<Owner, Snapshot> {
   const record = ledger[owner];
-  if (record?.unresolved === undefined) return ledger;
-  return { ...ledger, [owner]: { latest: record.latest } };
+  const unpinned = unpinMutationRecord(record);
+  return unpinned === record
+    ? ledger
+    : { ...ledger, ...(unpinned === undefined ? {} : { [owner]: unpinned }) };
 }
 
 export function discardMutationTrace<Owner extends PropertyKey, Snapshot>(

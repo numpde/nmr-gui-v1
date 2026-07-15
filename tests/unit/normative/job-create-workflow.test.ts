@@ -31,6 +31,17 @@ import {
   jobCreateObservationDecision,
   jobCreateOwnsRecoveryAttempt
 } from "../../../src/features/workspace/job-create-observation";
+import {
+  createJobCreateRuntime,
+  endJobCreateBeforeHandoff,
+  reconcileJobCreateObservation,
+  recordJobCreateHandoff,
+  recordJobCreatePortFailureRuntime,
+  recordJobCreateSettled,
+  resetJobCreateRuntimeForContext,
+  startJobCreateSigningRuntime,
+  stopWaitingForJobCreateRuntime
+} from "../../../src/features/workspace/job-create-runtime";
 
 const DRAFT: JobCreateDraft = {
   jobRef: "job:one",
@@ -219,6 +230,232 @@ describe("Job-create workflow", () => {
       unconfirmed,
       { ...snapshot, requestFingerprint: `sha256:${"c".repeat(64)}` }
     )).toMatchObject({ tag: "collision", attempt: ATTEMPT });
+  });
+
+  it("owns handoff evidence and observation resolution atomically", async () => {
+    const signing = beginJobCreateSigning(
+      createJobCreateWorkflow(DRAFT),
+      ATTEMPT
+    );
+    const awaiting = markJobCreateAwaitingConfirmation(signing);
+    const request = { outcome: "pending" };
+    let runtime = recordJobCreateHandoff(
+      startJobCreateSigningRuntime(
+        createJobCreateRuntime<typeof request>(createJobCreateWorkflow(DRAFT)),
+        signing
+      ),
+      signing,
+      awaiting,
+      request,
+      7
+    );
+    expect(runtime.activeHandoffRunId).toBe(7);
+    expect(runtime.evidence?.unresolved?.snapshot).toBe(request);
+
+    const unconfirmed = stopWaitingForJobCreate(awaiting);
+    runtime = stopWaitingForJobCreateRuntime(
+      runtime,
+      awaiting,
+      unconfirmed,
+      () => ({ outcome: "stopped" })
+    );
+    expect(runtime.activeHandoffRunId).toBeUndefined();
+    expect(runtime.evidence?.latest.snapshot.outcome).toBe("stopped");
+    expect(runtime.evidence?.unresolved?.snapshot.outcome).toBe("stopped");
+
+    const fingerprints = await jobCreateFingerprints(
+      parseJobCreateBody(ATTEMPT.body)
+    );
+    const snapshot = {
+      actorRef: ATTEMPT.actorRef,
+      analysisKindRef: DRAFT.analysisKindRef,
+      createdAt: "2026-07-15T00:00:00Z",
+      jobRef: DRAFT.jobRef,
+      operationRef: DRAFT.operationRef,
+      projectRef: ATTEMPT.projectRef,
+      ...fingerprints,
+      state: "submitted" as const
+    };
+    const observed = await observeJobCreateFromSnapshot(unconfirmed, snapshot);
+    runtime = reconcileJobCreateObservation(runtime, ATTEMPT, observed);
+
+    expect(runtime.workflow).toMatchObject({ tag: "observed", snapshot });
+    expect(runtime.evidence?.unresolved).toBeUndefined();
+    expect(runtime.evidence?.latest.snapshot.outcome).toBe("stopped");
+
+    const reset = resetJobCreateRuntimeForContext(
+      runtime,
+      "credential-change",
+      () => ({ jobRef: "job:next", operationRef: "operation:next" })
+    );
+    expect(reset.workflow.tag).toBe("editing");
+    expect(reset.evidence).toBeUndefined();
+  });
+
+  it("retains unresolved evidence for an observed identity collision", async () => {
+    const signing = beginJobCreateSigning(
+      createJobCreateWorkflow(DRAFT),
+      ATTEMPT
+    );
+    const awaiting = markJobCreateAwaitingConfirmation(signing);
+    const evidence = { outcome: "unconfirmed" };
+    const handedOff = recordJobCreateHandoff(
+      startJobCreateSigningRuntime(
+        createJobCreateRuntime<typeof evidence>(createJobCreateWorkflow(DRAFT)),
+        signing
+      ),
+      signing,
+      awaiting,
+      evidence,
+      9
+    );
+    const runtime = recordJobCreatePortFailureRuntime(
+      handedOff,
+      awaiting,
+      9,
+      evidence,
+      "The response was lost."
+    );
+    const unconfirmed = runtime.workflow;
+    expect(unconfirmed.tag).toBe("unconfirmed");
+    if (unconfirmed.tag !== "unconfirmed") return;
+    const fingerprints = await jobCreateFingerprints(
+      parseJobCreateBody(ATTEMPT.body)
+    );
+    const collision = await observeJobCreateFromSnapshot(unconfirmed, {
+      actorRef: ATTEMPT.actorRef,
+      analysisKindRef: DRAFT.analysisKindRef,
+      createdAt: "2026-07-15T00:00:00Z",
+      jobRef: DRAFT.jobRef,
+      operationRef: "operation:different",
+      projectRef: ATTEMPT.projectRef,
+      ...fingerprints,
+      state: "submitted" as const
+    });
+
+    const reconciled = reconcileJobCreateObservation(
+      runtime,
+      ATTEMPT,
+      collision
+    );
+    expect(reconciled.workflow.tag).toBe("collision");
+    expect(reconciled.evidence?.unresolved?.snapshot).toBe(evidence);
+
+    const reset = resetJobCreateRuntimeForContext(
+      runtime,
+      "origin-change",
+      () => ({ jobRef: "job:unused", operationRef: "operation:unused" })
+    );
+    expect(reset.workflow.tag).toBe("unconfirmed");
+    expect(reset.evidence?.unresolved?.snapshot).toBe(evidence);
+  });
+
+  it("derives retry evidence semantics from the owned workflow", () => {
+    const signing = beginJobCreateSigning(
+      createJobCreateWorkflow(DRAFT),
+      ATTEMPT
+    );
+    const awaiting = markJobCreateAwaitingConfirmation(signing);
+    const first = { outcome: "first-unconfirmed" };
+    let runtime = recordJobCreateHandoff(
+      startJobCreateSigningRuntime(
+        createJobCreateRuntime<typeof first>(createJobCreateWorkflow(DRAFT)),
+        signing
+      ),
+      signing,
+      awaiting,
+      first,
+      1
+    );
+    runtime = recordJobCreatePortFailureRuntime(
+      runtime,
+      awaiting,
+      1,
+      first,
+      "The first response was lost."
+    );
+    expect(runtime.workflow.tag).toBe("unconfirmed");
+    if (runtime.workflow.tag !== "unconfirmed") return;
+
+    const retrySigning = retryJobCreateUnchanged(runtime.workflow);
+    runtime = startJobCreateSigningRuntime(runtime, retrySigning);
+    const failedBeforeHandoff = endJobCreateBeforeHandoff(
+      runtime,
+      retrySigning,
+      recordJobCreatePreHandoffFailure(
+        retrySigning,
+        "Retry could not be signed."
+      )
+    );
+    expect(failedBeforeHandoff.evidence).toBe(runtime.evidence);
+    const retryAwaiting = markJobCreateAwaitingConfirmation(retrySigning);
+    const retryPending = { outcome: "retry-pending" };
+    runtime = recordJobCreateHandoff(
+      runtime,
+      retrySigning,
+      retryAwaiting,
+      retryPending,
+      2
+    );
+    expect(runtime.evidence?.unresolved?.snapshot).toBe(first);
+    expect(runtime.evidence?.latest.snapshot).toBe(retryPending);
+
+    const impossibleRejectedRetry = recordJobCreateSettled(
+      runtime,
+      retryAwaiting,
+      {
+        tag: "rejected",
+        attempt: ATTEMPT,
+        rejection: { httpStatus: 403, title: "Different principal" }
+      },
+      2,
+      { outcome: "must-not-replace-evidence" }
+    );
+    expect(impossibleRejectedRetry).toBe(runtime);
+
+    const stoppedRetry = stopWaitingForJobCreateRuntime(
+      runtime,
+      retryAwaiting,
+      stopWaitingForJobCreate(retryAwaiting),
+      () => ({ outcome: "retry-stopped" })
+    );
+    expect(stoppedRetry.evidence?.unresolved?.snapshot).toBe(first);
+    expect(stoppedRetry.evidence?.latest.snapshot.outcome).toBe("retry-stopped");
+
+    const rejected = recordJobCreateResult(
+      retryAwaiting,
+      {
+        status: "rejected",
+        httpStatus: 403,
+        problem: { status: 403, title: "Different principal" }
+      },
+      String
+    );
+    expect(rejected.tag).toBe("unconfirmed");
+    if (rejected.tag !== "unconfirmed") return;
+    const rejectedSnapshot = { outcome: "retry-rejected" };
+    runtime = recordJobCreateSettled(
+      runtime,
+      retryAwaiting,
+      rejected,
+      2,
+      rejectedSnapshot
+    );
+
+    expect(runtime.workflow.tag).toBe("unconfirmed");
+    expect(runtime.evidence?.unresolved?.snapshot).toBe(first);
+    expect(runtime.evidence?.latest.snapshot).toBe(rejectedSnapshot);
+  });
+
+  it("rejects a signing workflow prepared for another editable draft", () => {
+    const runtime = createJobCreateRuntime(createJobCreateWorkflow(DRAFT));
+    const otherDraft = { ...DRAFT, jobRef: "job:other" };
+    const otherSigning = beginJobCreateSigning(
+      createJobCreateWorkflow(otherDraft),
+      { ...ATTEMPT, draft: otherDraft }
+    );
+
+    expect(startJobCreateSigningRuntime(runtime, otherSigning)).toBe(runtime);
   });
 
   it("keeps the draft identity when preparation fails before handoff", () => {

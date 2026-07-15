@@ -123,10 +123,26 @@ export type JobCreateSigningWorkflow = Extract<
   JobCreateWorkflow,
   { tag: "signing" }
 >;
+export type JobCreateEditingWorkflow = Extract<
+  JobCreateWorkflow,
+  { tag: "editing" }
+>;
+export type JobCreateAwaitingWorkflow = Extract<
+  JobCreateWorkflow,
+  { tag: "awaiting-confirmation" }
+>;
+export type JobCreateUnconfirmedWorkflow = Extract<
+  JobCreateWorkflow,
+  { tag: "unconfirmed" }
+>;
+export type JobCreateSettledWorkflow = Extract<
+  JobCreateWorkflow,
+  { tag: "unconfirmed" | "rejected" | "committed" }
+>;
 
 export function createJobCreateWorkflow(
   draft: JobCreateDraft
-): JobCreateWorkflow {
+): JobCreateEditingWorkflow {
   return { tag: "editing", draft };
 }
 
@@ -156,7 +172,7 @@ export function editJobCreateDraft(
   workflow: JobCreateWorkflow,
   patch: Partial<JobCreateDraft>,
   createIdentity: () => JobCreateIdentity
-): JobCreateWorkflow {
+): JobCreateEditingWorkflow {
   if (workflow.tag === "editing") {
     return {
       tag: "editing",
@@ -183,7 +199,7 @@ export function editJobCreateDraft(
 export function startNewJobCreate(
   workflow: JobCreateWorkflow,
   nextIdentity: JobCreateIdentity
-): JobCreateWorkflow {
+): JobCreateEditingWorkflow {
   if (workflow.tag !== "committed" && workflow.tag !== "observed") {
     throw new Error(`Cannot start a new Job-create while ${workflow.tag}.`);
   }
@@ -282,7 +298,7 @@ export function resetJobCreateForOriginChange(
 export function recordJobCreatePreparationFailure(
   workflow: JobCreateWorkflow,
   message: string
-): JobCreateWorkflow {
+): JobCreateEditingWorkflow {
   if (workflow.tag !== "editing") {
     throw new Error(`Cannot record preparation failure while ${workflow.tag}.`);
   }
@@ -297,7 +313,10 @@ export function beginJobCreateSigning(
   workflow: JobCreateWorkflow,
   attempt: PreparedJobCreateAttempt
 ): JobCreateSigningWorkflow {
-  if (workflow.tag !== "editing" || !sameDraft(workflow.draft, attempt.draft)) {
+  if (
+    workflow.tag !== "editing" ||
+    !sameJobCreateDraft(workflow.draft, attempt.draft)
+  ) {
     throw new Error("Prepared Job-create attempt does not match the editable draft.");
   }
   return { tag: "signing", attempt, resume: { tag: "editing" } };
@@ -355,7 +374,7 @@ export function recordJobCreatePreHandoffFailure(
 
 export function markJobCreateAwaitingConfirmation(
   workflow: JobCreateWorkflow
-): JobCreateWorkflow {
+): JobCreateAwaitingWorkflow {
   if (workflow.tag !== "signing") {
     throw new Error(`Cannot hand off Job-create while ${workflow.tag}.`);
   }
@@ -370,7 +389,7 @@ export function recordJobCreateResult(
   workflow: JobCreateWorkflow,
   result: JobCreateResult,
   redact: (value: string) => string
-): JobCreateWorkflow {
+): JobCreateSettledWorkflow {
   if (workflow.tag !== "awaiting-confirmation") {
     throw new Error(`Cannot record Job-create result while ${workflow.tag}.`);
   }
@@ -413,7 +432,7 @@ export function recordJobCreateResult(
 export function recordJobCreatePortFailure(
   workflow: JobCreateWorkflow,
   message: string
-): JobCreateWorkflow {
+): JobCreateUnconfirmedWorkflow {
   if (workflow.tag !== "awaiting-confirmation") {
     throw new Error(`Cannot record Job-create port failure while ${workflow.tag}.`);
   }
@@ -429,7 +448,7 @@ export function recordJobCreatePortFailure(
 
 export function stopWaitingForJobCreate(
   workflow: JobCreateWorkflow
-): JobCreateWorkflow {
+): JobCreateUnconfirmedWorkflow {
   if (workflow.tag !== "awaiting-confirmation") {
     throw new Error(`Cannot stop waiting for Job-create while ${workflow.tag}.`);
   }
@@ -471,7 +490,7 @@ export function resumeTrackingJobCreate(
 export function startDifferentJobCreate(
   workflow: JobCreateWorkflow,
   nextIdentity: JobCreateIdentity
-): JobCreateWorkflow {
+): JobCreateEditingWorkflow {
   if (workflow.tag !== "not-tracked" && workflow.tag !== "collision") {
     throw new Error(`Cannot replace Job-create while ${workflow.tag}.`);
   }
@@ -611,7 +630,10 @@ export function jobCreateMessage(workflow: JobCreateWorkflow): string {
   }
 }
 
-function sameDraft(left: JobCreateDraft, right: JobCreateDraft): boolean {
+export function sameJobCreateDraft(
+  left: JobCreateDraft,
+  right: JobCreateDraft
+): boolean {
   return (
     left.jobRef === right.jobRef &&
     left.operationRef === right.operationRef &&
@@ -637,7 +659,7 @@ function contextChanged(
 function preservePriorUncertainty(
   workflow: Extract<JobCreateWorkflow, { tag: "awaiting-confirmation" }>,
   retryIssue: string
-): JobCreateWorkflow {
+): JobCreateUnconfirmedWorkflow {
   if (workflow.resume.tag !== "unconfirmed") {
     throw new Error("Job-create retry has no prior uncertainty to preserve.");
   }

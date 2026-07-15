@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import {
+  Profiler,
   startTransition,
   useLayoutEffect,
-  useState
+  useState,
+  type ProfilerOnRenderCallback
 } from "react";
 import {
   act,
@@ -2575,6 +2577,36 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("resolves an unconfirmed submission from an exact fresh Job observation", async () => {
     const user = userEvent.setup();
+    const host = document.createElement("div");
+    document.body.append(host);
+    const commits: Array<{
+      observed: boolean;
+      unresolved: boolean;
+      latestEvidence: boolean;
+      recoveryWarning: boolean;
+      recoveryAction: boolean;
+    }> = [];
+    const onRender: ProfilerOnRenderCallback = () => {
+      const text = host.textContent ?? "";
+      commits.push({
+        observed: text.includes("The original create receipt was not recovered."),
+        unresolved: [...host.querySelectorAll("label")].some(
+          (label) => label.querySelector("span")?.textContent ===
+            "Unresolved Job submission evidence"
+        ),
+        latestEvidence: [...host.querySelectorAll("label")].some(
+          (label) => label.querySelector("span")?.textContent ===
+            "Latest Job submission attempt details"
+        ),
+        recoveryWarning: text.includes(
+          "Exact retry details exist only in this tab."
+        ),
+        recoveryAction:
+          text.includes("Check Job reference") ||
+          text.includes("Retry same submission") ||
+          text.includes("Stop tracking submission")
+      });
+    };
     const specification = { charge: 0, basis: "sto-3g" };
     let observedJob: JobListItem | undefined;
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
@@ -2590,10 +2622,15 @@ describe("NMR workspace credential and signed workflows", () => {
         job: observedJob!
       }
     }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      runJobCreate,
-      runJobRead
-    }} />);
+    render(
+      <Profiler id="job-create-runtime" onRender={onRender}>
+        <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+          runJobCreate,
+          runJobRead
+        }} />
+      </Profiler>,
+      { container: host }
+    );
     await enterReadyCredential(user);
     await enterJobCreateForm(user, JSON.stringify(specification));
     const jobRef = (screen.getByLabelText("job_ref") as HTMLInputElement).value;
@@ -2615,6 +2652,7 @@ describe("NMR workspace credential and signed workflows", () => {
       name: "Stop tracking submission"
     }));
 
+    commits.length = 0;
     await user.click(screen.getByRole("button", {
       name: "Check Job reference"
     }));
@@ -2637,6 +2675,12 @@ describe("NMR workspace credential and signed workflows", () => {
     expect((screen.getByLabelText(
       "Request and response details"
     ) as HTMLTextAreaElement).value).not.toContain(jobRef);
+    const observedCommits = commits.filter((commit) => commit.observed);
+    expect(observedCommits.length).toBeGreaterThan(0);
+    expect(observedCommits.every((commit) => !commit.unresolved)).toBe(true);
+    expect(observedCommits.every((commit) => commit.latestEvidence)).toBe(true);
+    expect(observedCommits.every((commit) => !commit.recoveryWarning)).toBe(true);
+    expect(observedCommits.every((commit) => !commit.recoveryAction)).toBe(true);
   });
 
   it.each([403, 404] as const)(
