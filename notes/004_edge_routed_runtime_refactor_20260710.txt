@@ -41,7 +41,7 @@ make dev/solo/up   127.0.0.1 host port       none           5177
 
 `dev/up` and `web/up` require an explicit `NMR_GUI_EDGE_NETWORK` and an HTTPS
 `NMR_API_ORIGIN`. They publish no repo-owned host ports. `dev/solo/up` requires
-`NMR_API_ORIGIN`, accepts HTTP or HTTPS, does not join the edge network, and is
+an HTTPS `NMR_API_ORIGIN`, does not join the edge network, and is
 the only host-port runtime. There is no `web/solo/up`.
 
 The edge aliases are Docker DNS endpoints for the Traefik repo to consume, not
@@ -53,9 +53,8 @@ routing was tested.
 
 The browser-visible API origin is passed through as runtime configuration; it
 is not a Docker-internal upstream. Edge dev sets
-`NMR_API_ORIGIN_REQUIRE_HTTPS=1`; solo does not inherit that setting. Solo HTTP
-supports loading the GUI and local smoke only. Signed probes, job submission,
-and job listing still require an HTTPS API origin.
+`NMR_API_ORIGIN_REQUIRE_HTTPS=1`; solo owns the same browser-visible HTTPS
+requirement without joining the edge network.
 
 Runtime origins are accepted only in canonical form so the generated browser
 config and nginx CSP use identical bytes: lowercase DNS, canonical IPv4, or
@@ -121,8 +120,8 @@ The durable contract is positive ownership plus rendered behavior:
   ports, networks, aliases, and lane-specific environment;
 - source repo-checks protect target ownership, default project variables, and
   the exact Compose and runtime-example inventory;
-- repo-checks exercise the shared runtime-config writer, including HTTP solo
-  acceptance and the HTTPS-required failure diagnostic;
+- repo-checks exercise the shared runtime-config writer, including the
+  HTTPS-required failure diagnostic;
 - `web/test/runtime` rejects an HTTP API origin, inspects generated runtime,
   nginx, and CSP configuration, then starts the hardened image through its
   default process and probes the index, runtime config, and a built asset.

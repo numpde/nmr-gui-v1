@@ -140,7 +140,7 @@ help:
 		'  NMR_API_ORIGIN=... NMR_GUI_EDGE_NETWORK=... make dev/up' \
 		'                                                Start edge-routed Vite dev container.' \
 		'  make dev/down                                Stop fixed Compose project nmr-gui-dev.' \
-		'  NMR_API_ORIGIN=... make dev/solo/up          Start loopback Vite dev container; API may be HTTP(S).' \
+		'  NMR_API_ORIGIN=... make dev/solo/up          Start loopback Vite dev container; API must be HTTPS.' \
 		'  make dev/solo/down                           Stop fixed Compose project nmr-gui-dev-solo.' \
 		'  Host port default: NMR_GUI_DEV_HOST_PORT=5177.' \
 		'' \
@@ -255,7 +255,7 @@ guard-nmr-api-origin-https: guard-nmr-api-origin-present
 	@case "$${NMR_API_ORIGIN}" in \
 		https://*) ;; \
 		*) \
-			printf '%s\n' 'NMR_API_ORIGIN must be HTTPS for edge-routed runtime lanes.' >&2; \
+			printf '%s\n' 'NMR_API_ORIGIN must be HTTPS for signed runtime lanes.' >&2; \
 			exit 2; \
 			;; \
 	esac
@@ -286,10 +286,10 @@ guard-runtime-compose-shape:
 		exit 2; \
 	} || test "$$?" -eq 2; \
 	env -u NMR_GUI_DEV_HOST_PORT \
-		NMR_API_ORIGIN=http://api.example.test \
+		NMR_API_ORIGIN=https://api.example.test \
 		$(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) config --format json >"$$solo_default_config"; \
 	NMR_GUI_DEV_HOST_PORT=55177 \
-	NMR_API_ORIGIN=http://api.example.test \
+	NMR_API_ORIGIN=https://api.example.test \
 		$(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) config --format json >"$$solo_override_config"; \
 	NMR_GUI_EDGE_NETWORK=nmr_gui_edge_probe \
 	NMR_API_ORIGIN=https://api.example.test \
@@ -407,7 +407,7 @@ dev/down:
 	NMR_API_ORIGIN=https://down.invalid \
 	$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) down --remove-orphans
 
-dev/solo/up: guard-nmr-api-origin npm-deps/image/ensure-built-from-package-lock
+dev/solo/up: guard-nmr-api-origin-https npm-deps/image/ensure-built-from-package-lock
 	$(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) up --remove-orphans dev
 
 dev/solo/down:

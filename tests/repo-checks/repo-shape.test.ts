@@ -824,7 +824,7 @@ describe("repository shape", () => {
       "'  make dev/down                                Stop fixed Compose project nmr-gui-dev.'"
     );
     expect(makefile).toContain(
-      "'  NMR_API_ORIGIN=... make dev/solo/up          Start loopback Vite dev container; API may be HTTP(S).'"
+      "'  NMR_API_ORIGIN=... make dev/solo/up          Start loopback Vite dev container; API must be HTTPS.'"
     );
     expect(makefile).toContain(
       "'  Host port default: NMR_GUI_DEV_HOST_PORT=5177.'"
@@ -847,6 +847,9 @@ describe("repository shape", () => {
     );
     expect(makefile).toMatch(
       /^dev\/down:\n\tNMR_GUI_EDGE_NETWORK=__nmr_gui_down_unused__ \\\n\tNMR_API_ORIGIN=https:\/\/down\.invalid \\\n\t\$\(FINAL_IMAGE_ENV\) \$\(DEV_COMPOSE\) down --remove-orphans$/m
+    );
+    expect(makefile).toMatch(
+      /^dev\/solo\/up: guard-nmr-api-origin-https npm-deps\/image\/ensure-built-from-package-lock$/m
     );
     expect(makefile).toMatch(
       /^dev\/solo\/down:\n\t\$\(FINAL_IMAGE_ENV\) \$\(DEV_SOLO_COMPOSE\) down --remove-orphans$/m
@@ -1784,8 +1787,7 @@ describe("repository shape", () => {
     expect(devSoloCompose).toContain(
       '"127.0.0.1:${NMR_GUI_DEV_HOST_PORT:-5177}:5177"'
     );
-    expect(devSoloCompose).not.toContain("NMR_API_ORIGIN");
-    expect(devSoloCompose).not.toContain("NMR_API_ORIGIN_REQUIRE_HTTPS");
+    expect(devSoloCompose).toContain('NMR_API_ORIGIN_REQUIRE_HTTPS: "1"');
     expect(devSoloCompose).not.toContain("networks:");
     expect(devSoloCompose).not.toContain("NMR_GUI_EDGE_NETWORK");
   });
