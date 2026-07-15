@@ -122,7 +122,7 @@ help:
 		'' \
 		'Source refresh targets:' \
 		'  make npm-deps/update-package-lock            Refresh app/package-lock.json through npm proxy.' \
-		'  make api-contract/update-from-api-repo       Snapshot API schema from ../nmr-api-v1.' \
+		'  make api-contract/update-from-api-repo       Snapshot API schemas from ../nmr-api-v1.' \
 		'' \
 		'Build prerequisites:' \
 		'  make npm-deps/image/build-from-package-lock  Build $(NPM_DEPS_IMAGE).' \
@@ -132,7 +132,7 @@ help:
 		'  make tests/unit                              Typecheck app; run unit tests.' \
 		'  make tests/repo-checks                       Run repository posture checks.' \
 		'  make tests                                   Run tests/unit then tests/repo-checks.' \
-		'  make api-contract/check-from-api-repo        Check snapshot against ../nmr-api-v1 HEAD.' \
+		'  make api-contract/check-from-api-repo        Check snapshots against ../nmr-api-v1 HEAD.' \
 		'  make guard-runtime-compose-shape             Check rendered runtime Compose lanes.' \
 		'  make web/test/runtime                        Inspect config; smoke-test the production web process.' \
 		'' \
@@ -227,7 +227,8 @@ guard-reviewed-top-level:
 guard-api-contract-update-worktree:
 	@# Contract refresh is a generated write lane. Refuse unrelated local dirt.
 	@dirty="$$(git status --porcelain --untracked-files=all -- . \
-		':!api-contract/nmr_api_public.v1.json')"; \
+		':!api-contract/nmr_api_public.v1.json' \
+		':!api-contract/project_owner_private_signing.v1.schema.json')"; \
 	if [ -n "$$dirty" ]; then \
 		printf '%s\n' 'Refusing API contract update with unrelated working-tree changes:' >&2; \
 		printf '%s\n' "$$dirty" >&2; \
@@ -236,9 +237,12 @@ guard-api-contract-update-worktree:
 
 guard-api-contract-sibling-artifact:
 	@# Unrelated sibling work is allowed. Contract lanes read the immutable
-	@# artifact committed at sibling HEAD, never mutable worktree bytes.
-	@git -C ../nmr-api-v1 cat-file -e \
-		HEAD:nmr_api/public/openapi/openapi.v1.json
+	@# artifacts from one captured sibling HEAD, never mutable worktree bytes.
+	@source_head="$$(git -C ../nmr-api-v1 rev-parse --verify HEAD)"; \
+	git -C ../nmr-api-v1 cat-file -e \
+		"$$source_head:nmr_api/public/openapi/openapi.v1.json"; \
+	git -C ../nmr-api-v1 cat-file -e \
+		"$$source_head:nmr_api/security/project_owner_private_signing_schema/project_owner_private_signing.v1.schema.json"
 
 guard-nmr-api-origin:
 	@# Compose expands service environment before it decides whether a command
@@ -502,31 +506,43 @@ web/down:
 api-contract/update-from-api-repo: guard-non-root-host-writes guard-docker-base-images/node-present guard-api-contract-update-worktree guard-api-contract-sibling-artifact
 	@input_dir="$$(mktemp -d)"; \
 	output_dir="$$(mktemp -d)"; \
-	snapshot_tmp="$$(mktemp api-contract/.nmr_api_public.v1.json.XXXXXX)"; \
+	public_snapshot_tmp="$$(mktemp api-contract/.nmr_api_public.v1.json.XXXXXX)"; \
+	credential_snapshot_tmp="$$(mktemp api-contract/.project_owner_private_signing.v1.schema.json.XXXXXX)"; \
 	cleanup() { \
 		status="$$?"; \
 		rm -rf "$$input_dir" "$$output_dir"; \
-		rm -f "$$snapshot_tmp"; \
+		rm -f "$$public_snapshot_tmp" "$$credential_snapshot_tmp"; \
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
+	source_head="$$(git -C ../nmr-api-v1 rev-parse --verify HEAD)"; \
 	git -C ../nmr-api-v1 show \
-		HEAD:nmr_api/public/openapi/openapi.v1.json \
+		"$$source_head:nmr_api/public/openapi/openapi.v1.json" \
 		>"$$input_dir/openapi.v1.json"; \
+	git -C ../nmr-api-v1 show \
+		"$$source_head:nmr_api/security/project_owner_private_signing_schema/project_owner_private_signing.v1.schema.json" \
+		>"$$input_dir/project_owner_private_signing.v1.schema.json"; \
 	$(COMPOSE_HOST_IDENTITY) \
 	DOCKER_BASE_IMAGE_NODE=$(DOCKER_BASE_IMAGE_NODE) \
-	API_CONTRACT_INPUT_FILE="$$input_dir/openapi.v1.json" \
+	API_CONTRACT_INPUT_DIR="$$input_dir" \
 	API_CONTRACT_OUTPUT_DIR="$$output_dir" \
 		$(API_CONTRACT_UPDATE_COMPOSE) run --rm --no-deps api-contract-update; \
 	test -f "$$output_dir/nmr_api_public.v1.json"; \
-	cp "$$output_dir/nmr_api_public.v1.json" "$$snapshot_tmp"; \
-	chmod 0644 "$$snapshot_tmp"; \
-	mv "$$snapshot_tmp" api-contract/nmr_api_public.v1.json
+	test -f "$$output_dir/project_owner_private_signing.v1.schema.json"; \
+	cp "$$output_dir/nmr_api_public.v1.json" "$$public_snapshot_tmp"; \
+	cp "$$output_dir/project_owner_private_signing.v1.schema.json" "$$credential_snapshot_tmp"; \
+	chmod 0644 "$$public_snapshot_tmp" "$$credential_snapshot_tmp"; \
+	mv "$$public_snapshot_tmp" api-contract/nmr_api_public.v1.json; \
+	mv "$$credential_snapshot_tmp" api-contract/project_owner_private_signing.v1.schema.json
 
 api-contract/check-from-api-repo: guard-api-contract-sibling-artifact
-	@if ! git -C ../nmr-api-v1 show \
-		HEAD:nmr_api/public/openapi/openapi.v1.json \
-		| cmp -s - api-contract/nmr_api_public.v1.json; then \
-		printf '%s\n' 'API contract snapshot differs from ../nmr-api-v1 HEAD; run make api-contract/update-from-api-repo.' >&2; \
+	@source_head="$$(git -C ../nmr-api-v1 rev-parse --verify HEAD)"; \
+	if ! git -C ../nmr-api-v1 show \
+		"$$source_head:nmr_api/public/openapi/openapi.v1.json" \
+		| cmp -s - api-contract/nmr_api_public.v1.json || \
+		! git -C ../nmr-api-v1 show \
+		"$$source_head:nmr_api/security/project_owner_private_signing_schema/project_owner_private_signing.v1.schema.json" \
+		| cmp -s - api-contract/project_owner_private_signing.v1.schema.json; then \
+		printf '%s\n' 'API contract snapshots differ from ../nmr-api-v1 HEAD; run make api-contract/update-from-api-repo.' >&2; \
 		exit 1; \
 	fi

@@ -22,10 +22,25 @@ services:
           if (parsed.openapi !== "3.1.1") {
             throw new Error("expected public OpenAPI 3.1.1 contract");
           }
+          const credentialSchemaRaw = fs.readFileSync(
+            "/input/project_owner_private_signing.v1.schema.json",
+            "utf8"
+          );
+          const credentialSchema = JSON.parse(credentialSchemaRaw);
+          if (
+            credentialSchema.$$id !== "nmr.authority_bootstrap.client_signing.v1" ||
+            credentialSchema.$$schema !== "https://json-schema.org/draft/2020-12/schema"
+          ) {
+            throw new Error("expected project-owner private-signing v1 schema");
+          }
           fs.writeFileSync("/out/nmr_api_public.v1.json", raw);
+          fs.writeFileSync(
+            "/out/project_owner_private_signing.v1.schema.json",
+            credentialSchemaRaw
+          );
         '
     volumes:
-      - ${API_CONTRACT_INPUT_FILE:?missing_API_CONTRACT_INPUT_FILE}:/input/openapi.v1.json:ro
+      - ${API_CONTRACT_INPUT_DIR:?missing_API_CONTRACT_INPUT_DIR}:/input:ro
       - ${API_CONTRACT_OUTPUT_DIR:?missing_API_CONTRACT_OUTPUT_DIR}:/out:rw
     tmpfs:
       - /tmp

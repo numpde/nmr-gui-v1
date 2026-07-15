@@ -200,21 +200,24 @@ describe("client signing credential import adversarial behavior", () => {
       "invalid-document"
     );
     await expectImportError(
+      documentWith({ private_key_pkcs8_pem: "" }),
+      "invalid-document"
+    );
+    await expectImportError(
       documentWith({ public_key_spki_der_b64: 42 }),
+      "invalid-document"
+    );
+    await expectImportError(
+      documentWith({ public_key_spki_der_b64: "" }),
       "invalid-document"
     );
   });
 
-  it("accepts additive metadata but enforces the v1 profile identity binding", async () => {
-    await expect(
-      importClientSigningJson(
-        documentWith({
-          future_metadata: { issuer: "authority" }
-        })
-      )
-    ).resolves.toMatchObject({
-      credentialId: "credential:nmr-dev-ed25519"
-    });
+  it("enforces the closed v1 document and profile identity binding", async () => {
+    await expectImportError(
+      documentWith({ future_metadata: { issuer: "authority" } }),
+      "invalid-document"
+    );
 
     await expectImportError(
       documentWith({ profile: "staging-v2" }),

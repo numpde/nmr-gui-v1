@@ -9,9 +9,8 @@ import {
   DuplicateJsonObjectNameError,
   parseJsonWithUniqueObjectNames
 } from "../protocol/strict-json";
-import { isRecord } from "../protocol/object-shape";
-
-const CLIENT_SIGNING_SCHEMA_ID = "nmr.authority_bootstrap.client_signing.v1";
+import { hasExactKeys, isRecord } from "../protocol/object-shape";
+import { PROJECT_OWNER_SIGNING_CONTRACT } from "./project-owner-signing-contract";
 
 const ERROR_MESSAGES = {
   "invalid-json":
@@ -109,39 +108,47 @@ function parseJsonDocument(jsonText: string): Record<string, unknown> {
 function validateClientSigningDocument(
   document: Record<string, unknown>
 ): ClientSigningDocument {
-  if (document.schema_id !== CLIENT_SIGNING_SCHEMA_ID) {
+  if (
+    !hasExactKeys(document, PROJECT_OWNER_SIGNING_CONTRACT.documentKeys) ||
+    document.schema_id !== PROJECT_OWNER_SIGNING_CONTRACT.schemaId
+  ) {
     throw new ClientSigningImportError("invalid-document");
   }
   if (typeof document.algorithm !== "string") {
     throw new ClientSigningImportError("invalid-document");
   }
-  if (document.algorithm !== "ed25519") {
+  if (document.algorithm !== PROJECT_OWNER_SIGNING_CONTRACT.algorithm) {
     throw new ClientSigningImportError("unsupported-algorithm");
   }
+  if (typeof document.profile !== "string") {
+    throw new ClientSigningImportError("invalid-document");
+  }
+  const binding = PROJECT_OWNER_SIGNING_CONTRACT.bindingsByProfile.get(
+    document.profile
+  );
   if (
-    document.profile !== "dev" &&
-    document.profile !== "run"
+    binding === undefined ||
+    document.principal_ref !== binding.principalRef ||
+    document.credential_ref !== binding.credentialId
   ) {
     throw new ClientSigningImportError("invalid-document");
   }
-  const expectedPrincipalRef = `principal:nmr-${document.profile}`;
-  if (document.principal_ref !== expectedPrincipalRef) {
+  if (
+    typeof document.private_key_pkcs8_pem !== "string" ||
+    document.private_key_pkcs8_pem.length === 0
+  ) {
     throw new ClientSigningImportError("invalid-document");
   }
-  const expectedCredentialRef = `credential:nmr-${document.profile}-ed25519`;
-  if (document.credential_ref !== expectedCredentialRef) {
-    throw new ClientSigningImportError("invalid-document");
-  }
-  if (typeof document.private_key_pkcs8_pem !== "string") {
-    throw new ClientSigningImportError("invalid-document");
-  }
-  if (typeof document.public_key_spki_der_b64 !== "string") {
+  if (
+    typeof document.public_key_spki_der_b64 !== "string" ||
+    document.public_key_spki_der_b64.length === 0
+  ) {
     throw new ClientSigningImportError("invalid-document");
   }
 
   return {
     credentialId: document.credential_ref,
-    principalRef: expectedPrincipalRef,
+    principalRef: binding.principalRef,
     privateKeyPem: document.private_key_pkcs8_pem,
     publicKeyBase64: document.public_key_spki_der_b64
   };

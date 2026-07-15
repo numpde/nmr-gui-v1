@@ -795,7 +795,7 @@ describe("repository shape", () => {
       "'  make npm-deps/update-package-lock            Refresh app/package-lock.json through npm proxy.'"
     );
     expect(makefile).toContain(
-      "'  make api-contract/update-from-api-repo       Snapshot API schema from ../nmr-api-v1.'"
+      "'  make api-contract/update-from-api-repo       Snapshot API schemas from ../nmr-api-v1.'"
     );
     expect(makefile).toContain("'Build prerequisites:'");
     expect(makefile).toContain(
@@ -809,7 +809,7 @@ describe("repository shape", () => {
       /make tests\/unit\s+Typecheck app; run unit tests\./
     );
     expect(makefile).toContain(
-      "'  make api-contract/check-from-api-repo        Check snapshot against ../nmr-api-v1 HEAD.'"
+      "'  make api-contract/check-from-api-repo        Check snapshots against ../nmr-api-v1 HEAD.'"
     );
     expect(makefile).toContain(
       "'  make guard-runtime-compose-shape             Check rendered runtime Compose lanes.'"
@@ -1104,7 +1104,11 @@ describe("repository shape", () => {
 
   it("keeps browser runtime assets local to the app bundle", () => {
     const allowedHttpLiterals = new Map([
-      ["app/src/features/workspace/NmrWorkspace.tsx", ['startsWith("http://")']]
+      ["app/src/features/workspace/NmrWorkspace.tsx", ['startsWith("http://")']],
+      [
+        "app/src/auth/project-owner-signing-contract.ts",
+        ['"https://json-schema.org/draft/2020-12/schema"']
+      ]
     ]);
     const runtimeAssetFiles = [
       "app/index.html",
@@ -1362,6 +1366,7 @@ describe("repository shape", () => {
       "*",
       "!api-contract/",
       "!api-contract/nmr_api_public.v1.json",
+      "!api-contract/project_owner_private_signing.v1.schema.json",
       "!app/",
       "!app/index.html",
       "!app/package.json",
@@ -2014,8 +2019,11 @@ describe("repository shape", () => {
     }
   });
 
-  it("does not copy the API contract snapshot under app", () => {
-    expect(listDir("api-contract")).toEqual(["nmr_api_public.v1.json"]);
+  it("does not copy API contract snapshots under app", () => {
+    expect(listDir("api-contract")).toEqual([
+      "nmr_api_public.v1.json",
+      "project_owner_private_signing.v1.schema.json"
+    ]);
     for (const relativePath of walk("app")) {
       expect(relativePath).not.toMatch(/nmr_api_public\.v1\.json$/);
       if (relativePath.endsWith(".json")) {
@@ -2170,7 +2178,7 @@ describe("repository shape", () => {
     expect(
       makeRecipeLinesForTarget(makefile, "api-contract/update-from-api-repo").join("\n")
     ).toContain(
-      "DOCKER_BASE_IMAGE_NODE=$(DOCKER_BASE_IMAGE_NODE) \\\n\tAPI_CONTRACT_INPUT_FILE=\"$$input_dir/openapi.v1.json\" \\\n\tAPI_CONTRACT_OUTPUT_DIR=\"$$output_dir\" \\\n\t\t$(API_CONTRACT_UPDATE_COMPOSE)"
+      "DOCKER_BASE_IMAGE_NODE=$(DOCKER_BASE_IMAGE_NODE) \\\n\tAPI_CONTRACT_INPUT_DIR=\"$$input_dir\" \\\n\tAPI_CONTRACT_OUTPUT_DIR=\"$$output_dir\" \\\n\t\t$(API_CONTRACT_UPDATE_COMPOSE)"
     );
     const apiContractRecipe = makeRecipeLinesForTarget(
       makefile,
@@ -2182,10 +2190,16 @@ describe("repository shape", () => {
       "api-contract/check-from-api-repo"
     ).join("\n");
     expect(apiContractCheckRecipe).toContain(
-      "HEAD:nmr_api/public/openapi/openapi.v1.json"
+      "$$source_head:nmr_api/public/openapi/openapi.v1.json"
     );
     expect(apiContractCheckRecipe).toContain(
       "cmp -s - api-contract/nmr_api_public.v1.json"
+    );
+    expect(apiContractCheckRecipe).toContain(
+      "$$source_head:nmr_api/security/project_owner_private_signing_schema/project_owner_private_signing.v1.schema.json"
+    );
+    expect(apiContractCheckRecipe).toContain(
+      "cmp -s - api-contract/project_owner_private_signing.v1.schema.json"
     );
     expect(apiContractCheckRecipe).not.toMatch(/\b(?:cp|mv|install|mkdir|docker)\b/);
     const siblingArtifactGuard = makeRecipeLinesForTarget(
@@ -2195,22 +2209,33 @@ describe("repository shape", () => {
     expect(siblingArtifactGuard).toContain(
       "git -C ../nmr-api-v1 cat-file -e"
     );
+    expect(siblingArtifactGuard).toContain(
+      "$$source_head:nmr_api/security/project_owner_private_signing_schema/project_owner_private_signing.v1.schema.json"
+    );
+    expect(siblingArtifactGuard.match(/\$\$source_head:/g)).toHaveLength(2);
     expect(siblingArtifactGuard).not.toContain("status --porcelain");
     const apiContractUpdateRecipe = makeRecipeLinesForTarget(
       makefile,
       "api-contract/update-from-api-repo"
     ).join("\n");
+    expect(apiContractUpdateRecipe.match(/\$\$source_head:/g)).toHaveLength(2);
+    expect(apiContractCheckRecipe.match(/\$\$source_head:/g)).toHaveLength(2);
     expect(apiContractUpdateRecipe).toContain(
       "git -C ../nmr-api-v1 show"
     );
     expect(apiContractUpdateRecipe).toContain(
-      "mv \"$$snapshot_tmp\" api-contract/nmr_api_public.v1.json"
+      "mv \"$$public_snapshot_tmp\" api-contract/nmr_api_public.v1.json"
     );
-    expect(apiContractUpdateRecipe).toContain("chmod 0644 \"$$snapshot_tmp\"");
+    expect(apiContractUpdateRecipe).toContain(
+      "mv \"$$credential_snapshot_tmp\" api-contract/project_owner_private_signing.v1.schema.json"
+    );
+    expect(apiContractUpdateRecipe).toContain(
+      "chmod 0644 \"$$public_snapshot_tmp\" \"$$credential_snapshot_tmp\""
+    );
     expect(
       readRepoFile("docker/compose/api-contract.update-from-api-repo.yml")
     ).toContain(
-      "${API_CONTRACT_INPUT_FILE:?missing_API_CONTRACT_INPUT_FILE}:/input/openapi.v1.json:ro"
+      "${API_CONTRACT_INPUT_DIR:?missing_API_CONTRACT_INPUT_DIR}:/input:ro"
     );
   });
 

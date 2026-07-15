@@ -69,9 +69,8 @@ Global rules
       artifacts, request inspectors, and unconditional console output.
 - [x] Treat the GUI as credential-bearing browser software: no third-party
       runtime scripts, analytics, remote fonts, or remote image assets.
-- [x] Keep `api-contract/nmr_api_public.v1.json` as the single committed API
-      contract snapshot; do not copy it into `app/src/`, `app/public/`, or a
-      second generated JSON file.
+- [x] Keep sibling-owned public and credential contract snapshots under
+      `api-contract/`; do not copy either into `app/src/` or `app/public/`.
 - [x] Add repo checks as soon as a contract exists; do not rely on the checklist
       alone to preserve structure.
 - [x] For UI work, build the operational surface first; avoid marketing copy,
@@ -424,9 +423,8 @@ Checklist:
 - [x] When the API contract snapshot exists, expose it through a narrow
       `app/src/api/` wrapper instead of importing raw JSON throughout feature
       code.
-- [x] Configure the app toolchain explicitly if it needs to import
-      `api-contract/nmr_api_public.v1.json` from outside `app/`; do not create
-      a copied contract JSON under `app/`.
+- [x] Configure the app toolchain explicitly to import contract snapshots from
+      `api-contract/`; do not create copied contract JSON under `app/`.
 - [x] Keep API problem decoding/render facts in `app/src/problem/`.
 - [x] Keep shared UI primitives in `app/src/ui/` only when there is real reuse.
 - [x] Add repo-checks for obvious import-boundary drift once modules exist.
@@ -444,7 +442,8 @@ Chunk 6: API contract snapshot lane
 
 Boundary:
 
-Generated public NMR API contract snapshot and its intentional write lane.
+Generated public API and project-owner credential contract snapshots and their
+intentional write lane.
 
 Pledge:
 
@@ -455,7 +454,8 @@ Pledge:
 
 Checklist:
 
-- [x] Add `api-contract/nmr_api_public.v1.json`.
+- [x] Add the public OpenAPI and project-owner credential schema snapshots under
+      `api-contract/`.
 - [x] Add `make api-contract/update-from-api-repo`.
 - [x] Inspect `../nmr-api-v1` for the actual current contract generation command
       before implementing this lane.
@@ -463,7 +463,7 @@ Checklist:
       explicit lane.
 - [x] Treat the sibling API repo as read-only input.
 - [x] Do not hand-write or prettify the generated JSON outside the generator.
-- [x] Do not copy the generated contract into `app/src/`, `app/public/`, or any
+- [x] Do not copy generated contracts into `app/src/`, `app/public/`, or any
       other second generated JSON location.
 - [x] Keep the refresh and comparison operations distinct: the write lane is
       `make api-contract/update-from-api-repo`; the no-write comparison lane is
@@ -475,11 +475,12 @@ Checklist:
 
 Done means:
 
-- [x] The repo has a committed contract snapshot.
-- [x] Updating that snapshot is an explicit write operation.
-- [x] Checking that snapshot against the sibling artifact is an explicit,
+- [x] The repo has committed contract snapshots.
+- [x] Updating those snapshots is an explicit write operation.
+- [x] Checking those snapshots against sibling artifacts is an explicit,
       deterministic no-write operation.
-- [x] The snapshot remains the single committed API contract source of truth.
+- [x] Each sibling contract has one committed GUI snapshot as its source of
+      truth.
 
 
 Chunk 7: signing/auth core

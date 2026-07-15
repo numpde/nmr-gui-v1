@@ -852,13 +852,14 @@ only if multiple named local profiles become a real need.
 Decision 79: API contract update lane
 
 Choice: Use `make api-contract/update-from-api-repo` as the explicit lane that
-writes the generated API contract snapshot from `../nmr-api-v1`. Once contract
+writes generated API contract snapshots from `../nmr-api-v1`. Once contract
 drift becomes an observed integration risk, add the read-only companion
 `make api-contract/check-from-api-repo`.
 
-Consequence: The GUI keeps `api-contract/nmr_api_public.v1.json` as the generated
-API contract snapshot. Updating that file is an intentional write operation.
-The check lane compares the snapshot with immutable bytes read from sibling
+Consequence: The GUI keeps the public OpenAPI and project-owner credential
+schema as generated contract snapshots under `api-contract/`. Updating those
+files is an intentional write operation. The check lane compares both snapshots
+with immutable bytes read from sibling
 `HEAD`; it does not require Docker or modify the checkout. Repository checks
 protect the lane's shape, while operators and integration workflows invoke the
 comparison when the sibling checkout is in scope.
@@ -1224,18 +1225,16 @@ browser path before the GUI is treated as operational for signed requests. If a
 target browser lacks native Ed25519 support, add that as a separate design
 decision rather than hiding it behind an unreviewed dependency.
 
-Decision 103: app access to API contract snapshot
+Decision 103: app access to API contract snapshots
 
-Choice: Keep `api-contract/nmr_api_public.v1.json` as the single committed API
-contract snapshot, and let app code access it only through a narrow app-owned
-contract module.
+Choice: Keep sibling-owned public and credential contracts as committed
+snapshots under `api-contract/`, and let app code access each only through its
+narrow app-owned boundary.
 
-Consequence: Do not copy the API contract into `app/src/`, `app/public/`, or a
-second generated JSON file just to satisfy the Vite/TypeScript root. Configure
-the app toolchain explicitly if it needs to import the root snapshot, and keep
-all route/shape constants derived from that one snapshot. The app-owned wrapper
-belongs under `app/src/api/` and should be the only place normal feature code
-touches the raw contract JSON.
+Consequence: Do not copy contract artifacts into `app/src/` or `app/public/`
+just to satisfy the Vite/TypeScript root. Configure the app toolchain to import
+root snapshots. Public route facts remain behind `app/src/api/contract.ts`;
+credential document facts remain behind the credential import boundary.
 
 Decision 104: API-generated signing credential import
 
@@ -1243,7 +1242,8 @@ Choice: Supersede the signing-credential persistence clause of Decision 29 and
 the credential behavior in Decisions 30, 31, 32, 36, 39, 85, and 86 with
 direct import of the API's `client-signing.json` artifact. The operator selects
 a JSON file or pastes the complete document; the GUI validates the v1 bootstrap
-identity, imports its PKCS#8 Ed25519 private key as a non-extractable
+identity against the API-published closed schema, imports its PKCS#8 Ed25519
+private key as a non-extractable
 signing-only `CryptoKey`, and uses `credential_ref` unchanged as the RFC 9421
 `keyid`.
 
