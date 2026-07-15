@@ -311,6 +311,29 @@ function hasUnresolvedJobCancellationEvidence(
   );
 }
 
+function isCurrentJobList(
+  state: JobListState,
+  apiOrigin: string
+): state is Extract<JobListState, { status: "success" }> {
+  return state.status === "success" && state.apiOrigin === apiOrigin;
+}
+
+function jobListConfirmsCancellationLifecycle(
+  jobList: JobListState,
+  apiOrigin: string,
+  cancellation: JobCancellationState
+): boolean {
+  return (
+    cancellation.status === "unconfirmed" &&
+    cancellation.apiOrigin === apiOrigin &&
+    isCurrentJobList(jobList, apiOrigin) &&
+    jobList.response.jobs.some(
+      (job) =>
+        job.jobRef === cancellation.jobRef && job.state === "cancelled"
+    )
+  );
+}
+
 function createJobSubmissionIdentity(): JobCreateIdentity {
   return {
     jobRef: createJobRef(),
@@ -1760,6 +1783,16 @@ export function NmrWorkspace({
     );
   }
 
+  function acceptCancelledJobWithoutReceipt() {
+    if (!jobListConfirmsCancellationLifecycle(
+      jobList,
+      apiClient.origin,
+      jobCancellation
+    )) return;
+    setJobCancellation({ status: "idle" });
+    clearMutationEvidence("job-cancellation");
+  }
+
   function resumeTrackingJobCancellation() {
     if (importMode !== null) return;
     setJobCancellation((current) =>
@@ -2443,7 +2476,7 @@ export function NmrWorkspace({
         onConfirmJobCancellation={() => {
           if (
             jobCancellation.status !== "confirming" ||
-            jobList.status !== "success" ||
+            !isCurrentJobList(jobList, apiClient.origin) ||
             importMode !== null ||
             !jobList.response.jobs.some(
               (job) =>
@@ -2463,6 +2496,7 @@ export function NmrWorkspace({
         onStopWaitingForJobCancellation={stopWaitingForJobCancellation}
         onCancelJobCancellationPreparation={cancelJobCancellationPreparation}
         onStopTrackingJobCancellation={stopTrackingJobCancellation}
+        onAcceptCancelledJobWithoutReceipt={acceptCancelledJobWithoutReceipt}
         onResumeTrackingJobCancellation={resumeTrackingJobCancellation}
         onRefreshResults={() => void runAnalysisResultListForSelectedJob()}
         onLoadMoreResults={(cursor) => void runAnalysisResultListForSelectedJob(cursor)}
@@ -2519,6 +2553,7 @@ function WorkspacePanel({
   onCancelJobCancellationPreparation,
   onStopWaitingForJobCancellation,
   onStopTrackingJobCancellation,
+  onAcceptCancelledJobWithoutReceipt,
   onResumeTrackingJobCancellation,
   onRefreshResults,
   onLoadMoreResults,
@@ -2570,6 +2605,7 @@ function WorkspacePanel({
   onCancelJobCancellationPreparation: () => void;
   onStopWaitingForJobCancellation: () => void;
   onStopTrackingJobCancellation: () => void;
+  onAcceptCancelledJobWithoutReceipt: () => void;
   onResumeTrackingJobCancellation: () => void;
   onRefreshResults: () => void;
   onLoadMoreResults: (cursor: string) => void;
@@ -2714,6 +2750,9 @@ function WorkspacePanel({
         : null;
   const selectedJob =
     retainedJobList?.jobs.find((job) => job.jobRef === selectedJobRef) ?? null;
+  const listCurrent = isCurrentJobList(jobList, apiOrigin);
+  const cancellationLifecycleCancelled =
+    jobListConfirmsCancellationLifecycle(jobList, apiOrigin, jobCancellation);
 
   return (
     <section className="preview-panel" aria-label="NMR workspace">
@@ -3032,7 +3071,8 @@ function WorkspacePanel({
           state={jobCancellation}
           currentApiOrigin={apiOrigin}
           listRefreshing={jobList.status === "running"}
-          listCurrent={jobList.status === "success"}
+          listCurrent={listCurrent}
+          cancellationLifecycleCancelled={cancellationLifecycleCancelled}
           credentialImportOpen={credentialImportOpen}
           onBegin={onBeginJobCancellation}
           onKeep={onKeepSelectedJob}
@@ -3041,6 +3081,7 @@ function WorkspacePanel({
           onCancelPreparation={onCancelJobCancellationPreparation}
           onStopWaiting={onStopWaitingForJobCancellation}
           onStopTracking={onStopTrackingJobCancellation}
+          onAcceptCancelledWithoutReceipt={onAcceptCancelledJobWithoutReceipt}
           onResumeTracking={onResumeTrackingJobCancellation}
         />
       </section>
@@ -3406,6 +3447,7 @@ function JobCancellationPanel({
   currentApiOrigin,
   listRefreshing,
   listCurrent,
+  cancellationLifecycleCancelled,
   credentialImportOpen,
   onBegin,
   onKeep,
@@ -3414,6 +3456,7 @@ function JobCancellationPanel({
   onCancelPreparation,
   onStopWaiting,
   onStopTracking,
+  onAcceptCancelledWithoutReceipt,
   onResumeTracking
 }: {
   selectedJob: JobListItem | null;
@@ -3422,6 +3465,7 @@ function JobCancellationPanel({
   currentApiOrigin: string;
   listRefreshing: boolean;
   listCurrent: boolean;
+  cancellationLifecycleCancelled: boolean;
   credentialImportOpen: boolean;
   onBegin: (jobRef: string) => void;
   onKeep: () => void;
@@ -3430,6 +3474,7 @@ function JobCancellationPanel({
   onCancelPreparation: () => void;
   onStopWaiting: () => void;
   onStopTracking: () => void;
+  onAcceptCancelledWithoutReceipt: () => void;
   onResumeTracking: () => void;
 }) {
   const panelRef = useRef<HTMLElement>(null);
@@ -3486,6 +3531,7 @@ function JobCancellationPanel({
       ref={panelRef}
       className="job-cancellation-panel"
       aria-label="Job lifecycle"
+      tabIndex={-1}
     >
       <h3>Job lifecycle</h3>
       {selectedJob === null ? (
@@ -3600,7 +3646,9 @@ function JobCancellationPanel({
       ) : state.status === "unconfirmed" ? (
         <div className="workflow-actions">
           <p role="alert">
-            Cancellation for <strong>{state.jobRef}</strong>: {state.message}
+            Cancellation for <strong>{state.jobRef}</strong>: {cancellationLifecycleCancelled
+              ? "Jobs confirms this Job is cancelled, but its exact cancellation receipt remains unverified. Retry the same cancellation to attempt receipt recovery, or continue without a receipt."
+              : state.message}
           </p>
           <button
             type="button"
@@ -3617,7 +3665,9 @@ function JobCancellationPanel({
               credentialImportOpen
             }
           >
-            Retry same cancellation
+            {cancellationLifecycleCancelled
+              ? "Retry to recover receipt"
+              : "Retry same cancellation"}
           </button>
           {state.apiOrigin !== currentApiOrigin ? (
             <p role="status">
@@ -3628,7 +3678,14 @@ function JobCancellationPanel({
           <button
             type="button"
             className="secondary-button"
-            onClick={onStopTracking}
+            onClick={() => {
+              if (cancellationLifecycleCancelled) {
+                panelRef.current?.focus();
+                onAcceptCancelledWithoutReceipt();
+              } else {
+                onStopTracking();
+              }
+            }}
             ref={
               state.apiOrigin !== currentApiOrigin ||
               credentialImportOpen
@@ -3636,8 +3693,16 @@ function JobCancellationPanel({
                 : undefined
             }
           >
-            Stop tracking cancellation
+            {cancellationLifecycleCancelled
+              ? "Accept cancelled state without receipt"
+              : "Stop tracking cancellation"}
           </button>
+          {cancellationLifecycleCancelled ? (
+            <p role="status">
+              Accepting the cancelled state stops receipt recovery and clears
+              the retained unresolved request evidence.
+            </p>
+          ) : null}
         </div>
       ) : state.status === "committed" ? (
         <div ref={outcomeRef} tabIndex={-1}>

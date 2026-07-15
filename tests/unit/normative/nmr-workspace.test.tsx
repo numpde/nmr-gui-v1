@@ -4166,7 +4166,7 @@ describe("NMR workspace credential and signed workflows", () => {
     })).toBeNull();
   });
 
-  it("does not erase evidence when tracking resumes during a pending refresh", async () => {
+  it("distinguishes lifecycle confirmation from receipt recovery", async () => {
     const user = userEvent.setup();
     let resolveRefresh!: (result: JobListResult) => void;
     const runJobList = vi
@@ -4209,19 +4209,34 @@ describe("NMR workspace credential and signed workflows", () => {
       status: "success",
       httpStatus: 200,
       response: validJobListResponse("project:alpha", [
-        { ...jobItem("job:first"), state: "cancelled" }
+        { ...jobItem("job:first"), state: "cancelled" },
+        jobItem("job:second")
       ])
     });
 
-    await screen.findByRole("button", { name: "List jobs" });
-    await waitFor(() => {
-      expect(screen.getByRole("button", {
-        name: "Retry same cancellation"
-      })).toBeTruthy();
-    });
+    await user.click(await screen.findByLabelText(/job:second/));
+    expect(await screen.findByText(
+      /Jobs confirms this Job is cancelled/
+    )).toBeTruthy();
+    expect(screen.getByRole("button", {
+      name: "Retry to recover receipt"
+    })).toBeTruthy();
     expect(screen.getByLabelText(
       "Unresolved Job cancellation evidence"
     )).toBeTruthy();
+    expect(screen.getByText(
+      /clears the retained unresolved request evidence/
+    )).toBeTruthy();
+    const lifecycle = screen.getByRole("region", { name: "Job lifecycle" });
+    await user.click(screen.getByRole("button", {
+      name: "Accept cancelled state without receipt"
+    }));
+    await waitFor(() => {
+      expect(screen.queryByLabelText(
+        "Unresolved Job cancellation evidence"
+      )).toBeNull();
+    });
+    expect(document.activeElement).toBe(lifecycle);
   });
 
   it("does not reconcile cancellation evidence from another API origin", async () => {
@@ -4260,10 +4275,6 @@ describe("NMR workspace credential and signed workflows", () => {
       name: /Confirm cancellation for job:first/
     }));
     await screen.findByRole("button", { name: "Retry same cancellation" });
-    await user.click(screen.getByRole("button", {
-      name: "Stop tracking cancellation"
-    }));
-
     rerender(
       <NmrWorkspace
         runtimeConfig={{ nmrApiOrigin: "https://other-api.example.test" }}
@@ -4275,6 +4286,9 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await screen.findByRole("button", { name: "List jobs" });
     expect(screen.getByText(/Status: Cancelled/)).toBeTruthy();
+    expect(screen.queryByRole("button", {
+      name: "Accept cancelled state without receipt"
+    })).toBeNull();
 
     rerender(
       <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
@@ -4284,7 +4298,7 @@ describe("NMR workspace credential and signed workflows", () => {
     );
     await screen.findByText("Ready");
     expect(screen.getByRole("button", {
-      name: "Resume same cancellation"
+      name: "Retry same cancellation"
     })).toBeTruthy();
     expect(screen.getByLabelText(
       "Unresolved Job cancellation evidence"
