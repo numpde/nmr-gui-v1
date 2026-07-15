@@ -125,13 +125,12 @@ describe("project-list API boundary", () => {
   });
 
   it("preserves authentication, authorization, problem, and network outcomes", async () => {
-    const response = (status: number, title: string, detail?: string) =>
+    const response = (status: number, title: string) =>
       vi.fn(
         async () =>
           new Response(JSON.stringify({
             status,
             title,
-            detail,
             type: `urn:nmr-api:problem:test-${status}`,
             instance: `urn:nmr-api:request:test-${status}`,
             request_id: `test-${status}`

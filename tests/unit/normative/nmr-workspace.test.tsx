@@ -18,6 +18,9 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import {
+  requireAnalysisKindRef
+} from "../../../src/api/analysis-kind-ref";
 import type {
   AuthenticationVerificationResult,
   SignedAuthenticationVerificationRequest
@@ -32,6 +35,8 @@ import type {
 } from "../../../src/api/job-cancellation";
 import { createJobCreateOperationRef } from "../../../src/api/job-create-operation-ref";
 import { jobCreateFingerprints } from "../../../src/api/job-create-identity";
+import { requireJobRef } from "../../../src/api/job-ref";
+import { requireProviderRef } from "../../../src/api/provider-ref";
 import type {
   JobListItem,
   JobListResult,
@@ -62,6 +67,16 @@ import {
   CLIENT_SIGNING_JSON as CREDENTIAL_JSON,
   CLIENT_SIGNING_PRIVATE_KEY_PEM as PRIVATE_KEY_PEM
 } from "../helpers/client-signing-credential";
+
+const testAnalysisKindRef = (value: string) =>
+  requireAnalysisKindRef("test analysis kind", value);
+const testProviderRef = (value: string) =>
+  requireProviderRef("test provider reference", value);
+
+const TEST_JOB_REFS = {
+  first: requireJobRef("test Job reference", "job:first"),
+  one: requireJobRef("test Job reference", "job:one")
+};
 
 vi.mock("../../../src/api/job-create-operation-ref", () => ({
   createJobCreateOperationRef: vi.fn()
@@ -97,8 +112,8 @@ vi.mock("../../../src/api/analysis-kind-list", async (importOriginal) => {
         schemaId: "nmr.analysis_kind.list.response.v1",
         projectRef: new URL(request.url).searchParams.get("project_ref")!,
         analysisKinds: [
-          { analysisKindRef: "analysis:nmr", name: "NMR" },
-          { analysisKindRef: "nmr", name: "NMR short" }
+          { analysisKindRef: testAnalysisKindRef("nmr"), name: "NMR" },
+          { analysisKindRef: testAnalysisKindRef("nmr_short"), name: "NMR short" }
         ],
         nextCursor: null
       }
@@ -1251,9 +1266,9 @@ describe("NMR workspace credential and signed workflows", () => {
       response: validJobListResponse("project:alpha", [
         {
           actorRef: "actor:one",
-          analysisKindRef: "analysis:hnmr",
+          analysisKindRef: testAnalysisKindRef("hnmr"),
           createdAt: "2026-07-09T10:11:12Z",
-          jobRef: "job:one",
+          jobRef: TEST_JOB_REFS.one,
           operationRef: "operation:one",
           projectRef: "project:alpha",
           requestFingerprint: FINGERPRINT,
@@ -1279,7 +1294,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByText("job:one")).toBeTruthy();
     expect(
       screen.getByText(
-        "Created 2026-07-09T10:11:12Z; analysis:hnmr; Status: Submitted"
+        "Created 2026-07-09T10:11:12Z; hnmr; Status: Submitted"
       )
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Load more jobs" })).toBeTruthy();
@@ -1330,7 +1345,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
     expect((screen.getByLabelText("Analysis kind") as HTMLSelectElement).value)
-      .toBe("analysis:nmr");
+      .toBe("nmr");
 
     await replaceCredential(user);
     await selectProjectScope(user);
@@ -1395,7 +1410,6 @@ describe("NMR workspace credential and signed workflows", () => {
       problem: {
         status: 401,
         title: `Denied ${CREDENTIAL_ID} project:alpha project%3Aalpha sig-abc=:secret:`,
-        detail: "echoed Signature sig-abc=:secret:"
       }
     }));
     render(
@@ -1502,7 +1516,7 @@ describe("NMR workspace credential and signed workflows", () => {
         job_ref: generatedJobRef,
         operation_ref: "operation:one",
         project_ref: "project:alpha",
-        analysis_kind_ref: "analysis:nmr",
+        analysis_kind_ref: "nmr",
         specification: { charge: 0, basis: "sto-3g" }
       })
     });
@@ -1535,7 +1549,7 @@ describe("NMR workspace credential and signed workflows", () => {
           job_ref: generatedJobRef,
           operation_ref: "operation:one",
           project_ref: "project:alpha",
-          analysis_kind_ref: "analysis:nmr",
+          analysis_kind_ref: "nmr",
           specification: { charge: 0, basis: "sto-3g" }
         }),
         signal: expect.any(AbortSignal)
@@ -1955,7 +1969,7 @@ describe("NMR workspace credential and signed workflows", () => {
     ).toBe("project:alpha");
     expect(
       (screen.getByLabelText("Analysis kind") as HTMLSelectElement).value
-    ).toBe("analysis:nmr");
+    ).toBe("nmr");
     expect((screen.getByLabelText("specification JSON") as HTMLTextAreaElement).value)
       .toBe(JSON.stringify({ charge: 0, basis: "sto-3g" }));
     const createNext = screen.getByRole("button", { name: "Create job" });
@@ -2635,10 +2649,10 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterJobCreateForm(user, JSON.stringify(specification));
     const jobRef = (screen.getByLabelText("job_ref") as HTMLInputElement).value;
     const fingerprints = await jobCreateFingerprints({
-      jobRef,
+      jobRef: requireJobRef("generated Job reference", jobRef),
       operationRef: "operation:one",
       projectRef: "project:alpha",
-      analysisKindRef: "analysis:nmr",
+      analysisKindRef: testAnalysisKindRef("nmr"),
       specification: parseJobSpecificationJson(JSON.stringify(specification))
     });
     observedJob = {
@@ -3299,7 +3313,7 @@ describe("NMR workspace credential and signed workflows", () => {
         job_ref: generatedJobRef,
         operation_ref: "operation:one",
         project_ref: "project:alpha",
-        analysis_kind_ref: "analysis:nmr",
+        analysis_kind_ref: "nmr",
         specification: { secret: "spec-secret", nested: ["leaf-secret"], charge: 0 }
       });
       return {
@@ -3315,10 +3329,8 @@ describe("NMR workspace credential and signed workflows", () => {
           "leaf-secret",
           generatedJobRef,
           "operation:one",
-          "project:alpha",
-          "analysis:nmr"
-          ].join(" | "),
-          detail: "detail is not rendered"
+          "project:alpha"
+          ].join(" | ")
         }
       };
     });
@@ -3337,7 +3349,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(
         screen.getByText(
-          "Not accepted (401): Denied | [redacted] | [redacted] | [redacted] | [redacted] | [redacted] | [redacted] | [redacted] | [redacted]"
+          "Not accepted (401): Denied | [redacted] | [redacted] | [redacted] | [redacted] | [redacted] | [redacted] | [redacted]"
         )
       ).toBeTruthy();
     });
@@ -3345,7 +3357,7 @@ describe("NMR workspace credential and signed workflows", () => {
       "Request and response details"
     ) as HTMLTextAreaElement;
     expect(details.value).toContain(
-      '"summary": "Denied | [redacted] | [redacted] | [redacted] | [redacted] | [redacted] | [redacted] | [redacted] | [redacted]"'
+      '"summary": "Denied | [redacted] | [redacted] | [redacted] | [redacted] | [redacted] | [redacted] | [redacted]"'
     );
     for (const leaked of [
       specificationJson,
@@ -3355,7 +3367,7 @@ describe("NMR workspace credential and signed workflows", () => {
       generatedJobRef,
       "operation:one",
       "project:alpha",
-      "analysis:nmr"
+      "nmr"
     ]) {
       expect(details.value).not.toContain(leaked);
     }
@@ -3380,9 +3392,8 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await enterJobCreateFormWithValues(user, {
-      jobRef: "job",
       projectRef: "project:alpha",
-      analysisKindRef: "analysis:nmr",
+      analysisKindRef: testAnalysisKindRef("nmr"),
       specificationJson: JSON.stringify({ note: "bad" })
     });
     await user.click(screen.getByRole("button", { name: "Create job" }));
@@ -3826,7 +3837,7 @@ describe("NMR workspace credential and signed workflows", () => {
         response: {
           schemaId: "nmr.analysis_kind.list.response.v1",
           projectRef: "project:next",
-          analysisKinds: [{ analysisKindRef: "analysis:new", name: "New" }],
+          analysisKinds: [{ analysisKindRef: testAnalysisKindRef("new"), name: "New" }],
           nextCursor: null
         }
       });
@@ -3849,13 +3860,13 @@ describe("NMR workspace credential and signed workflows", () => {
       response: {
         schemaId: "nmr.analysis_kind.list.response.v1",
         projectRef: "project:alpha",
-        analysisKinds: [{ analysisKindRef: "analysis:stale", name: "Stale" }],
+        analysisKinds: [{ analysisKindRef: testAnalysisKindRef("stale"), name: "Stale" }],
         nextCursor: null
       }
     });
     await Promise.resolve();
-    expect(screen.getByRole("option", { name: "New (analysis:new)" })).toBeTruthy();
-    expect(screen.queryByRole("option", { name: "Stale (analysis:stale)" })).toBeNull();
+    expect(screen.getByRole("option", { name: "New (new)" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "Stale (stale)" })).toBeNull();
   });
 
   it("states empty and failed project discovery clearly", async () => {
@@ -5276,7 +5287,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const runJobList = vi
       .fn<() => Promise<JobListResult>>()
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [first], "page_two") })
-      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [{ ...first, analysisKindRef: "analysis:conflict" }], null) });
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [{ ...first, analysisKindRef: testAnalysisKindRef("conflict") }], null) });
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
@@ -5286,10 +5297,10 @@ describe("NMR workspace credential and signed workflows", () => {
       .findByText(/Conflicting Job metadata/);
     expect(
       within(screen.getByRole("region", { name: "Job list" })).getByText(
-        /analysis:nmr/
+        /nmr/
       )
     ).toBeTruthy();
-    expect(screen.queryByText(/analysis:conflict/)).toBeNull();
+    expect(screen.queryByText(/^conflict$/)).toBeNull();
     expectDeveloperAggregationConflict(
       "job-list",
       "Conflicting Job metadata was returned."
@@ -5334,7 +5345,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const resultRef = `analysis_result:sha256:${"a".repeat(64)}`;
     const resultItem = {
       analysisResultRef: resultRef,
-      providerRef: "provider:one",
+      providerRef: testProviderRef("provider:one"),
       resultSchemaId: "nmr.result.v1",
       resultFingerprint: FINGERPRINT,
       resultByteLength: 7,
@@ -5350,7 +5361,7 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: {
         schemaId: "nmr.job.analysis_result.list.response.v1",
-        jobRef: "job:first",
+        jobRef: TEST_JOB_REFS.first,
         results: [resultItem],
         nextCursor: null
       }
@@ -5360,7 +5371,7 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: {
         schemaId: "nmr.job.analysis_result.read.response.v1",
-        jobRef: "job:first",
+        jobRef: TEST_JOB_REFS.first,
         analysisResultRef: resultRef,
         resultSchemaId: resultItem.resultSchemaId,
         resultFingerprint: resultItem.resultFingerprint,
@@ -5391,7 +5402,7 @@ describe("NMR workspace credential and signed workflows", () => {
         method: "GET",
         url: `https://api.example.test/v1/jobs/job:first/analysis-results/${resultRef}`
       }),
-      expect.objectContaining({ jobRef: "job:first", analysisResultRef: resultRef })
+      expect.objectContaining({ jobRef: TEST_JOB_REFS.first, analysisResultRef: resultRef })
     );
     expect((screen.getByLabelText("Canonical JSON result") as HTMLTextAreaElement).value).toContain('"x"');
   });
@@ -5433,10 +5444,10 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: {
         schemaId: "nmr.job.analysis_result.list.response.v1",
-        jobRef: "job:first",
+        jobRef: TEST_JOB_REFS.first,
         results: [{
           analysisResultRef: `analysis_result:sha256:${"c".repeat(64)}`,
-          providerRef: "provider:stale",
+          providerRef: testProviderRef("provider:stale"),
           resultSchemaId: "stale",
           resultFingerprint: FINGERPRINT,
           resultByteLength: 1,
@@ -5455,7 +5466,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const resultRef = `analysis_result:sha256:${"d".repeat(64)}`;
     const listedResult = {
       analysisResultRef: resultRef,
-      providerRef: "provider:one",
+      providerRef: testProviderRef("provider:one"),
       resultSchemaId: "nmr.result.v1",
       resultFingerprint: FINGERPRINT,
       resultByteLength: 7,
@@ -5472,7 +5483,7 @@ describe("NMR workspace credential and signed workflows", () => {
         httpStatus: 200,
         response: {
           schemaId: "nmr.job.analysis_result.list.response.v1",
-          jobRef: "job:first",
+          jobRef: TEST_JOB_REFS.first,
           results: [listedResult],
           nextCursor: null
         }
@@ -5547,7 +5558,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const resultRef = `analysis_result:sha256:${"d".repeat(64)}`;
     const listedResult = {
       analysisResultRef: resultRef,
-      providerRef: "provider:one",
+      providerRef: testProviderRef("provider:one"),
       resultSchemaId: "nmr.result.v1",
       resultFingerprint: FINGERPRINT,
       resultByteLength: 7,
@@ -5566,7 +5577,7 @@ describe("NMR workspace credential and signed workflows", () => {
         httpStatus: 200,
         response: {
           schemaId: "nmr.job.analysis_result.list.response.v1",
-          jobRef: "job:first",
+          jobRef: TEST_JOB_REFS.first,
           results: [listedResult],
           nextCursor: null
         }
@@ -5611,7 +5622,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const resultRef = `analysis_result:sha256:${"e".repeat(64)}`;
     const listedResult = {
       analysisResultRef: resultRef,
-      providerRef: "provider:one",
+      providerRef: testProviderRef("provider:one"),
       resultSchemaId: "nmr.result.v1",
       resultFingerprint: FINGERPRINT,
       resultByteLength: 7,
@@ -5622,7 +5633,7 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: {
         schemaId: "nmr.job.analysis_result.read.response.v1",
-        jobRef: "job:first",
+        jobRef: TEST_JOB_REFS.first,
         analysisResultRef: resultRef,
         resultSchemaId: listedResult.resultSchemaId,
         resultFingerprint: listedResult.resultFingerprint,
@@ -5647,7 +5658,7 @@ describe("NMR workspace credential and signed workflows", () => {
         httpStatus: 200,
         response: {
           schemaId: "nmr.job.analysis_result.list.response.v1",
-          jobRef: "job:first",
+          jobRef: TEST_JOB_REFS.first,
           results: [listedResult],
           nextCursor: "page_two"
         }
@@ -5689,7 +5700,7 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: {
         schemaId: "nmr.job.analysis_result.list.response.v1",
-        jobRef: "job:first",
+        jobRef: TEST_JOB_REFS.first,
         results: [],
         nextCursor: null
       }
@@ -5714,11 +5725,11 @@ describe("NMR workspace credential and signed workflows", () => {
   it("retains verified result metadata when a full refresh fails", async () => {
     const user = userEvent.setup();
     const resultRef = `analysis_result:sha256:${"d".repeat(64)}`;
-    const listedResult = { analysisResultRef: resultRef, providerRef: "provider:one", resultSchemaId: "nmr.result.v1", resultFingerprint: FINGERPRINT, resultByteLength: 7, createdAt: "2026-07-13T10:00:00Z" };
+    const listedResult = { analysisResultRef: resultRef, providerRef: testProviderRef("provider:one"), resultSchemaId: "nmr.result.v1", resultFingerprint: FINGERPRINT, resultByteLength: 7, createdAt: "2026-07-13T10:00:00Z" };
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [jobItem("job:first")]) }));
     const runJobAnalysisResultList = vi
       .fn<() => Promise<JobAnalysisResultListResult>>()
-      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.job.analysis_result.list.response.v1", jobRef: "job:first", results: [listedResult], nextCursor: null } })
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.job.analysis_result.list.response.v1", jobRef: TEST_JOB_REFS.first, results: [listedResult], nextCursor: null } })
       .mockResolvedValueOnce({ status: "network-error", message: "Refresh failed." });
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList }} />);
     await enterReadyCredential(user);
@@ -5736,12 +5747,12 @@ describe("NMR workspace credential and signed workflows", () => {
   it("rejects conflicting AnalysisResult metadata across full refreshes", async () => {
     const user = userEvent.setup();
     const resultRef = `analysis_result:sha256:${"d".repeat(64)}`;
-    const first = { analysisResultRef: resultRef, providerRef: "provider:one", resultSchemaId: "nmr.result.v1", resultFingerprint: FINGERPRINT, resultByteLength: 7, createdAt: "2026-07-13T10:00:00Z" };
+    const first = { analysisResultRef: resultRef, providerRef: testProviderRef("provider:one"), resultSchemaId: "nmr.result.v1", resultFingerprint: FINGERPRINT, resultByteLength: 7, createdAt: "2026-07-13T10:00:00Z" };
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [jobItem("job:first")]) }));
     const runJobAnalysisResultList = vi
       .fn<() => Promise<JobAnalysisResultListResult>>()
-      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.job.analysis_result.list.response.v1", jobRef: "job:first", results: [first], nextCursor: null } })
-      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.job.analysis_result.list.response.v1", jobRef: "job:first", results: [{ ...first, resultFingerprint: `sha256:${"0".repeat(64)}` }], nextCursor: null } });
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.job.analysis_result.list.response.v1", jobRef: TEST_JOB_REFS.first, results: [first], nextCursor: null } })
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.job.analysis_result.list.response.v1", jobRef: TEST_JOB_REFS.first, results: [{ ...first, resultFingerprint: `sha256:${"0".repeat(64)}` }], nextCursor: null } });
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
@@ -5762,12 +5773,12 @@ describe("NMR workspace credential and signed workflows", () => {
   it("rejects conflicting AnalysisResult metadata across pages", async () => {
     const user = userEvent.setup();
     const resultRef = `analysis_result:sha256:${"e".repeat(64)}`;
-    const first = { analysisResultRef: resultRef, providerRef: "provider:one", resultSchemaId: "nmr.result.v1", resultFingerprint: FINGERPRINT, resultByteLength: 7, createdAt: "2026-07-13T10:00:00Z" };
+    const first = { analysisResultRef: resultRef, providerRef: testProviderRef("provider:one"), resultSchemaId: "nmr.result.v1", resultFingerprint: FINGERPRINT, resultByteLength: 7, createdAt: "2026-07-13T10:00:00Z" };
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [jobItem("job:first")]) }));
     const runJobAnalysisResultList = vi
       .fn<() => Promise<JobAnalysisResultListResult>>()
-      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.job.analysis_result.list.response.v1", jobRef: "job:first", results: [first], nextCursor: "page_two" } })
-      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.job.analysis_result.list.response.v1", jobRef: "job:first", results: [{ ...first, providerRef: "provider:conflict" }], nextCursor: null } });
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.job.analysis_result.list.response.v1", jobRef: TEST_JOB_REFS.first, results: [first], nextCursor: "page_two" } })
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.job.analysis_result.list.response.v1", jobRef: TEST_JOB_REFS.first, results: [{ ...first, providerRef: testProviderRef("provider:conflict") }], nextCursor: null } });
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
@@ -5788,9 +5799,9 @@ describe("NMR workspace credential and signed workflows", () => {
   it("redacts result-read errors and retries the exact selected metadata", async () => {
     const user = userEvent.setup();
     const resultRef = `analysis_result:sha256:${"f".repeat(64)}`;
-    const listedResult = { analysisResultRef: resultRef, providerRef: "provider:one", resultSchemaId: "nmr.result.v1", resultFingerprint: FINGERPRINT, resultByteLength: 7, createdAt: "2026-07-13T10:00:00Z" };
+    const listedResult = { analysisResultRef: resultRef, providerRef: testProviderRef("provider:one"), resultSchemaId: "nmr.result.v1", resultFingerprint: FINGERPRINT, resultByteLength: 7, createdAt: "2026-07-13T10:00:00Z" };
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [jobItem("job:first")]) }));
-    const runJobAnalysisResultList = vi.fn(async (): Promise<JobAnalysisResultListResult> => ({ status: "success", httpStatus: 200, response: { schemaId: "nmr.job.analysis_result.list.response.v1", jobRef: "job:first", results: [listedResult], nextCursor: null } }));
+    const runJobAnalysisResultList = vi.fn(async (): Promise<JobAnalysisResultListResult> => ({ status: "success", httpStatus: 200, response: { schemaId: "nmr.job.analysis_result.list.response.v1", jobRef: TEST_JOB_REFS.first, results: [listedResult], nextCursor: null } }));
     const runJobAnalysisResultRead = vi.fn(async (
       _request: unknown,
       _expected: unknown
@@ -5905,18 +5916,18 @@ describe("NMR workspace credential and signed workflows", () => {
     const user = userEvent.setup();
     const runAnalysisKindList = vi
       .fn<() => Promise<AnalysisKindListResult>>()
-      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.analysis_kind.list.response.v1", projectRef: "project:alpha", analysisKinds: [{ analysisKindRef: "analysis:first", name: "First" }], nextCursor: "kind_page_two" } })
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.analysis_kind.list.response.v1", projectRef: "project:alpha", analysisKinds: [{ analysisKindRef: testAnalysisKindRef("first"), name: "First" }], nextCursor: "a2luZA" } })
       .mockResolvedValueOnce({ status: "network-error", message: "Kind page failed." })
-      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.analysis_kind.list.response.v1", projectRef: "project:alpha", analysisKinds: [{ analysisKindRef: "analysis:second", name: "Second" }], nextCursor: null } });
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: "nmr.analysis_kind.list.response.v1", projectRef: "project:alpha", analysisKinds: [{ analysisKindRef: testAnalysisKindRef("second"), name: "Second" }], nextCursor: null } });
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runAnalysisKindList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await waitFor(() => expect(screen.getByRole("option", { name: "First (analysis:first)" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("option", { name: "First (first)" })).toBeTruthy());
     await user.click(screen.getByRole("button", { name: "Load more analysis kinds" }));
     await waitFor(() => expect(screen.getByText("Kind page failed.")).toBeTruthy());
-    expect(screen.getByRole("option", { name: "First (analysis:first)" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "First (first)" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Retry analysis kinds" }));
-    await waitFor(() => expect(screen.getByRole("option", { name: "Second (analysis:second)" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("option", { name: "Second (second)" })).toBeTruthy());
     expect(screen.getByText(/Submission permission is checked when the Job is created/)).toBeTruthy();
   });
 
@@ -5930,8 +5941,8 @@ describe("NMR workspace credential and signed workflows", () => {
         response: {
           schemaId: "nmr.analysis_kind.list.response.v1",
           projectRef: "project:alpha",
-          analysisKinds: [{ analysisKindRef: "analysis:first", name: "First" }],
-          nextCursor: "kind_page_two"
+          analysisKinds: [{ analysisKindRef: testAnalysisKindRef("first"), name: "First" }],
+          nextCursor: "a2luZA"
         }
       })
       .mockResolvedValueOnce({
@@ -5941,7 +5952,7 @@ describe("NMR workspace credential and signed workflows", () => {
           schemaId: "nmr.analysis_kind.list.response.v1",
           projectRef: "project:alpha",
           analysisKinds: [
-            { analysisKindRef: "analysis:first", name: "Conflicting" }
+            { analysisKindRef: testAnalysisKindRef("first"), name: "Conflicting" }
           ],
           nextCursor: null
         }
@@ -5955,7 +5966,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await within(screen.getByRole("region", { name: "Project scope" }))
       .findByText(/Conflicting AnalysisKind metadata/);
-    expect(screen.getByRole("option", { name: "First (analysis:first)" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "First (first)" })).toBeTruthy();
     expect(screen.queryByText("Conflicting")).toBeNull();
     expectDeveloperAggregationConflict(
       "analysis-kind-list",
@@ -5972,8 +5983,8 @@ describe("NMR workspace credential and signed workflows", () => {
         schemaId: "nmr.analysis_kind.list.response.v1",
         projectRef: "project:alpha",
         analysisKinds: [
-          { analysisKindRef: "analysis:first", name: "First" },
-          { analysisKindRef: "analysis:first", name: "Conflicting" }
+          { analysisKindRef: testAnalysisKindRef("first"), name: "First" },
+          { analysisKindRef: testAnalysisKindRef("first"), name: "Conflicting" }
         ],
         nextCursor: null
       }
@@ -5987,7 +5998,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await within(screen.getByRole("region", { name: "Project scope" }))
       .findByText(/Conflicting AnalysisKind metadata/);
-    expect(screen.queryByRole("option", { name: /analysis:first/ })).toBeNull();
+    expect(screen.queryByRole("option", { name: /first/ })).toBeNull();
   });
 });
 
@@ -6028,7 +6039,7 @@ async function selectProjectScope(
 
 async function selectAnalysisKind(
   user: ReturnType<typeof userEvent.setup>,
-  analysisKindRef = "analysis:nmr"
+  analysisKindRef = "nmr"
 ) {
   await user.selectOptions(screen.getByLabelText("Analysis kind"), analysisKindRef);
 }
@@ -6084,9 +6095,8 @@ async function enterJobCreateForm(
   specificationJson = JSON.stringify({ charge: 0, basis: "sto-3g" })
 ) {
   await enterJobCreateFormWithValues(user, {
-    jobRef: "job:one",
     projectRef: "project:alpha",
-    analysisKindRef: "analysis:nmr",
+    analysisKindRef: testAnalysisKindRef("nmr"),
     specificationJson
   });
 }
@@ -6094,7 +6104,6 @@ async function enterJobCreateForm(
 async function enterJobCreateFormWithValues(
   user: ReturnType<typeof userEvent.setup>,
   values: {
-    jobRef: string;
     projectRef: string;
     analysisKindRef: string;
     specificationJson: string;
@@ -6131,9 +6140,9 @@ const FINGERPRINT = `sha256:${"a".repeat(64)}`;
 function jobItem(jobRef: string): JobListItem {
   return {
     actorRef: "actor:one",
-    analysisKindRef: "analysis:nmr",
+    analysisKindRef: testAnalysisKindRef("nmr"),
     createdAt: "2026-07-13T09:00:00Z",
-    jobRef,
+    jobRef: requireJobRef("fixture Job reference", jobRef),
     operationRef: `operation:${jobRef}`,
     projectRef: "project:alpha",
     requestFingerprint: FINGERPRINT,
@@ -6161,9 +6170,9 @@ function validJobCreateResponse(
   return {
     schemaId: "nmr.job.create.response.v1",
     actorRef: "actor:one",
-    analysisKindRef: "analysis:nmr",
+    analysisKindRef: testAnalysisKindRef("nmr"),
     createdAt: "2026-07-09T12:00:00Z",
-    jobRef: "job:one",
+    jobRef: TEST_JOB_REFS.one,
     operationRef: "operation:one",
     projectRef: "project:alpha",
     replayed: false,
@@ -6181,7 +6190,7 @@ function validJobCancellationResponse(
     schemaId: "nmr.job.cancellation.response.v1",
     actorRef: "actor:one",
     cancelledAt: "2026-07-14T11:00:00Z",
-    jobRef,
+    jobRef: requireJobRef("fixture Job reference", jobRef),
     operationRef: `job_cancellation:sha256:${"c".repeat(64)}`,
     replayed,
     requestFingerprint: FINGERPRINT,

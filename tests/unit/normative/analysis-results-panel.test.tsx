@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AnalysisResultListItem } from "../../../src/api/job-analysis-result-list";
 import type { JobAnalysisResultReadSuccess } from "../../../src/api/job-analysis-result-read";
+import { requireJobRef } from "../../../src/api/job-ref";
+import { requireProviderRef } from "../../../src/api/provider-ref";
 import {
   AnalysisResultsPanel
 } from "../../../src/features/analysis-results/AnalysisResultsPanel";
@@ -15,9 +17,10 @@ import {
 } from "../../../src/features/analysis-results/analysis-result-state";
 
 const RESULT_REF = `analysis_result:sha256:${"a".repeat(64)}`;
+const JOB_REF = requireJobRef("test Job reference", "job:one");
 const item: AnalysisResultListItem = {
   analysisResultRef: RESULT_REF,
-  providerRef: "provider:one",
+  providerRef: requireProviderRef("test provider reference", "provider:one"),
   resultSchemaId: "nmr.result.v1",
   resultFingerprint: `sha256:${"b".repeat(64)}`,
   resultByteLength: 7,
@@ -57,7 +60,7 @@ describe("AnalysisResultsPanel", () => {
   it("states an empty accepted-result set truthfully", () => {
     render(
       <AnalysisResultsPanel
-        selectedJobRef="job:one"
+        selectedJobRef={JOB_REF}
         listState={{ status: "success", results: [], nextCursor: null }}
         readState={{ status: "idle" }}
         disabled={false}
@@ -73,7 +76,7 @@ describe("AnalysisResultsPanel", () => {
     const onLoadMore = vi.fn();
     render(
       <AnalysisResultsPanel
-        selectedJobRef="job:one"
+        selectedJobRef={JOB_REF}
         listState={{
           status: "error",
           results: [item],
@@ -96,7 +99,7 @@ describe("AnalysisResultsPanel", () => {
     const onOpen = vi.fn();
     const { rerender } = render(
       <AnalysisResultsPanel
-        selectedJobRef="job:one"
+        selectedJobRef={JOB_REF}
         listState={{ status: "success", results: [item], nextCursor: "page_two" }}
         readState={{ status: "idle" }}
         disabled={false}
@@ -108,7 +111,7 @@ describe("AnalysisResultsPanel", () => {
     loadMore.focus();
     rerender(
       <AnalysisResultsPanel
-        selectedJobRef="job:one"
+        selectedJobRef={JOB_REF}
         listState={{
           status: "running",
           results: [item],
@@ -136,7 +139,7 @@ describe("AnalysisResultsPanel", () => {
     const onOpen = vi.fn();
     render(
       <AnalysisResultsPanel
-        selectedJobRef="job:one"
+        selectedJobRef={JOB_REF}
         listState={{ status: "running", results: [item], loadingMore: false }}
         readState={{ status: "idle" }}
         disabled={false}
@@ -182,7 +185,7 @@ describe("AnalysisResultsPanel", () => {
   it("does not describe an initial failed refresh as an empty success", () => {
     render(
       <AnalysisResultsPanel
-        selectedJobRef="job:one"
+        selectedJobRef={JOB_REF}
         listState={{ status: "error", results: [], message: "Refresh failed." }}
         readState={{ status: "idle" }}
         disabled={false}
@@ -198,7 +201,7 @@ describe("AnalysisResultsPanel", () => {
     const onOpen = vi.fn();
     render(
       <AnalysisResultsPanel
-        selectedJobRef="job:one"
+        selectedJobRef={JOB_REF}
         listState={{ status: "success", results: [item], nextCursor: null }}
         readState={{ status: "error", item, message: "Read failed." }}
         disabled={false}
@@ -214,7 +217,7 @@ describe("AnalysisResultsPanel", () => {
     const user = userEvent.setup();
     const onOpen = vi.fn();
     const props = {
-      selectedJobRef: "job:one",
+      selectedJobRef: JOB_REF,
       listState: {
         status: "success",
         results: [item],
@@ -256,7 +259,7 @@ describe("AnalysisResultsPanel", () => {
     const user = userEvent.setup();
     const onOpen = vi.fn();
     const props = {
-      selectedJobRef: "job:one",
+      selectedJobRef: JOB_REF,
       listState: {
         status: "success",
         results: [item],
@@ -290,7 +293,7 @@ describe("AnalysisResultsPanel", () => {
     const outside = document.createElement("button");
     document.body.append(outside);
     const props = {
-      selectedJobRef: "job:one",
+      selectedJobRef: JOB_REF,
       listState: {
         status: "success",
         results: [item],
@@ -324,7 +327,7 @@ describe("AnalysisResultsPanel", () => {
     const response = readSuccess(new TextEncoder().encode(canonicalText));
     render(
       <AnalysisResultsPanel
-        selectedJobRef="job:one"
+        selectedJobRef={JOB_REF}
         listState={{ status: "success", results: [item], nextCursor: null }}
         readState={{ status: "success", response }}
         disabled={false}
@@ -338,7 +341,7 @@ describe("AnalysisResultsPanel", () => {
   it("downloads exact verified binary bytes with a deterministic safe filename", async () => {
     const { unmount } = render(
       <AnalysisResultsPanel
-        selectedJobRef="job:one"
+        selectedJobRef={JOB_REF}
         listState={{ status: "success", results: [item], nextCursor: null }}
         readState={{ status: "success", response: readSuccess(new Uint8Array([0xff, 0x00])) }}
         disabled={false}
@@ -365,7 +368,7 @@ describe("AnalysisResultsPanel", () => {
       return `blob:verified-result-${createdBlobs.length}`;
     });
     const props = {
-      selectedJobRef: "job:one",
+      selectedJobRef: JOB_REF,
       listState: {
         status: "success",
         results: [item],
@@ -414,7 +417,7 @@ describe("AnalysisResultsPanel", () => {
     });
     render(
       <AnalysisResultsPanel
-        selectedJobRef="job:one"
+        selectedJobRef={JOB_REF}
         listState={{ status: "success", results: [item], nextCursor: null }}
         readState={{
           status: "success",
@@ -442,7 +445,7 @@ function readSuccess(
 ): JobAnalysisResultReadSuccess {
   return {
     schemaId: "nmr.job.analysis_result.read.response.v1",
-    jobRef: "job:one",
+    jobRef: JOB_REF,
     analysisResultRef: RESULT_REF,
     resultSchemaId: "nmr.result.v1",
     resultFingerprint: item.resultFingerprint,

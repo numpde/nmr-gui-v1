@@ -13,16 +13,19 @@ import {
   JOB_CANCELLATION_OPERATION_REF_PATTERN,
   JOB_CANCELLATION_REQUEST_SCHEMA_ID,
   JOB_CANCELLATION_RESPONSE_KEYS,
-  JOB_CANCELLATION_RESPONSE_SCHEMA_ID
+  JOB_CANCELLATION_RESPONSE_SCHEMA_ID,
+  parseJobCancellationRequestUrl
 } from "./contract";
 import {
   isPublicNonEmptyText,
   isSha256Fingerprint
 } from "./api-scalars";
-import { hasExactKeys, isRecord } from "./api-response-shape";
+import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import { isPublicDateTimeString } from "./public-date-time";
+import { serializeJsonIntegerTreeInCanonicalOrder } from "./json-integer-tree";
 import { executeSignedJsonFetch } from "./signed-fetch-transport";
 import { sha256Fingerprint } from "./sha256-fingerprint";
+import { isJobRef, type JobRef } from "./job-ref";
 
 export type SignedJobCancellationRequest = {
   method: "PUT";
@@ -37,7 +40,7 @@ export type JobCancellationSuccess = {
   schemaId: typeof JOB_CANCELLATION_RESPONSE_SCHEMA_ID;
   actorRef: string;
   cancelledAt: string;
-  jobRef: string;
+  jobRef: JobRef;
   operationRef: string;
   replayed: boolean;
   requestFingerprint: string;
@@ -78,7 +81,7 @@ export type JobCancellationResult =
 
 export function buildJobCancellationUrl(
   apiClient: ApiClient,
-  jobRef: string
+  jobRef: JobRef
 ): string {
   return apiClient.url(buildJobCancellationPath(jobRef));
 }
@@ -92,6 +95,7 @@ export async function runJobCancellation(
   const result = await executeSignedJsonFetch(
     request,
     operation.method,
+    operation.maxResponseBytes,
     fetchImpl
   );
   if (result.kind === "response") {
@@ -161,7 +165,7 @@ function jobCancellationRejectionCause(
 function expectedCancellationFromSignedRequest(
   request: SignedJobCancellationRequest
 ): {
-  jobRef: string;
+  jobRef: JobRef;
   location: string;
   actorRef: string;
 } {
@@ -170,28 +174,8 @@ function expectedCancellationFromSignedRequest(
       "Signed Job-cancellation request must identify its expected actor."
     );
   }
-  const operation = getJobCancellationOperation();
-  const parsed = new URL(request.url);
-  const [prefix, suffix] = operation.pathTemplate.split("{job_ref}");
-  if (
-    prefix === undefined ||
-    suffix === undefined ||
-    !parsed.pathname.startsWith(prefix) ||
-    !parsed.pathname.endsWith(suffix) ||
-    parsed.search !== "" ||
-    parsed.hash !== ""
-  ) {
-    throw new Error(
-      "Signed Job-cancellation request must target its exact contract route."
-    );
-  }
-  const jobRef = parsed.pathname.slice(prefix.length, -suffix.length);
+  const { jobRef } = parseJobCancellationRequestUrl(request.url);
   const location = buildJobCancellationPath(jobRef);
-  if (parsed.pathname !== location) {
-    throw new Error(
-      "Signed Job-cancellation request must target its exact contract route."
-    );
-  }
   return { jobRef, location, actorRef: request.expectedActorRef };
 }
 
@@ -199,7 +183,7 @@ async function decodeJobCancellationSuccess(
   httpStatus: number,
   bodyText: string,
   responseHeaders: { location: string | null },
-  expected: { jobRef: string; location: string; actorRef: string }
+  expected: { jobRef: JobRef; location: string; actorRef: string }
 ): Promise<JobCancellationResult> {
   if (httpStatus !== 200 && httpStatus !== 201) {
     return malformedSuccess(httpStatus);
@@ -221,7 +205,7 @@ async function decodeJobCancellationSuccess(
   let requestFingerprint: string;
   try {
     requestFingerprint = await sha256Fingerprint(
-      JSON.stringify({
+      serializeJsonIntegerTreeInCanonicalOrder({
         action: JOB_CANCELLATION_ACTION,
         job_ref: expected.jobRef,
         schema_id: JOB_CANCELLATION_REQUEST_SCHEMA_ID
@@ -237,7 +221,7 @@ async function decodeJobCancellationSuccess(
 
 function parseJobCancellationResponse(
   value: unknown,
-  expectedJobRef: string,
+  expectedJobRef: JobRef,
   expectedActorRef: string
 ): JobCancellationSuccess | undefined {
   if (
@@ -246,6 +230,7 @@ function parseJobCancellationResponse(
     value.schema_id !== JOB_CANCELLATION_RESPONSE_SCHEMA_ID ||
     value.actor_ref !== expectedActorRef ||
     !isPublicDateTimeString(value.cancelled_at) ||
+    !isJobRef(value.job_ref) ||
     value.job_ref !== expectedJobRef ||
     typeof value.operation_ref !== "string" ||
     !new RegExp(JOB_CANCELLATION_OPERATION_REF_PATTERN).test(

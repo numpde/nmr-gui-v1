@@ -11,24 +11,25 @@ describe("project-list API contract helper", () => {
   it("selects the reviewed signed bodyless operation and closed response", () => {
     expect(getProjectListOperation()).toEqual({
       method: "GET",
-      pathTemplate: "/v1/projects"
+      pathTemplate: "/v1/projects",
+      maxResponseBytes: 262_144
     });
     expect(PROJECT_LIST_RESPONSE_SCHEMA_ID).toBe("nmr.project.list.response.v1");
   });
 
   it("builds the optional pagination query deterministically", () => {
     expect(buildProjectListPath()).toBe("/v1/projects");
-    expect(buildProjectListPath({ limit: 25, cursor: "next_page-token" })).toBe(
-      "/v1/projects?limit=25&cursor=next_page-token"
+    expect(buildProjectListPath({ limit: 25, cursor: "bmV4dA" })).toBe(
+      "/v1/projects?limit=25&cursor=bmV4dA"
     );
     expect(parseProjectListRequestUrl(
-      "https://api.example.test/v1/projects?limit=25&cursor=next_page-token"
-    )).toEqual({ limit: 25, cursor: "next_page-token" });
+      "https://api.example.test/v1/projects?limit=25&cursor=bmV4dA"
+    )).toEqual({ limit: 25, cursor: "bmV4dA" });
   });
 
   it("rejects signed queries beyond the reviewed byte budget", () => {
     expect(() => parseProjectListRequestUrl(
-      `https://api.example.test/v1/projects?cursor=${"a".repeat(2049)}`
+      `https://api.example.test/v1/projects?cursor=${"a".repeat(2052)}`
     )).toThrow("query exceeds the API contract query budget");
   });
 
@@ -48,7 +49,7 @@ describe("project-list API contract helper", () => {
   );
 
   it("enforces the query byte budget", () => {
-    expect(() => buildProjectListPath({ cursor: "a".repeat(2049) })).toThrow(
+    expect(() => buildProjectListPath({ cursor: "a".repeat(2052) })).toThrow(
       "Project-list query exceeds the API contract query budget."
     );
   });

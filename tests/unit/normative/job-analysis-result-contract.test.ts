@@ -4,26 +4,29 @@ import {
   buildJobAnalysisResultListPath,
   buildJobAnalysisResultReadPath,
   getJobAnalysisResultListOperation,
-  getJobAnalysisResultReadMaxResponseBytes,
   getJobAnalysisResultReadOperation,
   JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
   JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
   parseJobAnalysisResultListRequestUrl,
   parseJobAnalysisResultReadRequestUrl
 } from "../../../src/api/contract";
+import { requireJobRef, type JobRef } from "../../../src/api/job-ref";
 
 const RESULT_REF = `analysis_result:sha256:${"a".repeat(64)}`;
+const JOB_REF = requireJobRef("test Job reference", "job:one");
 
 describe("Job AnalysisResult API contract helpers", () => {
   it("exposes the validated execution operations", () => {
     expect(getJobAnalysisResultListOperation()).toEqual({
       method: "GET",
-      pathTemplate: "/v1/jobs/{job_ref}/analysis-results"
+      pathTemplate: "/v1/jobs/{job_ref}/analysis-results",
+      maxResponseBytes: 2_097_152
     });
     expect(getJobAnalysisResultReadOperation()).toEqual({
       method: "GET",
       pathTemplate:
-        "/v1/jobs/{job_ref}/analysis-results/{analysis_result_ref}"
+        "/v1/jobs/{job_ref}/analysis-results/{analysis_result_ref}",
+      maxResponseBytes: 2_097_152
     });
   });
 
@@ -34,27 +37,26 @@ describe("Job AnalysisResult API contract helpers", () => {
     expect(JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID).toBe(
       "nmr.job.analysis_result.read.response.v1"
     );
-    expect(getJobAnalysisResultReadMaxResponseBytes()).toBe(1_179_648);
   });
 
   it("preserves literal colon-bearing refs in deterministic route paths", () => {
     const listPath = buildJobAnalysisResultListPath({
-      jobRef: "job:one",
+      jobRef: JOB_REF,
       limit: 25,
-      cursor: "next_page-token"
+      cursor: "bmV4dA"
     });
     expect(listPath).toBe(
-      "/v1/jobs/job:one/analysis-results?limit=25&cursor=next_page-token"
+      "/v1/jobs/job:one/analysis-results?limit=25&cursor=bmV4dA"
     );
     expect(parseJobAnalysisResultListRequestUrl(
       `https://api.example.test${listPath}`
     )).toEqual({
       jobRef: "job:one",
       limit: 25,
-      cursor: "next_page-token"
+      cursor: "bmV4dA"
     });
     const readPath = buildJobAnalysisResultReadPath({
-      jobRef: "job:one",
+      jobRef: JOB_REF,
       analysisResultRef: RESULT_REF
     });
     expect(readPath).toBe(`/v1/jobs/job:one/analysis-results/${RESULT_REF}`);
@@ -64,7 +66,7 @@ describe("Job AnalysisResult API contract helpers", () => {
   });
 
   it("normalizes an omitted result-list limit from the contract", () => {
-    const path = buildJobAnalysisResultListPath({ jobRef: "job:one" });
+    const path = buildJobAnalysisResultListPath({ jobRef: JOB_REF });
     expect(parseJobAnalysisResultListRequestUrl(
       `https://api.example.test${path}`
     )).toEqual({ jobRef: "job:one", limit: 50 });
@@ -103,7 +105,7 @@ describe("Job AnalysisResult API contract helpers", () => {
   it.each(["", "plain-ref", "job/one", "job%3Aone", "job one", "job?one", "job#one"])(
     "rejects an unsafe list job ref: %s",
     (jobRef) => {
-      expect(() => buildJobAnalysisResultListPath({ jobRef })).toThrow();
+      expect(() => buildJobAnalysisResultListPath({ jobRef: jobRef as JobRef })).toThrow();
     }
   );
 
@@ -111,14 +113,14 @@ describe("Job AnalysisResult API contract helpers", () => {
     "rejects an unsafe read job ref: %s",
     (jobRef) => {
       expect(() =>
-        buildJobAnalysisResultReadPath({ jobRef, analysisResultRef: RESULT_REF })
+        buildJobAnalysisResultReadPath({ jobRef: jobRef as JobRef, analysisResultRef: RESULT_REF })
       ).toThrow();
     }
   );
 
   it.each([0, 101, 1.5, Number.NaN])("rejects invalid list limit %s", (limit) => {
     expect(() =>
-      buildJobAnalysisResultListPath({ jobRef: "job:one", limit })
+      buildJobAnalysisResultListPath({ jobRef: JOB_REF, limit })
     ).toThrow(
       "Job-analysis-result-list limit must match the API contract bounds."
     );
@@ -128,7 +130,7 @@ describe("Job AnalysisResult API contract helpers", () => {
     "rejects invalid list cursor %s",
     (cursor) => {
       expect(() =>
-        buildJobAnalysisResultListPath({ jobRef: "job:one", cursor })
+        buildJobAnalysisResultListPath({ jobRef: JOB_REF, cursor })
       ).toThrow(
         "Job-analysis-result-list cursor must be an unpadded base64url token."
       );
@@ -138,7 +140,7 @@ describe("Job AnalysisResult API contract helpers", () => {
   it("rejects an invalid AnalysisResult ref and an oversized query", () => {
     expect(() =>
       buildJobAnalysisResultReadPath({
-        jobRef: "job:one",
+        jobRef: JOB_REF,
         analysisResultRef: "analysis_result:one"
       })
     ).toThrow(
@@ -146,8 +148,8 @@ describe("Job AnalysisResult API contract helpers", () => {
     );
     expect(() =>
       buildJobAnalysisResultListPath({
-        jobRef: "job:one",
-        cursor: "a".repeat(2049)
+        jobRef: JOB_REF,
+        cursor: "a".repeat(2052)
       })
     ).toThrow(
       "Job-analysis-result-list query exceeds the API contract query budget."

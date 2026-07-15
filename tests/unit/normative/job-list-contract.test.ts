@@ -11,7 +11,8 @@ describe("job-list API contract helper", () => {
   it("selects the contract-owned signed bodyless Job-list operation", () => {
     expect(getJobListOperation()).toEqual({
       method: "GET",
-      pathTemplate: "/v1/jobs"
+      pathTemplate: "/v1/jobs",
+      maxResponseBytes: 262_144
     });
   });
 
@@ -24,10 +25,10 @@ describe("job-list API contract helper", () => {
       buildJobListPath({
         projectRef: "project:alpha beta+gamma",
         limit: 25,
-        cursor: "next_page-token"
+        cursor: "bmV4dA"
       })
     ).toBe(
-      "/v1/jobs?project_ref=project%3Aalpha%20beta%2Bgamma&limit=25&cursor=next_page-token"
+      "/v1/jobs?project_ref=project%3Aalpha%20beta%2Bgamma&limit=25&cursor=bmV4dA"
     );
   });
 
@@ -44,7 +45,7 @@ describe("job-list API contract helper", () => {
 
   it("rejects signed queries beyond the reviewed byte budget", () => {
     expect(() => parseJobListRequestUrl(
-      `https://api.example.test/v1/jobs?project_ref=${"a".repeat(2049)}`
+      `https://api.example.test/v1/jobs?project_ref=${"a".repeat(2052)}`
     )).toThrow("query exceeds the API contract query budget");
   });
 

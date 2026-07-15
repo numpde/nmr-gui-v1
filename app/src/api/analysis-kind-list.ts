@@ -1,12 +1,16 @@
 import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
+import {
+  isAnalysisKindRef,
+  type AnalysisKindRef
+} from "./analysis-kind-ref";
 import type { ApiClient } from "./client";
 import {
   isAnalysisKindListCursorTokenOrNull,
   isPublicNonEmptyText,
   isResourceRef
 } from "./api-scalars";
-import { hasExactKeys, isRecord } from "./api-response-shape";
+import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import {
   ANALYSIS_KIND_ITEM_KEYS,
   ANALYSIS_KIND_LIST_MAX_ITEMS,
@@ -35,7 +39,10 @@ export type SignedAnalysisKindListRequest = {
   signal: AbortSignal;
 };
 
-export type AnalysisKindListItem = { analysisKindRef: string; name: string };
+export type AnalysisKindListItem = {
+  analysisKindRef: AnalysisKindRef;
+  name: string;
+};
 
 type AnalysisKindListSuccess = {
   schemaId: typeof ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID;
@@ -71,6 +78,7 @@ export async function runAnalysisKindList(
   const result = await executeSignedJsonFetch(
     request,
     operation.method,
+    operation.maxResponseBytes,
     fetchImpl
   );
   if (result.kind === "response") {
@@ -133,7 +141,7 @@ function parseAnalysisKindListItem(
   if (
     !isRecord(value) ||
     !hasExactKeys(value, ANALYSIS_KIND_ITEM_KEYS) ||
-    !isPublicNonEmptyText(value.analysis_kind_ref) ||
+    !isAnalysisKindRef(value.analysis_kind_ref) ||
     !isPublicNonEmptyText(value.name)
   ) {
     return undefined;

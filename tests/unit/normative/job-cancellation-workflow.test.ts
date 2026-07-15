@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { requireJobRef } from "../../../src/api/job-ref";
 
 import {
   acceptCancelledJobWithoutReceipt,
@@ -25,7 +26,7 @@ import {
 
 const ATTEMPT: JobCancellationAttempt = {
   actorRef: "actor:one",
-  jobRef: "job:one",
+  jobRef: requireJobRef("test Job reference", "job:one"),
   apiOrigin: "https://api.example.test"
 };
 
@@ -157,7 +158,7 @@ describe("Job-cancellation workflow", () => {
 
   it("preserves a stopped recovery when another confirmation is declined", () => {
     const stopped = stopTrackingJobCancellation(unconfirmed());
-    const nextAttempt = { ...ATTEMPT, jobRef: "job:two" };
+    const nextAttempt = { ...ATTEMPT, jobRef: requireJobRef("test Job reference", "job:two") };
     const nextConfirmation = beginJobCancellationConfirmation(
       stopped,
       nextAttempt
@@ -195,7 +196,7 @@ describe("Job-cancellation workflow", () => {
     });
     for (const observation of [
       { ...exact, apiOrigin: "https://other-api.example.test" },
-      { ...exact, jobRef: "job:other" },
+      { ...exact, jobRef: requireJobRef("test Job reference", "job:other") },
       { ...exact, state: "submitted" as const }
     ]) {
       expect(jobCancellationLifecycleIsCancelled(
@@ -244,7 +245,7 @@ describe("Job-cancellation workflow", () => {
     const stopped = stopTrackingJobCancellation(unconfirmed());
     const pendingOther = beginJobCancellationConfirmation(
       stopped,
-      { ...ATTEMPT, jobRef: "job:two" }
+      { ...ATTEMPT, jobRef: requireJobRef("test Job reference", "job:two") }
     );
     expect(resetJobCancellationForContextChange(
       pendingOther,
@@ -265,7 +266,7 @@ describe("Job-cancellation workflow", () => {
     );
     expect(() => beginJobCancellationConfirmation(
       markJobCancellationRunning(prepareJobCancellation(confirming())),
-      { ...ATTEMPT, jobRef: "job:two" }
+      { ...ATTEMPT, jobRef: requireJobRef("test Job reference", "job:two") }
     )).toThrow("Cannot begin Job-cancellation confirmation");
   });
 });

@@ -36,7 +36,7 @@ function validJobListResponse(overrides: Record<string, unknown> = {}): string {
     schema_id: "nmr.job.list.response.v1",
     project_ref: "project:alpha",
     jobs: [jobSnapshot(1)],
-    next_cursor: "next_page-token",
+    next_cursor: "bmV4dA",
     ...overrides
   });
 }
@@ -54,7 +54,7 @@ function jobSnapshot(index: number, projectRef = "project:alpha") {
   return {
     actor_ref: "actor:one",
     created_at: "2026-07-09T12:00:00Z",
-    analysis_kind_ref: "analysis:nmr",
+    analysis_kind_ref: "nmr",
     job_ref: `job:${suffix}`,
     operation_ref: `operation:${suffix}`,
     project_ref: projectRef,
@@ -70,16 +70,16 @@ describe("job-list API transport", () => {
       buildJobListUrl(apiClient, {
         projectRef: "project:alpha",
         limit: 25,
-        cursor: "next_page-token"
+        cursor: "bmV4dA"
       })
     ).toBe(
-      "https://api.example.test/v1/jobs?project_ref=project%3Aalpha&limit=25&cursor=next_page-token"
+      "https://api.example.test/v1/jobs?project_ref=project%3Aalpha&limit=25&cursor=bmV4dA"
     );
   });
 
   it("sends an already signed bodyless GET request with strict fetch options", async () => {
     const request = signedJobListRequest(
-      "https://api.example.test/v1/jobs?project_ref=project%3Aalpha&limit=25&cursor=next_page-token"
+      "https://api.example.test/v1/jobs?project_ref=project%3Aalpha&limit=25&cursor=bmV4dA"
     );
     const fetchImpl = vi.fn(
       async () =>
@@ -100,7 +100,7 @@ describe("job-list API transport", () => {
     });
 
     expect(fetchImpl).toHaveBeenCalledWith(
-      "https://api.example.test/v1/jobs?project_ref=project%3Aalpha&limit=25&cursor=next_page-token",
+      "https://api.example.test/v1/jobs?project_ref=project%3Aalpha&limit=25&cursor=bmV4dA",
       {
         method: "GET",
         headers: {
@@ -171,7 +171,7 @@ describe("job-list API transport", () => {
           {
             actorRef: "actor:one",
             createdAt: "2026-07-09T12:00:00Z",
-            analysisKindRef: "analysis:nmr",
+            analysisKindRef: "nmr",
             jobRef: "job:one",
             operationRef: "operation:one",
             projectRef: "project:alpha",
@@ -338,7 +338,7 @@ describe("job-list API transport", () => {
           {
             actor_ref: "actor:one",
             created_at: "2026-07-09T12:00:00Z",
-            analysis_kind_ref: "analysis:nmr",
+            analysis_kind_ref: "nmr",
             job_ref: "job:one",
             operation_ref: "operation:one",
             project_ref: "project:alpha",
@@ -374,7 +374,7 @@ describe("job-list API transport", () => {
           {
             actor_ref: "actor:one",
             created_at: "2026-07-09T12:00:00Z",
-            analysis_kind_ref: "analysis:nmr",
+            analysis_kind_ref: "nmr",
             job_ref: "job:one",
             operation_ref: "operation:one",
             project_ref: "project:other",
@@ -393,7 +393,7 @@ describe("job-list API transport", () => {
           {
             actor_ref: "actor:\u200Bone",
             created_at: "2026-07-09T12:00:00Z",
-            analysis_kind_ref: "analysis:nmr",
+            analysis_kind_ref: "nmr",
             job_ref: "job:one",
             operation_ref: "operation:one",
             project_ref: "project:alpha ",
@@ -415,7 +415,7 @@ describe("job-list API transport", () => {
           {
             actor_ref: actorRef,
             created_at: "2026-07-09T12:00:00Z",
-            analysis_kind_ref: "analysis:nmr",
+            analysis_kind_ref: "nmr",
             job_ref: "job:one",
             operation_ref: "operation:one",
             project_ref: "project:alpha",
@@ -433,7 +433,7 @@ describe("job-list API transport", () => {
           {
             actor_ref: "actor:one",
             created_at: "2026-07-09T12:00:00Z",
-            analysis_kind_ref: "analysis:nmr",
+            analysis_kind_ref: "nmr",
             job_ref: "job:one",
             operation_ref: "operation:one",
             project_ref: "project:alpha",
@@ -451,7 +451,7 @@ describe("job-list API transport", () => {
           {
             actor_ref: "actor:one",
             created_at: "2026-07-09T12:00:00Z",
-            analysis_kind_ref: "analysis:nmr",
+            analysis_kind_ref: "nmr",
             job_ref: "job:one",
             operation_ref: "operation:one",
             project_ref: "project:alpha",
@@ -469,7 +469,7 @@ describe("job-list API transport", () => {
           {
             actor_ref: "actor:one",
             created_at: "not-a-date",
-            analysis_kind_ref: "analysis:nmr",
+            analysis_kind_ref: "nmr",
             job_ref: "job:one",
             operation_ref: "operation:one",
             project_ref: "project:alpha",
@@ -487,7 +487,7 @@ describe("job-list API transport", () => {
           {
             actor_ref: "actor:one",
             created_at: "2026-02-31T12:00:00Z",
-            analysis_kind_ref: "analysis:nmr",
+            analysis_kind_ref: "nmr",
             job_ref: "job:one",
             operation_ref: "operation:one",
             project_ref: "project:alpha",
@@ -505,7 +505,7 @@ describe("job-list API transport", () => {
           {
             actor_ref: "actor:one",
             created_at: "2026-07-09T24:00:00Z",
-            analysis_kind_ref: "analysis:nmr",
+            analysis_kind_ref: "nmr",
             job_ref: "job:one",
             operation_ref: "operation:one",
             project_ref: "project:alpha",

@@ -5,7 +5,7 @@ import { isJobListCursorTokenOrNull, isPublicNonEmptyText } from "./api-scalars"
 import {
   hasExactKeys,
   isRecord
-} from "./api-response-shape";
+} from "../protocol/object-shape";
 import {
   buildJobListPath,
   getJobListOperation,
@@ -67,6 +67,7 @@ export async function runJobList(
   const result = await executeSignedJsonFetch(
     request,
     operation.method,
+    operation.maxResponseBytes,
     fetchImpl
   );
   if (result.kind === "response") {

@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createJobRef } from "../../../src/api/job-ref";
+import {
+  createJobRef,
+  isJobRef,
+  requireJobRef
+} from "../../../src/api/job-ref";
 
 describe("Job references", () => {
   afterEach(() => {
@@ -32,5 +36,27 @@ describe("Job references", () => {
     expect(() => createJobRef()).toThrow(
       "Web Crypto random source is not available in this browser."
     );
+  });
+
+  it("admits only the API-owned bounded literal Job identity", () => {
+    expect(requireJobRef("job_ref", "job:a")).toBe("job:a");
+    expect(requireJobRef("job_ref", `job:${"a".repeat(124)}`)).toHaveLength(128);
+
+    for (const value of [
+      undefined,
+      "",
+      "job:",
+      "plain-ref",
+      "project:one",
+      "job:one/two",
+      "job:one%2Ftwo",
+      "job:one two",
+      `job:${"a".repeat(125)}`
+    ]) {
+      expect(isJobRef(value)).toBe(false);
+      expect(() => requireJobRef("job_ref", value)).toThrow(
+        "job_ref must match the API JobRef contract."
+      );
+    }
   });
 });

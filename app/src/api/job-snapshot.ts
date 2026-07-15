@@ -2,15 +2,20 @@ import {
   isPublicNonEmptyText,
   isSha256Fingerprint
 } from "./api-scalars";
-import { hasExactKeys, isRecord } from "./api-response-shape";
+import {
+  isAnalysisKindRef,
+  type AnalysisKindRef
+} from "./analysis-kind-ref";
+import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import { JOB_SNAPSHOT_KEYS } from "./contract";
+import { isJobRef, type JobRef } from "./job-ref";
 import { isPublicDateTimeString } from "./public-date-time";
 
 export type JobSnapshot = {
   actorRef: string;
-  analysisKindRef: string;
+  analysisKindRef: AnalysisKindRef;
   createdAt: string;
-  jobRef: string;
+  jobRef: JobRef;
   operationRef: string;
   projectRef: string;
   requestFingerprint: string;
@@ -24,8 +29,8 @@ export function parseJobSnapshot(value: unknown): JobSnapshot | undefined {
     !hasExactKeys(value, JOB_SNAPSHOT_KEYS) ||
     (value.state !== "submitted" && value.state !== "cancelled") ||
     !isPublicNonEmptyText(value.actor_ref) ||
-    !isPublicNonEmptyText(value.analysis_kind_ref) ||
-    !isPublicNonEmptyText(value.job_ref) ||
+    !isAnalysisKindRef(value.analysis_kind_ref) ||
+    !isJobRef(value.job_ref) ||
     !isPublicNonEmptyText(value.operation_ref) ||
     !isPublicNonEmptyText(value.project_ref) ||
     !isSha256Fingerprint(value.request_fingerprint) ||

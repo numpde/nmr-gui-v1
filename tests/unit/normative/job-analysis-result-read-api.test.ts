@@ -7,13 +7,15 @@ import {
   type ExpectedAnalysisResultRead,
   type SignedJobAnalysisResultReadRequest
 } from "../../../src/api/job-analysis-result-read";
+import { requireJobRef } from "../../../src/api/job-ref";
 
 const apiClient = createApiClient({ nmrApiOrigin: "https://api.example.test" });
 const RESULT_REF = `analysis_result:sha256:${"a".repeat(64)}`;
 const HELLO_FINGERPRINT =
   "sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+const JOB_REF = requireJobRef("test Job reference", "job:one");
 const expected: ExpectedAnalysisResultRead = {
-  jobRef: "job:one",
+  jobRef: JOB_REF,
   analysisResultRef: RESULT_REF,
   resultSchemaId: "nmr.result.v1",
   resultFingerprint: HELLO_FINGERPRINT,
@@ -45,13 +47,13 @@ function body(overrides: Record<string, unknown> = {}): string {
   });
 }
 
-function problem(status: number, title: string, detail?: string): Response {
-  return new Response(JSON.stringify({ status, title, detail, type: "urn:nmr-api:problem:test", instance: "urn:nmr-api:request:test", request_id: "request:test" }), { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store", "x-request-id": "request:test" } });
+function problem(status: number, title: string): Response {
+  return new Response(JSON.stringify({ status, title, type: "urn:nmr-api:problem:test", instance: "urn:nmr-api:request:test", request_id: "request:test" }), { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store", "x-request-id": "request:test" } });
 }
 
 describe("Job AnalysisResult read API boundary", () => {
   it("builds a literal scoped URL and verifies canonical result bytes", async () => {
-    expect(buildJobAnalysisResultReadUrl(apiClient, { jobRef: "job:one", analysisResultRef: RESULT_REF })).toBe(`https://api.example.test/v1/jobs/job:one/analysis-results/${RESULT_REF}`);
+    expect(buildJobAnalysisResultReadUrl(apiClient, { jobRef: JOB_REF, analysisResultRef: RESULT_REF })).toBe(`https://api.example.test/v1/jobs/job:one/analysis-results/${RESULT_REF}`);
     await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => new Response(body(), { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store" } })))).resolves.toEqual({
       status: "success",
       httpStatus: 200,
@@ -72,6 +74,7 @@ describe("Job AnalysisResult read API boundary", () => {
     ["wrong metadata length", body({ result_byte_length: 4 })],
     ["noncanonical base64", body({ canonical_result_base64: "aGVsbG8" })],
     ["base64 whitespace", body({ canonical_result_base64: "aGVs bG8=" })],
+    ["base64 trailing newline", body({ canonical_result_base64: "aGVsbG8=\n" })],
     ["decoded length mismatch", body({ canonical_result_base64: "aGk=" })],
     ["fingerprint mismatch", body({ canonical_result_base64: "d29ybGQ=" })],
     ["invalid timestamp", body({ created_at: "today" })]
@@ -79,12 +82,24 @@ describe("Job AnalysisResult read API boundary", () => {
     await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => new Response(responseBody, { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store" } })))).resolves.toMatchObject({ status: "malformed-success", httpStatus: 200 });
   });
 
+  it("rejects result metadata above the accepted-result byte limit", async () => {
+    const oversized = { ...expected, resultByteLength: 786_433 };
+    await expect(runJobAnalysisResultRead(
+      request(),
+      oversized,
+      vi.fn(async () => new Response(body({ result_byte_length: 786_433 }), {
+        status: 200,
+        headers: { "content-type": "application/json", "cache-control": "no-store" }
+      }))
+    )).resolves.toMatchObject({ status: "malformed-success", httpStatus: 200 });
+  });
+
   it("rejects signed path or selected-metadata mismatch before fetch", async () => {
     const fetchImpl = vi.fn();
     await expect(runJobAnalysisResultRead({ ...request(), url: `${request().url}?extra=1` }, expected, fetchImpl)).rejects.toThrow();
     await expect(runJobAnalysisResultRead({ ...request(), url: `${request().url}#fragment` }, expected, fetchImpl)).rejects.toThrow();
     await expect(runJobAnalysisResultRead({ ...request(), url: request().url.replace("job:one", "job%3Aone") }, expected, fetchImpl)).rejects.toThrow();
-    await expect(runJobAnalysisResultRead(request(), { ...expected, jobRef: "job:other" }, fetchImpl)).rejects.toThrow("Selected AnalysisResult metadata must match");
+    await expect(runJobAnalysisResultRead(request(), { ...expected, jobRef: requireJobRef("test Job reference", "job:other") }, fetchImpl)).rejects.toThrow("Selected AnalysisResult metadata must match");
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -119,7 +134,7 @@ describe("Job AnalysisResult read API boundary", () => {
     await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => problem(403, "Authorization denied")))).resolves.toMatchObject({ status: "problem" });
     await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => problem(503, "Unavailable")))).resolves.toMatchObject({ status: "problem" });
     await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => { throw new TypeError("secret"); }))).resolves.toEqual({ status: "network-error", message: "Job-analysis-result-read request failed." });
-    await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => new Response("x", { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store", "content-length": "1179649" } })))).resolves.toMatchObject({ status: "response-too-large", httpStatus: 200 });
+    await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => new Response("x", { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store", "content-length": "2097153" } })))).resolves.toMatchObject({ status: "response-too-large", httpStatus: 200 });
   });
 
   it("maps the shared transport deadline", async () => {

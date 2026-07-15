@@ -63,11 +63,7 @@ export type SignedNoContentFetchResult =
   | SignedFetchFailure;
 
 export const SIGNED_FETCH_TIMEOUT_MS = 30_000;
-export const SIGNED_FETCH_DEFAULT_MAX_RESPONSE_BYTES = 1024 * 1024;
-
-export type SignedJsonFetchOptions = {
-  maxResponseBytes?: number;
-};
+const SIGNED_PROBLEM_MAX_RESPONSE_BYTES = 1024 * 1024;
 
 class ResponseTooLargeError extends Error {}
 class InvalidUtf8Error extends Error {}
@@ -80,11 +76,9 @@ class SignedFetchIoError extends Error {
 export async function executeSignedJsonFetch(
   request: SignedFetchRequest,
   expectedMethod: SignedFetchMethod,
-  fetchImpl: typeof fetch = globalThis.fetch,
-  options: SignedJsonFetchOptions = {}
+  maxResponseBytes: number,
+  fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<SignedJsonFetchResult> {
-  const maxResponseBytes =
-    options.maxResponseBytes ?? SIGNED_FETCH_DEFAULT_MAX_RESPONSE_BYTES;
   if (!Number.isSafeInteger(maxResponseBytes) || maxResponseBytes <= 0) {
     throw new RangeError(
       "Signed response byte limit must be a positive safe integer."
@@ -389,7 +383,7 @@ async function performSignedFetch(
         response,
         success.kind === "json"
           ? success.maxResponseBytes
-          : SIGNED_FETCH_DEFAULT_MAX_RESPONSE_BYTES
+          : SIGNED_PROBLEM_MAX_RESPONSE_BYTES
       );
     } catch (error) {
       if (

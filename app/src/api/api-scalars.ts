@@ -1,12 +1,20 @@
 import { isWellFormedUnicode } from "../protocol/unicode";
 
-export const JOB_LIST_CURSOR_PATTERN = "^[A-Za-z0-9_-]+$";
-export const PROJECT_LIST_CURSOR_PATTERN = "^[A-Za-z0-9_-]+$";
-export const ANALYSIS_KIND_LIST_CURSOR_PATTERN = "^[A-Za-z0-9_-]+$";
-export const ANALYSIS_RESULT_LIST_CURSOR_PATTERN = "^[A-Za-z0-9_-]+$";
-export const RESOURCE_REF_PATTERN = "^[a-z][a-z0-9_]*:[A-Za-z0-9_.-]+$";
+const CANONICAL_BASE64URL_PATTERN =
+  "^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-][AQgw]|[A-Za-z0-9_-]{2}[AEIMQUYcgkosw048]|[A-Za-z0-9_-]{4})(?![\\s\\S])";
+
+export const JOB_LIST_CURSOR_PATTERN = CANONICAL_BASE64URL_PATTERN;
+export const PROJECT_LIST_CURSOR_PATTERN = CANONICAL_BASE64URL_PATTERN;
+export const ANALYSIS_KIND_LIST_CURSOR_PATTERN = CANONICAL_BASE64URL_PATTERN;
+export const ANALYSIS_RESULT_LIST_CURSOR_PATTERN = CANONICAL_BASE64URL_PATTERN;
+export const RESOURCE_REF_PATTERN =
+  "^[a-z][a-z0-9_]*:[A-Za-z0-9_.-]+(?![\\s\\S])";
 export const ANALYSIS_RESULT_REF_PATTERN =
-  "^analysis_result:sha256:[0-9a-f]{64}$";
+  "^analysis_result:sha256:[0-9a-f]{64}(?![\\s\\S])";
+export const FINGERPRINT_MIN_LENGTH = 71;
+export const FINGERPRINT_MAX_LENGTH = 71;
+export const FINGERPRINT_PATTERN =
+  "^sha256:[0-9a-f]{64}(?![\\s\\S])";
 
 const JOB_LIST_CURSOR_RE = new RegExp(JOB_LIST_CURSOR_PATTERN);
 const PROJECT_LIST_CURSOR_RE = new RegExp(PROJECT_LIST_CURSOR_PATTERN);
@@ -18,12 +26,11 @@ const ANALYSIS_RESULT_LIST_CURSOR_RE = new RegExp(
 );
 const RESOURCE_REF_RE = new RegExp(RESOURCE_REF_PATTERN);
 const ANALYSIS_RESULT_REF_RE = new RegExp(ANALYSIS_RESULT_REF_PATTERN);
+const FINGERPRINT_RE = new RegExp(FINGERPRINT_PATTERN);
 const CANONICAL_BASE64_RE =
-  /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+  /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?(?![\s\S])/;
 const PUBLIC_NON_EMPTY_TEXT_RE =
   /[\u0000-\u001F\u007F-\u009F\u00AD\u061C\u200B-\u200F\u2028-\u202E\u2060-\u206F\uFEFF\uFFF9-\uFFFB]/u;
-const RAW_SIGNED_PATH_SEGMENT_RE =
-  /^(?!\.{1,2}$)[A-Za-z0-9._~!$&'()*+,;=:@-]+$/;
 
 export function isPublicNonEmptyText(value: unknown): value is string {
   return (
@@ -35,14 +42,8 @@ export function isPublicNonEmptyText(value: unknown): value is string {
   );
 }
 
-export function isRawSignedPathSegment(value: unknown): value is string {
-  return (
-    isPublicNonEmptyText(value) && RAW_SIGNED_PATH_SEGMENT_RE.test(value)
-  );
-}
-
 export function isSha256Fingerprint(value: unknown): value is string {
-  return typeof value === "string" && /^sha256:[0-9a-f]{64}$/.test(value);
+  return typeof value === "string" && FINGERPRINT_RE.test(value);
 }
 
 export function isJobListCursorToken(value: unknown): value is string {

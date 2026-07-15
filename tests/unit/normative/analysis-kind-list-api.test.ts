@@ -25,7 +25,7 @@ function body(overrides: Record<string, unknown> = {}): string {
   return JSON.stringify({
     schema_id: "nmr.analysis_kind.list.response.v1",
     project_ref: "project:alpha",
-    analysis_kinds: [{ analysis_kind_ref: "analysis:nmr", name: "NMR" }],
+    analysis_kinds: [{ analysis_kind_ref: "nmr", name: "NMR" }],
     next_cursor: null,
     ...overrides
   });
@@ -53,7 +53,7 @@ describe("analysis-kind-list API boundary", () => {
       response: {
         schemaId: "nmr.analysis_kind.list.response.v1",
         projectRef: "project:alpha",
-        analysisKinds: [{ analysisKindRef: "analysis:nmr", name: "NMR" }],
+        analysisKinds: [{ analysisKindRef: "nmr", name: "NMR" }],
         nextCursor: null
       }
     });
@@ -62,8 +62,8 @@ describe("analysis-kind-list API boundary", () => {
   it("rejects a response larger than the signed page limit", async () => {
     const responseBody = body({
       analysis_kinds: [
-        { analysis_kind_ref: "analysis:one", name: "One" },
-        { analysis_kind_ref: "analysis:two", name: "Two" }
+        { analysis_kind_ref: "one", name: "One" },
+        { analysis_kind_ref: "two", name: "Two" }
       ]
     });
     await expect(
@@ -100,18 +100,22 @@ describe("analysis-kind-list API boundary", () => {
       "oversized page",
       body({
         analysis_kinds: Array.from({ length: 101 }, (_, index) => ({
-          analysis_kind_ref: `analysis:kind-${index}`,
+          analysis_kind_ref: `kind_${index}`,
           name: `Kind ${index}`
         }))
       })
     ],
     ["empty name", body({ analysis_kinds: [{ analysis_kind_ref: "a", name: "" }] })],
     [
+      "invalid AnalysisKindRef",
+      body({ analysis_kinds: [{ analysis_kind_ref: "analysis:nmr", name: "NMR" }] })
+    ],
+    [
       "duplicate AnalysisKind identity",
       body({
         analysis_kinds: [
-          { analysis_kind_ref: "analysis:nmr", name: "NMR" },
-          { analysis_kind_ref: "analysis:nmr", name: "NMR" }
+          { analysis_kind_ref: "nmr", name: "NMR" },
+          { analysis_kind_ref: "nmr", name: "NMR" }
         ]
       })
     ],
@@ -119,7 +123,7 @@ describe("analysis-kind-list API boundary", () => {
       "extra item key",
       body({
         analysis_kinds: [
-          { analysis_kind_ref: "analysis:nmr", name: "NMR", enabled: true }
+          { analysis_kind_ref: "nmr", name: "NMR", enabled: true }
         ]
       })
     ]
@@ -144,13 +148,12 @@ describe("analysis-kind-list API boundary", () => {
   });
 
   it("preserves authentication, authorization, problem, and network outcomes", async () => {
-    const response = (status: number, title: string, detail?: string) =>
+    const response = (status: number, title: string) =>
       vi.fn(
         async () =>
           new Response(JSON.stringify({
             status,
             title,
-            detail,
             type: `urn:nmr-api:problem:test-${status}`,
             instance: `urn:nmr-api:request:test-${status}`,
             request_id: `test-${status}`

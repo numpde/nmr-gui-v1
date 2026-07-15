@@ -3,9 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   executeSignedJsonFetch as executeSignedJsonFetchWithMethod,
   executeSignedNoContentFetch as executeSignedNoContentFetchWithMethod,
-  SIGNED_FETCH_DEFAULT_MAX_RESPONSE_BYTES,
   SIGNED_FETCH_TIMEOUT_MS,
-  type SignedJsonFetchOptions,
   type SignedFetchRequest
 } from "../../../src/api/signed-fetch-transport";
 
@@ -16,17 +14,18 @@ const NO_CONTENT_SUCCESS = {
   httpStatus: 204,
   cacheControl: "no-store"
 } as const;
+const TEST_MAX_RESPONSE_BYTES = 1024 * 1024;
 
 function executeSignedJsonFetch(
   signedRequest: SignedFetchRequest,
   fetchImpl: typeof fetch = globalThis.fetch,
-  options: SignedJsonFetchOptions = {}
+  options: { maxResponseBytes?: number } = {}
 ) {
   return executeSignedJsonFetchWithMethod(
     signedRequest,
     signedRequest.method,
-    fetchImpl,
-    options
+    options.maxResponseBytes ?? TEST_MAX_RESPONSE_BYTES,
+    fetchImpl
   );
 }
 
@@ -68,21 +67,25 @@ describe("signed fetch transport", () => {
     await expect(executeSignedJsonFetchWithMethod(
       { ...request(), method: "DELETE" } as unknown as SignedFetchRequest,
       "DELETE" as never,
+      TEST_MAX_RESPONSE_BYTES,
       fetchImpl
     )).rejects.toThrow("unsupported method");
     await expect(executeSignedJsonFetchWithMethod(
       request(),
       "PUT",
+      TEST_MAX_RESPONSE_BYTES,
       fetchImpl
     )).rejects.toThrow("method must match");
     await expect(executeSignedJsonFetchWithMethod(
       { ...request(), body: "unexpected" } as SignedFetchRequest,
       "GET",
+      TEST_MAX_RESPONSE_BYTES,
       fetchImpl
     )).rejects.toThrow("bodyless request");
     await expect(executeSignedJsonFetchWithMethod(
       { ...request(), method: "POST" } as SignedFetchRequest,
       "POST",
+      TEST_MAX_RESPONSE_BYTES,
       fetchImpl
     )).rejects.toThrow("must carry its string body");
     expect(fetchImpl).not.toHaveBeenCalled();
@@ -239,11 +242,10 @@ describe("signed fetch transport", () => {
   );
 
   it.each([
-    { detail: "" },
-    { detail: 7 },
-    { code: "" },
-    { code: false }
-  ])("reports a schema-invalid optional Problem field: %j", async (field) => {
+    { detail: "legacy detail" },
+    { code: "legacy-code" },
+    { extra: true }
+  ])("reports an undeclared Problem field: %j", async (field) => {
     const response = new Response(JSON.stringify({
       status: 403,
       title: "Denied",
@@ -786,7 +788,7 @@ describe("signed fetch transport", () => {
       headers: {
         "content-type": "application/json",
         "cache-control": "no-store",
-        "content-length": String(SIGNED_FETCH_DEFAULT_MAX_RESPONSE_BYTES + 1)
+        "content-length": String(TEST_MAX_RESPONSE_BYTES + 1)
       }
     });
 
@@ -796,8 +798,8 @@ describe("signed fetch transport", () => {
     expect(cancel).toHaveBeenCalledOnce();
   });
 
-  it("honors an explicit route response budget without changing the default", async () => {
-    const body = new Uint8Array(SIGNED_FETCH_DEFAULT_MAX_RESPONSE_BYTES + 1);
+  it("honors the route-specific response budget", async () => {
+    const body = new Uint8Array(TEST_MAX_RESPONSE_BYTES + 1);
     body.fill(0x20);
     const routeLimit = body.byteLength;
     const response = new Response(
@@ -839,7 +841,7 @@ describe("signed fetch transport", () => {
 
   it("rejects a chunked body when its bytes exceed the client limit", async () => {
     const oversized = new Uint8Array(
-      SIGNED_FETCH_DEFAULT_MAX_RESPONSE_BYTES + 1
+      TEST_MAX_RESPONSE_BYTES + 1
     );
     const cancel = vi.fn(async () => {
       throw new Error("cancel failed");
@@ -870,7 +872,7 @@ describe("signed fetch transport", () => {
         "content-type": "application/problem+json",
         "cache-control": "no-store",
         "x-request-id": "request:test",
-        "content-length": String(SIGNED_FETCH_DEFAULT_MAX_RESPONSE_BYTES + 1)
+        "content-length": String(TEST_MAX_RESPONSE_BYTES + 1)
       }
     });
 

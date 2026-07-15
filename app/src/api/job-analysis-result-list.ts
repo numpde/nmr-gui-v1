@@ -5,13 +5,13 @@ import {
   isAnalysisResultListCursorTokenOrNull,
   isAnalysisResultRef,
   isPublicNonEmptyText,
-  isResourceRef,
   isSha256Fingerprint
 } from "./api-scalars";
-import { hasExactKeys, isRecord } from "./api-response-shape";
+import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import {
   ANALYSIS_RESULT_LIST_ITEM_KEYS,
   buildJobAnalysisResultListPath,
+  getAnalysisResultMaxBytes,
   getJobAnalysisResultListOperation,
   JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS,
   JOB_ANALYSIS_RESULT_LIST_RESPONSE_KEYS,
@@ -27,6 +27,8 @@ import {
   type SignedReadFailure,
   type SignedReadFailureMessages
 } from "./signed-read-failure";
+import { isJobRef, type JobRef } from "./job-ref";
+import { isProviderRef, type ProviderRef } from "./provider-ref";
 
 export type { JobAnalysisResultListQuery } from "./contract";
 
@@ -40,7 +42,7 @@ export type SignedJobAnalysisResultListRequest = {
 
 export type AnalysisResultListItem = {
   analysisResultRef: string;
-  providerRef: string;
+  providerRef: ProviderRef;
   resultSchemaId: string;
   resultFingerprint: string;
   resultByteLength: number;
@@ -49,7 +51,7 @@ export type AnalysisResultListItem = {
 
 type JobAnalysisResultListSuccess = {
   schemaId: typeof JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID;
-  jobRef: string;
+  jobRef: JobRef;
   results: AnalysisResultListItem[];
   nextCursor: string | null;
 };
@@ -86,6 +88,7 @@ export async function runJobAnalysisResultList(
   const result = await executeSignedJsonFetch(
     request,
     operation.method,
+    operation.maxResponseBytes,
     fetchImpl
   );
   if (result.kind === "response") {
@@ -97,7 +100,7 @@ export async function runJobAnalysisResultList(
 function decodeSuccess(
   httpStatus: number,
   bodyText: string,
-  scope: { jobRef: string; limit: number }
+  scope: { jobRef: JobRef; limit: number }
 ): JobAnalysisResultListResult {
   try {
     if (httpStatus !== 200) return malformedSuccess(httpStatus);
@@ -106,7 +109,7 @@ function decodeSuccess(
       !isRecord(value) ||
       !hasExactKeys(value, JOB_ANALYSIS_RESULT_LIST_RESPONSE_KEYS) ||
       value.schema_id !== JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID ||
-      !isResourceRef(value.job_ref) ||
+      !isJobRef(value.job_ref) ||
       value.job_ref !== scope.jobRef ||
       !Array.isArray(value.results) ||
       value.results.length > JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS ||
@@ -115,7 +118,10 @@ function decodeSuccess(
     ) {
       return malformedSuccess(httpStatus);
     }
-    const results = value.results.map(parseItem);
+    const maxResultBytes = getAnalysisResultMaxBytes();
+    const results = value.results.map((item) =>
+      parseItem(item, maxResultBytes)
+    );
     if (
       results.some((item) => item === undefined) ||
       new Set(results.map((item) => item?.analysisResultRef)).size !==
@@ -138,16 +144,20 @@ function decodeSuccess(
   }
 }
 
-function parseItem(value: unknown): AnalysisResultListItem | undefined {
+function parseItem(
+  value: unknown,
+  maxResultBytes: number
+): AnalysisResultListItem | undefined {
   if (
     !isRecord(value) ||
     !hasExactKeys(value, ANALYSIS_RESULT_LIST_ITEM_KEYS) ||
     !isAnalysisResultRef(value.analysis_result_ref) ||
-    !isResourceRef(value.provider_ref) ||
+    !isProviderRef(value.provider_ref) ||
     !isPublicNonEmptyText(value.result_schema_id) ||
     !isSha256Fingerprint(value.result_fingerprint) ||
     !Number.isSafeInteger(value.result_byte_length) ||
     (value.result_byte_length as number) < 1 ||
+    (value.result_byte_length as number) > maxResultBytes ||
     !isPublicDateTimeString(value.created_at)
   ) {
     return undefined;

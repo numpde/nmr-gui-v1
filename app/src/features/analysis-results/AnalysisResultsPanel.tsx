@@ -3,6 +3,7 @@ import type { RefObject } from "react";
 
 import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
 import type { JobAnalysisResultReadSuccess } from "../../api/job-analysis-result-read";
+import type { JobRef } from "../../api/job-ref";
 import { useFocusOwnership } from "../focus-ownership";
 import {
   admitAnalysisResultRead,
@@ -19,7 +20,7 @@ export function AnalysisResultsPanel({
   onLoadMore,
   onOpen
 }: {
-  selectedJobRef: string;
+  selectedJobRef: JobRef | null;
   listState: AnalysisResultListState;
   readState: AnalysisResultReadState;
   disabled: boolean;
@@ -70,7 +71,7 @@ export function AnalysisResultsPanel({
         <div>
           <h3>Accepted results</h3>
           <p>
-            {selectedJobRef === ""
+            {selectedJobRef === null
               ? "Select a Job to inspect accepted results."
               : <>Selected Job: <strong>{selectedJobRef}</strong></>}
           </p>
@@ -78,7 +79,7 @@ export function AnalysisResultsPanel({
         <button
           type="button"
           className="secondary-button"
-          disabled={disabled || selectedJobRef === "" || listState.status === "running"}
+          disabled={disabled || selectedJobRef === null || listState.status === "running"}
           onClick={onRefresh}
         >
           {listState.status === "running" && !listState.loadingMore

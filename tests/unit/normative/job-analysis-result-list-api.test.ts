@@ -6,10 +6,12 @@ import {
   runJobAnalysisResultList,
   type SignedJobAnalysisResultListRequest
 } from "../../../src/api/job-analysis-result-list";
+import { requireJobRef } from "../../../src/api/job-ref";
 
 const apiClient = createApiClient({ nmrApiOrigin: "https://api.example.test" });
 const RESULT_REF = `analysis_result:sha256:${"a".repeat(64)}`;
 const FINGERPRINT = `sha256:${"b".repeat(64)}`;
+const JOB_REF = requireJobRef("test Job reference", "job:one");
 
 function request(
   url = "https://api.example.test/v1/jobs/job:one/analysis-results?limit=2"
@@ -45,12 +47,11 @@ function body(overrides: Record<string, unknown> = {}): string {
   });
 }
 
-function problem(status: number, title: string, detail?: string): Response {
+function problem(status: number, title: string): Response {
   return new Response(
     JSON.stringify({
       status,
       title,
-      detail,
       type: "urn:nmr-api:problem:test",
       instance: "urn:nmr-api:request:test",
       request_id: "request:test"
@@ -63,7 +64,7 @@ describe("Job AnalysisResult list API boundary", () => {
   it("builds a literal scoped URL and executes the signed bodyless GET", async () => {
     expect(
       buildJobAnalysisResultListUrl(apiClient, {
-        jobRef: "job:one",
+        jobRef: JOB_REF,
         limit: 2,
         cursor: "next"
       })
@@ -133,8 +134,10 @@ describe("Job AnalysisResult list API boundary", () => {
     ["invalid cursor", body({ next_cursor: "next page" })],
     ["invalid result ref", body({ results: [item({ analysis_result_ref: "bad" })] })],
     ["invalid provider", body({ results: [item({ provider_ref: "bad" })] })],
+    ["wrong provider namespace", body({ results: [item({ provider_ref: "project:one" })] })],
     ["invalid fingerprint", body({ results: [item({ result_fingerprint: "bad" })] })],
     ["zero byte length", body({ results: [item({ result_byte_length: 0 })] })],
+    ["oversized result", body({ results: [item({ result_byte_length: 786_433 })] })],
     ["invalid timestamp", body({ results: [item({ created_at: "today" })] })],
     ["extra item key", body({ results: [item({ extra: true })] })],
     ["over requested limit", body({ results: [item(), item({ analysis_result_ref: `analysis_result:sha256:${"c".repeat(64)}` })] })],
@@ -152,6 +155,17 @@ describe("Job AnalysisResult list API boundary", () => {
         )
       )
     ).resolves.toMatchObject({ status: "malformed-success", httpStatus: 200 });
+  });
+
+  it("accepts the published maximum result byte length", async () => {
+    const fetchImpl = vi.fn(async () => new Response(
+      body({ results: [item({ result_byte_length: 786_432 })] }),
+      { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store" } }
+    ));
+    await expect(runJobAnalysisResultList(request(), fetchImpl)).resolves.toMatchObject({
+      status: "success",
+      response: { results: [{ resultByteLength: 786_432 }] }
+    });
   });
 
   it.each([
@@ -173,7 +187,7 @@ describe("Job AnalysisResult list API boundary", () => {
     await expect(runJobAnalysisResultList(request(), vi.fn(async () => problem(403, "Authorization denied")))).resolves.toMatchObject({ status: "problem" });
     await expect(runJobAnalysisResultList(request(), vi.fn(async () => problem(503, "Unavailable")))).resolves.toMatchObject({ status: "problem" });
     await expect(runJobAnalysisResultList(request(), vi.fn(async () => { throw new TypeError("secret"); }))).resolves.toEqual({ status: "network-error", message: "Job-analysis-result-list request failed." });
-    await expect(runJobAnalysisResultList(request(), vi.fn(async () => new Response("x", { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store", "content-length": "1048577" } })))).resolves.toMatchObject({ status: "response-too-large", httpStatus: 200 });
+    await expect(runJobAnalysisResultList(request(), vi.fn(async () => new Response("x", { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store", "content-length": "2097153" } })))).resolves.toMatchObject({ status: "response-too-large", httpStatus: 200 });
   });
 
   it("maps the shared transport deadline", async () => {

@@ -1,6 +1,6 @@
 import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
-import { hasExactKeys, isRecord } from "./api-response-shape";
+import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import type { ApiClient } from "./client";
 import {
   buildJobReadPath,
@@ -11,6 +11,7 @@ import {
   type JobReadPath
 } from "./contract";
 import { parseJobSnapshot, type JobSnapshot } from "./job-snapshot";
+import type { JobRef } from "./job-ref";
 import { executeSignedJsonFetch } from "./signed-fetch-transport";
 import {
   malformedSignedReadFailure,
@@ -58,6 +59,7 @@ export async function runJobRead(
   const result = await executeSignedJsonFetch(
     request,
     operation.method,
+    operation.maxResponseBytes,
     fetchImpl
   );
   if (result.kind !== "response") {
@@ -69,7 +71,7 @@ export async function runJobRead(
 function decodeJobReadSuccess(
   httpStatus: number,
   bodyText: string,
-  expectedJobRef: string
+  expectedJobRef: JobRef
 ): JobReadResult {
   try {
     if (httpStatus !== 200) return malformedSuccess(httpStatus);

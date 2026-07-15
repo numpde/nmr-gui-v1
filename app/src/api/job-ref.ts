@@ -1,7 +1,35 @@
 const JOB_REF_RANDOM_BYTES = 16;
+const JOB_REF_PREFIX = "job:";
+declare const JOB_REF_TYPE: unique symbol;
+
+export const JOB_REF_MAX_LENGTH = 128;
+export const JOB_REF_MIN_LENGTH = JOB_REF_PREFIX.length + 1;
+export const JOB_REF_PATTERN_BODY =
+  `${JOB_REF_PREFIX}[A-Za-z0-9_.-]{1,${JOB_REF_MAX_LENGTH - JOB_REF_PREFIX.length}}`;
+export const JOB_REF_PATTERN = `^${JOB_REF_PATTERN_BODY}(?![\\s\\S])`;
+
+const JOB_REF_RE = new RegExp(JOB_REF_PATTERN);
+
+export type JobRef = string & { readonly [JOB_REF_TYPE]: true };
+
+export function isJobRef(value: unknown): value is JobRef {
+  return (
+    typeof value === "string" &&
+    value.length >= JOB_REF_MIN_LENGTH &&
+    value.length <= JOB_REF_MAX_LENGTH &&
+    JOB_REF_RE.test(value)
+  );
+}
+
+export function requireJobRef(name: string, value: unknown): JobRef {
+  if (!isJobRef(value)) {
+    throw new Error(`${name} must match the API JobRef contract.`);
+  }
+  return value;
+}
 
 /** Create an opaque browser-local Job identity that remains publicly navigable. */
-export function createJobRef(): string {
+export function createJobRef(): JobRef {
   const crypto = globalThis.crypto;
   if (crypto === undefined) {
     throw new Error("Web Crypto random source is not available in this browser.");
@@ -11,5 +39,5 @@ export function createJobRef(): string {
   const randomId = Array.from(randomBytes, (byte) =>
     byte.toString(16).padStart(2, "0")
   ).join("");
-  return `job:${randomId}`;
+  return requireJobRef("Generated Job reference", `${JOB_REF_PREFIX}${randomId}`);
 }

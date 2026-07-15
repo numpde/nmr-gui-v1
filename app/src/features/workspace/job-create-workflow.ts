@@ -1,26 +1,37 @@
-import {
-  parseJobCreateBody,
-  type JsonIntegerTree
-} from "../../api/contract";
+import { parseJobCreateBody } from "../../api/contract";
+import type { JsonIntegerTree } from "../../api/json-integer-tree";
 import type { JobCreateResult, JobCreateSuccess } from "../../api/job-create";
+import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import { jobCreateFingerprints } from "../../api/job-create-identity";
 import type { JobSnapshot } from "../../api/job-snapshot";
+import type { JobRef } from "../../api/job-ref";
+
+export type JobCreateIdentity = Readonly<{
+  jobRef: JobRef;
+  operationRef: string;
+}>;
 
 export type JobCreateDraft = Readonly<{
-  jobRef: string;
-  operationRef: string;
-  analysisKindRef: string;
+  identity: JobCreateIdentity | null;
+  analysisKindRef: AnalysisKindRef | null;
   specificationJson: string;
 }>;
 
-export type JobCreateIdentity = Pick<
-  JobCreateDraft,
-  "jobRef" | "operationRef"
+export type JobCreateDraftPatch = Partial<
+  Pick<JobCreateDraft, "analysisKindRef" | "specificationJson">
 >;
+
+type PreparedJobCreateDraft = Readonly<Omit<
+  JobCreateDraft,
+  "identity" | "analysisKindRef"
+> & {
+  identity: JobCreateIdentity;
+  analysisKindRef: AnalysisKindRef;
+}>;
 
 export type PreparedJobCreateAttempt = Readonly<{
   actorRef: string;
-  draft: JobCreateDraft;
+  draft: PreparedJobCreateDraft;
   projectRef: string;
   body: string;
   specification: JsonIntegerTree;
@@ -153,12 +164,12 @@ export function ensureJobCreateIdentity(
   if (workflow.tag !== "editing") {
     return workflow;
   }
-  if (workflow.draft.jobRef !== "" && workflow.draft.operationRef !== "") {
+  if (workflow.draft.identity !== null) {
     return workflow;
   }
   return {
     tag: "editing",
-    draft: { ...workflow.draft, ...createIdentity() }
+    draft: { ...workflow.draft, identity: createIdentity() }
   };
 }
 
@@ -170,7 +181,7 @@ export function jobCreateDraft(
 
 export function editJobCreateDraft(
   workflow: JobCreateWorkflow,
-  patch: Partial<JobCreateDraft>,
+  patch: JobCreateDraftPatch,
   createIdentity: () => JobCreateIdentity
 ): JobCreateEditingWorkflow {
   if (workflow.tag === "editing") {
@@ -188,7 +199,7 @@ export function editJobCreateDraft(
       tag: "editing",
       draft: {
         ...workflow.attempt.draft,
-        ...createIdentity(),
+        identity: createIdentity(),
         ...patch
       }
     };
@@ -205,7 +216,7 @@ export function startNewJobCreate(
   }
   return {
     tag: "editing",
-    draft: { ...workflow.attempt.draft, ...nextIdentity }
+    draft: { ...workflow.attempt.draft, identity: nextIdentity }
   };
 }
 
@@ -232,15 +243,15 @@ export function resetJobCreateForCredentialChange(
       tag: "editing",
       draft: {
         ...workflow.attempt.draft,
-        ...createIdentity(),
-        analysisKindRef: ""
+        identity: createIdentity(),
+        analysisKindRef: null
       }
     };
   }
   const draft = jobCreateDraft(workflow);
   return {
     tag: "editing",
-    draft: { ...draft, analysisKindRef: "" }
+    draft: { ...draft, analysisKindRef: null }
   };
 }
 
@@ -283,15 +294,15 @@ export function resetJobCreateForOriginChange(
       tag: "editing",
       draft: {
         ...workflow.attempt.draft,
-        ...createIdentity(),
-        analysisKindRef: ""
+        identity: createIdentity(),
+        analysisKindRef: null
       }
     };
   }
   const draft = jobCreateDraft(workflow);
   return {
     tag: "editing",
-    draft: { ...draft, analysisKindRef: "" }
+    draft: { ...draft, analysisKindRef: null }
   };
 }
 
@@ -496,7 +507,7 @@ export function startDifferentJobCreate(
   }
   return {
     tag: "editing",
-    draft: { ...workflow.attempt.draft, ...nextIdentity }
+    draft: { ...workflow.attempt.draft, identity: nextIdentity }
   };
 }
 
@@ -509,13 +520,13 @@ export async function observeJobCreateFromSnapshot(
   }
   const { draft } = workflow.attempt;
   if (
-    snapshot.jobRef !== draft.jobRef &&
-    snapshot.operationRef !== draft.operationRef
+    snapshot.jobRef !== draft.identity.jobRef &&
+    snapshot.operationRef !== draft.identity.operationRef
   ) return workflow;
   const request = parseJobCreateBody(workflow.attempt.body);
   const fingerprints = await jobCreateFingerprints(request);
-  return snapshot.jobRef === draft.jobRef &&
-    snapshot.operationRef === draft.operationRef &&
+  return snapshot.jobRef === draft.identity.jobRef &&
+    snapshot.operationRef === draft.identity.operationRef &&
     snapshot.actorRef === workflow.attempt.actorRef &&
     snapshot.projectRef === workflow.attempt.projectRef &&
     snapshot.analysisKindRef === draft.analysisKindRef &&
@@ -635,8 +646,8 @@ export function sameJobCreateDraft(
   right: JobCreateDraft
 ): boolean {
   return (
-    left.jobRef === right.jobRef &&
-    left.operationRef === right.operationRef &&
+    left.identity?.jobRef === right.identity?.jobRef &&
+    left.identity?.operationRef === right.identity?.operationRef &&
     left.analysisKindRef === right.analysisKindRef &&
     left.specificationJson === right.specificationJson
   );

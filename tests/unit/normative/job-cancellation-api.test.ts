@@ -9,8 +9,9 @@ import {
   runJobCancellation,
   type SignedJobCancellationRequest
 } from "../../../src/api/job-cancellation";
+import { requireJobRef, type JobRef } from "../../../src/api/job-ref";
 
-const JOB_REF = "job:nmr-dev";
+const JOB_REF = requireJobRef("test Job reference", "job:nmr-dev");
 const PATH = `/v1/jobs/${JOB_REF}/cancellation`;
 const REQUEST: SignedJobCancellationRequest = {
   method: "PUT",
@@ -34,19 +35,23 @@ describe("Job cancellation API", () => {
     }
   });
 
-  it("builds the exact raw non-empty-text route", () => {
+  it("builds only the exact literal JobRef route", () => {
     const client = createApiClient({ nmrApiOrigin: "https://api.example.test" });
 
     expect(buildJobCancellationUrl(client, JOB_REF)).toBe(REQUEST.url);
-    expect(buildJobCancellationUrl(client, "plain-ref")).toBe(
-      "https://api.example.test/v1/jobs/plain-ref/cancellation"
-    );
-    expect(() => buildJobCancellationUrl(client, "job%3Anmr-dev")).toThrow();
-    expect(() => buildJobCancellationUrl(client, "../job:nmr-dev")).toThrow();
-    expect(() => buildJobCancellationUrl(client, ".")).toThrow();
-    expect(() => buildJobCancellationUrl(client, "..")).toThrow();
-    expect(() => buildJobCancellationUrl(client, "café")).toThrow();
-    expect(() => buildJobCancellationUrl(client, "job[one")).toThrow();
+    for (const invalid of [
+      "plain-ref",
+      "project:nmr-dev",
+      "job%3Anmr-dev",
+      "../job:nmr-dev",
+      ".",
+      "..",
+      "café",
+      "job[one",
+      `job:${"a".repeat(125)}`
+    ]) {
+      expect(() => buildJobCancellationUrl(client, invalid as JobRef)).toThrow();
+    }
   });
 
   it.each([
@@ -110,6 +115,36 @@ describe("Job cancellation API", () => {
       expect(fetchImpl.mock.calls[0]?.[1]).not.toHaveProperty("body");
     }
   );
+
+  it("verifies canonical request identity without ambient serialization hooks", async () => {
+    const response = cancellationResponse({ httpStatus: 201, replayed: false });
+    const original = Object.getOwnPropertyDescriptor(Object.prototype, "toJSON");
+    let hookCalls = 0;
+    Object.defineProperty(Object.prototype, "toJSON", {
+      configurable: true,
+      value: () => {
+        hookCalls += 1;
+        return null;
+      }
+    });
+    let result: Awaited<ReturnType<typeof runJobCancellation>>;
+    try {
+      result = await runJobCancellation(REQUEST, vi.fn(async () => response));
+    } finally {
+      if (original === undefined) {
+        delete (Object.prototype as { toJSON?: unknown }).toJSON;
+      } else {
+        Object.defineProperty(Object.prototype, "toJSON", original);
+      }
+    }
+
+    expect(result).toEqual({
+      status: "committed",
+      httpStatus: 201,
+      response: cancellationBody({ replayed: false })
+    });
+    expect(hookCalls).toBe(0);
+  });
 
   it("preserves definitive rejection while reporting ProblemResponse drift", async () => {
     const response = problemResponse(403);

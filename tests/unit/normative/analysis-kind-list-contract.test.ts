@@ -11,7 +11,8 @@ describe("analysis-kind-list API contract helper", () => {
   it("selects the reviewed signed bodyless operation and closed response", () => {
     expect(getAnalysisKindListOperation()).toEqual({
       method: "GET",
-      pathTemplate: "/v1/analysis-kinds"
+      pathTemplate: "/v1/analysis-kinds",
+      maxResponseBytes: 262_144
     });
     expect(ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID).toBe(
       "nmr.analysis_kind.list.response.v1"
@@ -23,23 +24,23 @@ describe("analysis-kind-list API contract helper", () => {
       buildAnalysisKindListPath({
         projectRef: "project:alpha",
         limit: 25,
-        cursor: "next_page-token"
+        cursor: "bmV4dA"
       })
     ).toBe(
-      "/v1/analysis-kinds?project_ref=project%3Aalpha&limit=25&cursor=next_page-token"
+      "/v1/analysis-kinds?project_ref=project%3Aalpha&limit=25&cursor=bmV4dA"
     );
     expect(parseAnalysisKindListRequestUrl(
-      "https://api.example.test/v1/analysis-kinds?project_ref=project%3Aalpha&limit=25&cursor=next_page-token"
+      "https://api.example.test/v1/analysis-kinds?project_ref=project%3Aalpha&limit=25&cursor=bmV4dA"
     )).toEqual({
       projectRef: "project:alpha",
       limit: 25,
-      cursor: "next_page-token"
+      cursor: "bmV4dA"
     });
   });
 
   it("rejects signed queries beyond the reviewed byte budget", () => {
     expect(() => parseAnalysisKindListRequestUrl(
-      `https://api.example.test/v1/analysis-kinds?project_ref=project%3Aalpha&cursor=${"a".repeat(2049)}`
+      `https://api.example.test/v1/analysis-kinds?project_ref=project%3Aalpha&cursor=${"a".repeat(2052)}`
     )).toThrow("query exceeds the API contract query budget");
   });
 
@@ -73,7 +74,7 @@ describe("analysis-kind-list API contract helper", () => {
     expect(() =>
       buildAnalysisKindListPath({
         projectRef: "project:alpha",
-        cursor: "a".repeat(2049)
+        cursor: "a".repeat(2052)
       })
     ).toThrow("Analysis-kind-list query exceeds the API contract query budget.");
   });

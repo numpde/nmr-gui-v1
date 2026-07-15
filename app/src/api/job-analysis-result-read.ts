@@ -5,13 +5,12 @@ import {
   canonicalBase64DecodedByteLength,
   isAnalysisResultRef,
   isPublicNonEmptyText,
-  isResourceRef,
   isSha256Fingerprint
 } from "./api-scalars";
-import { hasExactKeys, isRecord } from "./api-response-shape";
+import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import {
   buildJobAnalysisResultReadPath,
-  getJobAnalysisResultReadMaxResponseBytes,
+  getAnalysisResultMaxBytes,
   getJobAnalysisResultReadOperation,
   JOB_ANALYSIS_RESULT_READ_RESPONSE_KEYS,
   JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
@@ -27,6 +26,7 @@ import {
   type SignedReadFailureMessages
 } from "./signed-read-failure";
 import { sha256Fingerprint } from "./sha256-fingerprint";
+import { isJobRef, type JobRef } from "./job-ref";
 
 export type { JobAnalysisResultReadPath } from "./contract";
 
@@ -39,7 +39,7 @@ export type SignedJobAnalysisResultReadRequest = {
 };
 
 export type ExpectedAnalysisResultRead = {
-  jobRef: string;
+  jobRef: JobRef;
   analysisResultRef: string;
   resultSchemaId: string;
   resultFingerprint: string;
@@ -98,8 +98,8 @@ export async function runJobAnalysisResultRead(
   const result = await executeSignedJsonFetch(
     request,
     operation.method,
-    fetchImpl,
-    { maxResponseBytes: getJobAnalysisResultReadMaxResponseBytes() }
+    operation.maxResponseBytes,
+    fetchImpl
   );
   if (result.kind === "response") {
     return decodeSuccess(result.httpStatus, result.bodyText, expected);
@@ -116,11 +116,12 @@ async function decodeSuccess(
   const parsed = tryParseJsonWithUniqueObjectNames(bodyText);
   if (!parsed.ok) return malformedSuccess(httpStatus);
   const value = parsed.value;
+  const maxResultBytes = getAnalysisResultMaxBytes();
   if (
     !isRecord(value) ||
     !hasExactKeys(value, JOB_ANALYSIS_RESULT_READ_RESPONSE_KEYS) ||
     value.schema_id !== JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID ||
-    !isResourceRef(value.job_ref) ||
+    !isJobRef(value.job_ref) ||
     value.job_ref !== expected.jobRef ||
     !isAnalysisResultRef(value.analysis_result_ref) ||
     value.analysis_result_ref !== expected.analysisResultRef ||
@@ -130,6 +131,7 @@ async function decodeSuccess(
     value.result_fingerprint !== expected.resultFingerprint ||
     !Number.isSafeInteger(value.result_byte_length) ||
     (value.result_byte_length as number) < 1 ||
+    (value.result_byte_length as number) > maxResultBytes ||
     value.result_byte_length !== expected.resultByteLength ||
     !isPublicDateTimeString(value.created_at) ||
     value.created_at !== expected.createdAt

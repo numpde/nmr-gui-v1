@@ -2,7 +2,7 @@ import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
 import { isProjectListCursorTokenOrNull, isResourceRef } from "./api-scalars";
-import { hasExactKeys, isRecord } from "./api-response-shape";
+import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import {
   buildProjectListPath,
   getProjectListOperation,
@@ -66,6 +66,7 @@ export async function runProjectList(
   const result = await executeSignedJsonFetch(
     request,
     operation.method,
+    operation.maxResponseBytes,
     fetchImpl
   );
   if (result.kind === "response") {

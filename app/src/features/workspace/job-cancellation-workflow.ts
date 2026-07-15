@@ -3,10 +3,11 @@ import type {
   JobCancellationSuccess
 } from "../../api/job-cancellation";
 import type { JobSnapshot } from "../../api/job-snapshot";
+import type { JobRef } from "../../api/job-ref";
 
 export type JobCancellationAttempt = Readonly<{
   actorRef: string;
-  jobRef: string;
+  jobRef: JobRef;
   apiOrigin: string;
 }>;
 

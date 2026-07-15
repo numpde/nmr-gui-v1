@@ -6,12 +6,13 @@ import {
   runJobRead,
   type SignedJobReadRequest
 } from "../../../src/api/job-read";
+import { requireJobRef } from "../../../src/api/job-ref";
 
 const API_CLIENT = createApiClient({ nmrApiOrigin: "https://api.example.test" });
-const JOB_REF = "job:one";
+const JOB_REF = requireJobRef("test Job reference", "job:one");
 const JOB = {
   actor_ref: "principal:one",
-  analysis_kind_ref: "analysis:nmr",
+  analysis_kind_ref: "nmr",
   created_at: "2026-07-15T00:00:00Z",
   job_ref: JOB_REF,
   operation_ref: "operation:one",
@@ -61,7 +62,7 @@ describe("Job-read API", () => {
         schemaId: "nmr.job.read.response.v1",
         job: {
           actorRef: "principal:one",
-          analysisKindRef: "analysis:nmr",
+          analysisKindRef: "nmr",
           createdAt: "2026-07-15T00:00:00Z",
           jobRef: JOB_REF,
           operationRef: "operation:one",

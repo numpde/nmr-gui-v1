@@ -23,6 +23,10 @@ import {
   runAuthenticationVerification,
   type AuthenticationVerificationResult
 } from "../../api/authentication-verification";
+import {
+  requireAnalysisKindRef,
+  type AnalysisKindRef
+} from "../../api/analysis-kind-ref";
 import { createApiClient } from "../../api/client";
 import { assertSignedRequestApiOrigin } from "../../api/signed-fetch-transport";
 import {
@@ -32,9 +36,12 @@ import {
   JOB_LIST_MAX_ITEMS,
   getJobSpecificationMaxDepth,
   parseJobSpecificationJson,
-  PROJECT_LIST_MAX_ITEMS,
-  type JsonIntegerTree
+  PROJECT_LIST_MAX_ITEMS
 } from "../../api/contract";
+import {
+  serializeJsonIntegerTreeInPropertyOrder,
+  type JsonIntegerTree
+} from "../../api/json-integer-tree";
 import {
   buildJobCancellationUrl,
   runJobCancellation,
@@ -74,7 +81,10 @@ import {
   type JobCreateResult
 } from "../../api/job-create";
 import { createJobCreateOperationRef } from "../../api/job-create-operation-ref";
-import { createJobRef } from "../../api/job-ref";
+import {
+  createJobRef,
+  type JobRef
+} from "../../api/job-ref";
 import {
   buildJobListUrl,
   runJobList,
@@ -150,6 +160,7 @@ import {
   stopTrackingJobCreate,
   stopWaitingForJobCreate,
   type JobCreateDraft,
+  type JobCreateDraftPatch,
   type JobCreateEditingWorkflow,
   type JobCreateIdentity,
   type JobCreateRetryDecision,
@@ -503,8 +514,8 @@ export function NmrWorkspace({
   const [projectRef, setProjectRef] = useState("");
   const projectRefRef = useRef("");
   const [jobList, setJobList] = useState<JobListState>({ status: "idle" });
-  const [selectedJobRef, setSelectedJobRef] = useState("");
-  const selectedJobRefRef = useRef("");
+  const [selectedJobRef, setSelectedJobRef] = useState<JobRef | null>(null);
+  const selectedJobRefRef = useRef<JobRef | null>(null);
   const [jobCancellation, setJobCancellation] =
     useState<JobCancellationState>({ status: "idle" });
   const [analysisResults, setAnalysisResults] =
@@ -514,9 +525,8 @@ export function NmrWorkspace({
   const [jobCreateRuntime, setJobCreateRuntime] = useState<
     JobCreateRuntimeState<JobCreateDeveloperSnapshot>
   >(() => createJobCreateRuntime(createJobCreateWorkflow({
-    jobRef: "",
-    operationRef: "",
-    analysisKindRef: "",
+    identity: null,
+    analysisKindRef: null,
     specificationJson: "{}"
   })));
   const jobCreate = jobCreateRuntime.workflow;
@@ -526,7 +536,7 @@ export function NmrWorkspace({
   }, [jobCreate]);
   const [jobCreateObservation, setJobCreateObservation] =
     useState<JobCreateObservationState>({ status: "idle" });
-  const analysisKindRefRef = useRef("");
+  const analysisKindRefRef = useRef<AnalysisKindRef | null>(null);
   const [developerDetails, setDeveloperDetails] =
     useState<DeveloperDetails | null>(null);
   const developerSnapshot = developerDetails?.snapshot ?? null;
@@ -805,15 +815,15 @@ export function NmrWorkspace({
     projectRefRef.current = "";
     setProjectRef("");
     setJobList({ status: "idle" });
-    selectedJobRefRef.current = "";
-    setSelectedJobRef("");
+    selectedJobRefRef.current = null;
+    setSelectedJobRef(null);
     setAnalysisResults({ status: "idle" });
     setAnalysisResultRead({ status: "idle" });
     setJobCancellation((current) =>
       resetJobCancellationForContextChange(current, reason)
     );
     setJobCreateObservation({ status: "idle" });
-    analysisKindRefRef.current = "";
+    analysisKindRefRef.current = null;
     setJobCreateRuntime((current) =>
       resetJobCreateRuntimeForContext(
         current,
@@ -879,8 +889,8 @@ export function NmrWorkspace({
       "result-read"
     ]);
     setJobList({ status: "idle" });
-    selectedJobRefRef.current = "";
-    setSelectedJobRef("");
+    selectedJobRefRef.current = null;
+    setSelectedJobRef(null);
     setAnalysisResults({ status: "idle" });
     setAnalysisResultRead({ status: "idle" });
     setJobCancellation(dismissJobCancellationConfirmation);
@@ -892,11 +902,11 @@ export function NmrWorkspace({
     );
     projectRefRef.current = nextProjectRef;
     setProjectRef(nextProjectRef);
-    analysisKindRefRef.current = "";
+    analysisKindRefRef.current = null;
     replaceJobCreateAndDiscardEvidence((current) =>
       editJobCreateDraft(
         current,
-        { analysisKindRef: "" },
+        { analysisKindRef: null },
         createJobSubmissionIdentity
       )
     );
@@ -905,7 +915,7 @@ export function NmrWorkspace({
     }
   }
 
-  function updateAnalysisKindRef(nextAnalysisKindRef: string) {
+  function updateAnalysisKindRef(nextAnalysisKindRef: AnalysisKindRef | null) {
     if (!jobCreateCanChangeScope(jobCreate)) {
       return;
     }
@@ -920,7 +930,7 @@ export function NmrWorkspace({
     );
   }
 
-  function updateJobCreateDraft(nextDraft: Partial<JobCreateDraft>) {
+  function updateJobCreateDraft(nextDraft: JobCreateDraftPatch) {
     if (!jobCreateCanEdit(jobCreate)) {
       return;
     }
@@ -1445,12 +1455,12 @@ export function NmrWorkspace({
       if (
         nextDiscovery.status === "success" &&
         nextDiscovery.nextCursor === null &&
-        analysisKindRefRef.current !== "" &&
+        analysisKindRefRef.current !== null &&
         !nextDiscovery.analysisKinds.some(
           (kind) => kind.analysisKindRef === analysisKindRefRef.current
         )
       ) {
-        updateAnalysisKindRef("");
+        updateAnalysisKindRef(null);
       }
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot({
@@ -1595,11 +1605,11 @@ export function NmrWorkspace({
           (job) => job.jobRef === currentSelectedJobRef
         );
         if (
-          currentSelectedJobRef !== "" &&
+          currentSelectedJobRef !== null &&
           !selectionStillPresent &&
           nextJobList.response.nextCursor === null
         ) {
-          selectJob("");
+          selectJob(null);
         }
       }
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
@@ -1643,7 +1653,7 @@ export function NmrWorkspace({
     }
   }
 
-  function selectJob(nextJobRef: string) {
+  function selectJob(nextJobRef: JobRef | null) {
     if (nextJobRef === selectedJobRefRef.current) return;
     signedRequestLifetimes.cancelMany(["result-list", "result-read"]);
     selectedJobRefRef.current = nextJobRef;
@@ -1659,7 +1669,7 @@ export function NmrWorkspace({
     );
   }
 
-  function beginJobCancellation(jobRef: string) {
+  function beginJobCancellation(jobRef: JobRef) {
     if (
       credential === null ||
       !previewMatchesCurrentCredential(
@@ -1903,7 +1913,7 @@ export function NmrWorkspace({
   async function runAnalysisResultListForSelectedJob(cursor?: string) {
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
     if (
-      selectedJobRef === "" ||
+      selectedJobRef === null ||
       credential === null ||
       !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
     ) {
@@ -2003,7 +2013,7 @@ export function NmrWorkspace({
     if (item === undefined) return;
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
     if (
-      selectedJobRef === "" ||
+      selectedJobRef === null ||
       credential === null ||
       !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
     ) {
@@ -2308,7 +2318,7 @@ export function NmrWorkspace({
     let failurePhase!: ReadFailurePhase;
     try {
       const url = ports.buildJobReadUrl(apiClient, {
-        jobRef: attempt.draft.jobRef
+        jobRef: attempt.draft.identity.jobRef
       });
       const signed = await buildSignedBodylessContext<"GET">({
         credential: currentCredential,
@@ -2318,8 +2328,8 @@ export function NmrWorkspace({
         scopeSecrets: [
           attempt.actorRef,
           attempt.projectRef,
-          attempt.draft.jobRef,
-          attempt.draft.operationRef
+          attempt.draft.identity.jobRef,
+          attempt.draft.identity.operationRef
         ]
       });
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
@@ -2833,7 +2843,7 @@ function WorkspacePanel({
   projectRef: string;
   apiOrigin: string;
   jobList: JobListState;
-  selectedJobRef: string;
+  selectedJobRef: JobRef | null;
   jobCancellation: JobCancellationState;
   cancellationRetryBlock: JobCancellationRetryBlock | null;
   analysisResults: AnalysisResultListState;
@@ -2850,15 +2860,15 @@ function WorkspacePanel({
   mutationDeveloperEvidence: MutationDeveloperEvidence;
   onVerifyAuthentication: () => void;
   onProjectRefChange: (projectRef: string) => void;
-  onAnalysisKindRefChange: (analysisKindRef: string) => void;
+  onAnalysisKindRefChange: (analysisKindRef: AnalysisKindRef | null) => void;
   onLoadProjects: () => void;
   onLoadMoreProjects: (cursor: string) => void;
   onLoadAnalysisKinds: () => void;
   onLoadMoreAnalysisKinds: (cursor: string) => void;
   onRunJobList: () => void;
   onLoadMoreJobs: (cursor: string) => void;
-  onSelectJob: (jobRef: string) => void;
-  onBeginJobCancellation: (jobRef: string) => void;
+  onSelectJob: (jobRef: JobRef | null) => void;
+  onBeginJobCancellation: (jobRef: JobRef) => void;
   onKeepSelectedJob: () => void;
   onConfirmJobCancellation: () => void;
   onRetryJobCancellation: () => void;
@@ -2870,7 +2880,7 @@ function WorkspacePanel({
   onRefreshResults: () => void;
   onLoadMoreResults: (cursor: string) => void;
   onOpenResult: (item: AnalysisResultListItem) => void;
-  onJobCreateDraftChange: (draft: Partial<JobCreateDraft>) => void;
+  onJobCreateDraftChange: (draft: JobCreateDraftPatch) => void;
   onRetrySameJobSubmission: () => void;
   onCheckJobReference: () => void;
   onCancelJobCreatePreparation: () => void;
@@ -3142,7 +3152,7 @@ function WorkspacePanel({
                 id="job-create-job-ref"
                 autoComplete="off"
                 readOnly
-                value={jobCreateDraft.jobRef}
+                value={jobCreateDraft.identity?.jobRef ?? ""}
               />
             </label>
             <label className="field" htmlFor="job-create-operation-ref">
@@ -3151,13 +3161,13 @@ function WorkspacePanel({
                 id="job-create-operation-ref"
                 autoComplete="off"
                 readOnly
-                value={jobCreateDraft.operationRef}
+                value={jobCreateDraft.identity?.operationRef ?? ""}
               />
             </label>
           </details>
           <dl className="preview-facts selected-scope-facts">
             <div><dt>Project</dt><dd>{jobCreateProjectRef || "Not selected"}</dd></div>
-            <div><dt>Analysis kind</dt><dd>{jobCreateDraft.analysisKindRef || "Not selected"}</dd></div>
+            <div><dt>Analysis kind</dt><dd>{jobCreateDraft.analysisKindRef ?? "Not selected"}</dd></div>
           </dl>
         </div>
         <label className="preview-block">
@@ -3324,7 +3334,7 @@ function WorkspacePanel({
               onClick={onRunJobCreate}
               disabled={
                 projectRef === "" ||
-                jobCreateDraft.analysisKindRef === "" ||
+                jobCreateDraft.analysisKindRef === null ||
                 projectDiscovery.status === "running" ||
                 analysisKindDiscovery.status === "running" ||
                 credentialImportOpen
@@ -3597,9 +3607,9 @@ function AnalysisKindDiscoveryView({
   onLoadMore
 }: {
   state: AnalysisKindDiscoveryState;
-  selectedAnalysisKindRef: string;
+  selectedAnalysisKindRef: AnalysisKindRef | null;
   disabled: boolean;
-  onSelect: (analysisKindRef: string) => void;
+  onSelect: (analysisKindRef: AnalysisKindRef | null) => void;
   onReload: () => void;
   onLoadMore: (cursor: string) => void;
 }) {
@@ -3612,7 +3622,7 @@ function AnalysisKindDiscoveryView({
         ? state.loadingCursor ?? null
         : null;
   const displayedKinds =
-    selectedAnalysisKindRef !== "" &&
+    selectedAnalysisKindRef !== null &&
     !kinds.some((kind) => kind.analysisKindRef === selectedAnalysisKindRef) &&
     state.status === "success" &&
     state.nextCursor !== null
@@ -3682,9 +3692,18 @@ function AnalysisKindDiscoveryView({
         <span>Analysis kind</span>
         <select
           id="analysis-kind-scope"
-          value={selectedAnalysisKindRef}
+          value={selectedAnalysisKindRef ?? ""}
           disabled={disabled}
-          onChange={(event) => onSelect(event.currentTarget.value)}
+          onChange={(event) =>
+            onSelect(
+              event.currentTarget.value === ""
+                ? null
+                : requireAnalysisKindRef(
+                    "Selected analysis kind",
+                    event.currentTarget.value
+                  )
+            )
+          }
         >
           <option value="">Choose an analysis kind</option>
           {displayedKinds.map((kind) => (
@@ -3773,7 +3792,7 @@ function JobCancellationPanel({
   onResumeTracking
 }: {
   selectedJob: JobListItem | null;
-  selectedJobRef: string;
+  selectedJobRef: JobRef | null;
   state: JobCancellationState;
   retryBlock: JobCancellationRetryBlock | null;
   currentApiOrigin: string;
@@ -3782,7 +3801,7 @@ function JobCancellationPanel({
   listCurrent: boolean;
   cancellationLifecycleCancelled: boolean;
   credentialImportOpen: boolean;
-  onBegin: (jobRef: string) => void;
+  onBegin: (jobRef: JobRef) => void;
   onKeep: () => void;
   onConfirm: () => void;
   onRetry: () => void;
@@ -3855,7 +3874,7 @@ function JobCancellationPanel({
       <h3>Job lifecycle</h3>
       {selectedJob === null ? (
         <p role="status">
-          {selectedJobRef === ""
+          {selectedJobRef === null
             ? "Choose a Job to inspect its lifecycle actions."
             : `Job ${selectedJobRef} is not in the current page. Load or refresh Jobs to verify its lifecycle state.`}
         </p>
@@ -4113,8 +4132,8 @@ function JobListResultView({
   onRetry
 }: {
   jobList: JobListState;
-  selectedJobRef: string;
-  onSelectJob: (jobRef: string) => void;
+  selectedJobRef: JobRef | null;
+  onSelectJob: (jobRef: JobRef | null) => void;
   onLoadMore: (cursor: string) => void;
   onRetry: () => void;
 }) {
@@ -4271,9 +4290,16 @@ function prepareJobCreateContext({
   ports: WorkspacePorts;
 }): PreparedJobCreateAttempt {
   const specification = parseJobSpecificationJson(draft.specificationJson);
+  if (draft.identity === null) {
+    throw new Error("Job-create identity is not ready.");
+  }
+  if (draft.analysisKindRef === null) {
+    throw new Error("Job-create analysis kind is not selected.");
+  }
+  const { jobRef, operationRef } = draft.identity;
   const body = ports.buildUnsignedJobCreateBody({
-    jobRef: draft.jobRef,
-    operationRef: draft.operationRef,
+    jobRef,
+    operationRef,
     projectRef,
     analysisKindRef: draft.analysisKindRef,
     specification
@@ -4281,7 +4307,11 @@ function prepareJobCreateContext({
   const url = ports.buildJobCreateUrl(apiClient);
   return {
     actorRef,
-    draft: { ...draft },
+    draft: {
+      ...draft,
+      identity: draft.identity,
+      analysisKindRef: draft.analysisKindRef
+    },
     projectRef,
     body,
     specification,
@@ -4504,11 +4534,14 @@ function safeJobCreateActionError(error: unknown): string {
     return fallback;
   }
   const safeMessages = new Set([
-    "Job-create job_ref must be public non-empty text.",
+    "Job-create identity is not ready.",
+    "Job-create analysis kind is not selected.",
+    "Job-create job_ref must match the API JobRef contract.",
     "Job-create operation_ref must be public non-empty text.",
     "Job-create project_ref must be public non-empty text.",
-    "Job-create analysis_kind_ref must be public non-empty text.",
+    "Job-create analysis_kind_ref must match the API AnalysisKindRef contract.",
     "Job-create body exceeds the API contract body budget.",
+    "Job-create specification exceeds the API contract canonical envelope budget.",
     "Job-create specification must be valid JSON.",
     "Job-create specification must not contain duplicate object names.",
     "Job-create specification must be a JSON integer tree.",
@@ -4549,7 +4582,8 @@ function jobCreateRenderSecrets({
   specification: JsonIntegerTree;
   attempt: PreparedJobCreateAttempt;
 }): string[] {
-  const serializedSpecification = JSON.stringify(specification);
+  const serializedSpecification =
+    serializeJsonIntegerTreeInPropertyOrder(specification);
   // redactText is substring based. Keep full body-bearing values protected, but
   // only redact high-entropy fragments so short values like "id" or "nmr" do
   // not erase useful API problem titles.
@@ -4561,8 +4595,8 @@ function jobCreateRenderSecrets({
       isHighSignalTextSecret
     ),
     ...[
-      attempt.draft.jobRef,
-      attempt.draft.operationRef,
+      attempt.draft.identity.jobRef,
+      attempt.draft.identity.operationRef,
       attempt.projectRef,
       attempt.draft.analysisKindRef
     ].filter(isHighSignalIdentifierSecret)
@@ -5079,7 +5113,7 @@ function developerSnapshotFromJobCancellationResult(
 
 function markRetainedJobCancelled(
   state: JobListState,
-  jobRef: string
+  jobRef: JobRef
 ): JobListState {
   if (state.status === "idle") return state;
   const response = state.response;

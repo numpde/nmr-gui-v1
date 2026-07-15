@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
-import { jsonInteger } from "../../../src/api/contract";
+import { requireAnalysisKindRef } from "../../../src/api/analysis-kind-ref";
+import { jsonInteger } from "../../../src/api/json-integer-tree";
 import {
   buildJobCreateUrl,
   buildUnsignedJobCreateBody,
@@ -9,6 +10,7 @@ import {
   type SignedJobCreateRequest
 } from "../../../src/api/job-create";
 import { jobCreateFingerprints } from "../../../src/api/job-create-identity";
+import { requireJobRef } from "../../../src/api/job-ref";
 import {
   importClientSigningJson,
   type ImportedSigningCredential
@@ -24,14 +26,16 @@ const apiClient = createApiClient({
 });
 
 const REQUEST_FINGERPRINT =
-  "sha256:0313d3cb9193db8d1dcf50d0758e1c4391ca320112475825ed4b5ee8c125b784";
+  "sha256:c66d2c1b8599b82e39ca3602de16f40220a827f94986d9b5a09dc909b47af9a5";
 const SPECIFICATION_FINGERPRINT =
   "sha256:a19b141c4642d9bcb1c5a3098763eb120d6e1ae3ea1afa98058dabb0e3448781";
+const JOB_REF = requireJobRef("test Job reference", "job:one");
+const ANALYSIS_KIND_REF = requireAnalysisKindRef("test analysis kind", "nmr");
 const REQUEST_BODY = buildUnsignedJobCreateBody({
-  jobRef: "job:one",
+  jobRef: JOB_REF,
   operationRef: "operation:one",
   projectRef: "project:alpha",
-  analysisKindRef: "analysis:nmr",
+  analysisKindRef: ANALYSIS_KIND_REF,
   specification: { basis: "sto-3g", charge: jsonInteger(0) }
 });
 const NONCE = {
@@ -73,7 +77,7 @@ function validJobCreateResponse(
   return JSON.stringify({
     actor_ref: "principal:nmr-dev",
     created_at: "2026-07-09T12:00:00Z",
-    analysis_kind_ref: "analysis:nmr",
+    analysis_kind_ref: "nmr",
     job_ref: "job:one",
     operation_ref: "operation:one",
     project_ref: "project:alpha",
@@ -97,15 +101,15 @@ describe("job-create API transport", () => {
   it("orders Unicode keys by code point like the API canonicalizer", async () => {
     await expect(
       jobCreateFingerprints({
-        jobRef: "job:unicode",
+        jobRef: requireJobRef("test Job reference", "job:unicode"),
         operationRef: "operation:unicode",
         projectRef: "project:alpha",
-        analysisKindRef: "analysis:nmr",
+        analysisKindRef: ANALYSIS_KIND_REF,
         specification: { "😀": jsonInteger(1), "\uE000": jsonInteger(2) }
       })
     ).resolves.toEqual({
       requestFingerprint:
-        "sha256:c628fa0f39d205d62bc6d99c3be6fbd3728157314129326d50c5e7d29a1dcf04",
+        "sha256:289f427e543e917886913d2afcb67f271943b77a95f46926c59f9846055466d2",
       specificationFingerprint:
         "sha256:c5a7dfb42c639188a05d990503ae009c7bdf0fe3870f7868b3e8a72fc615e02d"
     });
@@ -284,9 +288,9 @@ describe("job-create API transport", () => {
       response: {
         schemaId: "nmr.job.create.response.v1",
         actorRef: "principal:nmr-dev",
-        analysisKindRef: "analysis:nmr",
+        analysisKindRef: "nmr",
         createdAt: "2026-07-09T12:00:00Z",
-        jobRef: "job:one",
+        jobRef: JOB_REF,
         operationRef: "operation:one",
         projectRef: "project:alpha",
         replayed,
@@ -454,7 +458,7 @@ describe("job-create API transport", () => {
     ["wrong project ref", validJobCreateResponse({ project_ref: "project:other" })],
     [
       "wrong analysis kind ref",
-      validJobCreateResponse({ analysis_kind_ref: "analysis:other" })
+      validJobCreateResponse({ analysis_kind_ref: "other" })
     ]
   ])("keeps malformed 2xx JSON retryable as an ambiguous outcome: %s", async (_name, body) => {
     const fetchImpl = vi.fn(

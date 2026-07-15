@@ -12,7 +12,7 @@ import {
 import {
   hasExactKeys,
   isRecord
-} from "./api-response-shape";
+} from "../protocol/object-shape";
 import {
   buildJobCreateBody,
   buildJobCreatePath,
@@ -27,7 +27,12 @@ import {
   jobCreateFingerprints,
   type JobCreateFingerprints
 } from "./job-create-identity";
+import {
+  isAnalysisKindRef,
+  type AnalysisKindRef
+} from "./analysis-kind-ref";
 import { isPublicDateTimeString } from "./public-date-time";
+import { isJobRef, type JobRef } from "./job-ref";
 import { executeSignedJsonFetch } from "./signed-fetch-transport";
 
 export type SignedJobCreateRequest = {
@@ -43,9 +48,9 @@ export type SignedJobCreateRequest = {
 export type JobCreateSuccess = {
   schemaId: typeof JOB_CREATE_RESPONSE_SCHEMA_ID;
   actorRef: string;
-  analysisKindRef: string;
+  analysisKindRef: AnalysisKindRef;
   createdAt: string;
-  jobRef: string;
+  jobRef: JobRef;
   operationRef: string;
   projectRef: string;
   replayed: boolean;
@@ -97,6 +102,7 @@ export async function runJobCreate(
   const result = await executeSignedJsonFetch(
     request,
     operation.method,
+    operation.maxResponseBytes,
     fetchImpl
   );
   if (result.kind === "response") {
@@ -213,8 +219,8 @@ function parseJobCreateResponse(
     !hasExactKeys(value, JOB_CREATE_RESPONSE_KEYS) ||
     value.schema_id !== JOB_CREATE_RESPONSE_SCHEMA_ID ||
     value.actor_ref !== expectedActorRef ||
-    !isPublicNonEmptyText(value.analysis_kind_ref) ||
-    !isPublicNonEmptyText(value.job_ref) ||
+    !isAnalysisKindRef(value.analysis_kind_ref) ||
+    !isJobRef(value.job_ref) ||
     !isPublicNonEmptyText(value.operation_ref) ||
     !isPublicNonEmptyText(value.project_ref) ||
     value.job_ref !== expectedIdentifiers.jobRef ||

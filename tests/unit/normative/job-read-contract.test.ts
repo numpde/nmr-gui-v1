@@ -6,42 +6,40 @@ import {
   JOB_READ_RESPONSE_SCHEMA_ID,
   parseJobReadRequestUrl
 } from "../../../src/api/contract";
+import { requireJobRef, type JobRef } from "../../../src/api/job-ref";
+
+const JOB_REF = requireJobRef("test Job reference", "job:one");
 
 describe("Job-read API contract", () => {
   it("exposes the reviewed exact-resource operation", () => {
     expect(getJobReadOperation()).toEqual({
       method: "GET",
-      pathTemplate: "/v1/jobs/{job_ref}"
+      pathTemplate: "/v1/jobs/{job_ref}",
+      maxResponseBytes: 65_536
     });
     expect(JOB_READ_RESPONSE_SCHEMA_ID).toBe("nmr.job.read.response.v1");
   });
 
   it("builds and parses a literal Job-ref path", () => {
-    const path = buildJobReadPath({ jobRef: "job:one" });
+    const path = buildJobReadPath({ jobRef: JOB_REF });
     expect(path).toBe("/v1/jobs/job:one");
     expect(
       parseJobReadRequestUrl(`https://api.example.test${path}`)
     ).toEqual({ jobRef: "job:one" });
   });
 
-  it("preserves the contract's safe non-ResourceRef Job vocabulary", () => {
-    expect(buildJobReadPath({ jobRef: "plain-ref" })).toBe(
-      "/v1/jobs/plain-ref"
-    );
-    expect(
-      parseJobReadRequestUrl("https://api.example.test/v1/jobs/plain-ref")
-    ).toEqual({ jobRef: "plain-ref" });
-  });
-
   it.each([
     "",
+    "plain-ref",
+    "project:one",
+    `job:${"a".repeat(125)}`,
     "job/one",
     "job%3Aone",
     "job one",
     "job?one",
     "job#one"
   ])("rejects an unsafe Job ref: %s", (jobRef) => {
-    expect(() => buildJobReadPath({ jobRef })).toThrow();
+    expect(() => buildJobReadPath({ jobRef: jobRef as JobRef })).toThrow();
   });
 
   it.each([

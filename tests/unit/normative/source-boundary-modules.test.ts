@@ -19,7 +19,7 @@ describe("source boundary modules", () => {
     expect(client.url("/health")).toBe("https://api.example.test/health");
   });
 
-  it("decodes RFC 7807 problem details without requiring a live API", () => {
+  it("decodes the closed Problem shape without requiring a live API", () => {
     expect(
       decodeProblem(
         401,
@@ -27,7 +27,6 @@ describe("source boundary modules", () => {
         JSON.stringify({
           status: 401,
           title: "Invalid signature",
-          detail: "Signature expired.",
           type: "https://api.example.test/problems/invalid-signature",
           instance: "urn:nmr-api:request:request-01HZX",
           request_id: "request:01HZX"
@@ -36,7 +35,6 @@ describe("source boundary modules", () => {
     ).toEqual({
       status: 401,
       title: "Invalid signature",
-      detail: "Signature expired.",
       type: "https://api.example.test/problems/invalid-signature",
       requestId: "request:01HZX"
     });
@@ -72,7 +70,6 @@ describe("source boundary modules", () => {
         JSON.stringify({
           status: 999,
           title: "  Upstream failed  ",
-          detail: "  retry later  ",
           type: "  urn:nmr-api:problem:upstream  "
         })
       )
@@ -87,7 +84,6 @@ describe("source boundary modules", () => {
         JSON.stringify({
           status: 200.5,
           title: "   ",
-          detail: "",
           type: "  "
         })
       )
@@ -128,7 +124,9 @@ describe("source boundary modules", () => {
     for (const drift of [
       { ...complete, status: 404 },
       { ...complete, instance: undefined },
-      { ...complete, request_id: undefined }
+      { ...complete, request_id: undefined },
+      { ...complete, detail: "legacy detail" },
+      { ...complete, code: "legacy-code" }
     ]) {
       expect(
         decodeProblemResponseEnvelope(
