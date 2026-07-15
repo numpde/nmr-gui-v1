@@ -567,7 +567,7 @@ describe("job-list API transport", () => {
     });
   });
 
-  it("classifies auth failures without inferring a private server-side cause", async () => {
+  it("distinguishes authentication failure from authorization denial", async () => {
     const authFailure = vi.fn(
       async () =>
         new Response(
@@ -584,14 +584,13 @@ describe("job-list API transport", () => {
           }
         )
     );
-    const clockLikeAuthFailure = vi.fn(
+    const authorizationDenied = vi.fn(
       async () =>
         new Response(
           JSON.stringify({
             status: 403,
-            title: "Signature expired",
-            detail: "created timestamp is outside the accepted clock window",
-            type: "urn:nmr-api:problem:signature-expired",
+            title: "Authorization denied",
+            type: "urn:nmr-api:problem:authorization-denied",
             instance: "urn:nmr-api:request:req-403",
             request_id: "req-403"
           }),
@@ -605,20 +604,19 @@ describe("job-list API transport", () => {
     await expect(
       runJobList(signedJobListRequest(), authFailure)
     ).resolves.toEqual({
-      status: "auth-failure",
+      status: "authentication-failure",
       httpStatus: 401,
       problem: { status: 401, title: "Invalid signature", type: "urn:nmr-api:problem:invalid-signature", requestId: "req-401" }
     });
     await expect(
-      runJobList(signedJobListRequest(), clockLikeAuthFailure)
+      runJobList(signedJobListRequest(), authorizationDenied)
     ).resolves.toEqual({
-      status: "auth-failure",
+      status: "problem",
       httpStatus: 403,
       problem: {
         status: 403,
-        title: "Signature expired",
-        detail: "created timestamp is outside the accepted clock window",
-        type: "urn:nmr-api:problem:signature-expired",
+        title: "Authorization denied",
+        type: "urn:nmr-api:problem:authorization-denied",
         requestId: "req-403"
       }
     });

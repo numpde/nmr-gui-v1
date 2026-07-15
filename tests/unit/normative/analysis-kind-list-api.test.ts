@@ -143,7 +143,7 @@ describe("analysis-kind-list API boundary", () => {
     });
   });
 
-  it("preserves auth, clock, problem, and network outcomes", async () => {
+  it("preserves authentication, authorization, problem, and network outcomes", async () => {
     const response = (status: number, title: string, detail?: string) =>
       vi.fn(
         async () =>
@@ -164,13 +164,13 @@ describe("analysis-kind-list API boundary", () => {
         request(),
         response(401, "Invalid signature")
       )
-    ).resolves.toMatchObject({ status: "auth-failure", httpStatus: 401 });
+    ).resolves.toMatchObject({ status: "authentication-failure", httpStatus: 401 });
     await expect(
       runAnalysisKindList(
         request(),
-        response(403, "Signature expired", "outside the accepted clock window")
+        response(403, "Authorization denied")
       )
-    ).resolves.toMatchObject({ status: "auth-failure", httpStatus: 403 });
+    ).resolves.toMatchObject({ status: "problem", httpStatus: 403 });
     await expect(
       runAnalysisKindList(
         request(),

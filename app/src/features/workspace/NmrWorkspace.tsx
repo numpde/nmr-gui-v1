@@ -50,6 +50,7 @@ import {
   jobCancellationIsRetry,
   jobCancellationLifecycleIsCancelled,
   jobCancellationLocksCredential,
+  jobCancellationRetryBlock,
   markJobCancellationRunning,
   prepareJobCancellation,
   recordJobCancellationPortFailure,
@@ -63,6 +64,7 @@ import {
   type JobCancellationPreparing,
   type JobCancellationObservation,
   type JobCancellationRunning,
+  type JobCancellationRetryBlock,
   type JobCancellationState
 } from "./job-cancellation-workflow";
 import {
@@ -195,9 +197,9 @@ type WorkspacePorts = {
 
 type DiscoveryFailure =
   | { status: "invalid"; message: string }
+  | { status: "authentication-failure"; httpStatus: 401; title: string }
   | {
       status:
-        | "auth-failure"
         | "problem"
         | "malformed-success"
         | "aggregation-conflict";
@@ -266,9 +268,9 @@ type RetainedJobPage = {
 
 type JobListFailure = RetainedJobPage & (
   | { status: "invalid"; message: string }
+  | { status: "authentication-failure"; httpStatus: 401; title: string }
   | {
       status:
-        | "auth-failure"
         | "problem"
         | "malformed-success"
         | "aggregation-conflict";
@@ -463,8 +465,6 @@ export function NmrWorkspace({
       specificationJson: "{}"
     })
   );
-  const jobCreateRef = useRef(jobCreate);
-  jobCreateRef.current = jobCreate;
   const analysisKindRefRef = useRef("");
   const [developerDetails, setDeveloperDetails] =
     useState<DeveloperDetails | null>(null);
@@ -693,7 +693,7 @@ export function NmrWorkspace({
     void (async () => {
       try {
         const next = await observeJobCreateFromSnapshot(candidate, snapshot);
-        if (!active || jobCreateRef.current !== candidate) return;
+        if (!active) return;
         if (next === candidate) return;
         setJobCreate((current) => current === candidate ? next : current);
       } catch {
@@ -1545,6 +1545,23 @@ export function NmrWorkspace({
     preparing: JobCancellationPreparing
   ) {
     const retrying = jobCancellationIsRetry(preparing);
+    if (
+      retrying &&
+      jobCancellationRetryBlock(preparing, {
+        apiOrigin: apiClient.origin,
+        actorRef: credential?.principalRef ?? null,
+        credentialImportOpen: importMode !== null,
+        credentialReady:
+          credential !== null &&
+          previewMatchesCurrentCredential(
+            preview,
+            credentialRevision,
+            apiClient.origin
+          )
+      }) !== null
+    ) {
+      return;
+    }
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
     if (!retrying) discardMutationEvidence("job-cancellation");
     const failPreparation = (initialMessage: string, retryMessage: string) => {
@@ -2210,6 +2227,15 @@ export function NmrWorkspace({
     credentialRevision,
     apiClient.origin
   );
+  const cancellationRetryBlock =
+    jobCancellation.status === "unconfirmed"
+      ? jobCancellationRetryBlock(jobCancellation, {
+          apiOrigin: apiClient.origin,
+          actorRef: credential?.principalRef ?? null,
+          credentialImportOpen: importMode !== null,
+          credentialReady: currentPreview.status === "ready"
+        })
+      : null;
   const credentialChangeLocked =
     jobCreateLocksCredential(jobCreate) ||
     jobCancellationLocksCredential(jobCancellation);
@@ -2425,6 +2451,7 @@ export function NmrWorkspace({
         jobList={jobList}
         selectedJobRef={selectedJobRef}
         jobCancellation={jobCancellation}
+        cancellationRetryBlock={cancellationRetryBlock}
         analysisResults={analysisResults}
         analysisResultRead={analysisResultRead}
         jobCreateDraft={currentJobCreateDraft}
@@ -2472,10 +2499,7 @@ export function NmrWorkspace({
         onRetryJobCancellation={() => {
           if (
             jobCancellation.status !== "unconfirmed" ||
-            !jobCancellationActorMatches(
-              jobCancellation,
-              credential?.principalRef ?? null
-            )
+            cancellationRetryBlock !== null
           ) return;
           void cancelJob(prepareJobCancellation(jobCancellation));
         }}
@@ -2513,6 +2537,7 @@ function WorkspacePanel({
   jobList,
   selectedJobRef,
   jobCancellation,
+  cancellationRetryBlock,
   analysisResults,
   analysisResultRead,
   jobCreateDraft,
@@ -2566,6 +2591,7 @@ function WorkspacePanel({
   jobList: JobListState;
   selectedJobRef: string;
   jobCancellation: JobCancellationState;
+  cancellationRetryBlock: JobCancellationRetryBlock | null;
   analysisResults: AnalysisResultListState;
   analysisResultRead: AnalysisResultReadState;
   jobCreateDraft: JobCreateDraft;
@@ -3105,6 +3131,7 @@ function WorkspacePanel({
           selectedJob={selectedJob}
           selectedJobRef={selectedJobRef}
           state={jobCancellation}
+          retryBlock={cancellationRetryBlock}
           currentApiOrigin={apiOrigin}
           currentPrincipalRef={currentPrincipalRef}
           listRefreshing={jobList.status === "running"}
@@ -3485,6 +3512,7 @@ function JobCancellationPanel({
   selectedJob,
   selectedJobRef,
   state,
+  retryBlock,
   currentApiOrigin,
   currentPrincipalRef,
   listRefreshing,
@@ -3504,6 +3532,7 @@ function JobCancellationPanel({
   selectedJob: JobListItem | null;
   selectedJobRef: string;
   state: JobCancellationState;
+  retryBlock: JobCancellationRetryBlock | null;
   currentApiOrigin: string;
   currentPrincipalRef: string | null;
   listRefreshing: boolean;
@@ -3702,33 +3731,33 @@ function JobCancellationPanel({
             type="button"
             className="primary-button"
             onClick={onRetry}
-            ref={
-              state.apiOrigin === currentApiOrigin &&
-              actorMatches &&
-              !credentialImportOpen
-                ? nextActionRef
-                : undefined
-            }
-            disabled={
-              state.apiOrigin !== currentApiOrigin ||
-              !actorMatches ||
-              credentialImportOpen
-            }
+            ref={retryBlock === null ? nextActionRef : undefined}
+            disabled={retryBlock !== null}
           >
             {cancellationLifecycleCancelled
               ? "Retry to recover receipt"
               : "Retry same cancellation"}
           </button>
-          {state.apiOrigin !== currentApiOrigin ? (
+          {retryBlock === "api-origin" ? (
             <p role="status">
               Restore API origin <strong>{state.apiOrigin}</strong> before
               retrying this request.
             </p>
           ) : null}
-          {!actorMatches ? (
+          {retryBlock === "actor" ? (
             <p role="status">
               This cancellation was signed as <strong>{state.actorRef}</strong>.
               Import a credential for that principal to retry it.
+            </p>
+          ) : null}
+          {retryBlock === "credential-import" ? (
+            <p role="status">
+              Finish or cancel credential replacement before retrying.
+            </p>
+          ) : null}
+          {retryBlock === "credential-not-ready" ? (
+            <p role="status">
+              Wait for the signing credential to become ready before retrying.
             </p>
           ) : null}
           <button
@@ -3742,13 +3771,7 @@ function JobCancellationPanel({
                 onStopTracking();
               }
             }}
-            ref={
-              state.apiOrigin !== currentApiOrigin ||
-              !actorMatches ||
-              credentialImportOpen
-                ? nextActionRef
-                : undefined
-            }
+            ref={retryBlock === null ? undefined : nextActionRef}
           >
             {cancellationLifecycleCancelled
               ? "Accept cancelled state without receipt"
@@ -4637,6 +4660,13 @@ function discoveryFailureFromResult(
       message: redactText(result.message, secrets)
     };
   }
+  if (result.status === "authentication-failure") {
+    return {
+      status: result.status,
+      httpStatus: result.httpStatus,
+      title: redactText(result.problem.title, secrets)
+    };
+  }
   return {
     status: result.status,
     httpStatus: result.httpStatus,
@@ -4727,6 +4757,17 @@ function jobListUpdateFromResult(
           ...result.response,
           jobs
         }
+      },
+      aggregationConflict: null
+    };
+  }
+  if (result.status === "authentication-failure") {
+    return {
+      state: {
+        status: result.status,
+        httpStatus: result.httpStatus,
+        title: redactText(result.problem.title, secrets),
+        ...retained
       },
       aggregationConflict: null
     };
@@ -5026,8 +5067,8 @@ function jobListMessage(jobList: Exclude<JobListState, { status: "success" }>): 
       return "Listing jobs";
     case "invalid":
       return jobList.message;
-    case "auth-failure":
-      return `Auth failure (${jobList.httpStatus}): ${jobList.title}`;
+    case "authentication-failure":
+      return `Authentication failure (${jobList.httpStatus}): ${jobList.title}`;
     case "problem":
       return `Problem (${jobList.httpStatus}): ${jobList.title}`;
     case "malformed-success":

@@ -4,11 +4,10 @@ import {
   type ProblemResponseEvidence
 } from "../problem/problem-response";
 
-import { isAuthStatus } from "./api-problem-classification";
 import type { SignedJsonFetchResult } from "./signed-fetch-transport";
 
 export type SignedReadFailure =
-  | ({ status: "auth-failure"; httpStatus: number } & ProblemResponseEvidence)
+  | ({ status: "authentication-failure"; httpStatus: 401 } & ProblemResponseEvidence)
   | ({ status: "problem"; httpStatus: number } & ProblemResponseEvidence)
   | { status: "malformed-success"; httpStatus: number; problem: ApiProblem }
   | { status: "timeout"; message: string }
@@ -44,8 +43,8 @@ export function mapSignedReadFailure(
       };
     case "problem": {
       const { httpStatus } = result;
-      return isAuthStatus(httpStatus)
-        ? { status: "auth-failure", httpStatus, ...problemResponseEvidence(result) }
+      return httpStatus === 401
+        ? { status: "authentication-failure", httpStatus, ...problemResponseEvidence(result) }
         : { status: "problem", httpStatus, ...problemResponseEvidence(result) };
     }
     case "network-error":

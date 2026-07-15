@@ -8,6 +8,7 @@ import {
   hasUnresolvedJobCancellationEvidence,
   jobCancellationIsRetry,
   jobCancellationLifecycleIsCancelled,
+  jobCancellationRetryBlock,
   markJobCancellationRunning,
   prepareJobCancellation,
   recordJobCancellationPortFailure,
@@ -39,6 +40,33 @@ function unconfirmed(): JobCancellationState {
 }
 
 describe("Job-cancellation workflow", () => {
+  it("owns exact retry admission for the retained cancellation attempt", () => {
+    const context = {
+      apiOrigin: ATTEMPT.apiOrigin,
+      actorRef: ATTEMPT.actorRef,
+      credentialImportOpen: false,
+      credentialReady: true
+    };
+
+    expect(jobCancellationRetryBlock(ATTEMPT, context)).toBeNull();
+    expect(jobCancellationRetryBlock(ATTEMPT, {
+      ...context,
+      apiOrigin: "https://other-api.example.test"
+    })).toBe("api-origin");
+    expect(jobCancellationRetryBlock(ATTEMPT, {
+      ...context,
+      actorRef: "actor:other"
+    })).toBe("actor");
+    expect(jobCancellationRetryBlock(ATTEMPT, {
+      ...context,
+      credentialImportOpen: true
+    })).toBe("credential-import");
+    expect(jobCancellationRetryBlock(ATTEMPT, {
+      ...context,
+      credentialReady: false
+    })).toBe("credential-not-ready");
+  });
+
   it("records definitive outcomes only after request handoff", () => {
     const running = markJobCancellationRunning(
       prepareJobCancellation(confirming())

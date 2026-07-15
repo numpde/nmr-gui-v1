@@ -59,14 +59,16 @@ describe("signed read failure mapping", () => {
     });
 
     expect(mapSignedReadFailure(problem(401), MESSAGES)).toEqual({
-      status: "auth-failure",
+      status: "authentication-failure",
       httpStatus: 401,
       problem: problem(401).problem,
       contractIssues: ["cache-control"]
     });
-    expect(mapSignedReadFailure(problem(403), MESSAGES)).toMatchObject({
-      status: "auth-failure",
-      httpStatus: 403
+    expect(mapSignedReadFailure(problem(403), MESSAGES)).toEqual({
+      status: "problem",
+      httpStatus: 403,
+      problem: problem(403).problem,
+      contractIssues: ["cache-control"]
     });
     expect(mapSignedReadFailure(problem(503), MESSAGES)).toEqual({
       status: "problem",

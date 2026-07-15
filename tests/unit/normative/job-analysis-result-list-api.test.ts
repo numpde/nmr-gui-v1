@@ -168,9 +168,9 @@ describe("Job AnalysisResult list API boundary", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it("preserves auth, problem, network, and oversize outcomes", async () => {
-    await expect(runJobAnalysisResultList(request(), vi.fn(async () => problem(401, "Denied")))).resolves.toMatchObject({ status: "auth-failure" });
-    await expect(runJobAnalysisResultList(request(), vi.fn(async () => problem(403, "Expired", "signature clock expired")))).resolves.toMatchObject({ status: "auth-failure" });
+  it("preserves authentication, authorization, problem, network, and oversize outcomes", async () => {
+    await expect(runJobAnalysisResultList(request(), vi.fn(async () => problem(401, "Authentication failed")))).resolves.toMatchObject({ status: "authentication-failure" });
+    await expect(runJobAnalysisResultList(request(), vi.fn(async () => problem(403, "Authorization denied")))).resolves.toMatchObject({ status: "problem" });
     await expect(runJobAnalysisResultList(request(), vi.fn(async () => problem(503, "Unavailable")))).resolves.toMatchObject({ status: "problem" });
     await expect(runJobAnalysisResultList(request(), vi.fn(async () => { throw new TypeError("secret"); }))).resolves.toEqual({ status: "network-error", message: "Job-analysis-result-list request failed." });
     await expect(runJobAnalysisResultList(request(), vi.fn(async () => new Response("x", { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store", "content-length": "1048577" } })))).resolves.toMatchObject({ status: "response-too-large", httpStatus: 200 });

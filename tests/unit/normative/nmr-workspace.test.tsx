@@ -1317,7 +1317,7 @@ describe("NMR workspace credential and signed workflows", () => {
   it("keeps job list developer details free of credential and signature leaks", async () => {
     const user = userEvent.setup();
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
-      status: "auth-failure",
+      status: "authentication-failure",
       httpStatus: 401,
       problem: {
         status: 401,
@@ -1338,7 +1338,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(
         screen.getByText(
-          "Auth failure (401): Denied [redacted] [redacted] [redacted] [redacted]"
+          "Authentication failure (401): Denied [redacted] [redacted] [redacted] [redacted]"
         )
       ).toBeTruthy();
     });
@@ -3876,6 +3876,52 @@ describe("NMR workspace credential and signed workflows", () => {
     });
     await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
     expect(screen.getByText(/Status: Cancelled/)).toBeTruthy();
+  });
+
+  it("blocks cancellation retry throughout credential replacement", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobCancellation = vi.fn(async (): Promise<JobCancellationResult> => ({
+      status: "unconfirmed",
+      cause: "network-error",
+      message: "The response was lost."
+    }));
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobCancellation
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
+    await user.click(screen.getByRole("button", {
+      name: /Confirm cancellation for job:first/
+    }));
+    const retry = await screen.findByRole("button", {
+      name: "Retry same cancellation"
+    }) as HTMLButtonElement;
+
+    await user.click(screen.getByRole("button", { name: "Replace" }));
+    expect(retry.disabled).toBe(true);
+    expect(screen.getByText(
+      "Finish or cancel credential replacement before retrying."
+    )).toBeTruthy();
+    retry.removeAttribute("disabled");
+    fireEvent.click(retry);
+    expect(runJobCancellation).toHaveBeenCalledOnce();
+    expect(screen.getByText(
+      "Finish or cancel credential replacement before retrying."
+    )).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(retry.disabled).toBe(false);
+    await user.click(retry);
+    await waitFor(() => expect(runJobCancellation).toHaveBeenCalledTimes(2));
   });
 
   it("freshly signs a retry when cancellation is unconfirmed", async () => {

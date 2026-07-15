@@ -10,6 +10,12 @@ export type JobCancellationAttempt = Readonly<{
   apiOrigin: string;
 }>;
 
+export type JobCancellationRetryBlock =
+  | "api-origin"
+  | "actor"
+  | "credential-import"
+  | "credential-not-ready";
+
 export type JobCancellationNotTracked = Readonly<{
   status: "not-tracked";
   message: string;
@@ -337,6 +343,21 @@ export function jobCancellationActorMatches(
   actorRef: string | null
 ): boolean {
   return "actorRef" in state && state.actorRef === actorRef;
+}
+
+export function jobCancellationRetryBlock(
+  attempt: JobCancellationAttempt,
+  context: Readonly<{
+    apiOrigin: string;
+    actorRef: string | null;
+    credentialImportOpen: boolean;
+    credentialReady: boolean;
+  }>
+): JobCancellationRetryBlock | null {
+  if (attempt.apiOrigin !== context.apiOrigin) return "api-origin";
+  if (attempt.actorRef !== context.actorRef) return "actor";
+  if (context.credentialImportOpen) return "credential-import";
+  return context.credentialReady ? null : "credential-not-ready";
 }
 
 export function hasUnresolvedJobCancellationEvidence(
