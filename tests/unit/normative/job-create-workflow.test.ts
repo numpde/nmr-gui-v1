@@ -8,9 +8,9 @@ import {
   editJobCreateDraft,
   jobCreateCanChangeScope,
   jobCreateDraft,
-  jobCreateCanRetryAtOrigin,
   jobCreateHasTabLocalRecovery,
   jobCreateLocksCredential,
+  jobCreateRetryDecision,
   markJobCreateAwaitingConfirmation,
   observeJobCreateFromSnapshot,
   recordJobCreatePreHandoffFailure,
@@ -49,6 +49,13 @@ const ATTEMPT: PreparedJobCreateAttempt = {
   url: "https://api.example.test/v1/jobs"
 };
 
+const RETRY_CONTEXT = {
+  apiOrigin: "https://api.example.test",
+  actorRef: "actor:one",
+  credentialImportOpen: false,
+  scopeRefreshRunning: false
+};
+
 describe("Job-create workflow", () => {
   it("identifies only states whose exact recovery is tab-local", () => {
     const editing = createJobCreateWorkflow(DRAFT);
@@ -66,6 +73,43 @@ describe("Job-create workflow", () => {
     expect(jobCreateHasTabLocalRecovery(
       stopTrackingJobCreate(unconfirmed)
     )).toBe(true);
+  });
+
+  it("owns retry admission and blocker precedence", () => {
+    const editing = createJobCreateWorkflow(DRAFT);
+    const unconfirmed = stopWaitingForJobCreate(
+      markJobCreateAwaitingConfirmation(beginJobCreateSigning(editing, ATTEMPT))
+    );
+
+    expect(jobCreateRetryDecision(editing, RETRY_CONTEXT)).toEqual({
+      status: "unavailable"
+    });
+    expect(jobCreateRetryDecision(unconfirmed, RETRY_CONTEXT)).toEqual({
+      status: "ready",
+      workflow: unconfirmed
+    });
+    expect(jobCreateRetryDecision(unconfirmed, {
+      ...RETRY_CONTEXT,
+      apiOrigin: "https://next.example.test",
+      actorRef: "actor:other",
+      credentialImportOpen: true,
+      scopeRefreshRunning: true
+    })).toMatchObject({ status: "blocked", reason: "api-origin" });
+    expect(jobCreateRetryDecision(unconfirmed, {
+      ...RETRY_CONTEXT,
+      actorRef: "actor:other",
+      credentialImportOpen: true,
+      scopeRefreshRunning: true
+    })).toMatchObject({ status: "blocked", reason: "actor" });
+    expect(jobCreateRetryDecision(unconfirmed, {
+      ...RETRY_CONTEXT,
+      credentialImportOpen: true,
+      scopeRefreshRunning: true
+    })).toMatchObject({ status: "blocked", reason: "credential-import" });
+    expect(jobCreateRetryDecision(unconfirmed, {
+      ...RETRY_CONTEXT,
+      scopeRefreshRunning: true
+    })).toMatchObject({ status: "blocked", reason: "scope-refresh" });
   });
 
   it("observes an uncertain create only when retained request and snapshot match", async () => {
@@ -369,10 +413,14 @@ describe("Job-create workflow", () => {
       attempt: ATTEMPT,
       uncertainty: { cause: "stopped-waiting" }
     });
-    expect(jobCreateCanRetryAtOrigin(changed, "https://next.example.test"))
-      .toBe(false);
-    expect(jobCreateCanRetryAtOrigin(changed, "https://api.example.test"))
-      .toBe(true);
+    expect(jobCreateRetryDecision(changed, {
+      ...RETRY_CONTEXT,
+      apiOrigin: "https://next.example.test"
+    })).toMatchObject({ status: "blocked", reason: "api-origin" });
+    expect(jobCreateRetryDecision(changed, RETRY_CONTEXT)).toMatchObject({
+      status: "ready",
+      workflow: changed
+    });
   });
 
   it("rotates a rejected retry identity if the origin changes during signing", () => {

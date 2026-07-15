@@ -126,12 +126,12 @@ import {
   ensureJobCreateIdentity,
   jobCreateCanChangeScope,
   jobCreateCanEdit,
-  jobCreateCanRetryAsActor,
-  jobCreateCanRetryAtOrigin,
   jobCreateDraft,
   jobCreateHasTabLocalRecovery,
   jobCreateLocksCredential,
   jobCreateMessage,
+  jobCreateRetryBlockedMessage,
+  jobCreateRetryDecision,
   markJobCreateAwaitingConfirmation,
   observeJobCreateFromSnapshot,
   recordJobCreatePortFailure,
@@ -148,6 +148,7 @@ import {
   stopWaitingForJobCreate,
   type JobCreateDraft,
   type JobCreateIdentity,
+  type JobCreateRetryDecision,
   type JobCreateSigningWorkflow,
   type JobCreateWorkflow,
   type PreparedJobCreateAttempt
@@ -1983,19 +1984,8 @@ export function NmrWorkspace({
   }
 
   function retrySameJobSubmission() {
-    if (
-      importMode !== null ||
-      projectDiscovery.status === "running" ||
-      analysisKindDiscovery.status === "running" ||
-      !jobCreateCanRetryAtOrigin(jobCreate, apiClient.origin) ||
-      !jobCreateCanRetryAsActor(
-        jobCreate,
-        credential?.principalRef ?? null
-      )
-    ) {
-      return;
-    }
-    const signing = retryJobCreateUnchanged(jobCreate);
+    if (jobCreateRetry.status !== "ready") return;
+    const signing = retryJobCreateUnchanged(jobCreateRetry.workflow);
     setJobCreate(signing);
     void executeJobCreateSigning(signing);
   }
@@ -2227,6 +2217,14 @@ export function NmrWorkspace({
     credentialRevision,
     apiClient.origin
   );
+  const jobCreateRetry = jobCreateRetryDecision(jobCreate, {
+    apiOrigin: apiClient.origin,
+    actorRef: credential?.principalRef ?? null,
+    credentialImportOpen: importMode !== null,
+    scopeRefreshRunning:
+      projectDiscovery.status === "running" ||
+      analysisKindDiscovery.status === "running"
+  });
   const cancellationRetryBlock =
     jobCancellation.status === "unconfirmed"
       ? jobCancellationRetryBlock(jobCancellation, {
@@ -2456,10 +2454,7 @@ export function NmrWorkspace({
         analysisResultRead={analysisResultRead}
         jobCreateDraft={currentJobCreateDraft}
         jobCreate={jobCreate}
-        scopeRefreshRunning={
-          projectDiscovery.status === "running" ||
-          analysisKindDiscovery.status === "running"
-        }
+        jobCreateRetry={jobCreateRetry}
         credentialImportOpen={importMode !== null}
         verboseLogging={verboseLogging}
         developerSnapshot={developerSnapshot}
@@ -2542,7 +2537,7 @@ function WorkspacePanel({
   analysisResultRead,
   jobCreateDraft,
   jobCreate,
-  scopeRefreshRunning,
+  jobCreateRetry,
   credentialImportOpen,
   verboseLogging,
   developerSnapshot,
@@ -2596,7 +2591,7 @@ function WorkspacePanel({
   analysisResultRead: AnalysisResultReadState;
   jobCreateDraft: JobCreateDraft;
   jobCreate: JobCreateWorkflow;
-  scopeRefreshRunning: boolean;
+  jobCreateRetry: JobCreateRetryDecision;
   credentialImportOpen: boolean;
   verboseLogging: boolean;
   developerSnapshot: DeveloperSnapshot | null;
@@ -2659,19 +2654,6 @@ function WorkspacePanel({
     }
     return visible;
   });
-  const jobCreateOriginAllowsRetry = jobCreateCanRetryAtOrigin(
-    jobCreate,
-    apiOrigin
-  );
-  const jobCreateActorAllowsRetry = jobCreateCanRetryAsActor(
-    jobCreate,
-    currentPrincipalRef
-  );
-  const jobCreateHasRetry =
-    jobCreate.tag === "unconfirmed" || jobCreate.tag === "rejected";
-  const jobCreateRetryOrigin = jobCreateHasRetry
-    ? new URL(jobCreate.attempt.url).origin
-    : null;
   const jobCreateNotTrackedOriginMatches =
     jobCreate.tag !== "not-tracked" ||
     new URL(jobCreate.attempt.url).origin === apiOrigin;
@@ -2683,33 +2665,11 @@ function WorkspacePanel({
     jobCreateNotTrackedOriginMatches &&
     jobCreateNotTrackedActorMatches &&
     !credentialImportOpen;
-  const jobCreateRetryBlock = !jobCreateHasRetry
-    ? null
-    : !jobCreateOriginAllowsRetry
-      ? "origin"
-      : !jobCreateActorAllowsRetry
-        ? "actor"
-        : credentialImportOpen
-          ? "credential-import"
-          : scopeRefreshRunning
-            ? "scope-refresh"
-            : null;
-  const jobCreateRetryAllowed =
-    jobCreateHasRetry && jobCreateRetryBlock === null;
-  let jobCreateStatusMessage = jobCreateMessage(jobCreate);
-  if (jobCreateRetryBlock === "origin") {
-    jobCreateStatusMessage =
-      `This submission targets a different API origin. Restore ${jobCreateRetryOrigin} to retry the preserved submission.`;
-  } else if (jobCreateRetryBlock === "actor" && jobCreateHasRetry) {
-    jobCreateStatusMessage =
-      `This submission was signed as ${jobCreate.attempt.actorRef}. Import a credential for that principal to retry the preserved submission.`;
-  } else if (jobCreateRetryBlock === "credential-import") {
-    jobCreateStatusMessage +=
-      " Finish or cancel credential replacement before retrying.";
-  } else if (jobCreateRetryBlock === "scope-refresh") {
-    jobCreateStatusMessage +=
-      " Wait for the scope refresh to finish before retrying.";
-  }
+  const jobCreateRetryAllowed = jobCreateRetry.status === "ready";
+  const jobCreateStatusMessage =
+    jobCreateRetry.status === "blocked"
+      ? jobCreateRetryBlockedMessage(jobCreateRetry)
+      : jobCreateMessage(jobCreate);
   const jobCreateNextActionRef = useRef<HTMLButtonElement>(null);
   const jobCreateEditingRef = useRef<HTMLTextAreaElement>(null);
   const jobCreateRecoveryStatusRef = useRef<HTMLSpanElement>(null);
@@ -3069,7 +3029,7 @@ function WorkspacePanel({
               className="secondary-button"
               ref={jobCreateNextActionRef}
               onClick={onRetrySameJobSubmission}
-              disabled={credentialImportOpen || !jobCreateRetryAllowed}
+              disabled={!jobCreateRetryAllowed}
             >
               Try same submission again
             </button>

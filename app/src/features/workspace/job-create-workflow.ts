@@ -98,6 +98,26 @@ export type JobCreateWorkflow =
       snapshot: JobSnapshot;
     };
 
+type JobCreateRetryableWorkflow = Extract<
+  JobCreateWorkflow,
+  { tag: "rejected" | "unconfirmed" }
+>;
+
+export type JobCreateRetryBlock =
+  | "api-origin"
+  | "actor"
+  | "credential-import"
+  | "scope-refresh";
+
+export type JobCreateRetryDecision =
+  | { status: "unavailable" }
+  | {
+      status: "blocked";
+      reason: JobCreateRetryBlock;
+      workflow: JobCreateRetryableWorkflow;
+    }
+  | { status: "ready"; workflow: JobCreateRetryableWorkflow };
+
 export type JobCreateSigningWorkflow = Extract<
   JobCreateWorkflow,
   { tag: "signing" }
@@ -517,24 +537,47 @@ export function jobCreateHasTabLocalRecovery(
   );
 }
 
-export function jobCreateCanRetryAtOrigin(
+export function jobCreateRetryDecision(
   workflow: JobCreateWorkflow,
-  apiOrigin: string
-): boolean {
-  return (
-    (workflow.tag === "rejected" || workflow.tag === "unconfirmed") &&
-    new URL(workflow.attempt.url).origin === apiOrigin
-  );
+  context: Readonly<{
+    apiOrigin: string;
+    actorRef: string | null;
+    credentialImportOpen: boolean;
+    scopeRefreshRunning: boolean;
+  }>
+): JobCreateRetryDecision {
+  if (workflow.tag !== "rejected" && workflow.tag !== "unconfirmed") {
+    return { status: "unavailable" };
+  }
+  const reason =
+    new URL(workflow.attempt.url).origin !== context.apiOrigin
+      ? "api-origin"
+      : workflow.attempt.actorRef !== context.actorRef
+        ? "actor"
+        : context.credentialImportOpen
+          ? "credential-import"
+          : context.scopeRefreshRunning
+            ? "scope-refresh"
+            : null;
+  return reason === null
+    ? { status: "ready", workflow }
+    : { status: "blocked", reason, workflow };
 }
 
-export function jobCreateCanRetryAsActor(
-  workflow: JobCreateWorkflow,
-  actorRef: string | null
-): boolean {
-  return (
-    (workflow.tag === "rejected" || workflow.tag === "unconfirmed") &&
-    workflow.attempt.actorRef === actorRef
-  );
+export function jobCreateRetryBlockedMessage(
+  decision: Extract<JobCreateRetryDecision, { status: "blocked" }>
+): string {
+  const { workflow } = decision;
+  switch (decision.reason) {
+    case "api-origin":
+      return `This submission targets a different API origin. Restore ${new URL(workflow.attempt.url).origin} to retry the preserved submission.`;
+    case "actor":
+      return `This submission was signed as ${workflow.attempt.actorRef}. Import a credential for that principal to retry the preserved submission.`;
+    case "credential-import":
+      return `${jobCreateMessage(workflow)} — Finish or cancel credential replacement before retrying.`;
+    case "scope-refresh":
+      return `${jobCreateMessage(workflow)} — Wait for the scope refresh to finish before retrying.`;
+  }
 }
 
 export function jobCreateMessage(workflow: JobCreateWorkflow): string {

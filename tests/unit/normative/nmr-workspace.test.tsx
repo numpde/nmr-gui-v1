@@ -2646,7 +2646,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect((retry as HTMLButtonElement).disabled).toBe(true);
     expect(
       screen.getByText(
-        "Not accepted (409): Temporary conflict Wait for the scope refresh to finish before retrying."
+        "Not accepted (409): Temporary conflict — Wait for the scope refresh to finish before retrying."
       )
     ).toBeTruthy();
     await user.click(retry);
@@ -2760,7 +2760,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(retry.disabled).toBe(true);
     expect(
       screen.getByText(
-        "Not accepted (409): Temporary conflict Finish or cancel credential replacement before retrying."
+        "Not accepted (409): Temporary conflict — Finish or cancel credential replacement before retrying."
       )
     ).toBeTruthy();
 
