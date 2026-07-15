@@ -3,9 +3,9 @@ import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 import type { ApiClient } from "./client";
 import {
   isPublicNonEmptyText,
-  isSafeIntegerInRange,
-  parseCanonicalBase64
+  isSafeIntegerInRange
 } from "./api-scalars";
+import { parseCanonicalBase64 } from "./canonical-base64";
 import {
   isAnalysisResultRef,
   type AnalysisResultRef

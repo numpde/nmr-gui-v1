@@ -13,6 +13,7 @@ import {
   isResourceRef,
   RESOURCE_REF_PATTERN
 } from "./api-scalars";
+import { CANONICAL_BASE64_PATTERN } from "./canonical-base64";
 import {
   ANALYSIS_KIND_LIST_CURSOR_PATTERN,
   ANALYSIS_RESULT_LIST_CURSOR_PATTERN,
@@ -2598,8 +2599,7 @@ function hasCanonicalBase64Property(
     property.type === "string" &&
     property.minLength === 1 &&
     property.maxLength === 1_048_576 &&
-    property.pattern ===
-      "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?(?![\\s\\S])" &&
+    property.pattern === CANONICAL_BASE64_PATTERN &&
     property.contentEncoding === "base64"
   );
 }

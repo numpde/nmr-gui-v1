@@ -80,6 +80,7 @@ describe("Job AnalysisResult read API boundary", () => {
     ["wrong schema", body({ result_schema_id: "other" })],
     ["wrong metadata length", body({ result_byte_length: 4 })],
     ["noncanonical base64", body({ canonical_result_base64: "aGVsbG8" })],
+    ["noncanonical base64 pad bits", body({ canonical_result_base64: "aGVsbG9=" })],
     ["base64 whitespace", body({ canonical_result_base64: "aGVs bG8=" })],
     ["base64 trailing newline", body({ canonical_result_base64: "aGVsbG8=\n" })],
     ["decoded length mismatch", body({ canonical_result_base64: "aGk=" })],
