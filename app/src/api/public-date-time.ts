@@ -1,36 +1,25 @@
-const PUBLIC_DATE_TIME_RE =
-  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+import { getPublicDateTimePattern } from "./contract";
+
+const PUBLIC_DATE_TIME_RE = new RegExp(getPublicDateTimePattern());
 
 export function isPublicDateTimeString(value: unknown): value is string {
   if (typeof value !== "string") {
     return false;
   }
-  const match = PUBLIC_DATE_TIME_RE.exec(value);
-  if (match === null) {
+  if (!PUBLIC_DATE_TIME_RE.test(value)) {
     return false;
   }
-  const [, yearText, monthText, dayText, hourText, minuteText, secondText] =
-    match;
-  const year = Number(yearText);
-  const month = Number(monthText);
-  const day = Number(dayText);
-  const hour = Number(hourText);
-  const minute = Number(minuteText);
-  const second = Number(secondText);
-  if (
-    month < 1 ||
-    month > 12 ||
-    day < 1 ||
-    day > daysInMonth(year, month) ||
-    hour > 23 ||
-    minute > 59 ||
-    second > 59
-  ) {
-    return false;
-  }
-  return !Number.isNaN(Date.parse(value));
+  const year = Number(value.slice(0, 4));
+  const month = Number(value.slice(5, 7));
+  const day = Number(value.slice(8, 10));
+  return day <= daysInMonth(year, month);
 }
 
 function daysInMonth(year: number, month: number): number {
-  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+  if (month === 2) return isLeapYear(year) ? 29 : 28;
+  return [4, 6, 9, 11].includes(month) ? 30 : 31;
+}
+
+function isLeapYear(year: number): boolean {
+  return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
 }

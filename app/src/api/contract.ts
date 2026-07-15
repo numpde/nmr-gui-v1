@@ -280,6 +280,22 @@ export function getProblemResponseContract(): ProblemResponseContract {
   };
 }
 
+export function getPublicDateTimePattern(): string {
+  const schema = getComponentSchema("PublicDateTime");
+  if (
+    !schema ||
+    !hasExactKeys(schema, ["format", "pattern", "type"]) ||
+    schema.type !== "string" ||
+    schema.format !== "date-time" ||
+    typeof schema.pattern !== "string"
+  ) {
+    throw new Error(
+      "API contract PublicDateTime must publish its canonical date-time pattern."
+    );
+  }
+  return schema.pattern;
+}
+
 type AuthenticationVerificationOperation = {
   method: "GET";
   pathTemplate: typeof AUTHENTICATION_VERIFICATION_PATH_TEMPLATE;

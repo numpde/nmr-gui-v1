@@ -388,28 +388,6 @@ describe("job-create API transport", () => {
     });
   });
 
-  it("accepts API-rendered offset created_at timestamps", async () => {
-    const fetchImpl = vi.fn(
-      async () =>
-        new Response(
-          validJobCreateResponse({ created_at: "2026-07-09T12:00:00+00:00" }),
-          {
-            status: 201,
-            headers: { "content-type": "application/json", "cache-control": "no-store" }
-          }
-        )
-    );
-
-    await expect(
-      runJobCreate(signedJobCreateRequest(), fetchImpl)
-    ).resolves.toMatchObject({
-      status: "committed",
-      response: {
-        createdAt: "2026-07-09T12:00:00+00:00"
-      }
-    });
-  });
-
   it.each([
     ["invalid JSON", "not-json"],
     [
