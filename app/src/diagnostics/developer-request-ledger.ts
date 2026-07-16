@@ -1,4 +1,6 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
+
+import { usePublishedState } from "../ui/use-published-state";
 
 export const DEVELOPER_REQUEST_HISTORY_LIMIT = 20;
 
@@ -37,33 +39,22 @@ export function useDeveloperRequestLedger<Snapshot extends OwnedSnapshot>(
   now: () => string = currentTimestamp
 ) {
   const nextRequestRunId = useRef(0);
-  const historyRef = useRef<DeveloperRequestHistoryEntry<Snapshot>[]>([]);
-  const focusedRequestRunIdRef = useRef<number | null>(null);
-  const [history, setHistory] = useState(historyRef.current);
-  const [focusedRequestRunId, setFocusedRequestRunId] = useState<number | null>(
-    null
-  );
-
-  function publishHistory(
-    revision: (
-      current: readonly DeveloperRequestHistoryEntry<Snapshot>[]
-    ) => DeveloperRequestHistoryEntry<Snapshot>[]
-  ) {
-    const next = revision(historyRef.current);
-    historyRef.current = next;
-    setHistory(next);
-  }
-
-  function focus(requestRunId: number | null) {
-    focusedRequestRunIdRef.current = requestRunId;
-    setFocusedRequestRunId(requestRunId);
-  }
+  const {
+    state: history,
+    read: readHistory,
+    revise: reviseHistory
+  } = usePublishedState<DeveloperRequestHistoryEntry<Snapshot>[]>([]);
+  const {
+    state: focusedRequestRunId,
+    read: readFocusedRequestRunId,
+    publish: focus
+  } = usePublishedState<number | null>(null);
 
   function readFocusedRequest() {
-    const requestRunId = focusedRequestRunIdRef.current;
+    const requestRunId = readFocusedRequestRunId();
     return requestRunId === null
       ? undefined
-      : historyRef.current.find((entry) => entry.requestRunId === requestRunId);
+      : readHistory().find((entry) => entry.requestRunId === requestRunId);
   }
 
   function begin(): number {
@@ -73,7 +64,7 @@ export function useDeveloperRequestLedger<Snapshot extends OwnedSnapshot>(
   }
 
   function publish(snapshot: Snapshot, requestRunId: number) {
-    publishHistory((current) =>
+    reviseHistory((current) =>
       retainDeveloperRequest(current, requestRunId, now(), snapshot)
     );
     if (nextRequestRunId.current === requestRunId) focus(requestRunId);
@@ -81,7 +72,7 @@ export function useDeveloperRequestLedger<Snapshot extends OwnedSnapshot>(
 
   function publishOrClear(snapshot: Snapshot | null, requestRunId: number) {
     if (snapshot === null) {
-      if (focusedRequestRunIdRef.current === requestRunId) focus(null);
+      if (readFocusedRequestRunId() === requestRunId) focus(null);
     } else {
       publish(snapshot, requestRunId);
     }
@@ -92,7 +83,7 @@ export function useDeveloperRequestLedger<Snapshot extends OwnedSnapshot>(
     owner: Snapshot["owner"],
     revision: (snapshot: Snapshot) => Snapshot
   ) {
-    publishHistory((current) => current.map((entry) =>
+    reviseHistory((current) => current.map((entry) =>
       entry.requestRunId === requestRunId && entry.snapshot.owner === owner
         ? { ...entry, snapshot: revision(entry.snapshot) }
         : entry

@@ -266,7 +266,7 @@ import {
   type ProjectSelectionTarget
 } from "./project-discovery-state";
 import { createRequestLifetimeRegistry } from "./request-lifetime";
-import { usePublishedState } from "./use-published-state";
+import { usePublishedState } from "../../ui/use-published-state";
 import type {
   DiscoveryFailure,
   SignedReadFailureState

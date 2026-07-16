@@ -2,7 +2,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { usePublishedState } from "../../../src/features/workspace/use-published-state";
+import { usePublishedState } from "../../../src/ui/use-published-state";
 
 describe("published state authority", () => {
   it("publishes synchronously to command readers", () => {
