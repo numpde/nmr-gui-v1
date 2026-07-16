@@ -1,5 +1,11 @@
-import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
-import type { JobAnalysisResultReadSuccess } from "../../api/job-analysis-result-read";
+import type {
+  AnalysisResultListItem,
+  JobAnalysisResultListResult
+} from "../../api/job-analysis-result-list";
+import type {
+  JobAnalysisResultReadResult,
+  JobAnalysisResultReadSuccess
+} from "../../api/job-analysis-result-read";
 import type { AnalysisResultRef } from "../../api/analysis-result-ref";
 import type { AnalysisResultListCursorToken } from "../../api/list-cursor-token";
 import {
@@ -12,6 +18,7 @@ import {
   sameJobRequestScope,
   type JobRequestScope
 } from "../workspace/job-request-scope";
+import type { ReadUpdate } from "../workspace/read-update";
 
 type AnalysisResultFailure = JobRequestScope & {
   status: "error";
@@ -70,6 +77,12 @@ export type AnalysisResultListReadTarget = ReadTarget<
   JobRequestScope,
   AnalysisResultListCursorToken
 >;
+type AnalysisResultListTransitionResult =
+  | Extract<JobAnalysisResultListResult, { status: "success" }>
+  | Readonly<{ status: "error"; message: string }>;
+type AnalysisResultReadTransitionResult =
+  | Extract<JobAnalysisResultReadResult, { status: "success" }>
+  | Readonly<{ status: "error"; message: string }>;
 
 export function analysisResultRequestScope(
   state: AnalysisResultListState
@@ -149,4 +162,152 @@ export function sameAnalysisResultItem(
     left.resultByteLength === right.resultByteLength &&
     left.createdAt === right.createdAt
   );
+}
+
+export function analysisResultItemsForScope(
+  state: AnalysisResultListState,
+  scope: JobRequestScope
+): AnalysisResultListItem[] {
+  return state.status !== "idle" && sameJobRequestScope(state, scope)
+    ? state.results
+    : [];
+}
+
+export function analysisResultListUpdateFromResult(
+  result: AnalysisResultListTransitionResult,
+  scope: JobRequestScope,
+  previousResults: AnalysisResultListItem[],
+  cursor?: AnalysisResultListCursorToken
+): ReadUpdate<AnalysisResultListState> {
+  if (result.status === "success") {
+    if (result.response.jobRef !== scope.jobRef) {
+      const rejection = {
+        cause: "malformed-response" as const,
+        responseStatus: result.httpStatus,
+        message: "AnalysisResult-list response Job did not match the request."
+      };
+      return {
+        state: {
+          status: "error",
+          ...scope,
+          results: previousResults,
+          ...(cursor === undefined ? {} : { retryCursor: cursor }),
+          message: rejection.message
+        },
+        rejection
+      };
+    }
+    const results = reconcileAnalysisResultItems(
+      previousResults,
+      result.response.results,
+      cursor !== undefined
+    );
+    if (results === undefined) {
+      const rejection = {
+        cause: "aggregation-conflict" as const,
+        responseStatus: result.httpStatus,
+        message:
+          "Conflicting metadata was returned for a previously verified AnalysisResult."
+      };
+      return {
+        state: {
+          status: "error",
+          ...scope,
+          results: previousResults,
+          ...(cursor === undefined ? {} : { retryCursor: cursor }),
+          message: rejection.message
+        },
+        rejection
+      };
+    }
+    return {
+      state: {
+        status: "success",
+        ...scope,
+        results,
+        nextCursor: result.response.nextCursor
+      },
+      rejection: null
+    };
+  }
+  return {
+    state: {
+      status: "error",
+      ...scope,
+      results: previousResults,
+      ...(cursor === undefined ? {} : { retryCursor: cursor }),
+      message: result.message
+    },
+    rejection: null
+  };
+}
+
+export function analysisResultReadStateFromResult(
+  result: AnalysisResultReadTransitionResult,
+  scope: JobRequestScope,
+  item: AnalysisResultListItem
+): ReadUpdate<AnalysisResultReadState> {
+  if (result.status !== "success") {
+    return {
+      state: { status: "error", ...scope, item, message: result.message },
+      rejection: null
+    };
+  }
+  if (!analysisResultReadMatches(result.response, scope, item)) {
+    const rejection = {
+      cause: "malformed-response" as const,
+      responseStatus: result.httpStatus,
+      message: "AnalysisResult response did not match the selected result."
+    };
+    return {
+      state: {
+        status: "error",
+        ...scope,
+        item,
+        message: rejection.message
+      },
+      rejection
+    };
+  }
+  return {
+    state: { status: "success", ...scope, response: result.response },
+    rejection: null
+  };
+}
+
+function analysisResultReadMatches(
+  response: JobAnalysisResultReadSuccess,
+  scope: JobRequestScope,
+  item: AnalysisResultListItem
+): boolean {
+  return response.jobRef === scope.jobRef &&
+    response.analysisResultRef === item.analysisResultRef &&
+    response.resultSchemaId === item.resultSchemaId &&
+    response.resultFingerprint === item.resultFingerprint &&
+    response.resultByteLength === item.resultByteLength &&
+    response.createdAt === item.createdAt;
+}
+
+function reconcileAnalysisResultItems(
+  previous: readonly AnalysisResultListItem[],
+  incoming: readonly AnalysisResultListItem[],
+  appendPage: boolean
+): AnalysisResultListItem[] | undefined {
+  const knownByRef = new Map(
+    previous.map((item) => [item.analysisResultRef, item])
+  );
+  const reconciled = appendPage ? [...previous] : [];
+  const seen = new Set(reconciled.map((item) => item.analysisResultRef));
+  for (const item of incoming) {
+    const prior = knownByRef.get(item.analysisResultRef);
+    if (prior !== undefined && !sameAnalysisResultItem(prior, item)) {
+      return undefined;
+    }
+    knownByRef.set(item.analysisResultRef, item);
+    if (!seen.has(item.analysisResultRef)) {
+      reconciled.push(item);
+      seen.add(item.analysisResultRef);
+    }
+  }
+  return reconciled;
 }

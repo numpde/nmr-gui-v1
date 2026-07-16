@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { requireResourceRef } from "../../../src/api/resource-ref";
 import {
   admitProjectSelection,
+  projectItemsForScope,
+  projectDiscoveryStateFromResult,
   projectPageTarget,
   projectSelectionTarget,
   runningProjectDiscovery,
@@ -46,6 +48,7 @@ describe("Project discovery authority", () => {
 
   it("rejects unknown membership, changed scope, and running pages", () => {
     const selected = projectSelectionTarget(state(), PROJECT_REF)!;
+    expect(projectItemsForScope(state(), SCOPE)).toEqual(state().projects);
     expect(projectSelectionTarget(
       state(),
       requireResourceRef("missing Project", "project:missing")
@@ -57,5 +60,38 @@ describe("Project discovery authority", () => {
     expect(projectPageTarget(
       runningProjectDiscovery(SCOPE, state().projects, CURSOR)
     )).toBeUndefined();
+    expect(projectItemsForScope(state(), {
+      ...SCOPE,
+      credentialRevision: 2
+    })).toEqual([]);
+  });
+
+  it("owns page aggregation and retained failure state", () => {
+    expect(projectDiscoveryStateFromResult({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: "nmr.project.list.response.v1",
+        projects: [
+          { projectRef: PROJECT_REF },
+          { projectRef: requireResourceRef("next Project", "project:next") }
+        ],
+        nextCursor: null
+      }
+    }, SCOPE, state().projects, CURSOR)).toMatchObject({
+      status: "success",
+      projects: [
+        { projectRef: PROJECT_REF },
+        { projectRef: "project:next" }
+      ]
+    });
+    expect(projectDiscoveryStateFromResult({
+      status: "network-error",
+      message: "Safe failure."
+    }, SCOPE, state().projects, CURSOR)).toMatchObject({
+      status: "network-error",
+      projects: state().projects,
+      retryCursor: CURSOR
+    });
   });
 });

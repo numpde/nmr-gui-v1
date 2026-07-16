@@ -4,10 +4,13 @@ import { requireAnalysisKindRef } from "../../../src/api/analysis-kind-ref";
 import { requireResourceRef } from "../../../src/api/resource-ref";
 import {
   admitAnalysisKindSelection,
+  analysisKindDiscoveryUpdateFromResult,
+  analysisKindItemsForScope,
   analysisKindSelectionTarget,
   type AnalysisKindDiscoveryState
 } from "../../../src/features/workspace/analysis-kind-discovery-state";
 import type { ProjectRequestScope } from "../../../src/features/workspace/project-request-scope";
+import { testAnalysisKindListCursor } from "../helpers/list-cursor-token";
 
 const SCOPE = {
   apiOrigin: "https://api.example.test",
@@ -52,10 +55,34 @@ describe("AnalysisKind selection authority", () => {
 
   it("rejects selection removed from live evidence", () => {
     const target = analysisKindSelectionTarget(state(), KNOWN)!;
+    expect(analysisKindItemsForScope(state(), SCOPE)).toEqual(
+      state().analysisKinds
+    );
     expect(admitAnalysisKindSelection(state(), SCOPE, target)).toEqual(target);
     expect(admitAnalysisKindSelection({
       ...state(),
       analysisKinds: []
     }, SCOPE, target)).toBeUndefined();
+    expect(analysisKindItemsForScope(state(), {
+      ...SCOPE,
+      projectRef: requireResourceRef("other Project", "project:other")
+    })).toEqual([]);
+  });
+
+  it("rejects conflicting retained metadata", () => {
+    const cursor = testAnalysisKindListCursor("page_two");
+    const update = analysisKindDiscoveryUpdateFromResult({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: "nmr.analysis_kind.list.response.v1",
+        projectRef: SCOPE.projectRef,
+        analysisKinds: [{ analysisKindRef: KNOWN, name: "Changed" }],
+        nextCursor: null
+      }
+    }, SCOPE, state().analysisKinds, cursor);
+    expect(update.state.status).toBe("aggregation-conflict");
+    expect(update.state).toMatchObject({ retryCursor: cursor });
+    expect(update.rejection?.cause).toBe("aggregation-conflict");
   });
 });

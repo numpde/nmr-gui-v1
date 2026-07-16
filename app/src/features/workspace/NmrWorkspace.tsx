@@ -89,12 +89,6 @@ import {
   createJobRef,
   type JobRef
 } from "../../api/job-ref";
-import type {
-  AnalysisKindListCursorToken,
-  AnalysisResultListCursorToken,
-  JobListCursorToken,
-  ProjectListCursorToken
-} from "../../api/list-cursor-token";
 import type { ResourceRef } from "../../api/resource-ref";
 import {
   buildJobListUrl,
@@ -111,13 +105,11 @@ import {
 import {
   buildProjectListUrl,
   runProjectList,
-  type ProjectListItem,
   type ProjectListResult
 } from "../../api/project-list";
 import {
   buildAnalysisKindListUrl,
   runAnalysisKindList,
-  type AnalysisKindListItem,
   type AnalysisKindListResult
 } from "../../api/analysis-kind-list";
 import {
@@ -142,8 +134,10 @@ import type { ProblemResponseEvidence } from "../../problem/problem-response";
 import { AnalysisResultsPanel } from "../analysis-results/AnalysisResultsPanel";
 import {
   admitAnalysisResultRead,
+  analysisResultItemsForScope,
+  analysisResultListUpdateFromResult,
   analysisResultPageTarget,
-  sameAnalysisResultItem,
+  analysisResultReadStateFromResult,
   type AnalysisResultListReadTarget,
   type AnalysisResultListState,
   type AnalysisResultPageTarget,
@@ -208,8 +202,9 @@ import {
 } from "./job-create-runtime";
 import {
   admitAnalysisKindSelection,
+  analysisKindDiscoveryUpdateFromResult,
+  analysisKindItemsForScope,
   analysisKindPageTarget,
-  analysisKindRequestScope,
   analysisKindSelectionTarget,
   runningAnalysisKindDiscovery,
   type AnalysisKindDiscoveryState,
@@ -220,9 +215,10 @@ import {
 import {
   admitJobSelection,
   isCurrentJobList,
-  jobListResponseMatchesProject,
+  jobListUpdateFromResult,
   jobListPageTarget,
-  jobListRequestScope,
+  jobListResponseForScope,
+  markRetainedJobCancelled,
   retainedJobSelectionTarget,
   retainedJobPage,
   runningJobList,
@@ -250,7 +246,8 @@ import {
 } from "./credential-request-scope";
 import {
   admitProjectSelection,
-  projectDiscoveryScope,
+  projectDiscoveryStateFromResult,
+  projectItemsForScope,
   projectPageTarget,
   projectSelectionTarget,
   runningProjectDiscovery,
@@ -261,7 +258,11 @@ import {
 } from "./project-discovery-state";
 import { createRequestLifetimeRegistry } from "./request-lifetime";
 import { usePublishedState } from "./use-published-state";
-import type { DiscoveryFailure } from "./discovery-failure";
+import type {
+  DiscoveryFailure,
+  SignedReadFailureState
+} from "./discovery-failure";
+import type { ReadRejection } from "./read-update";
 import {
   discardMutationTrace,
   publishMutationTrace,
@@ -450,17 +451,6 @@ type JobCancellationDeveloperEvidence = MutationEvidenceLedger<
   "job-cancellation",
   JobCancellationDeveloperSnapshot
 >;
-
-type ReadRejection = {
-  cause: "aggregation-conflict" | "malformed-response";
-  responseStatus: number;
-  message: string;
-};
-
-type ReadUpdate<State> = {
-  state: State;
-  rejection: ReadRejection | null;
-};
 
 type SignedBodylessContext<Method extends "GET" | "PUT"> = {
   signedRequest: Awaited<ReturnType<typeof signRfc9421SigningMaterial>> & {
@@ -1414,12 +1404,7 @@ export function NmrWorkspace({
     const cursor = admitted.kind === "continuation"
       ? admitted.cursor
       : undefined;
-    const previousScope = projectDiscoveryScope(currentDiscovery);
-    const previousProjects =
-      previousScope !== undefined &&
-      sameCredentialRequestScope(previousScope, scope)
-        ? currentDiscovery.status === "idle" ? [] : currentDiscovery.projects
-        : [];
+    const previousProjects = projectItemsForScope(currentDiscovery, scope);
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
     const workflow = signedRequestLifetimes.begin("project-discovery");
     publishProjectDiscovery(
@@ -1455,10 +1440,11 @@ export function NmrWorkspace({
       failurePhase = "response-processing";
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
       const nextDiscovery = projectDiscoveryStateFromResult(
-        result,
+        result.status === "success"
+          ? result
+          : discoveryFailureFromResult(result, signed.renderSecrets),
         scope,
         previousProjects,
-        signed.renderSecrets,
         cursor
       );
       publishProjectDiscovery(nextDiscovery);
@@ -1537,13 +1523,7 @@ export function NmrWorkspace({
     );
     if (admitted === undefined) return;
     const cursor = admitted.kind === "continuation" ? admitted.cursor : undefined;
-    const previousScope = analysisKindRequestScope(currentDiscovery);
-    const previousKinds =
-      previousScope !== undefined && sameProjectRequestScope(previousScope, scope)
-        ? currentDiscovery.status === "idle"
-          ? []
-          : currentDiscovery.analysisKinds
-        : [];
+    const previousKinds = analysisKindItemsForScope(currentDiscovery, scope);
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
     const workflow = signedRequestLifetimes.begin("analysis-kind-discovery");
     publishAnalysisKindDiscovery(
@@ -1587,10 +1567,11 @@ export function NmrWorkspace({
       failurePhase = "response-processing";
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
       const update = analysisKindDiscoveryUpdateFromResult(
-        result,
+        result.status === "success"
+          ? result
+          : discoveryFailureFromResult(result, signed.renderSecrets),
         scope,
         previousKinds,
-        signed.renderSecrets,
         cursor
       );
       const nextDiscovery = update.state;
@@ -1675,17 +1656,7 @@ export function NmrWorkspace({
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
     const workflow = signedRequestLifetimes.begin("job-list");
 
-    const currentScope = jobListRequestScope(currentJobList);
-    const previousResponse =
-      currentScope !== undefined && sameProjectRequestScope(currentScope, scope)
-        ? currentJobList.status === "success"
-          ? currentJobList.response
-          : currentJobList.status === "running"
-            ? currentJobList.response
-            : "response" in currentJobList
-              ? currentJobList.response ?? null
-              : null
-        : null;
+    const previousResponse = jobListResponseForScope(currentJobList, scope);
     publishJobList(runningJobList(scope, previousResponse, cursor));
     let requestSnapshot: ReadDeveloperSnapshot | null = null;
     let failurePhase!: ReadFailurePhase;
@@ -1730,11 +1701,11 @@ export function NmrWorkspace({
         return;
       }
       const update = jobListUpdateFromResult(
-        result,
+        result.status === "success"
+          ? result
+          : discoveryFailureFromResult(result, signedJobList.renderSecrets),
         scope,
-        signedJobList.renderSecrets,
         previousResponse,
-        cursor !== undefined,
         cursor
       );
       const nextJobList = update.state;
@@ -2201,11 +2172,15 @@ export function NmrWorkspace({
       failurePhase = "response-processing";
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
       const update = analysisResultListUpdateFromResult(
-        result,
+        result.status === "success"
+          ? result
+          : {
+              status: "error",
+              message: redactedReadFailureMessage(result, signed.renderSecrets)
+            },
         scope,
         previousResults,
-        cursor,
-        signed.renderSecrets
+        cursor
       );
       publishAnalysisResults(update.state);
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
@@ -2317,18 +2292,25 @@ export function NmrWorkspace({
       );
       failurePhase = "response-processing";
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
-      publishAnalysisResultRead(
-        analysisResultReadStateFromResult(
-          result,
-          admitted.scope,
-          item,
-          signed.renderSecrets
-        )
+      const update = analysisResultReadStateFromResult(
+        result.status === "success"
+          ? result
+          : {
+              status: "error",
+              message: redactedReadFailureMessage(result, signed.renderSecrets)
+            },
+        admitted.scope,
+        item
       );
+      publishAnalysisResultRead(update.state);
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot({
           ...requestSnapshot,
-          ...developerSnapshotFromResult(result, signed.renderSecrets)
+          ...developerSnapshotFromReadUpdate(
+            result,
+            update.rejection,
+            signed.renderSecrets
+          )
         });
       }
       verboseLog({
@@ -5063,7 +5045,11 @@ function developerSnapshotFromResult(
 }
 
 function developerSnapshotFromReadUpdate(
-  result: AnalysisKindListResult | JobListResult | JobAnalysisResultListResult,
+  result:
+    | AnalysisKindListResult
+    | JobListResult
+    | JobAnalysisResultListResult
+    | JobAnalysisResultReadResult,
   rejection: ReadRejection | null,
   secrets: readonly string[]
 ): Pick<DeveloperSnapshot, "outcome"> {
@@ -5140,122 +5126,13 @@ function developerResponseOutcome(
   };
 }
 
-function projectDiscoveryStateFromResult(
-  result: ProjectListResult,
-  scope: CredentialRequestScope,
-  previousProjects: ProjectListItem[],
-  secrets: readonly string[],
-  retryCursor?: ProjectListCursorToken
-): ProjectDiscoveryState {
-  if (result.status === "success") {
-    return {
-      status: "success",
-      ...scope,
-      httpStatus: result.httpStatus,
-      projects:
-        retryCursor === undefined
-          ? result.response.projects
-          : appendUniqueBy(
-              previousProjects,
-              result.response.projects,
-              (item) => item.projectRef
-            ),
-      nextCursor: result.response.nextCursor
-    };
-  }
-  return {
-    ...discoveryFailureFromResult(result, secrets),
-    ...scope,
-    projects: previousProjects,
-    ...(retryCursor === undefined ? {} : { retryCursor })
-  };
-}
-
-function analysisKindDiscoveryUpdateFromResult(
-  result: AnalysisKindListResult,
-  scope: ProjectRequestScope,
-  previousKinds: AnalysisKindListItem[],
-  secrets: readonly string[],
-  retryCursor?: AnalysisKindListCursorToken
-): ReadUpdate<AnalysisKindDiscoveryState> {
-  if (result.status === "success") {
-    if (result.response.projectRef !== scope.projectRef) {
-      const rejection = {
-        cause: "malformed-response" as const,
-        responseStatus: result.httpStatus,
-        message: "Analysis-kind response Project did not match the request."
-      };
-      return {
-        state: {
-          status: "malformed-success",
-          ...scope,
-          httpStatus: result.httpStatus,
-          title: rejection.message,
-          analysisKinds: previousKinds,
-          ...(retryCursor === undefined ? {} : { retryCursor })
-        },
-        rejection
-      };
-    }
-    const analysisKinds = appendExactUniqueBy(
-      retryCursor === undefined ? [] : previousKinds,
-      result.response.analysisKinds,
-      (item) => item.analysisKindRef,
-      sameAnalysisKindItem
-    );
-    if (analysisKinds === undefined) {
-      const rejection = {
-        cause: "aggregation-conflict" as const,
-        responseStatus: result.httpStatus,
-        message: "Conflicting AnalysisKind metadata was returned."
-      };
-      return {
-        state: {
-          status: "aggregation-conflict",
-          httpStatus: result.httpStatus,
-          title: rejection.message,
-          ...scope,
-          analysisKinds: previousKinds,
-          ...(retryCursor === undefined ? {} : { retryCursor })
-        },
-        rejection
-      };
-    }
-    return {
-      state: {
-        status: "success",
-        httpStatus: result.httpStatus,
-        ...scope,
-        analysisKinds,
-        nextCursor: result.response.nextCursor
-      },
-      rejection: null
-    };
-  }
-  return {
-    state: {
-      ...discoveryFailureFromResult(result, secrets),
-      ...scope,
-      analysisKinds: previousKinds,
-      ...(retryCursor === undefined ? {} : { retryCursor })
-    },
-    rejection: null
-  };
-}
-
-function sameAnalysisKindItem(
-  left: AnalysisKindListItem,
-  right: AnalysisKindListItem
-): boolean {
-  return (
-    left.analysisKindRef === right.analysisKindRef && left.name === right.name
-  );
-}
-
 function discoveryFailureFromResult(
-  result: Exclude<ProjectListResult | AnalysisKindListResult, { status: "success" }>,
+  result: Exclude<
+    ProjectListResult | AnalysisKindListResult | JobListResult,
+    { status: "success" }
+  >,
   secrets: readonly string[]
-): DiscoveryFailure {
+): SignedReadFailureState {
   if (result.status === "network-error" || result.status === "timeout") {
     return { status: result.status, message: redactText(result.message, secrets) };
   }
@@ -5280,133 +5157,23 @@ function discoveryFailureFromResult(
   };
 }
 
-function appendUniqueBy<T>(
-  existing: readonly T[],
-  incoming: readonly T[],
-  identity: (item: T) => string
-): T[] {
-  const seen = new Set(existing.map(identity));
-  const appended = incoming.filter((item) => {
-    const key = identity(item);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-  return [...existing, ...appended];
-}
-
 function discoveryMessage(state: DiscoveryFailure, fallback: string): string {
   if ("title" in state) return `${fallback} (${state.httpStatus}): ${state.title}`;
   if (state.status === "response-too-large") return `${state.message} (${state.httpStatus})`;
   return state.message;
 }
 
-function jobListUpdateFromResult(
-  result: JobListResult,
-  scope: ProjectRequestScope,
-  secrets: readonly string[] = [],
-  previousResponse: JobListSuccess | null = null,
-  appendPage = false,
-  retryCursor?: JobListCursorToken
-): ReadUpdate<JobListState> {
-  const retained = retainedJobPage(previousResponse, retryCursor);
-  if (result.status === "network-error" || result.status === "timeout") {
-    return {
-      state: {
-        status: result.status,
-        ...scope,
-        message: redactText(result.message, secrets),
-        ...retained
-      },
-      rejection: null
-    };
-  }
-  if (result.status === "response-too-large") {
-    return {
-      state: {
-        status: result.status,
-        ...scope,
-        httpStatus: result.httpStatus,
-        message: redactText(result.message, secrets),
-        ...retained
-      },
-      rejection: null
-    };
-  }
-  if (result.status === "success") {
-    if (!jobListResponseMatchesProject(result.response, scope.projectRef)) {
-      const rejection = {
-        cause: "malformed-response" as const,
-        responseStatus: result.httpStatus,
-        message: "Job-list response Project did not match the request."
-      };
-      return {
-        state: {
-          status: "malformed-success",
-          ...scope,
-          httpStatus: result.httpStatus,
-          title: rejection.message,
-          ...retained
-        },
-        rejection
-      };
-    }
-    const jobs = reconcileJobListItems(
-      previousResponse?.jobs ?? [],
-      result.response.jobs,
-      appendPage
-    );
-    if (jobs === undefined) {
-      const rejection = {
-        cause: "aggregation-conflict" as const,
-        responseStatus: result.httpStatus,
-        message: "Conflicting Job metadata was returned."
-      };
-      return {
-        state: {
-          status: "aggregation-conflict",
-          ...scope,
-          httpStatus: result.httpStatus,
-          title: rejection.message,
-          ...retained
-        },
-        rejection
-      };
-    }
-    return {
-      state: {
-        ...result,
-        ...scope,
-        response: {
-          ...result.response,
-          jobs
-        }
-      },
-      rejection: null
-    };
-  }
-  if (result.status === "authentication-failure") {
-    return {
-      state: {
-        status: result.status,
-        ...scope,
-        httpStatus: result.httpStatus,
-        title: redactText(result.problem.title, secrets),
-        ...retained
-      },
-      rejection: null
-    };
-  }
-  return {
-    state: {
-      status: result.status,
-      ...scope,
-      httpStatus: result.httpStatus,
-      title: redactText(result.problem.title, secrets),
-      ...retained
-    },
-    rejection: null
-  };
+function redactedReadFailureMessage(
+  result: Exclude<
+    JobReadResult | JobAnalysisResultListResult | JobAnalysisResultReadResult,
+    { status: "success" }
+  >,
+  secrets: readonly string[]
+): string {
+  const message = "message" in result
+    ? result.message
+    : `${result.problem.title} (${result.httpStatus})`;
+  return redactText(message, secrets);
 }
 
 function developerSnapshotFromJobCancellationResult(
@@ -5446,233 +5213,6 @@ function developerSnapshotFromJobCancellationResult(
   };
 }
 
-function markRetainedJobCancelled(
-  state: JobListState,
-  jobRef: JobRef
-): JobListState {
-  if (state.status === "idle") return state;
-  const response = state.response;
-  if (response === null || response === undefined) {
-    return state.status === "running" ? { status: "idle" } : state;
-  }
-  const jobs = response.jobs.map((job) =>
-    job.jobRef === jobRef ? { ...job, state: "cancelled" as const } : job
-  );
-  const patchedResponse = { ...response, jobs };
-  if (state.status === "running") {
-    return state.loadingCursor !== undefined
-      ? {
-          status: "success",
-          apiOrigin: state.apiOrigin,
-          credentialRevision: state.credentialRevision,
-          principalRef: state.principalRef,
-          projectRef: state.projectRef,
-          httpStatus: 200,
-          response: patchedResponse
-        }
-      : {
-          status: "invalid",
-          apiOrigin: state.apiOrigin,
-          credentialRevision: state.credentialRevision,
-          principalRef: state.principalRef,
-          projectRef: state.projectRef,
-          message:
-            "Job refresh was interrupted after cancellation committed. Refresh Jobs before another lifecycle action.",
-          response: patchedResponse
-        };
-  }
-  return { ...state, response: patchedResponse };
-}
-
-function analysisResultItemsForScope(
-  state: AnalysisResultListState,
-  scope: JobRequestScope
-): AnalysisResultListItem[] {
-  return state.status !== "idle" &&
-    sameJobRequestScope(state, scope)
-    ? state.results
-    : [];
-}
-
-function analysisResultListUpdateFromResult(
-  result: JobAnalysisResultListResult,
-  scope: JobRequestScope,
-  previousResults: AnalysisResultListItem[],
-  cursor: AnalysisResultListCursorToken | undefined,
-  secrets: readonly string[]
-): ReadUpdate<AnalysisResultListState> {
-  if (result.status === "success") {
-    const results = reconcileAnalysisResultItems(
-      previousResults,
-      result.response.results,
-      cursor !== undefined
-    );
-    if (results === undefined) {
-      const rejection = {
-        cause: "aggregation-conflict" as const,
-        responseStatus: result.httpStatus,
-        message:
-          "Conflicting metadata was returned for a previously verified AnalysisResult."
-      };
-      return {
-        state: {
-          status: "error",
-          ...scope,
-          results: previousResults,
-          ...(cursor === undefined ? {} : { retryCursor: cursor }),
-          message: rejection.message
-        },
-        rejection
-      };
-    }
-    return {
-      state: {
-        status: "success",
-        ...scope,
-        results,
-        nextCursor: result.response.nextCursor
-      },
-      rejection: null
-    };
-  }
-  const message = "message" in result
-    ? result.message
-    : `${result.problem.title} (${result.httpStatus})`;
-  return {
-    state: {
-      status: "error",
-      ...scope,
-      results: previousResults,
-      ...(cursor === undefined ? {} : { retryCursor: cursor }),
-      message: redactText(message, secrets)
-    },
-    rejection: null
-  };
-}
-
-function reconcileAnalysisResultItems(
-  previous: readonly AnalysisResultListItem[],
-  incoming: readonly AnalysisResultListItem[],
-  appendPage: boolean
-): AnalysisResultListItem[] | undefined {
-  const knownByRef = new Map(
-    previous.map((item) => [item.analysisResultRef, item])
-  );
-  const reconciled = appendPage ? [...previous] : [];
-  const seen = new Set(reconciled.map((item) => item.analysisResultRef));
-  for (const item of incoming) {
-    const prior = knownByRef.get(item.analysisResultRef);
-    if (prior !== undefined && !sameAnalysisResultItem(prior, item)) {
-      return undefined;
-    }
-    knownByRef.set(item.analysisResultRef, item);
-    if (!seen.has(item.analysisResultRef)) {
-      reconciled.push(item);
-      seen.add(item.analysisResultRef);
-    }
-  }
-  return reconciled;
-}
-
-function appendExactUniqueBy<T>(
-  existing: readonly T[],
-  incoming: readonly T[],
-  identity: (item: T) => string,
-  equal: (left: T, right: T) => boolean
-): T[] | undefined {
-  const byIdentity = new Map(existing.map((item) => [identity(item), item]));
-  const appended = [...existing];
-  for (const item of incoming) {
-    const key = identity(item);
-    const previous = byIdentity.get(key);
-    if (previous !== undefined) {
-      if (!equal(previous, item)) return undefined;
-      continue;
-    }
-    byIdentity.set(key, item);
-    appended.push(item);
-  }
-  return appended;
-}
-
-function reconcileJobListItems(
-  previous: readonly JobListItem[],
-  incoming: readonly JobListItem[],
-  appendPage: boolean
-): JobListItem[] | undefined {
-  const previousByRef = new Map(previous.map((job) => [job.jobRef, job]));
-  const previousByOperationRef = new Map(
-    previous.map((job) => [job.operationRef, job])
-  );
-  const reconciled = appendPage ? [...previous] : [];
-  const indices = new Map(reconciled.map((job, index) => [job.jobRef, index]));
-  const operationOwners = new Map(
-    reconciled.map((job) => [job.operationRef, job.jobRef])
-  );
-  for (const job of incoming) {
-    const prior = previousByRef.get(job.jobRef);
-    const priorOperationOwner = previousByOperationRef.get(job.operationRef);
-    if (
-      (priorOperationOwner !== undefined &&
-        priorOperationOwner.jobRef !== job.jobRef) ||
-      (operationOwners.has(job.operationRef) &&
-        operationOwners.get(job.operationRef) !== job.jobRef)
-    ) {
-      return undefined;
-    }
-    const index = indices.get(job.jobRef);
-    const known = index === undefined ? prior : reconciled[index];
-    if (known !== undefined && !sameJobListItemFacts(known, job)) {
-      return undefined;
-    }
-    const next =
-      known?.state === "cancelled" || job.state === "cancelled"
-        ? { ...job, state: "cancelled" as const }
-        : job;
-    if (index === undefined) {
-      indices.set(job.jobRef, reconciled.length);
-      operationOwners.set(job.operationRef, job.jobRef);
-      reconciled.push(next);
-    } else {
-      reconciled[index] = next;
-    }
-  }
-  return reconciled;
-}
-
-function sameJobListItemFacts(left: JobListItem, right: JobListItem): boolean {
-  return (
-    left.actorRef === right.actorRef &&
-    left.analysisKindRef === right.analysisKindRef &&
-    left.createdAt === right.createdAt &&
-    left.jobRef === right.jobRef &&
-    left.operationRef === right.operationRef &&
-    left.projectRef === right.projectRef &&
-    left.requestFingerprint === right.requestFingerprint &&
-    left.specificationFingerprint === right.specificationFingerprint
-  );
-}
-
-function analysisResultReadStateFromResult(
-  result: JobAnalysisResultReadResult,
-  scope: JobRequestScope,
-  item: AnalysisResultListItem,
-  secrets: readonly string[]
-): AnalysisResultReadState {
-  if (result.status === "success") {
-    return { status: "success", ...scope, response: result.response };
-  }
-  const message = "message" in result
-    ? result.message
-    : `${result.problem.title} (${result.httpStatus})`;
-  return {
-    status: "error",
-    ...scope,
-    item,
-    message: redactText(message, secrets)
-  };
-}
-
 function jobCreateObservationFailure(
   attempt: PreparedJobCreateAttempt,
   result: Exclude<JobReadResult, { status: "success" }>,
@@ -5691,13 +5231,10 @@ function jobCreateObservationFailure(
         "That does not confirm whether the submission was accepted."
     };
   }
-  const message = "message" in result
-    ? result.message
-    : `${result.problem.title} (${result.httpStatus})`;
   return {
     status: "failure",
     attempt,
-    message: redactText(message, secrets)
+    message: redactedReadFailureMessage(result, secrets)
   };
 }
 

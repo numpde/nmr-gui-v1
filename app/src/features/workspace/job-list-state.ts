@@ -1,4 +1,8 @@
-import type { JobListSuccess } from "../../api/job-list";
+import type {
+  JobListItem,
+  JobListResult,
+  JobListSuccess
+} from "../../api/job-list";
 import type { JobRef } from "../../api/job-ref";
 import type { JobListCursorToken } from "../../api/list-cursor-token";
 import {
@@ -17,6 +21,8 @@ import {
 import {
   admitSelectionTarget
 } from "./selection-target";
+import type { SignedReadFailureState } from "./discovery-failure";
+import type { ReadUpdate } from "./read-update";
 
 type RetainedJobPage =
   | { response?: JobListSuccess; retryCursor?: never }
@@ -42,6 +48,9 @@ export type JobListReadTarget = ReadTarget<
   ProjectRequestScope,
   JobListCursorToken
 >;
+type JobListTransitionResult =
+  | Extract<JobListResult, { status: "success" }>
+  | SignedReadFailureState;
 type JobListFailure = ProjectRequestScope & RetainedJobPage & (
   | { status: "invalid"; message: string }
   | { status: "authentication-failure"; httpStatus: 401; title: string }
@@ -129,6 +138,21 @@ export function jobListRequestScope(
   };
 }
 
+export function jobListResponseForScope(
+  state: JobListState,
+  scope: ProjectRequestScope
+): JobListSuccess | null {
+  const publishedScope = jobListRequestScope(state);
+  if (
+    publishedScope === undefined ||
+    !sameProjectRequestScope(publishedScope, scope) ||
+    !("response" in state)
+  ) {
+    return null;
+  }
+  return state.response ?? null;
+}
+
 export function jobListResponseMatchesProject(
   response: JobListSuccess,
   projectRef: string
@@ -176,4 +200,157 @@ export function admitJobSelection(
     candidate,
     sameProjectRequestScope
   );
+}
+
+export function jobListUpdateFromResult(
+  result: JobListTransitionResult,
+  scope: ProjectRequestScope,
+  previousResponse: JobListSuccess | null,
+  retryCursor?: JobListCursorToken
+): ReadUpdate<JobListState> {
+  const retained = retainedJobPage(previousResponse, retryCursor);
+  if (result.status !== "success") {
+    return {
+      state: { ...result, ...scope, ...retained },
+      rejection: null
+    };
+  }
+  if (!jobListResponseMatchesProject(result.response, scope.projectRef)) {
+    const rejection = {
+      cause: "malformed-response" as const,
+      responseStatus: result.httpStatus,
+      message: "Job-list response Project did not match the request."
+    };
+    return {
+      state: {
+        status: "malformed-success",
+        ...scope,
+        httpStatus: result.httpStatus,
+        title: rejection.message,
+        ...retained
+      },
+      rejection
+    };
+  }
+  const jobs = reconcileJobListItems(
+    previousResponse?.jobs ?? [],
+    result.response.jobs,
+    retryCursor !== undefined
+  );
+  if (jobs === undefined) {
+    const rejection = {
+      cause: "aggregation-conflict" as const,
+      responseStatus: result.httpStatus,
+      message: "Conflicting Job metadata was returned."
+    };
+    return {
+      state: {
+        status: "aggregation-conflict",
+        ...scope,
+        httpStatus: result.httpStatus,
+        title: rejection.message,
+        ...retained
+      },
+      rejection
+    };
+  }
+  return {
+    state: {
+      ...result,
+      ...scope,
+      response: { ...result.response, jobs }
+    },
+    rejection: null
+  };
+}
+
+export function markRetainedJobCancelled(
+  state: JobListState,
+  jobRef: JobRef
+): JobListState {
+  if (state.status === "idle") return state;
+  const response = state.response;
+  if (response === null || response === undefined) {
+    return state.status === "running" ? { status: "idle" } : state;
+  }
+  const jobs = response.jobs.map((job) =>
+    job.jobRef === jobRef ? { ...job, state: "cancelled" as const } : job
+  );
+  const patchedResponse = { ...response, jobs };
+  if (state.status === "running") {
+    return state.loadingCursor !== undefined
+      ? {
+          status: "success",
+          apiOrigin: state.apiOrigin,
+          credentialRevision: state.credentialRevision,
+          principalRef: state.principalRef,
+          projectRef: state.projectRef,
+          httpStatus: 200,
+          response: patchedResponse
+        }
+      : {
+          status: "invalid",
+          apiOrigin: state.apiOrigin,
+          credentialRevision: state.credentialRevision,
+          principalRef: state.principalRef,
+          projectRef: state.projectRef,
+          message:
+            "Job refresh was interrupted after cancellation committed. Refresh Jobs before another lifecycle action.",
+          response: patchedResponse
+        };
+  }
+  return { ...state, response: patchedResponse };
+}
+
+function reconcileJobListItems(
+  previous: readonly JobListItem[],
+  incoming: readonly JobListItem[],
+  appendPage: boolean
+): JobListItem[] | undefined {
+  const previousByRef = new Map(previous.map((job) => [job.jobRef, job]));
+  const previousByOperationRef = new Map(
+    previous.map((job) => [job.operationRef, job])
+  );
+  const reconciled = appendPage ? [...previous] : [];
+  const indices = new Map(reconciled.map((job, index) => [job.jobRef, index]));
+  const operationOwners = new Map(
+    reconciled.map((job) => [job.operationRef, job.jobRef])
+  );
+  for (const job of incoming) {
+    const prior = previousByRef.get(job.jobRef);
+    const priorOperationOwner = previousByOperationRef.get(job.operationRef);
+    if (
+      (priorOperationOwner !== undefined &&
+        priorOperationOwner.jobRef !== job.jobRef) ||
+      (operationOwners.has(job.operationRef) &&
+        operationOwners.get(job.operationRef) !== job.jobRef)
+    ) return undefined;
+    const index = indices.get(job.jobRef);
+    const known = index === undefined ? prior : reconciled[index];
+    if (known !== undefined && !sameJobListItemFacts(known, job)) {
+      return undefined;
+    }
+    const next = known?.state === "cancelled" || job.state === "cancelled"
+      ? { ...job, state: "cancelled" as const }
+      : job;
+    if (index === undefined) {
+      indices.set(job.jobRef, reconciled.length);
+      operationOwners.set(job.operationRef, job.jobRef);
+      reconciled.push(next);
+    } else {
+      reconciled[index] = next;
+    }
+  }
+  return reconciled;
+}
+
+function sameJobListItemFacts(left: JobListItem, right: JobListItem): boolean {
+  return left.actorRef === right.actorRef &&
+    left.analysisKindRef === right.analysisKindRef &&
+    left.createdAt === right.createdAt &&
+    left.jobRef === right.jobRef &&
+    left.operationRef === right.operationRef &&
+    left.projectRef === right.projectRef &&
+    left.requestFingerprint === right.requestFingerprint &&
+    left.specificationFingerprint === right.specificationFingerprint;
 }

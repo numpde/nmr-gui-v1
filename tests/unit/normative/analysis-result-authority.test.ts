@@ -9,6 +9,8 @@ import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import {
   admitAnalysisResultRead,
   analysisResultPageTarget,
+  analysisResultListUpdateFromResult,
+  analysisResultReadStateFromResult,
   analysisResultReadRetryTarget,
   analysisResultReadTarget,
   type AnalysisResultListState
@@ -144,5 +146,69 @@ describe("AnalysisResult Job authority", () => {
 
     expect(analysisResultReadTarget(running, ITEM)).toBeUndefined();
     expect(analysisResultPageTarget(running)).toBeUndefined();
+  });
+
+  it("rejects conflicting retained result metadata", () => {
+    const update = analysisResultListUpdateFromResult({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: "nmr.job.analysis_result.list.response.v1",
+        jobRef: JOB_REF,
+        results: [{
+          ...ITEM,
+          resultFingerprint: requireSha256Fingerprint(
+            "changed fingerprint",
+            `sha256:${"c".repeat(64)}`
+          )
+        }],
+        nextCursor: null
+      }
+    }, JOB_SCOPE, [ITEM], CURSOR);
+    expect(update.state.status).toBe("error");
+    expect(update.rejection?.cause).toBe("aggregation-conflict");
+  });
+
+  it("rejects a success correlated to another Job", () => {
+    const update = analysisResultListUpdateFromResult({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: "nmr.job.analysis_result.list.response.v1",
+        jobRef: requireJobRef("other Job", "job:other"),
+        results: [],
+        nextCursor: null
+      }
+    }, JOB_SCOPE, [ITEM], CURSOR);
+
+    expect(update.state).toMatchObject({
+      status: "error",
+      results: [ITEM],
+      retryCursor: CURSOR
+    });
+    expect(update.rejection?.cause).toBe("malformed-response");
+  });
+
+  it("rejects read success that contradicts retained result evidence", () => {
+    const update = analysisResultReadStateFromResult({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: "nmr.job.analysis_result.read.response.v1",
+        jobRef: JOB_REF,
+        analysisResultRef: ITEM.analysisResultRef,
+        resultSchemaId: ITEM.resultSchemaId,
+        resultFingerprint: ITEM.resultFingerprint,
+        resultByteLength: ITEM.resultByteLength + 1,
+        createdAt: ITEM.createdAt,
+        canonicalResultBytes: new Uint8Array(ITEM.resultByteLength + 1)
+      }
+    }, JOB_SCOPE, ITEM);
+
+    expect(update.state).toMatchObject({
+      status: "error",
+      item: ITEM
+    });
+    expect(update.rejection?.cause).toBe("malformed-response");
   });
 });

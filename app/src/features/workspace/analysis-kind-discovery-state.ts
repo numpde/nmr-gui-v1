@@ -1,4 +1,7 @@
-import type { AnalysisKindListItem } from "../../api/analysis-kind-list";
+import type {
+  AnalysisKindListItem,
+  AnalysisKindListResult
+} from "../../api/analysis-kind-list";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import type { AnalysisKindListCursorToken } from "../../api/list-cursor-token";
 import {
@@ -6,12 +9,16 @@ import {
   type ProjectRequestScope
 } from "./project-request-scope";
 import { pageTarget, type PageTarget, type ReadTarget } from "./page-target";
-import type { DiscoveryFailure } from "./discovery-failure";
+import type {
+  DiscoveryFailure,
+  SignedReadFailureState
+} from "./discovery-failure";
 import {
   admitSelectionTarget,
   selectionTarget,
   type SelectionTarget
 } from "./selection-target";
+import type { ReadUpdate } from "./read-update";
 
 type AnalysisKindDiscoveryFailure = ProjectRequestScope & DiscoveryFailure & {
   analysisKinds: AnalysisKindListItem[];
@@ -53,6 +60,9 @@ export type AnalysisKindSelectionTarget = SelectionTarget<
   ProjectRequestScope,
   AnalysisKindRef | null
 >;
+type AnalysisKindDiscoveryResult =
+  | Extract<AnalysisKindListResult, { status: "success" }>
+  | SignedReadFailureState;
 
 export function analysisKindRequestScope(
   state: AnalysisKindDiscoveryState
@@ -65,6 +75,18 @@ export function analysisKindRequestScope(
         projectRef: state.projectRef
       }
     : undefined;
+}
+
+export function analysisKindItemsForScope(
+  state: AnalysisKindDiscoveryState,
+  scope: ProjectRequestScope
+): AnalysisKindListItem[] {
+  const publishedScope = analysisKindRequestScope(state);
+  return state.status !== "idle" &&
+      publishedScope !== undefined &&
+      sameProjectRequestScope(publishedScope, scope)
+    ? state.analysisKinds
+    : [];
 }
 
 export function runningAnalysisKindDiscovery(
@@ -120,4 +142,91 @@ export function admitAnalysisKindSelection(
     candidate,
     sameProjectRequestScope
   );
+}
+
+export function analysisKindDiscoveryUpdateFromResult(
+  result: AnalysisKindDiscoveryResult,
+  scope: ProjectRequestScope,
+  previousKinds: AnalysisKindListItem[],
+  retryCursor?: AnalysisKindListCursorToken
+): ReadUpdate<AnalysisKindDiscoveryState> {
+  if (result.status === "success") {
+    if (result.response.projectRef !== scope.projectRef) {
+      const rejection = {
+        cause: "malformed-response" as const,
+        responseStatus: result.httpStatus,
+        message: "Analysis-kind response Project did not match the request."
+      };
+      return {
+        state: {
+          status: "malformed-success",
+          ...scope,
+          httpStatus: result.httpStatus,
+          title: rejection.message,
+          analysisKinds: previousKinds,
+          ...(retryCursor === undefined ? {} : { retryCursor })
+        },
+        rejection
+      };
+    }
+    const analysisKinds = appendExactAnalysisKinds(
+      retryCursor === undefined ? [] : previousKinds,
+      result.response.analysisKinds
+    );
+    if (analysisKinds === undefined) {
+      const rejection = {
+        cause: "aggregation-conflict" as const,
+        responseStatus: result.httpStatus,
+        message: "Conflicting AnalysisKind metadata was returned."
+      };
+      return {
+        state: {
+          status: "aggregation-conflict",
+          httpStatus: result.httpStatus,
+          title: rejection.message,
+          ...scope,
+          analysisKinds: previousKinds,
+          ...(retryCursor === undefined ? {} : { retryCursor })
+        },
+        rejection
+      };
+    }
+    return {
+      state: {
+        status: "success",
+        httpStatus: result.httpStatus,
+        ...scope,
+        analysisKinds,
+        nextCursor: result.response.nextCursor
+      },
+      rejection: null
+    };
+  }
+  return {
+    state: {
+      ...result,
+      ...scope,
+      analysisKinds: previousKinds,
+      ...(retryCursor === undefined ? {} : { retryCursor })
+    },
+    rejection: null
+  };
+}
+
+function appendExactAnalysisKinds(
+  existing: readonly AnalysisKindListItem[],
+  incoming: readonly AnalysisKindListItem[]
+): AnalysisKindListItem[] | undefined {
+  const byRef = new Map(existing.map((item) => [item.analysisKindRef, item]));
+  const appended = [...existing];
+  for (const item of incoming) {
+    const previous = byRef.get(item.analysisKindRef);
+    if (previous !== undefined) {
+      if (previous.name !== item.name) return undefined;
+      continue;
+    }
+    byRef.set(item.analysisKindRef, item);
+    appended.push(item);
+  }
+  return appended;
 }

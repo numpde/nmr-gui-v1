@@ -9,6 +9,8 @@ import {
   isCurrentJobList,
   admitJobSelection,
   jobListPageTarget,
+  jobListResponseForScope,
+  jobListUpdateFromResult,
   jobListRequestScope,
   retainedJobSelectionTarget,
   retainedJobPage,
@@ -39,12 +41,14 @@ function response(): JobListSuccess {
 
 describe("Job-list state authority", () => {
   it("normalizes request scope without copying response identity", () => {
-    expect(jobListRequestScope({
+    const success = {
       status: "success",
       ...SCOPE,
       httpStatus: 200,
       response: response()
-    })).toEqual(SCOPE);
+    } satisfies JobListState;
+    expect(jobListRequestScope(success)).toEqual(SCOPE);
+    expect(jobListResponseForScope(success, SCOPE)).toEqual(success.response);
     expect(jobListRequestScope({
       status: "network-error",
       ...SCOPE,
@@ -53,6 +57,10 @@ describe("Job-list state authority", () => {
     expect(jobListRequestScope({
       status: "idle"
     })).toBeUndefined();
+    expect(jobListResponseForScope(success, {
+      ...SCOPE,
+      credentialRevision: SCOPE.credentialRevision + 1
+    })).toBeNull();
   });
 
   it("publishes only a non-running continuation", () => {
@@ -165,5 +173,15 @@ describe("Job-list state authority", () => {
         jobs: [{ ...knownJob, projectRef: "project:other" }]
       }
     })).toBeUndefined();
+    const conflict = jobListUpdateFromResult({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        ...response(),
+        jobs: [{ ...knownJob, createdAt: "2026-07-17T00:00:00Z" }]
+      }
+    }, SCOPE, state.response, CURSOR);
+    expect(conflict.state.status).toBe("aggregation-conflict");
+    expect(conflict.rejection?.cause).toBe("aggregation-conflict");
   });
 });

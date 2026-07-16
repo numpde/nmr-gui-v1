@@ -1,7 +1,13 @@
-import type { ProjectListItem } from "../../api/project-list";
+import type {
+  ProjectListItem,
+  ProjectListResult
+} from "../../api/project-list";
 import type { ProjectListCursorToken } from "../../api/list-cursor-token";
 import type { ResourceRef } from "../../api/resource-ref";
-import type { DiscoveryFailure } from "./discovery-failure";
+import type {
+  DiscoveryFailure,
+  SignedReadFailureState
+} from "./discovery-failure";
 import { pageTarget, type PageTarget, type ReadTarget } from "./page-target";
 import {
   admitSelectionTarget,
@@ -49,6 +55,9 @@ export type ProjectSelectionTarget = SelectionTarget<
   CredentialRequestScope,
   ResourceRef | null
 >;
+type ProjectDiscoveryResult =
+  | Extract<ProjectListResult, { status: "success" }>
+  | SignedReadFailureState;
 
 export function projectDiscoveryScope(
   state: ProjectDiscoveryState
@@ -60,6 +69,18 @@ export function projectDiscoveryScope(
         principalRef: state.principalRef
       }
     : undefined;
+}
+
+export function projectItemsForScope(
+  state: ProjectDiscoveryState,
+  scope: CredentialRequestScope
+): ProjectListItem[] {
+  const publishedScope = projectDiscoveryScope(state);
+  return state.status !== "idle" &&
+      publishedScope !== undefined &&
+      sameCredentialRequestScope(publishedScope, scope)
+    ? state.projects
+    : [];
 }
 
 export function runningProjectDiscovery(
@@ -113,4 +134,42 @@ export function admitProjectSelection(
     candidate,
     sameCredentialRequestScope
   );
+}
+
+export function projectDiscoveryStateFromResult(
+  result: ProjectDiscoveryResult,
+  scope: CredentialRequestScope,
+  previousProjects: ProjectListItem[],
+  retryCursor?: ProjectListCursorToken
+): ProjectDiscoveryState {
+  if (result.status === "success") {
+    return {
+      status: "success",
+      ...scope,
+      httpStatus: result.httpStatus,
+      projects: retryCursor === undefined
+        ? result.response.projects
+        : appendUniqueProjects(previousProjects, result.response.projects),
+      nextCursor: result.response.nextCursor
+    };
+  }
+  return {
+    ...result,
+    ...scope,
+    projects: previousProjects,
+    ...(retryCursor === undefined ? {} : { retryCursor })
+  };
+}
+
+function appendUniqueProjects(
+  existing: readonly ProjectListItem[],
+  incoming: readonly ProjectListItem[]
+): ProjectListItem[] {
+  const seen = new Set(existing.map((item) => item.projectRef));
+  const appended = incoming.filter((item) => {
+    if (seen.has(item.projectRef)) return false;
+    seen.add(item.projectRef);
+    return true;
+  });
+  return [...existing, ...appended];
 }
