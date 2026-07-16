@@ -623,8 +623,8 @@ export function NmrWorkspace({
     history: developerRequestHistory,
     focusedRequest: focusedDeveloperRequest,
     begin: beginDeveloperRequestRun,
-    publish: publishDeveloperSnapshot,
-    publishOrClear: publishDeveloperSnapshotOrClear,
+    publish: publishDeveloperSnapshotByRunId,
+    publishOrClear: publishDeveloperSnapshotOrClearByRunId,
     revise: revisePublishedDeveloperSnapshot,
     settleWhenAborted: settlePublishedDeveloperRequestWhenAborted,
     readFocusedRequest: readFocusedDeveloperRequest,
@@ -640,15 +640,16 @@ export function NmrWorkspace({
       lease: signedRequestLifetimes.begin(owner)
     };
   }
-  function settleDeveloperRequestWhenAborted(
-    snapshot: DeveloperSnapshot,
-    requestRunId: number,
-    signal: AbortSignal
+  function settleDeveloperRequestWhenAborted<
+    Owner extends SignedRequestOwner
+  >(
+    snapshot: DeveloperSnapshot<Owner>,
+    request: SignedRequestRun<Owner>
   ) {
     settlePublishedDeveloperRequestWhenAborted(
       snapshot,
-      requestRunId,
-      signal,
+      request.requestRunId,
+      request.lease.signal,
       (current) => current.outcome === undefined
         ? {
             ...current,
@@ -668,11 +669,24 @@ export function NmrWorkspace({
     snapshot: DeveloperSnapshot<Owner>,
     request: SignedRequestRun<Owner>
   ) {
-    publishDeveloperSnapshot(snapshot, request.requestRunId);
-    settleDeveloperRequestWhenAborted(
+    publishSignedRequestSnapshot(snapshot, request);
+    settleDeveloperRequestWhenAborted(snapshot, request);
+  }
+  function publishSignedRequestSnapshot<Owner extends SignedRequestOwner>(
+    snapshot: DeveloperSnapshot<Owner>,
+    request: SignedRequestRun<Owner>
+  ) {
+    publishDeveloperSnapshotByRunId(snapshot, request.requestRunId);
+  }
+  function publishSignedRequestSnapshotOrClear<
+    Owner extends SignedRequestOwner
+  >(
+    snapshot: DeveloperSnapshot<Owner> | null,
+    request: SignedRequestRun<Owner>
+  ) {
+    publishDeveloperSnapshotOrClearByRunId(
       snapshot,
-      request.requestRunId,
-      request.lease.signal
+      request.requestRunId
     );
   }
   const [cancellationDeveloperEvidence, setCancellationDeveloperEvidence] =
@@ -710,13 +724,18 @@ export function NmrWorkspace({
   // individual result states are still guarded by their own generations.
   function publishCancellationEvidence(
     snapshot: JobCancellationDeveloperSnapshot,
-    runId: number,
+    request: SignedRequestRun<"job-cancellation">,
     publication: EvidencePublication
   ) {
     setCancellationDeveloperEvidence((current) =>
-      publishMutationTrace(current, snapshot, runId, publication)
+      publishMutationTrace(
+        current,
+        snapshot,
+        request.requestRunId,
+        publication
+      )
     );
-    publishDeveloperSnapshot(snapshot, runId);
+    publishSignedRequestSnapshot(snapshot, request);
   }
 
   function reviseCancellationEvidence(
@@ -802,42 +821,48 @@ export function NmrWorkspace({
     signing: JobCreateSigningWorkflow,
     awaiting: JobCreateAwaitingWorkflow,
     snapshot: JobCreateDeveloperSnapshot,
-    runId: number
+    request: SignedRequestRun<"job-create">
   ) {
     setJobCreateRuntime((current) =>
-      recordJobCreateHandoff(current, signing, awaiting, snapshot, runId)
+      recordJobCreateHandoff(current, signing, awaiting, snapshot, request.requestRunId)
     );
-    publishDeveloperSnapshot(snapshot, runId);
+    publishSignedRequestSnapshot(snapshot, request);
   }
 
   function recordJobCreatePortFailureAndDetails(
     awaiting: JobCreateAwaitingWorkflow,
     snapshot: JobCreateDeveloperSnapshot,
-    runId: number,
+    request: SignedRequestRun<"job-create">,
     message: string
   ) {
     setJobCreateRuntime((current) =>
       recordJobCreatePortFailureRuntime(
         current,
         awaiting,
-        runId,
+        request.requestRunId,
         snapshot,
         message
       )
     );
-    publishDeveloperSnapshot(snapshot, runId);
+    publishSignedRequestSnapshot(snapshot, request);
   }
 
   function recordJobCreateSettledAndDetails(
     awaiting: JobCreateAwaitingWorkflow,
     outcome: JobCreateSettledWorkflow,
     snapshot: JobCreateDeveloperSnapshot,
-    runId: number
+    request: SignedRequestRun<"job-create">
   ) {
     setJobCreateRuntime((current) =>
-      recordJobCreateSettled(current, awaiting, outcome, runId, snapshot)
+      recordJobCreateSettled(
+        current,
+        awaiting,
+        outcome,
+        request.requestRunId,
+        snapshot
+      )
     );
-    publishDeveloperSnapshot(snapshot, runId);
+    publishSignedRequestSnapshot(snapshot, request);
   }
 
   function stopWaitingForJobCreateAndReviseDetails(
@@ -1338,7 +1363,7 @@ export function NmrWorkspace({
         message: "Enter a valid HTTPS signing credential before verifying authentication."
       });
       signedRequestLifetimes.cancel("authentication-verification");
-      publishDeveloperSnapshotOrClear(null, requestRunId);
+      publishSignedRequestSnapshotOrClear(null, request);
       return;
     }
 
@@ -1376,7 +1401,7 @@ export function NmrWorkspace({
           signedVerification.renderSecrets
         )
       );
-      publishDeveloperSnapshot(
+      publishSignedRequestSnapshot(
         {
           ...requestSnapshot,
           ...developerSnapshotFromResult(
@@ -1384,7 +1409,7 @@ export function NmrWorkspace({
             signedVerification.renderSecrets
           )
         },
-        requestRunId
+        request
       );
       verboseLog({
         enabled: verboseLoggingRef.current,
@@ -1400,11 +1425,11 @@ export function NmrWorkspace({
         ? "Authentication verification could not be signed."
         : "Authentication verification failed.";
       setAuthenticationVerification({ status: "invalid", message });
-      publishDeveloperSnapshotOrClear(
+      publishSignedRequestSnapshotOrClear(
         requestSnapshot === null
           ? null
           : developerSnapshotFromReadFailure(requestSnapshot, failurePhase),
-        requestRunId
+        request
       );
     } finally {
       signedRequestLifetimes.releaseController(workflow);
@@ -1513,12 +1538,12 @@ export function NmrWorkspace({
       ) {
         applyProjectSelection({ scope, selection: null });
       }
-      publishDeveloperSnapshot(
+      publishSignedRequestSnapshot(
         {
           ...requestSnapshot,
           ...developerSnapshotFromResult(result, signed.renderSecrets)
         },
-        requestRunId
+        request
       );
       verboseLog({
         enabled: verboseLoggingRef.current,
@@ -1539,11 +1564,11 @@ export function NmrWorkspace({
           cursor
         )
       );
-      publishDeveloperSnapshotOrClear(
+      publishSignedRequestSnapshotOrClear(
         requestSnapshot === null
           ? null
           : developerSnapshotFromReadFailure(requestSnapshot, failurePhase),
-        requestRunId
+        request
       );
     } finally {
       signedRequestLifetimes.releaseController(workflow);
@@ -1652,7 +1677,7 @@ export function NmrWorkspace({
       ) {
         applyAnalysisKindRef(null);
       }
-      publishDeveloperSnapshot(
+      publishSignedRequestSnapshot(
         {
           ...requestSnapshot,
           ...developerSnapshotFromReadUpdate(
@@ -1661,7 +1686,7 @@ export function NmrWorkspace({
             signed.renderSecrets
           )
         },
-        requestRunId
+        request
       );
       verboseLog({
         enabled: verboseLoggingRef.current,
@@ -1682,11 +1707,11 @@ export function NmrWorkspace({
           cursor
         ).state
       );
-      publishDeveloperSnapshotOrClear(
+      publishSignedRequestSnapshotOrClear(
         requestSnapshot === null
           ? null
           : developerSnapshotFromReadFailure(requestSnapshot, failurePhase),
-        requestRunId
+        request
       );
     } finally {
       signedRequestLifetimes.releaseController(workflow);
@@ -1819,7 +1844,7 @@ export function NmrWorkspace({
           if (target !== undefined) applyJobSelection(target);
         }
       }
-      publishDeveloperSnapshot(
+      publishSignedRequestSnapshot(
         {
           ...requestSnapshot,
           ...developerSnapshotFromReadUpdate(
@@ -1828,7 +1853,7 @@ export function NmrWorkspace({
             signedJobList.renderSecrets
           )
         },
-        requestRunId
+        request
       );
       verboseLog({
         enabled: verboseLoggingRef.current,
@@ -1851,11 +1876,11 @@ export function NmrWorkspace({
           cursor
         ).state
       );
-      publishDeveloperSnapshotOrClear(
+      publishSignedRequestSnapshotOrClear(
         requestSnapshot === null
           ? null
           : developerSnapshotFromReadFailure(requestSnapshot, failurePhase),
-        requestRunId
+        request
       );
     } finally {
       signedRequestLifetimes.releaseController(workflow);
@@ -2035,14 +2060,10 @@ export function NmrWorkspace({
       jobCancellationEvidenceRunId.current = requestRunId;
       publishCancellationEvidence(
         requestSnapshot,
-        requestRunId,
+        request,
         retrying ? "retry" : "initial"
       );
-      settleDeveloperRequestWhenAborted(
-        requestSnapshot,
-        requestRunId,
-        workflow.signal
-      );
+      settleDeveloperRequestWhenAborted(requestSnapshot, request);
       running = markJobCancellationRunning(preparing);
       publishJobCancellation(running);
       armUnloadRecovery();
@@ -2071,7 +2092,7 @@ export function NmrWorkspace({
             signed.renderSecrets
           )
         },
-        requestRunId,
+        request,
         next.status === "unconfirmed"
           ? retrying
             ? "retry"
@@ -2108,7 +2129,7 @@ export function NmrWorkspace({
         };
         publishCancellationEvidence(
           { ...requestSnapshot, outcome },
-          requestRunId,
+          request,
           retrying ? "retry" : "initial"
         );
       }
@@ -2261,7 +2282,7 @@ export function NmrWorkspace({
         cursor
       );
       publishAnalysisResults(update.state);
-      publishDeveloperSnapshot(
+      publishSignedRequestSnapshot(
         {
           ...requestSnapshot,
           ...developerSnapshotFromReadUpdate(
@@ -2270,7 +2291,7 @@ export function NmrWorkspace({
             signed.renderSecrets
           )
         },
-        requestRunId
+        request
       );
       verboseLog({
         enabled: verboseLoggingRef.current,
@@ -2291,11 +2312,11 @@ export function NmrWorkspace({
           cursor
         ).state
       );
-      publishDeveloperSnapshotOrClear(
+      publishSignedRequestSnapshotOrClear(
         requestSnapshot === null
           ? null
           : developerSnapshotFromReadFailure(requestSnapshot, failurePhase),
-        requestRunId
+        request
       );
     } finally {
       signedRequestLifetimes.releaseController(workflow);
@@ -2376,7 +2397,7 @@ export function NmrWorkspace({
         item
       );
       publishAnalysisResultRead(update.state);
-      publishDeveloperSnapshot(
+      publishSignedRequestSnapshot(
         {
           ...requestSnapshot,
           ...developerSnapshotFromReadUpdate(
@@ -2385,7 +2406,7 @@ export function NmrWorkspace({
             signed.renderSecrets
           )
         },
-        requestRunId
+        request
       );
       verboseLog({
         enabled: verboseLoggingRef.current,
@@ -2405,11 +2426,11 @@ export function NmrWorkspace({
           item
         ).state
       );
-      publishDeveloperSnapshotOrClear(
+      publishSignedRequestSnapshotOrClear(
         requestSnapshot === null
           ? null
           : developerSnapshotFromReadFailure(requestSnapshot, failurePhase),
-        requestRunId
+        request
       );
     } finally {
       signedRequestLifetimes.releaseController(workflow);
@@ -2518,13 +2539,9 @@ export function NmrWorkspace({
       signing,
       awaiting,
       requestSnapshot,
-      requestRunId
+      request
     );
-    settleDeveloperRequestWhenAborted(
-      requestSnapshot,
-      requestRunId,
-      workflow.signal
-    );
+    settleDeveloperRequestWhenAborted(requestSnapshot, request);
     let result: JobCreateResult;
     try {
       armUnloadRecovery();
@@ -2553,7 +2570,7 @@ export function NmrWorkspace({
       recordJobCreatePortFailureAndDetails(
         awaiting,
         failureSnapshot,
-        requestRunId,
+        request,
         failureMessage
       );
       verboseLog({
@@ -2593,7 +2610,7 @@ export function NmrWorkspace({
         headers: signedJobCreate.redactedHeaders,
         ...developerSnapshotFromResult(result, signedJobCreate.renderSecrets)
       },
-      requestRunId
+      request
     );
     verboseLog({
       enabled: verboseLoggingRef.current,
@@ -2670,19 +2687,13 @@ export function NmrWorkspace({
       });
       failurePhase = "response-processing";
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
-      publishDeveloperSnapshot(
+      publishSignedRequestSnapshot(
         {
           ...requestSnapshot,
           ...developerSnapshotFromResult(result, signed.renderSecrets)
         },
-        requestRunId
+        request
       );
-      verboseLog({
-        enabled: verboseLoggingRef.current,
-        label: request.lease.owner,
-        headers: signed.signedRequest.headers,
-        status: "httpStatus" in result ? result.httpStatus : result.status
-      });
       if (!jobCreateOwnsRecoveryAttempt(jobCreateRef.current, attempt)) return;
       if (result.status === "success") {
         const observed = await observeJobCreateFromSnapshot(
@@ -2697,17 +2708,23 @@ export function NmrWorkspace({
           reconcileJobCreateObservation(current, attempt, observed)
         );
         setJobCreateObservation({ status: "idle" });
-        return;
+      } else {
+        if (!jobCreateOwnsRecoveryAttempt(jobCreateRef.current, attempt)) return;
+        setJobCreateObservation(
+          jobCreateObservationFromFailure(attempt, {
+            ...(result.status === "problem"
+              ? { httpStatus: result.httpStatus }
+              : {}),
+            message: redactedReadFailureMessage(result, signed.renderSecrets)
+          })
+        );
       }
-      if (!jobCreateOwnsRecoveryAttempt(jobCreateRef.current, attempt)) return;
-      setJobCreateObservation(
-        jobCreateObservationFromFailure(attempt, {
-          ...(result.status === "problem"
-            ? { httpStatus: result.httpStatus }
-            : {}),
-          message: redactedReadFailureMessage(result, signed.renderSecrets)
-        })
-      );
+      verboseLog({
+        enabled: verboseLoggingRef.current,
+        label: request.lease.owner,
+        headers: signed.signedRequest.headers,
+        status: "httpStatus" in result ? result.httpStatus : result.status
+      });
     } catch (error) {
       if (
         !signedRequestLifetimes.isCurrent(workflow) ||
@@ -2724,11 +2741,11 @@ export function NmrWorkspace({
               : "Job reference could not be checked."
         })
       );
-      publishDeveloperSnapshotOrClear(
+      publishSignedRequestSnapshotOrClear(
         requestSnapshot === null
           ? null
           : developerSnapshotFromReadFailure(requestSnapshot, failurePhase),
-        requestRunId
+        request
       );
     } finally {
       signedRequestLifetimes.releaseController(workflow);
