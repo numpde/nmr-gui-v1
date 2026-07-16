@@ -1,0 +1,403 @@
+ANALYSIS INPUT FORMAT PROPOSAL
+==============================
+
+Status: proposed
+Date: 2026-07-16
+Scope: cross-repository API and GUI contract proposal
+
+This note records the proposed product boundary and its GUI consequences. API
+route, authorization, persistence, and provider mechanics remain provisional
+until nmr-api-v1 owns them in its implementation note and published OpenAPI.
+After publication, the checked-in OpenAPI snapshot is the GUI's wire authority;
+this note must not become a parallel executable contract.
+
+Product fact
+------------
+
+A user supplies freeform analysis input. Different providers may interpret the
+same input differently; each provider is the final authority for its parser,
+schema, semantic checks, and failure. The public API must not manufacture a
+provider-neutral validation result where none exists.
+
+The GUI still needs useful assistance before submission: make the input easier
+to read and identify omissions, ambiguity, inconsistency, or suspicious
+formatting. That assistance is advisory and may be model-backed.
+
+Decision
+--------
+
+Add signed `POST /v1/analysis-input-format-proposals`. It is a bounded
+text-to-text operation returning one format proposal and a bounded list of
+issues. It does not call providers, parse a provider schema, or predict provider
+acceptance.
+
+Request shape:
+
+    {
+      "project_ref": "project:...",
+      "analysis_kind_ref": "...",
+      "input_text": "exact freeform text"
+    }
+
+Success shape:
+
+    {
+      "schema_id": "nmr.analysis_input_format.proposal.response.v1",
+      "project_ref": "project:...",
+      "analysis_kind_ref": "...",
+      "proposal_text": "reformatted freeform text",
+      "issues": [
+        {
+          "code": "ambiguous_value",
+          "severity": "warning",
+          "message": "It is unclear which unit applies.",
+          "anchor": {
+            "start_utf8_byte": 12,
+            "end_utf8_byte": 17
+          }
+        }
+      ]
+    }
+
+A 200 means only that the API produced a contract-conforming advisory proposal.
+It must not expose `valid`, `ready`, `compatible`, provider identities, or any
+other acceptance claim. `proposal_text` may equal `input_text`, and `issues`
+may be empty. Unclear content remains a successful proposal with issues; it is
+not a 422 validation failure.
+
+The proposal surface always displays fixed, tested copy that no provider
+validation has occurred and providers decide acceptance. Do not add a constant
+negative-validation field merely to repeat this operation invariant.
+
+Input ownership
+---------------
+
+The provider-neutral Job input is one non-empty bounded Unicode string. The API
+publishes both its character shape and its maximum UTF-8 byte budget; JSON Schema
+`maxLength` alone is not the byte authority. After the cutover, Job-create stores
+the exact user-chosen string in `specification`. Neither public ingress nor
+provider consumption trims, normalizes, restructures, or wraps the text in a
+provider-specific contract.
+
+Replace the current generic JSON-value-tree Job specification contract rather
+than adding a second text variant. A caller may still submit JSON, a peak list,
+prose, or another notation as text; its meaning remains provider-owned. The
+public schema describes only the bounded string transport, not a domain or
+provider input schema.
+
+The existing Job-create canonical envelope remains API-owned. Its fingerprint
+continues to cover the canonical envelope bytes, now containing the exact string;
+it is not a new hash of raw text. Provider input-read can retain its current
+base64 transport of those bytes. Providers decode the reviewed envelope and
+parse only its string member. Do not churn that provider transport merely
+because the member type narrows.
+
+The proposal endpoint does not create a Job, reserve identity, or imply
+Job-create authorization.
+
+This is an atomic contract cutover across public schema and canonicalization,
+fingerprints and replay receipts, durable input validation, provider envelope
+validation and consumers, fixtures, generated artifacts, and clients. Do not
+reinterpret the current schema ID while leaving old bytes or consumers in place.
+Before rewriting the pre-release v1 contract, prove that no retained Job,
+receipt, or provider consumer depends on the current JSON-tree document; reset
+ephemeral development state. If retained external state exists, stop and design
+an explicit migration rather than adding a dual acceptance path.
+
+AnalysisKind guidance
+---------------------
+
+`AnalysisKind` owns bounded, visible `input_guidance`: useful content, customary
+units, common abbreviations, and formatting conventions shared at the product
+level. The AnalysisKind discovery response publishes that text.
+
+The proposal service loads the same current guidance by `analysis_kind_ref`; the
+client does not send guidance back. Do not create a separate
+specification-profile resource until guidance has an independent lifecycle or
+selectable consumer. Do not hide parallel per-kind instructions in model
+configuration.
+
+Guidance must not claim that every provider accepts a convention. A
+provider-specific constraint belongs in that provider's parser and failure.
+
+The GUI renders the published guidance directly. It does not maintain a local
+per-kind help catalog or construct model instructions. A malformed or missing
+guidance field in a successful discovery response is contract drift, not an
+empty-help default.
+
+Proposal policy
+---------------
+
+The proposal is a conservative advisory rewrite, not a certified
+presentation-only transform. The generator should prefer whitespace, line
+breaks, and layout; preserve content and order; and put expansions, corrections,
+unit conversions, inferred labels, reordered content, and new facts only in
+issues. When a rewrite might change meaning, it should preserve the original
+phrase and report an issue.
+
+The API validates response structure but cannot prove semantic preservation or
+provider-equivalent interpretation. Therefore the proposal is never applied or
+submitted automatically. The GUI keeps the user's input authoritative and shows
+exact additions and removals within the proposal comparison, rather than adding
+a third editable or standalone diff document. `Use proposal` is an explicit
+adoption decision and warns that the rewrite may affect provider interpretation.
+
+Issue anchors
+-------------
+
+An issue anchor refers only to the exact sibling `proposal_text`. It is a
+half-open UTF-8 byte range `[start_utf8_byte, end_utf8_byte)`. Both offsets must
+be code-point boundaries within the proposal. Missing-information and global
+issues use `anchor: null`.
+
+Do not trust model-authored offsets. The model may identify an exact excerpt;
+the API mechanically resolves and validates the range after freezing the
+proposal, and emits no anchor when the excerpt is absent or repeated. Range
+integrity does not prove that the issue semantically applies there. The GUI
+preserves the returned text exactly for highlighting and invalidates all anchors
+after any edit rather than shifting them heuristically.
+
+Anchored ranges are pairwise non-overlapping; equal ranges are duplicates and
+invalid. The response may order issues by usefulness rather than text position.
+The GUI decoder rejects negative, reversed, out-of-bounds, split-code-point, or
+overlapping anchors before converting them to browser UTF-16 ranges.
+
+Issue codes and severities are closed, versioned vocabularies. Advisory severity
+is `info` or `warning`, never an authoritative provider `error`. Messages are
+bounded plain text and must be rendered inertly, not as HTML or Markdown.
+
+Authorization and mechanical limits
+-----------------------------------
+
+Proposal generation is a distinct cost-bearing action, tentatively
+`nmr.analysis_input_format.propose`. Its one reviewed authorization operation
+must atomically prove the actor, action, visible `project_ref`, and that the
+`analysis_kind_ref` is enabled for that Project. Do not reconstruct this relation
+by paging discovery or by independently authorizing a global AnalysisKind. Do
+not reuse Job-create permission: proposal generation neither mutates a Job nor
+proves that the principal may submit one.
+
+The route owns finite request, input-text, proposal, issue-count, issue-message,
+response, token, concurrency, and deadline budgets. It requires the normal
+signed POST and Content-Digest profile and returns `Cache-Control: no-store`.
+Rate and spend policy must prevent authenticated retry amplification. A failed
+billable request is not retried automatically.
+
+OpenAPI publishes the request and response schema IDs as operation metadata;
+the request body does not repeat its schema ID. It also publishes request and
+response body budgets, input/proposal/message UTF-8 byte budgets, issue
+`maxItems`, closed issue code and severity enums, exact nullable anchor shape,
+and every reachable Problem status. The GUI contract parser asserts those facts
+once and exports them to request construction and response decoding.
+
+Those budgets must close relationally: the request-body maximum covers a
+maximum input plus its JSON envelope; the proposal maximum is at least the input
+maximum so an identity proposal always fits; and the response-body maximum
+covers a maximum proposal, maximum issue count and messages/anchors, and its JSON
+envelope. Individually positive limits are not sufficient.
+
+Raw input, proposal text, and issue messages do not belong in access logs,
+traces, security events, exception text, or Problem Details. Operational records
+may retain actor, Project, AnalysisKind, request correlation, guidance/model
+revision, latency, usage, and a non-content outcome. The model adapter has no
+tools or product credentials, strictly decodes its bounded structured response,
+and maps vendor failures to API-owned Problems without exposing vendor bodies,
+headers, prompts, or request identifiers.
+
+Production proposal generation remains disabled until vendor retention,
+training, and region posture are approved. Before the first transmission, the
+GUI requires one explicit session or workspace `Enable model assistance`
+decision that explains automatic transmission and possible cost. Enabling the
+feature captures the current editable-draft epoch as ineligible and does not send
+it. Only a later user edit or an explicit first request establishes a
+transmission-eligible snapshot; scope settling alone cannot bypass that gate.
+The user can disable assistance without changing the draft.
+
+Keep the public operation independent of the model vendor behind one narrow
+awaitable proposal-generator port. Short database and authorization work remains
+in the existing synchronous service lane; the vendor call runs through an
+isolated async adapter or bounded external worker so it cannot occupy the shared
+thread-sensitive lane. The async boundary owns timeout, disconnect cancellation,
+concurrency, and output limits. Model and generic prompt revisions are
+operational provenance, not client-selected public contracts.
+
+Generator success requires one complete strict object with unique names, exact
+fields, well-formed Unicode, published bounds/enums, and mechanically resolvable
+anchors. Extra fields, duplicate names, refusal, truncation, malformed or partial
+output, and budget overflow become one sanitized upstream Problem. Never return
+a partial proposal or issue list.
+
+The proposal client's timeout is deliberate relative to the API route deadline,
+not inherited accidentally from the generic signed-fetch timeout. Timeout,
+abort, and network-failure copy states that no usable proposal was received but
+generation and cost may still have occurred. Retrying creates a new potentially
+billable attempt.
+
+GUI workflow and state ownership
+--------------------------------
+
+The GUI has one authoritative editable analysis-input field. The proposal is a
+read-only candidate beside it, not a second draft. `Use proposal` atomically
+replaces the editor value through the existing Job-draft edit transition;
+subsequent edits occur only in that editor. Because the accepted editor value is
+still byte-for-byte `proposal_text`, retain its issues and highlights until the
+next user edit or scope change. Job-create always submits the visible editor text
+exactly and never selects a hidden source.
+
+While model assistance is enabled, a post-enable eligible input automatically
+enters the idle debounce only while `jobCreateCanEdit` is true, a current
+credential scope exists, and Project, AnalysisKind, and non-empty input are
+selected. Cancel the timer when any prerequisite disappears. Returning to an
+editable state creates a new draft epoch but does not by itself make unchanged
+pre-signing text eligible. This removes a review-to-proceed click while keeping
+one meaningful adoption decision: `Use proposal`. Proposal generation never
+blocks Job creation.
+
+Each request owns the exact `(API origin, authenticated actor, credential
+generation, editable Job-draft epoch, ProjectRef, AnalysisKindRef, input_text)`
+snapshot and one client generation. Leaving `jobCreateCanEdit`, beginning
+signing, changing credential context, editing input, or changing scope
+immediately invalidates the visible candidate. `Use proposal` goes through
+`editJobCreateDraft`, preserving that transition's existing evidence-discard
+law. A completion may publish only when the generation, snapshot, and editability
+still match.
+
+Track only one current publishable browser request. When a newer settled snapshot
+supersedes it, abort the old fetch and start the new generation without waiting
+for old settlement. Stale completions cannot publish. More than one server/vendor
+computation may briefly continue, so API concurrency and spend admission—not
+browser cancellation—own that overlap.
+
+Do not automatically retry a failed billable request. Show a bounded inline
+failure and an explicit retry. After applying a proposal, do not request the same
+text again until the user edits it or changes scope; otherwise automatic review
+can loop on its own output.
+
+Proposal state is editing assistance, not a Job-create lifecycle state. It has
+its own small owner: disabled, idle, waiting for one snapshot, proposed for one
+snapshot, or failed for one snapshot. Job signing, uncertain submission, replay,
+and committed Job identity remain in the existing Job-create workflow.
+
+The GUI API decoder treats proposal text and issue messages as inert text. It
+validates exact response fields, schema identity, response Project/kind equality
+with the parsed signed request, well-formed Unicode in the proposal and every
+message, published bounds, closed code/severity values, and every UTF-8 anchor
+against the exact proposal before exposing a success. It converts validated byte
+offsets to browser string ranges once; components do not invent their own
+Unicode interpretation. Any malformed success is a transport-contract failure,
+not a partially usable proposal.
+
+Issue severity is always textual and never color-only. Each issue remains fully
+understandable without an anchor; an anchored issue can move keyboard focus to
+the corresponding marked proposal range without moving or editing the source.
+Comparison additions and removals have semantic labels announced to assistive
+technology and never rely on color alone.
+Do not introduce a contenteditable overlay or custom diff editor merely to render
+highlights.
+
+The string cutover deletes `specificationJson`, JSON parsing/import controls,
+JSON-value-tree normalization, and JSON-specific editor errors from the GUI.
+Replace them directly with an `inputText` draft and contract-derived non-empty,
+Unicode, and UTF-8 byte-budget checks. Do not retain a JSON mode, compatibility
+parser, or provider-shaped form. JSON remains acceptable only as ordinary text.
+
+The GUI synchronizes the proposal route, AnalysisKind guidance field
+shape/bounds, string Job input, issue vocabulary, anchors, limits, and Problem
+responses from the checked-in API contract. Signed AnalysisKind discovery owns
+the current GUI-visible guidance content; server-side AnalysisKind state owns the
+content used for proposal generation. OpenAPI is the wire-shape SSoT; compiled
+TypeScript projections and exact-key decoders remain useful but must be
+mechanically checked against it rather than owning parallel literals.
+
+Provider failures
+-----------------
+
+Proposal issues and provider failures are different facts:
+
+    advisory proposal issue != authoritative provider rejection
+
+Each provider parses the exact stored Job input and reports its bounded failure
+code and message on its ExecutionAttempt. The public per-Job ExecutionAttempt
+surface must expose those outcomes so clients can show that one provider
+rejected input even when another accepted it. Do not copy provider errors into
+the proposal response or collapse one attempt failure into the Job lifecycle.
+
+Implementation order
+--------------------
+
+1. Prove first that Job/input state is disposable and no deployed consumer
+   depends on the JSON-tree member. If not, stop and design a new schema ID plus
+   staged migration.
+2. Revise the API canonical input member, provider consumer, and downstream
+   parser as one string-input contract; add AnalysisKind guidance, relational
+   authorization, and the proposal route.
+3. Publish provider ExecutionAttempt outcomes if that public surface has not
+   already landed.
+4. Commit the API artifact, refresh the GUI through
+   `make api-contract/update-from-api-repo`, and replace the JSON draft/import
+   workflow with the one-editor input and snapshot-owned proposal workflow.
+5. For the incompatible deployment, quiesce Job creation and provider polling,
+   drain or reconcile attempts, stop consumers, reset disposable state, deploy
+   API/provider/GUI contracts and consumers, verify them together, then resume.
+   Retain no fallback path.
+
+Rejected alternatives
+---------------------
+
+- Publish a provider-neutral input schema: no such authority exists.
+- Return structured Job JSON: that makes the reviewer a shadow parser and
+  privileges one provider contract.
+- Ask every provider for synchronous preflight: this creates false consensus,
+  coupling, latency, and cost before a Job exists.
+- Put provider-specific guidance on AnalysisKind: this collapses catalog and
+  provider ownership.
+- Add a specification-profile resource now: no independent lifecycle or
+  selection currently earns the indirection.
+- Put the request schema ID in the JSON body: the operation contract already
+  publishes it and current GUI request bodies do not self-identify.
+- Claim that a model rewrite is presentation-only or meaning-preserving: the API
+  cannot certify equivalent interpretation across unknown provider parsers.
+- Return a constant `provider_validation: not_performed`: the operation's name
+  and normative contract make the absence structural; the GUI must state that
+  providers decide acceptance.
+- Return model-authored character offsets or duplicated excerpts: Unicode and
+  repeated-text ambiguity make them unreliable highlighting authorities.
+- Require a manual proposal request for every edit: that recreates the
+  click-to-proceed workflow; bounded debounced review is the intended product
+  interaction.
+- Keep both editable input and editable proposal documents: that creates source
+  selection and merge state with no product meaning.
+- Fold proposal state into Job-create: advisory editing and signed mutation have
+  different lifecycles and failure authority.
+- Apply or submit a proposal automatically: the model cannot prove semantic
+  preservation.
+
+Proof obligations
+-----------------
+
+API contract and adapter tests cover exact/duplicate request and model-output
+fields, malformed Unicode, every published byte/count limit, issue enums,
+sanitized refusal/timeout/truncation, prompt-like input rendered as data, and no
+raw-content leakage. Canonical-input tests cover empty/lone-surrogate rejection,
+CRLF and non-ASCII round-trip, canonical escaping, and matching client/server
+envelope fingerprints.
+
+GUI tests cover OpenAPI projection drift, request/response Project and
+AnalysisKind binding, actor/credential/editable-epoch invalidation, stale
+completion rejection, superseding without waiting, accepted-proposal issue
+retention, no auto-review loop, and failure copy that does not imply cancellation
+or zero cost. Fake-timer tests prove that enable, scope settling, signing, and
+recovery never schedule an ineligible draft, while a post-enable edit does.
+Anchor tests cover ASCII, astral and combining characters, ZWJ sequences, CRLF,
+end boundaries, split-byte, negative/reversed/out-of-bounds and overlap
+rejection, anchorless lone surrogates, null anchors, non-color comparison labels,
+keyboard navigation, and invalidation on the next user edit.
+
+Open choices
+------------
+
+Exact byte, token, issue-count, timeout, quota, and spend ceilings need measured
+values. Vendor retention, training, and region posture must be decided before
+production enablement. The existing public Problem vocabulary should be reused;
+whether upstream timeout needs a new explicit status is left to the route
+implementation audit.
