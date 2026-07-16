@@ -6,14 +6,16 @@ import {
   type ProjectRequestScope
 } from "./project-request-scope";
 import {
+  jobSelectionTarget,
+  type JobSelectionTarget
+} from "./job-request-scope";
+import {
   pageTarget,
   type PageTarget,
   type ReadTarget
 } from "./page-target";
 import {
-  admitSelectionTarget,
-  selectionTarget,
-  type SelectionTarget
+  admitSelectionTarget
 } from "./selection-target";
 
 type RetainedJobPage =
@@ -40,8 +42,6 @@ export type JobListReadTarget = ReadTarget<
   ProjectRequestScope,
   JobListCursorToken
 >;
-export type JobSelectionTarget = SelectionTarget<ProjectRequestScope, JobRef>;
-
 type JobListFailure = ProjectRequestScope & RetainedJobPage & (
   | { status: "invalid"; message: string }
   | { status: "authentication-failure"; httpStatus: 401; title: string }
@@ -152,7 +152,7 @@ export function jobListPageTarget(
   return pageTarget(scope, cursor);
 }
 
-export function jobSelectionTarget(
+export function retainedJobSelectionTarget(
   state: JobListState,
   selection: JobRef
 ): JobSelectionTarget | undefined {
@@ -161,7 +161,7 @@ export function jobSelectionTarget(
     return undefined;
   }
   return state.response.jobs.some((job) => job.jobRef === selection)
-    ? selectionTarget(scope, selection)
+    ? jobSelectionTarget(scope, selection)
     : undefined;
 }
 
@@ -171,7 +171,7 @@ export function admitJobSelection(
   candidate: JobSelectionTarget
 ): JobSelectionTarget | undefined {
   return admitSelectionTarget(
-    jobSelectionTarget(state, candidate.selection),
+    retainedJobSelectionTarget(state, candidate.selection),
     currentScope,
     candidate,
     sameProjectRequestScope

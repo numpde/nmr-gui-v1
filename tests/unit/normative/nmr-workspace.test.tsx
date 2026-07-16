@@ -5845,7 +5845,70 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByText("Results have not been checked.")).toBeTruthy();
   });
 
-  it("tracks a pending result read and retains safe evidence on port failure", async () => {
+  it("rejects detached result commands after Job authority changes", async () => {
+    const user = userEvent.setup();
+    const resultRef = testAnalysisResultRef("d".repeat(64));
+    const listedResult = {
+      analysisResultRef: resultRef,
+      providerRef: testProviderRef("provider:one"),
+      resultSchemaId: "nmr.result.v1",
+      resultFingerprint: FINGERPRINT,
+      resultByteLength: 7,
+      createdAt: "2026-07-13T10:00:00Z"
+    };
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [
+        jobItem("job:first"),
+        jobItem("job:second")
+      ])
+    }));
+    const runJobAnalysisResultList = vi.fn(
+      async (): Promise<JobAnalysisResultListResult> => ({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: "nmr.job.analysis_result.list.response.v1",
+          jobRef: TEST_JOB_REFS.first,
+          results: [listedResult],
+          nextCursor: testAnalysisResultListCursor("page_two")
+        }
+      })
+    );
+    const runJobAnalysisResultRead = vi.fn(
+      async (): Promise<JobAnalysisResultReadResult> => ({
+        status: "network-error",
+        message: "Detached read must not run."
+      })
+    );
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobAnalysisResultList,
+      runJobAnalysisResultRead
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Refresh results" }));
+
+    const loadMore = await screen.findByRole("button", {
+      name: "Load more results"
+    });
+    const open = screen.getByRole("button", { name: /Open result/ });
+    const secondJob = screen.getByLabelText(/job:second/);
+    act(() => {
+      secondJob.click();
+      loadMore.click();
+      open.click();
+    });
+
+    expect(runJobAnalysisResultList).toHaveBeenCalledOnce();
+    expect(runJobAnalysisResultRead).not.toHaveBeenCalled();
+  });
+
+  it("admits one pending result read and retains safe evidence on port failure", async () => {
     const user = userEvent.setup();
     const resultRef = testAnalysisResultRef("d".repeat(64));
     const listedResult = {
@@ -5889,7 +5952,9 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
-    await user.click(await screen.findByRole("button", { name: /Open result/ }));
+    const openResult = await screen.findByRole("button", { name: /Open result/ });
+    fireEvent.click(openResult);
+    fireEvent.click(openResult);
     await waitFor(() => expect(runJobAnalysisResultRead).toHaveBeenCalledOnce());
 
     const details = screen.getByLabelText(

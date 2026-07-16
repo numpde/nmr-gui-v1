@@ -9,16 +9,16 @@ import { requireJobRef } from "../../../src/api/job-ref";
 import { requireProviderRef } from "../../../src/api/provider-ref";
 import { requireAnalysisResultRef } from "../../../src/api/analysis-result-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
+import { requireResourceRef } from "../../../src/api/resource-ref";
 import { testAnalysisResultListCursor } from "../helpers/list-cursor-token";
 import {
   AnalysisResultsPanel
 } from "../../../src/features/analysis-results/AnalysisResultsPanel";
 import {
-  admitAnalysisResultPage,
-  admitAnalysisResultRead,
   type AnalysisResultListState,
   type AnalysisResultReadState
 } from "../../../src/features/analysis-results/analysis-result-state";
+import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
 
 const resultRef = (hex: string) =>
   requireAnalysisResultRef("test AnalysisResult reference", `analysis_result:sha256:${hex}`);
@@ -26,6 +26,13 @@ const fingerprint = (hex: string) =>
   requireSha256Fingerprint("test fingerprint", `sha256:${hex}`);
 const RESULT_REF = resultRef("a".repeat(64));
 const JOB_REF = requireJobRef("test Job reference", "job:one");
+const JOB_SCOPE = {
+  apiOrigin: "https://api.example.test",
+  credentialRevision: 3,
+  principalRef: "principal:owner",
+  projectRef: requireResourceRef("test Project reference", "project:alpha"),
+  jobRef: JOB_REF
+} satisfies JobRequestScope;
 const item: AnalysisResultListItem = {
   analysisResultRef: RESULT_REF,
   providerRef: requireProviderRef("test provider reference", "provider:one"),
@@ -68,8 +75,8 @@ describe("AnalysisResultsPanel", () => {
   it("states an empty accepted-result set truthfully", () => {
     render(
       <AnalysisResultsPanel
-        selectedJobRef={JOB_REF}
-        listState={{ status: "success", jobRef: JOB_REF, results: [], nextCursor: null }}
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, results: [], nextCursor: null }}
         readState={{ status: "idle" }}
         disabled={false}
         {...handlers}
@@ -84,10 +91,10 @@ describe("AnalysisResultsPanel", () => {
     const onLoadMore = vi.fn();
     render(
       <AnalysisResultsPanel
-        selectedJobRef={JOB_REF}
+        currentJobScope={JOB_SCOPE}
         listState={{
           status: "error",
-          jobRef: JOB_REF,
+          ...JOB_SCOPE,
           results: [item],
           retryCursor: testAnalysisResultListCursor("page_two"),
           message: "Results page failed."
@@ -101,7 +108,8 @@ describe("AnalysisResultsPanel", () => {
     expect(screen.getByText("provider:one")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Retry results" }));
     expect(onLoadMore).toHaveBeenCalledWith({
-      jobRef: JOB_REF,
+      kind: "continuation",
+      scope: JOB_SCOPE,
       cursor: "page_two"
     });
   });
@@ -111,10 +119,10 @@ describe("AnalysisResultsPanel", () => {
     const onOpen = vi.fn();
     const { rerender } = render(
       <AnalysisResultsPanel
-        selectedJobRef={JOB_REF}
+        currentJobScope={JOB_SCOPE}
         listState={{
           status: "success",
-          jobRef: JOB_REF,
+          ...JOB_SCOPE,
           results: [item],
           nextCursor: testAnalysisResultListCursor("page_two")
         }}
@@ -128,12 +136,11 @@ describe("AnalysisResultsPanel", () => {
     loadMore.focus();
     rerender(
       <AnalysisResultsPanel
-        selectedJobRef={JOB_REF}
+        currentJobScope={JOB_SCOPE}
         listState={{
           status: "running",
-          jobRef: JOB_REF,
+          ...JOB_SCOPE,
           results: [item],
-          loadingMore: true,
           loadingCursor: testAnalysisResultListCursor("page_two")
         }}
         readState={{ status: "idle" }}
@@ -149,7 +156,7 @@ describe("AnalysisResultsPanel", () => {
     const open = screen.getByRole("button", { name: /Open result/ }) as HTMLButtonElement;
     expect(open.disabled).toBe(false);
     await user.click(open);
-    expect(onOpen).toHaveBeenCalledWith({ jobRef: JOB_REF, item });
+    expect(onOpen).toHaveBeenCalledWith({ scope: JOB_SCOPE, item });
   });
 
   it("holds retained-result reads while replacement membership is refreshing", async () => {
@@ -157,8 +164,8 @@ describe("AnalysisResultsPanel", () => {
     const onOpen = vi.fn();
     render(
       <AnalysisResultsPanel
-        selectedJobRef={JOB_REF}
-        listState={{ status: "running", jobRef: JOB_REF, results: [item], loadingMore: false }}
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "running", ...JOB_SCOPE, results: [item] }}
         readState={{ status: "idle" }}
         disabled={false}
         {...handlers}
@@ -175,90 +182,11 @@ describe("AnalysisResultsPanel", () => {
     expect(onOpen).not.toHaveBeenCalled();
   });
 
-  it("admits only exact canonical metadata from a settled retained set", () => {
-    const state = {
-      status: "error",
-      jobRef: JOB_REF,
-      results: [item],
-      message: "Refresh failed."
-    } satisfies AnalysisResultListState;
-
-    expect(admitAnalysisResultRead(state, JOB_REF, {
-      jobRef: JOB_REF,
-      item: { ...item }
-    })).toEqual({
-      jobRef: JOB_REF,
-      item
-    });
-    expect(admitAnalysisResultRead(state, JOB_REF, {
-      jobRef: JOB_REF,
-      item: {
-        ...item,
-        resultFingerprint: fingerprint("c".repeat(64))
-      }
-    })).toBeUndefined();
-    expect(admitAnalysisResultRead({
-      status: "running",
-      jobRef: JOB_REF,
-      results: [item],
-      loadingMore: false
-    }, JOB_REF, { jobRef: JOB_REF, item })).toBeUndefined();
-    expect(admitAnalysisResultRead({
-      status: "running",
-      jobRef: JOB_REF,
-      results: [item],
-      loadingMore: true,
-      loadingCursor: testAnalysisResultListCursor("page_two")
-    }, JOB_REF, { jobRef: JOB_REF, item: { ...item } })).toEqual({
-      jobRef: JOB_REF,
-      item
-    });
-    expect(admitAnalysisResultRead(
-      state,
-      requireJobRef("other Job reference", "job:other"),
-      { jobRef: JOB_REF, item }
-    )).toBeUndefined();
-    expect(admitAnalysisResultRead(
-      state,
-      JOB_REF,
-      {
-        jobRef: requireJobRef("other Job reference", "job:other"),
-        item
-      }
-    )).toBeUndefined();
-  });
-
-  it("admits only the current Job's published result continuation", () => {
-    const cursor = testAnalysisResultListCursor("page_two");
-    const state = {
-      status: "success",
-      jobRef: JOB_REF,
-      results: [item],
-      nextCursor: cursor
-    } satisfies AnalysisResultListState;
-    const target = { jobRef: JOB_REF, cursor };
-
-    expect(admitAnalysisResultPage(state, JOB_REF, target)).toEqual(target);
-    expect(admitAnalysisResultPage(
-      state,
-      requireJobRef("other Job reference", "job:other"),
-      target
-    )).toBeUndefined();
-    expect(admitAnalysisResultPage(state, JOB_REF, {
-      jobRef: requireJobRef("other Job reference", "job:other"),
-      cursor
-    })).toBeUndefined();
-    expect(admitAnalysisResultPage(state, JOB_REF, {
-      jobRef: JOB_REF,
-      cursor: testAnalysisResultListCursor("page_one")
-    })).toBeUndefined();
-  });
-
   it("does not describe an initial failed refresh as an empty success", () => {
     render(
       <AnalysisResultsPanel
-        selectedJobRef={JOB_REF}
-        listState={{ status: "error", jobRef: JOB_REF, results: [], message: "Refresh failed." }}
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "error", ...JOB_SCOPE, results: [], message: "Refresh failed." }}
         readState={{ status: "idle" }}
         disabled={false}
         {...handlers}
@@ -274,10 +202,13 @@ describe("AnalysisResultsPanel", () => {
     const onLoadMore = vi.fn();
     render(
       <AnalysisResultsPanel
-        selectedJobRef={requireJobRef("other Job reference", "job:other")}
+        currentJobScope={{
+          ...JOB_SCOPE,
+          jobRef: requireJobRef("other Job reference", "job:other")
+        }}
         listState={{
           status: "error",
-          jobRef: JOB_REF,
+          ...JOB_SCOPE,
           results: [item],
           retryCursor: testAnalysisResultListCursor("page_two"),
           message: "Results page failed."
@@ -305,34 +236,35 @@ describe("AnalysisResultsPanel", () => {
     const onOpen = vi.fn();
     render(
       <AnalysisResultsPanel
-        selectedJobRef={JOB_REF}
-        listState={{ status: "success", jobRef: JOB_REF, results: [item], nextCursor: null }}
-        readState={{ status: "error", jobRef: JOB_REF, item, message: "Read failed." }}
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, results: [item], nextCursor: null }}
+        readState={{ status: "error", ...JOB_SCOPE, item, message: "Read failed." }}
         disabled={false}
         {...handlers}
         onOpen={onOpen}
       />
     );
     await user.click(screen.getByRole("button", { name: "Retry selected result" }));
-    expect(onOpen).toHaveBeenCalledWith({ jobRef: JOB_REF, item });
+    expect(onOpen).toHaveBeenCalledWith({ scope: JOB_SCOPE, item });
   });
 
   it("does not retry a failed read from another Job scope", async () => {
     const user = userEvent.setup();
     const onOpen = vi.fn();
     const otherJobRef = requireJobRef("other Job reference", "job:other");
+    const otherJobScope = { ...JOB_SCOPE, jobRef: otherJobRef };
     render(
       <AnalysisResultsPanel
-        selectedJobRef={otherJobRef}
+        currentJobScope={otherJobScope}
         listState={{
           status: "success",
-          jobRef: otherJobRef,
+          ...otherJobScope,
           results: [item],
           nextCursor: null
         }}
         readState={{
           status: "error",
-          jobRef: JOB_REF,
+          ...JOB_SCOPE,
           item,
           message: "Read failed."
         }}
@@ -354,16 +286,16 @@ describe("AnalysisResultsPanel", () => {
     const user = userEvent.setup();
     const onOpen = vi.fn();
     const props = {
-      selectedJobRef: JOB_REF,
+      currentJobScope: JOB_SCOPE,
       listState: {
         status: "success",
-        jobRef: JOB_REF,
+        ...JOB_SCOPE,
         results: [item],
         nextCursor: null
       } satisfies AnalysisResultListState,
       readState: {
         status: "error",
-        jobRef: JOB_REF,
+        ...JOB_SCOPE,
         item,
         message: "Read failed."
       } satisfies AnalysisResultReadState,
@@ -391,17 +323,17 @@ describe("AnalysisResultsPanel", () => {
     expect(document.activeElement).toBe(alert);
     expect(enabledRetry.disabled).toBe(false);
     await user.click(enabledRetry);
-    expect(onOpen).toHaveBeenCalledWith({ jobRef: JOB_REF, item });
+    expect(onOpen).toHaveBeenCalledWith({ scope: JOB_SCOPE, item });
   });
 
   it("focuses a completed read when its initiating control still owns focus", async () => {
     const user = userEvent.setup();
     const onOpen = vi.fn();
     const props = {
-      selectedJobRef: JOB_REF,
+      currentJobScope: JOB_SCOPE,
       listState: {
         status: "success",
-        jobRef: JOB_REF,
+        ...JOB_SCOPE,
         results: [item],
         nextCursor: null
       } satisfies AnalysisResultListState,
@@ -416,11 +348,12 @@ describe("AnalysisResultsPanel", () => {
     await user.click(screen.getByRole("button", { name: /Open result/ }));
     rerender(<AnalysisResultsPanel {...props} readState={{
       status: "running",
-      jobRef: JOB_REF,
+      ...JOB_SCOPE,
       analysisResultRef: RESULT_REF
     }} />);
     rerender(<AnalysisResultsPanel {...props} readState={{
       status: "success",
+      ...JOB_SCOPE,
       response: readSuccess(new TextEncoder().encode("{}"))
     }} />);
 
@@ -434,10 +367,10 @@ describe("AnalysisResultsPanel", () => {
     const outside = document.createElement("button");
     document.body.append(outside);
     const props = {
-      selectedJobRef: JOB_REF,
+      currentJobScope: JOB_SCOPE,
       listState: {
         status: "success",
-        jobRef: JOB_REF,
+        ...JOB_SCOPE,
         results: [item],
         nextCursor: null
       } satisfies AnalysisResultListState,
@@ -450,7 +383,7 @@ describe("AnalysisResultsPanel", () => {
     await user.click(screen.getByRole("button", { name: /Open result/ }));
     rerender(<AnalysisResultsPanel {...props} readState={{
       status: "running",
-      jobRef: JOB_REF,
+      ...JOB_SCOPE,
       analysisResultRef: RESULT_REF
     }} />);
     outside.focus();
@@ -459,6 +392,7 @@ describe("AnalysisResultsPanel", () => {
 
     rerender(<AnalysisResultsPanel {...props} readState={{
       status: "success",
+      ...JOB_SCOPE,
       response: readSuccess(new TextEncoder().encode("{}"))
     }} />);
 
@@ -470,9 +404,9 @@ describe("AnalysisResultsPanel", () => {
     const response = readSuccess(new TextEncoder().encode(canonicalText));
     render(
       <AnalysisResultsPanel
-        selectedJobRef={JOB_REF}
-        listState={{ status: "success", jobRef: JOB_REF, results: [item], nextCursor: null }}
-        readState={{ status: "success", response }}
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, results: [item], nextCursor: null }}
+        readState={{ status: "success", ...JOB_SCOPE, response }}
         disabled={false}
         {...handlers}
       />
@@ -484,9 +418,9 @@ describe("AnalysisResultsPanel", () => {
   it("downloads exact verified binary bytes with a deterministic safe filename", async () => {
     const { unmount } = render(
       <AnalysisResultsPanel
-        selectedJobRef={JOB_REF}
-        listState={{ status: "success", jobRef: JOB_REF, results: [item], nextCursor: null }}
-        readState={{ status: "success", response: readSuccess(new Uint8Array([0xff, 0x00])) }}
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, results: [item], nextCursor: null }}
+        readState={{ status: "success", ...JOB_SCOPE, response: readSuccess(new Uint8Array([0xff, 0x00])) }}
         disabled={false}
         {...handlers}
       />
@@ -511,10 +445,10 @@ describe("AnalysisResultsPanel", () => {
       return `blob:verified-result-${createdBlobs.length}`;
     });
     const props = {
-      selectedJobRef: JOB_REF,
+      currentJobScope: JOB_SCOPE,
       listState: {
         status: "success",
-        jobRef: JOB_REF,
+        ...JOB_SCOPE,
         results: [item],
         nextCursor: null
       } satisfies AnalysisResultListState,
@@ -524,7 +458,7 @@ describe("AnalysisResultsPanel", () => {
     const { rerender } = render(
       <AnalysisResultsPanel
         {...props}
-        readState={{ status: "success", response: readSuccess(firstBytes) }}
+        readState={{ status: "success", ...JOB_SCOPE, response: readSuccess(firstBytes) }}
       />
     );
     const firstLink = screen.getByRole("link", {
@@ -537,6 +471,7 @@ describe("AnalysisResultsPanel", () => {
         {...props}
         readState={{
           status: "success",
+          ...JOB_SCOPE,
           response: readSuccess(secondBytes, {
             analysisResultRef: resultRef("c".repeat(64)),
             resultFingerprint: fingerprint("d".repeat(64))
@@ -561,10 +496,11 @@ describe("AnalysisResultsPanel", () => {
     });
     render(
       <AnalysisResultsPanel
-        selectedJobRef={JOB_REF}
-        listState={{ status: "success", jobRef: JOB_REF, results: [item], nextCursor: null }}
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, results: [item], nextCursor: null }}
         readState={{
           status: "success",
+          ...JOB_SCOPE,
           response: readSuccess(new Uint8Array([0xff, 0x00]))
         }}
         disabled={false}

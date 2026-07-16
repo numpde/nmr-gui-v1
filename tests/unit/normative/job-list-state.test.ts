@@ -10,7 +10,7 @@ import {
   admitJobSelection,
   jobListPageTarget,
   jobListRequestScope,
-  jobSelectionTarget,
+  retainedJobSelectionTarget,
   retainedJobPage,
   runningJobList,
   type JobListState
@@ -148,10 +148,13 @@ describe("Job-list state authority", () => {
         jobs: [knownJob]
       }
     } satisfies JobListState;
-    const target = jobSelectionTarget(state, knownJob.jobRef);
+    const target = retainedJobSelectionTarget(state, knownJob.jobRef);
     expect(target).toBeDefined();
     expect(admitJobSelection(state, SCOPE, target!)).toEqual(target);
-    expect(jobSelectionTarget(state, requireJobRef("missing Job", "job:missing")))
+    expect(retainedJobSelectionTarget(
+      state,
+      requireJobRef("missing Job", "job:missing")
+    ))
       .toBeUndefined();
     expect(admitJobSelection({ ...state, response: response() }, SCOPE, target!))
       .toBeUndefined();
