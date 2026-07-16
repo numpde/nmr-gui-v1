@@ -1,7 +1,7 @@
 export const SIGNED_REQUEST_OWNERS = [
   "authentication-verification",
-  "project-discovery",
-  "analysis-kind-discovery",
+  "project-list",
+  "analysis-kind-list",
   "job-list",
   "job-create-observation",
   "job-cancellation",

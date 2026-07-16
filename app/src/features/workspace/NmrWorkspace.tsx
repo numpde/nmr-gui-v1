@@ -265,7 +265,10 @@ import {
   type ProjectReadTarget,
   type ProjectSelectionTarget
 } from "./project-discovery-state";
-import { createRequestLifetimeRegistry } from "./request-lifetime";
+import {
+  createRequestLifetimeRegistry,
+  type SignedRequestOwner
+} from "./request-lifetime";
 import { usePublishedState } from "../../ui/use-published-state";
 import type {
   DiscoveryFailure,
@@ -409,7 +412,7 @@ type DeveloperOutcome =
     };
 
 type DeveloperSnapshot = {
-  owner: "authentication-verification" | "project-list" | "analysis-kind-list" | "job-list" | "job-create-observation" | "job-create" | "job-cancellation" | "result-list" | "result-read";
+  owner: SignedRequestOwner;
   method: string;
   url: string;
   headers: Record<string, string>;
@@ -967,7 +970,7 @@ export function NmrWorkspace({
     const nextProjectRef = target.selection;
     signedRequestLifetimes.cancelMany([
       "job-list",
-      "analysis-kind-discovery",
+      "analysis-kind-list",
       "job-create",
       "result-list",
       "result-read"
@@ -1426,7 +1429,7 @@ export function NmrWorkspace({
       : undefined;
     const previousProjects = projectItemsForScope(currentDiscovery, scope);
     const requestRunId = beginDeveloperRequestRun();
-    const workflow = signedRequestLifetimes.begin("project-discovery");
+    const workflow = signedRequestLifetimes.begin("project-list");
     publishProjectDiscovery(
       runningProjectDiscovery(scope, previousProjects, cursor)
     );
@@ -1571,7 +1574,7 @@ export function NmrWorkspace({
     const previousKinds = analysisKindItemsForScope(currentDiscovery, scope);
     const mayAutoSelectSoleKind = currentDiscovery.status === "idle";
     const requestRunId = beginDeveloperRequestRun();
-    const workflow = signedRequestLifetimes.begin("analysis-kind-discovery");
+    const workflow = signedRequestLifetimes.begin("analysis-kind-list");
     publishAnalysisKindDiscovery(
       runningAnalysisKindDiscovery(scope, previousKinds, cursor)
     );
