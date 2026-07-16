@@ -475,7 +475,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await replaceCredential(user, false);
-    expect(screen.getByText("Preparing")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("Preparing")).toBeTruthy());
     expect(
       screen.queryByText("https://api.example.test/v1/authentication/verify")
     ).toBeNull();
