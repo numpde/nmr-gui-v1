@@ -126,9 +126,9 @@ import {
 import type { RuntimeConfig } from "../../config/runtime-config";
 import {
   DEVELOPER_REQUEST_HISTORY_LIMIT,
-  retainDeveloperRequest,
+  useDeveloperRequestLedger,
   type DeveloperRequestHistoryEntry
-} from "../../diagnostics/developer-request-history";
+} from "../../diagnostics/developer-request-ledger";
 import { developerSnapshotUrl } from "../../diagnostics/developer-snapshot-url";
 import { verboseLog } from "../../diagnostics/verbose-log";
 import {
@@ -609,86 +609,28 @@ export function NmrWorkspace({
   const [jobCreateObservation, setJobCreateObservation] =
     useState<JobCreateObservationState>({ status: "idle" });
   const analysisKindRefRef = useRef<AnalysisKindRef | null>(null);
-  const developerRequestRunId = useRef(0);
   const {
-    state: developerRequestHistory,
-    read: readDeveloperRequestHistory,
-    revise: reviseDeveloperRequestHistory
-  } = usePublishedState<DeveloperRequestHistoryEntry<DeveloperSnapshot>[]>([]);
-  const {
-    state: focusedDeveloperRequestRunId,
-    read: readFocusedDeveloperRequestRunId,
-    publish: publishFocusedDeveloperRequestRunId
-  } = usePublishedState<number | null>(null);
-  const focusedDeveloperRequest = focusedDeveloperRequestRunId === null
-    ? undefined
-    : developerRequestHistory.find(
-        (entry) => entry.requestRunId === focusedDeveloperRequestRunId
-      );
+    history: developerRequestHistory,
+    focusedRequest: focusedDeveloperRequest,
+    begin: beginDeveloperRequestRun,
+    publish: publishDeveloperSnapshot,
+    publishOrClear: publishDeveloperSnapshotOrClear,
+    revise: revisePublishedDeveloperSnapshot,
+    settleWhenAborted: settlePublishedDeveloperRequestWhenAborted,
+    readFocusedRequest: readFocusedDeveloperRequest,
+    clearFocus: clearDeveloperRequestFocus,
+    clearFocusWhen: clearDeveloperRequestFocusWhen
+  } = useDeveloperRequestLedger<DeveloperSnapshot>();
   const developerSnapshot = focusedDeveloperRequest?.snapshot ?? null;
-  function readFocusedDeveloperRequest() {
-    const requestRunId = readFocusedDeveloperRequestRunId();
-    return requestRunId === null
-      ? undefined
-      : readDeveloperRequestHistory().find(
-          (entry) => entry.requestRunId === requestRunId
-        );
-  }
-  function clearDeveloperRequestFocusWhen(
-    shouldClear: (snapshot: DeveloperSnapshot) => boolean
-  ) {
-    const focused = readFocusedDeveloperRequest();
-    if (focused === undefined || shouldClear(focused.snapshot)) {
-      publishFocusedDeveloperRequestRunId(null);
-    }
-  }
-  function publishDeveloperSnapshot(
-    snapshot: DeveloperSnapshot,
-    requestRunId: number
-  ) {
-    const observedAt = currentDeveloperRequestTimestamp();
-    reviseDeveloperRequestHistory((current) =>
-      retainDeveloperRequest(current, requestRunId, observedAt, snapshot)
-    );
-    if (developerRequestRunId.current === requestRunId) {
-      publishFocusedDeveloperRequestRunId(requestRunId);
-    }
-  }
-  function publishDeveloperSnapshotOrClear(
-    snapshot: DeveloperSnapshot | null,
-    requestRunId: number
-  ) {
-    if (snapshot === null) {
-      if (readFocusedDeveloperRequestRunId() === requestRunId) {
-        publishFocusedDeveloperRequestRunId(null);
-      }
-    } else {
-      publishDeveloperSnapshot(snapshot, requestRunId);
-    }
-  }
-  function revisePublishedDeveloperSnapshot(
-    requestRunId: number,
-    owner: DeveloperSnapshot["owner"],
-    revise: (snapshot: DeveloperSnapshot) => DeveloperSnapshot
-  ) {
-    const reviseOwnedSnapshot = (snapshot: DeveloperSnapshot) =>
-      snapshot.owner === owner ? revise(snapshot) : snapshot;
-    reviseDeveloperRequestHistory((current) =>
-      current.map((entry) =>
-        entry.requestRunId === requestRunId
-          ? { ...entry, snapshot: reviseOwnedSnapshot(entry.snapshot) }
-          : entry
-      )
-    );
-  }
   function settleDeveloperRequestWhenAborted(
     snapshot: DeveloperSnapshot,
     requestRunId: number,
     signal: AbortSignal
   ) {
-    const settle = () => revisePublishedDeveloperSnapshot(
+    settlePublishedDeveloperRequestWhenAborted(
+      snapshot,
       requestRunId,
-      snapshot.owner,
+      signal,
       (current) => current.outcome === undefined
         ? {
             ...current,
@@ -703,11 +645,6 @@ export function NmrWorkspace({
           }
         : current
     );
-    if (signal.aborted) {
-      settle();
-    } else {
-      signal.addEventListener("abort", settle, { once: true });
-    }
   }
   function publishPendingDeveloperSnapshot(
     snapshot: DeveloperSnapshot,
@@ -751,12 +688,6 @@ export function NmrWorkspace({
   // Keep generation guards because abort cannot roll back a mutation accepted by the server.
   // The latest clicked signed action owns the shared developer details panel;
   // individual result states are still guarded by their own generations.
-  function beginDeveloperRequestRun(): number {
-    developerRequestRunId.current += 1;
-    publishFocusedDeveloperRequestRunId(developerRequestRunId.current);
-    return developerRequestRunId.current;
-  }
-
   function publishCancellationEvidence(
     snapshot: JobCancellationDeveloperSnapshot,
     runId: number,
@@ -989,7 +920,7 @@ export function NmrWorkspace({
         (focused.snapshot.owner === "job-create" && preserveJobCreateEvidence)
       )
     ) {
-      publishFocusedDeveloperRequestRunId(null);
+      clearDeveloperRequestFocus();
     }
   }
 
@@ -5508,8 +5439,4 @@ function developerSnapshotHeading(snapshot: DeveloperSnapshot): string {
       ? `HTTP ${outcome.status}`
       : outcome.cause;
   return `${snapshot.method} · ${snapshot.owner} · ${outcomeLabel}`;
-}
-
-function currentDeveloperRequestTimestamp(): string {
-  return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 }
