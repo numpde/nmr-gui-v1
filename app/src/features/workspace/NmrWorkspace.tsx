@@ -267,6 +267,7 @@ import {
 } from "./project-discovery-state";
 import {
   createRequestLifetimeRegistry,
+  type RequestLease,
   type SignedRequestOwner
 } from "./request-lifetime";
 import { usePublishedState } from "../../ui/use-published-state";
@@ -411,8 +412,10 @@ type DeveloperOutcome =
       message: string;
     };
 
-type DeveloperSnapshot = {
-  owner: SignedRequestOwner;
+type DeveloperSnapshot<
+  Owner extends SignedRequestOwner = SignedRequestOwner
+> = {
+  owner: Owner;
   method: string;
   url: string;
   headers: Record<string, string>;
@@ -421,12 +424,10 @@ type DeveloperSnapshot = {
 
 type MutationOwner = "job-create" | "job-cancellation";
 type ReadDeveloperOwner = Exclude<DeveloperSnapshot["owner"], MutationOwner>;
-type ReadDeveloperSnapshot = DeveloperSnapshot & { owner: ReadDeveloperOwner };
+type ReadDeveloperSnapshot = DeveloperSnapshot<ReadDeveloperOwner>;
 type ReadFailurePhase = "port" | "response-processing";
-type JobCreateDeveloperSnapshot = DeveloperSnapshot & { owner: "job-create" };
-type JobCancellationDeveloperSnapshot = DeveloperSnapshot & {
-  owner: "job-cancellation";
-};
+type JobCreateDeveloperSnapshot = DeveloperSnapshot<"job-create">;
+type JobCancellationDeveloperSnapshot = DeveloperSnapshot<"job-cancellation">;
 type MutationDeveloperSnapshot =
   | JobCreateDeveloperSnapshot
   | JobCancellationDeveloperSnapshot;
@@ -446,6 +447,11 @@ type JobCancellationDeveloperEvidence = MutationEvidenceLedger<
   "job-cancellation",
   JobCancellationDeveloperSnapshot
 >;
+
+type SignedRequestRun<Owner extends SignedRequestOwner> = {
+  requestRunId: number;
+  lease: RequestLease<Owner>;
+};
 
 type SignedBodylessContext<Method extends "GET" | "PUT"> = {
   signedRequest: Awaited<ReturnType<typeof signRfc9421SigningMaterial>> & {
@@ -612,6 +618,7 @@ export function NmrWorkspace({
   const [jobCreateObservation, setJobCreateObservation] =
     useState<JobCreateObservationState>({ status: "idle" });
   const analysisKindRefRef = useRef<AnalysisKindRef | null>(null);
+  const [signedRequestLifetimes] = useState(createRequestLifetimeRegistry);
   const {
     history: developerRequestHistory,
     focusedRequest: focusedDeveloperRequest,
@@ -625,6 +632,14 @@ export function NmrWorkspace({
     clearFocusWhen: clearDeveloperRequestFocusWhen
   } = useDeveloperRequestLedger<DeveloperSnapshot>();
   const developerSnapshot = focusedDeveloperRequest?.snapshot ?? null;
+  function beginSignedRequest<Owner extends SignedRequestOwner>(
+    owner: Owner
+  ): SignedRequestRun<Owner> {
+    return {
+      requestRunId: beginDeveloperRequestRun(),
+      lease: signedRequestLifetimes.begin(owner)
+    };
+  }
   function settleDeveloperRequestWhenAborted(
     snapshot: DeveloperSnapshot,
     requestRunId: number,
@@ -649,13 +664,16 @@ export function NmrWorkspace({
         : current
     );
   }
-  function publishPendingDeveloperSnapshot(
-    snapshot: DeveloperSnapshot,
-    requestRunId: number,
-    signal: AbortSignal
+  function publishPendingDeveloperSnapshot<Owner extends SignedRequestOwner>(
+    snapshot: DeveloperSnapshot<Owner>,
+    request: SignedRequestRun<Owner>
   ) {
-    publishDeveloperSnapshot(snapshot, requestRunId);
-    settleDeveloperRequestWhenAborted(snapshot, requestRunId, signal);
+    publishDeveloperSnapshot(snapshot, request.requestRunId);
+    settleDeveloperRequestWhenAborted(
+      snapshot,
+      request.requestRunId,
+      request.lease.signal
+    );
   }
   const [cancellationDeveloperEvidence, setCancellationDeveloperEvidence] =
     useState<JobCancellationDeveloperEvidence>({});
@@ -667,7 +685,6 @@ export function NmrWorkspace({
   };
   const [verboseLogging, setVerboseLogging] = useState(readVerboseLogging);
   const verboseLoggingRef = useRef(verboseLogging);
-  const [signedRequestLifetimes] = useState(createRequestLifetimeRegistry);
   const jobCancellationEvidenceRunId = useRef<number | null>(null);
   const unloadRecoveryListenerAttachedRef = useRef(false);
   const preventRecoveryLoss = useCallback((event: BeforeUnloadEvent) => {
@@ -1310,8 +1327,8 @@ export function NmrWorkspace({
   }, [apiClient, credential, credentialRevision, ports]);
 
   async function verifyAuthentication() {
-    const requestRunId = beginDeveloperRequestRun();
-    const workflow = signedRequestLifetimes.begin("authentication-verification");
+    const request = beginSignedRequest("authentication-verification");
+    const { requestRunId, lease: workflow } = request;
     if (
       credential === null ||
       !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
@@ -1342,11 +1359,7 @@ export function NmrWorkspace({
         "authentication-verification",
         signedVerification
       );
-      publishPendingDeveloperSnapshot(
-        requestSnapshot,
-        requestRunId,
-        workflow.signal
-      );
+      publishPendingDeveloperSnapshot(requestSnapshot, request);
 
       failurePhase = "port";
       const result = await ports.runAuthenticationVerification({
@@ -1428,8 +1441,8 @@ export function NmrWorkspace({
       ? admitted.cursor
       : undefined;
     const previousProjects = projectItemsForScope(currentDiscovery, scope);
-    const requestRunId = beginDeveloperRequestRun();
-    const workflow = signedRequestLifetimes.begin("project-list");
+    const request = beginSignedRequest("project-list");
+    const { requestRunId, lease: workflow } = request;
     publishProjectDiscovery(
       runningProjectDiscovery(scope, previousProjects, cursor)
     );
@@ -1449,11 +1462,7 @@ export function NmrWorkspace({
       });
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
       requestSnapshot = developerSnapshotFromSignedRead("project-list", signed);
-      publishPendingDeveloperSnapshot(
-        requestSnapshot,
-        requestRunId,
-        workflow.signal
-      );
+      publishPendingDeveloperSnapshot(requestSnapshot, request);
       failurePhase = "port";
       const result = await ports.runProjectList({
         method: "GET",
@@ -1573,8 +1582,8 @@ export function NmrWorkspace({
     const cursor = admitted.kind === "continuation" ? admitted.cursor : undefined;
     const previousKinds = analysisKindItemsForScope(currentDiscovery, scope);
     const mayAutoSelectSoleKind = currentDiscovery.status === "idle";
-    const requestRunId = beginDeveloperRequestRun();
-    const workflow = signedRequestLifetimes.begin("analysis-kind-list");
+    const request = beginSignedRequest("analysis-kind-list");
+    const { requestRunId, lease: workflow } = request;
     publishAnalysisKindDiscovery(
       runningAnalysisKindDiscovery(scope, previousKinds, cursor)
     );
@@ -1602,11 +1611,7 @@ export function NmrWorkspace({
         signed,
         ["project_ref"]
       );
-      publishPendingDeveloperSnapshot(
-        requestSnapshot,
-        requestRunId,
-        workflow.signal
-      );
+      publishPendingDeveloperSnapshot(requestSnapshot, request);
       failurePhase = "port";
       const result = await ports.runAnalysisKindList({
         method: "GET",
@@ -1718,8 +1723,8 @@ export function NmrWorkspace({
     );
     if (admitted === undefined) return;
     const cursor = admitted.kind === "continuation" ? admitted.cursor : undefined;
-    const requestRunId = beginDeveloperRequestRun();
-    const workflow = signedRequestLifetimes.begin("job-list");
+    const request = beginSignedRequest("job-list");
+    const { requestRunId, lease: workflow } = request;
 
     const previousResponse = jobListResponseForScope(currentJobList, scope);
     publishJobList(runningJobList(scope, previousResponse, cursor));
@@ -1749,11 +1754,7 @@ export function NmrWorkspace({
         signedJobList,
         ["project_ref"]
       );
-      publishPendingDeveloperSnapshot(
-        requestSnapshot,
-        requestRunId,
-        workflow.signal
-      );
+      publishPendingDeveloperSnapshot(requestSnapshot, request);
 
       failurePhase = "port";
       const result = await ports.runJobList({
@@ -1962,7 +1963,6 @@ export function NmrWorkspace({
     ) {
       return;
     }
-    const requestRunId = beginDeveloperRequestRun();
     if (!retrying) discardCancellationEvidence();
     const failPreparation = (initialMessage: string, retryMessage: string) => {
       publishJobCancellation(recordJobCancellationPreparationFailure(
@@ -1996,7 +1996,8 @@ export function NmrWorkspace({
       return;
     }
 
-    const workflow = signedRequestLifetimes.begin("job-cancellation");
+    const request = beginSignedRequest("job-cancellation");
+    const { requestRunId, lease: workflow } = request;
     let running: JobCancellationRunning | null = null;
     let requestSnapshot: JobCancellationDeveloperSnapshot | null = null;
     try {
@@ -2210,12 +2211,12 @@ export function NmrWorkspace({
     const cursor = admitted.kind === "continuation"
       ? admitted.cursor
       : undefined;
-    const requestRunId = beginDeveloperRequestRun();
+    const request = beginSignedRequest("result-list");
+    const { requestRunId, lease: workflow } = request;
     if (cursor === undefined) {
       signedRequestLifetimes.cancel("result-read");
       publishAnalysisResultRead({ status: "idle" });
     }
-    const workflow = signedRequestLifetimes.begin("result-list");
     const previousResults = analysisResultItemsForScope(
       currentResults,
       scope
@@ -2240,11 +2241,7 @@ export function NmrWorkspace({
       });
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
       requestSnapshot = developerSnapshotFromSignedRead("result-list", signed);
-      publishPendingDeveloperSnapshot(
-        requestSnapshot,
-        requestRunId,
-        workflow.signal
-      );
+      publishPendingDeveloperSnapshot(requestSnapshot, request);
       failurePhase = "port";
       const result = await ports.runJobAnalysisResultList({
         method: "GET",
@@ -2328,10 +2325,10 @@ export function NmrWorkspace({
         currentApiClient.origin
       )
     ) return;
-    const requestRunId = beginDeveloperRequestRun();
+    const request = beginSignedRequest("result-read");
+    const { requestRunId, lease: workflow } = request;
     const { item } = admitted;
     const jobRef = admitted.scope.jobRef;
-    const workflow = signedRequestLifetimes.begin("result-read");
     publishAnalysisResultRead(runningAnalysisResultRead(admitted.scope, item));
     const expected = {
       jobRef,
@@ -2357,11 +2354,7 @@ export function NmrWorkspace({
       });
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
       requestSnapshot = developerSnapshotFromSignedRead("result-read", signed);
-      publishPendingDeveloperSnapshot(
-        requestSnapshot,
-        requestRunId,
-        workflow.signal
-      );
+      publishPendingDeveloperSnapshot(requestSnapshot, request);
       failurePhase = "port";
       const result = await ports.runJobAnalysisResultRead(
         {
@@ -2471,8 +2464,8 @@ export function NmrWorkspace({
   async function executeJobCreateSigning(
     signing: JobCreateSigningWorkflow
   ) {
-    const requestRunId = beginDeveloperRequestRun();
-    const workflow = signedRequestLifetimes.begin("job-create");
+    const request = beginSignedRequest("job-create");
+    const { requestRunId, lease: workflow } = request;
     if (
       credential === null ||
       !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
@@ -2646,8 +2639,8 @@ export function NmrWorkspace({
         "running"
     ) return;
     const { attempt } = decision;
-    const requestRunId = beginDeveloperRequestRun();
-    const workflow = signedRequestLifetimes.begin("job-create-observation");
+    const request = beginSignedRequest("job-create-observation");
+    const { requestRunId, lease: workflow } = request;
     setJobCreateObservation(runningJobCreateObservation(attempt));
     let requestSnapshot: ReadDeveloperSnapshot | null = null;
     let failurePhase!: ReadFailurePhase;
@@ -2672,11 +2665,7 @@ export function NmrWorkspace({
         "job-create-observation",
         signed
       );
-      publishPendingDeveloperSnapshot(
-        requestSnapshot,
-        requestRunId,
-        workflow.signal
-      );
+      publishPendingDeveloperSnapshot(requestSnapshot, request);
       failurePhase = "port";
       const result = await ports.runJobRead({
         method: "GET",
@@ -5091,11 +5080,11 @@ function authenticationVerificationStateFromResult(
   };
 }
 
-function developerSnapshotFromSignedRead(
-  owner: ReadDeveloperOwner,
+function developerSnapshotFromSignedRead<Owner extends ReadDeveloperOwner>(
+  owner: Owner,
   signed: SignedBodylessContext<"GET">,
   sensitiveQueryNames: readonly string[] = []
-): ReadDeveloperSnapshot {
+): DeveloperSnapshot<Owner> {
   return {
     owner,
     method: signed.signedRequest.method,

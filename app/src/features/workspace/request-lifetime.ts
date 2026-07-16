@@ -12,8 +12,10 @@ export const SIGNED_REQUEST_OWNERS = [
 
 export type SignedRequestOwner = (typeof SIGNED_REQUEST_OWNERS)[number];
 
-export type RequestLease = Readonly<{
-  owner: SignedRequestOwner;
+export type RequestLease<
+  Owner extends SignedRequestOwner = SignedRequestOwner
+> = Readonly<{
+  owner: Owner;
   generation: number;
   signal: AbortSignal;
 }>;
@@ -42,7 +44,9 @@ export function createRequestLifetimeRegistry() {
     controller?.abort();
   }
 
-  function begin(owner: SignedRequestOwner): RequestLease {
+  function begin<Owner extends SignedRequestOwner>(
+    owner: Owner
+  ): RequestLease<Owner> {
     cancel(owner);
     const current = lifetime(owner);
     const controller = new AbortController();
