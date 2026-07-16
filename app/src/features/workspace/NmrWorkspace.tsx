@@ -599,25 +599,30 @@ export function NmrWorkspace({
     read: readAnalysisResultRead,
     publish: publishAnalysisResultRead
   } = usePublishedState<AnalysisResultReadState>({ status: "idle" });
-  const [jobCreateRuntime, setJobCreateRuntime] = useState<
-    JobCreateRuntimeState<JobCreateDeveloperSnapshot>
-  >(() => createJobCreateRuntime(createJobCreateWorkflow({
-    identity: null,
-    analysisKindRef: null,
-    specificationJson: "{}"
-  })));
+  const {
+    state: jobCreateRuntime,
+    read: readJobCreateRuntime,
+    revise: reviseJobCreateRuntime
+  } = usePublishedState<JobCreateRuntimeState<JobCreateDeveloperSnapshot>>(
+    () => createJobCreateRuntime(createJobCreateWorkflow({
+      identity: null,
+      analysisKindRef: null,
+      specificationJson: "{}"
+    }))
+  );
   const jobCreate = jobCreateRuntime.workflow;
-  const jobCreateRef = useRef(jobCreate);
-  useLayoutEffect(() => {
-    jobCreateRef.current = jobCreate;
-  }, [jobCreate]);
+  function readJobCreate() {
+    return readJobCreateRuntime().workflow;
+  }
+  function readSelectedAnalysisKindRef() {
+    return jobCreateDraft(readJobCreate()).analysisKindRef;
+  }
   function credentialChangeIsLocked(): boolean {
-    return jobCreateLocksCredential(jobCreateRef.current) ||
+    return jobCreateLocksCredential(readJobCreate()) ||
       jobCancellationLocksCredential(readJobCancellation());
   }
   const [jobCreateObservation, setJobCreateObservation] =
     useState<JobCreateObservationState>({ status: "idle" });
-  const analysisKindRefRef = useRef<AnalysisKindRef | null>(null);
   const [signedRequestLifetimes] = useState(createRequestLifetimeRegistry);
   const {
     history: developerRequestHistory,
@@ -783,7 +788,7 @@ export function NmrWorkspace({
   }
 
   function startJobCreateSigning(signing: JobCreateSigningWorkflow) {
-    setJobCreateRuntime((current) =>
+    reviseJobCreateRuntime((current) =>
       startJobCreateSigningRuntime(current, signing)
     );
   }
@@ -792,13 +797,13 @@ export function NmrWorkspace({
     signing: JobCreateSigningWorkflow,
     outcome: JobCreateWorkflow
   ) {
-    setJobCreateRuntime((current) =>
+    reviseJobCreateRuntime((current) =>
       endJobCreateBeforeHandoff(current, signing, outcome)
     );
   }
 
   function changeJobCreateTracking(outcome: JobCreateWorkflow) {
-    setJobCreateRuntime((current) =>
+    reviseJobCreateRuntime((current) =>
       changeJobCreateTrackingRuntime(current, outcome)
     );
   }
@@ -806,7 +811,7 @@ export function NmrWorkspace({
   function replaceJobCreateAndDiscardEvidence(
     replacement: JobCreateReplacement
   ) {
-    setJobCreateRuntime((current) =>
+    reviseJobCreateRuntime((current) =>
       replaceJobCreateRuntime(
         current,
         resolveJobCreateReplacement(current.workflow, replacement)
@@ -823,8 +828,14 @@ export function NmrWorkspace({
     snapshot: JobCreateDeveloperSnapshot,
     request: SignedRequestRun<"job-create">
   ) {
-    setJobCreateRuntime((current) =>
-      recordJobCreateHandoff(current, signing, awaiting, snapshot, request.requestRunId)
+    reviseJobCreateRuntime((current) =>
+      recordJobCreateHandoff(
+        current,
+        signing,
+        awaiting,
+        snapshot,
+        request.requestRunId
+      )
     );
     publishSignedRequestSnapshot(snapshot, request);
   }
@@ -835,7 +846,7 @@ export function NmrWorkspace({
     request: SignedRequestRun<"job-create">,
     message: string
   ) {
-    setJobCreateRuntime((current) =>
+    reviseJobCreateRuntime((current) =>
       recordJobCreatePortFailureRuntime(
         current,
         awaiting,
@@ -853,7 +864,7 @@ export function NmrWorkspace({
     snapshot: JobCreateDeveloperSnapshot,
     request: SignedRequestRun<"job-create">
   ) {
-    setJobCreateRuntime((current) =>
+    reviseJobCreateRuntime((current) =>
       recordJobCreateSettled(
         current,
         awaiting,
@@ -870,10 +881,10 @@ export function NmrWorkspace({
     stopped: Extract<JobCreateWorkflow, { tag: "unconfirmed" }>,
     revise: (snapshot: JobCreateDeveloperSnapshot) => JobCreateDeveloperSnapshot
   ) {
-    setJobCreateRuntime((current) =>
+    const runId = readJobCreateRuntime().activeHandoffRunId;
+    reviseJobCreateRuntime((current) =>
       stopWaitingForJobCreateRuntime(current, awaiting, stopped, revise)
     );
-    const runId = jobCreateRuntime.activeHandoffRunId;
     if (runId === undefined) return;
     revisePublishedDeveloperSnapshot(
       runId,
@@ -932,7 +943,7 @@ export function NmrWorkspace({
     const preserveCancellationEvidence =
       hasUnresolvedJobCancellationEvidence(readJobCancellation());
     const preserveJobCreateEvidence =
-      jobCreateContextChangeRetainsEvidence(jobCreateRef.current, reason);
+      jobCreateContextChangeRetainsEvidence(readJobCreate(), reason);
     signedRequestLifetimes.cancelAll();
     publishPreview({ status: "idle" });
     setAuthenticationVerification({ status: "idle" });
@@ -947,8 +958,7 @@ export function NmrWorkspace({
       resetJobCancellationForContextChange(current, reason)
     );
     setJobCreateObservation({ status: "idle" });
-    analysisKindRefRef.current = null;
-    setJobCreateRuntime((current) =>
+    reviseJobCreateRuntime((current) =>
       resetJobCreateRuntimeForContext(
         current,
         reason,
@@ -1006,7 +1016,7 @@ export function NmrWorkspace({
   }, []);
 
   function applyProjectSelection(target: ProjectSelectionTarget) {
-    if (!jobCreateCanChangeScope(jobCreateRef.current)) {
+    if (!jobCreateCanChangeScope(readJobCreate())) {
       return;
     }
     const nextProjectRef = target.selection;
@@ -1032,7 +1042,6 @@ export function NmrWorkspace({
       ].includes(snapshot.owner)
     );
     publishProjectSelection(target);
-    analysisKindRefRef.current = null;
     replaceJobCreateAndDiscardEvidence((current) =>
       editJobCreateDraft(
         current,
@@ -1058,11 +1067,10 @@ export function NmrWorkspace({
   }
 
   function applyAnalysisKindRef(nextAnalysisKindRef: AnalysisKindRef | null) {
-    if (!jobCreateCanChangeScope(jobCreateRef.current)) {
+    if (!jobCreateCanChangeScope(readJobCreate())) {
       return;
     }
     signedRequestLifetimes.cancel("job-create");
-    analysisKindRefRef.current = nextAnalysisKindRef;
     replaceJobCreateAndDiscardEvidence((current) =>
       editJobCreateDraft(
         current,
@@ -1084,7 +1092,7 @@ export function NmrWorkspace({
   }
 
   function updateJobCreateSpecification(specificationJson: string) {
-    if (!jobCreateCanEdit(jobCreateRef.current)) {
+    if (!jobCreateCanEdit(readJobCreate())) {
       return;
     }
     signedRequestLifetimes.cancel("job-create");
@@ -1180,7 +1188,7 @@ export function NmrWorkspace({
         credential: imported,
         revision: current.revision + 1
       }));
-      setJobCreateRuntime((current) =>
+      reviseJobCreateRuntime((current) =>
         ensureJobCreateRuntimeIdentity(current, createJobSubmissionIdentity)
       );
       setImporting(false);
@@ -1663,16 +1671,17 @@ export function NmrWorkspace({
       if (
         soleAnalysisKind !== undefined &&
         mayAutoSelectSoleKind &&
-        analysisKindRefRef.current === null
+        readSelectedAnalysisKindRef() === null
       ) {
         applyAnalysisKindRef(soleAnalysisKind.analysisKindRef);
       }
+      const selectedAnalysisKindRef = readSelectedAnalysisKindRef();
       if (
         nextDiscovery.status === "success" &&
         nextDiscovery.nextCursor === null &&
-        analysisKindRefRef.current !== null &&
+        selectedAnalysisKindRef !== null &&
         !nextDiscovery.analysisKinds.some(
-          (kind) => kind.analysisKindRef === analysisKindRefRef.current
+          (kind) => kind.analysisKindRef === selectedAnalysisKindRef
         )
       ) {
         applyAnalysisKindRef(null);
@@ -2694,22 +2703,22 @@ export function NmrWorkspace({
         },
         request
       );
-      if (!jobCreateOwnsRecoveryAttempt(jobCreateRef.current, attempt)) return;
+      if (!jobCreateOwnsRecoveryAttempt(readJobCreate(), attempt)) return;
       if (result.status === "success") {
         const observed = await observeJobCreateFromSnapshot(
-          jobCreateRef.current,
+          readJobCreate(),
           result.response.job
         );
         if (
           !signedRequestLifetimes.isCurrent(workflow) ||
-          !jobCreateOwnsRecoveryAttempt(jobCreateRef.current, attempt)
+          !jobCreateOwnsRecoveryAttempt(readJobCreate(), attempt)
         ) return;
-        setJobCreateRuntime((current) =>
+        reviseJobCreateRuntime((current) =>
           reconcileJobCreateObservation(current, attempt, observed)
         );
         setJobCreateObservation({ status: "idle" });
       } else {
-        if (!jobCreateOwnsRecoveryAttempt(jobCreateRef.current, attempt)) return;
+        if (!jobCreateOwnsRecoveryAttempt(readJobCreate(), attempt)) return;
         setJobCreateObservation(
           jobCreateObservationFromFailure(attempt, {
             ...(result.status === "problem"
@@ -2728,7 +2737,7 @@ export function NmrWorkspace({
     } catch (error) {
       if (
         !signedRequestLifetimes.isCurrent(workflow) ||
-        !jobCreateOwnsRecoveryAttempt(jobCreateRef.current, attempt)
+        !jobCreateOwnsRecoveryAttempt(readJobCreate(), attempt)
       ) return;
       setJobCreateObservation(
         jobCreateObservationFromFailure(attempt, {
