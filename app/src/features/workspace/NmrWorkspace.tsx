@@ -280,6 +280,13 @@ const MAX_CREDENTIAL_DOCUMENT_BYTES = 64 * 1024;
 const CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE =
   "Client-signing credential import failed. The document is invalid or exceeds the 64 KiB limit.";
 
+function soleItemWhenComplete<T>(
+  items: readonly T[],
+  complete: boolean
+): T | undefined {
+  return complete && items.length === 1 ? items[0] : undefined;
+}
+
 type NmrWorkspaceProps = {
   runtimeConfig: RuntimeConfig;
   workspacePorts?: Partial<WorkspacePorts>;
@@ -1432,6 +1439,28 @@ export function NmrWorkspace({
       );
       publishProjectDiscovery(nextDiscovery);
       const currentProjectSelection = readProjectSelection();
+      const soleProject = nextDiscovery.status === "success"
+        ? soleItemWhenComplete(
+            nextDiscovery.projects,
+            nextDiscovery.nextCursor === null
+          )
+        : undefined;
+      if (
+        soleProject !== undefined &&
+        currentProjectSelection === undefined
+      ) {
+        const target = projectSelectionTarget(
+          nextDiscovery,
+          soleProject.projectRef
+        );
+        if (target !== undefined) {
+          applyProjectSelection(target);
+          const projectScope = readCurrentProjectScope();
+          if (projectScope !== undefined) {
+            void runJobListFromCurrentCredential(refreshTarget(projectScope));
+          }
+        }
+      }
       if (
         nextDiscovery.status === "success" &&
         nextDiscovery.nextCursor === null &&
@@ -1508,6 +1537,7 @@ export function NmrWorkspace({
     if (admitted === undefined) return;
     const cursor = admitted.kind === "continuation" ? admitted.cursor : undefined;
     const previousKinds = analysisKindItemsForScope(currentDiscovery, scope);
+    const mayAutoSelectSoleKind = currentDiscovery.status === "idle";
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
     const workflow = signedRequestLifetimes.begin("analysis-kind-discovery");
     publishAnalysisKindDiscovery(
@@ -1560,6 +1590,19 @@ export function NmrWorkspace({
       );
       const nextDiscovery = update.state;
       publishAnalysisKindDiscovery(nextDiscovery);
+      const soleAnalysisKind = nextDiscovery.status === "success"
+        ? soleItemWhenComplete(
+            nextDiscovery.analysisKinds,
+            nextDiscovery.nextCursor === null
+          )
+        : undefined;
+      if (
+        soleAnalysisKind !== undefined &&
+        mayAutoSelectSoleKind &&
+        analysisKindRefRef.current === null
+      ) {
+        applyAnalysisKindRef(soleAnalysisKind.analysisKindRef);
+      }
       if (
         nextDiscovery.status === "success" &&
         nextDiscovery.nextCursor === null &&
@@ -1718,12 +1761,25 @@ export function NmrWorkspace({
         const selectionStillPresent = nextJobList.response.jobs.some(
           (job) => job.jobRef === currentSelectedJobRef
         );
+        const soleJob = soleItemWhenComplete(
+          nextJobList.response.jobs,
+          nextJobList.response.nextCursor === null
+        );
         if (
           currentSelectedJobRef !== null &&
           !selectionStillPresent &&
           nextJobList.response.nextCursor === null
         ) {
           applyJobSelection(undefined);
+        } else if (
+          currentSelectedJobRef === null &&
+          soleJob !== undefined
+        ) {
+          const target = retainedJobSelectionTarget(
+            nextJobList,
+            soleJob.jobRef
+          );
+          if (target !== undefined) applyJobSelection(target);
         }
       }
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
@@ -3344,7 +3400,7 @@ function WorkspacePanel({
       <div className="workflow-actions">
         <button
           type="button"
-          className="primary-button"
+          className="secondary-button"
           onClick={onVerifyAuthentication}
           disabled={authenticationVerification.status === "running"}
         >

@@ -3855,6 +3855,68 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(getCreateJobSection().getByText("current")).toBeTruthy();
   });
 
+  it("advances through complete singleton discoveries without extra choices", async () => {
+    const user = userEvent.setup();
+    const runProjectList = vi.fn(async (): Promise<ProjectListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: "nmr.project.list.response.v1",
+        projects: [{ projectRef: testResourceRef("project:alpha") }],
+        nextCursor: null
+      }
+    }));
+    const runAnalysisKindList = vi.fn(
+      async (): Promise<AnalysisKindListResult> => ({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: "nmr.analysis_kind.list.response.v1",
+          projectRef: testResourceRef("project:alpha"),
+          analysisKinds: [
+            { analysisKindRef: testAnalysisKindRef("nmr"), name: "NMR" }
+          ],
+          nextCursor: null
+        }
+      })
+    );
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    render(
+      <NmrWorkspace
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={{ runProjectList, runAnalysisKindList, runJobList }}
+      />
+    );
+    await enterReadyCredential(user);
+
+    await user.click(screen.getByRole("button", { name: "Load projects" }));
+
+    await waitFor(() => {
+      expect(projectScopeSelect().value).toBe("project:alpha");
+      expect(
+        (screen.getByLabelText("Analysis kind") as HTMLSelectElement).value
+      ).toBe("nmr");
+      expect((screen.getByLabelText(/job:first/) as HTMLInputElement).checked)
+        .toBe(true);
+    });
+    expect(runAnalysisKindList).toHaveBeenCalledOnce();
+    expect(runJobList).toHaveBeenCalledOnce();
+
+    const analysisKind = screen.getByLabelText(
+      "Analysis kind"
+    ) as HTMLSelectElement;
+    await user.selectOptions(analysisKind, "");
+    await user.click(
+      screen.getByRole("button", { name: "Refresh analysis kinds" })
+    );
+    await waitFor(() => expect(runAnalysisKindList).toHaveBeenCalledTimes(2));
+    expect(analysisKind.value).toBe("");
+  });
+
   it("loads and appends project pages without replacing earlier choices", async () => {
     const user = userEvent.setup();
     let resolveSecondPage!: (result: ProjectListResult) => void;
