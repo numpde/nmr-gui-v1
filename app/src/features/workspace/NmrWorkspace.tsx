@@ -668,7 +668,7 @@ export function NmrWorkspace({
   }
   function revisePublishedDeveloperSnapshot(
     requestRunId: number,
-    owner: MutationOwner,
+    owner: DeveloperSnapshot["owner"],
     revise: (snapshot: DeveloperSnapshot) => DeveloperSnapshot
   ) {
     const reviseOwnedSnapshot = (snapshot: DeveloperSnapshot) =>
@@ -680,6 +680,42 @@ export function NmrWorkspace({
           : entry
       )
     );
+  }
+  function settleDeveloperRequestWhenAborted(
+    snapshot: DeveloperSnapshot,
+    requestRunId: number,
+    signal: AbortSignal
+  ) {
+    const settle = () => revisePublishedDeveloperSnapshot(
+      requestRunId,
+      snapshot.owner,
+      (current) => current.outcome === undefined
+        ? {
+            ...current,
+            outcome: {
+              kind: "client",
+              cause: "stopped-waiting",
+              message: snapshot.owner === "job-create" ||
+                  snapshot.owner === "job-cancellation"
+                ? "The GUI stopped waiting before the API confirmed whether this mutation was accepted."
+                : "The GUI stopped waiting for this request."
+            }
+          }
+        : current
+    );
+    if (signal.aborted) {
+      settle();
+    } else {
+      signal.addEventListener("abort", settle, { once: true });
+    }
+  }
+  function publishPendingDeveloperSnapshot(
+    snapshot: DeveloperSnapshot,
+    requestRunId: number,
+    signal: AbortSignal
+  ) {
+    publishDeveloperSnapshot(snapshot, requestRunId);
+    settleDeveloperRequestWhenAborted(snapshot, requestRunId, signal);
   }
   const [cancellationDeveloperEvidence, setCancellationDeveloperEvidence] =
     useState<JobCancellationDeveloperEvidence>({});
@@ -1372,7 +1408,11 @@ export function NmrWorkspace({
         "authentication-verification",
         signedVerification
       );
-      publishDeveloperSnapshot(requestSnapshot, requestRunId);
+      publishPendingDeveloperSnapshot(
+        requestSnapshot,
+        requestRunId,
+        workflow.signal
+      );
 
       failurePhase = "port";
       const result = await ports.runAuthenticationVerification({
@@ -1475,7 +1515,11 @@ export function NmrWorkspace({
       });
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
       requestSnapshot = developerSnapshotFromSignedRead("project-list", signed);
-      publishDeveloperSnapshot(requestSnapshot, requestRunId);
+      publishPendingDeveloperSnapshot(
+        requestSnapshot,
+        requestRunId,
+        workflow.signal
+      );
       failurePhase = "port";
       const result = await ports.runProjectList({
         method: "GET",
@@ -1624,7 +1668,11 @@ export function NmrWorkspace({
         signed,
         ["project_ref"]
       );
-      publishDeveloperSnapshot(requestSnapshot, requestRunId);
+      publishPendingDeveloperSnapshot(
+        requestSnapshot,
+        requestRunId,
+        workflow.signal
+      );
       failurePhase = "port";
       const result = await ports.runAnalysisKindList({
         method: "GET",
@@ -1767,7 +1815,11 @@ export function NmrWorkspace({
         signedJobList,
         ["project_ref"]
       );
-      publishDeveloperSnapshot(requestSnapshot, requestRunId);
+      publishPendingDeveloperSnapshot(
+        requestSnapshot,
+        requestRunId,
+        workflow.signal
+      );
 
       failurePhase = "port";
       const result = await ports.runJobList({
@@ -2054,6 +2106,11 @@ export function NmrWorkspace({
         requestRunId,
         retrying ? "retry" : "initial"
       );
+      settleDeveloperRequestWhenAborted(
+        requestSnapshot,
+        requestRunId,
+        workflow.signal
+      );
       running = markJobCancellationRunning(preparing);
       publishJobCancellation(running);
       armUnloadRecovery();
@@ -2249,7 +2306,11 @@ export function NmrWorkspace({
       });
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
       requestSnapshot = developerSnapshotFromSignedRead("result-list", signed);
-      publishDeveloperSnapshot(requestSnapshot, requestRunId);
+      publishPendingDeveloperSnapshot(
+        requestSnapshot,
+        requestRunId,
+        workflow.signal
+      );
       failurePhase = "port";
       const result = await ports.runJobAnalysisResultList({
         method: "GET",
@@ -2362,7 +2423,11 @@ export function NmrWorkspace({
       });
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
       requestSnapshot = developerSnapshotFromSignedRead("result-read", signed);
-      publishDeveloperSnapshot(requestSnapshot, requestRunId);
+      publishPendingDeveloperSnapshot(
+        requestSnapshot,
+        requestRunId,
+        workflow.signal
+      );
       failurePhase = "port";
       const result = await ports.runJobAnalysisResultRead(
         {
@@ -2531,6 +2596,11 @@ export function NmrWorkspace({
       requestSnapshot,
       requestRunId
     );
+    settleDeveloperRequestWhenAborted(
+      requestSnapshot,
+      requestRunId,
+      workflow.signal
+    );
     let result: JobCreateResult;
     try {
       armUnloadRecovery();
@@ -2668,7 +2738,11 @@ export function NmrWorkspace({
         "job-create-observation",
         signed
       );
-      publishDeveloperSnapshot(requestSnapshot, requestRunId);
+      publishPendingDeveloperSnapshot(
+        requestSnapshot,
+        requestRunId,
+        workflow.signal
+      );
       failurePhase = "port";
       const result = await ports.runJobRead({
         method: "GET",

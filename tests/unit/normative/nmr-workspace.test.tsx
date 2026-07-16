@@ -883,6 +883,13 @@ describe("NMR workspace credential and signed workflows", () => {
         "The current action has not produced signed request details."
       )).toBeTruthy();
     });
+    const stoppedRequest = screen.getByLabelText(
+      "Earlier request and response details 1"
+    ) as HTMLTextAreaElement;
+    expect(stoppedRequest.value).toContain(
+      '"owner": "authentication-verification"'
+    );
+    expect(stoppedRequest.value).toContain('"cause": "stopped-waiting"');
     expect(
       within(screen.getByText("API authentication").closest("li")!).getByText(
         "Not run"
