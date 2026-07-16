@@ -16,15 +16,18 @@ const DOCUMENT_FIELDS = [
   "private_key_pkcs8_pem"
 ] as const;
 
-export type ProjectOwnerSigningContract = {
+export type ProjectOwnerSigningBinding = Readonly<{
+  profile: string;
+  credentialId: string;
+  principalRef: string;
+}>;
+
+export type ProjectOwnerSigningContract = Readonly<{
   algorithm: string;
-  bindingsByProfile: ReadonlyMap<
-    string,
-    { credentialId: string; principalRef: string }
-  >;
+  bindings: readonly ProjectOwnerSigningBinding[];
   documentKeys: readonly string[];
   schemaId: string;
-};
+}>;
 
 export const PROJECT_OWNER_SIGNING_CONTRACT =
   readProjectOwnerSigningContract(projectOwnerSigningSchema);
@@ -121,12 +124,18 @@ export function readProjectOwnerSigningContract(
   if (!sameStringSet([...bindingsByProfile.keys()], profiles)) {
     throw incompatibleContract();
   }
-  return {
+  const bindings = [...bindingsByProfile].map(
+    ([profile, binding]): ProjectOwnerSigningBinding => Object.freeze({
+      profile,
+      ...binding
+    })
+  );
+  return Object.freeze({
     algorithm,
-    bindingsByProfile,
-    documentKeys,
+    bindings: Object.freeze(bindings),
+    documentKeys: Object.freeze(documentKeys),
     schemaId
-  };
+  });
 }
 
 function stringConst(value: unknown): string | undefined {

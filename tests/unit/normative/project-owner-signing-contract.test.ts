@@ -12,15 +12,23 @@ describe("project-owner signing credential contract", () => {
       algorithm: "ed25519",
       schemaId: "nmr.authority_bootstrap.client_signing.v1"
     });
-    expect(PROJECT_OWNER_SIGNING_CONTRACT.bindingsByProfile.size).toBe(2);
-    expect(PROJECT_OWNER_SIGNING_CONTRACT.bindingsByProfile.get("dev")).toEqual({
-      credentialId: "credential:nmr-dev-ed25519",
-      principalRef: "principal:nmr-dev"
-    });
-    expect(PROJECT_OWNER_SIGNING_CONTRACT.bindingsByProfile.get("run")).toEqual({
-      credentialId: "credential:nmr-run-ed25519",
-      principalRef: "principal:nmr-run"
-    });
+    expect(PROJECT_OWNER_SIGNING_CONTRACT.bindings).toHaveLength(2);
+    expect(PROJECT_OWNER_SIGNING_CONTRACT.bindings).toEqual(expect.arrayContaining([
+      {
+        profile: "dev",
+        credentialId: "credential:nmr-dev-ed25519",
+        principalRef: "principal:nmr-dev"
+      },
+      {
+        profile: "run",
+        credentialId: "credential:nmr-run-ed25519",
+        principalRef: "principal:nmr-run"
+      }
+    ]));
+    expect(Object.isFrozen(PROJECT_OWNER_SIGNING_CONTRACT)).toBe(true);
+    expect(Object.isFrozen(PROJECT_OWNER_SIGNING_CONTRACT.bindings)).toBe(true);
+    expect(Object.isFrozen(PROJECT_OWNER_SIGNING_CONTRACT.bindings[0])).toBe(true);
+    expect(Object.isFrozen(PROJECT_OWNER_SIGNING_CONTRACT.documentKeys)).toBe(true);
   });
 
   it("rejects schema drift the client does not implement", () => {

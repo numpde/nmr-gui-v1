@@ -123,8 +123,8 @@ function validateClientSigningDocument(
   if (typeof document.profile !== "string") {
     throw new ClientSigningImportError("invalid-document");
   }
-  const binding = PROJECT_OWNER_SIGNING_CONTRACT.bindingsByProfile.get(
-    document.profile
+  const binding = PROJECT_OWNER_SIGNING_CONTRACT.bindings.find(
+    (candidate) => candidate.profile === document.profile
   );
   if (
     binding === undefined ||
