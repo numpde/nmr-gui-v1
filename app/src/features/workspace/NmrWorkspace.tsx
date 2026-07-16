@@ -232,10 +232,26 @@ import {
 } from "./job-list-state";
 import { admitReadTarget, refreshTarget } from "./page-target";
 import {
-  projectRequestScope,
+  admittedProjectRequestScope,
   sameProjectRequestScope,
   type ProjectRequestScope
 } from "./project-request-scope";
+import {
+  credentialRequestScope,
+  sameCredentialRequestScope,
+  type CredentialRequestScope
+} from "./credential-request-scope";
+import {
+  admitProjectSelection,
+  projectDiscoveryScope,
+  projectPageTarget,
+  projectSelectionTarget,
+  runningProjectDiscovery,
+  type ProjectDiscoveryState,
+  type ProjectPageTarget,
+  type ProjectReadTarget,
+  type ProjectSelectionTarget
+} from "./project-discovery-state";
 import { createRequestLifetimeRegistry } from "./request-lifetime";
 import { usePublishedState } from "./use-published-state";
 import type { DiscoveryFailure } from "./discovery-failure";
@@ -282,12 +298,6 @@ type WorkspacePorts = {
   buildJobAnalysisResultReadUrl: typeof buildJobAnalysisResultReadUrl;
   runJobAnalysisResultRead: typeof runJobAnalysisResultRead;
 };
-
-type ProjectDiscoveryState =
-  | { status: "idle" }
-  | { status: "running"; projects: ProjectListItem[]; loadingMore: boolean; loadingCursor?: ProjectListCursorToken }
-  | { status: "success"; httpStatus: number; projects: ProjectListItem[]; nextCursor: ProjectListCursorToken | null }
-  | (DiscoveryFailure & { projects: ProjectListItem[]; retryCursor?: ProjectListCursorToken });
 
 type PreviewState =
   | { status: "idle" }
@@ -507,21 +517,34 @@ export function NmrWorkspace({
   } = usePublishedState<PreviewState>({ status: "idle" });
   const [authenticationVerification, setAuthenticationVerification] =
     useState<AuthenticationVerificationState>({ status: "idle" });
-  const [projectDiscovery, setProjectDiscovery] = useState<ProjectDiscoveryState>({ status: "idle" });
+  const {
+    state: projectDiscovery,
+    read: readProjectDiscovery,
+    publish: publishProjectDiscovery
+  } = usePublishedState<ProjectDiscoveryState>({ status: "idle" });
   const {
     state: analysisKindDiscovery,
     read: readAnalysisKindDiscovery,
     publish: publishAnalysisKindDiscovery
   } = usePublishedState<AnalysisKindDiscoveryState>({ status: "idle" });
-  const [projectRef, setProjectRef] = useState<ResourceRef | null>(null);
-  const projectRefRef = useRef<ResourceRef | null>(null);
-  function readCurrentProjectScope() {
+  const {
+    state: projectSelection,
+    read: readProjectSelection,
+    publish: publishProjectSelection
+  } = usePublishedState<ProjectSelectionTarget | undefined>(undefined);
+  const projectRef = projectSelection?.selection ?? null;
+  function readCurrentCredentialScope() {
     const currentCredential = readCredentialContext();
-    return projectRequestScope(
+    return credentialRequestScope(
       apiClientRef.current.origin,
       currentCredential.revision,
-      currentCredential.credential?.principalRef,
-      projectRefRef.current
+      currentCredential.credential?.principalRef
+    );
+  }
+  function readCurrentProjectScope() {
+    return admittedProjectRequestScope(
+      readCurrentCredentialScope(),
+      readProjectSelection()
     );
   }
   const {
@@ -855,10 +878,9 @@ export function NmrWorkspace({
     signedRequestLifetimes.cancelAll();
     publishPreview({ status: "idle" });
     setAuthenticationVerification({ status: "idle" });
-    setProjectDiscovery({ status: "idle" });
+    publishProjectDiscovery({ status: "idle" });
     publishAnalysisKindDiscovery({ status: "idle" });
-    projectRefRef.current = null;
-    setProjectRef(null);
+    publishProjectSelection(undefined);
     publishJobList({ status: "idle" });
     selectedJobRefRef.current = null;
     setSelectedJobRef(null);
@@ -923,10 +945,11 @@ export function NmrWorkspace({
     };
   }, []);
 
-  function updateProjectRef(nextProjectRef: ResourceRef | null) {
-    if (!jobCreateCanChangeScope(jobCreate)) {
+  function applyProjectSelection(target: ProjectSelectionTarget) {
+    if (!jobCreateCanChangeScope(jobCreateRef.current)) {
       return;
     }
+    const nextProjectRef = target.selection;
     signedRequestLifetimes.cancelMany([
       "job-list",
       "analysis-kind-discovery",
@@ -946,8 +969,7 @@ export function NmrWorkspace({
         ? null
         : current
     );
-    projectRefRef.current = nextProjectRef;
-    setProjectRef(nextProjectRef);
+    publishProjectSelection(target);
     analysisKindRefRef.current = null;
     replaceJobCreateAndDiscardEvidence((current) =>
       editJobCreateDraft(
@@ -960,6 +982,17 @@ export function NmrWorkspace({
       const scope = readCurrentProjectScope();
       if (scope !== undefined) void runAnalysisKindDiscovery(refreshTarget(scope));
     }
+  }
+
+  function selectDiscoveredProject(target: ProjectSelectionTarget) {
+    const scope = readCurrentCredentialScope();
+    if (scope === undefined) return;
+    const admitted = admitProjectSelection(
+      readProjectDiscovery(),
+      scope,
+      target
+    );
+    if (admitted !== undefined) applyProjectSelection(admitted);
   }
 
   function applyAnalysisKindRef(nextAnalysisKindRef: AnalysisKindRef | null) {
@@ -1337,40 +1370,54 @@ export function NmrWorkspace({
     }
   }
 
-  async function runProjectDiscovery(cursor?: ProjectListCursorToken) {
-    const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
-    const previousProjects =
-      projectDiscovery.status === "idle" ? [] : projectDiscovery.projects;
-    const workflow = signedRequestLifetimes.begin("project-discovery");
+  async function runProjectDiscovery(target: ProjectReadTarget) {
+    const currentCredential = readCredentialContext();
+    const scope = readCurrentCredentialScope();
     if (
-      credential === null ||
-      !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
+      currentCredential.credential === null ||
+      scope === undefined ||
+      !previewMatchesCurrentCredential(
+        readPreview(),
+        currentCredential.revision,
+        apiClientRef.current.origin
+      )
     ) {
-      setProjectDiscovery({
-        status: "invalid",
-        message: "Enter a valid HTTPS signing credential before loading projects.",
-        projects: previousProjects
-      });
-      signedRequestLifetimes.cancel("project-discovery");
       return;
     }
-    setProjectDiscovery({
-      status: "running",
-      projects: previousProjects,
-      loadingMore: cursor !== undefined,
-      ...(cursor === undefined ? {} : { loadingCursor: cursor })
-    });
+    const currentDiscovery = readProjectDiscovery();
+    const admitted = admitReadTarget(
+      projectPageTarget(currentDiscovery),
+      scope,
+      target,
+      currentDiscovery.status === "running",
+      sameCredentialRequestScope
+    );
+    if (admitted === undefined) return;
+    const cursor = admitted.kind === "continuation"
+      ? admitted.cursor
+      : undefined;
+    const previousScope = projectDiscoveryScope(currentDiscovery);
+    const previousProjects =
+      previousScope !== undefined &&
+      sameCredentialRequestScope(previousScope, scope)
+        ? currentDiscovery.status === "idle" ? [] : currentDiscovery.projects
+        : [];
+    const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
+    const workflow = signedRequestLifetimes.begin("project-discovery");
+    publishProjectDiscovery(
+      runningProjectDiscovery(scope, previousProjects, cursor)
+    );
     let requestSnapshot: ReadDeveloperSnapshot | null = null;
     let failurePhase!: ReadFailurePhase;
     try {
-      const url = ports.buildProjectListUrl(apiClient, {
+      const url = ports.buildProjectListUrl(apiClientRef.current, {
         limit: PROJECT_LIST_MAX_ITEMS,
         ...(cursor === undefined ? {} : { cursor })
       });
       const signed = await buildSignedBodylessContext<"GET">({
-        credential,
+        credential: currentCredential.credential,
         url,
-        expectedApiOrigin: apiClient.origin,
+        expectedApiOrigin: scope.apiOrigin,
         ports,
         scopeSecrets: paginationRenderSecrets([], cursor)
       });
@@ -1383,7 +1430,7 @@ export function NmrWorkspace({
       const result = await ports.runProjectList({
         method: "GET",
         url: signed.signedRequest.url,
-        expectedApiOrigin: apiClient.origin,
+        expectedApiOrigin: scope.apiOrigin,
         headers: signed.signedRequest.headers,
         signal: workflow.signal
       });
@@ -1391,20 +1438,23 @@ export function NmrWorkspace({
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
       const nextDiscovery = projectDiscoveryStateFromResult(
         result,
+        scope,
         previousProjects,
         signed.renderSecrets,
         cursor
       );
-      setProjectDiscovery(nextDiscovery);
+      publishProjectDiscovery(nextDiscovery);
+      const currentProjectSelection = readProjectSelection();
       if (
         nextDiscovery.status === "success" &&
         nextDiscovery.nextCursor === null &&
-        projectRefRef.current !== null &&
+        currentProjectSelection?.selection != null &&
+        sameCredentialRequestScope(currentProjectSelection.scope, scope) &&
         !nextDiscovery.projects.some(
-          (project) => project.projectRef === projectRefRef.current
+          (project) => project.projectRef === currentProjectSelection.selection
         )
       ) {
-        updateProjectRef(null);
+        applyProjectSelection({ scope, selection: null });
       }
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot({
@@ -1423,8 +1473,9 @@ export function NmrWorkspace({
       const message = requestSnapshot === null
         ? safeDiscoveryActionError(error, "Project list could not be signed.")
         : "Project list could not be loaded.";
-      setProjectDiscovery({
+      publishProjectDiscovery({
         status: "invalid",
+        ...scope,
         message,
         projects: previousProjects,
         ...(cursor === undefined ? {} : { retryCursor: cursor })
@@ -2630,11 +2681,14 @@ export function NmrWorkspace({
     credentialRevision,
     apiClient.origin
   );
-  const currentProjectScope = projectRequestScope(
+  const currentCredentialScope = credentialRequestScope(
     apiClient.origin,
     credentialRevision,
-    credential?.principalRef,
-    projectRef
+    credential?.principalRef
+  );
+  const currentProjectScope = admittedProjectRequestScope(
+    currentCredentialScope,
+    projectSelection
   );
   const currentCancellationAuthority: JobCancellationAuthority = {
     scope: currentProjectScope,
@@ -2904,10 +2958,14 @@ export function NmrWorkspace({
         developerMutationRunId={developerDetails?.mutationRunId}
         mutationDeveloperEvidence={mutationDeveloperEvidence}
         onVerifyAuthentication={() => void verifyAuthentication()}
-        onProjectRefChange={updateProjectRef}
+        onProjectRefChange={selectDiscoveredProject}
         onAnalysisKindRefChange={selectAnalysisKind}
-        onLoadProjects={() => void runProjectDiscovery()}
-        onLoadMoreProjects={(cursor) => void runProjectDiscovery(cursor)}
+        onLoadProjects={() => {
+          if (currentCredentialScope !== undefined) {
+            void runProjectDiscovery(refreshTarget(currentCredentialScope));
+          }
+        }}
+        onLoadMoreProjects={(page) => void runProjectDiscovery(page)}
         onLoadAnalysisKinds={() => {
           if (currentProjectScope !== undefined) {
             void runAnalysisKindDiscovery(refreshTarget(currentProjectScope));
@@ -3039,10 +3097,10 @@ function WorkspacePanel({
   developerMutationRunId: number | undefined;
   mutationDeveloperEvidence: MutationDeveloperEvidence;
   onVerifyAuthentication: () => void;
-  onProjectRefChange: (projectRef: ResourceRef | null) => void;
+  onProjectRefChange: (target: ProjectSelectionTarget) => void;
   onAnalysisKindRefChange: (target: AnalysisKindSelectionTarget) => void;
   onLoadProjects: () => void;
-  onLoadMoreProjects: (cursor: ProjectListCursorToken) => void;
+  onLoadMoreProjects: (page: ProjectPageTarget) => void;
   onLoadAnalysisKinds: () => void;
   onLoadMoreAnalysisKinds: (page: AnalysisKindPageTarget) => void;
   onRunJobList: () => void;
@@ -3286,7 +3344,8 @@ function WorkspacePanel({
               onClick={onLoadProjects}
               disabled={projectDiscovery.status === "running" || scopeLocked}
             >
-              {projectDiscovery.status === "running" && !projectDiscovery.loadingMore
+              {projectDiscovery.status === "running" &&
+              projectDiscovery.loadingCursor === undefined
                 ? "Loading projects"
                 : "Load projects"}
             </button>
@@ -3686,23 +3745,14 @@ function ProjectDiscoveryView({
   state: ProjectDiscoveryState;
   selectedProjectRef: ResourceRef | null;
   disabled: boolean;
-  onSelect: (projectRef: ResourceRef | null) => void;
-  onLoadMore: (cursor: ProjectListCursorToken) => void;
+  onSelect: (target: ProjectSelectionTarget) => void;
+  onLoadMore: (page: ProjectPageTarget) => void;
 }) {
   const projects =
     state.status === "idle" ? [] : state.projects;
-  const failedCursor =
-    state.status !== "idle" &&
-    state.status !== "running" &&
-    state.status !== "success"
-      ? state.retryCursor
-      : undefined;
-  const nextCursor =
-    state.status === "success"
-      ? state.nextCursor
-      : state.status === "running" && state.loadingMore
-        ? state.loadingCursor ?? null
-        : null;
+  const page = projectPageTarget(state);
+  const pageActionVisible = page !== undefined ||
+    (state.status === "running" && state.loadingCursor !== undefined);
   const displayedProjects =
     selectedProjectRef !== null &&
     !projects.some((project) => project.projectRef === selectedProjectRef) &&
@@ -3727,12 +3777,12 @@ function ProjectDiscoveryView({
       {state.status !== "success" && state.status !== "running" ? (
         <>
           <p role="alert">{discoveryMessage(state, "Project discovery failed")}</p>
-          {failedCursor === undefined ? null : (
+          {page === undefined ? null : (
             <button
               type="button"
               className="secondary-button"
               disabled={disabled}
-              onClick={() => onLoadMore(failedCursor)}
+              onClick={() => onLoadMore(page)}
             >
               Retry project page
             </button>
@@ -3740,7 +3790,7 @@ function ProjectDiscoveryView({
         </>
       ) : null}
       <p role="status">
-        {state.status === "running" && state.loadingMore
+        {state.status === "running" && state.loadingCursor !== undefined
           ? `Loading more projects; ${projects.length} visible.`
           : `${projects.length} project${projects.length === 1 ? "" : "s"} visible.`}
       </p>
@@ -3753,13 +3803,17 @@ function ProjectDiscoveryView({
           onChange={(event) => {
             const value = event.currentTarget.value;
             if (value === "") {
-              onSelect(null);
+              const target = projectSelectionTarget(state, null);
+              if (target !== undefined) onSelect(target);
               return;
             }
             const selected = displayedProjects.find(
               (project) => project.projectRef === value
             );
-            if (selected !== undefined) onSelect(selected.projectRef);
+            if (selected !== undefined) {
+              const target = projectSelectionTarget(state, selected.projectRef);
+              if (target !== undefined) onSelect(target);
+            }
           }}
         >
           <option value="">Choose a project</option>
@@ -3770,12 +3824,12 @@ function ProjectDiscoveryView({
           ))}
         </select>
       </label>
-      {nextCursor !== null ? (
+      {pageActionVisible ? (
         <button
           type="button"
           className="secondary-button"
           onClick={() => {
-            if (state.status !== "running" && !disabled) onLoadMore(nextCursor);
+            if (page !== undefined && !disabled) onLoadMore(page);
           }}
           disabled={disabled}
           aria-disabled={disabled || state.status === "running"}
@@ -5030,6 +5084,7 @@ function developerResponseOutcome(
 
 function projectDiscoveryStateFromResult(
   result: ProjectListResult,
+  scope: CredentialRequestScope,
   previousProjects: ProjectListItem[],
   secrets: readonly string[],
   retryCursor?: ProjectListCursorToken
@@ -5037,6 +5092,7 @@ function projectDiscoveryStateFromResult(
   if (result.status === "success") {
     return {
       status: "success",
+      ...scope,
       httpStatus: result.httpStatus,
       projects:
         retryCursor === undefined
@@ -5051,6 +5107,7 @@ function projectDiscoveryStateFromResult(
   }
   return {
     ...discoveryFailureFromResult(result, secrets),
+    ...scope,
     projects: previousProjects,
     ...(retryCursor === undefined ? {} : { retryCursor })
   };

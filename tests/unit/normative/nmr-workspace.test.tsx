@@ -3919,6 +3919,76 @@ describe("NMR workspace credential and signed workflows", () => {
     });
   });
 
+  it("admits only one live Project refresh and rejects an obsolete page", async () => {
+    const user = userEvent.setup();
+    const runProjectList = vi
+      .fn<() => Promise<ProjectListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: "nmr.project.list.response.v1",
+          projects: [{ projectRef: testResourceRef("project:first") }],
+          nextCursor: testProjectListCursor("page_two")
+        }
+      })
+      .mockImplementationOnce(() => new Promise(() => {}));
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runProjectList
+    }} />);
+    await enterReadyCredential(user);
+    await user.click(screen.getByRole("button", { name: "Load projects" }));
+    const obsoletePage = await screen.findByRole("button", {
+      name: "Load more projects"
+    });
+    const refresh = screen.getByRole("button", { name: "Load projects" });
+
+    fireEvent.click(refresh);
+    fireEvent.click(refresh);
+    fireEvent.click(obsoletePage);
+
+    await waitFor(() => expect(runProjectList).toHaveBeenCalledTimes(2));
+  });
+
+  it("rejects detached Project selection from an older credential epoch", async () => {
+    const user = userEvent.setup();
+    const runProjectList = vi
+      .fn<() => Promise<ProjectListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: "nmr.project.list.response.v1",
+          projects: [{ projectRef: testResourceRef("project:old") }],
+          nextCursor: null
+        }
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: "nmr.project.list.response.v1",
+          projects: [{ projectRef: testResourceRef("project:current") }],
+          nextCursor: null
+        }
+      });
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runProjectList
+    }} />);
+    await enterReadyCredential(user);
+    await user.click(screen.getByRole("button", { name: "Load projects" }));
+    const stale = await screen.findByLabelText("Project") as HTMLSelectElement;
+    await user.selectOptions(stale, "project:old");
+
+    await replaceCredential(user);
+    await user.click(screen.getByRole("button", { name: "Load projects" }));
+    const current = await screen.findByLabelText("Project") as HTMLSelectElement;
+    await user.selectOptions(current, "project:current");
+    fireEvent.change(stale, { target: { value: "project:old" } });
+
+    expect(current.value).toBe("project:current");
+  });
+
   it("suppresses stale analysis kinds after a project switch", async () => {
     const user = userEvent.setup();
     let resolveFirst!: (result: AnalysisKindListResult) => void;

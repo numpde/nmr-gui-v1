@@ -1,9 +1,11 @@
 import type { ResourceRef } from "../../api/resource-ref";
+import {
+  credentialRequestScope,
+  sameCredentialRequestScope,
+  type CredentialRequestScope
+} from "./credential-request-scope";
 
-export type ProjectRequestScope = Readonly<{
-  apiOrigin: string;
-  credentialRevision: number;
-  principalRef: string;
+export type ProjectRequestScope = Readonly<CredentialRequestScope & {
   projectRef: ResourceRef;
 }>;
 
@@ -13,17 +15,39 @@ export function projectRequestScope(
   principalRef: string | undefined,
   projectRef: ResourceRef | null
 ): ProjectRequestScope | undefined {
-  return principalRef === undefined || projectRef === null
+  const credentialScope = credentialRequestScope(
+    apiOrigin,
+    credentialRevision,
+    principalRef
+  );
+  return credentialScope === undefined || projectRef === null
     ? undefined
-    : { apiOrigin, credentialRevision, principalRef, projectRef };
+    : { ...credentialScope, projectRef };
 }
 
 export function sameProjectRequestScope(
   left: ProjectRequestScope,
   right: ProjectRequestScope
 ): boolean {
-  return left.apiOrigin === right.apiOrigin &&
-    left.credentialRevision === right.credentialRevision &&
-    left.principalRef === right.principalRef &&
+  return sameCredentialRequestScope(left, right) &&
     left.projectRef === right.projectRef;
+}
+
+export function admittedProjectRequestScope(
+  credentialScope: CredentialRequestScope | undefined,
+  selection: Readonly<{
+    scope: CredentialRequestScope;
+    selection: ResourceRef | null;
+  }> | undefined
+): ProjectRequestScope | undefined {
+  return credentialScope !== undefined &&
+    selection !== undefined &&
+    sameCredentialRequestScope(credentialScope, selection.scope)
+      ? projectRequestScope(
+          credentialScope.apiOrigin,
+          credentialScope.credentialRevision,
+          credentialScope.principalRef,
+          selection.selection
+        )
+      : undefined;
 }
