@@ -3987,7 +3987,10 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     const loadMore = screen.getByRole("button", { name: "Load more jobs" });
-    await user.click(loadMore);
+    loadMore.focus();
+    fireEvent.click(loadMore);
+    fireEvent.click(loadMore);
+    await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
     const loading = screen.getByRole("button", { name: "Loading more jobs" });
     expect(loading).toBe(loadMore);
     expect(loading.getAttribute("aria-disabled")).toBe("true");
@@ -4009,6 +4012,57 @@ describe("NMR workspace credential and signed workflows", () => {
       limit: 100,
       cursor: "page_two"
     });
+  });
+
+  it("rejects a Job-list response for a different Project at ingestion", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi
+      .fn<() => Promise<JobListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse(
+          "project:alpha",
+          [jobItem("job:first")]
+        )
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse(
+          "project:other",
+          [jobItem("job:intruder")]
+        )
+      });
+    render(
+      <NmrWorkspace
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={{ runJobList }}
+      />
+    );
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    const retained = await screen.findByLabelText(/job:first/);
+    await user.click(retained);
+
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Malformed job-list response (200): Job-list response Project did not match the request."
+    );
+    expect(screen.queryByLabelText(/job:intruder/)).toBeNull();
+    expect((retained as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
+    expect(
+      screen.getByText(
+        "Refresh Jobs successfully before starting a cancellation from retained data."
+      )
+    ).toBeTruthy();
+    expect(
+      (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
+        .value
+    ).toContain('"cause": "malformed-response"');
   });
 
   it("retains Jobs and retries the exact failed pagination cursor", async () => {
