@@ -18,12 +18,20 @@ type UnconfirmedWorkflow = Extract<
   JobCancellationState,
   { status: "unconfirmed" }
 >;
+type InactiveWorkflow = Exclude<JobCancellationState, JobCancellationRunning>;
 
-export type JobCancellationRuntimeState<Snapshot> = Readonly<{
-  workflow: JobCancellationState;
-  evidence?: MutationEvidenceRecord<Snapshot>;
-  activeHandoffRunId?: number;
-}>;
+export type JobCancellationRuntimeState<Snapshot> = Readonly<
+  | {
+      workflow: JobCancellationRunning;
+      evidence: MutationEvidenceRecord<Snapshot>;
+      activeHandoffRunId: number;
+    }
+  | {
+      workflow: InactiveWorkflow;
+      evidence?: MutationEvidenceRecord<Snapshot>;
+      activeHandoffRunId?: never;
+    }
+>;
 
 export function createJobCancellationRuntime<Snapshot>(): JobCancellationRuntimeState<Snapshot> {
   return { workflow: { status: "idle" } };
@@ -34,13 +42,9 @@ export function transitionJobCancellationRuntime<Snapshot>(
   workflow: JobCancellationState
 ): JobCancellationRuntimeState<Snapshot> {
   if (workflow === state.workflow) return state;
-  if (workflow.status === "running") {
-    throw new Error(
-      "Job-cancellation running state requires an admitted request handoff."
-    );
-  }
+  const inactive = requireInactiveWorkflow(workflow);
   return {
-    workflow,
+    workflow: inactive,
     ...(state.evidence === undefined ? {} : { evidence: state.evidence })
   };
 }
@@ -129,12 +133,12 @@ export function unpinJobCancellationEvidence<Snapshot>(
   state: JobCancellationRuntimeState<Snapshot>,
   workflow: JobCancellationState = state.workflow
 ): JobCancellationRuntimeState<Snapshot> {
-  if (workflow.status === "running") {
-    throw new Error("Cannot resolve evidence for a running Job cancellation.");
-  }
+  const inactive = requireInactiveWorkflow(workflow);
   const evidence = unpinMutationRecord(state.evidence);
   if (workflow === state.workflow && evidence === state.evidence) return state;
-  return evidence === undefined ? { workflow } : { workflow, evidence };
+  return evidence === undefined
+    ? { workflow: inactive }
+    : { workflow: inactive, evidence };
 }
 
 export function resetJobCancellationRuntimeForContext<Snapshot>(
@@ -142,10 +146,23 @@ export function resetJobCancellationRuntimeForContext<Snapshot>(
   reason: "credential-change" | "origin-change"
 ): JobCancellationRuntimeState<Snapshot> {
   const preserveEvidence = hasUnresolvedJobCancellationEvidence(state.workflow);
-  const workflow = resetJobCancellationForContextChange(state.workflow, reason);
+  const workflow = requireInactiveWorkflow(
+    resetJobCancellationForContextChange(state.workflow, reason)
+  );
   return preserveEvidence
     ? transitionJobCancellationRuntime(state, workflow)
     : { workflow };
+}
+
+function requireInactiveWorkflow(
+  workflow: JobCancellationState
+): InactiveWorkflow {
+  if (workflow.status === "running") {
+    throw new Error(
+      "Job-cancellation running state requires an admitted request handoff."
+    );
+  }
+  return workflow;
 }
 
 function sameJobCancellationAttempt(
