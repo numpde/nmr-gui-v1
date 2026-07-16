@@ -446,7 +446,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await replaceCredential(user, false);
-    expect(screen.getByText("Preparing")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("Preparing")).toBeTruthy());
     expect(screen.getByText("Preparing signing preview.")).toBeTruthy();
     expect(
       screen.queryByText("https://api.example.test/v1/authentication/verify")
@@ -3961,6 +3961,16 @@ describe("NMR workspace credential and signed workflows", () => {
     });
     expect(runAnalysisKindList).toHaveBeenCalledOnce();
     expect(runJobList).toHaveBeenCalledOnce();
+    await waitFor(() => {
+      const snapshots = [
+        screen.getByLabelText("Request and response details"),
+        ...screen.getAllByLabelText(/Earlier request and response details/)
+      ].map((field) => JSON.parse((field as HTMLTextAreaElement).value));
+      for (const owner of ["project-list", "analysis-kind-list", "job-list"]) {
+        expect(snapshots.find((snapshot) => snapshot.owner === owner)?.outcome)
+          .toMatchObject({ kind: "response", status: 200 });
+      }
+    });
   });
 
   it("loads and appends project pages without replacing earlier choices", async () => {
