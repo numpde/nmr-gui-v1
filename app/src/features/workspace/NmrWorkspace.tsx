@@ -79,6 +79,18 @@ import {
   type JobCancellationTarget
 } from "./job-cancellation-admission";
 import {
+  cancelCredentialImportWorkflow,
+  completeCredentialImport,
+  createCredentialImportWorkflow,
+  credentialImportIsOpen,
+  editCredentialImportDraft,
+  failCredentialImport,
+  openCredentialImport,
+  rejectCredentialImportDraft,
+  startCredentialImport,
+  type CredentialImportWorkflow
+} from "./credential-import-workflow";
+import {
   createJobCancellationRuntime,
   discardJobCancellationEvidence,
   recordJobCancellationHandoff,
@@ -497,13 +509,23 @@ export function NmrWorkspace({
   });
   const { credential, revision: credentialRevision } = credentialContext;
   const {
-    state: credentialImportOpen,
-    read: readCredentialImportOpen,
-    publish: publishCredentialImportOpen
-  } = usePublishedState(true);
-  const [credentialJsonDraft, setCredentialJsonDraft] = useState("");
-  const [importError, setImportError] = useState<string | null>(null);
-  const [importing, setImporting] = useState(false);
+    state: credentialImport,
+    read: readCredentialImport,
+    publish: publishCredentialImport
+  } = usePublishedState<CredentialImportWorkflow>(
+    createCredentialImportWorkflow
+  );
+  const credentialImportOpen = credentialImportIsOpen(credentialImport);
+  const importing = credentialImport.status === "importing";
+  const credentialJsonDraft = credentialImport.status === "closed"
+    ? ""
+    : credentialImport.draft;
+  const importError = credentialImport.status === "editing"
+    ? credentialImport.error ?? null
+    : null;
+  function readCredentialImportOpen() {
+    return credentialImportIsOpen(readCredentialImport());
+  }
   const fileInputRef = useRef<HTMLInputElement>(null);
   const fileReadAbortController = useRef<AbortController | null>(null);
   const pasteInputRef = useRef<HTMLTextAreaElement>(null);
@@ -1159,27 +1181,25 @@ export function NmrWorkspace({
     if (credentialChangeIsLocked()) return;
     importGeneration.current += 1;
     abortActiveRequest(fileReadAbortController);
-    setImporting(false);
-    setImportError(null);
-    setCredentialJsonDraft("");
-    publishCredentialImportOpen(credential === null);
+    publishCredentialImport(
+      cancelCredentialImportWorkflow(credential !== null)
+    );
     resetFileInput();
     focusAfterImportRef.current = credential === null ? "paste" : "replace";
   }
 
   function beginCredentialImport() {
     if (credentialChangeIsLocked()) return;
-    setImportError(null);
-    publishCredentialImportOpen(true);
-    setCredentialJsonDraft("");
+    publishCredentialImport(openCredentialImport());
     resetFileInput();
     focusAfterImportRef.current = "paste";
   }
 
   function finishCredentialImportFailure(message: string) {
-    setImporting(false);
-    setImportError(message);
-    publishCredentialImportOpen(true);
+    publishCredentialImport(failCredentialImport(
+      readCredentialImport(),
+      message
+    ));
     resetFileInput();
     focusAfterImportRef.current = "paste";
   }
@@ -1191,12 +1211,18 @@ export function NmrWorkspace({
     if (credentialChangeIsLocked()) return;
     const generation = expectedGeneration ?? importGeneration.current + 1;
     importGeneration.current = generation;
-    setImporting(true);
-    setImportError(null);
+    publishCredentialImport(startCredentialImport(
+      readCredentialImport(),
+      jsonText
+    ));
     try {
       if (utf8ByteLength(jsonText) > MAX_CREDENTIAL_DOCUMENT_BYTES) {
-        setCredentialJsonDraft("");
-        finishCredentialImportFailure(CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE);
+        publishCredentialImport(rejectCredentialImportDraft(
+          readCredentialImport(),
+          CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE
+        ));
+        resetFileInput();
+        focusAfterImportRef.current = "paste";
         return;
       }
       const imported = await ports.importClientSigningJson(jsonText);
@@ -1211,10 +1237,9 @@ export function NmrWorkspace({
       reviseJobCreateRuntime((current) =>
         ensureJobCreateRuntimeIdentity(current, createJobSubmissionIdentity)
       );
-      setImporting(false);
-      setImportError(null);
-      setCredentialJsonDraft("");
-      publishCredentialImportOpen(false);
+      publishCredentialImport(completeCredentialImport(
+        readCredentialImport()
+      ));
       resetFileInput();
       focusAfterImportRef.current = "replace";
     } catch (error) {
@@ -1236,12 +1261,15 @@ export function NmrWorkspace({
     const generation = importGeneration.current + 1;
     importGeneration.current = generation;
     if (file.size > MAX_CREDENTIAL_DOCUMENT_BYTES) {
-      setCredentialJsonDraft("");
-      finishCredentialImportFailure(CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE);
+      publishCredentialImport(rejectCredentialImportDraft(
+        readCredentialImport(),
+        CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE
+      ));
+      resetFileInput();
+      focusAfterImportRef.current = "paste";
       return;
     }
-    setImporting(true);
-    setImportError(null);
+    publishCredentialImport(startCredentialImport(readCredentialImport()));
     const fileReadController = new AbortController();
     fileReadAbortController.current = fileReadController;
     try {
@@ -1249,7 +1277,10 @@ export function NmrWorkspace({
       if (importGeneration.current !== generation) {
         return;
       }
-      setCredentialJsonDraft(jsonText);
+      publishCredentialImport(startCredentialImport(
+        readCredentialImport(),
+        jsonText
+      ));
       await importCredentialText(jsonText, generation);
     } catch {
       if (importGeneration.current !== generation) {
@@ -1270,12 +1301,16 @@ export function NmrWorkspace({
 
   function updateCredentialJsonDraft(nextValue: string): boolean {
     if (utf8ByteLength(nextValue) > MAX_CREDENTIAL_DOCUMENT_BYTES) {
-      setCredentialJsonDraft("");
-      setImportError(CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE);
+      publishCredentialImport(rejectCredentialImportDraft(
+        readCredentialImport(),
+        CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE
+      ));
       return false;
     }
-    setImportError(null);
-    setCredentialJsonDraft(nextValue);
+    publishCredentialImport(editCredentialImportDraft(
+      readCredentialImport(),
+      nextValue
+    ));
     return true;
   }
 
@@ -1312,9 +1347,7 @@ export function NmrWorkspace({
       credential: null,
       revision: current.revision + 1
     }));
-    publishCredentialImportOpen(true);
-    setImportError(null);
-    setCredentialJsonDraft("");
+    publishCredentialImport(openCredentialImport());
     resetFileInput();
     focusAfterImportRef.current = "paste";
   }
@@ -2950,9 +2983,7 @@ export function NmrWorkspace({
             >
               {credentialImportStatus(
                 credential,
-                credentialImportOpen,
-                importError,
-                importing
+                credentialImport
               )}
             </p>
             {credential === null || credentialImportOpen ? (
@@ -4964,17 +4995,15 @@ function safeCredentialImportError(error: unknown): string {
 
 function credentialImportStatus(
   credential: ImportedSigningCredential | null,
-  credentialImportOpen: boolean,
-  importError: string | null,
-  importing: boolean
+  workflow: CredentialImportWorkflow
 ): string {
-  if (importing) {
+  if (workflow.status === "importing") {
     return "Importing credential.";
   }
-  if (importError !== null) {
+  if (workflow.status === "editing" && workflow.error !== undefined) {
     return "Credential import failed.";
   }
-  if (credential !== null && !credentialImportOpen) {
+  if (credential !== null && workflow.status === "closed") {
     return "Credential loaded.";
   }
   return "Choose a JSON file or paste a credential.";
