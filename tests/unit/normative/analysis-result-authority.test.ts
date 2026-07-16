@@ -20,7 +20,6 @@ import {
   admittedJobRequestScope,
   jobRequestScope,
   sameJobRequestScope,
-  type JobRequestScope,
   type JobSelectionTarget
 } from "../../../src/features/workspace/job-request-scope";
 import type { ProjectRequestScope } from "../../../src/features/workspace/project-request-scope";

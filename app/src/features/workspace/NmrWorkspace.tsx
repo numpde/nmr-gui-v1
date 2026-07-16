@@ -138,7 +138,6 @@ import {
 import {
   buildJobAnalysisResultListUrl,
   runJobAnalysisResultList,
-  type AnalysisResultListItem,
   type JobAnalysisResultListResult
 } from "../../api/job-analysis-result-list";
 import {
@@ -273,8 +272,7 @@ import {
 } from "./project-request-scope";
 import {
   credentialRequestScope,
-  sameCredentialRequestScope,
-  type CredentialRequestScope
+  sameCredentialRequestScope
 } from "./credential-request-scope";
 import {
   admitProjectSelection,
@@ -856,7 +854,6 @@ export function NmrWorkspace({
   ) {
     reviseJobCreateRuntime((current) =>
       replaceJobCreateRuntime(
-        current,
         resolveJobCreateReplacement(current.workflow, replacement)
       )
     );
@@ -1414,7 +1411,7 @@ export function NmrWorkspace({
 
   async function verifyAuthentication() {
     const request = beginSignedRequest("authentication-verification");
-    const { requestRunId, lease: workflow } = request;
+    const { lease: workflow } = request;
     if (
       credential === null ||
       !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
@@ -1525,7 +1522,7 @@ export function NmrWorkspace({
       : undefined;
     const previousProjects = projectItemsForScope(currentDiscovery, scope);
     const request = beginSignedRequest("project-list");
-    const { requestRunId, lease: workflow } = request;
+    const { lease: workflow } = request;
     publishProjectDiscovery(
       runningProjectDiscovery(scope, previousProjects, cursor)
     );
@@ -1666,7 +1663,7 @@ export function NmrWorkspace({
     const previousKinds = analysisKindItemsForScope(currentDiscovery, scope);
     const mayAutoSelectSoleKind = currentDiscovery.status === "idle";
     const request = beginSignedRequest("analysis-kind-list");
-    const { requestRunId, lease: workflow } = request;
+    const { lease: workflow } = request;
     publishAnalysisKindDiscovery(
       runningAnalysisKindDiscovery(scope, previousKinds, cursor)
     );
@@ -1808,7 +1805,7 @@ export function NmrWorkspace({
     if (admitted === undefined) return;
     const cursor = admitted.kind === "continuation" ? admitted.cursor : undefined;
     const request = beginSignedRequest("job-list");
-    const { requestRunId, lease: workflow } = request;
+    const { lease: workflow } = request;
 
     const previousResponse = jobListResponseForScope(currentJobList, scope);
     publishJobList(runningJobList(scope, previousResponse, cursor));
@@ -2088,7 +2085,7 @@ export function NmrWorkspace({
     }
 
     const request = beginSignedRequest("job-cancellation");
-    const { requestRunId, lease: workflow } = request;
+    const { lease: workflow } = request;
     let handoff: Readonly<{
       workflow: JobCancellationRunning;
       snapshot: JobCancellationDeveloperSnapshot;
@@ -2299,7 +2296,7 @@ export function NmrWorkspace({
       ? admitted.cursor
       : undefined;
     const request = beginSignedRequest("result-list");
-    const { requestRunId, lease: workflow } = request;
+    const { lease: workflow } = request;
     if (cursor === undefined) {
       signedRequestLifetimes.cancel("result-read");
       publishAnalysisResultRead({ status: "idle" });
@@ -2413,7 +2410,7 @@ export function NmrWorkspace({
       )
     ) return;
     const request = beginSignedRequest("result-read");
-    const { requestRunId, lease: workflow } = request;
+    const { lease: workflow } = request;
     const { item } = admitted;
     const jobRef = admitted.scope.jobRef;
     publishAnalysisResultRead(runningAnalysisResultRead(admitted.scope, item));
@@ -2552,7 +2549,7 @@ export function NmrWorkspace({
     signing: JobCreateSigningWorkflow
   ) {
     const request = beginSignedRequest("job-create");
-    const { requestRunId, lease: workflow } = request;
+    const { lease: workflow } = request;
     if (
       credential === null ||
       !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
@@ -2723,7 +2720,7 @@ export function NmrWorkspace({
     ) return;
     const { attempt } = decision;
     const request = beginSignedRequest("job-create-observation");
-    const { requestRunId, lease: workflow } = request;
+    const { lease: workflow } = request;
     setJobCreateObservation(runningJobCreateObservation(attempt));
     let requestSnapshot: ReadDeveloperSnapshot | null = null;
     let failurePhase!: ReadFailurePhase;

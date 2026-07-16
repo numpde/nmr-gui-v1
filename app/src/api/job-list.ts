@@ -13,7 +13,6 @@ import {
 import {
   buildJobListPath,
   getJobListOperation,
-  JOB_LIST_MAX_ITEMS,
   JOB_LIST_RESPONSE_KEYS,
   JOB_LIST_RESPONSE_SCHEMA_ID,
   parseJobListRequestUrl,

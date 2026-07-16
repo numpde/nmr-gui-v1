@@ -59,18 +59,10 @@ function transitionJobCreatePreservingEvidence<Snapshot>(
   };
 }
 
-function discardJobCreateRuntimeEvidence<Snapshot>(
-  state: JobCreateRuntimeState<Snapshot>,
-  workflow: JobCreateWorkflow
-): JobCreateRuntimeState<Snapshot> {
-  return { workflow };
-}
-
 export function replaceJobCreateRuntime<Snapshot>(
-  state: JobCreateRuntimeState<Snapshot>,
   workflow: JobCreateEditingWorkflow
 ): JobCreateRuntimeState<Snapshot> {
-  return discardJobCreateRuntimeEvidence(state, workflow);
+  return { workflow };
 }
 
 export function startJobCreateSigningRuntime<Snapshot>(
@@ -100,7 +92,7 @@ export function ensureJobCreateRuntimeIdentity<Snapshot>(
   const workflow = ensureJobCreateIdentity(state.workflow, createIdentity);
   return workflow === state.workflow
     ? state
-    : discardJobCreateRuntimeEvidence(state, workflow);
+    : { workflow };
 }
 
 export function endJobCreateBeforeHandoff<Snapshot>(
@@ -120,7 +112,7 @@ export function endJobCreateBeforeHandoff<Snapshot>(
   ) return state;
   return signing.resume.tag === "unconfirmed"
     ? transitionJobCreatePreservingEvidence(state, outcome)
-    : discardJobCreateRuntimeEvidence(state, outcome);
+    : { workflow: outcome };
 }
 
 export function changeJobCreateTrackingRuntime<Snapshot>(
@@ -250,7 +242,7 @@ export function resetJobCreateRuntimeForContext<Snapshot>(
     : resetJobCreateForOriginChange(state.workflow, createIdentity);
   return retainEvidence
     ? transitionJobCreatePreservingEvidence(state, workflow)
-    : discardJobCreateRuntimeEvidence(state, workflow);
+    : { workflow };
 }
 
 export function jobCreateContextChangeRetainsEvidence(
