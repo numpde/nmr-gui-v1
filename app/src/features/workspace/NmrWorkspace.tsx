@@ -438,6 +438,7 @@ type JobCreateSettledWorkflow = Extract<
 type DeveloperDetails = {
   snapshot: DeveloperSnapshot;
   requestRunId: number;
+  startedAt: string;
 };
 type MutationDeveloperEvidence = MutationEvidenceLedger<
   MutationOwner,
@@ -617,12 +618,25 @@ export function NmrWorkspace({
   const [developerDetails, setDeveloperDetails] =
     useState<DeveloperDetails | null>(null);
   const developerSnapshot = developerDetails?.snapshot ?? null;
+  function publishDeveloperSnapshot(
+    snapshot: DeveloperSnapshot,
+    requestRunId: number
+  ) {
+    if (developerDetailsRunId.current !== requestRunId) return;
+    setDeveloperDetails((current) => ({
+      snapshot,
+      requestRunId,
+      startedAt: current?.requestRunId === requestRunId
+        ? current.startedAt
+        : currentDeveloperRequestTimestamp()
+    }));
+  }
   function setDeveloperSnapshot(snapshot: DeveloperSnapshot | null) {
-    setDeveloperDetails(
-      snapshot === null
-        ? null
-        : { snapshot, requestRunId: developerDetailsRunId.current }
-    );
+    if (snapshot === null) {
+      setDeveloperDetails(null);
+    } else {
+      publishDeveloperSnapshot(snapshot, developerDetailsRunId.current);
+    }
   }
   const [developerRequestHistory, setDeveloperRequestHistory] = useState<
     DeveloperRequestHistoryEntry<DeveloperSnapshot>[]
@@ -675,9 +689,7 @@ export function NmrWorkspace({
     setCancellationDeveloperEvidence((current) =>
       publishMutationTrace(current, snapshot, runId, publication)
     );
-    if (developerDetailsRunId.current === runId) {
-      setDeveloperDetails({ snapshot, requestRunId: runId });
-    }
+    publishDeveloperSnapshot(snapshot, runId);
   }
 
   function reviseCancellationEvidence(
@@ -769,9 +781,7 @@ export function NmrWorkspace({
     snapshot: JobCreateDeveloperSnapshot,
     runId: number
   ) {
-    if (developerDetailsRunId.current === runId) {
-      setDeveloperDetails({ snapshot, requestRunId: runId });
-    }
+    publishDeveloperSnapshot(snapshot, runId);
   }
 
   function recordJobCreateHandoffRuntime(
@@ -934,6 +944,7 @@ export function NmrWorkspace({
       retainDeveloperRequest(
         current,
         developerDetails.requestRunId,
+        developerDetails.startedAt,
         developerDetails.snapshot
       )
     );
@@ -3055,6 +3066,7 @@ export function NmrWorkspace({
         developerSnapshot={developerSnapshot}
         developerRequestHistory={developerRequestHistory}
         currentDeveloperRequestRunId={developerDetails?.requestRunId}
+        currentDeveloperRequestStartedAt={developerDetails?.startedAt}
         mutationDeveloperEvidence={mutationDeveloperEvidence}
         onVerifyAuthentication={() => void verifyAuthentication()}
         onProjectRefChange={selectDiscoveredProject}
@@ -3140,6 +3152,7 @@ function WorkspacePanel({
   developerSnapshot,
   developerRequestHistory,
   currentDeveloperRequestRunId,
+  currentDeveloperRequestStartedAt,
   mutationDeveloperEvidence,
   onVerifyAuthentication,
   onProjectRefChange,
@@ -3202,6 +3215,7 @@ function WorkspacePanel({
   developerSnapshot: DeveloperSnapshot | null;
   developerRequestHistory: readonly DeveloperRequestHistoryEntry<DeveloperSnapshot>[];
   currentDeveloperRequestRunId: number | undefined;
+  currentDeveloperRequestStartedAt: string | undefined;
   mutationDeveloperEvidence: MutationDeveloperEvidence;
   onVerifyAuthentication: () => void;
   onProjectRefChange: (target: ProjectSelectionTarget) => void;
@@ -3775,7 +3789,8 @@ function WorkspacePanel({
               Each JSON record identifies the GUI workflow, HTTP method, URL, and request headers.
               Known secrets, authorization, and signature values are redacted. When available, the
               outcome contains only an HTTP status and problem summary or a transport/client failure;
-              request and response bodies are never included. Reloading discards the history.
+              request and response bodies are never included. Request ages update live; hover one for
+              its exact start time. Reloading discards the history.
             </p>
             <p>
               Submission or cancellation evidence may remain separately below when it is needed to
@@ -3795,7 +3810,12 @@ function WorkspacePanel({
             browser console for future requests.
           </p>
           <label className="preview-block">
-            <span>Current action request and response details</span>
+            <span>
+              Current action request and response details
+              {currentDeveloperRequestStartedAt === undefined ? null : (
+                <> · <RelativeTime timestamp={currentDeveloperRequestStartedAt} /></>
+              )}
+            </span>
             <textarea
               readOnly
               aria-label="Request and response details"
@@ -3821,7 +3841,10 @@ function WorkspacePanel({
                 </p>
               ) : earlierDeveloperRequests.map((entry, index) => (
                 <label className="preview-block" key={entry.requestRunId}>
-                  <span>{developerSnapshotHeading(entry.snapshot)}</span>
+                  <span>
+                    {developerSnapshotHeading(entry.snapshot)} ·{" "}
+                    <RelativeTime timestamp={entry.startedAt} />
+                  </span>
                   <textarea
                     readOnly
                     aria-label={`Earlier request and response details ${index + 1}`}
@@ -5412,4 +5435,8 @@ function developerSnapshotHeading(snapshot: DeveloperSnapshot): string {
       ? `HTTP ${outcome.status}`
       : outcome.cause;
   return `${snapshot.method} · ${snapshot.owner} · ${outcomeLabel}`;
+}
+
+function currentDeveloperRequestTimestamp(): string {
+  return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 }

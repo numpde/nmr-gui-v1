@@ -716,6 +716,15 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Load projects" }));
     await waitFor(() => expect(screen.getByText("2 / 20 retained")).toBeTruthy());
 
+    const developerPanel = screen.getByText("Developer details").closest("details");
+    expect(developerPanel).not.toBeNull();
+    const requestAges = within(developerPanel as HTMLElement).getAllByText(
+      "less than a minute ago"
+    );
+    expect(requestAges).toHaveLength(2);
+    expect(requestAges.every((age) => age.tagName === "TIME")).toBe(true);
+    expect(requestAges.every((age) => age.getAttribute("title")?.endsWith("Z"))).toBe(true);
+
     expect(JSON.parse((screen.getByLabelText(
       "Request and response details"
     ) as HTMLTextAreaElement).value)).toMatchObject({ owner: "project-list" });
