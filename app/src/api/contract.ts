@@ -924,7 +924,7 @@ function getJobCancellationContractOperation(): PublicApiOperation {
       "job_ref",
       "JobRef"
     ) ||
-    !hasExactJobCancellationResponses(operation) ||
+    !hasJobCancellationResponses(operation) ||
     !hasDeclaredSchemaId(
       JOB_CANCELLATION_REQUEST_SCHEMA,
       JOB_CANCELLATION_REQUEST_SCHEMA_ID
@@ -2165,18 +2165,12 @@ function hasAuthenticationVerificationResponses(
   operation: PublicApiOperation
 ): boolean {
   const responses = operation.responses;
-  if (!isRecord(responses)) {
-    return false;
-  }
-  if (!hasExactKeys(responses, [
-    "204",
-    "400",
-    "401",
-    "431",
-    "500",
-    "503",
-    "default"
-  ])) {
+  if (
+    !isRecord(responses) ||
+    !hasOnlySuccessResponseStatuses(responses, ["204"]) ||
+    !hasResponseEntries(responses, ["204", "401", "default"]) ||
+    !hasReviewedProblemResponseRefs(responses)
+  ) {
     return false;
   }
   const success = responses["204"];
@@ -2195,42 +2189,35 @@ function hasAuthenticationVerificationResponses(
   ) {
     return false;
   }
-  return ["400", "401", "431", "500", "503", "default"].every(
-    (status) =>
-      isRecord(responses[status]) &&
-      hasExactKeys(responses[status], ["$ref"]) &&
-      responses[status].$ref === "#/components/responses/ProblemResponse"
-  );
+  return true;
 }
 
-function hasExactJobCancellationResponses(
+function hasJobCancellationResponses(
   operation: PublicApiOperation
 ): boolean {
   const responses = operation.responses;
   if (
     !isRecord(responses) ||
-    !hasExactKeys(responses, [
-      "200",
-      "201",
-      "400",
-      "401",
-      "403",
-      "431",
-      "500",
-      "503",
-      "default"
-    ])
+    !hasOnlySuccessResponseStatuses(responses, ["200", "201"])
   ) {
     return false;
   }
   return (
     hasJobCancellationSuccessResponse(responses["200"]) &&
-    hasJobCancellationSuccessResponse(responses["201"]) &&
-    ["400", "401", "403", "431", "500", "503", "default"].every(
-      (status) =>
-        isRecord(responses[status]) &&
-        responses[status].$ref === "#/components/responses/ProblemResponse"
-    )
+    hasJobCancellationSuccessResponse(responses["201"])
+  );
+}
+
+function hasOnlySuccessResponseStatuses(
+  responses: Record<string, unknown>,
+  expectedStatuses: readonly string[]
+): boolean {
+  const successStatuses = Object.keys(responses).filter((status) =>
+    /^2[0-9]{2}$/.test(status)
+  );
+  return (
+    successStatuses.length === expectedStatuses.length &&
+    expectedStatuses.every((status) => successStatuses.includes(status))
   );
 }
 

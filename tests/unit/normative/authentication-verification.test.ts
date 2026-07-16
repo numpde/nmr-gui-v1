@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import apiContract from "../../../../api-contract/nmr_api_public.v1.json";
 
 import {
   buildAuthenticationVerificationUrl,
@@ -31,6 +32,24 @@ describe("authentication verification", () => {
         maxResponseBytes: 4096
       }
     });
+  });
+
+  it("accepts additive Problem responses but not a new success meaning", () => {
+    const responses = apiContract.paths["/v1/authentication/verify"].get
+      .responses as unknown as Record<string, unknown>;
+    responses["418"] = {
+      $ref: "#/components/responses/ProblemResponse"
+    };
+    try {
+      expect(getAuthenticationVerificationOperation().success.httpStatus).toBe(204);
+      responses["200"] = { description: "Unexpected success" };
+      expect(() => getAuthenticationVerificationOperation()).toThrow(
+        "exact signed no-content boundary"
+      );
+    } finally {
+      delete responses["418"];
+      delete responses["200"];
+    }
   });
 
   it("builds the verification URL from the reviewed operation", () => {

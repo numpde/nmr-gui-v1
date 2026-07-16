@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
+import apiContract from "../../../../api-contract/nmr_api_public.v1.json";
 
 import { createApiClient } from "../../../src/api/client";
 import {
+  getJobCancellationOperation,
   isDefinitiveJobCancellationRejectionStatus
 } from "../../../src/api/contract";
 import {
@@ -32,6 +34,20 @@ describe("Job cancellation API", () => {
     }
     for (const status of [404, 409, 422, 500, 503]) {
       expect(isDefinitiveJobCancellationRejectionStatus(status)).toBe(false);
+    }
+  });
+
+  it("accepts additive Problem responses without changing outcome certainty", () => {
+    const responses = apiContract.paths["/v1/jobs/{job_ref}/cancellation"].put
+      .responses as unknown as Record<string, unknown>;
+    responses["418"] = {
+      $ref: "#/components/responses/ProblemResponse"
+    };
+    try {
+      expect(getJobCancellationOperation().method).toBe("PUT");
+      expect(isDefinitiveJobCancellationRejectionStatus(418)).toBe(false);
+    } finally {
+      delete responses["418"];
     }
   });
 
