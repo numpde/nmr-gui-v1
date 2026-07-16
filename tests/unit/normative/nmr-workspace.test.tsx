@@ -256,6 +256,23 @@ describe("NMR workspace credential and signed workflows", () => {
     });
   });
 
+  it("retains invalid pasted JSON for inspection and correction", async () => {
+    const user = userEvent.setup();
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
+    const credentialJson = screen.getByLabelText(
+      "Credential JSON"
+    ) as HTMLTextAreaElement;
+    await user.click(credentialJson);
+
+    await user.paste("not-json");
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("import failed");
+    });
+    expect(credentialJson.value).toBe("not-json");
+    expect(document.activeElement).toBe(credentialJson);
+  });
+
   it("offers a usable cancel while an initial file read is pending", async () => {
     const user = userEvent.setup();
     const abortSpy = vi.fn();
@@ -318,11 +335,12 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Import typed JSON" }));
 
     expect(screen.getByRole("alert").textContent).toContain("import failed");
-    expect(screen.queryByLabelText("Credential JSON")).toBeNull();
+    expect((screen.getByLabelText("Credential JSON") as HTMLTextAreaElement).value)
+      .toBe("not-json");
     expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
 
-    await user.click(screen.getByRole("button", { name: "Replace" }));
     await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByLabelText("Credential JSON")).toBeNull();
     expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
   });
 
@@ -592,7 +610,8 @@ describe("NMR workspace credential and signed workflows", () => {
       ).toBeTruthy();
     });
     expect(screen.getByRole("alert").textContent).not.toContain("secret PEM text");
-    expect((screen.getByLabelText("Credential JSON") as HTMLTextAreaElement).value).toBe("");
+    expect((screen.getByLabelText("Credential JSON") as HTMLTextAreaElement).value)
+      .toBe("secret PEM text");
   });
 
   it("cancels a pending import and ignores its eventual result", async () => {

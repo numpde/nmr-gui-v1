@@ -1089,10 +1089,9 @@ export function NmrWorkspace({
   function finishCredentialImportFailure(message: string) {
     setImporting(false);
     setImportError(message);
-    setCredentialJsonDraft("");
-    publishCredentialImportOpen(credential === null);
+    publishCredentialImportOpen(true);
     resetFileInput();
-    focusAfterImportRef.current = credential === null ? "paste" : "replace";
+    focusAfterImportRef.current = "paste";
   }
 
   async function importCredentialText(
@@ -1104,9 +1103,9 @@ export function NmrWorkspace({
     importGeneration.current = generation;
     setImporting(true);
     setImportError(null);
-    setCredentialJsonDraft("");
     try {
       if (utf8ByteLength(jsonText) > MAX_CREDENTIAL_DOCUMENT_BYTES) {
+        setCredentialJsonDraft("");
         finishCredentialImportFailure(CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE);
         return;
       }
@@ -1147,6 +1146,7 @@ export function NmrWorkspace({
     const generation = importGeneration.current + 1;
     importGeneration.current = generation;
     if (file.size > MAX_CREDENTIAL_DOCUMENT_BYTES) {
+      setCredentialJsonDraft("");
       finishCredentialImportFailure(CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE);
       return;
     }
@@ -1159,6 +1159,7 @@ export function NmrWorkspace({
       if (importGeneration.current !== generation) {
         return;
       }
+      setCredentialJsonDraft(jsonText);
       await importCredentialText(jsonText, generation);
     } catch {
       if (importGeneration.current !== generation) {
