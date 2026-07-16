@@ -3816,6 +3816,45 @@ describe("NMR workspace credential and signed workflows", () => {
     ).toBe(false);
   });
 
+  it("rejects a detached AnalysisKind selection after Project scope changes", async () => {
+    const user = userEvent.setup();
+    const runAnalysisKindList = vi
+      .fn<() => Promise<AnalysisKindListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: "nmr.analysis_kind.list.response.v1",
+          projectRef: testResourceRef("project:alpha"),
+          analysisKinds: [{ analysisKindRef: testAnalysisKindRef("old"), name: "Old" }],
+          nextCursor: null
+        }
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: "nmr.analysis_kind.list.response.v1",
+          projectRef: testResourceRef("project:next"),
+          analysisKinds: [{ analysisKindRef: testAnalysisKindRef("current"), name: "Current" }],
+          nextCursor: null
+        }
+      });
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runAnalysisKindList }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    const stale = screen.getByLabelText("Analysis kind") as HTMLSelectElement;
+    await user.selectOptions(stale, "old");
+    await user.selectOptions(projectScopeSelect(), "project:next");
+    const current = await screen.findByLabelText("Analysis kind") as HTMLSelectElement;
+    await user.selectOptions(current, "current");
+
+    fireEvent.change(stale, { target: { value: "old" } });
+
+    expect(current.value).toBe("current");
+    expect(getCreateJobSection().getByText("current")).toBeTruthy();
+  });
+
   it("loads and appends project pages without replacing earlier choices", async () => {
     const user = userEvent.setup();
     let resolveSecondPage!: (result: ProjectListResult) => void;
@@ -4037,6 +4076,39 @@ describe("NMR workspace credential and signed workflows", () => {
     await screen.findByText("0 Jobs shown.");
   });
 
+  it("rejects a detached Job selection after Project scope changes", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi
+      .fn<() => Promise<JobListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [jobItem("job:old")])
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:next", [
+          { ...jobItem("job:current"), projectRef: "project:next" }
+        ])
+      });
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    const stale = await screen.findByLabelText(/job:old/);
+    await user.selectOptions(projectScopeSelect(), "project:next");
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    const current = await screen.findByLabelText(/job:current/);
+    await user.click(current);
+
+    fireEvent.click(stale);
+
+    expect((current as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByText("Selected Job:").parentElement?.textContent)
+      .toContain("job:current");
+  });
+
   it("rejects a Job-list response for a different Project at ingestion", async () => {
     const user = userEvent.setup();
     const runJobList = vi
@@ -4086,6 +4158,31 @@ describe("NMR workspace credential and signed workflows", () => {
       (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
         .value
     ).toContain('"cause": "malformed-response"');
+  });
+
+  it("rejects a foreign-Project Job inside a matching list response", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn<() => Promise<JobListResult>>().mockResolvedValue({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [
+        { ...jobItem("job:intruder"), projectRef: "project:other" }
+      ])
+    });
+    render(
+      <NmrWorkspace
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={{ runJobList }}
+      />
+    );
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Malformed job-list response (200): Job-list response Project did not match the request."
+    );
+    expect(screen.queryByLabelText(/job:intruder/)).toBeNull();
   });
 
   it("retains Jobs and retries the exact failed pagination cursor", async () => {

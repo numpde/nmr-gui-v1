@@ -167,7 +167,6 @@ import {
   stopTrackingJobCreate,
   stopWaitingForJobCreate,
   type JobCreateDraft,
-  type JobCreateDraftPatch,
   type JobCreateEditingWorkflow,
   type JobCreateIdentity,
   type JobCreateRetryDecision,
@@ -200,22 +199,28 @@ import {
   type JobCreateRuntimeState
 } from "./job-create-runtime";
 import {
+  admitAnalysisKindSelection,
   analysisKindPageTarget,
   analysisKindRequestScope,
+  analysisKindSelectionTarget,
   runningAnalysisKindDiscovery,
   type AnalysisKindDiscoveryState,
   type AnalysisKindPageTarget,
-  type AnalysisKindReadTarget
+  type AnalysisKindReadTarget,
+  type AnalysisKindSelectionTarget
 } from "./analysis-kind-discovery-state";
 import {
+  admitJobSelection,
   isCurrentJobList,
   jobListPageTarget,
   jobListRequestScope,
+  jobSelectionTarget,
   retainedJobPage,
   runningJobList,
   type JobListPageTarget,
   type JobListReadTarget,
-  type JobListState
+  type JobListState,
+  type JobSelectionTarget
 } from "./job-list-state";
 import { admitReadTarget, refreshTarget } from "./page-target";
 import {
@@ -918,8 +923,8 @@ export function NmrWorkspace({
     }
   }
 
-  function updateAnalysisKindRef(nextAnalysisKindRef: AnalysisKindRef | null) {
-    if (!jobCreateCanChangeScope(jobCreate)) {
+  function applyAnalysisKindRef(nextAnalysisKindRef: AnalysisKindRef | null) {
+    if (!jobCreateCanChangeScope(jobCreateRef.current)) {
       return;
     }
     signedRequestLifetimes.cancel("job-create");
@@ -933,16 +938,28 @@ export function NmrWorkspace({
     );
   }
 
-  function updateJobCreateDraft(nextDraft: JobCreateDraftPatch) {
-    if (!jobCreateCanEdit(jobCreate)) {
+  function selectAnalysisKind(target: AnalysisKindSelectionTarget) {
+    const scope = readCurrentProjectScope();
+    if (scope === undefined) return;
+    const admitted = admitAnalysisKindSelection(
+      readAnalysisKindDiscovery(),
+      scope,
+      target
+    );
+    if (admitted !== undefined) applyAnalysisKindRef(admitted.selection);
+  }
+
+  function updateJobCreateSpecification(specificationJson: string) {
+    if (!jobCreateCanEdit(jobCreateRef.current)) {
       return;
     }
     signedRequestLifetimes.cancel("job-create");
-    if (nextDraft.analysisKindRef !== undefined) {
-      analysisKindRefRef.current = nextDraft.analysisKindRef;
-    }
     replaceJobCreateAndDiscardEvidence((current) =>
-      editJobCreateDraft(current, nextDraft, createJobSubmissionIdentity)
+      editJobCreateDraft(
+        current,
+        { specificationJson },
+        createJobSubmissionIdentity
+      )
     );
   }
 
@@ -1478,7 +1495,7 @@ export function NmrWorkspace({
           (kind) => kind.analysisKindRef === analysisKindRefRef.current
         )
       ) {
-        updateAnalysisKindRef(null);
+        applyAnalysisKindRef(null);
       }
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot({
@@ -1696,6 +1713,13 @@ export function NmrWorkspace({
         ? null
         : current
     );
+  }
+
+  function selectRetainedJob(target: JobSelectionTarget) {
+    const scope = readCurrentProjectScope();
+    if (scope === undefined) return;
+    const admitted = admitJobSelection(readJobList(), scope, target);
+    if (admitted !== undefined) selectJob(admitted.selection);
   }
 
   function beginJobCancellation(jobRef: JobRef) {
@@ -2777,7 +2801,7 @@ export function NmrWorkspace({
         mutationDeveloperEvidence={mutationDeveloperEvidence}
         onVerifyAuthentication={() => void verifyAuthentication()}
         onProjectRefChange={updateProjectRef}
-        onAnalysisKindRefChange={updateAnalysisKindRef}
+        onAnalysisKindRefChange={selectAnalysisKind}
         onLoadProjects={() => void runProjectDiscovery()}
         onLoadMoreProjects={(cursor) => void runProjectDiscovery(cursor)}
         onLoadAnalysisKinds={() => {
@@ -2794,7 +2818,7 @@ export function NmrWorkspace({
           }
         }}
         onLoadMoreJobs={(page) => void runJobListFromCurrentCredential(page)}
-        onSelectJob={selectJob}
+        onSelectJob={selectRetainedJob}
         onBeginJobCancellation={beginJobCancellation}
         onKeepSelectedJob={keepSelectedJob}
         onConfirmJobCancellation={() => {
@@ -2829,7 +2853,7 @@ export function NmrWorkspace({
         onRefreshResults={() => void runAnalysisResultListForSelectedJob()}
         onLoadMoreResults={(page) => void runAnalysisResultListForSelectedJob(page)}
         onOpenResult={(read) => void openAnalysisResult(read)}
-        onJobCreateDraftChange={updateJobCreateDraft}
+        onJobCreateSpecificationChange={updateJobCreateSpecification}
         onRetrySameJobSubmission={retrySameJobSubmission}
         onCheckJobReference={() => void checkJobCreateReference()}
         onCancelJobCreatePreparation={cancelJobCreatePreparation}
@@ -2892,7 +2916,7 @@ function WorkspacePanel({
   onRefreshResults,
   onLoadMoreResults,
   onOpenResult,
-  onJobCreateDraftChange,
+  onJobCreateSpecificationChange,
   onRetrySameJobSubmission,
   onCheckJobReference,
   onCancelJobCreatePreparation,
@@ -2930,14 +2954,14 @@ function WorkspacePanel({
   mutationDeveloperEvidence: MutationDeveloperEvidence;
   onVerifyAuthentication: () => void;
   onProjectRefChange: (projectRef: ResourceRef | null) => void;
-  onAnalysisKindRefChange: (analysisKindRef: AnalysisKindRef | null) => void;
+  onAnalysisKindRefChange: (target: AnalysisKindSelectionTarget) => void;
   onLoadProjects: () => void;
   onLoadMoreProjects: (cursor: ProjectListCursorToken) => void;
   onLoadAnalysisKinds: () => void;
   onLoadMoreAnalysisKinds: (page: AnalysisKindPageTarget) => void;
   onRunJobList: () => void;
   onLoadMoreJobs: (page: JobListPageTarget) => void;
-  onSelectJob: (jobRef: JobRef | null) => void;
+  onSelectJob: (target: JobSelectionTarget) => void;
   onBeginJobCancellation: (jobRef: JobRef) => void;
   onKeepSelectedJob: () => void;
   onConfirmJobCancellation: () => void;
@@ -2950,7 +2974,7 @@ function WorkspacePanel({
   onRefreshResults: () => void;
   onLoadMoreResults: (page: AnalysisResultPageTarget) => void;
   onOpenResult: (read: AnalysisResultReadTarget) => void;
-  onJobCreateDraftChange: (draft: JobCreateDraftPatch) => void;
+  onJobCreateSpecificationChange: (specificationJson: string) => void;
   onRetrySameJobSubmission: () => void;
   onCheckJobReference: () => void;
   onCancelJobCreatePreparation: () => void;
@@ -3247,9 +3271,7 @@ function WorkspacePanel({
             value={jobCreateDraft.specificationJson}
             readOnly={jobCreateDraftLocked}
             onChange={(event) =>
-              onJobCreateDraftChange({
-                specificationJson: event.currentTarget.value
-              })
+              onJobCreateSpecificationChange(event.currentTarget.value)
             }
           />
         </label>
@@ -3689,7 +3711,7 @@ function AnalysisKindDiscoveryView({
   state: AnalysisKindDiscoveryState;
   selectedAnalysisKindRef: AnalysisKindRef | null;
   disabled: boolean;
-  onSelect: (analysisKindRef: AnalysisKindRef | null) => void;
+  onSelect: (target: AnalysisKindSelectionTarget) => void;
   onReload: () => void;
   onLoadMore: (page: AnalysisKindPageTarget) => void;
 }) {
@@ -3773,13 +3795,20 @@ function AnalysisKindDiscoveryView({
           onChange={(event) => {
             const value = event.currentTarget.value;
             if (value === "") {
-              onSelect(null);
+              const target = analysisKindSelectionTarget(state, null);
+              if (target !== undefined) onSelect(target);
               return;
             }
             const selected = displayedKinds.find(
               (kind) => kind.analysisKindRef === value
             );
-            if (selected !== undefined) onSelect(selected.analysisKindRef);
+            if (selected !== undefined) {
+              const target = analysisKindSelectionTarget(
+                state,
+                selected.analysisKindRef
+              );
+              if (target !== undefined) onSelect(target);
+            }
           }}
         >
           <option value="">Choose an analysis kind</option>
@@ -4212,7 +4241,7 @@ function JobListResultView({
 }: {
   jobList: JobListState;
   selectedJobRef: JobRef | null;
-  onSelectJob: (jobRef: JobRef | null) => void;
+  onSelectJob: (target: JobSelectionTarget) => void;
   onLoadMore: (page: JobListPageTarget) => void;
   onRetry: () => void;
 }) {
@@ -4286,7 +4315,10 @@ function JobListResultView({
                   type="radio"
                   name="selected-job"
                   checked={selectedJobRef === job.jobRef}
-                  onChange={() => onSelectJob(job.jobRef)}
+                  onChange={() => {
+                    const target = jobSelectionTarget(jobList, job.jobRef);
+                    if (target !== undefined) onSelectJob(target);
+                  }}
                 />
                 <strong>{job.jobRef}</strong>
                 <span>
@@ -5121,7 +5153,10 @@ function jobListUpdateFromResult(
     };
   }
   if (result.status === "success") {
-    if (result.response.projectRef !== scope.projectRef) {
+    if (
+      result.response.projectRef !== scope.projectRef ||
+      result.response.jobs.some((job) => job.projectRef !== scope.projectRef)
+    ) {
       const rejection = {
         cause: "malformed-response" as const,
         responseStatus: result.httpStatus,

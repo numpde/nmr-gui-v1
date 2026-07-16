@@ -1,4 +1,5 @@
 import type { JobListSuccess } from "../../api/job-list";
+import type { JobRef } from "../../api/job-ref";
 import type { JobListCursorToken } from "../../api/list-cursor-token";
 import {
   sameProjectRequestScope,
@@ -9,6 +10,11 @@ import {
   type PageTarget,
   type ReadTarget
 } from "./page-target";
+import {
+  admitSelectionTarget,
+  selectionTarget,
+  type SelectionTarget
+} from "./selection-target";
 
 type RetainedJobPage =
   | { response?: JobListSuccess; retryCursor?: never }
@@ -34,6 +40,7 @@ export type JobListReadTarget = ReadTarget<
   ProjectRequestScope,
   JobListCursorToken
 >;
+export type JobSelectionTarget = SelectionTarget<ProjectRequestScope, JobRef>;
 
 type JobListFailure = ProjectRequestScope & RetainedJobPage & (
   | { status: "invalid"; message: string }
@@ -135,4 +142,30 @@ export function jobListPageTarget(
       ? state.retryCursor
       : undefined;
   return pageTarget(scope, cursor);
+}
+
+export function jobSelectionTarget(
+  state: JobListState,
+  selection: JobRef
+): JobSelectionTarget | undefined {
+  const scope = jobListRequestScope(state);
+  if (scope === undefined || !("response" in state) || state.response == null) {
+    return undefined;
+  }
+  return state.response.jobs.some((job) => job.jobRef === selection)
+    ? selectionTarget(scope, selection)
+    : undefined;
+}
+
+export function admitJobSelection(
+  state: JobListState,
+  currentScope: ProjectRequestScope,
+  candidate: JobSelectionTarget
+): JobSelectionTarget | undefined {
+  return admitSelectionTarget(
+    jobSelectionTarget(state, candidate.selection),
+    currentScope,
+    candidate,
+    sameProjectRequestScope
+  );
 }

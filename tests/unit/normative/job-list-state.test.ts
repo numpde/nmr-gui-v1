@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import type { JobListSuccess } from "../../../src/api/job-list";
+import { requireAnalysisKindRef } from "../../../src/api/analysis-kind-ref";
+import { requireJobRef } from "../../../src/api/job-ref";
 import { requireResourceRef } from "../../../src/api/resource-ref";
+import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import {
   isCurrentJobList,
+  admitJobSelection,
   jobListPageTarget,
   jobListRequestScope,
+  jobSelectionTarget,
   retainedJobPage,
   runningJobList,
   type JobListState
@@ -114,5 +119,41 @@ describe("Job-list state authority", () => {
     expect(() => retainedJobPage(null, CURSOR)).toThrow(
       "Job-list retry requires retained response evidence."
     );
+  });
+
+  it("issues and live-admits only retained Job membership", () => {
+    const knownJob = {
+      actorRef: "principal:owner",
+      analysisKindRef: requireAnalysisKindRef("test AnalysisKind", "known"),
+      createdAt: "2026-07-16T00:00:00Z",
+      jobRef: requireJobRef("test Job", "job:known"),
+      operationRef: "operation:known",
+      projectRef: "project:alpha",
+      requestFingerprint: requireSha256Fingerprint(
+        "test request fingerprint",
+        `sha256:${"a".repeat(64)}`
+      ),
+      specificationFingerprint: requireSha256Fingerprint(
+        "test specification fingerprint",
+        `sha256:${"b".repeat(64)}`
+      ),
+      state: "submitted"
+    } satisfies JobListSuccess["jobs"][number];
+    const state = {
+      status: "success",
+      ...SCOPE,
+      httpStatus: 200,
+      response: {
+        ...response(),
+        jobs: [knownJob]
+      }
+    } satisfies JobListState;
+    const target = jobSelectionTarget(state, knownJob.jobRef);
+    expect(target).toBeDefined();
+    expect(admitJobSelection(state, SCOPE, target!)).toEqual(target);
+    expect(jobSelectionTarget(state, requireJobRef("missing Job", "job:missing")))
+      .toBeUndefined();
+    expect(admitJobSelection({ ...state, response: response() }, SCOPE, target!))
+      .toBeUndefined();
   });
 });
