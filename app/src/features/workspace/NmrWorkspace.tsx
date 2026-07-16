@@ -124,6 +124,11 @@ import {
   type JobAnalysisResultReadResult
 } from "../../api/job-analysis-result-read";
 import type { RuntimeConfig } from "../../config/runtime-config";
+import {
+  DEVELOPER_REQUEST_HISTORY_LIMIT,
+  retainDeveloperRequest,
+  type DeveloperRequestHistoryEntry
+} from "../../diagnostics/developer-request-history";
 import { developerSnapshotUrl } from "../../diagnostics/developer-snapshot-url";
 import { verboseLog } from "../../diagnostics/verbose-log";
 import {
@@ -132,6 +137,7 @@ import {
 } from "../../diagnostics/verbose-preference-storage";
 import type { ProblemResponseEvidence } from "../../problem/problem-response";
 import { AnalysisResultsPanel } from "../analysis-results/AnalysisResultsPanel";
+import { RelativeTime } from "../RelativeTime";
 import {
   admitAnalysisResultRead,
   analysisResultItemsForScope,
@@ -431,7 +437,7 @@ type JobCreateSettledWorkflow = Extract<
 >;
 type DeveloperDetails = {
   snapshot: DeveloperSnapshot;
-  mutationRunId?: number;
+  requestRunId: number;
 };
 type MutationDeveloperEvidence = MutationEvidenceLedger<
   MutationOwner,
@@ -607,12 +613,20 @@ export function NmrWorkspace({
   const [jobCreateObservation, setJobCreateObservation] =
     useState<JobCreateObservationState>({ status: "idle" });
   const analysisKindRefRef = useRef<AnalysisKindRef | null>(null);
+  const developerDetailsRunId = useRef(0);
   const [developerDetails, setDeveloperDetails] =
     useState<DeveloperDetails | null>(null);
   const developerSnapshot = developerDetails?.snapshot ?? null;
   function setDeveloperSnapshot(snapshot: DeveloperSnapshot | null) {
-    setDeveloperDetails(snapshot === null ? null : { snapshot });
+    setDeveloperDetails(
+      snapshot === null
+        ? null
+        : { snapshot, requestRunId: developerDetailsRunId.current }
+    );
   }
+  const [developerRequestHistory, setDeveloperRequestHistory] = useState<
+    DeveloperRequestHistoryEntry<DeveloperSnapshot>[]
+  >([]);
   const [cancellationDeveloperEvidence, setCancellationDeveloperEvidence] =
     useState<JobCancellationDeveloperEvidence>({});
   const mutationDeveloperEvidence: MutationDeveloperEvidence = {
@@ -647,7 +661,6 @@ export function NmrWorkspace({
   // Keep generation guards because abort cannot roll back a mutation accepted by the server.
   // The latest clicked signed action owns the shared developer details panel;
   // individual result states are still guarded by their own generations.
-  const developerDetailsRunId = useRef(0);
   function beginDeveloperDetailsRun(): number {
     developerDetailsRunId.current += 1;
     setDeveloperDetails(null);
@@ -663,7 +676,7 @@ export function NmrWorkspace({
       publishMutationTrace(current, snapshot, runId, publication)
     );
     if (developerDetailsRunId.current === runId) {
-      setDeveloperDetails({ snapshot, mutationRunId: runId });
+      setDeveloperDetails({ snapshot, requestRunId: runId });
     }
   }
 
@@ -679,7 +692,7 @@ export function NmrWorkspace({
     setDeveloperDetails((current) => {
       if (
         current === null ||
-        current.mutationRunId !== runId ||
+        current.requestRunId !== runId ||
         current.snapshot.owner !== "job-cancellation"
       ) return current;
       return {
@@ -757,7 +770,7 @@ export function NmrWorkspace({
     runId: number
   ) {
     if (developerDetailsRunId.current === runId) {
-      setDeveloperDetails({ snapshot, mutationRunId: runId });
+      setDeveloperDetails({ snapshot, requestRunId: runId });
     }
   }
 
@@ -816,7 +829,7 @@ export function NmrWorkspace({
     setDeveloperDetails((current) => {
       if (
         current === null ||
-        current.mutationRunId !== runId ||
+        current.requestRunId !== runId ||
         current.snapshot.owner !== "job-create"
       ) return current;
       return {
@@ -914,6 +927,17 @@ export function NmrWorkspace({
     verboseLoggingRef.current = verboseLogging;
     writeVerboseLogging(verboseLogging);
   }, [verboseLogging]);
+
+  useEffect(() => {
+    if (developerDetails === null) return;
+    setDeveloperRequestHistory((current) =>
+      retainDeveloperRequest(
+        current,
+        developerDetails.requestRunId,
+        developerDetails.snapshot
+      )
+    );
+  }, [developerDetails]);
 
   useEffect(() => {
     const observation = currentJobCancellationObservation(
@@ -3029,7 +3053,8 @@ export function NmrWorkspace({
         credentialImportOpen={credentialImportOpen}
         verboseLogging={verboseLogging}
         developerSnapshot={developerSnapshot}
-        developerMutationRunId={developerDetails?.mutationRunId}
+        developerRequestHistory={developerRequestHistory}
+        currentDeveloperRequestRunId={developerDetails?.requestRunId}
         mutationDeveloperEvidence={mutationDeveloperEvidence}
         onVerifyAuthentication={() => void verifyAuthentication()}
         onProjectRefChange={selectDiscoveredProject}
@@ -3113,7 +3138,8 @@ function WorkspacePanel({
   credentialImportOpen,
   verboseLogging,
   developerSnapshot,
-  developerMutationRunId,
+  developerRequestHistory,
+  currentDeveloperRequestRunId,
   mutationDeveloperEvidence,
   onVerifyAuthentication,
   onProjectRefChange,
@@ -3174,7 +3200,8 @@ function WorkspacePanel({
   credentialImportOpen: boolean;
   verboseLogging: boolean;
   developerSnapshot: DeveloperSnapshot | null;
-  developerMutationRunId: number | undefined;
+  developerRequestHistory: readonly DeveloperRequestHistoryEntry<DeveloperSnapshot>[];
+  currentDeveloperRequestRunId: number | undefined;
   mutationDeveloperEvidence: MutationDeveloperEvidence;
   onVerifyAuthentication: () => void;
   onProjectRefChange: (target: ProjectSelectionTarget) => void;
@@ -3222,18 +3249,21 @@ function WorkspacePanel({
     }> = [];
     if (
       record.unresolved !== undefined &&
-      record.unresolved.mutationRunId !== developerMutationRunId
+      record.unresolved.mutationRunId !== currentDeveloperRequestRunId
     ) {
       visible.push({ owner, kind: "unresolved", trace: record.unresolved });
     }
     if (
-      record.latest.mutationRunId !== developerMutationRunId &&
+      record.latest.mutationRunId !== currentDeveloperRequestRunId &&
       record.latest.mutationRunId !== record.unresolved?.mutationRunId
     ) {
       visible.push({ owner, kind: "latest", trace: record.latest });
     }
     return visible;
   });
+  const earlierDeveloperRequests = developerRequestHistory.filter(
+    (entry) => entry.requestRunId !== currentDeveloperRequestRunId
+  );
   const jobCreateNotTrackedOriginMatches =
     jobCreate.tag !== "not-tracked" ||
     new URL(jobCreate.attempt.url).origin === apiOrigin;
@@ -3680,7 +3710,10 @@ function WorkspacePanel({
       </section>
       <section className="job-list-panel" aria-label="Job list">
         <div className="job-list-controls">
-          <p>Selected project: <strong>{projectRef ?? "None"}</strong></p>
+          <div>
+            <h3>Jobs</h3>
+            <p>Selected project: <strong>{projectRef ?? "None"}</strong></p>
+          </div>
           <button
             type="button"
             className="secondary-button"
@@ -3732,6 +3765,23 @@ function WorkspacePanel({
       <details className="developer-panel">
         <summary>Developer details</summary>
         <div className="developer-panel-body">
+          <div className="developer-panel-explanation">
+            <p>
+              This panel keeps redacted diagnostics for at most {DEVELOPER_REQUEST_HISTORY_LIMIT} signed
+              request attempts in this tab, newest first. An attempt appears after signing succeeds,
+              even if request handoff or response processing later fails.
+            </p>
+            <p>
+              Each JSON record identifies the GUI workflow, HTTP method, URL, and request headers.
+              Known secrets, authorization, and signature values are redacted. When available, the
+              outcome contains only an HTTP status and problem summary or a transport/client failure;
+              request and response bodies are never included. Reloading discards the history.
+            </p>
+            <p>
+              Submission or cancellation evidence may remain separately below when it is needed to
+              explain or recover a mutation attempt; it does not represent another request.
+            </p>
+          </div>
           <label className="checkbox-field">
             <input
               type="checkbox"
@@ -3740,14 +3790,47 @@ function WorkspacePanel({
             />
             <span>Verbose console logging</span>
           </label>
+          <p className="developer-logging-explanation">
+            Verbose logging writes a smaller redacted workflow, header, and status record to the
+            browser console for future requests.
+          </p>
           <label className="preview-block">
-            <span>Request and response details</span>
+            <span>Current action request and response details</span>
             <textarea
               readOnly
               aria-label="Request and response details"
               value={developerSnapshotText(developerSnapshot)}
             />
           </label>
+          <section
+            className="developer-request-section"
+            aria-labelledby="developer-request-history-heading"
+          >
+            <div className="developer-request-heading">
+              <h3 id="developer-request-history-heading">Request history</h3>
+              <span>
+                {developerRequestHistory.length} / {DEVELOPER_REQUEST_HISTORY_LIMIT} retained
+              </span>
+            </div>
+            <div className="developer-request-history">
+              {earlierDeveloperRequests.length === 0 ? (
+                <p className="developer-history-empty">
+                  {developerRequestHistory.length === 0
+                    ? "No signed request attempts are retained."
+                    : "The current action above is the only retained request."}
+                </p>
+              ) : earlierDeveloperRequests.map((entry, index) => (
+                <label className="preview-block" key={entry.requestRunId}>
+                  <span>{developerSnapshotHeading(entry.snapshot)}</span>
+                  <textarea
+                    readOnly
+                    aria-label={`Earlier request and response details ${index + 1}`}
+                    value={developerSnapshotText(entry.snapshot)}
+                  />
+                </label>
+              ))}
+            </div>
+          </section>
           {visibleMutationEvidence.map(({ owner, kind, trace }) => (
             <label className="preview-block" key={`${owner}:${kind}`}>
               <span>
@@ -4363,7 +4446,7 @@ function JobCancellationPanel({
             <strong>{state.jobRef}</strong>. The API will not admit new productive
             provider work for this Job.
           </p>
-          <p>Cancelled at {state.response.cancelledAt}</p>
+          <p>Cancelled <RelativeTime timestamp={state.response.cancelledAt} /></p>
           <details>
             <summary>Cancellation receipt</summary>
             <dl className="preview-facts">
@@ -4510,7 +4593,7 @@ function JobListResultView({
         <ul role="radiogroup" aria-label="Select a Job">
           {response.jobs.map((job) => (
             <li key={job.jobRef}>
-              <label>
+              <label className="job-list-option">
                 <input
                   type="radio"
                   name="selected-job"
@@ -4522,7 +4605,7 @@ function JobListResultView({
                 />
                 <strong>{job.jobRef}</strong>
                 <span>
-                  Created {job.createdAt}; {job.analysisKindRef}; Status: {jobStateLabel(job.state)}
+                  Created <RelativeTime timestamp={job.createdAt} />; {job.analysisKindRef}; Status: {jobStateLabel(job.state)}
                 </span>
               </label>
             </li>
@@ -5319,4 +5402,14 @@ function developerSnapshotText(snapshot: DeveloperSnapshot | null): string {
     null,
     2
   );
+}
+
+function developerSnapshotHeading(snapshot: DeveloperSnapshot): string {
+  const outcome = snapshot.outcome;
+  const outcomeLabel = outcome === undefined
+    ? "awaiting outcome"
+    : outcome.kind === "response"
+      ? `HTTP ${outcome.status}`
+      : outcome.cause;
+  return `${snapshot.method} · ${snapshot.owner} · ${outcomeLabel}`;
 }

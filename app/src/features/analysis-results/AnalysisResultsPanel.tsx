@@ -4,6 +4,7 @@ import type { RefObject } from "react";
 import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
 import type { JobAnalysisResultReadSuccess } from "../../api/job-analysis-result-read";
 import { useFocusOwnership } from "../focus-ownership";
+import { RelativeTime } from "../RelativeTime";
 import {
   sameJobRequestScope,
   type JobRequestScope
@@ -178,7 +179,7 @@ export function AnalysisResultsPanel({
               <li key={result.analysisResultRef}>
                 <div className="analysis-result-summary">
                   <dl>
-                    <div><dt>Created</dt><dd>{result.createdAt}</dd></div>
+                    <div><dt>Created</dt><dd><RelativeTime timestamp={result.createdAt} /></dd></div>
                     <div><dt>Provider</dt><dd>{result.providerRef}</dd></div>
                     <div><dt>Schema</dt><dd>{result.resultSchemaId}</dd></div>
                     <div><dt>Size</dt><dd>{formatBytes(result.resultByteLength)}</dd></div>

@@ -669,7 +669,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(error).not.toHaveBeenCalled();
   });
 
-  it("runs authentication verification and keeps developer details redacted", async () => {
+  it("explains and retains bounded, redacted request diagnostics", async () => {
     const user = userEvent.setup();
     const runAuthenticationVerification = vi.fn(async (): Promise<AuthenticationVerificationResult> => ({
       status: "success",
@@ -709,6 +709,22 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(details.value).toContain('"Signature-Input": "[redacted]"');
     expect(details.value).toContain('"Signature": "[redacted]"');
     expect(details.value).not.toContain(CREDENTIAL_ID);
+    expect(screen.getByText(/at most 20 signed request attempts in this tab/)).toBeTruthy();
+    expect(screen.getByText(/request and response bodies are never included/)).toBeTruthy();
+    expect(screen.getByText("1 / 20 retained")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Load projects" }));
+    await waitFor(() => expect(screen.getByText("2 / 20 retained")).toBeTruthy());
+
+    expect(JSON.parse((screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement).value)).toMatchObject({ owner: "project-list" });
+    expect(JSON.parse((screen.getByLabelText(
+      "Earlier request and response details 1"
+    ) as HTMLTextAreaElement).value)).toMatchObject({
+      owner: "authentication-verification",
+      outcome: { kind: "response", status: 204 }
+    });
   });
 
   it("classifies malformed verification success as a client-side outcome", async () => {
@@ -1351,11 +1367,8 @@ describe("NMR workspace credential and signed workflows", () => {
       expect(screen.getByText("1 Job shown.")).toBeTruthy();
     });
     expect(screen.getByText("job:one")).toBeTruthy();
-    expect(
-      screen.getByText(
-        "Created 2026-07-09T10:11:12Z; hnmr; Status: Submitted"
-      )
-    ).toBeTruthy();
+    expect(screen.getByTitle("2026-07-09T10:11:12Z")).toBeTruthy();
+    expect(screen.getByText(/Status: Submitted/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Load more jobs" })).toBeTruthy();
     expect(screen.queryByText("Next cursor: page_two")).toBeNull();
   });
