@@ -40,7 +40,7 @@ describe("job-create API contract helper", () => {
   });
 
   it("derives definitive rejection statuses from the API contract", () => {
-    for (const status of [400, 401, 403, 409]) {
+    for (const status of [400, 401, 403, 409, 413, 431]) {
       expect(isDefinitiveJobCreateRejectionStatus(status)).toBe(true);
     }
     for (const status of [404, 422, 500, 503]) {

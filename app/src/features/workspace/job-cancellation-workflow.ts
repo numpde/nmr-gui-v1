@@ -52,7 +52,7 @@ export type JobCancellationState =
     } & JobCancellationAttempt)
   | ({
       status: "rejected";
-      httpStatus: 400 | 401 | 403;
+      httpStatus: 400 | 401 | 403 | 431;
       message: string;
     } & JobCancellationAttempt)
   | ({ status: "unconfirmed"; message: string } & JobCancellationAttempt)
@@ -221,7 +221,9 @@ export function recordJobCancellationResult(
         ? "The cancellation request was invalid. This request did not cancel the Job."
         : result.cause === "authentication-failure"
           ? "The signing credential was not accepted. This request did not cancel the Job."
-          : "Cancellation was not permitted. This request did not cancel the Job. Refresh Jobs to check the current state.";
+          : result.cause === "request-headers-too-large"
+            ? "The cancellation request headers were too large. This request did not cancel the Job."
+            : "Cancellation was not permitted. This request did not cancel the Job. Refresh Jobs to check the current state.";
     return {
       ...cancellationAttempt(state),
       status: "rejected",

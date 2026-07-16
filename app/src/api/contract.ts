@@ -102,13 +102,15 @@ const AUTHENTICATION_VERIFICATION_EXTENSIONS = new Set([
   "x-nmr-route-name",
   "x-nmr-requires-content-digest",
   "x-nmr-max-body-bytes",
-  "x-nmr-max-query-bytes"
+  "x-nmr-max-query-bytes",
+  "x-nmr-max-response-bytes"
 ]);
 const JOB_CREATE_PATH_TEMPLATE = "/v1/jobs";
 const JOB_LIST_PATH_TEMPLATE = "/v1/jobs";
 const JOB_READ_PATH_TEMPLATE = "/v1/jobs/{job_ref}";
 const JOB_CANCELLATION_PATH_TEMPLATE =
   "/v1/jobs/{job_ref}/cancellation";
+const JOB_CANCELLATION_REJECTION_STATUSES = [400, 401, 403, 431] as const;
 const PROJECT_LIST_PATH_TEMPLATE = "/v1/projects";
 const ANALYSIS_KIND_LIST_PATH_TEMPLATE = "/v1/analysis-kinds";
 const JOB_ANALYSIS_RESULT_LIST_PATH_TEMPLATE =
@@ -352,6 +354,7 @@ type AuthenticationVerificationOperation = {
     kind: "no-content";
     httpStatus: 204;
     cacheControl: "no-store";
+    maxResponseBytes: number;
   };
 };
 
@@ -367,12 +370,14 @@ export function getAuthenticationVerificationOperation(): AuthenticationVerifica
     AUTHENTICATION_VERIFICATION_PATH_TEMPLATE,
     "authentication-verification"
   );
+  const maxResponseBytes = operation["x-nmr-max-response-bytes"];
   if (
     operation["x-nmr-route-name"] !== "authentication_verify" ||
     !requiresNmrHttpSignatures(operation.security) ||
     operation["x-nmr-requires-content-digest"] !== false ||
     operation["x-nmr-max-body-bytes"] !== 0 ||
     operation["x-nmr-max-query-bytes"] !== 0 ||
+    !isPositiveInteger(maxResponseBytes) ||
     operation.parameters !== undefined ||
     operation.requestBody !== undefined ||
     !hasAuthenticationVerificationResponses(operation) ||
@@ -388,7 +393,8 @@ export function getAuthenticationVerificationOperation(): AuthenticationVerifica
     success: {
       kind: "no-content",
       httpStatus: 204,
-      cacheControl: "no-store"
+      cacheControl: "no-store",
+      maxResponseBytes
     }
   };
 }
@@ -437,11 +443,11 @@ export function isDefinitiveJobCreateRejectionStatus(
 
 export function isDefinitiveJobCancellationRejectionStatus(
   httpStatus: number
-): httpStatus is 400 | 401 | 403 {
+): httpStatus is (typeof JOB_CANCELLATION_REJECTION_STATUSES)[number] {
   const certainty = requireMutationOutcomeCertainty(
     getJobCancellationContractOperation(),
     "Job-cancellation",
-    [400, 401, 403]
+    JOB_CANCELLATION_REJECTION_STATUSES
   );
   return certainty.rejectedStatuses.includes(httpStatus);
 }
@@ -895,7 +901,7 @@ function getJobCancellationContractOperation(): PublicApiOperation {
   requireMutationOutcomeCertainty(
     operation,
     "Job-cancellation",
-    [400, 401, 403]
+    JOB_CANCELLATION_REJECTION_STATUSES
   );
   if (
     !requiresNmrHttpSignatures(operation.security) ||
@@ -2162,7 +2168,15 @@ function hasAuthenticationVerificationResponses(
   if (!isRecord(responses)) {
     return false;
   }
-  if (!hasExactKeys(responses, ["204", "401", "503", "default"])) {
+  if (!hasExactKeys(responses, [
+    "204",
+    "400",
+    "401",
+    "431",
+    "500",
+    "503",
+    "default"
+  ])) {
     return false;
   }
   const success = responses["204"];
@@ -2181,7 +2195,7 @@ function hasAuthenticationVerificationResponses(
   ) {
     return false;
   }
-  return ["401", "503", "default"].every(
+  return ["400", "401", "431", "500", "503", "default"].every(
     (status) =>
       isRecord(responses[status]) &&
       hasExactKeys(responses[status], ["$ref"]) &&
@@ -2201,6 +2215,8 @@ function hasExactJobCancellationResponses(
       "400",
       "401",
       "403",
+      "431",
+      "500",
       "503",
       "default"
     ])
@@ -2210,7 +2226,7 @@ function hasExactJobCancellationResponses(
   return (
     hasJobCancellationSuccessResponse(responses["200"]) &&
     hasJobCancellationSuccessResponse(responses["201"]) &&
-    ["400", "401", "403", "503", "default"].every(
+    ["400", "401", "403", "431", "500", "503", "default"].every(
       (status) =>
         isRecord(responses[status]) &&
         responses[status].$ref === "#/components/responses/ProblemResponse"

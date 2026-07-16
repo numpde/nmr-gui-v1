@@ -27,7 +27,7 @@ const REQUEST: SignedJobCancellationRequest = {
 
 describe("Job cancellation API", () => {
   it("derives definitive rejection statuses from the API contract", () => {
-    for (const status of [400, 401, 403]) {
+    for (const status of [400, 401, 403, 431]) {
       expect(isDefinitiveJobCancellationRejectionStatus(status)).toBe(true);
     }
     for (const status of [404, 409, 422, 500, 503]) {
@@ -290,7 +290,8 @@ describe("Job cancellation API", () => {
   it.each([
     { httpStatus: 400, cause: "invalid-request" },
     { httpStatus: 401, cause: "authentication-failure" },
-    { httpStatus: 403, cause: "denied" }
+    { httpStatus: 403, cause: "denied" },
+    { httpStatus: 431, cause: "request-headers-too-large" }
   ])(
     "classifies definitive $httpStatus rejection as $cause",
     async ({ httpStatus, cause }) => {

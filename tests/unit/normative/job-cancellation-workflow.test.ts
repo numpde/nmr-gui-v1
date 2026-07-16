@@ -96,6 +96,17 @@ describe("Job-cancellation workflow", () => {
       message: expect.stringMatching(/not accepted/)
     });
     expect(recordJobCancellationResult(running, {
+      status: "rejected",
+      cause: "request-headers-too-large",
+      httpStatus: 431,
+      problem: { status: 431, title: "Request headers too large" }
+    })).toMatchObject({
+      ...ATTEMPT,
+      status: "rejected",
+      httpStatus: 431,
+      message: expect.stringMatching(/headers were too large/)
+    });
+    expect(recordJobCancellationResult(running, {
       status: "unconfirmed",
       cause: "network-error",
       message: "lost"

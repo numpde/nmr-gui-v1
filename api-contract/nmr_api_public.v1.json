@@ -33,6 +33,7 @@
         "x-nmr-requires-content-digest": false,
         "x-nmr-max-body-bytes": 0,
         "x-nmr-max-query-bytes": 0,
+        "x-nmr-max-response-bytes": 4096,
         "responses": {
           "204": {
             "description": "The signed request authenticated an active actor.",
@@ -45,7 +46,16 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
           "401": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "431": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "500": {
             "$ref": "#/components/responses/ProblemResponse"
           },
           "503": {
@@ -103,6 +113,10 @@
               }
             }
           },
+          "400": {"$ref": "#/components/responses/ProblemResponse"},
+          "414": {"$ref": "#/components/responses/ProblemResponse"},
+          "431": {"$ref": "#/components/responses/ProblemResponse"},
+          "500": {"$ref": "#/components/responses/ProblemResponse"},
           "default": {"$ref": "#/components/responses/ProblemResponse"}
         }
       }
@@ -169,6 +183,18 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "414": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "431": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "500": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
           "default": {
             "$ref": "#/components/responses/ProblemResponse"
           }
@@ -179,7 +205,7 @@
       "post": {
         "operationId": "jobCreate",
         "summary": "Create or replay a submitted NMR job.",
-        "description": "Creates a submitted Job aggregate after signed-request authentication, authorization, and canonical request fingerprinting. Status 200 or 201 confirms a durable matching Job-create outcome. Status 400, 401, 403, or 409 confirms that the attempt's mutation transaction did not commit. Every other outcome is unconfirmed and requires retrying the same idempotent attempt.",
+        "description": "Creates a submitted Job aggregate after signed-request authentication, authorization, and canonical request fingerprinting. Status 200 or 201 confirms a durable matching Job-create outcome. Status 400, 401, 403, 409, 413, or 431 confirms that the attempt's mutation transaction did not commit. Every other outcome is unconfirmed and requires retrying the same idempotent attempt.",
         "security": [
           {
             "NmrSignature": [],
@@ -204,7 +230,7 @@
         "x-nmr-max-response-bytes": 65536,
         "x-nmr-outcome-certainty": {
           "committed-statuses": [200, 201],
-          "rejected-statuses": [400, 401, 403, 409],
+          "rejected-statuses": [400, 401, 403, 409, 413, 431],
           "otherwise": "unconfirmed"
         },
         "requestBody": {
@@ -264,6 +290,15 @@
             "$ref": "#/components/responses/ProblemResponse"
           },
           "409": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "413": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "431": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "500": {
             "$ref": "#/components/responses/ProblemResponse"
           },
           "default": {
@@ -341,6 +376,10 @@
               }
             }
           },
+          "400": {"$ref": "#/components/responses/ProblemResponse"},
+          "414": {"$ref": "#/components/responses/ProblemResponse"},
+          "431": {"$ref": "#/components/responses/ProblemResponse"},
+          "500": {"$ref": "#/components/responses/ProblemResponse"},
           "default": {
             "$ref": "#/components/responses/ProblemResponse"
           }
@@ -397,6 +436,15 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "431": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "500": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
           "default": {
             "$ref": "#/components/responses/ProblemResponse"
           }
@@ -407,7 +455,7 @@
       "put": {
         "operationId": "jobCancellation",
         "summary": "Cancel one submitted Job.",
-        "description": "Commits the exact submitted-to-cancelled lifecycle transition. Status 200 or 201 confirms a durable matching Job-cancellation outcome. Status 400, 401, or 403 confirms that this attempt's mutation transaction did not commit. Every other outcome is unconfirmed and requires retrying the same idempotent cancellation.",
+        "description": "Commits the exact submitted-to-cancelled lifecycle transition. Status 200 or 201 confirms a durable matching Job-cancellation outcome. Status 400, 401, 403, or 431 confirms that this attempt's mutation transaction did not commit. Every other outcome is unconfirmed and requires retrying the same idempotent cancellation.",
         "security": [
           {
             "NmrSignature": [],
@@ -435,7 +483,7 @@
         "x-nmr-max-response-bytes": 65536,
         "x-nmr-outcome-certainty": {
           "committed-statuses": [200, 201],
-          "rejected-statuses": [400, 401, 403],
+          "rejected-statuses": [400, 401, 403, 431],
           "otherwise": "unconfirmed"
         },
         "responses": {
@@ -474,6 +522,8 @@
           "400": {"$ref": "#/components/responses/ProblemResponse"},
           "401": {"$ref": "#/components/responses/ProblemResponse"},
           "403": {"$ref": "#/components/responses/ProblemResponse"},
+          "431": {"$ref": "#/components/responses/ProblemResponse"},
+          "500": {"$ref": "#/components/responses/ProblemResponse"},
           "503": {"$ref": "#/components/responses/ProblemResponse"},
           "default": {"$ref": "#/components/responses/ProblemResponse"}
         }
@@ -531,6 +581,10 @@
               }
             }
           },
+          "400": {"$ref": "#/components/responses/ProblemResponse"},
+          "414": {"$ref": "#/components/responses/ProblemResponse"},
+          "431": {"$ref": "#/components/responses/ProblemResponse"},
+          "500": {"$ref": "#/components/responses/ProblemResponse"},
           "default": {"$ref": "#/components/responses/ProblemResponse"}
         }
       }
@@ -593,6 +647,15 @@
                 }
               }
             }
+          },
+          "400": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "431": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "500": {
+            "$ref": "#/components/responses/ProblemResponse"
           },
           "default": {
             "$ref": "#/components/responses/ProblemResponse"

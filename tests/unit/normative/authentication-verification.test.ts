@@ -27,7 +27,8 @@ describe("authentication verification", () => {
       success: {
         kind: "no-content",
         httpStatus: 204,
-        cacheControl: "no-store"
+        cacheControl: "no-store",
+        maxResponseBytes: 4096
       }
     });
   });

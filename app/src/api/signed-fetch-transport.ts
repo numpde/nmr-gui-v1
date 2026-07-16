@@ -52,6 +52,7 @@ type SignedNoContentSuccess = {
   kind: "no-content";
   httpStatus: 204;
   cacheControl: "no-store";
+  maxResponseBytes: number;
 };
 
 export type SignedNoContentFetchResult =
@@ -64,7 +65,6 @@ export type SignedNoContentFetchResult =
   | SignedFetchFailure;
 
 export const SIGNED_FETCH_TIMEOUT_MS = 30_000;
-const SIGNED_PROBLEM_MAX_RESPONSE_BYTES = 1024 * 1024;
 
 class ResponseTooLargeError extends Error {}
 class InvalidUtf8Error extends Error {}
@@ -80,11 +80,7 @@ export async function executeSignedJsonFetch(
   maxResponseBytes: number,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<SignedJsonFetchResult> {
-  if (!Number.isSafeInteger(maxResponseBytes) || maxResponseBytes <= 0) {
-    throw new RangeError(
-      "Signed response byte limit must be a positive safe integer."
-    );
-  }
+  assertResponseByteLimit(maxResponseBytes);
   return executeSignedFetch(
     request,
     expectedMethod,
@@ -99,7 +95,16 @@ export async function executeSignedNoContentFetch(
   success: SignedNoContentSuccess,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<SignedNoContentFetchResult> {
+  assertResponseByteLimit(success.maxResponseBytes);
   return executeSignedFetch(request, expectedMethod, success, fetchImpl);
+}
+
+function assertResponseByteLimit(maxResponseBytes: number): void {
+  if (!Number.isSafeInteger(maxResponseBytes) || maxResponseBytes <= 0) {
+    throw new RangeError(
+      "Signed response byte limit must be a positive safe integer."
+    );
+  }
 }
 
 type SignedSuccessExpectation =
@@ -377,9 +382,7 @@ async function performSignedFetch(
     try {
       bodyText = await readBoundedBody(
         response,
-        success.kind === "json"
-          ? success.maxResponseBytes
-          : SIGNED_PROBLEM_MAX_RESPONSE_BYTES
+        success.maxResponseBytes
       );
     } catch (error) {
       if (

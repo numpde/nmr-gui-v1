@@ -58,8 +58,12 @@ export type JobCancellationResult =
     }
   | ({
       status: "rejected";
-      cause: "invalid-request" | "authentication-failure" | "denied";
-      httpStatus: 400 | 401 | 403;
+      cause:
+        | "invalid-request"
+        | "authentication-failure"
+        | "denied"
+        | "request-headers-too-large";
+      httpStatus: 400 | 401 | 403 | 431;
     } & ProblemResponseEvidence)
   | {
       status: "unconfirmed";
@@ -153,8 +157,8 @@ export async function runJobCancellation(
 }
 
 function jobCancellationRejectionCause(
-  httpStatus: 400 | 401 | 403
-): "invalid-request" | "authentication-failure" | "denied" {
+  httpStatus: 400 | 401 | 403 | 431
+): Extract<JobCancellationResult, { status: "rejected" }>["cause"] {
   switch (httpStatus) {
     case 400:
       return "invalid-request";
@@ -162,6 +166,8 @@ function jobCancellationRejectionCause(
       return "authentication-failure";
     case 403:
       return "denied";
+    case 431:
+      return "request-headers-too-large";
   }
 }
 

@@ -12,7 +12,8 @@ type SignedGetRequest = Extract<SignedFetchRequest, { method: "GET" }>;
 const NO_CONTENT_SUCCESS = {
   kind: "no-content",
   httpStatus: 204,
-  cacheControl: "no-store"
+  cacheControl: "no-store",
+  maxResponseBytes: 1024 * 1024
 } as const;
 const TEST_MAX_RESPONSE_BYTES = 1024 * 1024;
 
@@ -440,6 +441,52 @@ describe("signed fetch transport", () => {
       problem: { status: 401, title: "Authentication failed" }
     });
   });
+
+  it("bounds non-success Problems by the no-content route budget", async () => {
+    const cancel = vi.fn();
+    const response = new Response(new ReadableStream({ cancel }), {
+      status: 401,
+      headers: {
+        "content-type": "application/problem+json",
+        "cache-control": "no-store",
+        "content-length": "65",
+        "x-request-id": "request:test"
+      }
+    });
+
+    await expect(
+      executeSignedNoContentFetch(
+        request(),
+        { ...NO_CONTENT_SUCCESS, maxResponseBytes: 64 },
+        vi.fn(async () => response)
+      )
+    ).resolves.toEqual({
+      kind: "problem",
+      httpStatus: 401,
+      problem: {
+        status: 401,
+        title: "HTTP 401",
+        requestId: "request:test"
+      },
+      contractIssues: ["body"]
+    });
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
+    "rejects an invalid no-content response budget: %s",
+    async (maxResponseBytes) => {
+      const fetchImpl = vi.fn();
+      await expect(
+        executeSignedNoContentFetch(
+          request(),
+          { ...NO_CONTENT_SUCCESS, maxResponseBytes },
+          fetchImpl
+        )
+      ).rejects.toThrow("positive safe integer");
+      expect(fetchImpl).not.toHaveBeenCalled();
+    }
+  );
 
   it.each([null, "text/html"])(
     "rejects a successful response with non-JSON media type: %s",
