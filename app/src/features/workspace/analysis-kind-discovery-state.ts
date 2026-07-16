@@ -10,8 +10,8 @@ import {
 } from "./project-request-scope";
 import { pageTarget, type PageTarget, type ReadTarget } from "./page-target";
 import type {
-  DiscoveryFailure,
-  SignedReadFailureState
+  DiscoveryAttemptFailure,
+  DiscoveryFailure
 } from "./discovery-failure";
 import {
   admitSelectionTarget,
@@ -62,7 +62,7 @@ export type AnalysisKindSelectionTarget = SelectionTarget<
 >;
 type AnalysisKindDiscoveryResult =
   | Extract<AnalysisKindListResult, { status: "success" }>
-  | SignedReadFailureState;
+  | DiscoveryAttemptFailure;
 
 export function analysisKindRequestScope(
   state: AnalysisKindDiscoveryState

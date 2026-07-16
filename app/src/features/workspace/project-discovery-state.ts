@@ -5,8 +5,8 @@ import type {
 import type { ProjectListCursorToken } from "../../api/list-cursor-token";
 import type { ResourceRef } from "../../api/resource-ref";
 import type {
-  DiscoveryFailure,
-  SignedReadFailureState
+  DiscoveryAttemptFailure,
+  DiscoveryFailure
 } from "./discovery-failure";
 import { pageTarget, type PageTarget, type ReadTarget } from "./page-target";
 import {
@@ -57,7 +57,7 @@ export type ProjectSelectionTarget = SelectionTarget<
 >;
 type ProjectDiscoveryResult =
   | Extract<ProjectListResult, { status: "success" }>
-  | SignedReadFailureState;
+  | DiscoveryAttemptFailure;
 
 export function projectDiscoveryScope(
   state: ProjectDiscoveryState

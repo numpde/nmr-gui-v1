@@ -27,6 +27,29 @@ export type JobCreateObservationDecision =
     }
   | { status: "ready"; attempt: PreparedJobCreateAttempt };
 
+export function runningJobCreateObservation(
+  attempt: PreparedJobCreateAttempt
+): JobCreateObservationState {
+  return { status: "running", attempt };
+}
+
+export function jobCreateObservationFromFailure(
+  attempt: PreparedJobCreateAttempt,
+  failure: Readonly<{ httpStatus?: number; message: string }>
+): JobCreateObservationState {
+  if (failure.httpStatus === 403 || failure.httpStatus === 404) {
+    return {
+      status: "not-visible",
+      attempt,
+      httpStatus: failure.httpStatus,
+      message:
+        `No Job is visible for this reference (${failure.httpStatus}). ` +
+        "That does not confirm whether the submission was accepted."
+    };
+  }
+  return { status: "failure", attempt, message: failure.message };
+}
+
 export function jobCreateObservationDecision(
   workflow: JobCreateWorkflow,
   context: Readonly<{

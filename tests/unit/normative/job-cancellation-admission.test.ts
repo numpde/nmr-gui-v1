@@ -7,6 +7,7 @@ import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import {
   admitJobCancellationTarget,
   beginAdmittedJobCancellation,
+  currentJobCancellationObservation,
   jobCancellationTarget,
   prepareCurrentJobCancellation,
   type JobCancellationAuthority
@@ -127,5 +128,30 @@ describe("Job-cancellation admission", () => {
       scope: { ...SCOPE, credentialRevision: 2 },
       jobList: { ...nextEpochList, credentialRevision: 2 }
     }))).toBeUndefined();
+  });
+
+  it("observes cancellation lifecycle only from the current Job-list epoch", () => {
+    const cancellation = {
+      status: "unconfirmed",
+      actorRef: SCOPE.principalRef,
+      apiOrigin: SCOPE.apiOrigin,
+      jobRef: JOB_REF,
+      message: "Unknown"
+    } satisfies JobCancellationState;
+
+    expect(currentJobCancellationObservation(
+      list("cancelled"),
+      SCOPE,
+      cancellation
+    )).toEqual({
+      apiOrigin: SCOPE.apiOrigin,
+      jobRef: JOB_REF,
+      state: "cancelled"
+    });
+    expect(currentJobCancellationObservation(
+      list("cancelled"),
+      { ...SCOPE, credentialRevision: 2 },
+      cancellation
+    )).toBeUndefined();
   });
 });

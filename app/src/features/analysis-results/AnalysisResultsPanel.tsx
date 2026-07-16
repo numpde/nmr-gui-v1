@@ -11,6 +11,7 @@ import {
 import {
   analysisResultPageTarget,
   analysisResultRequestScope,
+  analysisResultReadRequestScope,
   analysisResultReadRetryTarget,
   analysisResultReadTarget,
   type AnalysisResultListState,
@@ -40,44 +41,57 @@ export function AnalysisResultsPanel({
   const readStatusRef = useRef<HTMLDivElement>(null);
   const readInitiatorRef = useRef<HTMLButtonElement | null>(null);
   const readFocusOwned = useFocusOwnership(readInitiatorRef, false);
-  const previousReadStatus = useRef<AnalysisResultReadState["status"] | null>(
-    null
-  );
-  useEffect(() => {
-    const previousStatus = previousReadStatus.current;
-    previousReadStatus.current = readState.status;
-    if (previousStatus === readState.status) return;
-    if (readState.status === "idle") {
-      readInitiatorRef.current = null;
-      readFocusOwned.current = false;
-      return;
-    }
-    if (
-      (readState.status === "success" || readState.status === "error") &&
-      (readFocusOwned.current ||
-        (previousStatus === null && document.activeElement === document.body))
-    ) {
-      readStatusRef.current?.focus();
-    }
-  }, [readState.status]);
-
-  const results =
-    listState.status === "success" ||
-    listState.status === "running" ||
-    listState.status === "error"
-      ? listState.results
-      : [];
-  const nextCursor =
-    listState.status === "success"
-      ? listState.nextCursor
-      : listState.status === "running" && listState.loadingCursor !== undefined
-        ? listState.loadingCursor ?? null
-        : null;
   const listScope = analysisResultRequestScope(listState);
   const listCurrent =
     currentJobScope !== undefined &&
     listScope !== undefined &&
     sameJobRequestScope(listScope, currentJobScope);
+  const visibleListState: AnalysisResultListState = listCurrent
+    ? listState
+    : { status: "idle" };
+  const readScope = analysisResultReadRequestScope(readState);
+  const readCurrent =
+    currentJobScope !== undefined &&
+    readScope !== undefined &&
+    sameJobRequestScope(readScope, currentJobScope);
+  const visibleReadState: AnalysisResultReadState = readCurrent
+    ? readState
+    : { status: "idle" };
+  const previousReadStatus = useRef<AnalysisResultReadState["status"] | null>(
+    null
+  );
+  useEffect(() => {
+    const previousStatus = previousReadStatus.current;
+    previousReadStatus.current = visibleReadState.status;
+    if (previousStatus === visibleReadState.status) return;
+    if (visibleReadState.status === "idle") {
+      readInitiatorRef.current = null;
+      readFocusOwned.current = false;
+      return;
+    }
+    if (
+      (visibleReadState.status === "success" ||
+        visibleReadState.status === "error") &&
+      (readFocusOwned.current ||
+        (previousStatus === null && document.activeElement === document.body))
+    ) {
+      readStatusRef.current?.focus();
+    }
+  }, [visibleReadState.status]);
+
+  const results =
+    visibleListState.status === "success" ||
+    visibleListState.status === "running" ||
+    visibleListState.status === "error"
+      ? visibleListState.results
+      : [];
+  const nextCursor =
+    visibleListState.status === "success"
+      ? visibleListState.nextCursor
+      : visibleListState.status === "running" &&
+          visibleListState.loadingCursor !== undefined
+        ? visibleListState.loadingCursor ?? null
+        : null;
   const publishedPageTarget = analysisResultPageTarget(listState);
   const currentPageTarget = listCurrent ? publishedPageTarget : undefined;
   function currentResultReadTarget(
@@ -105,19 +119,22 @@ export function AnalysisResultsPanel({
           type="button"
           className="secondary-button"
           disabled={
-            disabled || selectedJobRef === null || listState.status === "running"
+            disabled ||
+            selectedJobRef === null ||
+            visibleListState.status === "running"
           }
           onClick={onRefresh}
         >
-          {listState.status === "running" && listState.loadingCursor === undefined
+          {visibleListState.status === "running" &&
+          visibleListState.loadingCursor === undefined
             ? "Refreshing results"
             : "Refresh results"}
         </button>
       </div>
 
-      {listState.status === "error" ? (
+      {visibleListState.status === "error" ? (
         <div className="result-error">
-          <p role="alert">{listState.message}</p>
+          <p role="alert">{visibleListState.message}</p>
           <button
             type="button"
             className="secondary-button"
@@ -127,7 +144,7 @@ export function AnalysisResultsPanel({
             }
             onClick={() => {
               if (!listCurrent) return;
-              if (listState.retryCursor === undefined) {
+              if (visibleListState.retryCursor === undefined) {
                 onRefresh();
                 return;
               }
@@ -140,18 +157,19 @@ export function AnalysisResultsPanel({
           </button>
         </div>
       ) : null}
-      {listState.status === "idle" ? (
+      {visibleListState.status === "idle" ? (
         <p role="status">Results have not been checked.</p>
-      ) : listState.status === "running" && results.length === 0 ? (
+      ) : visibleListState.status === "running" && results.length === 0 ? (
         <p role="status">Checking for accepted results.</p>
-      ) : listState.status === "success" && results.length === 0 ? (
+      ) : visibleListState.status === "success" && results.length === 0 ? (
         <p role="status">No accepted results yet.</p>
-      ) : listState.status === "error" && results.length === 0 ? null : (
+      ) : visibleListState.status === "error" && results.length === 0 ? null : (
         <>
           <p role="status">
-            {listState.status === "running" && listState.loadingCursor !== undefined
+            {visibleListState.status === "running" &&
+            visibleListState.loadingCursor !== undefined
               ? `Loading more accepted results; ${results.length} shown.`
-              : listState.status === "running"
+              : visibleListState.status === "running"
                 ? `Refreshing accepted results; ${results.length} previously verified shown.`
               : `${results.length} accepted result${results.length === 1 ? "" : "s"} shown.`}
           </p>
@@ -171,7 +189,7 @@ export function AnalysisResultsPanel({
                     aria-label={`Open result ${result.analysisResultRef} from ${result.providerRef}`}
                     disabled={
                       disabled ||
-                      readState.status === "running" ||
+                      visibleReadState.status === "running" ||
                       currentResultReadTarget(result) === undefined
                     }
                     onClick={(event) => {
@@ -203,12 +221,12 @@ export function AnalysisResultsPanel({
               aria-disabled={
                 disabled ||
                 !listCurrent ||
-                listState.status === "running"
+                visibleListState.status === "running"
               }
               onClick={() => {
                 if (
                   listCurrent &&
-                  listState.status !== "running" &&
+                  visibleListState.status !== "running" &&
                   !disabled
                 ) {
                   if (currentPageTarget !== undefined) {
@@ -217,19 +235,21 @@ export function AnalysisResultsPanel({
                 }
               }}
             >
-              {listState.status === "running" ? "Loading more results" : "Load more results"}
+              {visibleListState.status === "running"
+                ? "Loading more results"
+                : "Load more results"}
             </button>
           ) : null}
         </>
       )}
 
       <ResultReadView
-        state={readState}
+        state={visibleReadState}
         statusRef={readStatusRef}
         retryTarget={retryTarget}
         disabled={
           disabled ||
-          (readState.status === "error" && retryTarget === undefined)
+          (visibleReadState.status === "error" && retryTarget === undefined)
         }
         onRetry={(read, initiator) => {
           readInitiatorRef.current = initiator;

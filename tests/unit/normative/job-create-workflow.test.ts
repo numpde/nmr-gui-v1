@@ -31,8 +31,10 @@ import {
 } from "../../../src/features/workspace/job-create-workflow";
 import {
   admitJobCreateObservation,
+  jobCreateObservationFromFailure,
   jobCreateObservationDecision,
-  jobCreateOwnsRecoveryAttempt
+  jobCreateOwnsRecoveryAttempt,
+  runningJobCreateObservation
 } from "../../../src/features/workspace/job-create-observation";
 import {
   createJobCreateRuntime,
@@ -199,6 +201,25 @@ describe("Job-create workflow", () => {
       attempt: ATTEMPT,
       message: "Still uncertain."
     })).toMatchObject({ status: "failure", attempt: ATTEMPT });
+    expect(runningJobCreateObservation(ATTEMPT)).toEqual({
+      status: "running",
+      attempt: ATTEMPT
+    });
+    expect(jobCreateObservationFromFailure(ATTEMPT, {
+      httpStatus: 404,
+      message: "Untrusted server detail."
+    })).toMatchObject({
+      status: "not-visible",
+      httpStatus: 404,
+      attempt: ATTEMPT
+    });
+    expect(jobCreateObservationFromFailure(ATTEMPT, {
+      message: "Safe failure."
+    })).toMatchObject({
+      status: "failure",
+      message: "Safe failure.",
+      attempt: ATTEMPT
+    });
   });
 
   it("observes an uncertain create only when retained request and snapshot match", async () => {

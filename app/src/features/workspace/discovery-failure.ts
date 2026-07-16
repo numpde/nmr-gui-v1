@@ -8,7 +8,10 @@ export type SignedReadFailureState =
   | { status: "timeout" | "network-error"; message: string }
   | { status: "response-too-large"; httpStatus: number; message: string };
 
-export type DiscoveryFailure =
+export type DiscoveryAttemptFailure =
   | SignedReadFailureState
-  | { status: "invalid"; message: string }
+  | { status: "invalid"; message: string };
+
+export type DiscoveryFailure =
+  | DiscoveryAttemptFailure
   | { status: "aggregation-conflict"; httpStatus: number; title: string };

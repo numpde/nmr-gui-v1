@@ -92,6 +92,14 @@ export function analysisResultRequestScope(
     : jobRequestScope(state, state.jobRef);
 }
 
+export function analysisResultReadRequestScope(
+  state: AnalysisResultReadState
+): JobRequestScope | undefined {
+  return state.status === "idle"
+    ? undefined
+    : jobRequestScope(state, state.jobRef);
+}
+
 export function analysisResultPageTarget(
   state: AnalysisResultListState
 ): AnalysisResultPageTarget | undefined {
@@ -171,6 +179,30 @@ export function analysisResultItemsForScope(
   return state.status !== "idle" && sameJobRequestScope(state, scope)
     ? state.results
     : [];
+}
+
+export function runningAnalysisResultList(
+  scope: JobRequestScope,
+  results: AnalysisResultListItem[],
+  cursor?: AnalysisResultListCursorToken
+): AnalysisResultListState {
+  return {
+    status: "running",
+    ...scope,
+    results,
+    ...(cursor === undefined ? {} : { loadingCursor: cursor })
+  };
+}
+
+export function runningAnalysisResultRead(
+  scope: JobRequestScope,
+  item: AnalysisResultListItem
+): AnalysisResultReadState {
+  return {
+    status: "running",
+    ...scope,
+    analysisResultRef: item.analysisResultRef
+  };
 }
 
 export function analysisResultListUpdateFromResult(

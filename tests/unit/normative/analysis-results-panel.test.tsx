@@ -196,8 +196,7 @@ describe("AnalysisResultsPanel", () => {
     expect(screen.queryByText("No accepted results yet.")).toBeNull();
   });
 
-  it("does not retry result-list state from another Job scope", async () => {
-    const user = userEvent.setup();
+  it("does not render or retry result-list state from another Job scope", () => {
     const onRefresh = vi.fn();
     const onLoadMore = vi.fn();
     render(
@@ -221,12 +220,10 @@ describe("AnalysisResultsPanel", () => {
       />
     );
 
-    const retry = screen.getByRole("button", {
-      name: "Retry results"
-    }) as HTMLButtonElement;
-    expect(retry.disabled).toBe(true);
-    retry.removeAttribute("disabled");
-    await user.click(retry);
+    expect(screen.queryByText("Results page failed.")).toBeNull();
+    expect(screen.queryByText("provider:one")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry results" })).toBeNull();
+    expect(screen.getByText("Results have not been checked.")).toBeTruthy();
     expect(onRefresh).not.toHaveBeenCalled();
     expect(onLoadMore).not.toHaveBeenCalled();
   });
@@ -248,8 +245,7 @@ describe("AnalysisResultsPanel", () => {
     expect(onOpen).toHaveBeenCalledWith({ scope: JOB_SCOPE, item });
   });
 
-  it("does not retry a failed read from another Job scope", async () => {
-    const user = userEvent.setup();
+  it("does not render or retry a failed read from another Job scope", () => {
     const onOpen = vi.fn();
     const otherJobRef = requireJobRef("other Job reference", "job:other");
     const otherJobScope = { ...JOB_SCOPE, jobRef: otherJobRef };
@@ -274,11 +270,10 @@ describe("AnalysisResultsPanel", () => {
       />
     );
 
-    const retry = screen.getByRole("button", {
-      name: "Retry selected result"
-    }) as HTMLButtonElement;
-    expect(retry.disabled).toBe(true);
-    await user.click(retry);
+    expect(screen.queryByText("Read failed.")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Retry selected result" })
+    ).toBeNull();
     expect(onOpen).not.toHaveBeenCalled();
   });
 

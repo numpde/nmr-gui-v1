@@ -21,7 +21,7 @@ import {
 import {
   admitSelectionTarget
 } from "./selection-target";
-import type { SignedReadFailureState } from "./discovery-failure";
+import type { DiscoveryAttemptFailure } from "./discovery-failure";
 import type { ReadUpdate } from "./read-update";
 
 type RetainedJobPage =
@@ -50,7 +50,7 @@ export type JobListReadTarget = ReadTarget<
 >;
 type JobListTransitionResult =
   | Extract<JobListResult, { status: "success" }>
-  | SignedReadFailureState;
+  | DiscoveryAttemptFailure;
 type JobListFailure = ProjectRequestScope & RetainedJobPage & (
   | { status: "invalid"; message: string }
   | { status: "authentication-failure"; httpStatus: 401; title: string }

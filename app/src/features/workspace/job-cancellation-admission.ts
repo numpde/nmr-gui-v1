@@ -1,8 +1,10 @@
 import type { JobRef } from "../../api/job-ref";
 import {
   beginJobCancellationConfirmation,
+  jobCancellationAttempt,
   jobCancellationCanBeginConfirmation,
   prepareJobCancellation,
+  type JobCancellationObservation,
   type JobCancellationPreparing,
   type JobCancellationState
 } from "./job-cancellation-workflow";
@@ -26,6 +28,27 @@ export type JobCancellationAuthority = Readonly<{
   credentialReady: boolean;
   credentialImportOpen: boolean;
 }>;
+
+export function currentJobCancellationObservation(
+  jobList: JobListState,
+  currentScope: ProjectRequestScope | undefined,
+  cancellation: JobCancellationState
+): JobCancellationObservation | undefined {
+  const attempt = jobCancellationAttempt(cancellation);
+  if (!isCurrentJobList(jobList, currentScope) || attempt === undefined) {
+    return undefined;
+  }
+  const observed = jobList.response.jobs.find(
+    (job) => job.jobRef === attempt.jobRef
+  );
+  return observed === undefined
+    ? undefined
+    : {
+        apiOrigin: jobList.apiOrigin,
+        jobRef: observed.jobRef,
+        state: observed.state
+      };
+}
 
 function submittedJobTarget(
   authority: JobCancellationAuthority

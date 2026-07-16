@@ -66,13 +66,13 @@ import {
   stopTrackingJobCancellation as stopTrackingJobCancellationState,
   stopWaitingForJobCancellation as stopWaitingForJobCancellationState,
   type JobCancellationPreparing,
-  type JobCancellationObservation,
   type JobCancellationRunning,
   type JobCancellationRetryBlock,
   type JobCancellationState
 } from "./job-cancellation-workflow";
 import {
   beginAdmittedJobCancellation,
+  currentJobCancellationObservation,
   jobCancellationTarget,
   prepareCurrentJobCancellation,
   type JobCancellationAuthority,
@@ -138,6 +138,8 @@ import {
   analysisResultListUpdateFromResult,
   analysisResultPageTarget,
   analysisResultReadStateFromResult,
+  runningAnalysisResultList,
+  runningAnalysisResultRead,
   type AnalysisResultListReadTarget,
   type AnalysisResultListState,
   type AnalysisResultPageTarget,
@@ -178,9 +180,11 @@ import {
 } from "./job-create-workflow";
 import {
   admitJobCreateObservation,
+  jobCreateObservationFromFailure,
   jobCreateObservationBlockedMessage,
   jobCreateObservationDecision,
   jobCreateOwnsRecoveryAttempt,
+  runningJobCreateObservation,
   type JobCreateObservationDecision,
   type JobCreateObservationState
 } from "./job-create-observation";
@@ -220,7 +224,6 @@ import {
   jobListResponseForScope,
   markRetainedJobCancelled,
   retainedJobSelectionTarget,
-  retainedJobPage,
   runningJobList,
   type JobListPageTarget,
   type JobListReadTarget,
@@ -342,26 +345,6 @@ type AuthenticationVerificationState =
   | { status: "malformed-response"; httpStatus: number; message: string }
   | { status: "timeout"; message: string }
   | { status: "network-error"; message: string };
-
-function currentJobCancellationObservation(
-  jobList: JobListState,
-  currentScope: ProjectRequestScope | undefined,
-  cancellation: JobCancellationState
-): JobCancellationObservation | undefined {
-  const attempt = jobCancellationAttempt(cancellation);
-  if (
-    !isCurrentJobList(jobList, currentScope) ||
-    attempt === undefined
-  ) {
-    return undefined;
-  }
-  const observed = jobList.response.jobs.find(
-    (job) => job.jobRef === attempt.jobRef
-  );
-  return observed === undefined
-    ? undefined
-    : { apiOrigin: jobList.apiOrigin, jobRef: observed.jobRef, state: observed.state };
-}
 
 function createJobSubmissionIdentity(): JobCreateIdentity {
   return {
@@ -1477,13 +1460,14 @@ export function NmrWorkspace({
       const message = requestSnapshot === null
         ? safeDiscoveryActionError(error, "Project list could not be signed.")
         : "Project list could not be loaded.";
-      publishProjectDiscovery({
-        status: "invalid",
-        ...scope,
-        message,
-        projects: previousProjects,
-        ...(cursor === undefined ? {} : { retryCursor: cursor })
-      });
+      publishProjectDiscovery(
+        projectDiscoveryStateFromResult(
+          { status: "invalid", message },
+          scope,
+          previousProjects,
+          cursor
+        )
+      );
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot(
           requestSnapshot === null
@@ -1607,13 +1591,14 @@ export function NmrWorkspace({
       const message = requestSnapshot === null
         ? safeDiscoveryActionError(error, "Analysis kinds could not be signed.")
         : "Analysis kinds could not be loaded.";
-      publishAnalysisKindDiscovery({
-        status: "invalid",
-        ...scope,
-        message,
-        analysisKinds: previousKinds,
-        ...(cursor === undefined ? {} : { retryCursor: cursor })
-      });
+      publishAnalysisKindDiscovery(
+        analysisKindDiscoveryUpdateFromResult(
+          { status: "invalid", message },
+          scope,
+          previousKinds,
+          cursor
+        ).state
+      );
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot(
           requestSnapshot === null
@@ -1764,12 +1749,14 @@ export function NmrWorkspace({
       const message = requestSnapshot === null
         ? safeSignedActionError(error, "Job list could not be signed.")
         : "Job list could not be loaded.";
-      publishJobList({
-        status: "invalid",
-        ...scope,
-        message,
-        ...retainedJobPage(previousResponse, cursor)
-      });
+      publishJobList(
+        jobListUpdateFromResult(
+          { status: "invalid", message },
+          scope,
+          previousResponse,
+          cursor
+        ).state
+      );
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot(
           requestSnapshot === null
@@ -2135,12 +2122,9 @@ export function NmrWorkspace({
       currentResults,
       scope
     );
-    publishAnalysisResults({
-      status: "running",
-      ...scope,
-      results: previousResults,
-      ...(cursor === undefined ? {} : { loadingCursor: cursor })
-    });
+    publishAnalysisResults(
+      runningAnalysisResultList(scope, previousResults, cursor)
+    );
     let requestSnapshot: ReadDeveloperSnapshot | null = null;
     let failurePhase!: ReadFailurePhase;
     try {
@@ -2204,13 +2188,14 @@ export function NmrWorkspace({
       const message = requestSnapshot === null
         ? safeSignedActionError(error, "Accepted results could not be requested.")
         : "Accepted results could not be requested.";
-      publishAnalysisResults({
-        status: "error",
-        ...scope,
-        results: previousResults,
-        ...(cursor === undefined ? {} : { retryCursor: cursor }),
-        message
-      });
+      publishAnalysisResults(
+        analysisResultListUpdateFromResult(
+          { status: "error", message },
+          scope,
+          previousResults,
+          cursor
+        ).state
+      );
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot(
           requestSnapshot === null
@@ -2247,11 +2232,7 @@ export function NmrWorkspace({
     const { item } = admitted;
     const jobRef = admitted.scope.jobRef;
     const workflow = signedRequestLifetimes.begin("result-read");
-    publishAnalysisResultRead({
-      status: "running",
-      ...admitted.scope,
-      analysisResultRef: item.analysisResultRef
-    });
+    publishAnalysisResultRead(runningAnalysisResultRead(admitted.scope, item));
     const expected = {
       jobRef,
       analysisResultRef: item.analysisResultRef,
@@ -2324,12 +2305,13 @@ export function NmrWorkspace({
       const message = requestSnapshot === null
         ? safeSignedActionError(error, "Selected result could not be read.")
         : "Selected result could not be read.";
-      publishAnalysisResultRead({
-        status: "error",
-        ...admitted.scope,
-        item,
-        message
-      });
+      publishAnalysisResultRead(
+        analysisResultReadStateFromResult(
+          { status: "error", message },
+          admitted.scope,
+          item
+        ).state
+      );
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot(
           requestSnapshot === null
@@ -2559,7 +2541,7 @@ export function NmrWorkspace({
     const { attempt } = decision;
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
     const workflow = signedRequestLifetimes.begin("job-create-observation");
-    setJobCreateObservation({ status: "running", attempt });
+    setJobCreateObservation(runningJobCreateObservation(attempt));
     let requestSnapshot: ReadDeveloperSnapshot | null = null;
     let failurePhase!: ReadFailurePhase;
     try {
@@ -2620,21 +2602,29 @@ export function NmrWorkspace({
       }
       if (!jobCreateOwnsRecoveryAttempt(jobCreateRef.current, attempt)) return;
       setJobCreateObservation(
-        jobCreateObservationFailure(attempt, result, signed.renderSecrets)
+        jobCreateObservationFromFailure(attempt, {
+          ...(result.status === "problem"
+            ? { httpStatus: result.httpStatus }
+            : {}),
+          message: redactedReadFailureMessage(result, signed.renderSecrets)
+        })
       );
     } catch (error) {
       if (
         !signedRequestLifetimes.isCurrent(workflow) ||
         !jobCreateOwnsRecoveryAttempt(jobCreateRef.current, attempt)
       ) return;
-      setJobCreateObservation({
-        status: "failure",
-        attempt,
-        message:
-          requestSnapshot === null
-            ? safeSignedActionError(error, "Job reference could not be checked.")
-            : "Job reference could not be checked."
-      });
+      setJobCreateObservation(
+        jobCreateObservationFromFailure(attempt, {
+          message:
+            requestSnapshot === null
+              ? safeSignedActionError(
+                  error,
+                  "Job reference could not be checked."
+                )
+              : "Job reference could not be checked."
+        })
+      );
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot(
           requestSnapshot === null
@@ -5210,31 +5200,6 @@ function developerSnapshotFromJobCancellationResult(
       responseStatus: result.httpStatus,
       message: redactText(result.message, secrets)
     }
-  };
-}
-
-function jobCreateObservationFailure(
-  attempt: PreparedJobCreateAttempt,
-  result: Exclude<JobReadResult, { status: "success" }>,
-  secrets: readonly string[]
-): JobCreateObservationState {
-  if (
-    result.status === "problem" &&
-    (result.httpStatus === 403 || result.httpStatus === 404)
-  ) {
-    return {
-      status: "not-visible",
-      attempt,
-      httpStatus: result.httpStatus,
-      message:
-        `No Job is visible for this reference (${result.httpStatus}). ` +
-        "That does not confirm whether the submission was accepted."
-    };
-  }
-  return {
-    status: "failure",
-    attempt,
-    message: redactedReadFailureMessage(result, secrets)
   };
 }
 
