@@ -6,7 +6,7 @@ import {
   useRef,
   useState
 } from "react";
-import type { ChangeEvent } from "react";
+import type { ChangeEvent, ClipboardEvent } from "react";
 
 import {
   ClientSigningImportError,
@@ -485,18 +485,20 @@ export function NmrWorkspace({
   });
   const { credential, revision: credentialRevision } = credentialContext;
   const {
-    state: importMode,
-    read: readImportMode,
-    publish: publishImportMode
-  } = usePublishedState<"file" | "paste" | null>("file");
-  const [pastedJson, setPastedJson] = useState("");
+    state: credentialImportOpen,
+    read: readCredentialImportOpen,
+    publish: publishCredentialImportOpen
+  } = usePublishedState(true);
+  const [credentialJsonDraft, setCredentialJsonDraft] = useState("");
   const [importError, setImportError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const fileReadAbortController = useRef<AbortController | null>(null);
   const pasteInputRef = useRef<HTMLTextAreaElement>(null);
   const replaceButtonRef = useRef<HTMLButtonElement>(null);
-  const focusAfterImportRef = useRef<"file" | "paste" | "replace" | null>(null);
+  const focusAfterImportRef = useRef<"paste" | "replace" | null>(
+    "paste"
+  );
   const {
     state: preview,
     read: readPreview,
@@ -573,7 +575,7 @@ export function NmrWorkspace({
           currentCredential.revision,
           currentApiOrigin
         ),
-      credentialImportOpen: readImportMode() !== null
+      credentialImportOpen: readCredentialImportOpen()
     };
   }
   const {
@@ -1047,18 +1049,15 @@ export function NmrWorkspace({
     if (focusTarget === null || importing) {
       return;
     }
-    const element =
-      focusTarget === "file"
-        ? fileInputRef.current
-        : focusTarget === "paste"
-          ? pasteInputRef.current
-          : replaceButtonRef.current;
+    const element = focusTarget === "paste"
+      ? pasteInputRef.current
+      : replaceButtonRef.current;
     if (element === null) {
       return;
     }
     focusAfterImportRef.current = null;
     element.focus();
-  }, [credential, importing, importMode]);
+  }, [credential, credentialImportOpen, importing]);
 
   function resetFileInput() {
     if (fileInputRef.current !== null) {
@@ -1072,33 +1071,28 @@ export function NmrWorkspace({
     abortActiveRequest(fileReadAbortController);
     setImporting(false);
     setImportError(null);
-    setPastedJson("");
-    publishImportMode(credential === null ? "file" : null);
+    setCredentialJsonDraft("");
+    publishCredentialImportOpen(credential === null);
     resetFileInput();
-    focusAfterImportRef.current = credential === null ? "file" : "replace";
+    focusAfterImportRef.current = credential === null ? "paste" : "replace";
   }
 
-  function beginCredentialImport(mode: "file" | "paste") {
+  function beginCredentialImport() {
     if (credentialChangeIsLocked()) return;
     setImportError(null);
-    publishImportMode(mode);
-    if (mode === "paste") {
-      setPastedJson("");
-      resetFileInput();
-      focusAfterImportRef.current = "paste";
-    }
-    if (mode === "file") {
-      focusAfterImportRef.current = "file";
-    }
+    publishCredentialImportOpen(true);
+    setCredentialJsonDraft("");
+    resetFileInput();
+    focusAfterImportRef.current = "paste";
   }
 
   function finishCredentialImportFailure(message: string) {
     setImporting(false);
     setImportError(message);
-    setPastedJson("");
-    publishImportMode(credential === null ? "file" : null);
+    setCredentialJsonDraft("");
+    publishCredentialImportOpen(credential === null);
     resetFileInput();
-    focusAfterImportRef.current = credential === null ? "file" : "replace";
+    focusAfterImportRef.current = credential === null ? "paste" : "replace";
   }
 
   async function importCredentialText(
@@ -1110,7 +1104,7 @@ export function NmrWorkspace({
     importGeneration.current = generation;
     setImporting(true);
     setImportError(null);
-    setPastedJson("");
+    setCredentialJsonDraft("");
     try {
       if (utf8ByteLength(jsonText) > MAX_CREDENTIAL_DOCUMENT_BYTES) {
         finishCredentialImportFailure(CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE);
@@ -1130,8 +1124,8 @@ export function NmrWorkspace({
       );
       setImporting(false);
       setImportError(null);
-      setPastedJson("");
-      publishImportMode(null);
+      setCredentialJsonDraft("");
+      publishCredentialImportOpen(false);
       resetFileInput();
       focusAfterImportRef.current = "replace";
     } catch (error) {
@@ -1178,30 +1172,46 @@ export function NmrWorkspace({
     }
   }
 
-  function handlePastedJsonChange(event: ChangeEvent<HTMLTextAreaElement>) {
+  function handleCredentialJsonChange(event: ChangeEvent<HTMLTextAreaElement>) {
     if (credentialChangeIsLocked()) return;
-    const nextValue = event.currentTarget.value;
-    if (utf8ByteLength(nextValue) > MAX_CREDENTIAL_DOCUMENT_BYTES) {
-      setPastedJson("");
-      setImportError(CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE);
-      return;
-    }
-    setImportError(null);
-    setPastedJson(nextValue);
+    updateCredentialJsonDraft(event.currentTarget.value);
   }
 
-  function canSubmitPastedCredential() {
+  function updateCredentialJsonDraft(nextValue: string): boolean {
+    if (utf8ByteLength(nextValue) > MAX_CREDENTIAL_DOCUMENT_BYTES) {
+      setCredentialJsonDraft("");
+      setImportError(CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE);
+      return false;
+    }
+    setImportError(null);
+    setCredentialJsonDraft(nextValue);
+    return true;
+  }
+
+  function handleCredentialJsonPaste(
+    event: ClipboardEvent<HTMLTextAreaElement>
+  ) {
+    if (importing || credentialChangeIsLocked()) return;
+    const jsonText = event.clipboardData.getData("text/plain");
+    if (jsonText === "") return;
+    event.preventDefault();
+    if (updateCredentialJsonDraft(jsonText)) {
+      void importCredentialText(jsonText);
+    }
+  }
+
+  function canImportCredentialJsonDraft() {
     return (
       !importing &&
       !credentialChangeIsLocked() &&
       importError === null &&
-      pastedJson !== ""
+      credentialJsonDraft !== ""
     );
   }
 
-  function submitPastedCredential() {
-    if (!canSubmitPastedCredential()) return;
-    void importCredentialText(pastedJson);
+  function importCredentialJsonDraft() {
+    if (!canImportCredentialJsonDraft()) return;
+    void importCredentialText(credentialJsonDraft);
   }
 
   function forgetCredential() {
@@ -1211,11 +1221,11 @@ export function NmrWorkspace({
       credential: null,
       revision: current.revision + 1
     }));
-    publishImportMode("file");
+    publishCredentialImportOpen(true);
     setImportError(null);
-    setPastedJson("");
+    setCredentialJsonDraft("");
     resetFileInput();
-    focusAfterImportRef.current = "file";
+    focusAfterImportRef.current = "paste";
   }
 
   useEffect(() => {
@@ -1885,7 +1895,7 @@ export function NmrWorkspace({
       jobCancellationRetryBlock(state, {
         apiOrigin: apiClientRef.current.origin,
         actorRef: currentCredential.credential?.principalRef ?? null,
-        credentialImportOpen: readImportMode() !== null,
+        credentialImportOpen: readCredentialImportOpen(),
         credentialReady:
           currentCredential.credential !== null &&
           previewMatchesCurrentCredential(
@@ -1919,7 +1929,7 @@ export function NmrWorkspace({
       jobCancellationRetryBlock(preparing, {
         apiOrigin: currentApiClient.origin,
         actorRef: credentialForRequest?.principalRef ?? null,
-        credentialImportOpen: readImportMode() !== null,
+        credentialImportOpen: readCredentialImportOpen(),
         credentialReady
       }) !== null
     ) {
@@ -1975,7 +1985,7 @@ export function NmrWorkspace({
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
       const handoffCredential = readCredentialContext();
       if (
-        readImportMode() !== null ||
+        readCredentialImportOpen() ||
         apiClientRef.current.origin !== currentApiClient.origin ||
         handoffCredential.revision !== currentCredential.revision ||
         handoffCredential.credential !== credentialForRequest ||
@@ -2131,7 +2141,7 @@ export function NmrWorkspace({
   }
 
   function resumeTrackingJobCancellation() {
-    if (readImportMode() !== null) return;
+    if (readCredentialImportOpen()) return;
     const state = readJobCancellation();
     const currentCredential = readCredentialContext();
     publishJobCancellation(resumeTrackingJobCancellationState(
@@ -2382,7 +2392,7 @@ export function NmrWorkspace({
 
   function submitJobCreate() {
     if (
-      importMode !== null ||
+      credentialImportOpen ||
       projectRef === null ||
       credential === null ||
       !previewMatchesCurrentCredential(
@@ -2566,7 +2576,7 @@ export function NmrWorkspace({
     return jobCreateObservationDecision(jobCreate, {
       apiOrigin: apiClient.origin,
       actorRef: credential?.principalRef ?? null,
-      credentialImportOpen: importMode !== null,
+      credentialImportOpen,
       credentialReady:
         credential !== null &&
         previewMatchesCurrentCredential(
@@ -2733,7 +2743,7 @@ export function NmrWorkspace({
   function resumeTrackingJobSubmission() {
     if (
       jobCreate.tag !== "not-tracked" ||
-      importMode !== null ||
+      credentialImportOpen ||
       new URL(jobCreate.attempt.url).origin !== apiClient.origin ||
       jobCreate.attempt.actorRef !== credential?.principalRef
     ) return;
@@ -2775,7 +2785,7 @@ export function NmrWorkspace({
     selectedJobRef,
     cancellation: jobCancellation,
     credentialReady: currentPreview.status === "ready",
-    credentialImportOpen: importMode !== null
+    credentialImportOpen
   };
   const cancellationTarget = jobCancellationTarget(
     currentCancellationAuthority
@@ -2791,7 +2801,7 @@ export function NmrWorkspace({
   const jobCreateRetry = jobCreateRetryDecision(jobCreate, {
     apiOrigin: apiClient.origin,
     actorRef: credential?.principalRef ?? null,
-    credentialImportOpen: importMode !== null,
+    credentialImportOpen,
     scopeRefreshRunning:
       projectDiscovery.status === "running" ||
       analysisKindDiscovery.status === "running"
@@ -2801,7 +2811,7 @@ export function NmrWorkspace({
       ? jobCancellationRetryBlock(jobCancellation, {
           apiOrigin: apiClient.origin,
           actorRef: credential?.principalRef ?? null,
-          credentialImportOpen: importMode !== null,
+          credentialImportOpen,
           credentialReady: currentPreview.status === "ready"
         })
       : null;
@@ -2845,74 +2855,57 @@ export function NmrWorkspace({
           >
             <p id="credential-trust" className="credential-trust-statement">
               Your private signing key stays only in this page's memory until
-              refresh or close. It is never stored or sent to the API.
+              refresh or close. Paste credential JSON to import it immediately,
+              or choose a file. The key is never stored or sent to the API.
             </p>
             <p
               id="credential-import-status"
               className="credential-status"
               role="status"
             >
-              {credentialImportStatus(credential, importMode, importError, importing)}
+              {credentialImportStatus(
+                credential,
+                credentialImportOpen,
+                importError,
+                importing
+              )}
             </p>
-            {credential === null || importMode !== null ? (
+            {credential === null || credentialImportOpen ? (
               <>
-                {importMode === "file" ? (
-                  <label className="field" htmlFor="credential-file">
-                    <span>API client-signing JSON</span>
-                    <input
-                      id="credential-file"
-                      ref={fileInputRef}
-                      type="file"
-                      accept="application/json,.json"
-                      onChange={(event) => void handleCredentialFileChange(event)}
+                <label className="field" htmlFor="credential-file">
+                  <span>API client-signing JSON</span>
+                  <input
+                    id="credential-file"
+                    ref={fileInputRef}
+                    type="file"
+                    accept="application/json,.json"
+                    onChange={(event) => void handleCredentialFileChange(event)}
+                    disabled={importing || credentialChangeLocked}
+                  />
+                </label>
+                <div className="paste-import">
+                  <label className="preview-block" htmlFor="credential-json">
+                    <span>Credential JSON</span>
+                    <textarea
+                      id="credential-json"
+                      ref={pasteInputRef}
+                      autoComplete="off"
+                      value={credentialJsonDraft}
+                      onChange={handleCredentialJsonChange}
+                      onPaste={handleCredentialJsonPaste}
                       disabled={importing || credentialChangeLocked}
                     />
                   </label>
-                ) : null}
-                <div className="credential-actions">
-                  {importMode !== "paste" ? (
+                  <div className="credential-actions">
                     <button
                       type="button"
-                      className="secondary-button"
-                      onClick={() => beginCredentialImport("paste")}
-                      disabled={importing || credentialChangeLocked}
+                      className="primary-button"
+                      onClick={importCredentialJsonDraft}
+                      disabled={!canImportCredentialJsonDraft()}
                     >
-                      Paste JSON
+                      {importing ? "Importing credential" : "Import typed JSON"}
                     </button>
-                  ) : null}
-                  {importMode === "file" && (credential !== null || importing) ? (
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      onClick={cancelCredentialImport}
-                      disabled={credentialChangeLocked}
-                    >
-                      Cancel
-                    </button>
-                  ) : null}
-                </div>
-                {importMode === "paste" ? (
-                  <div className="paste-import">
-                    <label className="preview-block" htmlFor="credential-json">
-                      <span>Credential JSON</span>
-                      <textarea
-                        id="credential-json"
-                        ref={pasteInputRef}
-                        autoComplete="off"
-                        value={pastedJson}
-                        onChange={handlePastedJsonChange}
-                        disabled={importing || credentialChangeLocked}
-                      />
-                    </label>
-                    <div className="credential-actions">
-                      <button
-                        type="button"
-                        className="primary-button"
-                        onClick={submitPastedCredential}
-                        disabled={!canSubmitPastedCredential()}
-                      >
-                        {importing ? "Importing credential" : "Import pasted JSON"}
-                      </button>
+                    {credential !== null || importing ? (
                       <button
                         type="button"
                         className="secondary-button"
@@ -2921,9 +2914,9 @@ export function NmrWorkspace({
                       >
                         Cancel
                       </button>
-                    </div>
+                    ) : null}
                   </div>
-                ) : null}
+                </div>
               </>
             ) : (
               <fieldset className="credential-summary">
@@ -2943,7 +2936,7 @@ export function NmrWorkspace({
                     type="button"
                     className="secondary-button"
                     ref={replaceButtonRef}
-                    onClick={() => beginCredentialImport("file")}
+                    onClick={beginCredentialImport}
                     disabled={credentialChangeLocked}
                     aria-describedby={
                       credentialChangeLocked ? "credential-change-lock" : undefined
@@ -3032,7 +3025,7 @@ export function NmrWorkspace({
         jobCreateRetry={jobCreateRetry}
         jobCreateObservation={admittedJobCreateObservation}
         jobCreateObservationDecision={jobCreateObservationAdmission}
-        credentialImportOpen={importMode !== null}
+        credentialImportOpen={credentialImportOpen}
         verboseLogging={verboseLogging}
         developerSnapshot={developerSnapshot}
         developerMutationRunId={developerDetails?.mutationRunId}
@@ -4815,7 +4808,7 @@ function safeCredentialImportError(error: unknown): string {
 
 function credentialImportStatus(
   credential: ImportedSigningCredential | null,
-  importMode: "file" | "paste" | null,
+  credentialImportOpen: boolean,
   importError: string | null,
   importing: boolean
 ): string {
@@ -4825,7 +4818,7 @@ function credentialImportStatus(
   if (importError !== null) {
     return "Credential import failed.";
   }
-  if (credential !== null && importMode === null) {
+  if (credential !== null && !credentialImportOpen) {
     return "Credential loaded.";
   }
   return "Choose a JSON file or paste a credential.";

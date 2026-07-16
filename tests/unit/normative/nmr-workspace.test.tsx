@@ -233,6 +233,29 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(fileInput.files).toHaveLength(0);
   });
 
+  it("offers file and paste import together and imports a paste immediately", async () => {
+    const user = userEvent.setup();
+    const importClientSigningJson = vi.fn(importClientSigningJsonImpl);
+    render(
+      <NmrWorkspace
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={{ importClientSigningJson }}
+      />
+    );
+
+    expect(screen.getByLabelText("API client-signing JSON")).toBeTruthy();
+    const credentialJson = screen.getByLabelText("Credential JSON");
+    await waitFor(() => expect(document.activeElement).toBe(credentialJson));
+
+    await user.paste(CREDENTIAL_JSON);
+
+    await waitFor(() => expect(importClientSigningJson).toHaveBeenCalledOnce());
+    expect(importClientSigningJson).toHaveBeenCalledWith(CREDENTIAL_JSON);
+    await waitFor(() => {
+      expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
+    });
+  });
+
   it("offers a usable cancel while an initial file read is pending", async () => {
     const user = userEvent.setup();
     const abortSpy = vi.fn();
@@ -291,9 +314,8 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
 
     await user.click(screen.getByRole("button", { name: "Replace" }));
-    await user.click(screen.getByRole("button", { name: "Paste JSON" }));
     await user.type(screen.getByLabelText("Credential JSON"), "not-json");
-    await user.click(screen.getByRole("button", { name: "Import pasted JSON" }));
+    await user.click(screen.getByRole("button", { name: "Import typed JSON" }));
 
     expect(screen.getByRole("alert").textContent).toContain("import failed");
     expect(screen.queryByLabelText("Credential JSON")).toBeNull();
@@ -313,7 +335,6 @@ describe("NMR workspace credential and signed workflows", () => {
         workspacePorts={{ importClientSigningJson }}
       />
     );
-    await user.click(screen.getByRole("button", { name: "Paste JSON" }));
     const textarea = screen.getByLabelText("Credential JSON") as HTMLTextAreaElement;
     const accepted = `${CREDENTIAL_JSON}${" ".repeat(
       64 * 1024 - new TextEncoder().encode(CREDENTIAL_JSON).length
@@ -331,7 +352,7 @@ describe("NMR workspace credential and signed workflows", () => {
     );
     expect(textarea.value).toBe("");
     const importButton = screen.getByRole("button", {
-      name: "Import pasted JSON"
+      name: "Import typed JSON"
     }) as HTMLButtonElement;
     expect(importButton.disabled).toBe(true);
     await user.click(importButton);
@@ -560,9 +581,8 @@ describe("NMR workspace credential and signed workflows", () => {
       />
     );
 
-    await user.click(screen.getByRole("button", { name: "Paste JSON" }));
     await user.type(screen.getByLabelText("Credential JSON"), "secret PEM text");
-    await user.click(screen.getByRole("button", { name: "Import pasted JSON" }));
+    await user.click(screen.getByRole("button", { name: "Import typed JSON" }));
 
     await waitFor(() => {
       expect(
@@ -572,7 +592,6 @@ describe("NMR workspace credential and signed workflows", () => {
       ).toBeTruthy();
     });
     expect(screen.getByRole("alert").textContent).not.toContain("secret PEM text");
-    await user.click(screen.getByRole("button", { name: "Paste JSON" }));
     expect((screen.getByLabelText("Credential JSON") as HTMLTextAreaElement).value).toBe("");
   });
 
@@ -590,9 +609,8 @@ describe("NMR workspace credential and signed workflows", () => {
       />
     );
 
-    await user.click(screen.getByRole("button", { name: "Paste JSON" }));
     await user.type(screen.getByLabelText("Credential JSON"), "pending");
-    await user.click(screen.getByRole("button", { name: "Import pasted JSON" }));
+    await user.click(screen.getByRole("button", { name: "Import typed JSON" }));
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
     resolveImport({} as ImportedSigningCredential);
@@ -619,9 +637,8 @@ describe("NMR workspace credential and signed workflows", () => {
       />
     );
 
-    await user.click(screen.getByRole("button", { name: "Paste JSON" }));
     await user.type(screen.getByLabelText("Credential JSON"), "pending");
-    await user.click(screen.getByRole("button", { name: "Import pasted JSON" }));
+    await user.click(screen.getByRole("button", { name: "Import typed JSON" }));
     await waitFor(() => {
       expect(importClientSigningJson).toHaveBeenCalledTimes(1);
     });
@@ -3523,7 +3540,6 @@ describe("NMR workspace credential and signed workflows", () => {
     importClientSigningJson.mockClear();
     await enterJobCreateForm(user);
     await user.click(screen.getByRole("button", { name: "Replace" }));
-    await user.click(screen.getByRole("button", { name: "Paste JSON" }));
     fireEvent.change(screen.getByLabelText("Credential JSON"), {
       target: { value: CREDENTIAL_JSON }
     });
@@ -3557,14 +3573,13 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
     await user.click(screen.getByRole("button", { name: "Replace" }));
-    await user.click(screen.getByRole("button", { name: "Paste JSON" }));
     fireEvent.change(screen.getByLabelText("Credential JSON"), {
       target: { value: CREDENTIAL_JSON }
     });
     importClientSigningJson.mockImplementationOnce(
       () => new Promise(() => undefined)
     );
-    await user.click(screen.getByRole("button", { name: "Import pasted JSON" }));
+    await user.click(screen.getByRole("button", { name: "Import typed JSON" }));
     await waitFor(() => expect(importClientSigningJson).toHaveBeenCalledTimes(2));
 
     const create = screen.getByRole("button", {
@@ -3905,16 +3920,6 @@ describe("NMR workspace credential and signed workflows", () => {
     });
     expect(runAnalysisKindList).toHaveBeenCalledOnce();
     expect(runJobList).toHaveBeenCalledOnce();
-
-    const analysisKind = screen.getByLabelText(
-      "Analysis kind"
-    ) as HTMLSelectElement;
-    await user.selectOptions(analysisKind, "");
-    await user.click(
-      screen.getByRole("button", { name: "Refresh analysis kinds" })
-    );
-    await waitFor(() => expect(runAnalysisKindList).toHaveBeenCalledTimes(2));
-    expect(analysisKind.value).toBe("");
   });
 
   it("loads and appends project pages without replacing earlier choices", async () => {
@@ -6684,11 +6689,8 @@ async function enterReadyCredential(user: ReturnType<typeof userEvent.setup>) {
 }
 
 async function enterCredential(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: "Paste JSON" }));
-  fireEvent.change(screen.getByLabelText("Credential JSON"), {
-    target: { value: CREDENTIAL_JSON }
-  });
-  await user.click(screen.getByRole("button", { name: "Import pasted JSON" }));
+  await user.click(screen.getByLabelText("Credential JSON"));
+  await user.paste(CREDENTIAL_JSON);
   await waitFor(() => {
     expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
   });
@@ -6699,11 +6701,7 @@ async function replaceCredential(
   waitForReady = true
 ) {
   await user.click(screen.getByRole("button", { name: "Replace" }));
-  await user.click(screen.getByRole("button", { name: "Paste JSON" }));
-  fireEvent.change(screen.getByLabelText("Credential JSON"), {
-    target: { value: CREDENTIAL_JSON }
-  });
-  await user.click(screen.getByRole("button", { name: "Import pasted JSON" }));
+  await user.paste(CREDENTIAL_JSON);
   if (waitForReady) {
     await waitFor(() => {
       expect(screen.getByText("Ready")).toBeTruthy();

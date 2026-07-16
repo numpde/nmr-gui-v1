@@ -75,7 +75,7 @@ describe("NMR workspace credential storage", () => {
     await user.click(screen.getByRole("button", { name: "Forget" }));
 
     expect(screen.queryByText(CREDENTIAL_ID)).toBeNull();
-    expect(document.activeElement).toBe(screen.getByLabelText("API client-signing JSON"));
+    expect(document.activeElement).toBe(screen.getByLabelText("Credential JSON"));
     expect(screen.queryByLabelText("Signature base")).toBeNull();
     expect(removeItem).not.toHaveBeenCalled();
   });
@@ -86,8 +86,7 @@ describe("NMR workspace credential storage", () => {
 
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Replace" }));
-    expect(document.activeElement).toBe(screen.getByLabelText("API client-signing JSON"));
-    await user.click(screen.getByRole("button", { name: "Paste JSON" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("Credential JSON"));
     fireEvent.change(screen.getByLabelText("Credential JSON"), {
       target: { value: "replacement draft" }
     });
@@ -152,11 +151,8 @@ function expectNoCredentialMaterialInLocalStorage(
 }
 
 async function enterReadyCredential(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: "Paste JSON" }));
-  fireEvent.change(screen.getByLabelText("Credential JSON"), {
-    target: { value: CREDENTIAL_JSON }
-  });
-  await user.click(screen.getByRole("button", { name: "Import pasted JSON" }));
+  await user.click(screen.getByLabelText("Credential JSON"));
+  await user.paste(CREDENTIAL_JSON);
   await waitFor(() => {
     expect(screen.getByText("Ready")).toBeTruthy();
   });
