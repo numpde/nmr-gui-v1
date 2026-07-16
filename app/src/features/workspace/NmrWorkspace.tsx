@@ -1355,10 +1355,7 @@ export function NmrWorkspace({
       if (!signedRequestLifetimes.isCurrent(workflow)) {
         return;
       }
-      requestSnapshot = developerSnapshotFromSignedRead(
-        "authentication-verification",
-        signedVerification
-      );
+      requestSnapshot = developerSnapshotFromSignedRead(request, signedVerification);
       publishPendingDeveloperSnapshot(requestSnapshot, request);
 
       failurePhase = "port";
@@ -1391,7 +1388,7 @@ export function NmrWorkspace({
       );
       verboseLog({
         enabled: verboseLoggingRef.current,
-        label: "authentication-verification",
+        label: request.lease.owner,
         headers: signedVerification.signedRequest.headers,
         status: "httpStatus" in result ? result.httpStatus : result.status
       });
@@ -1461,7 +1458,7 @@ export function NmrWorkspace({
         scopeSecrets: paginationRenderSecrets([], cursor)
       });
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
-      requestSnapshot = developerSnapshotFromSignedRead("project-list", signed);
+      requestSnapshot = developerSnapshotFromSignedRead(request, signed);
       publishPendingDeveloperSnapshot(requestSnapshot, request);
       failurePhase = "port";
       const result = await ports.runProjectList({
@@ -1525,7 +1522,7 @@ export function NmrWorkspace({
       );
       verboseLog({
         enabled: verboseLoggingRef.current,
-        label: "project-list",
+        label: request.lease.owner,
         headers: signed.signedRequest.headers,
         status: "httpStatus" in result ? result.httpStatus : result.status
       });
@@ -1607,7 +1604,7 @@ export function NmrWorkspace({
       });
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
       requestSnapshot = developerSnapshotFromSignedRead(
-        "analysis-kind-list",
+        request,
         signed,
         ["project_ref"]
       );
@@ -1668,7 +1665,7 @@ export function NmrWorkspace({
       );
       verboseLog({
         enabled: verboseLoggingRef.current,
-        label: "analysis-kind-list",
+        label: request.lease.owner,
         headers: signed.signedRequest.headers,
         status: "httpStatus" in result ? result.httpStatus : result.status
       });
@@ -1750,7 +1747,7 @@ export function NmrWorkspace({
         return;
       }
       requestSnapshot = developerSnapshotFromSignedRead(
-        "job-list",
+        request,
         signedJobList,
         ["project_ref"]
       );
@@ -1835,7 +1832,7 @@ export function NmrWorkspace({
       );
       verboseLog({
         enabled: verboseLoggingRef.current,
-        label: "job-list",
+        label: request.lease.owner,
         headers: signedJobList.signedRequest.headers,
         status: "httpStatus" in result ? result.httpStatus : result.status
       });
@@ -2030,7 +2027,7 @@ export function NmrWorkspace({
         return;
       }
       requestSnapshot = {
-        owner: "job-cancellation",
+        owner: request.lease.owner,
         method: signed.signedRequest.method,
         url: developerSnapshotUrl(signed.signedRequest.url, signed.renderSecrets),
         headers: signed.redactedHeaders
@@ -2083,7 +2080,7 @@ export function NmrWorkspace({
       );
       verboseLog({
         enabled: verboseLoggingRef.current,
-        label: "job-cancellation",
+        label: request.lease.owner,
         headers: signed.signedRequest.headers,
         status: "httpStatus" in result ? result.httpStatus : result.status
       });
@@ -2240,7 +2237,7 @@ export function NmrWorkspace({
         scopeSecrets: paginationRenderSecrets([scope.jobRef], cursor)
       });
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
-      requestSnapshot = developerSnapshotFromSignedRead("result-list", signed);
+      requestSnapshot = developerSnapshotFromSignedRead(request, signed);
       publishPendingDeveloperSnapshot(requestSnapshot, request);
       failurePhase = "port";
       const result = await ports.runJobAnalysisResultList({
@@ -2277,7 +2274,7 @@ export function NmrWorkspace({
       );
       verboseLog({
         enabled: verboseLoggingRef.current,
-        label: "result-list",
+        label: request.lease.owner,
         headers: signed.signedRequest.headers,
         status: "httpStatus" in result ? result.httpStatus : result.status
       });
@@ -2353,7 +2350,7 @@ export function NmrWorkspace({
         scopeSecrets: [jobRef, item.analysisResultRef, item.resultFingerprint]
       });
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
-      requestSnapshot = developerSnapshotFromSignedRead("result-read", signed);
+      requestSnapshot = developerSnapshotFromSignedRead(request, signed);
       publishPendingDeveloperSnapshot(requestSnapshot, request);
       failurePhase = "port";
       const result = await ports.runJobAnalysisResultRead(
@@ -2392,7 +2389,7 @@ export function NmrWorkspace({
       );
       verboseLog({
         enabled: verboseLoggingRef.current,
-        label: "result-read",
+        label: request.lease.owner,
         headers: signed.signedRequest.headers,
         status: "httpStatus" in result ? result.httpStatus : result.status
       });
@@ -2511,7 +2508,7 @@ export function NmrWorkspace({
     if (!signedRequestLifetimes.isCurrent(workflow)) return;
 
     const requestSnapshot: JobCreateDeveloperSnapshot = {
-      owner: "job-create",
+      owner: request.lease.owner,
       method: signedJobCreate.signedRequest.method,
       url: signedJobCreate.signedRequest.url,
       headers: signedJobCreate.redactedHeaders
@@ -2561,7 +2558,7 @@ export function NmrWorkspace({
       );
       verboseLog({
         enabled: verboseLoggingRef.current,
-        label: "job-create",
+        label: request.lease.owner,
         headers: signedJobCreate.signedRequest.headers,
         status: "unconfirmed"
       });
@@ -2590,7 +2587,7 @@ export function NmrWorkspace({
       awaiting,
       nextJobCreate,
       {
-        owner: "job-create",
+        owner: request.lease.owner,
         method: signedJobCreate.signedRequest.method,
         url: signedJobCreate.signedRequest.url,
         headers: signedJobCreate.redactedHeaders,
@@ -2600,7 +2597,7 @@ export function NmrWorkspace({
     );
     verboseLog({
       enabled: verboseLoggingRef.current,
-      label: "job-create",
+      label: request.lease.owner,
       headers: signedJobCreate.signedRequest.headers,
       status: "httpStatus" in result ? result.httpStatus : result.status
     });
@@ -2661,10 +2658,7 @@ export function NmrWorkspace({
         ]
       });
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
-      requestSnapshot = developerSnapshotFromSignedRead(
-        "job-create-observation",
-        signed
-      );
+      requestSnapshot = developerSnapshotFromSignedRead(request, signed);
       publishPendingDeveloperSnapshot(requestSnapshot, request);
       failurePhase = "port";
       const result = await ports.runJobRead({
@@ -2683,6 +2677,12 @@ export function NmrWorkspace({
         },
         requestRunId
       );
+      verboseLog({
+        enabled: verboseLoggingRef.current,
+        label: request.lease.owner,
+        headers: signed.signedRequest.headers,
+        status: "httpStatus" in result ? result.httpStatus : result.status
+      });
       if (!jobCreateOwnsRecoveryAttempt(jobCreateRef.current, attempt)) return;
       if (result.status === "success") {
         const observed = await observeJobCreateFromSnapshot(
@@ -5081,12 +5081,12 @@ function authenticationVerificationStateFromResult(
 }
 
 function developerSnapshotFromSignedRead<Owner extends ReadDeveloperOwner>(
-  owner: Owner,
+  request: SignedRequestRun<Owner>,
   signed: SignedBodylessContext<"GET">,
   sensitiveQueryNames: readonly string[] = []
 ): DeveloperSnapshot<Owner> {
   return {
-    owner,
+    owner: request.lease.owner,
     method: signed.signedRequest.method,
     url: developerSnapshotUrl(
       signed.signedRequest.url,

@@ -2789,6 +2789,7 @@ describe("NMR workspace credential and signed workflows", () => {
     "keeps submission acceptance uncertain when Job observation returns %i",
     async (httpStatus) => {
       const user = userEvent.setup();
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
       const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
         status: "unconfirmed",
         cause: "network-error",
@@ -2804,6 +2805,7 @@ describe("NMR workspace credential and signed workflows", () => {
         runJobRead
       }} />);
       await enterReadyCredential(user);
+      await toggleVerboseLogging(user);
       await enterJobCreateForm(user);
       await user.click(screen.getByRole("button", { name: "Create job" }));
 
@@ -2821,6 +2823,10 @@ describe("NMR workspace credential and signed workflows", () => {
         .toBeNull();
       expect(screen.getByLabelText("Unresolved Job submission evidence"))
         .toBeTruthy();
+      expect(log).toHaveBeenCalledWith(
+        "[nmr-gui] job-create-observation",
+        expect.objectContaining({ status: httpStatus })
+      );
       expect(document.activeElement).toBe(screen.getByRole("button", {
         name: "Check Job reference"
       }));
