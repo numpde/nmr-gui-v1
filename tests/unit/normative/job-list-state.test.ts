@@ -155,5 +155,12 @@ describe("Job-list state authority", () => {
       .toBeUndefined();
     expect(admitJobSelection({ ...state, response: response() }, SCOPE, target!))
       .toBeUndefined();
+    expect(jobListRequestScope({
+      ...state,
+      response: {
+        ...state.response,
+        jobs: [{ ...knownJob, projectRef: "project:other" }]
+      }
+    })).toBeUndefined();
   });
 });

@@ -117,7 +117,7 @@ export function jobListRequestScope(
   if (
     "response" in state &&
     state.response != null &&
-    state.response.projectRef !== state.projectRef
+    !jobListResponseMatchesProject(state.response, state.projectRef)
   ) {
     return undefined;
   }
@@ -127,6 +127,14 @@ export function jobListRequestScope(
     principalRef: state.principalRef,
     projectRef: state.projectRef
   };
+}
+
+export function jobListResponseMatchesProject(
+  response: JobListSuccess,
+  projectRef: string
+): boolean {
+  return response.projectRef === projectRef &&
+    response.jobs.every((job) => job.projectRef === projectRef);
 }
 
 export function jobListPageTarget(

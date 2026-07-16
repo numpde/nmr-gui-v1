@@ -1,0 +1,104 @@
+import type { JobRef } from "../../api/job-ref";
+import {
+  beginJobCancellationConfirmation,
+  jobCancellationCanBeginConfirmation,
+  prepareJobCancellation,
+  type JobCancellationPreparing,
+  type JobCancellationState
+} from "./job-cancellation-workflow";
+import { isCurrentJobList, type JobListState } from "./job-list-state";
+import {
+  sameProjectRequestScope,
+  type ProjectRequestScope
+} from "./project-request-scope";
+
+export type JobCancellationTarget = Readonly<{
+  kind: "job-cancellation";
+  scope: ProjectRequestScope;
+  jobRef: JobRef;
+}>;
+
+export type JobCancellationAuthority = Readonly<{
+  scope: ProjectRequestScope | undefined;
+  jobList: JobListState;
+  selectedJobRef: JobRef | null;
+  cancellation: JobCancellationState;
+  credentialReady: boolean;
+  credentialImportOpen: boolean;
+}>;
+
+function submittedJobTarget(
+  authority: JobCancellationAuthority
+): JobCancellationTarget | undefined {
+  if (
+    authority.scope === undefined ||
+    !authority.credentialReady ||
+    authority.credentialImportOpen ||
+    authority.selectedJobRef === null ||
+    !isCurrentJobList(authority.jobList, authority.scope)
+  ) {
+    return undefined;
+  }
+  const job = authority.jobList.response.jobs.find(
+    (candidate) => candidate.jobRef === authority.selectedJobRef
+  );
+  return job?.state === "submitted"
+    ? {
+        kind: "job-cancellation",
+        scope: authority.scope,
+        jobRef: job.jobRef
+      }
+    : undefined;
+}
+
+export function jobCancellationTarget(
+  authority: JobCancellationAuthority
+): JobCancellationTarget | undefined {
+  const target = submittedJobTarget(authority);
+  return target !== undefined &&
+    jobCancellationCanBeginConfirmation(
+      authority.cancellation,
+      target.jobRef
+    )
+    ? target
+    : undefined;
+}
+
+export function admitJobCancellationTarget(
+  authority: JobCancellationAuthority,
+  candidate: JobCancellationTarget
+): JobCancellationTarget | undefined {
+  const current = jobCancellationTarget(authority);
+  return current !== undefined &&
+    candidate.kind === current.kind &&
+    candidate.jobRef === current.jobRef &&
+    sameProjectRequestScope(candidate.scope, current.scope)
+    ? current
+    : undefined;
+}
+
+export function beginAdmittedJobCancellation(
+  authority: JobCancellationAuthority,
+  candidate: JobCancellationTarget
+): JobCancellationState | undefined {
+  const target = admitJobCancellationTarget(authority, candidate);
+  return target === undefined
+    ? undefined
+    : beginJobCancellationConfirmation(authority.cancellation, {
+        scope: target.scope,
+        jobRef: target.jobRef
+      });
+}
+
+export function prepareCurrentJobCancellation(
+  authority: JobCancellationAuthority
+): JobCancellationPreparing | undefined {
+  const target = submittedJobTarget(authority);
+  const confirmation = authority.cancellation;
+  return target !== undefined &&
+    confirmation.status === "confirming" &&
+    confirmation.intent.jobRef === target.jobRef &&
+    sameProjectRequestScope(confirmation.intent.scope, target.scope)
+    ? prepareJobCancellation(confirmation)
+    : undefined;
+}

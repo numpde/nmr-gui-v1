@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { requireJobRef } from "../../../src/api/job-ref";
+import { requireResourceRef } from "../../../src/api/resource-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 
 import {
@@ -9,6 +10,7 @@ import {
   dismissJobCancellationConfirmation,
   hasUnresolvedJobCancellationEvidence,
   jobCancellationIsRetry,
+  jobCancellationCanBeginConfirmation,
   jobCancellationLifecycleIsCancelled,
   jobCancellationRetryBlock,
   markJobCancellationRunning,
@@ -30,9 +32,18 @@ const ATTEMPT: JobCancellationAttempt = {
   jobRef: requireJobRef("test Job reference", "job:one"),
   apiOrigin: "https://api.example.test"
 };
+const INTENT = {
+  scope: {
+    apiOrigin: ATTEMPT.apiOrigin,
+    credentialRevision: 1,
+    principalRef: ATTEMPT.actorRef,
+    projectRef: requireResourceRef("test Project", "project:alpha")
+  },
+  jobRef: ATTEMPT.jobRef
+} as const;
 
 function confirming(state: JobCancellationState = { status: "idle" }) {
-  return beginJobCancellationConfirmation(state, ATTEMPT);
+  return beginJobCancellationConfirmation(state, INTENT);
 }
 
 function unconfirmed(): JobCancellationState {
@@ -162,10 +173,13 @@ describe("Job-cancellation workflow", () => {
 
   it("preserves a stopped recovery when another confirmation is declined", () => {
     const stopped = stopTrackingJobCancellation(unconfirmed());
-    const nextAttempt = { ...ATTEMPT, jobRef: requireJobRef("test Job reference", "job:two") };
+    const nextIntent = {
+      ...INTENT,
+      jobRef: requireJobRef("test Job reference", "job:two")
+    };
     const nextConfirmation = beginJobCancellationConfirmation(
       stopped,
-      nextAttempt
+      nextIntent
     );
     expect(dismissJobCancellationConfirmation(nextConfirmation)).toBe(stopped);
   });
@@ -249,7 +263,7 @@ describe("Job-cancellation workflow", () => {
     const stopped = stopTrackingJobCancellation(unconfirmed());
     const pendingOther = beginJobCancellationConfirmation(
       stopped,
-      { ...ATTEMPT, jobRef: requireJobRef("test Job reference", "job:two") }
+      { ...INTENT, jobRef: requireJobRef("test Job reference", "job:two") }
     );
     expect(resetJobCancellationForContextChange(
       pendingOther,
@@ -270,7 +284,28 @@ describe("Job-cancellation workflow", () => {
     );
     expect(() => beginJobCancellationConfirmation(
       markJobCancellationRunning(prepareJobCancellation(confirming())),
-      { ...ATTEMPT, jobRef: requireJobRef("test Job reference", "job:two") }
+      { ...INTENT, jobRef: requireJobRef("test Job reference", "job:two") }
     )).toThrow("Cannot begin Job-cancellation confirmation");
+  });
+
+  it("owns confirmation transition eligibility", () => {
+    expect(jobCancellationCanBeginConfirmation({ status: "idle" }, ATTEMPT.jobRef))
+      .toBe(true);
+    const stopped = stopTrackingJobCancellation(unconfirmed());
+    expect(jobCancellationCanBeginConfirmation(stopped, ATTEMPT.jobRef))
+      .toBe(false);
+    expect(jobCancellationCanBeginConfirmation(
+      stopped,
+      requireJobRef("other Job", "job:other")
+    )).toBe(true);
+    for (const state of [
+      confirming(),
+      prepareJobCancellation(confirming()),
+      markJobCancellationRunning(prepareJobCancellation(confirming())),
+      unconfirmed()
+    ]) {
+      expect(jobCancellationCanBeginConfirmation(state, ATTEMPT.jobRef))
+        .toBe(false);
+    }
   });
 });

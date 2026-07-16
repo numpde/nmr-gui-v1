@@ -4,11 +4,17 @@ import type {
 } from "../../api/job-cancellation";
 import type { JobSnapshot } from "../../api/job-snapshot";
 import type { JobRef } from "../../api/job-ref";
+import type { ProjectRequestScope } from "./project-request-scope";
 
 export type JobCancellationAttempt = Readonly<{
   actorRef: string;
   jobRef: JobRef;
   apiOrigin: string;
+}>;
+
+export type JobCancellationConfirmationIntent = Readonly<{
+  scope: ProjectRequestScope;
+  jobRef: JobRef;
 }>;
 
 export type JobCancellationRetryBlock =
@@ -32,8 +38,9 @@ export type JobCancellationState =
   | { status: "idle" }
   | ({
       status: "confirming";
+      intent: JobCancellationConfirmationIntent;
       previous?: JobCancellationNotTracked;
-    } & JobCancellationAttempt)
+    })
   | ({ status: "preparing"; resume: JobCancellationResume } &
       JobCancellationAttempt)
   | ({ status: "running"; resume: JobCancellationResume } &
@@ -74,23 +81,31 @@ function cancellationAttempt(
 
 export function beginJobCancellationConfirmation(
   state: JobCancellationState,
-  attempt: JobCancellationAttempt
+  intent: JobCancellationConfirmationIntent
 ): JobCancellationState {
-  if (
-    state.status === "confirming" ||
-    state.status === "preparing" ||
-    state.status === "running" ||
-    state.status === "unconfirmed"
-  ) {
+  if (!jobCancellationCanBeginConfirmation(state, intent.jobRef)) {
     throw new Error(
       `Cannot begin Job-cancellation confirmation while ${state.status}.`
     );
   }
   return {
-    ...attempt,
+    intent,
     status: "confirming",
     ...(state.status === "not-tracked" ? { previous: state } : {})
   };
+}
+
+export function jobCancellationCanBeginConfirmation(
+  state: JobCancellationState,
+  jobRef: JobRef
+): boolean {
+  return !(
+    state.status === "confirming" ||
+    state.status === "preparing" ||
+    state.status === "running" ||
+    state.status === "unconfirmed" ||
+    (state.status === "not-tracked" && state.jobRef === jobRef)
+  );
 }
 
 export function dismissJobCancellationConfirmation(
@@ -106,7 +121,9 @@ export function prepareJobCancellation(
 ): JobCancellationPreparing {
   if (state.status === "confirming") {
     return {
-      ...cancellationAttempt(state),
+      actorRef: state.intent.scope.principalRef,
+      apiOrigin: state.intent.scope.apiOrigin,
+      jobRef: state.intent.jobRef,
       status: "preparing",
       resume: "initial"
     };
@@ -119,6 +136,19 @@ export function prepareJobCancellation(
     };
   }
   throw new Error(`Cannot prepare Job cancellation while ${state.status}.`);
+}
+
+export function jobCancellationAttempt(
+  state: JobCancellationState
+): JobCancellationAttempt | undefined {
+  if (state.status === "idle") return undefined;
+  return state.status === "confirming"
+    ? {
+        actorRef: state.intent.scope.principalRef,
+        apiOrigin: state.intent.scope.apiOrigin,
+        jobRef: state.intent.jobRef
+      }
+    : cancellationAttempt(state);
 }
 
 export function jobCancellationIsRetry(
@@ -343,7 +373,7 @@ export function jobCancellationActorMatches(
   state: JobCancellationState,
   actorRef: string | null
 ): boolean {
-  return "actorRef" in state && state.actorRef === actorRef;
+  return jobCancellationAttempt(state)?.actorRef === actorRef;
 }
 
 export function jobCancellationRetryBlock(

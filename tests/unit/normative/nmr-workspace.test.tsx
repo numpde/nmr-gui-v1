@@ -4346,6 +4346,81 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByText(/Status: Cancelled/)).toBeTruthy();
   });
 
+  it("rejects a detached Cancel command after lifecycle evidence changes", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi
+      .fn<() => Promise<JobListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [jobItem("job:first")])
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [
+          { ...jobItem("job:first"), state: "cancelled" }
+        ])
+      });
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    const staleCancel = screen.getByRole("button", { name: "Cancel Job" });
+
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await screen.findByText(/This Job is cancelled/);
+    fireEvent.click(staleCancel);
+
+    expect(screen.queryByText(/Cancellation for job:first/)).toBeNull();
+  });
+
+  it("rejects detached and duplicate cancellation confirmation commands", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobCancellation = vi.fn(
+      () => new Promise<JobCancellationResult>(() => {})
+    );
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobCancellation
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
+    const staleConfirm = screen.getByRole("button", {
+      name: /Confirm cancellation for job:first/
+    });
+
+    await user.selectOptions(projectScopeSelect(), "project:next");
+    fireEvent.click(staleConfirm);
+    expect(runJobCancellation).not.toHaveBeenCalled();
+
+    await user.selectOptions(projectScopeSelect(), "project:alpha");
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    const staleReplace = screen.getByRole("button", { name: "Replace" });
+    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
+    const confirm = screen.getByRole("button", {
+      name: /Confirm cancellation for job:first/
+    });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    fireEvent.click(staleReplace);
+
+    await waitFor(() => expect(runJobCancellation).toHaveBeenCalledOnce());
+    expect(screen.queryByLabelText("Credential JSON")).toBeNull();
+  });
+
   it("guards recovery before handing off a Job-cancellation request", async () => {
     const user = userEvent.setup();
     let handoffWasGuarded = false;
