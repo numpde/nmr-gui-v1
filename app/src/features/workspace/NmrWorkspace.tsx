@@ -132,7 +132,7 @@ import {
 import { developerSnapshotUrl } from "../../diagnostics/developer-snapshot-url";
 import { verboseLog } from "../../diagnostics/verbose-log";
 import {
-  readVerboseLogging,
+  readVerboseLogging as readStoredVerboseLogging,
   writeVerboseLogging
 } from "../../diagnostics/verbose-preference-storage";
 import type { ProblemResponseEvidence } from "../../problem/problem-response";
@@ -694,17 +694,22 @@ export function NmrWorkspace({
       request.requestRunId
     );
   }
-  const [cancellationDeveloperEvidence, setCancellationDeveloperEvidence] =
-    useState<JobCancellationDeveloperEvidence>({});
+  const {
+    state: cancellationDeveloperEvidence,
+    read: readCancellationDeveloperEvidence,
+    revise: reviseCancellationDeveloperEvidence
+  } = usePublishedState<JobCancellationDeveloperEvidence>({});
   const mutationDeveloperEvidence: MutationDeveloperEvidence = {
     ...cancellationDeveloperEvidence,
     ...(jobCreateRuntime.evidence === undefined
       ? {}
       : { "job-create": jobCreateRuntime.evidence })
   };
-  const [verboseLogging, setVerboseLogging] = useState(readVerboseLogging);
-  const verboseLoggingRef = useRef(verboseLogging);
-  const jobCancellationEvidenceRunId = useRef<number | null>(null);
+  const {
+    state: verboseLogging,
+    read: readCurrentVerboseLogging,
+    publish: setVerboseLogging
+  } = usePublishedState(readStoredVerboseLogging());
   const unloadRecoveryListenerAttachedRef = useRef(false);
   const preventRecoveryLoss = useCallback((event: BeforeUnloadEvent) => {
     event.preventDefault();
@@ -732,7 +737,7 @@ export function NmrWorkspace({
     request: SignedRequestRun<"job-cancellation">,
     publication: EvidencePublication
   ) {
-    setCancellationDeveloperEvidence((current) =>
+    reviseCancellationDeveloperEvidence((current) =>
       publishMutationTrace(
         current,
         snapshot,
@@ -749,7 +754,7 @@ export function NmrWorkspace({
       snapshot: JobCancellationDeveloperSnapshot
     ) => JobCancellationDeveloperSnapshot
   ) {
-    setCancellationDeveloperEvidence((current) =>
+    reviseCancellationDeveloperEvidence((current) =>
       reviseMutationTrace(current, "job-cancellation", runId, revise)
     );
     revisePublishedDeveloperSnapshot(
@@ -760,7 +765,7 @@ export function NmrWorkspace({
   }
 
   function discardCancellationEvidence() {
-    setCancellationDeveloperEvidence((current) =>
+    reviseCancellationDeveloperEvidence((current) =>
       discardMutationTrace(current, "job-cancellation")
     );
     clearDeveloperRequestFocusWhen(
@@ -769,7 +774,7 @@ export function NmrWorkspace({
   }
 
   function unpinCancellationEvidence() {
-    setCancellationDeveloperEvidence((current) =>
+    reviseCancellationDeveloperEvidence((current) =>
       unpinMutationTrace(current, "job-cancellation")
     );
   }
@@ -980,7 +985,6 @@ export function NmrWorkspace({
   }
 
   useEffect(() => {
-    verboseLoggingRef.current = verboseLogging;
     writeVerboseLogging(verboseLogging);
   }, [verboseLogging]);
 
@@ -1420,7 +1424,7 @@ export function NmrWorkspace({
         request
       );
       verboseLog({
-        enabled: verboseLoggingRef.current,
+        enabled: readCurrentVerboseLogging(),
         label: request.lease.owner,
         headers: signedVerification.signedRequest.headers,
         status: "httpStatus" in result ? result.httpStatus : result.status
@@ -1554,7 +1558,7 @@ export function NmrWorkspace({
         request
       );
       verboseLog({
-        enabled: verboseLoggingRef.current,
+        enabled: readCurrentVerboseLogging(),
         label: request.lease.owner,
         headers: signed.signedRequest.headers,
         status: "httpStatus" in result ? result.httpStatus : result.status
@@ -1698,7 +1702,7 @@ export function NmrWorkspace({
         request
       );
       verboseLog({
-        enabled: verboseLoggingRef.current,
+        enabled: readCurrentVerboseLogging(),
         label: request.lease.owner,
         headers: signed.signedRequest.headers,
         status: "httpStatus" in result ? result.httpStatus : result.status
@@ -1865,7 +1869,7 @@ export function NmrWorkspace({
         request
       );
       verboseLog({
-        enabled: verboseLoggingRef.current,
+        enabled: readCurrentVerboseLogging(),
         label: request.lease.owner,
         headers: signedJobList.signedRequest.headers,
         status: "httpStatus" in result ? result.httpStatus : result.status
@@ -2066,7 +2070,6 @@ export function NmrWorkspace({
         url: developerSnapshotUrl(signed.signedRequest.url, signed.renderSecrets),
         headers: signed.redactedHeaders
       };
-      jobCancellationEvidenceRunId.current = requestRunId;
       publishCancellationEvidence(
         requestSnapshot,
         request,
@@ -2109,7 +2112,7 @@ export function NmrWorkspace({
           : "resolved"
       );
       verboseLog({
-        enabled: verboseLoggingRef.current,
+        enabled: readCurrentVerboseLogging(),
         label: request.lease.owner,
         headers: signed.signedRequest.headers,
         status: "httpStatus" in result ? result.httpStatus : result.status
@@ -2171,11 +2174,11 @@ export function NmrWorkspace({
         message: "Stopped waiting for the Job-cancellation response."
       }
     });
-    if (jobCancellationEvidenceRunId.current !== null) {
-      reviseCancellationEvidence(
-        jobCancellationEvidenceRunId.current,
-        revise
-      );
+    const requestRunId = readCancellationDeveloperEvidence()[
+      "job-cancellation"
+    ]?.latest.mutationRunId;
+    if (requestRunId !== undefined) {
+      reviseCancellationEvidence(requestRunId, revise);
     }
   }
 
@@ -2303,7 +2306,7 @@ export function NmrWorkspace({
         request
       );
       verboseLog({
-        enabled: verboseLoggingRef.current,
+        enabled: readCurrentVerboseLogging(),
         label: request.lease.owner,
         headers: signed.signedRequest.headers,
         status: "httpStatus" in result ? result.httpStatus : result.status
@@ -2418,7 +2421,7 @@ export function NmrWorkspace({
         request
       );
       verboseLog({
-        enabled: verboseLoggingRef.current,
+        enabled: readCurrentVerboseLogging(),
         label: request.lease.owner,
         headers: signed.signedRequest.headers,
         status: "httpStatus" in result ? result.httpStatus : result.status
@@ -2583,7 +2586,7 @@ export function NmrWorkspace({
         failureMessage
       );
       verboseLog({
-        enabled: verboseLoggingRef.current,
+        enabled: readCurrentVerboseLogging(),
         label: request.lease.owner,
         headers: signedJobCreate.signedRequest.headers,
         status: "unconfirmed"
@@ -2622,7 +2625,7 @@ export function NmrWorkspace({
       request
     );
     verboseLog({
-      enabled: verboseLoggingRef.current,
+      enabled: readCurrentVerboseLogging(),
       label: request.lease.owner,
       headers: signedJobCreate.signedRequest.headers,
       status: "httpStatus" in result ? result.httpStatus : result.status
@@ -2729,7 +2732,7 @@ export function NmrWorkspace({
         );
       }
       verboseLog({
-        enabled: verboseLoggingRef.current,
+        enabled: readCurrentVerboseLogging(),
         label: request.lease.owner,
         headers: signed.signedRequest.headers,
         status: "httpStatus" in result ? result.httpStatus : result.status
@@ -2787,7 +2790,7 @@ export function NmrWorkspace({
     });
     stopWaitingForJobCreateAndReviseDetails(jobCreate, stopped, revise);
     verboseLog({
-      enabled: verboseLoggingRef.current,
+      enabled: readCurrentVerboseLogging(),
       label: "job-create",
       status: "stopped-waiting"
     });
