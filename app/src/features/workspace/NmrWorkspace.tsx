@@ -1579,10 +1579,10 @@ export function NmrWorkspace({
         headers: signed.signedRequest.headers,
         status: "httpStatus" in result ? result.httpStatus : result.status
       });
-    } catch (error) {
+    } catch {
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
       const message = requestSnapshot === null
-        ? safeDiscoveryActionError(error, "Project list could not be signed.")
+        ? "Project list could not be signed."
         : "Project list could not be loaded.";
       publishProjectDiscovery(
         projectDiscoveryStateFromResult(
@@ -1723,10 +1723,10 @@ export function NmrWorkspace({
         headers: signed.signedRequest.headers,
         status: "httpStatus" in result ? result.httpStatus : result.status
       });
-    } catch (error) {
+    } catch {
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
       const message = requestSnapshot === null
-        ? safeDiscoveryActionError(error, "Analysis kinds could not be signed.")
+        ? "Analysis kinds could not be signed."
         : "Analysis kinds could not be loaded.";
       publishAnalysisKindDiscovery(
         analysisKindDiscoveryUpdateFromResult(
@@ -4986,14 +4986,6 @@ function safeSignedActionError(error: unknown, fallback: string): string {
   }
   const safeMessages = new Set([
     "Project reference is required for the job-list query."
-  ]);
-  return safeMessages.has(error.message) ? error.message : fallback;
-}
-
-function safeDiscoveryActionError(error: unknown, fallback: string): string {
-  if (!(error instanceof Error)) return fallback;
-  const safeMessages = new Set([
-    "Project reference is required for the AnalysisKind-list query."
   ]);
   return safeMessages.has(error.message) ? error.message : fallback;
 }
