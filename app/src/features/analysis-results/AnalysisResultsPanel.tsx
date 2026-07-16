@@ -4,11 +4,13 @@ import type { RefObject } from "react";
 import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
 import type { JobAnalysisResultReadSuccess } from "../../api/job-analysis-result-read";
 import type { JobRef } from "../../api/job-ref";
-import type { AnalysisResultListCursorToken } from "../../api/list-cursor-token";
 import { useFocusOwnership } from "../focus-ownership";
 import {
+  admitAnalysisResultPage,
   admitAnalysisResultRead,
   type AnalysisResultListState,
+  type AnalysisResultPageTarget,
+  type AnalysisResultReadTarget,
   type AnalysisResultReadState
 } from "./analysis-result-state";
 
@@ -26,8 +28,8 @@ export function AnalysisResultsPanel({
   readState: AnalysisResultReadState;
   disabled: boolean;
   onRefresh: () => void;
-  onLoadMore: (cursor: AnalysisResultListCursorToken) => void;
-  onOpen: (item: AnalysisResultListItem) => void;
+  onLoadMore: (target: AnalysisResultPageTarget) => void;
+  onOpen: (target: AnalysisResultReadTarget) => void;
 }) {
   const readStatusRef = useRef<HTMLDivElement>(null);
   const readInitiatorRef = useRef<HTMLButtonElement | null>(null);
@@ -65,6 +67,7 @@ export function AnalysisResultsPanel({
       : listState.status === "running" && listState.loadingMore
         ? listState.loadingCursor ?? null
         : null;
+  const listJobRef = listState.status === "idle" ? null : listState.jobRef;
 
   return (
     <section className="analysis-results-panel" aria-label="Analysis results">
@@ -95,12 +98,20 @@ export function AnalysisResultsPanel({
           <button
             type="button"
             className="secondary-button"
-            disabled={disabled}
-            onClick={() =>
-              listState.retryCursor === undefined
-                ? onRefresh()
-                : onLoadMore(listState.retryCursor)
-            }
+            disabled={disabled || listState.jobRef !== selectedJobRef}
+            onClick={() => {
+              if (listState.jobRef !== selectedJobRef) return;
+              if (listState.retryCursor === undefined) {
+                onRefresh();
+                return;
+              }
+              const target = admitAnalysisResultPage(
+                listState,
+                selectedJobRef,
+                { jobRef: listState.jobRef, cursor: listState.retryCursor }
+              );
+              if (target !== undefined) onLoadMore(target);
+            }}
           >
             Retry results
           </button>
@@ -138,12 +149,24 @@ export function AnalysisResultsPanel({
                     disabled={
                       disabled ||
                       readState.status === "running" ||
-                      admitAnalysisResultRead(listState, result) === undefined
+                      listJobRef === null ||
+                      admitAnalysisResultRead(
+                        listState,
+                        selectedJobRef,
+                        { jobRef: listJobRef, item: result }
+                      ) === undefined
                     }
                     onClick={(event) => {
+                      if (listJobRef === null) return;
+                      const admitted = admitAnalysisResultRead(
+                        listState,
+                        selectedJobRef,
+                        { jobRef: listJobRef, item: result }
+                      );
+                      if (admitted === undefined) return;
                       readInitiatorRef.current = event.currentTarget;
                       readFocusOwned.current = true;
-                      onOpen(result);
+                      onOpen(admitted);
                     }}
                   >
                     Open result
@@ -163,11 +186,24 @@ export function AnalysisResultsPanel({
             <button
               type="button"
               className="secondary-button"
-              disabled={disabled}
-              aria-disabled={disabled || listState.status === "running"}
+              disabled={disabled || listJobRef !== selectedJobRef}
+              aria-disabled={
+                disabled ||
+                listJobRef !== selectedJobRef ||
+                listState.status === "running"
+              }
               onClick={() => {
-                if (listState.status !== "running" && !disabled) {
-                  onLoadMore(nextCursor);
+                if (
+                  listJobRef !== null &&
+                  listState.status !== "running" &&
+                  !disabled
+                ) {
+                  const target = admitAnalysisResultPage(
+                    listState,
+                    selectedJobRef,
+                    { jobRef: listJobRef, cursor: nextCursor }
+                  );
+                  if (target !== undefined) onLoadMore(target);
                 }
               }}
             >
@@ -183,12 +219,16 @@ export function AnalysisResultsPanel({
         disabled={
           disabled ||
           (readState.status === "error" &&
-            admitAnalysisResultRead(listState, readState.item) === undefined)
+            admitAnalysisResultRead(
+              listState,
+              selectedJobRef,
+              { jobRef: readState.jobRef, item: readState.item }
+            ) === undefined)
         }
-        onRetry={(item, initiator) => {
+        onRetry={(read, initiator) => {
           readInitiatorRef.current = initiator;
           readFocusOwned.current = true;
-          onOpen(item);
+          onOpen(read);
         }}
       />
     </section>
@@ -204,7 +244,10 @@ function ResultReadView({
   state: AnalysisResultReadState;
   statusRef: RefObject<HTMLDivElement>;
   disabled: boolean;
-  onRetry: (item: AnalysisResultListItem, initiator: HTMLButtonElement) => void;
+  onRetry: (
+    read: AnalysisResultReadTarget,
+    initiator: HTMLButtonElement
+  ) => void;
 }) {
   if (state.status === "idle") return null;
   if (state.status === "running") {
@@ -218,7 +261,12 @@ function ResultReadView({
           type="button"
           className="secondary-button"
           disabled={disabled}
-          onClick={(event) => onRetry(state.item, event.currentTarget)}
+          onClick={(event) =>
+            onRetry(
+              { jobRef: state.jobRef, item: state.item },
+              event.currentTarget
+            )
+          }
         >
           Retry selected result
         </button>

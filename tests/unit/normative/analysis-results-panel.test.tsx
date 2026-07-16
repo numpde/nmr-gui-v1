@@ -14,6 +14,7 @@ import {
   AnalysisResultsPanel
 } from "../../../src/features/analysis-results/AnalysisResultsPanel";
 import {
+  admitAnalysisResultPage,
   admitAnalysisResultRead,
   type AnalysisResultListState,
   type AnalysisResultReadState
@@ -68,7 +69,7 @@ describe("AnalysisResultsPanel", () => {
     render(
       <AnalysisResultsPanel
         selectedJobRef={JOB_REF}
-        listState={{ status: "success", results: [], nextCursor: null }}
+        listState={{ status: "success", jobRef: JOB_REF, results: [], nextCursor: null }}
         readState={{ status: "idle" }}
         disabled={false}
         {...handlers}
@@ -86,6 +87,7 @@ describe("AnalysisResultsPanel", () => {
         selectedJobRef={JOB_REF}
         listState={{
           status: "error",
+          jobRef: JOB_REF,
           results: [item],
           retryCursor: testAnalysisResultListCursor("page_two"),
           message: "Results page failed."
@@ -98,7 +100,10 @@ describe("AnalysisResultsPanel", () => {
     );
     expect(screen.getByText("provider:one")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Retry results" }));
-    expect(onLoadMore).toHaveBeenCalledWith("page_two");
+    expect(onLoadMore).toHaveBeenCalledWith({
+      jobRef: JOB_REF,
+      cursor: "page_two"
+    });
   });
 
   it("keeps retained results readable while an append page loads", async () => {
@@ -109,6 +114,7 @@ describe("AnalysisResultsPanel", () => {
         selectedJobRef={JOB_REF}
         listState={{
           status: "success",
+          jobRef: JOB_REF,
           results: [item],
           nextCursor: testAnalysisResultListCursor("page_two")
         }}
@@ -125,6 +131,7 @@ describe("AnalysisResultsPanel", () => {
         selectedJobRef={JOB_REF}
         listState={{
           status: "running",
+          jobRef: JOB_REF,
           results: [item],
           loadingMore: true,
           loadingCursor: testAnalysisResultListCursor("page_two")
@@ -142,7 +149,7 @@ describe("AnalysisResultsPanel", () => {
     const open = screen.getByRole("button", { name: /Open result/ }) as HTMLButtonElement;
     expect(open.disabled).toBe(false);
     await user.click(open);
-    expect(onOpen).toHaveBeenCalledWith(item);
+    expect(onOpen).toHaveBeenCalledWith({ jobRef: JOB_REF, item });
   });
 
   it("holds retained-result reads while replacement membership is refreshing", async () => {
@@ -151,7 +158,7 @@ describe("AnalysisResultsPanel", () => {
     render(
       <AnalysisResultsPanel
         selectedJobRef={JOB_REF}
-        listState={{ status: "running", results: [item], loadingMore: false }}
+        listState={{ status: "running", jobRef: JOB_REF, results: [item], loadingMore: false }}
         readState={{ status: "idle" }}
         disabled={false}
         {...handlers}
@@ -171,33 +178,87 @@ describe("AnalysisResultsPanel", () => {
   it("admits only exact canonical metadata from a settled retained set", () => {
     const state = {
       status: "error",
+      jobRef: JOB_REF,
       results: [item],
       message: "Refresh failed."
     } satisfies AnalysisResultListState;
 
-    expect(admitAnalysisResultRead(state, { ...item })).toBe(item);
-    expect(admitAnalysisResultRead(state, {
-      ...item,
-      resultFingerprint: fingerprint("c".repeat(64))
+    expect(admitAnalysisResultRead(state, JOB_REF, {
+      jobRef: JOB_REF,
+      item: { ...item }
+    })).toEqual({
+      jobRef: JOB_REF,
+      item
+    });
+    expect(admitAnalysisResultRead(state, JOB_REF, {
+      jobRef: JOB_REF,
+      item: {
+        ...item,
+        resultFingerprint: fingerprint("c".repeat(64))
+      }
     })).toBeUndefined();
     expect(admitAnalysisResultRead({
       status: "running",
+      jobRef: JOB_REF,
       results: [item],
       loadingMore: false
-    }, item)).toBeUndefined();
+    }, JOB_REF, { jobRef: JOB_REF, item })).toBeUndefined();
     expect(admitAnalysisResultRead({
       status: "running",
+      jobRef: JOB_REF,
       results: [item],
       loadingMore: true,
       loadingCursor: testAnalysisResultListCursor("page_two")
-    }, { ...item })).toBe(item);
+    }, JOB_REF, { jobRef: JOB_REF, item: { ...item } })).toEqual({
+      jobRef: JOB_REF,
+      item
+    });
+    expect(admitAnalysisResultRead(
+      state,
+      requireJobRef("other Job reference", "job:other"),
+      { jobRef: JOB_REF, item }
+    )).toBeUndefined();
+    expect(admitAnalysisResultRead(
+      state,
+      JOB_REF,
+      {
+        jobRef: requireJobRef("other Job reference", "job:other"),
+        item
+      }
+    )).toBeUndefined();
+  });
+
+  it("admits only the current Job's published result continuation", () => {
+    const cursor = testAnalysisResultListCursor("page_two");
+    const state = {
+      status: "success",
+      jobRef: JOB_REF,
+      results: [item],
+      nextCursor: cursor
+    } satisfies AnalysisResultListState;
+    const target = { jobRef: JOB_REF, cursor };
+
+    expect(admitAnalysisResultPage(state, JOB_REF, target)).toEqual(target);
+    expect(admitAnalysisResultPage(
+      state,
+      requireJobRef("other Job reference", "job:other"),
+      target
+    )).toBeUndefined();
+    expect(admitAnalysisResultPage(state, JOB_REF, {
+      jobRef: requireJobRef("other Job reference", "job:other"),
+      cursor
+    })).toBeUndefined();
+    expect(admitAnalysisResultPage(state, JOB_REF, {
+      jobRef: JOB_REF,
+      cursor: testAnalysisResultListCursor("page_one")
+    })).toBeUndefined();
   });
 
   it("does not describe an initial failed refresh as an empty success", () => {
     render(
       <AnalysisResultsPanel
         selectedJobRef={JOB_REF}
-        listState={{ status: "error", results: [], message: "Refresh failed." }}
+        listState={{ status: "error", jobRef: JOB_REF, results: [], message: "Refresh failed." }}
         readState={{ status: "idle" }}
         disabled={false}
         {...handlers}
@@ -207,21 +268,86 @@ describe("AnalysisResultsPanel", () => {
     expect(screen.queryByText("No accepted results yet.")).toBeNull();
   });
 
+  it("does not retry result-list state from another Job scope", async () => {
+    const user = userEvent.setup();
+    const onRefresh = vi.fn();
+    const onLoadMore = vi.fn();
+    render(
+      <AnalysisResultsPanel
+        selectedJobRef={requireJobRef("other Job reference", "job:other")}
+        listState={{
+          status: "error",
+          jobRef: JOB_REF,
+          results: [item],
+          retryCursor: testAnalysisResultListCursor("page_two"),
+          message: "Results page failed."
+        }}
+        readState={{ status: "idle" }}
+        disabled={false}
+        {...handlers}
+        onRefresh={onRefresh}
+        onLoadMore={onLoadMore}
+      />
+    );
+
+    const retry = screen.getByRole("button", {
+      name: "Retry results"
+    }) as HTMLButtonElement;
+    expect(retry.disabled).toBe(true);
+    retry.removeAttribute("disabled");
+    await user.click(retry);
+    expect(onRefresh).not.toHaveBeenCalled();
+    expect(onLoadMore).not.toHaveBeenCalled();
+  });
+
   it("retries a failed read with the exact selected metadata", async () => {
     const user = userEvent.setup();
     const onOpen = vi.fn();
     render(
       <AnalysisResultsPanel
         selectedJobRef={JOB_REF}
-        listState={{ status: "success", results: [item], nextCursor: null }}
-        readState={{ status: "error", item, message: "Read failed." }}
+        listState={{ status: "success", jobRef: JOB_REF, results: [item], nextCursor: null }}
+        readState={{ status: "error", jobRef: JOB_REF, item, message: "Read failed." }}
         disabled={false}
         {...handlers}
         onOpen={onOpen}
       />
     );
     await user.click(screen.getByRole("button", { name: "Retry selected result" }));
-    expect(onOpen).toHaveBeenCalledWith(item);
+    expect(onOpen).toHaveBeenCalledWith({ jobRef: JOB_REF, item });
+  });
+
+  it("does not retry a failed read from another Job scope", async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    const otherJobRef = requireJobRef("other Job reference", "job:other");
+    render(
+      <AnalysisResultsPanel
+        selectedJobRef={otherJobRef}
+        listState={{
+          status: "success",
+          jobRef: otherJobRef,
+          results: [item],
+          nextCursor: null
+        }}
+        readState={{
+          status: "error",
+          jobRef: JOB_REF,
+          item,
+          message: "Read failed."
+        }}
+        disabled={false}
+        {...handlers}
+        onOpen={onOpen}
+      />
+    );
+
+    const retry = screen.getByRole("button", {
+      name: "Retry selected result"
+    }) as HTMLButtonElement;
+    expect(retry.disabled).toBe(true);
+    await user.click(retry);
+    expect(onOpen).not.toHaveBeenCalled();
   });
 
   it("holds failed-read recovery while the selected Job is revalidated", async () => {
@@ -231,11 +357,13 @@ describe("AnalysisResultsPanel", () => {
       selectedJobRef: JOB_REF,
       listState: {
         status: "success",
+        jobRef: JOB_REF,
         results: [item],
         nextCursor: null
       } satisfies AnalysisResultListState,
       readState: {
         status: "error",
+        jobRef: JOB_REF,
         item,
         message: "Read failed."
       } satisfies AnalysisResultReadState,
@@ -263,7 +391,7 @@ describe("AnalysisResultsPanel", () => {
     expect(document.activeElement).toBe(alert);
     expect(enabledRetry.disabled).toBe(false);
     await user.click(enabledRetry);
-    expect(onOpen).toHaveBeenCalledWith(item);
+    expect(onOpen).toHaveBeenCalledWith({ jobRef: JOB_REF, item });
   });
 
   it("focuses a completed read when its initiating control still owns focus", async () => {
@@ -273,6 +401,7 @@ describe("AnalysisResultsPanel", () => {
       selectedJobRef: JOB_REF,
       listState: {
         status: "success",
+        jobRef: JOB_REF,
         results: [item],
         nextCursor: null
       } satisfies AnalysisResultListState,
@@ -287,6 +416,7 @@ describe("AnalysisResultsPanel", () => {
     await user.click(screen.getByRole("button", { name: /Open result/ }));
     rerender(<AnalysisResultsPanel {...props} readState={{
       status: "running",
+      jobRef: JOB_REF,
       analysisResultRef: RESULT_REF
     }} />);
     rerender(<AnalysisResultsPanel {...props} readState={{
@@ -307,6 +437,7 @@ describe("AnalysisResultsPanel", () => {
       selectedJobRef: JOB_REF,
       listState: {
         status: "success",
+        jobRef: JOB_REF,
         results: [item],
         nextCursor: null
       } satisfies AnalysisResultListState,
@@ -319,6 +450,7 @@ describe("AnalysisResultsPanel", () => {
     await user.click(screen.getByRole("button", { name: /Open result/ }));
     rerender(<AnalysisResultsPanel {...props} readState={{
       status: "running",
+      jobRef: JOB_REF,
       analysisResultRef: RESULT_REF
     }} />);
     outside.focus();
@@ -339,7 +471,7 @@ describe("AnalysisResultsPanel", () => {
     render(
       <AnalysisResultsPanel
         selectedJobRef={JOB_REF}
-        listState={{ status: "success", results: [item], nextCursor: null }}
+        listState={{ status: "success", jobRef: JOB_REF, results: [item], nextCursor: null }}
         readState={{ status: "success", response }}
         disabled={false}
         {...handlers}
@@ -353,7 +485,7 @@ describe("AnalysisResultsPanel", () => {
     const { unmount } = render(
       <AnalysisResultsPanel
         selectedJobRef={JOB_REF}
-        listState={{ status: "success", results: [item], nextCursor: null }}
+        listState={{ status: "success", jobRef: JOB_REF, results: [item], nextCursor: null }}
         readState={{ status: "success", response: readSuccess(new Uint8Array([0xff, 0x00])) }}
         disabled={false}
         {...handlers}
@@ -382,6 +514,7 @@ describe("AnalysisResultsPanel", () => {
       selectedJobRef: JOB_REF,
       listState: {
         status: "success",
+        jobRef: JOB_REF,
         results: [item],
         nextCursor: null
       } satisfies AnalysisResultListState,
@@ -429,7 +562,7 @@ describe("AnalysisResultsPanel", () => {
     render(
       <AnalysisResultsPanel
         selectedJobRef={JOB_REF}
-        listState={{ status: "success", results: [item], nextCursor: null }}
+        listState={{ status: "success", jobRef: JOB_REF, results: [item], nextCursor: null }}
         readState={{
           status: "success",
           response: readSuccess(new Uint8Array([0xff, 0x00]))

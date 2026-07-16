@@ -5755,7 +5755,9 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(await screen.findByRole("button", { name: /Open result/ }));
     await waitFor(() => expect(runJobAnalysisResultRead).toHaveBeenCalledOnce());
 
-    await user.click(screen.getByRole("button", { name: "Load more results" }));
+    const loadMore = screen.getByRole("button", { name: "Load more results" });
+    fireEvent.click(loadMore);
+    fireEvent.click(loadMore);
     await waitFor(() => expect(runJobAnalysisResultList).toHaveBeenCalledTimes(2));
     expect(readSignals[0]?.aborted).toBe(false);
     finishRead(readSuccess);

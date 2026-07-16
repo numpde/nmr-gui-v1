@@ -134,9 +134,12 @@ import {
 import type { ProblemResponseEvidence } from "../../problem/problem-response";
 import { AnalysisResultsPanel } from "../analysis-results/AnalysisResultsPanel";
 import {
+  admitAnalysisResultPage,
   admitAnalysisResultRead,
   sameAnalysisResultItem,
   type AnalysisResultListState,
+  type AnalysisResultPageTarget,
+  type AnalysisResultReadTarget,
   type AnalysisResultReadState
 } from "../analysis-results/analysis-result-state";
 import { useFocusOwnership } from "../focus-ownership";
@@ -522,8 +525,13 @@ export function NmrWorkspace({
   const selectedJobRefRef = useRef<JobRef | null>(null);
   const [jobCancellation, setJobCancellation] =
     useState<JobCancellationState>({ status: "idle" });
-  const [analysisResults, setAnalysisResults] =
+  const [analysisResults, setAnalysisResultsState] =
     useState<AnalysisResultListState>({ status: "idle" });
+  const analysisResultsRef = useRef<AnalysisResultListState>(analysisResults);
+  function publishAnalysisResults(state: AnalysisResultListState) {
+    analysisResultsRef.current = state;
+    setAnalysisResultsState(state);
+  }
   const [analysisResultRead, setAnalysisResultRead] =
     useState<AnalysisResultReadState>({ status: "idle" });
   const [jobCreateRuntime, setJobCreateRuntime] = useState<
@@ -821,7 +829,7 @@ export function NmrWorkspace({
     setJobList({ status: "idle" });
     selectedJobRefRef.current = null;
     setSelectedJobRef(null);
-    setAnalysisResults({ status: "idle" });
+    publishAnalysisResults({ status: "idle" });
     setAnalysisResultRead({ status: "idle" });
     setJobCancellation((current) =>
       resetJobCancellationForContextChange(current, reason)
@@ -895,7 +903,7 @@ export function NmrWorkspace({
     setJobList({ status: "idle" });
     selectedJobRefRef.current = null;
     setSelectedJobRef(null);
-    setAnalysisResults({ status: "idle" });
+    publishAnalysisResults({ status: "idle" });
     setAnalysisResultRead({ status: "idle" });
     setJobCancellation(dismissJobCancellationConfirmation);
     setAnalysisKindDiscovery({ status: "idle" });
@@ -1675,7 +1683,7 @@ export function NmrWorkspace({
     selectedJobRefRef.current = nextJobRef;
     setSelectedJobRef(nextJobRef);
     setJobCancellation(dismissJobCancellationConfirmation);
-    setAnalysisResults({ status: "idle" });
+    publishAnalysisResults({ status: "idle" });
     setAnalysisResultRead({ status: "idle" });
     setDeveloperDetails((current) =>
       current?.snapshot.owner === "result-list" ||
@@ -1927,25 +1935,34 @@ export function NmrWorkspace({
   }
 
   async function runAnalysisResultListForSelectedJob(
-    cursor?: AnalysisResultListCursorToken
+    page?: AnalysisResultPageTarget
   ) {
-    const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
     if (
-      selectedJobRef === null ||
       credential === null ||
       !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
     ) {
       return;
     }
-    const jobRef = selectedJobRef;
+    const jobRef = selectedJobRefRef.current;
+    if (jobRef === null) return;
+    const admittedPage = page === undefined
+      ? undefined
+      : admitAnalysisResultPage(analysisResultsRef.current, jobRef, page);
+    if (page !== undefined && admittedPage === undefined) return;
+    const cursor = admittedPage?.cursor;
+    const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
     if (cursor === undefined) {
       signedRequestLifetimes.cancel("result-read");
       setAnalysisResultRead({ status: "idle" });
     }
     const workflow = signedRequestLifetimes.begin("result-list");
-    const previousResults = analysisResultItems(analysisResults);
-    setAnalysisResults({
+    const previousResults = analysisResultItemsForJob(
+      analysisResultsRef.current,
+      jobRef
+    );
+    publishAnalysisResults({
       status: "running",
+      jobRef,
       results: previousResults,
       loadingMore: cursor !== undefined,
       ...(cursor === undefined ? {} : { loadingCursor: cursor })
@@ -1982,11 +1999,12 @@ export function NmrWorkspace({
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
       const update = analysisResultListUpdateFromResult(
         result,
+        jobRef,
         previousResults,
         cursor,
         signed.renderSecrets
       );
-      setAnalysisResults(update.state);
+      publishAnalysisResults(update.state);
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot({
           ...requestSnapshot,
@@ -2008,8 +2026,9 @@ export function NmrWorkspace({
       const message = requestSnapshot === null
         ? safeSignedActionError(error, "Accepted results could not be requested.")
         : "Accepted results could not be requested.";
-      setAnalysisResults({
+      publishAnalysisResults({
         status: "error",
+        jobRef,
         results: previousResults,
         ...(cursor === undefined ? {} : { retryCursor: cursor }),
         message
@@ -2026,21 +2045,25 @@ export function NmrWorkspace({
     }
   }
 
-  async function openAnalysisResult(candidate: AnalysisResultListItem) {
-    const item = admitAnalysisResultRead(analysisResults, candidate);
-    if (item === undefined) return;
+  async function openAnalysisResult(candidate: AnalysisResultReadTarget) {
+    const admitted = admitAnalysisResultRead(
+      analysisResultsRef.current,
+      selectedJobRefRef.current,
+      candidate
+    );
+    if (admitted === undefined) return;
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
     if (
-      selectedJobRef === null ||
       credential === null ||
       !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
     ) {
       return;
     }
-    const jobRef = selectedJobRef;
+    const { jobRef, item } = admitted;
     const workflow = signedRequestLifetimes.begin("result-read");
     setAnalysisResultRead({
       status: "running",
+      jobRef,
       analysisResultRef: item.analysisResultRef
     });
     const expected = {
@@ -2084,7 +2107,12 @@ export function NmrWorkspace({
       failurePhase = "response-processing";
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
       setAnalysisResultRead(
-        analysisResultReadStateFromResult(result, item, signed.renderSecrets)
+        analysisResultReadStateFromResult(
+          result,
+          jobRef,
+          item,
+          signed.renderSecrets
+        )
       );
       if (developerDetailsRunId.current === currentDeveloperDetailsRunId) {
         setDeveloperSnapshot({
@@ -2105,6 +2133,7 @@ export function NmrWorkspace({
         : "Selected result could not be read.";
       setAnalysisResultRead({
         status: "error",
+        jobRef,
         item,
         message
       });
@@ -2780,8 +2809,8 @@ export function NmrWorkspace({
         onAcceptCancelledJobWithoutReceipt={acceptCancelledJobWithoutReceipt}
         onResumeTrackingJobCancellation={resumeTrackingJobCancellation}
         onRefreshResults={() => void runAnalysisResultListForSelectedJob()}
-        onLoadMoreResults={(cursor) => void runAnalysisResultListForSelectedJob(cursor)}
-        onOpenResult={(item) => void openAnalysisResult(item)}
+        onLoadMoreResults={(page) => void runAnalysisResultListForSelectedJob(page)}
+        onOpenResult={(read) => void openAnalysisResult(read)}
         onJobCreateDraftChange={updateJobCreateDraft}
         onRetrySameJobSubmission={retrySameJobSubmission}
         onCheckJobReference={() => void checkJobCreateReference()}
@@ -2899,8 +2928,8 @@ function WorkspacePanel({
   onAcceptCancelledJobWithoutReceipt: () => void;
   onResumeTrackingJobCancellation: () => void;
   onRefreshResults: () => void;
-  onLoadMoreResults: (cursor: AnalysisResultListCursorToken) => void;
-  onOpenResult: (item: AnalysisResultListItem) => void;
+  onLoadMoreResults: (page: AnalysisResultPageTarget) => void;
+  onOpenResult: (read: AnalysisResultReadTarget) => void;
   onJobCreateDraftChange: (draft: JobCreateDraftPatch) => void;
   onRetrySameJobSubmission: () => void;
   onCheckJobReference: () => void;
@@ -5174,14 +5203,19 @@ function markRetainedJobCancelled(
   return { ...state, response: patchedResponse };
 }
 
-function analysisResultItems(state: AnalysisResultListState): AnalysisResultListItem[] {
-  return state.status === "success" || state.status === "running" || state.status === "error"
+function analysisResultItemsForJob(
+  state: AnalysisResultListState,
+  jobRef: JobRef
+): AnalysisResultListItem[] {
+  return (state.status === "success" || state.status === "running" || state.status === "error") &&
+    state.jobRef === jobRef
     ? state.results
     : [];
 }
 
 function analysisResultListUpdateFromResult(
   result: JobAnalysisResultListResult,
+  jobRef: JobRef,
   previousResults: AnalysisResultListItem[],
   cursor: AnalysisResultListCursorToken | undefined,
   secrets: readonly string[]
@@ -5201,6 +5235,7 @@ function analysisResultListUpdateFromResult(
       return {
         state: {
           status: "error",
+          jobRef,
           results: previousResults,
           ...(cursor === undefined ? {} : { retryCursor: cursor }),
           message: aggregationConflict.message
@@ -5211,6 +5246,7 @@ function analysisResultListUpdateFromResult(
     return {
       state: {
         status: "success",
+        jobRef,
         results,
         nextCursor: result.response.nextCursor
       },
@@ -5223,6 +5259,7 @@ function analysisResultListUpdateFromResult(
   return {
     state: {
       status: "error",
+      jobRef,
       results: previousResults,
       ...(cursor === undefined ? {} : { retryCursor: cursor }),
       message: redactText(message, secrets)
@@ -5336,6 +5373,7 @@ function sameJobListItemFacts(left: JobListItem, right: JobListItem): boolean {
 
 function analysisResultReadStateFromResult(
   result: JobAnalysisResultReadResult,
+  jobRef: JobRef,
   item: AnalysisResultListItem,
   secrets: readonly string[]
 ): AnalysisResultReadState {
@@ -5345,7 +5383,12 @@ function analysisResultReadStateFromResult(
   const message = "message" in result
     ? result.message
     : `${result.problem.title} (${result.httpStatus})`;
-  return { status: "error", item, message: redactText(message, secrets) };
+  return {
+    status: "error",
+    jobRef,
+    item,
+    message: redactText(message, secrets)
+  };
 }
 
 function jobCreateObservationFailure(
