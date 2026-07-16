@@ -26,6 +26,15 @@ import {
   type JobCancellationAttempt,
   type JobCancellationState
 } from "../../../src/features/workspace/job-cancellation-workflow";
+import {
+  createJobCancellationRuntime,
+  recordJobCancellationHandoff,
+  recordJobCancellationSettled,
+  resetJobCancellationRuntimeForContext,
+  stopWaitingForJobCancellationRuntime,
+  transitionJobCancellationRuntime,
+  unpinJobCancellationEvidence
+} from "../../../src/features/workspace/job-cancellation-runtime";
 
 const ATTEMPT: JobCancellationAttempt = {
   actorRef: "actor:one",
@@ -53,6 +62,134 @@ function unconfirmed(): JobCancellationState {
 }
 
 describe("Job-cancellation workflow", () => {
+  it("owns workflow, active handoff, and evidence as one runtime transition", () => {
+    const preparing = prepareJobCancellation(confirming());
+    const running = markJobCancellationRunning(preparing);
+    const pending = { outcome: "pending" };
+    let runtime = transitionJobCancellationRuntime(
+      createJobCancellationRuntime<typeof pending>(),
+      preparing
+    );
+
+    runtime = recordJobCancellationHandoff(
+      runtime,
+      preparing,
+      running,
+      pending,
+      7
+    );
+    expect(runtime).toEqual({
+      workflow: running,
+      evidence: {
+        latest: { snapshot: pending, mutationRunId: 7 },
+        unresolved: { snapshot: pending, mutationRunId: 7 }
+      },
+      activeHandoffRunId: 7
+    });
+
+    const stopped = stopWaitingForJobCancellation(running);
+    runtime = stopWaitingForJobCancellationRuntime(
+      runtime,
+      running,
+      stopped,
+      () => ({ outcome: "stopped" })
+    );
+    expect(runtime.workflow).toBe(stopped);
+    expect(runtime.activeHandoffRunId).toBeUndefined();
+    expect(runtime.evidence?.latest.snapshot.outcome).toBe("stopped");
+    expect(runtime.evidence?.unresolved?.snapshot.outcome).toBe("stopped");
+  });
+
+  it("admits running state only through an evidence-bearing handoff", () => {
+    const preparing = prepareJobCancellation(confirming());
+    const running = markJobCancellationRunning(preparing);
+    const runtime = transitionJobCancellationRuntime(
+      createJobCancellationRuntime(),
+      preparing
+    );
+
+    expect(() => transitionJobCancellationRuntime(runtime, running)).toThrow(
+      "requires an admitted request handoff"
+    );
+  });
+
+  it("retains original uncertainty through retry and resolves it atomically", () => {
+    const firstPreparing = prepareJobCancellation(confirming());
+    const firstRunning = markJobCancellationRunning(firstPreparing);
+    let runtime = recordJobCancellationHandoff(
+      transitionJobCancellationRuntime(
+        createJobCancellationRuntime<{ outcome: string }>(),
+        firstPreparing
+      ),
+      firstPreparing,
+      firstRunning,
+      { outcome: "first-pending" },
+      1
+    );
+    const firstStopped = stopWaitingForJobCancellation(firstRunning);
+    runtime = stopWaitingForJobCancellationRuntime(
+      runtime,
+      firstRunning,
+      firstStopped,
+      (snapshot) => snapshot
+    );
+
+    const retryPreparing = prepareJobCancellation(firstStopped);
+    const retryRunning = markJobCancellationRunning(retryPreparing);
+    runtime = recordJobCancellationHandoff(
+      transitionJobCancellationRuntime(runtime, retryPreparing),
+      retryPreparing,
+      retryRunning,
+      { outcome: "retry-pending" },
+      2
+    );
+    const retryFailed = recordJobCancellationPortFailure(retryRunning);
+    runtime = recordJobCancellationSettled(
+      runtime,
+      retryRunning,
+      retryFailed,
+      { outcome: "retry-unconfirmed" },
+      2
+    );
+
+    expect(runtime.evidence).toEqual({
+      latest: {
+        snapshot: { outcome: "retry-unconfirmed" },
+        mutationRunId: 2
+      },
+      unresolved: {
+        snapshot: { outcome: "first-pending" },
+        mutationRunId: 1
+      }
+    });
+    const resolved = unpinJobCancellationEvidence(runtime, { status: "idle" });
+    expect(resolved.workflow).toEqual({ status: "idle" });
+    expect(resolved.evidence?.unresolved).toBeUndefined();
+  });
+
+  it("keeps unresolved runtime evidence while context reset changes workflow", () => {
+    const preparing = prepareJobCancellation(confirming());
+    const running = markJobCancellationRunning(preparing);
+    const runtime = recordJobCancellationHandoff(
+      transitionJobCancellationRuntime(
+        createJobCancellationRuntime<{ outcome: string }>(),
+        preparing
+      ),
+      preparing,
+      running,
+      { outcome: "pending" },
+      4
+    );
+
+    const reset = resetJobCancellationRuntimeForContext(
+      runtime,
+      "origin-change"
+    );
+    expect(reset.workflow).toMatchObject({ status: "unconfirmed", ...ATTEMPT });
+    expect(reset.evidence).toBe(runtime.evidence);
+    expect(reset.activeHandoffRunId).toBeUndefined();
+  });
+
   it("owns exact retry admission for the retained cancellation attempt", () => {
     const context = {
       apiOrigin: ATTEMPT.apiOrigin,

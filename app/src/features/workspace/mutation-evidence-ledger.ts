@@ -33,27 +33,6 @@ export function publishMutationRecord<Snapshot>(
   return { latest: trace };
 }
 
-export function publishMutationTrace<
-  Owner extends PropertyKey,
-  Snapshot extends { owner: Owner }
->(
-  ledger: MutationEvidenceLedger<Owner, Snapshot>,
-  snapshot: Snapshot,
-  mutationRunId: number,
-  publication: EvidencePublication
-): MutationEvidenceLedger<Owner, Snapshot> {
-  const record = publishMutationRecord(
-    ledger[snapshot.owner],
-    snapshot,
-    mutationRunId,
-    publication
-  );
-  return {
-    ...ledger,
-    [snapshot.owner]: record
-  };
-}
-
 export function reviseMutationRecord<Snapshot>(
   record: MutationEvidenceRecord<Snapshot> | undefined,
   mutationRunId: number,
@@ -77,47 +56,10 @@ export function reviseMutationRecord<Snapshot>(
       };
 }
 
-export function reviseMutationTrace<Owner extends PropertyKey, Snapshot>(
-  ledger: MutationEvidenceLedger<Owner, Snapshot>,
-  owner: Owner,
-  mutationRunId: number,
-  revise: (snapshot: Snapshot) => Snapshot
-): MutationEvidenceLedger<Owner, Snapshot> {
-  const record = ledger[owner];
-  const revised = reviseMutationRecord(record, mutationRunId, revise);
-  return revised === record
-    ? ledger
-    : {
-        ...ledger,
-        ...(revised === undefined ? {} : { [owner]: revised })
-      };
-}
-
 export function unpinMutationRecord<Snapshot>(
   record: MutationEvidenceRecord<Snapshot> | undefined
 ): MutationEvidenceRecord<Snapshot> | undefined {
   return record?.unresolved === undefined
     ? record
     : { latest: record.latest };
-}
-
-export function unpinMutationTrace<Owner extends PropertyKey, Snapshot>(
-  ledger: MutationEvidenceLedger<Owner, Snapshot>,
-  owner: Owner
-): MutationEvidenceLedger<Owner, Snapshot> {
-  const record = ledger[owner];
-  const unpinned = unpinMutationRecord(record);
-  return unpinned === record
-    ? ledger
-    : { ...ledger, ...(unpinned === undefined ? {} : { [owner]: unpinned }) };
-}
-
-export function discardMutationTrace<Owner extends PropertyKey, Snapshot>(
-  ledger: MutationEvidenceLedger<Owner, Snapshot>,
-  owner: Owner
-): MutationEvidenceLedger<Owner, Snapshot> {
-  if (ledger[owner] === undefined) return ledger;
-  const next = { ...ledger };
-  delete next[owner];
-  return next;
 }

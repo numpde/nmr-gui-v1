@@ -69,6 +69,11 @@ export type JobCancellationRunning = Extract<
   { status: "running" }
 >;
 
+export type JobCancellationSettled = Extract<
+  JobCancellationState,
+  { status: "committed" | "rejected" | "unconfirmed" }
+>;
+
 function cancellationAttempt(
   state: JobCancellationAttempt
 ): JobCancellationAttempt {
@@ -197,7 +202,7 @@ export function markJobCancellationRunning(
 export function recordJobCancellationResult(
   state: JobCancellationRunning,
   result: JobCancellationResult
-): JobCancellationState {
+): JobCancellationSettled {
   if (result.status === "committed") {
     return {
       ...cancellationAttempt(state),
@@ -241,7 +246,7 @@ export function recordJobCancellationResult(
 
 export function recordJobCancellationPortFailure(
   state: JobCancellationRunning
-): JobCancellationState {
+): JobCancellationSettled {
   return {
     ...cancellationAttempt(state),
     status: "unconfirmed",
@@ -254,7 +259,7 @@ export function recordJobCancellationPortFailure(
 
 export function stopWaitingForJobCancellation(
   state: JobCancellationRunning
-): JobCancellationState {
+): Extract<JobCancellationState, { status: "unconfirmed" }> {
   return {
     ...cancellationAttempt(state),
     status: "unconfirmed",

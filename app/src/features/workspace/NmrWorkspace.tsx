@@ -61,13 +61,13 @@ import {
   recordJobCancellationPreparationFailure,
   recordJobCancellationResult,
   reconcileStoppedJobCancellation,
-  resetJobCancellationForContextChange,
   resumeTrackingJobCancellation as resumeTrackingJobCancellationState,
   stopTrackingJobCancellation as stopTrackingJobCancellationState,
   stopWaitingForJobCancellation as stopWaitingForJobCancellationState,
   type JobCancellationPreparing,
   type JobCancellationRunning,
   type JobCancellationRetryBlock,
+  type JobCancellationSettled,
   type JobCancellationState
 } from "./job-cancellation-workflow";
 import {
@@ -78,6 +78,17 @@ import {
   type JobCancellationAuthority,
   type JobCancellationTarget
 } from "./job-cancellation-admission";
+import {
+  createJobCancellationRuntime,
+  discardJobCancellationEvidence,
+  recordJobCancellationHandoff,
+  recordJobCancellationSettled,
+  resetJobCancellationRuntimeForContext,
+  stopWaitingForJobCancellationRuntime,
+  transitionJobCancellationRuntime,
+  unpinJobCancellationEvidence,
+  type JobCancellationRuntimeState
+} from "./job-cancellation-runtime";
 import {
   buildJobCreateUrl,
   buildUnsignedJobCreateBody,
@@ -277,11 +288,6 @@ import type {
 } from "./discovery-failure";
 import type { ReadRejection } from "./read-update";
 import {
-  discardMutationTrace,
-  publishMutationTrace,
-  reviseMutationTrace,
-  unpinMutationTrace,
-  type EvidencePublication,
   type MutationEvidenceLedger,
   type MutationTrace
 } from "./mutation-evidence-ledger";
@@ -443,11 +449,6 @@ type MutationDeveloperEvidence = MutationEvidenceLedger<
   MutationOwner,
   MutationDeveloperSnapshot
 >;
-type JobCancellationDeveloperEvidence = MutationEvidenceLedger<
-  "job-cancellation",
-  JobCancellationDeveloperSnapshot
->;
-
 type SignedRequestRun<Owner extends SignedRequestOwner> = {
   requestRunId: number;
   lease: RequestLease<Owner>;
@@ -566,11 +567,21 @@ export function NmrWorkspace({
     );
   }
   const {
-    state: jobCancellation,
-    read: readJobCancellation,
-    publish: publishJobCancellation,
-    revise: reviseJobCancellation
-  } = usePublishedState<JobCancellationState>({ status: "idle" });
+    state: jobCancellationRuntime,
+    read: readJobCancellationRuntime,
+    revise: reviseJobCancellationRuntime
+  } = usePublishedState<
+    JobCancellationRuntimeState<JobCancellationDeveloperSnapshot>
+  >(createJobCancellationRuntime);
+  const jobCancellation = jobCancellationRuntime.workflow;
+  function readJobCancellation() {
+    return readJobCancellationRuntime().workflow;
+  }
+  function publishJobCancellation(workflow: JobCancellationState) {
+    reviseJobCancellationRuntime((current) =>
+      transitionJobCancellationRuntime(current, workflow)
+    );
+  }
   function readJobCancellationAuthority(): JobCancellationAuthority {
     const currentCredential = readCredentialContext();
     const currentApiOrigin = apiClientRef.current.origin;
@@ -694,13 +705,10 @@ export function NmrWorkspace({
       request.requestRunId
     );
   }
-  const {
-    state: cancellationDeveloperEvidence,
-    read: readCancellationDeveloperEvidence,
-    revise: reviseCancellationDeveloperEvidence
-  } = usePublishedState<JobCancellationDeveloperEvidence>({});
   const mutationDeveloperEvidence: MutationDeveloperEvidence = {
-    ...cancellationDeveloperEvidence,
+    ...(jobCancellationRuntime.evidence === undefined
+      ? {}
+      : { "job-cancellation": jobCancellationRuntime.evidence }),
     ...(jobCreateRuntime.evidence === undefined
       ? {}
       : { "job-create": jobCreateRuntime.evidence })
@@ -732,50 +740,58 @@ export function NmrWorkspace({
   // Keep generation guards because abort cannot roll back a mutation accepted by the server.
   // The latest clicked signed action owns the shared developer details panel;
   // individual result states are still guarded by their own generations.
-  function publishCancellationEvidence(
+  function recordCancellationHandoff(
+    preparing: JobCancellationPreparing,
+    running: JobCancellationRunning,
     snapshot: JobCancellationDeveloperSnapshot,
-    request: SignedRequestRun<"job-cancellation">,
-    publication: EvidencePublication
+    request: SignedRequestRun<"job-cancellation">
   ) {
-    reviseCancellationDeveloperEvidence((current) =>
-      publishMutationTrace(
+    reviseJobCancellationRuntime((current) =>
+      recordJobCancellationHandoff(
         current,
+        preparing,
+        running,
         snapshot,
-        request.requestRunId,
-        publication
+        request.requestRunId
       )
     );
     publishSignedRequestSnapshot(snapshot, request);
   }
 
-  function reviseCancellationEvidence(
-    runId: number,
-    revise: (
-      snapshot: JobCancellationDeveloperSnapshot
-    ) => JobCancellationDeveloperSnapshot
+  function recordCancellationSettled(
+    running: JobCancellationRunning,
+    outcome: JobCancellationSettled,
+    snapshot: JobCancellationDeveloperSnapshot,
+    request: SignedRequestRun<"job-cancellation">
   ) {
-    reviseCancellationDeveloperEvidence((current) =>
-      reviseMutationTrace(current, "job-cancellation", runId, revise)
+    reviseJobCancellationRuntime((current) =>
+      recordJobCancellationSettled(
+        current,
+        running,
+        outcome,
+        snapshot,
+        request.requestRunId
+      )
     );
-    revisePublishedDeveloperSnapshot(
-      runId,
-      "job-cancellation",
-      (snapshot) => revise({ ...snapshot, owner: "job-cancellation" })
-    );
+    publishSignedRequestSnapshot(snapshot, request);
   }
 
-  function discardCancellationEvidence() {
-    reviseCancellationDeveloperEvidence((current) =>
-      discardMutationTrace(current, "job-cancellation")
+  function discardCancellationEvidence(workflow?: JobCancellationState) {
+    reviseJobCancellationRuntime((current) =>
+      discardJobCancellationEvidence(
+        workflow === undefined
+          ? current
+          : transitionJobCancellationRuntime(current, workflow)
+      )
     );
     clearDeveloperRequestFocusWhen(
       (snapshot) => snapshot.owner === "job-cancellation"
     );
   }
 
-  function unpinCancellationEvidence() {
-    reviseCancellationDeveloperEvidence((current) =>
-      unpinMutationTrace(current, "job-cancellation")
+  function unpinCancellationEvidence(workflow: JobCancellationState) {
+    reviseJobCancellationRuntime((current) =>
+      unpinJobCancellationEvidence(current, workflow)
     );
   }
 
@@ -959,8 +975,8 @@ export function NmrWorkspace({
     publishJobSelection(undefined);
     publishAnalysisResults({ status: "idle" });
     publishAnalysisResultRead({ status: "idle" });
-    reviseJobCancellation((current) =>
-      resetJobCancellationForContextChange(current, reason)
+    reviseJobCancellationRuntime((current) =>
+      resetJobCancellationRuntimeForContext(current, reason)
     );
     setJobCreateObservation({ status: "idle" });
     reviseJobCreateRuntime((current) =>
@@ -970,7 +986,6 @@ export function NmrWorkspace({
         createJobSubmissionIdentity
       )
     );
-    if (!preserveCancellationEvidence) discardCancellationEvidence();
     const focused = readFocusedDeveloperRequest();
     if (
       focused === undefined ||
@@ -1000,8 +1015,7 @@ export function NmrWorkspace({
       observation
     );
     if (reconciled === jobCancellation) return;
-    publishJobCancellation(reconciled);
-    unpinCancellationEvidence();
+    unpinCancellationEvidence(reconciled);
   }, [apiClient.origin, credential, credentialRevision, jobCancellation, jobList, projectRef]);
 
   useLayoutEffect(() => {
@@ -1035,7 +1049,9 @@ export function NmrWorkspace({
     publishJobSelection(undefined);
     publishAnalysisResults({ status: "idle" });
     publishAnalysisResultRead({ status: "idle" });
-    reviseJobCancellation(dismissJobCancellationConfirmation);
+    publishJobCancellation(
+      dismissJobCancellationConfirmation(readJobCancellation())
+    );
     publishAnalysisKindDiscovery({ status: "idle" });
     clearDeveloperRequestFocusWhen(
       (snapshot) => [
@@ -1816,22 +1832,24 @@ export function NmrWorkspace({
       if (nextJobList.status === "success") {
         const freshJobs =
           result.status === "success" ? result.response.jobs : [];
-        reviseJobCancellation((current) =>
-          current.status === "confirming" &&
+        reviseJobCancellationRuntime((current) => {
+          const workflow = current.workflow;
+          const next = workflow.status === "confirming" &&
                 (freshJobs.some(
                   (job) =>
-                    job.jobRef === current.intent.jobRef &&
+                    job.jobRef === workflow.intent.jobRef &&
                     job.state !== "submitted"
                 ) ||
                   (cursor === undefined &&
                     result.status === "success" &&
                     result.response.nextCursor === null &&
                     !freshJobs.some(
-                      (job) => job.jobRef === current.intent.jobRef
+                      (job) => job.jobRef === workflow.intent.jobRef
                     )))
-              ? dismissJobCancellationConfirmation(current)
-              : current
-        );
+              ? dismissJobCancellationConfirmation(workflow)
+              : workflow;
+          return transitionJobCancellationRuntime(current, next);
+        });
         const currentSelectedJobRef = readCurrentJobScope()?.jobRef ?? null;
         const selectionStillPresent = nextJobList.response.jobs.some(
           (job) => job.jobRef === currentSelectedJobRef
@@ -1911,7 +1929,9 @@ export function NmrWorkspace({
     ) return;
     signedRequestLifetimes.cancelMany(["result-list", "result-read"]);
     publishJobSelection(next);
-    reviseJobCancellation(dismissJobCancellationConfirmation);
+    publishJobCancellation(
+      dismissJobCancellationConfirmation(readJobCancellation())
+    );
     publishAnalysisResults({ status: "idle" });
     publishAnalysisResultRead({ status: "idle" });
     clearDeveloperRequestFocusWhen(
@@ -1932,13 +1952,16 @@ export function NmrWorkspace({
     const next = beginAdmittedJobCancellation(authority, target);
     if (next === undefined) return;
     if (authority.cancellation.status !== "not-tracked") {
-      discardCancellationEvidence();
+      discardCancellationEvidence(next);
+    } else {
+      publishJobCancellation(next);
     }
-    publishJobCancellation(next);
   }
 
   function keepSelectedJob() {
-    reviseJobCancellation(dismissJobCancellationConfirmation);
+    publishJobCancellation(
+      dismissJobCancellationConfirmation(readJobCancellation())
+    );
   }
 
   function confirmJobCancellation() {
@@ -2033,8 +2056,10 @@ export function NmrWorkspace({
 
     const request = beginSignedRequest("job-cancellation");
     const { requestRunId, lease: workflow } = request;
-    let running: JobCancellationRunning | null = null;
-    let requestSnapshot: JobCancellationDeveloperSnapshot | null = null;
+    let handoff: Readonly<{
+      workflow: JobCancellationRunning;
+      snapshot: JobCancellationDeveloperSnapshot;
+    }> | null = null;
     try {
       const url = ports.buildJobCancellationUrl(currentApiClient, preparing.jobRef);
       const signed = await buildSignedBodylessContext<"PUT">({
@@ -2064,20 +2089,16 @@ export function NmrWorkspace({
         );
         return;
       }
-      requestSnapshot = {
+      const requestSnapshot: JobCancellationDeveloperSnapshot = {
         owner: request.lease.owner,
         method: signed.signedRequest.method,
         url: developerSnapshotUrl(signed.signedRequest.url, signed.renderSecrets),
         headers: signed.redactedHeaders
       };
-      publishCancellationEvidence(
-        requestSnapshot,
-        request,
-        retrying ? "retry" : "initial"
-      );
+      const running = markJobCancellationRunning(preparing);
+      handoff = { workflow: running, snapshot: requestSnapshot };
+      recordCancellationHandoff(preparing, running, requestSnapshot, request);
       settleDeveloperRequestWhenAborted(requestSnapshot, request);
-      running = markJobCancellationRunning(preparing);
-      publishJobCancellation(running);
       armUnloadRecovery();
       const result = await ports.runJobCancellation({
         method: "PUT",
@@ -2095,8 +2116,9 @@ export function NmrWorkspace({
           markRetainedJobCancelled(current, preparing.jobRef)
         );
       }
-      publishJobCancellation(next);
-      publishCancellationEvidence(
+      recordCancellationSettled(
+        running,
+        next,
         {
           ...requestSnapshot,
           ...developerSnapshotFromJobCancellationResult(
@@ -2104,12 +2126,7 @@ export function NmrWorkspace({
             signed.renderSecrets
           )
         },
-        request,
-        next.status === "unconfirmed"
-          ? retrying
-            ? "retry"
-            : "initial"
-          : "resolved"
+        request
       );
       verboseLog({
         enabled: readCurrentVerboseLogging(),
@@ -2119,8 +2136,20 @@ export function NmrWorkspace({
       });
     } catch (error) {
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
-      if (running !== null) {
-        publishJobCancellation(recordJobCancellationPortFailure(running));
+      if (handoff !== null) {
+        const failed = recordJobCancellationPortFailure(handoff.workflow);
+        const outcome = {
+          kind: "client" as const,
+          cause: "port-failure" as const,
+          message:
+            "The cancellation transport failed after request handoff; its outcome is unconfirmed."
+        };
+        recordCancellationSettled(
+          handoff.workflow,
+          failed,
+          { ...handoff.snapshot, outcome },
+          request
+        );
       } else {
         failPreparation(
           safeSignedActionError(
@@ -2130,20 +2159,8 @@ export function NmrWorkspace({
           "The earlier cancellation remains unconfirmed; its retry could not be prepared."
         );
       }
-      if (!retrying && running === null) {
+      if (!retrying && handoff === null) {
         discardCancellationEvidence();
-      } else if (running !== null && requestSnapshot !== null) {
-        const outcome = {
-          kind: "client" as const,
-          cause: "port-failure" as const,
-          message:
-            "The cancellation transport failed after request handoff; its outcome is unconfirmed."
-        };
-        publishCancellationEvidence(
-          { ...requestSnapshot, outcome },
-          request,
-          retrying ? "retry" : "initial"
-        );
       }
     } finally {
       signedRequestLifetimes.releaseController(workflow);
@@ -2155,9 +2172,11 @@ export function NmrWorkspace({
     if (state.status !== "preparing") return;
     const retrying = jobCancellationIsRetry(state);
     signedRequestLifetimes.cancel("job-cancellation");
-    publishJobCancellation(cancelJobCancellationPreparationState(state));
+    const cancelled = cancelJobCancellationPreparationState(state);
     if (!retrying) {
-      discardCancellationEvidence();
+      discardCancellationEvidence(cancelled);
+    } else {
+      publishJobCancellation(cancelled);
     }
   }
 
@@ -2165,7 +2184,7 @@ export function NmrWorkspace({
     const state = readJobCancellation();
     if (state.status !== "running") return;
     signedRequestLifetimes.cancel("job-cancellation");
-    publishJobCancellation(stopWaitingForJobCancellationState(state));
+    const stopped = stopWaitingForJobCancellationState(state);
     const revise = (snapshot: JobCancellationDeveloperSnapshot) => ({
       ...snapshot,
       outcome: {
@@ -2174,11 +2193,16 @@ export function NmrWorkspace({
         message: "Stopped waiting for the Job-cancellation response."
       }
     });
-    const requestRunId = readCancellationDeveloperEvidence()[
-      "job-cancellation"
-    ]?.latest.mutationRunId;
+    const requestRunId = readJobCancellationRuntime().activeHandoffRunId;
+    reviseJobCancellationRuntime((current) =>
+      stopWaitingForJobCancellationRuntime(current, state, stopped, revise)
+    );
     if (requestRunId !== undefined) {
-      reviseCancellationEvidence(requestRunId, revise);
+      revisePublishedDeveloperSnapshot(
+        requestRunId,
+        "job-cancellation",
+        (snapshot) => revise({ ...snapshot, owner: "job-cancellation" })
+      );
     }
   }
 
@@ -2196,11 +2220,11 @@ export function NmrWorkspace({
       state
     );
     if (observation === undefined) return;
-    publishJobCancellation(acceptCancelledJobWithoutReceiptState(
+    const accepted = acceptCancelledJobWithoutReceiptState(
       state,
       observation
-    ));
-    unpinCancellationEvidence();
+    );
+    unpinCancellationEvidence(accepted);
   }
 
   function resumeTrackingJobCancellation() {
