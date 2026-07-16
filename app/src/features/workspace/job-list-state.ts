@@ -1,6 +1,14 @@
 import type { JobListSuccess } from "../../api/job-list";
 import type { JobListCursorToken } from "../../api/list-cursor-token";
-import type { ResourceRef } from "../../api/resource-ref";
+import {
+  sameProjectRequestScope,
+  type ProjectRequestScope
+} from "./project-request-scope";
+import {
+  pageTarget,
+  type PageTarget,
+  type ReadTarget
+} from "./page-target";
 
 type RetainedJobPage =
   | { response?: JobListSuccess; retryCursor?: never }
@@ -18,16 +26,16 @@ type RunningJobList =
       loadingCursor: JobListCursorToken;
     };
 
-export type JobListRequestScope = Readonly<{
-  apiOrigin: string;
-  projectRef: ResourceRef;
-}>;
+export type JobListPageTarget = PageTarget<
+  ProjectRequestScope,
+  JobListCursorToken
+>;
+export type JobListReadTarget = ReadTarget<
+  ProjectRequestScope,
+  JobListCursorToken
+>;
 
-export type JobListPageTarget = JobListRequestScope & Readonly<{
-  cursor: JobListCursorToken;
-}>;
-
-type JobListFailure = JobListRequestScope & RetainedJobPage & (
+type JobListFailure = ProjectRequestScope & RetainedJobPage & (
   | { status: "invalid"; message: string }
   | { status: "authentication-failure"; httpStatus: 401; title: string }
   | {
@@ -44,9 +52,8 @@ type JobListFailure = JobListRequestScope & RetainedJobPage & (
 
 export type JobListState =
   | { status: "idle" }
-  | { status: "not-ready"; message: string }
-  | (JobListRequestScope & RunningJobList)
-  | (JobListRequestScope & {
+  | (ProjectRequestScope & RunningJobList)
+  | (ProjectRequestScope & {
       status: "success";
       httpStatus: number;
       response: JobListSuccess;
@@ -54,7 +61,7 @@ export type JobListState =
   | JobListFailure;
 
 export function runningJobList(
-  scope: JobListRequestScope,
+  scope: ProjectRequestScope,
   response: JobListSuccess | null,
   cursor?: JobListCursorToken
 ): JobListState {
@@ -87,18 +94,18 @@ export function retainedJobPage(
 
 export function isCurrentJobList(
   state: JobListState,
-  apiOrigin: string,
-  projectRef: ResourceRef | null
+  currentScope: ProjectRequestScope | undefined
 ): state is Extract<JobListState, { status: "success" }> {
   const scope = jobListRequestScope(state);
   return state.status === "success" &&
-    scope?.apiOrigin === apiOrigin &&
-    scope.projectRef === projectRef;
+    scope !== undefined &&
+    currentScope !== undefined &&
+    sameProjectRequestScope(scope, currentScope);
 }
 
 export function jobListRequestScope(
   state: JobListState
-): JobListRequestScope | undefined {
+): ProjectRequestScope | undefined {
   if (!("projectRef" in state)) return undefined;
   if (
     "response" in state &&
@@ -107,7 +114,12 @@ export function jobListRequestScope(
   ) {
     return undefined;
   }
-  return { apiOrigin: state.apiOrigin, projectRef: state.projectRef };
+  return {
+    apiOrigin: state.apiOrigin,
+    credentialRevision: state.credentialRevision,
+    principalRef: state.principalRef,
+    projectRef: state.projectRef
+  };
 }
 
 export function jobListPageTarget(
@@ -122,26 +134,5 @@ export function jobListPageTarget(
     : "retryCursor" in state
       ? state.retryCursor
       : undefined;
-  return cursor === null || cursor === undefined
-    ? undefined
-    : { ...scope, cursor };
-}
-
-export function admitJobListPage(
-  state: JobListState,
-  currentScope: JobListRequestScope,
-  candidate: JobListPageTarget
-): JobListPageTarget | undefined {
-  const published = jobListPageTarget(state);
-  if (
-    published === undefined ||
-    published.apiOrigin !== currentScope.apiOrigin ||
-    published.projectRef !== currentScope.projectRef ||
-    candidate.apiOrigin !== published.apiOrigin ||
-    candidate.projectRef !== published.projectRef ||
-    candidate.cursor !== published.cursor
-  ) {
-    return undefined;
-  }
-  return published;
+  return pageTarget(scope, cursor);
 }

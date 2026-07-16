@@ -3,29 +3,25 @@ import { describe, expect, it } from "vitest";
 import type { JobListSuccess } from "../../../src/api/job-list";
 import { requireResourceRef } from "../../../src/api/resource-ref";
 import {
-  admitJobListPage,
   isCurrentJobList,
   jobListPageTarget,
   jobListRequestScope,
   retainedJobPage,
   runningJobList,
-  type JobListRequestScope,
   type JobListState
 } from "../../../src/features/workspace/job-list-state";
+import type { ProjectRequestScope } from "../../../src/features/workspace/project-request-scope";
 import { testJobListCursor } from "../helpers/list-cursor-token";
 
 const API_ORIGIN = "https://api.example.test";
-const OTHER_API_ORIGIN = "https://other-api.example.test";
 const PROJECT_REF = requireResourceRef("test Project reference", "project:alpha");
-const OTHER_PROJECT_REF = requireResourceRef(
-  "other test Project reference",
-  "project:other"
-);
 const CURSOR = testJobListCursor("page_two");
 const SCOPE = {
   apiOrigin: API_ORIGIN,
+  credentialRevision: 3,
+  principalRef: "principal:owner",
   projectRef: PROJECT_REF
-} satisfies JobListRequestScope;
+} satisfies ProjectRequestScope;
 
 function response(): JobListSuccess {
   return {
@@ -40,8 +36,7 @@ describe("Job-list state authority", () => {
   it("normalizes request scope without copying response identity", () => {
     expect(jobListRequestScope({
       status: "success",
-      apiOrigin: API_ORIGIN,
-      projectRef: PROJECT_REF,
+      ...SCOPE,
       httpStatus: 200,
       response: response()
     })).toEqual(SCOPE);
@@ -51,50 +46,38 @@ describe("Job-list state authority", () => {
       message: "Job list failed."
     })).toEqual(SCOPE);
     expect(jobListRequestScope({
-      status: "not-ready",
-      message: "Select a Project."
+      status: "idle"
     })).toBeUndefined();
   });
 
-  it("admits only the current scope's exact published continuation", () => {
+  it("publishes only a non-running continuation", () => {
     const state = {
       status: "success",
-      apiOrigin: API_ORIGIN,
-      projectRef: PROJECT_REF,
+      ...SCOPE,
       httpStatus: 200,
       response: response()
     } satisfies JobListState;
-    const target = { ...SCOPE, cursor: CURSOR };
-
-    expect(admitJobListPage(state, SCOPE, target)).toEqual(target);
-    expect(jobListPageTarget(state)).toEqual(target);
-    expect(admitJobListPage(state, SCOPE, {
-      ...target,
-      projectRef: OTHER_PROJECT_REF
-    })).toBeUndefined();
-    expect(admitJobListPage(state, {
+    expect(jobListPageTarget(state)).toEqual({
+      kind: "continuation",
+      scope: SCOPE,
+      cursor: CURSOR
+    });
+    expect(isCurrentJobList(state, SCOPE)).toBe(true);
+    expect(isCurrentJobList(state, {
       ...SCOPE,
-      projectRef: OTHER_PROJECT_REF
-    }, target)).toBeUndefined();
-    expect(admitJobListPage(state, SCOPE, {
-      ...target,
-      cursor: testJobListCursor("page_one")
-    })).toBeUndefined();
-    expect(admitJobListPage(state, {
+      credentialRevision: SCOPE.credentialRevision + 1
+    })).toBe(false);
+    expect(isCurrentJobList(state, {
       ...SCOPE,
-      apiOrigin: OTHER_API_ORIGIN
-    }, target)).toBeUndefined();
-    expect(admitJobListPage(state, SCOPE, {
-      ...target,
-      apiOrigin: OTHER_API_ORIGIN
-    })).toBeUndefined();
+      principalRef: "principal:other"
+    })).toBe(false);
     const running = {
       status: "running",
       ...SCOPE,
       response: response(),
       loadingCursor: CURSOR
     } satisfies JobListState;
-    expect(admitJobListPage(running, SCOPE, target)).toBeUndefined();
+    expect(jobListPageTarget(running)).toBeUndefined();
   });
 
   it("rejects response identity that contradicts request scope", () => {
@@ -110,7 +93,7 @@ describe("Job-list state authority", () => {
 
     expect(jobListRequestScope(state)).toBeUndefined();
     expect(jobListPageTarget(state)).toBeUndefined();
-    expect(isCurrentJobList(state, API_ORIGIN, PROJECT_REF)).toBe(false);
+    expect(isCurrentJobList(state, SCOPE)).toBe(false);
 
     const failedPage = {
       status: "problem",
@@ -122,10 +105,6 @@ describe("Job-list state authority", () => {
     } satisfies JobListState;
     expect(jobListRequestScope(failedPage)).toBeUndefined();
     expect(jobListPageTarget(failedPage)).toBeUndefined();
-    expect(admitJobListPage(failedPage, SCOPE, {
-      ...SCOPE,
-      cursor: CURSOR
-    })).toBeUndefined();
   });
 
   it("rejects continuation state without retained response evidence", () => {

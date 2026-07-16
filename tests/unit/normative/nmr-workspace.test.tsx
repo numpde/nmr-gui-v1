@@ -4014,6 +4014,29 @@ describe("NMR workspace credential and signed workflows", () => {
     });
   });
 
+  it("admits only one same-tick Job refresh", async () => {
+    const user = userEvent.setup();
+    let resolveList!: (result: JobListResult) => void;
+    const runJobList = vi.fn(
+      () => new Promise<JobListResult>((resolve) => { resolveList = resolve; })
+    );
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    const refresh = screen.getByRole("button", { name: "List jobs" });
+
+    fireEvent.click(refresh);
+    fireEvent.click(refresh);
+
+    await waitFor(() => expect(runJobList).toHaveBeenCalledOnce());
+    resolveList({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [])
+    });
+    await screen.findByText("0 Jobs shown.");
+  });
+
   it("rejects a Job-list response for a different Project at ingestion", async () => {
     const user = userEvent.setup();
     const runJobList = vi
@@ -6044,12 +6067,131 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await waitFor(() => expect(screen.getByRole("option", { name: "First (first)" })).toBeTruthy());
-    await user.click(screen.getByRole("button", { name: "Load more analysis kinds" }));
+    const loadMore = screen.getByRole("button", { name: "Load more analysis kinds" });
+    fireEvent.click(loadMore);
+    fireEvent.click(loadMore);
+    await waitFor(() => expect(runAnalysisKindList).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.getByText("Kind page failed.")).toBeTruthy());
     expect(screen.getByRole("option", { name: "First (first)" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Retry analysis kinds" }));
     await waitFor(() => expect(screen.getByRole("option", { name: "Second (second)" })).toBeTruthy());
     expect(screen.getByText(/Submission permission is checked when the Job is created/)).toBeTruthy();
+  });
+
+  it("rejects an AnalysisKind page for a different Project at ingestion", async () => {
+    const user = userEvent.setup();
+    const runAnalysisKindList = vi
+      .fn<() => Promise<AnalysisKindListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: "nmr.analysis_kind.list.response.v1",
+          projectRef: testResourceRef("project:alpha"),
+          analysisKinds: [{ analysisKindRef: testAnalysisKindRef("first"), name: "First" }],
+          nextCursor: testAnalysisKindListCursor("a2luZA")
+        }
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: "nmr.analysis_kind.list.response.v1",
+          projectRef: testResourceRef("project:other"),
+          analysisKinds: [{ analysisKindRef: testAnalysisKindRef("foreign"), name: "Foreign" }],
+          nextCursor: null
+        }
+      });
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runAnalysisKindList }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await screen.findByRole("button", { name: "Load more analysis kinds" }));
+
+    await within(screen.getByRole("region", { name: "Project scope" }))
+      .findByText(/response Project did not match/);
+    expect(screen.getByRole("option", { name: "First (first)" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "Foreign (foreign)" })).toBeNull();
+    const details = screen.getByLabelText("Request and response details") as HTMLTextAreaElement;
+    expect(JSON.parse(details.value).outcome).toMatchObject({
+      cause: "malformed-response",
+      responseStatus: 200
+    });
+  });
+
+  it("rejects a detached AnalysisKind continuation after Project scope changes", async () => {
+    const user = userEvent.setup();
+    const runAnalysisKindList = vi
+      .fn<() => Promise<AnalysisKindListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: "nmr.analysis_kind.list.response.v1",
+          projectRef: testResourceRef("project:alpha"),
+          analysisKinds: [{ analysisKindRef: testAnalysisKindRef("old"), name: "Old" }],
+          nextCursor: testAnalysisKindListCursor("a2luZA")
+        }
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: "nmr.analysis_kind.list.response.v1",
+          projectRef: testResourceRef("project:next"),
+          analysisKinds: [{ analysisKindRef: testAnalysisKindRef("current"), name: "Current" }],
+          nextCursor: null
+        }
+      });
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runAnalysisKindList }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    const stale = await screen.findByRole("button", { name: "Load more analysis kinds" });
+    await user.selectOptions(projectScopeSelect(), "project:next");
+    await screen.findByRole("option", { name: "Current (current)" });
+
+    fireEvent.click(stale);
+
+    expect(runAnalysisKindList).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("option", { name: "Current (current)" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "Old (old)" })).toBeNull();
+  });
+
+  it("rejects a detached AnalysisKind refresh after Project scope changes", async () => {
+    const user = userEvent.setup();
+    const runAnalysisKindList = vi
+      .fn<() => Promise<AnalysisKindListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: "nmr.analysis_kind.list.response.v1",
+          projectRef: testResourceRef("project:alpha"),
+          analysisKinds: [],
+          nextCursor: null
+        }
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: "nmr.analysis_kind.list.response.v1",
+          projectRef: testResourceRef("project:next"),
+          analysisKinds: [{ analysisKindRef: testAnalysisKindRef("current"), name: "Current" }],
+          nextCursor: null
+        }
+      });
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runAnalysisKindList }} />);
+    await enterReadyCredential(user);
+    await user.click(screen.getByRole("button", { name: "Load projects" }));
+    await user.selectOptions(await screen.findByLabelText("Project"), "project:alpha");
+    const stale = await screen.findByRole("button", { name: "Refresh analysis kinds" });
+    await user.selectOptions(projectScopeSelect(), "project:next");
+    await screen.findByRole("option", { name: "Current (current)" });
+
+    fireEvent.click(stale);
+
+    expect(runAnalysisKindList).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("option", { name: "Current (current)" })).toBeTruthy();
   });
 
   it("rejects conflicting AnalysisKind identity facts across pages", async () => {

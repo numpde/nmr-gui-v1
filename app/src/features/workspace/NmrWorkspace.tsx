@@ -200,17 +200,32 @@ import {
   type JobCreateRuntimeState
 } from "./job-create-runtime";
 import {
-  admitJobListPage,
+  analysisKindPageTarget,
+  analysisKindRequestScope,
+  runningAnalysisKindDiscovery,
+  type AnalysisKindDiscoveryState,
+  type AnalysisKindPageTarget,
+  type AnalysisKindReadTarget
+} from "./analysis-kind-discovery-state";
+import {
   isCurrentJobList,
   jobListPageTarget,
   jobListRequestScope,
   retainedJobPage,
   runningJobList,
   type JobListPageTarget,
-  type JobListRequestScope,
+  type JobListReadTarget,
   type JobListState
 } from "./job-list-state";
+import { admitReadTarget, refreshTarget } from "./page-target";
+import {
+  projectRequestScope,
+  sameProjectRequestScope,
+  type ProjectRequestScope
+} from "./project-request-scope";
 import { createRequestLifetimeRegistry } from "./request-lifetime";
+import { usePublishedState } from "./use-published-state";
+import type { DiscoveryFailure } from "./discovery-failure";
 import {
   discardMutationTrace,
   publishMutationTrace,
@@ -255,35 +270,11 @@ type WorkspacePorts = {
   runJobAnalysisResultRead: typeof runJobAnalysisResultRead;
 };
 
-type DiscoveryFailure =
-  | { status: "invalid"; message: string }
-  | { status: "authentication-failure"; httpStatus: 401; title: string }
-  | {
-      status:
-        | "problem"
-        | "malformed-success"
-        | "aggregation-conflict";
-      httpStatus: number;
-      title: string;
-    }
-  | { status: "timeout" | "network-error"; message: string }
-  | { status: "response-too-large"; httpStatus: number; message: string };
-
 type ProjectDiscoveryState =
   | { status: "idle" }
   | { status: "running"; projects: ProjectListItem[]; loadingMore: boolean; loadingCursor?: ProjectListCursorToken }
   | { status: "success"; httpStatus: number; projects: ProjectListItem[]; nextCursor: ProjectListCursorToken | null }
   | (DiscoveryFailure & { projects: ProjectListItem[]; retryCursor?: ProjectListCursorToken });
-
-type AnalysisKindDiscoveryState =
-  | { status: "idle" }
-  | { status: "running"; projectRef: ResourceRef; analysisKinds: AnalysisKindListItem[]; loadingMore: boolean; loadingCursor?: AnalysisKindListCursorToken }
-  | { status: "success"; httpStatus: number; projectRef: ResourceRef; analysisKinds: AnalysisKindListItem[]; nextCursor: AnalysisKindListCursorToken | null }
-  | (DiscoveryFailure & {
-      projectRef: ResourceRef;
-      analysisKinds: AnalysisKindListItem[];
-      retryCursor?: AnalysisKindListCursorToken;
-    });
 
 type PreviewState =
   | { status: "idle" }
@@ -323,12 +314,11 @@ type AuthenticationVerificationState =
 
 function currentJobCancellationObservation(
   jobList: JobListState,
-  apiOrigin: string,
-  projectRef: ResourceRef | null,
+  currentScope: ProjectRequestScope | undefined,
   cancellation: JobCancellationState
 ): JobCancellationObservation | undefined {
   if (
-    !isCurrentJobList(jobList, apiOrigin, projectRef) ||
+    !isCurrentJobList(jobList, currentScope) ||
     !("jobRef" in cancellation)
   ) {
     return undefined;
@@ -338,7 +328,7 @@ function currentJobCancellationObservation(
   );
   return observed === undefined
     ? undefined
-    : { apiOrigin, jobRef: observed.jobRef, state: observed.state };
+    : { apiOrigin: jobList.apiOrigin, jobRef: observed.jobRef, state: observed.state };
 }
 
 function createJobSubmissionIdentity(): JobCreateIdentity {
@@ -473,8 +463,16 @@ export function NmrWorkspace({
     () => createApiClient(runtimeConfig),
     [runtimeConfig.nmrApiOrigin]
   );
-  const [credential, setCredential] = useState<ImportedSigningCredential | null>(null);
-  const [credentialRevision, setCredentialRevision] = useState(0);
+  const apiClientRef = useRef(apiClient);
+  const {
+    state: credentialContext,
+    read: readCredentialContext,
+    revise: reviseCredentialContext
+  } = usePublishedState({
+    credential: null as ImportedSigningCredential | null,
+    revision: 0
+  });
+  const { credential, revision: credentialRevision } = credentialContext;
   const [importMode, setImportMode] = useState<"file" | "paste" | null>("file");
   const [pastedJson, setPastedJson] = useState("");
   const [importError, setImportError] = useState<string | null>(null);
@@ -484,34 +482,45 @@ export function NmrWorkspace({
   const pasteInputRef = useRef<HTMLTextAreaElement>(null);
   const replaceButtonRef = useRef<HTMLButtonElement>(null);
   const focusAfterImportRef = useRef<"file" | "paste" | "replace" | null>(null);
-  const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
+  const {
+    state: preview,
+    read: readPreview,
+    publish: publishPreview
+  } = usePublishedState<PreviewState>({ status: "idle" });
   const [authenticationVerification, setAuthenticationVerification] =
     useState<AuthenticationVerificationState>({ status: "idle" });
   const [projectDiscovery, setProjectDiscovery] = useState<ProjectDiscoveryState>({ status: "idle" });
-  const [analysisKindDiscovery, setAnalysisKindDiscovery] =
-    useState<AnalysisKindDiscoveryState>({ status: "idle" });
+  const {
+    state: analysisKindDiscovery,
+    read: readAnalysisKindDiscovery,
+    publish: publishAnalysisKindDiscovery
+  } = usePublishedState<AnalysisKindDiscoveryState>({ status: "idle" });
   const [projectRef, setProjectRef] = useState<ResourceRef | null>(null);
   const projectRefRef = useRef<ResourceRef | null>(null);
-  const [jobList, setJobListState] = useState<JobListState>({ status: "idle" });
-  const jobListRef = useRef<JobListState>(jobList);
-  function publishJobList(state: JobListState) {
-    jobListRef.current = state;
-    setJobListState(state);
+  function readCurrentProjectScope() {
+    const currentCredential = readCredentialContext();
+    return projectRequestScope(
+      apiClientRef.current.origin,
+      currentCredential.revision,
+      currentCredential.credential?.principalRef,
+      projectRefRef.current
+    );
   }
-  function reviseJobList(revise: (state: JobListState) => JobListState) {
-    publishJobList(revise(jobListRef.current));
-  }
+  const {
+    state: jobList,
+    read: readJobList,
+    publish: publishJobList,
+    revise: reviseJobList
+  } = usePublishedState<JobListState>({ status: "idle" });
   const [selectedJobRef, setSelectedJobRef] = useState<JobRef | null>(null);
   const selectedJobRefRef = useRef<JobRef | null>(null);
   const [jobCancellation, setJobCancellation] =
     useState<JobCancellationState>({ status: "idle" });
-  const [analysisResults, setAnalysisResultsState] =
-    useState<AnalysisResultListState>({ status: "idle" });
-  const analysisResultsRef = useRef<AnalysisResultListState>(analysisResults);
-  function publishAnalysisResults(state: AnalysisResultListState) {
-    analysisResultsRef.current = state;
-    setAnalysisResultsState(state);
-  }
+  const {
+    state: analysisResults,
+    read: readAnalysisResults,
+    publish: publishAnalysisResults
+  } = usePublishedState<AnalysisResultListState>({ status: "idle" });
   const [analysisResultRead, setAnalysisResultRead] =
     useState<AnalysisResultReadState>({ status: "idle" });
   const [jobCreateRuntime, setJobCreateRuntime] = useState<
@@ -800,10 +809,10 @@ export function NmrWorkspace({
     const preserveJobCreateEvidence =
       jobCreateContextChangeRetainsEvidence(jobCreateRef.current, reason);
     signedRequestLifetimes.cancelAll();
-    setPreview({ status: "idle" });
+    publishPreview({ status: "idle" });
     setAuthenticationVerification({ status: "idle" });
     setProjectDiscovery({ status: "idle" });
-    setAnalysisKindDiscovery({ status: "idle" });
+    publishAnalysisKindDiscovery({ status: "idle" });
     projectRefRef.current = null;
     setProjectRef(null);
     publishJobList({ status: "idle" });
@@ -842,8 +851,7 @@ export function NmrWorkspace({
   useEffect(() => {
     const observation = currentJobCancellationObservation(
       jobList,
-      apiClient.origin,
-      projectRef,
+      readCurrentProjectScope(),
       jobCancellation
     );
     if (observation === undefined) return;
@@ -854,9 +862,10 @@ export function NmrWorkspace({
     if (reconciled === jobCancellation) return;
     setJobCancellation(reconciled);
     unpinCancellationEvidence();
-  }, [apiClient.origin, jobCancellation, jobList, projectRef]);
+  }, [apiClient.origin, credential, credentialRevision, jobCancellation, jobList, projectRef]);
 
   useLayoutEffect(() => {
+    apiClientRef.current = apiClient;
     if (previousApiOrigin.current === apiClient.origin) return;
     previousApiOrigin.current = apiClient.origin;
     invalidateSignedResults("origin-change");
@@ -887,7 +896,7 @@ export function NmrWorkspace({
     publishAnalysisResults({ status: "idle" });
     setAnalysisResultRead({ status: "idle" });
     setJobCancellation(dismissJobCancellationConfirmation);
-    setAnalysisKindDiscovery({ status: "idle" });
+    publishAnalysisKindDiscovery({ status: "idle" });
     setDeveloperDetails((current) =>
       current !== null && ["analysis-kind-list", "job-list", "result-list", "result-read"].includes(current.snapshot.owner)
         ? null
@@ -904,7 +913,8 @@ export function NmrWorkspace({
       )
     );
     if (nextProjectRef !== null) {
-      void runAnalysisKindDiscovery(nextProjectRef);
+      const scope = readCurrentProjectScope();
+      if (scope !== undefined) void runAnalysisKindDiscovery(refreshTarget(scope));
     }
   }
 
@@ -1024,8 +1034,10 @@ export function NmrWorkspace({
         return;
       }
       invalidateSignedResults("credential-change");
-      setCredential(imported);
-      setCredentialRevision((current) => current + 1);
+      reviseCredentialContext((current) => ({
+        credential: imported,
+        revision: current.revision + 1
+      }));
       setJobCreateRuntime((current) =>
         ensureJobCreateRuntimeIdentity(current, createJobSubmissionIdentity)
       );
@@ -1108,8 +1120,10 @@ export function NmrWorkspace({
   function forgetCredential() {
     if (credentialChangeLocked) return;
     invalidateSignedResults("credential-change");
-    setCredential(null);
-    setCredentialRevision((current) => current + 1);
+    reviseCredentialContext((current) => ({
+      credential: null,
+      revision: current.revision + 1
+    }));
     setImportMode("file");
     setImportError(null);
     setPastedJson("");
@@ -1124,14 +1138,14 @@ export function NmrWorkspace({
 
     async function refreshPreview() {
       if (credential === null) {
-        setPreview({ status: "idle" });
+        publishPreview({ status: "idle" });
         return;
       }
       if (apiClient.origin.startsWith("http://")) {
-        setPreview({ status: "https-required" });
+        publishPreview({ status: "https-required" });
         return;
       }
-      setPreview({
+      publishPreview({
         status: "loading",
         credentialRevision: currentCredentialRevision,
         apiOrigin: currentApiOrigin
@@ -1146,7 +1160,7 @@ export function NmrWorkspace({
         if (cancelled) {
           return;
         }
-        setPreview({
+        publishPreview({
           status: "ready",
           credentialRevision: currentCredentialRevision,
           apiOrigin: currentApiOrigin,
@@ -1161,7 +1175,7 @@ export function NmrWorkspace({
         });
       } catch {
         if (!cancelled) {
-          setPreview({
+          publishPreview({
             status: "invalid",
             credentialRevision: currentCredentialRevision,
             apiOrigin: currentApiOrigin,
@@ -1371,52 +1385,60 @@ export function NmrWorkspace({
     }
   }
 
-  async function runAnalysisKindDiscovery(
-    project: ResourceRef,
-    cursor?: AnalysisKindListCursorToken
-  ) {
-    const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
-    const previousKinds =
-      analysisKindDiscovery.status !== "idle" &&
-      analysisKindDiscovery.projectRef === project
-        ? analysisKindDiscovery.analysisKinds
-        : [];
-    const workflow = signedRequestLifetimes.begin("analysis-kind-discovery");
+  async function runAnalysisKindDiscovery(target: AnalysisKindReadTarget) {
+    const {
+      credential: currentCredential,
+      revision: currentCredentialRevision
+    } = readCredentialContext();
+    const scope = readCurrentProjectScope();
+    if (scope === undefined) return;
     if (
-      credential === null ||
-      !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
+      currentCredential === null ||
+      !previewMatchesCurrentCredential(
+        readPreview(),
+        currentCredentialRevision,
+        apiClientRef.current.origin
+      )
     ) {
-      setAnalysisKindDiscovery({
-        status: "invalid",
-        message: "Enter a valid HTTPS signing credential before loading analysis kinds.",
-        projectRef: project,
-        analysisKinds: previousKinds
-      });
-      signedRequestLifetimes.cancel("analysis-kind-discovery");
       return;
     }
-    setAnalysisKindDiscovery({
-      status: "running",
-      projectRef: project,
-      analysisKinds: previousKinds,
-      loadingMore: cursor !== undefined,
-      ...(cursor === undefined ? {} : { loadingCursor: cursor })
-    });
+    const currentDiscovery = readAnalysisKindDiscovery();
+    const admitted = admitReadTarget(
+      analysisKindPageTarget(currentDiscovery),
+      scope,
+      target,
+      currentDiscovery.status === "running",
+      sameProjectRequestScope
+    );
+    if (admitted === undefined) return;
+    const cursor = admitted.kind === "continuation" ? admitted.cursor : undefined;
+    const previousScope = analysisKindRequestScope(currentDiscovery);
+    const previousKinds =
+      previousScope !== undefined && sameProjectRequestScope(previousScope, scope)
+        ? currentDiscovery.status === "idle"
+          ? []
+          : currentDiscovery.analysisKinds
+        : [];
+    const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
+    const workflow = signedRequestLifetimes.begin("analysis-kind-discovery");
+    publishAnalysisKindDiscovery(
+      runningAnalysisKindDiscovery(scope, previousKinds, cursor)
+    );
     let requestSnapshot: ReadDeveloperSnapshot | null = null;
     let failurePhase!: ReadFailurePhase;
     try {
-      const url = ports.buildAnalysisKindListUrl(apiClient, {
-        projectRef: project,
+      const url = ports.buildAnalysisKindListUrl(apiClientRef.current, {
+        projectRef: scope.projectRef,
         limit: ANALYSIS_KIND_LIST_MAX_ITEMS,
         ...(cursor === undefined ? {} : { cursor })
       });
       const signed = await buildSignedBodylessContext<"GET">({
-        credential,
+        credential: currentCredential,
         url,
-        expectedApiOrigin: apiClient.origin,
+        expectedApiOrigin: scope.apiOrigin,
         ports,
         scopeSecrets: paginationRenderSecrets(
-          jobListRenderSecrets(project),
+          jobListRenderSecrets(scope.projectRef),
           cursor
         )
       });
@@ -1433,7 +1455,7 @@ export function NmrWorkspace({
       const result = await ports.runAnalysisKindList({
         method: "GET",
         url: signed.signedRequest.url,
-        expectedApiOrigin: apiClient.origin,
+        expectedApiOrigin: scope.apiOrigin,
         headers: signed.signedRequest.headers,
         signal: workflow.signal
       });
@@ -1441,13 +1463,13 @@ export function NmrWorkspace({
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
       const update = analysisKindDiscoveryUpdateFromResult(
         result,
-        project,
+        scope,
         previousKinds,
         signed.renderSecrets,
         cursor
       );
       const nextDiscovery = update.state;
-      setAnalysisKindDiscovery(nextDiscovery);
+      publishAnalysisKindDiscovery(nextDiscovery);
       if (
         nextDiscovery.status === "success" &&
         nextDiscovery.nextCursor === null &&
@@ -1479,10 +1501,10 @@ export function NmrWorkspace({
       const message = requestSnapshot === null
         ? safeDiscoveryActionError(error, "Analysis kinds could not be signed.")
         : "Analysis kinds could not be loaded.";
-      setAnalysisKindDiscovery({
+      publishAnalysisKindDiscovery({
         status: "invalid",
+        ...scope,
         message,
-        projectRef: project,
         analysisKinds: previousKinds,
         ...(cursor === undefined ? {} : { retryCursor: cursor })
       });
@@ -1498,47 +1520,39 @@ export function NmrWorkspace({
     }
   }
 
-  async function runJobListFromCurrentCredential(page?: JobListPageTarget) {
-    const currentProjectRef = projectRefRef.current;
-    if (currentProjectRef === null) {
-      publishJobList({
-        status: "not-ready",
-        message: "Select a project before listing jobs."
-      });
-      signedRequestLifetimes.cancel("job-list");
-      setDeveloperSnapshot(null);
-      return;
-    }
+  async function runJobListFromCurrentCredential(target: JobListReadTarget) {
+    const {
+      credential: currentCredential,
+      revision: currentCredentialRevision
+    } = readCredentialContext();
+    const scope = readCurrentProjectScope();
+    if (scope === undefined) return;
     if (
-      credential === null ||
-      !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
+      currentCredential === null ||
+      !previewMatchesCurrentCredential(
+        readPreview(),
+        currentCredentialRevision,
+        apiClientRef.current.origin
+      )
     ) {
-      publishJobList({
-        status: "not-ready",
-        message: "Enter a valid HTTPS signing credential before listing jobs."
-      });
-      signedRequestLifetimes.cancel("job-list");
-      setDeveloperSnapshot(null);
       return;
     }
-
-    const scope = {
-      apiOrigin: previousApiOrigin.current,
-      projectRef: currentProjectRef
-    } satisfies JobListRequestScope;
-    const admittedPage = page === undefined
-      ? undefined
-      : admitJobListPage(jobListRef.current, scope, page);
-    if (page !== undefined && admittedPage === undefined) return;
-    const cursor = admittedPage?.cursor;
+    const currentJobList = readJobList();
+    const admitted = admitReadTarget(
+      jobListPageTarget(currentJobList),
+      scope,
+      target,
+      currentJobList.status === "running",
+      sameProjectRequestScope
+    );
+    if (admitted === undefined) return;
+    const cursor = admitted.kind === "continuation" ? admitted.cursor : undefined;
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
     const workflow = signedRequestLifetimes.begin("job-list");
 
-    const currentJobList = jobListRef.current;
     const currentScope = jobListRequestScope(currentJobList);
     const previousResponse =
-      currentScope?.apiOrigin === scope.apiOrigin &&
-      currentScope.projectRef === scope.projectRef
+      currentScope !== undefined && sameProjectRequestScope(currentScope, scope)
         ? currentJobList.status === "success"
           ? currentJobList.response
           : currentJobList.status === "running"
@@ -1551,13 +1565,13 @@ export function NmrWorkspace({
     let requestSnapshot: ReadDeveloperSnapshot | null = null;
     let failurePhase!: ReadFailurePhase;
     try {
-      const url = ports.buildJobListUrl(apiClient, {
+      const url = ports.buildJobListUrl(apiClientRef.current, {
         projectRef: scope.projectRef,
         limit: JOB_LIST_MAX_ITEMS,
         ...(cursor === undefined ? {} : { cursor })
       });
       const signedJobList = await buildSignedBodylessContext<"GET">({
-        credential,
+        credential: currentCredential,
         url,
         expectedApiOrigin: scope.apiOrigin,
         ports,
@@ -1905,8 +1919,7 @@ export function NmrWorkspace({
   function acceptCancelledJobWithoutReceipt() {
     const observation = currentJobCancellationObservation(
       jobList,
-      apiClient.origin,
-      projectRef,
+      readCurrentProjectScope(),
       jobCancellation
     );
     if (observation === undefined) return;
@@ -1939,7 +1952,7 @@ export function NmrWorkspace({
     if (jobRef === null) return;
     const admittedPage = page === undefined
       ? undefined
-      : admitAnalysisResultPage(analysisResultsRef.current, jobRef, page);
+      : admitAnalysisResultPage(readAnalysisResults(), jobRef, page);
     if (page !== undefined && admittedPage === undefined) return;
     const cursor = admittedPage?.cursor;
     const currentDeveloperDetailsRunId = beginDeveloperDetailsRun();
@@ -1949,7 +1962,7 @@ export function NmrWorkspace({
     }
     const workflow = signedRequestLifetimes.begin("result-list");
     const previousResults = analysisResultItemsForJob(
-      analysisResultsRef.current,
+      readAnalysisResults(),
       jobRef
     );
     publishAnalysisResults({
@@ -2039,7 +2052,7 @@ export function NmrWorkspace({
 
   async function openAnalysisResult(candidate: AnalysisResultReadTarget) {
     const admitted = admitAnalysisResultRead(
-      analysisResultsRef.current,
+      readAnalysisResults(),
       selectedJobRefRef.current,
       candidate
     );
@@ -2504,6 +2517,12 @@ export function NmrWorkspace({
     credentialRevision,
     apiClient.origin
   );
+  const currentProjectScope = projectRequestScope(
+    apiClient.origin,
+    credentialRevision,
+    credential?.principalRef,
+    projectRef
+  );
   const jobCreateObservationAdmission =
     currentJobCreateObservationDecision();
   const admittedJobCreateObservation = admitJobCreateObservation(
@@ -2734,6 +2753,7 @@ export function NmrWorkspace({
       <WorkspacePanel
         preview={currentPreview}
         currentPrincipalRef={credential?.principalRef ?? null}
+        currentProjectScope={currentProjectScope}
         authenticationVerification={authenticationVerification}
         projectDiscovery={projectDiscovery}
         analysisKindDiscovery={analysisKindDiscovery}
@@ -2761,12 +2781,18 @@ export function NmrWorkspace({
         onLoadProjects={() => void runProjectDiscovery()}
         onLoadMoreProjects={(cursor) => void runProjectDiscovery(cursor)}
         onLoadAnalysisKinds={() => {
-          if (projectRef !== null) void runAnalysisKindDiscovery(projectRef);
+          if (currentProjectScope !== undefined) {
+            void runAnalysisKindDiscovery(refreshTarget(currentProjectScope));
+          }
         }}
-        onLoadMoreAnalysisKinds={(cursor) => {
-          if (projectRef !== null) void runAnalysisKindDiscovery(projectRef, cursor);
+        onLoadMoreAnalysisKinds={(page) => {
+          void runAnalysisKindDiscovery(page);
         }}
-        onRunJobList={() => void runJobListFromCurrentCredential()}
+        onRunJobList={() => {
+          if (currentProjectScope !== undefined) {
+            void runJobListFromCurrentCredential(refreshTarget(currentProjectScope));
+          }
+        }}
         onLoadMoreJobs={(page) => void runJobListFromCurrentCredential(page)}
         onSelectJob={selectJob}
         onBeginJobCancellation={beginJobCancellation}
@@ -2778,7 +2804,7 @@ export function NmrWorkspace({
               jobCancellation,
               credential?.principalRef ?? null
             ) ||
-            !isCurrentJobList(jobList, apiClient.origin, projectRef) ||
+            !isCurrentJobList(jobList, currentProjectScope) ||
             importMode !== null ||
             !jobList.response.jobs.some(
               (job) =>
@@ -2822,6 +2848,7 @@ export function NmrWorkspace({
 function WorkspacePanel({
   preview,
   currentPrincipalRef,
+  currentProjectScope,
   authenticationVerification,
   projectDiscovery,
   analysisKindDiscovery,
@@ -2879,6 +2906,7 @@ function WorkspacePanel({
 }: {
   preview: PreviewState;
   currentPrincipalRef: string | null;
+  currentProjectScope: ProjectRequestScope | undefined;
   authenticationVerification: AuthenticationVerificationState;
   projectDiscovery: ProjectDiscoveryState;
   analysisKindDiscovery: AnalysisKindDiscoveryState;
@@ -2906,7 +2934,7 @@ function WorkspacePanel({
   onLoadProjects: () => void;
   onLoadMoreProjects: (cursor: ProjectListCursorToken) => void;
   onLoadAnalysisKinds: () => void;
-  onLoadMoreAnalysisKinds: (cursor: AnalysisKindListCursorToken) => void;
+  onLoadMoreAnalysisKinds: (page: AnalysisKindPageTarget) => void;
   onRunJobList: () => void;
   onLoadMoreJobs: (page: JobListPageTarget) => void;
   onSelectJob: (jobRef: JobRef | null) => void;
@@ -3065,11 +3093,10 @@ function WorkspacePanel({
         : null;
   const selectedJob =
     retainedJobList?.jobs.find((job) => job.jobRef === selectedJobRef) ?? null;
-  const listCurrent = isCurrentJobList(jobList, apiOrigin, projectRef);
+  const listCurrent = isCurrentJobList(jobList, currentProjectScope);
   const cancellationObservation = currentJobCancellationObservation(
     jobList,
-    apiOrigin,
-    projectRef,
+    currentProjectScope,
     jobCancellation
   );
   const cancellationLifecycleCancelled =
@@ -3664,16 +3691,16 @@ function AnalysisKindDiscoveryView({
   disabled: boolean;
   onSelect: (analysisKindRef: AnalysisKindRef | null) => void;
   onReload: () => void;
-  onLoadMore: (cursor: AnalysisKindListCursorToken) => void;
+  onLoadMore: (page: AnalysisKindPageTarget) => void;
 }) {
   const kinds =
-    state.status === "idle" ? [] : state.analysisKinds;
-  const nextCursor =
-    state.status === "success"
-      ? state.nextCursor
-      : state.status === "running" && state.loadingMore
-        ? state.loadingCursor ?? null
-        : null;
+    state.status === "idle"
+      ? []
+      : state.analysisKinds;
+  const target = analysisKindPageTarget(state);
+  const visibleCursor = target?.cursor ?? (
+    state.status === "running" ? state.loadingCursor ?? null : null
+  );
   const displayedKinds =
     selectedAnalysisKindRef !== null &&
     !kinds.some((kind) => kind.analysisKindRef === selectedAnalysisKindRef) &&
@@ -3725,11 +3752,7 @@ function AnalysisKindDiscoveryView({
           <button
             type="button"
             className="secondary-button"
-            onClick={() =>
-              state.retryCursor === undefined
-                ? onReload()
-                : onLoadMore(state.retryCursor)
-            }
+            onClick={() => target === undefined ? onReload() : onLoadMore(target)}
             disabled={disabled}
           >
             Retry analysis kinds
@@ -3737,7 +3760,7 @@ function AnalysisKindDiscoveryView({
         </>
       ) : null}
       <p role="status">
-        {state.status === "running" && state.loadingMore
+        {state.status === "running" && state.loadingCursor !== undefined
           ? `Loading more analysis kinds; ${kinds.length} visible.`
           : `${kinds.length} enabled analysis kind${kinds.length === 1 ? "" : "s"} visible. Submission permission is checked when the Job is created.`}
       </p>
@@ -3767,12 +3790,14 @@ function AnalysisKindDiscoveryView({
           ))}
         </select>
       </label>
-      {nextCursor !== null ? (
+      {visibleCursor !== null ? (
         <button
           type="button"
           className="secondary-button"
           onClick={() => {
-            if (state.status !== "running" && !disabled) onLoadMore(nextCursor);
+            if (state.status !== "running" && !disabled && target !== undefined) {
+              onLoadMore(target);
+            }
           }}
           disabled={disabled}
           aria-disabled={disabled || state.status === "running"}
@@ -4935,12 +4960,30 @@ function projectDiscoveryStateFromResult(
 
 function analysisKindDiscoveryUpdateFromResult(
   result: AnalysisKindListResult,
-  projectRef: ResourceRef,
+  scope: ProjectRequestScope,
   previousKinds: AnalysisKindListItem[],
   secrets: readonly string[],
   retryCursor?: AnalysisKindListCursorToken
 ): ReadUpdate<AnalysisKindDiscoveryState> {
   if (result.status === "success") {
+    if (result.response.projectRef !== scope.projectRef) {
+      const rejection = {
+        cause: "malformed-response" as const,
+        responseStatus: result.httpStatus,
+        message: "Analysis-kind response Project did not match the request."
+      };
+      return {
+        state: {
+          status: "malformed-success",
+          ...scope,
+          httpStatus: result.httpStatus,
+          title: rejection.message,
+          analysisKinds: previousKinds,
+          ...(retryCursor === undefined ? {} : { retryCursor })
+        },
+        rejection
+      };
+    }
     const analysisKinds = appendExactUniqueBy(
       retryCursor === undefined ? [] : previousKinds,
       result.response.analysisKinds,
@@ -4958,7 +5001,7 @@ function analysisKindDiscoveryUpdateFromResult(
           status: "aggregation-conflict",
           httpStatus: result.httpStatus,
           title: rejection.message,
-          projectRef,
+          ...scope,
           analysisKinds: previousKinds,
           ...(retryCursor === undefined ? {} : { retryCursor })
         },
@@ -4969,7 +5012,7 @@ function analysisKindDiscoveryUpdateFromResult(
       state: {
         status: "success",
         httpStatus: result.httpStatus,
-        projectRef,
+        ...scope,
         analysisKinds,
         nextCursor: result.response.nextCursor
       },
@@ -4979,7 +5022,7 @@ function analysisKindDiscoveryUpdateFromResult(
   return {
     state: {
       ...discoveryFailureFromResult(result, secrets),
-      projectRef,
+      ...scope,
       analysisKinds: previousKinds,
       ...(retryCursor === undefined ? {} : { retryCursor })
     },
@@ -5047,7 +5090,7 @@ function discoveryMessage(state: DiscoveryFailure, fallback: string): string {
 
 function jobListUpdateFromResult(
   result: JobListResult,
-  scope: JobListRequestScope,
+  scope: ProjectRequestScope,
   secrets: readonly string[] = [],
   previousResponse: JobListSuccess | null = null,
   appendPage = false,
@@ -5194,7 +5237,7 @@ function markRetainedJobCancelled(
   state: JobListState,
   jobRef: JobRef
 ): JobListState {
-  if (state.status === "idle" || state.status === "not-ready") return state;
+  if (state.status === "idle") return state;
   const response = state.response;
   if (response === null || response === undefined) {
     return state.status === "running" ? { status: "idle" } : state;
@@ -5208,6 +5251,8 @@ function markRetainedJobCancelled(
       ? {
           status: "success",
           apiOrigin: state.apiOrigin,
+          credentialRevision: state.credentialRevision,
+          principalRef: state.principalRef,
           projectRef: state.projectRef,
           httpStatus: 200,
           response: patchedResponse
@@ -5215,6 +5260,8 @@ function markRetainedJobCancelled(
       : {
           status: "invalid",
           apiOrigin: state.apiOrigin,
+          credentialRevision: state.credentialRevision,
+          principalRef: state.principalRef,
           projectRef: state.projectRef,
           message:
             "Job refresh was interrupted after cancellation committed. Refresh Jobs before another lifecycle action.",
@@ -5473,7 +5520,6 @@ function jobListMessage(jobList: Exclude<JobListState, { status: "success" }>): 
     case "running":
       return "Listing jobs";
     case "invalid":
-    case "not-ready":
       return jobList.message;
     case "authentication-failure":
       return `Authentication failure (${jobList.httpStatus}): ${jobList.title}`;
