@@ -1,4 +1,5 @@
 import { parseCanonicalBase64 } from "../protocol/canonical-base64";
+import { isRecord } from "../protocol/object-shape";
 import { base64UrlEncode } from "./encoding";
 
 const ED25519_PKCS8_PREFIX = Uint8Array.from([
@@ -121,6 +122,21 @@ export async function importEd25519KeyPair(
   };
 }
 
+export function isNonExtractableEd25519SigningKey(
+  value: unknown
+): value is CryptoKey {
+  return (
+    isRecord(value) &&
+    value.type === "private" &&
+    value.extractable === false &&
+    isRecord(value.algorithm) &&
+    value.algorithm.name === ED25519_ALGORITHM.name &&
+    Array.isArray(value.usages) &&
+    value.usages.length === 1 &&
+    value.usages[0] === "sign"
+  );
+}
+
 async function spkiSha256Fingerprint(
   spkiDer: Uint8Array,
   subtle: Pick<SubtleCrypto, "digest">
@@ -193,13 +209,7 @@ function assertCanonicalFixedDer(
 }
 
 function assertSigningKeyInvariant(key: CryptoKey): void {
-  if (
-    key.type !== "private" ||
-    key.extractable ||
-    key.algorithm.name !== "Ed25519" ||
-    key.usages.length !== 1 ||
-    key.usages[0] !== "sign"
-  ) {
+  if (!isNonExtractableEd25519SigningKey(key)) {
     throw new Error("Imported Ed25519 signing key has invalid properties.");
   }
 }

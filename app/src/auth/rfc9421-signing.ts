@@ -1,5 +1,8 @@
 import { base64Encode, base64UrlDecode, base64UrlEncode } from "./encoding";
-import { signEd25519Bytes } from "./ed25519-key";
+import {
+  isNonExtractableEd25519SigningKey,
+  signEd25519Bytes
+} from "./ed25519-key";
 import type { ImportedSigningCredential } from "./client-signing-credential";
 import { createRequestNonce } from "./nonce";
 import { createSignatureTimestamps, type SignatureTimestamps } from "./timestamp";
@@ -477,16 +480,7 @@ function assertSfStringValue(value: string): void {
 }
 
 function assertSigningKeyInvariant(key: CryptoKey): void {
-  if (
-    typeof key !== "object" ||
-    key === null ||
-    key.type !== "private" ||
-    key.extractable !== false ||
-    key.algorithm?.name !== "Ed25519" ||
-    !Array.isArray(key.usages) ||
-    key.usages.length !== 1 ||
-    key.usages[0] !== "sign"
-  ) {
+  if (!isNonExtractableEd25519SigningKey(key)) {
     throw new Error(
       "RFC 9421 signing requires a non-extractable Ed25519 signing key."
     );
