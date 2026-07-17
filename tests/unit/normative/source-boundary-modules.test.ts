@@ -99,6 +99,16 @@ describe("source boundary modules", () => {
         JSON.stringify({ ...inputProblem, status: 403 })
       )
     ).toEqual({ status: 403, title: "HTTP 403" });
+    expect(
+      decodeProblem(
+        400,
+        "application/problem+json",
+        JSON.stringify({
+          ...inputProblem,
+          detail: "project_ref contains\u200bhidden formatting."
+        })
+      )
+    ).toEqual({ status: 400, title: "HTTP 400" });
   });
 
   it("derives the input-Problem status partition from the public contract", () => {

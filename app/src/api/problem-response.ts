@@ -5,7 +5,12 @@ import { isWellFormedUnicode, utf8ByteLength } from "../protocol/unicode";
 
 import {
   getPublicComponentResponse,
-  getPublicComponentSchema
+  getPublicComponentSchema,
+  readPublicStringExclusionContract,
+  readPublicStringSchemaContract,
+  readPublicStringShape,
+  type PublicStringExclusionContract,
+  type PublicStringSchemaContract
 } from "./public-contract-source";
 
 type StringBounds = Readonly<{
@@ -13,18 +18,14 @@ type StringBounds = Readonly<{
   maxLength: number;
 }>;
 
-type StringPattern = StringBounds & Readonly<{
-  pattern: string;
-  regexp: RegExp;
-}>;
+type StringPattern = StringBounds & PublicStringSchemaContract;
 
 type Utf8StringBounds = StringBounds & Readonly<{
   maxUtf8Bytes: number;
 }>;
 
-type DisallowedStringPattern = Utf8StringBounds & Readonly<{
-  disallowedRegexp: RegExp;
-}>;
+type DisallowedStringPattern =
+  Utf8StringBounds & PublicStringExclusionContract;
 
 type AdmittedProblemResponseShape = Readonly<{
   cacheControl: "no-store";
@@ -207,18 +208,15 @@ function isContractProblemJson(
   }
   return !inputProblem || (
     isStringPattern(value.code, contract.code) &&
-    typeof value.detail === "string" &&
+    contract.detail.matches(value.detail) &&
     isWellFormedUnicode(value.detail) &&
-    unicodeLength(value.detail) >= contract.detail.minLength &&
-    unicodeLength(value.detail) <= contract.detail.maxLength &&
-    utf8ByteLength(value.detail) <= contract.detail.maxUtf8Bytes &&
-    !contract.detail.disallowedRegexp.test(value.detail)
+    utf8ByteLength(value.detail) <= contract.detail.maxUtf8Bytes
   );
 }
 
 function isBoundedText(value: unknown, bounds: StringBounds): value is string {
   if (typeof value !== "string" || !isWellFormedUnicode(value)) return false;
-  const length = unicodeLength(value);
+  const length = [...value].length;
   return (
     length >= bounds.minLength &&
     length <= bounds.maxLength &&
@@ -227,17 +225,7 @@ function isBoundedText(value: unknown, bounds: StringBounds): value is string {
 }
 
 function isStringPattern(value: unknown, rule: StringPattern): value is string {
-  if (typeof value !== "string") return false;
-  const length = unicodeLength(value);
-  return (
-    length >= rule.minLength &&
-    length <= rule.maxLength &&
-    rule.regexp.test(value)
-  );
-}
-
-function unicodeLength(value: string): number {
-  return [...value].length;
+  return rule.matches(value);
 }
 
 function problemFromJson(
@@ -406,15 +394,22 @@ function requireClosedProblemSchema(
 function requireStringBounds(value: unknown): StringBounds {
   if (
     !isRecord(value) ||
-    !hasExactKeys(value, ["maxLength", "minLength", "type"]) ||
-    value.type !== "string" ||
-    !isPositiveInteger(value.minLength) ||
-    !isPositiveInteger(value.maxLength) ||
-    value.minLength > value.maxLength
+    !hasExactKeys(value, ["maxLength", "minLength", "type"])
   ) {
     throw incompatibleProblemContract();
   }
-  return { minLength: value.minLength, maxLength: value.maxLength };
+  try {
+    const shape = readPublicStringShape(value, "Problem string field");
+    if (
+      !isPositiveInteger(shape.minLength) ||
+      !isPositiveInteger(shape.maxLength)
+    ) {
+      throw incompatibleProblemContract();
+    }
+    return { minLength: shape.minLength, maxLength: shape.maxLength };
+  } catch {
+    throw incompatibleProblemContract();
+  }
 }
 
 function requireUtf8StringBounds(value: unknown): Utf8StringBounds {
@@ -454,7 +449,14 @@ function requireStringPattern(value: unknown): StringPattern {
     minLength: value.minLength,
     maxLength: value.maxLength
   });
-  return { ...bounds, pattern: value.pattern, regexp: validRegexp(value.pattern) };
+  try {
+    return {
+      ...readPublicStringSchemaContract(value, "Problem string field"),
+      ...bounds
+    };
+  } catch {
+    throw incompatibleProblemContract();
+  }
 }
 
 function requireDisallowedStringPattern(
@@ -481,10 +483,14 @@ function requireDisallowedStringPattern(
     maxLength: value.maxLength,
     "x-nmr-max-utf8-bytes": value["x-nmr-max-utf8-bytes"]
   });
-  return {
-    ...bounds,
-    disallowedRegexp: validRegexp(value.not.pattern)
-  };
+  try {
+    return {
+      ...readPublicStringExclusionContract(value, "Problem detail field"),
+      ...bounds
+    };
+  } catch {
+    throw incompatibleProblemContract();
+  }
 }
 
 function requireStandardProblemStatus(value: unknown): {
@@ -580,14 +586,6 @@ function sameStringSet(value: unknown, expected: readonly string[]): boolean {
     value.every((item) => typeof item === "string") &&
     new Set(value).size === value.length &&
     expected.every((item) => value.includes(item));
-}
-
-function validRegexp(pattern: string): RegExp {
-  try {
-    return new RegExp(pattern);
-  } catch {
-    throw incompatibleProblemContract();
-  }
 }
 
 function isPositiveInteger(value: unknown): value is number {

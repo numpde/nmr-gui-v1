@@ -33,19 +33,19 @@ export type PublicComponentSchemaId<Name extends string> = string & {
   readonly [publicComponentSchemaIdBrand]: Name;
 };
 
-export type PublicStringSchemaContract = Readonly<{
-  pattern: string;
+export type PublicStringShape = Readonly<{
   minLength?: number;
   maxLength?: number;
   format?: string;
+}>;
+
+export type PublicStringSchemaContract = Readonly<PublicStringShape & {
+  pattern: string;
   matches: (value: unknown) => value is string;
 }>;
 
-export type PublicStringExclusionContract = Readonly<{
+export type PublicStringExclusionContract = Readonly<PublicStringShape & {
   excludedPattern: string;
-  minLength?: number;
-  maxLength?: number;
-  format?: string;
   matches: (value: unknown) => value is string;
 }>;
 
@@ -131,7 +131,7 @@ export function requirePublicStringSchemaContract(
   );
 }
 
-function readPublicStringSchemaContract(
+export function readPublicStringSchemaContract(
   schema: unknown,
   description: string
 ): PublicStringSchemaContract {
@@ -151,8 +151,16 @@ function readPublicStringSchemaContract(
 export function requirePublicStringExclusionContract(
   name: string
 ): PublicStringExclusionContract {
-  const description = `API contract ${name}`;
-  const schema = getPublicComponentSchema(name);
+  return readPublicStringExclusionContract(
+    getPublicComponentSchema(name),
+    `API contract ${name}`
+  );
+}
+
+export function readPublicStringExclusionContract(
+  schema: unknown,
+  description: string
+): PublicStringExclusionContract {
   const shape = readPublicStringShape(schema, description);
   const exclusion = isRecord(schema) ? schema.not : undefined;
   if (
@@ -198,13 +206,7 @@ function isNonNegativeInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
-type PublicStringShape = Readonly<{
-  minLength?: number;
-  maxLength?: number;
-  format?: string;
-}>;
-
-function readPublicStringShape(
+export function readPublicStringShape(
   schema: unknown,
   description: string
 ): PublicStringShape {
