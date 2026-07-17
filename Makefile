@@ -533,6 +533,16 @@ define CHECK_INTEGRATION_STATUS
 		--working-dir "$$(realpath "$(RUNTIME_COMPOSE_WORKING_DIR)")" $(5)
 endef
 
+define DOWN_OWNED_PROJECT
+	@mapfile -t container_ids < <($(1) docker ps --all --quiet \
+		--filter "label=com.docker.compose.project=$(3)"); \
+	if [ "$${#container_ids[@]}" -eq 0 ]; then exit 0; fi; \
+	$(1) $(MAKE) --no-print-directory "guard-project-ownership/$(2)"; \
+	$(1) NMR_GUI_EDGE_NETWORK=__nmr_gui_down_unused__ \
+		NMR_API_ORIGIN=https://down.invalid \
+		$(FINAL_IMAGE_ENV) $(4) down --remove-orphans
+endef
+
 npm-deps/image/build-from-package-lock: guard-docker-base-images/npm-deps-present guard-non-root-host-writes
 	@mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
 	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
@@ -597,6 +607,7 @@ integration/dev/up:
 	@$(MAKE) --no-print-directory integration/dev/check; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
 		$(MAKE) --no-print-directory npm-deps/image/ensure-built-from-package-lock; \
+	$(MAKE) --no-print-directory guard-integration-docker-context; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
 		docker network inspect -- "$${NMR_GUI_EDGE_NETWORK}" >/dev/null; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
@@ -618,6 +629,7 @@ integration/web/up:
 		printf '%s\n' 'Checkout changed while building the admitted web image; refusing to start it.' >&2; \
 		exit 2; \
 	fi; \
+	$(MAKE) --no-print-directory guard-integration-docker-context; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
 		docker network inspect -- "$${NMR_GUI_EDGE_NETWORK}" >/dev/null; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
@@ -629,20 +641,10 @@ integration/web/up:
 	$(MAKE) --no-print-directory integration/web/status
 
 _integration/dev/down: guard-integration-docker-context
-	@DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
-		$(MAKE) --no-print-directory guard-project-ownership/dev; \
-	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
-		NMR_GUI_EDGE_NETWORK=__nmr_gui_down_unused__ \
-		NMR_API_ORIGIN=https://down.invalid \
-		$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) down --remove-orphans
+	$(call DOWN_OWNED_PROJECT,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",dev,$(DEV_COMPOSE_PROJECT),$(DEV_COMPOSE))
 
 _integration/web/down: guard-integration-docker-context
-	@DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
-		$(MAKE) --no-print-directory guard-project-ownership/web; \
-	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
-		NMR_GUI_EDGE_NETWORK=__nmr_gui_down_unused__ \
-		NMR_API_ORIGIN=https://down.invalid \
-		$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) down --remove-orphans
+	$(call DOWN_OWNED_PROJECT,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",web,$(WEB_COMPOSE_PROJECT),$(WEB_COMPOSE))
 
 dev/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
 	@$(MAKE) --no-print-directory guard-project-ownership/dev
@@ -650,10 +652,7 @@ dev/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
 	$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) up --remove-orphans dev
 
 dev/down:
-	@$(MAKE) --no-print-directory guard-project-ownership/dev
-	NMR_GUI_EDGE_NETWORK=__nmr_gui_down_unused__ \
-	NMR_API_ORIGIN=https://down.invalid \
-	$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) down --remove-orphans
+	$(call DOWN_OWNED_PROJECT,,dev,$(DEV_COMPOSE_PROJECT),$(DEV_COMPOSE))
 
 dev/solo/up: guard-nmr-api-origin-https npm-deps/image/ensure-built-from-package-lock
 	$(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) up --remove-orphans dev
@@ -746,10 +745,7 @@ web/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
 	$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) up --remove-orphans web
 
 web/down:
-	@$(MAKE) --no-print-directory guard-project-ownership/web
-	NMR_GUI_EDGE_NETWORK=__nmr_gui_down_unused__ \
-	NMR_API_ORIGIN=https://down.invalid \
-	$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) down --remove-orphans
+	$(call DOWN_OWNED_PROJECT,,web,$(WEB_COMPOSE_PROJECT),$(WEB_COMPOSE))
 
 api-contract/update-from-api-repo: guard-non-root-host-writes guard-docker-base-images/node-present guard-api-contract-update-worktree guard-api-contract-sibling-artifact
 	@input_dir="$$(mktemp -d)"; \
