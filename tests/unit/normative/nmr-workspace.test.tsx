@@ -2833,6 +2833,34 @@ describe("NMR workspace credential and signed workflows", () => {
     }
   );
 
+  it("admits only one current Job-reference observation command", async () => {
+    const user = userEvent.setup();
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "unconfirmed",
+      cause: "network-error",
+      message: "The API did not confirm acceptance."
+    }));
+    const runJobRead = vi.fn(
+      () => new Promise<JobReadResult>(() => {})
+    );
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobCreate,
+      runJobRead
+    }} />);
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+    await user.click(await screen.findByRole("button", {
+      name: "Stop tracking submission"
+    }));
+    const check = screen.getByRole("button", { name: "Check Job reference" });
+
+    fireEvent.click(check);
+    fireEvent.click(check);
+
+    await waitFor(() => expect(runJobRead).toHaveBeenCalledOnce());
+  });
+
   it("abandons an in-flight exact observation when starting a different submission", async () => {
     const user = userEvent.setup();
     let observationSignal!: AbortSignal;
