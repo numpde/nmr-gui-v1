@@ -351,11 +351,23 @@ function VerifiedResultView({
     }
     const bytes = new Uint8Array(response.canonicalResultBytes.byteLength);
     bytes.set(response.canonicalResultBytes);
-    const url = URL.createObjectURL(
-      new Blob([bytes.buffer], {
-        type: preview.kind === "json" ? "application/json" : "application/octet-stream"
-      })
-    );
+    let url: string;
+    try {
+      url = URL.createObjectURL(
+        new Blob([bytes.buffer], {
+          type: preview.kind === "json" ? "application/json" : "application/octet-stream"
+        })
+      );
+    } catch {
+      // Blob URL support is a runtime capability: browsers may expose the API
+      // but reject allocation. Keep the verified result visible in that case.
+      setDownload({
+        source: response.canonicalResultBytes,
+        kind: preview.kind,
+        url: null
+      });
+      return;
+    }
     setDownload({
       source: response.canonicalResultBytes,
       kind: preview.kind,

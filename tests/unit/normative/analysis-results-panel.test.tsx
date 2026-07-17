@@ -540,6 +540,30 @@ describe("AnalysisResultsPanel", () => {
       screen.queryByRole("link", { name: "Download verified result" })
     ).toBeNull();
   });
+
+  it("keeps verified results visible when Blob URL allocation fails", () => {
+    vi.mocked(URL.createObjectURL).mockImplementation(() => {
+      throw new DOMException("Blob URL allocation denied.", "NotSupportedError");
+    });
+    render(
+      <AnalysisResultsPanel
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, results: [item], nextCursor: null }}
+        readState={{
+          status: "success",
+          ...JOB_SCOPE,
+          response: readSuccess(new Uint8Array([0xff, 0x00]))
+        }}
+        disabled={false}
+        {...handlers}
+      />
+    );
+
+    expect(screen.getByText(/Binary result: 2 bytes verified/)).toBeTruthy();
+    expect(screen.getByText(
+      "Verified-result download is not supported by this browser."
+    )).toBeTruthy();
+  });
 });
 
 function readSuccess(
