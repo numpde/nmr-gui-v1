@@ -169,6 +169,24 @@ describe("project-list API boundary", () => {
     });
   });
 
+  it("does not misreport a decoder defect as malformed server data", async () => {
+    const responseBody = body();
+    const parser = vi.spyOn(JSON, "parse").mockImplementationOnce(() => {
+      throw new Error("decoder defect");
+    });
+    try {
+      await expect(runProjectList(
+        request(),
+        vi.fn(async () => new Response(responseBody, {
+          status: 200,
+          headers: { "content-type": "application/json", "cache-control": "no-store" }
+        }))
+      )).rejects.toThrow("decoder defect");
+    } finally {
+      parser.mockRestore();
+    }
+  });
+
   it("rethrows fetch cancellation instead of mapping it to network-error", async () => {
     const controller = new AbortController();
     controller.abort();

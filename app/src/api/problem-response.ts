@@ -1,6 +1,6 @@
 import { isMediaType } from "../protocol/media-type";
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
-import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
+import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 import { isWellFormedUnicode, utf8ByteLength } from "../protocol/unicode";
 
 import {
@@ -173,29 +173,22 @@ function decodeProblemResponse(
   bodyText: string
 ): DecodedProblemResponse {
   if (isMediaType(contentType, shape.contentType)) {
-    try {
-      const parsed = parseJsonWithUniqueObjectNames(bodyText);
-      if (isRecord(parsed)) {
-        const authoritative = isContractProblemJson(shape, status, parsed);
-        const informative =
-          !authoritative && isInformativeProblemJson(status, parsed);
-        return {
-          problem: authoritative
-            ? problemFromJson(status, parsed)
-            : informative
-            ? problemFromInformativeJson(status, parsed)
-            : httpStatusProblem(status),
-          source: authoritative
-            ? "problem-json"
-            : informative
-            ? "informative-problem-json"
-            : "fallback"
-        };
-      }
-    } catch {
+    const parsed = tryParseJsonWithUniqueObjectNames(bodyText);
+    if (parsed.ok && isRecord(parsed.value)) {
+      const authoritative = isContractProblemJson(shape, status, parsed.value);
+      const informative =
+        !authoritative && isInformativeProblemJson(status, parsed.value);
       return {
-        problem: httpStatusProblem(status),
-        source: "fallback"
+        problem: authoritative
+          ? problemFromJson(status, parsed.value)
+          : informative
+          ? problemFromInformativeJson(status, parsed.value)
+          : httpStatusProblem(status),
+        source: authoritative
+          ? "problem-json"
+          : informative
+          ? "informative-problem-json"
+          : "fallback"
       };
     }
   }

@@ -1,4 +1,4 @@
-import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
+import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import {
   isAnalysisKindRef,
@@ -100,42 +100,38 @@ function decodeAnalysisKindListSuccess(
   bodyText: string,
   scope: { projectRef: ProjectRef; limit: number }
 ): AnalysisKindListResult {
-  try {
-    if (httpStatus !== 200) return malformedSuccess(httpStatus);
-    const value = parseJsonWithUniqueObjectNames(bodyText);
-    if (
-      !isRecord(value) ||
-      !hasExactKeys(value, ANALYSIS_KIND_LIST_RESPONSE_KEYS) ||
-      value.schema_id !== ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID ||
-      !isProjectRef(value.project_ref) ||
-      value.project_ref !== scope.projectRef ||
-      !Array.isArray(value.analysis_kinds) ||
-      value.analysis_kinds.length > scope.limit ||
-      !isAnalysisKindListCursorTokenOrNull(value.next_cursor)
-    ) {
-      return malformedSuccess(httpStatus);
-    }
-    const analysisKinds = parseUniqueArrayItems(
-      value.analysis_kinds,
-      parseAnalysisKindListItem,
-      (item) => item.analysisKindRef
-    );
-    if (analysisKinds === undefined) {
-      return malformedSuccess(httpStatus);
-    }
-    return {
-      status: "success",
-      httpStatus,
-      response: {
-        schemaId: ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
-        projectRef: value.project_ref,
-        analysisKinds,
-        nextCursor: value.next_cursor
-      }
-    };
-  } catch {
+  if (httpStatus !== 200) return malformedSuccess(httpStatus);
+  const parsed = tryParseJsonWithUniqueObjectNames(bodyText);
+  if (!parsed.ok) return malformedSuccess(httpStatus);
+  const value = parsed.value;
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, ANALYSIS_KIND_LIST_RESPONSE_KEYS) ||
+    value.schema_id !== ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID ||
+    !isProjectRef(value.project_ref) ||
+    value.project_ref !== scope.projectRef ||
+    !Array.isArray(value.analysis_kinds) ||
+    value.analysis_kinds.length > scope.limit ||
+    !isAnalysisKindListCursorTokenOrNull(value.next_cursor)
+  ) {
     return malformedSuccess(httpStatus);
   }
+  const analysisKinds = parseUniqueArrayItems(
+    value.analysis_kinds,
+    parseAnalysisKindListItem,
+    (item) => item.analysisKindRef
+  );
+  if (analysisKinds === undefined) return malformedSuccess(httpStatus);
+  return {
+    status: "success",
+    httpStatus,
+    response: {
+      schemaId: ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
+      projectRef: value.project_ref,
+      analysisKinds,
+      nextCursor: value.next_cursor
+    }
+  };
 }
 
 function parseAnalysisKindListItem(

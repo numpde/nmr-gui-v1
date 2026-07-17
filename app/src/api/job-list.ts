@@ -1,4 +1,4 @@
-import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
+import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
 import { isProjectRef, type ProjectRef } from "./project-ref";
@@ -87,27 +87,16 @@ function decodeJobListSuccess(
   expectedProjectRef: string,
   requestedLimit: number
 ): JobListResult {
-  try {
-    if (httpStatus !== 200) {
-      return malformedSuccess(httpStatus);
-    }
-    const parsed = parseJsonWithUniqueObjectNames(bodyText);
-    const response = parseJobListResponse(
-      parsed,
-      expectedProjectRef,
-      requestedLimit
-    );
-    if (response === undefined) {
-      return malformedSuccess(httpStatus);
-    }
-    return {
-      status: "success",
-      httpStatus,
-      response
-    };
-  } catch {
-    return malformedSuccess(httpStatus);
-  }
+  if (httpStatus !== 200) return malformedSuccess(httpStatus);
+  const parsed = tryParseJsonWithUniqueObjectNames(bodyText);
+  if (!parsed.ok) return malformedSuccess(httpStatus);
+  const response = parseJobListResponse(
+    parsed.value,
+    expectedProjectRef,
+    requestedLimit
+  );
+  if (response === undefined) return malformedSuccess(httpStatus);
+  return { status: "success", httpStatus, response };
 }
 
 function parseJobListResponse(

@@ -1,4 +1,4 @@
-import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
+import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
 import {
@@ -112,43 +112,39 @@ function decodeSuccess(
   bodyText: string,
   scope: { jobRef: JobRef; limit: number }
 ): JobAnalysisResultListResult {
-  try {
-    if (httpStatus !== 200) return malformedSuccess(httpStatus);
-    const value = parseJsonWithUniqueObjectNames(bodyText);
-    if (
-      !isRecord(value) ||
-      !hasExactKeys(value, JOB_ANALYSIS_RESULT_LIST_RESPONSE_KEYS) ||
-      value.schema_id !== JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID ||
-      !isJobRef(value.job_ref) ||
-      value.job_ref !== scope.jobRef ||
-      !Array.isArray(value.results) ||
-      value.results.length > scope.limit ||
-      !isAnalysisResultListCursorTokenOrNull(value.next_cursor)
-    ) {
-      return malformedSuccess(httpStatus);
-    }
-    const maxResultBytes = getAnalysisResultMaxBytes();
-    const results = parseUniqueArrayItems(
-      value.results,
-      (item) => parseItem(item, maxResultBytes),
-      (item) => item.analysisResultRef
-    );
-    if (results === undefined) {
-      return malformedSuccess(httpStatus);
-    }
-    return {
-      status: "success",
-      httpStatus,
-      response: {
-        schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
-        jobRef: value.job_ref,
-        results,
-        nextCursor: value.next_cursor
-      }
-    };
-  } catch {
+  if (httpStatus !== 200) return malformedSuccess(httpStatus);
+  const parsed = tryParseJsonWithUniqueObjectNames(bodyText);
+  if (!parsed.ok) return malformedSuccess(httpStatus);
+  const value = parsed.value;
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, JOB_ANALYSIS_RESULT_LIST_RESPONSE_KEYS) ||
+    value.schema_id !== JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID ||
+    !isJobRef(value.job_ref) ||
+    value.job_ref !== scope.jobRef ||
+    !Array.isArray(value.results) ||
+    value.results.length > scope.limit ||
+    !isAnalysisResultListCursorTokenOrNull(value.next_cursor)
+  ) {
     return malformedSuccess(httpStatus);
   }
+  const maxResultBytes = getAnalysisResultMaxBytes();
+  const results = parseUniqueArrayItems(
+    value.results,
+    (item) => parseItem(item, maxResultBytes),
+    (item) => item.analysisResultRef
+  );
+  if (results === undefined) return malformedSuccess(httpStatus);
+  return {
+    status: "success",
+    httpStatus,
+    response: {
+      schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
+      jobRef: value.job_ref,
+      results,
+      nextCursor: value.next_cursor
+    }
+  };
 }
 
 function parseItem(

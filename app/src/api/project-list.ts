@@ -1,4 +1,4 @@
-import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
+import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
 import { isProjectRef, type ProjectRef } from "./project-ref";
@@ -84,39 +84,35 @@ function decodeProjectListSuccess(
   bodyText: string,
   requestedLimit: number
 ): ProjectListResult {
-  try {
-    if (httpStatus !== 200) return malformedSuccess(httpStatus);
-    const value = parseJsonWithUniqueObjectNames(bodyText);
-    if (
-      !isRecord(value) ||
-      !hasExactKeys(value, PROJECT_LIST_RESPONSE_KEYS) ||
-      value.schema_id !== PROJECT_LIST_RESPONSE_SCHEMA_ID ||
-      !Array.isArray(value.projects) ||
-      value.projects.length > requestedLimit ||
-      !isProjectListCursorTokenOrNull(value.next_cursor)
-    ) {
-      return malformedSuccess(httpStatus);
-    }
-    const projects = parseUniqueArrayItems(
-      value.projects,
-      parseProjectListItem,
-      (project) => project.projectRef
-    );
-    if (projects === undefined) {
-      return malformedSuccess(httpStatus);
-    }
-    return {
-      status: "success",
-      httpStatus,
-      response: {
-        schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
-        projects,
-        nextCursor: value.next_cursor
-      }
-    };
-  } catch {
+  if (httpStatus !== 200) return malformedSuccess(httpStatus);
+  const parsed = tryParseJsonWithUniqueObjectNames(bodyText);
+  if (!parsed.ok) return malformedSuccess(httpStatus);
+  const value = parsed.value;
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, PROJECT_LIST_RESPONSE_KEYS) ||
+    value.schema_id !== PROJECT_LIST_RESPONSE_SCHEMA_ID ||
+    !Array.isArray(value.projects) ||
+    value.projects.length > requestedLimit ||
+    !isProjectListCursorTokenOrNull(value.next_cursor)
+  ) {
     return malformedSuccess(httpStatus);
   }
+  const projects = parseUniqueArrayItems(
+    value.projects,
+    parseProjectListItem,
+    (project) => project.projectRef
+  );
+  if (projects === undefined) return malformedSuccess(httpStatus);
+  return {
+    status: "success",
+    httpStatus,
+    response: {
+      schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
+      projects,
+      nextCursor: value.next_cursor
+    }
+  };
 }
 
 function parseProjectListItem(value: unknown): ProjectListItem | undefined {

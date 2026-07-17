@@ -1,4 +1,4 @@
-import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
+import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import type { ApiClient } from "./client";
@@ -70,28 +70,26 @@ function decodeJobReadSuccess(
   bodyText: string,
   expectedJobRef: JobRef
 ): JobReadResult {
-  try {
-    if (httpStatus !== 200) return malformedSuccess(httpStatus);
-    const value = parseJsonWithUniqueObjectNames(bodyText);
-    if (
-      !isRecord(value) ||
-      !hasExactKeys(value, JOB_READ_RESPONSE_KEYS) ||
-      value.schema_id !== JOB_READ_RESPONSE_SCHEMA_ID
-    ) {
-      return malformedSuccess(httpStatus);
-    }
-    const job = parseJobSnapshot(value.job);
-    if (job === undefined || job.jobRef !== expectedJobRef) {
-      return malformedSuccess(httpStatus);
-    }
-    return {
-      status: "success",
-      httpStatus,
-      response: { schemaId: JOB_READ_RESPONSE_SCHEMA_ID, job }
-    };
-  } catch {
+  if (httpStatus !== 200) return malformedSuccess(httpStatus);
+  const parsed = tryParseJsonWithUniqueObjectNames(bodyText);
+  if (!parsed.ok) return malformedSuccess(httpStatus);
+  const value = parsed.value;
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, JOB_READ_RESPONSE_KEYS) ||
+    value.schema_id !== JOB_READ_RESPONSE_SCHEMA_ID
+  ) {
     return malformedSuccess(httpStatus);
   }
+  const job = parseJobSnapshot(value.job);
+  if (job === undefined || job.jobRef !== expectedJobRef) {
+    return malformedSuccess(httpStatus);
+  }
+  return {
+    status: "success",
+    httpStatus,
+    response: { schemaId: JOB_READ_RESPONSE_SCHEMA_ID, job }
+  };
 }
 
 function malformedSuccess(httpStatus: number): JobReadResult {
