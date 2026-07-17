@@ -1,7 +1,7 @@
 GUI INTEGRATION BOUNDARY PLAN
 =============================
 
-Status: proposed
+Status: implemented
 Date: 2026-07-17
 
 Boundary
@@ -202,9 +202,10 @@ Implementation plan
    attached operator up and separate network admission from up-time existence.
 4. Add the state checker, eight thin adapters, and concise coordinator-interface
    help which states that the current wizard uses only check/up.
-5. Protect behavior at three levels: pure desired/observed fixtures; table-driven
-   handoff, ownership, deadline, and exit-mapping tests with fake tools; and one
-   opt-in disposable-daemon `up -> status -> down` rehearsal for each lane.
+5. Protect behavior with table-driven desired/observed CLI fixtures in a
+   locked-down container and an explicit disposable-daemon rehearsal covering
+   pre-network admission, `up -> status -> down`, repeat down, and refusal to
+   tear down a foreign-owned project.
 
 Structural tests protect the exact public inventory, thin delegation, and
 rendered topology. They must not freeze Make recipe spelling or replace runtime
