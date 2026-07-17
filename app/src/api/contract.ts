@@ -3,7 +3,6 @@ import {
   ANALYSIS_KIND_REF_MIN_LENGTH,
   ANALYSIS_KIND_REF_PATTERN,
   isAnalysisKindRef,
-  requireAnalysisKindRef,
   type AnalysisKindRef
 } from "./analysis-kind-ref";
 import {
@@ -89,6 +88,7 @@ import {
   requirePublicStringPropertyPattern,
   type PublicApiOperation
 } from "./public-contract-source";
+import { RequestInputError } from "./request-input-error";
 const AUTHENTICATION_VERIFICATION_PATH_TEMPLATE =
   "/v1/authentication/verify";
 const AUTHENTICATION_VERIFICATION_EXTENSIONS = new Set([
@@ -1345,21 +1345,39 @@ export function parseJobSpecificationJson(value: string): JsonIntegerTree {
     parsed = parseJsonWithUniqueObjectNames(value);
   } catch (error) {
     if (error instanceof DuplicateJsonObjectNameError) {
-      throw new Error(
+      throw new RequestInputError(
         "Job-create specification must not contain duplicate object names."
       );
     }
-    throw new Error("Job-create specification must be valid JSON.");
+    throw new RequestInputError(
+      "Job-create specification must be valid JSON."
+    );
   }
   return normalizeJsonIntegerTree(parsed, maximumDepth);
 }
 
 export function buildJobCreateBody(body: JobCreateRequestBody): string {
   const operation = getJobCreateContractOperation();
-  requireJobRef("Job-create job_ref", body.jobRef);
-  requirePublicNonEmptyText("operation_ref", body.operationRef);
-  requirePublicNonEmptyText("project_ref", body.projectRef);
-  requireAnalysisKindRef("Job-create analysis_kind_ref", body.analysisKindRef);
+  if (!isJobRef(body.jobRef)) {
+    throw new RequestInputError(
+      "Job-create job_ref must match the API JobRef contract."
+    );
+  }
+  if (!isPublicNonEmptyText(body.operationRef)) {
+    throw new RequestInputError(
+      "Job-create operation_ref must be public non-empty text."
+    );
+  }
+  if (!isPublicNonEmptyText(body.projectRef)) {
+    throw new RequestInputError(
+      "Job-create project_ref must be public non-empty text."
+    );
+  }
+  if (!isAnalysisKindRef(body.analysisKindRef)) {
+    throw new RequestInputError(
+      "Job-create analysis_kind_ref must match the API AnalysisKindRef contract."
+    );
+  }
   const specification = normalizeJsonIntegerTree(
     body.specification,
     getJobSpecificationMaxDepth()
@@ -1425,7 +1443,9 @@ function assertJobCreateBodyBudget(
     throw new Error("API contract job-create operation must have a body budget.");
   }
   if (byteLength(bodyText) > maxBodyBytes) {
-    throw new Error("Job-create body exceeds the API contract body budget.");
+    throw new RequestInputError(
+      "Job-create body exceeds the API contract body budget."
+    );
   }
 }
 
@@ -1449,7 +1469,7 @@ function assertJobSpecificationEnvelopeBudget(
   canonicalEnvelope.specification = specification;
   const envelope = serializeJsonIntegerTreeInCanonicalOrder(canonicalEnvelope);
   if (byteLength(envelope) > getJobSpecificationMaxCanonicalEnvelopeBytes()) {
-    throw new Error(
+    throw new RequestInputError(
       "Job-create specification exceeds the API contract canonical envelope budget."
     );
   }
@@ -1465,7 +1485,9 @@ export function buildJobListPath(query: JobListQuery): `/${string}` {
   const operation = getJobListContractOperation();
   const projectRef = query.projectRef;
   if (!isPublicNonEmptyText(projectRef)) {
-    throw new Error("Project reference is required for the job-list query.");
+    throw new RequestInputError(
+      "Project reference is required for the job-list query."
+    );
   }
   const queryParts = [`project_ref=${encodeQueryComponent(projectRef)}`];
   if (query.limit !== undefined) {
@@ -1855,12 +1877,6 @@ export function encodeQueryComponent(value: string): string {
 
 function byteLength(value: string): number {
   return new TextEncoder().encode(value).length;
-}
-
-function requirePublicNonEmptyText(name: string, value: unknown): asserts value is string {
-  if (!isPublicNonEmptyText(value)) {
-    throw new Error(`Job-create ${name} must be public non-empty text.`);
-  }
 }
 
 function hasRequiredQueryParameter(parameters: unknown, name: string): boolean {
@@ -2763,26 +2779,34 @@ function normalizeJsonIntegerTree(
   }
   if (typeof value === "string") {
     if (isWellFormedUnicode(value)) return value;
-    throw new Error("Job-create specification strings must be valid Unicode.");
+    throw new RequestInputError(
+      "Job-create specification strings must be valid Unicode."
+    );
   }
   if (typeof value === "number") {
     // Browser JSON numbers outside Number.isSafeInteger cannot be preserved as
     // exact integer values, so reject them before signing.
     if (Number.isSafeInteger(value)) return jsonInteger(value);
-    throw new Error("Job-create specification must be a JSON integer tree.");
+    throw new RequestInputError(
+      "Job-create specification must be a JSON integer tree."
+    );
   }
   if (Array.isArray(value)) {
     assertSpecificationContainerDepth(depth, maximumDepth);
     const items = jsonArrayDataItems(value);
     if (items === undefined) {
-      throw new Error("Job-create specification must be a JSON integer tree.");
+      throw new RequestInputError(
+        "Job-create specification must be a JSON integer tree."
+      );
     }
     return items.map((item) =>
       normalizeJsonIntegerTree(item, maximumDepth, depth + 1)
     );
   }
   if (!isPlainJsonObject(value)) {
-    throw new Error("Job-create specification must be a JSON integer tree.");
+    throw new RequestInputError(
+      "Job-create specification must be a JSON integer tree."
+    );
   }
   assertSpecificationContainerDepth(depth, maximumDepth);
   const normalized: Record<string, JsonIntegerTree> = Object.create(null);
@@ -2791,10 +2815,14 @@ function normalizeJsonIntegerTree(
   )) {
     if (!descriptor.enumerable) continue;
     if (!isWellFormedUnicode(key)) {
-      throw new Error("Job-create specification object names must be valid Unicode.");
+      throw new RequestInputError(
+        "Job-create specification object names must be valid Unicode."
+      );
     }
     if (!("value" in descriptor)) {
-      throw new Error("Job-create specification must be a JSON integer tree.");
+      throw new RequestInputError(
+        "Job-create specification must be a JSON integer tree."
+      );
     }
     normalized[key] = normalizeJsonIntegerTree(
       descriptor.value,
@@ -2829,7 +2857,9 @@ function assertJsonContainerDepth(
     } else if (character === "[" || character === "{") {
       depth += 1;
       if (depth > maximumContainerDepth) {
-        throw new Error(specificationDepthError(specificationMaximumDepth));
+        throw new RequestInputError(
+          specificationDepthError(specificationMaximumDepth)
+        );
       }
     } else if (character === "]" || character === "}") {
       depth -= 1;
@@ -2842,7 +2872,7 @@ function assertSpecificationContainerDepth(
   maximumDepth: number
 ): void {
   if (depth >= maximumDepth) {
-    throw new Error(specificationDepthError(maximumDepth));
+    throw new RequestInputError(specificationDepthError(maximumDepth));
   }
 }
 

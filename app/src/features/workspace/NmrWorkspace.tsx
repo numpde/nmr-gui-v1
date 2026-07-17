@@ -32,7 +32,6 @@ import {
   ANALYSIS_KIND_LIST_MAX_ITEMS,
   JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS,
   JOB_LIST_MAX_ITEMS,
-  getJobSpecificationMaxDepth,
   parseJobSpecificationJson,
   PROJECT_LIST_MAX_ITEMS
 } from "../../api/contract";
@@ -109,6 +108,7 @@ import {
   type JobRef
 } from "../../api/job-ref";
 import type { ResourceRef } from "../../api/resource-ref";
+import { RequestInputError } from "../../api/request-input-error";
 import {
   buildJobListUrl,
   runJobList,
@@ -4855,10 +4855,10 @@ function prepareJobCreateContext({
 }): PreparedJobCreateAttempt {
   const specification = parseJobSpecificationJson(draft.specificationJson);
   if (draft.identity === null) {
-    throw new Error("Job-create identity is not ready.");
+    throw new RequestInputError("Job-create identity is not ready.");
   }
   if (draft.analysisKindRef === null) {
-    throw new Error("Job-create analysis kind is not selected.");
+    throw new RequestInputError("Job-create analysis kind is not selected.");
   }
   const { jobRef, operationRef } = draft.identity;
   const body = ports.buildUnsignedJobCreateBody({
@@ -5072,37 +5072,11 @@ function credentialImportStatus(
 }
 
 function safeSignedActionError(error: unknown, fallback: string): string {
-  if (!(error instanceof Error)) {
-    return fallback;
-  }
-  const safeMessages = new Set([
-    "Project reference is required for the job-list query."
-  ]);
-  return safeMessages.has(error.message) ? error.message : fallback;
+  return error instanceof RequestInputError ? error.message : fallback;
 }
 
 function safeJobCreateActionError(error: unknown): string {
-  const fallback = "Job create could not be signed.";
-  if (!(error instanceof Error)) {
-    return fallback;
-  }
-  const safeMessages = new Set([
-    "Job-create identity is not ready.",
-    "Job-create analysis kind is not selected.",
-    "Job-create job_ref must match the API JobRef contract.",
-    "Job-create operation_ref must be public non-empty text.",
-    "Job-create project_ref must be public non-empty text.",
-    "Job-create analysis_kind_ref must match the API AnalysisKindRef contract.",
-    "Job-create body exceeds the API contract body budget.",
-    "Job-create specification exceeds the API contract canonical envelope budget.",
-    "Job-create specification must be valid JSON.",
-    "Job-create specification must not contain duplicate object names.",
-    "Job-create specification must be a JSON integer tree.",
-    "Job-create specification strings must be valid Unicode.",
-    "Job-create specification object names must be valid Unicode.",
-    `Job-create specification exceeds the API contract nesting-depth limit of ${getJobSpecificationMaxDepth()}.`
-  ]);
-  return safeMessages.has(error.message) ? error.message : fallback;
+  return safeSignedActionError(error, "Job create could not be signed.");
 }
 
 function authenticationVerificationStateFromResult(

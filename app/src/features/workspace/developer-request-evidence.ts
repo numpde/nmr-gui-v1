@@ -327,14 +327,7 @@ export function developerSnapshotText(
   if (snapshot === null) {
     return "The current action has not produced signed request details.";
   }
-  return JSON.stringify(
-    {
-      ...snapshot,
-      url: developerSnapshotUrl(snapshot.url, [])
-    },
-    null,
-    2
-  );
+  return JSON.stringify(snapshot, null, 2);
 }
 
 export function developerSnapshotHeading(snapshot: DeveloperSnapshot): string {

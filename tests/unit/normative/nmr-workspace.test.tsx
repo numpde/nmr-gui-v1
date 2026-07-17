@@ -87,6 +87,7 @@ import {
 } from "../helpers/list-cursor-token";
 import type { JobListCursorToken } from "../../../src/api/list-cursor-token";
 import { requireResourceRef } from "../../../src/api/resource-ref";
+import { RequestInputError } from "../../../src/api/request-input-error";
 
 const testResourceRef = (value: string) =>
   requireResourceRef("test project", value);
@@ -1170,15 +1171,21 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(details.value).toContain("/v1/authentication/verify");
   });
 
-  it("clears previous developer details when the current job-list fails before request details exist", async () => {
+  it("exposes only typed input failures before signed request details exist", async () => {
     const user = userEvent.setup();
     const runAuthenticationVerification = vi.fn(async (): Promise<AuthenticationVerificationResult> => ({
       status: "success",
       httpStatus: 204
     }));
-    const buildJobListUrl = vi.fn(() => {
-      throw new Error("Project reference is required for the job-list query.");
-    });
+    const buildJobListUrl = vi.fn()
+      .mockImplementationOnce(() => {
+        throw new RequestInputError(
+          "Project reference is required for the job-list query."
+        );
+      })
+      .mockImplementationOnce(() => {
+        throw new Error("Project reference is required for the job-list query.");
+      });
     render(
       <NmrWorkspace
         runtimeConfig={RUNTIME_CONFIG}
@@ -1208,6 +1215,11 @@ describe("NMR workspace credential and signed workflows", () => {
       (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
         .value
     ).toBe("The current action has not produced signed request details.");
+
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await waitFor(() => {
+      expect(screen.getByText("Job list could not be signed.")).toBeTruthy();
+    });
   });
 
   it("retains signed request evidence when the job-list port throws", async () => {
