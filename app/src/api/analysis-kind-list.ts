@@ -13,7 +13,11 @@ import {
   isAnalysisKindListCursorTokenOrNull,
   type AnalysisKindListCursorToken
 } from "./list-cursor-token";
-import { hasExactKeys, isRecord } from "../protocol/object-shape";
+import {
+  hasExactKeys,
+  isRecord,
+  parseUniqueArrayItems
+} from "../protocol/object-shape";
 import {
   ANALYSIS_KIND_ITEM_KEYS,
   ANALYSIS_KIND_LIST_MAX_ITEMS,
@@ -112,12 +116,12 @@ function decodeAnalysisKindListSuccess(
     ) {
       return malformedSuccess(httpStatus);
     }
-    const analysisKinds = value.analysis_kinds.map(parseAnalysisKindListItem);
-    if (
-      analysisKinds.some((item) => item === undefined) ||
-      new Set(analysisKinds.map((item) => item?.analysisKindRef)).size !==
-        analysisKinds.length
-    ) {
+    const analysisKinds = parseUniqueArrayItems(
+      value.analysis_kinds,
+      parseAnalysisKindListItem,
+      (item) => item.analysisKindRef
+    );
+    if (analysisKinds === undefined) {
       return malformedSuccess(httpStatus);
     }
     return {
@@ -126,7 +130,7 @@ function decodeAnalysisKindListSuccess(
       response: {
         schemaId: ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
         projectRef: value.project_ref,
-        analysisKinds: analysisKinds as AnalysisKindListItem[],
+        analysisKinds,
         nextCursor: value.next_cursor
       }
     };

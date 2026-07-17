@@ -6,7 +6,11 @@ import {
   isProjectListCursorTokenOrNull,
   type ProjectListCursorToken
 } from "./list-cursor-token";
-import { hasExactKeys, isRecord } from "../protocol/object-shape";
+import {
+  hasExactKeys,
+  isRecord,
+  parseUniqueArrayItems
+} from "../protocol/object-shape";
 import {
   buildProjectListPath,
   getProjectListOperation,
@@ -95,12 +99,12 @@ function decodeProjectListSuccess(
     ) {
       return malformedSuccess(httpStatus);
     }
-    const projects = value.projects.map(parseProjectListItem);
-    if (
-      projects.some((project) => project === undefined) ||
-      new Set(projects.map((project) => project?.projectRef)).size !==
-        projects.length
-    ) {
+    const projects = parseUniqueArrayItems(
+      value.projects,
+      parseProjectListItem,
+      (project) => project.projectRef
+    );
+    if (projects === undefined) {
       return malformedSuccess(httpStatus);
     }
     return {
@@ -108,7 +112,7 @@ function decodeProjectListSuccess(
       httpStatus,
       response: {
         schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
-        projects: projects as ProjectListItem[],
+        projects,
         nextCursor: value.next_cursor
       }
     };

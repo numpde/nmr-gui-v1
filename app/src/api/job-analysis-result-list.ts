@@ -13,7 +13,11 @@ import {
   isAnalysisResultRef,
   type AnalysisResultRef
 } from "./analysis-result-ref";
-import { hasExactKeys, isRecord } from "../protocol/object-shape";
+import {
+  hasExactKeys,
+  isRecord,
+  parseUniqueArrayItems
+} from "../protocol/object-shape";
 import {
   ANALYSIS_RESULT_LIST_ITEM_KEYS,
   buildJobAnalysisResultListPath,
@@ -126,14 +130,12 @@ function decodeSuccess(
       return malformedSuccess(httpStatus);
     }
     const maxResultBytes = getAnalysisResultMaxBytes();
-    const results = value.results.map((item) =>
-      parseItem(item, maxResultBytes)
+    const results = parseUniqueArrayItems(
+      value.results,
+      (item) => parseItem(item, maxResultBytes),
+      (item) => item.analysisResultRef
     );
-    if (
-      results.some((item) => item === undefined) ||
-      new Set(results.map((item) => item?.analysisResultRef)).size !==
-        results.length
-    ) {
+    if (results === undefined) {
       return malformedSuccess(httpStatus);
     }
     return {
@@ -142,7 +144,7 @@ function decodeSuccess(
       response: {
         schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
         jobRef: value.job_ref,
-        results: results as AnalysisResultListItem[],
+        results,
         nextCursor: value.next_cursor
       }
     };

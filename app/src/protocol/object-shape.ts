@@ -14,3 +14,21 @@ export function hasExactKeys(
     )
   );
 }
+
+export function parseUniqueArrayItems<Item, Identity>(
+  values: readonly unknown[],
+  parseItem: (value: unknown) => Item | undefined,
+  identity: (item: Item) => Identity
+): Item[] | undefined {
+  const items: Item[] = [];
+  const identities = new Set<Identity>();
+  for (const value of values) {
+    const item = parseItem(value);
+    if (item === undefined) return undefined;
+    const itemIdentity = identity(item);
+    if (identities.has(itemIdentity)) return undefined;
+    identities.add(itemIdentity);
+    items.push(item);
+  }
+  return items;
+}
