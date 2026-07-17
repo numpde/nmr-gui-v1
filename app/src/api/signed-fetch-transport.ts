@@ -28,7 +28,7 @@ type SignedFetchFailure =
       problem: ApiProblem;
       contractIssues?: readonly ProblemResponseContractIssue[];
     }
-  | { kind: "network-error"; message: string }
+  | { kind: "network-error" }
   | { kind: "timeout" };
 
 export type SignedJsonFetchResult =
@@ -68,11 +68,7 @@ export const SIGNED_FETCH_TIMEOUT_MS = 30_000;
 
 class ResponseTooLargeError extends Error {}
 class InvalidUtf8Error extends Error {}
-class SignedFetchIoError extends Error {
-  constructor(readonly failure: unknown) {
-    super("Signed fetch I/O failed.");
-  }
-}
+class SignedFetchIoError extends Error {}
 
 export async function executeSignedJsonFetch(
   request: SignedFetchRequest,
@@ -202,13 +198,7 @@ async function executeSignedFetch(
           return timeoutOutcome();
         }
         if (error instanceof SignedFetchIoError) {
-          return {
-            kind: "network-error",
-            message:
-              error.failure instanceof Error
-                ? error.failure.message
-                : "Network request failed."
-          };
+          return { kind: "network-error" };
         }
         throw error;
       });
@@ -297,8 +287,8 @@ async function performSignedFetch(
     let response: Response;
     try {
       response = await fetchImpl(url, init);
-    } catch (error) {
-      throw new SignedFetchIoError(error);
+    } catch {
+      throw new SignedFetchIoError();
     }
     const problemContract = !response.ok
       ? getProblemResponseContract()
@@ -505,8 +495,8 @@ async function readBoundedBody(response: Response, maxBytes: number): Promise<st
       const pendingRead = reader.read();
       try {
         chunk = await pendingRead;
-      } catch (error) {
-        throw new SignedFetchIoError(error);
+      } catch {
+        throw new SignedFetchIoError();
       }
       const { done, value } = chunk;
       if (done) {

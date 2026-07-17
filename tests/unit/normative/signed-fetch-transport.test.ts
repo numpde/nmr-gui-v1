@@ -654,8 +654,7 @@ describe("signed fetch transport", () => {
     });
 
     await expect(executeSignedJsonFetch(request(), fetchImpl)).resolves.toEqual({
-      kind: "network-error",
-      message: "socket closed"
+      kind: "network-error"
     });
   });
 
@@ -675,8 +674,7 @@ describe("signed fetch transport", () => {
     await expect(
       executeSignedJsonFetch(request(), vi.fn(async () => response))
     ).resolves.toEqual({
-      kind: "network-error",
-      message: "body stream failed"
+      kind: "network-error"
     });
   });
 

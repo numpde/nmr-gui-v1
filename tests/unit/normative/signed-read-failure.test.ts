@@ -40,7 +40,7 @@ describe("signed read failure mapping", () => {
     });
     expect(
       mapSignedReadFailure(
-        { kind: "network-error", message: "private transport detail" },
+        { kind: "network-error" },
         MESSAGES
       )
     ).toEqual({ status: "network-error", message: "Read failed." });
