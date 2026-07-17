@@ -108,7 +108,17 @@ describe("developer request evidence", () => {
 
   it("renders only redacted request evidence and a truthful heading", () => {
     const snapshot: ReadDeveloperSnapshot = {
-      ...REQUEST,
+      ...developerRequestSnapshot({
+        owner: "job-list",
+        method: "GET",
+        url: "https://api.example.test/v1/jobs?project_ref=project%3Aalpha&cursor=secret-page",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Request-Scope": "project:alpha",
+          Signature: "secret-signature"
+        },
+        secrets: ["project:alpha"]
+      }),
       outcome: { kind: "response", status: 200 }
     };
     expect(jobListRenderSecrets("project:alpha")).toEqual([
@@ -124,6 +134,7 @@ describe("developer request evidence", () => {
     );
     expect(snapshot.headers).toEqual({
       "Content-Type": "application/json",
+      "X-Request-Scope": "[redacted]",
       Signature: "[redacted]"
     });
     expect(developerSnapshotText(snapshot)).toContain(

@@ -154,7 +154,7 @@ export function developerRequestSnapshot<Owner extends SignedRequestOwner>({
     owner,
     method,
     url: developerSnapshotUrl(url, secrets, sensitiveQueryNames),
-    headers: redactHeaderPreview(headers)
+    headers: redactHeaderPreview(headers, secrets)
   } as DeveloperSnapshot<Owner>;
 }
 
