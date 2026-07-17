@@ -37,6 +37,15 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+# Inspection failure is not project absence: teardown must never claim success
+# when it cannot establish what the selected daemon owns.
+if DOCKER_HOST="unix:///tmp/nmr-gui-missing-docker-$suffix.sock" \
+  make --no-print-directory DEV_COMPOSE_PROJECT="$dev_project" dev/down \
+    >/dev/null 2>&1; then
+  printf '%s\n' 'Direct down accepted an unreachable Docker daemon.' >&2
+  exit 1
+fi
+
 # Admission must not depend on coordinator-owned edge preparation.
 run_make integration/dev/check
 run_make integration/web/check

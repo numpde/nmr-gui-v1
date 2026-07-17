@@ -325,12 +325,20 @@ guard-nmr-gui-edge-network-present:
 		exit 2; \
 	fi
 
+define READ_PROJECT_CONTAINER_IDS
+	container_ids_output="$$( $(1) docker ps --all --quiet \
+		--filter "label=com.docker.compose.project=$(2)")"; \
+	container_ids=(); \
+	if [ -n "$$container_ids_output" ]; then \
+		mapfile -t container_ids <<<"$$container_ids_output"; \
+	fi
+endef
+
 define ASSERT_PROJECT_OWNERSHIP
 	inspect_file="$$(mktemp)"; \
 	cleanup() { rm -f "$$inspect_file"; }; \
 	trap cleanup EXIT; \
-	mapfile -t container_ids < <(docker ps --all --quiet \
-		--filter "label=com.docker.compose.project=$(1)"); \
+	$(call READ_PROJECT_CONTAINER_IDS,,$(1)); \
 	if [ "$${#container_ids[@]}" -eq 0 ]; then \
 		printf '%s\n' '[]' >"$$inspect_file"; \
 	else \
@@ -515,8 +523,7 @@ define CHECK_INTEGRATION_STATUS
 		printf '%s\n' 'Compose returned an invalid service hash.' >&2; \
 		exit 2; \
 	fi; \
-	mapfile -t container_ids < <(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
-		docker ps --all --quiet --filter "label=com.docker.compose.project=$(3)"); \
+	$(call READ_PROJECT_CONTAINER_IDS,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",$(3)); \
 	if [ "$${#container_ids[@]}" -eq 0 ]; then \
 		printf '%s\n' '[]' >"$$inspect_file"; \
 	else \
@@ -534,8 +541,7 @@ define CHECK_INTEGRATION_STATUS
 endef
 
 define DOWN_OWNED_PROJECT
-	@mapfile -t container_ids < <($(1) docker ps --all --quiet \
-		--filter "label=com.docker.compose.project=$(3)"); \
+	@$(call READ_PROJECT_CONTAINER_IDS,$(1),$(3)); \
 	if [ "$${#container_ids[@]}" -eq 0 ]; then exit 0; fi; \
 	$(1) $(MAKE) --no-print-directory "guard-project-ownership/$(2)"; \
 	$(1) NMR_GUI_EDGE_NETWORK=__nmr_gui_down_unused__ \
