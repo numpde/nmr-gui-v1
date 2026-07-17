@@ -25,6 +25,7 @@ override NPM_DEPS_BUILD_FINGERPRINT := $(shell { \
 } | sha256sum | cut -d' ' -f1)
 WEB_IMAGE = nmr-gui/web:built-from-source
 WEB_ADMITTED_REVISION = unadmitted
+WEB_ADMITTED_REVISION_LABEL = io.github.numpde.nmr-gui.web-admitted-revision
 INTEGRATION_STATE_CHECKER = docker/operations/integration_state.py
 INTEGRATION_CHECK_TIMEOUT = 20s
 INTEGRATION_STATUS_TIMEOUT = 20s
@@ -607,7 +608,7 @@ _integration/dev/status: guard-integration-docker-context guard-nmr-api-origin-h
 	$(call CHECK_INTEGRATION_STATUS,dev,$(DEV_COMPOSE),$(DEV_COMPOSE_PROJECT),dev,)
 
 _integration/web/status: guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff
-	$(call CHECK_INTEGRATION_STATUS,web,$(WEB_COMPOSE),$(WEB_COMPOSE_PROJECT),web,--revision "$$(git rev-parse --verify HEAD)")
+	$(call CHECK_INTEGRATION_STATUS,web,$(WEB_COMPOSE),$(WEB_COMPOSE_PROJECT),web,--revision-label "$(WEB_ADMITTED_REVISION_LABEL)" --revision "$$(git rev-parse --verify HEAD)")
 
 integration/dev/up:
 	@$(MAKE) --no-print-directory integration/dev/check; \
@@ -636,6 +637,13 @@ integration/web/up:
 		exit 2; \
 	fi; \
 	$(MAKE) --no-print-directory guard-integration-docker-context; \
+	built_revision="$$(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" docker image inspect \
+		--format '{{index .Config.Labels "$(WEB_ADMITTED_REVISION_LABEL)"}}' \
+		"$(WEB_IMAGE)")"; \
+	if [ "$$built_revision" != "$$admitted_revision" ]; then \
+		printf '%s\n' 'Built web image does not carry the admitted revision.' >&2; \
+		exit 2; \
+	fi; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
 		docker network inspect -- "$${NMR_GUI_EDGE_NETWORK}" >/dev/null; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
@@ -667,6 +675,7 @@ dev/solo/down:
 	$(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) down --remove-orphans
 
 web/image/build-from-source: guard-docker-base-images/web-present npm-deps/image/ensure-built-from-package-lock
+	WEB_ADMITTED_REVISION_LABEL="$(WEB_ADMITTED_REVISION_LABEL)" \
 	WEB_ADMITTED_REVISION="$(WEB_ADMITTED_REVISION)" \
 	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(WEB_BUILD_COMPOSE) build web
 

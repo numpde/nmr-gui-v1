@@ -18,8 +18,9 @@ RUN npm run build
 
 FROM ${NGINX_IMAGE}
 
-ARG WEB_ADMITTED_REVISION=unadmitted
-LABEL io.github.numpde.nmr-gui.web-admitted-revision="${WEB_ADMITTED_REVISION}"
+ARG WEB_ADMITTED_REVISION_LABEL
+ARG WEB_ADMITTED_REVISION
+LABEL ${WEB_ADMITTED_REVISION_LABEL}="${WEB_ADMITTED_REVISION}"
 
 # The runtime health contract relies only on a capability of this pinned image.
 RUN command -v wget >/dev/null

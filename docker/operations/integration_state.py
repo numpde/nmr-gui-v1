@@ -14,7 +14,6 @@ PROJECT_LABEL = "com.docker.compose.project"
 SERVICE_LABEL = "com.docker.compose.service"
 WORKING_DIR_LABEL = "com.docker.compose.project.working_dir"
 CONFIG_HASH_LABEL = "com.docker.compose.config-hash"
-WEB_REVISION_LABEL = "io.github.numpde.nmr-gui.web-admitted-revision"
 
 
 class ContractFailure(Exception):
@@ -201,7 +200,9 @@ def assert_status(args: argparse.Namespace) -> None:
     if health.get("Status") != "healthy":
         drift(f"Service {args.service} is not healthy: {health.get('Status')}.")
 
-    if args.revision is not None and labels.get(WEB_REVISION_LABEL) != args.revision:
+    if (args.revision is None) != (args.revision_label is None):
+        invalid("Revision and revision label must be supplied together.")
+    if args.revision is not None and labels.get(args.revision_label) != args.revision:
         drift(f"Service {args.service} does not run admitted revision {args.revision}.")
 
 
@@ -231,6 +232,7 @@ def parser() -> argparse.ArgumentParser:
     status.add_argument("--origin", required=True)
     status.add_argument("--working-dir", required=True)
     status.add_argument("--revision")
+    status.add_argument("--revision-label")
     return result
 
 

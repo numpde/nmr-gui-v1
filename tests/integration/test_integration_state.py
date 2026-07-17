@@ -19,6 +19,7 @@ ALIAS = "nmr-gui-web"
 WORKING_DIR = "/checkout"
 SERVICE_HASH = "abc123"
 REVISION = "0123456789abcdef"
+REVISION_LABEL = "io.example.web-admitted-revision"
 
 
 def desired_config() -> dict[str, object]:
@@ -47,7 +48,7 @@ def inspected_container(
                 "com.docker.compose.service": service,
                 "com.docker.compose.project.working_dir": WORKING_DIR,
                 "com.docker.compose.config-hash": SERVICE_HASH,
-                "io.github.numpde.nmr-gui.web-admitted-revision": REVISION,
+                REVISION_LABEL: REVISION,
             },
         },
         "NetworkSettings": {"Networks": {NETWORK: {"Aliases": [ALIAS, f"{PROJECT}-{service}-1"]}}},
@@ -108,6 +109,8 @@ class IntegrationStateTest(unittest.TestCase):
             WORKING_DIR,
             "--revision",
             REVISION,
+            "--revision-label",
+            REVISION_LABEL,
         )
 
     def test_admission_accepts_the_rendered_handoff(self) -> None:
@@ -152,6 +155,16 @@ class IntegrationStateTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_status_rejects_an_unpaired_revision_contract(self) -> None:
+        result = self.run_checker(
+            "status",
+            config=desired_config(),
+            inspect=[inspected_container()],
+            extra=self.status_args()[:-2],
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("supplied together", result.stderr)
+
     def test_status_ignores_stopped_same_checkout_residue(self) -> None:
         stopped = inspected_container(status="exited", service="old")
         result = self.run_checker(
@@ -177,9 +190,7 @@ class IntegrationStateTest(unittest.TestCase):
         cases.append(("stale hash", stale_hash, "desired Compose"))
 
         stale_revision = deepcopy(inspected_container())
-        stale_revision["Config"]["Labels"][  # type: ignore[index]
-            "io.github.numpde.nmr-gui.web-admitted-revision"
-        ] = "older"
+        stale_revision["Config"]["Labels"][REVISION_LABEL] = "older"  # type: ignore[index]
         cases.append(("stale revision", stale_revision, "admitted revision"))
 
         wrong_origin = deepcopy(inspected_container())
