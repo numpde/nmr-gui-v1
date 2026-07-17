@@ -61,7 +61,7 @@ export type PublicStringExclusionContract = Readonly<PublicStringShape & {
   matches: (value: unknown) => value is string;
 }>;
 
-const PUBLIC_API_CONTRACT = readPublicApiContract(apiContract);
+const PUBLIC_API_CONTRACT = readPublicApiContract(freezeJsonTree(apiContract));
 export const PUBLIC_CONTRACT_SOURCE =
   createPublicContractSource(PUBLIC_API_CONTRACT);
 
@@ -264,6 +264,18 @@ function readPublicApiContract(value: unknown): PublicApiContract {
     throw new Error("Public API contract snapshot is malformed.");
   }
   return value as PublicApiContract;
+}
+
+function freezeJsonTree(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    for (const item of value) freezeJsonTree(item);
+    return Object.freeze(value);
+  }
+  if (isRecord(value)) {
+    for (const item of Object.values(value)) freezeJsonTree(item);
+    return Object.freeze(value);
+  }
+  return value;
 }
 
 function isNonNegativeInteger(value: unknown): value is number {

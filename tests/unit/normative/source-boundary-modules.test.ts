@@ -21,6 +21,21 @@ const decodeProblem = (
 ) => decodeProblemResponseEnvelope(status, contentType, bodyText).problem;
 
 describe("source boundary modules", () => {
+  it("exposes the checked-in contract as an immutable source", () => {
+    expect(Object.isFrozen(PUBLIC_CONTRACT_SOURCE.security)).toBe(true);
+    expect(
+      Object.isFrozen(PUBLIC_CONTRACT_SOURCE.getPathItem("/v1/jobs"))
+    ).toBe(true);
+    expect(
+      Object.isFrozen(PUBLIC_CONTRACT_SOURCE.getSchema("ProblemDetailsV1"))
+    ).toBe(true);
+    expect(
+      Object.isFrozen(
+        PUBLIC_CONTRACT_SOURCE.getSchema("ProblemDetailsV1")?.properties
+      )
+    ).toBe(true);
+  });
+
   it("derives exclusion-based public text constraints from the API contract", () => {
     expect(isPublicNonEmptyText("visible text")).toBe(true);
     for (const value of ["", " leading", "trailing ", "zero\u200bwidth", 42]) {
