@@ -865,6 +865,10 @@ describe("repository shape", () => {
       makefile,
       "_integration/web/image/build-from-source"
     ).join("\n");
+    const integrationWebUp = makeRecipeLinesForTarget(
+      makefile,
+      "integration/web/up"
+    ).join("\n");
     expect(makefile).toContain(
       "override WEB_UNADMITTED_REVISION := unadmitted"
     );
@@ -878,6 +882,9 @@ describe("repository shape", () => {
     expect(
       admittedWebBuild.match(/git status --porcelain --untracked-files=all/g)
     ).toHaveLength(2);
+    expect(integrationWebUp).not.toContain(
+      "git status --porcelain --untracked-files=all"
+    );
     expect(makefile.match(/\$\(call BUILD_WEB_IMAGE,/g)).toHaveLength(2);
     for (const lane of ["dev", "web"]) {
       for (const operation of ["check", "up", "status", "down"]) {

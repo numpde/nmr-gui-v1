@@ -651,11 +651,6 @@ integration/web/up:
 		$(MAKE) --no-print-directory \
 			INTEGRATION_WEB_ADMITTED_REVISION="$$admitted_revision" \
 			_integration/web/image/build-from-source; \
-	if [ "$$(git rev-parse --verify HEAD)" != "$$admitted_revision" ] || \
-		[ -n "$$(git status --porcelain --untracked-files=all)" ]; then \
-		printf '%s\n' 'Checkout changed while building the admitted web image; refusing to start it.' >&2; \
-		exit 2; \
-	fi; \
 	$(MAKE) --no-print-directory guard-integration-docker-context; \
 	$(call ASSERT_WEB_IMAGE_REVISION,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",$$admitted_revision); \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
