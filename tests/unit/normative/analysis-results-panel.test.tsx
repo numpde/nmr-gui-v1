@@ -416,8 +416,17 @@ describe("AnalysisResultsPanel", () => {
     const decode = vi.spyOn(TextDecoder.prototype, "decode");
     const props = {
       currentJobScope: JOB_SCOPE,
-      listState: { status: "success", ...JOB_SCOPE, results: [item], nextCursor: null } as const,
-      readState: { status: "success", ...JOB_SCOPE, response } as const,
+      listState: {
+        status: "success",
+        ...JOB_SCOPE,
+        results: [item],
+        nextCursor: null
+      } satisfies AnalysisResultListState,
+      readState: {
+        status: "success",
+        ...JOB_SCOPE,
+        response
+      } satisfies AnalysisResultReadState,
       ...handlers
     };
     const { rerender } = render(

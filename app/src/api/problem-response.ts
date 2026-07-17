@@ -175,21 +175,18 @@ function decodeProblemResponse(
   if (isMediaType(contentType, shape.contentType)) {
     const parsed = tryParseJsonWithUniqueObjectNames(bodyText);
     if (parsed.ok && isRecord(parsed.value)) {
-      const authoritative = isContractProblemJson(shape, status, parsed.value);
-      const informative =
-        !authoritative && isInformativeProblemJson(status, parsed.value);
-      return {
-        problem: authoritative
-          ? problemFromJson(status, parsed.value)
-          : informative
-          ? problemFromInformativeJson(status, parsed.value)
-          : httpStatusProblem(status),
-        source: authoritative
-          ? "problem-json"
-          : informative
-          ? "informative-problem-json"
-          : "fallback"
-      };
+      if (isContractProblemJson(shape, status, parsed.value)) {
+        return {
+          problem: problemFromJson(status, parsed.value),
+          source: "problem-json"
+        };
+      }
+      if (isInformativeProblemJson(status, parsed.value)) {
+        return {
+          problem: problemFromInformativeJson(status, parsed.value),
+          source: "informative-problem-json"
+        };
+      }
     }
   }
 
