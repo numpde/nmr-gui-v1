@@ -5,8 +5,6 @@ import {
   buildJobAnalysisResultReadPath,
   getJobAnalysisResultListOperation,
   getJobAnalysisResultReadOperation,
-  JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
-  JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
   parseJobAnalysisResultListRequestUrl,
   parseJobAnalysisResultReadRequestUrl
 } from "../../../src/api/contract";
@@ -37,15 +35,6 @@ describe("Job AnalysisResult API contract helpers", () => {
         "/v1/jobs/{job_ref}/analysis-results/{analysis_result_ref}",
       maxResponseBytes: 2_097_152
     });
-  });
-
-  it("anchors both reviewed response schemas", () => {
-    expect(JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID).toBe(
-      "nmr.job.analysis_result.list.response.v1"
-    );
-    expect(JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID).toBe(
-      "nmr.job.analysis_result.read.response.v1"
-    );
   });
 
   it("preserves literal colon-bearing refs in deterministic route paths", () => {

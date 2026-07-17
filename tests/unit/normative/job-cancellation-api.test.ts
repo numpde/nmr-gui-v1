@@ -4,7 +4,8 @@ import apiContract from "../../../../api-contract/nmr_api_public.v1.json";
 import { createApiClient } from "../../../src/api/client";
 import {
   getJobCancellationOperation,
-  isDefinitiveJobCancellationRejectionStatus
+  isDefinitiveJobCancellationRejectionStatus,
+  JOB_CANCELLATION_RESPONSE_SCHEMA_ID
 } from "../../../src/api/contract";
 import {
   buildJobCancellationUrl,
@@ -381,7 +382,7 @@ function cancellationBody({
   requestFingerprint?: string;
 }) {
   return {
-    schemaId: "nmr.job.cancellation.response.v1" as const,
+    schemaId: JOB_CANCELLATION_RESPONSE_SCHEMA_ID,
     actorRef,
     cancelledAt: "2026-07-14T12:00:00Z",
     jobRef,

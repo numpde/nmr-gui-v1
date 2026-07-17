@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
+import { JOB_READ_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import {
   buildJobReadUrl,
   runJobRead,
@@ -49,7 +50,7 @@ describe("Job-read API", () => {
       request(),
       vi.fn(async () =>
         jsonResponse({
-          schema_id: "nmr.job.read.response.v1",
+          schema_id: JOB_READ_RESPONSE_SCHEMA_ID,
           job: JOB
         })
       )
@@ -59,7 +60,7 @@ describe("Job-read API", () => {
       status: "success",
       httpStatus: 200,
       response: {
-        schemaId: "nmr.job.read.response.v1",
+        schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
         job: {
           actorRef: "principal:one",
           analysisKindRef: "nmr",
@@ -77,9 +78,9 @@ describe("Job-read API", () => {
 
   it.each([
     { schema_id: "wrong", job: JOB },
-    { schema_id: "nmr.job.read.response.v1", job: { ...JOB, job_ref: "job:other" } },
-    { schema_id: "nmr.job.read.response.v1", job: { ...JOB, extra: true } },
-    { schema_id: "nmr.job.read.response.v1", job: JOB, extra: true }
+    { schema_id: JOB_READ_RESPONSE_SCHEMA_ID, job: { ...JOB, job_ref: "job:other" } },
+    { schema_id: JOB_READ_RESPONSE_SCHEMA_ID, job: { ...JOB, extra: true } },
+    { schema_id: JOB_READ_RESPONSE_SCHEMA_ID, job: JOB, extra: true }
   ])("rejects response drift", async (body) => {
     await expect(
       runJobRead(request(), vi.fn(async () => jsonResponse(body)))
@@ -88,7 +89,7 @@ describe("Job-read API", () => {
 
   it("rejects duplicate response members", async () => {
     const response = new Response(
-      `{"schema_id":"nmr.job.read.response.v1","job":${JSON.stringify(JOB)},"job":${JSON.stringify(JOB)}}`,
+      `{"schema_id":${JSON.stringify(JOB_READ_RESPONSE_SCHEMA_ID)},"job":${JSON.stringify(JOB)},"job":${JSON.stringify(JOB)}}`,
       {
         status: 200,
         headers: {

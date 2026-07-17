@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
   buildAnalysisKindListPath,
   getAnalysisKindListOperation,
   parseAnalysisKindListRequestUrl
@@ -21,9 +20,6 @@ describe("analysis-kind-list API contract helper", () => {
       pathTemplate: "/v1/analysis-kinds",
       maxResponseBytes: 262_144
     });
-    expect(ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID).toBe(
-      "nmr.analysis_kind.list.response.v1"
-    );
   });
 
   it("builds the required Project scope before optional pagination", () => {

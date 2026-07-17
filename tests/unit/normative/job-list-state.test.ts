@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { JOB_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import type { JobListSuccess } from "../../../src/api/job-list";
 import { requireAnalysisKindRef } from "../../../src/api/analysis-kind-ref";
 import { requireJobRef } from "../../../src/api/job-ref";
@@ -32,7 +33,7 @@ const SCOPE = {
 
 function response(): JobListSuccess {
   return {
-    schemaId: "nmr.job.list.response.v1",
+    schemaId: JOB_LIST_RESPONSE_SCHEMA_ID,
     projectRef: "project:alpha",
     jobs: [],
     nextCursor: CURSOR

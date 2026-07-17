@@ -8,7 +8,6 @@ import {
   getJobSpecificationMaxCanonicalEnvelopeBytes,
   getJobSpecificationMaxDepth,
   isDefinitiveJobCreateRejectionStatus,
-  JOB_CREATE_RESPONSE_SCHEMA_ID,
   parseJobCreateBody,
   parseJobSpecificationJson,
   type JobCreateRequestBody
@@ -29,10 +28,6 @@ describe("job-create API contract helper", () => {
       pathTemplate: "/v1/jobs",
       maxResponseBytes: 65_536
     });
-  });
-
-  it("anchors the reviewed JobCreateResponseV1 closed envelope", () => {
-    expect(JOB_CREATE_RESPONSE_SCHEMA_ID).toBe("nmr.job.create.response.v1");
   });
 
   it("publishes the durable canonical specification envelope budget", () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { JOB_CANCELLATION_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireResourceRef } from "../../../src/api/resource-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
@@ -279,7 +280,7 @@ describe("Job-cancellation workflow", () => {
       status: "committed",
       httpStatus: 200,
       response: {
-        schemaId: "nmr.job.cancellation.response.v1",
+        schemaId: JOB_CANCELLATION_RESPONSE_SCHEMA_ID,
         actorRef: "actor:one",
         cancelledAt: "2026-07-15T00:00:00Z",
         jobRef: ATTEMPT.jobRef,

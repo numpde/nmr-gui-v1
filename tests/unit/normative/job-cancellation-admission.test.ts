@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { JOB_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import { requireAnalysisKindRef } from "../../../src/api/analysis-kind-ref";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireResourceRef } from "../../../src/api/resource-ref";
@@ -35,7 +36,7 @@ function list(state: "submitted" | "cancelled" = "submitted"): JobListState {
     ...SCOPE,
     httpStatus: 200,
     response: {
-      schemaId: "nmr.job.list.response.v1",
+      schemaId: JOB_LIST_RESPONSE_SCHEMA_ID,
       projectRef: SCOPE.projectRef,
       nextCursor: null,
       jobs: [{

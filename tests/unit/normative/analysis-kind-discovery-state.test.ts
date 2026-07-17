@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { requireAnalysisKindRef } from "../../../src/api/analysis-kind-ref";
+import { ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import { requireResourceRef } from "../../../src/api/resource-ref";
 import {
   admitAnalysisKindSelection,
@@ -75,7 +76,7 @@ describe("AnalysisKind selection authority", () => {
       status: "success",
       httpStatus: 200,
       response: {
-        schemaId: "nmr.analysis_kind.list.response.v1",
+        schemaId: ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
         projectRef: SCOPE.projectRef,
         analysisKinds: [{ analysisKindRef: KNOWN, name: "Changed" }],
         nextCursor: null

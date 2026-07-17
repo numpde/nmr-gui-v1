@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { PROJECT_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import { requireResourceRef } from "../../../src/api/resource-ref";
 import {
   admitProjectSelection,
@@ -71,7 +72,7 @@ describe("Project discovery authority", () => {
       status: "success",
       httpStatus: 200,
       response: {
-        schemaId: "nmr.project.list.response.v1",
+        schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
         projects: [
           { projectRef: PROJECT_REF },
           { projectRef: requireResourceRef("next Project", "project:next") }

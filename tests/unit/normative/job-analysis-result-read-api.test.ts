@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
+import { JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import {
   buildJobAnalysisResultReadUrl,
   runJobAnalysisResultRead,
@@ -42,7 +43,7 @@ function request(): SignedJobAnalysisResultReadRequest {
 
 function body(overrides: Record<string, unknown> = {}): string {
   return JSON.stringify({
-    schema_id: "nmr.job.analysis_result.read.response.v1",
+    schema_id: JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
     job_ref: "job:one",
     analysis_result_ref: RESULT_REF,
     result_schema_id: "nmr.result.v1",
@@ -65,7 +66,7 @@ describe("Job AnalysisResult read API boundary", () => {
       status: "success",
       httpStatus: 200,
       response: {
-        schemaId: "nmr.job.analysis_result.read.response.v1",
+        schemaId: JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
         ...expected,
         canonicalResultBytes: new Uint8Array([104, 101, 108, 108, 111])
       }

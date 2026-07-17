@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { requireAnalysisKindRef } from "../../../src/api/analysis-kind-ref";
-import { parseJobCreateBody } from "../../../src/api/contract";
+import {
+  JOB_CREATE_RESPONSE_SCHEMA_ID,
+  parseJobCreateBody
+} from "../../../src/api/contract";
 import { jobCreateFingerprints } from "../../../src/api/job-create-identity";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
@@ -580,7 +583,7 @@ describe("Job-create workflow", () => {
       beginJobCreateSigning(createJobCreateWorkflow(DRAFT), ATTEMPT)
     );
     const response = {
-      schemaId: "nmr.job.create.response.v1" as const,
+      schemaId: JOB_CREATE_RESPONSE_SCHEMA_ID,
       actorRef: "actor:one",
       analysisKindRef: DRAFT.analysisKindRef,
       createdAt: "2026-07-13T09:00:00Z",

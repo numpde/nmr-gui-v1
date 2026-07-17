@@ -2,6 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
 import {
+  JOB_CREATE_RESPONSE_SCHEMA_ID,
+  JOB_LIST_RESPONSE_SCHEMA_ID
+} from "../../../src/api/contract";
+import {
   buildJobListUrl,
   runJobList,
   type SignedJobListRequest
@@ -34,7 +38,7 @@ function signedJobListRequest(
 
 function validJobListResponse(overrides: Record<string, unknown> = {}): string {
   return JSON.stringify({
-    schema_id: "nmr.job.list.response.v1",
+    schema_id: JOB_LIST_RESPONSE_SCHEMA_ID,
     project_ref: "project:alpha",
     jobs: [jobSnapshot(1)],
     next_cursor: "bmV4dA",
@@ -165,7 +169,7 @@ describe("job-list API transport", () => {
       status: "success",
       httpStatus: 200,
       response: {
-        schemaId: "nmr.job.list.response.v1",
+        schemaId: JOB_LIST_RESPONSE_SCHEMA_ID,
         projectRef: "project:alpha",
         nextCursor: null,
         jobs: [
@@ -287,7 +291,7 @@ describe("job-list API transport", () => {
     ["invalid JSON", "not-json"],
     [
       "wrong schema",
-      validJobListResponse({ schema_id: "nmr.job.create.response.v1" })
+      validJobListResponse({ schema_id: JOB_CREATE_RESPONSE_SCHEMA_ID })
     ],
     ["wrong project", validJobListResponse({ project_ref: "project:other" })],
     ["extra top-level key", validJobListResponse({ extra: "unexpected" })],

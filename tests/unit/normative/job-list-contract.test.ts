@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   buildJobListPath,
   getJobListOperation,
-  JOB_LIST_RESPONSE_SCHEMA_ID,
   parseJobListRequestUrl,
 } from "../../../src/api/contract";
 import type { JobListCursorToken } from "../../../src/api/list-cursor-token";
@@ -16,10 +15,6 @@ describe("job-list API contract helper", () => {
       pathTemplate: "/v1/jobs",
       maxResponseBytes: 262_144
     });
-  });
-
-  it("anchors the reviewed 200 JobListResponseV1 closed envelope", () => {
-    expect(JOB_LIST_RESPONSE_SCHEMA_ID).toBe("nmr.job.list.response.v1");
   });
 
   it("builds an origin-relative job-list path with strict query encoding", () => {

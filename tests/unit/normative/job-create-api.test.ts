@@ -1,6 +1,10 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
+import {
+  JOB_CREATE_RESPONSE_SCHEMA_ID,
+  JOB_LIST_RESPONSE_SCHEMA_ID
+} from "../../../src/api/contract";
 import { requireAnalysisKindRef } from "../../../src/api/analysis-kind-ref";
 import { jsonInteger } from "../../../src/api/json-integer-tree";
 import {
@@ -83,7 +87,7 @@ function validJobCreateResponse(
     project_ref: "project:alpha",
     replayed: false,
     request_fingerprint: REQUEST_FINGERPRINT,
-    schema_id: "nmr.job.create.response.v1",
+    schema_id: JOB_CREATE_RESPONSE_SCHEMA_ID,
     specification_fingerprint: SPECIFICATION_FINGERPRINT,
     ...overrides
   });
@@ -286,7 +290,7 @@ describe("job-create API transport", () => {
       status: "committed",
       httpStatus: status,
       response: {
-        schemaId: "nmr.job.create.response.v1",
+        schemaId: JOB_CREATE_RESPONSE_SCHEMA_ID,
         actorRef: "principal:nmr-dev",
         analysisKindRef: "nmr",
         createdAt: "2026-07-09T12:00:00Z",
@@ -426,7 +430,7 @@ describe("job-create API transport", () => {
     ["invalid JSON", "not-json"],
     [
       "wrong schema",
-      validJobCreateResponse({ schema_id: "nmr.job.list.response.v1" })
+      validJobCreateResponse({ schema_id: JOB_LIST_RESPONSE_SCHEMA_ID })
     ],
     ["extra top-level key", validJobCreateResponse({ extra: "unexpected" })],
     ["bad replayed", validJobCreateResponse({ replayed: "false" })],

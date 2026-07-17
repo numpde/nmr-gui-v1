@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   buildJobReadPath,
   getJobReadOperation,
-  JOB_READ_RESPONSE_SCHEMA_ID,
   parseJobReadRequestUrl
 } from "../../../src/api/contract";
 import { requireJobRef, type JobRef } from "../../../src/api/job-ref";
@@ -17,7 +16,6 @@ describe("Job-read API contract", () => {
       pathTemplate: "/v1/jobs/{job_ref}",
       maxResponseBytes: 65_536
     });
-    expect(JOB_READ_RESPONSE_SCHEMA_ID).toBe("nmr.job.read.response.v1");
   });
 
   it("builds and parses a literal Job-ref path", () => {

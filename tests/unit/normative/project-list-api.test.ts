@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
+import { PROJECT_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import {
   buildProjectListUrl,
   runProjectList,
@@ -24,7 +25,7 @@ function request(
 
 function body(overrides: Record<string, unknown> = {}): string {
   return JSON.stringify({
-    schema_id: "nmr.project.list.response.v1",
+    schema_id: PROJECT_LIST_RESPONSE_SCHEMA_ID,
     projects: [{ project_ref: "project:alpha" }],
     next_cursor: null,
     ...overrides
@@ -48,7 +49,7 @@ describe("project-list API boundary", () => {
       status: "success",
       httpStatus: 200,
       response: {
-        schemaId: "nmr.project.list.response.v1",
+        schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
         projects: [{ projectRef: "project:alpha" }],
         nextCursor: null
       }

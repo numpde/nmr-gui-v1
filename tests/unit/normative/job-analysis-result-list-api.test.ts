@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
+import { JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import {
   buildJobAnalysisResultListUrl,
   runJobAnalysisResultList,
@@ -40,7 +41,7 @@ function item(overrides: Record<string, unknown> = {}): Record<string, unknown> 
 
 function body(overrides: Record<string, unknown> = {}): string {
   return JSON.stringify({
-    schema_id: "nmr.job.analysis_result.list.response.v1",
+    schema_id: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
     job_ref: "job:one",
     results: [item()],
     next_cursor: null,
@@ -111,7 +112,7 @@ describe("Job AnalysisResult list API boundary", () => {
       status: "success",
       httpStatus: 200,
       response: {
-        schemaId: "nmr.job.analysis_result.list.response.v1",
+        schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
         jobRef: "job:one",
         results: [
           {

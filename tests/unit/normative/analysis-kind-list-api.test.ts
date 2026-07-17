@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import {
   buildAnalysisKindListUrl,
   runAnalysisKindList,
@@ -25,7 +26,7 @@ function request(
 
 function body(overrides: Record<string, unknown> = {}): string {
   return JSON.stringify({
-    schema_id: "nmr.analysis_kind.list.response.v1",
+    schema_id: ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
     project_ref: "project:alpha",
     analysis_kinds: [{ analysis_kind_ref: "nmr", name: "NMR" }],
     next_cursor: null,
@@ -53,7 +54,7 @@ describe("analysis-kind-list API boundary", () => {
       status: "success",
       httpStatus: 200,
       response: {
-        schemaId: "nmr.analysis_kind.list.response.v1",
+        schemaId: ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
         projectRef: "project:alpha",
         analysisKinds: [{ analysisKindRef: "nmr", name: "NMR" }],
         nextCursor: null

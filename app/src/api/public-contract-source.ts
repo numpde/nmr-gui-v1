@@ -28,6 +28,11 @@ export type PublicApiOperation = {
 
 export type PublicApiMethod = "get" | "post" | "put";
 
+declare const publicComponentSchemaIdBrand: unique symbol;
+export type PublicComponentSchemaId<Name extends string> = string & {
+  readonly [publicComponentSchemaIdBrand]: Name;
+};
+
 export type PublicStringSchemaContract = Readonly<{
   pattern: string;
   minLength?: number;
@@ -74,12 +79,14 @@ export function getPublicComponentSchema(
   return isRecord(schema) ? schema : undefined;
 }
 
-export function requirePublicComponentSchemaId(name: string): string {
+export function requirePublicComponentSchemaId<Name extends string>(
+  name: Name
+): PublicComponentSchemaId<Name> {
   const schemaId = getPublicComponentSchema(name)?.["x-nmr-schema-id"];
   if (typeof schemaId !== "string" || schemaId.length === 0) {
     throw new Error(`Public API contract ${name} must publish its schema ID.`);
   }
-  return schemaId;
+  return schemaId as PublicComponentSchemaId<Name>;
 }
 
 export function requirePublicStringPropertyPattern(

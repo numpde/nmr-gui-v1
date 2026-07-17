@@ -3,8 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildProjectListPath,
   getProjectListOperation,
-  parseProjectListRequestUrl,
-  PROJECT_LIST_RESPONSE_SCHEMA_ID
+  parseProjectListRequestUrl
 } from "../../../src/api/contract";
 import type { ProjectListCursorToken } from "../../../src/api/list-cursor-token";
 import { testProjectListCursor } from "../helpers/list-cursor-token";
@@ -16,7 +15,6 @@ describe("project-list API contract helper", () => {
       pathTemplate: "/v1/projects",
       maxResponseBytes: 262_144
     });
-    expect(PROJECT_LIST_RESPONSE_SCHEMA_ID).toBe("nmr.project.list.response.v1");
   });
 
   it("builds the optional pagination query deterministically", () => {

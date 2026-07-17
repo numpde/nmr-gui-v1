@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import {
+  JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
+  JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID
+} from "../../../src/api/contract";
 import type { AnalysisResultListItem } from "../../../src/api/job-analysis-result-list";
 import { requireAnalysisResultRef } from "../../../src/api/analysis-result-ref";
 import { requireJobRef } from "../../../src/api/job-ref";
@@ -152,7 +156,7 @@ describe("AnalysisResult Job authority", () => {
       status: "success",
       httpStatus: 200,
       response: {
-        schemaId: "nmr.job.analysis_result.list.response.v1",
+        schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
         jobRef: JOB_REF,
         results: [{
           ...ITEM,
@@ -173,7 +177,7 @@ describe("AnalysisResult Job authority", () => {
       status: "success",
       httpStatus: 200,
       response: {
-        schemaId: "nmr.job.analysis_result.list.response.v1",
+        schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
         jobRef: requireJobRef("other Job", "job:other"),
         results: [],
         nextCursor: null
@@ -193,7 +197,7 @@ describe("AnalysisResult Job authority", () => {
       status: "success",
       httpStatus: 200,
       response: {
-        schemaId: "nmr.job.analysis_result.read.response.v1",
+        schemaId: JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
         jobRef: JOB_REF,
         analysisResultRef: ITEM.analysisResultRef,
         resultSchemaId: ITEM.resultSchemaId,

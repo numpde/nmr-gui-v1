@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import type { AnalysisResultListItem } from "../../../src/api/job-analysis-result-list";
 import type { JobAnalysisResultReadSuccess } from "../../../src/api/job-analysis-result-read";
 import { requireJobRef } from "../../../src/api/job-ref";
@@ -519,7 +520,7 @@ function readSuccess(
   overrides: Partial<JobAnalysisResultReadSuccess> = {}
 ): JobAnalysisResultReadSuccess {
   return {
-    schemaId: "nmr.job.analysis_result.read.response.v1",
+    schemaId: JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
     jobRef: JOB_REF,
     analysisResultRef: RESULT_REF,
     resultSchemaId: "nmr.result.v1",
