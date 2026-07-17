@@ -1,11 +1,19 @@
-import { base64Encode, base64UrlDecode, base64UrlEncode } from "./encoding";
+import { base64Encode } from "./encoding";
 import {
   isNonExtractableEd25519SigningKey,
   signEd25519Bytes
 } from "./ed25519-key";
 import type { ImportedSigningCredential } from "./client-signing-credential";
-import { createRequestNonce } from "./nonce";
-import { createSignatureTimestamps, type SignatureTimestamps } from "./timestamp";
+import {
+  createRequestNonce,
+  requireRequestNonceValue,
+  type RequestNonce
+} from "./nonce";
+import {
+  createSignatureTimestamps,
+  requireSignatureTimestamps,
+  type SignatureTimestamps
+} from "./timestamp";
 
 const PROFILE_TAG = "nmr-api-v1";
 const SIGNATURE_LABEL = "sig-abc";
@@ -35,7 +43,7 @@ type Rfc9421SigningInput = {
   body?: SignableBody;
   contentType?: string;
   optionalHeaders?: Rfc9421OptionalHeaders;
-  nonce?: ReadonlyRequestNonce;
+  nonce?: RequestNonce;
   timestamps?: Readonly<SignatureTimestamps>;
 };
 
@@ -54,11 +62,6 @@ type DerivedTarget = {
   authority: string;
   path: string;
   query: string;
-};
-
-type ReadonlyRequestNonce = {
-  readonly bytes: Readonly<Uint8Array>;
-  readonly value: string;
 };
 
 class Rfc9421SigningMaterial {
@@ -132,8 +135,8 @@ class Rfc9421SigningMaterial {
     const method = normalizeMethod(input.method);
     const target = deriveHttpsTarget(input.url);
     const credentialId = validateCredentialId(input.credentialId);
-    const nonce = validateNonce(nonceInput);
-    const timestamps = validateTimestamps(timestampsInput);
+    const nonce = requireRequestNonceValue(nonceInput);
+    const timestamps = requireSignatureTimestamps(timestampsInput);
     const headers = await buildSignedHeaders(body, contentType, optionalHeaders);
     const coveredComponents = [
       ...BASE_COMPONENTS,
@@ -344,36 +347,6 @@ function normalizeMethod(method: string): string {
     throw new Error("Signed request method must be an uppercase HTTP token.");
   }
   return method;
-}
-
-function validateNonce(nonce: ReadonlyRequestNonce): string {
-  if (!/^[A-Za-z0-9_-]+$/.test(nonce.value) || nonce.value.includes("=")) {
-    throw new Error("Request nonce must be unpadded base64url text.");
-  }
-  const decoded = base64UrlDecode(nonce.value);
-  if (decoded.byteLength < 16 || base64UrlEncode(decoded) !== nonce.value) {
-    throw new Error("Request nonce must encode at least 16 canonical bytes.");
-  }
-  if (
-    nonce.bytes.byteLength !== decoded.byteLength ||
-    nonce.bytes.some((byte, index) => byte !== decoded[index])
-  ) {
-    throw new Error("Request nonce bytes must match the encoded nonce value.");
-  }
-  return nonce.value;
-}
-
-function validateTimestamps(
-  timestamps: Readonly<SignatureTimestamps>
-): SignatureTimestamps {
-  const { created, expires } = timestamps;
-  if (!Number.isSafeInteger(created) || !Number.isSafeInteger(expires)) {
-    throw new Error("Signature timestamps must be safe integer seconds.");
-  }
-  if (created < 0 || expires <= created || expires - created > 300) {
-    throw new Error("Signature timestamps must use a positive lifetime of at most 300 seconds.");
-  }
-  return { created, expires };
 }
 
 function validateRawUrlPathText(urlText: string): void {

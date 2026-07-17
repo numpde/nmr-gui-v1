@@ -29,8 +29,27 @@ export function createSignatureTimestamps(
     throw new Error("Signature timestamp seconds must be safe integers.");
   }
 
-  return {
+  return requireSignatureTimestamps({
     created,
     expires: created + lifetimeSeconds
-  };
+  });
+}
+
+export function requireSignatureTimestamps(
+  timestamps: Readonly<SignatureTimestamps>
+): SignatureTimestamps {
+  const { created, expires } = timestamps;
+  if (!Number.isSafeInteger(created) || !Number.isSafeInteger(expires)) {
+    throw new Error("Signature timestamps must be safe integer seconds.");
+  }
+  if (
+    created < 0 ||
+    expires <= created ||
+    expires - created > MAX_SIGNATURE_LIFETIME_SECONDS
+  ) {
+    throw new Error(
+      `Signature timestamps must use a positive lifetime of at most ${MAX_SIGNATURE_LIFETIME_SECONDS} seconds.`
+    );
+  }
+  return { created, expires };
 }

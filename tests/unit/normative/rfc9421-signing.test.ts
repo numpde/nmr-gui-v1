@@ -465,6 +465,21 @@ describe("RFC 9421 signing", () => {
         method: "GET",
         url: "https://api.example.test/v1/jobs/job:abc",
         credentialId: "credential:nmr-dev-ed25519",
+        nonce: {
+          bytes: Uint8Array.from(Array.from({ length: 16 }, () => 0)),
+          value: "A"
+        },
+        timestamps: TIMESTAMPS
+      })
+    ).rejects.toThrow(
+      "Request nonce must encode at least 16 canonical bytes."
+    );
+
+    await expect(
+      buildRfc9421SigningMaterial({
+        method: "GET",
+        url: "https://api.example.test/v1/jobs/job:abc",
+        credentialId: "credential:nmr-dev-ed25519",
         nonce: NONCE,
         timestamps: {
           created: 10,

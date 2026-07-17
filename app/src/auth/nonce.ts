@@ -1,11 +1,11 @@
-import { base64UrlEncode } from "./encoding";
+import { base64UrlDecode, base64UrlEncode } from "./encoding";
 
 const MINIMUM_NONCE_BYTES = 16;
 
-type RequestNonce = {
-  bytes: Uint8Array;
+export type RequestNonce = Readonly<{
+  bytes: Readonly<Uint8Array>;
   value: string;
-};
+}>;
 
 export function createRequestNonce(byteLength = MINIMUM_NONCE_BYTES): RequestNonce {
   if (!Number.isInteger(byteLength) || byteLength < MINIMUM_NONCE_BYTES) {
@@ -23,4 +23,35 @@ export function createRequestNonce(byteLength = MINIMUM_NONCE_BYTES): RequestNon
     bytes,
     value: base64UrlEncode(bytes)
   };
+}
+
+export function requireRequestNonceValue(nonce: RequestNonce): string {
+  if (!/^[A-Za-z0-9_-]+$/.test(nonce.value) || nonce.value.includes("=")) {
+    throw invalidNonce();
+  }
+  let decoded: Uint8Array;
+  try {
+    decoded = base64UrlDecode(nonce.value);
+  } catch {
+    throw invalidNonce();
+  }
+  if (
+    decoded.byteLength < MINIMUM_NONCE_BYTES ||
+    base64UrlEncode(decoded) !== nonce.value
+  ) {
+    throw invalidNonce();
+  }
+  if (
+    nonce.bytes.byteLength !== decoded.byteLength ||
+    nonce.bytes.some((byte, index) => byte !== decoded[index])
+  ) {
+    throw new Error("Request nonce bytes must match the encoded nonce value.");
+  }
+  return nonce.value;
+}
+
+function invalidNonce(): Error {
+  return new Error(
+    `Request nonce must encode at least ${MINIMUM_NONCE_BYTES} canonical bytes.`
+  );
 }
