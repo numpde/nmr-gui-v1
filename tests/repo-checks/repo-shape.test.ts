@@ -735,9 +735,7 @@ describe("repository shape", () => {
         .filter((relativePath) =>
           readRepoFile(relativePath).includes("nmr_api_public.v1.json")
         )
-    ).toEqual([
-      "tests/unit/normative/api-contract-success-response-policy.test.ts"
-    ]);
+    ).toEqual([]);
   });
 
   it("keeps Make operator entrypoints Docker-backed", () => {

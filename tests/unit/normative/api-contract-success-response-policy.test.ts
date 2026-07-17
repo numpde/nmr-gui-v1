@@ -1,119 +1,108 @@
 import { describe, expect, it } from "vitest";
 
-import apiContract from "../../../../api-contract/nmr_api_public.v1.json";
 import {
-  getAnalysisKindListOperation,
-  getJobAnalysisResultListOperation,
-  getJobAnalysisResultReadOperation,
-  getJobCreateOperation,
-  getJobListOperation,
-  getJobReadOperation,
-  getProjectListOperation
-} from "../../../src/api/contract";
+  PUBLIC_CONTRACT_SOURCE,
+  type PublicApiMethod
+} from "../../../src/api/public-contract-source";
+import { isStandardJsonSuccessResponse } from "../../../src/api/standard-json-response";
 
 type JsonObject = Record<string, unknown>;
 
 const STANDARD_JSON_SUCCESSES = [
-  ["GET", "/v1/projects", "200", getProjectListOperation],
-  ["GET", "/v1/analysis-kinds", "200", getAnalysisKindListOperation],
-  ["GET", "/v1/jobs", "200", getJobListOperation],
-  ["GET", "/v1/jobs/{job_ref}", "200", getJobReadOperation],
-  ["POST", "/v1/jobs", "200", getJobCreateOperation],
-  ["POST", "/v1/jobs", "201", getJobCreateOperation],
+  ["get", "/v1/projects", "200", "ProjectListResponseV1"],
+  ["get", "/v1/analysis-kinds", "200", "AnalysisKindListResponseV1"],
+  ["get", "/v1/jobs", "200", "JobListResponseV1"],
+  ["get", "/v1/jobs/{job_ref}", "200", "JobReadResponseV1"],
+  ["post", "/v1/jobs", "200", "JobCreateResponseV1"],
+  ["post", "/v1/jobs", "201", "JobCreateResponseV1"],
   [
-    "GET",
+    "get",
     "/v1/jobs/{job_ref}/analysis-results",
     "200",
-    getJobAnalysisResultListOperation
+    "JobAnalysisResultListResponseV1"
   ],
   [
-    "GET",
+    "get",
     "/v1/jobs/{job_ref}/analysis-results/{analysis_result_ref}",
     "200",
-    getJobAnalysisResultReadOperation
+    "JobAnalysisResultReadResponseV1"
   ]
 ] as const;
 
-describe.sequential("reviewed JSON success response shape", () => {
+describe("reviewed JSON success response shape", () => {
+  it.each(STANDARD_JSON_SUCCESSES)(
+    "admits %s %s %s as the exact response for %s",
+    (method, path, status, schemaName) => {
+      expect(
+        isStandardJsonSuccessResponse(
+          response(method, path, status),
+          schemaName
+        )
+      ).toBe(true);
+    }
+  );
+
   it.each(STANDARD_JSON_SUCCESSES)(
     "rejects missing no-store policy for %s %s %s",
-    (method, path, status, getOperation) => {
-      const headers = responseHeaders(method, path, status);
-      const cacheControl = headers["Cache-Control"];
-      delete headers["Cache-Control"];
-      try {
-        expect(() => getOperation()).toThrow();
-      } finally {
-        headers["Cache-Control"] = cacheControl;
-      }
+    (method, path, status, schemaName) => {
+      const candidate = response(method, path, status);
+      delete headers(candidate)["Cache-Control"];
+
+      expect(isStandardJsonSuccessResponse(candidate, schemaName)).toBe(false);
     }
   );
 
   it.each(STANDARD_JSON_SUCCESSES)(
     "rejects changed no-store policy for %s %s %s",
-    (method, path, status, getOperation) => {
-      const schema = cacheControlSchema(method, path, status);
-      const original = schema.const;
-      schema.const = "private";
-      try {
-        expect(() => getOperation()).toThrow();
-      } finally {
-        schema.const = original;
-      }
+    (method, path, status, schemaName) => {
+      const candidate = response(method, path, status);
+      cacheControlSchema(candidate).const = "private";
+
+      expect(isStandardJsonSuccessResponse(candidate, schemaName)).toBe(false);
     }
   );
 
-  it("rejects unreviewed headers on a standard JSON success", () => {
-    const headers = responseHeaders("GET", "/v1/projects", "200");
-    headers.ETag = { schema: { type: "string" } };
-    try {
-      expect(() => getProjectListOperation()).toThrow();
-    } finally {
-      delete headers.ETag;
-    }
+  it("rejects unreviewed headers", () => {
+    const candidate = response("get", "/v1/projects", "200");
+    headers(candidate).ETag = { schema: { type: "string" } };
+
+    expect(
+      isStandardJsonSuccessResponse(candidate, "ProjectListResponseV1")
+    ).toBe(false);
   });
 
-  it("rejects unreviewed media types on a standard JSON success", () => {
-    const content = responseContent("GET", "/v1/projects", "200");
+  it("rejects unreviewed media types", () => {
+    const candidate = response("get", "/v1/projects", "200");
+    const content = candidate.content as JsonObject;
     content["application/problem+json"] = content["application/json"];
-    try {
-      expect(() => getProjectListOperation()).toThrow();
-    } finally {
-      delete content["application/problem+json"];
-    }
+
+    expect(
+      isStandardJsonSuccessResponse(candidate, "ProjectListResponseV1")
+    ).toBe(false);
   });
 });
 
-function responseHeaders(
-  method: string,
+function response(
+  method: PublicApiMethod,
   path: string,
   status: string
 ): JsonObject {
-  const response = operation(method, path).responses as JsonObject;
-  return (response[status] as JsonObject).headers as JsonObject;
+  const operation = PUBLIC_CONTRACT_SOURCE.getOperation(path, method);
+  const responses = operation?.responses;
+  if (typeof responses !== "object" || responses === null) {
+    throw new Error(`Missing ${method.toUpperCase()} ${path} responses fixture.`);
+  }
+  const candidate = (responses as JsonObject)[status];
+  if (typeof candidate !== "object" || candidate === null) {
+    throw new Error(`Missing ${method.toUpperCase()} ${path} ${status} fixture.`);
+  }
+  return structuredClone(candidate) as JsonObject;
 }
 
-function cacheControlSchema(
-  method: string,
-  path: string,
-  status: string
-): JsonObject {
-  const cacheControl = responseHeaders(method, path, status)[
-    "Cache-Control"
-  ] as JsonObject;
-  return cacheControl.schema as JsonObject;
+function headers(response: JsonObject): JsonObject {
+  return response.headers as JsonObject;
 }
 
-function responseContent(
-  method: string,
-  path: string,
-  status: string
-): JsonObject {
-  const responses = operation(method, path).responses as JsonObject;
-  return (responses[status] as JsonObject).content as JsonObject;
-}
-
-function operation(method: string, path: string): JsonObject {
-  const paths = apiContract.paths as JsonObject;
-  return (paths[path] as JsonObject)[method.toLowerCase()] as JsonObject;
+function cacheControlSchema(response: JsonObject): JsonObject {
+  return (headers(response)["Cache-Control"] as JsonObject).schema as JsonObject;
 }

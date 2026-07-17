@@ -67,6 +67,7 @@ import {
   type PublicContractSource
 } from "./public-contract-source";
 import { RequestInputError } from "./request-input-error";
+import { isStandardJsonSuccessResponse } from "./standard-json-response";
 const AUTHENTICATION_VERIFICATION_PATH_TEMPLATE =
   "/v1/authentication/verify";
 const AUTHENTICATION_VERIFICATION_EXTENSIONS = new Set([
@@ -2248,42 +2249,7 @@ function hasStandardJsonSuccessResponse(
   if (!isRecord(responses)) {
     return false;
   }
-  const response = responses[status];
-  const headers = isRecord(response) ? response.headers : undefined;
-  const cacheControl = isRecord(headers) ? headers["Cache-Control"] : undefined;
-  const cacheControlSchema = isRecord(cacheControl)
-    ? cacheControl.schema
-    : undefined;
-  return (
-    isRecord(response) &&
-    isRecord(headers) &&
-    hasExactKeys(headers, ["Cache-Control"]) &&
-    isRecord(cacheControl) &&
-    hasExactKeys(cacheControl, ["schema"]) &&
-    isRecord(cacheControlSchema) &&
-    hasExactKeys(cacheControlSchema, ["const", "type"]) &&
-    cacheControlSchema.type === "string" &&
-    cacheControlSchema.const === "no-store" &&
-    hasExactJsonContentSchemaRef(response, schemaName)
-  );
-}
-
-function hasExactJsonContentSchemaRef(
-  value: Record<string, unknown>,
-  schemaName: string
-): boolean {
-  const content = value.content;
-  const jsonContent = isRecord(content) ? content["application/json"] : undefined;
-  const schema = isRecord(jsonContent) ? jsonContent.schema : undefined;
-  return (
-    isRecord(content) &&
-    hasExactKeys(content, ["application/json"]) &&
-    isRecord(jsonContent) &&
-    hasExactKeys(jsonContent, ["schema"]) &&
-    isRecord(schema) &&
-    hasExactKeys(schema, ["$ref"]) &&
-    schema.$ref === `#/components/schemas/${schemaName}`
-  );
+  return isStandardJsonSuccessResponse(responses[status], schemaName);
 }
 
 function hasAuthenticationVerificationResponses(
