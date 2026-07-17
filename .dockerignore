@@ -19,6 +19,7 @@
 !docker/
 !docker/containers/
 !docker/containers/shared/
+!docker/containers/shared/validate-runtime-origin.sh
 !docker/containers/shared/write-runtime-config.sh
 !docker/containers/web/
 !docker/containers/web/Dockerfile

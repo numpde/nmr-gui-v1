@@ -71,6 +71,21 @@ def assert_external_edge_network(config: dict[str, Any], lane: str) -> None:
         raise AssertionError(f"{lane} edge network must remain externally owned: {edge!r}")
 
 
+def assert_healthcheck(service: dict[str, Any], expected_test: list[str], lane: str) -> None:
+    healthcheck = service.get("healthcheck", {})
+    if healthcheck.get("test") != expected_test:
+        raise AssertionError(f"{lane} health probe drifted: {healthcheck.get('test')!r}")
+    expected_timing = {
+        "interval": "2s",
+        "timeout": "2s",
+        "retries": 30,
+        "start_period": "2s",
+    }
+    actual_timing = {key: healthcheck.get(key) for key in expected_timing}
+    if actual_timing != expected_timing:
+        raise AssertionError(f"{lane} health timing drifted: {actual_timing!r}")
+
+
 def assert_dev_edge(config: dict[str, Any]) -> None:
     dev = config["services"]["dev"]
     assert_dev_hardening(dev)
@@ -89,6 +104,17 @@ def assert_dev_edge(config: dict[str, Any]) -> None:
         raise AssertionError("dev/up must require HTTPS in runtime writer")
     if env.get("NMR_API_ORIGIN") != "https://api.example.test":
         raise AssertionError("dev/up must use the controlled probe API origin")
+    assert_healthcheck(
+        dev,
+        [
+            "CMD",
+            "node",
+            "-e",
+            "fetch('http://127.0.0.1:5177/').then(r=>process.exit(r.ok?0:1))"
+            ".catch(()=>process.exit(1))",
+        ],
+        "dev/up",
+    )
 
 
 def assert_web_edge(config: dict[str, Any]) -> None:
@@ -106,6 +132,11 @@ def assert_web_edge(config: dict[str, Any]) -> None:
     env = web.get("environment", {})
     if env.get("NMR_API_ORIGIN") != "https://api.example.test":
         raise AssertionError("web/up must use the controlled probe API origin")
+    assert_healthcheck(
+        web,
+        ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"],
+        "web/up",
+    )
 
 
 def main() -> int:

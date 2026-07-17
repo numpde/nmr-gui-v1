@@ -63,8 +63,9 @@ Checkout ownership
 Fixed Compose project names are daemon-global. Before any integration operation
 trusts an existing project, inspect all of its containers, including stopped
 containers and orphans. Every container must carry this checkout's expected
-Compose working-directory label. A missing or foreign label returns 2; never
-converge, report ready, or tear down another checkout's project.
+Compose working-directory label. A missing or foreign label fails the
+operation; never converge, report ready, or tear down another checkout's
+project.
 
 Project ownership is a GUI lifecycle invariant, not an integration-only guard.
 The existing edge-routed up/down targets and every integration operation enforce
@@ -159,16 +160,16 @@ Each public `check`, `status`, and `down` has one operation-wide deadline
 covering all Docker and Compose children. Own the three budgets once; do not
 wrap every subprocess or impose an overall build deadline.
 
-Exit status is the machine contract:
+GNU Make exposes 0 for success and 2 for any failed recipe; it cannot preserve a
+child's finer exit classification. The coordinator therefore treats 0 as
+admitted, ready, or successfully absent after down, and any nonzero result as a
+failed stage. Diagnostics distinguish invalid handoff, foreign ownership,
+not-ready state, lifecycle failure, and timeout; a down timeout warns that
+teardown may be partial. The coordinator streams but does not parse diagnostics.
 
-- 0: admitted, ready, or successfully absent after down, as applicable;
-- 1 from status: absent, stopped, unhealthy, duplicated, or drifted;
-- 1 from down timeout: teardown may be partial;
-- 2: invalid handoff, foreign ownership, inspection failure, or check/status
-  timeout;
-- after admission, up and down otherwise preserve lifecycle failures.
-
-Diagnostics are streamed for humans; the coordinator does not parse them.
+The internal state checker retains 1 for observed not-ready/drift and 2 for an
+invalid contract or inspection. That distinction is useful in direct tests and
+diagnostics but is not falsely advertised through the Make boundary.
 
 Sources of truth
 ----------------

@@ -12,6 +12,12 @@ services:
     mem_limit: 256m
     environment:
       NMR_API_ORIGIN: "${NMR_API_ORIGIN:-}"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+      start_period: 2s
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777
     networks:

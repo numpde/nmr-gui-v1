@@ -548,7 +548,7 @@ describe("repository shape", () => {
   });
 
   it("keeps Docker implementation under the decided roots", () => {
-    expect(listDir("docker")).toEqual(["compose", "containers"]);
+    expect(listDir("docker")).toEqual(["compose", "containers", "operations"]);
     expect(listDir("docker/compose")).toEqual([
       "api-contract.update-from-api-repo.yml",
       "dev.base.yml",
@@ -576,15 +576,17 @@ describe("repository shape", () => {
     ]);
     expect(readRepoFile("docker/containers/https-egress-proxy/.dockerignore"))
       .toContain("__pycache__/\n*.py[cod]\n");
+    expect(listDir("docker/operations")).toEqual(["integration_state.py"]);
   });
 
   it("keeps the test taxonomy materialized only by real tests", () => {
-    expect(listDir("tests")).toEqual(["repo-checks", "unit"]);
+    expect(listDir("tests")).toEqual(["integration", "repo-checks", "unit"]);
     expect(listDir("tests/unit")).toContain("normative");
     expectMissing("tests/helpers");
     expectMissing("tests/e2e");
 
     const allowedTestDirectories = [
+      "tests/integration",
       "tests/repo-checks",
       "tests/unit",
       "tests/unit/adversarial",
@@ -776,7 +778,7 @@ describe("repository shape", () => {
     expect(makefile).toMatch(/^\.PHONY: guard-runtime-compose-shape$/m);
     expect(makefile).toContain("NMR_API_ORIGIN is required.");
     expect(makefile).toContain("NMR_GUI_EDGE_NETWORK is required for");
-    expect(makefile).toContain("NMR_API_ORIGIN must be HTTPS");
+    expect(makefile).toContain("validate-runtime-origin.sh");
     const edgeNetworkGuard = makeRecipeLinesForTarget(
       makefile,
       "guard-nmr-gui-edge-network-present"
@@ -834,7 +836,7 @@ describe("repository shape", () => {
     );
     expect(makefile).not.toContain("npm-deps/build-from-package-lock");
     expect(makefile).toMatch(/^tests: tests\/unit tests\/repo-checks$/m);
-    for (const target of ["tests/unit", "tests/repo-checks", "dev/up", "dev/solo/up", "web/image/build-from-source"]) {
+    for (const target of ["tests/unit", "tests/repo-checks", "dev/solo/up", "web/image/build-from-source"]) {
       expect(makefile).toMatch(
         new RegExp(`^${target.replaceAll("/", "\\/")}\\s*:[^\\n]*npm-deps/image/ensure-built-from-package-lock`, "m")
       );
@@ -846,9 +848,6 @@ describe("repository shape", () => {
       /^api-contract\/update-from-api-repo:[^\n]*npm-deps\/image\/ensure-built-from-package-lock/m
     );
     expect(makefile).toMatch(
-      /^dev\/down:\n\tNMR_GUI_EDGE_NETWORK=__nmr_gui_down_unused__ \\\n\tNMR_API_ORIGIN=https:\/\/down\.invalid \\\n\t\$\(FINAL_IMAGE_ENV\) \$\(DEV_COMPOSE\) down --remove-orphans$/m
-    );
-    expect(makefile).toMatch(
       /^dev\/solo\/up: guard-nmr-api-origin-https npm-deps\/image\/ensure-built-from-package-lock$/m
     );
     expect(makefile).toMatch(
@@ -858,12 +857,13 @@ describe("repository shape", () => {
     expect(makefile).toMatch(
       /^web\/test\/runtime: guard-docker-base-images\/npm-deps-present web\/image\/build-from-source$/m
     );
-    expect(makefile).toMatch(
-      /^web\/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https web\/image\/build-from-source$/m
-    );
-    expect(makefile).toMatch(
-      /^web\/down:\n\tNMR_GUI_EDGE_NETWORK=__nmr_gui_down_unused__ \\\n\tNMR_API_ORIGIN=https:\/\/down\.invalid \\\n\t\$\(FINAL_IMAGE_ENV\) \$\(WEB_COMPOSE\) down --remove-orphans$/m
-    );
+    for (const lane of ["dev", "web"]) {
+      for (const operation of ["check", "up", "status", "down"]) {
+        expect(makefile).toMatch(
+          new RegExp(`^integration\\/${lane}\\/${operation}:`, "m")
+        );
+      }
+    }
     expect(makefile).not.toMatch(/^tests\/e2e:$/m);
     expect(makefile).not.toContain("'  make checks'");
     expect(makefile).not.toContain("'  make web/build-from-source'");
@@ -978,9 +978,8 @@ describe("repository shape", () => {
     expect(makefile).toMatch(
       /^npm-deps\/image\/build-from-package-lock: guard-docker-base-images\/npm-deps-present guard-non-root-host-writes$/m
     );
-    expect(makeRecipeLinesForTarget(makefile, "web/image/build-from-source")).toEqual([
-      "\t$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(WEB_BUILD_COMPOSE) build web"
-    ]);
+    expect(makeRecipeLinesForTarget(makefile, "web/image/build-from-source").join("\n"))
+      .toContain("$(WEB_BUILD_COMPOSE) build web");
 
     const recipeLines = [
       ...makeRecipeLinesForTarget(makefile, "tests/unit"),
@@ -1377,6 +1376,7 @@ describe("repository shape", () => {
       "!docker/",
       "!docker/containers/",
       "!docker/containers/shared/",
+      "!docker/containers/shared/validate-runtime-origin.sh",
       "!docker/containers/shared/write-runtime-config.sh",
       "!docker/containers/web/",
       "!docker/containers/web/Dockerfile",
@@ -1774,6 +1774,9 @@ describe("repository shape", () => {
       "/runtime/write-runtime-config.sh /app/public/runtime-config.js"
     );
     expect(devBaseCompose).toContain(
+      "../containers/shared/validate-runtime-origin.sh:/runtime/validate-runtime-origin.sh:ro"
+    );
+    expect(devBaseCompose).toContain(
       "../containers/shared/write-runtime-config.sh:/runtime/write-runtime-config.sh:ro"
     );
     expect(devBaseCompose).not.toContain("write-runtime-config.mjs");
@@ -1858,8 +1861,14 @@ describe("repository shape", () => {
     const sharedRuntimeWriter = readRepoFile(
       "docker/containers/shared/write-runtime-config.sh"
     );
+    const sharedOriginValidator = readRepoFile(
+      "docker/containers/shared/validate-runtime-origin.sh"
+    );
     expect(webDockerfile).toContain(
       "COPY docker/containers/web/nginx.conf /runtime/nginx.conf.template"
+    );
+    expect(webDockerfile).toContain(
+      "COPY docker/containers/shared/validate-runtime-origin.sh /runtime/validate-runtime-origin.sh"
     );
     expect(webDockerfile).toContain(
       "COPY docker/containers/shared/write-runtime-config.sh /runtime/write-runtime-config.sh"
@@ -1884,8 +1893,9 @@ describe("repository shape", () => {
     expect(entrypoint).not.toContain("window.__NMR_GUI_RUNTIME_CONFIG__");
     expect(sharedRuntimeWriter).toContain("NMR_API_ORIGIN");
     expect(sharedRuntimeWriter).toContain("window.__NMR_GUI_RUNTIME_CONFIG__");
-    expect(sharedRuntimeWriter).toContain('host="[::1]"');
-    expect(sharedRuntimeWriter).toContain("NMR_API_ORIGIN_REQUIRE_HTTPS");
+    expect(sharedRuntimeWriter).toContain("validate-runtime-origin.sh");
+    expect(sharedOriginValidator).toContain('host="[::1]"');
+    expect(sharedOriginValidator).toContain("NMR_API_ORIGIN_REQUIRE_HTTPS");
     expect(entrypoint).toContain("/tmp/runtime-config.js");
     expect(entrypoint).toContain("/tmp/nginx.conf");
     expect(entrypoint).toContain("export NMR_API_ORIGIN_REQUIRE_HTTPS=1");

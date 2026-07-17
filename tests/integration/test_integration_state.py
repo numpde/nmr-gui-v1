@@ -1,0 +1,214 @@
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from copy import deepcopy
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[2]
+CHECKER = ROOT / "docker/operations/integration_state.py"
+PROJECT = "nmr-gui-web"
+SERVICE = "web"
+ORIGIN = "https://api.example.test"
+NETWORK = "nmr-edge"
+ALIAS = "nmr-gui-web"
+WORKING_DIR = "/checkout"
+SERVICE_HASH = "abc123"
+REVISION = "0123456789abcdef"
+
+
+def desired_config() -> dict[str, object]:
+    return {
+        "name": PROJECT,
+        "networks": {"edge": {"external": True, "name": NETWORK}},
+        "services": {
+            SERVICE: {
+                "environment": {"NMR_API_ORIGIN": ORIGIN},
+                "healthcheck": {"test": ["CMD", "wget", "http://127.0.0.1:8080/"]},
+                "networks": {"edge": {"aliases": [ALIAS]}},
+            }
+        },
+    }
+
+
+def inspected_container(
+    *, status: str = "running", health: str = "healthy", service: str = SERVICE
+) -> dict[str, object]:
+    return {
+        "Name": f"/{PROJECT}-{service}-1",
+        "Config": {
+            "Env": [f"NMR_API_ORIGIN={ORIGIN}"],
+            "Labels": {
+                "com.docker.compose.project": PROJECT,
+                "com.docker.compose.service": service,
+                "com.docker.compose.project.working_dir": WORKING_DIR,
+                "com.docker.compose.config-hash": SERVICE_HASH,
+                "io.github.numpde.nmr-gui.web-admitted-revision": REVISION,
+            },
+        },
+        "NetworkSettings": {"Networks": {NETWORK: {"Aliases": [ALIAS, f"{PROJECT}-{service}-1"]}}},
+        "State": {"Status": status, "Health": {"Status": health}},
+    }
+
+
+class IntegrationStateTest(unittest.TestCase):
+    def run_checker(
+        self,
+        command: str,
+        *,
+        config: dict[str, object] | None = None,
+        inspect: list[dict[str, object]] | None = None,
+        extra: tuple[str, ...] = (),
+    ) -> subprocess.CompletedProcess[str]:
+        with tempfile.TemporaryDirectory() as directory:
+            paths: list[str] = []
+            arguments = [sys.executable, str(CHECKER), command]
+            if config is not None:
+                path = Path(directory) / "config.json"
+                path.write_text(json.dumps(config), encoding="utf-8")
+                arguments.extend(("--config", str(path)))
+                paths.append(str(path))
+            if inspect is not None:
+                path = Path(directory) / "inspect.json"
+                path.write_text(json.dumps(inspect), encoding="utf-8")
+                arguments.extend(("--inspect", str(path)))
+                paths.append(str(path))
+            arguments.extend(extra)
+            return subprocess.run(arguments, check=False, capture_output=True, text=True)
+
+    def admission_args(self) -> tuple[str, ...]:
+        return (
+            "--project",
+            PROJECT,
+            "--service",
+            SERVICE,
+            "--origin",
+            ORIGIN,
+            "--network",
+            NETWORK,
+            "--alias",
+            ALIAS,
+        )
+
+    def status_args(self) -> tuple[str, ...]:
+        return (
+            "--project",
+            PROJECT,
+            "--service",
+            SERVICE,
+            "--service-hash",
+            SERVICE_HASH,
+            "--origin",
+            ORIGIN,
+            "--working-dir",
+            WORKING_DIR,
+            "--revision",
+            REVISION,
+        )
+
+    def test_admission_accepts_the_rendered_handoff(self) -> None:
+        result = self.run_checker("admit", config=desired_config(), extra=self.admission_args())
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_admission_rejects_a_parallel_network_projection(self) -> None:
+        config = desired_config()
+        config["networks"] = {
+            "edge": {"external": True, "name": NETWORK},
+            "default": {"name": "accidental-default"},
+        }
+        result = self.run_checker("admit", config=config, extra=self.admission_args())
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("only its edge network", result.stderr)
+
+    def test_empty_project_has_no_foreign_owner(self) -> None:
+        result = self.run_checker(
+            "ownership",
+            inspect=[],
+            extra=("--project", PROJECT, "--working-dir", WORKING_DIR),
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_foreign_checkout_is_an_invalid_operation(self) -> None:
+        inspection = inspected_container()
+        inspection["Config"]["Labels"]["com.docker.compose.project.working_dir"] = "/other"  # type: ignore[index]
+        result = self.run_checker(
+            "ownership",
+            inspect=[inspection],
+            extra=("--project", PROJECT, "--working-dir", WORKING_DIR),
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("owned by /other", result.stderr)
+
+    def test_status_accepts_one_healthy_desired_container(self) -> None:
+        result = self.run_checker(
+            "status",
+            config=desired_config(),
+            inspect=[inspected_container()],
+            extra=self.status_args(),
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_status_ignores_stopped_same_checkout_residue(self) -> None:
+        stopped = inspected_container(status="exited", service="old")
+        result = self.run_checker(
+            "status",
+            config=desired_config(),
+            inspect=[stopped, inspected_container()],
+            extra=self.status_args(),
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_status_reports_runtime_drift_as_not_ready(self) -> None:
+        cases: list[tuple[str, dict[str, object], str]] = []
+
+        unhealthy = inspected_container(health="unhealthy")
+        cases.append(("unhealthy", unhealthy, "not healthy"))
+
+        stale_hash = deepcopy(inspected_container())
+        stale_hash["Config"]["Labels"]["com.docker.compose.config-hash"] = "stale"  # type: ignore[index]
+        cases.append(("stale hash", stale_hash, "desired Compose"))
+
+        stale_revision = deepcopy(inspected_container())
+        stale_revision["Config"]["Labels"][  # type: ignore[index]
+            "io.github.numpde.nmr-gui.web-admitted-revision"
+        ] = "older"
+        cases.append(("stale revision", stale_revision, "admitted revision"))
+
+        wrong_origin = deepcopy(inspected_container())
+        wrong_origin["Config"]["Env"] = ["NMR_API_ORIGIN=https://other.example.test"]  # type: ignore[index]
+        cases.append(("wrong origin", wrong_origin, "handed API origin"))
+
+        wrong_network = deepcopy(inspected_container())
+        wrong_network["NetworkSettings"]["Networks"] = {  # type: ignore[index]
+            "other": {"Aliases": [ALIAS]}
+        }
+        cases.append(("wrong network", wrong_network, "attached only"))
+
+        for description, inspection, diagnostic in cases:
+            with self.subTest(description):
+                result = self.run_checker(
+                    "status",
+                    config=desired_config(),
+                    inspect=[inspection],
+                    extra=self.status_args(),
+                )
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(diagnostic, result.stderr)
+
+    def test_status_rejects_an_active_orphan(self) -> None:
+        result = self.run_checker(
+            "status",
+            config=desired_config(),
+            inspect=[inspected_container(), inspected_container(service="orphan")],
+            extra=self.status_args(),
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("2 active containers", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

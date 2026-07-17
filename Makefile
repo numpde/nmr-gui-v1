@@ -24,6 +24,12 @@ override NPM_DEPS_BUILD_FINGERPRINT := $(shell { \
 	printf '%s\0' 'DOCKER_BASE_IMAGE_NODE'; printf '%s' '$(DOCKER_BASE_IMAGE_NODE)'; \
 } | sha256sum | cut -d' ' -f1)
 WEB_IMAGE = nmr-gui/web:built-from-source
+WEB_ADMITTED_REVISION = unadmitted
+INTEGRATION_STATE_CHECKER = docker/operations/integration_state.py
+INTEGRATION_CHECK_TIMEOUT = 20s
+INTEGRATION_STATUS_TIMEOUT = 20s
+INTEGRATION_DOWN_TIMEOUT = 30s
+INTEGRATION_HEALTH_TIMEOUT = 60
 DOCKER_BASE_IMAGES_NPM_DEPS = \
 	$(DOCKER_BASE_IMAGE_NODE) \
 	$(DOCKER_BASE_IMAGE_PYTHON_PROXY)
@@ -50,6 +56,7 @@ DEV_COMPOSE_PROJECT = nmr-gui-dev
 DEV_SOLO_COMPOSE_PROJECT = nmr-gui-dev-solo
 WEB_BUILD_PROJECT = nmr-gui-web-build
 WEB_COMPOSE_PROJECT = nmr-gui-web
+RUNTIME_COMPOSE_WORKING_DIR = $(CURDIR)/docker/compose
 API_CONTRACT_UPDATE_PROJECT = nmr-gui-api-contract-update
 COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
 # The npm dependency lanes share a final image tag and fixed compose projects.
@@ -95,6 +102,9 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: guard-non-root-host-writes guard-npm-deps-update-worktree
 .PHONY: guard-nmr-api-origin guard-nmr-api-origin-present
 .PHONY: guard-nmr-api-origin-https guard-nmr-gui-edge-network-present
+.PHONY: guard-nmr-gui-edge-network-handoff guard-integration-docker-context
+.PHONY: guard-project-ownership/dev guard-project-ownership/web
+.PHONY: guard-integration-build-admission/dev guard-integration-build-admission/web
 .PHONY: guard-runtime-compose-shape
 .PHONY: guard-docker-base-images/node-present
 .PHONY: guard-docker-base-images/npm-deps-present
@@ -105,9 +115,13 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 # Keep public aggregate targets folder-shaped. `make tests` means the tests/
 # inventory; deploy-image checks stay explicit so operators can see when a
 # target builds or runs production-like containers.
-.PHONY: tests tests/unit tests/repo-checks
+.PHONY: tests tests/unit tests/repo-checks tests/integration-runtime
 .PHONY: dev/up dev/down dev/solo/up dev/solo/down
 .PHONY: web/image/build-from-source web/test/runtime web/up web/down
+.PHONY: integration/dev/check integration/dev/up integration/dev/status integration/dev/down
+.PHONY: integration/web/check integration/web/up integration/web/status integration/web/down
+.PHONY: _integration/dev/check _integration/dev/status _integration/dev/down
+.PHONY: _integration/web/check _integration/web/status _integration/web/down
 .PHONY: api-contract/update-from-api-repo api-contract/check-from-api-repo
 
 help:
@@ -131,6 +145,7 @@ help:
 		'Validation:' \
 		'  make tests/unit                              Typecheck app; run unit tests.' \
 		'  make tests/repo-checks                       Run repository posture checks.' \
+		'  make tests/integration-runtime               Rehearse both coordinated lanes on Docker.' \
 		'  make tests                                   Run tests/unit then tests/repo-checks.' \
 		'  make api-contract/check-from-api-repo        Check snapshots against ../nmr-api-v1 HEAD.' \
 		'  make guard-runtime-compose-shape             Check rendered runtime Compose lanes.' \
@@ -148,6 +163,12 @@ help:
 		'  NMR_API_ORIGIN=... NMR_GUI_EDGE_NETWORK=... make web/up' \
 		'                                                Start edge-routed nginx web container.' \
 		'  make web/down                                Stop fixed Compose project nmr-gui-web.' \
+		'' \
+		'Coordinator interface:' \
+		'  integration/{dev,web}/{check,up,status,down}' \
+		'                                                Stable finite lifecycle handoff.' \
+		'  Current Traefik coordination uses check/up; status/down complete the interface.' \
+		'  Requires NMR_DOCKER_CONTEXT; check/up/status also require API origin and edge network.' \
 		'' \
 		'Runtime project names:' \
 		'  DEV_COMPOSE_PROJECT=nmr-gui-dev; DEV_SOLO_COMPOSE_PROJECT=nmr-gui-dev-solo.' \
@@ -256,12 +277,42 @@ guard-nmr-api-origin:
 guard-nmr-api-origin-present: guard-nmr-api-origin
 
 guard-nmr-api-origin-https: guard-nmr-api-origin-present
-	@case "$${NMR_API_ORIGIN}" in \
-		https://*) ;; \
-		*) \
-			printf '%s\n' 'NMR_API_ORIGIN must be HTTPS for signed runtime lanes.' >&2; \
-			exit 2; \
-			;; \
+	@NMR_API_ORIGIN_REQUIRE_HTTPS=1 \
+		docker/containers/shared/validate-runtime-origin.sh
+
+guard-nmr-gui-edge-network-handoff:
+	@if [ -z "$${NMR_GUI_EDGE_NETWORK:-}" ]; then \
+		printf '%s\n' 'NMR_GUI_EDGE_NETWORK is required for coordinated runtime lanes.' >&2; \
+		exit 2; \
+	fi
+
+guard-integration-docker-context:
+	@if [ -z "$${NMR_DOCKER_CONTEXT:-}" ]; then \
+		printf '%s\n' 'NMR_DOCKER_CONTEXT is required for coordinated runtime lanes.' >&2; \
+		exit 2; \
+	fi; \
+	if [ -n "$${DOCKER_HOST:-}" ]; then \
+		printf '%s\n' 'DOCKER_HOST conflicts with the coordinated Docker context.' >&2; \
+		exit 2; \
+	fi; \
+	if [ -n "$${DOCKER_CONTEXT:-}" ] && [ "$${DOCKER_CONTEXT}" != "$${NMR_DOCKER_CONTEXT}" ]; then \
+		printf '%s\n' 'DOCKER_CONTEXT conflicts with NMR_DOCKER_CONTEXT.' >&2; \
+		exit 2; \
+	fi; \
+	case "$${NMR_DOCKER_CONTEXT}" in \
+		[A-Za-z0-9]* ) ;; \
+		*) printf '%s\n' 'NMR_DOCKER_CONTEXT is not a valid simple context name.' >&2; exit 2 ;; \
+	esac; \
+	case "$${NMR_DOCKER_CONTEXT}" in \
+		*[!A-Za-z0-9_.-]* ) \
+			printf '%s\n' 'NMR_DOCKER_CONTEXT is not a valid simple context name.' >&2; exit 2 ;; \
+	esac; \
+	docker_host="$$(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+		docker context inspect "$${NMR_DOCKER_CONTEXT}" \
+			--format '{{ (index .Endpoints "docker").Host }}')"; \
+	case "$$docker_host" in \
+		unix:///*) ;; \
+		*) printf '%s\n' 'NMR_DOCKER_CONTEXT must resolve to a local Unix-socket Docker daemon.' >&2; exit 2 ;; \
 	esac
 
 guard-nmr-gui-edge-network-present:
@@ -273,6 +324,52 @@ guard-nmr-gui-edge-network-present:
 		printf '%s\n' "NMR_GUI_EDGE_NETWORK must name an accessible existing Docker network: $${NMR_GUI_EDGE_NETWORK}" >&2; \
 		exit 2; \
 	fi
+
+define ASSERT_PROJECT_OWNERSHIP
+	inspect_file="$$(mktemp)"; \
+	cleanup() { rm -f "$$inspect_file"; }; \
+	trap cleanup EXIT; \
+	mapfile -t container_ids < <(docker ps --all --quiet \
+		--filter "label=com.docker.compose.project=$(1)"); \
+	if [ "$${#container_ids[@]}" -eq 0 ]; then \
+		printf '%s\n' '[]' >"$$inspect_file"; \
+	else \
+		docker inspect "$${container_ids[@]}" >"$$inspect_file"; \
+	fi; \
+	python3 $(INTEGRATION_STATE_CHECKER) ownership \
+		--inspect "$$inspect_file" \
+		--project "$(1)" \
+		--working-dir "$$(realpath "$(RUNTIME_COMPOSE_WORKING_DIR)")"
+endef
+
+guard-project-ownership/dev:
+	@$(call ASSERT_PROJECT_OWNERSHIP,$(DEV_COMPOSE_PROJECT))
+
+guard-project-ownership/web:
+	@$(call ASSERT_PROJECT_OWNERSHIP,$(WEB_COMPOSE_PROJECT))
+
+guard-integration-build-admission/dev:
+	@test -f app/package-lock.json || { \
+		printf '%s\n' 'Missing app/package-lock.json; cannot build the GUI dependency image.' >&2; \
+		exit 2; \
+	}; \
+	label="$$(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" docker image inspect \
+		--format '{{index .Config.Labels "io.github.numpde.nmr-gui.npm-deps-build-fingerprint"}}' \
+		"$(NPM_DEPS_IMAGE)" 2>/dev/null || true)"; \
+	if [ "$$label" != "$(NPM_DEPS_BUILD_FINGERPRINT)" ]; then \
+		DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+			$(MAKE) --no-print-directory guard-docker-base-images/npm-deps-present; \
+	fi
+
+guard-integration-build-admission/web: guard-integration-build-admission/dev
+	@dirty="$$(git status --porcelain --untracked-files=all)"; \
+	if [ -n "$$dirty" ]; then \
+		printf '%s\n' 'Coordinated web convergence requires a clean checkout.' >&2; \
+		printf '%s\n' "$$dirty" >&2; \
+		exit 2; \
+	fi; \
+	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+		$(MAKE) --no-print-directory guard-docker-base-images/web-present
 
 guard-runtime-compose-shape:
 	@solo_default_config="$$(mktemp)"; \
@@ -377,6 +474,65 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 		$(NPM_DEPS_BUILD_COMPOSE) build npm-deps
 endef
 
+define RUN_BOUNDED_INTEGRATION
+	@status=0; \
+	timeout --kill-after=2s "$(1)" \
+		$(MAKE) --no-print-directory "$(2)" || status="$$?"; \
+	case "$$status" in \
+		124|137) printf '%s\n' '$(2) exceeded its operation deadline. $(3)' >&2; exit 2 ;; \
+		*) exit "$$status" ;; \
+	esac
+endef
+
+define CHECK_INTEGRATION_ADMISSION
+	@DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+		$(MAKE) --no-print-directory "guard-project-ownership/$(1)"; \
+	config_file="$$(mktemp)"; \
+	cleanup() { rm -f "$$config_file"; }; \
+	trap cleanup EXIT; \
+	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+		$(FINAL_IMAGE_ENV) $(2) config --format json >"$$config_file"; \
+	python3 $(INTEGRATION_STATE_CHECKER) admit \
+		--config "$$config_file" \
+		--project "$(3)" \
+		--service "$(4)" \
+		--origin "$${NMR_API_ORIGIN}" \
+		--network "$${NMR_GUI_EDGE_NETWORK}" \
+		--alias "$(5)"
+endef
+
+define CHECK_INTEGRATION_STATUS
+	@config_file="$$(mktemp)"; \
+	inspect_file="$$(mktemp)"; \
+	cleanup() { rm -f "$$config_file" "$$inspect_file"; }; \
+	trap cleanup EXIT; \
+	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+		$(FINAL_IMAGE_ENV) $(2) config --format json >"$$config_file"; \
+	hash_output="$$(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+		$(FINAL_IMAGE_ENV) $(2) config --hash "$(4)")"; \
+	read -r hash_service service_hash extra <<<"$$hash_output"; \
+	if [ "$$hash_service" != "$(4)" ] || [ -z "$$service_hash" ] || [ -n "$${extra:-}" ]; then \
+		printf '%s\n' 'Compose returned an invalid service hash.' >&2; \
+		exit 2; \
+	fi; \
+	mapfile -t container_ids < <(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+		docker ps --all --quiet --filter "label=com.docker.compose.project=$(3)"); \
+	if [ "$${#container_ids[@]}" -eq 0 ]; then \
+		printf '%s\n' '[]' >"$$inspect_file"; \
+	else \
+		DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+			docker inspect "$${container_ids[@]}" >"$$inspect_file"; \
+	fi; \
+	python3 $(INTEGRATION_STATE_CHECKER) status \
+		--config "$$config_file" \
+		--inspect "$$inspect_file" \
+		--project "$(3)" \
+		--service "$(4)" \
+		--service-hash "$$service_hash" \
+		--origin "$${NMR_API_ORIGIN}" \
+		--working-dir "$$(realpath "$(RUNTIME_COMPOSE_WORKING_DIR)")" $(5)
+endef
+
 npm-deps/image/build-from-package-lock: guard-docker-base-images/npm-deps-present guard-non-root-host-writes
 	@mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
 	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
@@ -400,13 +556,101 @@ tests: tests/unit tests/repo-checks
 tests/unit: npm-deps/image/ensure-built-from-package-lock
 	$(FINAL_IMAGE_ENV) $(TESTS_UNIT_COMPOSE) run --rm --no-deps unit-tests
 
-tests/repo-checks: guard-reviewed-top-level guard-runtime-compose-shape npm-deps/image/ensure-built-from-package-lock
-	$(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks
+tests/repo-checks: guard-reviewed-top-level guard-runtime-compose-shape guard-docker-base-images/npm-deps-present npm-deps/image/ensure-built-from-package-lock
+	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks
+	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps integration-state-tests
 
-dev/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https npm-deps/image/ensure-built-from-package-lock
+tests/integration-runtime:
+	tests/integration/rehearse-runtime.sh
+
+integration/dev/check:
+	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_CHECK_TIMEOUT),_integration/dev/check,)
+
+integration/web/check:
+	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_CHECK_TIMEOUT),_integration/web/check,)
+
+integration/dev/status:
+	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_STATUS_TIMEOUT),_integration/dev/status,)
+
+integration/web/status:
+	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_STATUS_TIMEOUT),_integration/web/status,)
+
+integration/dev/down:
+	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_DOWN_TIMEOUT),_integration/dev/down,Teardown may be partial.)
+
+integration/web/down:
+	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_DOWN_TIMEOUT),_integration/web/down,Teardown may be partial.)
+
+_integration/dev/check: guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff guard-integration-build-admission/dev
+	$(call CHECK_INTEGRATION_ADMISSION,dev,$(DEV_COMPOSE),$(DEV_COMPOSE_PROJECT),dev,nmr-gui-dev)
+
+_integration/web/check: guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff guard-integration-build-admission/web
+	$(call CHECK_INTEGRATION_ADMISSION,web,$(WEB_COMPOSE),$(WEB_COMPOSE_PROJECT),web,nmr-gui-web)
+
+_integration/dev/status: guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff
+	$(call CHECK_INTEGRATION_STATUS,dev,$(DEV_COMPOSE),$(DEV_COMPOSE_PROJECT),dev,)
+
+_integration/web/status: guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff
+	$(call CHECK_INTEGRATION_STATUS,web,$(WEB_COMPOSE),$(WEB_COMPOSE_PROJECT),web,--revision "$$(git rev-parse --verify HEAD)")
+
+integration/dev/up:
+	@$(MAKE) --no-print-directory integration/dev/check; \
+	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+		$(MAKE) --no-print-directory npm-deps/image/ensure-built-from-package-lock; \
+	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+		docker network inspect -- "$${NMR_GUI_EDGE_NETWORK}" >/dev/null; \
+	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+		$(MAKE) --no-print-directory guard-project-ownership/dev; \
+	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+		$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) up \
+			--detach --wait --wait-timeout $(INTEGRATION_HEALTH_TIMEOUT) \
+			--no-build --pull never --remove-orphans dev; \
+	$(MAKE) --no-print-directory integration/dev/status
+
+integration/web/up:
+	@$(MAKE) --no-print-directory integration/web/check; \
+	admitted_revision="$$(git rev-parse --verify HEAD)"; \
+	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+		$(MAKE) --no-print-directory WEB_ADMITTED_REVISION="$$admitted_revision" \
+			web/image/build-from-source; \
+	if [ "$$(git rev-parse --verify HEAD)" != "$$admitted_revision" ] || \
+		[ -n "$$(git status --porcelain --untracked-files=all)" ]; then \
+		printf '%s\n' 'Checkout changed while building the admitted web image; refusing to start it.' >&2; \
+		exit 2; \
+	fi; \
+	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+		docker network inspect -- "$${NMR_GUI_EDGE_NETWORK}" >/dev/null; \
+	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+		$(MAKE) --no-print-directory guard-project-ownership/web; \
+	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+		$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) up \
+			--detach --wait --wait-timeout $(INTEGRATION_HEALTH_TIMEOUT) \
+			--no-build --pull never --remove-orphans web; \
+	$(MAKE) --no-print-directory integration/web/status
+
+_integration/dev/down: guard-integration-docker-context
+	@DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+		$(MAKE) --no-print-directory guard-project-ownership/dev; \
+	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+		NMR_GUI_EDGE_NETWORK=__nmr_gui_down_unused__ \
+		NMR_API_ORIGIN=https://down.invalid \
+		$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) down --remove-orphans
+
+_integration/web/down: guard-integration-docker-context
+	@DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+		$(MAKE) --no-print-directory guard-project-ownership/web; \
+	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+		NMR_GUI_EDGE_NETWORK=__nmr_gui_down_unused__ \
+		NMR_API_ORIGIN=https://down.invalid \
+		$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) down --remove-orphans
+
+dev/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
+	@$(MAKE) --no-print-directory guard-project-ownership/dev
+	@$(MAKE) --no-print-directory npm-deps/image/ensure-built-from-package-lock
 	$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) up --remove-orphans dev
 
 dev/down:
+	@$(MAKE) --no-print-directory guard-project-ownership/dev
 	NMR_GUI_EDGE_NETWORK=__nmr_gui_down_unused__ \
 	NMR_API_ORIGIN=https://down.invalid \
 	$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) down --remove-orphans
@@ -418,6 +662,7 @@ dev/solo/down:
 	$(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) down --remove-orphans
 
 web/image/build-from-source: guard-docker-base-images/web-present npm-deps/image/ensure-built-from-package-lock
+	WEB_ADMITTED_REVISION="$(WEB_ADMITTED_REVISION)" \
 	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(WEB_BUILD_COMPOSE) build web
 
 web/test/runtime: guard-docker-base-images/npm-deps-present web/image/build-from-source
@@ -495,10 +740,13 @@ web/test/runtime: guard-docker-base-images/npm-deps-present web/image/build-from
 		$(DOCKER_BASE_IMAGE_PYTHON_PROXY) \
 		/probe/live-web-smoke.py
 
-web/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https web/image/build-from-source
+web/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
+	@$(MAKE) --no-print-directory guard-project-ownership/web
+	@$(MAKE) --no-print-directory web/image/build-from-source
 	$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) up --remove-orphans web
 
 web/down:
+	@$(MAKE) --no-print-directory guard-project-ownership/web
 	NMR_GUI_EDGE_NETWORK=__nmr_gui_down_unused__ \
 	NMR_API_ORIGIN=https://down.invalid \
 	$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) down --remove-orphans

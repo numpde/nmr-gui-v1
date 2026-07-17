@@ -35,3 +35,23 @@ services:
     tmpfs:
       - /tmp
       - /app/node_modules/.vite-temp
+  integration-state-tests:
+    image: ${DOCKER_BASE_IMAGE_PYTHON_PROXY:?missing_DOCKER_BASE_IMAGE_PYTHON_PROXY}
+    pull_policy: never
+    user: "65532:65532"
+    working_dir: /repo
+    network_mode: "none"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      HOME: /tmp
+      PYTHONDONTWRITEBYTECODE: "1"
+    command: ["python3", "-m", "unittest", "discover", "-s", "tests/integration", "-v"]
+    volumes:
+      - ../../docker/operations:/repo/docker/operations:ro
+      - ../../tests/integration:/repo/tests/integration:ro
+    tmpfs:
+      - /tmp:size=8m,mode=1777,noexec,nosuid,nodev

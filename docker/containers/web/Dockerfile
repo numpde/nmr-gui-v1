@@ -18,7 +18,14 @@ RUN npm run build
 
 FROM ${NGINX_IMAGE}
 
+ARG WEB_ADMITTED_REVISION=unadmitted
+LABEL io.github.numpde.nmr-gui.web-admitted-revision="${WEB_ADMITTED_REVISION}"
+
+# The runtime health contract relies only on a capability of this pinned image.
+RUN command -v wget >/dev/null
+
 COPY docker/containers/web/nginx.conf /runtime/nginx.conf.template
+COPY docker/containers/shared/validate-runtime-origin.sh /runtime/validate-runtime-origin.sh
 COPY docker/containers/shared/write-runtime-config.sh /runtime/write-runtime-config.sh
 COPY docker/containers/web/runtime-config-entrypoint.sh /runtime/runtime-config-entrypoint.sh
 COPY --from=build /app/dist /usr/share/nginx/html
