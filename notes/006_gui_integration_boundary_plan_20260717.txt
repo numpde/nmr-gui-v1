@@ -124,9 +124,9 @@ status   Finite, noninteractive, read-only proof of the requested projection:
          service hash; handed origin; handed network and required alias;
          running and healthy state; and, for web, the admitted revision.
 
-down     Delegate to dev/down or web/down under the handed Docker context.
-         Absence is success. Remove only the owned GUI lane, never shared
-         networks, images, credentials, or a foreign project.
+down     Invoke the shared owned-project teardown primitive under the handed
+         Docker context. Absence is success. Remove only the owned GUI lane,
+         never shared networks, images, credentials, or a foreign project.
 ```
 
 The desired Compose service hash and the container's Compose label prove the

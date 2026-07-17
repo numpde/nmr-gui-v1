@@ -73,11 +73,16 @@ assert_admission_left_no_daemon_state
 
 DOCKER_CONTEXT="$context" docker network create "$network" >/dev/null
 
+# Exercise both cold convergence and already-running convergence.
+run_make integration/dev/up
+run_make integration/dev/status
 run_make integration/dev/up
 run_make integration/dev/status
 run_make integration/dev/down
 run_make integration/dev/down
 
+run_make integration/web/up
+run_make integration/web/status
 run_make integration/web/up
 run_make integration/web/status
 web_container="$(DOCKER_CONTEXT="$context" docker ps --quiet \

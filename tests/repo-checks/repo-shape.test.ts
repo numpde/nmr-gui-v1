@@ -857,6 +857,28 @@ describe("repository shape", () => {
     expect(makefile).toMatch(
       /^web\/test\/runtime: guard-docker-base-images\/npm-deps-present web\/image\/build-from-source$/m
     );
+    const publicWebBuild = makeRecipeLinesForTarget(
+      makefile,
+      "web/image/build-from-source"
+    ).join("\n");
+    const admittedWebBuild = makeRecipeLinesForTarget(
+      makefile,
+      "_integration/web/image/build-from-source"
+    ).join("\n");
+    expect(makefile).toContain(
+      "override WEB_UNADMITTED_REVISION := unadmitted"
+    );
+    expect(makefile.match(/\$\(WEB_BUILD_COMPOSE\) build web/g)).toHaveLength(1);
+    expect(publicWebBuild).toContain(
+      "$(call BUILD_WEB_IMAGE,$(WEB_UNADMITTED_REVISION))"
+    );
+    expect(admittedWebBuild).toContain(
+      "$(call BUILD_WEB_IMAGE,$$admitted_revision)"
+    );
+    expect(
+      admittedWebBuild.match(/git status --porcelain --untracked-files=all/g)
+    ).toHaveLength(2);
+    expect(makefile.match(/\$\(call BUILD_WEB_IMAGE,/g)).toHaveLength(2);
     for (const lane of ["dev", "web"]) {
       for (const operation of ["check", "up", "status", "down"]) {
         expect(makefile).toMatch(
