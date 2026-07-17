@@ -443,6 +443,8 @@ type SigningMaterialContext = {
   renderSecrets: string[];
 };
 
+type SignedReadFailurePhase = "preparation" | ReadFailureContext["phase"];
+
 export function NmrWorkspace({
   runtimeConfig,
   workspacePorts
@@ -682,6 +684,73 @@ export function NmrWorkspace({
     request: SignedRequestRun<Owner>
   ) {
     publishDeveloperSnapshotOrClear(snapshot, request);
+  }
+
+  async function executeSignedRead<
+    Owner extends ReadDeveloperOwner,
+    Result extends { status: string }
+  >({
+    request,
+    prepare,
+    invoke,
+    sensitiveQueryNames = [],
+    accept,
+    fail
+  }: {
+    request: SignedRequestRun<Owner>;
+    prepare: () => Promise<SignedBodylessContext<"GET">>;
+    invoke: (
+      signed: SignedBodylessContext<"GET">,
+      signal: AbortSignal
+    ) => Promise<Result>;
+    sensitiveQueryNames?: readonly string[];
+    accept: (
+      result: Result,
+      signed: SignedBodylessContext<"GET">
+    ) => Pick<DeveloperSnapshot, "outcome">;
+    fail: (phase: SignedReadFailurePhase, error: unknown) => void;
+  }): Promise<void> {
+    const { lease } = request;
+    let failureContext: ReadFailureContext | null = null;
+    try {
+      const signed = await prepare();
+      if (!signedRequestLifetimes.isCurrent(lease)) return;
+      const requestSnapshot = developerSnapshotFromSignedRead(
+        request,
+        signed,
+        sensitiveQueryNames
+      );
+      publishPendingDeveloperSnapshot(requestSnapshot, request);
+      failureContext = { snapshot: requestSnapshot, phase: "port" };
+      const result = await invoke(signed, lease.signal);
+      failureContext = {
+        snapshot: requestSnapshot,
+        phase: "response-processing"
+      };
+      if (!signedRequestLifetimes.isCurrent(lease)) return;
+      const outcome = accept(result, signed);
+      publishSignedRequestSnapshot(
+        { ...requestSnapshot, ...outcome },
+        request
+      );
+      verboseLog({
+        enabled: readCurrentVerboseLogging(),
+        label: lease.owner,
+        headers: signed.signedRequest.headers,
+        status: signedReadResultStatus(result)
+      });
+    } catch (error) {
+      if (!signedRequestLifetimes.isCurrent(lease)) return;
+      fail(failureContext?.phase ?? "preparation", error);
+      publishSignedRequestSnapshotOrClear(
+        failureContext === null
+          ? null
+          : developerSnapshotFromReadFailure(failureContext),
+        request
+      );
+    } finally {
+      signedRequestLifetimes.releaseController(lease);
+    }
   }
   const mutationDeveloperEvidence: MutationDeveloperEvidence = {
     ...(jobCancellationRuntime.evidence === undefined
@@ -1398,80 +1467,42 @@ export function NmrWorkspace({
       return;
     }
 
+    const credential = currentCredential.credential;
     publishAuthenticationVerification({ status: "running" });
     const request = beginSignedRequest("authentication-verification");
-    const { lease: workflow } = request;
-    let failureContext: ReadFailureContext | null = null;
-    try {
-      const signedVerification = await buildSignedBodylessContext<"GET">({
-        credential: currentCredential.credential,
+    await executeSignedRead({
+      request,
+      prepare: () => buildSignedBodylessContext<"GET">({
+        credential,
         url: ports.buildAuthenticationVerificationUrl(currentApiClient),
         expectedApiOrigin: currentApiClient.origin,
         ports
-      });
-      if (!signedRequestLifetimes.isCurrent(workflow)) {
-        return;
-      }
-      const requestSnapshot = developerSnapshotFromSignedRead(
-        request,
-        signedVerification
-      );
-      publishPendingDeveloperSnapshot(requestSnapshot, request);
-
-      failureContext = { snapshot: requestSnapshot, phase: "port" };
-      const result = await ports.runAuthenticationVerification({
+      }),
+      invoke: (signed, signal) => ports.runAuthenticationVerification({
         method: "GET",
-        url: signedVerification.signedRequest.url,
+        url: signed.signedRequest.url,
         expectedApiOrigin: currentApiClient.origin,
-        headers: signedVerification.signedRequest.headers,
-        signal: workflow.signal
-      });
-      failureContext = {
-        snapshot: requestSnapshot,
-        phase: "response-processing"
-      };
-      if (!signedRequestLifetimes.isCurrent(workflow)) {
-        return;
-      }
-      publishAuthenticationVerification(
-        authenticationVerificationStateFromResult(
-          result,
-          signedVerification.renderSecrets
-        )
-      );
-      publishSignedRequestSnapshot(
-        {
-          ...requestSnapshot,
-          ...developerSnapshotFromResult(
+        headers: signed.signedRequest.headers,
+        signal
+      }),
+      accept: (result, signed) => {
+        publishAuthenticationVerification(
+          authenticationVerificationStateFromResult(
             result,
-            signedVerification.renderSecrets
+            signed.renderSecrets
           )
-        },
-        request
-      );
-      verboseLog({
-        enabled: readCurrentVerboseLogging(),
-        label: request.lease.owner,
-        headers: signedVerification.signedRequest.headers,
-        status: "httpStatus" in result ? result.httpStatus : result.status
-      });
-    } catch {
-      if (!signedRequestLifetimes.isCurrent(workflow)) {
-        return;
+        );
+        return developerSnapshotFromResult(result, signed.renderSecrets);
+      },
+      fail: (phase) => {
+        publishAuthenticationVerification({
+          status: "invalid",
+          message: phase === "preparation"
+            ? "Authentication verification could not be signed."
+            : "Authentication verification failed."
+        });
       }
-      const message = failureContext === null
-        ? "Authentication verification could not be signed."
-        : "Authentication verification failed.";
-      publishAuthenticationVerification({ status: "invalid", message });
-      publishSignedRequestSnapshotOrClear(
-        failureContext === null
-          ? null
-          : developerSnapshotFromReadFailure(failureContext),
-        request
-      );
-    } finally {
-      signedRequestLifetimes.releaseController(workflow);
-    }
+    });
   }
 
   async function runProjectDiscovery(target: ProjectReadTarget) {
@@ -1488,6 +1519,7 @@ export function NmrWorkspace({
     ) {
       return;
     }
+    const credential = currentCredential.credential;
     const currentDiscovery = readProjectDiscovery();
     const admitted = admitReadTarget(
       projectPageTarget(currentDiscovery),
@@ -1502,117 +1534,93 @@ export function NmrWorkspace({
       : undefined;
     const previousProjects = projectItemsForScope(currentDiscovery, scope);
     const request = beginSignedRequest("project-list");
-    const { lease: workflow } = request;
     publishProjectDiscovery(
       runningProjectDiscovery(scope, previousProjects, cursor)
     );
-    let failureContext: ReadFailureContext | null = null;
-    try {
-      const url = ports.buildProjectListUrl(apiClientRef.current, {
-        limit: PROJECT_LIST_MAX_ITEMS,
-        ...(cursor === undefined ? {} : { cursor })
-      });
-      const signed = await buildSignedBodylessContext<"GET">({
-        credential: currentCredential.credential,
-        url,
-        expectedApiOrigin: scope.apiOrigin,
-        ports,
-        scopeSecrets: paginationRenderSecrets([], cursor)
-      });
-      if (!signedRequestLifetimes.isCurrent(workflow)) return;
-      const requestSnapshot = developerSnapshotFromSignedRead(request, signed);
-      publishPendingDeveloperSnapshot(requestSnapshot, request);
-      failureContext = { snapshot: requestSnapshot, phase: "port" };
-      const result = await ports.runProjectList({
+    await executeSignedRead({
+      request,
+      prepare: () => {
+        const url = ports.buildProjectListUrl(apiClientRef.current, {
+          limit: PROJECT_LIST_MAX_ITEMS,
+          ...(cursor === undefined ? {} : { cursor })
+        });
+        return buildSignedBodylessContext<"GET">({
+          credential,
+          url,
+          expectedApiOrigin: scope.apiOrigin,
+          ports,
+          scopeSecrets: paginationRenderSecrets([], cursor)
+        });
+      },
+      invoke: (signed, signal) => ports.runProjectList({
         method: "GET",
         url: signed.signedRequest.url,
         expectedApiOrigin: scope.apiOrigin,
         headers: signed.signedRequest.headers,
-        signal: workflow.signal
-      });
-      failureContext = {
-        snapshot: requestSnapshot,
-        phase: "response-processing"
-      };
-      if (!signedRequestLifetimes.isCurrent(workflow)) return;
-      const nextDiscovery = projectDiscoveryStateFromResult(
-        result.status === "success"
-          ? result
-          : discoveryFailureFromResult(result, signed.renderSecrets),
-        scope,
-        previousProjects,
-        cursor
-      );
-      publishProjectDiscovery(nextDiscovery);
-      const currentProjectSelection = readProjectSelection();
-      const soleProject = nextDiscovery.status === "success"
-        ? soleItemWhenComplete(
-            nextDiscovery.projects,
-            nextDiscovery.nextCursor === null
-          )
-        : undefined;
-      if (
-        soleProject !== undefined &&
-        currentProjectSelection === undefined
-      ) {
-        const target = projectSelectionTarget(
-          nextDiscovery,
-          soleProject.projectRef
-        );
-        if (target !== undefined) {
-          applyProjectSelection(target);
-          const projectScope = readCurrentProjectScope();
-          if (projectScope !== undefined) {
-            void runJobListFromCurrentCredential(refreshTarget(projectScope));
-          }
-        }
-      }
-      if (
-        nextDiscovery.status === "success" &&
-        nextDiscovery.nextCursor === null &&
-        currentProjectSelection?.selection != null &&
-        sameCredentialRequestScope(currentProjectSelection.scope, scope) &&
-        !nextDiscovery.projects.some(
-          (project) => project.projectRef === currentProjectSelection.selection
-        )
-      ) {
-        applyProjectSelection({ scope, selection: null });
-      }
-      publishSignedRequestSnapshot(
-        {
-          ...requestSnapshot,
-          ...developerSnapshotFromResult(result, signed.renderSecrets)
-        },
-        request
-      );
-      verboseLog({
-        enabled: readCurrentVerboseLogging(),
-        label: request.lease.owner,
-        headers: signed.signedRequest.headers,
-        status: "httpStatus" in result ? result.httpStatus : result.status
-      });
-    } catch {
-      if (!signedRequestLifetimes.isCurrent(workflow)) return;
-      const message = failureContext === null
-        ? "Project list could not be signed."
-        : "Project list could not be loaded.";
-      publishProjectDiscovery(
-        projectDiscoveryStateFromResult(
-          { status: "invalid", message },
+        signal
+      }),
+      accept: (result, signed) => {
+        const nextDiscovery = projectDiscoveryStateFromResult(
+          result.status === "success"
+            ? result
+            : discoveryFailureFromResult(result, signed.renderSecrets),
           scope,
           previousProjects,
           cursor
-        )
-      );
-      publishSignedRequestSnapshotOrClear(
-        failureContext === null
-          ? null
-          : developerSnapshotFromReadFailure(failureContext),
-        request
-      );
-    } finally {
-      signedRequestLifetimes.releaseController(workflow);
-    }
+        );
+        publishProjectDiscovery(nextDiscovery);
+        const currentProjectSelection = readProjectSelection();
+        const soleProject = nextDiscovery.status === "success"
+          ? soleItemWhenComplete(
+              nextDiscovery.projects,
+              nextDiscovery.nextCursor === null
+            )
+          : undefined;
+        if (
+          soleProject !== undefined &&
+          currentProjectSelection === undefined
+        ) {
+          const target = projectSelectionTarget(
+            nextDiscovery,
+            soleProject.projectRef
+          );
+          if (target !== undefined) {
+            applyProjectSelection(target);
+            const projectScope = readCurrentProjectScope();
+            if (projectScope !== undefined) {
+              void runJobListFromCurrentCredential(refreshTarget(projectScope));
+            }
+          }
+        }
+        if (
+          nextDiscovery.status === "success" &&
+          nextDiscovery.nextCursor === null &&
+          currentProjectSelection?.selection != null &&
+          sameCredentialRequestScope(currentProjectSelection.scope, scope) &&
+          !nextDiscovery.projects.some(
+            (project) => project.projectRef === currentProjectSelection.selection
+          )
+        ) {
+          applyProjectSelection({ scope, selection: null });
+        }
+        return developerSnapshotFromResult(result, signed.renderSecrets);
+      },
+      fail: (phase) => {
+        publishProjectDiscovery(
+          projectDiscoveryStateFromResult(
+            {
+              status: "invalid",
+              message: phase === "preparation"
+                ? "Project list could not be signed."
+                : "Project list could not be loaded."
+            },
+            scope,
+            previousProjects,
+            cursor
+          )
+        );
+      }
+    });
   }
 
   async function runAnalysisKindDiscovery(target: AnalysisKindReadTarget) {
@@ -1645,120 +1653,93 @@ export function NmrWorkspace({
     const previousKinds = analysisKindItemsForScope(currentDiscovery, scope);
     const mayAutoSelectSoleKind = currentDiscovery.status === "idle";
     const request = beginSignedRequest("analysis-kind-list");
-    const { lease: workflow } = request;
     publishAnalysisKindDiscovery(
       runningAnalysisKindDiscovery(scope, previousKinds, cursor)
     );
-    let failureContext: ReadFailureContext | null = null;
-    try {
-      const url = ports.buildAnalysisKindListUrl(apiClientRef.current, {
-        projectRef: scope.projectRef,
-        limit: ANALYSIS_KIND_LIST_MAX_ITEMS,
-        ...(cursor === undefined ? {} : { cursor })
-      });
-      const signed = await buildSignedBodylessContext<"GET">({
-        credential: currentCredential,
-        url,
-        expectedApiOrigin: scope.apiOrigin,
-        ports,
-        scopeSecrets: paginationRenderSecrets(
-          jobListRenderSecrets(scope.projectRef),
-          cursor
-        )
-      });
-      if (!signedRequestLifetimes.isCurrent(workflow)) return;
-      const requestSnapshot = developerSnapshotFromSignedRead(
-        request,
-        signed,
-        ["project_ref"]
-      );
-      publishPendingDeveloperSnapshot(requestSnapshot, request);
-      failureContext = { snapshot: requestSnapshot, phase: "port" };
-      const result = await ports.runAnalysisKindList({
+    await executeSignedRead({
+      request,
+      prepare: () => {
+        const url = ports.buildAnalysisKindListUrl(apiClientRef.current, {
+          projectRef: scope.projectRef,
+          limit: ANALYSIS_KIND_LIST_MAX_ITEMS,
+          ...(cursor === undefined ? {} : { cursor })
+        });
+        return buildSignedBodylessContext<"GET">({
+          credential: currentCredential,
+          url,
+          expectedApiOrigin: scope.apiOrigin,
+          ports,
+          scopeSecrets: paginationRenderSecrets(
+            jobListRenderSecrets(scope.projectRef),
+            cursor
+          )
+        });
+      },
+      invoke: (signed, signal) => ports.runAnalysisKindList({
         method: "GET",
         url: signed.signedRequest.url,
         expectedApiOrigin: scope.apiOrigin,
         headers: signed.signedRequest.headers,
-        signal: workflow.signal
-      });
-      failureContext = {
-        snapshot: requestSnapshot,
-        phase: "response-processing"
-      };
-      if (!signedRequestLifetimes.isCurrent(workflow)) return;
-      const update = analysisKindDiscoveryUpdateFromResult(
-        result.status === "success"
-          ? result
-          : discoveryFailureFromResult(result, signed.renderSecrets),
-        scope,
-        previousKinds,
-        cursor
-      );
-      const nextDiscovery = update.state;
-      publishAnalysisKindDiscovery(nextDiscovery);
-      const soleAnalysisKind = nextDiscovery.status === "success"
-        ? soleItemWhenComplete(
-            nextDiscovery.analysisKinds,
-            nextDiscovery.nextCursor === null
-          )
-        : undefined;
-      if (
-        soleAnalysisKind !== undefined &&
-        mayAutoSelectSoleKind &&
-        readSelectedAnalysisKindRef() === null
-      ) {
-        applyAnalysisKindRef(soleAnalysisKind.analysisKindRef);
-      }
-      const selectedAnalysisKindRef = readSelectedAnalysisKindRef();
-      if (
-        nextDiscovery.status === "success" &&
-        nextDiscovery.nextCursor === null &&
-        selectedAnalysisKindRef !== null &&
-        !nextDiscovery.analysisKinds.some(
-          (kind) => kind.analysisKindRef === selectedAnalysisKindRef
-        )
-      ) {
-        applyAnalysisKindRef(null);
-      }
-      publishSignedRequestSnapshot(
-        {
-          ...requestSnapshot,
-          ...developerSnapshotFromReadUpdate(
-            result,
-            update.rejection,
-            signed.renderSecrets
-          )
-        },
-        request
-      );
-      verboseLog({
-        enabled: readCurrentVerboseLogging(),
-        label: request.lease.owner,
-        headers: signed.signedRequest.headers,
-        status: "httpStatus" in result ? result.httpStatus : result.status
-      });
-    } catch {
-      if (!signedRequestLifetimes.isCurrent(workflow)) return;
-      const message = failureContext === null
-        ? "Analysis kinds could not be signed."
-        : "Analysis kinds could not be loaded.";
-      publishAnalysisKindDiscovery(
-        analysisKindDiscoveryUpdateFromResult(
-          { status: "invalid", message },
+        signal
+      }),
+      sensitiveQueryNames: ["project_ref"],
+      accept: (result, signed) => {
+        const update = analysisKindDiscoveryUpdateFromResult(
+          result.status === "success"
+            ? result
+            : discoveryFailureFromResult(result, signed.renderSecrets),
           scope,
           previousKinds,
           cursor
-        ).state
-      );
-      publishSignedRequestSnapshotOrClear(
-        failureContext === null
-          ? null
-          : developerSnapshotFromReadFailure(failureContext),
-        request
-      );
-    } finally {
-      signedRequestLifetimes.releaseController(workflow);
-    }
+        );
+        const nextDiscovery = update.state;
+        publishAnalysisKindDiscovery(nextDiscovery);
+        const soleAnalysisKind = nextDiscovery.status === "success"
+          ? soleItemWhenComplete(
+              nextDiscovery.analysisKinds,
+              nextDiscovery.nextCursor === null
+            )
+          : undefined;
+        if (
+          soleAnalysisKind !== undefined &&
+          mayAutoSelectSoleKind &&
+          readSelectedAnalysisKindRef() === null
+        ) {
+          applyAnalysisKindRef(soleAnalysisKind.analysisKindRef);
+        }
+        const selectedAnalysisKindRef = readSelectedAnalysisKindRef();
+        if (
+          nextDiscovery.status === "success" &&
+          nextDiscovery.nextCursor === null &&
+          selectedAnalysisKindRef !== null &&
+          !nextDiscovery.analysisKinds.some(
+            (kind) => kind.analysisKindRef === selectedAnalysisKindRef
+          )
+        ) {
+          applyAnalysisKindRef(null);
+        }
+        return developerSnapshotFromReadUpdate(
+          result,
+          update.rejection,
+          signed.renderSecrets
+        );
+      },
+      fail: (phase) => {
+        publishAnalysisKindDiscovery(
+          analysisKindDiscoveryUpdateFromResult(
+            {
+              status: "invalid",
+              message: phase === "preparation"
+                ? "Analysis kinds could not be signed."
+                : "Analysis kinds could not be loaded."
+            },
+            scope,
+            previousKinds,
+            cursor
+          ).state
+        );
+      }
+    });
   }
 
   async function runJobListFromCurrentCredential(target: JobListReadTarget) {
@@ -1789,149 +1770,113 @@ export function NmrWorkspace({
     if (admitted === undefined) return;
     const cursor = admitted.kind === "continuation" ? admitted.cursor : undefined;
     const request = beginSignedRequest("job-list");
-    const { lease: workflow } = request;
 
     const previousResponse = jobListResponseForScope(currentJobList, scope);
     publishJobList(runningJobList(scope, previousResponse, cursor));
-    let failureContext: ReadFailureContext | null = null;
-    try {
-      const url = ports.buildJobListUrl(apiClientRef.current, {
-        projectRef: scope.projectRef,
-        limit: JOB_LIST_MAX_ITEMS,
-        ...(cursor === undefined ? {} : { cursor })
-      });
-      const signedJobList = await buildSignedBodylessContext<"GET">({
-        credential: currentCredential,
-        url,
-        expectedApiOrigin: scope.apiOrigin,
-        ports,
-        scopeSecrets: paginationRenderSecrets(
-          jobListRenderSecrets(scope.projectRef),
-          cursor
-        )
-      });
-      if (!signedRequestLifetimes.isCurrent(workflow)) {
-        return;
-      }
-      const requestSnapshot = developerSnapshotFromSignedRead(
-        request,
-        signedJobList,
-        ["project_ref"]
-      );
-      publishPendingDeveloperSnapshot(requestSnapshot, request);
-
-      failureContext = { snapshot: requestSnapshot, phase: "port" };
-      const result = await ports.runJobList({
-        method: "GET",
-        url: signedJobList.signedRequest.url,
-        expectedApiOrigin: scope.apiOrigin,
-        headers: signedJobList.signedRequest.headers,
-        signal: workflow.signal
-      });
-      failureContext = {
-        snapshot: requestSnapshot,
-        phase: "response-processing"
-      };
-      if (!signedRequestLifetimes.isCurrent(workflow)) {
-        return;
-      }
-      const update = jobListUpdateFromResult(
-        result.status === "success"
-          ? result
-          : discoveryFailureFromResult(result, signedJobList.renderSecrets),
-        scope,
-        previousResponse,
-        cursor
-      );
-      const nextJobList = update.state;
-      publishJobList(nextJobList);
-      if (nextJobList.status === "success") {
-        const freshJobs =
-          result.status === "success" ? result.response.jobs : [];
-        reviseJobCancellationRuntime((current) => {
-          const workflow = current.workflow;
-          const next = workflow.status === "confirming" &&
-                (freshJobs.some(
-                  (job) =>
-                    job.jobRef === workflow.intent.jobRef &&
-                    job.state !== "submitted"
-                ) ||
-                  (cursor === undefined &&
-                    result.status === "success" &&
-                    result.response.nextCursor === null &&
-                    !freshJobs.some(
-                      (job) => job.jobRef === workflow.intent.jobRef
-                    )))
-              ? dismissJobCancellationConfirmation(workflow)
-              : workflow;
-          return transitionJobCancellationRuntime(current, next);
+    await executeSignedRead({
+      request,
+      prepare: () => {
+        const url = ports.buildJobListUrl(apiClientRef.current, {
+          projectRef: scope.projectRef,
+          limit: JOB_LIST_MAX_ITEMS,
+          ...(cursor === undefined ? {} : { cursor })
         });
-        const currentSelectedJobRef = readCurrentJobScope()?.jobRef ?? null;
-        const selectionStillPresent = nextJobList.response.jobs.some(
-          (job) => job.jobRef === currentSelectedJobRef
-        );
-        const soleJob = soleItemWhenComplete(
-          nextJobList.response.jobs,
-          nextJobList.response.nextCursor === null
-        );
-        if (
-          currentSelectedJobRef !== null &&
-          !selectionStillPresent &&
-          nextJobList.response.nextCursor === null
-        ) {
-          applyJobSelection(undefined);
-        } else if (
-          currentSelectedJobRef === null &&
-          soleJob !== undefined
-        ) {
-          const target = retainedJobSelectionTarget(
-            nextJobList,
-            soleJob.jobRef
-          );
-          if (target !== undefined) applyJobSelection(target);
-        }
-      }
-      publishSignedRequestSnapshot(
-        {
-          ...requestSnapshot,
-          ...developerSnapshotFromReadUpdate(
-            result,
-            update.rejection,
-            signedJobList.renderSecrets
+        return buildSignedBodylessContext<"GET">({
+          credential: currentCredential,
+          url,
+          expectedApiOrigin: scope.apiOrigin,
+          ports,
+          scopeSecrets: paginationRenderSecrets(
+            jobListRenderSecrets(scope.projectRef),
+            cursor
           )
-        },
-        request
-      );
-      verboseLog({
-        enabled: readCurrentVerboseLogging(),
-        label: request.lease.owner,
-        headers: signedJobList.signedRequest.headers,
-        status: "httpStatus" in result ? result.httpStatus : result.status
-      });
-    } catch (error) {
-      if (!signedRequestLifetimes.isCurrent(workflow)) {
-        return;
-      }
-      const message = failureContext === null
-        ? safeSignedActionError(error, "Job list could not be signed.")
-        : "Job list could not be loaded.";
-      publishJobList(
-        jobListUpdateFromResult(
-          { status: "invalid", message },
+        });
+      },
+      invoke: (signed, signal) => ports.runJobList({
+        method: "GET",
+        url: signed.signedRequest.url,
+        expectedApiOrigin: scope.apiOrigin,
+        headers: signed.signedRequest.headers,
+        signal
+      }),
+      sensitiveQueryNames: ["project_ref"],
+      accept: (result, signed) => {
+        const update = jobListUpdateFromResult(
+          result.status === "success"
+            ? result
+            : discoveryFailureFromResult(result, signed.renderSecrets),
           scope,
           previousResponse,
           cursor
-        ).state
-      );
-      publishSignedRequestSnapshotOrClear(
-        failureContext === null
-          ? null
-          : developerSnapshotFromReadFailure(failureContext),
-        request
-      );
-    } finally {
-      signedRequestLifetimes.releaseController(workflow);
-    }
+        );
+        const nextJobList = update.state;
+        publishJobList(nextJobList);
+        if (nextJobList.status === "success") {
+          const freshJobs =
+            result.status === "success" ? result.response.jobs : [];
+          reviseJobCancellationRuntime((current) => {
+            const workflow = current.workflow;
+            const next = workflow.status === "confirming" &&
+                  (freshJobs.some(
+                    (job) =>
+                      job.jobRef === workflow.intent.jobRef &&
+                      job.state !== "submitted"
+                  ) ||
+                    (cursor === undefined &&
+                      result.status === "success" &&
+                      result.response.nextCursor === null &&
+                      !freshJobs.some(
+                        (job) => job.jobRef === workflow.intent.jobRef
+                      )))
+                ? dismissJobCancellationConfirmation(workflow)
+                : workflow;
+            return transitionJobCancellationRuntime(current, next);
+          });
+          const currentSelectedJobRef = readCurrentJobScope()?.jobRef ?? null;
+          const selectionStillPresent = nextJobList.response.jobs.some(
+            (job) => job.jobRef === currentSelectedJobRef
+          );
+          const soleJob = soleItemWhenComplete(
+            nextJobList.response.jobs,
+            nextJobList.response.nextCursor === null
+          );
+          if (
+            currentSelectedJobRef !== null &&
+            !selectionStillPresent &&
+            nextJobList.response.nextCursor === null
+          ) {
+            applyJobSelection(undefined);
+          } else if (
+            currentSelectedJobRef === null &&
+            soleJob !== undefined
+          ) {
+            const target = retainedJobSelectionTarget(
+              nextJobList,
+              soleJob.jobRef
+            );
+            if (target !== undefined) applyJobSelection(target);
+          }
+        }
+        return developerSnapshotFromReadUpdate(
+          result,
+          update.rejection,
+          signed.renderSecrets
+        );
+      },
+      fail: (phase, error) => {
+        const message = phase === "preparation"
+          ? safeSignedActionError(error, "Job list could not be signed.")
+          : "Job list could not be loaded.";
+        publishJobList(
+          jobListUpdateFromResult(
+            { status: "invalid", message },
+            scope,
+            previousResponse,
+            cursor
+          ).state
+        );
+      }
+    });
   }
 
   function applyJobSelection(next: JobSelectionTarget | undefined) {
@@ -2282,6 +2227,7 @@ export function NmrWorkspace({
         currentApiClient.origin
       )
     ) return;
+    const credential = currentCredential.credential;
     const currentResults = readAnalysisResults();
     const admitted = admitReadTarget(
       analysisResultPageTarget(currentResults),
@@ -2295,7 +2241,6 @@ export function NmrWorkspace({
       ? admitted.cursor
       : undefined;
     const request = beginSignedRequest("result-list");
-    const { lease: workflow } = request;
     if (cursor === undefined) {
       signedRequestLifetimes.cancel("result-read");
       publishAnalysisResultRead({ status: "idle" });
@@ -2307,87 +2252,62 @@ export function NmrWorkspace({
     publishAnalysisResults(
       runningAnalysisResultList(scope, previousResults, cursor)
     );
-    let failureContext: ReadFailureContext | null = null;
-    try {
-      const url = ports.buildJobAnalysisResultListUrl(currentApiClient, {
-        jobRef: scope.jobRef,
-        limit: JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS,
-        ...(cursor === undefined ? {} : { cursor })
-      });
-      const signed = await buildSignedBodylessContext<"GET">({
-        credential: currentCredential.credential,
-        url,
-        expectedApiOrigin: scope.apiOrigin,
-        ports,
-        scopeSecrets: paginationRenderSecrets([scope.jobRef], cursor)
-      });
-      if (!signedRequestLifetimes.isCurrent(workflow)) return;
-      const requestSnapshot = developerSnapshotFromSignedRead(request, signed);
-      publishPendingDeveloperSnapshot(requestSnapshot, request);
-      failureContext = { snapshot: requestSnapshot, phase: "port" };
-      const result = await ports.runJobAnalysisResultList({
+    await executeSignedRead({
+      request,
+      prepare: () => {
+        const url = ports.buildJobAnalysisResultListUrl(currentApiClient, {
+          jobRef: scope.jobRef,
+          limit: JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS,
+          ...(cursor === undefined ? {} : { cursor })
+        });
+        return buildSignedBodylessContext<"GET">({
+          credential,
+          url,
+          expectedApiOrigin: scope.apiOrigin,
+          ports,
+          scopeSecrets: paginationRenderSecrets([scope.jobRef], cursor)
+        });
+      },
+      invoke: (signed, signal) => ports.runJobAnalysisResultList({
         method: "GET",
         url: signed.signedRequest.url,
         expectedApiOrigin: scope.apiOrigin,
         headers: signed.signedRequest.headers,
-        signal: workflow.signal
-      });
-      failureContext = {
-        snapshot: requestSnapshot,
-        phase: "response-processing"
-      };
-      if (!signedRequestLifetimes.isCurrent(workflow)) return;
-      const update = analysisResultListUpdateFromResult(
-        result.status === "success"
-          ? result
-          : {
-              status: "error",
-              message: redactedReadFailureMessage(result, signed.renderSecrets)
-            },
-        scope,
-        previousResults,
-        cursor
-      );
-      publishAnalysisResults(update.state);
-      publishSignedRequestSnapshot(
-        {
-          ...requestSnapshot,
-          ...developerSnapshotFromReadUpdate(
-            result,
-            update.rejection,
-            signed.renderSecrets
-          )
-        },
-        request
-      );
-      verboseLog({
-        enabled: readCurrentVerboseLogging(),
-        label: request.lease.owner,
-        headers: signed.signedRequest.headers,
-        status: "httpStatus" in result ? result.httpStatus : result.status
-      });
-    } catch (error) {
-      if (!signedRequestLifetimes.isCurrent(workflow)) return;
-      const message = failureContext === null
-        ? safeSignedActionError(error, "Accepted results could not be requested.")
-        : "Accepted results could not be requested.";
-      publishAnalysisResults(
-        analysisResultListUpdateFromResult(
-          { status: "error", message },
+        signal
+      }),
+      accept: (result, signed) => {
+        const update = analysisResultListUpdateFromResult(
+          result.status === "success"
+            ? result
+            : {
+                status: "error",
+                message: redactedReadFailureMessage(result, signed.renderSecrets)
+              },
           scope,
           previousResults,
           cursor
-        ).state
-      );
-      publishSignedRequestSnapshotOrClear(
-        failureContext === null
-          ? null
-          : developerSnapshotFromReadFailure(failureContext),
-        request
-      );
-    } finally {
-      signedRequestLifetimes.releaseController(workflow);
-    }
+        );
+        publishAnalysisResults(update.state);
+        return developerSnapshotFromReadUpdate(
+          result,
+          update.rejection,
+          signed.renderSecrets
+        );
+      },
+      fail: (phase, error) => {
+        const message = phase === "preparation"
+          ? safeSignedActionError(error, "Accepted results could not be requested.")
+          : "Accepted results could not be requested.";
+        publishAnalysisResults(
+          analysisResultListUpdateFromResult(
+            { status: "error", message },
+            scope,
+            previousResults,
+            cursor
+          ).state
+        );
+      }
+    });
   }
 
   async function openAnalysisResult(candidate: AnalysisResultReadTarget) {
@@ -2410,8 +2330,8 @@ export function NmrWorkspace({
         currentApiClient.origin
       )
     ) return;
+    const credential = currentCredential.credential;
     const request = beginSignedRequest("result-read");
-    const { lease: workflow } = request;
     const { item } = admitted;
     const jobRef = admitted.scope.jobRef;
     publishAnalysisResultRead(runningAnalysisResultRead(admitted.scope, item));
@@ -2423,87 +2343,62 @@ export function NmrWorkspace({
       resultByteLength: item.resultByteLength,
       createdAt: item.createdAt
     };
-    let failureContext: ReadFailureContext | null = null;
-    try {
-      const url = ports.buildJobAnalysisResultReadUrl(currentApiClient, {
-        jobRef,
-        analysisResultRef: item.analysisResultRef
-      });
-      const signed = await buildSignedBodylessContext<"GET">({
-        credential: currentCredential.credential,
-        url,
-        expectedApiOrigin: admitted.scope.apiOrigin,
-        ports,
-        scopeSecrets: [jobRef, item.analysisResultRef, item.resultFingerprint]
-      });
-      if (!signedRequestLifetimes.isCurrent(workflow)) return;
-      const requestSnapshot = developerSnapshotFromSignedRead(request, signed);
-      publishPendingDeveloperSnapshot(requestSnapshot, request);
-      failureContext = { snapshot: requestSnapshot, phase: "port" };
-      const result = await ports.runJobAnalysisResultRead(
+    await executeSignedRead({
+      request,
+      prepare: () => {
+        const url = ports.buildJobAnalysisResultReadUrl(currentApiClient, {
+          jobRef,
+          analysisResultRef: item.analysisResultRef
+        });
+        return buildSignedBodylessContext<"GET">({
+          credential,
+          url,
+          expectedApiOrigin: admitted.scope.apiOrigin,
+          ports,
+          scopeSecrets: [jobRef, item.analysisResultRef, item.resultFingerprint]
+        });
+      },
+      invoke: (signed, signal) => ports.runJobAnalysisResultRead(
         {
           method: "GET",
           url: signed.signedRequest.url,
           expectedApiOrigin: admitted.scope.apiOrigin,
           headers: signed.signedRequest.headers,
-          signal: workflow.signal
+          signal
         },
         expected
-      );
-      failureContext = {
-        snapshot: requestSnapshot,
-        phase: "response-processing"
-      };
-      if (!signedRequestLifetimes.isCurrent(workflow)) return;
-      const update = analysisResultReadStateFromResult(
-        result.status === "success"
-          ? result
-          : {
-              status: "error",
-              message: redactedReadFailureMessage(result, signed.renderSecrets)
-            },
-        admitted.scope,
-        item
-      );
-      publishAnalysisResultRead(update.state);
-      publishSignedRequestSnapshot(
-        {
-          ...requestSnapshot,
-          ...developerSnapshotFromReadUpdate(
-            result,
-            update.rejection,
-            signed.renderSecrets
-          )
-        },
-        request
-      );
-      verboseLog({
-        enabled: readCurrentVerboseLogging(),
-        label: request.lease.owner,
-        headers: signed.signedRequest.headers,
-        status: "httpStatus" in result ? result.httpStatus : result.status
-      });
-    } catch (error) {
-      if (!signedRequestLifetimes.isCurrent(workflow)) return;
-      const message = failureContext === null
-        ? safeSignedActionError(error, "Selected result could not be read.")
-        : "Selected result could not be read.";
-      publishAnalysisResultRead(
-        analysisResultReadStateFromResult(
-          { status: "error", message },
+      ),
+      accept: (result, signed) => {
+        const update = analysisResultReadStateFromResult(
+          result.status === "success"
+            ? result
+            : {
+                status: "error",
+                message: redactedReadFailureMessage(result, signed.renderSecrets)
+              },
           admitted.scope,
           item
-        ).state
-      );
-      publishSignedRequestSnapshotOrClear(
-        failureContext === null
-          ? null
-          : developerSnapshotFromReadFailure(failureContext),
-        request
-      );
-    } finally {
-      signedRequestLifetimes.releaseController(workflow);
-    }
+        );
+        publishAnalysisResultRead(update.state);
+        return developerSnapshotFromReadUpdate(
+          result,
+          update.rejection,
+          signed.renderSecrets
+        );
+      },
+      fail: (phase, error) => {
+        const message = phase === "preparation"
+          ? safeSignedActionError(error, "Selected result could not be read.")
+          : "Selected result could not be read.";
+        publishAnalysisResultRead(
+          analysisResultReadStateFromResult(
+            { status: "error", message },
+            admitted.scope,
+            item
+          ).state
+        );
+      }
+    });
   }
 
   function submitJobCreate(candidate: JobCreateWorkflow) {
@@ -5075,6 +4970,12 @@ function credentialImportStatus(
 
 function safeSignedActionError(error: unknown, fallback: string): string {
   return error instanceof RequestInputError ? error.message : fallback;
+}
+
+function signedReadResultStatus(result: { status: string }): string | number {
+  return "httpStatus" in result && typeof result.httpStatus === "number"
+    ? result.httpStatus
+    : result.status;
 }
 
 function safeJobCreateActionError(error: unknown): string {
