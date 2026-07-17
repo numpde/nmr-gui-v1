@@ -505,7 +505,9 @@ async function readBoundedBody(response: Response, maxBytes: number): Promise<st
   const reader = response.body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
   let byteLength = 0;
-  let bodyText = "";
+  // Retain decoded chunks until the route-owned byte bound is reached. Joining
+  // once avoids repeatedly copying the complete body as the stream arrives.
+  const bodyChunks: string[] = [];
   try {
     while (true) {
       let chunk: ReadableStreamReadResult<Uint8Array>;
@@ -518,7 +520,8 @@ async function readBoundedBody(response: Response, maxBytes: number): Promise<st
       const { done, value } = chunk;
       if (done) {
         try {
-          return bodyText + decoder.decode();
+          bodyChunks.push(decoder.decode());
+          return bodyChunks.join("");
         } catch {
           throw new InvalidUtf8Error();
         }
@@ -529,7 +532,7 @@ async function readBoundedBody(response: Response, maxBytes: number): Promise<st
         throw new ResponseTooLargeError();
       }
       try {
-        bodyText += decoder.decode(value, { stream: true });
+        bodyChunks.push(decoder.decode(value, { stream: true }));
       } catch {
         await reader.cancel().catch(() => undefined);
         throw new InvalidUtf8Error();
