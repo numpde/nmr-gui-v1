@@ -465,6 +465,62 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(abort).toHaveBeenCalledOnce();
   });
 
+  it("ends file-read cancellation ownership before credential validation", async () => {
+    const user = userEvent.setup();
+    const imported = await importClientSigningJsonImpl(CREDENTIAL_JSON);
+    let finishImport!: () => void;
+    const importClientSigningJson = vi.fn(() =>
+      new Promise<ImportedSigningCredential>((resolve) => {
+        finishImport = () => resolve(imported);
+      })
+    );
+    const abort = vi.fn();
+    let reader: CompletedFileReader | undefined;
+    class CompletedFileReader {
+      result: string | null = null;
+      error: DOMException | null = null;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onabort: (() => void) | null = null;
+
+      constructor() {
+        reader = this;
+      }
+
+      readAsText() {}
+      abort() {
+        abort();
+        this.onabort?.();
+      }
+    }
+    vi.stubGlobal("FileReader", CompletedFileReader);
+    render(
+      <NmrWorkspace
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={{ importClientSigningJson }}
+      />
+    );
+
+    const fileInput = screen.getByLabelText(
+      "API client-signing JSON"
+    ) as HTMLInputElement;
+    fireEvent.change(fileInput, {
+      target: {
+        files: [new File([CREDENTIAL_JSON], "credential.json")]
+      }
+    });
+    reader!.result = CREDENTIAL_JSON;
+    reader!.onload?.();
+    await waitFor(() => expect(importClientSigningJson).toHaveBeenCalledOnce());
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(abort).not.toHaveBeenCalled();
+    finishImport();
+    await Promise.resolve();
+    expect(screen.queryByText(CREDENTIAL_ID)).toBeNull();
+  });
+
   it("retains the loaded credential until replacement succeeds or is cancelled", async () => {
     const user = userEvent.setup();
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);

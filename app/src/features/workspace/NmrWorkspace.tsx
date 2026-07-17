@@ -1394,16 +1394,9 @@ export function NmrWorkspace({
     publishCredentialImport(startCredentialImport(currentImport));
     const fileReadController = new AbortController();
     fileReadAbortController.current = fileReadController;
+    let jsonText: string;
     try {
-      const jsonText = await readBlobText(file, fileReadController.signal);
-      if (importGeneration.current !== generation) {
-        return;
-      }
-      publishCredentialImport(startCredentialImport(
-        readCredentialImport(),
-        jsonText
-      ));
-      await importCredentialText(jsonText, generation);
+      jsonText = await readBlobText(file, fileReadController.signal);
     } catch {
       if (importGeneration.current !== generation) {
         return;
@@ -1411,9 +1404,20 @@ export function NmrWorkspace({
       finishCredentialImportFailure(
         safeCredentialImportError(new Error("Credential file could not be read."))
       );
+      return;
     } finally {
       releaseActiveRequest(fileReadAbortController, fileReadController);
     }
+    if (importGeneration.current !== generation) {
+      return;
+    }
+    // File-read cancellation ends at text handoff; import owns supersession
+    // through the captured generation from this point onward.
+    publishCredentialImport(startCredentialImport(
+      readCredentialImport(),
+      jsonText
+    ));
+    await importCredentialText(jsonText, generation);
   }
 
   function handleCredentialJsonChange(event: ChangeEvent<HTMLTextAreaElement>) {
