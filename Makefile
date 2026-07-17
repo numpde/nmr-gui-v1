@@ -24,8 +24,8 @@ override NPM_DEPS_BUILD_FINGERPRINT := $(shell { \
 	printf '%s\0' 'DOCKER_BASE_IMAGE_NODE'; printf '%s' '$(DOCKER_BASE_IMAGE_NODE)'; \
 } | sha256sum | cut -d' ' -f1)
 WEB_IMAGE = nmr-gui/web:built-from-source
-WEB_ADMITTED_REVISION = unadmitted
-WEB_ADMITTED_REVISION_LABEL = io.github.numpde.nmr-gui.web-admitted-revision
+override WEB_UNADMITTED_REVISION := unadmitted
+override WEB_ADMITTED_REVISION_LABEL := io.github.numpde.nmr-gui.web-admitted-revision
 INTEGRATION_STATE_CHECKER = docker/operations/integration_state.py
 INTEGRATION_CHECK_TIMEOUT = 20s
 INTEGRATION_STATUS_TIMEOUT = 20s
@@ -123,6 +123,7 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: integration/web/check integration/web/up integration/web/status integration/web/down
 .PHONY: _integration/dev/check _integration/dev/status _integration/dev/down
 .PHONY: _integration/web/check _integration/web/status _integration/web/down
+.PHONY: _integration/web/image/build-from-source
 .PHONY: api-contract/update-from-api-repo api-contract/check-from-api-repo
 
 help:
@@ -552,6 +553,22 @@ define DOWN_OWNED_PROJECT
 		$(FINAL_IMAGE_ENV) $(4) down --remove-orphans
 endef
 
+define ASSERT_WEB_IMAGE_REVISION
+	built_revision="$$( $(1) docker image inspect \
+		--format '{{index .Config.Labels "$(WEB_ADMITTED_REVISION_LABEL)"}}' \
+		"$(WEB_IMAGE)")"; \
+	if [ "$$built_revision" != "$(2)" ]; then \
+		printf '%s\n' 'Built web image does not carry the expected revision receipt.' >&2; \
+		exit 2; \
+	fi
+endef
+
+define BUILD_WEB_IMAGE
+	WEB_ADMITTED_REVISION_LABEL="$(WEB_ADMITTED_REVISION_LABEL)" \
+	WEB_ADMITTED_REVISION="$(1)" \
+	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(WEB_BUILD_COMPOSE) build web
+endef
+
 npm-deps/image/build-from-package-lock: guard-docker-base-images/npm-deps-present guard-non-root-host-writes
 	@mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
 	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
@@ -631,21 +648,16 @@ integration/web/up:
 	@$(MAKE) --no-print-directory integration/web/check; \
 	admitted_revision="$$(git rev-parse --verify HEAD)"; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
-		$(MAKE) --no-print-directory WEB_ADMITTED_REVISION="$$admitted_revision" \
-			web/image/build-from-source; \
+		$(MAKE) --no-print-directory \
+			INTEGRATION_WEB_ADMITTED_REVISION="$$admitted_revision" \
+			_integration/web/image/build-from-source; \
 	if [ "$$(git rev-parse --verify HEAD)" != "$$admitted_revision" ] || \
 		[ -n "$$(git status --porcelain --untracked-files=all)" ]; then \
 		printf '%s\n' 'Checkout changed while building the admitted web image; refusing to start it.' >&2; \
 		exit 2; \
 	fi; \
 	$(MAKE) --no-print-directory guard-integration-docker-context; \
-	built_revision="$$(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" docker image inspect \
-		--format '{{index .Config.Labels "$(WEB_ADMITTED_REVISION_LABEL)"}}' \
-		"$(WEB_IMAGE)")"; \
-	if [ "$$built_revision" != "$$admitted_revision" ]; then \
-		printf '%s\n' 'Built web image does not carry the admitted revision.' >&2; \
-		exit 2; \
-	fi; \
+	$(call ASSERT_WEB_IMAGE_REVISION,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",$$admitted_revision); \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
 		docker network inspect -- "$${NMR_GUI_EDGE_NETWORK}" >/dev/null; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
@@ -677,11 +689,25 @@ dev/solo/down:
 	$(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) down --remove-orphans
 
 web/image/build-from-source: guard-docker-base-images/web-present npm-deps/image/ensure-built-from-package-lock
-	WEB_ADMITTED_REVISION_LABEL="$(WEB_ADMITTED_REVISION_LABEL)" \
-	WEB_ADMITTED_REVISION="$(WEB_ADMITTED_REVISION)" \
-	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(WEB_BUILD_COMPOSE) build web
+	$(call BUILD_WEB_IMAGE,$(WEB_UNADMITTED_REVISION))
+
+_integration/web/image/build-from-source: guard-docker-base-images/web-present npm-deps/image/ensure-built-from-package-lock
+	@admitted_revision="$(INTEGRATION_WEB_ADMITTED_REVISION)"; \
+	if [ -z "$$admitted_revision" ] || \
+		[ "$$(git rev-parse --verify HEAD)" != "$$admitted_revision" ] || \
+		[ -n "$$(git status --porcelain --untracked-files=all)" ]; then \
+		printf '%s\n' 'Integration web image build requires the clean current HEAD.' >&2; \
+		exit 2; \
+	fi; \
+	$(call BUILD_WEB_IMAGE,$$admitted_revision); \
+	if [ "$$(git rev-parse --verify HEAD)" != "$$admitted_revision" ] || \
+		[ -n "$$(git status --porcelain --untracked-files=all)" ]; then \
+		printf '%s\n' 'Checkout changed while building the admitted web image.' >&2; \
+		exit 2; \
+	fi
 
 web/test/runtime: guard-docker-base-images/npm-deps-present web/image/build-from-source
+	@$(call ASSERT_WEB_IMAGE_REVISION,,$(WEB_UNADMITTED_REVISION))
 	! docker run --rm \
 		-e NMR_API_ORIGIN=http://api.example.test:8080 \
 		$(WEB_IMAGE) \

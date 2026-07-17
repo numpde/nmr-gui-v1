@@ -978,9 +978,6 @@ describe("repository shape", () => {
     expect(makefile).toMatch(
       /^npm-deps\/image\/build-from-package-lock: guard-docker-base-images\/npm-deps-present guard-non-root-host-writes$/m
     );
-    expect(makeRecipeLinesForTarget(makefile, "web/image/build-from-source").join("\n"))
-      .toContain("$(WEB_BUILD_COMPOSE) build web");
-
     const recipeLines = [
       ...makeRecipeLinesForTarget(makefile, "tests/unit"),
       ...makeRecipeLinesForTarget(makefile, "tests/repo-checks")

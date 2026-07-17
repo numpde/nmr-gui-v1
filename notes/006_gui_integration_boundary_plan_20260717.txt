@@ -114,8 +114,8 @@ check    Finite, noninteractive, read-only admission. Validate Docker and
          prerequisites. Do not build, pull, create networks, or create or start
          containers.
 
-up       Run check, then reuse the lane's existing build targets and Compose
-         definition for detached convergence. Require the prepared network,
+up       Run check, then reuse the lane's existing build implementation and
+         Compose definition for detached convergence. Require the prepared network,
          return after bounded healthy readiness, and converge safely when
          repeated.
 
@@ -150,8 +150,8 @@ proves edge routing.
 
 Integration up uses detached Compose convergence with a bounded health wait.
 The existing operator up targets retain their attached behavior. Both surfaces
-reuse the same lane definition and build targets; neither calls the other as a
-mode switch. A failed integration wait returns nonzero and may leave the
+reuse the same lane definition and build implementation; neither calls the
+other as a mode switch. A failed integration wait returns nonzero and may leave the
 container for diagnosis; the GUI does not claim rollback. The coordinator stops
 at the owning failure, reports completed stages, and relies on a corrected rerun
 to converge.
@@ -174,7 +174,9 @@ diagnostics but is not falsely advertised through the Make boundary.
 Sources of truth
 ----------------
 
-- Existing Make build targets own image construction.
+- One Make build recipe and Compose build definition own image construction;
+  the public build stamps `unadmitted`, while integration stamps its validated
+  clean HEAD.
 - Existing lane Compose definitions own service construction.
 - Operator up owns attached operation; integration up owns detached convergence.
 - Rendered Compose service hashes own desired service shape.
