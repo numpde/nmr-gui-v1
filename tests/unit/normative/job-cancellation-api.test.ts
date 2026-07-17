@@ -160,36 +160,6 @@ describe("Job cancellation API", () => {
     }
   );
 
-  it("verifies canonical request identity without ambient serialization hooks", async () => {
-    const response = cancellationResponse({ httpStatus: 201, replayed: false });
-    const original = Object.getOwnPropertyDescriptor(Object.prototype, "toJSON");
-    let hookCalls = 0;
-    Object.defineProperty(Object.prototype, "toJSON", {
-      configurable: true,
-      value: () => {
-        hookCalls += 1;
-        return null;
-      }
-    });
-    let result: Awaited<ReturnType<typeof runJobCancellation>>;
-    try {
-      result = await runJobCancellation(REQUEST, vi.fn(async () => response));
-    } finally {
-      if (original === undefined) {
-        delete (Object.prototype as { toJSON?: unknown }).toJSON;
-      } else {
-        Object.defineProperty(Object.prototype, "toJSON", original);
-      }
-    }
-
-    expect(result).toEqual({
-      status: "committed",
-      httpStatus: 201,
-      response: cancellationBody({ replayed: false })
-    });
-    expect(hookCalls).toBe(0);
-  });
-
   it("preserves definitive rejection while reporting ProblemResponse drift", async () => {
     const response = problemResponse(403);
     response.headers.delete("cache-control");

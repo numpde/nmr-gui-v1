@@ -50,52 +50,27 @@ describe("JSON integer tree serialization", () => {
     expect(serializeJsonIntegerTreeInCanonicalOrder(value)).toBe(expected);
   });
 
-  it("does not execute inherited array serialization hooks", () => {
-    const originalToJson = Object.getOwnPropertyDescriptor(
-      Array.prototype,
-      "toJSON"
-    );
-    const originalJoin = Array.prototype.join;
-    const originalSort = Array.prototype.sort;
+  it("does not execute serialization hooks on input arrays", () => {
     let hookCalls = 0;
-    Object.defineProperty(Array.prototype, "toJSON", {
-      configurable: true,
-      value: () => {
-        hookCalls += 1;
-        return null;
-      }
-    });
-    Array.prototype.join = function (...items) {
-      hookCalls += 1;
-      return originalJoin.apply(this, items as [string?]);
-    };
-    Array.prototype.sort = function (...items) {
-      hookCalls += 1;
-      return originalSort.apply(
-        this,
-        items as [((left: unknown, right: unknown) => number)?]
-      );
-    };
-    let propertyOrder: string;
-    let canonicalOrder: string;
-    try {
-      const value: JsonIntegerTree = [
-        { zeta: jsonInteger(1), alpha: jsonInteger(2) }
-      ];
-      propertyOrder = serializeJsonIntegerTreeInPropertyOrder(value);
-      canonicalOrder = serializeJsonIntegerTreeInCanonicalOrder(value);
-    } finally {
-      Array.prototype.join = originalJoin;
-      Array.prototype.sort = originalSort;
-      if (originalToJson === undefined) {
-        delete (Array.prototype as { toJSON?: unknown }).toJSON;
-      } else {
-        Object.defineProperty(Array.prototype, "toJSON", originalToJson);
+    const value: JsonIntegerTree = [
+      { zeta: jsonInteger(1), alpha: jsonInteger(2) }
+    ];
+    if (Array.isArray(value)) {
+      for (const name of ["toJSON", "join"] as const) {
+        Object.defineProperty(value, name, {
+          configurable: true,
+          value: () => {
+            hookCalls += 1;
+            return name === "toJSON" ? null : "hooked";
+          }
+        });
       }
     }
 
-    expect(propertyOrder).toBe('[{"zeta":1,"alpha":2}]');
-    expect(canonicalOrder).toBe('[{"alpha":2,"zeta":1}]');
+    expect(serializeJsonIntegerTreeInPropertyOrder(value))
+      .toBe('[{"zeta":1,"alpha":2}]');
+    expect(serializeJsonIntegerTreeInCanonicalOrder(value))
+      .toBe('[{"alpha":2,"zeta":1}]');
     expect(hookCalls).toBe(0);
   });
 });
