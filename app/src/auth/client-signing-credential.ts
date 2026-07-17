@@ -44,12 +44,12 @@ export class ClientSigningImportError extends Error {
   }
 }
 
-export type ImportedSigningCredential = {
+export type ImportedSigningCredential = Readonly<{
   credentialId: string;
   principalRef: string;
   signingKey: CryptoKey;
   publicKeyFingerprint: string;
-};
+}>;
 
 export type ClientSigningSubtleCrypto = Ed25519CredentialSubtleCrypto;
 
@@ -75,12 +75,12 @@ export async function importClientSigningJson(
       publicKeySpkiDer,
       subtle
     );
-    return {
+    return Object.freeze({
       credentialId: validated.credentialId,
       principalRef: validated.principalRef,
       signingKey: imported.signingKey,
       publicKeyFingerprint: imported.publicKeyFingerprint
-    };
+    });
   } catch (error) {
     if (isNotSupportedErrorLike(error)) {
       throw new ClientSigningImportError("unsupported-browser");

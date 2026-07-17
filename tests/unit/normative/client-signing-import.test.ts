@@ -68,6 +68,7 @@ describe("client signing credential import", () => {
       usages: ["sign"],
       algorithm: { name: "Ed25519" }
     });
+    expect(Object.isFrozen(imported)).toBe(true);
   });
 
   it("preserves the API credential reference and supports actual signing", async () => {
