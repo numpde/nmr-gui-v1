@@ -170,11 +170,6 @@ h1 {
   cursor: pointer;
 }
 
-.primary-button:disabled {
-  cursor: wait;
-  opacity: 0.7;
-}
-
 .primary-button:not(:disabled):hover {
   background: #184b73;
 }
@@ -183,9 +178,18 @@ h1 {
   background: #eef2f3;
 }
 
-.secondary-button[aria-disabled="true"] {
+:is(.primary-button, .secondary-button):is(:disabled, [aria-disabled="true"]) {
+  border-color: #b6bfc4;
+  background: #e3e7e9;
+  color: #58636a;
+  cursor: not-allowed;
+}
+
+:is(.primary-button, .secondary-button)[aria-busy="true"] {
+  border-color: #9eb0bc;
+  background: #dfe9ef;
+  color: #3f5969;
   cursor: wait;
-  opacity: 0.7;
 }
 
 .state-list {

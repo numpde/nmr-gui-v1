@@ -124,6 +124,10 @@ export function AnalysisResultsPanel({
             selectedJobRef === null ||
             visibleListState.status === "running"
           }
+          aria-busy={
+            visibleListState.status === "running" &&
+            visibleListState.loadingCursor === undefined
+          }
           onClick={onRefresh}
         >
           {visibleListState.status === "running" &&
@@ -224,6 +228,7 @@ export function AnalysisResultsPanel({
                 !listCurrent ||
                 visibleListState.status === "running"
               }
+              aria-busy={visibleListState.status === "running"}
               onClick={() => {
                 if (
                   listCurrent &&

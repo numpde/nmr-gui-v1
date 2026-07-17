@@ -3480,6 +3480,7 @@ function WorkspacePanel({
           className="secondary-button"
           onClick={onVerifyAuthentication}
           disabled={authenticationVerification.status === "running"}
+          aria-busy={authenticationVerification.status === "running"}
         >
           {authenticationVerification.status === "running"
             ? "Verifying authentication"
@@ -3506,6 +3507,10 @@ function WorkspacePanel({
               className="secondary-button"
               onClick={onLoadProjects}
               disabled={projectDiscovery.status === "running" || scopeLocked}
+              aria-busy={
+                projectDiscovery.status === "running" &&
+                projectDiscovery.loadingCursor === undefined
+              }
             >
               {projectDiscovery.status === "running" &&
               projectDiscovery.loadingCursor === undefined
@@ -3596,6 +3601,7 @@ function WorkspacePanel({
                   jobCreateObservation.status === "running" ||
                   jobCreateObservationDecision.status !== "ready"
                 }
+                aria-busy={jobCreateObservation.status === "running"}
               >
                 {jobCreateObservation.status === "running"
                   ? "Checking Job reference"
@@ -3686,7 +3692,12 @@ function WorkspacePanel({
             </button>
           ) : jobCreate.tag === "signing" ? (
             <>
-              <button type="button" className="primary-button" disabled>
+              <button
+                type="button"
+                className="primary-button"
+                disabled
+                aria-busy="true"
+              >
                 {jobCreate.resume.tag === "editing"
                   ? "Preparing secure submission"
                   : "Preparing a safe retry"}
@@ -3704,7 +3715,12 @@ function WorkspacePanel({
             </>
           ) : jobCreate.tag === "awaiting-confirmation" ? (
             <>
-              <button type="button" className="primary-button" disabled>
+              <button
+                type="button"
+                className="primary-button"
+                disabled
+                aria-busy="true"
+              >
                 Waiting for API confirmation
               </button>
               <button
@@ -3765,15 +3781,27 @@ function WorkspacePanel({
         <div className="job-list-controls">
           <div>
             <h3>Jobs</h3>
-            <p>Selected project: <strong>{projectRef ?? "None"}</strong></p>
+            <p id="job-list-scope-status">
+              {projectRef === null
+                ? "Load projects and choose one to list jobs."
+                : <>Selected project: <strong>{projectRef}</strong></>}
+            </p>
           </div>
           <button
             type="button"
             className="secondary-button"
             onClick={onRunJobList}
             disabled={jobList.status === "running" || projectRef === null}
+            aria-describedby="job-list-scope-status"
+            aria-busy={
+              jobList.status === "running" &&
+              jobList.loadingCursor === undefined
+            }
           >
-            {jobList.status === "running" ? "Listing jobs" : "List jobs"}
+            {jobList.status === "running" &&
+            jobList.loadingCursor === undefined
+              ? "Listing jobs"
+              : "List jobs"}
           </button>
         </div>
         <JobListResultView
@@ -4058,6 +4086,7 @@ function ProjectDiscoveryView({
           }}
           disabled={disabled}
           aria-disabled={disabled || state.status === "running"}
+          aria-busy={state.status === "running"}
         >
           {state.status === "running" ? "Loading more projects" : "Load more projects"}
         </button>
@@ -4196,6 +4225,7 @@ function AnalysisKindDiscoveryView({
           }}
           disabled={disabled}
           aria-disabled={disabled || state.status === "running"}
+          aria-busy={state.status === "running"}
         >
           {state.status === "running" ? "Loading more analysis kinds" : "Load more analysis kinds"}
         </button>
@@ -4684,6 +4714,7 @@ function JobListResultView({
             }
           }}
           aria-disabled={jobList.status === "running"}
+          aria-busy={jobList.status === "running"}
         >
           {jobList.status === "running" ? "Loading more jobs" : "Load more jobs"}
         </button>

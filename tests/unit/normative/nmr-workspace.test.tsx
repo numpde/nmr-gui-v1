@@ -228,6 +228,19 @@ describe("NMR workspace credential and signed workflows", () => {
     });
   });
 
+  it("explains prerequisite-blocked actions without presenting them as busy", async () => {
+    const user = userEvent.setup();
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
+
+    await enterReadyCredential(user);
+
+    const status = screen.getByText("Load projects and choose one to list jobs.");
+    const listJobs = screen.getByRole("button", { name: "List jobs" });
+    expect((listJobs as HTMLButtonElement).disabled).toBe(true);
+    expect(listJobs.getAttribute("aria-describedby")).toBe(status.id);
+    expect(listJobs.getAttribute("aria-busy")).toBe("false");
+  });
+
   it("admits only one authentication verification command per running request", async () => {
     const user = userEvent.setup();
     const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
@@ -254,6 +267,8 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(runAuthenticationVerification).toHaveBeenCalledOnce();
     });
+    expect((verify as HTMLButtonElement).disabled).toBe(true);
+    expect(verify.getAttribute("aria-busy")).toBe("true");
   });
 
   it("imports a credential from a selected JSON file and resets the file input", async () => {
