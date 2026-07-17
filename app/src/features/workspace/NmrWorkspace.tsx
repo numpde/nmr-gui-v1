@@ -386,6 +386,17 @@ type AuthenticationVerificationState =
   | { status: "timeout"; message: string }
   | { status: "network-error"; message: string };
 
+function credentialImportDraftForSubmission(
+  workflow: CredentialImportWorkflow
+): string | undefined {
+  if (
+    workflow.status !== "editing" ||
+    workflow.error !== undefined ||
+    workflow.draft === ""
+  ) return undefined;
+  return workflow.draft;
+}
+
 function createJobSubmissionIdentity(): JobCreateIdentity {
   return {
     jobRef: createJobRef(),
@@ -540,8 +551,11 @@ export function NmrWorkspace({
     read: readPreview,
     publish: publishPreview
   } = usePublishedState<PreviewState>({ status: "idle" });
-  const [authenticationVerification, setAuthenticationVerification] =
-    useState<AuthenticationVerificationState>({ status: "idle" });
+  const {
+    state: authenticationVerification,
+    read: readAuthenticationVerification,
+    publish: publishAuthenticationVerification
+  } = usePublishedState<AuthenticationVerificationState>({ status: "idle" });
   const {
     state: projectDiscovery,
     read: readProjectDiscovery,
@@ -987,7 +1001,7 @@ export function NmrWorkspace({
       jobCreateContextChangeRetainsEvidence(readJobCreate(), reason);
     signedRequestLifetimes.cancelAll();
     publishPreview({ status: "idle" });
-    setAuthenticationVerification({ status: "idle" });
+    publishAuthenticationVerification({ status: "idle" });
     publishProjectDiscovery({ status: "idle" });
     publishAnalysisKindDiscovery({ status: "idle" });
     publishProjectSelection(undefined);
@@ -1180,17 +1194,22 @@ export function NmrWorkspace({
 
   function cancelCredentialImport() {
     if (credentialChangeIsLocked()) return;
+    if (readCredentialImport().status === "closed") return;
     importGeneration.current += 1;
     abortActiveRequest(fileReadAbortController);
+    const credentialPresent = readCredentialContext().credential !== null;
     publishCredentialImport(
-      cancelCredentialImportWorkflow(credential !== null)
+      cancelCredentialImportWorkflow(credentialPresent)
     );
     resetFileInput();
-    focusAfterImportRef.current = credential === null ? "paste" : "replace";
+    focusAfterImportRef.current = credentialPresent ? "replace" : "paste";
   }
 
   function beginCredentialImport() {
-    if (credentialChangeIsLocked()) return;
+    if (
+      credentialChangeIsLocked() ||
+      readCredentialImport().status !== "closed"
+    ) return;
     publishCredentialImport(openCredentialImport());
     resetFileInput();
     focusAfterImportRef.current = "paste";
@@ -1301,15 +1320,17 @@ export function NmrWorkspace({
   }
 
   function updateCredentialJsonDraft(nextValue: string): boolean {
+    const currentImport = readCredentialImport();
+    if (currentImport.status !== "editing") return false;
     if (utf8ByteLength(nextValue) > MAX_CREDENTIAL_DOCUMENT_BYTES) {
       publishCredentialImport(rejectCredentialImportDraft(
-        readCredentialImport(),
+        currentImport,
         CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE
       ));
       return false;
     }
     publishCredentialImport(editCredentialImportDraft(
-      readCredentialImport(),
+      currentImport,
       nextValue
     ));
     return true;
@@ -1318,7 +1339,10 @@ export function NmrWorkspace({
   function handleCredentialJsonPaste(
     event: ClipboardEvent<HTMLTextAreaElement>
   ) {
-    if (importing || credentialChangeIsLocked()) return;
+    if (
+      credentialChangeIsLocked() ||
+      readCredentialImport().status !== "editing"
+    ) return;
     const jsonText = event.clipboardData.getData("text/plain");
     if (jsonText === "") return;
     event.preventDefault();
@@ -1327,22 +1351,18 @@ export function NmrWorkspace({
     }
   }
 
-  function canImportCredentialJsonDraft() {
-    return (
-      !importing &&
-      !credentialChangeIsLocked() &&
-      importError === null &&
-      credentialJsonDraft !== ""
-    );
-  }
-
   function importCredentialJsonDraft() {
-    if (!canImportCredentialJsonDraft()) return;
-    void importCredentialText(credentialJsonDraft);
+    const currentImport = readCredentialImport();
+    const draft = credentialImportDraftForSubmission(currentImport);
+    if (credentialChangeIsLocked() || draft === undefined) return;
+    void importCredentialText(draft);
   }
 
   function forgetCredential() {
-    if (credentialChangeIsLocked()) return;
+    if (
+      credentialChangeIsLocked() ||
+      readCredentialContext().credential === null
+    ) return;
     invalidateSignedResults("credential-change");
     reviseCredentialContext((current) => ({
       credential: null,
@@ -1414,28 +1434,37 @@ export function NmrWorkspace({
   }, [apiClient, credential, credentialRevision, ports]);
 
   async function verifyAuthentication() {
-    const request = beginSignedRequest("authentication-verification");
-    const { lease: workflow } = request;
+    if (readAuthenticationVerification().status === "running") return;
+    const currentCredential = readCredentialContext();
+    const currentApiClient = apiClientRef.current;
     if (
-      credential === null ||
-      !previewMatchesCurrentCredential(preview, credentialRevision, apiClient.origin)
+      currentCredential.credential === null ||
+      !previewMatchesCurrentCredential(
+        readPreview(),
+        currentCredential.revision,
+        currentApiClient.origin
+      )
     ) {
-      setAuthenticationVerification({
+      publishAuthenticationVerification({
         status: "invalid",
         message: "Enter a valid HTTPS signing credential before verifying authentication."
       });
       signedRequestLifetimes.cancel("authentication-verification");
-      publishSignedRequestSnapshotOrClear(null, request);
+      clearDeveloperRequestFocusWhen(
+        (snapshot) => snapshot.owner === "authentication-verification"
+      );
       return;
     }
 
-    setAuthenticationVerification({ status: "running" });
+    publishAuthenticationVerification({ status: "running" });
+    const request = beginSignedRequest("authentication-verification");
+    const { lease: workflow } = request;
     let failureContext: ReadFailureContext | null = null;
     try {
       const signedVerification = await buildSignedBodylessContext<"GET">({
-        credential,
-        url: ports.buildAuthenticationVerificationUrl(apiClient),
-        expectedApiOrigin: apiClient.origin,
+        credential: currentCredential.credential,
+        url: ports.buildAuthenticationVerificationUrl(currentApiClient),
+        expectedApiOrigin: currentApiClient.origin,
         ports
       });
       if (!signedRequestLifetimes.isCurrent(workflow)) {
@@ -1451,7 +1480,7 @@ export function NmrWorkspace({
       const result = await ports.runAuthenticationVerification({
         method: "GET",
         url: signedVerification.signedRequest.url,
-        expectedApiOrigin: apiClient.origin,
+        expectedApiOrigin: currentApiClient.origin,
         headers: signedVerification.signedRequest.headers,
         signal: workflow.signal
       });
@@ -1462,7 +1491,7 @@ export function NmrWorkspace({
       if (!signedRequestLifetimes.isCurrent(workflow)) {
         return;
       }
-      setAuthenticationVerification(
+      publishAuthenticationVerification(
         authenticationVerificationStateFromResult(
           result,
           signedVerification.renderSecrets
@@ -1491,7 +1520,7 @@ export function NmrWorkspace({
       const message = failureContext === null
         ? "Authentication verification could not be signed."
         : "Authentication verification failed.";
-      setAuthenticationVerification({ status: "invalid", message });
+      publishAuthenticationVerification({ status: "invalid", message });
       publishSignedRequestSnapshotOrClear(
         failureContext === null
           ? null
@@ -3091,7 +3120,11 @@ export function NmrWorkspace({
                       type="button"
                       className="primary-button"
                       onClick={importCredentialJsonDraft}
-                      disabled={!canImportCredentialJsonDraft()}
+                      disabled={
+                        credentialChangeLocked ||
+                        credentialImportDraftForSubmission(credentialImport) ===
+                          undefined
+                      }
                     >
                       {importing ? "Importing credential" : "Import typed JSON"}
                     </button>

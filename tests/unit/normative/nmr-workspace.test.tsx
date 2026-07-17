@@ -217,6 +217,34 @@ describe("NMR workspace credential and signed workflows", () => {
     });
   });
 
+  it("admits only one authentication verification command per running request", async () => {
+    const user = userEvent.setup();
+    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    const runAuthenticationVerification = vi.fn(
+      () => new Promise<AuthenticationVerificationResult>(() => {})
+    );
+    render(
+      <NmrWorkspace
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={{ signSigningMaterial, runAuthenticationVerification }}
+      />
+    );
+    await enterReadyCredential(user);
+    const verify = screen.getByRole("button", {
+      name: "Verify API authentication"
+    });
+
+    act(() => {
+      verify.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      verify.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    await waitFor(() => expect(signSigningMaterial).toHaveBeenCalledOnce());
+    await waitFor(() => {
+      expect(runAuthenticationVerification).toHaveBeenCalledOnce();
+    });
+  });
+
   it("imports a credential from a selected JSON file and resets the file input", async () => {
     const user = userEvent.setup();
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
@@ -254,6 +282,31 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
     });
+  });
+
+  it("admits only one typed credential import command per edit", async () => {
+    const importClientSigningJson = vi.fn(
+      () => new Promise<ImportedSigningCredential>(() => {})
+    );
+    render(
+      <NmrWorkspace
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={{ importClientSigningJson }}
+      />
+    );
+    fireEvent.change(screen.getByLabelText("Credential JSON"), {
+      target: { value: CREDENTIAL_JSON }
+    });
+    const importButton = screen.getByRole("button", {
+      name: "Import typed JSON"
+    });
+
+    act(() => {
+      importButton.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      importButton.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    await waitFor(() => expect(importClientSigningJson).toHaveBeenCalledOnce());
   });
 
   it("retains invalid pasted JSON for inspection and correction", async () => {
