@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
 import {
-  getJobCancellationOperation,
+  createJobCancellationContract,
   isDefinitiveJobCancellationRejectionStatus,
   JOB_CANCELLATION_RESPONSE_SCHEMA_ID
 } from "../../../src/api/contract";
@@ -12,7 +12,11 @@ import {
   type SignedJobCancellationRequest
 } from "../../../src/api/job-cancellation";
 import { requireJobRef, type JobRef } from "../../../src/api/job-ref";
-import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
+import {
+  createPublicContractSource,
+  PUBLIC_CONTRACT_SOURCE,
+  type PublicContractSource
+} from "../../../src/api/public-contract-source";
 
 const JOB_REF = requireJobRef("test Job reference", "job:nmr-dev");
 const PATH = `/v1/jobs/${JOB_REF}/cancellation`;
@@ -38,45 +42,38 @@ describe("Job cancellation API", () => {
     }
   });
 
-  it("represents a newly published definitive rejection without a client status edit", async () => {
-    const operation = requirePublicApiOperation(
+  it("represents a newly published definitive rejection without a client status edit", () => {
+    const source = clonedJobCancellationContractSource();
+    const operation = source.getOperation(
       "/v1/jobs/{job_ref}/cancellation",
       "put"
     );
+    if (operation === undefined) {
+      throw new Error("Missing Job-cancellation operation test fixture.");
+    }
     const certainty = operation["x-nmr-outcome-certainty"] as {
       "rejected-statuses": number[];
     };
     const responses = operation.responses as Record<string, unknown>;
     certainty["rejected-statuses"].push(409);
     responses["409"] = { $ref: "#/components/responses/ProblemResponse" };
-    try {
-      await expect(
-        runJobCancellation(REQUEST, vi.fn(async () => problemResponse(409)))
-      ).resolves.toMatchObject({
-        status: "rejected",
-        cause: "rejected",
-        httpStatus: 409
-      });
-    } finally {
-      certainty["rejected-statuses"].pop();
-      delete responses["409"];
-    }
+    expect(
+      createJobCancellationContract(source).isDefinitiveRejectionStatus(409)
+    ).toBe(true);
   });
 
   it("accepts additive Problem responses without changing outcome certainty", () => {
-    const responses = requirePublicApiOperation(
+    const source = clonedJobCancellationContractSource();
+    const responses = source.getOperation(
       "/v1/jobs/{job_ref}/cancellation",
       "put"
-    ).responses as Record<string, unknown>;
+    )?.responses as Record<string, unknown>;
     responses["418"] = {
       $ref: "#/components/responses/ProblemResponse"
     };
-    try {
-      expect(getJobCancellationOperation().method).toBe("PUT");
-      expect(isDefinitiveJobCancellationRejectionStatus(418)).toBe(false);
-    } finally {
-      delete responses["418"];
-    }
+    const contract = createJobCancellationContract(source);
+    expect(contract.operation.method).toBe("PUT");
+    expect(contract.isDefinitiveRejectionStatus(418)).toBe(false);
   });
 
   it("builds only the exact literal JobRef route", () => {
@@ -343,6 +340,40 @@ describe("Job cancellation API", () => {
     });
   });
 });
+
+function clonedJobCancellationContractSource(): PublicContractSource {
+  const path = "/v1/jobs/{job_ref}/cancellation";
+  const schemaNames = [
+    "Fingerprint",
+    "InputProblemDetailsV1",
+    "JobCancellationOperationRef",
+    "JobCancellationRequestV1",
+    "JobCancellationResponseV1",
+    "JobRef",
+    "PrincipalRef",
+    "ProblemDetailsV1",
+    "PublicDateTime"
+  ];
+  const responseNames = ["InputProblemResponse", "ProblemResponse"];
+  return createPublicContractSource({
+    paths: { [path]: structuredClone(PUBLIC_CONTRACT_SOURCE.getPathItem(path)) },
+    security: structuredClone(PUBLIC_CONTRACT_SOURCE.security),
+    components: {
+      schemas: Object.fromEntries(
+        schemaNames.map((name) => [
+          name,
+          structuredClone(PUBLIC_CONTRACT_SOURCE.getSchema(name))
+        ])
+      ),
+      responses: Object.fromEntries(
+        responseNames.map((name) => [
+          name,
+          structuredClone(PUBLIC_CONTRACT_SOURCE.getResponse(name))
+        ])
+      )
+    }
+  });
+}
 
 function cancellationBody({
   replayed,
