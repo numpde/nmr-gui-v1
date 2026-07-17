@@ -52,6 +52,30 @@ describe("authentication verification", () => {
     }
   });
 
+  it("rejects invalid or misclassified Problem response entries", () => {
+    const responses = apiContract.paths["/v1/authentication/verify"].get
+      .responses as unknown as Record<string, unknown>;
+    const original400 = responses["400"];
+    try {
+      responses["400"] = {
+        $ref: "#/components/responses/ProblemResponse"
+      };
+      expect(() => getAuthenticationVerificationOperation()).toThrow(
+        "exact signed no-content boundary"
+      );
+      responses["400"] = original400;
+      responses["not-a-status"] = {
+        $ref: "#/components/responses/ProblemResponse"
+      };
+      expect(() => getAuthenticationVerificationOperation()).toThrow(
+        "exact signed no-content boundary"
+      );
+    } finally {
+      responses["400"] = original400;
+      delete responses["not-a-status"];
+    }
+  });
+
   it("builds the verification URL from the reviewed operation", () => {
     const apiClient = createApiClient({
       nmrApiOrigin: "https://api.example.test"

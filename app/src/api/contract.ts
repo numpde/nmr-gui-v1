@@ -1069,12 +1069,17 @@ function hasReviewedProblemResponseRefs(responses: unknown): boolean {
   );
 }
 
-function expectedProblemResponseRef(status: string): string {
+function expectedProblemResponseRef(status: string): string | undefined {
+  if (status === "default") {
+    return "#/components/responses/ProblemResponse";
+  }
+  if (!/^[1-5][0-9]{2}$/.test(status)) {
+    return undefined;
+  }
   const numericStatus = Number(status);
-  const inputProblem = Number.isInteger(numericStatus) &&
-    INPUT_PROBLEM_HTTP_STATUSES.some(
-      (candidate) => candidate === numericStatus
-    );
+  const inputProblem = INPUT_PROBLEM_HTTP_STATUSES.some(
+    (candidate) => candidate === numericStatus
+  );
   return inputProblem
     ? "#/components/responses/InputProblemResponse"
     : "#/components/responses/ProblemResponse";
