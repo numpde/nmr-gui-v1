@@ -23,7 +23,7 @@ describe("source boundary modules", () => {
 
     const schema = getPublicComponentSchema("NonEmptyText");
     const exclusion = schema?.not as Record<string, unknown> | undefined;
-    if (exclusion === undefined) {
+    if (schema === undefined || exclusion === undefined) {
       throw new Error("Missing NonEmptyText exclusion test fixture.");
     }
     const originalPattern = exclusion.pattern;
@@ -35,6 +35,15 @@ describe("source boundary modules", () => {
       expect(contract.matches(42)).toBe(false);
     } finally {
       exclusion.pattern = originalPattern;
+    }
+
+    schema.pattern = "^allowed";
+    try {
+      expect(() =>
+        requirePublicStringExclusionContract("NonEmptyText")
+      ).toThrow("one valid excluded string pattern");
+    } finally {
+      delete schema.pattern;
     }
   });
 

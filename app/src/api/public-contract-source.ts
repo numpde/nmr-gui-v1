@@ -136,7 +136,11 @@ export function readPublicStringSchemaContract(
   description: string
 ): PublicStringSchemaContract {
   const shape = readPublicStringShape(schema, description);
-  if (!isRecord(schema) || typeof schema.pattern !== "string") {
+  if (
+    !isRecord(schema) ||
+    typeof schema.pattern !== "string" ||
+    hasUnsupportedStringAssertions(schema, ["pattern"])
+  ) {
     throw new Error(`${description} must publish a valid string schema.`);
   }
   const regexp = compilePublicPattern(schema.pattern, description);
@@ -166,7 +170,9 @@ export function readPublicStringExclusionContract(
   if (
     !isRecord(exclusion) ||
     !hasExactKeys(exclusion, ["pattern"]) ||
-    typeof exclusion.pattern !== "string"
+    typeof exclusion.pattern !== "string" ||
+    !isRecord(schema) ||
+    hasUnsupportedStringAssertions(schema, ["not"])
   ) {
     throw new Error(
       `${description} must publish one valid excluded string pattern.`
@@ -251,5 +257,28 @@ function matchesPublicStringShape(
   return (
     (shape.minLength === undefined || length >= shape.minLength) &&
     (shape.maxLength === undefined || length <= shape.maxLength)
+  );
+}
+
+const PUBLIC_STRING_ASSERTION_KEYS = [
+  "$ref",
+  "allOf",
+  "anyOf",
+  "const",
+  "else",
+  "enum",
+  "if",
+  "not",
+  "oneOf",
+  "pattern",
+  "then"
+] as const;
+
+function hasUnsupportedStringAssertions(
+  schema: Record<string, unknown>,
+  supported: readonly string[]
+): boolean {
+  return PUBLIC_STRING_ASSERTION_KEYS.some(
+    (name) => schema[name] !== undefined && !supported.includes(name)
   );
 }
