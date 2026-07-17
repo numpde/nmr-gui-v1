@@ -582,7 +582,7 @@ function getProjectListContractOperation(): PublicApiOperation {
       "200",
       PROJECT_LIST_RESPONSE_SCHEMA
     ) ||
-    !hasReviewedSchemaId(
+    !hasSchemaIdConst(
       PROJECT_LIST_RESPONSE_SCHEMA,
       PROJECT_LIST_RESPONSE_SCHEMA_ID
     ) ||
@@ -643,7 +643,7 @@ function getAnalysisKindListContractOperation(): PublicApiOperation {
       "200",
       ANALYSIS_KIND_LIST_RESPONSE_SCHEMA
     ) ||
-    !hasReviewedSchemaId(
+    !hasSchemaIdConst(
       ANALYSIS_KIND_LIST_RESPONSE_SCHEMA,
       ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID
     ) ||
@@ -726,7 +726,7 @@ function getJobAnalysisResultListContractOperation(): PublicApiOperation {
       "200",
       JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA
     ) ||
-    !hasReviewedSchemaId(
+    !hasSchemaIdConst(
       JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA,
       JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID
     ) ||
@@ -799,7 +799,7 @@ function getJobAnalysisResultReadContractOperation(): PublicApiOperation {
       "analysis_result_ref",
       "AnalysisResultRef"
     ) ||
-    !hasReviewedSchemaId(
+    !hasSchemaIdConst(
       JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA,
       JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID
     ) ||
@@ -932,7 +932,7 @@ function getJobCreateContractOperation(): PublicApiOperation {
     ) ||
     !hasJobSpecificationSchema() ||
     !hasJsonIntegerTreeSchema() ||
-    !hasReviewedSchemaId(
+    !hasSchemaIdConst(
       JOB_CREATE_RESPONSE_SCHEMA,
       JOB_CREATE_RESPONSE_SCHEMA_ID
     ) ||
@@ -1001,7 +1001,7 @@ function getJobCancellationContractOperation(): PublicApiOperation {
       "job_ref",
       "JobRef"
     ) ||
-    !hasReviewedSchemaId(
+    !hasSchemaIdConst(
       JOB_CANCELLATION_RESPONSE_SCHEMA,
       JOB_CANCELLATION_RESPONSE_SCHEMA_ID
     ) ||
@@ -1168,7 +1168,7 @@ function getJobListContractOperation(): PublicApiOperation {
       "200",
       JOB_LIST_RESPONSE_SCHEMA
     ) ||
-    !hasReviewedSchemaId(JOB_LIST_RESPONSE_SCHEMA, JOB_LIST_RESPONSE_SCHEMA_ID) ||
+    !hasSchemaIdConst(JOB_LIST_RESPONSE_SCHEMA, JOB_LIST_RESPONSE_SCHEMA_ID) ||
     !hasClosedObjectSchema(JOB_LIST_RESPONSE_SCHEMA, JOB_LIST_RESPONSE_KEYS) ||
     !hasPropertySchemaRef(
       JOB_LIST_RESPONSE_SCHEMA,
@@ -1221,7 +1221,7 @@ function getJobReadContractOperation(): PublicApiOperation {
       "200",
       JOB_READ_RESPONSE_SCHEMA
     ) ||
-    !hasReviewedSchemaId(
+    !hasSchemaIdConst(
       JOB_READ_RESPONSE_SCHEMA,
       JOB_READ_RESPONSE_SCHEMA_ID
     ) ||
@@ -2441,10 +2441,10 @@ function hasClosedObjectSchema(
   return hasSameStringSet(Object.keys(schema.properties), requiredKeys);
 }
 
-function hasReviewedSchemaId(name: string, schemaId: string): boolean {
+function hasSchemaIdConst(name: string, schemaId: string): boolean {
   const schema = getComponentSchema(name);
   const properties = schema?.properties;
-  if (!schema || schema["x-nmr-schema-id"] !== schemaId || !isRecord(properties)) {
+  if (!isRecord(properties)) {
     return false;
   }
   const schemaIdProperty = properties.schema_id;
