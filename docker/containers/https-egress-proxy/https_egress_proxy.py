@@ -120,7 +120,10 @@ def resolve_global_addresses(
 def connect_first(
     addresses: list[tuple[int, int, int, tuple[str, int] | tuple[str, int, int, int]]]
 ) -> socket.socket:
-    """Connect to the first reachable admitted address or report upstream failure."""
+    """Reject empty plans; otherwise connect or report an upstream failure."""
+
+    if not addresses:
+        raise ValueError("connect_first requires at least one admitted address")
 
     last_error: OSError | None = None
     for family, socktype, proto, sockaddr in addresses:
