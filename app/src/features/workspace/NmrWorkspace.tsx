@@ -4855,10 +4855,12 @@ function prepareJobCreateContext({
 }): PreparedJobCreateAttempt {
   const specification = parseJobSpecificationJson(draft.specificationJson);
   if (draft.identity === null) {
-    throw new RequestInputError("Job-create identity is not ready.");
+    throw new RequestInputError({ code: "job-create-identity-missing" });
   }
   if (draft.analysisKindRef === null) {
-    throw new RequestInputError("Job-create analysis kind is not selected.");
+    throw new RequestInputError({
+      code: "job-create-analysis-kind-missing"
+    });
   }
   const { jobRef, operationRef } = draft.identity;
   const body = ports.buildUnsignedJobCreateBody({

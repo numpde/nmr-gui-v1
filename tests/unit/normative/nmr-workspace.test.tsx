@@ -1179,9 +1179,9 @@ describe("NMR workspace credential and signed workflows", () => {
     }));
     const buildJobListUrl = vi.fn()
       .mockImplementationOnce(() => {
-        throw new RequestInputError(
-          "Project reference is required for the job-list query."
-        );
+        throw new RequestInputError({
+          code: "job-list-project-ref-missing"
+        });
       })
       .mockImplementationOnce(() => {
         throw new Error("Project reference is required for the job-list query.");
