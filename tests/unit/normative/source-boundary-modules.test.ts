@@ -10,8 +10,7 @@ import {
 import {
   createPublicContractSource,
   PUBLIC_CONTRACT_SOURCE,
-  readPublicStringExclusionContract,
-  type PublicContractSource
+  readPublicStringExclusionContract
 } from "../../../src/api/public-contract-source";
 
 const decodeProblem = (
@@ -42,8 +41,8 @@ describe("source boundary modules", () => {
       expect(isPublicNonEmptyText(value)).toBe(false);
     }
 
-    const { source } = clonedComponentSource();
-    const schema = source.getSchema("NonEmptyText");
+    const document = clonedComponentDocument();
+    const schema = componentSchema(document, "NonEmptyText");
     const exclusion = schema?.not as Record<string, unknown> | undefined;
     if (schema === undefined || exclusion === undefined) {
       throw new Error("Missing NonEmptyText exclusion test fixture.");
@@ -150,14 +149,14 @@ describe("source boundary modules", () => {
   });
 
   it("derives the input-Problem status partition from the public contract", () => {
-    const { source } = clonedComponentSource();
+    const document = clonedComponentDocument();
     const standardStatus = problemSchemaProperty(
-      source,
+      document,
       "ProblemDetailsV1",
       "status"
     );
     const inputStatus = problemSchemaProperty(
-      source,
+      document,
       "InputProblemDetailsV1",
       "status"
     );
@@ -165,7 +164,9 @@ describe("source boundary modules", () => {
     const inputStatuses = inputStatus.enum as number[];
     excluded.enum.push(422);
     inputStatuses.push(422);
-    const contract = createProblemResponseContract(source);
+    const contract = createProblemResponseContract(
+      createPublicContractSource(document)
+    );
     expect(
       decodeProblemWith(
         contract,
@@ -188,20 +189,22 @@ describe("source boundary modules", () => {
   });
 
   it("derives shared Problem field bounds from the public contract", () => {
-    const { source } = clonedComponentSource();
+    const document = clonedComponentDocument();
     const standardTitle = problemSchemaProperty(
-      source,
+      document,
       "ProblemDetailsV1",
       "title"
     );
     const inputTitle = problemSchemaProperty(
-      source,
+      document,
       "InputProblemDetailsV1",
       "title"
     );
     standardTitle.maxLength = 4;
     inputTitle.maxLength = 4;
-    const contract = createProblemResponseContract(source);
+    const contract = createProblemResponseContract(
+      createPublicContractSource(document)
+    );
     expect(
       contract.decode(
         403,
@@ -225,20 +228,24 @@ describe("source boundary modules", () => {
   });
 
   it("admits an immutable Problem projection from its component source", () => {
-    const { source } = clonedComponentSource();
+    const document = clonedComponentDocument();
+    const source = createPublicContractSource(document);
     const inputTitle = problemSchemaProperty(
-      source,
+      document,
       "InputProblemDetailsV1",
       "title"
     );
     const inputStatus = problemSchemaProperty(
-      source,
+      document,
       "InputProblemDetailsV1",
       "status"
     );
     const contract = createProblemResponseContract(source);
+    expect(Object.isFrozen(source.getSchema("InputProblemDetailsV1"))).toBe(true);
 
-    inputTitle.maxLength = 1;
+    expect(() => {
+      inputTitle.maxLength = 1;
+    }).not.toThrow();
     (inputStatus.enum as number[]).push(422);
 
     expect(contract.expectedResponseRef("400")).toBe(
@@ -268,14 +275,16 @@ describe("source boundary modules", () => {
   });
 
   it("fails closed when the injected Problem components are incomplete", () => {
-    const { source } = clonedComponentSource();
-    const response = source.getResponse("ProblemResponse");
+    const document = clonedComponentDocument();
+    const response = componentResponse(document, "ProblemResponse");
     if (response === undefined) {
       throw new Error("Missing ProblemResponse test fixture.");
     }
     delete response.headers;
 
-    expect(() => createProblemResponseContract(source)).toThrow(
+    expect(() => createProblemResponseContract(
+      createPublicContractSource(document)
+    )).toThrow(
       "API contract Problem responses must keep their reviewed status-partitioned shapes."
     );
   });
@@ -391,11 +400,11 @@ describe("source boundary modules", () => {
 });
 
 function problemSchemaProperty(
-  source: PublicContractSource,
+  document: ComponentDocument,
   schemaName: string,
   propertyName: string
 ): Record<string, unknown> {
-  const schema = source.getSchema(schemaName);
+  const schema = componentSchema(document, schemaName);
   const properties = schema?.properties as Record<string, unknown> | undefined;
   const property = properties?.[propertyName];
   if (typeof property !== "object" || property === null) {
@@ -404,9 +413,35 @@ function problemSchemaProperty(
   return property as Record<string, unknown>;
 }
 
-function clonedComponentSource(): {
-  source: PublicContractSource;
-} {
+type ComponentDocument = {
+  paths: Record<string, unknown>;
+  components: {
+    schemas: Record<string, unknown>;
+    responses: Record<string, unknown>;
+  };
+};
+
+function componentSchema(
+  document: ComponentDocument,
+  name: string
+): Record<string, unknown> | undefined {
+  const value = document.components.schemas[name];
+  return typeof value === "object" && value !== null
+    ? value as Record<string, unknown>
+    : undefined;
+}
+
+function componentResponse(
+  document: ComponentDocument,
+  name: string
+): Record<string, unknown> | undefined {
+  const value = document.components.responses[name];
+  return typeof value === "object" && value !== null
+    ? value as Record<string, unknown>
+    : undefined;
+}
+
+function clonedComponentDocument(): ComponentDocument {
   const schemaNames = [
     "InputProblemDetailsV1",
     "NonEmptyText",
@@ -425,12 +460,7 @@ function clonedComponentSource(): {
       structuredClone(PUBLIC_CONTRACT_SOURCE.getResponse(name))
     ])
   );
-  return {
-    source: createPublicContractSource({
-      paths: {},
-      components: { schemas, responses }
-    })
-  };
+  return { paths: {}, components: { schemas, responses } };
 }
 
 function decodeProblemWith(

@@ -14,8 +14,7 @@ import {
 import { requireJobRef, type JobRef } from "../../../src/api/job-ref";
 import {
   createPublicContractSource,
-  PUBLIC_CONTRACT_SOURCE,
-  type PublicContractSource
+  PUBLIC_CONTRACT_SOURCE
 } from "../../../src/api/public-contract-source";
 
 const JOB_REF = requireJobRef("test Job reference", "job:nmr-dev");
@@ -43,14 +42,8 @@ describe("Job cancellation API", () => {
   });
 
   it("represents a newly published definitive rejection without a client status edit", () => {
-    const source = clonedJobCancellationContractSource();
-    const operation = source.getOperation(
-      "/v1/jobs/{job_ref}/cancellation",
-      "put"
-    );
-    if (operation === undefined) {
-      throw new Error("Missing Job-cancellation operation test fixture.");
-    }
+    const document = clonedJobCancellationContractDocument();
+    const operation = cancellationOperation(document);
     const certainty = operation["x-nmr-outcome-certainty"] as {
       "rejected-statuses": number[];
     };
@@ -58,20 +51,21 @@ describe("Job cancellation API", () => {
     certainty["rejected-statuses"].push(409);
     responses["409"] = { $ref: "#/components/responses/ProblemResponse" };
     expect(
-      createJobCancellationContract(source).isDefinitiveRejectionStatus(409)
+      createJobCancellationContract(
+        createPublicContractSource(document)
+      ).isDefinitiveRejectionStatus(409)
     ).toBe(true);
   });
 
   it("accepts additive Problem responses without changing outcome certainty", () => {
-    const source = clonedJobCancellationContractSource();
-    const responses = source.getOperation(
-      "/v1/jobs/{job_ref}/cancellation",
-      "put"
-    )?.responses as Record<string, unknown>;
+    const document = clonedJobCancellationContractDocument();
+    const responses = cancellationOperation(document).responses as Record<string, unknown>;
     responses["418"] = {
       $ref: "#/components/responses/ProblemResponse"
     };
-    const contract = createJobCancellationContract(source);
+    const contract = createJobCancellationContract(
+      createPublicContractSource(document)
+    );
     expect(contract.operation.method).toBe("PUT");
     expect(contract.isDefinitiveRejectionStatus(418)).toBe(false);
   });
@@ -341,7 +335,7 @@ describe("Job cancellation API", () => {
   });
 });
 
-function clonedJobCancellationContractSource(): PublicContractSource {
+function clonedJobCancellationContractDocument(): Record<string, unknown> {
   const path = "/v1/jobs/{job_ref}/cancellation";
   const schemaNames = [
     "Fingerprint",
@@ -355,7 +349,7 @@ function clonedJobCancellationContractSource(): PublicContractSource {
     "PublicDateTime"
   ];
   const responseNames = ["InputProblemResponse", "ProblemResponse"];
-  return createPublicContractSource({
+  return {
     paths: { [path]: structuredClone(PUBLIC_CONTRACT_SOURCE.getPathItem(path)) },
     security: structuredClone(PUBLIC_CONTRACT_SOURCE.security),
     components: {
@@ -372,7 +366,15 @@ function clonedJobCancellationContractSource(): PublicContractSource {
         ])
       )
     }
-  });
+  };
+}
+
+function cancellationOperation(
+  document: Record<string, unknown>
+): Record<string, unknown> {
+  const paths = document.paths as Record<string, unknown>;
+  const path = paths["/v1/jobs/{job_ref}/cancellation"] as Record<string, unknown>;
+  return path.put as Record<string, unknown>;
 }
 
 function cancellationBody({

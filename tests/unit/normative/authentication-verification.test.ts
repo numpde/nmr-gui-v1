@@ -12,8 +12,7 @@ import {
 } from "../../../src/api/contract";
 import {
   createPublicContractSource,
-  PUBLIC_CONTRACT_SOURCE,
-  type PublicContractSource
+  PUBLIC_CONTRACT_SOURCE
 } from "../../../src/api/public-contract-source";
 
 const SIGNED_GET: SignedAuthenticationVerificationRequest = {
@@ -42,40 +41,42 @@ describe("authentication verification", () => {
   });
 
   it("accepts additive Problem responses but not a new success meaning", () => {
-    const source = clonedAuthenticationContractSource();
-    const responses = source.getOperation(
-      "/v1/authentication/verify",
-      "get"
-    )?.responses as Record<string, unknown>;
+    const document = clonedAuthenticationContractDocument();
+    const responses = authenticationResponses(document);
     responses["418"] = {
       $ref: "#/components/responses/ProblemResponse"
     };
-    expect(createAuthenticationVerificationOperation(source).success.httpStatus)
+    expect(createAuthenticationVerificationOperation(
+      createPublicContractSource(document)
+    ).success.httpStatus)
       .toBe(204);
     responses["200"] = { description: "Unexpected success" };
-    expect(() => createAuthenticationVerificationOperation(source)).toThrow(
+    expect(() => createAuthenticationVerificationOperation(
+      createPublicContractSource(document)
+    )).toThrow(
       "exact signed no-content boundary"
     );
   });
 
   it("rejects invalid or misclassified Problem response entries", () => {
-    const source = clonedAuthenticationContractSource();
-    const responses = source.getOperation(
-      "/v1/authentication/verify",
-      "get"
-    )?.responses as Record<string, unknown>;
+    const document = clonedAuthenticationContractDocument();
+    const responses = authenticationResponses(document);
     const original400 = responses["400"];
     responses["400"] = {
       $ref: "#/components/responses/ProblemResponse"
     };
-    expect(() => createAuthenticationVerificationOperation(source)).toThrow(
+    expect(() => createAuthenticationVerificationOperation(
+      createPublicContractSource(document)
+    )).toThrow(
       "exact signed no-content boundary"
     );
     responses["400"] = original400;
     responses["not-a-status"] = {
       $ref: "#/components/responses/ProblemResponse"
     };
-    expect(() => createAuthenticationVerificationOperation(source)).toThrow(
+    expect(() => createAuthenticationVerificationOperation(
+      createPublicContractSource(document)
+    )).toThrow(
       "exact signed no-content boundary"
     );
   });
@@ -172,11 +173,11 @@ describe("authentication verification", () => {
   });
 });
 
-function clonedAuthenticationContractSource(): PublicContractSource {
+function clonedAuthenticationContractDocument(): Record<string, unknown> {
   const path = "/v1/authentication/verify";
   const schemaNames = ["InputProblemDetailsV1", "ProblemDetailsV1"];
   const responseNames = ["InputProblemResponse", "ProblemResponse"];
-  return createPublicContractSource({
+  return {
     paths: {
       [path]: structuredClone(PUBLIC_CONTRACT_SOURCE.getPathItem(path))
     },
@@ -195,7 +196,16 @@ function clonedAuthenticationContractSource(): PublicContractSource {
         ])
       )
     }
-  });
+  };
+}
+
+function authenticationResponses(
+  document: Record<string, unknown>
+): Record<string, unknown> {
+  const paths = document.paths as Record<string, unknown>;
+  const path = paths["/v1/authentication/verify"] as Record<string, unknown>;
+  const operation = path.get as Record<string, unknown>;
+  return operation.responses as Record<string, unknown>;
 }
 
 function problemResponse(httpStatus: number, title: string): Response {

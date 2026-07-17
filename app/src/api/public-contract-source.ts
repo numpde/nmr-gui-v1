@@ -61,14 +61,15 @@ export type PublicStringExclusionContract = Readonly<PublicStringShape & {
   matches: (value: unknown) => value is string;
 }>;
 
-const PUBLIC_API_CONTRACT = readPublicApiContract(freezeJsonTree(apiContract));
+const PUBLIC_API_CONTRACT = readPublicApiContract(apiContract);
 export const PUBLIC_CONTRACT_SOURCE =
   createPublicContractSource(PUBLIC_API_CONTRACT);
 
+/** Admit one immutable snapshot of a public OpenAPI document. */
 export function createPublicContractSource(
   value: unknown
 ): PublicContractSource {
-  const contract = readPublicApiContract(value);
+  const contract = readPublicApiContract(freezeJsonTree(structuredClone(value)));
   return Object.freeze({
     security: contract.security,
     getPathItem: (path: string) => getPublicPathItem(contract, path),
