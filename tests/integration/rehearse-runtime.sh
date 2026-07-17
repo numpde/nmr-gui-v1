@@ -22,6 +22,21 @@ run_make() {
       "$@"
 }
 
+assert_admission_left_no_daemon_state() {
+  for project in "$dev_project" "$web_project"; do
+    containers="$(DOCKER_CONTEXT="$context" docker ps --all --quiet \
+      --filter "label=com.docker.compose.project=$project")"
+    if [ -n "$containers" ]; then
+      printf '%s\n' "Admission created containers for $project." >&2
+      exit 1
+    fi
+  done
+  if DOCKER_CONTEXT="$context" docker network inspect "$network" >/dev/null 2>&1; then
+    printf '%s\n' 'Admission created the coordinator-owned edge network.' >&2
+    exit 1
+  fi
+}
+
 cleanup() {
   status="$?"
   trap - EXIT INT TERM
@@ -47,8 +62,10 @@ if DOCKER_HOST="unix:///tmp/nmr-gui-missing-docker-$suffix.sock" \
 fi
 
 # Admission must not depend on coordinator-owned edge preparation.
+assert_admission_left_no_daemon_state
 run_make integration/dev/check
 run_make integration/web/check
+assert_admission_left_no_daemon_state
 
 DOCKER_CONTEXT="$context" docker network create "$network" >/dev/null
 
