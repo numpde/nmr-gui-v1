@@ -61,3 +61,17 @@ export function parseJobSnapshot(value: unknown): JobSnapshot | undefined {
     state: value.state
   };
 }
+
+export function sameJobSnapshotIdentity(
+  left: JobSnapshot,
+  right: JobSnapshot
+): boolean {
+  return left.actorRef === right.actorRef &&
+    left.analysisKindRef === right.analysisKindRef &&
+    left.createdAt === right.createdAt &&
+    left.jobRef === right.jobRef &&
+    left.operationRef === right.operationRef &&
+    left.projectRef === right.projectRef &&
+    left.requestFingerprint === right.requestFingerprint &&
+    left.specificationFingerprint === right.specificationFingerprint;
+}

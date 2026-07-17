@@ -2121,6 +2121,7 @@ export function NmrWorkspace({
           expectedApiOrigin: scope.apiOrigin,
           headers: signed.signedRequest.headers,
           body: signed.signedRequest.body,
+          expectedJob: selectedJob,
           signal: request.lease.signal
         });
       if (!signedRequestLifetimes.isCurrent(request.lease)) return;

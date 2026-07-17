@@ -14,6 +14,7 @@ import {
 } from "../../../src/api/job-description-update";
 import { requireJobDescription } from "../../../src/api/job-description";
 import { requireJobRef } from "../../../src/api/job-ref";
+import { parseJobSnapshot } from "../../../src/api/job-snapshot";
 
 const API_CLIENT = createApiClient({
   nmrApiOrigin: "https://api.example.test"
@@ -41,12 +42,16 @@ function request(
       Signature: "sig=:signature:"
     },
     body: BODY,
+    expectedJob: expectedJob(),
     signal: new AbortController().signal,
     ...overrides
   };
 }
 
-function responseJob(description: string = DESCRIPTION) {
+function responseJob(
+  description: string = DESCRIPTION,
+  overrides: Record<string, unknown> = {}
+) {
   return {
     actor_ref: "principal:one",
     analysis_kind_ref: "nmr",
@@ -57,8 +62,15 @@ function responseJob(description: string = DESCRIPTION) {
     project_ref: "project:alpha",
     request_fingerprint: `sha256:${"a".repeat(64)}`,
     specification_fingerprint: `sha256:${"b".repeat(64)}`,
-    state: "submitted"
+    state: "submitted",
+    ...overrides
   };
+}
+
+function expectedJob() {
+  const parsed = parseJobSnapshot(responseJob("Original description"));
+  if (parsed === undefined) throw new Error("Invalid expected Job fixture.");
+  return parsed;
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -158,6 +170,19 @@ describe("Job-description update", () => {
       status: "unconfirmed",
       cause: "problem",
       httpStatus: 503
+    });
+  });
+
+  it("rejects changed immutable Job facts in a successful response", async () => {
+    await expect(runJobDescriptionUpdate(
+      request(),
+      vi.fn(async () => jsonResponse({
+        schema_id: JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID,
+        job: responseJob(DESCRIPTION, { actor_ref: "principal:other" })
+      }))
+    )).resolves.toMatchObject({
+      status: "unconfirmed",
+      cause: "malformed-success"
     });
   });
 });

@@ -14,7 +14,11 @@ import {
   type JobDescriptionUpdatePath,
   type JobDescriptionUpdateRequestBody
 } from "./contract";
-import { parseJobSnapshot, type JobSnapshot } from "./job-snapshot";
+import {
+  parseJobSnapshot,
+  sameJobSnapshotIdentity,
+  type JobSnapshot
+} from "./job-snapshot";
 import {
   problemResponseEvidence,
   type ProblemResponseEvidence
@@ -24,7 +28,9 @@ import {
   type SignedPatchRequest
 } from "./signed-fetch-transport";
 
-export type SignedJobDescriptionUpdateRequest = SignedPatchRequest;
+export type SignedJobDescriptionUpdateRequest = SignedPatchRequest & {
+  expectedJob: JobSnapshot;
+};
 
 export type JobDescriptionUpdateSuccess = {
   schemaId: typeof JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID;
@@ -78,6 +84,11 @@ export async function runJobDescriptionUpdate(
 ): Promise<JobDescriptionUpdateResult> {
   const operation = getJobDescriptionUpdateOperation();
   const { jobRef } = parseJobDescriptionUpdateRequestUrl(request.url);
+  if (request.expectedJob.jobRef !== jobRef) {
+    throw new Error(
+      "Signed Job-description update must carry the selected Job snapshot."
+    );
+  }
   const expected = parseJobDescriptionUpdateBody(request.body);
   const result = await executeSignedJsonFetch(
     request,
@@ -89,7 +100,7 @@ export async function runJobDescriptionUpdate(
     return decodeSuccess(
       result.httpStatus,
       result.bodyText,
-      jobRef,
+      request.expectedJob,
       expected.description
     );
   }
@@ -134,7 +145,7 @@ export async function runJobDescriptionUpdate(
 function decodeSuccess(
   httpStatus: number,
   bodyText: string,
-  expectedJobRef: JobSnapshot["jobRef"],
+  expectedJob: JobSnapshot,
   expectedDescription: JobSnapshot["description"]
 ): JobDescriptionUpdateResult {
   if (httpStatus !== 200) return malformedSuccess(httpStatus);
@@ -151,7 +162,7 @@ function decodeSuccess(
   const job = parseJobSnapshot(value.job);
   if (
     job === undefined ||
-    job.jobRef !== expectedJobRef ||
+    !sameJobSnapshotIdentity(job, expectedJob) ||
     job.description !== expectedDescription
   ) {
     return malformedSuccess(httpStatus);
