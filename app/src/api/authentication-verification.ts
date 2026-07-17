@@ -1,7 +1,7 @@
 import {
   problemResponseEvidence,
   type ProblemResponseEvidence
-} from "../problem/problem-response";
+} from "./problem-response";
 
 import type { ApiClient } from "./client";
 import { getAuthenticationVerificationOperation } from "./contract";

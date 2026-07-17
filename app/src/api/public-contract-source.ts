@@ -79,6 +79,17 @@ export function getPublicComponentSchema(
   return isRecord(schema) ? schema : undefined;
 }
 
+export function getPublicComponentResponse(
+  name: string
+): Record<string, unknown> | undefined {
+  const components = PUBLIC_API_CONTRACT.components;
+  if (!isRecord(components) || !isRecord(components.responses)) {
+    return undefined;
+  }
+  const response = components.responses[name];
+  return isRecord(response) ? response : undefined;
+}
+
 export function requirePublicComponentSchemaId<Name extends string>(
   name: Name
 ): PublicComponentSchemaId<Name> {

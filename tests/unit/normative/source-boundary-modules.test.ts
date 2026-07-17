@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
-import { decodeProblemResponseEnvelope } from "../../../src/problem/problem-response";
+import { decodeProblemResponseEnvelope } from "../../../src/api/problem-response";
+import { getPublicComponentSchema } from "../../../src/api/public-contract-source";
 
 const decodeProblem = (
   status: number,
@@ -71,6 +72,65 @@ describe("source boundary modules", () => {
         JSON.stringify({ ...inputProblem, status: 403 })
       )
     ).toEqual({ status: 403, title: "HTTP 403" });
+  });
+
+  it("derives the input-Problem status partition from the public contract", () => {
+    const standardStatus = problemSchemaProperty("ProblemDetailsV1", "status");
+    const inputStatus = problemSchemaProperty("InputProblemDetailsV1", "status");
+    const excluded = standardStatus.not as { enum: number[] };
+    const inputStatuses = inputStatus.enum as number[];
+    excluded.enum.push(422);
+    inputStatuses.push(422);
+    try {
+      expect(
+        decodeProblem(
+          422,
+          "application/problem+json",
+          JSON.stringify({
+            status: 422,
+            title: "Invalid request input",
+            type: "urn:nmr-api:problem:invalid-input",
+            instance: "urn:nmr-api:request:req-422",
+            request_id: "req-422",
+            code: "invalid_specification",
+            detail: "The specification could not be interpreted."
+          })
+        )
+      ).toMatchObject({
+        status: 422,
+        code: "invalid_specification"
+      });
+    } finally {
+      excluded.enum.pop();
+      inputStatuses.pop();
+    }
+  });
+
+  it("derives shared Problem field bounds from the public contract", () => {
+    const standardTitle = problemSchemaProperty("ProblemDetailsV1", "title");
+    const inputTitle = problemSchemaProperty("InputProblemDetailsV1", "title");
+    const standardMaximum = standardTitle.maxLength;
+    const inputMaximum = inputTitle.maxLength;
+    standardTitle.maxLength = 4;
+    inputTitle.maxLength = 4;
+    try {
+      expect(
+        decodeProblem(
+          403,
+          "application/problem+json",
+          JSON.stringify({
+            status: 403,
+            title: "Denied",
+            type: "urn:nmr-api:problem:denied",
+            instance: "urn:nmr-api:request:req-403",
+            request_id: "req-403"
+          })
+        )
+      ).toEqual({ status: 403, title: "HTTP 403" });
+    } finally {
+      standardTitle.maxLength = standardMaximum;
+      inputTitle.maxLength = inputMaximum;
+    }
   });
 
   it("accepts only bounded visible-ASCII Problem request identifiers", () => {
@@ -182,3 +242,16 @@ describe("source boundary modules", () => {
     }
   });
 });
+
+function problemSchemaProperty(
+  schemaName: string,
+  propertyName: string
+): Record<string, unknown> {
+  const schema = getPublicComponentSchema(schemaName);
+  const properties = schema?.properties as Record<string, unknown> | undefined;
+  const property = properties?.[propertyName];
+  if (typeof property !== "object" || property === null) {
+    throw new Error(`Missing ${schemaName}.${propertyName} test fixture.`);
+  }
+  return property as Record<string, unknown>;
+}

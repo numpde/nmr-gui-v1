@@ -155,7 +155,7 @@ import {
 } from "../../diagnostics/verbose-preference-storage";
 import {
   problemSummary
-} from "../../problem/problem-response";
+} from "../../api/problem-response";
 import { AnalysisResultsPanel } from "./AnalysisResultsPanel";
 import { RelativeTime } from "../RelativeTime";
 import {

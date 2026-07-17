@@ -1,7 +1,7 @@
 import {
   problemResponseEvidence,
   type ProblemResponseEvidence
-} from "../problem/problem-response";
+} from "./problem-response";
 import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";

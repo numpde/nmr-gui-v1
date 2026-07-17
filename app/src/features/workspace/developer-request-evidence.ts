@@ -17,7 +17,7 @@ import { developerSnapshotUrl } from "../../diagnostics/developer-snapshot-url";
 import {
   problemSummary,
   type ProblemResponseEvidence
-} from "../../problem/problem-response";
+} from "../../api/problem-response";
 
 import type { PreparedJobCreateAttempt } from "./job-create-workflow";
 import type { ReadRejection } from "./read-update";

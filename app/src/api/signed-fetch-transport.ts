@@ -1,11 +1,9 @@
 import {
-  decodeProblemResponseEnvelope,
+  getProblemResponseContract,
   httpStatusProblem,
   type ApiProblem,
   type ProblemResponseContractIssue
-} from "../problem/problem-response";
-import { isProblemRequestId } from "../problem/problem-request-id";
-import { getProblemResponseContract } from "./contract";
+} from "./problem-response";
 
 type SignedFetchRequestBase = {
   url: string;
@@ -286,11 +284,12 @@ async function performSignedFetch(
     requestId: string | undefined
   ) => void
 ): Promise<SignedJsonFetchResult | SignedNoContentFetchResult> {
+    const publicProblemContract = getProblemResponseContract();
     const url = request.url;
     const init: RequestInit = {
       method: request.method,
       headers: {
-        Accept: "application/json, application/problem+json",
+        Accept: `application/json, ${publicProblemContract.contentType}`,
         ...request.headers
       },
       ...(request.body === undefined ? {} : { body: request.body }),
@@ -305,9 +304,7 @@ async function performSignedFetch(
     } catch {
       throw new SignedFetchIoError();
     }
-    const problemContract = !response.ok
-      ? getProblemResponseContract()
-      : null;
+    const problemContract = !response.ok ? publicProblemContract : null;
     const problemContractIssues: ProblemResponseContractIssue[] = [];
     if (
       problemContract !== null &&
@@ -326,7 +323,7 @@ async function performSignedFetch(
     }
     const responseRequestId = response.headers.get("x-request-id");
     const validResponseRequestId =
-      problemContract !== null && isProblemRequestId(responseRequestId)
+      problemContract !== null && problemContract.isRequestId(responseRequestId)
         ? responseRequestId
         : undefined;
     if (
@@ -424,7 +421,7 @@ async function performSignedFetch(
         }
       };
     }
-    const decoded = decodeProblemResponseEnvelope(
+    const decoded = publicProblemContract.decode(
       response.status,
       response.headers.get("content-type"),
       bodyText

@@ -5,7 +5,7 @@ import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import { jobCreateFingerprints } from "../../api/job-create-identity";
 import type { JobSnapshot } from "../../api/job-snapshot";
 import type { JobRef } from "../../api/job-ref";
-import { problemSummary } from "../../problem/problem-response";
+import { problemSummary } from "../../api/problem-response";
 
 export type JobCreateIdentity = Readonly<{
   jobRef: JobRef;

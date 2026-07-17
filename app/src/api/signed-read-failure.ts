@@ -2,7 +2,7 @@ import {
   problemResponseEvidence,
   type ApiProblem,
   type ProblemResponseEvidence
-} from "../problem/problem-response";
+} from "./problem-response";
 
 import type { SignedJsonFetchResult } from "./signed-fetch-transport";
 
