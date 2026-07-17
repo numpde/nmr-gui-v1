@@ -1,7 +1,10 @@
 type FixedRequestInputIssueCode =
+  | "job-description-update-body-too-large"
+  | "job-description-update-invalid"
   | "job-create-analysis-kind-invalid"
   | "job-create-analysis-kind-missing"
   | "job-create-body-too-large"
+  | "job-create-description-invalid"
   | "job-create-identity-missing"
   | "job-create-job-ref-invalid"
   | "job-create-operation-ref-invalid"
@@ -22,12 +25,18 @@ export type RequestInputIssue =
     }>;
 
 const FIXED_MESSAGES = {
+  "job-description-update-body-too-large":
+    "Job-description update body exceeds the API contract body budget.",
+  "job-description-update-invalid":
+    "Job description must match the API JobDescription contract.",
   "job-create-analysis-kind-invalid":
     "Job-create analysis_kind_ref must match the API AnalysisKindRef contract.",
   "job-create-analysis-kind-missing":
     "Job-create analysis kind is not selected.",
   "job-create-body-too-large":
     "Job-create body exceeds the API contract body budget.",
+  "job-create-description-invalid":
+    "Job description must match the API JobDescription contract.",
   "job-create-identity-missing": "Job-create identity is not ready.",
   "job-create-job-ref-invalid":
     "Job-create job_ref must match the API JobRef contract.",

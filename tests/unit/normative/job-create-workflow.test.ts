@@ -5,7 +5,11 @@ import {
   parseJobCreateBody
 } from "../../../src/api/contract";
 import { jobCreateFingerprints } from "../../../src/api/job-create-identity";
+import { requireJobDescription } from "../../../src/api/job-description";
 import { requireJobRef } from "../../../src/api/job-ref";
+import { requireOperationRef } from "../../../src/api/operation-ref";
+import { requirePrincipalRef } from "../../../src/api/principal-ref";
+import { requireProjectRef } from "../../../src/api/project-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 
 import {
@@ -54,26 +58,38 @@ import {
 const testJobRef = (value: string) => requireJobRef("test Job reference", value);
 const testFingerprint = (value: string) =>
   requireSha256Fingerprint("test fingerprint", value);
+const testOperationRef = (value: string) =>
+  requireOperationRef("test operation reference", value);
+const testPrincipalRef = (value: string) =>
+  requirePrincipalRef("test principal reference", value);
+const testProjectRef = (value: string) =>
+  requireProjectRef("test Project reference", value);
 const ANALYSIS_KIND_REF = requireAnalysisKindRef("test analysis kind", "nmr");
+const DESCRIPTION = requireJobDescription(
+  "test Job description",
+  "Proton reference calculation"
+);
 
 const DRAFT = {
   identity: {
     jobRef: testJobRef("job:one"),
-    operationRef: "operation:one"
+    operationRef: testOperationRef("operation:one")
   },
   analysisKindRef: ANALYSIS_KIND_REF,
+  description: DESCRIPTION,
   specificationJson: "{}"
 } satisfies JobCreateDraft;
 
 const ATTEMPT: PreparedJobCreateAttempt = {
-  actorRef: "actor:one",
+  actorRef: testPrincipalRef("principal:one"),
   draft: DRAFT,
-  projectRef: "project:alpha",
+  projectRef: testProjectRef("project:alpha"),
   body: JSON.stringify({
     job_ref: DRAFT.identity.jobRef,
     operation_ref: DRAFT.identity.operationRef,
     project_ref: "project:alpha",
     analysis_kind_ref: DRAFT.analysisKindRef,
+    description: DRAFT.description,
     specification: {}
   }),
   specification: {},
@@ -82,7 +98,7 @@ const ATTEMPT: PreparedJobCreateAttempt = {
 
 const RETRY_CONTEXT = {
   apiOrigin: "https://api.example.test",
-  actorRef: "actor:one",
+  actorRef: testPrincipalRef("principal:one"),
   credentialImportOpen: false,
   scopeRefreshRunning: false
 };
@@ -122,13 +138,13 @@ describe("Job-create workflow", () => {
     expect(jobCreateRetryDecision(unconfirmed, {
       ...RETRY_CONTEXT,
       apiOrigin: "https://next.example.test",
-      actorRef: "actor:other",
+      actorRef: testPrincipalRef("principal:other"),
       credentialImportOpen: true,
       scopeRefreshRunning: true
     })).toMatchObject({ status: "blocked", reason: "api-origin" });
     expect(jobCreateRetryDecision(unconfirmed, {
       ...RETRY_CONTEXT,
-      actorRef: "actor:other",
+      actorRef: testPrincipalRef("principal:other"),
       credentialImportOpen: true,
       scopeRefreshRunning: true
     })).toMatchObject({ status: "blocked", reason: "actor" });
@@ -169,13 +185,13 @@ describe("Job-create workflow", () => {
     expect(jobCreateObservationDecision(unconfirmed, {
       ...readyContext,
       apiOrigin: "https://next.example.test",
-      actorRef: "actor:other",
+      actorRef: testPrincipalRef("principal:other"),
       credentialImportOpen: true,
       credentialReady: false
     })).toMatchObject({ status: "blocked", reason: "api-origin" });
     expect(jobCreateObservationDecision(unconfirmed, {
       ...readyContext,
-      actorRef: "actor:other",
+      actorRef: testPrincipalRef("principal:other"),
       credentialImportOpen: true,
       credentialReady: false
     })).toMatchObject({ status: "blocked", reason: "actor" });
@@ -233,13 +249,14 @@ describe("Job-create workflow", () => {
       parseJobCreateBody(ATTEMPT.body)
     );
     const snapshot = {
-      actorRef: "actor:one",
+      actorRef: testPrincipalRef("principal:one"),
       analysisKindRef: DRAFT.analysisKindRef,
       createdAt: "2026-07-15T00:00:00Z",
       jobRef: DRAFT.identity.jobRef,
       operationRef: DRAFT.identity.operationRef,
       projectRef: ATTEMPT.projectRef,
       ...fingerprints,
+      description: DESCRIPTION,
       state: "submitted" as const
     };
 
@@ -250,11 +267,11 @@ describe("Job-create workflow", () => {
     expect(observed).toMatchObject({ tag: "observed", attempt: ATTEMPT, snapshot });
     expect(await observeJobCreateFromSnapshot(
       unconfirmed,
-      { ...snapshot, actorRef: "actor:different" }
+      { ...snapshot, actorRef: testPrincipalRef("principal:different") }
     )).toMatchObject({ tag: "collision", attempt: ATTEMPT });
     expect(await observeJobCreateFromSnapshot(
       unconfirmed,
-      { ...snapshot, operationRef: "operation:different" }
+      { ...snapshot, operationRef: testOperationRef("operation:different") }
     )).toMatchObject({ tag: "collision", attempt: ATTEMPT });
     expect(await observeJobCreateFromSnapshot(
       unconfirmed,
@@ -301,13 +318,14 @@ describe("Job-create workflow", () => {
       parseJobCreateBody(ATTEMPT.body)
     );
     const snapshot = {
-      actorRef: ATTEMPT.actorRef,
+      actorRef: testPrincipalRef(ATTEMPT.actorRef),
       analysisKindRef: DRAFT.analysisKindRef,
       createdAt: "2026-07-15T00:00:00Z",
       jobRef: DRAFT.identity.jobRef,
       operationRef: DRAFT.identity.operationRef,
       projectRef: ATTEMPT.projectRef,
       ...fingerprints,
+      description: DESCRIPTION,
       state: "submitted" as const
     };
     const observed = await observeJobCreateFromSnapshot(unconfirmed, snapshot);
@@ -320,7 +338,7 @@ describe("Job-create workflow", () => {
     const reset = resetJobCreateRuntimeForContext(
       runtime,
       "credential-change",
-      () => ({ jobRef: testJobRef("job:next"), operationRef: "operation:next" })
+      () => ({ jobRef: testJobRef("job:next"), operationRef: testOperationRef("operation:next") })
     );
     expect(reset.workflow.tag).toBe("editing");
     expect(reset.evidence).toBeUndefined();
@@ -357,13 +375,14 @@ describe("Job-create workflow", () => {
       parseJobCreateBody(ATTEMPT.body)
     );
     const collision = await observeJobCreateFromSnapshot(unconfirmed, {
-      actorRef: ATTEMPT.actorRef,
+      actorRef: testPrincipalRef(ATTEMPT.actorRef),
       analysisKindRef: DRAFT.analysisKindRef,
       createdAt: "2026-07-15T00:00:00Z",
       jobRef: DRAFT.identity.jobRef,
-      operationRef: "operation:different",
+      operationRef: testOperationRef("operation:different"),
       projectRef: ATTEMPT.projectRef,
       ...fingerprints,
+      description: DESCRIPTION,
       state: "submitted" as const
     });
 
@@ -378,7 +397,7 @@ describe("Job-create workflow", () => {
     const reset = resetJobCreateRuntimeForContext(
       runtime,
       "origin-change",
-      () => ({ jobRef: testJobRef("job:unused"), operationRef: "operation:unused" })
+      () => ({ jobRef: testJobRef("job:unused"), operationRef: testOperationRef("operation:unused") })
     );
     expect(reset.workflow.tag).toBe("unconfirmed");
     expect(reset.evidence?.unresolved?.snapshot).toBe(evidence);
@@ -570,7 +589,7 @@ describe("Job-create workflow", () => {
 
     const preserved = resetJobCreateForCredentialChange(
       unconfirmed,
-      () => ({ jobRef: testJobRef("job:unused"), operationRef: "operation:unused" })
+      () => ({ jobRef: testJobRef("job:unused"), operationRef: testOperationRef("operation:unused") })
     );
 
     expect(preserved).toBe(unconfirmed);
@@ -584,7 +603,7 @@ describe("Job-create workflow", () => {
     );
     const response = {
       schemaId: JOB_CREATE_RESPONSE_SCHEMA_ID,
-      actorRef: "actor:one",
+      actorRef: testPrincipalRef("principal:one"),
       analysisKindRef: DRAFT.analysisKindRef,
       createdAt: "2026-07-13T09:00:00Z",
       jobRef: DRAFT.identity.jobRef,
@@ -638,7 +657,7 @@ describe("Job-create workflow", () => {
       { specificationJson: "{\"charge\":1}" },
       () => {
         identityCalls += 1;
-        return { jobRef: testJobRef("job:two"), operationRef: "operation:two" };
+        return { jobRef: testJobRef("job:two"), operationRef: testOperationRef("operation:two") };
       }
     );
     const editedAgain = editJobCreateDraft(
@@ -646,14 +665,14 @@ describe("Job-create workflow", () => {
       { specificationJson: "{\"charge\":2}" },
       () => {
         identityCalls += 1;
-        return { jobRef: testJobRef("job:three"), operationRef: "operation:three" };
+        return { jobRef: testJobRef("job:three"), operationRef: testOperationRef("operation:three") };
       }
     );
 
     expect(jobCreateDraft(editedAgain)).toMatchObject({
       identity: {
         jobRef: testJobRef("job:two"),
-        operationRef: "operation:two"
+        operationRef: testOperationRef("operation:two")
       },
       specificationJson: "{\"charge\":2}"
     });
@@ -670,13 +689,13 @@ describe("Job-create workflow", () => {
     expect(() =>
       editJobCreateDraft(unconfirmed, { specificationJson: "{}" }, () => ({
         jobRef: testJobRef("job:two"),
-        operationRef: "operation:two"
+        operationRef: testOperationRef("operation:two")
       }))
     ).toThrow("Cannot edit Job-create while unconfirmed.");
     expect(() =>
       startNewJobCreate(unconfirmed, {
         jobRef: testJobRef("job:two"),
-        operationRef: "operation:two"
+        operationRef: testOperationRef("operation:two")
       })
     ).toThrow("Cannot start a new Job-create while unconfirmed.");
   });
@@ -701,7 +720,7 @@ describe("Job-create workflow", () => {
     expect(
       startDifferentJobCreate(notTracked, {
         jobRef: testJobRef("job:two"),
-        operationRef: "operation:two"
+        operationRef: testOperationRef("operation:two")
       })
     ).toEqual({
       tag: "editing",
@@ -709,7 +728,7 @@ describe("Job-create workflow", () => {
         ...DRAFT,
         identity: {
           jobRef: testJobRef("job:two"),
-          operationRef: "operation:two"
+          operationRef: testOperationRef("operation:two")
         }
       }
     });
@@ -731,14 +750,14 @@ describe("Job-create workflow", () => {
     expect(
       resetJobCreateForCredentialChange(rejected, () => ({
         jobRef: testJobRef("job:two"),
-        operationRef: "operation:two"
+        operationRef: testOperationRef("operation:two")
       }))
     ).toMatchObject({
       tag: "editing",
       draft: {
         identity: {
           jobRef: testJobRef("job:two"),
-          operationRef: "operation:two"
+          operationRef: testOperationRef("operation:two")
         },
         analysisKindRef: null
       }
@@ -753,7 +772,7 @@ describe("Job-create workflow", () => {
     );
     const changed = resetJobCreateForOriginChange(unconfirmed, () => ({
       jobRef: testJobRef("job:unused"),
-      operationRef: "operation:unused"
+      operationRef: testOperationRef("operation:unused")
     }));
 
     expect(changed).toMatchObject({
@@ -787,14 +806,14 @@ describe("Job-create workflow", () => {
     expect(
       resetJobCreateForOriginChange(
         retryJobCreateUnchanged(rejected),
-        () => ({ jobRef: testJobRef("job:two"), operationRef: "operation:two" })
+        () => ({ jobRef: testJobRef("job:two"), operationRef: testOperationRef("operation:two") })
       )
     ).toMatchObject({
       tag: "editing",
       draft: {
         identity: {
           jobRef: testJobRef("job:two"),
-          operationRef: "operation:two"
+          operationRef: testOperationRef("operation:two")
         },
         analysisKindRef: null
       }

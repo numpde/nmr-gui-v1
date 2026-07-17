@@ -8,13 +8,13 @@ import {
   sameProjectRequestScope,
   type ProjectRequestScope
 } from "../../../src/features/workspace/project-request-scope";
-import { requireResourceRef } from "../../../src/api/resource-ref";
+import { requireProjectRef } from "../../../src/api/project-ref";
 
 const SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
   principalRef: "principal:owner",
-  projectRef: requireResourceRef("test Project", "project:alpha")
+  projectRef: requireProjectRef("test Project", "project:alpha")
 } satisfies ProjectRequestScope;
 
 describe("selection-target authority", () => {

@@ -7,7 +7,7 @@ import {
   type SignedAnalysisKindListRequest
 } from "../../../src/api/analysis-kind-list";
 import { createApiClient } from "../../../src/api/client";
-import { requireResourceRef } from "../../../src/api/resource-ref";
+import { requireProjectRef } from "../../../src/api/project-ref";
 import { testAnalysisKindListCursor } from "../helpers/list-cursor-token";
 
 const apiClient = createApiClient({ nmrApiOrigin: "https://api.example.test" });
@@ -37,7 +37,7 @@ function body(overrides: Record<string, unknown> = {}): string {
 describe("analysis-kind-list API boundary", () => {
   it("builds the scoped URL and decodes the correlated exact response", async () => {
     const url = buildAnalysisKindListUrl(apiClient, {
-      projectRef: requireResourceRef("test project", "project:alpha"),
+      projectRef: requireProjectRef("test project", "project:alpha"),
       limit: 10,
       cursor: testAnalysisKindListCursor("next")
     });

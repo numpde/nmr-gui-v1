@@ -107,7 +107,18 @@ import {
   createJobRef,
   type JobRef
 } from "../../api/job-ref";
-import type { ResourceRef } from "../../api/resource-ref";
+import {
+  JOB_DESCRIPTION_MAX_LENGTH,
+  type JobDescription,
+  requireJobDescription
+} from "../../api/job-description";
+import {
+  buildJobDescriptionUpdateUrl,
+  buildUnsignedJobDescriptionUpdateBody,
+  runJobDescriptionUpdate,
+  type JobDescriptionUpdateResult
+} from "../../api/job-description-update";
+import type { ProjectRef } from "../../api/project-ref";
 import { RequestInputError } from "../../api/request-input-error";
 import {
   buildJobListUrl,
@@ -252,6 +263,7 @@ import {
   jobListPageTarget,
   jobListResponseForScope,
   markRetainedJobCancelled,
+  mergeRetainedJobSnapshot,
   retainedJobSelectionTarget,
   runningJobList,
   type JobListPageTarget,
@@ -303,6 +315,7 @@ import {
 } from "./mutation-evidence-ledger";
 import {
   developerSnapshotFromJobCancellationResult,
+  developerSnapshotFromJobDescriptionUpdateResult,
   developerSnapshotFromReadFailure,
   developerSnapshotFromReadUpdate,
   developerSnapshotFromResult,
@@ -315,6 +328,7 @@ import {
   type DeveloperSnapshot,
   type JobCancellationDeveloperSnapshot,
   type JobCreateDeveloperSnapshot,
+  type JobDescriptionUpdateDeveloperSnapshot,
   type MutationDeveloperOwner,
   type MutationDeveloperSnapshot,
   type ReadDeveloperOwner,
@@ -337,6 +351,9 @@ const DEFAULT_WORKSPACE_PORTS = {
   buildJobCreateUrl,
   buildUnsignedJobCreateBody,
   runJobCreate,
+  buildJobDescriptionUpdateUrl,
+  buildUnsignedJobDescriptionUpdateBody,
+  runJobDescriptionUpdate,
   buildJobCancellationUrl,
   runJobCancellation,
   buildJobListUrl,
@@ -395,6 +412,23 @@ type AuthenticationVerificationState =
   | { status: "timeout"; message: string }
   | { status: "network-error"; message: string };
 
+type JobDescriptionUpdateState =
+  | { status: "idle" }
+  | { status: "running"; jobRef: JobRef; description: JobDescription }
+  | { status: "saved"; jobRef: JobRef; description: JobDescription }
+  | { status: "observed"; jobRef: JobRef; message: string }
+  | {
+      status: "invalid";
+      jobRef: JobRef;
+      message: string;
+    }
+  | {
+      status: "unconfirmed";
+      jobRef: JobRef;
+      description: JobDescription;
+      message: string;
+    };
+
 function credentialImportDraftForSubmission(
   workflow: CredentialImportWorkflow
 ): string | undefined {
@@ -429,14 +463,15 @@ type SignedBodylessContext<Method extends "GET" | "PUT"> = {
   renderSecrets: string[];
 };
 
-
-type SignedJobCreateContext = {
+type SignedJsonBodyContext<Method extends "PATCH" | "POST"> = {
   signedRequest: Awaited<ReturnType<typeof signRfc9421SigningMaterial>> & {
-    method: "POST";
+    method: Method;
     body: string;
   };
   renderSecrets: string[];
 };
+
+type SignedJobCreateContext = SignedJsonBodyContext<"POST">;
 
 type SigningMaterialContext = {
   material: Awaited<ReturnType<typeof buildRfc9421SigningMaterial>>;
@@ -540,6 +575,11 @@ export function NmrWorkspace({
     publish: publishJobSelection
   } = usePublishedState<JobSelectionTarget | undefined>(undefined);
   const selectedJobRef = jobSelection?.selection ?? null;
+  const {
+    state: jobDescriptionUpdate,
+    read: readJobDescriptionUpdate,
+    publish: publishJobDescriptionUpdate
+  } = usePublishedState<JobDescriptionUpdateState>({ status: "idle" });
   function readCurrentJobScope() {
     return admittedJobRequestScope(
       readCurrentProjectScope(),
@@ -598,6 +638,7 @@ export function NmrWorkspace({
     () => createJobCreateRuntime(createJobCreateWorkflow({
       identity: null,
       analysisKindRef: null,
+      description: "",
       specificationJson: "{}"
     }))
   );
@@ -610,7 +651,8 @@ export function NmrWorkspace({
   }
   function credentialChangeIsLocked(): boolean {
     return jobCreateLocksCredential(readJobCreate()) ||
-      jobCancellationLocksCredential(readJobCancellation());
+      jobCancellationLocksCredential(readJobCancellation()) ||
+      readJobDescriptionUpdate().status === "running";
   }
   const {
     state: jobCreateObservation,
@@ -656,7 +698,8 @@ export function NmrWorkspace({
               kind: "client",
               cause: "stopped-waiting",
               message: snapshot.owner === "job-create" ||
-                  snapshot.owner === "job-cancellation"
+                  snapshot.owner === "job-cancellation" ||
+                  snapshot.owner === "job-description-update"
                 ? "The GUI stopped waiting before the API confirmed whether this mutation was accepted."
                 : "The GUI stopped waiting for this request."
             }
@@ -1013,6 +1056,7 @@ export function NmrWorkspace({
     publishProjectSelection(undefined);
     publishJobList({ status: "idle" });
     publishJobSelection(undefined);
+    publishJobDescriptionUpdate({ status: "idle" });
     publishAnalysisResults({ status: "idle" });
     publishAnalysisResultRead({ status: "idle" });
     reviseJobCancellationRuntime((current) =>
@@ -1080,6 +1124,7 @@ export function NmrWorkspace({
     const nextProjectRef = target.selection;
     signedRequestLifetimes.cancelMany([
       "job-list",
+      "job-description-update",
       "analysis-kind-list",
       "job-create",
       "result-list",
@@ -1087,6 +1132,7 @@ export function NmrWorkspace({
     ]);
     publishJobList({ status: "idle" });
     publishJobSelection(undefined);
+    publishJobDescriptionUpdate({ status: "idle" });
     publishAnalysisResults({ status: "idle" });
     publishAnalysisResultRead({ status: "idle" });
     publishJobCancellation(
@@ -1097,6 +1143,7 @@ export function NmrWorkspace({
       (snapshot) => [
         "analysis-kind-list",
         "job-list",
+        "job-description-update",
         "result-list",
         "result-read"
       ].includes(snapshot.owner)
@@ -1160,6 +1207,20 @@ export function NmrWorkspace({
       editJobCreateDraft(
         current,
         { specificationJson },
+        createJobSubmissionIdentity
+      )
+    );
+  }
+
+  function updateJobCreateDescription(description: string) {
+    if (!jobCreateCanEdit(readJobCreate())) {
+      return;
+    }
+    signedRequestLifetimes.cancel("job-create");
+    replaceJobCreateAndDiscardEvidence((current) =>
+      editJobCreateDraft(
+        current,
+        { description },
         createJobSubmissionIdentity
       )
     );
@@ -1748,7 +1809,10 @@ export function NmrWorkspace({
       revision: currentCredentialRevision
     } = readCredentialContext();
     const scope = readCurrentProjectScope();
-    if (scope === undefined) return;
+    if (
+      scope === undefined ||
+      readJobDescriptionUpdate().status === "running"
+    ) return;
     if (
       currentCredential === null ||
       !previewMatchesCurrentCredential(
@@ -1814,6 +1878,31 @@ export function NmrWorkspace({
         if (nextJobList.status === "success") {
           const freshJobs =
             result.status === "success" ? result.response.jobs : [];
+          const descriptionUpdate = readJobDescriptionUpdate();
+          if (
+            descriptionUpdate.status === "unconfirmed" ||
+            descriptionUpdate.status === "saved"
+          ) {
+            const freshJob = freshJobs.find(
+              (job) => job.jobRef === descriptionUpdate.jobRef
+            );
+            if (freshJob !== undefined) {
+              publishJobDescriptionUpdate(
+                freshJob.description === descriptionUpdate.description
+                  ? {
+                      status: "saved",
+                      jobRef: freshJob.jobRef,
+                      description: freshJob.description
+                    }
+                  : {
+                      status: "observed",
+                      jobRef: freshJob.jobRef,
+                      message:
+                        "Refresh verified a different current description. You can edit that value now."
+                    }
+              );
+            }
+          }
           reviseJobCancellationRuntime((current) => {
             const workflow = current.workflow;
             const next = workflow.status === "confirming" &&
@@ -1879,6 +1968,189 @@ export function NmrWorkspace({
     });
   }
 
+  async function updateSelectedJobDescription(rawDescription: string) {
+    const currentCredential = readCredentialContext();
+    const scope = readCurrentJobScope();
+    const currentList = readJobList();
+    if (
+      scope === undefined ||
+      currentCredential.credential === null ||
+      !previewMatchesCurrentCredential(
+        readPreview(),
+        currentCredential.revision,
+        scope.apiOrigin
+      ) ||
+      !isCurrentJobList(currentList, scope) ||
+      readJobDescriptionUpdate().status === "running"
+    ) return;
+    const selectedJob = currentList.response.jobs.find(
+      (job) => job.jobRef === scope.jobRef
+    );
+    if (selectedJob === undefined) return;
+
+    let description: JobDescription;
+    try {
+      description = requireJobDescription("Job description", rawDescription);
+    } catch (error) {
+      publishJobDescriptionUpdate({
+        status: "invalid",
+        jobRef: scope.jobRef,
+        message: error instanceof Error
+          ? error.message
+          : "Job description is invalid."
+      });
+      return;
+    }
+    const previousUpdate = readJobDescriptionUpdate();
+    if (
+      previousUpdate.status === "unconfirmed" &&
+      (previousUpdate.jobRef !== scope.jobRef ||
+        previousUpdate.description !== description)
+    ) {
+      publishJobDescriptionUpdate({
+        ...previousUpdate,
+        message:
+          "The earlier description is still unconfirmed. Retry that exact value or refresh Jobs before sending a different edit."
+      });
+      return;
+    }
+    if (description === selectedJob.description && previousUpdate.status !== "unconfirmed") {
+      publishJobDescriptionUpdate({ status: "idle" });
+      return;
+    }
+
+    const request = beginSignedRequest("job-description-update");
+    const running = {
+      status: "running" as const,
+      jobRef: scope.jobRef,
+      description
+    };
+    publishJobDescriptionUpdate(running);
+    let requestSnapshot: JobDescriptionUpdateDeveloperSnapshot | null = null;
+    let renderSecrets: string[] = [scope.jobRef, description];
+    try {
+      const url = ports.buildJobDescriptionUpdateUrl(apiClientRef.current, {
+        jobRef: scope.jobRef
+      });
+      const body = ports.buildUnsignedJobDescriptionUpdateBody({ description });
+      const signed = await buildSignedJsonBodyContext({
+        method: "PATCH",
+        credential: currentCredential.credential,
+        url,
+        body,
+        expectedApiOrigin: scope.apiOrigin,
+        ports,
+        scopeSecrets: [scope.jobRef, description]
+      });
+      renderSecrets = signed.renderSecrets;
+      if (!signedRequestLifetimes.isCurrent(request.lease)) return;
+      const handoffCredential = readCredentialContext();
+      const handoffScope = readCurrentJobScope();
+      if (
+        readJobDescriptionUpdate() !== running ||
+        handoffCredential.credential !== currentCredential.credential ||
+        handoffCredential.revision !== currentCredential.revision ||
+        handoffScope === undefined ||
+        !sameJobRequestScope(handoffScope, scope) ||
+        !previewMatchesCurrentCredential(
+          readPreview(),
+          handoffCredential.revision,
+          scope.apiOrigin
+        )
+      ) {
+        publishJobDescriptionUpdate({
+          status: "invalid",
+          jobRef: scope.jobRef,
+          message:
+            "Description update authority changed before request handoff. No request was sent."
+        });
+        return;
+      }
+      requestSnapshot = developerRequestSnapshot({
+        owner: request.lease.owner,
+        method: signed.signedRequest.method,
+        url: signed.signedRequest.url,
+        headers: signed.signedRequest.headers,
+        secrets: signed.renderSecrets
+      });
+      publishPendingDeveloperSnapshot(requestSnapshot, request);
+      const result: JobDescriptionUpdateResult =
+        await ports.runJobDescriptionUpdate({
+          method: "PATCH",
+          url: signed.signedRequest.url,
+          expectedApiOrigin: scope.apiOrigin,
+          headers: signed.signedRequest.headers,
+          body: signed.signedRequest.body,
+          signal: request.lease.signal
+        });
+      if (!signedRequestLifetimes.isCurrent(request.lease)) return;
+      publishSignedRequestSnapshot({
+        ...requestSnapshot,
+        ...developerSnapshotFromJobDescriptionUpdateResult(
+          result,
+          signed.renderSecrets
+        )
+      }, request);
+      if (result.status === "success") {
+        reviseJobList((current) =>
+          mergeRetainedJobSnapshot(current, result.response.job) ?? {
+            status: "idle"
+          }
+        );
+        publishJobDescriptionUpdate({
+          status: "saved",
+          jobRef: scope.jobRef,
+          description: result.response.job.description
+        });
+      } else {
+        publishJobDescriptionUpdate({
+          status: "unconfirmed",
+          jobRef: scope.jobRef,
+          description,
+          message: result.message
+        });
+      }
+      verboseLog({
+        enabled: readCurrentVerboseLogging(),
+        label: request.lease.owner,
+        headers: signed.signedRequest.headers,
+        status: "httpStatus" in result ? result.httpStatus : result.status
+      });
+    } catch (error) {
+      if (!signedRequestLifetimes.isCurrent(request.lease)) return;
+      if (requestSnapshot === null) {
+        publishJobDescriptionUpdate({
+          status: "invalid",
+          jobRef: scope.jobRef,
+          message: safeSignedActionError(
+            error,
+            "Description update could not be prepared. No request was sent."
+          )
+        });
+        publishSignedRequestSnapshotOrClear(null, request);
+      } else {
+        const message =
+          "The description request was handed off, but its outcome is unconfirmed. Retry the same value.";
+        publishJobDescriptionUpdate({
+          status: "unconfirmed",
+          jobRef: scope.jobRef,
+          description,
+          message
+        });
+        publishSignedRequestSnapshot({
+          ...requestSnapshot,
+          outcome: {
+            kind: "client",
+            cause: "port-failure",
+            message: redactText(message, renderSecrets)
+          }
+        }, request);
+      }
+    } finally {
+      signedRequestLifetimes.releaseController(request.lease);
+    }
+  }
+
   function applyJobSelection(next: JobSelectionTarget | undefined) {
     const current = readJobSelection();
     if (
@@ -1888,8 +2160,13 @@ export function NmrWorkspace({
         current.selection === next.selection &&
         sameProjectRequestScope(current.scope, next.scope))
     ) return;
-    signedRequestLifetimes.cancelMany(["result-list", "result-read"]);
+    signedRequestLifetimes.cancelMany([
+      "job-description-update",
+      "result-list",
+      "result-read"
+    ]);
     publishJobSelection(next);
+    publishJobDescriptionUpdate({ status: "idle" });
     publishJobCancellation(
       dismissJobCancellationConfirmation(readJobCancellation())
     );
@@ -1897,7 +2174,9 @@ export function NmrWorkspace({
     publishAnalysisResultRead({ status: "idle" });
     clearDeveloperRequestFocusWhen(
       (snapshot) =>
-        snapshot.owner === "result-list" || snapshot.owner === "result-read"
+        snapshot.owner === "job-description-update" ||
+        snapshot.owner === "result-list" ||
+        snapshot.owner === "result-read"
     );
   }
 
@@ -3077,6 +3356,7 @@ export function NmrWorkspace({
         apiOrigin={apiClient.origin}
         jobList={jobList}
         selectedJobRef={selectedJobRef}
+        jobDescriptionUpdate={jobDescriptionUpdate}
         jobCancellation={jobCancellation}
         jobCancellationTarget={cancellationTarget}
         jobCancellationConfirmable={cancellationConfirmable}
@@ -3119,6 +3399,9 @@ export function NmrWorkspace({
         }}
         onLoadMoreJobs={(page) => void runJobListFromCurrentCredential(page)}
         onSelectJob={selectRetainedJob}
+        onUpdateJobDescription={(description) => {
+          void updateSelectedJobDescription(description);
+        }}
         onBeginJobCancellation={beginJobCancellation}
         onKeepSelectedJob={() => keepSelectedJob(jobCancellation)}
         onConfirmJobCancellation={() => confirmJobCancellation(jobCancellation)}
@@ -3145,6 +3428,7 @@ export function NmrWorkspace({
         }}
         onLoadMoreResults={(page) => void runAnalysisResultListForSelectedJob(page)}
         onOpenResult={(read) => void openAnalysisResult(read)}
+        onJobCreateDescriptionChange={updateJobCreateDescription}
         onJobCreateSpecificationChange={updateJobCreateSpecification}
         onRetrySameJobSubmission={() => retrySameJobSubmission(jobCreateRetry)}
         onCheckJobReference={() => {
@@ -3175,6 +3459,7 @@ function WorkspacePanel({
   apiOrigin,
   jobList,
   selectedJobRef,
+  jobDescriptionUpdate,
   jobCancellation,
   jobCancellationTarget,
   jobCancellationConfirmable,
@@ -3203,6 +3488,7 @@ function WorkspacePanel({
   onRunJobList,
   onLoadMoreJobs,
   onSelectJob,
+  onUpdateJobDescription,
   onBeginJobCancellation,
   onKeepSelectedJob,
   onConfirmJobCancellation,
@@ -3215,6 +3501,7 @@ function WorkspacePanel({
   onRefreshResults,
   onLoadMoreResults,
   onOpenResult,
+  onJobCreateDescriptionChange,
   onJobCreateSpecificationChange,
   onRetrySameJobSubmission,
   onCheckJobReference,
@@ -3234,10 +3521,11 @@ function WorkspacePanel({
   authenticationVerification: AuthenticationVerificationState;
   projectDiscovery: ProjectDiscoveryState;
   analysisKindDiscovery: AnalysisKindDiscoveryState;
-  projectRef: ResourceRef | null;
+  projectRef: ProjectRef | null;
   apiOrigin: string;
   jobList: JobListState;
   selectedJobRef: JobRef | null;
+  jobDescriptionUpdate: JobDescriptionUpdateState;
   jobCancellation: JobCancellationState;
   jobCancellationTarget: JobCancellationTarget | undefined;
   jobCancellationConfirmable: boolean;
@@ -3266,6 +3554,7 @@ function WorkspacePanel({
   onRunJobList: () => void;
   onLoadMoreJobs: (page: JobListPageTarget) => void;
   onSelectJob: (target: JobSelectionTarget) => void;
+  onUpdateJobDescription: (description: string) => void;
   onBeginJobCancellation: (target: JobCancellationTarget) => void;
   onKeepSelectedJob: () => void;
   onConfirmJobCancellation: () => void;
@@ -3278,6 +3567,7 @@ function WorkspacePanel({
   onRefreshResults: () => void;
   onLoadMoreResults: (page: AnalysisResultPageTarget) => void;
   onOpenResult: (read: AnalysisResultReadTarget) => void;
+  onJobCreateDescriptionChange: (description: string) => void;
   onJobCreateSpecificationChange: (specificationJson: string) => void;
   onRetrySameJobSubmission: () => void;
   onCheckJobReference: () => void;
@@ -3578,6 +3868,22 @@ function WorkspacePanel({
           </dl>
         </div>
         <label className="preview-block">
+          <span>Job description</span>
+          <textarea
+            value={jobCreateDraft.description}
+            readOnly={jobCreateDraftLocked}
+            aria-describedby="job-create-description-guidance"
+            onChange={(event) =>
+              onJobCreateDescriptionChange(event.currentTarget.value)
+            }
+          />
+        </label>
+        <span id="job-create-description-guidance">
+          Describe this Job for people who will find it later. {[
+            ...jobCreateDraft.description
+          ].length}/{JOB_DESCRIPTION_MAX_LENGTH}
+        </span>
+        <label className="preview-block">
           <span>specification JSON</span>
           <textarea
             ref={jobCreateEditingRef}
@@ -3791,7 +4097,11 @@ function WorkspacePanel({
             type="button"
             className="secondary-button"
             onClick={onRunJobList}
-            disabled={jobList.status === "running" || projectRef === null}
+            disabled={
+              jobList.status === "running" ||
+              jobDescriptionUpdate.status === "running" ||
+              projectRef === null
+            }
             aria-describedby="job-list-scope-status"
             aria-busy={
               jobList.status === "running" &&
@@ -3813,8 +4123,16 @@ function WorkspacePanel({
         />
         {selectedJobRef === null ? null : (
           <SelectedJobDetails
+            key={selectedJobRef}
             selectedJob={selectedJob}
             selectedJobRef={selectedJobRef}
+            updateState={jobDescriptionUpdate}
+            updateDisabled={
+              jobList.status === "running" ||
+              !listCurrent ||
+              credentialImportOpen
+            }
+            onUpdate={onUpdateJobDescription}
           />
         )}
         <JobCancellationPanel
@@ -4002,7 +4320,7 @@ function ProjectDiscoveryView({
   onLoadMore
 }: {
   state: ProjectDiscoveryState;
-  selectedProjectRef: ResourceRef | null;
+  selectedProjectRef: ProjectRef | null;
   disabled: boolean;
   onSelect: (target: ProjectSelectionTarget) => void;
   onLoadMore: (page: ProjectPageTarget) => void;
@@ -4696,7 +5014,8 @@ function JobListResultView({
                     if (target !== undefined) onSelectJob(target);
                   }}
                 />
-                <strong>{job.jobRef}</strong>
+                <strong className="job-description">{job.description}</strong>
+                <span>{job.jobRef}</span>
                 <span>
                   Created <RelativeTime timestamp={job.createdAt} />; {job.analysisKindRef}; Status: {jobStateLabel(job.state)}
                 </span>
@@ -4726,11 +5045,59 @@ function JobListResultView({
 
 function SelectedJobDetails({
   selectedJob,
-  selectedJobRef
+  selectedJobRef,
+  updateState,
+  updateDisabled,
+  onUpdate
 }: {
   selectedJob: JobListItem | null;
   selectedJobRef: JobRef;
+  updateState: JobDescriptionUpdateState;
+  updateDisabled: boolean;
+  onUpdate: (description: string) => void;
 }) {
+  const currentDescription = selectedJob?.description ?? "";
+  const [draft, setDraft] = useState(currentDescription);
+  const [submittedDraft, setSubmittedDraft] = useState<string | null>(null);
+  const [changedRemotely, setChangedRemotely] = useState(false);
+  const baselineRef = useRef(currentDescription);
+  useEffect(() => {
+    const previousBaseline = baselineRef.current;
+    const draftWasDirty = draft !== previousBaseline;
+    if (draftWasDirty && currentDescription !== previousBaseline) {
+      setChangedRemotely(currentDescription !== draft);
+    } else if (!draftWasDirty) {
+      setDraft(currentDescription);
+      setChangedRemotely(false);
+    }
+    baselineRef.current = currentDescription;
+  }, [currentDescription]);
+
+  const relevantUpdate = updateState.status !== "idle" &&
+      updateState.jobRef === selectedJobRef
+    ? updateState
+    : null;
+  const unconfirmed = relevantUpdate?.status === "unconfirmed"
+    ? relevantUpdate
+    : null;
+  const retryingSameDescription =
+    unconfirmed !== null && draft === unconfirmed.description;
+  const draftChanged = draft !== currentDescription;
+  const running = relevantUpdate?.status === "running";
+  const statusMessage = relevantUpdate === null
+    ? ""
+    : relevantUpdate.status === "running"
+      ? "Saving description."
+      : relevantUpdate.status === "unconfirmed"
+        ? relevantUpdate.message
+        : relevantUpdate.status === "observed"
+          ? relevantUpdate.message
+          : relevantUpdate.status === "saved" &&
+              draft === relevantUpdate.description
+            ? "Description saved."
+            : relevantUpdate.status === "invalid" && draft === submittedDraft
+              ? relevantUpdate.message
+              : "";
   return (
     <section className="selected-job-panel" aria-label="Selected Job details">
       <h3>Selected Job details</h3>
@@ -4740,25 +5107,88 @@ function SelectedJobDetails({
           refresh Jobs to inspect it.
         </p>
       ) : (
-        <dl className="preview-facts">
-          <div><dt>Job reference</dt><dd>{selectedJob.jobRef}</dd></div>
-          <div><dt>Status</dt><dd>{jobStateLabel(selectedJob.state)}</dd></div>
-          <div>
-            <dt>Created</dt>
-            <dd>
-              <RelativeTime timestamp={selectedJob.createdAt} /> ({selectedJob.createdAt})
-            </dd>
+        <>
+          <div className="job-description-editor">
+            <label className="preview-block">
+              <span>Human description</span>
+              <textarea
+                value={draft}
+                readOnly={running}
+                aria-describedby="job-description-guidance job-description-status"
+                onChange={(event) => setDraft(event.currentTarget.value)}
+              />
+            </label>
+            <p id="job-description-guidance">
+              A current human-facing label for this Job; changing it does not
+              change the analysis. {[...draft].length}/{JOB_DESCRIPTION_MAX_LENGTH}
+            </p>
+            {changedRemotely ? (
+              <p role="alert">
+                The current description changed while you were editing. Your
+                draft is preserved; reset it to use the newly loaded value.
+              </p>
+            ) : null}
+            <div className="workflow-actions">
+              <button
+                type="button"
+                className="primary-button"
+                disabled={
+                  updateDisabled ||
+                  running ||
+                  !draftChanged ||
+                  (unconfirmed !== null && !retryingSameDescription)
+                }
+                aria-busy={running}
+                onClick={() => {
+                  setSubmittedDraft(draft);
+                  onUpdate(draft);
+                }}
+              >
+                {running
+                  ? "Saving description"
+                  : retryingSameDescription
+                    ? "Retry same description"
+                    : "Save description"}
+              </button>
+              {draftChanged && !running ? (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => {
+                    setDraft(currentDescription);
+                    setChangedRemotely(false);
+                  }}
+                >
+                  Reset draft
+                </button>
+              ) : null}
+              <span id="job-description-status" role="status">
+                {unconfirmed !== null && !retryingSameDescription
+                  ? "Retry the unconfirmed value exactly, or refresh Jobs before sending a different edit."
+                  : statusMessage}
+              </span>
+            </div>
           </div>
-          <div><dt>Project reference</dt><dd>{selectedJob.projectRef}</dd></div>
-          <div><dt>Analysis kind</dt><dd>{selectedJob.analysisKindRef}</dd></div>
-          <div><dt>Actor</dt><dd>{selectedJob.actorRef}</dd></div>
-          <div><dt>Operation reference</dt><dd>{selectedJob.operationRef}</dd></div>
-          <div><dt>Request fingerprint</dt><dd>{selectedJob.requestFingerprint}</dd></div>
-          <div>
-            <dt>Specification fingerprint</dt>
-            <dd>{selectedJob.specificationFingerprint}</dd>
-          </div>
-        </dl>
+          <dl className="preview-facts">
+            <div><dt>Job reference</dt><dd>{selectedJob.jobRef}</dd></div>
+            <div><dt>Status</dt><dd>{jobStateLabel(selectedJob.state)}</dd></div>
+            <div>
+              <dt>Created</dt>
+              <dd>
+                <RelativeTime timestamp={selectedJob.createdAt} /> ({selectedJob.createdAt})
+              </dd>
+            </div>
+            <div><dt>Project reference</dt><dd>{selectedJob.projectRef}</dd></div>
+            <div><dt>Analysis kind</dt><dd>{selectedJob.analysisKindRef}</dd></div>
+            <div><dt>Actor</dt><dd>{selectedJob.actorRef}</dd></div>
+            <div><dt>Operation reference</dt><dd>{selectedJob.operationRef}</dd></div>
+            <div><dt>Request fingerprint</dt><dd>{selectedJob.requestFingerprint}</dd></div>
+            <div>
+              <dt>Specification fingerprint</dt>
+              <dd>{selectedJob.specificationFingerprint}</dd>
+            </div>
+          </dl>
+        </>
       )}
     </section>
   );
@@ -4817,7 +5247,7 @@ function prepareJobCreateContext({
   actorRef: string;
   apiClient: ReturnType<typeof createApiClient>;
   draft: JobCreateDraft;
-  projectRef: string;
+  projectRef: ProjectRef;
   ports: WorkspacePorts;
 }): PreparedJobCreateAttempt {
   const specification = parseJobSpecificationJson(draft.specificationJson);
@@ -4830,11 +5260,18 @@ function prepareJobCreateContext({
     });
   }
   const { jobRef, operationRef } = draft.identity;
+  let description: JobDescription;
+  try {
+    description = requireJobDescription("Job description", draft.description);
+  } catch {
+    throw new RequestInputError({ code: "job-create-description-invalid" });
+  }
   const body = ports.buildUnsignedJobCreateBody({
     jobRef,
     operationRef,
     projectRef,
     analysisKindRef: draft.analysisKindRef,
+    description,
     specification
   });
   const url = ports.buildJobCreateUrl(apiClient);
@@ -4864,8 +5301,46 @@ async function buildSignedJobCreateContext({
   ports: WorkspacePorts;
 }): Promise<SignedJobCreateContext> {
   const { body, draft, specification, url } = prepared;
-  const signingMaterial = await buildSigningMaterialContext({
+  const signed = await buildSignedJsonBodyContext({
     method: "POST",
+    credential,
+    url,
+    body,
+    expectedApiOrigin,
+    ports
+  });
+  return {
+    signedRequest: signed.signedRequest,
+    renderSecrets: jobCreateRenderSecrets({
+      signingSecrets: signed.renderSecrets,
+      signedHeaders: signed.signedRequest.headers,
+      body: signed.signedRequest.body,
+      rawSpecificationJson: draft.specificationJson,
+      specification,
+      attempt: prepared
+    })
+  };
+}
+
+async function buildSignedJsonBodyContext<Method extends "PATCH" | "POST">({
+  method,
+  credential,
+  url,
+  body,
+  expectedApiOrigin,
+  ports,
+  scopeSecrets = []
+}: {
+  method: Method;
+  credential: ImportedSigningCredential;
+  url: string;
+  body: string;
+  expectedApiOrigin: string;
+  ports: WorkspacePorts;
+  scopeSecrets?: string[];
+}): Promise<SignedJsonBodyContext<Method>> {
+  const signingMaterial = await buildSigningMaterialContext({
+    method,
     credentialId: credential.credentialId,
     url,
     body,
@@ -4876,41 +5351,24 @@ async function buildSignedJobCreateContext({
     credential,
     signingMaterial.material
   );
-
-  if (signedRequest.method !== "POST") {
-    throw new Error("Job-create signing produced a non-POST request.");
-  }
-  if (signedRequest.url !== url) {
-    throw new Error("Job-create signing changed the request URL.");
+  if (
+    signedRequest.method !== method ||
+    signedRequest.url !== url ||
+    signedRequest.body !== body
+  ) {
+    throw new Error(
+      `Signed ${method} request changed its method, URL, or body.`
+    );
   }
   assertSignedRequestApiOrigin(signedRequest.url, expectedApiOrigin);
-  const signedBody = signedRequest.body;
-  if (typeof signedBody !== "string") {
-    throw new Error("Job-create signing produced a POST request without a string body.");
-  }
-  if (signedBody !== body) {
-    throw new Error("Job-create signing changed the request body.");
-  }
-  const signedPostRequest = {
-    method: "POST" as const,
-    url: signedRequest.url,
-    headers: signedRequest.headers,
-    body: signedBody,
-    coveredComponents: signedRequest.coveredComponents,
-    nonce: signedRequest.nonce,
-    created: signedRequest.created,
-    expires: signedRequest.expires
-  };
   return {
-    signedRequest: signedPostRequest,
-    renderSecrets: jobCreateRenderSecrets({
-      signingSecrets: signingMaterial.renderSecrets,
-      signedHeaders: signedRequest.headers,
-      body: signedBody,
-      rawSpecificationJson: draft.specificationJson,
-      specification,
-      attempt: prepared
-    })
+    signedRequest: signedRequest as SignedJsonBodyContext<Method>["signedRequest"],
+    renderSecrets: [
+      ...signingMaterial.renderSecrets,
+      ...scopeSecrets,
+      body,
+      ...Object.values(signedRequest.headers)
+    ]
   };
 }
 
@@ -4922,7 +5380,7 @@ async function buildSigningMaterialContext({
   contentType,
   ports
 }: {
-  method?: "GET" | "POST" | "PUT";
+  method?: "GET" | "PATCH" | "POST" | "PUT";
   credentialId: string;
   url: string;
   body?: string;

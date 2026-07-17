@@ -28,6 +28,7 @@ export async function jobCreateFingerprints(
     serializeJsonIntegerTreeInCanonicalOrder({
       action: JOB_CREATE_ACTION,
       analysis_kind_ref: request.analysisKindRef,
+      description: request.description,
       job_ref: request.jobRef,
       operation_ref: request.operationRef,
       project_ref: request.projectRef,

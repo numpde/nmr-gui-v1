@@ -10,7 +10,7 @@ import { requireJobRef } from "../../../src/api/job-ref";
 import { requireProviderRef } from "../../../src/api/provider-ref";
 import { requireAnalysisResultRef } from "../../../src/api/analysis-result-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
-import { requireResourceRef } from "../../../src/api/resource-ref";
+import { requireProjectRef } from "../../../src/api/project-ref";
 import { testAnalysisResultListCursor } from "../helpers/list-cursor-token";
 import {
   AnalysisResultsPanel
@@ -31,7 +31,7 @@ const JOB_SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 3,
   principalRef: "principal:owner",
-  projectRef: requireResourceRef("test Project reference", "project:alpha"),
+  projectRef: requireProjectRef("test Project reference", "project:alpha"),
   jobRef: JOB_REF
 } satisfies JobRequestScope;
 const item: AnalysisResultListItem = {

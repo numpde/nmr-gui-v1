@@ -74,7 +74,7 @@
             "$ref": "#/components/schemas/AnalysisKindRef"
           },
           "name": {
-            "$ref": "#/components/schemas/NonEmptyText"
+            "$ref": "#/components/schemas/AnalysisKindName"
           }
         },
         "required": [
@@ -102,7 +102,7 @@
             "type": "integer"
           },
           "project_ref": {
-            "$ref": "#/components/schemas/ResourceRef"
+            "$ref": "#/components/schemas/ProjectRef"
           }
         },
         "required": [
@@ -132,7 +132,7 @@
             ]
           },
           "project_ref": {
-            "$ref": "#/components/schemas/ResourceRef"
+            "$ref": "#/components/schemas/ProjectRef"
           },
           "schema_id": {
             "const": "nmr.analysis_kind.list.response.v1",
@@ -147,6 +147,17 @@
         ],
         "type": "object",
         "x-nmr-schema-id": "nmr.analysis_kind.list.response.v1"
+      },
+      "AnalysisKindName": {
+        "description": "Non-empty Unicode scalar catalog display name excluding U+0000, preserved verbatim including whitespace and newlines, and limited to 256 UTF-8 bytes.",
+        "maxLength": 256,
+        "minLength": 1,
+        "not": {
+          "pattern": "[\\u0000\\ud800-\\udfff]"
+        },
+        "type": "string",
+        "x-nmr-max-utf8-bytes": 256,
+        "x-nmr-runtime-validator": "require_analysis_kind_name"
       },
       "AnalysisKindRef": {
         "description": "Stable lower-snake AnalysisKind catalog key.",
@@ -197,7 +208,8 @@
       },
       "AnalysisResultRef": {
         "pattern": "^analysis_result:sha256:[0-9a-f]{64}(?![\\s\\S])",
-        "type": "string"
+        "type": "string",
+        "x-nmr-runtime-validator": "require_analysis_result_ref"
       },
       "ExecutionAttemptListCursorToken": {
         "description": "Opaque unpadded base64url cursor bound to one Job and ExecutionAttempt order.",
@@ -465,6 +477,11 @@
         "type": "object",
         "x-nmr-schema-id": "nmr.job.analysis_result.read.response.v1"
       },
+      "JobCancellationOperationRef": {
+        "pattern": "^job_cancellation:sha256:[0-9a-f]{64}(?![\\s\\S])",
+        "type": "string",
+        "x-nmr-runtime-validator": "require_job_cancellation_operation_ref"
+      },
       "JobCancellationRequestV1": {
         "additionalProperties": false,
         "description": "Semantic path request whose canonical application bytes also bind the cancellation action.",
@@ -483,7 +500,7 @@
         "additionalProperties": false,
         "properties": {
           "actor_ref": {
-            "$ref": "#/components/schemas/NonEmptyText"
+            "$ref": "#/components/schemas/PrincipalRef"
           },
           "cancelled_at": {
             "$ref": "#/components/schemas/PublicDateTime"
@@ -492,8 +509,7 @@
             "$ref": "#/components/schemas/JobRef"
           },
           "operation_ref": {
-            "pattern": "^job_cancellation:sha256:[0-9a-f]{64}(?![\\s\\S])",
-            "type": "string"
+            "$ref": "#/components/schemas/JobCancellationOperationRef"
           },
           "replayed": {
             "type": "boolean"
@@ -529,14 +545,17 @@
           "analysis_kind_ref": {
             "$ref": "#/components/schemas/AnalysisKindRef"
           },
+          "description": {
+            "$ref": "#/components/schemas/JobDescription"
+          },
           "job_ref": {
             "$ref": "#/components/schemas/JobRef"
           },
           "operation_ref": {
-            "$ref": "#/components/schemas/NonEmptyText"
+            "$ref": "#/components/schemas/OperationRef"
           },
           "project_ref": {
-            "$ref": "#/components/schemas/NonEmptyText"
+            "$ref": "#/components/schemas/ProjectRef"
           },
           "specification": {
             "$ref": "#/components/schemas/JobSpecificationV1"
@@ -547,6 +566,7 @@
           "operation_ref",
           "project_ref",
           "analysis_kind_ref",
+          "description",
           "specification"
         ],
         "type": "object",
@@ -561,7 +581,7 @@
         "additionalProperties": false,
         "properties": {
           "actor_ref": {
-            "$ref": "#/components/schemas/NonEmptyText"
+            "$ref": "#/components/schemas/PrincipalRef"
           },
           "analysis_kind_ref": {
             "$ref": "#/components/schemas/AnalysisKindRef"
@@ -573,10 +593,10 @@
             "$ref": "#/components/schemas/JobRef"
           },
           "operation_ref": {
-            "$ref": "#/components/schemas/NonEmptyText"
+            "$ref": "#/components/schemas/OperationRef"
           },
           "project_ref": {
-            "$ref": "#/components/schemas/NonEmptyText"
+            "$ref": "#/components/schemas/ProjectRef"
           },
           "replayed": {
             "type": "boolean"
@@ -606,6 +626,47 @@
         ],
         "type": "object",
         "x-nmr-schema-id": "nmr.job.create.response.v1"
+      },
+      "JobDescription": {
+        "description": "Human-authored Job description preserved verbatim as 1--128 Unicode scalar values, excluding U+0000.",
+        "maxLength": 128,
+        "minLength": 1,
+        "not": {
+          "pattern": "[\\u0000\\ud800-\\udfff]"
+        },
+        "type": "string",
+        "x-nmr-runtime-validator": "require_job_description"
+      },
+      "JobDescriptionUpdateRequestV1": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "$ref": "#/components/schemas/JobDescription"
+          }
+        },
+        "required": [
+          "description"
+        ],
+        "type": "object",
+        "x-nmr-schema-id": "nmr.job.description_update.request.v1"
+      },
+      "JobDescriptionUpdateResponseV1": {
+        "additionalProperties": false,
+        "properties": {
+          "job": {
+            "$ref": "#/components/schemas/JobSnapshotV1"
+          },
+          "schema_id": {
+            "const": "nmr.job.description_update.response.v1",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_id",
+          "job"
+        ],
+        "type": "object",
+        "x-nmr-schema-id": "nmr.job.description_update.response.v1"
       },
       "JobExecutionAttemptListRequestV1": {
         "additionalProperties": false,
@@ -685,7 +746,7 @@
             "type": "integer"
           },
           "project_ref": {
-            "$ref": "#/components/schemas/NonEmptyText"
+            "$ref": "#/components/schemas/ProjectRef"
           }
         },
         "required": [
@@ -701,6 +762,7 @@
             "items": {
               "$ref": "#/components/schemas/JobSnapshotV1"
             },
+            "maxItems": 100,
             "type": "array"
           },
           "next_cursor": {
@@ -714,7 +776,7 @@
             ]
           },
           "project_ref": {
-            "$ref": "#/components/schemas/NonEmptyText"
+            "$ref": "#/components/schemas/ProjectRef"
           },
           "schema_id": {
             "const": "nmr.job.list.response.v1",
@@ -772,9 +834,10 @@
       },
       "JobSnapshotV1": {
         "additionalProperties": false,
+        "description": "Current Job view. description and state are current mutable values; actor_ref, analysis_kind_ref, created_at, operation_ref, request_fingerprint, and specification_fingerprint are immutable Job-create provenance.",
         "properties": {
           "actor_ref": {
-            "$ref": "#/components/schemas/NonEmptyText"
+            "$ref": "#/components/schemas/PrincipalRef"
           },
           "analysis_kind_ref": {
             "$ref": "#/components/schemas/AnalysisKindRef"
@@ -782,14 +845,17 @@
           "created_at": {
             "$ref": "#/components/schemas/PublicDateTime"
           },
+          "description": {
+            "$ref": "#/components/schemas/JobDescription"
+          },
           "job_ref": {
             "$ref": "#/components/schemas/JobRef"
           },
           "operation_ref": {
-            "$ref": "#/components/schemas/NonEmptyText"
+            "$ref": "#/components/schemas/OperationRef"
           },
           "project_ref": {
-            "$ref": "#/components/schemas/NonEmptyText"
+            "$ref": "#/components/schemas/ProjectRef"
           },
           "request_fingerprint": {
             "$ref": "#/components/schemas/Fingerprint"
@@ -809,6 +875,7 @@
           "actor_ref",
           "analysis_kind_ref",
           "created_at",
+          "description",
           "job_ref",
           "operation_ref",
           "project_ref",
@@ -862,6 +929,22 @@
         "type": "string",
         "x-nmr-runtime-validator": "require_non_empty_text"
       },
+      "OperationRef": {
+        "description": "Opaque bounded idempotency identity for one durable mutation.",
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}(?![\\s\\S])",
+        "type": "string",
+        "x-nmr-runtime-validator": "require_operation_ref"
+      },
+      "PrincipalRef": {
+        "description": "Bounded stable identity for a direct or provider principal.",
+        "maxLength": 128,
+        "minLength": 10,
+        "pattern": "^(?:principal:[A-Za-z0-9_.-]+(?::[A-Za-z0-9_.-]+)*|provider:[A-Za-z0-9_.-]{1,119})(?![\\s\\S])",
+        "type": "string",
+        "x-nmr-runtime-validator": "require_principal_ref"
+      },
       "ProblemDetailsV1": {
         "additionalProperties": false,
         "properties": {
@@ -914,7 +997,7 @@
         "additionalProperties": false,
         "properties": {
           "project_ref": {
-            "$ref": "#/components/schemas/ResourceRef"
+            "$ref": "#/components/schemas/ProjectRef"
           }
         },
         "required": [
@@ -977,6 +1060,14 @@
         "type": "object",
         "x-nmr-schema-id": "nmr.project.list.response.v1"
       },
+      "ProjectRef": {
+        "description": "Bounded stable identity for one Project.",
+        "maxLength": 128,
+        "minLength": 9,
+        "pattern": "^project:[A-Za-z0-9_.-]{1,120}(?![\\s\\S])",
+        "type": "string",
+        "x-nmr-runtime-validator": "require_project_ref"
+      },
       "ProviderExecutionFailureV1": {
         "additionalProperties": false,
         "description": "Untrusted provider-authored diagnostic visible to authorized readers of that Job's execution history. Providers must not include secrets, raw inputs or results, stack traces, or sensitive internals.",
@@ -1013,11 +1104,6 @@
         "format": "date-time",
         "pattern": "^(?!0000)[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.(?!000000)[0-9]{6})?Z(?![\\s\\S])",
         "type": "string"
-      },
-      "ResourceRef": {
-        "pattern": "^[a-z][a-z0-9_]*:[A-Za-z0-9_.-]+(?![\\s\\S])",
-        "type": "string",
-        "x-nmr-runtime-validator": "require_resource_ref"
       }
     },
     "securitySchemes": {
@@ -1052,7 +1138,7 @@
             "name": "project_ref",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/ResourceRef"
+              "$ref": "#/components/schemas/ProjectRef"
             }
           },
           {
@@ -1184,7 +1270,7 @@
             "name": "project_ref",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/NonEmptyText"
+              "$ref": "#/components/schemas/ProjectRef"
             }
           },
           {
@@ -1348,7 +1434,7 @@
         },
         "summary": "Create or replay a submitted NMR job.",
         "x-nmr-action": "nmr.job.create",
-        "x-nmr-max-body-bytes": 65536,
+        "x-nmr-max-body-bytes": 131072,
         "x-nmr-max-query-bytes": 0,
         "x-nmr-max-response-bytes": 65536,
         "x-nmr-max-specification-depth": 64,
@@ -1439,6 +1525,100 @@
         "x-nmr-requires-content-digest": false,
         "x-nmr-response-schema-id": "nmr.job.read.response.v1",
         "x-nmr-route-name": "job_read"
+      },
+      "patch": {
+        "description": "Authorizes and replaces the current human-authored description without changing computation or lifecycle facts. A request equal to the current value is an authorized no-op. Status 200 confirms the returned current snapshot. Status 400, 401, 403, 413, or 431 confirms that this attempt did not commit a mutation; every other outcome is unconfirmed and is safely retried with the same value.",
+        "operationId": "jobDescriptionUpdate",
+        "parameters": [
+          {
+            "description": "Job whose current description is replaced.",
+            "in": "path",
+            "name": "job_ref",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/JobRef"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ContentDigestHeader"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobDescriptionUpdateRequestV1"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobDescriptionUpdateResponseV1"
+                }
+              }
+            },
+            "description": "Checked current Job snapshot after the authorized update or no-op.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "401": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "413": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "431": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "500": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "503": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "default": {
+            "$ref": "#/components/responses/ProblemResponse"
+          }
+        },
+        "summary": "Replace one Job description.",
+        "x-nmr-action": "nmr.job.description.update",
+        "x-nmr-max-body-bytes": 4096,
+        "x-nmr-max-query-bytes": 0,
+        "x-nmr-max-response-bytes": 65536,
+        "x-nmr-outcome-certainty": {
+          "committed-statuses": [
+            200
+          ],
+          "otherwise": "unconfirmed",
+          "rejected-statuses": [
+            400,
+            401,
+            403,
+            413,
+            431
+          ]
+        },
+        "x-nmr-request-schema-id": "nmr.job.description_update.request.v1",
+        "x-nmr-requires-content-digest": true,
+        "x-nmr-response-schema-id": "nmr.job.description_update.response.v1",
+        "x-nmr-route-name": "job_description_update"
       }
     },
     "/v1/jobs/{job_ref}/analysis-results": {

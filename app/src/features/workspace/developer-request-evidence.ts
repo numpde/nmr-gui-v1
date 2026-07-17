@@ -5,6 +5,7 @@ import type { JobAnalysisResultListResult } from "../../api/job-analysis-result-
 import type { JobAnalysisResultReadResult } from "../../api/job-analysis-result-read";
 import type { JobCancellationResult } from "../../api/job-cancellation";
 import type { JobCreateResult } from "../../api/job-create";
+import type { JobDescriptionUpdateResult } from "../../api/job-description-update";
 import type { JobListResult } from "../../api/job-list";
 import type { JobReadResult } from "../../api/job-read";
 import {
@@ -70,7 +71,7 @@ export type DeveloperSnapshot<
   Owner extends SignedRequestOwner = SignedRequestOwner
 > = Readonly<{
   owner: Owner;
-  method: "GET" | "POST" | "PUT";
+  method: "GET" | "PATCH" | "POST" | "PUT";
   url: string;
   headers: Readonly<Record<string, string>>;
   outcome?: DeveloperOutcome;
@@ -80,12 +81,14 @@ export type DeveloperSnapshot<
 export type MutationDeveloperOwner = "job-create" | "job-cancellation";
 export type ReadDeveloperOwner = Exclude<
   SignedRequestOwner,
-  MutationDeveloperOwner
+  MutationDeveloperOwner | "job-description-update"
 >;
 export type ReadDeveloperSnapshot = DeveloperSnapshot<ReadDeveloperOwner>;
 export type JobCreateDeveloperSnapshot = DeveloperSnapshot<"job-create">;
 export type JobCancellationDeveloperSnapshot =
   DeveloperSnapshot<"job-cancellation">;
+export type JobDescriptionUpdateDeveloperSnapshot =
+  DeveloperSnapshot<"job-description-update">;
 export type MutationDeveloperSnapshot =
   | JobCreateDeveloperSnapshot
   | JobCancellationDeveloperSnapshot;
@@ -94,6 +97,40 @@ export type ReadFailureContext = Readonly<{
   snapshot: ReadDeveloperSnapshot;
   phase: "port" | "response-processing";
 }>;
+
+export function developerSnapshotFromJobDescriptionUpdateResult(
+  result: JobDescriptionUpdateResult,
+  secrets: readonly string[]
+): Pick<DeveloperSnapshot, "outcome"> {
+  if (result.status === "success") {
+    return { outcome: { kind: "response", status: result.httpStatus } };
+  }
+  if (result.cause === "network-error" || result.cause === "timeout") {
+    return {
+      outcome: {
+        kind: "transport",
+        cause: result.cause,
+        message: redactText(result.message, secrets)
+      }
+    };
+  }
+  if (result.cause === "problem") {
+    return developerResponseOutcome(result.httpStatus, result, secrets);
+  }
+  if (!("httpStatus" in result)) {
+    throw new Error("Description-update failure lost its HTTP status.");
+  }
+  return {
+    outcome: {
+      kind: "client",
+      cause: result.cause === "response-too-large"
+        ? "response-too-large"
+        : "malformed-response",
+      responseStatus: result.httpStatus,
+      message: redactText(result.message, secrets)
+    }
+  };
+}
 
 export function developerRequestSnapshot<Owner extends SignedRequestOwner>({
   owner,
@@ -104,7 +141,7 @@ export function developerRequestSnapshot<Owner extends SignedRequestOwner>({
   sensitiveQueryNames = []
 }: {
   owner: Owner;
-  method: "GET" | "POST" | "PUT";
+  method: "GET" | "PATCH" | "POST" | "PUT";
   url: string;
   headers: Record<string, string>;
   secrets?: readonly string[];
@@ -141,7 +178,12 @@ export function jobCreateRenderSecrets({
   return [
     ...signingSecrets,
     ...Object.values(signedHeaders),
-    ...nonEmptySecrets([body, rawSpecificationJson, serializedSpecification]),
+    ...nonEmptySecrets([
+      body,
+      attempt.draft.description,
+      rawSpecificationJson,
+      serializedSpecification
+    ]),
     ...collectJsonIntegerTreeStringLeaves(specification).filter(
       isHighSignalTextSecret
     ),

@@ -15,6 +15,7 @@ const JOB = {
   actor_ref: "principal:one",
   analysis_kind_ref: "nmr",
   created_at: "2026-07-15T00:00:00Z",
+  description: "Proton reference calculation",
   job_ref: JOB_REF,
   operation_ref: "operation:one",
   project_ref: "project:one",
@@ -65,6 +66,7 @@ describe("Job-read API", () => {
           actorRef: "principal:one",
           analysisKindRef: "nmr",
           createdAt: "2026-07-15T00:00:00Z",
+          description: "Proton reference calculation",
           jobRef: JOB_REF,
           operationRef: "operation:one",
           projectRef: "project:one",
@@ -78,6 +80,7 @@ describe("Job-read API", () => {
 
   it.each([
     { schema_id: "wrong", job: JOB },
+    { schema_id: JOB_READ_RESPONSE_SCHEMA_ID, job: { ...JOB, description: "" } },
     { schema_id: JOB_READ_RESPONSE_SCHEMA_ID, job: { ...JOB, job_ref: "job:other" } },
     { schema_id: JOB_READ_RESPONSE_SCHEMA_ID, job: { ...JOB, extra: true } },
     { schema_id: JOB_READ_RESPONSE_SCHEMA_ID, job: JOB, extra: true }

@@ -7,13 +7,13 @@ import {
 } from "../../../src/api/contract";
 import type { AnalysisKindListCursorToken } from "../../../src/api/list-cursor-token";
 import {
-  requireResourceRef,
-  type ResourceRef
-} from "../../../src/api/resource-ref";
+  requireProjectRef,
+  type ProjectRef
+} from "../../../src/api/project-ref";
 import { testAnalysisKindListCursor } from "../helpers/list-cursor-token";
 
 describe("analysis-kind-list API contract helper", () => {
-  const projectRef = requireResourceRef("test project", "project:alpha");
+  const projectRef = requireProjectRef("test project", "project:alpha");
   it("selects the reviewed signed bodyless operation and closed response", () => {
     expect(getAnalysisKindListOperation()).toEqual({
       method: "GET",
@@ -52,7 +52,7 @@ describe("analysis-kind-list API contract helper", () => {
     (invalidProjectRef) => {
       expect(() =>
         buildAnalysisKindListPath({
-          projectRef: invalidProjectRef as ResourceRef
+          projectRef: invalidProjectRef as ProjectRef
         })
       ).toThrow("Project reference is required for the analysis-kind-list query.");
     }

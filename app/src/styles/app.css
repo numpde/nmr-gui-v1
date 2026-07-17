@@ -476,7 +476,7 @@ h1 {
 }
 
 .job-list-option input {
-  grid-row: 1 / span 2;
+  grid-row: 1 / span 3;
   width: 18px;
   height: 18px;
   margin-top: 0.2em;
@@ -501,10 +501,34 @@ h1 {
   color: #26323a;
 }
 
+.job-description {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .selected-job-panel,
 .job-cancellation-panel {
   padding-top: 12px;
   border-top: 1px solid #d7dfe4;
+}
+
+.job-description-editor {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #d7dfe4;
+  border-radius: 8px;
+  background: #f8fafb;
+}
+
+.job-description-editor textarea {
+  min-height: 88px;
+  font-family: inherit;
+  font-size: 0.9375rem;
+}
+
+.job-description-editor > p {
+  margin: 0;
 }
 
 .job-cancellation-panel > .secondary-button,

@@ -1,7 +1,7 @@
 import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
-import { isPublicNonEmptyText } from "./api-scalars";
+import { isProjectRef, type ProjectRef } from "./project-ref";
 import {
   isJobListCursorTokenOrNull,
   type JobListCursorToken
@@ -38,7 +38,7 @@ export type JobListItem = JobSnapshot;
 
 export type JobListSuccess = {
   schemaId: typeof JOB_LIST_RESPONSE_SCHEMA_ID;
-  projectRef: string;
+  projectRef: ProjectRef;
   jobs: JobListItem[];
   nextCursor: JobListCursorToken | null;
 };
@@ -121,7 +121,7 @@ function parseJobListResponse(
   if (
     !hasExactKeys(value, JOB_LIST_RESPONSE_KEYS) ||
     value.schema_id !== JOB_LIST_RESPONSE_SCHEMA_ID ||
-    !isPublicNonEmptyText(value.project_ref) ||
+    !isProjectRef(value.project_ref) ||
     value.project_ref !== expectedProjectRef ||
     !Array.isArray(value.jobs) ||
     value.jobs.length > requestedLimit ||

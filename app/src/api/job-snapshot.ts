@@ -1,26 +1,31 @@
 import {
-  isPublicNonEmptyText
-} from "./api-scalars";
-import {
   isAnalysisKindRef,
   type AnalysisKindRef
 } from "./analysis-kind-ref";
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import { JOB_SNAPSHOT_KEYS } from "./contract";
 import { isJobRef, type JobRef } from "./job-ref";
+import {
+  isJobDescription,
+  type JobDescription
+} from "./job-description";
 import { isPublicDateTimeString } from "./public-date-time";
+import { isOperationRef, type OperationRef } from "./operation-ref";
+import { isPrincipalRef, type PrincipalRef } from "./principal-ref";
+import { isProjectRef, type ProjectRef } from "./project-ref";
 import {
   isSha256Fingerprint,
   type Sha256Fingerprint
 } from "./sha256-fingerprint";
 
 export type JobSnapshot = {
-  actorRef: string;
+  actorRef: PrincipalRef;
   analysisKindRef: AnalysisKindRef;
   createdAt: string;
+  description: JobDescription;
   jobRef: JobRef;
-  operationRef: string;
-  projectRef: string;
+  operationRef: OperationRef;
+  projectRef: ProjectRef;
   requestFingerprint: Sha256Fingerprint;
   specificationFingerprint: Sha256Fingerprint;
   state: "submitted" | "cancelled";
@@ -31,11 +36,12 @@ export function parseJobSnapshot(value: unknown): JobSnapshot | undefined {
     !isRecord(value) ||
     !hasExactKeys(value, JOB_SNAPSHOT_KEYS) ||
     (value.state !== "submitted" && value.state !== "cancelled") ||
-    !isPublicNonEmptyText(value.actor_ref) ||
+    !isPrincipalRef(value.actor_ref) ||
     !isAnalysisKindRef(value.analysis_kind_ref) ||
+    !isJobDescription(value.description) ||
     !isJobRef(value.job_ref) ||
-    !isPublicNonEmptyText(value.operation_ref) ||
-    !isPublicNonEmptyText(value.project_ref) ||
+    !isOperationRef(value.operation_ref) ||
+    !isProjectRef(value.project_ref) ||
     !isSha256Fingerprint(value.request_fingerprint) ||
     !isSha256Fingerprint(value.specification_fingerprint) ||
     !isPublicDateTimeString(value.created_at)
@@ -46,6 +52,7 @@ export function parseJobSnapshot(value: unknown): JobSnapshot | undefined {
     actorRef: value.actor_ref,
     analysisKindRef: value.analysis_kind_ref,
     createdAt: value.created_at,
+    description: value.description,
     jobRef: value.job_ref,
     operationRef: value.operation_ref,
     projectRef: value.project_ref,

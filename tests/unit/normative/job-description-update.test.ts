@@ -1,0 +1,142 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { createApiClient } from "../../../src/api/client";
+import {
+  JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID,
+  getJobDescriptionUpdateOperation
+} from "../../../src/api/contract";
+import {
+  buildJobDescriptionUpdateUrl,
+  buildUnsignedJobDescriptionUpdateBody,
+  runJobDescriptionUpdate,
+  type SignedJobDescriptionUpdateRequest
+} from "../../../src/api/job-description-update";
+import { requireJobDescription } from "../../../src/api/job-description";
+import { requireJobRef } from "../../../src/api/job-ref";
+
+const API_CLIENT = createApiClient({
+  nmrApiOrigin: "https://api.example.test"
+});
+const JOB_REF = requireJobRef("test Job", "job:one");
+const DESCRIPTION = requireJobDescription(
+  "test Job description",
+  "Updated proton reference calculation"
+);
+const BODY = buildUnsignedJobDescriptionUpdateBody({
+  description: DESCRIPTION
+});
+
+function request(
+  overrides: Partial<SignedJobDescriptionUpdateRequest> = {}
+): SignedJobDescriptionUpdateRequest {
+  return {
+    method: "PATCH",
+    url: buildJobDescriptionUpdateUrl(API_CLIENT, { jobRef: JOB_REF }),
+    expectedApiOrigin: API_CLIENT.origin,
+    headers: {
+      "Content-Type": "application/json",
+      "Content-Digest": "sha-256=:digest:",
+      "Signature-Input": "sig=(...)",
+      Signature: "sig=:signature:"
+    },
+    body: BODY,
+    signal: new AbortController().signal,
+    ...overrides
+  };
+}
+
+function responseJob(description: string = DESCRIPTION) {
+  return {
+    actor_ref: "principal:one",
+    analysis_kind_ref: "nmr",
+    created_at: "2026-07-17T12:00:00Z",
+    description,
+    job_ref: JOB_REF,
+    operation_ref: "operation:one",
+    project_ref: "project:alpha",
+    request_fingerprint: `sha256:${"a".repeat(64)}`,
+    specification_fingerprint: `sha256:${"b".repeat(64)}`,
+    state: "submitted"
+  };
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "cache-control": "no-store",
+      "content-type": "application/json"
+    }
+  });
+}
+
+describe("Job-description update", () => {
+  it("derives one content-bearing PATCH from the public contract", () => {
+    expect(getJobDescriptionUpdateOperation()).toEqual({
+      method: "PATCH",
+      pathTemplate: "/v1/jobs/{job_ref}",
+      maxResponseBytes: 65_536
+    });
+    expect(buildJobDescriptionUpdateUrl(API_CLIENT, { jobRef: JOB_REF }))
+      .toBe("https://api.example.test/v1/jobs/job:one");
+    expect(BODY).toBe(JSON.stringify({ description: DESCRIPTION }));
+    expect(() =>
+      buildUnsignedJobDescriptionUpdateBody({ description: "" as never })
+    ).toThrow("Job description must match the API JobDescription contract.");
+  });
+
+  it("sends the exact signed PATCH and accepts only the requested current value", async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({
+        schema_id: JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID,
+        job: responseJob()
+      })
+    );
+
+    await expect(runJobDescriptionUpdate(request(), fetchImpl)).resolves
+      .toMatchObject({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          job: { jobRef: JOB_REF, description: DESCRIPTION }
+        }
+      });
+    expect(fetchImpl).toHaveBeenCalledWith(
+      "https://api.example.test/v1/jobs/job:one",
+      expect.objectContaining({
+        method: "PATCH",
+        body: BODY,
+        credentials: "omit",
+        redirect: "error"
+      })
+    );
+  });
+
+  it("keeps a mismatched success or non-success response unconfirmed", async () => {
+    await expect(runJobDescriptionUpdate(
+      request(),
+      vi.fn(async () => jsonResponse({
+        schema_id: JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID,
+        job: responseJob("Different current value")
+      }))
+    )).resolves.toMatchObject({
+      status: "unconfirmed",
+      cause: "malformed-success"
+    });
+
+    await expect(runJobDescriptionUpdate(
+      request(),
+      vi.fn(async () => jsonResponse({
+        type: "about:blank",
+        title: "Denied",
+        status: 403,
+        instance: "/v1/jobs/job:one",
+        request_id: "request:one"
+      }, 403))
+    )).resolves.toMatchObject({
+      status: "unconfirmed",
+      cause: "problem",
+      httpStatus: 403
+    });
+  });
+});

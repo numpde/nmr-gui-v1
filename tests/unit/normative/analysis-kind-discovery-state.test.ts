@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { requireAnalysisKindRef } from "../../../src/api/analysis-kind-ref";
 import { ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
-import { requireResourceRef } from "../../../src/api/resource-ref";
+import { requireProjectRef } from "../../../src/api/project-ref";
 import {
   admitAnalysisKindSelection,
   analysisKindDiscoveryUpdateFromResult,
@@ -17,7 +17,7 @@ const SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
   principalRef: "principal:owner",
-  projectRef: requireResourceRef("test Project", "project:alpha")
+  projectRef: requireProjectRef("test Project", "project:alpha")
 } satisfies ProjectRequestScope;
 const analysisKindRef = (value: string) =>
   requireAnalysisKindRef("test AnalysisKindRef", value);
@@ -66,7 +66,7 @@ describe("AnalysisKind selection authority", () => {
     }, SCOPE, target)).toBeUndefined();
     expect(analysisKindItemsForScope(state(), {
       ...SCOPE,
-      projectRef: requireResourceRef("other Project", "project:other")
+      projectRef: requireProjectRef("other Project", "project:other")
     })).toEqual([]);
   });
 

@@ -8,7 +8,7 @@ import type { AnalysisResultListItem } from "../../../src/api/job-analysis-resul
 import { requireAnalysisResultRef } from "../../../src/api/analysis-result-ref";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireProviderRef } from "../../../src/api/provider-ref";
-import { requireResourceRef } from "../../../src/api/resource-ref";
+import { requireProjectRef } from "../../../src/api/project-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import {
   admitAnalysisResultRead,
@@ -33,7 +33,7 @@ const PROJECT_SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 3,
   principalRef: "principal:owner",
-  projectRef: requireResourceRef("test Project", "project:alpha")
+  projectRef: requireProjectRef("test Project", "project:alpha")
 } satisfies ProjectRequestScope;
 const JOB_REF = requireJobRef("test Job", "job:one");
 const JOB_SCOPE = jobRequestScope(PROJECT_SCOPE, JOB_REF);
@@ -115,7 +115,7 @@ describe("AnalysisResult Job authority", () => {
     )).toEqual(target);
     expect(admitAnalysisResultRead(state(), {
       ...JOB_SCOPE,
-      projectRef: requireResourceRef("other Project", "project:other")
+      projectRef: requireProjectRef("other Project", "project:other")
     }, { status: "idle" }, target)).toBeUndefined();
     expect(admitAnalysisResultRead(state(), JOB_SCOPE, { status: "idle" }, {
       scope: JOB_SCOPE,

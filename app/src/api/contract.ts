@@ -6,9 +6,13 @@ import {
   isPublicNonEmptyText
 } from "./api-scalars";
 import {
-  isResourceRef,
-  type ResourceRef
-} from "./resource-ref";
+  isProjectRef,
+  type ProjectRef
+} from "./project-ref";
+import {
+  isOperationRef,
+  type OperationRef
+} from "./operation-ref";
 import {
   isAnalysisKindListCursorToken,
   isAnalysisResultListCursorToken,
@@ -30,6 +34,10 @@ import {
   type JobRef
 } from "./job-ref";
 import {
+  isJobDescription,
+  type JobDescription
+} from "./job-description";
+import {
   jsonInteger,
   serializeJsonIntegerTreeInCanonicalOrder,
   serializeJsonIntegerTreeInPropertyOrder,
@@ -47,10 +55,10 @@ import {
   getPublicComponentSchema as getComponentSchema,
   PUBLIC_API_CONTRACT as publicApiContract,
   requirePublicApiOperation,
+  requireBoundedPublicStringExclusionContract,
   requireBoundedPublicStringSchemaContract,
   requirePublicComponentSchemaId,
   requirePublicOperationAction,
-  requirePublicStringPropertyContract,
   requirePublicStringSchemaContract,
   type PublicApiOperation
 } from "./public-contract-source";
@@ -67,6 +75,7 @@ const AUTHENTICATION_VERIFICATION_EXTENSIONS = new Set([
 const JOB_CREATE_PATH_TEMPLATE = "/v1/jobs";
 const JOB_LIST_PATH_TEMPLATE = "/v1/jobs";
 const JOB_READ_PATH_TEMPLATE = "/v1/jobs/{job_ref}";
+const JOB_DESCRIPTION_UPDATE_PATH_TEMPLATE = "/v1/jobs/{job_ref}";
 const JOB_CANCELLATION_PATH_TEMPLATE =
   "/v1/jobs/{job_ref}/cancellation";
 const PROJECT_LIST_PATH_TEMPLATE = "/v1/projects";
@@ -82,6 +91,10 @@ const JOB_CREATE_RESPONSE_SCHEMA = "JobCreateResponseV1";
 const JOB_LIST_RESPONSE_SCHEMA = "JobListResponseV1";
 const JOB_READ_REQUEST_SCHEMA = "JobReadRequestV1";
 const JOB_READ_RESPONSE_SCHEMA = "JobReadResponseV1";
+const JOB_DESCRIPTION_UPDATE_REQUEST_SCHEMA =
+  "JobDescriptionUpdateRequestV1";
+const JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA =
+  "JobDescriptionUpdateResponseV1";
 const JOB_CANCELLATION_REQUEST_SCHEMA = "JobCancellationRequestV1";
 const JOB_CANCELLATION_RESPONSE_SCHEMA = "JobCancellationResponseV1";
 const JOB_SNAPSHOT_SCHEMA = "JobSnapshotV1";
@@ -103,6 +116,7 @@ const JOB_CREATE_REQUEST_KEYS = [
   "operation_ref",
   "project_ref",
   "analysis_kind_ref",
+  "description",
   "specification"
 ];
 export const JOB_CREATE_RESPONSE_SCHEMA_ID = requirePublicComponentSchemaId(
@@ -153,6 +167,19 @@ const JOB_READ_REQUEST_SCHEMA_ID = requirePublicComponentSchemaId(
   JOB_READ_REQUEST_SCHEMA
 );
 const JOB_READ_REQUEST_KEYS = ["job_ref"] as const;
+const JOB_DESCRIPTION_UPDATE_REQUEST_KEYS = ["description"] as const;
+export const JOB_DESCRIPTION_UPDATE_RESPONSE_KEYS = [
+  "schema_id",
+  "job"
+] as const;
+export const JOB_DESCRIPTION_UPDATE_ACTION = requirePublicOperationAction(
+  JOB_DESCRIPTION_UPDATE_PATH_TEMPLATE,
+  "patch"
+);
+export const JOB_DESCRIPTION_UPDATE_REQUEST_SCHEMA_ID =
+  requirePublicComponentSchemaId(JOB_DESCRIPTION_UPDATE_REQUEST_SCHEMA);
+export const JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID =
+  requirePublicComponentSchemaId(JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA);
 export const JOB_CANCELLATION_ACTION = requirePublicOperationAction(
   JOB_CANCELLATION_PATH_TEMPLATE,
   "put"
@@ -172,21 +199,11 @@ export const JOB_CANCELLATION_RESPONSE_KEYS = [
   "request_fingerprint",
   "state"
 ] as const;
-const JOB_CANCELLATION_OPERATION_REF_CONTRACT =
-  requirePublicStringPropertyContract(
-    JOB_CANCELLATION_RESPONSE_SCHEMA,
-    "operation_ref"
-  );
-
-export function isJobCancellationOperationRef(
-  value: unknown
-): value is string {
-  return JOB_CANCELLATION_OPERATION_REF_CONTRACT.matches(value);
-}
 export const JOB_SNAPSHOT_KEYS = [
   "actor_ref",
   "analysis_kind_ref",
   "created_at",
+  "description",
   "job_ref",
   "operation_ref",
   "project_ref",
@@ -264,7 +281,7 @@ export const JOB_ANALYSIS_RESULT_READ_RESPONSE_KEYS = [
 ] as const;
 const CONTENT_DIGEST_PARAMETER_REF =
   "#/components/parameters/ContentDigestHeader";
-type ApiOperation<Method extends "GET" | "POST" | "PUT"> = {
+type ApiOperation<Method extends "GET" | "PATCH" | "POST" | "PUT"> = {
   method: Method;
   pathTemplate: string;
   maxResponseBytes: number;
@@ -337,6 +354,14 @@ export function getJobReadOperation(): ApiOperation<"GET"> {
   );
 }
 
+export function getJobDescriptionUpdateOperation(): ApiOperation<"PATCH"> {
+  return jsonApiOperation(
+    "PATCH",
+    JOB_DESCRIPTION_UPDATE_PATH_TEMPLATE,
+    getJobDescriptionUpdateContractOperation()
+  );
+}
+
 export function getJobCancellationOperation(): ApiOperation<"PUT"> {
   return jsonApiOperation(
     "PUT",
@@ -405,7 +430,7 @@ export function getJobAnalysisResultReadOperation(): ApiOperation<"GET"> {
   );
 }
 
-function jsonApiOperation<Method extends "GET" | "POST" | "PUT">(
+function jsonApiOperation<Method extends "GET" | "PATCH" | "POST" | "PUT">(
   method: Method,
   pathTemplate: string,
   operation: PublicApiOperation
@@ -462,13 +487,13 @@ function getProjectListContractOperation(): PublicApiOperation {
       PROJECT_LIST_MAX_ITEMS
     ) ||
     !hasClosedObjectSchema(PROJECT_ITEM_SCHEMA, PROJECT_ITEM_KEYS) ||
-    !hasPropertySchemaRef(PROJECT_ITEM_SCHEMA, "project_ref", "ResourceRef") ||
+    !hasPropertySchemaRef(PROJECT_ITEM_SCHEMA, "project_ref", "ProjectRef") ||
     !hasNullablePropertySchemaRef(
       PROJECT_LIST_RESPONSE_SCHEMA,
       "next_cursor",
       "ProjectListCursorToken"
     ) ||
-    !hasResourceRefRuntimeValidator()
+    !hasProjectRefRuntimeValidator()
   ) {
     throw new Error(
       "API contract project-list operation and schemas must keep the reviewed shapes."
@@ -488,7 +513,7 @@ function getAnalysisKindListContractOperation(): PublicApiOperation {
     !hasQueryParameterSchemaRef(
       operation.parameters,
       "project_ref",
-      "ResourceRef"
+      "ProjectRef"
     ) ||
     !hasOptionalIntegerQueryParameter(
       operation.parameters,
@@ -525,21 +550,26 @@ function getAnalysisKindListContractOperation(): PublicApiOperation {
     !hasPropertySchemaRef(
       ANALYSIS_KIND_LIST_RESPONSE_SCHEMA,
       "project_ref",
-      "ResourceRef"
+      "ProjectRef"
     ) ||
     !hasPropertySchemaRef(
       ANALYSIS_KIND_ITEM_SCHEMA,
       "analysis_kind_ref",
       "AnalysisKindRef"
     ) ||
-    !hasPropertySchemaRef(ANALYSIS_KIND_ITEM_SCHEMA, "name", "NonEmptyText") ||
+    !hasPropertySchemaRef(
+      ANALYSIS_KIND_ITEM_SCHEMA,
+      "name",
+      "AnalysisKindName"
+    ) ||
     !hasNullablePropertySchemaRef(
       ANALYSIS_KIND_LIST_RESPONSE_SCHEMA,
       "next_cursor",
       "AnalysisKindListCursorToken"
     ) ||
-    !hasResourceRefRuntimeValidator() ||
-    !hasAnalysisKindRefRuntimeValidator()
+    !hasProjectRefRuntimeValidator() ||
+    !hasAnalysisKindRefRuntimeValidator() ||
+    !hasAnalysisKindNameRuntimeValidator()
   ) {
     throw new Error(
       "API contract analysis-kind-list operation and schemas must keep the reviewed shapes."
@@ -777,8 +807,23 @@ function getJobCreateContractOperation(): PublicApiOperation {
     !hasPropertySchemaRef(JOB_CREATE_REQUEST_SCHEMA, "job_ref", "JobRef") ||
     !hasPropertySchemaRef(
       JOB_CREATE_REQUEST_SCHEMA,
+      "operation_ref",
+      "OperationRef"
+    ) ||
+    !hasPropertySchemaRef(
+      JOB_CREATE_REQUEST_SCHEMA,
+      "project_ref",
+      "ProjectRef"
+    ) ||
+    !hasPropertySchemaRef(
+      JOB_CREATE_REQUEST_SCHEMA,
       "analysis_kind_ref",
       "AnalysisKindRef"
+    ) ||
+    !hasPropertySchemaRef(
+      JOB_CREATE_REQUEST_SCHEMA,
+      "description",
+      "JobDescription"
     ) ||
     !hasExactPropertySchemaRef(
       JOB_CREATE_REQUEST_SCHEMA,
@@ -793,6 +838,21 @@ function getJobCreateContractOperation(): PublicApiOperation {
     ) ||
     !hasClosedObjectSchema(JOB_CREATE_RESPONSE_SCHEMA, JOB_CREATE_RESPONSE_KEYS) ||
     !hasPropertySchemaRef(JOB_CREATE_RESPONSE_SCHEMA, "job_ref", "JobRef") ||
+    !hasPropertySchemaRef(
+      JOB_CREATE_RESPONSE_SCHEMA,
+      "operation_ref",
+      "OperationRef"
+    ) ||
+    !hasPropertySchemaRef(
+      JOB_CREATE_RESPONSE_SCHEMA,
+      "project_ref",
+      "ProjectRef"
+    ) ||
+    !hasPropertySchemaRef(
+      JOB_CREATE_RESPONSE_SCHEMA,
+      "actor_ref",
+      "PrincipalRef"
+    ) ||
     !hasPropertySchemaRef(
       JOB_CREATE_RESPONSE_SCHEMA,
       "analysis_kind_ref",
@@ -810,7 +870,10 @@ function getJobCreateContractOperation(): PublicApiOperation {
     ) ||
     !hasFingerprintRuntimeValidator() ||
     !hasAnalysisKindRefRuntimeValidator() ||
-    !hasJobRefRuntimeValidator()
+    !hasJobRefRuntimeValidator() ||
+    !hasOperationRefRuntimeValidator() ||
+    !hasPrincipalRefRuntimeValidator() ||
+    !hasProjectRefRuntimeValidator()
   ) {
     throw new Error(
       "API contract job-create schemas must keep the reviewed closed shapes."
@@ -867,6 +930,71 @@ function getJobCancellationContractOperation(): PublicApiOperation {
   ) {
     throw new Error(
       "API contract Job-cancellation operation must remain an exact signed bodyless mutation."
+    );
+  }
+  return operation;
+}
+
+function getJobDescriptionUpdateContractOperation(): PublicApiOperation {
+  const operation = requirePublicApiOperation(
+    JOB_DESCRIPTION_UPDATE_PATH_TEMPLATE,
+    "patch"
+  );
+  if (
+    !operationRequiresNmrHttpSignatures(operation) ||
+    operation["x-nmr-route-name"] !== "job_description_update" ||
+    operation["x-nmr-action"] !== JOB_DESCRIPTION_UPDATE_ACTION ||
+    operation["x-nmr-request-schema-id"] !==
+      JOB_DESCRIPTION_UPDATE_REQUEST_SCHEMA_ID ||
+    operation["x-nmr-response-schema-id"] !==
+      JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID ||
+    operation["x-nmr-requires-content-digest"] !== true ||
+    !isPositiveInteger(operation["x-nmr-max-body-bytes"]) ||
+    operation["x-nmr-max-query-bytes"] !== 0 ||
+    !hasRequiredContentDigestHeader(operation.parameters) ||
+    !hasRequiredPathParameterSchemaRef(
+      operation.parameters,
+      "job_ref",
+      "JobRef"
+    ) ||
+    !hasJsonRequestBodySchema(
+      operation,
+      JOB_DESCRIPTION_UPDATE_REQUEST_SCHEMA
+    ) ||
+    !hasStandardJsonSuccessResponse(
+      operation,
+      "200",
+      JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA
+    ) ||
+    !isRecord(operation.responses) ||
+    !hasOnlySuccessResponseStatuses(operation.responses, ["200"]) ||
+    !hasReviewedProblemResponseRefs(operation.responses) ||
+    !hasClosedObjectSchema(
+      JOB_DESCRIPTION_UPDATE_REQUEST_SCHEMA,
+      JOB_DESCRIPTION_UPDATE_REQUEST_KEYS
+    ) ||
+    !hasPropertySchemaRef(
+      JOB_DESCRIPTION_UPDATE_REQUEST_SCHEMA,
+      "description",
+      "JobDescription"
+    ) ||
+    !hasClosedObjectSchema(
+      JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA,
+      JOB_DESCRIPTION_UPDATE_RESPONSE_KEYS
+    ) ||
+    !hasSchemaIdConst(
+      JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA,
+      JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID
+    ) ||
+    !hasPropertySchemaRef(
+      JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA,
+      "job",
+      JOB_SNAPSHOT_SCHEMA
+    ) ||
+    !hasJobSnapshotSchema()
+  ) {
+    throw new Error(
+      "API contract Job-description update must remain one exact signed PATCH."
     );
   }
   return operation;
@@ -973,7 +1101,7 @@ function getJobListContractOperation(): PublicApiOperation {
     !hasQueryParameterSchemaRef(
       operation.parameters,
       "project_ref",
-      "NonEmptyText"
+      "ProjectRef"
     )
   ) {
     throw new Error(
@@ -1013,7 +1141,7 @@ function getJobListContractOperation(): PublicApiOperation {
     !hasPropertySchemaRef(
       JOB_LIST_RESPONSE_SCHEMA,
       "project_ref",
-      "NonEmptyText"
+      "ProjectRef"
     ) ||
     !hasNullablePropertySchemaRef(
       JOB_LIST_RESPONSE_SCHEMA,
@@ -1021,7 +1149,8 @@ function getJobListContractOperation(): PublicApiOperation {
       "JobListCursorToken"
     ) ||
     !hasJobListResponseJobsSchema() ||
-    !hasJobSnapshotSchema()
+    !hasJobSnapshotSchema() ||
+    !hasProjectRefRuntimeValidator()
   ) {
     throw new Error(
       "API contract job-list response schemas must keep the reviewed closed shapes."
@@ -1152,11 +1281,102 @@ export function parseJobReadRequestUrl(url: string): JobReadPath {
   return { jobRef };
 }
 
+export type JobDescriptionUpdatePath = { jobRef: JobRef };
+
+export type JobDescriptionUpdateRequestBody = {
+  description: JobDescription;
+};
+
+export function buildJobDescriptionUpdatePath(
+  path: JobDescriptionUpdatePath
+): `/${string}` {
+  getJobDescriptionUpdateContractOperation();
+  const jobRef = requireJobRef("Job reference", path.jobRef);
+  return JOB_DESCRIPTION_UPDATE_PATH_TEMPLATE.replace(
+    "{job_ref}",
+    jobRef
+  ) as `/${string}`;
+}
+
+export function parseJobDescriptionUpdateRequestUrl(
+  url: string
+): JobDescriptionUpdatePath {
+  getJobDescriptionUpdateContractOperation();
+  const parsed = new URL(url);
+  const jobRef = parseLiteralPathParameter(
+    parsed.pathname,
+    JOB_DESCRIPTION_UPDATE_PATH_TEMPLATE,
+    "{job_ref}",
+    isJobRef
+  );
+  if (
+    parsed.search !== "" ||
+    parsed.hash !== "" ||
+    jobRef === undefined ||
+    parsed.pathname !==
+      JOB_DESCRIPTION_UPDATE_PATH_TEMPLATE.replace("{job_ref}", jobRef)
+  ) {
+    throw new Error(
+      "Signed Job-description update must contain valid literal Job path scope."
+    );
+  }
+  return { jobRef };
+}
+
+export function buildJobDescriptionUpdateBody(
+  body: JobDescriptionUpdateRequestBody
+): string {
+  const operation = getJobDescriptionUpdateContractOperation();
+  if (!isJobDescription(body.description)) {
+    throw new RequestInputError({ code: "job-description-update-invalid" });
+  }
+  const request: Record<string, JsonIntegerTree> = Object.create(null);
+  request.description = body.description;
+  const bodyText = serializeJsonIntegerTreeInPropertyOrder(request);
+  const maxBodyBytes = operation["x-nmr-max-body-bytes"];
+  if (!isPositiveInteger(maxBodyBytes)) {
+    throw new Error(
+      "API contract Job-description update must publish a body budget."
+    );
+  }
+  if (byteLength(bodyText) > maxBodyBytes) {
+    throw new RequestInputError({ code: "job-description-update-body-too-large" });
+  }
+  return bodyText;
+}
+
+export function parseJobDescriptionUpdateBody(
+  bodyText: string
+): JobDescriptionUpdateRequestBody {
+  const operation = getJobDescriptionUpdateContractOperation();
+  const maxBodyBytes = operation["x-nmr-max-body-bytes"];
+  if (!isPositiveInteger(maxBodyBytes) || byteLength(bodyText) > maxBodyBytes) {
+    throw new Error(
+      "Signed Job-description update body exceeds its contract budget."
+    );
+  }
+  const value = parseJsonWithUniqueObjectNames(bodyText);
+  if (
+    !isRecord(value) ||
+    !hasSameStringSet(
+      Object.keys(value),
+      JOB_DESCRIPTION_UPDATE_REQUEST_KEYS
+    ) ||
+    !isJobDescription(value.description)
+  ) {
+    throw new Error(
+      "Signed Job-description update body must match JobDescriptionUpdateRequestV1."
+    );
+  }
+  return { description: value.description };
+}
+
 export type JobCreateRequestBody = {
   jobRef: JobRef;
-  operationRef: string;
-  projectRef: string;
+  operationRef: OperationRef;
+  projectRef: ProjectRef;
   analysisKindRef: AnalysisKindRef;
+  description: JobDescription;
   specification: JsonIntegerTree;
 };
 
@@ -1201,18 +1421,21 @@ export function buildJobCreateBody(body: JobCreateRequestBody): string {
   if (!isJobRef(body.jobRef)) {
     throw new RequestInputError({ code: "job-create-job-ref-invalid" });
   }
-  if (!isPublicNonEmptyText(body.operationRef)) {
+  if (!isOperationRef(body.operationRef)) {
     throw new RequestInputError({
       code: "job-create-operation-ref-invalid"
     });
   }
-  if (!isPublicNonEmptyText(body.projectRef)) {
+  if (!isProjectRef(body.projectRef)) {
     throw new RequestInputError({ code: "job-create-project-ref-invalid" });
   }
   if (!isAnalysisKindRef(body.analysisKindRef)) {
     throw new RequestInputError({
       code: "job-create-analysis-kind-invalid"
     });
+  }
+  if (!isJobDescription(body.description)) {
+    throw new RequestInputError({ code: "job-create-description-invalid" });
   }
   const specification = normalizeJsonIntegerTree(
     body.specification,
@@ -1223,6 +1446,7 @@ export function buildJobCreateBody(body: JobCreateRequestBody): string {
   request.operation_ref = body.operationRef;
   request.project_ref = body.projectRef;
   request.analysis_kind_ref = body.analysisKindRef;
+  request.description = body.description;
   request.specification = specification;
   const bodyText = serializeJsonIntegerTreeInPropertyOrder(request);
   assertJobCreateBodyBudget(operation, bodyText);
@@ -1250,9 +1474,10 @@ export function parseJobCreateBody(bodyText: string): JobCreateRequestBody {
     !isRecord(value) ||
     !hasSameStringSet(Object.keys(value), JOB_CREATE_REQUEST_KEYS) ||
     !isJobRef(value.job_ref) ||
-    !isPublicNonEmptyText(value.operation_ref) ||
-    !isPublicNonEmptyText(value.project_ref) ||
-    !isAnalysisKindRef(value.analysis_kind_ref)
+    !isOperationRef(value.operation_ref) ||
+    !isProjectRef(value.project_ref) ||
+    !isAnalysisKindRef(value.analysis_kind_ref) ||
+    !isJobDescription(value.description)
   ) {
     throw new Error("Signed Job-create request body must match JobCreateRequestV1.");
   }
@@ -1266,6 +1491,7 @@ export function parseJobCreateBody(bodyText: string): JobCreateRequestBody {
     operationRef: value.operation_ref,
     projectRef: value.project_ref,
     analysisKindRef: value.analysis_kind_ref,
+    description: value.description,
     specification
   };
 }
@@ -1406,7 +1632,7 @@ export function parseProjectListRequestUrl(url: string): {
 }
 
 export type AnalysisKindListQuery = {
-  projectRef: ResourceRef;
+  projectRef: ProjectRef;
   limit?: number;
   cursor?: AnalysisKindListCursorToken;
 };
@@ -1415,7 +1641,7 @@ export function buildAnalysisKindListPath(
   query: AnalysisKindListQuery
 ): `/${string}` {
   const operation = getAnalysisKindListContractOperation();
-  if (!isResourceRef(query.projectRef)) {
+  if (!isProjectRef(query.projectRef)) {
     throw new Error(
       "Project reference is required for the analysis-kind-list query."
     );
@@ -1434,7 +1660,7 @@ export function buildAnalysisKindListPath(
 }
 
 export function parseAnalysisKindListRequestUrl(url: string): {
-  projectRef: ResourceRef;
+  projectRef: ProjectRef;
   limit: number;
   cursor?: AnalysisKindListCursorToken;
 } {
@@ -1452,7 +1678,7 @@ export function parseAnalysisKindListRequestUrl(url: string): {
   );
   const projectRefs = parsed.url.searchParams.getAll("project_ref");
   const projectRef = projectRefs[0];
-  if (projectRefs.length !== 1 || !isResourceRef(projectRef)) {
+  if (projectRefs.length !== 1 || !isProjectRef(projectRef)) {
     throw new Error(
       "Signed AnalysisKind-list request must contain one valid project_ref."
     );
@@ -2101,10 +2327,12 @@ function hasJobCancellationResponseSchema(): boolean {
   const state = properties.state;
   return (
     hasFingerprintRuntimeValidator() &&
+    hasJobCancellationOperationRefRuntimeValidator() &&
+    hasPrincipalRefRuntimeValidator() &&
     hasPropertySchemaRef(
       JOB_CANCELLATION_RESPONSE_SCHEMA,
       "actor_ref",
-      "NonEmptyText"
+      "PrincipalRef"
     ) &&
     hasPropertySchemaRef(
       JOB_CANCELLATION_RESPONSE_SCHEMA,
@@ -2115,6 +2343,11 @@ function hasJobCancellationResponseSchema(): boolean {
       JOB_CANCELLATION_RESPONSE_SCHEMA,
       "job_ref",
       "JobRef"
+    ) &&
+    hasPropertySchemaRef(
+      JOB_CANCELLATION_RESPONSE_SCHEMA,
+      "operation_ref",
+      "JobCancellationOperationRef"
     ) &&
     hasPropertySchemaRef(
       JOB_CANCELLATION_RESPONSE_SCHEMA,
@@ -2199,17 +2432,25 @@ function hasJobSnapshotSchema(): boolean {
   return (
     hasAnalysisKindRefRuntimeValidator() &&
     hasJobRefRuntimeValidator() &&
+    hasOperationRefRuntimeValidator() &&
+    hasPrincipalRefRuntimeValidator() &&
+    hasProjectRefRuntimeValidator() &&
     hasFingerprintRuntimeValidator() &&
-    hasPropertySchemaRef(JOB_SNAPSHOT_SCHEMA, "actor_ref", "NonEmptyText") &&
+    hasPropertySchemaRef(JOB_SNAPSHOT_SCHEMA, "actor_ref", "PrincipalRef") &&
     hasPropertySchemaRef(
       JOB_SNAPSHOT_SCHEMA,
       "analysis_kind_ref",
       "AnalysisKindRef"
     ) &&
     hasPropertySchemaRef(JOB_SNAPSHOT_SCHEMA, "created_at", "PublicDateTime") &&
+    hasPropertySchemaRef(
+      JOB_SNAPSHOT_SCHEMA,
+      "description",
+      "JobDescription"
+    ) &&
     hasPropertySchemaRef(JOB_SNAPSHOT_SCHEMA, "job_ref", "JobRef") &&
-    hasPropertySchemaRef(JOB_SNAPSHOT_SCHEMA, "operation_ref", "NonEmptyText") &&
-    hasPropertySchemaRef(JOB_SNAPSHOT_SCHEMA, "project_ref", "NonEmptyText") &&
+    hasPropertySchemaRef(JOB_SNAPSHOT_SCHEMA, "operation_ref", "OperationRef") &&
+    hasPropertySchemaRef(JOB_SNAPSHOT_SCHEMA, "project_ref", "ProjectRef") &&
     hasPropertySchemaRef(
       JOB_SNAPSHOT_SCHEMA,
       "request_fingerprint",
@@ -2234,12 +2475,49 @@ function hasJobRefRuntimeValidator(): boolean {
   );
 }
 
-function hasResourceRefRuntimeValidator(): boolean {
+function hasProjectRefRuntimeValidator(): boolean {
   return hasRuntimeStringSchema(
-    "ResourceRef",
-    "require_resource_ref",
+    "ProjectRef",
+    "require_project_ref",
+    "bounded"
+  );
+}
+
+function hasOperationRefRuntimeValidator(): boolean {
+  return hasRuntimeStringSchema(
+    "OperationRef",
+    "require_operation_ref",
+    "bounded"
+  );
+}
+
+function hasPrincipalRefRuntimeValidator(): boolean {
+  return hasRuntimeStringSchema(
+    "PrincipalRef",
+    "require_principal_ref",
+    "bounded"
+  );
+}
+
+function hasJobCancellationOperationRefRuntimeValidator(): boolean {
+  return hasRuntimeStringSchema(
+    "JobCancellationOperationRef",
+    "require_job_cancellation_operation_ref",
     "pattern-only"
   );
+}
+
+function hasAnalysisKindNameRuntimeValidator(): boolean {
+  try {
+    const contract = requireBoundedPublicStringExclusionContract(
+      "AnalysisKindName"
+    );
+    return contract.minLength === 1 &&
+      getComponentSchema("AnalysisKindName")?.["x-nmr-runtime-validator"] ===
+        "require_analysis_kind_name";
+  } catch {
+    return false;
+  }
 }
 
 function hasProviderRefRuntimeValidator(): boolean {

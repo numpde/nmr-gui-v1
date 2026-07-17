@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest";
 import { JOB_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import { requireAnalysisKindRef } from "../../../src/api/analysis-kind-ref";
 import { requireJobRef } from "../../../src/api/job-ref";
-import { requireResourceRef } from "../../../src/api/resource-ref";
+import { requireJobDescription } from "../../../src/api/job-description";
+import { requireOperationRef } from "../../../src/api/operation-ref";
+import { requirePrincipalRef } from "../../../src/api/principal-ref";
+import { requireProjectRef } from "../../../src/api/project-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import {
   admitJobCancellationTarget,
@@ -23,7 +26,7 @@ const SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
   principalRef: "principal:owner",
-  projectRef: requireResourceRef("test Project", "project:alpha")
+  projectRef: requireProjectRef("test Project", "project:alpha")
 } satisfies ProjectRequestScope;
 const FINGERPRINT = requireSha256Fingerprint(
   "test fingerprint",
@@ -40,11 +43,15 @@ function list(state: "submitted" | "cancelled" = "submitted"): JobListState {
       projectRef: SCOPE.projectRef,
       nextCursor: null,
       jobs: [{
-        actorRef: SCOPE.principalRef,
+        actorRef: requirePrincipalRef("test principal", SCOPE.principalRef),
         analysisKindRef: requireAnalysisKindRef("test AnalysisKind", "nmr"),
         createdAt: "2026-07-16T00:00:00Z",
+        description: requireJobDescription(
+          "test Job description",
+          "Proton reference calculation"
+        ),
         jobRef: JOB_REF,
-        operationRef: "operation:one",
+        operationRef: requireOperationRef("test operation", "operation:one"),
         projectRef: SCOPE.projectRef,
         requestFingerprint: FINGERPRINT,
         specificationFingerprint: FINGERPRINT,

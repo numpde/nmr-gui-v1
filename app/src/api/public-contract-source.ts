@@ -26,7 +26,7 @@ export type PublicApiOperation = {
   "x-nmr-outcome-certainty"?: unknown;
 };
 
-export type PublicApiMethod = "get" | "post" | "put";
+export type PublicApiMethod = "get" | "patch" | "post" | "put";
 
 declare const publicComponentSchemaIdBrand: unique symbol;
 export type PublicComponentSchemaId<Name extends string> = string & {
@@ -161,6 +161,15 @@ export function requirePublicStringExclusionContract(
   );
 }
 
+export function requireBoundedPublicStringExclusionContract(
+  name: string
+): PublicStringExclusionContract & { minLength: number; maxLength: number } {
+  return requireStringLengthBounds(
+    name,
+    requirePublicStringExclusionContract(name)
+  );
+}
+
 export function readPublicStringExclusionContract(
   schema: unknown,
   description: string
@@ -190,14 +199,20 @@ export function readPublicStringExclusionContract(
 export function requireBoundedPublicStringSchemaContract(
   name: string
 ): PublicStringSchemaContract & { minLength: number; maxLength: number } {
-  const schema = requirePublicStringSchemaContract(name);
-  if (schema.minLength === undefined || schema.maxLength === undefined) {
+  return requireStringLengthBounds(name, requirePublicStringSchemaContract(name));
+}
+
+function requireStringLengthBounds<Contract extends PublicStringShape>(
+  name: string,
+  contract: Contract
+): Contract & { minLength: number; maxLength: number } {
+  if (contract.minLength === undefined || contract.maxLength === undefined) {
     throw new Error(`API contract ${name} must publish string length bounds.`);
   }
   return Object.freeze({
-    ...schema,
-    minLength: schema.minLength,
-    maxLength: schema.maxLength
+    ...contract,
+    minLength: contract.minLength,
+    maxLength: contract.maxLength
   });
 }
 
@@ -242,7 +257,7 @@ export function readPublicStringShape(
 
 function compilePublicPattern(pattern: string, description: string): RegExp {
   try {
-    return new RegExp(pattern);
+    return new RegExp(pattern, "u");
   } catch {
     throw new Error(`${description} must publish a valid string pattern.`);
   }

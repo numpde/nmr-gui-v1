@@ -6,9 +6,10 @@ import {
 } from "./analysis-kind-ref";
 import type { ApiClient } from "./client";
 import {
-  isPublicNonEmptyText
-} from "./api-scalars";
-import { isResourceRef, type ResourceRef } from "./resource-ref";
+  isAnalysisKindName,
+  type AnalysisKindName
+} from "./analysis-kind-name";
+import { isProjectRef, type ProjectRef } from "./project-ref";
 import {
   isAnalysisKindListCursorTokenOrNull,
   type AnalysisKindListCursorToken
@@ -44,12 +45,12 @@ export type SignedAnalysisKindListRequest = SignedGetRequest;
 
 export type AnalysisKindListItem = {
   analysisKindRef: AnalysisKindRef;
-  name: string;
+  name: AnalysisKindName;
 };
 
 type AnalysisKindListSuccess = {
   schemaId: typeof ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID;
-  projectRef: ResourceRef;
+  projectRef: ProjectRef;
   analysisKinds: AnalysisKindListItem[];
   nextCursor: AnalysisKindListCursorToken | null;
 };
@@ -97,7 +98,7 @@ export async function runAnalysisKindList(
 function decodeAnalysisKindListSuccess(
   httpStatus: number,
   bodyText: string,
-  scope: { projectRef: ResourceRef; limit: number }
+  scope: { projectRef: ProjectRef; limit: number }
 ): AnalysisKindListResult {
   try {
     if (httpStatus !== 200) return malformedSuccess(httpStatus);
@@ -106,7 +107,7 @@ function decodeAnalysisKindListSuccess(
       !isRecord(value) ||
       !hasExactKeys(value, ANALYSIS_KIND_LIST_RESPONSE_KEYS) ||
       value.schema_id !== ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID ||
-      !isResourceRef(value.project_ref) ||
+      !isProjectRef(value.project_ref) ||
       value.project_ref !== scope.projectRef ||
       !Array.isArray(value.analysis_kinds) ||
       value.analysis_kinds.length > scope.limit ||
@@ -144,7 +145,7 @@ function parseAnalysisKindListItem(
     !isRecord(value) ||
     !hasExactKeys(value, ANALYSIS_KIND_ITEM_KEYS) ||
     !isAnalysisKindRef(value.analysis_kind_ref) ||
-    !isPublicNonEmptyText(value.name)
+    !isAnalysisKindName(value.name)
   ) {
     return undefined;
   }

@@ -29,10 +29,16 @@ export type SignedPostRequest = SignedFetchRequestBase & {
   body: string;
 };
 
+export type SignedPatchRequest = SignedFetchRequestBase & {
+  method: "PATCH";
+  body: string;
+};
+
 export type SignedFetchRequest =
   | SignedGetRequest
   | SignedPutRequest
-  | SignedPostRequest;
+  | SignedPostRequest
+  | SignedPatchRequest;
 
 export type SignedFetchMethod = SignedFetchRequest["method"];
 
@@ -231,6 +237,7 @@ function assertSignedRequestEnvelope(
   if (
     expectedMethod !== "GET" &&
     expectedMethod !== "PUT" &&
+    expectedMethod !== "PATCH" &&
     expectedMethod !== "POST"
   ) {
     throw new Error("Signed request API operation uses an unsupported method.");
@@ -238,9 +245,9 @@ function assertSignedRequestEnvelope(
   if (request.method !== expectedMethod) {
     throw new Error("Signed request method must match its API operation.");
   }
-  if (expectedMethod === "POST") {
+  if (expectedMethod === "POST" || expectedMethod === "PATCH") {
     if (typeof request.body !== "string") {
-      throw new Error("Signed POST request must carry its string body.");
+      throw new Error("Signed content-bearing request must carry its string body.");
     }
     return;
   }

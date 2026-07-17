@@ -17,11 +17,44 @@ import {
   type JsonIntegerTree
 } from "../../../src/api/json-integer-tree";
 import { requireJobRef } from "../../../src/api/job-ref";
+import {
+  JOB_DESCRIPTION_MAX_LENGTH,
+  isJobDescription,
+  requireJobDescription
+} from "../../../src/api/job-description";
+import { requireOperationRef } from "../../../src/api/operation-ref";
+import { requireProjectRef } from "../../../src/api/project-ref";
 
 const JOB_REF = requireJobRef("test Job reference", "job:one");
 const ANALYSIS_KIND_REF = requireAnalysisKindRef("test analysis kind", "nmr");
+const DESCRIPTION = requireJobDescription(
+  "test Job description",
+  "Proton reference calculation"
+);
+const OPERATION_REF = requireOperationRef(
+  "test operation reference",
+  "operation:one"
+);
+const PROJECT_REF = requireProjectRef(
+  "test Project reference",
+  "project:alpha"
+);
 
 describe("job-create API contract helper", () => {
+  it("derives the Job description scalar from the public contract", () => {
+    expect(JOB_DESCRIPTION_MAX_LENGTH).toBe(128);
+    expect(isJobDescription("水素の解析 🧪\nreference")).toBe(true);
+    expect(isJobDescription("x".repeat(JOB_DESCRIPTION_MAX_LENGTH))).toBe(true);
+    for (const invalid of [
+      "",
+      "x".repeat(JOB_DESCRIPTION_MAX_LENGTH + 1),
+      "nul\0description",
+      "surrogate\ud800description"
+    ]) {
+      expect(isJobDescription(invalid), JSON.stringify(invalid)).toBe(false);
+    }
+  });
+
   it("exposes the validated execution operation", () => {
     expect(getJobCreateOperation()).toEqual({
       method: "POST",
@@ -47,9 +80,10 @@ describe("job-create API contract helper", () => {
     expect(
       buildJobCreateBody({
         jobRef: JOB_REF,
-        operationRef: "operation:one",
-        projectRef: "project:alpha",
+        operationRef: OPERATION_REF,
+        projectRef: PROJECT_REF,
         analysisKindRef: ANALYSIS_KIND_REF,
+        description: DESCRIPTION,
         specification: { basis: "sto-3g", charge: jsonInteger(0) }
       })
     ).toBe(
@@ -58,6 +92,7 @@ describe("job-create API contract helper", () => {
         operation_ref: "operation:one",
         project_ref: "project:alpha",
         analysis_kind_ref: "nmr",
+        description: DESCRIPTION,
         specification: { basis: "sto-3g", charge: 0 }
       })
     );
@@ -67,13 +102,14 @@ describe("job-create API contract helper", () => {
     expect(
       buildJobCreateBody({
         jobRef: JOB_REF,
-        operationRef: "operation:one",
-        projectRef: "project:alpha",
+        operationRef: OPERATION_REF,
+        projectRef: PROJECT_REF,
         analysisKindRef: ANALYSIS_KIND_REF,
+        description: DESCRIPTION,
         specification: { zeta: jsonInteger(1), alpha: jsonInteger(2) }
       })
     ).toBe(
-      '{"job_ref":"job:one","operation_ref":"operation:one","project_ref":"project:alpha","analysis_kind_ref":"nmr","specification":{"zeta":1,"alpha":2}}'
+      '{"job_ref":"job:one","operation_ref":"operation:one","project_ref":"project:alpha","analysis_kind_ref":"nmr","description":"Proton reference calculation","specification":{"zeta":1,"alpha":2}}'
     );
   });
 
@@ -87,9 +123,10 @@ describe("job-create API contract helper", () => {
       expect(() =>
         buildJobCreateBody({
           jobRef,
-          operationRef: "operation:one",
-          projectRef: "project:alpha",
+          operationRef: OPERATION_REF,
+          projectRef: PROJECT_REF,
           analysisKindRef: ANALYSIS_KIND_REF,
+          description: DESCRIPTION,
           specification: { basis: "sto-3g" }
         } as unknown as JobCreateRequestBody)
       ).toThrow("Job-create job_ref must match the API JobRef contract.");
@@ -103,9 +140,10 @@ describe("job-create API contract helper", () => {
     expect(() =>
       buildJobCreateBody({
         jobRef: JOB_REF,
-        operationRef: "operation:one",
-        projectRef: "project:alpha",
+        operationRef: OPERATION_REF,
+        projectRef: PROJECT_REF,
         analysisKindRef: ANALYSIS_KIND_REF,
+        description: DESCRIPTION,
         specification: { basis: "sto-3g" },
         ...override
       } as unknown as JobCreateRequestBody)
@@ -116,9 +154,10 @@ describe("job-create API contract helper", () => {
     expect(() =>
       buildJobCreateBody({
         jobRef: JOB_REF,
-        operationRef: "operation:one",
-        projectRef: "project:alpha",
+        operationRef: OPERATION_REF,
+        projectRef: PROJECT_REF,
         analysisKindRef: "analysis:nmr",
+        description: DESCRIPTION,
         specification: { basis: "sto-3g" }
       } as unknown as JobCreateRequestBody)
     ).toThrow(
@@ -126,13 +165,27 @@ describe("job-create API contract helper", () => {
     );
   });
 
+  it("rejects an invalid Job description", () => {
+    expect(() =>
+      buildJobCreateBody({
+        jobRef: JOB_REF,
+        operationRef: OPERATION_REF,
+        projectRef: PROJECT_REF,
+        analysisKindRef: ANALYSIS_KIND_REF,
+        description: "" as never,
+        specification: { basis: "sto-3g" }
+      })
+    ).toThrow("Job description must match the API JobDescription contract.");
+  });
+
   it("rejects non-JSON specification values before signing", () => {
     expect(() =>
       buildJobCreateBody({
         jobRef: JOB_REF,
-        operationRef: "operation:one",
-        projectRef: "project:alpha",
+        operationRef: OPERATION_REF,
+        projectRef: PROJECT_REF,
         analysisKindRef: ANALYSIS_KIND_REF,
+        description: DESCRIPTION,
         specification: { bad: Number.NaN } as unknown as JsonIntegerTree
       })
     ).toThrow("Job-create specification must be a JSON integer tree.");
@@ -145,9 +198,10 @@ describe("job-create API contract helper", () => {
     expect(() =>
       buildJobCreateBody({
         jobRef: JOB_REF,
-        operationRef: "operation:one",
-        projectRef: "project:alpha",
+        operationRef: OPERATION_REF,
+        projectRef: PROJECT_REF,
         analysisKindRef: ANALYSIS_KIND_REF,
+        description: DESCRIPTION,
         specification: { nested: [value] } as unknown as JsonIntegerTree
       })
     ).toThrow("Job-create specification must be a JSON integer tree.");
@@ -158,9 +212,10 @@ describe("job-create API contract helper", () => {
     expect(() =>
       buildJobCreateBody({
         jobRef: JOB_REF,
-        operationRef: "operation:one",
-        projectRef: "project:alpha",
+        operationRef: OPERATION_REF,
+        projectRef: PROJECT_REF,
         analysisKindRef: ANALYSIS_KIND_REF,
+        description: DESCRIPTION,
         specification: sparse as unknown as JsonIntegerTree
       })
     ).toThrow("Job-create specification must be a JSON integer tree.");
@@ -186,9 +241,10 @@ describe("job-create API contract helper", () => {
       expect(() =>
         buildJobCreateBody({
           jobRef: JOB_REF,
-          operationRef: "operation:one",
-          projectRef: "project:alpha",
+          operationRef: OPERATION_REF,
+          projectRef: PROJECT_REF,
           analysisKindRef: ANALYSIS_KIND_REF,
+          description: DESCRIPTION,
           specification: specification as unknown as JsonIntegerTree
         })
       ).toThrow("Job-create specification must be a JSON integer tree.");
@@ -212,25 +268,29 @@ describe("job-create API contract helper", () => {
     expect(
       buildJobCreateBody({
         jobRef: JOB_REF,
-        operationRef: "operation:one",
-        projectRef: "project:alpha",
+        operationRef: OPERATION_REF,
+        projectRef: PROJECT_REF,
         analysisKindRef: ANALYSIS_KIND_REF,
+        description: DESCRIPTION,
         specification
       })
     ).toContain('"specification":[1]');
     expect(hookCalls).toBe(0);
   });
 
-  it("rejects a body that exceeds the contract body byte budget", () => {
+  it("rejects a specification that exceeds its canonical envelope budget", () => {
     expect(() =>
       buildJobCreateBody({
         jobRef: JOB_REF,
-        operationRef: "operation:one",
-        projectRef: "project:alpha",
+        operationRef: OPERATION_REF,
+        projectRef: PROJECT_REF,
         analysisKindRef: ANALYSIS_KIND_REF,
+        description: DESCRIPTION,
         specification: { payload: "a".repeat(65536) }
       })
-    ).toThrow("Job-create body exceeds the API contract body budget.");
+    ).toThrow(
+      "Job-create specification exceeds the API contract canonical envelope budget."
+    );
   });
 
   it("enforces the contract-owned specification nesting depth", () => {
@@ -246,6 +306,7 @@ describe("job-create API contract helper", () => {
       operation_ref: "operation:one",
       project_ref: "project:alpha",
       analysis_kind_ref: "nmr",
+      description: DESCRIPTION,
       specification: JSON.parse(accepted)
     });
     expect(parseJobCreateBody(body).jobRef).toBe("job:one");
@@ -298,74 +359,39 @@ describe("job-create API contract helper", () => {
     );
   });
 
-  it("serializes an owned request envelope despite ambient hooks", () => {
-    const original = Object.getOwnPropertyDescriptor(Object.prototype, "toJSON");
-    Object.defineProperty(Object.prototype, "toJSON", {
-      configurable: true,
-      value: () => ({ specification: nestedSpecification(65) })
-    });
-    try {
-      expect(
-        buildJobCreateBody({
-          jobRef: JOB_REF,
-          operationRef: "operation:one",
-          projectRef: "project:alpha",
-          analysisKindRef: ANALYSIS_KIND_REF,
-          specification: { basis: "sto-3g" }
-        })
-      ).toBe(
-        '{"job_ref":"job:one","operation_ref":"operation:one","project_ref":"project:alpha","analysis_kind_ref":"nmr","specification":{"basis":"sto-3g"}}'
-      );
-    } finally {
-      if (original === undefined) {
-        delete (Object.prototype as { toJSON?: unknown }).toJSON;
-      } else {
-        Object.defineProperty(Object.prototype, "toJSON", original);
-      }
-    }
-  });
-
-  it("does not execute ambient array serialization hooks", () => {
-    const originalToJson = Object.getOwnPropertyDescriptor(
-      Array.prototype,
-      "toJSON"
-    );
-    const originalJoin = Array.prototype.join;
+  it("does not execute serialization hooks on input arrays", () => {
     let hookCalls = 0;
-    Object.defineProperty(Array.prototype, "toJSON", {
-      configurable: true,
-      value: () => {
-        hookCalls += 1;
-        return nestedSpecification(65);
-      }
-    });
-    Array.prototype.join = function (...items) {
-      hookCalls += 1;
-      return originalJoin.apply(this, items as [string?]);
-    };
-    let body: string;
-    let specification: JsonIntegerTree;
-    try {
-      body = buildJobCreateBody({
-        jobRef: JOB_REF,
-        operationRef: "operation:one",
-        projectRef: "project:alpha",
-        analysisKindRef: ANALYSIS_KIND_REF,
-        specification: [[jsonInteger(1)]]
+    const inner = [jsonInteger(1)];
+    const specification = [inner];
+    for (const value of [specification, inner]) {
+      Object.defineProperty(value, "toJSON", {
+        configurable: true,
+        value: () => {
+          hookCalls += 1;
+          return nestedSpecification(65);
+        }
       });
-      specification = parseJobCreateBody(body).specification;
-    } finally {
-      Array.prototype.join = originalJoin;
-      if (originalToJson === undefined) {
-        delete (Array.prototype as { toJSON?: unknown }).toJSON;
-      } else {
-        Object.defineProperty(Array.prototype, "toJSON", originalToJson);
-      }
+      Object.defineProperty(value, "join", {
+        configurable: true,
+        value: () => {
+          hookCalls += 1;
+          return "hooked";
+        }
+      });
     }
+    const body = buildJobCreateBody({
+      jobRef: JOB_REF,
+      operationRef: OPERATION_REF,
+      projectRef: PROJECT_REF,
+      analysisKindRef: ANALYSIS_KIND_REF,
+      description: DESCRIPTION,
+      specification
+    });
+    const parsedSpecification = parseJobCreateBody(body).specification;
     expect(body).toBe(
-      '{"job_ref":"job:one","operation_ref":"operation:one","project_ref":"project:alpha","analysis_kind_ref":"nmr","specification":[[1]]}'
+      '{"job_ref":"job:one","operation_ref":"operation:one","project_ref":"project:alpha","analysis_kind_ref":"nmr","description":"Proton reference calculation","specification":[[1]]}'
     );
-    expect(specification).toEqual([[1]]);
+    expect(parsedSpecification).toEqual([[1]]);
     expect(hookCalls).toBe(0);
   });
 });

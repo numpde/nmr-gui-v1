@@ -100,7 +100,7 @@ describe("project-list API boundary", () => {
         }))
       })
     ],
-    ["invalid ResourceRef", body({ projects: [{ project_ref: "alpha" }] })],
+    ["invalid ProjectRef", body({ projects: [{ project_ref: "alpha" }] })],
     [
       "duplicate Project identity",
       body({

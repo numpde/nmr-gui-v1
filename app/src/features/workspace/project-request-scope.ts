@@ -1,4 +1,4 @@
-import type { ResourceRef } from "../../api/resource-ref";
+import type { ProjectRef } from "../../api/project-ref";
 import {
   credentialRequestScope,
   sameCredentialRequestScope,
@@ -6,14 +6,14 @@ import {
 } from "./credential-request-scope";
 
 export type ProjectRequestScope = Readonly<CredentialRequestScope & {
-  projectRef: ResourceRef;
+  projectRef: ProjectRef;
 }>;
 
 export function projectRequestScope(
   apiOrigin: string,
   credentialRevision: number,
   principalRef: string | undefined,
-  projectRef: ResourceRef | null
+  projectRef: ProjectRef | null
 ): ProjectRequestScope | undefined {
   const credentialScope = credentialRequestScope(
     apiOrigin,
@@ -37,7 +37,7 @@ export function admittedProjectRequestScope(
   credentialScope: CredentialRequestScope | undefined,
   selection: Readonly<{
     scope: CredentialRequestScope;
-    selection: ResourceRef | null;
+    selection: ProjectRef | null;
   }> | undefined
 ): ProjectRequestScope | undefined {
   return credentialScope !== undefined &&

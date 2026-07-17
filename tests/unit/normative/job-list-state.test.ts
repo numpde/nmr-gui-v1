@@ -4,7 +4,10 @@ import { JOB_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import type { JobListSuccess } from "../../../src/api/job-list";
 import { requireAnalysisKindRef } from "../../../src/api/analysis-kind-ref";
 import { requireJobRef } from "../../../src/api/job-ref";
-import { requireResourceRef } from "../../../src/api/resource-ref";
+import { requireJobDescription } from "../../../src/api/job-description";
+import { requireOperationRef } from "../../../src/api/operation-ref";
+import { requirePrincipalRef } from "../../../src/api/principal-ref";
+import { requireProjectRef } from "../../../src/api/project-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import {
   isCurrentJobList,
@@ -13,6 +16,7 @@ import {
   jobListResponseForScope,
   jobListUpdateFromResult,
   jobListRequestScope,
+  mergeRetainedJobSnapshot,
   retainedJobSelectionTarget,
   retainedJobPage,
   runningJobList,
@@ -22,7 +26,7 @@ import type { ProjectRequestScope } from "../../../src/features/workspace/projec
 import { testJobListCursor } from "../helpers/list-cursor-token";
 
 const API_ORIGIN = "https://api.example.test";
-const PROJECT_REF = requireResourceRef("test Project reference", "project:alpha");
+const PROJECT_REF = requireProjectRef("test Project reference", "project:alpha");
 const CURSOR = testJobListCursor("page_two");
 const SCOPE = {
   apiOrigin: API_ORIGIN,
@@ -34,7 +38,7 @@ const SCOPE = {
 function response(): JobListSuccess {
   return {
     schemaId: JOB_LIST_RESPONSE_SCHEMA_ID,
-    projectRef: "project:alpha",
+    projectRef: PROJECT_REF,
     jobs: [],
     nextCursor: CURSOR
   };
@@ -101,7 +105,7 @@ describe("Job-list state authority", () => {
       httpStatus: 200,
       response: {
         ...response(),
-        projectRef: "project:other"
+        projectRef: requireProjectRef("other Project", "project:other")
       }
     } satisfies JobListState;
 
@@ -132,12 +136,16 @@ describe("Job-list state authority", () => {
 
   it("issues and live-admits only retained Job membership", () => {
     const knownJob = {
-      actorRef: "principal:owner",
+      actorRef: requirePrincipalRef("test principal", "principal:owner"),
       analysisKindRef: requireAnalysisKindRef("test AnalysisKind", "known"),
       createdAt: "2026-07-16T00:00:00Z",
+      description: requireJobDescription(
+        "test Job description",
+        "Initial description"
+      ),
       jobRef: requireJobRef("test Job", "job:known"),
-      operationRef: "operation:known",
-      projectRef: "project:alpha",
+      operationRef: requireOperationRef("test operation", "operation:known"),
+      projectRef: PROJECT_REF,
       requestFingerprint: requireSha256Fingerprint(
         "test request fingerprint",
         `sha256:${"a".repeat(64)}`
@@ -171,7 +179,10 @@ describe("Job-list state authority", () => {
       ...state,
       response: {
         ...state.response,
-        jobs: [{ ...knownJob, projectRef: "project:other" }]
+        jobs: [{
+          ...knownJob,
+          projectRef: requireProjectRef("other Project", "project:other")
+        }]
       }
     })).toBeUndefined();
     const conflict = jobListUpdateFromResult({
@@ -184,5 +195,40 @@ describe("Job-list state authority", () => {
     }, SCOPE, state.response, CURSOR);
     expect(conflict.state.status).toBe("aggregation-conflict");
     expect(conflict.rejection?.cause).toBe("aggregation-conflict");
+
+    const changedDescription = requireJobDescription(
+      "changed Job description",
+      "Updated description"
+    );
+    const refreshed = jobListUpdateFromResult({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        ...response(),
+        jobs: [{ ...knownJob, description: changedDescription }]
+      }
+    }, SCOPE, state.response);
+    expect(refreshed.state).toMatchObject({
+      status: "success",
+      response: { jobs: [{ description: changedDescription }] }
+    });
+    expect(refreshed.rejection).toBeNull();
+
+    const merged = mergeRetainedJobSnapshot(
+      state,
+      { ...knownJob, description: changedDescription }
+    );
+    expect(merged).toMatchObject({
+      status: "success",
+      response: { jobs: [{ description: changedDescription }] }
+    });
+    expect(mergeRetainedJobSnapshot(
+      state,
+      { ...knownJob, createdAt: "2026-07-17T00:00:00Z" }
+    )).toBeUndefined();
+    expect(mergeRetainedJobSnapshot(
+      state,
+      { ...knownJob, jobRef: requireJobRef("other Job", "job:other") }
+    )).toBeUndefined();
   });
 });

@@ -1,7 +1,7 @@
 import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
-import { isResourceRef, type ResourceRef } from "./resource-ref";
+import { isProjectRef, type ProjectRef } from "./project-ref";
 import {
   isProjectListCursorTokenOrNull,
   type ProjectListCursorToken
@@ -35,7 +35,7 @@ export type { ProjectListQuery } from "./contract";
 
 export type SignedProjectListRequest = SignedGetRequest;
 
-export type ProjectListItem = { projectRef: ResourceRef };
+export type ProjectListItem = { projectRef: ProjectRef };
 
 type ProjectListSuccess = {
   schemaId: typeof PROJECT_LIST_RESPONSE_SCHEMA_ID;
@@ -123,7 +123,7 @@ function parseProjectListItem(value: unknown): ProjectListItem | undefined {
   if (
     !isRecord(value) ||
     !hasExactKeys(value, PROJECT_ITEM_KEYS) ||
-    !isResourceRef(value.project_ref)
+    !isProjectRef(value.project_ref)
   ) {
     return undefined;
   }

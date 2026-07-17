@@ -302,6 +302,25 @@ export function markRetainedJobCancelled(
   return { ...state, response: patchedResponse };
 }
 
+export function mergeRetainedJobSnapshot(
+  state: JobListState,
+  job: JobListItem
+): JobListState | undefined {
+  if (
+    state.status === "idle" ||
+    state.status === "running" ||
+    state.response === null ||
+    state.response === undefined ||
+    !state.response.jobs.some((known) => known.jobRef === job.jobRef)
+  ) {
+    return undefined;
+  }
+  const jobs = reconcileJobListItems(state.response.jobs, [job], true);
+  return jobs === undefined
+    ? undefined
+    : { ...state, response: { ...state.response, jobs } };
+}
+
 function reconcileJobListItems(
   previous: readonly JobListItem[],
   incoming: readonly JobListItem[],

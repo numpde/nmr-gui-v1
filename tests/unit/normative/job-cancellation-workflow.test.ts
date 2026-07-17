@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { JOB_CANCELLATION_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import { requireJobRef } from "../../../src/api/job-ref";
-import { requireResourceRef } from "../../../src/api/resource-ref";
+import {
+  requireJobCancellationOperationRef
+} from "../../../src/api/job-cancellation-operation-ref";
+import { requirePrincipalRef } from "../../../src/api/principal-ref";
+import { requireProjectRef } from "../../../src/api/project-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 
 import {
@@ -38,7 +42,7 @@ import {
 } from "../../../src/features/workspace/job-cancellation-runtime";
 
 const ATTEMPT: JobCancellationAttempt = {
-  actorRef: "actor:one",
+  actorRef: "principal:one",
   jobRef: requireJobRef("test Job reference", "job:one"),
   apiOrigin: "https://api.example.test"
 };
@@ -47,7 +51,7 @@ const INTENT = {
     apiOrigin: ATTEMPT.apiOrigin,
     credentialRevision: 1,
     principalRef: ATTEMPT.actorRef,
-    projectRef: requireResourceRef("test Project", "project:alpha")
+    projectRef: requireProjectRef("test Project", "project:alpha")
   },
   jobRef: ATTEMPT.jobRef
 } as const;
@@ -206,7 +210,7 @@ describe("Job-cancellation workflow", () => {
     })).toBe("api-origin");
     expect(jobCancellationRetryBlock(ATTEMPT, {
       ...context,
-      actorRef: "actor:other"
+      actorRef: "principal:other"
     })).toBe("actor");
     expect(jobCancellationRetryBlock(ATTEMPT, {
       ...context,
@@ -281,10 +285,13 @@ describe("Job-cancellation workflow", () => {
       httpStatus: 200,
       response: {
         schemaId: JOB_CANCELLATION_RESPONSE_SCHEMA_ID,
-        actorRef: "actor:one",
+        actorRef: requirePrincipalRef("test principal", "principal:one"),
         cancelledAt: "2026-07-15T00:00:00Z",
         jobRef: ATTEMPT.jobRef,
-        operationRef: "operation:one",
+        operationRef: requireJobCancellationOperationRef(
+          "test cancellation operation reference",
+          `job_cancellation:sha256:${"c".repeat(64)}`
+        ),
         replayed: true,
         requestFingerprint: requireSha256Fingerprint(
           "test fingerprint",
@@ -345,7 +352,7 @@ describe("Job-cancellation workflow", () => {
     expect(resumeTrackingJobCancellation(
       stopped,
       ATTEMPT.apiOrigin,
-      "actor:different"
+      "principal:different"
     )).toBe(stopped);
     expect(resumeTrackingJobCancellation(
       stopped,

@@ -15,6 +15,9 @@ import {
 } from "../../../src/api/job-create";
 import { jobCreateFingerprints } from "../../../src/api/job-create-identity";
 import { requireJobRef } from "../../../src/api/job-ref";
+import { requireJobDescription } from "../../../src/api/job-description";
+import { requireOperationRef } from "../../../src/api/operation-ref";
+import { requireProjectRef } from "../../../src/api/project-ref";
 import {
   importClientSigningJson,
   type ImportedSigningCredential
@@ -30,16 +33,29 @@ const apiClient = createApiClient({
 });
 
 const REQUEST_FINGERPRINT =
-  "sha256:c66d2c1b8599b82e39ca3602de16f40220a827f94986d9b5a09dc909b47af9a5";
+  "sha256:0f0eef9320ba899daf5c1d157f443a468915671d7ec180c40924cdaccc2bb4ac";
 const SPECIFICATION_FINGERPRINT =
   "sha256:a19b141c4642d9bcb1c5a3098763eb120d6e1ae3ea1afa98058dabb0e3448781";
 const JOB_REF = requireJobRef("test Job reference", "job:one");
 const ANALYSIS_KIND_REF = requireAnalysisKindRef("test analysis kind", "nmr");
+const DESCRIPTION = requireJobDescription(
+  "test Job description",
+  "Proton reference calculation"
+);
+const OPERATION_REF = requireOperationRef(
+  "test operation reference",
+  "operation:one"
+);
+const PROJECT_REF = requireProjectRef(
+  "test Project reference",
+  "project:alpha"
+);
 const REQUEST_BODY = buildUnsignedJobCreateBody({
   jobRef: JOB_REF,
-  operationRef: "operation:one",
-  projectRef: "project:alpha",
+  operationRef: OPERATION_REF,
+  projectRef: PROJECT_REF,
   analysisKindRef: ANALYSIS_KIND_REF,
+  description: DESCRIPTION,
   specification: { basis: "sto-3g", charge: jsonInteger(0) }
 });
 const NONCE = {
@@ -106,14 +122,18 @@ describe("job-create API transport", () => {
     await expect(
       jobCreateFingerprints({
         jobRef: requireJobRef("test Job reference", "job:unicode"),
-        operationRef: "operation:unicode",
-        projectRef: "project:alpha",
+        operationRef: requireOperationRef(
+          "test Unicode operation reference",
+          "operation:unicode"
+        ),
+        projectRef: PROJECT_REF,
         analysisKindRef: ANALYSIS_KIND_REF,
+        description: DESCRIPTION,
         specification: { "😀": jsonInteger(1), "\uE000": jsonInteger(2) }
       })
     ).resolves.toEqual({
       requestFingerprint:
-        "sha256:289f427e543e917886913d2afcb67f271943b77a95f46926c59f9846055466d2",
+        "sha256:1436306ddaa70f2bfed5f712c08426804e971e6a292ac77f4acdb8d5488592d4",
       specificationFingerprint:
         "sha256:c5a7dfb42c639188a05d990503ae009c7bdf0fe3870f7868b3e8a72fc615e02d"
     });
@@ -295,8 +315,8 @@ describe("job-create API transport", () => {
         analysisKindRef: "nmr",
         createdAt: "2026-07-09T12:00:00Z",
         jobRef: JOB_REF,
-        operationRef: "operation:one",
-        projectRef: "project:alpha",
+        operationRef: OPERATION_REF,
+        projectRef: PROJECT_REF,
         replayed,
         requestFingerprint: REQUEST_FINGERPRINT,
         specificationFingerprint: SPECIFICATION_FINGERPRINT
@@ -434,7 +454,7 @@ describe("job-create API transport", () => {
     ],
     ["extra top-level key", validJobCreateResponse({ extra: "unexpected" })],
     ["bad replayed", validJobCreateResponse({ replayed: "false" })],
-    ["bad actor ref", validJobCreateResponse({ actor_ref: "actor:\u200Bone" })],
+    ["bad actor ref", validJobCreateResponse({ actor_ref: "principal:\u200Bone" })],
     [
       "wrong actor",
       validJobCreateResponse({ actor_ref: "principal:nmr-run" })
@@ -494,7 +514,7 @@ describe("job-create API transport", () => {
     [
       "invalid UTF-8",
       () => new Response(
-        invalidUtf8Json(validJobCreateResponse({ actor_ref: "actor:~" })),
+        invalidUtf8Json(validJobCreateResponse({ actor_ref: "principal:~" })),
         {
           status: 201,
           headers: { "content-type": "application/json", "cache-control": "no-store" }

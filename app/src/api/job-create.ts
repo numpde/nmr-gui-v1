@@ -6,9 +6,6 @@ import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
 import {
-  isPublicNonEmptyText
-} from "./api-scalars";
-import {
   hasExactKeys,
   isRecord
 } from "../protocol/object-shape";
@@ -32,6 +29,9 @@ import {
 } from "./analysis-kind-ref";
 import { isPublicDateTimeString } from "./public-date-time";
 import { isJobRef, type JobRef } from "./job-ref";
+import { isOperationRef, type OperationRef } from "./operation-ref";
+import { isPrincipalRef, type PrincipalRef } from "./principal-ref";
+import { isProjectRef, type ProjectRef } from "./project-ref";
 import {
   executeSignedJsonFetch,
   type SignedPostRequest
@@ -47,12 +47,12 @@ export type SignedJobCreateRequest = SignedPostRequest & {
 
 export type JobCreateSuccess = {
   schemaId: typeof JOB_CREATE_RESPONSE_SCHEMA_ID;
-  actorRef: string;
+  actorRef: PrincipalRef;
   analysisKindRef: AnalysisKindRef;
   createdAt: string;
   jobRef: JobRef;
-  operationRef: string;
-  projectRef: string;
+  operationRef: OperationRef;
+  projectRef: ProjectRef;
   replayed: boolean;
   requestFingerprint: Sha256Fingerprint;
   specificationFingerprint: Sha256Fingerprint;
@@ -159,7 +159,7 @@ export async function runJobCreate(
 function requestFromSignedRequest(
   request: SignedJobCreateRequest
 ): JobCreateRequestBody {
-  if (!isPublicNonEmptyText(request.expectedActorRef)) {
+  if (!isPrincipalRef(request.expectedActorRef)) {
     throw new Error("Signed Job-create request must identify its expected actor.");
   }
   const parsedUrl = new URL(request.url);
@@ -219,10 +219,11 @@ function parseJobCreateResponse(
     !hasExactKeys(value, JOB_CREATE_RESPONSE_KEYS) ||
     value.schema_id !== JOB_CREATE_RESPONSE_SCHEMA_ID ||
     value.actor_ref !== expectedActorRef ||
+    !isPrincipalRef(value.actor_ref) ||
     !isAnalysisKindRef(value.analysis_kind_ref) ||
     !isJobRef(value.job_ref) ||
-    !isPublicNonEmptyText(value.operation_ref) ||
-    !isPublicNonEmptyText(value.project_ref) ||
+    !isOperationRef(value.operation_ref) ||
+    !isProjectRef(value.project_ref) ||
     value.job_ref !== expectedIdentifiers.jobRef ||
     value.operation_ref !== expectedIdentifiers.operationRef ||
     value.project_ref !== expectedIdentifiers.projectRef ||

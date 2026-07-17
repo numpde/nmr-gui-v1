@@ -9,7 +9,6 @@ import {
   buildJobCancellationPath,
   getJobCancellationOperation,
   isDefinitiveJobCancellationRejectionStatus,
-  isJobCancellationOperationRef,
   JOB_CANCELLATION_ACTION,
   JOB_CANCELLATION_REQUEST_SCHEMA_ID,
   JOB_CANCELLATION_RESPONSE_KEYS,
@@ -17,8 +16,10 @@ import {
   parseJobCancellationRequestUrl
 } from "./contract";
 import {
-  isPublicNonEmptyText
-} from "./api-scalars";
+  isJobCancellationOperationRef,
+  type JobCancellationOperationRef
+} from "./job-cancellation-operation-ref";
+import { isPrincipalRef, type PrincipalRef } from "./principal-ref";
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import { isPublicDateTimeString } from "./public-date-time";
 import { serializeJsonIntegerTreeInCanonicalOrder } from "./json-integer-tree";
@@ -39,10 +40,10 @@ export type SignedJobCancellationRequest = SignedPutRequest & {
 
 export type JobCancellationSuccess = {
   schemaId: typeof JOB_CANCELLATION_RESPONSE_SCHEMA_ID;
-  actorRef: string;
+  actorRef: PrincipalRef;
   cancelledAt: string;
   jobRef: JobRef;
-  operationRef: string;
+  operationRef: JobCancellationOperationRef;
   replayed: boolean;
   requestFingerprint: Sha256Fingerprint;
   state: "cancelled";
@@ -177,9 +178,9 @@ function expectedCancellationFromSignedRequest(
 ): {
   jobRef: JobRef;
   location: string;
-  actorRef: string;
+  actorRef: PrincipalRef;
 } {
-  if (!isPublicNonEmptyText(request.expectedActorRef)) {
+  if (!isPrincipalRef(request.expectedActorRef)) {
     throw new Error(
       "Signed Job-cancellation request must identify its expected actor."
     );
@@ -239,6 +240,7 @@ function parseJobCancellationResponse(
     !hasExactKeys(value, JOB_CANCELLATION_RESPONSE_KEYS) ||
     value.schema_id !== JOB_CANCELLATION_RESPONSE_SCHEMA_ID ||
     value.actor_ref !== expectedActorRef ||
+    !isPrincipalRef(value.actor_ref) ||
     !isPublicDateTimeString(value.cancelled_at) ||
     !isJobRef(value.job_ref) ||
     value.job_ref !== expectedJobRef ||

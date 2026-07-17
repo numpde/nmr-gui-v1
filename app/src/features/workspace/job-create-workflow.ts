@@ -5,21 +5,24 @@ import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import { jobCreateFingerprints } from "../../api/job-create-identity";
 import type { JobSnapshot } from "../../api/job-snapshot";
 import type { JobRef } from "../../api/job-ref";
+import type { OperationRef } from "../../api/operation-ref";
+import type { ProjectRef } from "../../api/project-ref";
 import { problemSummary } from "../../api/problem-response";
 
 export type JobCreateIdentity = Readonly<{
   jobRef: JobRef;
-  operationRef: string;
+  operationRef: OperationRef;
 }>;
 
 export type JobCreateDraft = Readonly<{
   identity: JobCreateIdentity | null;
   analysisKindRef: AnalysisKindRef | null;
+  description: string;
   specificationJson: string;
 }>;
 
 export type JobCreateDraftPatch = Partial<
-  Pick<JobCreateDraft, "analysisKindRef" | "specificationJson">
+  Pick<JobCreateDraft, "analysisKindRef" | "description" | "specificationJson">
 >;
 
 type PreparedJobCreateDraft = Readonly<Omit<
@@ -33,7 +36,7 @@ type PreparedJobCreateDraft = Readonly<Omit<
 export type PreparedJobCreateAttempt = Readonly<{
   actorRef: string;
   draft: PreparedJobCreateDraft;
-  projectRef: string;
+  projectRef: ProjectRef;
   body: string;
   specification: JsonIntegerTree;
   url: string;
@@ -650,6 +653,7 @@ export function sameJobCreateDraft(
     left.identity?.jobRef === right.identity?.jobRef &&
     left.identity?.operationRef === right.identity?.operationRef &&
     left.analysisKindRef === right.analysisKindRef &&
+    left.description === right.description &&
     left.specificationJson === right.specificationJson
   );
 }

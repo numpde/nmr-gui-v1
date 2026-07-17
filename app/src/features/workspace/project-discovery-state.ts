@@ -3,7 +3,7 @@ import type {
   ProjectListResult
 } from "../../api/project-list";
 import type { ProjectListCursorToken } from "../../api/list-cursor-token";
-import type { ResourceRef } from "../../api/resource-ref";
+import type { ProjectRef } from "../../api/project-ref";
 import type {
   DiscoveryAttemptFailure,
   DiscoveryFailure
@@ -53,7 +53,7 @@ export type ProjectReadTarget = ReadTarget<
 >;
 export type ProjectSelectionTarget = SelectionTarget<
   CredentialRequestScope,
-  ResourceRef | null
+  ProjectRef | null
 >;
 type ProjectDiscoveryResult =
   | Extract<ProjectListResult, { status: "success" }>
@@ -111,7 +111,7 @@ export function projectPageTarget(
 
 export function projectSelectionTarget(
   state: ProjectDiscoveryState,
-  selection: ResourceRef | null
+  selection: ProjectRef | null
 ): ProjectSelectionTarget | undefined {
   if (state.status === "idle") return undefined;
   const scope = projectDiscoveryScope(state);
