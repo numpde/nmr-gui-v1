@@ -61,6 +61,13 @@ export function problemSummary(problem: ApiProblem): string {
     : `${problem.title}: ${problem.detail}`;
 }
 
+export function httpStatusProblem(status: number): ApiProblem {
+  return {
+    status,
+    title: `HTTP ${status}`
+  };
+}
+
 type DecodedProblemResponse = {
   problem: ApiProblem;
   source: "problem-json" | "fallback";
@@ -92,20 +99,20 @@ export function decodeProblemResponseEnvelope(
         return {
           problem: authoritative
             ? problemFromJson(status, parsed)
-            : fallbackProblem(status),
+            : httpStatusProblem(status),
           source: authoritative ? "problem-json" : "fallback"
         };
       }
     } catch {
       return {
-        problem: fallbackProblem(status),
+        problem: httpStatusProblem(status),
         source: "fallback"
       };
     }
   }
 
   return {
-    problem: fallbackProblem(status),
+    problem: httpStatusProblem(status),
     source: "fallback"
   };
 }
@@ -183,12 +190,5 @@ function problemFromJson(
     ...("code" in problemJson
       ? { code: problemJson.code, detail: problemJson.detail }
       : {})
-  };
-}
-
-function fallbackProblem(status: number): ApiProblem {
-  return {
-    status,
-    title: `HTTP ${status}`
   };
 }

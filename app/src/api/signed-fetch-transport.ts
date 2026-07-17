@@ -1,5 +1,6 @@
 import {
   decodeProblemResponseEnvelope,
+  httpStatusProblem,
   type ApiProblem,
   type ProblemResponseContractIssue
 } from "../problem/problem-response";
@@ -170,7 +171,7 @@ async function executeSignedFetch(
   const timeoutOutcome = (): SignedFetchFailure =>
     receivedNonSuccess === null
       ? { kind: "timeout" }
-      : fallbackProblem(
+      : problemFailureFromStatus(
           receivedNonSuccess.httpStatus,
           withContractIssue(receivedNonSuccess.contractIssues, "body"),
           receivedNonSuccess.requestId
@@ -395,7 +396,7 @@ async function performSignedFetch(
           error instanceof InvalidUtf8Error ||
           error instanceof SignedFetchIoError)
       ) {
-        return fallbackProblem(
+        return problemFailureFromStatus(
           response.status,
           [...problemContractIssues, "body"],
           validResponseRequestId
@@ -462,19 +463,19 @@ function isMediaType(contentType: string | null, expected: string): boolean {
   return contentType?.split(";", 1)[0]?.trim().toLowerCase() === expected;
 }
 
-function fallbackProblem(
+function problemFailureFromStatus(
   httpStatus: number,
   contractIssues: readonly ProblemResponseContractIssue[] = [],
   requestId?: string
 ): SignedFetchFailure {
-  const decoded = decodeProblemResponseEnvelope(httpStatus, null, "");
+  const problem = httpStatusProblem(httpStatus);
   return {
     kind: "problem",
     httpStatus,
     problem:
       requestId === undefined
-        ? decoded.problem
-        : { ...decoded.problem, requestId },
+        ? problem
+        : { ...problem, requestId },
     ...(contractIssues.length === 0 ? {} : { contractIssues })
   };
 }
