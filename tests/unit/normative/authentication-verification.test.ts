@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import apiContract from "../../../../api-contract/nmr_api_public.v1.json";
 
 import {
   buildAuthenticationVerificationUrl,
@@ -8,6 +7,7 @@ import {
 } from "../../../src/api/authentication-verification";
 import { createApiClient } from "../../../src/api/client";
 import { getAuthenticationVerificationOperation } from "../../../src/api/contract";
+import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
 
 const SIGNED_GET: SignedAuthenticationVerificationRequest = {
   method: "GET",
@@ -35,8 +35,10 @@ describe("authentication verification", () => {
   });
 
   it("accepts additive Problem responses but not a new success meaning", () => {
-    const responses = apiContract.paths["/v1/authentication/verify"].get
-      .responses as unknown as Record<string, unknown>;
+    const responses = requirePublicApiOperation(
+      "/v1/authentication/verify",
+      "get"
+    ).responses as Record<string, unknown>;
     responses["418"] = {
       $ref: "#/components/responses/ProblemResponse"
     };
@@ -53,8 +55,10 @@ describe("authentication verification", () => {
   });
 
   it("rejects invalid or misclassified Problem response entries", () => {
-    const responses = apiContract.paths["/v1/authentication/verify"].get
-      .responses as unknown as Record<string, unknown>;
+    const responses = requirePublicApiOperation(
+      "/v1/authentication/verify",
+      "get"
+    ).responses as Record<string, unknown>;
     const original400 = responses["400"];
     try {
       responses["400"] = {

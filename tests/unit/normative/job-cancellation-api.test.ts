@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import apiContract from "../../../../api-contract/nmr_api_public.v1.json";
 
 import { createApiClient } from "../../../src/api/client";
 import {
@@ -13,6 +12,7 @@ import {
   type SignedJobCancellationRequest
 } from "../../../src/api/job-cancellation";
 import { requireJobRef, type JobRef } from "../../../src/api/job-ref";
+import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
 
 const JOB_REF = requireJobRef("test Job reference", "job:nmr-dev");
 const PATH = `/v1/jobs/${JOB_REF}/cancellation`;
@@ -39,11 +39,14 @@ describe("Job cancellation API", () => {
   });
 
   it("represents a newly published definitive rejection without a client status edit", async () => {
-    const operation = apiContract.paths[
-      "/v1/jobs/{job_ref}/cancellation"
-    ].put;
-    const certainty = operation["x-nmr-outcome-certainty"];
-    const responses = operation.responses as unknown as Record<string, unknown>;
+    const operation = requirePublicApiOperation(
+      "/v1/jobs/{job_ref}/cancellation",
+      "put"
+    );
+    const certainty = operation["x-nmr-outcome-certainty"] as {
+      "rejected-statuses": number[];
+    };
+    const responses = operation.responses as Record<string, unknown>;
     certainty["rejected-statuses"].push(409);
     responses["409"] = { $ref: "#/components/responses/ProblemResponse" };
     try {
@@ -61,8 +64,10 @@ describe("Job cancellation API", () => {
   });
 
   it("accepts additive Problem responses without changing outcome certainty", () => {
-    const responses = apiContract.paths["/v1/jobs/{job_ref}/cancellation"].put
-      .responses as unknown as Record<string, unknown>;
+    const responses = requirePublicApiOperation(
+      "/v1/jobs/{job_ref}/cancellation",
+      "put"
+    ).responses as Record<string, unknown>;
     responses["418"] = {
       $ref: "#/components/responses/ProblemResponse"
     };

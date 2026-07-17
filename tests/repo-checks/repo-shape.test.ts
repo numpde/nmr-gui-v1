@@ -735,6 +735,15 @@ describe("repository shape", () => {
         readRepoFile(relativePath).includes("nmr_api_public.v1.json")
       )
     ).toEqual(["app/src/api/public-contract-source.ts"]);
+    expect(
+      walk("tests/unit")
+        .filter((relativePath) => relativePath.endsWith(".ts"))
+        .filter((relativePath) =>
+          readRepoFile(relativePath).includes("nmr_api_public.v1.json")
+        )
+    ).toEqual([
+      "tests/unit/normative/api-contract-success-response-policy.test.ts"
+    ]);
   });
 
   it("keeps Make operator entrypoints Docker-backed", () => {
