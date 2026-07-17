@@ -125,29 +125,31 @@ def main() -> int:
     if runtime_body != expected_runtime_body:
         raise SmokeFailure(f"{runtime_path}: runtime config body did not match")
 
-    asset_match = ASSET_RE.search(index_text)
-    if asset_match is None:
-        raise SmokeFailure("/index.html: no hash-named JS or CSS asset found")
-    asset_path = asset_match.group("path")
-    extension = asset_match.group("extension")
-    asset_status, asset_headers, asset_body = fetch(asset_path)
-    require_status(asset_path, asset_status)
-    require_content_type(
-        asset_path,
-        asset_headers,
-        {"application/javascript", "text/javascript"}
-        if extension == "js"
-        else {"text/css"},
-    )
-    require_security_headers(asset_path, asset_headers)
-    require_header(
-        asset_path,
-        asset_headers,
-        "Cache-Control",
-        "public, max-age=31536000, immutable",
-    )
-    if not asset_body:
-        raise SmokeFailure(f"{asset_path}: asset body was empty")
+    assets = {
+        match.group("path"): match.group("extension")
+        for match in ASSET_RE.finditer(index_text)
+    }
+    if "js" not in assets.values():
+        raise SmokeFailure("/index.html: no hash-named JavaScript asset found")
+    for asset_path, extension in assets.items():
+        asset_status, asset_headers, asset_body = fetch(asset_path)
+        require_status(asset_path, asset_status)
+        require_content_type(
+            asset_path,
+            asset_headers,
+            {"application/javascript", "text/javascript"}
+            if extension == "js"
+            else {"text/css"},
+        )
+        require_security_headers(asset_path, asset_headers)
+        require_header(
+            asset_path,
+            asset_headers,
+            "Cache-Control",
+            "public, max-age=31536000, immutable",
+        )
+        if not asset_body:
+            raise SmokeFailure(f"{asset_path}: asset body was empty")
     return 0
 
 
