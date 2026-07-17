@@ -669,7 +669,7 @@ function contextChanged(
 }
 
 function preservePriorUncertainty(
-  workflow: Extract<JobCreateWorkflow, { tag: "awaiting-confirmation" }>,
+  workflow: JobCreateAwaitingWorkflow,
   retryIssue: string
 ): JobCreateUnconfirmedWorkflow {
   if (workflow.resume.tag !== "unconfirmed") {

@@ -3,8 +3,12 @@ import {
   samePreparedJobCreateAttempt
 } from "./job-create-observation";
 import type {
+  JobCreateAwaitingWorkflow,
   JobCreateEditingWorkflow,
   JobCreateIdentity,
+  JobCreateSettledWorkflow,
+  JobCreateSigningWorkflow,
+  JobCreateUnconfirmedWorkflow,
   JobCreateWorkflow,
   PreparedJobCreateAttempt
 } from "./job-create-workflow";
@@ -22,21 +26,20 @@ import {
   type MutationEvidenceRecord
 } from "./mutation-evidence-ledger";
 
-type SigningWorkflow = Extract<JobCreateWorkflow, { tag: "signing" }>;
-type AwaitingWorkflow = Extract<
-  JobCreateWorkflow,
-  { tag: "awaiting-confirmation" }
->;
-type SettledWorkflow = Extract<
-  JobCreateWorkflow,
-  { tag: "unconfirmed" | "rejected" | "committed" }
->;
+type InactiveWorkflow = Exclude<JobCreateWorkflow, JobCreateAwaitingWorkflow>;
 
-export type JobCreateRuntimeState<Snapshot> = Readonly<{
-  workflow: JobCreateWorkflow;
-  evidence?: MutationEvidenceRecord<Snapshot>;
-  activeHandoffRunId?: number;
-}>;
+export type JobCreateRuntimeState<Snapshot> = Readonly<
+  | {
+      workflow: JobCreateAwaitingWorkflow;
+      evidence: MutationEvidenceRecord<Snapshot>;
+      activeHandoffRunId: number;
+    }
+  | {
+      workflow: InactiveWorkflow;
+      evidence?: MutationEvidenceRecord<Snapshot>;
+      activeHandoffRunId?: never;
+    }
+>;
 
 export function createJobCreateRuntime<Snapshot>(
   workflow: JobCreateEditingWorkflow
@@ -49,13 +52,10 @@ function transitionJobCreatePreservingEvidence<Snapshot>(
   workflow: JobCreateWorkflow
 ): JobCreateRuntimeState<Snapshot> {
   if (workflow === state.workflow) return state;
-  const activeHandoffRunId = workflow.tag === "awaiting-confirmation"
-    ? state.activeHandoffRunId
-    : undefined;
+  const inactive = requireInactiveWorkflow(workflow);
   return {
-    workflow,
-    ...(state.evidence === undefined ? {} : { evidence: state.evidence }),
-    ...(activeHandoffRunId === undefined ? {} : { activeHandoffRunId })
+    workflow: inactive,
+    ...(state.evidence === undefined ? {} : { evidence: state.evidence })
   };
 }
 
@@ -67,7 +67,7 @@ export function replaceJobCreateRuntime<Snapshot>(
 
 export function startJobCreateSigningRuntime<Snapshot>(
   state: JobCreateRuntimeState<Snapshot>,
-  signing: SigningWorkflow
+  signing: JobCreateSigningWorkflow
 ): JobCreateRuntimeState<Snapshot> {
   const current = state.workflow;
   const admitted =
@@ -92,12 +92,12 @@ export function ensureJobCreateRuntimeIdentity<Snapshot>(
   const workflow = ensureJobCreateIdentity(state.workflow, createIdentity);
   return workflow === state.workflow
     ? state
-    : { workflow };
+    : { workflow: requireInactiveWorkflow(workflow) };
 }
 
 export function endJobCreateBeforeHandoff<Snapshot>(
   state: JobCreateRuntimeState<Snapshot>,
-  signing: SigningWorkflow,
+  signing: JobCreateSigningWorkflow,
   outcome: JobCreateWorkflow
 ): JobCreateRuntimeState<Snapshot> {
   if (state.workflow !== signing) return state;
@@ -131,8 +131,8 @@ export function changeJobCreateTrackingRuntime<Snapshot>(
 
 export function recordJobCreateHandoff<Snapshot>(
   state: JobCreateRuntimeState<Snapshot>,
-  signing: SigningWorkflow,
-  awaiting: AwaitingWorkflow,
+  signing: JobCreateSigningWorkflow,
+  awaiting: JobCreateAwaitingWorkflow,
   snapshot: Snapshot,
   mutationRunId: number
 ): JobCreateRuntimeState<Snapshot> {
@@ -155,7 +155,7 @@ export function recordJobCreateHandoff<Snapshot>(
 
 export function recordJobCreatePortFailureRuntime<Snapshot>(
   state: JobCreateRuntimeState<Snapshot>,
-  awaiting: AwaitingWorkflow,
+  awaiting: JobCreateAwaitingWorkflow,
   mutationRunId: number,
   snapshot: Snapshot,
   message: string
@@ -178,8 +178,8 @@ export function recordJobCreatePortFailureRuntime<Snapshot>(
 
 export function recordJobCreateSettled<Snapshot>(
   state: JobCreateRuntimeState<Snapshot>,
-  awaiting: AwaitingWorkflow,
-  outcome: SettledWorkflow,
+  awaiting: JobCreateAwaitingWorkflow,
+  outcome: JobCreateSettledWorkflow,
   mutationRunId: number,
   snapshot: Snapshot
 ): JobCreateRuntimeState<Snapshot> {
@@ -207,8 +207,8 @@ export function recordJobCreateSettled<Snapshot>(
 
 export function stopWaitingForJobCreateRuntime<Snapshot>(
   state: JobCreateRuntimeState<Snapshot>,
-  awaiting: AwaitingWorkflow,
-  stopped: Extract<JobCreateWorkflow, { tag: "unconfirmed" }>,
+  awaiting: JobCreateAwaitingWorkflow,
+  stopped: JobCreateUnconfirmedWorkflow,
   revise: (snapshot: Snapshot) => Snapshot
 ): JobCreateRuntimeState<Snapshot> {
   const mutationRunId = state.activeHandoffRunId;
@@ -242,7 +242,7 @@ export function resetJobCreateRuntimeForContext<Snapshot>(
     : resetJobCreateForOriginChange(state.workflow, createIdentity);
   return retainEvidence
     ? transitionJobCreatePreservingEvidence(state, workflow)
-    : { workflow };
+    : { workflow: requireInactiveWorkflow(workflow) };
 }
 
 export function jobCreateContextChangeRetainsEvidence(
@@ -276,4 +276,15 @@ export function reconcileJobCreateObservation<Snapshot>(
   return evidence === undefined
     ? { workflow: outcome }
     : { workflow: outcome, evidence };
+}
+
+function requireInactiveWorkflow(
+  workflow: JobCreateWorkflow
+): InactiveWorkflow {
+  if (workflow.tag === "awaiting-confirmation") {
+    throw new Error(
+      "Job-create awaiting-confirmation state requires an admitted request handoff."
+    );
+  }
+  return workflow;
 }

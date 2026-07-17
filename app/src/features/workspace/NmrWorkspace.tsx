@@ -201,11 +201,14 @@ import {
   startNewJobCreate,
   stopTrackingJobCreate,
   stopWaitingForJobCreate,
+  type JobCreateAwaitingWorkflow,
   type JobCreateDraft,
   type JobCreateEditingWorkflow,
   type JobCreateIdentity,
   type JobCreateRetryDecision,
+  type JobCreateSettledWorkflow,
   type JobCreateSigningWorkflow,
+  type JobCreateUnconfirmedWorkflow,
   type JobCreateWorkflow,
   type PreparedJobCreateAttempt
 } from "./job-create-workflow";
@@ -456,14 +459,6 @@ type JobCancellationDeveloperSnapshot = DeveloperSnapshot<"job-cancellation">;
 type MutationDeveloperSnapshot =
   | JobCreateDeveloperSnapshot
   | JobCancellationDeveloperSnapshot;
-type JobCreateAwaitingWorkflow = Extract<
-  JobCreateWorkflow,
-  { tag: "awaiting-confirmation" }
->;
-type JobCreateSettledWorkflow = Extract<
-  JobCreateWorkflow,
-  { tag: "unconfirmed" | "rejected" | "committed" }
->;
 type MutationDeveloperEvidence = MutationEvidenceLedger<
   MutationOwner,
   MutationDeveloperSnapshot
@@ -927,14 +922,19 @@ export function NmrWorkspace({
 
   function stopWaitingForJobCreateAndReviseDetails(
     awaiting: JobCreateAwaitingWorkflow,
-    stopped: Extract<JobCreateWorkflow, { tag: "unconfirmed" }>,
+    stopped: JobCreateUnconfirmedWorkflow,
     revise: (snapshot: JobCreateDeveloperSnapshot) => JobCreateDeveloperSnapshot
   ) {
-    const runId = readJobCreateRuntime().activeHandoffRunId;
+    const runtime = readJobCreateRuntime();
+    if (
+      runtime.workflow.tag !== "awaiting-confirmation" ||
+      runtime.workflow !== awaiting
+    ) return;
+    const runId = runtime.activeHandoffRunId;
+    if (runId === undefined) return;
     reviseJobCreateRuntime((current) =>
       stopWaitingForJobCreateRuntime(current, awaiting, stopped, revise)
     );
-    if (runId === undefined) return;
     revisePublishedDeveloperSnapshot(
       runId,
       "job-create",
@@ -2194,8 +2194,9 @@ export function NmrWorkspace({
   }
 
   function stopWaitingForJobCancellation() {
-    const state = readJobCancellation();
-    if (state.status !== "running") return;
+    const runtime = readJobCancellationRuntime();
+    if (runtime.workflow.status !== "running") return;
+    const state = runtime.workflow;
     signedRequestLifetimes.cancel("job-cancellation");
     const stopped = stopWaitingForJobCancellationState(state);
     const revise = (snapshot: JobCancellationDeveloperSnapshot) => ({
@@ -2206,7 +2207,7 @@ export function NmrWorkspace({
         message: "Stopped waiting for the Job-cancellation response."
       }
     });
-    const requestRunId = readJobCancellationRuntime().activeHandoffRunId;
+    const requestRunId = runtime.activeHandoffRunId;
     reviseJobCancellationRuntime((current) =>
       stopWaitingForJobCancellationRuntime(current, state, stopped, revise)
     );
@@ -2820,9 +2821,10 @@ export function NmrWorkspace({
   }
 
   function stopWaitingForJobSubmission() {
-    if (jobCreate.tag !== "awaiting-confirmation") return;
+    const current = readJobCreate();
+    if (current.tag !== "awaiting-confirmation") return;
     signedRequestLifetimes.cancel("job-create");
-    const stopped = stopWaitingForJobCreate(jobCreate);
+    const stopped = stopWaitingForJobCreate(current);
     const revise = (snapshot: JobCreateDeveloperSnapshot) => ({
       ...snapshot,
       outcome: {
@@ -2831,7 +2833,7 @@ export function NmrWorkspace({
         message: jobCreateMessage(stopped)
       }
     });
-    stopWaitingForJobCreateAndReviseDetails(jobCreate, stopped, revise);
+    stopWaitingForJobCreateAndReviseDetails(current, stopped, revise);
     verboseLog({
       enabled: readCurrentVerboseLogging(),
       label: "job-create",
