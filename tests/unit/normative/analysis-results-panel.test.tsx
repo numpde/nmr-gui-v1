@@ -13,11 +13,11 @@ import { requireResourceRef } from "../../../src/api/resource-ref";
 import { testAnalysisResultListCursor } from "../helpers/list-cursor-token";
 import {
   AnalysisResultsPanel
-} from "../../../src/features/analysis-results/AnalysisResultsPanel";
+} from "../../../src/features/workspace/AnalysisResultsPanel";
 import {
   type AnalysisResultListState,
   type AnalysisResultReadState
-} from "../../../src/features/analysis-results/analysis-result-state";
+} from "../../../src/features/workspace/analysis-result-state";
 import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
 
 const resultRef = (hex: string) =>

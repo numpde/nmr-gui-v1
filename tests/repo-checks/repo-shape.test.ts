@@ -655,7 +655,7 @@ describe("repository shape", () => {
     );
 
     expect(directJsonParseOwners).toEqual([
-      "app/src/features/analysis-results/AnalysisResultsPanel.tsx",
+      "app/src/features/workspace/AnalysisResultsPanel.tsx",
       "app/src/protocol/strict-json.ts"
     ]);
   });

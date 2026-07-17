@@ -161,7 +161,7 @@ import {
   problemSummary,
   type ProblemResponseEvidence
 } from "../../problem/problem-response";
-import { AnalysisResultsPanel } from "../analysis-results/AnalysisResultsPanel";
+import { AnalysisResultsPanel } from "./AnalysisResultsPanel";
 import { RelativeTime } from "../RelativeTime";
 import {
   admitAnalysisResultRead,
@@ -176,7 +176,7 @@ import {
   type AnalysisResultPageTarget,
   type AnalysisResultReadTarget,
   type AnalysisResultReadState
-} from "../analysis-results/analysis-result-state";
+} from "./analysis-result-state";
 import { useFocusOwnership } from "../focus-ownership";
 import {
   beginJobCreateSigning,

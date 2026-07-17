@@ -14,7 +14,7 @@ import {
   analysisResultReadRetryTarget,
   analysisResultReadTarget,
   type AnalysisResultListState
-} from "../../../src/features/analysis-results/analysis-result-state";
+} from "../../../src/features/workspace/analysis-result-state";
 import { admitReadTarget } from "../../../src/features/workspace/page-target";
 import {
   admittedJobRequestScope,

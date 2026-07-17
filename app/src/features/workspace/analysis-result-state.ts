@@ -12,13 +12,13 @@ import {
   pageTarget,
   type PageTarget,
   type ReadTarget
-} from "../workspace/page-target";
+} from "./page-target";
 import {
   jobRequestScope,
   sameJobRequestScope,
   type JobRequestScope
-} from "../workspace/job-request-scope";
-import type { ReadUpdate } from "../workspace/read-update";
+} from "./job-request-scope";
+import type { ReadUpdate } from "./read-update";
 
 type AnalysisResultFailure = JobRequestScope & {
   status: "error";

@@ -8,7 +8,7 @@ import { RelativeTime } from "../RelativeTime";
 import {
   sameJobRequestScope,
   type JobRequestScope
-} from "../workspace/job-request-scope";
+} from "./job-request-scope";
 import {
   analysisResultPageTarget,
   analysisResultRequestScope,
