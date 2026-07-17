@@ -28,6 +28,11 @@ export type PublicApiOperation = {
 
 export type PublicApiMethod = "get" | "patch" | "post" | "put";
 
+export type PublicContractComponentSource = Readonly<{
+  getSchema: (name: string) => Record<string, unknown> | undefined;
+  getResponse: (name: string) => Record<string, unknown> | undefined;
+}>;
+
 declare const publicComponentSchemaIdBrand: unique symbol;
 export type PublicComponentSchemaId<Name extends string> = string & {
   readonly [publicComponentSchemaIdBrand]: Name;
@@ -50,6 +55,20 @@ export type PublicStringExclusionContract = Readonly<PublicStringShape & {
 }>;
 
 export const PUBLIC_API_CONTRACT = readPublicApiContract(apiContract);
+export const PUBLIC_CONTRACT_COMPONENT_SOURCE =
+  createPublicContractComponentSource(PUBLIC_API_CONTRACT);
+
+export function createPublicContractComponentSource(
+  value: unknown
+): PublicContractComponentSource {
+  const contract = readPublicApiContract(value);
+  return Object.freeze({
+    getSchema: (name: string) =>
+      getPublicComponent(contract, "schemas", name),
+    getResponse: (name: string) =>
+      getPublicComponent(contract, "responses", name)
+  });
+}
 
 export function requirePublicApiOperation(
   path: string,
@@ -80,23 +99,24 @@ export function requirePublicOperationAction(
 export function getPublicComponentSchema(
   name: string
 ): Record<string, unknown> | undefined {
-  const components = PUBLIC_API_CONTRACT.components;
-  if (!isRecord(components) || !isRecord(components.schemas)) {
-    return undefined;
-  }
-  const schema = components.schemas[name];
-  return isRecord(schema) ? schema : undefined;
+  return PUBLIC_CONTRACT_COMPONENT_SOURCE.getSchema(name);
 }
 
 export function getPublicComponentResponse(
   name: string
 ): Record<string, unknown> | undefined {
-  const components = PUBLIC_API_CONTRACT.components;
-  if (!isRecord(components) || !isRecord(components.responses)) {
-    return undefined;
-  }
-  const response = components.responses[name];
-  return isRecord(response) ? response : undefined;
+  return PUBLIC_CONTRACT_COMPONENT_SOURCE.getResponse(name);
+}
+
+function getPublicComponent(
+  contract: PublicApiContract,
+  group: "responses" | "schemas",
+  name: string
+): Record<string, unknown> | undefined {
+  const components = contract.components;
+  if (!isRecord(components) || !isRecord(components[group])) return undefined;
+  const component = components[group][name];
+  return isRecord(component) ? component : undefined;
 }
 
 export function requirePublicComponentSchemaId<Name extends string>(

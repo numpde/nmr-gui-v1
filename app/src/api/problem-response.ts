@@ -4,11 +4,11 @@ import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 import { isWellFormedUnicode, utf8ByteLength } from "../protocol/unicode";
 
 import {
-  getPublicComponentResponse,
-  getPublicComponentSchema,
+  PUBLIC_CONTRACT_COMPONENT_SOURCE,
   readPublicStringExclusionContract,
   readPublicStringSchemaContract,
   readPublicStringShape,
+  type PublicContractComponentSource,
   type PublicStringExclusionContract,
   type PublicStringSchemaContract
 } from "./public-contract-source";
@@ -77,8 +77,10 @@ export type ProblemResponseEvidence = {
   contractIssues?: readonly ProblemResponseContractIssue[];
 };
 
-export function getProblemResponseContract(): ProblemResponseContract {
-  const shape = readAdmittedProblemResponseShape();
+export function createProblemResponseContract(
+  source: PublicContractComponentSource
+): ProblemResponseContract {
+  const shape = readAdmittedProblemResponseShape(source);
   return Object.freeze({
     cacheControl: shape.cacheControl,
     contentType: shape.contentType,
@@ -97,6 +99,14 @@ export function getProblemResponseContract(): ProblemResponseContract {
       bodyText: string
     ) => decodeProblemResponse(shape, status, contentType, bodyText)
   });
+}
+
+const PROBLEM_RESPONSE_CONTRACT = createProblemResponseContract(
+  PUBLIC_CONTRACT_COMPONENT_SOURCE
+);
+
+export function getProblemResponseContract(): ProblemResponseContract {
+  return PROBLEM_RESPONSE_CONTRACT;
 }
 
 export function problemResponseEvidence(
@@ -288,20 +298,26 @@ function problemFromInformativeJson(
   };
 }
 
-function readAdmittedProblemResponseShape(): AdmittedProblemResponseShape {
+function readAdmittedProblemResponseShape(
+  source: PublicContractComponentSource
+): AdmittedProblemResponseShape {
   const standardResponse = requireProblemResponseComponent(
+    source,
     "ProblemResponse",
     "ProblemDetailsV1"
   );
   const inputResponse = requireProblemResponseComponent(
+    source,
     "InputProblemResponse",
     "InputProblemDetailsV1"
   );
   const standardProperties = requireClosedProblemSchema(
+    source,
     "ProblemDetailsV1",
     ["type", "title", "status", "instance", "request_id"]
   );
   const inputProperties = requireClosedProblemSchema(
+    source,
     "InputProblemDetailsV1",
     ["type", "title", "status", "instance", "request_id", "code", "detail"]
   );
@@ -353,7 +369,7 @@ function readAdmittedProblemResponseShape(): AdmittedProblemResponseShape {
       minimum: standardStatus.minimum,
       maximum: standardStatus.maximum
     },
-    inputStatuses,
+    inputStatuses: Object.freeze([...inputStatuses]),
     code: requireStringPattern(inputProperties.code),
     detail: requireDisallowedStringPattern(inputProperties.detail)
   };
@@ -366,10 +382,11 @@ type ProblemResponseBoundary = Readonly<{
 }>;
 
 function requireProblemResponseComponent(
+  source: PublicContractComponentSource,
   responseName: string,
   schemaName: string
 ): ProblemResponseBoundary {
-  const response = getPublicComponentResponse(responseName);
+  const response = source.getResponse(responseName);
   const headers = response?.headers;
   const cacheControl = isRecord(headers) ? headers["Cache-Control"] : undefined;
   const requestId = isRecord(headers) ? headers["X-Request-ID"] : undefined;
@@ -413,10 +430,11 @@ function requireProblemResponseComponent(
 }
 
 function requireClosedProblemSchema(
+  source: PublicContractComponentSource,
   schemaName: string,
   keys: readonly string[]
 ): Record<string, unknown> {
-  const schema = getPublicComponentSchema(schemaName);
+  const schema = source.getSchema(schemaName);
   if (
     schema === undefined ||
     !hasExactKeys(schema, [

@@ -2,10 +2,16 @@ import { describe, expect, it } from "vitest";
 
 import { isPublicNonEmptyText } from "../../../src/api/api-scalars";
 import { createApiClient } from "../../../src/api/client";
-import { decodeProblemResponseEnvelope } from "../../../src/api/problem-response";
 import {
-  getPublicComponentSchema,
-  requirePublicStringExclusionContract
+  createProblemResponseContract,
+  decodeProblemResponseEnvelope,
+  type ProblemResponseContract
+} from "../../../src/api/problem-response";
+import {
+  createPublicContractComponentSource,
+  PUBLIC_API_CONTRACT,
+  readPublicStringExclusionContract,
+  type PublicContractComponentSource
 } from "../../../src/api/public-contract-source";
 
 const decodeProblem = (
@@ -21,30 +27,25 @@ describe("source boundary modules", () => {
       expect(isPublicNonEmptyText(value)).toBe(false);
     }
 
-    const schema = getPublicComponentSchema("NonEmptyText");
+    const { source } = clonedComponentSource();
+    const schema = source.getSchema("NonEmptyText");
     const exclusion = schema?.not as Record<string, unknown> | undefined;
     if (schema === undefined || exclusion === undefined) {
       throw new Error("Missing NonEmptyText exclusion test fixture.");
     }
-    const originalPattern = exclusion.pattern;
     exclusion.pattern = "forbidden";
-    try {
-      const contract = requirePublicStringExclusionContract("NonEmptyText");
-      expect(contract.matches("allowed")).toBe(true);
-      expect(contract.matches("contains forbidden text")).toBe(false);
-      expect(contract.matches(42)).toBe(false);
-    } finally {
-      exclusion.pattern = originalPattern;
-    }
+    const contract = readPublicStringExclusionContract(
+      schema,
+      "API contract NonEmptyText"
+    );
+    expect(contract.matches("allowed")).toBe(true);
+    expect(contract.matches("contains forbidden text")).toBe(false);
+    expect(contract.matches(42)).toBe(false);
 
     schema.pattern = "^allowed";
-    try {
-      expect(() =>
-        requirePublicStringExclusionContract("NonEmptyText")
-      ).toThrow("one valid excluded string pattern");
-    } finally {
-      delete schema.pattern;
-    }
+    expect(() =>
+      readPublicStringExclusionContract(schema, "API contract NonEmptyText")
+    ).toThrow("one valid excluded string pattern");
   });
 
   it("builds API URLs from runtime config", () => {
@@ -134,69 +135,134 @@ describe("source boundary modules", () => {
   });
 
   it("derives the input-Problem status partition from the public contract", () => {
-    const standardStatus = problemSchemaProperty("ProblemDetailsV1", "status");
-    const inputStatus = problemSchemaProperty("InputProblemDetailsV1", "status");
+    const { source } = clonedComponentSource();
+    const standardStatus = problemSchemaProperty(
+      source,
+      "ProblemDetailsV1",
+      "status"
+    );
+    const inputStatus = problemSchemaProperty(
+      source,
+      "InputProblemDetailsV1",
+      "status"
+    );
     const excluded = standardStatus.not as { enum: number[] };
     const inputStatuses = inputStatus.enum as number[];
     excluded.enum.push(422);
     inputStatuses.push(422);
-    try {
-      expect(
-        decodeProblem(
-          422,
-          "application/problem+json",
-          JSON.stringify({
-            status: 422,
-            title: "Invalid request input",
-            type: "urn:nmr-api:problem:invalid-input",
-            instance: "urn:nmr-api:request:req-422",
-            request_id: "req-422",
-            code: "invalid_specification",
-            detail: "The specification could not be interpreted."
-          })
-        )
-      ).toMatchObject({
-        status: 422,
-        code: "invalid_specification"
-      });
-    } finally {
-      excluded.enum.pop();
-      inputStatuses.pop();
-    }
+    const contract = createProblemResponseContract(source);
+    expect(
+      decodeProblemWith(
+        contract,
+        422,
+        "application/problem+json",
+        JSON.stringify({
+          status: 422,
+          title: "Invalid request input",
+          type: "urn:nmr-api:problem:invalid-input",
+          instance: "urn:nmr-api:request:req-422",
+          request_id: "req-422",
+          code: "invalid_specification",
+          detail: "The specification could not be interpreted."
+        })
+      )
+    ).toMatchObject({
+      status: 422,
+      code: "invalid_specification"
+    });
   });
 
   it("derives shared Problem field bounds from the public contract", () => {
-    const standardTitle = problemSchemaProperty("ProblemDetailsV1", "title");
-    const inputTitle = problemSchemaProperty("InputProblemDetailsV1", "title");
-    const standardMaximum = standardTitle.maxLength;
-    const inputMaximum = inputTitle.maxLength;
+    const { source } = clonedComponentSource();
+    const standardTitle = problemSchemaProperty(
+      source,
+      "ProblemDetailsV1",
+      "title"
+    );
+    const inputTitle = problemSchemaProperty(
+      source,
+      "InputProblemDetailsV1",
+      "title"
+    );
     standardTitle.maxLength = 4;
     inputTitle.maxLength = 4;
-    try {
-      expect(
-        decodeProblemResponseEnvelope(
-          403,
-          "application/problem+json",
-          JSON.stringify({
-            status: 403,
-            title: "Denied",
-            type: "urn:nmr-api:problem:denied",
-            instance: "urn:nmr-api:request:req-403",
-            request_id: "req-403"
-          })
-        )
-      ).toMatchObject({
-        source: "informative-problem-json",
-        problem: {
+    const contract = createProblemResponseContract(source);
+    expect(
+      contract.decode(
+        403,
+        "application/problem+json",
+        JSON.stringify({
           status: 403,
           title: "Denied",
-          type: "urn:nmr-api:problem:denied"
-        }
-      });
-    } finally {
-      standardTitle.maxLength = standardMaximum;
-      inputTitle.maxLength = inputMaximum;
+          type: "urn:nmr-api:problem:denied",
+          instance: "urn:nmr-api:request:req-403",
+          request_id: "req-403"
+        })
+      )
+    ).toMatchObject({
+      source: "informative-problem-json",
+      problem: {
+        status: 403,
+        title: "Denied",
+        type: "urn:nmr-api:problem:denied"
+      }
+    });
+  });
+
+  it("admits an immutable Problem projection from its component source", () => {
+    const { source } = clonedComponentSource();
+    const inputTitle = problemSchemaProperty(
+      source,
+      "InputProblemDetailsV1",
+      "title"
+    );
+    const inputStatus = problemSchemaProperty(
+      source,
+      "InputProblemDetailsV1",
+      "status"
+    );
+    const contract = createProblemResponseContract(source);
+
+    inputTitle.maxLength = 1;
+    (inputStatus.enum as number[]).push(422);
+
+    expect(contract.expectedResponseRef("400")).toBe(
+      "#/components/responses/InputProblemResponse"
+    );
+    expect(contract.expectedResponseRef("422")).toBe(
+      "#/components/responses/ProblemResponse"
+    );
+    expect(
+      contract.decode(
+        400,
+        "application/problem+json",
+        JSON.stringify({
+          status: 400,
+          title: "Invalid request input",
+          type: "urn:nmr-api:problem:invalid-input",
+          instance: "urn:nmr-api:request:req-400",
+          request_id: "req-400",
+          code: "invalid_project_ref",
+          detail: "project_ref is invalid."
+        })
+      )
+    ).toMatchObject({
+      source: "problem-json",
+      problem: { title: "Invalid request input" }
+    });
+  });
+
+  it("fails closed when the injected Problem components are incomplete", () => {
+    const { source } = clonedComponentSource();
+    const response = source.getResponse("ProblemResponse");
+    if (response === undefined) {
+      throw new Error("Missing ProblemResponse test fixture.");
     }
+    delete response.headers;
+
+    expect(() => createProblemResponseContract(source)).toThrow(
+      "API contract Problem responses must keep their reviewed status-partitioned shapes."
+    );
   });
 
   it("accepts only bounded visible-ASCII Problem request identifiers", () => {
@@ -310,14 +376,31 @@ describe("source boundary modules", () => {
 });
 
 function problemSchemaProperty(
+  source: PublicContractComponentSource,
   schemaName: string,
   propertyName: string
 ): Record<string, unknown> {
-  const schema = getPublicComponentSchema(schemaName);
+  const schema = source.getSchema(schemaName);
   const properties = schema?.properties as Record<string, unknown> | undefined;
   const property = properties?.[propertyName];
   if (typeof property !== "object" || property === null) {
     throw new Error(`Missing ${schemaName}.${propertyName} test fixture.`);
   }
   return property as Record<string, unknown>;
+}
+
+function clonedComponentSource(): {
+  source: PublicContractComponentSource;
+} {
+  const contract = structuredClone(PUBLIC_API_CONTRACT);
+  return { source: createPublicContractComponentSource(contract) };
+}
+
+function decodeProblemWith(
+  contract: ProblemResponseContract,
+  status: number,
+  contentType: string | null,
+  bodyText: string
+) {
+  return contract.decode(status, contentType, bodyText).problem;
 }
