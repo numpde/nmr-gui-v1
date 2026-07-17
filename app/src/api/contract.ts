@@ -276,7 +276,6 @@ type AuthenticationVerificationOperation = {
 };
 
 export function getAuthenticationVerificationOperation(): AuthenticationVerificationOperation {
-  getProblemResponseContract();
   const pathItem = publicApiContract.paths[AUTHENTICATION_VERIFICATION_PATH_TEMPLATE];
   if (!isRecord(pathItem) || pathItem.parameters !== undefined) {
     throw new Error(
@@ -619,7 +618,6 @@ function getJobAnalysisResultListContractOperation(): PublicApiOperation {
 }
 
 function getJobAnalysisResultReadContractOperation(): PublicApiOperation {
-  getProblemResponseContract();
   const operation = getContractGetOperation(
     JOB_ANALYSIS_RESULT_READ_PATH_TEMPLATE,
     "job-analysis-result-read"
@@ -718,7 +716,6 @@ function assertDiscoveryGetOperation(
   operation: PublicApiOperation,
   operationName: string
 ): void {
-  getProblemResponseContract();
   if (
     !operationRequiresNmrHttpSignatures(operation) ||
     operation["x-nmr-requires-content-digest"] !== false ||
@@ -733,7 +730,6 @@ function assertDiscoveryGetOperation(
 }
 
 function getJobCreateContractOperation(): PublicApiOperation {
-  getProblemResponseContract();
   const operation = requirePublicApiOperation(JOB_CREATE_PATH_TEMPLATE, "post");
   if (
     !operationRequiresNmrHttpSignatures(operation) ||
@@ -818,7 +814,6 @@ function getJobCreateContractOperation(): PublicApiOperation {
 }
 
 function getJobCancellationContractOperation(): PublicApiOperation {
-  getProblemResponseContract();
   const operation = requirePublicApiOperation(
     JOB_CANCELLATION_PATH_TEMPLATE,
     "put"
@@ -955,7 +950,6 @@ function isUniqueHttpStatusArray(value: unknown): value is number[] {
 }
 
 function getJobListContractOperation(): PublicApiOperation {
-  getProblemResponseContract();
   const operation = getContractGetOperation(JOB_LIST_PATH_TEMPLATE, "job-list");
   if (
     !operationRequiresNmrHttpSignatures(operation) ||
@@ -1031,7 +1025,6 @@ function getJobListContractOperation(): PublicApiOperation {
 }
 
 function getJobReadContractOperation(): PublicApiOperation {
-  getProblemResponseContract();
   const operation = getContractGetOperation(JOB_READ_PATH_TEMPLATE, "job-read");
   if (
     operation["x-nmr-route-name"] !== "job_read" ||
