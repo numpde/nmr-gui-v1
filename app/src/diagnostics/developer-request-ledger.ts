@@ -10,6 +10,11 @@ export type DeveloperRequestHistoryEntry<Snapshot> = {
   snapshot: Snapshot;
 };
 
+export type DeveloperRequestRun = Readonly<{
+  requestRunId: number;
+  startedAt: string;
+}>;
+
 type OwnedSnapshot = {
   owner: string;
 };
@@ -57,24 +62,35 @@ export function useDeveloperRequestLedger<Snapshot extends OwnedSnapshot>(
       : readHistory().find((entry) => entry.requestRunId === requestRunId);
   }
 
-  function begin(): number {
+  function begin(): DeveloperRequestRun {
     nextRequestRunId.current += 1;
-    focus(nextRequestRunId.current);
-    return nextRequestRunId.current;
+    const requestRunId = nextRequestRunId.current;
+    focus(requestRunId);
+    return { requestRunId, startedAt: now() };
   }
 
-  function publish(snapshot: Snapshot, requestRunId: number) {
+  function publish(snapshot: Snapshot, run: DeveloperRequestRun) {
     reviseHistory((current) =>
-      retainDeveloperRequest(current, requestRunId, now(), snapshot)
+      retainDeveloperRequest(
+        current,
+        run.requestRunId,
+        run.startedAt,
+        snapshot
+      )
     );
-    if (nextRequestRunId.current === requestRunId) focus(requestRunId);
+    if (nextRequestRunId.current === run.requestRunId) {
+      focus(run.requestRunId);
+    }
   }
 
-  function publishOrClear(snapshot: Snapshot | null, requestRunId: number) {
+  function publishOrClear(
+    snapshot: Snapshot | null,
+    run: DeveloperRequestRun
+  ) {
     if (snapshot === null) {
-      if (readFocusedRequestRunId() === requestRunId) focus(null);
+      if (readFocusedRequestRunId() === run.requestRunId) focus(null);
     } else {
-      publish(snapshot, requestRunId);
+      publish(snapshot, run);
     }
   }
 

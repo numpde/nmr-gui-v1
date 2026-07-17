@@ -89,12 +89,12 @@ describe("developer request ledger", () => {
     );
 
     act(() => {
-      const requestRunId = result.current.begin();
+      const run = result.current.begin();
       const snapshot: Snapshot = { owner: "read", status: "pending" };
-      result.current.publish(snapshot, requestRunId);
+      result.current.publish(snapshot, run);
       result.current.settleWhenAborted(
         snapshot,
-        requestRunId,
+        run.requestRunId,
         controller.signal,
         (current) => ({ ...current, status: "stopped" })
       );
@@ -102,5 +102,25 @@ describe("developer request ledger", () => {
     });
 
     expect(result.current.history[0]?.snapshot.status).toBe("stopped");
+  });
+
+  it("timestamps a request when its run begins, not when details arrive", () => {
+    const timestamps = [
+      "2026-07-16T16:00:00Z",
+      "2026-07-16T16:00:30Z"
+    ];
+    const { result } = renderHook(() =>
+      useDeveloperRequestLedger<{ owner: string }>(() => timestamps.shift()!)
+    );
+
+    act(() => {
+      const run = result.current.begin();
+      result.current.publish({ owner: "read" }, run);
+    });
+
+    expect(result.current.history[0]?.startedAt).toBe(
+      "2026-07-16T16:00:00Z"
+    );
+    expect(timestamps).toEqual(["2026-07-16T16:00:30Z"]);
   });
 });

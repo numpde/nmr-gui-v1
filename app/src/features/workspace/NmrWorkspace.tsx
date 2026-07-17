@@ -149,7 +149,8 @@ import type { RuntimeConfig } from "../../config/runtime-config";
 import {
   DEVELOPER_REQUEST_HISTORY_LIMIT,
   useDeveloperRequestLedger,
-  type DeveloperRequestHistoryEntry
+  type DeveloperRequestHistoryEntry,
+  type DeveloperRequestRun
 } from "../../diagnostics/developer-request-ledger";
 import { developerSnapshotUrl } from "../../diagnostics/developer-snapshot-url";
 import { verboseLog } from "../../diagnostics/verbose-log";
@@ -474,8 +475,7 @@ type MutationDeveloperEvidence = MutationEvidenceLedger<
   MutationOwner,
   MutationDeveloperSnapshot
 >;
-type SignedRequestRun<Owner extends SignedRequestOwner> = {
-  requestRunId: number;
+type SignedRequestRun<Owner extends SignedRequestOwner> = DeveloperRequestRun & {
   lease: RequestLease<Owner>;
 };
 
@@ -680,8 +680,8 @@ export function NmrWorkspace({
     history: developerRequestHistory,
     focusedRequest: focusedDeveloperRequest,
     begin: beginDeveloperRequestRun,
-    publish: publishDeveloperSnapshotByRunId,
-    publishOrClear: publishDeveloperSnapshotOrClearByRunId,
+    publish: publishDeveloperSnapshot,
+    publishOrClear: publishDeveloperSnapshotOrClear,
     revise: revisePublishedDeveloperSnapshot,
     settleWhenAborted: settlePublishedDeveloperRequestWhenAborted,
     readFocusedRequest: readFocusedDeveloperRequest,
@@ -693,7 +693,7 @@ export function NmrWorkspace({
     owner: Owner
   ): SignedRequestRun<Owner> {
     return {
-      requestRunId: beginDeveloperRequestRun(),
+      ...beginDeveloperRequestRun(),
       lease: signedRequestLifetimes.begin(owner)
     };
   }
@@ -733,7 +733,7 @@ export function NmrWorkspace({
     snapshot: DeveloperSnapshot<Owner>,
     request: SignedRequestRun<Owner>
   ) {
-    publishDeveloperSnapshotByRunId(snapshot, request.requestRunId);
+    publishDeveloperSnapshot(snapshot, request);
   }
   function publishSignedRequestSnapshotOrClear<
     Owner extends SignedRequestOwner
@@ -741,10 +741,7 @@ export function NmrWorkspace({
     snapshot: DeveloperSnapshot<Owner> | null,
     request: SignedRequestRun<Owner>
   ) {
-    publishDeveloperSnapshotOrClearByRunId(
-      snapshot,
-      request.requestRunId
-    );
+    publishDeveloperSnapshotOrClear(snapshot, request);
   }
   const mutationDeveloperEvidence: MutationDeveloperEvidence = {
     ...(jobCancellationRuntime.evidence === undefined
