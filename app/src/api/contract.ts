@@ -286,22 +286,22 @@ export const JOB_ANALYSIS_RESULT_READ_RESPONSE_KEYS = [
 ] as const;
 const CONTENT_DIGEST_PARAMETER_REF =
   "#/components/parameters/ContentDigestHeader";
-type ApiOperation<Method extends "GET" | "PATCH" | "POST" | "PUT"> = {
+type ApiOperation<Method extends "GET" | "PATCH" | "POST" | "PUT"> = Readonly<{
   method: Method;
   pathTemplate: string;
   maxResponseBytes: number;
-};
+}>;
 
-type AuthenticationVerificationOperation = {
+type AuthenticationVerificationOperation = Readonly<{
   method: "GET";
   pathTemplate: typeof AUTHENTICATION_VERIFICATION_PATH_TEMPLATE;
-  success: {
+  success: Readonly<{
     kind: "no-content";
     httpStatus: 204;
     cacheControl: "no-store";
     maxResponseBytes: number;
-  };
-};
+  }>;
+}>;
 
 export type JobCancellationContract = Readonly<{
   operation: ApiOperation<"PUT">;
@@ -346,16 +346,16 @@ export function createAuthenticationVerificationOperation(
       "API contract authentication-verification operation must remain an exact signed no-content boundary."
     );
   }
-  return {
+  return Object.freeze({
     method: "GET",
     pathTemplate: AUTHENTICATION_VERIFICATION_PATH_TEMPLATE,
-    success: {
+    success: Object.freeze({
       kind: "no-content",
       httpStatus: 204,
       cacheControl: "no-store",
       maxResponseBytes
-    }
-  };
+    })
+  });
 }
 
 const AUTHENTICATION_VERIFICATION_OPERATION =

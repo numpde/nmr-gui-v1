@@ -38,6 +38,8 @@ describe("authentication verification", () => {
         maxResponseBytes: 4096
       }
     });
+    expect(Object.isFrozen(getAuthenticationVerificationOperation())).toBe(true);
+    expect(Object.isFrozen(getAuthenticationVerificationOperation().success)).toBe(true);
   });
 
   it("accepts additive Problem responses but not a new success meaning", () => {
