@@ -1,18 +1,15 @@
 import { isWellFormedUnicode } from "../protocol/unicode";
 import {
-  getPublicComponentSchema,
   requirePublicStringExclusionContract
 } from "./public-contract-source";
 
 const PUBLIC_NON_EMPTY_TEXT_CONTRACT =
   requirePublicStringExclusionContract("NonEmptyText");
 if (
-  PUBLIC_NON_EMPTY_TEXT_CONTRACT.minLength !== 1 ||
-  getPublicComponentSchema("NonEmptyText")?.["x-nmr-runtime-validator"] !==
-    "require_non_empty_text"
+  PUBLIC_NON_EMPTY_TEXT_CONTRACT.minLength !== 1
 ) {
   throw new Error(
-    "API contract NonEmptyText must remain nonempty and identify its reviewed runtime validator."
+    "API contract NonEmptyText must remain nonempty."
   );
 }
 

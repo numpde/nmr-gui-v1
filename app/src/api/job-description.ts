@@ -1,18 +1,9 @@
 import {
-  getPublicComponentSchema,
   requireBoundedPublicStringExclusionContract
 } from "./public-contract-source";
 
 const JOB_DESCRIPTION_CONTRACT =
   requireBoundedPublicStringExclusionContract("JobDescription");
-if (
-  getPublicComponentSchema("JobDescription")?.["x-nmr-runtime-validator"] !==
-    "require_job_description"
-) {
-  throw new Error(
-    "API contract JobDescription must identify its reviewed runtime validator."
-  );
-}
 
 declare const jobDescriptionBrand: unique symbol;
 export type JobDescription = string & {

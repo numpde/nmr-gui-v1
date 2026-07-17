@@ -506,7 +506,7 @@ function getProjectListContractOperation(): PublicApiOperation {
       "next_cursor",
       "ProjectListCursorToken"
     ) ||
-    !hasProjectRefRuntimeValidator()
+    !hasProjectRefSchemaContract()
   ) {
     throw new Error(
       "API contract project-list operation and schemas must keep the reviewed shapes."
@@ -580,9 +580,9 @@ function getAnalysisKindListContractOperation(): PublicApiOperation {
       "next_cursor",
       "AnalysisKindListCursorToken"
     ) ||
-    !hasProjectRefRuntimeValidator() ||
-    !hasAnalysisKindRefRuntimeValidator() ||
-    !hasAnalysisKindNameRuntimeValidator()
+    !hasProjectRefSchemaContract() ||
+    !hasAnalysisKindRefSchemaContract() ||
+    !hasAnalysisKindNameSchemaContract()
   ) {
     throw new Error(
       "API contract analysis-kind-list operation and schemas must keep the reviewed shapes."
@@ -657,7 +657,7 @@ function getJobAnalysisResultListContractOperation(): PublicApiOperation {
       "AnalysisResultListCursorToken"
     ) ||
     !hasAnalysisResultItemSchema() ||
-    !hasJobRefRuntimeValidator()
+    !hasJobRefSchemaContract()
   ) {
     throw new Error(
       "API contract job-analysis-result-list operation and schemas must keep the reviewed shapes."
@@ -711,7 +711,7 @@ function getJobAnalysisResultReadContractOperation(): PublicApiOperation {
       JOB_ANALYSIS_RESULT_READ_RESPONSE_KEYS
     ) ||
     !hasAnalysisResultReadResponseSchema() ||
-    !hasJobRefRuntimeValidator()
+    !hasJobRefSchemaContract()
   ) {
     throw new Error(
       "API contract job-analysis-result-read operation and schema must keep the reviewed shape."
@@ -881,12 +881,12 @@ function getJobCreateContractOperation(): PublicApiOperation {
       "specification_fingerprint",
       "Fingerprint"
     ) ||
-    !hasFingerprintRuntimeValidator() ||
-    !hasAnalysisKindRefRuntimeValidator() ||
-    !hasJobRefRuntimeValidator() ||
-    !hasOperationRefRuntimeValidator() ||
-    !hasPrincipalRefRuntimeValidator() ||
-    !hasProjectRefRuntimeValidator()
+    !hasFingerprintSchemaContract() ||
+    !hasAnalysisKindRefSchemaContract() ||
+    !hasJobRefSchemaContract() ||
+    !hasOperationRefSchemaContract() ||
+    !hasPrincipalRefSchemaContract() ||
+    !hasProjectRefSchemaContract()
   ) {
     throw new Error(
       "API contract job-create schemas must keep the reviewed closed shapes."
@@ -939,7 +939,7 @@ function getJobCancellationContractOperation(): PublicApiOperation {
       JOB_CANCELLATION_RESPONSE_KEYS
     ) ||
     !hasJobCancellationResponseSchema() ||
-    !hasJobRefRuntimeValidator()
+    !hasJobRefSchemaContract()
   ) {
     throw new Error(
       "API contract Job-cancellation operation must remain an exact signed bodyless mutation."
@@ -1168,7 +1168,7 @@ function getJobListContractOperation(): PublicApiOperation {
     ) ||
     !hasJobListResponseJobsSchema() ||
     !hasJobSnapshotSchema() ||
-    !hasProjectRefRuntimeValidator()
+    !hasProjectRefSchemaContract()
   ) {
     throw new Error(
       "API contract job-list response schemas must keep the reviewed closed shapes."
@@ -2134,8 +2134,7 @@ function hasJsonIntegerTreeSchema(): boolean {
   const schema = getComponentSchema(JSON_INTEGER_TREE_SCHEMA);
   if (
     !schema ||
-    !hasExactKeys(schema, ["description", "oneOf"]) ||
-    typeof schema.description !== "string"
+    !hasOnlySchemaKeys(schema, ["oneOf"])
   ) {
     return false;
   }
@@ -2344,9 +2343,9 @@ function hasJobCancellationResponseSchema(): boolean {
   const replayed = properties.replayed;
   const state = properties.state;
   return (
-    hasFingerprintRuntimeValidator() &&
-    hasJobCancellationOperationRefRuntimeValidator() &&
-    hasPrincipalRefRuntimeValidator() &&
+    hasFingerprintSchemaContract() &&
+    hasJobCancellationOperationRefSchemaContract() &&
+    hasPrincipalRefSchemaContract() &&
     hasPropertySchemaRef(
       JOB_CANCELLATION_RESPONSE_SCHEMA,
       "actor_ref",
@@ -2448,12 +2447,12 @@ function hasJobSnapshotSchema(): boolean {
   }
   const state = properties.state;
   return (
-    hasAnalysisKindRefRuntimeValidator() &&
-    hasJobRefRuntimeValidator() &&
-    hasOperationRefRuntimeValidator() &&
-    hasPrincipalRefRuntimeValidator() &&
-    hasProjectRefRuntimeValidator() &&
-    hasFingerprintRuntimeValidator() &&
+    hasAnalysisKindRefSchemaContract() &&
+    hasJobRefSchemaContract() &&
+    hasOperationRefSchemaContract() &&
+    hasPrincipalRefSchemaContract() &&
+    hasProjectRefSchemaContract() &&
+    hasFingerprintSchemaContract() &&
     hasPropertySchemaRef(JOB_SNAPSHOT_SCHEMA, "actor_ref", "PrincipalRef") &&
     hasPropertySchemaRef(
       JOB_SNAPSHOT_SCHEMA,
@@ -2485,115 +2484,97 @@ function hasJobSnapshotSchema(): boolean {
   );
 }
 
-function hasJobRefRuntimeValidator(): boolean {
-  return hasRuntimeStringSchema(
-    "JobRef",
-    "require_job_ref",
-    "bounded"
-  );
+function hasJobRefSchemaContract(): boolean {
+  return hasStringSchemaContract("JobRef", "bounded");
 }
 
-function hasProjectRefRuntimeValidator(): boolean {
-  return hasRuntimeStringSchema(
-    "ProjectRef",
-    "require_project_ref",
-    "bounded"
-  );
+function hasProjectRefSchemaContract(): boolean {
+  return hasStringSchemaContract("ProjectRef", "bounded");
 }
 
-function hasOperationRefRuntimeValidator(): boolean {
-  return hasRuntimeStringSchema(
-    "OperationRef",
-    "require_operation_ref",
-    "bounded"
-  );
+function hasOperationRefSchemaContract(): boolean {
+  return hasStringSchemaContract("OperationRef", "bounded");
 }
 
-function hasPrincipalRefRuntimeValidator(): boolean {
-  return hasRuntimeStringSchema(
-    "PrincipalRef",
-    "require_principal_ref",
-    "bounded"
-  );
+function hasPrincipalRefSchemaContract(): boolean {
+  return hasStringSchemaContract("PrincipalRef", "bounded");
 }
 
-function hasJobCancellationOperationRefRuntimeValidator(): boolean {
-  return hasRuntimeStringSchema(
-    "JobCancellationOperationRef",
-    "require_job_cancellation_operation_ref",
-    "pattern-only"
-  );
+function hasJobCancellationOperationRefSchemaContract(): boolean {
+  return hasStringSchemaContract("JobCancellationOperationRef", "pattern-only");
 }
 
-function hasAnalysisKindNameRuntimeValidator(): boolean {
+function hasAnalysisKindNameSchemaContract(): boolean {
   try {
     const contract = requireBoundedPublicStringExclusionContract(
       "AnalysisKindName"
     );
-    return contract.minLength === 1 &&
-      getComponentSchema("AnalysisKindName")?.["x-nmr-runtime-validator"] ===
-        "require_analysis_kind_name";
+    return contract.minLength === 1;
   } catch {
     return false;
   }
 }
 
-function hasProviderRefRuntimeValidator(): boolean {
-  return hasRuntimeStringSchema(
-    "ProviderRef",
-    "require_provider_ref",
-    "bounded"
-  );
+function hasProviderRefSchemaContract(): boolean {
+  return hasStringSchemaContract("ProviderRef", "bounded");
 }
 
 function hasJobSpecificationSchema(): boolean {
   const schema = getComponentSchema(JOB_SPECIFICATION_SCHEMA);
   return (
     schema !== undefined &&
-    hasExactKeys(schema, [
+    hasOnlySchemaKeys(schema, [
       "$ref",
-      "description",
       "x-nmr-max-canonical-envelope-bytes",
       "x-nmr-schema-id"
     ]) &&
     schema.$ref === `#/components/schemas/${JSON_INTEGER_TREE_SCHEMA}` &&
-    typeof schema.description === "string" &&
-    schema.description.includes("canonical UTF-8 JSON envelope") &&
+    typeof schema["x-nmr-schema-id"] === "string" &&
     isPositiveInteger(schema["x-nmr-max-canonical-envelope-bytes"])
   );
 }
 
-function hasAnalysisKindRefRuntimeValidator(): boolean {
-  return hasRuntimeStringSchema(
-    "AnalysisKindRef",
-    "require_analysis_kind_ref",
-    "bounded"
-  );
+const JSON_SCHEMA_ANNOTATION_KEYS = new Set([
+  "$comment",
+  "deprecated",
+  "description",
+  "examples",
+  "readOnly",
+  "title",
+  "writeOnly"
+]);
+
+function hasOnlySchemaKeys(
+  schema: Record<string, unknown>,
+  requiredSemanticKeys: readonly string[]
+): boolean {
+  const semanticKeys = new Set(requiredSemanticKeys);
+  return requiredSemanticKeys.every((name) => name in schema) &&
+    Object.keys(schema).every(
+      (name) => semanticKeys.has(name) ||
+        JSON_SCHEMA_ANNOTATION_KEYS.has(name) ||
+        name.startsWith("x-")
+    );
 }
 
-function hasFingerprintRuntimeValidator(): boolean {
-  return hasRuntimeStringSchema(
-    "Fingerprint",
-    "require_sha256_fingerprint",
-    "fixed-length"
-  );
+function hasAnalysisKindRefSchemaContract(): boolean {
+  return hasStringSchemaContract("AnalysisKindRef", "bounded");
 }
 
-function hasRuntimeStringSchema(
+function hasFingerprintSchemaContract(): boolean {
+  return hasStringSchemaContract("Fingerprint", "fixed-length");
+}
+
+function hasStringSchemaContract(
   schemaName: string,
-  validatorName: string,
   shape: "pattern-only" | "bounded" | "fixed-length"
 ): boolean {
   try {
     const contract = shape === "pattern-only"
       ? requirePublicStringSchemaContract(schemaName)
       : requireBoundedPublicStringSchemaContract(schemaName);
-    return (
-      (shape !== "fixed-length" ||
-        contract.minLength === contract.maxLength) &&
-      getComponentSchema(schemaName)?.["x-nmr-runtime-validator"] ===
-        validatorName
-    );
+    return shape !== "fixed-length" ||
+      contract.minLength === contract.maxLength;
   } catch {
     return false;
   }
@@ -2650,8 +2631,8 @@ function hasNullablePropertySchemaRef(
 
 function hasAnalysisResultItemSchema(): boolean {
   return (
-    hasFingerprintRuntimeValidator() &&
-    hasProviderRefRuntimeValidator() &&
+    hasFingerprintSchemaContract() &&
+    hasProviderRefSchemaContract() &&
     hasClosedObjectSchema(
       ANALYSIS_RESULT_LIST_ITEM_SCHEMA,
       ANALYSIS_RESULT_LIST_ITEM_KEYS
@@ -2692,7 +2673,7 @@ function hasAnalysisResultItemSchema(): boolean {
 
 function hasAnalysisResultReadResponseSchema(): boolean {
   return (
-    hasFingerprintRuntimeValidator() &&
+    hasFingerprintSchemaContract() &&
     hasPropertySchemaRef(
       JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA,
       "job_ref",

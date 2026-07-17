@@ -1,18 +1,9 @@
 import {
-  getPublicComponentSchema,
   requireBoundedPublicStringExclusionContract
 } from "./public-contract-source";
 
 const ANALYSIS_KIND_NAME_CONTRACT =
   requireBoundedPublicStringExclusionContract("AnalysisKindName");
-if (
-  getPublicComponentSchema("AnalysisKindName")?.["x-nmr-runtime-validator"] !==
-    "require_analysis_kind_name"
-) {
-  throw new Error(
-    "API contract AnalysisKindName must identify its reviewed runtime validator."
-  );
-}
 
 export type AnalysisKindName = string;
 
