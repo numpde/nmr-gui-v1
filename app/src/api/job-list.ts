@@ -44,7 +44,7 @@ export type JobListSuccess = {
 };
 
 export type JobListResult =
-  | { status: "success"; httpStatus: number; response: JobListSuccess }
+  | { status: "success"; httpStatus: 200; response: JobListSuccess }
   | SignedReadFailure;
 
 const FAILURE_MESSAGES = {

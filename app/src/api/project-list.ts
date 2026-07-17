@@ -44,7 +44,7 @@ type ProjectListSuccess = {
 };
 
 export type ProjectListResult =
-  | { status: "success"; httpStatus: number; response: ProjectListSuccess }
+  | { status: "success"; httpStatus: 200; response: ProjectListSuccess }
   | SignedReadFailure;
 
 const FAILURE_MESSAGES = {

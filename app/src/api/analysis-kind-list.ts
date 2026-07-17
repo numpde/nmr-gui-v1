@@ -56,7 +56,7 @@ type AnalysisKindListSuccess = {
 };
 
 export type AnalysisKindListResult =
-  | { status: "success"; httpStatus: number; response: AnalysisKindListSuccess }
+  | { status: "success"; httpStatus: 200; response: AnalysisKindListSuccess }
   | SignedReadFailure;
 
 const FAILURE_MESSAGES = {
