@@ -62,7 +62,7 @@ export type JobAnalysisResultReadSuccess = ExpectedAnalysisResultRead & {
 export type JobAnalysisResultReadResult =
   | {
       status: "success";
-      httpStatus: number;
+      httpStatus: 200;
       response: JobAnalysisResultReadSuccess;
     }
   | {

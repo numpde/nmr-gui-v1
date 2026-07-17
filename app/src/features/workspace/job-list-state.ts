@@ -71,7 +71,7 @@ export type JobListState =
   | (ProjectRequestScope & RunningJobList)
   | (ProjectRequestScope & {
       status: "success";
-      httpStatus: number;
+      httpStatus: 200;
       response: JobListSuccess;
     })
   | JobListFailure;

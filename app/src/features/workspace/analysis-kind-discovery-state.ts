@@ -42,7 +42,7 @@ export type AnalysisKindDiscoveryState =
   | (ProjectRequestScope & RunningAnalysisKindDiscovery)
   | (ProjectRequestScope & {
       status: "success";
-      httpStatus: number;
+      httpStatus: 200;
       analysisKinds: AnalysisKindListItem[];
       nextCursor: AnalysisKindListCursorToken | null;
     })

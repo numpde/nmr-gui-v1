@@ -37,7 +37,7 @@ export type ProjectDiscoveryState =
   | (CredentialRequestScope & RunningProjectDiscovery)
   | (CredentialRequestScope & {
       status: "success";
-      httpStatus: number;
+      httpStatus: 200;
       projects: ProjectListItem[];
       nextCursor: ProjectListCursorToken | null;
     })

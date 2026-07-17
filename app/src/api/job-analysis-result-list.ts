@@ -69,7 +69,7 @@ type JobAnalysisResultListSuccess = {
 export type JobAnalysisResultListResult =
   | {
       status: "success";
-      httpStatus: number;
+      httpStatus: 200;
       response: JobAnalysisResultListSuccess;
     }
   | SignedReadFailure;
