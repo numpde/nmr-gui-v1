@@ -22,18 +22,18 @@ const decodeProblem = (
 
 describe("source boundary modules", () => {
   it("exposes the checked-in contract as an immutable source", () => {
+    const path = PUBLIC_CONTRACT_SOURCE.getPathItem("/v1/jobs");
+    const schema = PUBLIC_CONTRACT_SOURCE.getSchema("ProblemDetailsV1");
+    const properties = schema?.properties;
+
+    expect(Array.isArray(PUBLIC_CONTRACT_SOURCE.security)).toBe(true);
+    expect(path).toBeDefined();
+    expect(schema).toBeDefined();
+    expect(typeof properties).toBe("object");
     expect(Object.isFrozen(PUBLIC_CONTRACT_SOURCE.security)).toBe(true);
-    expect(
-      Object.isFrozen(PUBLIC_CONTRACT_SOURCE.getPathItem("/v1/jobs"))
-    ).toBe(true);
-    expect(
-      Object.isFrozen(PUBLIC_CONTRACT_SOURCE.getSchema("ProblemDetailsV1"))
-    ).toBe(true);
-    expect(
-      Object.isFrozen(
-        PUBLIC_CONTRACT_SOURCE.getSchema("ProblemDetailsV1")?.properties
-      )
-    ).toBe(true);
+    expect(Object.isFrozen(path)).toBe(true);
+    expect(Object.isFrozen(schema)).toBe(true);
+    expect(Object.isFrozen(properties)).toBe(true);
   });
 
   it("derives exclusion-based public text constraints from the API contract", () => {
