@@ -4,7 +4,7 @@ export type PublishedState<State> = Readonly<{
   state: State;
   read: () => State;
   publish: (state: State) => void;
-  revise: (revision: (state: State) => State) => void;
+  revise: (revision: (state: State) => State) => State;
 }>;
 
 export function usePublishedState<State>(
@@ -18,7 +18,9 @@ export function usePublishedState<State>(
     setState(next);
   }, []);
   const revise = useCallback((revision: (value: State) => State) => {
-    publish(revision(current.current));
+    const next = revision(current.current);
+    publish(next);
+    return next;
   }, [publish]);
   return { state, read, publish, revise };
 }

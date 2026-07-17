@@ -769,8 +769,8 @@ export function NmrWorkspace({
     running: JobCancellationRunning,
     snapshot: JobCancellationDeveloperSnapshot,
     request: SignedRequestRun<"job-cancellation">
-  ) {
-    reviseJobCancellationRuntime((current) =>
+  ): boolean {
+    const next = reviseJobCancellationRuntime((current) =>
       recordJobCancellationHandoff(
         current,
         preparing,
@@ -779,7 +779,12 @@ export function NmrWorkspace({
         request.requestRunId
       )
     );
+    if (
+      next.workflow !== running ||
+      next.activeHandoffRunId !== request.requestRunId
+    ) return false;
     publishSignedRequestSnapshot(snapshot, request);
+    return true;
   }
 
   function recordCancellationSettled(
@@ -787,8 +792,8 @@ export function NmrWorkspace({
     outcome: JobCancellationSettled,
     snapshot: JobCancellationDeveloperSnapshot,
     request: SignedRequestRun<"job-cancellation">
-  ) {
-    reviseJobCancellationRuntime((current) =>
+  ): boolean {
+    const next = reviseJobCancellationRuntime((current) =>
       recordJobCancellationSettled(
         current,
         running,
@@ -797,7 +802,12 @@ export function NmrWorkspace({
         request.requestRunId
       )
     );
+    if (
+      next.workflow !== outcome ||
+      next.evidence?.latest.mutationRunId !== request.requestRunId
+    ) return false;
     publishSignedRequestSnapshot(snapshot, request);
+    return true;
   }
 
   function discardCancellationEvidence(workflow?: JobCancellationState) {
@@ -832,10 +842,11 @@ export function NmrWorkspace({
       : replacement;
   }
 
-  function startJobCreateSigning(signing: JobCreateSigningWorkflow) {
-    reviseJobCreateRuntime((current) =>
+  function startJobCreateSigning(signing: JobCreateSigningWorkflow): boolean {
+    const next = reviseJobCreateRuntime((current) =>
       startJobCreateSigningRuntime(current, signing)
     );
+    return next.workflow === signing;
   }
 
   function endJobCreateSigningBeforeHandoff(
@@ -871,8 +882,8 @@ export function NmrWorkspace({
     awaiting: JobCreateAwaitingWorkflow,
     snapshot: JobCreateDeveloperSnapshot,
     request: SignedRequestRun<"job-create">
-  ) {
-    reviseJobCreateRuntime((current) =>
+  ): boolean {
+    const next = reviseJobCreateRuntime((current) =>
       recordJobCreateHandoff(
         current,
         signing,
@@ -881,7 +892,12 @@ export function NmrWorkspace({
         request.requestRunId
       )
     );
+    if (
+      next.workflow !== awaiting ||
+      next.activeHandoffRunId !== request.requestRunId
+    ) return false;
     publishSignedRequestSnapshot(snapshot, request);
+    return true;
   }
 
   function recordJobCreatePortFailureAndDetails(
@@ -889,8 +905,8 @@ export function NmrWorkspace({
     snapshot: JobCreateDeveloperSnapshot,
     request: SignedRequestRun<"job-create">,
     message: string
-  ) {
-    reviseJobCreateRuntime((current) =>
+  ): boolean {
+    const next = reviseJobCreateRuntime((current) =>
       recordJobCreatePortFailureRuntime(
         current,
         awaiting,
@@ -899,7 +915,12 @@ export function NmrWorkspace({
         message
       )
     );
+    if (
+      next.workflow.tag !== "unconfirmed" ||
+      next.evidence?.latest.mutationRunId !== request.requestRunId
+    ) return false;
     publishSignedRequestSnapshot(snapshot, request);
+    return true;
   }
 
   function recordJobCreateSettledAndDetails(
@@ -907,8 +928,8 @@ export function NmrWorkspace({
     outcome: JobCreateSettledWorkflow,
     snapshot: JobCreateDeveloperSnapshot,
     request: SignedRequestRun<"job-create">
-  ) {
-    reviseJobCreateRuntime((current) =>
+  ): boolean {
+    const next = reviseJobCreateRuntime((current) =>
       recordJobCreateSettled(
         current,
         awaiting,
@@ -917,7 +938,12 @@ export function NmrWorkspace({
         snapshot
       )
     );
+    if (
+      next.workflow !== outcome ||
+      next.evidence?.latest.mutationRunId !== request.requestRunId
+    ) return false;
     publishSignedRequestSnapshot(snapshot, request);
+    return true;
   }
 
   function stopWaitingForJobCreateAndReviseDetails(
@@ -2109,8 +2135,13 @@ export function NmrWorkspace({
         headers: signed.redactedHeaders
       };
       const running = markJobCancellationRunning(preparing);
+      if (!recordCancellationHandoff(
+        preparing,
+        running,
+        requestSnapshot,
+        request
+      )) return;
       handoff = { workflow: running, snapshot: requestSnapshot };
-      recordCancellationHandoff(preparing, running, requestSnapshot, request);
       settleDeveloperRequestWhenAborted(requestSnapshot, request);
       armUnloadRecovery();
       const result = await ports.runJobCancellation({
@@ -2123,13 +2154,7 @@ export function NmrWorkspace({
       });
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
       const next = recordJobCancellationResult(running, result);
-      if (next.status === "committed") {
-        signedRequestLifetimes.cancel("job-list");
-        reviseJobList((current) =>
-          markRetainedJobCancelled(current, preparing.jobRef)
-        );
-      }
-      recordCancellationSettled(
+      if (!recordCancellationSettled(
         running,
         next,
         {
@@ -2140,7 +2165,13 @@ export function NmrWorkspace({
           )
         },
         request
-      );
+      )) return;
+      if (next.status === "committed") {
+        signedRequestLifetimes.cancel("job-list");
+        reviseJobList((current) =>
+          markRetainedJobCancelled(current, preparing.jobRef)
+        );
+      }
       verboseLog({
         enabled: readCurrentVerboseLogging(),
         label: request.lease.owner,
@@ -2521,7 +2552,7 @@ export function NmrWorkspace({
       return;
     }
     const signing = beginJobCreateSigning(jobCreate, prepared);
-    startJobCreateSigning(signing);
+    if (!startJobCreateSigning(signing)) return;
     void executeJobCreateSigning(signing);
   }
 
@@ -2529,7 +2560,7 @@ export function NmrWorkspace({
     if (jobCreateRetry.status !== "ready") return;
     cancelJobCreateObservation();
     const signing = retryJobCreateUnchanged(jobCreateRetry.workflow);
-    startJobCreateSigning(signing);
+    if (!startJobCreateSigning(signing)) return;
     void executeJobCreateSigning(signing);
   }
 
@@ -2589,12 +2620,16 @@ export function NmrWorkspace({
       headers: signedJobCreate.redactedHeaders
     };
     const awaiting = markJobCreateAwaitingConfirmation(signing);
-    recordJobCreateHandoffRuntime(
+    if (!recordJobCreateHandoffRuntime(
       signing,
       awaiting,
       requestSnapshot,
       request
-    );
+    )) {
+      publishSignedRequestSnapshotOrClear(null, request);
+      signedRequestLifetimes.releaseController(workflow);
+      return;
+    }
     settleDeveloperRequestWhenAborted(requestSnapshot, request);
     let result: JobCreateResult;
     try {
@@ -2621,18 +2656,20 @@ export function NmrWorkspace({
             "The Job-create request was handed off, but the client port did not return an outcome."
         }
       };
-      recordJobCreatePortFailureAndDetails(
+      const recorded = recordJobCreatePortFailureAndDetails(
         awaiting,
         failureSnapshot,
         request,
         failureMessage
       );
-      verboseLog({
-        enabled: readCurrentVerboseLogging(),
-        label: request.lease.owner,
-        headers: signedJobCreate.signedRequest.headers,
-        status: "unconfirmed"
-      });
+      if (recorded) {
+        verboseLog({
+          enabled: readCurrentVerboseLogging(),
+          label: request.lease.owner,
+          headers: signedJobCreate.signedRequest.headers,
+          status: "unconfirmed"
+        });
+      }
       return;
     } finally {
       signedRequestLifetimes.releaseController(workflow);
@@ -2644,17 +2681,7 @@ export function NmrWorkspace({
       result,
       (value) => redactText(value, signedJobCreate.renderSecrets)
     );
-    if (nextJobCreate.tag === "committed") {
-      signedRequestLifetimes.cancel("job-list");
-      publishJobList({ status: "idle" });
-      const scope = readCurrentProjectScope();
-      applyJobSelection(
-        scope !== undefined && scope.projectRef === nextJobCreate.response.projectRef
-          ? jobSelectionTarget(scope, nextJobCreate.response.jobRef)
-          : undefined
-      );
-    }
-    recordJobCreateSettledAndDetails(
+    const recorded = recordJobCreateSettledAndDetails(
       awaiting,
       nextJobCreate,
       {
@@ -2666,6 +2693,17 @@ export function NmrWorkspace({
       },
       request
     );
+    if (!recorded) return;
+    if (nextJobCreate.tag === "committed") {
+      signedRequestLifetimes.cancel("job-list");
+      publishJobList({ status: "idle" });
+      const scope = readCurrentProjectScope();
+      applyJobSelection(
+        scope !== undefined && scope.projectRef === nextJobCreate.response.projectRef
+          ? jobSelectionTarget(scope, nextJobCreate.response.jobRef)
+          : undefined
+      );
+    }
     verboseLog({
       enabled: readCurrentVerboseLogging(),
       label: request.lease.owner,

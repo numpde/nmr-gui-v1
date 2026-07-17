@@ -11,7 +11,7 @@ describe("published state authority", () => {
     act(() => {
       result.current.publish(1);
       expect(result.current.read()).toBe(1);
-      result.current.revise((value) => value + 1);
+      expect(result.current.revise((value) => value + 1)).toBe(2);
       expect(result.current.read()).toBe(2);
     });
 
