@@ -3811,6 +3811,12 @@ function WorkspacePanel({
           onLoadMore={onLoadMoreJobs}
           onRetry={onRunJobList}
         />
+        {selectedJobRef === null ? null : (
+          <SelectedJobDetails
+            selectedJob={selectedJob}
+            selectedJobRef={selectedJobRef}
+          />
+        )}
         <JobCancellationPanel
           selectedJob={selectedJob}
           selectedJobRef={selectedJobRef}
@@ -4367,12 +4373,7 @@ function JobCancellationPanel({
             ? "Choose a Job to inspect its lifecycle actions."
             : `Job ${selectedJobRef} is not in the current page. Load or refresh Jobs to verify its lifecycle state.`}
         </p>
-      ) : (
-        <dl className="preview-facts selected-scope-facts">
-          <div><dt>Job</dt><dd>{selectedJob.jobRef}</dd></div>
-          <div><dt>Status</dt><dd>{jobStateLabel(selectedJob.state)}</dd></div>
-        </dl>
-      )}
+      ) : null}
 
       {state.status !== "idle" ? (
         <h4
@@ -4720,6 +4721,46 @@ function JobListResultView({
         </button>
       ) : null}
     </div>
+  );
+}
+
+function SelectedJobDetails({
+  selectedJob,
+  selectedJobRef
+}: {
+  selectedJob: JobListItem | null;
+  selectedJobRef: JobRef;
+}) {
+  return (
+    <section className="selected-job-panel" aria-label="Selected Job details">
+      <h3>Selected Job details</h3>
+      {selectedJob === null ? (
+        <p role="status">
+          Job {selectedJobRef} is not in the retained Jobs response. Load or
+          refresh Jobs to inspect it.
+        </p>
+      ) : (
+        <dl className="preview-facts">
+          <div><dt>Job reference</dt><dd>{selectedJob.jobRef}</dd></div>
+          <div><dt>Status</dt><dd>{jobStateLabel(selectedJob.state)}</dd></div>
+          <div>
+            <dt>Created</dt>
+            <dd>
+              <RelativeTime timestamp={selectedJob.createdAt} /> ({selectedJob.createdAt})
+            </dd>
+          </div>
+          <div><dt>Project reference</dt><dd>{selectedJob.projectRef}</dd></div>
+          <div><dt>Analysis kind</dt><dd>{selectedJob.analysisKindRef}</dd></div>
+          <div><dt>Actor</dt><dd>{selectedJob.actorRef}</dd></div>
+          <div><dt>Operation reference</dt><dd>{selectedJob.operationRef}</dd></div>
+          <div><dt>Request fingerprint</dt><dd>{selectedJob.requestFingerprint}</dd></div>
+          <div>
+            <dt>Specification fingerprint</dt>
+            <dd>{selectedJob.specificationFingerprint}</dd>
+          </div>
+        </dl>
+      )}
+    </section>
   );
 }
 

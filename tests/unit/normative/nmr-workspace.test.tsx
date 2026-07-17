@@ -4354,6 +4354,36 @@ describe("NMR workspace credential and signed workflows", () => {
     });
   });
 
+  it("shows every admitted Job detail when a Job is selected", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    render(
+      <NmrWorkspace
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={{ runJobList }}
+      />
+    );
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+
+    await user.click(await screen.findByLabelText(/job:first/));
+
+    const details = screen.getByRole("region", { name: "Selected Job details" });
+    expect(within(details).getByText("job:first")).toBeTruthy();
+    expect(within(details).getByText("Submitted")).toBeTruthy();
+    expect(within(details).getByText(/2026-07-13T09:00:00Z/)).toBeTruthy();
+    expect(within(details).getByText("project:alpha")).toBeTruthy();
+    expect(within(details).getByText("nmr")).toBeTruthy();
+    expect(within(details).getByText("actor:one")).toBeTruthy();
+    expect(within(details).getByText("operation:job:first")).toBeTruthy();
+    expect(within(details).getAllByText(FINGERPRINT)).toHaveLength(2);
+  });
+
   it("appends and deduplicates Job pages while preserving selection", async () => {
     const user = userEvent.setup();
     const firstJob = jobItem("job:first");
@@ -6502,11 +6532,15 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
 
-    await within(screen.getByRole("region", { name: "Analysis results" }))
-      .findByText("Conflicting metadata was returned for a previously verified AnalysisResult.");
-    expect(screen.getByText("provider:one")).toBeTruthy();
-    expect(screen.getByText(FINGERPRINT)).toBeTruthy();
-    expect(screen.queryByText(`sha256:${"0".repeat(64)}`)).toBeNull();
+    const results = within(
+      screen.getByRole("region", { name: "Analysis results" })
+    );
+    await results.findByText(
+      "Conflicting metadata was returned for a previously verified AnalysisResult."
+    );
+    expect(results.getByText("provider:one")).toBeTruthy();
+    expect(results.getByText(FINGERPRINT)).toBeTruthy();
+    expect(results.queryByText(`sha256:${"0".repeat(64)}`)).toBeNull();
   });
 
   it("rejects conflicting AnalysisResult metadata across pages", async () => {

@@ -396,6 +396,7 @@ h1 {
 
 .job-create-result,
 .job-list-result,
+.selected-job-panel,
 .job-cancellation-panel {
   display: grid;
   gap: 10px;
@@ -500,6 +501,7 @@ h1 {
   color: #26323a;
 }
 
+.selected-job-panel,
 .job-cancellation-panel {
   padding-top: 12px;
   border-top: 1px solid #d7dfe4;
