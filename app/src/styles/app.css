@@ -589,6 +589,39 @@ h1 {
   overflow-wrap: anywhere;
 }
 
+.opaque-identifier {
+  display: inline-flex;
+  max-width: 100%;
+  gap: 8px;
+  align-items: center;
+}
+
+.opaque-identifier code {
+  min-width: 0;
+  overflow: hidden;
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.opaque-identifier-copy {
+  flex: 0 0 auto;
+  border: 0;
+  padding: 2px 4px;
+  background: transparent;
+  color: #315d75;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.opaque-identifier-copy:hover,
+.opaque-identifier-copy:focus-visible {
+  color: #173f55;
+}
+
 .result-read-view textarea {
   min-height: 14rem;
   width: 100%;

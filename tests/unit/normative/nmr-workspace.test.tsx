@@ -7062,7 +7062,7 @@ describe("NMR workspace credential and signed workflows", () => {
       "Conflicting metadata was returned for a previously verified AnalysisResult."
     );
     expect(results.getByText("provider:one")).toBeTruthy();
-    expect(results.getByText(FINGERPRINT)).toBeTruthy();
+    expect(results.getByLabelText(FINGERPRINT)).toBeTruthy();
     expect(results.queryByText(`sha256:${"0".repeat(64)}`)).toBeNull();
   });
 

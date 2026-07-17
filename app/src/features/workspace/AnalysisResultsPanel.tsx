@@ -5,6 +5,7 @@ import type { AnalysisResultListItem } from "../../api/job-analysis-result-list"
 import type { JobAnalysisResultReadSuccess } from "../../api/job-analysis-result-read";
 import { useFocusOwnership } from "../focus-ownership";
 import { RelativeTime } from "../RelativeTime";
+import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import {
   sameJobRequestScope,
   type JobRequestScope
@@ -211,8 +212,24 @@ export function AnalysisResultsPanel({
                 <details>
                   <summary>Result identity and fingerprint</summary>
                   <dl>
-                    <div><dt>Result reference</dt><dd>{result.analysisResultRef}</dd></div>
-                    <div><dt>SHA-256</dt><dd>{result.resultFingerprint}</dd></div>
+                    <div>
+                      <dt>Result reference</dt>
+                      <dd>
+                        <OpaqueIdentifier
+                          value={result.analysisResultRef}
+                          label="result reference"
+                        />
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>SHA-256</dt>
+                      <dd>
+                        <OpaqueIdentifier
+                          value={result.resultFingerprint}
+                          label="result SHA-256"
+                        />
+                      </dd>
+                    </div>
                   </dl>
                 </details>
               </li>
