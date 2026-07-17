@@ -1,15 +1,25 @@
 import { isWellFormedUnicode } from "../protocol/unicode";
+import {
+  getPublicComponentSchema,
+  requirePublicStringExclusionContract
+} from "./public-contract-source";
 
-const PUBLIC_NON_EMPTY_TEXT_RE =
-  /[\u0000-\u001F\u007F-\u009F\u00AD\u061C\u200B-\u200F\u2028-\u202E\u2060-\u206F\uFEFF\uFFF9-\uFFFB]/u;
+const PUBLIC_NON_EMPTY_TEXT_CONTRACT =
+  requirePublicStringExclusionContract("NonEmptyText");
+if (
+  PUBLIC_NON_EMPTY_TEXT_CONTRACT.minLength !== 1 ||
+  getPublicComponentSchema("NonEmptyText")?.["x-nmr-runtime-validator"] !==
+    "require_non_empty_text"
+) {
+  throw new Error(
+    "API contract NonEmptyText must remain nonempty and identify its reviewed runtime validator."
+  );
+}
 
 export function isPublicNonEmptyText(value: unknown): value is string {
   return (
-    typeof value === "string" &&
-    isWellFormedUnicode(value) &&
-    value.length > 0 &&
-    value.trim() === value &&
-    !PUBLIC_NON_EMPTY_TEXT_RE.test(value)
+    PUBLIC_NON_EMPTY_TEXT_CONTRACT.matches(value) &&
+    isWellFormedUnicode(value)
   );
 }
 

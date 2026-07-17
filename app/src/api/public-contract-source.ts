@@ -1,6 +1,6 @@
 import apiContract from "../../../api-contract/nmr_api_public.v1.json";
 
-import { isRecord } from "../protocol/object-shape";
+import { hasExactKeys, isRecord } from "../protocol/object-shape";
 
 export type PublicApiContract = {
   components?: unknown;
@@ -35,6 +35,14 @@ export type PublicComponentSchemaId<Name extends string> = string & {
 
 export type PublicStringSchemaContract = Readonly<{
   pattern: string;
+  minLength?: number;
+  maxLength?: number;
+  format?: string;
+  matches: (value: unknown) => value is string;
+}>;
+
+export type PublicStringExclusionContract = Readonly<{
+  excludedPattern: string;
   minLength?: number;
   maxLength?: number;
   format?: string;
@@ -127,44 +135,41 @@ function readPublicStringSchemaContract(
   schema: unknown,
   description: string
 ): PublicStringSchemaContract {
-  if (!isRecord(schema)) {
+  const shape = readPublicStringShape(schema, description);
+  if (!isRecord(schema) || typeof schema.pattern !== "string") {
     throw new Error(`${description} must publish a valid string schema.`);
   }
-  const minLength = schema.minLength;
-  const maxLength = schema.maxLength;
-  const format = schema.format;
-  if (
-    schema.type !== "string" ||
-    typeof schema.pattern !== "string" ||
-    (minLength !== undefined && !isNonNegativeInteger(minLength)) ||
-    (maxLength !== undefined && !isNonNegativeInteger(maxLength)) ||
-    (minLength !== undefined &&
-      maxLength !== undefined &&
-      minLength > maxLength) ||
-    (format !== undefined && typeof format !== "string")
-  ) {
-    throw new Error(`${description} must publish a valid string schema.`);
-  }
-  let regexp: RegExp;
-  try {
-    regexp = new RegExp(schema.pattern);
-  } catch {
-    throw new Error(`${description} must publish a valid string pattern.`);
-  }
+  const regexp = compilePublicPattern(schema.pattern, description);
   return Object.freeze({
     pattern: schema.pattern,
-    ...(minLength === undefined ? {} : { minLength }),
-    ...(maxLength === undefined ? {} : { maxLength }),
-    ...(format === undefined ? {} : { format }),
-    matches: (value: unknown): value is string => {
-      if (typeof value !== "string") return false;
-      const length = [...value].length;
-      return (
-        (minLength === undefined || length >= minLength) &&
-        (maxLength === undefined || length <= maxLength) &&
-        regexp.test(value)
-      );
-    }
+    ...shape,
+    matches: (value: unknown): value is string =>
+      matchesPublicStringShape(value, shape) && regexp.test(value)
+  });
+}
+
+export function requirePublicStringExclusionContract(
+  name: string
+): PublicStringExclusionContract {
+  const description = `API contract ${name}`;
+  const schema = getPublicComponentSchema(name);
+  const shape = readPublicStringShape(schema, description);
+  const exclusion = isRecord(schema) ? schema.not : undefined;
+  if (
+    !isRecord(exclusion) ||
+    !hasExactKeys(exclusion, ["pattern"]) ||
+    typeof exclusion.pattern !== "string"
+  ) {
+    throw new Error(
+      `${description} must publish one valid excluded string pattern.`
+    );
+  }
+  const regexp = compilePublicPattern(exclusion.pattern, description);
+  return Object.freeze({
+    excludedPattern: exclusion.pattern,
+    ...shape,
+    matches: (value: unknown): value is string =>
+      matchesPublicStringShape(value, shape) && !regexp.test(value)
   });
 }
 
@@ -191,4 +196,58 @@ function readPublicApiContract(value: unknown): PublicApiContract {
 
 function isNonNegativeInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+type PublicStringShape = Readonly<{
+  minLength?: number;
+  maxLength?: number;
+  format?: string;
+}>;
+
+function readPublicStringShape(
+  schema: unknown,
+  description: string
+): PublicStringShape {
+  if (!isRecord(schema)) {
+    throw new Error(`${description} must publish a valid string schema.`);
+  }
+  const minLength = schema.minLength;
+  const maxLength = schema.maxLength;
+  const format = schema.format;
+  if (
+    schema.type !== "string" ||
+    (minLength !== undefined && !isNonNegativeInteger(minLength)) ||
+    (maxLength !== undefined && !isNonNegativeInteger(maxLength)) ||
+    (minLength !== undefined &&
+      maxLength !== undefined &&
+      minLength > maxLength) ||
+    (format !== undefined && typeof format !== "string")
+  ) {
+    throw new Error(`${description} must publish a valid string schema.`);
+  }
+  return {
+    ...(minLength === undefined ? {} : { minLength }),
+    ...(maxLength === undefined ? {} : { maxLength }),
+    ...(format === undefined ? {} : { format })
+  };
+}
+
+function compilePublicPattern(pattern: string, description: string): RegExp {
+  try {
+    return new RegExp(pattern);
+  } catch {
+    throw new Error(`${description} must publish a valid string pattern.`);
+  }
+}
+
+function matchesPublicStringShape(
+  value: unknown,
+  shape: PublicStringShape
+): value is string {
+  if (typeof value !== "string") return false;
+  const length = [...value].length;
+  return (
+    (shape.minLength === undefined || length >= shape.minLength) &&
+    (shape.maxLength === undefined || length <= shape.maxLength)
+  );
 }

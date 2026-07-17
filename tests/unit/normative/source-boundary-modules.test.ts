@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 
+import { isPublicNonEmptyText } from "../../../src/api/api-scalars";
 import { createApiClient } from "../../../src/api/client";
 import { decodeProblemResponseEnvelope } from "../../../src/api/problem-response";
-import { getPublicComponentSchema } from "../../../src/api/public-contract-source";
+import {
+  getPublicComponentSchema,
+  requirePublicStringExclusionContract
+} from "../../../src/api/public-contract-source";
 
 const decodeProblem = (
   status: number,
@@ -11,6 +15,29 @@ const decodeProblem = (
 ) => decodeProblemResponseEnvelope(status, contentType, bodyText).problem;
 
 describe("source boundary modules", () => {
+  it("derives exclusion-based public text constraints from the API contract", () => {
+    expect(isPublicNonEmptyText("visible text")).toBe(true);
+    for (const value of ["", " leading", "trailing ", "zero\u200bwidth", 42]) {
+      expect(isPublicNonEmptyText(value)).toBe(false);
+    }
+
+    const schema = getPublicComponentSchema("NonEmptyText");
+    const exclusion = schema?.not as Record<string, unknown> | undefined;
+    if (exclusion === undefined) {
+      throw new Error("Missing NonEmptyText exclusion test fixture.");
+    }
+    const originalPattern = exclusion.pattern;
+    exclusion.pattern = "forbidden";
+    try {
+      const contract = requirePublicStringExclusionContract("NonEmptyText");
+      expect(contract.matches("allowed")).toBe(true);
+      expect(contract.matches("contains forbidden text")).toBe(false);
+      expect(contract.matches(42)).toBe(false);
+    } finally {
+      exclusion.pattern = originalPattern;
+    }
+  });
+
   it("builds API URLs from runtime config", () => {
     const client = createApiClient({
       nmrApiOrigin: "https://api.example.test"
