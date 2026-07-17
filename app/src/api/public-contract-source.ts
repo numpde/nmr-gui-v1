@@ -111,18 +111,6 @@ export function requirePublicOperationAction(
   return action;
 }
 
-export function getPublicComponentSchema(
-  name: string
-): Record<string, unknown> | undefined {
-  return PUBLIC_CONTRACT_SOURCE.getSchema(name);
-}
-
-export function getPublicComponentResponse(
-  name: string
-): Record<string, unknown> | undefined {
-  return PUBLIC_CONTRACT_SOURCE.getResponse(name);
-}
-
 function getPublicPathItem(
   contract: PublicApiContract,
   path: string
@@ -145,31 +133,18 @@ function getPublicComponent(
 export function requirePublicComponentSchemaId<Name extends string>(
   name: Name
 ): PublicComponentSchemaId<Name> {
-  const schemaId = getPublicComponentSchema(name)?.["x-nmr-schema-id"];
+  const schemaId = PUBLIC_CONTRACT_SOURCE.getSchema(name)?.["x-nmr-schema-id"];
   if (typeof schemaId !== "string" || schemaId.length === 0) {
     throw new Error(`Public API contract ${name} must publish its schema ID.`);
   }
   return schemaId as PublicComponentSchemaId<Name>;
 }
 
-export function requirePublicStringPropertyContract(
-  schemaName: string,
-  propertyName: string
-): PublicStringSchemaContract {
-  const schema = getPublicComponentSchema(schemaName);
-  const properties = schema?.properties;
-  const property = isRecord(properties) ? properties[propertyName] : undefined;
-  return readPublicStringSchemaContract(
-    property,
-    `Public API contract ${schemaName}.${propertyName}`
-  );
-}
-
 export function requirePublicStringSchemaContract(
   name: string
 ): PublicStringSchemaContract {
   return readPublicStringSchemaContract(
-    getPublicComponentSchema(name),
+    PUBLIC_CONTRACT_SOURCE.getSchema(name),
     `API contract ${name}`
   );
 }
@@ -199,7 +174,7 @@ export function requirePublicStringExclusionContract(
   name: string
 ): PublicStringExclusionContract {
   return readPublicStringExclusionContract(
-    getPublicComponentSchema(name),
+    PUBLIC_CONTRACT_SOURCE.getSchema(name),
     `API contract ${name}`
   );
 }

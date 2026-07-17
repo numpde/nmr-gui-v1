@@ -57,7 +57,6 @@ import {
   type ProblemResponseContract
 } from "./problem-response";
 import {
-  getPublicComponentSchema as getComponentSchema,
   PUBLIC_CONTRACT_SOURCE,
   requirePublicApiOperation,
   requireBoundedPublicStringExclusionContract,
@@ -1608,7 +1607,7 @@ function assertJobCreateBodyBudget(
 }
 
 export function getJobSpecificationMaxCanonicalEnvelopeBytes(): number {
-  const maximum = getComponentSchema(JOB_SPECIFICATION_SCHEMA)?.[
+  const maximum = PUBLIC_CONTRACT_SOURCE.getSchema(JOB_SPECIFICATION_SCHEMA)?.[
     "x-nmr-max-canonical-envelope-bytes"
   ];
   if (!isPositiveInteger(maximum)) {
@@ -2175,7 +2174,7 @@ function getPropertySchema(
   schemaName: string,
   propertyName: string
 ): Record<string, unknown> | undefined {
-  const properties = getComponentSchema(schemaName)?.properties;
+  const properties = PUBLIC_CONTRACT_SOURCE.getSchema(schemaName)?.properties;
   const property = isRecord(properties) ? properties[propertyName] : undefined;
   return isRecord(property) ? property : undefined;
 }
@@ -2201,7 +2200,7 @@ export function getAnalysisResultMaxBytes(): number {
 }
 
 function hasJsonIntegerTreeSchema(): boolean {
-  const schema = getComponentSchema(JSON_INTEGER_TREE_SCHEMA);
+  const schema = PUBLIC_CONTRACT_SOURCE.getSchema(JSON_INTEGER_TREE_SCHEMA);
   if (
     !schema ||
     !hasOnlySchemaKeys(schema, ["oneOf"])
@@ -2246,7 +2245,7 @@ function hasExactPropertySchemaRef(
   propertyName: string,
   referencedSchemaName: string
 ): boolean {
-  const schema = getComponentSchema(schemaName);
+  const schema = PUBLIC_CONTRACT_SOURCE.getSchema(schemaName);
   const properties = schema?.properties;
   const property = isRecord(properties) ? properties[propertyName] : undefined;
   return (
@@ -2471,7 +2470,7 @@ function hasSchemaIdConst(
 }
 
 function hasJobListResponseJobsSchema(): boolean {
-  const schema = getComponentSchema(JOB_LIST_RESPONSE_SCHEMA);
+  const schema = PUBLIC_CONTRACT_SOURCE.getSchema(JOB_LIST_RESPONSE_SCHEMA);
   const properties = schema?.properties;
   if (!schema || !isRecord(properties)) {
     return false;
@@ -2486,7 +2485,9 @@ function hasJobListResponseJobsSchema(): boolean {
 }
 
 function hasJobSnapshotSchema(): boolean {
-  const properties = getComponentSchema(JOB_SNAPSHOT_SCHEMA)?.properties;
+  const properties = PUBLIC_CONTRACT_SOURCE.getSchema(
+    JOB_SNAPSHOT_SCHEMA
+  )?.properties;
   if (
     !hasClosedObjectSchema(JOB_SNAPSHOT_SCHEMA, JOB_SNAPSHOT_KEYS) ||
     !isRecord(properties)
@@ -2578,7 +2579,7 @@ function hasProviderRefSchemaContract(): boolean {
 }
 
 function hasJobSpecificationSchema(): boolean {
-  const schema = getComponentSchema(JOB_SPECIFICATION_SCHEMA);
+  const schema = PUBLIC_CONTRACT_SOURCE.getSchema(JOB_SPECIFICATION_SCHEMA);
   return (
     schema !== undefined &&
     hasOnlySchemaKeys(schema, [
