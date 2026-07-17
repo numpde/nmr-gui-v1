@@ -411,6 +411,24 @@ describe("AnalysisResultsPanel", () => {
     expect((screen.getByLabelText("Canonical JSON result") as HTMLTextAreaElement).value).toBe(canonicalText);
   });
 
+  it("does not decode unchanged verified bytes again on parent rerender", () => {
+    const response = readSuccess(new TextEncoder().encode('{"value":1}'));
+    const decode = vi.spyOn(TextDecoder.prototype, "decode");
+    const props = {
+      currentJobScope: JOB_SCOPE,
+      listState: { status: "success", ...JOB_SCOPE, results: [item], nextCursor: null } as const,
+      readState: { status: "success", ...JOB_SCOPE, response } as const,
+      ...handlers
+    };
+    const { rerender } = render(
+      <AnalysisResultsPanel {...props} disabled={false} />
+    );
+
+    rerender(<AnalysisResultsPanel {...props} disabled />);
+
+    expect(decode).toHaveBeenCalledOnce();
+  });
+
   it("downloads exact verified binary bytes with a deterministic safe filename", async () => {
     const { unmount } = render(
       <AnalysisResultsPanel

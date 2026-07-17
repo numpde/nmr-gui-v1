@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
 
 import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
@@ -331,7 +331,10 @@ function VerifiedResultView({
   response: JobAnalysisResultReadSuccess;
   statusRef: RefObject<HTMLDivElement>;
 }) {
-  const preview = resultPreview(response.canonicalResultBytes);
+  const preview = useMemo(
+    () => resultPreview(response.canonicalResultBytes),
+    [response.canonicalResultBytes]
+  );
   const [download, setDownload] = useState<{
     source: Uint8Array;
     kind: "json" | "binary";
