@@ -538,7 +538,9 @@ define CHECK_INTEGRATION_STATUS
 		--service "$(4)" \
 		--service-hash "$$service_hash" \
 		--origin "$${NMR_API_ORIGIN}" \
-		--working-dir "$$(realpath "$(RUNTIME_COMPOSE_WORKING_DIR)")" $(5)
+		--network "$${NMR_GUI_EDGE_NETWORK}" \
+		--alias "$(5)" \
+		--working-dir "$$(realpath "$(RUNTIME_COMPOSE_WORKING_DIR)")" $(6)
 endef
 
 define DOWN_OWNED_PROJECT
@@ -605,10 +607,10 @@ _integration/web/check: guard-integration-docker-context guard-nmr-api-origin-ht
 	$(call CHECK_INTEGRATION_ADMISSION,web,$(WEB_COMPOSE),$(WEB_COMPOSE_PROJECT),web,nmr-gui-web)
 
 _integration/dev/status: guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff
-	$(call CHECK_INTEGRATION_STATUS,dev,$(DEV_COMPOSE),$(DEV_COMPOSE_PROJECT),dev,)
+	$(call CHECK_INTEGRATION_STATUS,dev,$(DEV_COMPOSE),$(DEV_COMPOSE_PROJECT),dev,nmr-gui-dev,)
 
 _integration/web/status: guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff
-	$(call CHECK_INTEGRATION_STATUS,web,$(WEB_COMPOSE),$(WEB_COMPOSE_PROJECT),web,--revision-label "$(WEB_ADMITTED_REVISION_LABEL)" --revision "$$(git rev-parse --verify HEAD)")
+	$(call CHECK_INTEGRATION_STATUS,web,$(WEB_COMPOSE),$(WEB_COMPOSE_PROJECT),web,nmr-gui-web,--revision-label "$(WEB_ADMITTED_REVISION_LABEL)" --revision "$$(git rev-parse --verify HEAD)")
 
 integration/dev/up:
 	@$(MAKE) --no-print-directory integration/dev/check; \

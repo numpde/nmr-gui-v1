@@ -94,12 +94,18 @@ def desired_service(
     return require_mapping(services[expected_service], f"service {expected_service}")
 
 
-def assert_admission(args: argparse.Namespace) -> None:
-    config = require_mapping(load_json(args.config), "rendered Compose config")
-    service = desired_service(config, args.project, args.service)
-
+def assert_desired_handoff(
+    config: dict[str, Any],
+    *,
+    project: str,
+    service_name: str,
+    origin: str,
+    network: str,
+    alias: str,
+) -> dict[str, Any]:
+    service = desired_service(config, project, service_name)
     environment = require_mapping(service.get("environment"), "service environment")
-    if environment.get("NMR_API_ORIGIN") != args.origin:
+    if environment.get("NMR_API_ORIGIN") != origin:
         invalid("Rendered NMR_API_ORIGIN does not match the coordinator handoff.")
     if "ports" in service:
         invalid("Coordinated GUI services must not publish host ports.")
@@ -112,7 +118,7 @@ def assert_admission(args: argparse.Namespace) -> None:
     if set(networks) != {"edge"}:
         invalid("Rendered Compose must declare only its edge network.")
     edge = require_mapping(networks["edge"], "rendered edge network")
-    if edge.get("external") is not True or edge.get("name") != args.network:
+    if edge.get("external") is not True or edge.get("name") != network:
         invalid("Rendered edge network does not match the external network handoff.")
 
     service_networks = require_mapping(service.get("networks"), "service networks")
@@ -120,8 +126,21 @@ def assert_admission(args: argparse.Namespace) -> None:
         invalid("Coordinated GUI service must attach only to the edge network.")
     edge_attachment = require_mapping(service_networks["edge"], "service edge attachment")
     aliases = edge_attachment.get("aliases")
-    if aliases != [args.alias]:
-        invalid(f"Service edge aliases must be exactly [{args.alias!r}].")
+    if aliases != [alias]:
+        invalid(f"Service edge aliases must be exactly [{alias!r}].")
+    return service
+
+
+def assert_admission(args: argparse.Namespace) -> None:
+    config = require_mapping(load_json(args.config), "rendered Compose config")
+    assert_desired_handoff(
+        config,
+        project=args.project,
+        service_name=args.service,
+        origin=args.origin,
+        network=args.network,
+        alias=args.alias,
+    )
 
 
 def env_value(inspection: dict[str, Any], key: str) -> str | None:
@@ -153,20 +172,14 @@ def assert_status(args: argparse.Namespace) -> None:
         invalid("Revision and revision label must be nonempty.")
 
     config = require_mapping(load_json(args.config), "rendered Compose config")
-    service = desired_service(config, args.project, args.service)
-    expected_networks = require_mapping(config.get("networks"), "rendered Compose networks")
-    edge = require_mapping(expected_networks.get("edge"), "rendered edge network")
-    expected_network = edge.get("name")
-    if not isinstance(expected_network, str) or not expected_network:
-        invalid("Rendered edge network must have a concrete name.")
-    attachment = require_mapping(
-        require_mapping(service.get("networks"), "service networks").get("edge"),
-        "service edge attachment",
+    assert_desired_handoff(
+        config,
+        project=args.project,
+        service_name=args.service,
+        origin=args.origin,
+        network=args.network,
+        alias=args.alias,
     )
-    aliases = attachment.get("aliases")
-    if not isinstance(aliases, list) or len(aliases) != 1 or not isinstance(aliases[0], str):
-        invalid("Rendered service must own exactly one edge alias.")
-    expected_alias = aliases[0]
 
     inspections = require_inspections(load_json(args.inspect))
     assert_ownership(inspections, args.project, args.working_dir)
@@ -188,12 +201,12 @@ def assert_status(args: argparse.Namespace) -> None:
 
     network_settings = require_mapping(inspection.get("NetworkSettings"), "container NetworkSettings")
     actual_networks = require_mapping(network_settings.get("Networks"), "container networks")
-    if set(actual_networks) != {expected_network}:
-        drift(f"Service {args.service} is not attached only to network {expected_network}.")
-    actual_attachment = require_mapping(actual_networks[expected_network], "container edge attachment")
+    if set(actual_networks) != {args.network}:
+        drift(f"Service {args.service} is not attached only to network {args.network}.")
+    actual_attachment = require_mapping(actual_networks[args.network], "container edge attachment")
     actual_aliases = actual_attachment.get("Aliases")
-    if not isinstance(actual_aliases, list) or expected_alias not in actual_aliases:
-        drift(f"Service {args.service} lacks edge alias {expected_alias}.")
+    if not isinstance(actual_aliases, list) or args.alias not in actual_aliases:
+        drift(f"Service {args.service} lacks edge alias {args.alias}.")
 
     state = require_mapping(inspection.get("State"), "container State")
     if state.get("Status") != "running":
@@ -233,6 +246,8 @@ def parser() -> argparse.ArgumentParser:
     status.add_argument("--service", required=True)
     status.add_argument("--service-hash", required=True)
     status.add_argument("--origin", required=True)
+    status.add_argument("--network", required=True)
+    status.add_argument("--alias", required=True)
     status.add_argument("--working-dir", required=True)
     status.add_argument("--revision")
     status.add_argument("--revision-label")

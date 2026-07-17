@@ -105,6 +105,10 @@ class IntegrationStateTest(unittest.TestCase):
             SERVICE_HASH,
             "--origin",
             ORIGIN,
+            "--network",
+            NETWORK,
+            "--alias",
+            ALIAS,
             "--working-dir",
             WORKING_DIR,
             "--revision",
@@ -164,6 +168,18 @@ class IntegrationStateTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 2)
         self.assertIn("supplied together", result.stderr)
+
+    def test_status_rejects_rendered_network_handoff_drift(self) -> None:
+        config = desired_config()
+        config["networks"] = {"edge": {"external": True, "name": "wrong-network"}}
+        result = self.run_checker(
+            "status",
+            config=config,
+            inspect=[inspected_container()],
+            extra=self.status_args(),
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("network handoff", result.stderr)
 
     def test_status_ignores_stopped_same_checkout_residue(self) -> None:
         stopped = inspected_container(status="exited", service="old")
