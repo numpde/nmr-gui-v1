@@ -166,10 +166,8 @@ def is_active(inspection: dict[str, Any]) -> bool:
 
 
 def assert_status(args: argparse.Namespace) -> None:
-    if (args.revision is None) != (args.revision_label is None):
-        invalid("Revision and revision label must be supplied together.")
-    if args.revision is not None and (not args.revision or not args.revision_label):
-        invalid("Revision and revision label must be nonempty.")
+    if not args.receipt_label or not args.receipt_value:
+        invalid("Runtime receipt label and value must be nonempty.")
 
     config = require_mapping(load_json(args.config), "rendered Compose config")
     assert_desired_handoff(
@@ -218,8 +216,8 @@ def assert_status(args: argparse.Namespace) -> None:
     if health.get("Status") != "healthy":
         drift(f"Service {args.service} is not healthy: {health.get('Status')}.")
 
-    if args.revision is not None and labels.get(args.revision_label) != args.revision:
-        drift(f"Service {args.service} does not run admitted revision {args.revision}.")
+    if labels.get(args.receipt_label) != args.receipt_value:
+        drift(f"Service {args.service} does not carry the required runtime receipt.")
 
 
 def parser() -> argparse.ArgumentParser:
@@ -249,8 +247,8 @@ def parser() -> argparse.ArgumentParser:
     status.add_argument("--network", required=True)
     status.add_argument("--alias", required=True)
     status.add_argument("--working-dir", required=True)
-    status.add_argument("--revision")
-    status.add_argument("--revision-label")
+    status.add_argument("--receipt-label", required=True)
+    status.add_argument("--receipt-value", required=True)
     return result
 
 

@@ -911,6 +911,19 @@ describe("repository shape", () => {
       expect(recipe).toContain("guard-nmr-gui-edge-network-present");
       expect(recipe).not.toContain("docker network inspect");
     }
+    const integrationStatus = makefile.slice(
+      makefile.indexOf("define CHECK_INTEGRATION_STATUS"),
+      makefile.indexOf("endef", makefile.indexOf("define CHECK_INTEGRATION_STATUS"))
+    );
+    expect(integrationStatus).not.toContain("docker image inspect");
+    expect(integrationStatus).toContain('--receipt-label "$(5)"');
+    expect(integrationStatus).toContain('--receipt-value "$(6)"');
+    expect(makefile).toMatch(
+      /CHECK_INTEGRATION_STATUS,[^\n]*\$\(NPM_DEPS_BUILD_FINGERPRINT_LABEL\),\$\(NPM_DEPS_BUILD_FINGERPRINT\)/
+    );
+    expect(makefile).toMatch(
+      /CHECK_INTEGRATION_STATUS,[^\n]*\$\(WEB_ADMITTED_REVISION_LABEL\),\$\$\(git rev-parse --verify HEAD\)/
+    );
     expect(makefile.match(/\$\(call BUILD_WEB_IMAGE,/g)).toHaveLength(2);
     const integrationTargets = Array.from(
       makefile.matchAll(/^(integration\/[^:\s]+):/gm),
@@ -1000,6 +1013,9 @@ describe("repository shape", () => {
     }
     expect(fingerprintRecipe).toContain("DOCKER_BASE_IMAGE_NODE");
     expect(makefile).not.toMatch(/^NPM_DEPS_BUILD_FINGERPRINT\s*[:?+]?=/m);
+    expect(makefile).toContain(
+      "override NPM_DEPS_BUILD_FINGERPRINT_LABEL := io.github.numpde.nmr-gui.npm-deps-build-fingerprint"
+    );
     expect(readRepoFile(".gitignore")).toContain(".make/");
     expectRecipeAcquiresLockBefore(
       lockfileUpdateRecipe,
@@ -1031,7 +1047,7 @@ describe("repository shape", () => {
     );
     const ensureText = ensureRecipe.join("\n");
     expect(ensureText).toContain("docker image inspect");
-    expect(ensureText).toContain("io.github.numpde.nmr-gui.npm-deps-build-fingerprint");
+    expect(ensureText).toContain("$(NPM_DEPS_BUILD_FINGERPRINT_LABEL)");
     expect(ensureText).toMatch(/if \[ .*label.*NPM_DEPS_BUILD_FINGERPRINT.*\]; then/);
     expect(ensureText).toContain("image missing or stale");
     expect(ensureText).toContain(
@@ -1665,6 +1681,12 @@ describe("repository shape", () => {
     expect(
       yamlScalarValueText(
         yamlBlock(yamlBlock(finalNpmDepsService, "build"), "args"),
+        "NPM_DEPS_BUILD_FINGERPRINT_LABEL"
+      )
+    ).toBe("${NPM_DEPS_BUILD_FINGERPRINT_LABEL:?missing_NPM_DEPS_BUILD_FINGERPRINT_LABEL}");
+    expect(
+      yamlScalarValueText(
+        yamlBlock(yamlBlock(finalNpmDepsService, "build"), "args"),
         "NPM_DEPS_BUILD_FINGERPRINT"
       )
     ).toBe("${NPM_DEPS_BUILD_FINGERPRINT:?missing_NPM_DEPS_BUILD_FINGERPRINT}");
@@ -1672,9 +1694,10 @@ describe("repository shape", () => {
     expect(yamlScalarValueText(finalNpmDepsService, "read_only")).toBe("true");
     expect(yamlScalarValueText(finalNpmDepsService, "network_mode")).toBe("none");
 
+    expect(npmDepsDockerfile).toMatch(/^ARG NPM_DEPS_BUILD_FINGERPRINT_LABEL$/m);
     expect(npmDepsDockerfile).toMatch(/^ARG NPM_DEPS_BUILD_FINGERPRINT$/m);
     expect(npmDepsDockerfile).toMatch(
-      /^LABEL io\.github\.numpde\.nmr-gui\.npm-deps-build-fingerprint=\$\{NPM_DEPS_BUILD_FINGERPRINT\}$/m
+      /^LABEL \$\{NPM_DEPS_BUILD_FINGERPRINT_LABEL\}=\$\{NPM_DEPS_BUILD_FINGERPRINT\}$/m
     );
     expect(npmDepsDockerfile).toContain("COPY node_modules ./node_modules");
     expect(npmDepsDockerfile).not.toMatch(/\bRUN\s+npm\s+(?:ci|install)\b/);

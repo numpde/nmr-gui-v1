@@ -87,14 +87,16 @@ Revision and build admission
 Each check owns its lane's revision and read-only build admission:
 
 - Dev admits the current mutable worktree because live editing is the lane's
-  purpose. It makes no immutable-revision claim.
+  purpose. It makes no immutable-revision claim, but status requires the
+  dependency image's current Make-owned input fingerprint.
 - Web admits only a clean checkout. The final image records the admitted HEAD,
   and up rechecks cleanliness before starting it. Web status requires the same
   immutable revision on the running image; later uncommitted edits block the
   next convergence but do not invalidate the deployed commit.
 
-Do not compare a running image ID with a mutable local tag. The revision label
-is the explicit deployment receipt. Only an integration build may stamp an
+Do not compare a running image ID with a mutable local tag. Lane-owned labels
+are the explicit runtime receipts: the dependency-input fingerprint for dev
+and the admitted revision for web. Only an integration build may stamp an
 admitted revision; the ordinary developer build records that it is unadmitted.
 If the post-build cleanliness check fails, integration up does not start that
 image and the next attempt rebuilds it. Both checks validate inputs and locally
@@ -122,7 +124,8 @@ up       Run check, then reuse the lane's existing build implementation and
 status   Finite, noninteractive, read-only proof of the requested projection:
          checkout ownership; one expected active service; desired Compose
          service hash; handed origin; handed network and required alias;
-         running and healthy state; and, for web, the admitted revision.
+         running and healthy state; the dev dependency-input fingerprint or
+         web admitted revision, as appropriate.
 
 down     Invoke the shared owned-project teardown primitive under the handed
          Docker context. Absence is success. Remove only the owned GUI lane,
@@ -181,6 +184,8 @@ Sources of truth
 - Operator up owns attached operation; integration up owns detached convergence.
 - Rendered Compose service hashes own desired service shape.
 - Docker inspection owns observed runtime state and checkout labels.
+- Lane-owned image labels record the dev dependency-input fingerprint and the
+  admitted web revision without granting authority to mutable image tags.
 - The shared runtime-origin validator owns canonical origin validation.
 - Git owns the admitted web revision; the final image records it.
 
@@ -221,8 +226,9 @@ Acceptance
 - Check succeeds before the handed network exists and changes no durable state.
 - Every operation refuses a same-named project owned by another checkout.
 - Up returns after bounded readiness and is repeatable.
-- Status requires the desired Compose service hash and current handoff; web also
-  rejects an older admitted image revision.
+- Status requires the desired Compose service hash, current handoff, and the
+  lane's current runtime receipt: dependency-input fingerprint for dev,
+  admitted revision for web.
 - Down is repeatable, bounded, and removes only its owned GUI lane.
 - The coordinator needs only target names, the three handoff values, streamed
   diagnostics, and exit status.

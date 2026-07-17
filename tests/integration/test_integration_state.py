@@ -18,8 +18,8 @@ NETWORK = "nmr-edge"
 ALIAS = "nmr-gui-web"
 WORKING_DIR = "/checkout"
 SERVICE_HASH = "abc123"
-REVISION = "0123456789abcdef"
-REVISION_LABEL = "io.example.web-admitted-revision"
+RECEIPT_VALUE = "0123456789abcdef"
+RECEIPT_LABEL = "io.example.runtime-receipt"
 
 
 def desired_config() -> dict[str, object]:
@@ -48,7 +48,7 @@ def inspected_container(
                 "com.docker.compose.service": service,
                 "com.docker.compose.project.working_dir": WORKING_DIR,
                 "com.docker.compose.config-hash": SERVICE_HASH,
-                REVISION_LABEL: REVISION,
+                RECEIPT_LABEL: RECEIPT_VALUE,
             },
         },
         "NetworkSettings": {"Networks": {NETWORK: {"Aliases": [ALIAS, f"{PROJECT}-{service}-1"]}}},
@@ -108,10 +108,10 @@ class IntegrationStateTest(unittest.TestCase):
             ALIAS,
             "--working-dir",
             WORKING_DIR,
-            "--revision",
-            REVISION,
-            "--revision-label",
-            REVISION_LABEL,
+            "--receipt-label",
+            RECEIPT_LABEL,
+            "--receipt-value",
+            RECEIPT_VALUE,
         )
 
     def test_admission_accepts_the_rendered_handoff(self) -> None:
@@ -156,15 +156,15 @@ class IntegrationStateTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_status_rejects_an_unpaired_revision_contract(self) -> None:
+    def test_status_rejects_an_empty_receipt_contract(self) -> None:
         result = self.run_checker(
             "status",
             config=desired_config(),
             inspect=[],
-            extra=self.status_args()[:-2],
+            extra=self.status_args()[:-1] + ("",),
         )
         self.assertEqual(result.returncode, 2)
-        self.assertIn("supplied together", result.stderr)
+        self.assertIn("receipt label and value must be nonempty", result.stderr)
 
     def test_status_rejects_rendered_network_handoff_drift(self) -> None:
         config = desired_config()
@@ -202,9 +202,9 @@ class IntegrationStateTest(unittest.TestCase):
         stale_hash["Config"]["Labels"]["com.docker.compose.config-hash"] = "stale"  # type: ignore[index]
         cases.append(("stale hash", stale_hash, "desired Compose"))
 
-        stale_revision = deepcopy(inspected_container())
-        stale_revision["Config"]["Labels"][REVISION_LABEL] = "older"  # type: ignore[index]
-        cases.append(("stale revision", stale_revision, "admitted revision"))
+        stale_receipt = deepcopy(inspected_container())
+        stale_receipt["Config"]["Labels"][RECEIPT_LABEL] = "older"  # type: ignore[index]
+        cases.append(("stale receipt", stale_receipt, "runtime receipt"))
 
         wrong_origin = deepcopy(inspected_container())
         wrong_origin["Config"]["Env"] = ["NMR_API_ORIGIN=https://other.example.test"]  # type: ignore[index]

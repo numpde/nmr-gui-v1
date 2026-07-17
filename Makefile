@@ -12,6 +12,7 @@ DOCKER_BASE_IMAGE_NODE = docker.io/library/node:24.4.1-alpine3.22@sha256:820e866
 DOCKER_BASE_IMAGE_PYTHON_PROXY = docker.io/library/python:3.13-alpine@sha256:420cd0bf0f3998275875e02ecd5808168cf0843cbb4d3c536432f729247b2acc
 DOCKER_BASE_IMAGE_NGINX = docker.io/nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
 NPM_DEPS_IMAGE = nmr-gui/npm-deps:built-from-package-lock
+override NPM_DEPS_BUILD_FINGERPRINT_LABEL := io.github.numpde.nmr-gui.npm-deps-build-fingerprint
 # Fingerprints artifact-producing inputs and npm staging policy.
 # CONNECT proxy implementation/Python base are excluded: reuse runs no fetch,
 # and registry bytes remain TLS+lockfile owned.
@@ -366,7 +367,7 @@ guard-integration-build-admission/dev:
 		exit 2; \
 	}; \
 	label="$$(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" docker image inspect \
-		--format '{{index .Config.Labels "io.github.numpde.nmr-gui.npm-deps-build-fingerprint"}}' \
+		--format '{{index .Config.Labels "$(NPM_DEPS_BUILD_FINGERPRINT_LABEL)"}}' \
 		"$(NPM_DEPS_IMAGE)" 2>/dev/null || true)"; \
 	if [ "$$label" != "$(NPM_DEPS_BUILD_FINGERPRINT)" ]; then \
 		DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
@@ -454,6 +455,7 @@ define NPM_DEPS_BUILD_COMPOSE_ENV
 	$(COMPOSE_HOST_IDENTITY) \
 		$(DOCKER_BASE_IMAGE_ENV) \
 		$(FINAL_IMAGE_ENV) \
+		NPM_DEPS_BUILD_FINGERPRINT_LABEL="$(NPM_DEPS_BUILD_FINGERPRINT_LABEL)" \
 		NPM_DEPS_BUILD_FINGERPRINT="$(NPM_DEPS_BUILD_FINGERPRINT)" \
 		NPM_DEPS_INPUT_DIR="$$input_dir" \
 		NPM_DEPS_BUILD_CONTEXT="$$build_context" \
@@ -524,15 +526,15 @@ define CHECK_INTEGRATION_STATUS
 	cleanup() { rm -f "$$config_file" "$$inspect_file"; }; \
 	trap cleanup EXIT; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
-		$(FINAL_IMAGE_ENV) $(2) config --format json >"$$config_file"; \
+		$(FINAL_IMAGE_ENV) $(1) config --format json >"$$config_file"; \
 	hash_output="$$(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
-		$(FINAL_IMAGE_ENV) $(2) config --hash "$(4)")"; \
+		$(FINAL_IMAGE_ENV) $(1) config --hash "$(3)")"; \
 	read -r hash_service service_hash extra <<<"$$hash_output"; \
-	if [ "$$hash_service" != "$(4)" ] || [ -z "$$service_hash" ] || [ -n "$${extra:-}" ]; then \
+	if [ "$$hash_service" != "$(3)" ] || [ -z "$$service_hash" ] || [ -n "$${extra:-}" ]; then \
 		printf '%s\n' 'Compose returned an invalid service hash.' >&2; \
 		exit 2; \
 	fi; \
-	$(call READ_PROJECT_CONTAINER_IDS,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",$(3)); \
+	$(call READ_PROJECT_CONTAINER_IDS,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",$(2)); \
 	if [ "$${#container_ids[@]}" -eq 0 ]; then \
 		printf '%s\n' '[]' >"$$inspect_file"; \
 	else \
@@ -542,13 +544,15 @@ define CHECK_INTEGRATION_STATUS
 	python3 $(INTEGRATION_STATE_CHECKER) status \
 		--config "$$config_file" \
 		--inspect "$$inspect_file" \
-		--project "$(3)" \
-		--service "$(4)" \
+		--project "$(2)" \
+		--service "$(3)" \
 		--service-hash "$$service_hash" \
 		--origin "$${NMR_API_ORIGIN}" \
 		--network "$${NMR_GUI_EDGE_NETWORK}" \
-		--alias "$(5)" \
-		--working-dir "$$(realpath "$(RUNTIME_COMPOSE_WORKING_DIR)")" $(6)
+		--alias "$(4)" \
+		--working-dir "$$(realpath "$(RUNTIME_COMPOSE_WORKING_DIR)")" \
+		--receipt-label "$(5)" \
+		--receipt-value "$(6)"
 endef
 
 define DOWN_OWNED_PROJECT
@@ -586,7 +590,7 @@ npm-deps/image/ensure-built-from-package-lock:
 	@mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
 	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
 	flock 9; \
-	label="$$(docker image inspect --format '{{index .Config.Labels "io.github.numpde.nmr-gui.npm-deps-build-fingerprint"}}' "$(NPM_DEPS_IMAGE)" 2>/dev/null || true)"; \
+	label="$$(docker image inspect --format '{{index .Config.Labels "$(NPM_DEPS_BUILD_FINGERPRINT_LABEL)"}}' "$(NPM_DEPS_IMAGE)" 2>/dev/null || true)"; \
 	if [ "$$label" = "$(NPM_DEPS_BUILD_FINGERPRINT)" ]; then \
 		exit 0; \
 	fi; \
@@ -631,10 +635,10 @@ _integration/web/check: guard-integration-docker-context guard-nmr-api-origin-ht
 	$(call CHECK_INTEGRATION_ADMISSION,web,$(WEB_COMPOSE),$(WEB_COMPOSE_PROJECT),web,nmr-gui-web)
 
 _integration/dev/status: guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff
-	$(call CHECK_INTEGRATION_STATUS,dev,$(DEV_COMPOSE),$(DEV_COMPOSE_PROJECT),dev,nmr-gui-dev,)
+	$(call CHECK_INTEGRATION_STATUS,$(DEV_COMPOSE),$(DEV_COMPOSE_PROJECT),dev,nmr-gui-dev,$(NPM_DEPS_BUILD_FINGERPRINT_LABEL),$(NPM_DEPS_BUILD_FINGERPRINT))
 
 _integration/web/status: guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff
-	$(call CHECK_INTEGRATION_STATUS,web,$(WEB_COMPOSE),$(WEB_COMPOSE_PROJECT),web,nmr-gui-web,--revision-label "$(WEB_ADMITTED_REVISION_LABEL)" --revision "$$(git rev-parse --verify HEAD)")
+	$(call CHECK_INTEGRATION_STATUS,$(WEB_COMPOSE),$(WEB_COMPOSE_PROJECT),web,nmr-gui-web,$(WEB_ADMITTED_REVISION_LABEL),$$(git rev-parse --verify HEAD))
 
 integration/dev/up:
 	@$(MAKE) --no-print-directory integration/dev/check; \
