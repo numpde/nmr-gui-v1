@@ -74,6 +74,7 @@ describe("source boundary modules", () => {
 
     expect(client.origin).toBe("https://api.example.test");
     expect(client.url("/health")).toBe("https://api.example.test/health");
+    expect(Object.isFrozen(client)).toBe(true);
   });
 
   it("decodes the closed Problem shape without requiring a live API", () => {

@@ -1,18 +1,18 @@
 import type { RuntimeConfig } from "../config/runtime-config";
 
-export type ApiClient = {
+export type ApiClient = Readonly<{
   origin: string;
   url(path: `/${string}`): string;
-};
+}>;
 
 export function createApiClient(runtimeConfig: RuntimeConfig): ApiClient {
   const origin = runtimeConfig.nmrApiOrigin;
-  return {
+  return Object.freeze({
     origin,
     url(path) {
       return new URL(validateApiPath(path), origin).toString();
     }
-  };
+  });
 }
 
 function validateApiPath(path: `/${string}`): `/${string}` {
