@@ -5,13 +5,9 @@ const PUBLIC_DATE_TIME_CONTRACT =
 if (PUBLIC_DATE_TIME_CONTRACT.format !== "date-time") {
   throw new Error("API contract PublicDateTime must use date-time format.");
 }
-const PUBLIC_DATE_TIME_RE = new RegExp(PUBLIC_DATE_TIME_CONTRACT.pattern);
 
 export function isPublicDateTimeString(value: unknown): value is string {
-  if (typeof value !== "string") {
-    return false;
-  }
-  if (!PUBLIC_DATE_TIME_RE.test(value)) {
+  if (!PUBLIC_DATE_TIME_CONTRACT.matches(value)) {
     return false;
   }
   const year = Number(value.slice(0, 4));

@@ -38,6 +38,7 @@ export type PublicStringSchemaContract = Readonly<{
   minLength?: number;
   maxLength?: number;
   format?: string;
+  matches: (value: unknown) => value is string;
 }>;
 
 export const PUBLIC_API_CONTRACT = readPublicApiContract(apiContract);
@@ -145,8 +146,9 @@ export function requirePublicStringSchemaContract(
   ) {
     throw new Error(`API contract ${name} must publish a valid string schema.`);
   }
+  let regexp: RegExp;
   try {
-    new RegExp(schema.pattern);
+    regexp = new RegExp(schema.pattern);
   } catch {
     throw new Error(`API contract ${name} must publish a valid string pattern.`);
   }
@@ -154,7 +156,16 @@ export function requirePublicStringSchemaContract(
     pattern: schema.pattern,
     ...(minLength === undefined ? {} : { minLength }),
     ...(maxLength === undefined ? {} : { maxLength }),
-    ...(format === undefined ? {} : { format })
+    ...(format === undefined ? {} : { format }),
+    matches: (value: unknown): value is string => {
+      if (typeof value !== "string") return false;
+      const length = [...value].length;
+      return (
+        (minLength === undefined || length >= minLength) &&
+        (maxLength === undefined || length <= maxLength) &&
+        regexp.test(value)
+      );
+    }
   });
 }
 

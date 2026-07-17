@@ -2,10 +2,8 @@ import { requirePublicStringSchemaContract } from "./public-contract-source";
 
 declare const ANALYSIS_RESULT_REF_TYPE: unique symbol;
 
-const ANALYSIS_RESULT_REF_PATTERN =
-  requirePublicStringSchemaContract("AnalysisResultRef").pattern;
-
-const ANALYSIS_RESULT_REF_RE = new RegExp(ANALYSIS_RESULT_REF_PATTERN);
+const ANALYSIS_RESULT_REF_CONTRACT =
+  requirePublicStringSchemaContract("AnalysisResultRef");
 
 export type AnalysisResultRef = string & {
   readonly [ANALYSIS_RESULT_REF_TYPE]: true;
@@ -14,7 +12,7 @@ export type AnalysisResultRef = string & {
 export function isAnalysisResultRef(
   value: unknown
 ): value is AnalysisResultRef {
-  return typeof value === "string" && ANALYSIS_RESULT_REF_RE.test(value);
+  return ANALYSIS_RESULT_REF_CONTRACT.matches(value);
 }
 
 export function requireAnalysisResultRef(

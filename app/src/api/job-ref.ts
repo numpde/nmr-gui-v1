@@ -5,21 +5,12 @@ const JOB_REF_PREFIX = "job:";
 declare const JOB_REF_TYPE: unique symbol;
 
 const JOB_REF_CONTRACT = requireBoundedPublicStringSchemaContract("JobRef");
-const JOB_REF_MAX_LENGTH = JOB_REF_CONTRACT.maxLength;
-const JOB_REF_MIN_LENGTH = JOB_REF_CONTRACT.minLength;
 export const JOB_REF_PATTERN = JOB_REF_CONTRACT.pattern;
-
-const JOB_REF_RE = new RegExp(JOB_REF_PATTERN);
 
 export type JobRef = string & { readonly [JOB_REF_TYPE]: true };
 
 export function isJobRef(value: unknown): value is JobRef {
-  return (
-    typeof value === "string" &&
-    value.length >= JOB_REF_MIN_LENGTH &&
-    value.length <= JOB_REF_MAX_LENGTH &&
-    JOB_REF_RE.test(value)
-  );
+  return JOB_REF_CONTRACT.matches(value);
 }
 
 export function requireJobRef(name: string, value: unknown): JobRef {

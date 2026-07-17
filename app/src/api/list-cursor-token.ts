@@ -1,22 +1,13 @@
 import { requirePublicStringSchemaContract } from "./public-contract-source";
 
-const JOB_LIST_CURSOR_PATTERN =
-  requirePublicStringSchemaContract("JobListCursorToken").pattern;
-const PROJECT_LIST_CURSOR_PATTERN =
-  requirePublicStringSchemaContract("ProjectListCursorToken").pattern;
-const ANALYSIS_KIND_LIST_CURSOR_PATTERN =
-  requirePublicStringSchemaContract("AnalysisKindListCursorToken").pattern;
-const ANALYSIS_RESULT_LIST_CURSOR_PATTERN =
-  requirePublicStringSchemaContract("AnalysisResultListCursorToken").pattern;
-
-const JOB_LIST_CURSOR_RE = new RegExp(JOB_LIST_CURSOR_PATTERN);
-const PROJECT_LIST_CURSOR_RE = new RegExp(PROJECT_LIST_CURSOR_PATTERN);
-const ANALYSIS_KIND_LIST_CURSOR_RE = new RegExp(
-  ANALYSIS_KIND_LIST_CURSOR_PATTERN
-);
-const ANALYSIS_RESULT_LIST_CURSOR_RE = new RegExp(
-  ANALYSIS_RESULT_LIST_CURSOR_PATTERN
-);
+const JOB_LIST_CURSOR_CONTRACT =
+  requirePublicStringSchemaContract("JobListCursorToken");
+const PROJECT_LIST_CURSOR_CONTRACT =
+  requirePublicStringSchemaContract("ProjectListCursorToken");
+const ANALYSIS_KIND_LIST_CURSOR_CONTRACT =
+  requirePublicStringSchemaContract("AnalysisKindListCursorToken");
+const ANALYSIS_RESULT_LIST_CURSOR_CONTRACT =
+  requirePublicStringSchemaContract("AnalysisResultListCursorToken");
 
 declare const JOB_LIST_CURSOR_TYPE: unique symbol;
 declare const PROJECT_LIST_CURSOR_TYPE: unique symbol;
@@ -39,7 +30,7 @@ export type AnalysisResultListCursorToken = string & {
 export function isJobListCursorToken(
   value: unknown
 ): value is JobListCursorToken {
-  return typeof value === "string" && JOB_LIST_CURSOR_RE.test(value);
+  return JOB_LIST_CURSOR_CONTRACT.matches(value);
 }
 
 export function isJobListCursorTokenOrNull(
@@ -51,7 +42,7 @@ export function isJobListCursorTokenOrNull(
 export function isProjectListCursorToken(
   value: unknown
 ): value is ProjectListCursorToken {
-  return typeof value === "string" && PROJECT_LIST_CURSOR_RE.test(value);
+  return PROJECT_LIST_CURSOR_CONTRACT.matches(value);
 }
 
 export function isProjectListCursorTokenOrNull(
@@ -63,7 +54,7 @@ export function isProjectListCursorTokenOrNull(
 export function isAnalysisKindListCursorToken(
   value: unknown
 ): value is AnalysisKindListCursorToken {
-  return typeof value === "string" && ANALYSIS_KIND_LIST_CURSOR_RE.test(value);
+  return ANALYSIS_KIND_LIST_CURSOR_CONTRACT.matches(value);
 }
 
 export function isAnalysisKindListCursorTokenOrNull(
@@ -75,9 +66,7 @@ export function isAnalysisKindListCursorTokenOrNull(
 export function isAnalysisResultListCursorToken(
   value: unknown
 ): value is AnalysisResultListCursorToken {
-  return (
-    typeof value === "string" && ANALYSIS_RESULT_LIST_CURSOR_RE.test(value)
-  );
+  return ANALYSIS_RESULT_LIST_CURSOR_CONTRACT.matches(value);
 }
 
 export function isAnalysisResultListCursorTokenOrNull(

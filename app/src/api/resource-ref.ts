@@ -1,9 +1,7 @@
 import { requirePublicStringSchemaContract } from "./public-contract-source";
 
-const RESOURCE_REF_PATTERN =
-  requirePublicStringSchemaContract("ResourceRef").pattern;
-
-const RESOURCE_REF_RE = new RegExp(RESOURCE_REF_PATTERN);
+const RESOURCE_REF_CONTRACT =
+  requirePublicStringSchemaContract("ResourceRef");
 declare const RESOURCE_REF_TYPE: unique symbol;
 
 export type ResourceRef = string & {
@@ -11,7 +9,7 @@ export type ResourceRef = string & {
 };
 
 export function isResourceRef(value: unknown): value is ResourceRef {
-  return typeof value === "string" && RESOURCE_REF_RE.test(value);
+  return RESOURCE_REF_CONTRACT.matches(value);
 }
 
 export function requireResourceRef(label: string, value: unknown): ResourceRef {

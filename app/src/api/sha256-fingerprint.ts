@@ -11,12 +11,6 @@ if (
 ) {
   throw new Error("API contract Fingerprint must have one canonical length.");
 }
-const SHA256_FINGERPRINT_LENGTH =
-  SHA256_FINGERPRINT_CONTRACT.minLength;
-const SHA256_FINGERPRINT_PATTERN = SHA256_FINGERPRINT_CONTRACT.pattern;
-
-const SHA256_FINGERPRINT_RE = new RegExp(SHA256_FINGERPRINT_PATTERN);
-
 export type Sha256Fingerprint = string & {
   readonly [SHA256_FINGERPRINT_TYPE]: true;
 };
@@ -24,11 +18,7 @@ export type Sha256Fingerprint = string & {
 export function isSha256Fingerprint(
   value: unknown
 ): value is Sha256Fingerprint {
-  return (
-    typeof value === "string" &&
-    value.length === SHA256_FINGERPRINT_LENGTH &&
-    SHA256_FINGERPRINT_RE.test(value)
-  );
+  return SHA256_FINGERPRINT_CONTRACT.matches(value);
 }
 
 export function requireSha256Fingerprint(

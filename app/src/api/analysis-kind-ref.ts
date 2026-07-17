@@ -4,25 +4,13 @@ declare const ANALYSIS_KIND_REF_TYPE: unique symbol;
 
 const ANALYSIS_KIND_REF_CONTRACT =
   requireBoundedPublicStringSchemaContract("AnalysisKindRef");
-const ANALYSIS_KIND_REF_MIN_LENGTH =
-  ANALYSIS_KIND_REF_CONTRACT.minLength;
-const ANALYSIS_KIND_REF_MAX_LENGTH =
-  ANALYSIS_KIND_REF_CONTRACT.maxLength;
-const ANALYSIS_KIND_REF_PATTERN = ANALYSIS_KIND_REF_CONTRACT.pattern;
-
-const ANALYSIS_KIND_REF_RE = new RegExp(ANALYSIS_KIND_REF_PATTERN);
 
 export type AnalysisKindRef = string & {
   readonly [ANALYSIS_KIND_REF_TYPE]: true;
 };
 
 export function isAnalysisKindRef(value: unknown): value is AnalysisKindRef {
-  return (
-    typeof value === "string" &&
-    value.length >= ANALYSIS_KIND_REF_MIN_LENGTH &&
-    value.length <= ANALYSIS_KIND_REF_MAX_LENGTH &&
-    ANALYSIS_KIND_REF_RE.test(value)
-  );
+  return ANALYSIS_KIND_REF_CONTRACT.matches(value);
 }
 
 export function requireAnalysisKindRef(
