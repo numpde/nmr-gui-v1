@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+
+import { JOB_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import type { JobListResult } from "../../../src/api/job-list";
+import {
+  developerSnapshotFromReadFailure,
+  developerSnapshotFromReadUpdate,
+  developerSnapshotFromResult,
+  developerSnapshotHeading,
+  developerSnapshotText,
+  jobListRenderSecrets,
+  paginationRenderSecrets,
+  type ReadDeveloperSnapshot
+} from "../../../src/features/workspace/developer-request-evidence";
+
+const REQUEST: ReadDeveloperSnapshot = {
+  owner: "job-list",
+  method: "GET",
+  url: "https://api.example.test/v1/jobs?project_ref=project%3Aalpha&cursor=secret-page",
+  headers: { Signature: "[redacted]" }
+};
+
+describe("developer request evidence", () => {
+  it("classifies and redacts API Problem evidence", () => {
+    expect(developerSnapshotFromResult({
+      status: "authentication-failure",
+      httpStatus: 401,
+      problem: {
+        status: 401,
+        title: "Denied project:alpha",
+        requestId: "request:project:alpha",
+        code: "authorization_denied"
+      }
+    }, ["project:alpha"])).toEqual({
+      outcome: {
+        kind: "response",
+        status: 401,
+        summary: "Denied [redacted]",
+        requestId: "request:[redacted]",
+        code: "authorization_denied"
+      }
+    });
+  });
+
+  it("makes client-side aggregation rejection distinct from the API response", () => {
+    const result: JobListResult = {
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: JOB_LIST_RESPONSE_SCHEMA_ID,
+        projectRef: "project:alpha",
+        jobs: [],
+        nextCursor: null
+      }
+    };
+    expect(developerSnapshotFromReadUpdate(
+      result,
+      {
+        cause: "aggregation-conflict",
+        responseStatus: 200,
+        message: "Conflicting project:alpha page"
+      },
+      ["project:alpha"]
+    )).toEqual({
+      outcome: {
+        kind: "client",
+        cause: "aggregation-conflict",
+        responseStatus: 200,
+        message: "Conflicting [redacted] page"
+      }
+    });
+    expect(() => developerSnapshotFromReadUpdate(
+      { status: "network-error", message: "Network failed." },
+      {
+        cause: "aggregation-conflict",
+        responseStatus: 200,
+        message: "Impossible correlation"
+      },
+      []
+    )).toThrow(
+      "Developer read rejection requires a successful API response."
+    );
+  });
+
+  it("distinguishes port failure from response-processing failure", () => {
+    expect(developerSnapshotFromReadFailure({
+      snapshot: REQUEST,
+      phase: "port"
+    }).outcome).toEqual({
+      kind: "client",
+      cause: "port-failure",
+      message: "The job-list port failed after signed request handoff."
+    });
+    expect(developerSnapshotFromReadFailure({
+      snapshot: REQUEST,
+      phase: "response-processing"
+    }).outcome).toEqual({
+      kind: "client",
+      cause: "response-processing-failure",
+      message: "The job-list response could not be processed."
+    });
+  });
+
+  it("renders only redacted request evidence and a truthful heading", () => {
+    const snapshot: ReadDeveloperSnapshot = {
+      ...REQUEST,
+      outcome: { kind: "response", status: 200 }
+    };
+    expect(jobListRenderSecrets("project:alpha")).toEqual([
+      "project:alpha",
+      "project%3Aalpha"
+    ]);
+    expect(paginationRenderSecrets(["scope"], "secret-page")).toEqual([
+      "scope",
+      "secret-page"
+    ]);
+    expect(developerSnapshotHeading(snapshot)).toBe(
+      "GET · job-list · HTTP 200"
+    );
+    expect(developerSnapshotText(snapshot)).toContain(
+      "cursor=%5Bredacted%5D"
+    );
+    expect(developerSnapshotText(snapshot)).not.toContain("secret-page");
+  });
+});

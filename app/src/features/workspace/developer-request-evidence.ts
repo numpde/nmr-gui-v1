@@ -1,0 +1,412 @@
+import type { AnalysisKindListResult } from "../../api/analysis-kind-list";
+import type { AuthenticationVerificationResult } from "../../api/authentication-verification";
+import { encodeQueryComponent } from "../../api/contract";
+import type { JobAnalysisResultListResult } from "../../api/job-analysis-result-list";
+import type { JobAnalysisResultReadResult } from "../../api/job-analysis-result-read";
+import type { JobCancellationResult } from "../../api/job-cancellation";
+import type { JobCreateResult } from "../../api/job-create";
+import type { JobListResult } from "../../api/job-list";
+import type { JobReadResult } from "../../api/job-read";
+import {
+  serializeJsonIntegerTreeInPropertyOrder,
+  type JsonIntegerTree
+} from "../../api/json-integer-tree";
+import type { ProjectListResult } from "../../api/project-list";
+import { redactText } from "../../auth/redaction";
+import { developerSnapshotUrl } from "../../diagnostics/developer-snapshot-url";
+import {
+  problemSummary,
+  type ProblemResponseEvidence
+} from "../../problem/problem-response";
+
+import type { PreparedJobCreateAttempt } from "./job-create-workflow";
+import type { ReadRejection } from "./read-update";
+import type { SignedRequestOwner } from "./request-lifetime";
+
+export type DeveloperOutcome =
+  | {
+      kind: "response";
+      status: number;
+      summary?: never;
+      requestId?: never;
+    }
+  | {
+      kind: "response";
+      status: number;
+      summary: string;
+      requestId?: string;
+      code?: string;
+      contractIssues?: ProblemResponseEvidence["contractIssues"];
+    }
+  | {
+      kind: "transport";
+      cause: "timeout" | "network-error";
+      message: string;
+    }
+  | {
+      kind: "client";
+      cause:
+        | "malformed-response"
+        | "response-too-large"
+        | "aggregation-conflict";
+      responseStatus: number;
+      message: string;
+    }
+  | {
+      kind: "client";
+      cause: "response-processing-failure";
+      responseStatus?: number;
+      message: string;
+    }
+  | {
+      kind: "client";
+      cause: "port-failure" | "stopped-waiting";
+      message: string;
+    };
+
+export type DeveloperSnapshot<
+  Owner extends SignedRequestOwner = SignedRequestOwner
+> = {
+  owner: Owner;
+  method: "GET" | "POST" | "PUT";
+  url: string;
+  headers: Record<string, string>;
+  outcome?: DeveloperOutcome;
+};
+
+export type MutationDeveloperOwner = "job-create" | "job-cancellation";
+export type ReadDeveloperOwner = Exclude<
+  SignedRequestOwner,
+  MutationDeveloperOwner
+>;
+export type ReadDeveloperSnapshot = DeveloperSnapshot<ReadDeveloperOwner>;
+export type JobCreateDeveloperSnapshot = DeveloperSnapshot<"job-create">;
+export type JobCancellationDeveloperSnapshot =
+  DeveloperSnapshot<"job-cancellation">;
+export type MutationDeveloperSnapshot =
+  | JobCreateDeveloperSnapshot
+  | JobCancellationDeveloperSnapshot;
+
+export type ReadFailureContext = Readonly<{
+  snapshot: ReadDeveloperSnapshot;
+  phase: "port" | "response-processing";
+}>;
+
+export function jobCreateRenderSecrets({
+  signingSecrets,
+  signedHeaders,
+  body,
+  rawSpecificationJson,
+  specification,
+  attempt
+}: {
+  signingSecrets: readonly string[];
+  signedHeaders: Record<string, string>;
+  body: string;
+  rawSpecificationJson: string;
+  specification: JsonIntegerTree;
+  attempt: PreparedJobCreateAttempt;
+}): string[] {
+  const serializedSpecification =
+    serializeJsonIntegerTreeInPropertyOrder(specification);
+  // redactText is substring based. Keep full body-bearing values protected, but
+  // only redact high-entropy fragments so short values like "id" or "nmr" do
+  // not erase useful API problem titles.
+  return [
+    ...signingSecrets,
+    ...Object.values(signedHeaders),
+    ...nonEmptySecrets([body, rawSpecificationJson, serializedSpecification]),
+    ...collectJsonIntegerTreeStringLeaves(specification).filter(
+      isHighSignalTextSecret
+    ),
+    ...[
+      attempt.draft.identity.jobRef,
+      attempt.draft.identity.operationRef,
+      attempt.projectRef,
+      attempt.draft.analysisKindRef
+    ].filter(isHighSignalIdentifierSecret)
+  ];
+}
+
+export function jobListRenderSecrets(projectRef: string): string[] {
+  if (!isHighSignalIdentifierSecret(projectRef)) {
+    return [];
+  }
+  return [projectRef, encodeQueryComponent(projectRef)];
+}
+
+export function paginationRenderSecrets(
+  scopeSecrets: readonly string[],
+  cursor: string | undefined
+): string[] {
+  return cursor === undefined ? [...scopeSecrets] : [...scopeSecrets, cursor];
+}
+
+export function developerSnapshotFromReadFailure({
+  snapshot: requestSnapshot,
+  phase
+}: ReadFailureContext): ReadDeveloperSnapshot {
+  const portFailed = phase === "port";
+  return {
+    ...requestSnapshot,
+    outcome: {
+      kind: "client",
+      cause: portFailed ? "port-failure" : "response-processing-failure",
+      message: portFailed
+        ? `The ${requestSnapshot.owner} port failed after signed request handoff.`
+        : `The ${requestSnapshot.owner} response could not be processed.`
+    }
+  };
+}
+
+export function developerSnapshotFromResult(
+  result:
+    | AuthenticationVerificationResult
+    | ProjectListResult
+    | AnalysisKindListResult
+    | JobListResult
+    | JobReadResult
+    | JobCreateResult
+    | JobAnalysisResultListResult
+    | JobAnalysisResultReadResult,
+  secrets: readonly string[] = []
+): Pick<DeveloperSnapshot, "outcome"> {
+  if (result.status === "network-error" || result.status === "timeout") {
+    return {
+      outcome: {
+        kind: "transport",
+        cause: result.status,
+        message: redactText(result.message, secrets)
+      }
+    };
+  }
+  if (result.status === "unconfirmed") {
+    return developerSnapshotFromUnconfirmedJobCreateResult(result, secrets);
+  }
+  if (result.status === "response-processing-failure") {
+    return {
+      outcome: {
+        kind: "client",
+        cause: "response-processing-failure",
+        responseStatus: result.httpStatus,
+        message: redactText(result.message, secrets)
+      }
+    };
+  }
+  if (result.status === "malformed-response") {
+    return {
+      outcome: {
+        kind: "client",
+        cause: "malformed-response",
+        responseStatus: result.httpStatus,
+        message: redactText(result.message, secrets)
+      }
+    };
+  }
+  if (result.status === "response-too-large") {
+    return {
+      outcome: {
+        kind: "client",
+        cause: "response-too-large",
+        responseStatus: result.httpStatus,
+        message: redactText(result.message, secrets)
+      }
+    };
+  }
+  if (result.status === "malformed-success") {
+    return {
+      outcome: {
+        kind: "client",
+        cause: "malformed-response",
+        responseStatus: result.httpStatus,
+        message: redactText(problemSummary(result.problem), secrets)
+      }
+    };
+  }
+  if (result.status === "success" || result.status === "committed") {
+    return {
+      outcome: { kind: "response", status: result.httpStatus }
+    };
+  }
+  return developerResponseOutcome(result.httpStatus, result, secrets);
+}
+
+export function developerSnapshotFromReadUpdate(
+  result:
+    | AnalysisKindListResult
+    | JobListResult
+    | JobAnalysisResultListResult
+    | JobAnalysisResultReadResult,
+  rejection: ReadRejection | null,
+  secrets: readonly string[]
+): Pick<DeveloperSnapshot, "outcome"> {
+  if (rejection === null) {
+    return developerSnapshotFromResult(result, secrets);
+  }
+  if (result.status !== "success") {
+    throw new Error(
+      "Developer read rejection requires a successful API response."
+    );
+  }
+  return {
+    outcome: {
+      kind: "client",
+      cause: rejection.cause,
+      responseStatus: rejection.responseStatus,
+      message: redactText(rejection.message, secrets)
+    }
+  };
+}
+
+export function developerSnapshotFromJobCancellationResult(
+  result: JobCancellationResult,
+  secrets: readonly string[]
+): Pick<DeveloperSnapshot, "outcome"> {
+  if (result.status === "committed") {
+    return { outcome: { kind: "response", status: result.httpStatus } };
+  }
+  if (result.status === "rejected") {
+    return developerResponseOutcome(result.httpStatus, result, secrets);
+  }
+  if (!("httpStatus" in result)) {
+    return {
+      outcome: {
+        kind: "transport",
+        cause: result.cause,
+        message: redactText(result.message, secrets)
+      }
+    };
+  }
+  if (result.cause === "unconfirmed-response") {
+    return developerResponseOutcome(result.httpStatus, result, secrets);
+  }
+  return {
+    outcome: {
+      kind: "client",
+      cause:
+        result.cause === "response-too-large"
+          ? "response-too-large"
+          : result.cause === "malformed-success"
+            ? "malformed-response"
+            : "response-processing-failure",
+      responseStatus: result.httpStatus,
+      message: redactText(result.message, secrets)
+    }
+  };
+}
+
+export function developerSnapshotText(
+  snapshot: DeveloperSnapshot | null
+): string {
+  if (snapshot === null) {
+    return "The current action has not produced signed request details.";
+  }
+  return JSON.stringify(
+    {
+      ...snapshot,
+      url: developerSnapshotUrl(snapshot.url, [])
+    },
+    null,
+    2
+  );
+}
+
+export function developerSnapshotHeading(snapshot: DeveloperSnapshot): string {
+  const outcome = snapshot.outcome;
+  const outcomeLabel = outcome === undefined
+    ? "awaiting outcome"
+    : outcome.kind === "response"
+      ? `HTTP ${outcome.status}`
+      : outcome.cause;
+  return `${snapshot.method} · ${snapshot.owner} · ${outcomeLabel}`;
+}
+
+function developerSnapshotFromUnconfirmedJobCreateResult(
+  result: Extract<JobCreateResult, { status: "unconfirmed" }>,
+  secrets: readonly string[]
+): Pick<DeveloperSnapshot, "outcome"> {
+  switch (result.cause) {
+    case "timeout":
+    case "network-error":
+      return {
+        outcome: {
+          kind: "transport",
+          cause: result.cause,
+          message: redactText(result.message, secrets)
+        }
+      };
+    case "unconfirmed-response":
+      return developerResponseOutcome(
+        result.httpStatus,
+        result,
+        secrets
+      );
+    case "response-too-large":
+    case "malformed-success":
+    case "response-processing-failure":
+      return {
+        outcome: {
+          kind: "client",
+          cause:
+            result.cause === "response-too-large"
+              ? "response-too-large"
+              : result.cause === "malformed-success"
+                ? "malformed-response"
+                : "response-processing-failure",
+          responseStatus: result.httpStatus,
+          message: redactText(result.message, secrets)
+        }
+      };
+  }
+}
+
+function developerResponseOutcome(
+  status: number,
+  response: ProblemResponseEvidence,
+  secrets: readonly string[]
+): Pick<DeveloperSnapshot, "outcome"> {
+  const { problem } = response;
+  return {
+    outcome: {
+      kind: "response",
+      status,
+      summary: redactText(problemSummary(problem), secrets),
+      ...(problem.requestId === undefined
+        ? {}
+        : { requestId: redactText(problem.requestId, secrets) }),
+      ...(problem.code === undefined
+        ? {}
+        : { code: problem.code }),
+      ...(response.contractIssues === undefined
+        ? {}
+        : { contractIssues: response.contractIssues })
+    }
+  };
+}
+
+function collectJsonIntegerTreeStringLeaves(
+  value: JsonIntegerTree
+): string[] {
+  if (typeof value === "string") {
+    return value === "" ? [] : [value];
+  }
+  if (Array.isArray(value)) {
+    return value.flatMap(collectJsonIntegerTreeStringLeaves);
+  }
+  if (value !== null && typeof value === "object") {
+    return Object.values(value).flatMap(collectJsonIntegerTreeStringLeaves);
+  }
+  return [];
+}
+
+function nonEmptySecrets(values: readonly string[]): string[] {
+  return values.filter((value) => value !== "");
+}
+
+function isHighSignalTextSecret(value: string): boolean {
+  return value.length >= 8;
+}
+
+function isHighSignalIdentifierSecret(value: string): boolean {
+  return value.length >= 8 || /^[A-Za-z][A-Za-z0-9_-]*:.+$/.test(value);
+}
