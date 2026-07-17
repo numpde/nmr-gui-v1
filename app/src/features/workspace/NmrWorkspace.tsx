@@ -157,7 +157,10 @@ import {
   readVerboseLogging as readStoredVerboseLogging,
   writeVerboseLogging
 } from "../../diagnostics/verbose-preference-storage";
-import type { ProblemResponseEvidence } from "../../problem/problem-response";
+import {
+  problemSummary,
+  type ProblemResponseEvidence
+} from "../../problem/problem-response";
 import { AnalysisResultsPanel } from "../analysis-results/AnalysisResultsPanel";
 import { RelativeTime } from "../RelativeTime";
 import {
@@ -399,6 +402,7 @@ type DeveloperOutcome =
       status: number;
       summary: string;
       requestId?: string;
+      code?: string;
       contractIssues?: ProblemResponseEvidence["contractIssues"];
     }
   | {
@@ -5105,13 +5109,13 @@ function authenticationVerificationStateFromResult(
     return {
       status: "authentication-failure",
       httpStatus: result.httpStatus,
-      title: redactText(result.problem.title, secrets)
+      title: redactText(problemSummary(result.problem), secrets)
     };
   }
   return {
     status: "problem",
     httpStatus: result.httpStatus,
-    title: redactText(result.problem.title, secrets)
+    title: redactText(problemSummary(result.problem), secrets)
   };
 }
 
@@ -5209,7 +5213,7 @@ function developerSnapshotFromResult(
         kind: "client",
         cause: "malformed-response",
         responseStatus: result.httpStatus,
-        message: redactText(result.problem.title, secrets)
+        message: redactText(problemSummary(result.problem), secrets)
       }
     };
   }
@@ -5292,10 +5296,13 @@ function developerResponseOutcome(
     outcome: {
       kind: "response",
       status,
-      summary: redactText(problem.title, secrets),
+      summary: redactText(problemSummary(problem), secrets),
       ...(problem.requestId === undefined
         ? {}
         : { requestId: redactText(problem.requestId, secrets) }),
+      ...(problem.code === undefined
+        ? {}
+        : { code: problem.code }),
       ...(response.contractIssues === undefined
         ? {}
         : { contractIssues: response.contractIssues })
@@ -5324,13 +5331,13 @@ function discoveryFailureFromResult(
     return {
       status: result.status,
       httpStatus: result.httpStatus,
-      title: redactText(result.problem.title, secrets)
+      title: redactText(problemSummary(result.problem), secrets)
     };
   }
   return {
     status: result.status,
     httpStatus: result.httpStatus,
-    title: redactText(result.problem.title, secrets)
+    title: redactText(problemSummary(result.problem), secrets)
   };
 }
 
@@ -5349,7 +5356,7 @@ function redactedReadFailureMessage(
 ): string {
   const message = "message" in result
     ? result.message
-    : `${result.problem.title} (${result.httpStatus})`;
+    : `${problemSummary(result.problem)} (${result.httpStatus})`;
   return redactText(message, secrets);
 }
 

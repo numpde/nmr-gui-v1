@@ -40,6 +40,39 @@ describe("source boundary modules", () => {
     });
   });
 
+  it("decodes the closed input Problem shape only for its status class", () => {
+    const inputProblem = {
+      status: 400,
+      title: "Invalid request input",
+      type: "urn:nmr-api:problem:invalid-input",
+      instance: "urn:nmr-api:request:req-400",
+      request_id: "req-400",
+      code: "invalid_project_ref",
+      detail: "project_ref must identify a visible Project."
+    };
+    expect(
+      decodeProblem(
+        400,
+        "application/problem+json",
+        JSON.stringify(inputProblem)
+      )
+    ).toEqual({
+      status: 400,
+      title: "Invalid request input",
+      type: "urn:nmr-api:problem:invalid-input",
+      requestId: "req-400",
+      code: "invalid_project_ref",
+      detail: "project_ref must identify a visible Project."
+    });
+    expect(
+      decodeProblem(
+        403,
+        "application/problem+json",
+        JSON.stringify({ ...inputProblem, status: 403 })
+      )
+    ).toEqual({ status: 403, title: "HTTP 403" });
+  });
+
   it("accepts only bounded visible-ASCII Problem request identifiers", () => {
     const problem = (requestId: unknown) =>
       decodeProblem(
@@ -136,8 +169,8 @@ describe("source boundary modules", () => {
       { ...complete, status: 404 },
       { ...complete, instance: undefined },
       { ...complete, request_id: undefined },
-      { ...complete, detail: "legacy detail" },
-      { ...complete, code: "legacy-code" }
+      { ...complete, detail: "unexpected detail" },
+      { ...complete, code: "unexpected_code" }
     ]) {
       expect(
         decodeProblemResponseEnvelope(

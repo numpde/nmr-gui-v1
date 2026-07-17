@@ -182,6 +182,37 @@ describe("signed fetch transport", () => {
     });
   });
 
+  it("preserves actionable detail only for an input Problem status", async () => {
+    const response = new Response(JSON.stringify({
+      status: 400,
+      title: "Invalid request input",
+      type: "urn:nmr-api:problem:invalid-input",
+      instance: "urn:nmr-api:request:req-400",
+      request_id: "req-400",
+      code: "invalid_project_ref",
+      detail: "project_ref must identify a visible Project."
+    }), {
+      status: 400,
+      headers: {
+        "content-type": "application/problem+json",
+        "cache-control": "no-store",
+        "x-request-id": "req-400"
+      }
+    });
+
+    await expect(
+      executeSignedJsonFetch(request(), vi.fn(async () => response))
+    ).resolves.toMatchObject({
+      kind: "problem",
+      httpStatus: 400,
+      problem: {
+        status: 400,
+        code: "invalid_project_ref",
+        detail: "project_ref must identify a visible Project."
+      }
+    });
+  });
+
   it("keeps a definitive Problem while reporting cache-policy drift", async () => {
     const response = new Response(JSON.stringify({
       status: 403,
@@ -247,8 +278,8 @@ describe("signed fetch transport", () => {
   );
 
   it.each([
-    { detail: "legacy detail" },
-    { code: "legacy-code" },
+    { detail: "unexpected detail" },
+    { code: "unexpected_code" },
     { extra: true }
   ])("reports an undeclared Problem field: %j", async (field) => {
     const response = new Response(JSON.stringify({

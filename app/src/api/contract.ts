@@ -68,12 +68,26 @@ import {
 import { isWellFormedUnicode } from "../protocol/unicode";
 import {
   PROBLEM_REQUEST_ID_MAX_LENGTH,
-  PROBLEM_REQUEST_ID_MIN_LENGTH
+  PROBLEM_REQUEST_ID_MIN_LENGTH,
+  PROBLEM_REQUEST_ID_PATTERN
 } from "../problem/problem-request-id";
+import {
+  INPUT_PROBLEM_CODE_MAX_LENGTH,
+  INPUT_PROBLEM_CODE_PATTERN,
+  INPUT_PROBLEM_DETAIL_DISALLOWED_PATTERN,
+  INPUT_PROBLEM_DETAIL_MAX_LENGTH,
+  INPUT_PROBLEM_DETAIL_MAX_UTF8_BYTES,
+  INPUT_PROBLEM_HTTP_STATUSES,
+  PROBLEM_INSTANCE_MAX_LENGTH,
+  PROBLEM_TITLE_MAX_LENGTH,
+  PROBLEM_TITLE_MAX_UTF8_BYTES,
+  PROBLEM_TYPE_MAX_LENGTH
+} from "../problem/problem-response";
 
 type PublicApiContract = {
   components?: unknown;
   paths: Record<string, unknown>;
+  security?: unknown;
 };
 
 type PublicApiOperation = {
@@ -86,7 +100,6 @@ type PublicApiOperation = {
   "x-nmr-request-schema-id"?: unknown;
   "x-nmr-specification-schema-id"?: unknown;
   "x-nmr-response-schema-id"?: unknown;
-  "x-nmr-canonicalized"?: unknown;
   "x-nmr-requires-content-digest"?: unknown;
   "x-nmr-max-body-bytes"?: unknown;
   "x-nmr-max-specification-depth"?: unknown;
@@ -121,6 +134,7 @@ const JOB_CREATE_REQUEST_SCHEMA = "JobCreateRequestV1";
 const JOB_SPECIFICATION_SCHEMA = "JobSpecificationV1";
 const JSON_INTEGER_TREE_SCHEMA = "JsonIntegerTreeV1";
 const PROBLEM_DETAILS_SCHEMA = "ProblemDetailsV1";
+const INPUT_PROBLEM_DETAILS_SCHEMA = "InputProblemDetailsV1";
 const JOB_CREATE_RESPONSE_SCHEMA = "JobCreateResponseV1";
 const JOB_LIST_RESPONSE_SCHEMA = "JobListResponseV1";
 const JOB_READ_REQUEST_SCHEMA = "JobReadRequestV1";
@@ -270,65 +284,97 @@ type ProblemResponseContract = {
 };
 
 export function getProblemResponseContract(): ProblemResponseContract {
-  const response = getComponentResponse("ProblemResponse");
-  const headers = response?.headers;
-  const cacheControl = isRecord(headers) ? headers["Cache-Control"] : undefined;
-  const requestId = isRecord(headers) ? headers["X-Request-ID"] : undefined;
   const schema = getComponentSchema(PROBLEM_DETAILS_SCHEMA);
-  const properties = schema?.properties;
+  const inputSchema = getComponentSchema(INPUT_PROBLEM_DETAILS_SCHEMA);
   if (
-    !response ||
-    !hasExactKeys(response, ["content", "description", "headers"]) ||
-    typeof response.description !== "string" ||
-    !isRecord(headers) ||
-    !hasExactKeys(headers, ["Cache-Control", "X-Request-ID"]) ||
-    !isRecord(cacheControl) ||
-    !isRecord(cacheControl.schema) ||
-    !hasExactKeys(cacheControl.schema, ["const", "type"]) ||
-    cacheControl.schema.type !== "string" ||
-    cacheControl.schema.const !== "no-store" ||
-    !isRecord(requestId) ||
-    !isRecord(requestId.schema) ||
-    !hasExactKeys(requestId.schema, ["maxLength", "minLength", "type"]) ||
-    requestId.schema.type !== "string" ||
-    requestId.schema.minLength !== PROBLEM_REQUEST_ID_MIN_LENGTH ||
-    requestId.schema.maxLength !== PROBLEM_REQUEST_ID_MAX_LENGTH ||
-    getProblemContentSchemaRef(response) !==
-      `#/components/schemas/${PROBLEM_DETAILS_SCHEMA}` ||
-    !schema ||
-    !hasExactKeys(schema, [
-      "additionalProperties",
-      "properties",
-      "required",
-      "type"
-    ]) ||
-    schema.type !== "object" ||
-    schema.additionalProperties !== false ||
-    !hasSameStringSet(schema.required, [
+    !hasProblemResponseComponent("ProblemResponse", PROBLEM_DETAILS_SCHEMA) ||
+    !hasProblemResponseComponent(
+      "InputProblemResponse",
+      INPUT_PROBLEM_DETAILS_SCHEMA
+    ) ||
+    !hasClosedProblemSchema(schema, [
       "type",
       "title",
       "status",
       "instance",
       "request_id"
     ]) ||
-    !isRecord(properties) ||
-    !hasExactKeys(properties, [
+    !hasClosedProblemSchema(inputSchema, [
+      "type",
+      "title",
+      "status",
       "instance",
       "request_id",
-      "status",
-      "title",
-      "type"
+      "code",
+      "detail"
     ]) ||
-    !hasProblemDetailsProperties(properties)
+    !hasProblemDetailsProperties(schema.properties, false) ||
+    !hasProblemDetailsProperties(inputSchema.properties, true)
   ) {
     throw new Error(
-      "API contract ProblemResponse must keep its reviewed media, cache, request-ID, and problem-details shape."
+      "API contract Problem responses must keep their reviewed status-partitioned shapes."
     );
   }
   return {
     cacheControl: "no-store",
     contentType: "application/problem+json"
   };
+}
+
+function hasProblemResponseComponent(
+  responseName: string,
+  schemaName: string
+): boolean {
+  const response = getComponentResponse(responseName);
+  const headers = response?.headers;
+  const cacheControl = isRecord(headers) ? headers["Cache-Control"] : undefined;
+  const requestId = isRecord(headers) ? headers["X-Request-ID"] : undefined;
+  return (
+    response !== undefined &&
+    hasExactKeys(response, ["content", "description", "headers"]) &&
+    typeof response.description === "string" &&
+    isRecord(headers) &&
+    hasExactKeys(headers, ["Cache-Control", "X-Request-ID"]) &&
+    isRecord(cacheControl) &&
+    isRecord(cacheControl.schema) &&
+    hasExactKeys(cacheControl.schema, ["const", "type"]) &&
+    cacheControl.schema.type === "string" &&
+    cacheControl.schema.const === "no-store" &&
+    isRecord(requestId) &&
+    isRecord(requestId.schema) &&
+    hasExactKeys(requestId.schema, [
+      "maxLength",
+      "minLength",
+      "pattern",
+      "type"
+    ]) &&
+    requestId.schema.type === "string" &&
+    requestId.schema.minLength === PROBLEM_REQUEST_ID_MIN_LENGTH &&
+    requestId.schema.maxLength === PROBLEM_REQUEST_ID_MAX_LENGTH &&
+    requestId.schema.pattern === PROBLEM_REQUEST_ID_PATTERN &&
+    getProblemContentSchemaRef(response) ===
+      `#/components/schemas/${schemaName}`
+  );
+}
+
+function hasClosedProblemSchema(
+  schema: Record<string, unknown> | undefined,
+  keys: readonly string[]
+): schema is Record<string, unknown> & { properties: Record<string, unknown> } {
+  return (
+    schema !== undefined &&
+    hasExactKeys(schema, [
+      "additionalProperties",
+      "properties",
+      "required",
+      "type"
+    ]) &&
+    schema.type === "object" &&
+    schema.additionalProperties === false &&
+    hasSameStringSet(schema.required, keys) &&
+    isRecord(schema.properties) &&
+    hasSameStringSet(Object.keys(schema.properties), keys)
+  );
 }
 
 export function getPublicDateTimePattern(): string {
@@ -373,7 +419,7 @@ export function getAuthenticationVerificationOperation(): AuthenticationVerifica
   const maxResponseBytes = operation["x-nmr-max-response-bytes"];
   if (
     operation["x-nmr-route-name"] !== "authentication_verify" ||
-    !requiresNmrHttpSignatures(operation.security) ||
+    !operationRequiresNmrHttpSignatures(operation) ||
     operation["x-nmr-requires-content-digest"] !== false ||
     operation["x-nmr-max-body-bytes"] !== 0 ||
     operation["x-nmr-max-query-bytes"] !== 0 ||
@@ -714,7 +760,7 @@ function getJobAnalysisResultReadContractOperation(): PublicApiOperation {
     "job-analysis-result-read"
   );
   if (
-    !requiresNmrHttpSignatures(operation.security) ||
+    !operationRequiresNmrHttpSignatures(operation) ||
     operation["x-nmr-requires-content-digest"] !== false ||
     operation["x-nmr-max-body-bytes"] !== 0 ||
     operation["x-nmr-max-query-bytes"] !== 0 ||
@@ -783,7 +829,7 @@ function assertDiscoveryGetOperation(
 ): void {
   getProblemResponseContract();
   if (
-    !requiresNmrHttpSignatures(operation.security) ||
+    !operationRequiresNmrHttpSignatures(operation) ||
     operation["x-nmr-requires-content-digest"] !== false ||
     operation["x-nmr-max-body-bytes"] !== 0 ||
     !isPositiveInteger(operation["x-nmr-max-query-bytes"]) ||
@@ -807,7 +853,7 @@ function getJobCreateContractOperation(): PublicApiOperation {
   }
   const operation = postOperation as PublicApiOperation;
   if (
-    !requiresNmrHttpSignatures(operation.security) ||
+    !operationRequiresNmrHttpSignatures(operation) ||
     !hasRequiredContentDigestHeader(operation.parameters) ||
     operation["x-nmr-requires-content-digest"] !== true ||
     operation["x-nmr-max-body-bytes"] !== 65536 ||
@@ -904,14 +950,13 @@ function getJobCancellationContractOperation(): PublicApiOperation {
     JOB_CANCELLATION_REJECTION_STATUSES
   );
   if (
-    !requiresNmrHttpSignatures(operation.security) ||
+    !operationRequiresNmrHttpSignatures(operation) ||
     operation["x-nmr-route-name"] !== "job_cancellation" ||
     operation["x-nmr-action"] !== JOB_CANCELLATION_ACTION ||
     operation["x-nmr-request-schema-id"] !==
       JOB_CANCELLATION_REQUEST_SCHEMA_ID ||
     operation["x-nmr-response-schema-id"] !==
       JOB_CANCELLATION_RESPONSE_SCHEMA_ID ||
-    operation["x-nmr-canonicalized"] !== true ||
     operation["x-nmr-requires-content-digest"] !== false ||
     operation["x-nmr-max-body-bytes"] !== 0 ||
     operation["x-nmr-max-query-bytes"] !== 0 ||
@@ -1016,12 +1061,23 @@ function hasReviewedProblemResponseRefs(responses: unknown): boolean {
   return (
     problemResponses.length > 0 &&
     problemResponses.every(
-      ([, response]) =>
+      ([status, response]) =>
         isRecord(response) &&
         hasExactKeys(response, ["$ref"]) &&
-        response.$ref === "#/components/responses/ProblemResponse"
+        response.$ref === expectedProblemResponseRef(status)
     )
   );
+}
+
+function expectedProblemResponseRef(status: string): string {
+  const numericStatus = Number(status);
+  const inputProblem = Number.isInteger(numericStatus) &&
+    INPUT_PROBLEM_HTTP_STATUSES.some(
+      (candidate) => candidate === numericStatus
+    );
+  return inputProblem
+    ? "#/components/responses/InputProblemResponse"
+    : "#/components/responses/ProblemResponse";
 }
 
 function hasExactNumberArray(value: unknown, expected: readonly number[]): boolean {
@@ -1056,7 +1112,7 @@ function getJobListContractOperation(): PublicApiOperation {
   }
   const operation = getOperation as PublicApiOperation;
   if (
-    !requiresNmrHttpSignatures(operation.security) ||
+    !operationRequiresNmrHttpSignatures(operation) ||
     operation["x-nmr-requires-content-digest"] !== false ||
     operation["x-nmr-max-body-bytes"] !== 0 ||
     !isPositiveInteger(operation["x-nmr-max-query-bytes"]) ||
@@ -1133,8 +1189,7 @@ function getJobReadContractOperation(): PublicApiOperation {
     operation["x-nmr-action"] !== "nmr.job.read" ||
     operation["x-nmr-request-schema-id"] !== JOB_READ_REQUEST_SCHEMA_ID ||
     operation["x-nmr-response-schema-id"] !== JOB_READ_RESPONSE_SCHEMA_ID ||
-    operation["x-nmr-canonicalized"] !== true ||
-    !requiresNmrHttpSignatures(operation.security) ||
+    !operationRequiresNmrHttpSignatures(operation) ||
     operation["x-nmr-requires-content-digest"] !== false ||
     operation["x-nmr-max-body-bytes"] !== 0 ||
     operation["x-nmr-max-query-bytes"] !== 0 ||
@@ -2016,33 +2071,95 @@ function getProblemContentSchemaRef(
 }
 
 function hasProblemDetailsProperties(
-  properties: Record<string, unknown>
+  properties: Record<string, unknown>,
+  inputProblem: boolean
 ): boolean {
-  const nonEmptyText = ["instance", "title", "type"].every(
-    (name) => {
-      const property = properties[name];
-      return (
-        isRecord(property) &&
-        hasExactKeys(property, ["minLength", "type"]) &&
-        property.type === "string" &&
-        property.minLength === 1
-      );
-    }
-  );
+  const instance = properties.instance;
+  const title = properties.title;
+  const type = properties.type;
   const requestId = properties.request_id;
   const status = properties.status;
+  if (
+    !hasBoundedStringSchema(instance, PROBLEM_INSTANCE_MAX_LENGTH) ||
+    !hasBoundedStringSchema(type, PROBLEM_TYPE_MAX_LENGTH) ||
+    !isRecord(title) ||
+    !hasExactKeys(title, [
+      "maxLength",
+      "minLength",
+      "type",
+      "x-nmr-max-utf8-bytes"
+    ]) ||
+    title.type !== "string" ||
+    title.minLength !== 1 ||
+    title.maxLength !== PROBLEM_TITLE_MAX_LENGTH ||
+    title["x-nmr-max-utf8-bytes"] !== PROBLEM_TITLE_MAX_UTF8_BYTES ||
+    !isRecord(requestId) ||
+    !hasExactKeys(requestId, [
+      "maxLength",
+      "minLength",
+      "pattern",
+      "type"
+    ]) ||
+    requestId.type !== "string" ||
+    requestId.minLength !== PROBLEM_REQUEST_ID_MIN_LENGTH ||
+    requestId.maxLength !== PROBLEM_REQUEST_ID_MAX_LENGTH ||
+    requestId.pattern !== PROBLEM_REQUEST_ID_PATTERN ||
+    !isRecord(status)
+  ) {
+    return false;
+  }
+  if (!inputProblem) {
+    return (
+      hasExactKeys(status, ["maximum", "minimum", "not", "type"]) &&
+      status.type === "integer" &&
+      status.minimum === 100 &&
+      status.maximum === 599 &&
+      isRecord(status.not) &&
+      hasExactKeys(status.not, ["enum"]) &&
+      hasExactNumberArray(status.not.enum, INPUT_PROBLEM_HTTP_STATUSES)
+    );
+  }
+  const code = properties.code;
+  const detail = properties.detail;
   return (
-    nonEmptyText &&
-    isRecord(requestId) &&
-    hasExactKeys(requestId, ["maxLength", "minLength", "type"]) &&
-    requestId.type === "string" &&
-    requestId.minLength === PROBLEM_REQUEST_ID_MIN_LENGTH &&
-    requestId.maxLength === PROBLEM_REQUEST_ID_MAX_LENGTH &&
-    isRecord(status) &&
-    hasExactKeys(status, ["maximum", "minimum", "type"]) &&
+    hasExactKeys(status, ["enum", "type"]) &&
     status.type === "integer" &&
-    status.minimum === 100 &&
-    status.maximum === 599
+    hasExactNumberArray(status.enum, INPUT_PROBLEM_HTTP_STATUSES) &&
+    isRecord(code) &&
+    hasExactKeys(code, ["maxLength", "minLength", "pattern", "type"]) &&
+    code.type === "string" &&
+    code.minLength === 1 &&
+    code.maxLength === INPUT_PROBLEM_CODE_MAX_LENGTH &&
+    code.pattern === INPUT_PROBLEM_CODE_PATTERN &&
+    isRecord(detail) &&
+    hasExactKeys(detail, [
+      "maxLength",
+      "minLength",
+      "not",
+      "type",
+      "x-nmr-max-utf8-bytes"
+    ]) &&
+    detail.type === "string" &&
+    detail.minLength === 1 &&
+    detail.maxLength === INPUT_PROBLEM_DETAIL_MAX_LENGTH &&
+    detail["x-nmr-max-utf8-bytes"] ===
+      INPUT_PROBLEM_DETAIL_MAX_UTF8_BYTES &&
+    isRecord(detail.not) &&
+    hasExactKeys(detail.not, ["pattern"]) &&
+    detail.not.pattern === INPUT_PROBLEM_DETAIL_DISALLOWED_PATTERN
+  );
+}
+
+function hasBoundedStringSchema(
+  value: unknown,
+  maximumLength: number
+): boolean {
+  return (
+    isRecord(value) &&
+    hasExactKeys(value, ["maxLength", "minLength", "type"]) &&
+    value.type === "string" &&
+    value.minLength === 1 &&
+    value.maxLength === maximumLength
   );
 }
 
@@ -2740,6 +2857,16 @@ function isPlainJsonObject(
   if (!isRecord(value)) return false;
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
+}
+
+function operationRequiresNmrHttpSignatures(
+  operation: PublicApiOperation
+): boolean {
+  return requiresNmrHttpSignatures(
+    operation.security === undefined
+      ? publicApiContract.security
+      : operation.security
+  );
 }
 
 function requiresNmrHttpSignatures(security: unknown): boolean {

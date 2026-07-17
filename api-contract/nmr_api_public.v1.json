@@ -1,845 +1,534 @@
 {
-  "openapi": "3.1.1",
-  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
-  "info": {
-    "title": "NMR API v1",
-    "version": "0.1.0",
-    "description": "Signed public API for NMR project discovery and Job processing."
-  },
-  "servers": [
-    {
-      "url": "https://{authority}",
-      "variables": {
-        "authority": {
-          "default": "api.example.invalid",
-          "description": "Deployment-specific canonical authority."
-        }
-      }
-    }
-  ],
-  "paths": {
-    "/v1/authentication/verify": {
-      "get": {
-        "operationId": "authenticationVerify",
-        "summary": "Verify signed-request authentication.",
-        "description": "Confirms that this API authority accepted the signed request and constructed an active authenticated actor. This operation performs no business-resource lookup or authorization decision. Each accepted signature consumes its nonce.",
-        "security": [
-          {
-            "NmrSignature": [],
-            "NmrSignatureInput": []
-          }
-        ],
-        "x-nmr-route-name": "authentication_verify",
-        "x-nmr-requires-content-digest": false,
-        "x-nmr-max-body-bytes": 0,
-        "x-nmr-max-query-bytes": 0,
-        "x-nmr-max-response-bytes": 4096,
-        "responses": {
-          "204": {
-            "description": "The signed request authenticated an active actor.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ProblemResponse"
-          },
-          "401": {
-            "$ref": "#/components/responses/ProblemResponse"
-          },
-          "431": {
-            "$ref": "#/components/responses/ProblemResponse"
-          },
-          "500": {
-            "$ref": "#/components/responses/ProblemResponse"
-          },
-          "503": {
-            "$ref": "#/components/responses/ProblemResponse"
-          },
-          "default": {
-            "$ref": "#/components/responses/ProblemResponse"
-          }
-        }
-      }
-    },
-    "/v1/analysis-kinds": {
-      "get": {
-        "operationId": "analysisKindList",
-        "summary": "List AnalysisKinds enabled for one visible Project.",
-        "security": [{"NmrSignature": [], "NmrSignatureInput": []}],
-        "parameters": [
-          {
-            "name": "project_ref",
-            "in": "query",
-            "required": true,
-            "schema": {"$ref": "#/components/schemas/ResourceRef"}
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "schema": {"$ref": "#/components/schemas/AnalysisKindListCursorToken"}
-          }
-        ],
-        "x-nmr-route-name": "analysis_kind_list",
-        "x-nmr-action": "nmr.analysis_kind.list",
-        "x-nmr-request-schema-id": "nmr.analysis_kind.list.request.v1",
-        "x-nmr-response-schema-id": "nmr.analysis_kind.list.response.v1",
-        "x-nmr-canonicalized": true,
-        "x-nmr-requires-content-digest": false,
-        "x-nmr-max-body-bytes": 0,
-        "x-nmr-max-query-bytes": 2048,
-        "x-nmr-max-response-bytes": 262144,
-        "responses": {
-          "200": {
-            "description": "AnalysisKinds currently enabled for the Project.",
-            "headers": {
-              "Cache-Control": {"schema": {"type": "string", "const": "no-store"}}
-            },
-            "content": {
-              "application/json": {
-                "schema": {"$ref": "#/components/schemas/AnalysisKindListResponseV1"}
-              }
-            }
-          },
-          "400": {"$ref": "#/components/responses/ProblemResponse"},
-          "414": {"$ref": "#/components/responses/ProblemResponse"},
-          "431": {"$ref": "#/components/responses/ProblemResponse"},
-          "500": {"$ref": "#/components/responses/ProblemResponse"},
-          "default": {"$ref": "#/components/responses/ProblemResponse"}
-        }
-      }
-    },
-    "/v1/projects": {
-      "get": {
-        "operationId": "projectList",
-        "summary": "List Projects visible to the authenticated actor.",
-        "description": "Returns current Projects for which the authenticated actor has an active membership.",
-        "security": [
-          {
-            "NmrSignature": [],
-            "NmrSignatureInput": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 50
-            },
-            "description": "Maximum number of Projects to return."
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/ProjectListCursorToken"
-            },
-            "description": "Opaque cursor returned by a previous Project-list response."
-          }
-        ],
-        "x-nmr-route-name": "project_list",
-        "x-nmr-action": "nmr.project.list",
-        "x-nmr-request-schema-id": "nmr.project.list.request.v1",
-        "x-nmr-response-schema-id": "nmr.project.list.response.v1",
-        "x-nmr-canonicalized": true,
-        "x-nmr-requires-content-digest": false,
-        "x-nmr-max-body-bytes": 0,
-        "x-nmr-max-query-bytes": 2048,
-        "x-nmr-max-response-bytes": 262144,
-        "responses": {
-          "200": {
-            "description": "Projects visible to the authenticated actor.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProjectListResponseV1"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ProblemResponse"
-          },
-          "414": {
-            "$ref": "#/components/responses/ProblemResponse"
-          },
-          "431": {
-            "$ref": "#/components/responses/ProblemResponse"
-          },
-          "500": {
-            "$ref": "#/components/responses/ProblemResponse"
-          },
-          "default": {
-            "$ref": "#/components/responses/ProblemResponse"
-          }
-        }
-      }
-    },
-    "/v1/jobs": {
-      "post": {
-        "operationId": "jobCreate",
-        "summary": "Create or replay a submitted NMR job.",
-        "description": "Creates a submitted Job aggregate after signed-request authentication, authorization, and canonical request fingerprinting. Status 200 or 201 confirms a durable matching Job-create outcome. Status 400, 401, 403, 409, 413, or 431 confirms that the attempt's mutation transaction did not commit. Every other outcome is unconfirmed and requires retrying the same idempotent attempt.",
-        "security": [
-          {
-            "NmrSignature": [],
-            "NmrSignatureInput": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/ContentDigestHeader"
-          }
-        ],
-        "x-nmr-route-name": "job_create",
-        "x-nmr-action": "nmr.job.create",
-        "x-nmr-request-schema-id": "nmr.job.create.request.v1",
-        "x-nmr-specification-schema-id": "nmr.job.specification.v1",
-        "x-nmr-response-schema-id": "nmr.job.create.response.v1",
-        "x-nmr-canonicalized": true,
-        "x-nmr-requires-content-digest": true,
-        "x-nmr-max-body-bytes": 65536,
-        "x-nmr-max-specification-depth": 64,
-        "x-nmr-max-query-bytes": 0,
-        "x-nmr-max-response-bytes": 65536,
-        "x-nmr-outcome-certainty": {
-          "committed-statuses": [200, 201],
-          "rejected-statuses": [400, 401, 403, 409, 413, 431],
-          "otherwise": "unconfirmed"
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/JobCreateRequestV1"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The same Job-create operation was replayed idempotently.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobCreateResponseV1"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "A fresh Job was accepted.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobCreateResponseV1"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ProblemResponse"
-          },
-          "401": {
-            "$ref": "#/components/responses/ProblemResponse"
-          },
-          "403": {
-            "$ref": "#/components/responses/ProblemResponse"
-          },
-          "409": {
-            "$ref": "#/components/responses/ProblemResponse"
-          },
-          "413": {
-            "$ref": "#/components/responses/ProblemResponse"
-          },
-          "431": {
-            "$ref": "#/components/responses/ProblemResponse"
-          },
-          "500": {
-            "$ref": "#/components/responses/ProblemResponse"
-          },
-          "default": {
-            "$ref": "#/components/responses/ProblemResponse"
-          }
-        }
-      },
-      "get": {
-        "operationId": "jobList",
-        "summary": "List Jobs visible in a project.",
-        "description": "Returns checked current Job snapshots visible to the authenticated actor under the project collection scope.",
-        "security": [
-          {
-            "NmrSignature": [],
-            "NmrSignatureInput": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "project_ref",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/NonEmptyText"
-            },
-            "description": "Project reference whose visible Jobs are requested."
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 50
-            },
-            "description": "Maximum number of Jobs to return."
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/JobListCursorToken"
-            },
-            "description": "Opaque cursor returned by a previous Job-list response."
-          }
-        ],
-        "x-nmr-route-name": "job_list",
-        "x-nmr-action": "nmr.job.list",
-        "x-nmr-request-schema-id": "nmr.job.list.request.v1",
-        "x-nmr-response-schema-id": "nmr.job.list.response.v1",
-        "x-nmr-canonicalized": true,
-        "x-nmr-requires-content-digest": false,
-        "x-nmr-max-body-bytes": 0,
-        "x-nmr-max-query-bytes": 2048,
-        "x-nmr-max-response-bytes": 262144,
-        "responses": {
-          "200": {
-            "description": "Visible Jobs for the project.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobListResponseV1"
-                }
-              }
-            }
-          },
-          "400": {"$ref": "#/components/responses/ProblemResponse"},
-          "414": {"$ref": "#/components/responses/ProblemResponse"},
-          "431": {"$ref": "#/components/responses/ProblemResponse"},
-          "500": {"$ref": "#/components/responses/ProblemResponse"},
-          "default": {
-            "$ref": "#/components/responses/ProblemResponse"
-          }
-        }
-      }
-    },
-    "/v1/jobs/{job_ref}": {
-      "get": {
-        "operationId": "jobRead",
-        "summary": "Read one visible Job.",
-        "description": "Returns one checked current Job snapshot if the authenticated actor may see it.",
-        "security": [
-          {
-            "NmrSignature": [],
-            "NmrSignatureInput": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "job_ref",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/JobRef"
-            },
-            "description": "Job reference from the public route path."
-          }
-        ],
-        "x-nmr-route-name": "job_read",
-        "x-nmr-action": "nmr.job.read",
-        "x-nmr-request-schema-id": "nmr.job.read.request.v1",
-        "x-nmr-response-schema-id": "nmr.job.read.response.v1",
-        "x-nmr-canonicalized": true,
-        "x-nmr-requires-content-digest": false,
-        "x-nmr-max-body-bytes": 0,
-        "x-nmr-max-query-bytes": 0,
-        "x-nmr-max-response-bytes": 65536,
-        "responses": {
-          "200": {
-            "description": "Visible current Job snapshot.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobReadResponseV1"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ProblemResponse"
-          },
-          "431": {
-            "$ref": "#/components/responses/ProblemResponse"
-          },
-          "500": {
-            "$ref": "#/components/responses/ProblemResponse"
-          },
-          "default": {
-            "$ref": "#/components/responses/ProblemResponse"
-          }
-        }
-      }
-    },
-    "/v1/jobs/{job_ref}/cancellation": {
-      "put": {
-        "operationId": "jobCancellation",
-        "summary": "Cancel one submitted Job.",
-        "description": "Commits the exact submitted-to-cancelled lifecycle transition. Status 200 or 201 confirms a durable matching Job-cancellation outcome. Status 400, 401, 403, or 431 confirms that this attempt's mutation transaction did not commit. Every other outcome is unconfirmed and requires retrying the same idempotent cancellation.",
-        "security": [
-          {
-            "NmrSignature": [],
-            "NmrSignatureInput": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "job_ref",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/JobRef"
-            }
-          }
-        ],
-        "x-nmr-route-name": "job_cancellation",
-        "x-nmr-action": "nmr.job.cancel",
-        "x-nmr-request-schema-id": "nmr.job.cancellation.request.v1",
-        "x-nmr-response-schema-id": "nmr.job.cancellation.response.v1",
-        "x-nmr-canonicalized": true,
-        "x-nmr-requires-content-digest": false,
-        "x-nmr-max-body-bytes": 0,
-        "x-nmr-max-query-bytes": 0,
-        "x-nmr-max-response-bytes": 65536,
-        "x-nmr-outcome-certainty": {
-          "committed-statuses": [200, 201],
-          "rejected-statuses": [400, 401, 403, 431],
-          "otherwise": "unconfirmed"
-        },
-        "responses": {
-          "200": {
-            "description": "The same principal replayed the committed cancellation.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {"type": "string", "const": "no-store"}
-              },
-              "Location": {
-                "schema": {"type": "string", "pattern": "^/v1/jobs/job:[A-Za-z0-9_.-]{1,124}/cancellation(?![\\s\\S])"}
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {"$ref": "#/components/schemas/JobCancellationResponseV1"}
-              }
-            }
-          },
-          "201": {
-            "description": "A fresh Job cancellation was committed.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {"type": "string", "const": "no-store"}
-              },
-              "Location": {
-                "schema": {"type": "string", "pattern": "^/v1/jobs/job:[A-Za-z0-9_.-]{1,124}/cancellation(?![\\s\\S])"}
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {"$ref": "#/components/schemas/JobCancellationResponseV1"}
-              }
-            }
-          },
-          "400": {"$ref": "#/components/responses/ProblemResponse"},
-          "401": {"$ref": "#/components/responses/ProblemResponse"},
-          "403": {"$ref": "#/components/responses/ProblemResponse"},
-          "431": {"$ref": "#/components/responses/ProblemResponse"},
-          "500": {"$ref": "#/components/responses/ProblemResponse"},
-          "503": {"$ref": "#/components/responses/ProblemResponse"},
-          "default": {"$ref": "#/components/responses/ProblemResponse"}
-        }
-      }
-    },
-    "/v1/jobs/{job_ref}/analysis-results": {
-      "get": {
-        "operationId": "jobAnalysisResultList",
-        "summary": "List accepted analysis result metadata for one Job.",
-        "security": [
-          {
-            "NmrSignature": [],
-            "NmrSignatureInput": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "job_ref",
-            "in": "path",
-            "required": true,
-            "schema": {"$ref": "#/components/schemas/JobRef"}
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "description": "Maximum result count. Response-byte budgeting may return a shorter nonterminal page; follow next_cursor whenever it is present.",
-            "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "schema": {"$ref": "#/components/schemas/AnalysisResultListCursorToken"}
-          }
-        ],
-        "x-nmr-route-name": "job_analysis_result_list",
-        "x-nmr-action": "nmr.job.result.read",
-        "x-nmr-request-schema-id": "nmr.job.analysis_result.list.request.v1",
-        "x-nmr-response-schema-id": "nmr.job.analysis_result.list.response.v1",
-        "x-nmr-canonicalized": true,
-        "x-nmr-requires-content-digest": false,
-        "x-nmr-max-body-bytes": 0,
-        "x-nmr-max-query-bytes": 2048,
-        "x-nmr-max-response-bytes": 2097152,
-        "responses": {
-          "200": {
-            "description": "Accepted result metadata for one visible Job.",
-            "headers": {
-              "Cache-Control": {"schema": {"type": "string", "const": "no-store"}}
-            },
-            "content": {
-              "application/json": {
-                "schema": {"$ref": "#/components/schemas/JobAnalysisResultListResponseV1"}
-              }
-            }
-          },
-          "400": {"$ref": "#/components/responses/ProblemResponse"},
-          "414": {"$ref": "#/components/responses/ProblemResponse"},
-          "431": {"$ref": "#/components/responses/ProblemResponse"},
-          "500": {"$ref": "#/components/responses/ProblemResponse"},
-          "default": {"$ref": "#/components/responses/ProblemResponse"}
-        }
-      }
-    },
-    "/v1/jobs/{job_ref}/analysis-results/{analysis_result_ref}": {
-      "get": {
-        "operationId": "jobAnalysisResultRead",
-        "summary": "Read one visible Job analysis result.",
-        "description": "Returns canonical result bytes for one accepted AnalysisResult belonging to a visible Job.",
-        "security": [
-          {
-            "NmrSignature": [],
-            "NmrSignatureInput": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "job_ref",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/JobRef"
-            },
-            "description": "Job reference from the public route path."
-          },
-          {
-            "name": "analysis_result_ref",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/AnalysisResultRef"
-            },
-            "description": "AnalysisResult reference from the public route path."
-          }
-        ],
-        "x-nmr-route-name": "job_analysis_result_read",
-        "x-nmr-action": "nmr.job.result.read",
-        "x-nmr-request-schema-id": "nmr.job.analysis_result.read.request.v1",
-        "x-nmr-response-schema-id": "nmr.job.analysis_result.read.response.v1",
-        "x-nmr-canonicalized": true,
-        "x-nmr-requires-content-digest": false,
-        "x-nmr-max-body-bytes": 0,
-        "x-nmr-max-query-bytes": 0,
-        "x-nmr-max-response-bytes": 2097152,
-        "responses": {
-          "200": {
-            "description": "Canonical bytes for one visible accepted AnalysisResult.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobAnalysisResultReadResponseV1"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ProblemResponse"
-          },
-          "431": {
-            "$ref": "#/components/responses/ProblemResponse"
-          },
-          "500": {
-            "$ref": "#/components/responses/ProblemResponse"
-          },
-          "default": {
-            "$ref": "#/components/responses/ProblemResponse"
-          }
-        }
-      }
-    }
-  },
   "components": {
-    "securitySchemes": {
-      "NmrSignature": {
-        "type": "apiKey",
-        "in": "header",
-        "name": "Signature",
-        "description": "RFC 9421 Signature header for the NMR Ed25519 request signature profile."
-      },
-      "NmrSignatureInput": {
-        "type": "apiKey",
-        "in": "header",
-        "name": "Signature-Input",
-        "description": "RFC 9421 Signature-Input header with NMR profile parameters."
-      }
-    },
     "parameters": {
       "ContentDigestHeader": {
-        "name": "Content-Digest",
+        "description": "RFC 9530/RFC 9421 covered body digest header required on content-bearing routes.",
         "in": "header",
+        "name": "Content-Digest",
         "required": true,
         "schema": {
-          "type": "string",
-          "minLength": 1
-        },
-        "description": "RFC 9530/RFC 9421 covered body digest header required on content-bearing routes."
+          "minLength": 1,
+          "type": "string"
+        }
       }
     },
     "responses": {
-      "ProblemResponse": {
-        "description": "Problem-details error response.",
+      "InputProblemResponse": {
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/InputProblemDetailsV1"
+            }
+          }
+        },
+        "description": "Client-correctable request-input problem with stable machine code and actionable detail.",
         "headers": {
           "Cache-Control": {
             "schema": {
-              "type": "string",
-              "const": "no-store"
+              "const": "no-store",
+              "type": "string"
             }
           },
           "X-Request-ID": {
             "schema": {
-              "type": "string",
+              "maxLength": 128,
               "minLength": 1,
-              "maxLength": 128
+              "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+              "type": "string"
             }
           }
-        },
+        }
+      },
+      "ProblemResponse": {
         "content": {
           "application/problem+json": {
             "schema": {
               "$ref": "#/components/schemas/ProblemDetailsV1"
             }
           }
+        },
+        "description": "Problem-details error response.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "const": "no-store",
+              "type": "string"
+            }
+          },
+          "X-Request-ID": {
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+              "type": "string"
+            }
+          }
         }
       }
     },
     "schemas": {
-      "NonEmptyText": {
-        "description": "Visible non-empty protocol text. The schema rejects portable invisible/control drift; runtime parsing uses require_non_empty_text for exact Unicode printability.",
-        "type": "string",
-        "minLength": 1,
-        "not": {
-          "pattern": "^\\s|\\s$|[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ufeff\\ufff9-\\ufffb]"
+      "AnalysisKindItemV1": {
+        "additionalProperties": false,
+        "properties": {
+          "analysis_kind_ref": {
+            "$ref": "#/components/schemas/AnalysisKindRef"
+          },
+          "name": {
+            "$ref": "#/components/schemas/NonEmptyText"
+          }
         },
-        "x-nmr-runtime-validator": "require_non_empty_text"
+        "required": [
+          "analysis_kind_ref",
+          "name"
+        ],
+        "type": "object"
       },
-      "ResourceRef": {
-        "type": "string",
-        "pattern": "^[a-z][a-z0-9_]*:[A-Za-z0-9_.-]+(?![\\s\\S])",
-        "x-nmr-runtime-validator": "require_resource_ref"
+      "AnalysisKindListCursorToken": {
+        "description": "Opaque unpadded base64url cursor bound to one Project and AnalysisKind order.",
+        "pattern": "^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-][AQgw]|[A-Za-z0-9_-]{2}[AEIMQUYcgkosw048]|[A-Za-z0-9_-]{4})(?![\\s\\S])",
+        "type": "string"
       },
-      "ProviderRef": {
-        "description": "Bounded stable identity for a configured provider principal.",
-        "type": "string",
-        "minLength": 10,
-        "maxLength": 128,
-        "pattern": "^provider:[A-Za-z0-9_.-]{1,119}(?![\\s\\S])",
-        "x-nmr-runtime-validator": "require_provider_ref"
+      "AnalysisKindListRequestV1": {
+        "additionalProperties": false,
+        "description": "Semantic query shape; byte-level parsing and cursor binding remain server-owned.",
+        "properties": {
+          "cursor": {
+            "$ref": "#/components/schemas/AnalysisKindListCursorToken"
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "project_ref": {
+            "$ref": "#/components/schemas/ResourceRef"
+          }
+        },
+        "required": [
+          "project_ref"
+        ],
+        "type": "object",
+        "x-nmr-schema-id": "nmr.analysis_kind.list.request.v1"
+      },
+      "AnalysisKindListResponseV1": {
+        "additionalProperties": false,
+        "properties": {
+          "analysis_kinds": {
+            "items": {
+              "$ref": "#/components/schemas/AnalysisKindItemV1"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "next_cursor": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnalysisKindListCursorToken"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "project_ref": {
+            "$ref": "#/components/schemas/ResourceRef"
+          },
+          "schema_id": {
+            "const": "nmr.analysis_kind.list.response.v1",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_id",
+          "project_ref",
+          "analysis_kinds",
+          "next_cursor"
+        ],
+        "type": "object",
+        "x-nmr-schema-id": "nmr.analysis_kind.list.response.v1"
       },
       "AnalysisKindRef": {
         "description": "Stable lower-snake AnalysisKind catalog key.",
-        "type": "string",
-        "minLength": 1,
         "maxLength": 128,
+        "minLength": 1,
         "pattern": "^[a-z][a-z0-9]*(?:_[a-z0-9]+)*(?![\\s\\S])",
+        "type": "string",
         "x-nmr-runtime-validator": "require_analysis_kind_ref"
       },
-      "JobRef": {
-        "description": "Bounded Job identity with one literal signed-path representation.",
-        "type": "string",
-        "minLength": 5,
-        "maxLength": 128,
-        "pattern": "^job:[A-Za-z0-9_.-]{1,124}(?![\\s\\S])",
-        "x-nmr-runtime-validator": "require_job_ref"
-      },
-      "JobListCursorToken": {
-        "type": "string",
-        "pattern": "^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-][AQgw]|[A-Za-z0-9_-]{2}[AEIMQUYcgkosw048]|[A-Za-z0-9_-]{4})(?![\\s\\S])",
-        "description": "Opaque unpadded base64url Job-list cursor token; semantic validity is checked by the server."
-      },
-      "ProjectListCursorToken": {
-        "type": "string",
-        "pattern": "^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-][AQgw]|[A-Za-z0-9_-]{2}[AEIMQUYcgkosw048]|[A-Za-z0-9_-]{4})(?![\\s\\S])",
-        "description": "Opaque unpadded base64url Project-list cursor token; semantic validity is checked by the server."
-      },
-      "AnalysisKindListCursorToken": {
-        "type": "string",
-        "pattern": "^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-][AQgw]|[A-Za-z0-9_-]{2}[AEIMQUYcgkosw048]|[A-Za-z0-9_-]{4})(?![\\s\\S])",
-        "description": "Opaque unpadded base64url cursor bound to one Project and AnalysisKind order."
-      },
       "AnalysisResultListCursorToken": {
-        "type": "string",
+        "description": "Opaque unpadded base64url cursor bound to one Job and accepted-result order.",
         "pattern": "^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-][AQgw]|[A-Za-z0-9_-]{2}[AEIMQUYcgkosw048]|[A-Za-z0-9_-]{4})(?![\\s\\S])",
-        "description": "Opaque unpadded base64url cursor bound to one Job and accepted-result order."
+        "type": "string"
       },
-      "Fingerprint": {
-        "type": "string",
-        "minLength": 71,
-        "maxLength": 71,
-        "pattern": "^sha256:[0-9a-f]{64}(?![\\s\\S])",
-        "x-nmr-runtime-validator": "require_sha256_fingerprint"
-      },
-      "AnalysisResultRef": {
-        "type": "string",
-        "pattern": "^analysis_result:sha256:[0-9a-f]{64}(?![\\s\\S])"
-      },
-      "PublicDateTime": {
-        "type": "string",
-        "format": "date-time",
-        "pattern": "^(?!0000)[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.(?!000000)[0-9]{6})?Z(?![\\s\\S])"
-      },
-      "JsonIntegerTreeV1": {
-        "description": "JSON value tree accepted in Job specifications: null, text, boolean, integer, arrays, and objects. A scalar root has depth zero; a root array or object has depth one; every child array or object adds one level, up to the Job-create operation's x-nmr-max-specification-depth limit.",
-        "oneOf": [
-          {
-            "type": "null"
+      "AnalysisResultListItemV1": {
+        "additionalProperties": false,
+        "properties": {
+          "analysis_result_ref": {
+            "$ref": "#/components/schemas/AnalysisResultRef"
           },
-          {
-            "type": "string"
+          "created_at": {
+            "$ref": "#/components/schemas/PublicDateTime"
           },
-          {
-            "type": "boolean"
+          "provider_ref": {
+            "$ref": "#/components/schemas/ProviderRef"
           },
-          {
+          "result_byte_length": {
+            "maximum": 786432,
+            "minimum": 1,
             "type": "integer"
           },
+          "result_fingerprint": {
+            "$ref": "#/components/schemas/Fingerprint"
+          },
+          "result_schema_id": {
+            "$ref": "#/components/schemas/NonEmptyText"
+          }
+        },
+        "required": [
+          "analysis_result_ref",
+          "provider_ref",
+          "result_schema_id",
+          "result_fingerprint",
+          "result_byte_length",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "AnalysisResultRef": {
+        "pattern": "^analysis_result:sha256:[0-9a-f]{64}(?![\\s\\S])",
+        "type": "string"
+      },
+      "ExecutionAttemptListCursorToken": {
+        "description": "Opaque unpadded base64url cursor bound to one Job and ExecutionAttempt order.",
+        "pattern": "^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-][AQgw]|[A-Za-z0-9_-]{2}[AEIMQUYcgkosw048]|[A-Za-z0-9_-]{4})(?![\\s\\S])",
+        "type": "string"
+      },
+      "ExecutionAttemptListItemV1": {
+        "additionalProperties": false,
+        "oneOf": [
           {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/JsonIntegerTreeV1"
-            }
+            "properties": {
+              "state": {
+                "const": "failed"
+              }
+            },
+            "required": [
+              "provider_failure"
+            ]
           },
           {
-            "type": "object",
-            "additionalProperties": {
-              "$ref": "#/components/schemas/JsonIntegerTreeV1"
+            "not": {
+              "required": [
+                "provider_failure"
+              ]
+            },
+            "properties": {
+              "state": {
+                "enum": [
+                  "in_progress",
+                  "succeeded"
+                ]
+              }
             }
           }
-        ]
-      },
-      "JobSpecificationV1": {
-        "x-nmr-schema-id": "nmr.job.specification.v1",
-        "description": "The server persists the canonical UTF-8 JSON envelope containing this value and its schema ID; that envelope must not exceed 65536 bytes.",
-        "x-nmr-max-canonical-envelope-bytes": 65536,
-        "$ref": "#/components/schemas/JsonIntegerTreeV1"
-      },
-      "JobCreateRequestV1": {
-        "x-nmr-schema-id": "nmr.job.create.request.v1",
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "job_ref",
-          "operation_ref",
-          "project_ref",
-          "analysis_kind_ref",
-          "specification"
         ],
         "properties": {
+          "execution_attempt_ref": {
+            "$ref": "#/components/schemas/ExecutionAttemptRef"
+          },
+          "provider_failure": {
+            "$ref": "#/components/schemas/ProviderExecutionFailureV1"
+          },
+          "provider_ref": {
+            "$ref": "#/components/schemas/ProviderRef"
+          },
+          "started_at": {
+            "$ref": "#/components/schemas/PublicDateTime"
+          },
+          "state": {
+            "enum": [
+              "in_progress",
+              "succeeded",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "updated_at": {
+            "$ref": "#/components/schemas/PublicDateTime"
+          }
+        },
+        "required": [
+          "execution_attempt_ref",
+          "provider_ref",
+          "state",
+          "started_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "ExecutionAttemptRef": {
+        "pattern": "^execution_attempt:sha256:[0-9a-f]{64}(?![\\s\\S])",
+        "type": "string",
+        "x-nmr-runtime-validator": "require_execution_attempt_ref"
+      },
+      "Fingerprint": {
+        "maxLength": 71,
+        "minLength": 71,
+        "pattern": "^sha256:[0-9a-f]{64}(?![\\s\\S])",
+        "type": "string",
+        "x-nmr-runtime-validator": "require_sha256_fingerprint"
+      },
+      "InputProblemDetailsV1": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[a-z0-9]+(?:_[a-z0-9]+)*(?![\\s\\S])",
+            "type": "string"
+          },
+          "detail": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "not": {
+              "pattern": "^[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000]|[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000](?![\\s\\S])|[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ud800-\\udfff\\ufeff\\ufff9-\\ufffb]"
+            },
+            "type": "string",
+            "x-nmr-max-utf8-bytes": 1024
+          },
+          "instance": {
+            "maxLength": 404,
+            "minLength": 1,
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              400,
+              413,
+              414,
+              431
+            ],
+            "type": "integer"
+          },
+          "title": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string",
+            "x-nmr-max-utf8-bytes": 256
+          },
+          "type": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "instance",
+          "request_id",
+          "code",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "JobAnalysisResultListRequestV1": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "$ref": "#/components/schemas/AnalysisResultListCursorToken"
+          },
+          "job_ref": {
+            "$ref": "#/components/schemas/JobRef"
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_ref"
+        ],
+        "type": "object",
+        "x-nmr-schema-id": "nmr.job.analysis_result.list.request.v1"
+      },
+      "JobAnalysisResultListResponseV1": {
+        "additionalProperties": false,
+        "properties": {
+          "job_ref": {
+            "$ref": "#/components/schemas/JobRef"
+          },
+          "next_cursor": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnalysisResultListCursorToken"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/AnalysisResultListItemV1"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "schema_id": {
+            "const": "nmr.job.analysis_result.list.response.v1",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_id",
+          "job_ref",
+          "results",
+          "next_cursor"
+        ],
+        "type": "object",
+        "x-nmr-schema-id": "nmr.job.analysis_result.list.response.v1"
+      },
+      "JobAnalysisResultReadRequestV1": {
+        "additionalProperties": false,
+        "description": "Semantic path-parameter shape for /v1/jobs/{job_ref}/analysis-results/{analysis_result_ref}.",
+        "properties": {
+          "analysis_result_ref": {
+            "$ref": "#/components/schemas/AnalysisResultRef"
+          },
+          "job_ref": {
+            "$ref": "#/components/schemas/JobRef"
+          }
+        },
+        "required": [
+          "job_ref",
+          "analysis_result_ref"
+        ],
+        "type": "object",
+        "x-nmr-schema-id": "nmr.job.analysis_result.read.request.v1"
+      },
+      "JobAnalysisResultReadResponseV1": {
+        "additionalProperties": false,
+        "properties": {
+          "analysis_result_ref": {
+            "$ref": "#/components/schemas/AnalysisResultRef"
+          },
+          "canonical_result_base64": {
+            "contentEncoding": "base64",
+            "maxLength": 1048576,
+            "minLength": 1,
+            "pattern": "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/][AQgw]==|[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=)?(?![\\s\\S])",
+            "type": "string"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/PublicDateTime"
+          },
+          "job_ref": {
+            "$ref": "#/components/schemas/JobRef"
+          },
+          "result_byte_length": {
+            "maximum": 786432,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "result_fingerprint": {
+            "$ref": "#/components/schemas/Fingerprint"
+          },
+          "result_schema_id": {
+            "$ref": "#/components/schemas/NonEmptyText"
+          },
+          "schema_id": {
+            "const": "nmr.job.analysis_result.read.response.v1",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_id",
+          "job_ref",
+          "analysis_result_ref",
+          "result_schema_id",
+          "result_fingerprint",
+          "result_byte_length",
+          "created_at",
+          "canonical_result_base64"
+        ],
+        "type": "object",
+        "x-nmr-schema-id": "nmr.job.analysis_result.read.response.v1"
+      },
+      "JobCancellationRequestV1": {
+        "additionalProperties": false,
+        "description": "Semantic path request whose canonical application bytes also bind the cancellation action.",
+        "properties": {
+          "job_ref": {
+            "$ref": "#/components/schemas/JobRef"
+          }
+        },
+        "required": [
+          "job_ref"
+        ],
+        "type": "object",
+        "x-nmr-schema-id": "nmr.job.cancellation.request.v1"
+      },
+      "JobCancellationResponseV1": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_ref": {
+            "$ref": "#/components/schemas/NonEmptyText"
+          },
+          "cancelled_at": {
+            "$ref": "#/components/schemas/PublicDateTime"
+          },
+          "job_ref": {
+            "$ref": "#/components/schemas/JobRef"
+          },
+          "operation_ref": {
+            "pattern": "^job_cancellation:sha256:[0-9a-f]{64}(?![\\s\\S])",
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "request_fingerprint": {
+            "$ref": "#/components/schemas/Fingerprint"
+          },
+          "schema_id": {
+            "const": "nmr.job.cancellation.response.v1",
+            "type": "string"
+          },
+          "state": {
+            "const": "cancelled",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_id",
+          "actor_ref",
+          "cancelled_at",
+          "job_ref",
+          "operation_ref",
+          "replayed",
+          "request_fingerprint",
+          "state"
+        ],
+        "type": "object",
+        "x-nmr-schema-id": "nmr.job.cancellation.response.v1"
+      },
+      "JobCreateRequestV1": {
+        "additionalProperties": false,
+        "properties": {
+          "analysis_kind_ref": {
+            "$ref": "#/components/schemas/AnalysisKindRef"
+          },
           "job_ref": {
             "$ref": "#/components/schemas/JobRef"
           },
@@ -849,40 +538,28 @@
           "project_ref": {
             "$ref": "#/components/schemas/NonEmptyText"
           },
-          "analysis_kind_ref": {
-            "$ref": "#/components/schemas/AnalysisKindRef"
-          },
           "specification": {
             "$ref": "#/components/schemas/JobSpecificationV1"
           }
         },
+        "required": [
+          "job_ref",
+          "operation_ref",
+          "project_ref",
+          "analysis_kind_ref",
+          "specification"
+        ],
+        "type": "object",
         "x-nmr-forbidden-fields": [
           "schema_id",
           "request_fingerprint",
           "specification_fingerprint"
-        ]
+        ],
+        "x-nmr-schema-id": "nmr.job.create.request.v1"
       },
       "JobCreateResponseV1": {
-        "x-nmr-schema-id": "nmr.job.create.response.v1",
-        "type": "object",
         "additionalProperties": false,
-        "required": [
-          "schema_id",
-          "actor_ref",
-          "analysis_kind_ref",
-          "created_at",
-          "job_ref",
-          "operation_ref",
-          "project_ref",
-          "replayed",
-          "request_fingerprint",
-          "specification_fingerprint"
-        ],
         "properties": {
-          "schema_id": {
-            "type": "string",
-            "const": "nmr.job.create.response.v1"
-          },
           "actor_ref": {
             "$ref": "#/components/schemas/NonEmptyText"
           },
@@ -907,193 +584,194 @@
           "request_fingerprint": {
             "$ref": "#/components/schemas/Fingerprint"
           },
+          "schema_id": {
+            "const": "nmr.job.create.response.v1",
+            "type": "string"
+          },
           "specification_fingerprint": {
             "$ref": "#/components/schemas/Fingerprint"
           }
-        }
-      },
-      "JobCancellationRequestV1": {
-        "x-nmr-schema-id": "nmr.job.cancellation.request.v1",
-        "description": "Semantic path request whose canonical application bytes also bind the cancellation action.",
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["job_ref"],
-        "properties": {
-          "job_ref": {"$ref": "#/components/schemas/JobRef"}
-        }
-      },
-      "JobCancellationResponseV1": {
-        "x-nmr-schema-id": "nmr.job.cancellation.response.v1",
-        "type": "object",
-        "additionalProperties": false,
+        },
         "required": [
           "schema_id",
-          "actor_ref",
-          "cancelled_at",
-          "job_ref",
-          "operation_ref",
-          "replayed",
-          "request_fingerprint",
-          "state"
-        ],
-        "properties": {
-          "schema_id": {
-            "type": "string",
-            "const": "nmr.job.cancellation.response.v1"
-          },
-          "actor_ref": {"$ref": "#/components/schemas/NonEmptyText"},
-          "cancelled_at": {"$ref": "#/components/schemas/PublicDateTime"},
-          "job_ref": {"$ref": "#/components/schemas/JobRef"},
-          "operation_ref": {
-            "type": "string",
-            "pattern": "^job_cancellation:sha256:[0-9a-f]{64}(?![\\s\\S])"
-          },
-          "replayed": {"type": "boolean"},
-          "request_fingerprint": {"$ref": "#/components/schemas/Fingerprint"},
-          "state": {"type": "string", "const": "cancelled"}
-        }
-      },
-      "AnalysisKindListRequestV1": {
-        "x-nmr-schema-id": "nmr.analysis_kind.list.request.v1",
-        "description": "Semantic query shape; byte-level parsing and cursor binding remain server-owned.",
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["project_ref"],
-        "properties": {
-          "project_ref": {"$ref": "#/components/schemas/ResourceRef"},
-          "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50},
-          "cursor": {"$ref": "#/components/schemas/AnalysisKindListCursorToken"}
-        }
-      },
-      "AnalysisKindItemV1": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["analysis_kind_ref", "name"],
-        "properties": {
-          "analysis_kind_ref": {"$ref": "#/components/schemas/AnalysisKindRef"},
-          "name": {"$ref": "#/components/schemas/NonEmptyText"}
-        }
-      },
-      "AnalysisKindListResponseV1": {
-        "x-nmr-schema-id": "nmr.analysis_kind.list.response.v1",
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["schema_id", "project_ref", "analysis_kinds", "next_cursor"],
-        "properties": {
-          "schema_id": {"type": "string", "const": "nmr.analysis_kind.list.response.v1"},
-          "project_ref": {"$ref": "#/components/schemas/ResourceRef"},
-          "analysis_kinds": {
-            "type": "array",
-            "maxItems": 100,
-            "items": {"$ref": "#/components/schemas/AnalysisKindItemV1"}
-          },
-          "next_cursor": {
-            "oneOf": [
-              {"$ref": "#/components/schemas/AnalysisKindListCursorToken"},
-              {"type": "null"}
-            ]
-          }
-        }
-      },
-      "ProjectListRequestV1": {
-        "x-nmr-schema-id": "nmr.project.list.request.v1",
-        "description": "Semantic query-parameter shape; the byte-level query parser remains authoritative for percent encoding, duplicate-field policy, and cursor decoding.",
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "limit": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 100,
-            "default": 50
-          },
-          "cursor": {
-            "$ref": "#/components/schemas/ProjectListCursorToken"
-          }
-        }
-      },
-      "ProjectItemV1": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "project_ref"
-        ],
-        "properties": {
-          "project_ref": {
-            "$ref": "#/components/schemas/ResourceRef"
-          }
-        }
-      },
-      "ProjectListResponseV1": {
-        "x-nmr-schema-id": "nmr.project.list.response.v1",
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "schema_id",
-          "projects",
-          "next_cursor"
-        ],
-        "properties": {
-          "schema_id": {
-            "type": "string",
-            "const": "nmr.project.list.response.v1"
-          },
-          "projects": {
-            "type": "array",
-            "maxItems": 100,
-            "items": {
-              "$ref": "#/components/schemas/ProjectItemV1"
-            }
-          },
-          "next_cursor": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ProjectListCursorToken"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        }
-      },
-      "JobListRequestV1": {
-        "x-nmr-schema-id": "nmr.job.list.request.v1",
-        "description": "Semantic query-parameter shape; the byte-level query parser remains authoritative for percent encoding, duplicate-field policy, and cursor decoding.",
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "project_ref"
-        ],
-        "properties": {
-          "project_ref": {
-            "$ref": "#/components/schemas/NonEmptyText"
-          },
-          "limit": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 100,
-            "default": 50
-          },
-          "cursor": {
-            "$ref": "#/components/schemas/JobListCursorToken"
-          }
-        }
-      },
-      "JobSnapshotV1": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
           "actor_ref",
           "analysis_kind_ref",
           "created_at",
           "job_ref",
           "operation_ref",
           "project_ref",
+          "replayed",
           "request_fingerprint",
-          "specification_fingerprint",
-          "state"
+          "specification_fingerprint"
         ],
+        "type": "object",
+        "x-nmr-schema-id": "nmr.job.create.response.v1"
+      },
+      "JobExecutionAttemptListRequestV1": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "$ref": "#/components/schemas/ExecutionAttemptListCursorToken"
+          },
+          "job_ref": {
+            "$ref": "#/components/schemas/JobRef"
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_ref"
+        ],
+        "type": "object",
+        "x-nmr-schema-id": "nmr.job.execution_attempt.list.request.v1"
+      },
+      "JobExecutionAttemptListResponseV1": {
+        "additionalProperties": false,
+        "properties": {
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/ExecutionAttemptListItemV1"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "job_ref": {
+            "$ref": "#/components/schemas/JobRef"
+          },
+          "next_cursor": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExecutionAttemptListCursorToken"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "schema_id": {
+            "const": "nmr.job.execution_attempt.list.response.v1",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_id",
+          "job_ref",
+          "attempts",
+          "next_cursor"
+        ],
+        "type": "object",
+        "x-nmr-schema-id": "nmr.job.execution_attempt.list.response.v1"
+      },
+      "JobListCursorToken": {
+        "description": "Opaque unpadded base64url Job-list cursor token; semantic validity is checked by the server.",
+        "pattern": "^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-][AQgw]|[A-Za-z0-9_-]{2}[AEIMQUYcgkosw048]|[A-Za-z0-9_-]{4})(?![\\s\\S])",
+        "type": "string"
+      },
+      "JobListRequestV1": {
+        "additionalProperties": false,
+        "description": "Semantic query-parameter shape; the byte-level query parser remains authoritative for percent encoding, duplicate-field policy, and cursor decoding.",
+        "properties": {
+          "cursor": {
+            "$ref": "#/components/schemas/JobListCursorToken"
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "project_ref": {
+            "$ref": "#/components/schemas/NonEmptyText"
+          }
+        },
+        "required": [
+          "project_ref"
+        ],
+        "type": "object",
+        "x-nmr-schema-id": "nmr.job.list.request.v1"
+      },
+      "JobListResponseV1": {
+        "additionalProperties": false,
+        "properties": {
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/JobSnapshotV1"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/JobListCursorToken"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "project_ref": {
+            "$ref": "#/components/schemas/NonEmptyText"
+          },
+          "schema_id": {
+            "const": "nmr.job.list.response.v1",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_id",
+          "project_ref",
+          "jobs",
+          "next_cursor"
+        ],
+        "type": "object",
+        "x-nmr-schema-id": "nmr.job.list.response.v1"
+      },
+      "JobReadRequestV1": {
+        "additionalProperties": false,
+        "description": "Semantic path-parameter shape for /v1/jobs/{job_ref}.",
+        "properties": {
+          "job_ref": {
+            "$ref": "#/components/schemas/JobRef"
+          }
+        },
+        "required": [
+          "job_ref"
+        ],
+        "type": "object",
+        "x-nmr-schema-id": "nmr.job.read.request.v1"
+      },
+      "JobReadResponseV1": {
+        "additionalProperties": false,
+        "properties": {
+          "job": {
+            "$ref": "#/components/schemas/JobSnapshotV1"
+          },
+          "schema_id": {
+            "const": "nmr.job.read.response.v1",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_id",
+          "job"
+        ],
+        "type": "object",
+        "x-nmr-schema-id": "nmr.job.read.response.v1"
+      },
+      "JobRef": {
+        "description": "Bounded Job identity with one literal signed-path representation.",
+        "maxLength": 128,
+        "minLength": 5,
+        "pattern": "^job:[A-Za-z0-9_.-]{1,124}(?![\\s\\S])",
+        "type": "string",
+        "x-nmr-runtime-validator": "require_job_ref"
+      },
+      "JobSnapshotV1": {
+        "additionalProperties": false,
         "properties": {
           "actor_ref": {
             "$ref": "#/components/schemas/NonEmptyText"
@@ -1120,203 +798,109 @@
             "$ref": "#/components/schemas/Fingerprint"
           },
           "state": {
-            "type": "string",
-            "enum": ["submitted", "cancelled"]
+            "enum": [
+              "submitted",
+              "cancelled"
+            ],
+            "type": "string"
           }
-        }
-      },
-      "JobListResponseV1": {
-        "x-nmr-schema-id": "nmr.job.list.response.v1",
-        "type": "object",
-        "additionalProperties": false,
+        },
         "required": [
-          "schema_id",
-          "project_ref",
-          "jobs",
-          "next_cursor"
-        ],
-        "properties": {
-          "schema_id": {
-            "type": "string",
-            "const": "nmr.job.list.response.v1"
-          },
-          "project_ref": {
-            "$ref": "#/components/schemas/NonEmptyText"
-          },
-          "jobs": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/JobSnapshotV1"
-            }
-          },
-          "next_cursor": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/JobListCursorToken"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        }
-      },
-      "JobReadRequestV1": {
-        "x-nmr-schema-id": "nmr.job.read.request.v1",
-        "description": "Semantic path-parameter shape for /v1/jobs/{job_ref}.",
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "job_ref"
-        ],
-        "properties": {
-          "job_ref": {
-            "$ref": "#/components/schemas/JobRef"
-          }
-        }
-      },
-      "JobReadResponseV1": {
-        "x-nmr-schema-id": "nmr.job.read.response.v1",
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "schema_id",
-          "job"
-        ],
-        "properties": {
-          "schema_id": {
-            "type": "string",
-            "const": "nmr.job.read.response.v1"
-          },
-          "job": {
-            "$ref": "#/components/schemas/JobSnapshotV1"
-          }
-        }
-      },
-      "AnalysisResultListItemV1": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "analysis_result_ref",
-          "provider_ref",
-          "result_schema_id",
-          "result_fingerprint",
-          "result_byte_length",
-          "created_at"
-        ],
-        "properties": {
-          "analysis_result_ref": {"$ref": "#/components/schemas/AnalysisResultRef"},
-          "provider_ref": {"$ref": "#/components/schemas/ProviderRef"},
-          "result_schema_id": {"$ref": "#/components/schemas/NonEmptyText"},
-          "result_fingerprint": {"$ref": "#/components/schemas/Fingerprint"},
-          "result_byte_length": {"type": "integer", "minimum": 1, "maximum": 786432},
-          "created_at": {"$ref": "#/components/schemas/PublicDateTime"}
-        }
-      },
-      "JobAnalysisResultListRequestV1": {
-        "x-nmr-schema-id": "nmr.job.analysis_result.list.request.v1",
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["job_ref"],
-        "properties": {
-          "job_ref": {"$ref": "#/components/schemas/JobRef"},
-          "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50},
-          "cursor": {"$ref": "#/components/schemas/AnalysisResultListCursorToken"}
-        }
-      },
-      "JobAnalysisResultListResponseV1": {
-        "x-nmr-schema-id": "nmr.job.analysis_result.list.response.v1",
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["schema_id", "job_ref", "results", "next_cursor"],
-        "properties": {
-          "schema_id": {
-            "type": "string",
-            "const": "nmr.job.analysis_result.list.response.v1"
-          },
-          "job_ref": {"$ref": "#/components/schemas/JobRef"},
-          "results": {
-            "type": "array",
-            "maxItems": 100,
-            "items": {"$ref": "#/components/schemas/AnalysisResultListItemV1"}
-          },
-          "next_cursor": {
-            "oneOf": [
-              {"$ref": "#/components/schemas/AnalysisResultListCursorToken"},
-              {"type": "null"}
-            ]
-          }
-        }
-      },
-      "JobAnalysisResultReadRequestV1": {
-        "x-nmr-schema-id": "nmr.job.analysis_result.read.request.v1",
-        "description": "Semantic path-parameter shape for /v1/jobs/{job_ref}/analysis-results/{analysis_result_ref}.",
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "job_ref",
-          "analysis_result_ref"
-        ],
-        "properties": {
-          "job_ref": {
-            "$ref": "#/components/schemas/JobRef"
-          },
-          "analysis_result_ref": {
-            "$ref": "#/components/schemas/AnalysisResultRef"
-          }
-        }
-      },
-      "JobAnalysisResultReadResponseV1": {
-        "x-nmr-schema-id": "nmr.job.analysis_result.read.response.v1",
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "schema_id",
-          "job_ref",
-          "analysis_result_ref",
-          "result_schema_id",
-          "result_fingerprint",
-          "result_byte_length",
+          "actor_ref",
+          "analysis_kind_ref",
           "created_at",
-          "canonical_result_base64"
+          "job_ref",
+          "operation_ref",
+          "project_ref",
+          "request_fingerprint",
+          "specification_fingerprint",
+          "state"
         ],
-        "properties": {
-          "schema_id": {
-            "type": "string",
-            "const": "nmr.job.analysis_result.read.response.v1"
+        "type": "object"
+      },
+      "JobSpecificationV1": {
+        "$ref": "#/components/schemas/JsonIntegerTreeV1",
+        "description": "The server persists the canonical UTF-8 JSON envelope containing this value and its schema ID; that envelope must not exceed 65536 bytes.",
+        "x-nmr-max-canonical-envelope-bytes": 65536,
+        "x-nmr-schema-id": "nmr.job.specification.v1"
+      },
+      "JsonIntegerTreeV1": {
+        "description": "JSON value tree accepted in Job specifications: null, text, boolean, integer, arrays, and objects. A scalar root has depth zero; a root array or object has depth one; every child array or object adds one level, up to the Job-create operation's x-nmr-max-specification-depth limit.",
+        "oneOf": [
+          {
+            "type": "null"
           },
-          "job_ref": {
-            "$ref": "#/components/schemas/JobRef"
+          {
+            "type": "string"
           },
-          "analysis_result_ref": {
-            "$ref": "#/components/schemas/AnalysisResultRef"
+          {
+            "type": "boolean"
           },
-          "result_schema_id": {
-            "$ref": "#/components/schemas/NonEmptyText"
+          {
+            "type": "integer"
           },
-          "result_fingerprint": {
-            "$ref": "#/components/schemas/Fingerprint"
+          {
+            "items": {
+              "$ref": "#/components/schemas/JsonIntegerTreeV1"
+            },
+            "type": "array"
           },
-          "result_byte_length": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 786432
-          },
-          "created_at": {
-            "$ref": "#/components/schemas/PublicDateTime"
-          },
-          "canonical_result_base64": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 1048576,
-            "pattern": "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/][AQgw]==|[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=)?(?![\\s\\S])",
-            "contentEncoding": "base64"
+          {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonIntegerTreeV1"
+            },
+            "type": "object"
           }
-        }
+        ]
+      },
+      "NonEmptyText": {
+        "description": "Visible non-empty protocol text. The schema rejects portable invisible/control drift; runtime parsing uses require_non_empty_text for exact Unicode printability.",
+        "minLength": 1,
+        "not": {
+          "pattern": "^\\s|\\s$|[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ufeff\\ufff9-\\ufffb]"
+        },
+        "type": "string",
+        "x-nmr-runtime-validator": "require_non_empty_text"
       },
       "ProblemDetailsV1": {
-        "type": "object",
         "additionalProperties": false,
+        "properties": {
+          "instance": {
+            "maxLength": 404,
+            "minLength": 1,
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+            "type": "string"
+          },
+          "status": {
+            "maximum": 599,
+            "minimum": 100,
+            "not": {
+              "enum": [
+                400,
+                413,
+                414,
+                431
+              ]
+            },
+            "type": "integer"
+          },
+          "title": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string",
+            "x-nmr-max-utf8-bytes": 256
+          },
+          "type": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
         "required": [
           "type",
           "title",
@@ -1324,31 +908,998 @@
           "instance",
           "request_id"
         ],
+        "type": "object"
+      },
+      "ProjectItemV1": {
+        "additionalProperties": false,
         "properties": {
-          "type": {
-            "type": "string",
-            "minLength": 1
-          },
-          "title": {
-            "type": "string",
-            "minLength": 1
-          },
-          "status": {
-            "type": "integer",
-            "minimum": 100,
-            "maximum": 599
-          },
-          "instance": {
-            "type": "string",
-            "minLength": 1
-          },
-          "request_id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128
+          "project_ref": {
+            "$ref": "#/components/schemas/ResourceRef"
           }
+        },
+        "required": [
+          "project_ref"
+        ],
+        "type": "object"
+      },
+      "ProjectListCursorToken": {
+        "description": "Opaque unpadded base64url Project-list cursor token; semantic validity is checked by the server.",
+        "pattern": "^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-][AQgw]|[A-Za-z0-9_-]{2}[AEIMQUYcgkosw048]|[A-Za-z0-9_-]{4})(?![\\s\\S])",
+        "type": "string"
+      },
+      "ProjectListRequestV1": {
+        "additionalProperties": false,
+        "description": "Semantic query-parameter shape; the byte-level query parser remains authoritative for percent encoding, duplicate-field policy, and cursor decoding.",
+        "properties": {
+          "cursor": {
+            "$ref": "#/components/schemas/ProjectListCursorToken"
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object",
+        "x-nmr-schema-id": "nmr.project.list.request.v1"
+      },
+      "ProjectListResponseV1": {
+        "additionalProperties": false,
+        "properties": {
+          "next_cursor": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProjectListCursorToken"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectItemV1"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "schema_id": {
+            "const": "nmr.project.list.response.v1",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_id",
+          "projects",
+          "next_cursor"
+        ],
+        "type": "object",
+        "x-nmr-schema-id": "nmr.project.list.response.v1"
+      },
+      "ProviderExecutionFailureV1": {
+        "additionalProperties": false,
+        "description": "Untrusted provider-authored diagnostic visible to authorized readers of that Job's execution history. Providers must not include secrets, raw inputs or results, stack traces, or sensitive internals.",
+        "properties": {
+          "code": {
+            "pattern": "^[a-z][a-z0-9]*(?:_[a-z0-9]+)*(?![\\s\\S])",
+            "type": "string"
+          },
+          "message": {
+            "description": "Non-empty Unicode scalar text preserved verbatim, including whitespace and newlines.",
+            "minLength": 1,
+            "not": {
+              "pattern": "[\\u0000\\ud800-\\udfff]"
+            },
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object",
+        "x-nmr-max-failure-json-payload-bytes": 4080
+      },
+      "ProviderRef": {
+        "description": "Bounded stable identity for a configured provider principal.",
+        "maxLength": 128,
+        "minLength": 10,
+        "pattern": "^provider:[A-Za-z0-9_.-]{1,119}(?![\\s\\S])",
+        "type": "string",
+        "x-nmr-runtime-validator": "require_provider_ref"
+      },
+      "PublicDateTime": {
+        "format": "date-time",
+        "pattern": "^(?!0000)[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.(?!000000)[0-9]{6})?Z(?![\\s\\S])",
+        "type": "string"
+      },
+      "ResourceRef": {
+        "pattern": "^[a-z][a-z0-9_]*:[A-Za-z0-9_.-]+(?![\\s\\S])",
+        "type": "string",
+        "x-nmr-runtime-validator": "require_resource_ref"
+      }
+    },
+    "securitySchemes": {
+      "NmrSignature": {
+        "description": "RFC 9421 Signature header for the NMR Ed25519 request signature profile.",
+        "in": "header",
+        "name": "Signature",
+        "type": "apiKey"
+      },
+      "NmrSignatureInput": {
+        "description": "RFC 9421 Signature-Input header with NMR profile parameters.",
+        "in": "header",
+        "name": "Signature-Input",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "description": "Signed public API for NMR project discovery and Job processing.",
+    "title": "NMR API v1",
+    "version": "0.1.0"
+  },
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "openapi": "3.1.1",
+  "paths": {
+    "/v1/analysis-kinds": {
+      "get": {
+        "operationId": "analysisKindList",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_ref",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ResourceRef"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AnalysisKindListCursorToken"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisKindListResponseV1"
+                }
+              }
+            },
+            "description": "AnalysisKinds currently enabled for the Project.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "401": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "414": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "431": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "500": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "503": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "default": {
+            "$ref": "#/components/responses/ProblemResponse"
+          }
+        },
+        "summary": "List AnalysisKinds enabled for one visible Project.",
+        "x-nmr-action": "nmr.analysis_kind.list",
+        "x-nmr-max-body-bytes": 0,
+        "x-nmr-max-query-bytes": 2048,
+        "x-nmr-max-response-bytes": 262144,
+        "x-nmr-request-schema-id": "nmr.analysis_kind.list.request.v1",
+        "x-nmr-requires-content-digest": false,
+        "x-nmr-response-schema-id": "nmr.analysis_kind.list.response.v1",
+        "x-nmr-route-name": "analysis_kind_list"
+      }
+    },
+    "/v1/authentication/verify": {
+      "get": {
+        "description": "Confirms that this API authority accepted the signed request and constructed an active authenticated actor. This operation performs no business-resource lookup or authorization decision. Each accepted signature consumes its nonce.",
+        "operationId": "authenticationVerify",
+        "responses": {
+          "204": {
+            "description": "The signed request authenticated an active actor.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "401": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "431": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "500": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "503": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "default": {
+            "$ref": "#/components/responses/ProblemResponse"
+          }
+        },
+        "summary": "Verify signed-request authentication.",
+        "x-nmr-max-body-bytes": 0,
+        "x-nmr-max-query-bytes": 0,
+        "x-nmr-max-response-bytes": 4096,
+        "x-nmr-requires-content-digest": false,
+        "x-nmr-route-name": "authentication_verify"
+      }
+    },
+    "/v1/jobs": {
+      "get": {
+        "description": "Returns checked current Job snapshots visible to the authenticated actor under the project collection scope.",
+        "operationId": "jobList",
+        "parameters": [
+          {
+            "description": "Project reference whose visible Jobs are requested.",
+            "in": "query",
+            "name": "project_ref",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/NonEmptyText"
+            }
+          },
+          {
+            "description": "Maximum number of Jobs to return.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor returned by a previous Job-list response.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/JobListCursorToken"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobListResponseV1"
+                }
+              }
+            },
+            "description": "Visible Jobs for the project.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "401": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "414": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "431": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "500": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "503": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "default": {
+            "$ref": "#/components/responses/ProblemResponse"
+          }
+        },
+        "summary": "List Jobs visible in a project.",
+        "x-nmr-action": "nmr.job.list",
+        "x-nmr-max-body-bytes": 0,
+        "x-nmr-max-query-bytes": 2048,
+        "x-nmr-max-response-bytes": 262144,
+        "x-nmr-request-schema-id": "nmr.job.list.request.v1",
+        "x-nmr-requires-content-digest": false,
+        "x-nmr-response-schema-id": "nmr.job.list.response.v1",
+        "x-nmr-route-name": "job_list"
+      },
+      "post": {
+        "description": "Creates a submitted Job aggregate after signed-request authentication, authorization, and canonical request fingerprinting. Status 200 or 201 confirms a durable matching Job-create outcome. Status 400, 401, 403, 409, 413, or 431 confirms that the attempt's mutation transaction did not commit. Every other outcome is unconfirmed and requires retrying the same idempotent attempt.",
+        "operationId": "jobCreate",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentDigestHeader"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobCreateRequestV1"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobCreateResponseV1"
+                }
+              }
+            },
+            "description": "The same Job-create operation was replayed idempotently.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobCreateResponseV1"
+                }
+              }
+            },
+            "description": "A fresh Job was accepted.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "401": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "409": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "413": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "431": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "500": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "503": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "default": {
+            "$ref": "#/components/responses/ProblemResponse"
+          }
+        },
+        "summary": "Create or replay a submitted NMR job.",
+        "x-nmr-action": "nmr.job.create",
+        "x-nmr-max-body-bytes": 65536,
+        "x-nmr-max-query-bytes": 0,
+        "x-nmr-max-response-bytes": 65536,
+        "x-nmr-max-specification-depth": 64,
+        "x-nmr-outcome-certainty": {
+          "committed-statuses": [
+            200,
+            201
+          ],
+          "otherwise": "unconfirmed",
+          "rejected-statuses": [
+            400,
+            401,
+            403,
+            409,
+            413,
+            431
+          ]
+        },
+        "x-nmr-request-schema-id": "nmr.job.create.request.v1",
+        "x-nmr-requires-content-digest": true,
+        "x-nmr-response-schema-id": "nmr.job.create.response.v1",
+        "x-nmr-route-name": "job_create",
+        "x-nmr-specification-schema-id": "nmr.job.specification.v1"
+      }
+    },
+    "/v1/jobs/{job_ref}": {
+      "get": {
+        "description": "Returns one checked current Job snapshot if the authenticated actor may see it.",
+        "operationId": "jobRead",
+        "parameters": [
+          {
+            "description": "Job reference from the public route path.",
+            "in": "path",
+            "name": "job_ref",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/JobRef"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobReadResponseV1"
+                }
+              }
+            },
+            "description": "Visible current Job snapshot.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "401": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "431": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "500": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "503": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "default": {
+            "$ref": "#/components/responses/ProblemResponse"
+          }
+        },
+        "summary": "Read one visible Job.",
+        "x-nmr-action": "nmr.job.read",
+        "x-nmr-max-body-bytes": 0,
+        "x-nmr-max-query-bytes": 0,
+        "x-nmr-max-response-bytes": 65536,
+        "x-nmr-request-schema-id": "nmr.job.read.request.v1",
+        "x-nmr-requires-content-digest": false,
+        "x-nmr-response-schema-id": "nmr.job.read.response.v1",
+        "x-nmr-route-name": "job_read"
+      }
+    },
+    "/v1/jobs/{job_ref}/analysis-results": {
+      "get": {
+        "operationId": "jobAnalysisResultList",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_ref",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/JobRef"
+            }
+          },
+          {
+            "description": "Maximum result count. Response-byte budgeting may return a shorter nonterminal page; follow next_cursor whenever it is present.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AnalysisResultListCursorToken"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAnalysisResultListResponseV1"
+                }
+              }
+            },
+            "description": "Accepted result metadata for one visible Job.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "401": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "414": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "431": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "500": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "503": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "default": {
+            "$ref": "#/components/responses/ProblemResponse"
+          }
+        },
+        "summary": "List accepted analysis result metadata for one Job.",
+        "x-nmr-action": "nmr.job.result.read",
+        "x-nmr-max-body-bytes": 0,
+        "x-nmr-max-query-bytes": 2048,
+        "x-nmr-max-response-bytes": 2097152,
+        "x-nmr-request-schema-id": "nmr.job.analysis_result.list.request.v1",
+        "x-nmr-requires-content-digest": false,
+        "x-nmr-response-schema-id": "nmr.job.analysis_result.list.response.v1",
+        "x-nmr-route-name": "job_analysis_result_list"
+      }
+    },
+    "/v1/jobs/{job_ref}/analysis-results/{analysis_result_ref}": {
+      "get": {
+        "description": "Returns canonical result bytes for one accepted AnalysisResult belonging to a visible Job.",
+        "operationId": "jobAnalysisResultRead",
+        "parameters": [
+          {
+            "description": "Job reference from the public route path.",
+            "in": "path",
+            "name": "job_ref",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/JobRef"
+            }
+          },
+          {
+            "description": "AnalysisResult reference from the public route path.",
+            "in": "path",
+            "name": "analysis_result_ref",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AnalysisResultRef"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAnalysisResultReadResponseV1"
+                }
+              }
+            },
+            "description": "Canonical bytes for one visible accepted AnalysisResult.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "401": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "431": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "500": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "503": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "default": {
+            "$ref": "#/components/responses/ProblemResponse"
+          }
+        },
+        "summary": "Read one visible Job analysis result.",
+        "x-nmr-action": "nmr.job.result.read",
+        "x-nmr-max-body-bytes": 0,
+        "x-nmr-max-query-bytes": 0,
+        "x-nmr-max-response-bytes": 2097152,
+        "x-nmr-request-schema-id": "nmr.job.analysis_result.read.request.v1",
+        "x-nmr-requires-content-digest": false,
+        "x-nmr-response-schema-id": "nmr.job.analysis_result.read.response.v1",
+        "x-nmr-route-name": "job_analysis_result_read"
+      }
+    },
+    "/v1/jobs/{job_ref}/cancellation": {
+      "put": {
+        "description": "Commits the exact submitted-to-cancelled lifecycle transition. Status 200 or 201 confirms a durable matching Job-cancellation outcome. Status 400, 401, 403, or 431 confirms that this attempt's mutation transaction did not commit. Every other outcome is unconfirmed and requires retrying the same idempotent cancellation.",
+        "operationId": "jobCancellation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_ref",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/JobRef"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobCancellationResponseV1"
+                }
+              }
+            },
+            "description": "The same principal replayed the committed cancellation.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "pattern": "^/v1/jobs/job:[A-Za-z0-9_.-]{1,124}/cancellation(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobCancellationResponseV1"
+                }
+              }
+            },
+            "description": "A fresh Job cancellation was committed.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "pattern": "^/v1/jobs/job:[A-Za-z0-9_.-]{1,124}/cancellation(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "401": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "431": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "500": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "503": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "default": {
+            "$ref": "#/components/responses/ProblemResponse"
+          }
+        },
+        "summary": "Cancel one submitted Job.",
+        "x-nmr-action": "nmr.job.cancel",
+        "x-nmr-max-body-bytes": 0,
+        "x-nmr-max-query-bytes": 0,
+        "x-nmr-max-response-bytes": 65536,
+        "x-nmr-outcome-certainty": {
+          "committed-statuses": [
+            200,
+            201
+          ],
+          "otherwise": "unconfirmed",
+          "rejected-statuses": [
+            400,
+            401,
+            403,
+            431
+          ]
+        },
+        "x-nmr-request-schema-id": "nmr.job.cancellation.request.v1",
+        "x-nmr-requires-content-digest": false,
+        "x-nmr-response-schema-id": "nmr.job.cancellation.response.v1",
+        "x-nmr-route-name": "job_cancellation"
+      }
+    },
+    "/v1/jobs/{job_ref}/execution-attempts": {
+      "get": {
+        "description": "Returns provider and lifecycle provenance for Attempts under one visible Job. Result identity remains separately authorized through AnalysisResult discovery.",
+        "operationId": "jobExecutionAttemptList",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_ref",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/JobRef"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ExecutionAttemptListCursorToken"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobExecutionAttemptListResponseV1"
+                }
+              }
+            },
+            "description": "Execution history for one visible Job.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "401": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "414": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "431": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "500": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "503": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "default": {
+            "$ref": "#/components/responses/ProblemResponse"
+          }
+        },
+        "summary": "List execution history for one Job.",
+        "x-nmr-action": "nmr.job.execution_attempt.list",
+        "x-nmr-max-body-bytes": 0,
+        "x-nmr-max-query-bytes": 2048,
+        "x-nmr-max-response-bytes": 524288,
+        "x-nmr-request-schema-id": "nmr.job.execution_attempt.list.request.v1",
+        "x-nmr-requires-content-digest": false,
+        "x-nmr-response-schema-id": "nmr.job.execution_attempt.list.response.v1",
+        "x-nmr-route-name": "job_execution_attempt_list"
+      }
+    },
+    "/v1/projects": {
+      "get": {
+        "description": "Returns current Projects for which the authenticated actor has an active membership.",
+        "operationId": "projectList",
+        "parameters": [
+          {
+            "description": "Maximum number of Projects to return.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor returned by a previous Project-list response.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectListCursorToken"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectListResponseV1"
+                }
+              }
+            },
+            "description": "Projects visible to the authenticated actor.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "401": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "414": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "431": {
+            "$ref": "#/components/responses/InputProblemResponse"
+          },
+          "500": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "503": {
+            "$ref": "#/components/responses/ProblemResponse"
+          },
+          "default": {
+            "$ref": "#/components/responses/ProblemResponse"
+          }
+        },
+        "summary": "List Projects visible to the authenticated actor.",
+        "x-nmr-action": "nmr.project.list",
+        "x-nmr-max-body-bytes": 0,
+        "x-nmr-max-query-bytes": 2048,
+        "x-nmr-max-response-bytes": 262144,
+        "x-nmr-request-schema-id": "nmr.project.list.request.v1",
+        "x-nmr-requires-content-digest": false,
+        "x-nmr-response-schema-id": "nmr.project.list.response.v1",
+        "x-nmr-route-name": "project_list"
+      }
+    }
+  },
+  "security": [
+    {
+      "NmrSignature": [],
+      "NmrSignatureInput": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://{authority}",
+      "variables": {
+        "authority": {
+          "default": "api.example.invalid",
+          "description": "Deployment-specific canonical authority."
         }
       }
     }
-  }
+  ]
 }
