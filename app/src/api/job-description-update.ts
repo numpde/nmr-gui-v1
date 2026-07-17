@@ -6,6 +6,7 @@ import {
   buildJobDescriptionUpdateBody,
   buildJobDescriptionUpdatePath,
   getJobDescriptionUpdateOperation,
+  isDefinitiveJobDescriptionUpdateRejectionStatus,
   JOB_DESCRIPTION_UPDATE_RESPONSE_KEYS,
   JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID,
   parseJobDescriptionUpdateBody,
@@ -47,6 +48,10 @@ export type JobDescriptionUpdateResult =
       cause: "network-error" | "timeout";
       message: string;
     }
+  | ({
+      status: "rejected";
+      httpStatus: number;
+    } & ProblemResponseEvidence)
   | ({
       status: "unconfirmed";
       cause: "problem";
@@ -90,6 +95,13 @@ export async function runJobDescriptionUpdate(
   }
   if (result.kind === "problem") {
     const evidence = problemResponseEvidence(result);
+    if (isDefinitiveJobDescriptionUpdateRejectionStatus(result.httpStatus)) {
+      return {
+        status: "rejected",
+        httpStatus: result.httpStatus,
+        ...evidence
+      };
+    }
     return {
       status: "unconfirmed",
       cause: "problem",

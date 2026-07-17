@@ -4579,12 +4579,108 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(runJobDescriptionUpdate).not.toHaveBeenCalled();
   });
 
-  it("permits only the same description retry after an unconfirmed PATCH", async () => {
+  it("keeps editing available after a definitive description rejection", async () => {
     const user = userEvent.setup();
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
       httpStatus: 200,
       response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobDescriptionUpdate = vi.fn(
+      async (): Promise<JobDescriptionUpdateResult> => ({
+        status: "rejected",
+        httpStatus: 403,
+        problem: { status: 403, title: "Authorization denied" }
+      })
+    );
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobDescriptionUpdate
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    const editor = screen.getByLabelText("Human description");
+    await user.clear(editor);
+    await user.type(editor, "Rejected edit");
+    await user.click(screen.getByRole("button", { name: "Save description" }));
+
+    expect(await screen.findByText(
+      "Description was not changed (403): Authorization denied"
+    )).toBeTruthy();
+    expect(screen.queryByRole("button", {
+      name: "Retry same description"
+    })).toBeNull();
+    await user.clear(editor);
+    await user.type(editor, "Corrected edit");
+    await user.click(screen.getByRole("button", { name: "Save description" }));
+    await waitFor(() => expect(runJobDescriptionUpdate).toHaveBeenCalledTimes(2));
+  });
+
+  it("keeps handed-off description mutation context until it settles", async () => {
+    const user = userEvent.setup();
+    const first = jobItem("job:first");
+    let resolveUpdate!: (result: JobDescriptionUpdateResult) => void;
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [
+        first,
+        jobItem("job:second")
+      ])
+    }));
+    const runJobDescriptionUpdate = vi.fn(
+      async (): Promise<JobDescriptionUpdateResult> =>
+        new Promise((resolve) => { resolveUpdate = resolve; })
+    );
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobDescriptionUpdate
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    const editor = screen.getByLabelText("Human description");
+    await user.clear(editor);
+    await user.type(editor, "Pending edit");
+    await user.click(screen.getByRole("button", { name: "Save description" }));
+    await screen.findByText("Saving description.");
+
+    expect((screen.getByLabelText(/job:second/) as HTMLInputElement).disabled)
+      .toBe(true);
+    expect((screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement)
+      .disabled).toBe(true);
+    const guardedUnload = new Event("beforeunload", { cancelable: true });
+    expect(window.dispatchEvent(guardedUnload)).toBe(false);
+    expect(guardedUnload.defaultPrevented).toBe(true);
+
+    resolveUpdate({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID,
+        job: { ...first, description: requireJobDescription(
+          "settled description",
+          "Pending edit"
+        ) }
+      }
+    });
+    await screen.findByText("Description saved.");
+    expect((screen.getByLabelText(/job:second/) as HTMLInputElement).disabled)
+      .toBe(false);
+  });
+
+  it("permits only the same description retry after an unconfirmed PATCH", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [
+        jobItem("job:first"),
+        jobItem("job:second")
+      ])
     }));
     const runJobDescriptionUpdate = vi.fn(async (): Promise<JobDescriptionUpdateResult> => ({
       status: "unconfirmed",
@@ -4608,6 +4704,10 @@ describe("NMR workspace credential and signed workflows", () => {
       name: "Retry same description"
     });
     expect((retry as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByLabelText(/job:second/) as HTMLInputElement).disabled)
+      .toBe(true);
+    expect((screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement)
+      .disabled).toBe(true);
     fireEvent.change(editor, { target: { value: "Different edit" } });
     expect((screen.getByRole("button", {
       name: "Save description"

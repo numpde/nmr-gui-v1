@@ -429,6 +429,12 @@ type JobDescriptionUpdateState =
       message: string;
     };
 
+function jobDescriptionUpdateNeedsResolution(
+  state: JobDescriptionUpdateState
+): boolean {
+  return state.status === "running" || state.status === "unconfirmed";
+}
+
 function credentialImportDraftForSubmission(
   workflow: CredentialImportWorkflow
 ): string | undefined {
@@ -652,7 +658,7 @@ export function NmrWorkspace({
   function credentialChangeIsLocked(): boolean {
     return jobCreateLocksCredential(readJobCreate()) ||
       jobCancellationLocksCredential(readJobCancellation()) ||
-      readJobDescriptionUpdate().status === "running";
+      jobDescriptionUpdateNeedsResolution(readJobDescriptionUpdate());
   }
   const {
     state: jobCreateObservation,
@@ -1118,7 +1124,10 @@ export function NmrWorkspace({
   }, []);
 
   function applyProjectSelection(target: ProjectSelectionTarget) {
-    if (!jobCreateCanChangeScope(readJobCreate())) {
+    if (
+      !jobCreateCanChangeScope(readJobCreate()) ||
+      jobDescriptionUpdateNeedsResolution(readJobDescriptionUpdate())
+    ) {
       return;
     }
     const nextProjectRef = target.selection;
@@ -2102,6 +2111,15 @@ export function NmrWorkspace({
           jobRef: scope.jobRef,
           description: result.response.job.description
         });
+      } else if (result.status === "rejected") {
+        publishJobDescriptionUpdate({
+          status: "invalid",
+          jobRef: scope.jobRef,
+          message: `Description was not changed (${result.httpStatus}): ${redactText(
+            problemSummary(result.problem),
+            signed.renderSecrets
+          )}`
+        });
       } else {
         publishJobDescriptionUpdate({
           status: "unconfirmed",
@@ -2152,6 +2170,9 @@ export function NmrWorkspace({
   }
 
   function applyJobSelection(next: JobSelectionTarget | undefined) {
+    if (jobDescriptionUpdateNeedsResolution(readJobDescriptionUpdate())) {
+      return;
+    }
     const current = readJobSelection();
     if (
       (current === undefined && next === undefined) ||
@@ -3157,10 +3178,12 @@ export function NmrWorkspace({
       : null;
   const credentialChangeLocked =
     jobCreateLocksCredential(jobCreate) ||
-    jobCancellationLocksCredential(jobCancellation);
+    jobCancellationLocksCredential(jobCancellation) ||
+    jobDescriptionUpdateNeedsResolution(jobDescriptionUpdate);
   const tabLocalMutationRecovery =
     jobCreateHasTabLocalRecovery(jobCreate) ||
-    hasUnresolvedJobCancellationEvidence(jobCancellation);
+    hasUnresolvedJobCancellationEvidence(jobCancellation) ||
+    jobDescriptionUpdateNeedsResolution(jobDescriptionUpdate);
   useLayoutEffect(() => {
     syncUnloadRecoveryListener(tabLocalMutationRecovery);
   }, [tabLocalMutationRecovery, syncUnloadRecoveryListener]);
@@ -3698,7 +3721,9 @@ function WorkspacePanel({
   }
 
   const jobCreateDraftLocked = !jobCreateCanEdit(jobCreate);
-  const scopeLocked = !jobCreateCanChangeScope(jobCreate);
+  const scopeLocked =
+    !jobCreateCanChangeScope(jobCreate) ||
+    jobDescriptionUpdateNeedsResolution(jobDescriptionUpdate);
   const jobCreateProjectRef =
     jobCreate.tag === "editing" ? projectRef : jobCreate.attempt.projectRef;
   const frozenRecoveryProjectRef =
@@ -4117,6 +4142,9 @@ function WorkspacePanel({
         <JobListResultView
           jobList={jobList}
           selectedJobRef={selectedJobRef}
+          selectionDisabled={jobDescriptionUpdateNeedsResolution(
+            jobDescriptionUpdate
+          )}
           onSelectJob={onSelectJob}
           onLoadMore={onLoadMoreJobs}
           onRetry={onRunJobList}
@@ -4929,12 +4957,14 @@ function JobCancellationPanel({
 function JobListResultView({
   jobList,
   selectedJobRef,
+  selectionDisabled,
   onSelectJob,
   onLoadMore,
   onRetry
 }: {
   jobList: JobListState;
   selectedJobRef: JobRef | null;
+  selectionDisabled: boolean;
   onSelectJob: (target: JobSelectionTarget) => void;
   onLoadMore: (page: JobListPageTarget) => void;
   onRetry: () => void;
@@ -5009,6 +5039,7 @@ function JobListResultView({
                   type="radio"
                   name="selected-job"
                   checked={selectedJobRef === job.jobRef}
+                  disabled={selectionDisabled}
                   onChange={() => {
                     const target = retainedJobSelectionTarget(jobList, job.jobRef);
                     if (target !== undefined) onSelectJob(target);

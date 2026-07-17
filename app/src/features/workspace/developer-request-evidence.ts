@@ -105,6 +105,9 @@ export function developerSnapshotFromJobDescriptionUpdateResult(
   if (result.status === "success") {
     return { outcome: { kind: "response", status: result.httpStatus } };
   }
+  if (result.status === "rejected") {
+    return developerResponseOutcome(result.httpStatus, result, secrets);
+  }
   if (result.cause === "network-error" || result.cause === "timeout") {
     return {
       outcome: {

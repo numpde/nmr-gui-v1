@@ -383,7 +383,8 @@ export function isDefinitiveJobCreateRejectionStatus(
 ): boolean {
   const certainty = requireMutationOutcomeCertainty(
     getJobCreateContractOperation(),
-    "Job-create"
+    "Job-create",
+    [200, 201]
   );
   return certainty.rejectedStatuses.includes(httpStatus);
 }
@@ -393,7 +394,19 @@ export function isDefinitiveJobCancellationRejectionStatus(
 ): boolean {
   const certainty = requireMutationOutcomeCertainty(
     getJobCancellationContractOperation(),
-    "Job-cancellation"
+    "Job-cancellation",
+    [200, 201]
+  );
+  return certainty.rejectedStatuses.includes(httpStatus);
+}
+
+export function isDefinitiveJobDescriptionUpdateRejectionStatus(
+  httpStatus: number
+): boolean {
+  const certainty = requireMutationOutcomeCertainty(
+    getJobDescriptionUpdateContractOperation(),
+    "Job-description update",
+    [200]
   );
   return certainty.rejectedStatuses.includes(httpStatus);
 }
@@ -784,7 +797,7 @@ function getJobCreateContractOperation(): PublicApiOperation {
       "API contract job-create operation must be signed, content-bearing, and budgeted."
     );
   }
-  requireMutationOutcomeCertainty(operation, "Job-create");
+  requireMutationOutcomeCertainty(operation, "Job-create", [200, 201]);
   if (
     !hasJsonRequestBodySchema(operation, JOB_CREATE_REQUEST_SCHEMA) ||
     !hasStandardJsonSuccessResponse(
@@ -887,7 +900,7 @@ function getJobCancellationContractOperation(): PublicApiOperation {
     JOB_CANCELLATION_PATH_TEMPLATE,
     "put"
   );
-  requireMutationOutcomeCertainty(operation, "Job-cancellation");
+  requireMutationOutcomeCertainty(operation, "Job-cancellation", [200, 201]);
   if (
     !operationRequiresNmrHttpSignatures(operation) ||
     operation["x-nmr-route-name"] !== "job_cancellation" ||
@@ -940,6 +953,7 @@ function getJobDescriptionUpdateContractOperation(): PublicApiOperation {
     JOB_DESCRIPTION_UPDATE_PATH_TEMPLATE,
     "patch"
   );
+  requireMutationOutcomeCertainty(operation, "Job-description update", [200]);
   if (
     !operationRequiresNmrHttpSignatures(operation) ||
     operation["x-nmr-route-name"] !== "job_description_update" ||
@@ -1006,7 +1020,8 @@ type MutationOutcomeCertainty = Readonly<{
 
 function requireMutationOutcomeCertainty(
   operation: PublicApiOperation,
-  operationName: string
+  operationName: string,
+  committedStatuses: readonly number[]
 ): MutationOutcomeCertainty {
   const certainty = operation["x-nmr-outcome-certainty"];
   if (
@@ -1016,15 +1031,18 @@ function requireMutationOutcomeCertainty(
       "otherwise",
       "rejected-statuses"
     ]) ||
-    !hasExactNumberArray(certainty["committed-statuses"], [200, 201]) ||
+    !hasExactNumberArray(
+      certainty["committed-statuses"],
+      committedStatuses
+    ) ||
     certainty.otherwise !== "unconfirmed" ||
     !isUniqueHttpStatusArray(certainty["rejected-statuses"]) ||
     certainty["rejected-statuses"].some(
-      (status) => status === 200 || status === 201
+      (status) => committedStatuses.includes(status)
     ) ||
     !hasResponseEntries(
       operation.responses,
-      [...certainty["rejected-statuses"], "default"]
+      [...committedStatuses, ...certainty["rejected-statuses"], "default"]
     )
   ) {
     throw new Error(

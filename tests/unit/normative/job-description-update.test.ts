@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { createApiClient } from "../../../src/api/client";
 import {
   JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID,
-  getJobDescriptionUpdateOperation
+  getJobDescriptionUpdateOperation,
+  isDefinitiveJobDescriptionUpdateRejectionStatus
 } from "../../../src/api/contract";
 import {
   buildJobDescriptionUpdateUrl,
@@ -83,6 +84,12 @@ describe("Job-description update", () => {
     expect(() =>
       buildUnsignedJobDescriptionUpdateBody({ description: "" as never })
     ).toThrow("Job description must match the API JobDescription contract.");
+    for (const status of [400, 401, 403, 413, 431]) {
+      expect(isDefinitiveJobDescriptionUpdateRejectionStatus(status)).toBe(true);
+    }
+    for (const status of [200, 404, 409, 500, 502, 503]) {
+      expect(isDefinitiveJobDescriptionUpdateRejectionStatus(status)).toBe(false);
+    }
   });
 
   it("sends the exact signed PATCH and accepts only the requested current value", async () => {
@@ -112,7 +119,7 @@ describe("Job-description update", () => {
     );
   });
 
-  it("keeps a mismatched success or non-success response unconfirmed", async () => {
+  it("distinguishes a definitive rejection from an unconfirmed response", async () => {
     await expect(runJobDescriptionUpdate(
       request(),
       vi.fn(async () => jsonResponse({
@@ -134,9 +141,23 @@ describe("Job-description update", () => {
         request_id: "request:one"
       }, 403))
     )).resolves.toMatchObject({
+      status: "rejected",
+      httpStatus: 403
+    });
+
+    await expect(runJobDescriptionUpdate(
+      request(),
+      vi.fn(async () => jsonResponse({
+        type: "about:blank",
+        title: "Unavailable",
+        status: 503,
+        instance: "/v1/jobs/job:one",
+        request_id: "request:one"
+      }, 503))
+    )).resolves.toMatchObject({
       status: "unconfirmed",
       cause: "problem",
-      httpStatus: 403
+      httpStatus: 503
     });
   });
 });
