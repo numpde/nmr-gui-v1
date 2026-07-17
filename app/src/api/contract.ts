@@ -83,6 +83,10 @@ import {
 import {
   getPublicComponentSchema as getComponentSchema,
   PUBLIC_API_CONTRACT as publicApiContract,
+  requirePublicApiOperation,
+  requirePublicComponentSchemaId,
+  requirePublicOperationAction,
+  requirePublicStringPropertyPattern,
   type PublicApiOperation
 } from "./public-contract-source";
 const AUTHENTICATION_VERIFICATION_PATH_TEMPLATE =
@@ -99,7 +103,6 @@ const JOB_LIST_PATH_TEMPLATE = "/v1/jobs";
 const JOB_READ_PATH_TEMPLATE = "/v1/jobs/{job_ref}";
 const JOB_CANCELLATION_PATH_TEMPLATE =
   "/v1/jobs/{job_ref}/cancellation";
-const JOB_CANCELLATION_REJECTION_STATUSES = [400, 401, 403, 431] as const;
 const PROJECT_LIST_PATH_TEMPLATE = "/v1/projects";
 const ANALYSIS_KIND_LIST_PATH_TEMPLATE = "/v1/analysis-kinds";
 const JOB_ANALYSIS_RESULT_LIST_PATH_TEMPLATE =
@@ -138,10 +141,19 @@ const JOB_CREATE_REQUEST_KEYS = [
   "analysis_kind_ref",
   "specification"
 ];
-export const JOB_CREATE_RESPONSE_SCHEMA_ID = "nmr.job.create.response.v1";
-export const JOB_CREATE_ACTION = "nmr.job.create";
-export const JOB_CREATE_REQUEST_SCHEMA_ID = "nmr.job.create.request.v1";
-export const JOB_SPECIFICATION_SCHEMA_ID = "nmr.job.specification.v1";
+export const JOB_CREATE_RESPONSE_SCHEMA_ID = requirePublicComponentSchemaId(
+  JOB_CREATE_RESPONSE_SCHEMA
+);
+export const JOB_CREATE_ACTION = requirePublicOperationAction(
+  JOB_CREATE_PATH_TEMPLATE,
+  "post"
+);
+export const JOB_CREATE_REQUEST_SCHEMA_ID = requirePublicComponentSchemaId(
+  JOB_CREATE_REQUEST_SCHEMA
+);
+export const JOB_SPECIFICATION_SCHEMA_ID = requirePublicComponentSchemaId(
+  JOB_SPECIFICATION_SCHEMA
+);
 export const JOB_CREATE_RESPONSE_KEYS = [
   "schema_id",
   "actor_ref",
@@ -158,7 +170,9 @@ const JOB_LIST_PAGINATION = requireListPaginationContract(
   JOB_LIST_PATH_TEMPLATE,
   "job-list"
 );
-export const JOB_LIST_RESPONSE_SCHEMA_ID = "nmr.job.list.response.v1";
+export const JOB_LIST_RESPONSE_SCHEMA_ID = requirePublicComponentSchemaId(
+  JOB_LIST_RESPONSE_SCHEMA
+);
 export const JOB_LIST_DEFAULT_LIMIT = JOB_LIST_PAGINATION.defaultLimit;
 export const JOB_LIST_MAX_ITEMS = JOB_LIST_PAGINATION.maxItems;
 export const JOB_LIST_RESPONSE_KEYS = [
@@ -167,16 +181,27 @@ export const JOB_LIST_RESPONSE_KEYS = [
   "jobs",
   "next_cursor"
 ] as const;
-export const JOB_READ_RESPONSE_SCHEMA_ID = "nmr.job.read.response.v1";
+export const JOB_READ_RESPONSE_SCHEMA_ID = requirePublicComponentSchemaId(
+  JOB_READ_RESPONSE_SCHEMA
+);
 export const JOB_READ_RESPONSE_KEYS = ["schema_id", "job"] as const;
-const JOB_READ_REQUEST_SCHEMA_ID = "nmr.job.read.request.v1";
+const JOB_READ_REQUEST_SCHEMA_ID = requirePublicComponentSchemaId(
+  JOB_READ_REQUEST_SCHEMA
+);
+const JOB_READ_ACTION = requirePublicOperationAction(
+  JOB_READ_PATH_TEMPLATE,
+  "get"
+);
 const JOB_READ_REQUEST_KEYS = ["job_ref"] as const;
-export const JOB_CANCELLATION_ACTION = "nmr.job.cancel";
+export const JOB_CANCELLATION_ACTION = requirePublicOperationAction(
+  JOB_CANCELLATION_PATH_TEMPLATE,
+  "put"
+);
 export const JOB_CANCELLATION_REQUEST_SCHEMA_ID =
-  "nmr.job.cancellation.request.v1";
+  requirePublicComponentSchemaId(JOB_CANCELLATION_REQUEST_SCHEMA);
 const JOB_CANCELLATION_REQUEST_KEYS = ["job_ref"] as const;
 export const JOB_CANCELLATION_RESPONSE_SCHEMA_ID =
-  "nmr.job.cancellation.response.v1";
+  requirePublicComponentSchemaId(JOB_CANCELLATION_RESPONSE_SCHEMA);
 export const JOB_CANCELLATION_RESPONSE_KEYS = [
   "schema_id",
   "actor_ref",
@@ -188,7 +213,10 @@ export const JOB_CANCELLATION_RESPONSE_KEYS = [
   "state"
 ] as const;
 export const JOB_CANCELLATION_OPERATION_REF_PATTERN =
-  "^job_cancellation:sha256:[0-9a-f]{64}(?![\\s\\S])";
+  requirePublicStringPropertyPattern(
+    JOB_CANCELLATION_RESPONSE_SCHEMA,
+    "operation_ref"
+  );
 export const JOB_SNAPSHOT_KEYS = [
   "actor_ref",
   "analysis_kind_ref",
@@ -200,7 +228,9 @@ export const JOB_SNAPSHOT_KEYS = [
   "specification_fingerprint",
   "state"
 ] as const;
-export const PROJECT_LIST_RESPONSE_SCHEMA_ID = "nmr.project.list.response.v1";
+export const PROJECT_LIST_RESPONSE_SCHEMA_ID = requirePublicComponentSchemaId(
+  PROJECT_LIST_RESPONSE_SCHEMA
+);
 export const PROJECT_LIST_RESPONSE_KEYS = [
   "schema_id",
   "projects",
@@ -214,7 +244,7 @@ const PROJECT_LIST_PAGINATION = requireListPaginationContract(
 export const PROJECT_LIST_DEFAULT_LIMIT = PROJECT_LIST_PAGINATION.defaultLimit;
 export const PROJECT_LIST_MAX_ITEMS = PROJECT_LIST_PAGINATION.maxItems;
 export const ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID =
-  "nmr.analysis_kind.list.response.v1";
+  requirePublicComponentSchemaId(ANALYSIS_KIND_LIST_RESPONSE_SCHEMA);
 export const ANALYSIS_KIND_LIST_RESPONSE_KEYS = [
   "schema_id",
   "project_ref",
@@ -231,7 +261,7 @@ export const ANALYSIS_KIND_LIST_DEFAULT_LIMIT =
 export const ANALYSIS_KIND_LIST_MAX_ITEMS =
   ANALYSIS_KIND_LIST_PAGINATION.maxItems;
 export const JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID =
-  "nmr.job.analysis_result.list.response.v1";
+  requirePublicComponentSchemaId(JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA);
 export const JOB_ANALYSIS_RESULT_LIST_RESPONSE_KEYS = [
   "schema_id",
   "job_ref",
@@ -255,7 +285,7 @@ export const JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS =
 export const JOB_ANALYSIS_RESULT_LIST_DEFAULT_LIMIT =
   JOB_ANALYSIS_RESULT_LIST_PAGINATION.defaultLimit;
 export const JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID =
-  "nmr.job.analysis_result.read.response.v1";
+  requirePublicComponentSchemaId(JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA);
 export const JOB_ANALYSIS_RESULT_READ_RESPONSE_KEYS = [
   "schema_id",
   "job_ref",
@@ -469,11 +499,10 @@ export function isDefinitiveJobCreateRejectionStatus(
 
 export function isDefinitiveJobCancellationRejectionStatus(
   httpStatus: number
-): httpStatus is (typeof JOB_CANCELLATION_REJECTION_STATUSES)[number] {
+): boolean {
   const certainty = requireMutationOutcomeCertainty(
     getJobCancellationContractOperation(),
-    "Job-cancellation",
-    JOB_CANCELLATION_REJECTION_STATUSES
+    "Job-cancellation"
   );
   return certainty.rejectedStatuses.includes(httpStatus);
 }
@@ -794,13 +823,13 @@ function getContractGetOperation(
   pathTemplate: string,
   operationName: string
 ): PublicApiOperation {
-  const pathItem = publicApiContract.paths[pathTemplate];
-  if (!isRecord(pathItem) || !isRecord(pathItem.get)) {
+  try {
+    return requirePublicApiOperation(pathTemplate, "get");
+  } catch {
     throw new Error(
       `API contract does not expose the ${operationName} GET operation.`
     );
   }
-  return pathItem.get as PublicApiOperation;
 }
 
 type ListPaginationContract = Readonly<{
@@ -851,20 +880,12 @@ function assertDiscoveryGetOperation(
 
 function getJobCreateContractOperation(): PublicApiOperation {
   getProblemResponseContract();
-  const pathItem = publicApiContract.paths[JOB_CREATE_PATH_TEMPLATE];
-  if (!isRecord(pathItem)) {
-    throw new Error("API contract does not expose the job-create route.");
-  }
-  const postOperation = pathItem.post;
-  if (!isRecord(postOperation)) {
-    throw new Error("API contract does not expose the job-create POST operation.");
-  }
-  const operation = postOperation as PublicApiOperation;
+  const operation = requirePublicApiOperation(JOB_CREATE_PATH_TEMPLATE, "post");
   if (
     !operationRequiresNmrHttpSignatures(operation) ||
     !hasRequiredContentDigestHeader(operation.parameters) ||
     operation["x-nmr-requires-content-digest"] !== true ||
-    operation["x-nmr-max-body-bytes"] !== 65536 ||
+    !isPositiveInteger(operation["x-nmr-max-body-bytes"]) ||
     !isPositiveInteger(operation["x-nmr-max-specification-depth"]) ||
     operation["x-nmr-max-query-bytes"] !== 0 ||
     operation["x-nmr-action"] !== JOB_CREATE_ACTION ||
@@ -945,18 +966,11 @@ function getJobCreateContractOperation(): PublicApiOperation {
 
 function getJobCancellationContractOperation(): PublicApiOperation {
   getProblemResponseContract();
-  const pathItem = publicApiContract.paths[JOB_CANCELLATION_PATH_TEMPLATE];
-  if (!isRecord(pathItem) || !isRecord(pathItem.put)) {
-    throw new Error(
-      "API contract does not expose the Job-cancellation PUT operation."
-    );
-  }
-  const operation = pathItem.put as PublicApiOperation;
-  requireMutationOutcomeCertainty(
-    operation,
-    "Job-cancellation",
-    JOB_CANCELLATION_REJECTION_STATUSES
+  const operation = requirePublicApiOperation(
+    JOB_CANCELLATION_PATH_TEMPLATE,
+    "put"
   );
+  requireMutationOutcomeCertainty(operation, "Job-cancellation");
   if (
     !operationRequiresNmrHttpSignatures(operation) ||
     operation["x-nmr-route-name"] !== "job_cancellation" ||
@@ -978,10 +992,6 @@ function getJobCancellationContractOperation(): PublicApiOperation {
       "JobRef"
     ) ||
     !hasJobCancellationResponses(operation) ||
-    !hasDeclaredSchemaId(
-      JOB_CANCELLATION_REQUEST_SCHEMA,
-      JOB_CANCELLATION_REQUEST_SCHEMA_ID
-    ) ||
     !hasClosedObjectSchema(
       JOB_CANCELLATION_REQUEST_SCHEMA,
       JOB_CANCELLATION_REQUEST_KEYS
@@ -1015,8 +1025,7 @@ type MutationOutcomeCertainty = Readonly<{
 
 function requireMutationOutcomeCertainty(
   operation: PublicApiOperation,
-  operationName: string,
-  expectedRejectedStatuses?: readonly number[]
+  operationName: string
 ): MutationOutcomeCertainty {
   const certainty = operation["x-nmr-outcome-certainty"];
   if (
@@ -1032,11 +1041,6 @@ function requireMutationOutcomeCertainty(
     certainty["rejected-statuses"].some(
       (status) => status === 200 || status === 201
     ) ||
-    (expectedRejectedStatuses !== undefined &&
-      !hasExactNumberArray(
-        certainty["rejected-statuses"],
-        expectedRejectedStatuses
-      )) ||
     !hasResponseEntries(
       operation.responses,
       [...certainty["rejected-statuses"], "default"]
@@ -1115,15 +1119,7 @@ function isUniqueHttpStatusArray(value: unknown): value is number[] {
 
 function getJobListContractOperation(): PublicApiOperation {
   getProblemResponseContract();
-  const pathItem = publicApiContract.paths[JOB_LIST_PATH_TEMPLATE];
-  if (!isRecord(pathItem)) {
-    throw new Error("API contract does not expose the job-list route.");
-  }
-  const getOperation = pathItem.get;
-  if (!isRecord(getOperation)) {
-    throw new Error("API contract does not expose the job-list GET operation.");
-  }
-  const operation = getOperation as PublicApiOperation;
+  const operation = getContractGetOperation(JOB_LIST_PATH_TEMPLATE, "job-list");
   if (
     !operationRequiresNmrHttpSignatures(operation) ||
     operation["x-nmr-requires-content-digest"] !== false ||
@@ -1199,7 +1195,7 @@ function getJobReadContractOperation(): PublicApiOperation {
   const operation = getContractGetOperation(JOB_READ_PATH_TEMPLATE, "job-read");
   if (
     operation["x-nmr-route-name"] !== "job_read" ||
-    operation["x-nmr-action"] !== "nmr.job.read" ||
+    operation["x-nmr-action"] !== JOB_READ_ACTION ||
     operation["x-nmr-request-schema-id"] !== JOB_READ_REQUEST_SCHEMA_ID ||
     operation["x-nmr-response-schema-id"] !== JOB_READ_RESPONSE_SCHEMA_ID ||
     !operationRequiresNmrHttpSignatures(operation) ||
@@ -1213,7 +1209,6 @@ function getJobReadContractOperation(): PublicApiOperation {
       "job_ref",
       "JobRef"
     ) ||
-    !hasDeclaredSchemaId(JOB_READ_REQUEST_SCHEMA, JOB_READ_REQUEST_SCHEMA_ID) ||
     !hasClosedObjectSchema(JOB_READ_REQUEST_SCHEMA, JOB_READ_REQUEST_KEYS) ||
     !hasExactPropertySchemaRef(
       JOB_READ_REQUEST_SCHEMA,
@@ -2456,10 +2451,6 @@ function hasReviewedSchemaId(name: string, schemaId: string): boolean {
   return isRecord(schemaIdProperty) && schemaIdProperty.const === schemaId;
 }
 
-function hasDeclaredSchemaId(name: string, schemaId: string): boolean {
-  return getComponentSchema(name)?.["x-nmr-schema-id"] === schemaId;
-}
-
 function hasJobListResponseJobsSchema(): boolean {
   const schema = getComponentSchema(JOB_LIST_RESPONSE_SCHEMA);
   const properties = schema?.properties;
@@ -2743,10 +2734,15 @@ function hasCanonicalBase64Property(
     property !== undefined &&
     property.type === "string" &&
     property.minLength === 1 &&
-    property.maxLength === 1_048_576 &&
+    property.maxLength ===
+      canonicalBase64EncodedLength(getAnalysisResultMaxBytes()) &&
     property.pattern === CANONICAL_BASE64_PATTERN &&
     property.contentEncoding === "base64"
   );
+}
+
+function canonicalBase64EncodedLength(decodedByteLength: number): number {
+  return 4 * Math.ceil(decodedByteLength / 3);
 }
 
 function hasSameStringSet(value: unknown, expected: readonly string[]): boolean {

@@ -37,6 +37,28 @@ describe("Job cancellation API", () => {
     }
   });
 
+  it("represents a newly published definitive rejection without a client status edit", async () => {
+    const operation = apiContract.paths[
+      "/v1/jobs/{job_ref}/cancellation"
+    ].put;
+    const certainty = operation["x-nmr-outcome-certainty"];
+    const responses = operation.responses as unknown as Record<string, unknown>;
+    certainty["rejected-statuses"].push(409);
+    responses["409"] = { $ref: "#/components/responses/ProblemResponse" };
+    try {
+      await expect(
+        runJobCancellation(REQUEST, vi.fn(async () => problemResponse(409)))
+      ).resolves.toMatchObject({
+        status: "rejected",
+        cause: "rejected",
+        httpStatus: 409
+      });
+    } finally {
+      certainty["rejected-statuses"].pop();
+      delete responses["409"];
+    }
+  });
+
   it("accepts additive Problem responses without changing outcome certainty", () => {
     const responses = apiContract.paths["/v1/jobs/{job_ref}/cancellation"].put
       .responses as unknown as Record<string, unknown>;

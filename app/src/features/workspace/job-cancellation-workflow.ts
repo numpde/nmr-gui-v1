@@ -52,7 +52,7 @@ export type JobCancellationState =
     } & JobCancellationAttempt)
   | ({
       status: "rejected";
-      httpStatus: 400 | 401 | 403 | 431;
+      httpStatus: number;
       message: string;
     } & JobCancellationAttempt)
   | ({ status: "unconfirmed"; message: string } & JobCancellationAttempt)

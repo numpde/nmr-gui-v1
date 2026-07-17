@@ -26,6 +26,8 @@ export type PublicApiOperation = {
   "x-nmr-outcome-certainty"?: unknown;
 };
 
+export type PublicApiMethod = "get" | "post" | "put";
+
 export type PublicStringSchemaContract = Readonly<{
   pattern: string;
   minLength?: number;
@@ -34,6 +36,32 @@ export type PublicStringSchemaContract = Readonly<{
 }>;
 
 export const PUBLIC_API_CONTRACT = readPublicApiContract(apiContract);
+
+export function requirePublicApiOperation(
+  path: string,
+  method: PublicApiMethod
+): PublicApiOperation {
+  const pathItem = PUBLIC_API_CONTRACT.paths[path];
+  if (!isRecord(pathItem) || !isRecord(pathItem[method])) {
+    throw new Error(
+      `Public API contract does not expose ${method.toUpperCase()} ${path}.`
+    );
+  }
+  return pathItem[method] as PublicApiOperation;
+}
+
+export function requirePublicOperationAction(
+  path: string,
+  method: PublicApiMethod
+): string {
+  const action = requirePublicApiOperation(path, method)["x-nmr-action"];
+  if (typeof action !== "string" || action.length === 0) {
+    throw new Error(
+      `Public API contract ${method.toUpperCase()} ${path} must publish its action.`
+    );
+  }
+  return action;
+}
 
 export function getPublicComponentSchema(
   name: string
@@ -44,6 +72,40 @@ export function getPublicComponentSchema(
   }
   const schema = components.schemas[name];
   return isRecord(schema) ? schema : undefined;
+}
+
+export function requirePublicComponentSchemaId(name: string): string {
+  const schemaId = getPublicComponentSchema(name)?.["x-nmr-schema-id"];
+  if (typeof schemaId !== "string" || schemaId.length === 0) {
+    throw new Error(`Public API contract ${name} must publish its schema ID.`);
+  }
+  return schemaId;
+}
+
+export function requirePublicStringPropertyPattern(
+  schemaName: string,
+  propertyName: string
+): string {
+  const schema = getPublicComponentSchema(schemaName);
+  const properties = schema?.properties;
+  const property = isRecord(properties) ? properties[propertyName] : undefined;
+  if (
+    !isRecord(property) ||
+    property.type !== "string" ||
+    typeof property.pattern !== "string"
+  ) {
+    throw new Error(
+      `Public API contract ${schemaName}.${propertyName} must publish a string pattern.`
+    );
+  }
+  try {
+    new RegExp(property.pattern);
+  } catch {
+    throw new Error(
+      `Public API contract ${schemaName}.${propertyName} must publish a valid string pattern.`
+    );
+  }
+  return property.pattern;
 }
 
 export function requirePublicStringSchemaContract(
