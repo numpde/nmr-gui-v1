@@ -17,7 +17,10 @@ import {
   parseProjectListRequestUrl,
   type ProjectListQuery
 } from "./contract";
-import { executeSignedJsonFetch } from "./signed-fetch-transport";
+import {
+  executeSignedJsonFetch,
+  type SignedGetRequest
+} from "./signed-fetch-transport";
 import {
   malformedSignedReadFailure,
   mapSignedReadFailure,
@@ -27,13 +30,7 @@ import {
 
 export type { ProjectListQuery } from "./contract";
 
-export type SignedProjectListRequest = {
-  method: "GET";
-  url: string;
-  expectedApiOrigin: string;
-  headers: Record<string, string>;
-  signal: AbortSignal;
-};
+export type SignedProjectListRequest = SignedGetRequest;
 
 export type ProjectListItem = { projectRef: ResourceRef };
 

@@ -22,7 +22,10 @@ import {
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import { isPublicDateTimeString } from "./public-date-time";
 import { serializeJsonIntegerTreeInCanonicalOrder } from "./json-integer-tree";
-import { executeSignedJsonFetch } from "./signed-fetch-transport";
+import {
+  executeSignedJsonFetch,
+  type SignedPutRequest
+} from "./signed-fetch-transport";
 import {
   isSha256Fingerprint,
   sha256Fingerprint,
@@ -30,13 +33,8 @@ import {
 } from "./sha256-fingerprint";
 import { isJobRef, type JobRef } from "./job-ref";
 
-export type SignedJobCancellationRequest = {
-  method: "PUT";
-  url: string;
-  expectedApiOrigin: string;
-  headers: Record<string, string>;
+export type SignedJobCancellationRequest = SignedPutRequest & {
   expectedActorRef: string;
-  signal: AbortSignal;
 };
 
 export type JobCancellationSuccess = {

@@ -21,7 +21,10 @@ import {
   type JobAnalysisResultReadPath
 } from "./contract";
 import { isPublicDateTimeString } from "./public-date-time";
-import { executeSignedJsonFetch } from "./signed-fetch-transport";
+import {
+  executeSignedJsonFetch,
+  type SignedGetRequest
+} from "./signed-fetch-transport";
 import {
   malformedSignedReadFailure,
   mapSignedReadFailure,
@@ -37,13 +40,7 @@ import { isJobRef, type JobRef } from "./job-ref";
 
 export type { JobAnalysisResultReadPath } from "./contract";
 
-export type SignedJobAnalysisResultReadRequest = {
-  method: "GET";
-  url: string;
-  expectedApiOrigin: string;
-  headers: Record<string, string>;
-  signal: AbortSignal;
-};
+export type SignedJobAnalysisResultReadRequest = SignedGetRequest;
 
 export type ExpectedAnalysisResultRead = {
   jobRef: JobRef;

@@ -7,16 +7,11 @@ import type { ApiClient } from "./client";
 import { getAuthenticationVerificationOperation } from "./contract";
 import {
   executeSignedNoContentFetch,
+  type SignedGetRequest,
   type SignedNoContentFetchResult
 } from "./signed-fetch-transport";
 
-export type SignedAuthenticationVerificationRequest = {
-  method: "GET";
-  url: string;
-  expectedApiOrigin: string;
-  headers: Record<string, string>;
-  signal: AbortSignal;
-};
+export type SignedAuthenticationVerificationRequest = SignedGetRequest;
 
 export type AuthenticationVerificationResult =
   | { status: "success"; httpStatus: 204 }

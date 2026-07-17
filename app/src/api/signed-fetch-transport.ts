@@ -13,11 +13,25 @@ type SignedFetchRequestBase = {
   signal: AbortSignal;
 };
 
-export type SignedFetchRequest = SignedFetchRequestBase & (
-  | { method: "GET"; body?: never }
-  | { method: "PUT"; body?: never }
-  | { method: "POST"; body: string }
-);
+export type SignedGetRequest = SignedFetchRequestBase & {
+  method: "GET";
+  body?: never;
+};
+
+export type SignedPutRequest = SignedFetchRequestBase & {
+  method: "PUT";
+  body?: never;
+};
+
+export type SignedPostRequest = SignedFetchRequestBase & {
+  method: "POST";
+  body: string;
+};
+
+export type SignedFetchRequest =
+  | SignedGetRequest
+  | SignedPutRequest
+  | SignedPostRequest;
 
 export type SignedFetchMethod = SignedFetchRequest["method"];
 

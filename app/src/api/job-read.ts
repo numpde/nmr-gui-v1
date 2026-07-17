@@ -12,7 +12,10 @@ import {
 } from "./contract";
 import { parseJobSnapshot, type JobSnapshot } from "./job-snapshot";
 import type { JobRef } from "./job-ref";
-import { executeSignedJsonFetch } from "./signed-fetch-transport";
+import {
+  executeSignedJsonFetch,
+  type SignedGetRequest
+} from "./signed-fetch-transport";
 import {
   malformedSignedReadFailure,
   mapSignedReadFailure,
@@ -22,13 +25,7 @@ import {
 
 export type { JobReadPath } from "./contract";
 
-export type SignedJobReadRequest = {
-  method: "GET";
-  url: string;
-  expectedApiOrigin: string;
-  headers: Record<string, string>;
-  signal: AbortSignal;
-};
+export type SignedJobReadRequest = SignedGetRequest;
 
 export type JobReadSuccess = {
   schemaId: typeof JOB_READ_RESPONSE_SCHEMA_ID;

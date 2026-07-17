@@ -24,7 +24,10 @@ import {
   parseAnalysisKindListRequestUrl,
   type AnalysisKindListQuery
 } from "./contract";
-import { executeSignedJsonFetch } from "./signed-fetch-transport";
+import {
+  executeSignedJsonFetch,
+  type SignedGetRequest
+} from "./signed-fetch-transport";
 import {
   malformedSignedReadFailure,
   mapSignedReadFailure,
@@ -34,13 +37,7 @@ import {
 
 export type { AnalysisKindListQuery } from "./contract";
 
-export type SignedAnalysisKindListRequest = {
-  method: "GET";
-  url: string;
-  expectedApiOrigin: string;
-  headers: Record<string, string>;
-  signal: AbortSignal;
-};
+export type SignedAnalysisKindListRequest = SignedGetRequest;
 
 export type AnalysisKindListItem = {
   analysisKindRef: AnalysisKindRef;

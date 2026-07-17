@@ -32,20 +32,17 @@ import {
 } from "./analysis-kind-ref";
 import { isPublicDateTimeString } from "./public-date-time";
 import { isJobRef, type JobRef } from "./job-ref";
-import { executeSignedJsonFetch } from "./signed-fetch-transport";
+import {
+  executeSignedJsonFetch,
+  type SignedPostRequest
+} from "./signed-fetch-transport";
 import {
   isSha256Fingerprint,
   type Sha256Fingerprint
 } from "./sha256-fingerprint";
 
-export type SignedJobCreateRequest = {
-  method: "POST";
-  url: string;
-  expectedApiOrigin: string;
-  headers: Record<string, string>;
-  body: string;
+export type SignedJobCreateRequest = SignedPostRequest & {
   expectedActorRef: string;
-  signal: AbortSignal;
 };
 
 export type JobCreateSuccess = {

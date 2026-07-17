@@ -19,7 +19,10 @@ import {
   type JobListQuery
 } from "./contract";
 import { parseJobSnapshot, type JobSnapshot } from "./job-snapshot";
-import { executeSignedJsonFetch } from "./signed-fetch-transport";
+import {
+  executeSignedJsonFetch,
+  type SignedGetRequest
+} from "./signed-fetch-transport";
 import {
   malformedSignedReadFailure,
   mapSignedReadFailure,
@@ -29,13 +32,7 @@ import {
 
 export type { JobListQuery } from "./contract";
 
-export type SignedJobListRequest = {
-  method: "GET";
-  url: string;
-  expectedApiOrigin: string;
-  headers: Record<string, string>;
-  signal: AbortSignal;
-};
+export type SignedJobListRequest = SignedGetRequest;
 
 export type JobListItem = JobSnapshot;
 
