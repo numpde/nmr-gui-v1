@@ -264,6 +264,35 @@ class IntegrationStateTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(diagnostic, result.stderr)
 
+    def test_status_rejects_malformed_runtime_evidence(self) -> None:
+        malformed_aliases = inspected_container()
+        malformed_aliases["NetworkSettings"]["Networks"][NETWORK]["Aliases"] = [  # type: ignore[index]
+            ALIAS,
+            7,
+        ]
+
+        malformed_state = inspected_container()
+        malformed_state["State"]["Status"] = 7  # type: ignore[index]
+
+        malformed_health = inspected_container()
+        malformed_health["State"]["Health"]["Status"] = 7  # type: ignore[index]
+
+        cases = (
+            (malformed_aliases, "network aliases must be a string array"),
+            (malformed_state, "State.Status must be a string"),
+            (malformed_health, "Health.Status must be a string"),
+        )
+        for inspection, diagnostic in cases:
+            with self.subTest(diagnostic=diagnostic):
+                result = self.run_checker(
+                    "status",
+                    config=desired_config(),
+                    inspect=[inspection],
+                    extra=self.status_args(),
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(diagnostic, result.stderr)
+
     def test_status_rejects_an_active_orphan(self) -> None:
         result = self.run_checker(
             "status",

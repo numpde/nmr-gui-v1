@@ -204,18 +204,28 @@ def assert_status(args: argparse.Namespace) -> None:
         drift(f"Service {args.service} is not attached only to network {args.network}.")
     actual_attachment = require_mapping(actual_networks[args.network], "container edge attachment")
     actual_aliases = actual_attachment.get("Aliases")
-    if not isinstance(actual_aliases, list) or args.alias not in actual_aliases:
+    if not isinstance(actual_aliases, list) or not all(
+        isinstance(alias, str) for alias in actual_aliases
+    ):
+        invalid("Container network aliases must be a string array.")
+    if args.alias not in actual_aliases:
         drift(f"Service {args.service} lacks edge alias {args.alias}.")
 
     state = require_mapping(inspection.get("State"), "container State")
-    if state.get("Status") != "running":
-        drift(f"Service {args.service} is {state.get('Status')}, not running.")
+    status = state.get("Status")
+    if not isinstance(status, str):
+        invalid("Container State.Status must be a string.")
+    if status != "running":
+        drift(f"Service {args.service} is {status}, not running.")
     health_value = state.get("Health")
     if health_value is None:
         drift(f"Service {args.service} has no health status.")
     health = require_mapping(health_value, "container State.Health")
-    if health.get("Status") != "healthy":
-        drift(f"Service {args.service} is not healthy: {health.get('Status')}.")
+    health_status = health.get("Status")
+    if not isinstance(health_status, str):
+        invalid("Container State.Health.Status must be a string.")
+    if health_status != "healthy":
+        drift(f"Service {args.service} is not healthy: {health_status}.")
 
     if labels.get(args.receipt_label) != args.receipt_value:
         drift(f"Service {args.service} does not carry the required runtime receipt.")
