@@ -281,9 +281,16 @@ import {
 import {
   cancelJobDescriptionUpdatePreparation,
   discardJobDescriptionUpdateRecovery,
+  failJobDescriptionUpdateBeforeHandoff,
+  handOffJobDescriptionUpdate,
   jobDescriptionUpdateAuthorityMatches,
   jobDescriptionUpdateLocksContext,
   jobDescriptionUpdateNeedsResolution,
+  observeJobDescriptionUpdate,
+  prepareJobDescriptionUpdate,
+  recordJobDescriptionUpdateRejection,
+  recordJobDescriptionUpdateSuccess,
+  recordUnconfirmedJobDescriptionUpdate,
   resetJobDescriptionUpdateForContextChange,
   resumeTrackingJobDescriptionUpdate,
   stopTrackingJobDescriptionUpdate,
@@ -1911,19 +1918,11 @@ export function NmrWorkspace({
               (job) => job.jobRef === descriptionUpdate.jobRef
             );
             if (freshJob !== undefined) {
-              if (
-                descriptionUpdate.status === "unconfirmed" ||
-                freshJob.description !== descriptionUpdate.description
-              ) {
-                publishJobDescriptionUpdate({
-                  ...descriptionUpdate,
-                  status: "observed",
-                  message:
-                    freshJob.description === descriptionUpdate.description
-                      ? "Refresh observed the requested description as the current value."
-                      : "Refresh verified a different current description. You can edit that value now."
-                });
-              }
+              publishJobDescriptionUpdate(observeJobDescriptionUpdate(
+                descriptionUpdate,
+                freshJob.jobRef,
+                freshJob.description
+              ));
             }
           }
           reviseJobCancellationRuntime((current) => {
@@ -2058,13 +2057,7 @@ export function NmrWorkspace({
       jobRef: scope.jobRef,
       description
     };
-    const preparing = {
-      ...attempt,
-      status: "preparing" as const,
-      ...(retryAnchor === null
-        ? {}
-        : { retryAnchorMessage: retryAnchor.message })
-    };
+    const preparing = prepareJobDescriptionUpdate(attempt, retryAnchor);
     publishJobDescriptionUpdate(preparing);
     let requestSnapshot: JobDescriptionUpdateDeveloperSnapshot | null = null;
     let renderSecrets: string[] = [scope.jobRef, description];
@@ -2098,23 +2091,15 @@ export function NmrWorkspace({
           scope.apiOrigin
         )
       ) {
-        publishJobDescriptionUpdate(
-          retryAnchor !== null
-            ? {
-                ...retryAnchor,
-                message:
-                  "The retry authority changed before handoff, so no retry was sent. The earlier description outcome remains unconfirmed."
-              }
-            : {
-                status: "invalid",
-                jobRef: scope.jobRef,
-                message:
-                  "Description update authority changed before request handoff. No request was sent."
-              }
-        );
+        publishJobDescriptionUpdate(failJobDescriptionUpdateBeforeHandoff(
+          preparing,
+          retryAnchor === null
+            ? "Description update authority changed before request handoff. No request was sent."
+            : "The retry authority changed before handoff, so no retry was sent."
+        ));
         return;
       }
-      const running = { ...attempt, status: "running" as const };
+      const running = handOffJobDescriptionUpdate(preparing);
       publishJobDescriptionUpdate(running);
       requestSnapshot = developerRequestSnapshot({
         owner: request.lease.owner,
@@ -2147,34 +2132,25 @@ export function NmrWorkspace({
             status: "idle"
           }
         );
-        publishJobDescriptionUpdate({
-          ...attempt,
-          status: "saved",
-          description: result.response.job.description
-        });
+        publishJobDescriptionUpdate(recordJobDescriptionUpdateSuccess(
+          running,
+          result.response.job.description
+        ));
       } else if (result.status === "rejected") {
         const rejection = redactText(
           problemSummary(result.problem),
           signed.renderSecrets
         );
-        publishJobDescriptionUpdate(
-          retryAnchor !== null
-            ? {
-                ...retryAnchor,
-                message: `The retry was rejected (${result.httpStatus}): ${rejection}. The earlier description outcome remains unconfirmed.`
-              }
-            : {
-                status: "invalid",
-                jobRef: scope.jobRef,
-                message: `Description was not changed (${result.httpStatus}): ${rejection}`
-              }
-        );
+        publishJobDescriptionUpdate(recordJobDescriptionUpdateRejection(
+          running,
+          result.httpStatus,
+          rejection
+        ));
       } else {
-        publishJobDescriptionUpdate({
-          ...attempt,
-          status: "unconfirmed",
-          message: result.message
-        });
+        publishJobDescriptionUpdate(recordUnconfirmedJobDescriptionUpdate(
+          running,
+          result.message
+        ));
       }
       verboseLog({
         enabled: readCurrentVerboseLogging(),
@@ -2190,22 +2166,16 @@ export function NmrWorkspace({
           "Description update could not be prepared. No request was sent."
         );
         publishJobDescriptionUpdate(
-          retryAnchor !== null
-            ? {
-                ...retryAnchor,
-                message: `${message} The earlier description outcome remains unconfirmed.`
-              }
-            : { status: "invalid", jobRef: scope.jobRef, message }
+          failJobDescriptionUpdateBeforeHandoff(preparing, message)
         );
         publishSignedRequestSnapshotOrClear(null, request);
       } else {
         const message =
           "The description request was handed off, but its outcome is unconfirmed. Retry the same value.";
-        publishJobDescriptionUpdate({
-          ...attempt,
-          status: "unconfirmed",
+        publishJobDescriptionUpdate(recordUnconfirmedJobDescriptionUpdate(
+          handOffJobDescriptionUpdate(preparing),
           message
-        });
+        ));
         publishSignedRequestSnapshot({
           ...requestSnapshot,
           outcome: {

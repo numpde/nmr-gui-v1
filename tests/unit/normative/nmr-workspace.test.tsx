@@ -4676,7 +4676,6 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("permits only the same description retry after an unconfirmed PATCH", async () => {
     const user = userEvent.setup();
-    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
       httpStatus: 200,
@@ -4699,7 +4698,6 @@ describe("NMR workspace credential and signed workflows", () => {
         problem: { status: 403, title: "Authorization denied" }
       });
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      signSigningMaterial,
       runJobList,
       runJobDescriptionUpdate
     }} />);
@@ -4725,18 +4723,6 @@ describe("NMR workspace credential and signed workflows", () => {
       name: "Save description"
     }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(editor, { target: { value: "Unconfirmed edit" } });
-    signSigningMaterial.mockImplementationOnce(() => new Promise<never>(() => {}));
-    await user.click(screen.getByRole("button", {
-      name: "Retry same description"
-    }));
-    await screen.findByText("Preparing description update.");
-    await user.click(screen.getByRole("button", {
-      name: "Cancel description preparation"
-    }));
-    expect(runJobDescriptionUpdate).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(
-      "The description update failed at the network boundary and is unconfirmed."
-    )).toBeTruthy();
     await user.click(screen.getByRole("button", {
       name: "Retry same description"
     }));

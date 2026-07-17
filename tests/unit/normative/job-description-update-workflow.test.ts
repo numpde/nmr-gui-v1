@@ -6,8 +6,12 @@ import { requireProjectRef } from "../../../src/api/project-ref";
 import {
   cancelJobDescriptionUpdatePreparation,
   discardJobDescriptionUpdateRecovery,
+  handOffJobDescriptionUpdate,
   jobDescriptionUpdateLocksContext,
   jobDescriptionUpdateNeedsResolution,
+  observeJobDescriptionUpdate,
+  prepareJobDescriptionUpdate,
+  recordJobDescriptionUpdateRejection,
   resetJobDescriptionUpdateForContextChange,
   resumeTrackingJobDescriptionUpdate,
   stopTrackingJobDescriptionUpdate,
@@ -23,6 +27,41 @@ const ATTEMPT: JobDescriptionUpdateAttempt = {
 };
 
 describe("Job-description update workflow", () => {
+  it("owns retry rejection and observation resolution", () => {
+    const retry = {
+      status: "unconfirmed" as const,
+      ...ATTEMPT,
+      message: "Earlier outcome unknown."
+    };
+    const preparing = prepareJobDescriptionUpdate(ATTEMPT, retry);
+    expect(() => prepareJobDescriptionUpdate({
+      ...ATTEMPT,
+      jobRef: requireJobRef("Other Job", "job:second")
+    }, retry)).toThrow(
+      "Job-description retry preparation must preserve the exact attempt."
+    );
+    const running = handOffJobDescriptionUpdate(preparing);
+    expect(recordJobDescriptionUpdateRejection(
+      running,
+      403,
+      "Authorization denied"
+    )).toEqual({
+      ...retry,
+      message:
+        "The retry was rejected (403): Authorization denied. The earlier description outcome remains unconfirmed."
+    });
+    expect(observeJobDescriptionUpdate(
+      retry,
+      ATTEMPT.jobRef,
+      ATTEMPT.description
+    )).toEqual({
+      status: "observed",
+      jobRef: ATTEMPT.jobRef,
+      message:
+        "Refresh observed the requested description as the current value."
+    });
+  });
+
   it("does not manufacture uncertainty before request handoff", () => {
     const preparing = { status: "preparing" as const, ...ATTEMPT };
     expect(jobDescriptionUpdateLocksContext(preparing)).toBe(true);
