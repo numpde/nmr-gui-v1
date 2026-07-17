@@ -11,6 +11,7 @@ dev_project="nmr-gui-rehearsal-dev-$suffix"
 web_project="nmr-gui-rehearsal-web-$suffix"
 origin="https://api.example.test"
 foreign_container=""
+foreign_error=""
 
 run_make() {
   NMR_DOCKER_CONTEXT="$context" \
@@ -44,6 +45,9 @@ cleanup() {
   run_make integration/web/down >/dev/null 2>&1 || true
   if [ -n "$foreign_container" ]; then
     DOCKER_CONTEXT="$context" docker rm --force "$foreign_container" >/dev/null 2>&1 || true
+  fi
+  if [ -n "$foreign_error" ]; then
+    rm -f "$foreign_error"
   fi
   DOCKER_CONTEXT="$context" docker network rm "$network" >/dev/null 2>&1 || true
   exit "$status"
@@ -88,10 +92,18 @@ foreign_container="$(DOCKER_CONTEXT="$context" docker create \
     --label "com.docker.compose.project=$web_project" \
     --label "com.docker.compose.project.working_dir=/foreign-checkout" \
     "$web_image")"
-if run_make integration/web/down; then
+foreign_error="$(mktemp)"
+if run_make integration/web/down >/dev/null 2>"$foreign_error"; then
   printf '%s\n' 'Coordinated down accepted a foreign-owned Compose project.' >&2
   exit 1
 fi
+if ! grep -F 'owned by /foreign-checkout' "$foreign_error" >/dev/null; then
+  cat "$foreign_error" >&2
+  printf '%s\n' 'Coordinated down failed without identifying the foreign owner.' >&2
+  exit 1
+fi
+rm -f "$foreign_error"
+foreign_error=""
 DOCKER_CONTEXT="$context" docker inspect "$foreign_container" >/dev/null
 DOCKER_CONTEXT="$context" docker rm "$foreign_container" >/dev/null
 foreign_container=""

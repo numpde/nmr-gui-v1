@@ -147,6 +147,11 @@ def is_active(inspection: dict[str, Any]) -> bool:
 
 
 def assert_status(args: argparse.Namespace) -> None:
+    if (args.revision is None) != (args.revision_label is None):
+        invalid("Revision and revision label must be supplied together.")
+    if args.revision is not None and (not args.revision or not args.revision_label):
+        invalid("Revision and revision label must be nonempty.")
+
     config = require_mapping(load_json(args.config), "rendered Compose config")
     service = desired_service(config, args.project, args.service)
     expected_networks = require_mapping(config.get("networks"), "rendered Compose networks")
@@ -200,8 +205,6 @@ def assert_status(args: argparse.Namespace) -> None:
     if health.get("Status") != "healthy":
         drift(f"Service {args.service} is not healthy: {health.get('Status')}.")
 
-    if (args.revision is None) != (args.revision_label is None):
-        invalid("Revision and revision label must be supplied together.")
     if args.revision is not None and labels.get(args.revision_label) != args.revision:
         drift(f"Service {args.service} does not run admitted revision {args.revision}.")
 

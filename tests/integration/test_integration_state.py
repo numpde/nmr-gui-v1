@@ -159,7 +159,7 @@ class IntegrationStateTest(unittest.TestCase):
         result = self.run_checker(
             "status",
             config=desired_config(),
-            inspect=[inspected_container()],
+            inspect=[],
             extra=self.status_args()[:-2],
         )
         self.assertEqual(result.returncode, 2)
