@@ -4652,6 +4652,8 @@ describe("NMR workspace credential and signed workflows", () => {
       .toBe(true);
     expect((screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement)
       .disabled).toBe(true);
+    expect((screen.getByLabelText("Analysis kind") as HTMLSelectElement).disabled)
+      .toBe(false);
     const guardedUnload = new Event("beforeunload", { cancelable: true });
     expect(window.dispatchEvent(guardedUnload)).toBe(false);
     expect(guardedUnload.defaultPrevented).toBe(true);
@@ -4674,6 +4676,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("permits only the same description retry after an unconfirmed PATCH", async () => {
     const user = userEvent.setup();
+    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
       httpStatus: 200,
@@ -4682,12 +4685,21 @@ describe("NMR workspace credential and signed workflows", () => {
         jobItem("job:second")
       ])
     }));
-    const runJobDescriptionUpdate = vi.fn(async (): Promise<JobDescriptionUpdateResult> => ({
-      status: "unconfirmed",
-      cause: "network-error",
-      message: "The description update failed at the network boundary and is unconfirmed."
-    }));
+    const runJobDescriptionUpdate = vi
+      .fn<() => Promise<JobDescriptionUpdateResult>>()
+      .mockResolvedValueOnce({
+        status: "unconfirmed",
+        cause: "network-error",
+        message:
+          "The description update failed at the network boundary and is unconfirmed."
+      })
+      .mockResolvedValueOnce({
+        status: "rejected",
+        httpStatus: 403,
+        problem: { status: 403, title: "Authorization denied" }
+      });
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      signSigningMaterial,
       runJobList,
       runJobDescriptionUpdate
     }} />);
@@ -4713,10 +4725,200 @@ describe("NMR workspace credential and signed workflows", () => {
       name: "Save description"
     }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(editor, { target: { value: "Unconfirmed edit" } });
+    signSigningMaterial.mockImplementationOnce(() => new Promise<never>(() => {}));
+    await user.click(screen.getByRole("button", {
+      name: "Retry same description"
+    }));
+    await screen.findByText("Preparing description update.");
+    await user.click(screen.getByRole("button", {
+      name: "Cancel description preparation"
+    }));
+    expect(runJobDescriptionUpdate).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(
+      "The description update failed at the network boundary and is unconfirmed."
+    )).toBeTruthy();
     await user.click(screen.getByRole("button", {
       name: "Retry same description"
     }));
     await waitFor(() => expect(runJobDescriptionUpdate).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText(
+      "The retry was rejected (403): Authorization denied. The earlier description outcome remains unconfirmed."
+    )).toBeTruthy();
+    expect(screen.getByRole("button", {
+      name: "Retry same description"
+    })).toBeTruthy();
+    await user.click(screen.getByRole("button", {
+      name: "Stop tracking description update"
+    }));
+    expect((screen.getByRole("button", {
+      name: "Save description"
+    }) as HTMLButtonElement).disabled).toBe(true);
+    await user.click(screen.getByRole("button", {
+      name: "Discard description recovery"
+    }));
+    expect((screen.getByRole("button", {
+      name: "Save description"
+    }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("preserves description uncertainty across an API-origin change", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobDescriptionUpdate = vi.fn(
+      async (): Promise<JobDescriptionUpdateResult> => ({
+        status: "unconfirmed",
+        cause: "network-error",
+        message: "The description outcome is unknown."
+      })
+    );
+    const ports = { runJobList, runJobDescriptionUpdate };
+    const { rerender } = render(
+      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={ports} />
+    );
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    const editor = screen.getByLabelText("Human description");
+    await user.clear(editor);
+    await user.type(editor, "Uncertain description");
+    await user.click(screen.getByRole("button", { name: "Save description" }));
+    await screen.findByText("The description outcome is unknown.");
+
+    rerender(
+      <NmrWorkspace
+        runtimeConfig={{ nmrApiOrigin: "https://next-api.example.test" }}
+        workspacePorts={ports}
+      />
+    );
+
+    const recovery = await screen.findByRole("region", {
+      name: "Description update recovery"
+    });
+    expect(within(recovery).getByText("job:first")).toBeTruthy();
+    expect(within(recovery).getByText("project:alpha")).toBeTruthy();
+    expect(within(recovery).getByText("https://api.example.test")).toBeTruthy();
+    expect(within(recovery).getByText(
+      "The description outcome is unknown."
+    )).toBeTruthy();
+
+    await user.click(within(recovery).getByRole("button", {
+      name: "Stop tracking description update"
+    }));
+    const loadProjects = await screen.findByRole("button", {
+      name: "Load projects"
+    });
+    expect((loadProjects as HTMLButtonElement).disabled).toBe(false);
+    expect(within(recovery).getByText(
+      "This description update is no longer tracked. Its original outcome remains unknown."
+    )).toBeTruthy();
+  });
+
+  it("does not invent description uncertainty when origin changes during signing", async () => {
+    const user = userEvent.setup();
+    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobDescriptionUpdate = vi.fn();
+    const ports = {
+      signSigningMaterial,
+      runJobList,
+      runJobDescriptionUpdate
+    };
+    const { rerender } = render(
+      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={ports} />
+    );
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    const editor = screen.getByLabelText("Human description");
+    await user.clear(editor);
+    await user.type(editor, "Pending signature");
+    signSigningMaterial.mockImplementationOnce(() => new Promise<never>(() => {}));
+    await user.click(screen.getByRole("button", { name: "Save description" }));
+    await screen.findByText("Preparing description update.");
+    await user.click(screen.getByRole("button", {
+      name: "Cancel description preparation"
+    }));
+    expect(runJobDescriptionUpdate).not.toHaveBeenCalled();
+    expect((screen.getByRole("button", {
+      name: "Save description"
+    }) as HTMLButtonElement).disabled).toBe(false);
+
+    signSigningMaterial.mockImplementationOnce(() => new Promise<never>(() => {}));
+    await user.click(screen.getByRole("button", { name: "Save description" }));
+    await screen.findByText("Preparing description update.");
+
+    rerender(
+      <NmrWorkspace
+        runtimeConfig={{ nmrApiOrigin: "https://next-api.example.test" }}
+        workspacePorts={ports}
+      />
+    );
+
+    await screen.findByText("Ready");
+    expect(screen.queryByRole("region", {
+      name: "Description update recovery"
+    })).toBeNull();
+    expect(runJobDescriptionUpdate).not.toHaveBeenCalled();
+  });
+
+  it("reports refresh convergence as observation rather than commit proof", async () => {
+    const user = userEvent.setup();
+    const initial = jobItem("job:first");
+    const desired = requireJobDescription(
+      "observed Job description",
+      "Observed description"
+    );
+    const runJobList = vi
+      .fn<() => Promise<JobListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [initial])
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [
+          { ...initial, description: desired }
+        ])
+      });
+    const runJobDescriptionUpdate = vi.fn(
+      async (): Promise<JobDescriptionUpdateResult> => ({
+        status: "unconfirmed",
+        cause: "timeout",
+        message: "The description outcome is unknown."
+      })
+    );
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobDescriptionUpdate
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    const editor = screen.getByLabelText("Human description");
+    await user.clear(editor);
+    await user.type(editor, desired);
+    await user.click(screen.getByRole("button", { name: "Save description" }));
+    await screen.findByText("The description outcome is unknown.");
+
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+
+    expect(await screen.findByText(
+      "Refresh observed the requested description as the current value."
+    )).toBeTruthy();
+    expect(screen.queryByText("Description saved.")).toBeNull();
   });
 
   it("appends and deduplicates Job pages while preserving selection", async () => {

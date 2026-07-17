@@ -279,6 +279,18 @@ import {
   type JobSelectionTarget
 } from "./job-request-scope";
 import {
+  cancelJobDescriptionUpdatePreparation,
+  discardJobDescriptionUpdateRecovery,
+  jobDescriptionUpdateAuthorityMatches,
+  jobDescriptionUpdateLocksContext,
+  jobDescriptionUpdateNeedsResolution,
+  resetJobDescriptionUpdateForContextChange,
+  resumeTrackingJobDescriptionUpdate,
+  stopTrackingJobDescriptionUpdate,
+  type JobDescriptionUpdateAuthority,
+  type JobDescriptionUpdateState
+} from "./job-description-update-workflow";
+import {
   admittedProjectRequestScope,
   sameProjectRequestScope,
   type ProjectRequestScope
@@ -411,29 +423,6 @@ type AuthenticationVerificationState =
   | { status: "malformed-response"; httpStatus: number; message: string }
   | { status: "timeout"; message: string }
   | { status: "network-error"; message: string };
-
-type JobDescriptionUpdateState =
-  | { status: "idle" }
-  | { status: "running"; jobRef: JobRef; description: JobDescription }
-  | { status: "saved"; jobRef: JobRef; description: JobDescription }
-  | { status: "observed"; jobRef: JobRef; message: string }
-  | {
-      status: "invalid";
-      jobRef: JobRef;
-      message: string;
-    }
-  | {
-      status: "unconfirmed";
-      jobRef: JobRef;
-      description: JobDescription;
-      message: string;
-    };
-
-function jobDescriptionUpdateNeedsResolution(
-  state: JobDescriptionUpdateState
-): boolean {
-  return state.status === "running" || state.status === "unconfirmed";
-}
 
 function credentialImportDraftForSubmission(
   workflow: CredentialImportWorkflow
@@ -586,11 +575,26 @@ export function NmrWorkspace({
     read: readJobDescriptionUpdate,
     publish: publishJobDescriptionUpdate
   } = usePublishedState<JobDescriptionUpdateState>({ status: "idle" });
+  function clearResolvedJobDescriptionUpdate() {
+    if (readJobDescriptionUpdate().status !== "not-tracked") {
+      publishJobDescriptionUpdate({ status: "idle" });
+    }
+  }
   function readCurrentJobScope() {
     return admittedJobRequestScope(
       readCurrentProjectScope(),
       readJobSelection()
     );
+  }
+  function readJobDescriptionUpdateAuthority(): JobDescriptionUpdateAuthority {
+    const credential = readCredentialContext().credential;
+    const scope = readCurrentJobScope();
+    return {
+      apiOrigin: apiClientRef.current.origin,
+      actorRef: credential?.principalRef ?? null,
+      projectRef: scope?.projectRef ?? null,
+      jobRef: scope?.jobRef ?? null
+    };
   }
   const {
     state: jobCancellationRuntime,
@@ -658,7 +662,7 @@ export function NmrWorkspace({
   function credentialChangeIsLocked(): boolean {
     return jobCreateLocksCredential(readJobCreate()) ||
       jobCancellationLocksCredential(readJobCancellation()) ||
-      jobDescriptionUpdateNeedsResolution(readJobDescriptionUpdate());
+      jobDescriptionUpdateLocksContext(readJobDescriptionUpdate());
   }
   const {
     state: jobCreateObservation,
@@ -1054,6 +1058,9 @@ export function NmrWorkspace({
       hasUnresolvedJobCancellationEvidence(readJobCancellation());
     const preserveJobCreateEvidence =
       jobCreateContextChangeRetainsEvidence(readJobCreate(), reason);
+    const preserveDescriptionEvidence = jobDescriptionUpdateNeedsResolution(
+      readJobDescriptionUpdate()
+    );
     signedRequestLifetimes.cancelAll();
     publishPreview({ status: "idle" });
     publishAuthenticationVerification({ status: "idle" });
@@ -1062,7 +1069,12 @@ export function NmrWorkspace({
     publishProjectSelection(undefined);
     publishJobList({ status: "idle" });
     publishJobSelection(undefined);
-    publishJobDescriptionUpdate({ status: "idle" });
+    publishJobDescriptionUpdate(
+      resetJobDescriptionUpdateForContextChange(
+        readJobDescriptionUpdate(),
+        reason
+      )
+    );
     publishAnalysisResults({ status: "idle" });
     publishAnalysisResultRead({ status: "idle" });
     reviseJobCancellationRuntime((current) =>
@@ -1082,7 +1094,9 @@ export function NmrWorkspace({
       !(
         (focused.snapshot.owner === "job-cancellation" &&
           preserveCancellationEvidence) ||
-        (focused.snapshot.owner === "job-create" && preserveJobCreateEvidence)
+        (focused.snapshot.owner === "job-create" && preserveJobCreateEvidence) ||
+        (focused.snapshot.owner === "job-description-update" &&
+          preserveDescriptionEvidence)
       )
     ) {
       clearDeveloperRequestFocus();
@@ -1126,7 +1140,7 @@ export function NmrWorkspace({
   function applyProjectSelection(target: ProjectSelectionTarget) {
     if (
       !jobCreateCanChangeScope(readJobCreate()) ||
-      jobDescriptionUpdateNeedsResolution(readJobDescriptionUpdate())
+      jobDescriptionUpdateLocksContext(readJobDescriptionUpdate())
     ) {
       return;
     }
@@ -1141,7 +1155,7 @@ export function NmrWorkspace({
     ]);
     publishJobList({ status: "idle" });
     publishJobSelection(undefined);
-    publishJobDescriptionUpdate({ status: "idle" });
+    clearResolvedJobDescriptionUpdate();
     publishAnalysisResults({ status: "idle" });
     publishAnalysisResultRead({ status: "idle" });
     publishJobCancellation(
@@ -1820,7 +1834,8 @@ export function NmrWorkspace({
     const scope = readCurrentProjectScope();
     if (
       scope === undefined ||
-      readJobDescriptionUpdate().status === "running"
+      (readJobDescriptionUpdate().status === "preparing" ||
+        readJobDescriptionUpdate().status === "running")
     ) return;
     if (
       currentCredential === null ||
@@ -1896,20 +1911,19 @@ export function NmrWorkspace({
               (job) => job.jobRef === descriptionUpdate.jobRef
             );
             if (freshJob !== undefined) {
-              publishJobDescriptionUpdate(
-                freshJob.description === descriptionUpdate.description
-                  ? {
-                      status: "saved",
-                      jobRef: freshJob.jobRef,
-                      description: freshJob.description
-                    }
-                  : {
-                      status: "observed",
-                      jobRef: freshJob.jobRef,
-                      message:
-                        "Refresh verified a different current description. You can edit that value now."
-                    }
-              );
+              if (
+                descriptionUpdate.status === "unconfirmed" ||
+                freshJob.description !== descriptionUpdate.description
+              ) {
+                publishJobDescriptionUpdate({
+                  ...descriptionUpdate,
+                  status: "observed",
+                  message:
+                    freshJob.description === descriptionUpdate.description
+                      ? "Refresh observed the requested description as the current value."
+                      : "Refresh verified a different current description. You can edit that value now."
+                });
+              }
             }
           }
           reviseJobCancellationRuntime((current) => {
@@ -1997,6 +2011,27 @@ export function NmrWorkspace({
     );
     if (selectedJob === undefined) return;
 
+    const previousUpdate = readJobDescriptionUpdate();
+    if (previousUpdate.status === "not-tracked") return;
+    const retryAnchor = previousUpdate.status === "unconfirmed"
+      ? previousUpdate
+      : null;
+    if (
+      retryAnchor !== null &&
+      (!jobDescriptionUpdateAuthorityMatches(
+          retryAnchor,
+          readJobDescriptionUpdateAuthority()
+        ) ||
+        retryAnchor.description !== rawDescription)
+    ) {
+      publishJobDescriptionUpdate({
+        ...retryAnchor,
+        message:
+          "The earlier description is still unconfirmed. Retry that exact value or refresh Jobs before sending a different edit."
+      });
+      return;
+    }
+
     let description: JobDescription;
     try {
       description = requireJobDescription("Job description", rawDescription);
@@ -2010,31 +2045,27 @@ export function NmrWorkspace({
       });
       return;
     }
-    const previousUpdate = readJobDescriptionUpdate();
-    if (
-      previousUpdate.status === "unconfirmed" &&
-      (previousUpdate.jobRef !== scope.jobRef ||
-        previousUpdate.description !== description)
-    ) {
-      publishJobDescriptionUpdate({
-        ...previousUpdate,
-        message:
-          "The earlier description is still unconfirmed. Retry that exact value or refresh Jobs before sending a different edit."
-      });
-      return;
-    }
     if (description === selectedJob.description && previousUpdate.status !== "unconfirmed") {
       publishJobDescriptionUpdate({ status: "idle" });
       return;
     }
 
     const request = beginSignedRequest("job-description-update");
-    const running = {
-      status: "running" as const,
+    const attempt = {
+      apiOrigin: scope.apiOrigin,
+      actorRef: currentCredential.credential.principalRef,
+      projectRef: scope.projectRef,
       jobRef: scope.jobRef,
       description
     };
-    publishJobDescriptionUpdate(running);
+    const preparing = {
+      ...attempt,
+      status: "preparing" as const,
+      ...(retryAnchor === null
+        ? {}
+        : { retryAnchorMessage: retryAnchor.message })
+    };
+    publishJobDescriptionUpdate(preparing);
     let requestSnapshot: JobDescriptionUpdateDeveloperSnapshot | null = null;
     let renderSecrets: string[] = [scope.jobRef, description];
     try {
@@ -2056,7 +2087,7 @@ export function NmrWorkspace({
       const handoffCredential = readCredentialContext();
       const handoffScope = readCurrentJobScope();
       if (
-        readJobDescriptionUpdate() !== running ||
+        readJobDescriptionUpdate() !== preparing ||
         handoffCredential.credential !== currentCredential.credential ||
         handoffCredential.revision !== currentCredential.revision ||
         handoffScope === undefined ||
@@ -2067,14 +2098,24 @@ export function NmrWorkspace({
           scope.apiOrigin
         )
       ) {
-        publishJobDescriptionUpdate({
-          status: "invalid",
-          jobRef: scope.jobRef,
-          message:
-            "Description update authority changed before request handoff. No request was sent."
-        });
+        publishJobDescriptionUpdate(
+          retryAnchor !== null
+            ? {
+                ...retryAnchor,
+                message:
+                  "The retry authority changed before handoff, so no retry was sent. The earlier description outcome remains unconfirmed."
+              }
+            : {
+                status: "invalid",
+                jobRef: scope.jobRef,
+                message:
+                  "Description update authority changed before request handoff. No request was sent."
+              }
+        );
         return;
       }
+      const running = { ...attempt, status: "running" as const };
+      publishJobDescriptionUpdate(running);
       requestSnapshot = developerRequestSnapshot({
         owner: request.lease.owner,
         method: signed.signedRequest.method,
@@ -2107,24 +2148,31 @@ export function NmrWorkspace({
           }
         );
         publishJobDescriptionUpdate({
+          ...attempt,
           status: "saved",
-          jobRef: scope.jobRef,
           description: result.response.job.description
         });
       } else if (result.status === "rejected") {
-        publishJobDescriptionUpdate({
-          status: "invalid",
-          jobRef: scope.jobRef,
-          message: `Description was not changed (${result.httpStatus}): ${redactText(
-            problemSummary(result.problem),
-            signed.renderSecrets
-          )}`
-        });
+        const rejection = redactText(
+          problemSummary(result.problem),
+          signed.renderSecrets
+        );
+        publishJobDescriptionUpdate(
+          retryAnchor !== null
+            ? {
+                ...retryAnchor,
+                message: `The retry was rejected (${result.httpStatus}): ${rejection}. The earlier description outcome remains unconfirmed.`
+              }
+            : {
+                status: "invalid",
+                jobRef: scope.jobRef,
+                message: `Description was not changed (${result.httpStatus}): ${rejection}`
+              }
+        );
       } else {
         publishJobDescriptionUpdate({
+          ...attempt,
           status: "unconfirmed",
-          jobRef: scope.jobRef,
-          description,
           message: result.message
         });
       }
@@ -2137,22 +2185,25 @@ export function NmrWorkspace({
     } catch (error) {
       if (!signedRequestLifetimes.isCurrent(request.lease)) return;
       if (requestSnapshot === null) {
-        publishJobDescriptionUpdate({
-          status: "invalid",
-          jobRef: scope.jobRef,
-          message: safeSignedActionError(
-            error,
-            "Description update could not be prepared. No request was sent."
-          )
-        });
+        const message = safeSignedActionError(
+          error,
+          "Description update could not be prepared. No request was sent."
+        );
+        publishJobDescriptionUpdate(
+          retryAnchor !== null
+            ? {
+                ...retryAnchor,
+                message: `${message} The earlier description outcome remains unconfirmed.`
+              }
+            : { status: "invalid", jobRef: scope.jobRef, message }
+        );
         publishSignedRequestSnapshotOrClear(null, request);
       } else {
         const message =
           "The description request was handed off, but its outcome is unconfirmed. Retry the same value.";
         publishJobDescriptionUpdate({
+          ...attempt,
           status: "unconfirmed",
-          jobRef: scope.jobRef,
-          description,
           message
         });
         publishSignedRequestSnapshot({
@@ -2169,8 +2220,39 @@ export function NmrWorkspace({
     }
   }
 
+  function stopTrackingDescriptionUpdate() {
+    publishJobDescriptionUpdate(
+      stopTrackingJobDescriptionUpdate(readJobDescriptionUpdate())
+    );
+  }
+
+  function cancelDescriptionUpdatePreparation(
+    candidate: Extract<JobDescriptionUpdateState, { status: "preparing" }>
+  ) {
+    if (readJobDescriptionUpdate() !== candidate) return;
+    signedRequestLifetimes.cancel("job-description-update");
+    publishJobDescriptionUpdate(
+      cancelJobDescriptionUpdatePreparation(candidate)
+    );
+  }
+
+  function resumeTrackingDescriptionUpdate() {
+    publishJobDescriptionUpdate(
+      resumeTrackingJobDescriptionUpdate(
+        readJobDescriptionUpdate(),
+        readJobDescriptionUpdateAuthority()
+      )
+    );
+  }
+
+  function discardDescriptionUpdateRecovery() {
+    publishJobDescriptionUpdate(
+      discardJobDescriptionUpdateRecovery(readJobDescriptionUpdate())
+    );
+  }
+
   function applyJobSelection(next: JobSelectionTarget | undefined) {
-    if (jobDescriptionUpdateNeedsResolution(readJobDescriptionUpdate())) {
+    if (jobDescriptionUpdateLocksContext(readJobDescriptionUpdate())) {
       return;
     }
     const current = readJobSelection();
@@ -2187,7 +2269,7 @@ export function NmrWorkspace({
       "result-read"
     ]);
     publishJobSelection(next);
-    publishJobDescriptionUpdate({ status: "idle" });
+    clearResolvedJobDescriptionUpdate();
     publishJobCancellation(
       dismissJobCancellationConfirmation(readJobCancellation())
     );
@@ -3179,7 +3261,7 @@ export function NmrWorkspace({
   const credentialChangeLocked =
     jobCreateLocksCredential(jobCreate) ||
     jobCancellationLocksCredential(jobCancellation) ||
-    jobDescriptionUpdateNeedsResolution(jobDescriptionUpdate);
+    jobDescriptionUpdateLocksContext(jobDescriptionUpdate);
   const tabLocalMutationRecovery =
     jobCreateHasTabLocalRecovery(jobCreate) ||
     hasUnresolvedJobCancellationEvidence(jobCancellation) ||
@@ -3425,6 +3507,10 @@ export function NmrWorkspace({
         onUpdateJobDescription={(description) => {
           void updateSelectedJobDescription(description);
         }}
+        onCancelJobDescriptionPreparation={cancelDescriptionUpdatePreparation}
+        onStopTrackingJobDescription={stopTrackingDescriptionUpdate}
+        onResumeTrackingJobDescription={resumeTrackingDescriptionUpdate}
+        onDiscardJobDescriptionRecovery={discardDescriptionUpdateRecovery}
         onBeginJobCancellation={beginJobCancellation}
         onKeepSelectedJob={() => keepSelectedJob(jobCancellation)}
         onConfirmJobCancellation={() => confirmJobCancellation(jobCancellation)}
@@ -3512,6 +3598,10 @@ function WorkspacePanel({
   onLoadMoreJobs,
   onSelectJob,
   onUpdateJobDescription,
+  onCancelJobDescriptionPreparation,
+  onStopTrackingJobDescription,
+  onResumeTrackingJobDescription,
+  onDiscardJobDescriptionRecovery,
   onBeginJobCancellation,
   onKeepSelectedJob,
   onConfirmJobCancellation,
@@ -3578,6 +3668,12 @@ function WorkspacePanel({
   onLoadMoreJobs: (page: JobListPageTarget) => void;
   onSelectJob: (target: JobSelectionTarget) => void;
   onUpdateJobDescription: (description: string) => void;
+  onCancelJobDescriptionPreparation: (
+    candidate: Extract<JobDescriptionUpdateState, { status: "preparing" }>
+  ) => void;
+  onStopTrackingJobDescription: () => void;
+  onResumeTrackingJobDescription: () => void;
+  onDiscardJobDescriptionRecovery: () => void;
   onBeginJobCancellation: (target: JobCancellationTarget) => void;
   onKeepSelectedJob: () => void;
   onConfirmJobCancellation: () => void;
@@ -3721,9 +3817,9 @@ function WorkspacePanel({
   }
 
   const jobCreateDraftLocked = !jobCreateCanEdit(jobCreate);
-  const scopeLocked =
+  const projectScopeLocked =
     !jobCreateCanChangeScope(jobCreate) ||
-    jobDescriptionUpdateNeedsResolution(jobDescriptionUpdate);
+    jobDescriptionUpdateLocksContext(jobDescriptionUpdate);
   const jobCreateProjectRef =
     jobCreate.tag === "editing" ? projectRef : jobCreate.attempt.projectRef;
   const frozenRecoveryProjectRef =
@@ -3739,6 +3835,23 @@ function WorkspacePanel({
         : null;
   const selectedJob =
     retainedJobList?.jobs.find((job) => job.jobRef === selectedJobRef) ?? null;
+  const descriptionAuthority: JobDescriptionUpdateAuthority = {
+    apiOrigin,
+    actorRef: currentPrincipalRef,
+    projectRef: currentJobScope?.projectRef ?? null,
+    jobRef: currentJobScope?.jobRef ?? null
+  };
+  const descriptionRecovery =
+    jobDescriptionUpdate.status === "unconfirmed" ||
+      jobDescriptionUpdate.status === "not-tracked"
+      ? jobDescriptionUpdate
+      : null;
+  const canResumeDescriptionTracking =
+    descriptionRecovery?.status === "not-tracked" &&
+    jobDescriptionUpdateAuthorityMatches(
+      descriptionRecovery,
+      descriptionAuthority
+    );
   const listCurrent = isCurrentJobList(jobList, currentProjectScope);
   const cancellationObservation = currentJobCancellationObservation(
     jobList,
@@ -3821,7 +3934,9 @@ function WorkspacePanel({
               type="button"
               className="secondary-button"
               onClick={onLoadProjects}
-              disabled={projectDiscovery.status === "running" || scopeLocked}
+              disabled={
+                projectDiscovery.status === "running" || projectScopeLocked
+              }
               aria-busy={
                 projectDiscovery.status === "running" &&
                 projectDiscovery.loadingCursor === undefined
@@ -3839,7 +3954,7 @@ function WorkspacePanel({
             <ProjectDiscoveryView
               state={projectDiscovery}
               selectedProjectRef={projectRef}
-              disabled={scopeLocked}
+              disabled={projectScopeLocked}
               onSelect={onProjectRefChange}
               onLoadMore={onLoadMoreProjects}
             />
@@ -3847,7 +3962,7 @@ function WorkspacePanel({
               <AnalysisKindDiscoveryView
                 state={analysisKindDiscovery}
                 selectedAnalysisKindRef={jobCreateDraft.analysisKindRef}
-                disabled={scopeLocked}
+                disabled={jobCreateDraftLocked}
                 onSelect={onAnalysisKindRefChange}
                 onReload={onLoadAnalysisKinds}
                 onLoadMore={onLoadMoreAnalysisKinds}
@@ -4142,13 +4257,23 @@ function WorkspacePanel({
         <JobListResultView
           jobList={jobList}
           selectedJobRef={selectedJobRef}
-          selectionDisabled={jobDescriptionUpdateNeedsResolution(
+          selectionDisabled={jobDescriptionUpdateLocksContext(
             jobDescriptionUpdate
           )}
           onSelectJob={onSelectJob}
           onLoadMore={onLoadMoreJobs}
           onRetry={onRunJobList}
         />
+        {descriptionRecovery !== null &&
+        descriptionRecovery.jobRef !== selectedJobRef ? (
+          <JobDescriptionRecoveryPanel
+            state={descriptionRecovery}
+            canResume={canResumeDescriptionTracking}
+            onStopTracking={onStopTrackingJobDescription}
+            onResumeTracking={onResumeTrackingJobDescription}
+            onDiscardRecovery={onDiscardJobDescriptionRecovery}
+          />
+        ) : null}
         {selectedJobRef === null ? null : (
           <SelectedJobDetails
             key={selectedJobRef}
@@ -4161,6 +4286,11 @@ function WorkspacePanel({
               credentialImportOpen
             }
             onUpdate={onUpdateJobDescription}
+            onCancelPreparation={onCancelJobDescriptionPreparation}
+            canResumeTracking={canResumeDescriptionTracking}
+            onStopTracking={onStopTrackingJobDescription}
+            onResumeTracking={onResumeTrackingJobDescription}
+            onDiscardRecovery={onDiscardJobDescriptionRecovery}
           />
         )}
         <JobCancellationPanel
@@ -5074,18 +5204,114 @@ function JobListResultView({
   );
 }
 
+function JobDescriptionRecoveryPanel({
+  state,
+  canResume,
+  onStopTracking,
+  onResumeTracking,
+  onDiscardRecovery
+}: {
+  state: Extract<
+    JobDescriptionUpdateState,
+    { status: "unconfirmed" | "not-tracked" }
+  >;
+  canResume: boolean;
+  onStopTracking: () => void;
+  onResumeTracking: () => void;
+  onDiscardRecovery: () => void;
+}) {
+  return (
+    <section className="selected-job-panel" aria-label="Description update recovery">
+      <h3>Description update recovery</h3>
+      <p role="status">{state.message}</p>
+      <dl className="preview-facts">
+        <div><dt>Job reference</dt><dd>{state.jobRef}</dd></div>
+        <div><dt>Project reference</dt><dd>{state.projectRef}</dd></div>
+        <div><dt>Signing principal</dt><dd>{state.actorRef}</dd></div>
+        <div><dt>API origin</dt><dd>{state.apiOrigin}</dd></div>
+      </dl>
+      <div className="workflow-actions">
+        <JobDescriptionRecoveryAction
+          state={state}
+          canResume={canResume}
+          onStopTracking={onStopTracking}
+          onResumeTracking={onResumeTracking}
+          onDiscardRecovery={onDiscardRecovery}
+        />
+      </div>
+    </section>
+  );
+}
+
+function JobDescriptionRecoveryAction({
+  state,
+  canResume,
+  onStopTracking,
+  onResumeTracking,
+  onDiscardRecovery
+}: {
+  state: Extract<
+    JobDescriptionUpdateState,
+    { status: "unconfirmed" | "not-tracked" }
+  >;
+  canResume: boolean;
+  onStopTracking: () => void;
+  onResumeTracking: () => void;
+  onDiscardRecovery: () => void;
+}) {
+  return state.status === "unconfirmed" ? (
+    <button
+      type="button"
+      className="secondary-button"
+      onClick={onStopTracking}
+    >
+      Stop tracking description update
+    </button>
+  ) : (
+    <>
+      <button
+        type="button"
+        className="secondary-button"
+        disabled={!canResume}
+        onClick={onResumeTracking}
+      >
+        Resume tracking description update
+      </button>
+      <button
+        type="button"
+        className="secondary-button"
+        onClick={onDiscardRecovery}
+      >
+        Discard description recovery
+      </button>
+    </>
+  );
+}
+
 function SelectedJobDetails({
   selectedJob,
   selectedJobRef,
   updateState,
   updateDisabled,
-  onUpdate
+  onUpdate,
+  onCancelPreparation,
+  canResumeTracking,
+  onStopTracking,
+  onResumeTracking,
+  onDiscardRecovery
 }: {
   selectedJob: JobListItem | null;
   selectedJobRef: JobRef;
   updateState: JobDescriptionUpdateState;
   updateDisabled: boolean;
   onUpdate: (description: string) => void;
+  onCancelPreparation: (
+    candidate: Extract<JobDescriptionUpdateState, { status: "preparing" }>
+  ) => void;
+  canResumeTracking: boolean;
+  onStopTracking: () => void;
+  onResumeTracking: () => void;
+  onDiscardRecovery: () => void;
 }) {
   const currentDescription = selectedJob?.description ?? "";
   const [draft, setDraft] = useState(currentDescription);
@@ -5111,24 +5337,36 @@ function SelectedJobDetails({
   const unconfirmed = relevantUpdate?.status === "unconfirmed"
     ? relevantUpdate
     : null;
+  const notTracked = relevantUpdate?.status === "not-tracked"
+    ? relevantUpdate
+    : null;
+  const recovery = unconfirmed ?? notTracked;
   const retryingSameDescription =
     unconfirmed !== null && draft === unconfirmed.description;
   const draftChanged = draft !== currentDescription;
+  const preparing = relevantUpdate?.status === "preparing"
+    ? relevantUpdate
+    : null;
   const running = relevantUpdate?.status === "running";
+  const busy = preparing !== null || running;
   const statusMessage = relevantUpdate === null
     ? ""
-    : relevantUpdate.status === "running"
-      ? "Saving description."
+    : relevantUpdate.status === "preparing"
+      ? "Preparing description update."
+      : relevantUpdate.status === "running"
+        ? "Saving description."
       : relevantUpdate.status === "unconfirmed"
         ? relevantUpdate.message
-        : relevantUpdate.status === "observed"
+        : relevantUpdate.status === "not-tracked"
           ? relevantUpdate.message
-          : relevantUpdate.status === "saved" &&
-              draft === relevantUpdate.description
-            ? "Description saved."
-            : relevantUpdate.status === "invalid" && draft === submittedDraft
-              ? relevantUpdate.message
-              : "";
+          : relevantUpdate.status === "observed"
+            ? relevantUpdate.message
+            : relevantUpdate.status === "saved" &&
+                draft === relevantUpdate.description
+              ? "Description saved."
+              : relevantUpdate.status === "invalid" && draft === submittedDraft
+                ? relevantUpdate.message
+                : "";
   return (
     <section className="selected-job-panel" aria-label="Selected Job details">
       <h3>Selected Job details</h3>
@@ -5144,7 +5382,7 @@ function SelectedJobDetails({
               <span>Human description</span>
               <textarea
                 value={draft}
-                readOnly={running}
+                readOnly={busy}
                 aria-describedby="job-description-guidance job-description-status"
                 onChange={(event) => setDraft(event.currentTarget.value)}
               />
@@ -5165,23 +5403,26 @@ function SelectedJobDetails({
                 className="primary-button"
                 disabled={
                   updateDisabled ||
-                  running ||
+                  busy ||
+                  notTracked !== null ||
                   !draftChanged ||
                   (unconfirmed !== null && !retryingSameDescription)
                 }
-                aria-busy={running}
+                aria-busy={busy}
                 onClick={() => {
                   setSubmittedDraft(draft);
                   onUpdate(draft);
                 }}
               >
-                {running
-                  ? "Saving description"
+                {preparing !== null
+                  ? "Preparing description update"
+                  : running
+                    ? "Saving description"
                   : retryingSameDescription
                     ? "Retry same description"
                     : "Save description"}
               </button>
-              {draftChanged && !running ? (
+              {draftChanged && !busy ? (
                 <button
                   type="button"
                   className="secondary-button"
@@ -5193,11 +5434,29 @@ function SelectedJobDetails({
                   Reset draft
                 </button>
               ) : null}
+              {preparing !== null ? (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => onCancelPreparation(preparing)}
+                >
+                  Cancel description preparation
+                </button>
+              ) : null}
               <span id="job-description-status" role="status">
                 {unconfirmed !== null && !retryingSameDescription
                   ? "Retry the unconfirmed value exactly, or refresh Jobs before sending a different edit."
                   : statusMessage}
               </span>
+              {recovery !== null ? (
+                <JobDescriptionRecoveryAction
+                  state={recovery}
+                  canResume={canResumeTracking}
+                  onStopTracking={onStopTracking}
+                  onResumeTracking={onResumeTracking}
+                  onDiscardRecovery={onDiscardRecovery}
+                />
+              ) : null}
             </div>
           </div>
           <dl className="preview-facts">
