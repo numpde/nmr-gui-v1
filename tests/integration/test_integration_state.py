@@ -168,6 +168,10 @@ class IntegrationStateTest(unittest.TestCase):
         unhealthy = inspected_container(health="unhealthy")
         cases.append(("unhealthy", unhealthy, "not healthy"))
 
+        no_health = inspected_container()
+        del no_health["State"]["Health"]  # type: ignore[index]
+        cases.append(("no health record", no_health, "no health status"))
+
         stale_hash = deepcopy(inspected_container())
         stale_hash["Config"]["Labels"]["com.docker.compose.config-hash"] = "stale"  # type: ignore[index]
         cases.append(("stale hash", stale_hash, "desired Compose"))

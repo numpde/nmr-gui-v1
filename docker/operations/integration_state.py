@@ -128,6 +128,8 @@ def assert_admission(args: argparse.Namespace) -> None:
 def env_value(inspection: dict[str, Any], key: str) -> str | None:
     config = require_mapping(inspection.get("Config"), "container Config")
     environment = config.get("Env")
+    if environment is None:
+        return None
     if not isinstance(environment, list) or not all(isinstance(item, str) for item in environment):
         invalid("Container Config.Env must be a string array.")
     prefix = f"{key}="
@@ -192,7 +194,10 @@ def assert_status(args: argparse.Namespace) -> None:
     state = require_mapping(inspection.get("State"), "container State")
     if state.get("Status") != "running":
         drift(f"Service {args.service} is {state.get('Status')}, not running.")
-    health = require_mapping(state.get("Health"), "container State.Health")
+    health_value = state.get("Health")
+    if health_value is None:
+        drift(f"Service {args.service} has no health status.")
+    health = require_mapping(health_value, "container State.Health")
     if health.get("Status") != "healthy":
         drift(f"Service {args.service} is not healthy: {health.get('Status')}.")
 
