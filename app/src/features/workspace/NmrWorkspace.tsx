@@ -313,34 +313,35 @@ function soleItemWhenComplete<T>(
   return complete && items.length === 1 ? items[0] : undefined;
 }
 
+const DEFAULT_WORKSPACE_PORTS = {
+  importClientSigningJson,
+  buildSigningMaterial: buildRfc9421SigningMaterial,
+  signSigningMaterial: signRfc9421SigningMaterial,
+  buildAuthenticationVerificationUrl,
+  runAuthenticationVerification,
+  buildJobCreateUrl,
+  buildUnsignedJobCreateBody,
+  runJobCreate,
+  buildJobCancellationUrl,
+  runJobCancellation,
+  buildJobListUrl,
+  runJobList,
+  buildJobReadUrl,
+  runJobRead,
+  buildProjectListUrl,
+  runProjectList,
+  buildAnalysisKindListUrl,
+  runAnalysisKindList,
+  buildJobAnalysisResultListUrl,
+  runJobAnalysisResultList,
+  buildJobAnalysisResultReadUrl,
+  runJobAnalysisResultRead
+};
+type WorkspacePorts = typeof DEFAULT_WORKSPACE_PORTS;
+
 type NmrWorkspaceProps = {
   runtimeConfig: RuntimeConfig;
   workspacePorts?: Partial<WorkspacePorts>;
-};
-
-type WorkspacePorts = {
-  importClientSigningJson: typeof importClientSigningJson;
-  buildSigningMaterial: typeof buildRfc9421SigningMaterial;
-  signSigningMaterial: typeof signRfc9421SigningMaterial;
-  buildAuthenticationVerificationUrl: typeof buildAuthenticationVerificationUrl;
-  runAuthenticationVerification: typeof runAuthenticationVerification;
-  buildJobCreateUrl: typeof buildJobCreateUrl;
-  buildUnsignedJobCreateBody: typeof buildUnsignedJobCreateBody;
-  runJobCreate: typeof runJobCreate;
-  buildJobCancellationUrl: typeof buildJobCancellationUrl;
-  runJobCancellation: typeof runJobCancellation;
-  buildJobListUrl: typeof buildJobListUrl;
-  runJobList: typeof runJobList;
-  buildJobReadUrl: typeof buildJobReadUrl;
-  runJobRead: typeof runJobRead;
-  buildProjectListUrl: typeof buildProjectListUrl;
-  runProjectList: typeof runProjectList;
-  buildAnalysisKindListUrl: typeof buildAnalysisKindListUrl;
-  runAnalysisKindList: typeof runAnalysisKindList;
-  buildJobAnalysisResultListUrl: typeof buildJobAnalysisResultListUrl;
-  runJobAnalysisResultList: typeof runJobAnalysisResultList;
-  buildJobAnalysisResultReadUrl: typeof buildJobAnalysisResultReadUrl;
-  runJobAnalysisResultRead: typeof runJobAnalysisResultRead;
 };
 
 type PreviewState =
@@ -934,46 +935,9 @@ export function NmrWorkspace({
   }
 
   const ports = useMemo<WorkspacePorts>(
-    () => ({
-      importClientSigningJson:
-        workspacePorts?.importClientSigningJson ?? importClientSigningJson,
-      buildSigningMaterial:
-        workspacePorts?.buildSigningMaterial ?? buildRfc9421SigningMaterial,
-      signSigningMaterial:
-        workspacePorts?.signSigningMaterial ?? signRfc9421SigningMaterial,
-      buildAuthenticationVerificationUrl:
-        workspacePorts?.buildAuthenticationVerificationUrl ??
-        buildAuthenticationVerificationUrl,
-      runAuthenticationVerification:
-        workspacePorts?.runAuthenticationVerification ??
-        runAuthenticationVerification,
-      buildJobCreateUrl: workspacePorts?.buildJobCreateUrl ?? buildJobCreateUrl,
-      buildUnsignedJobCreateBody:
-        workspacePorts?.buildUnsignedJobCreateBody ?? buildUnsignedJobCreateBody,
-      runJobCreate: workspacePorts?.runJobCreate ?? runJobCreate,
-      buildJobCancellationUrl:
-        workspacePorts?.buildJobCancellationUrl ?? buildJobCancellationUrl,
-      runJobCancellation:
-        workspacePorts?.runJobCancellation ?? runJobCancellation,
-      buildJobListUrl: workspacePorts?.buildJobListUrl ?? buildJobListUrl,
-      runJobList: workspacePorts?.runJobList ?? runJobList,
-      buildJobReadUrl: workspacePorts?.buildJobReadUrl ?? buildJobReadUrl,
-      runJobRead: workspacePorts?.runJobRead ?? runJobRead,
-      buildProjectListUrl: workspacePorts?.buildProjectListUrl ?? buildProjectListUrl,
-      runProjectList: workspacePorts?.runProjectList ?? runProjectList,
-      buildAnalysisKindListUrl:
-        workspacePorts?.buildAnalysisKindListUrl ?? buildAnalysisKindListUrl,
-      runAnalysisKindList:
-        workspacePorts?.runAnalysisKindList ?? runAnalysisKindList,
-      buildJobAnalysisResultListUrl:
-        workspacePorts?.buildJobAnalysisResultListUrl ?? buildJobAnalysisResultListUrl,
-      runJobAnalysisResultList:
-        workspacePorts?.runJobAnalysisResultList ?? runJobAnalysisResultList,
-      buildJobAnalysisResultReadUrl:
-        workspacePorts?.buildJobAnalysisResultReadUrl ?? buildJobAnalysisResultReadUrl,
-      runJobAnalysisResultRead:
-        workspacePorts?.runJobAnalysisResultRead ?? runJobAnalysisResultRead
-    }),
+    () => workspacePorts === undefined
+      ? DEFAULT_WORKSPACE_PORTS
+      : { ...DEFAULT_WORKSPACE_PORTS, ...workspacePorts },
     [workspacePorts]
   );
 
