@@ -350,6 +350,7 @@ function clonedJobCancellationContractDocument(): Record<string, unknown> {
   ];
   const responseNames = ["InputProblemResponse", "ProblemResponse"];
   return {
+    openapi: "3.1.1",
     paths: { [path]: structuredClone(PUBLIC_CONTRACT_SOURCE.getPathItem(path)) },
     security: structuredClone(PUBLIC_CONTRACT_SOURCE.security),
     components: {

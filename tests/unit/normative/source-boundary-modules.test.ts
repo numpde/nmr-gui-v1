@@ -35,6 +35,11 @@ describe("source boundary modules", () => {
     expect(Object.isFrozen(properties)).toBe(true);
   });
 
+  it("rejects a contract version whose schema semantics it does not implement", () => {
+    expect(() => createPublicContractSource({ openapi: "3.0.3", paths: {} }))
+      .toThrow("Public API contract snapshot is malformed");
+  });
+
   it("derives exclusion-based public text constraints from the API contract", () => {
     expect(isPublicNonEmptyText("visible text")).toBe(true);
     for (const value of ["", " leading", "trailing ", "zero\u200bwidth", 42]) {
@@ -414,6 +419,7 @@ function problemSchemaProperty(
 }
 
 type ComponentDocument = {
+  openapi: "3.1.1";
   paths: Record<string, unknown>;
   components: {
     schemas: Record<string, unknown>;
@@ -460,7 +466,11 @@ function clonedComponentDocument(): ComponentDocument {
       structuredClone(PUBLIC_CONTRACT_SOURCE.getResponse(name))
     ])
   );
-  return { paths: {}, components: { schemas, responses } };
+  return {
+    openapi: "3.1.1",
+    paths: {},
+    components: { schemas, responses }
+  };
 }
 
 function decodeProblemWith(

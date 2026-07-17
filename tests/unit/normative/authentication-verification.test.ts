@@ -178,6 +178,7 @@ function clonedAuthenticationContractDocument(): Record<string, unknown> {
   const schemaNames = ["InputProblemDetailsV1", "ProblemDetailsV1"];
   const responseNames = ["InputProblemResponse", "ProblemResponse"];
   return {
+    openapi: "3.1.1",
     paths: {
       [path]: structuredClone(PUBLIC_CONTRACT_SOURCE.getPathItem(path))
     },

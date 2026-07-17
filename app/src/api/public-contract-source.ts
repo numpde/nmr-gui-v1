@@ -3,6 +3,7 @@ import apiContract from "../../../api-contract/nmr_api_public.v1.json";
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 
 export type PublicApiContract = {
+  openapi: "3.1.1";
   components?: unknown;
   paths: Record<string, unknown>;
   security?: unknown;
@@ -236,7 +237,11 @@ function requireStringLengthBounds<Contract extends PublicStringShape>(
 }
 
 function readPublicApiContract(value: unknown): PublicApiContract {
-  if (!isRecord(value) || !isRecord(value.paths)) {
+  if (
+    !isRecord(value) ||
+    value.openapi !== "3.1.1" ||
+    !isRecord(value.paths)
+  ) {
     throw new Error("Public API contract snapshot is malformed.");
   }
   return value as PublicApiContract;
