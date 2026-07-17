@@ -872,7 +872,7 @@ describe("repository shape", () => {
     expect(makefile).toContain(
       "override WEB_UNADMITTED_REVISION := unadmitted"
     );
-    expect(makefile.match(/\$\(WEB_BUILD_COMPOSE\) build web/g)).toHaveLength(1);
+    expect(makefile.match(/\bbuild web\b/g)).toHaveLength(1);
     expect(publicWebBuild).toContain(
       "$(call BUILD_WEB_IMAGE,$(WEB_UNADMITTED_REVISION))"
     );
@@ -886,13 +886,20 @@ describe("repository shape", () => {
       "git status --porcelain --untracked-files=all"
     );
     expect(makefile.match(/\$\(call BUILD_WEB_IMAGE,/g)).toHaveLength(2);
-    for (const lane of ["dev", "web"]) {
-      for (const operation of ["check", "up", "status", "down"]) {
-        expect(makefile).toMatch(
-          new RegExp(`^integration\\/${lane}\\/${operation}:`, "m")
-        );
-      }
-    }
+    const integrationTargets = Array.from(
+      makefile.matchAll(/^(integration\/[^:\s]+):/gm),
+      (match) => match[1]
+    ).sort();
+    expect(integrationTargets).toEqual([
+      "integration/dev/check",
+      "integration/dev/down",
+      "integration/dev/status",
+      "integration/dev/up",
+      "integration/web/check",
+      "integration/web/down",
+      "integration/web/status",
+      "integration/web/up"
+    ]);
     expect(makefile).not.toMatch(/^tests\/e2e:$/m);
     expect(makefile).not.toContain("'  make checks'");
     expect(makefile).not.toContain("'  make web/build-from-source'");

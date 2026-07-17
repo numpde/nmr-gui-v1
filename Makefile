@@ -315,7 +315,9 @@ guard-integration-docker-context:
 	case "$$docker_host" in \
 		unix:///*) ;; \
 		*) printf '%s\n' 'NMR_DOCKER_CONTEXT must resolve to a local Unix-socket Docker daemon.' >&2; exit 2 ;; \
-	esac
+	esac; \
+	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+		docker version --format '{{.Server.Version}}' >/dev/null
 
 guard-nmr-gui-edge-network-present:
 	@if [ -z "$${NMR_GUI_EDGE_NETWORK:-}" ]; then \

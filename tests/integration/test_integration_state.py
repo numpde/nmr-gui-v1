@@ -66,18 +66,15 @@ class IntegrationStateTest(unittest.TestCase):
         extra: tuple[str, ...] = (),
     ) -> subprocess.CompletedProcess[str]:
         with tempfile.TemporaryDirectory() as directory:
-            paths: list[str] = []
             arguments = [sys.executable, str(CHECKER), command]
             if config is not None:
                 path = Path(directory) / "config.json"
                 path.write_text(json.dumps(config), encoding="utf-8")
                 arguments.extend(("--config", str(path)))
-                paths.append(str(path))
             if inspect is not None:
                 path = Path(directory) / "inspect.json"
                 path.write_text(json.dumps(inspect), encoding="utf-8")
                 arguments.extend(("--inspect", str(path)))
-                paths.append(str(path))
             arguments.extend(extra)
             return subprocess.run(arguments, check=False, capture_output=True, text=True)
 
