@@ -1,5 +1,3 @@
-import apiContract from "../../../api-contract/nmr_api_public.v1.json";
-
 import {
   ANALYSIS_KIND_REF_MAX_LENGTH,
   ANALYSIS_KIND_REF_MIN_LENGTH,
@@ -40,7 +38,6 @@ import {
   JOB_REF_MAX_LENGTH,
   JOB_REF_MIN_LENGTH,
   JOB_REF_PATTERN,
-  JOB_REF_PATTERN_BODY,
   requireJobRef,
   type JobRef
 } from "./job-ref";
@@ -83,32 +80,11 @@ import {
   PROBLEM_TITLE_MAX_UTF8_BYTES,
   PROBLEM_TYPE_MAX_LENGTH
 } from "../problem/problem-response";
-
-type PublicApiContract = {
-  components?: unknown;
-  paths: Record<string, unknown>;
-  security?: unknown;
-};
-
-type PublicApiOperation = {
-  security?: unknown;
-  parameters?: unknown;
-  responses?: unknown;
-  requestBody?: unknown;
-  "x-nmr-route-name"?: unknown;
-  "x-nmr-action"?: unknown;
-  "x-nmr-request-schema-id"?: unknown;
-  "x-nmr-specification-schema-id"?: unknown;
-  "x-nmr-response-schema-id"?: unknown;
-  "x-nmr-requires-content-digest"?: unknown;
-  "x-nmr-max-body-bytes"?: unknown;
-  "x-nmr-max-specification-depth"?: unknown;
-  "x-nmr-max-query-bytes"?: unknown;
-  "x-nmr-max-response-bytes"?: unknown;
-  "x-nmr-outcome-certainty"?: unknown;
-};
-
-const publicApiContract = apiContract as PublicApiContract;
+import {
+  getPublicComponentSchema as getComponentSchema,
+  PUBLIC_API_CONTRACT as publicApiContract,
+  type PublicApiOperation
+} from "./public-contract-source";
 const AUTHENTICATION_VERIFICATION_PATH_TEMPLATE =
   "/v1/authentication/verify";
 const AUTHENTICATION_VERIFICATION_EXTENSIONS = new Set([
@@ -395,22 +371,6 @@ function hasClosedProblemSchema(
     isRecord(schema.properties) &&
     hasSameStringSet(Object.keys(schema.properties), keys)
   );
-}
-
-export function getPublicDateTimePattern(): string {
-  const schema = getComponentSchema("PublicDateTime");
-  if (
-    !schema ||
-    !hasExactKeys(schema, ["format", "pattern", "type"]) ||
-    schema.type !== "string" ||
-    schema.format !== "date-time" ||
-    typeof schema.pattern !== "string"
-  ) {
-    throw new Error(
-      "API contract PublicDateTime must publish its canonical date-time pattern."
-    );
-  }
-  return schema.pattern;
 }
 
 type AuthenticationVerificationOperation = {
@@ -2060,15 +2020,6 @@ function hasRequiredContentDigestHeader(parameters: unknown): boolean {
   );
 }
 
-function getComponentSchema(name: string): Record<string, unknown> | undefined {
-  const components = publicApiContract.components;
-  if (!isRecord(components) || !isRecord(components.schemas)) {
-    return undefined;
-  }
-  const schema = components.schemas[name];
-  return isRecord(schema) ? schema : undefined;
-}
-
 function getPropertySchema(
   schemaName: string,
   propertyName: string
@@ -2397,6 +2348,7 @@ function hasJobCancellationSuccessResponse(response: unknown): boolean {
   }
   const cacheControl = response.headers["Cache-Control"];
   const location = response.headers.Location;
+  const jobRefPatternBody = entireStringPatternBody(JOB_REF_PATTERN);
   return (
     hasExactKeys(response.headers, ["Cache-Control", "Location"]) &&
     isRecord(cacheControl) &&
@@ -2404,11 +2356,19 @@ function hasJobCancellationSuccessResponse(response: unknown): boolean {
     cacheControl.schema.const === "no-store" &&
     isRecord(location) &&
     isRecord(location.schema) &&
+    jobRefPatternBody !== undefined &&
     location.schema.pattern ===
-      `^/v1/jobs/${JOB_REF_PATTERN_BODY}/cancellation(?![\\s\\S])` &&
+      `^/v1/jobs/${jobRefPatternBody}/cancellation(?![\\s\\S])` &&
     getJsonContentSchemaRef(response) ===
       `#/components/schemas/${JOB_CANCELLATION_RESPONSE_SCHEMA}`
   );
+}
+
+function entireStringPatternBody(pattern: string): string | undefined {
+  const suffix = "(?![\\s\\S])";
+  return pattern.startsWith("^") && pattern.endsWith(suffix)
+    ? pattern.slice(1, -suffix.length)
+    : undefined;
 }
 
 function hasJobCancellationResponseSchema(): boolean {

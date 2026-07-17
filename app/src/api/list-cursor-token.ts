@@ -1,12 +1,22 @@
-const CANONICAL_BASE64URL_PATTERN =
-  "^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-][AQgw]|[A-Za-z0-9_-]{2}[AEIMQUYcgkosw048]|[A-Za-z0-9_-]{4})(?![\\s\\S])";
+import { requirePublicStringSchemaContract } from "./public-contract-source";
 
-export const JOB_LIST_CURSOR_PATTERN = CANONICAL_BASE64URL_PATTERN;
-export const PROJECT_LIST_CURSOR_PATTERN = CANONICAL_BASE64URL_PATTERN;
-export const ANALYSIS_KIND_LIST_CURSOR_PATTERN = CANONICAL_BASE64URL_PATTERN;
-export const ANALYSIS_RESULT_LIST_CURSOR_PATTERN = CANONICAL_BASE64URL_PATTERN;
+export const JOB_LIST_CURSOR_PATTERN =
+  requirePublicStringSchemaContract("JobListCursorToken").pattern;
+export const PROJECT_LIST_CURSOR_PATTERN =
+  requirePublicStringSchemaContract("ProjectListCursorToken").pattern;
+export const ANALYSIS_KIND_LIST_CURSOR_PATTERN =
+  requirePublicStringSchemaContract("AnalysisKindListCursorToken").pattern;
+export const ANALYSIS_RESULT_LIST_CURSOR_PATTERN =
+  requirePublicStringSchemaContract("AnalysisResultListCursorToken").pattern;
 
-const CANONICAL_BASE64URL_RE = new RegExp(CANONICAL_BASE64URL_PATTERN);
+const JOB_LIST_CURSOR_RE = new RegExp(JOB_LIST_CURSOR_PATTERN);
+const PROJECT_LIST_CURSOR_RE = new RegExp(PROJECT_LIST_CURSOR_PATTERN);
+const ANALYSIS_KIND_LIST_CURSOR_RE = new RegExp(
+  ANALYSIS_KIND_LIST_CURSOR_PATTERN
+);
+const ANALYSIS_RESULT_LIST_CURSOR_RE = new RegExp(
+  ANALYSIS_RESULT_LIST_CURSOR_PATTERN
+);
 
 declare const JOB_LIST_CURSOR_TYPE: unique symbol;
 declare const PROJECT_LIST_CURSOR_TYPE: unique symbol;
@@ -26,14 +36,10 @@ export type AnalysisResultListCursorToken = string & {
   readonly [ANALYSIS_RESULT_LIST_CURSOR_TYPE]: true;
 };
 
-function isCanonicalBase64url(value: unknown): value is string {
-  return typeof value === "string" && CANONICAL_BASE64URL_RE.test(value);
-}
-
 export function isJobListCursorToken(
   value: unknown
 ): value is JobListCursorToken {
-  return isCanonicalBase64url(value);
+  return typeof value === "string" && JOB_LIST_CURSOR_RE.test(value);
 }
 
 export function isJobListCursorTokenOrNull(
@@ -45,7 +51,7 @@ export function isJobListCursorTokenOrNull(
 export function isProjectListCursorToken(
   value: unknown
 ): value is ProjectListCursorToken {
-  return isCanonicalBase64url(value);
+  return typeof value === "string" && PROJECT_LIST_CURSOR_RE.test(value);
 }
 
 export function isProjectListCursorTokenOrNull(
@@ -57,7 +63,7 @@ export function isProjectListCursorTokenOrNull(
 export function isAnalysisKindListCursorToken(
   value: unknown
 ): value is AnalysisKindListCursorToken {
-  return isCanonicalBase64url(value);
+  return typeof value === "string" && ANALYSIS_KIND_LIST_CURSOR_RE.test(value);
 }
 
 export function isAnalysisKindListCursorTokenOrNull(
@@ -69,7 +75,9 @@ export function isAnalysisKindListCursorTokenOrNull(
 export function isAnalysisResultListCursorToken(
   value: unknown
 ): value is AnalysisResultListCursorToken {
-  return isCanonicalBase64url(value);
+  return (
+    typeof value === "string" && ANALYSIS_RESULT_LIST_CURSOR_RE.test(value)
+  );
 }
 
 export function isAnalysisResultListCursorTokenOrNull(

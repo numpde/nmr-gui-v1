@@ -1,6 +1,11 @@
-import { getPublicDateTimePattern } from "./contract";
+import { requirePublicStringSchemaContract } from "./public-contract-source";
 
-const PUBLIC_DATE_TIME_RE = new RegExp(getPublicDateTimePattern());
+const PUBLIC_DATE_TIME_CONTRACT =
+  requirePublicStringSchemaContract("PublicDateTime");
+if (PUBLIC_DATE_TIME_CONTRACT.format !== "date-time") {
+  throw new Error("API contract PublicDateTime must use date-time format.");
+}
+const PUBLIC_DATE_TIME_RE = new RegExp(PUBLIC_DATE_TIME_CONTRACT.pattern);
 
 export function isPublicDateTimeString(value: unknown): value is string {
   if (typeof value !== "string") {

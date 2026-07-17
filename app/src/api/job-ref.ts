@@ -1,12 +1,13 @@
+import { requireBoundedPublicStringSchemaContract } from "./public-contract-source";
+
 const JOB_REF_RANDOM_BYTES = 16;
 const JOB_REF_PREFIX = "job:";
 declare const JOB_REF_TYPE: unique symbol;
 
-export const JOB_REF_MAX_LENGTH = 128;
-export const JOB_REF_MIN_LENGTH = JOB_REF_PREFIX.length + 1;
-export const JOB_REF_PATTERN_BODY =
-  `${JOB_REF_PREFIX}[A-Za-z0-9_.-]{1,${JOB_REF_MAX_LENGTH - JOB_REF_PREFIX.length}}`;
-export const JOB_REF_PATTERN = `^${JOB_REF_PATTERN_BODY}(?![\\s\\S])`;
+const JOB_REF_CONTRACT = requireBoundedPublicStringSchemaContract("JobRef");
+export const JOB_REF_MAX_LENGTH = JOB_REF_CONTRACT.maxLength;
+export const JOB_REF_MIN_LENGTH = JOB_REF_CONTRACT.minLength;
+export const JOB_REF_PATTERN = JOB_REF_CONTRACT.pattern;
 
 const JOB_REF_RE = new RegExp(JOB_REF_PATTERN);
 

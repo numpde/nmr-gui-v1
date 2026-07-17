@@ -1,9 +1,9 @@
+import { requirePublicStringSchemaContract } from "./public-contract-source";
+
 declare const ANALYSIS_RESULT_REF_TYPE: unique symbol;
 
-const ANALYSIS_RESULT_REF_PREFIX = "analysis_result:sha256:";
-const SHA256_HEX_LENGTH = 64;
 export const ANALYSIS_RESULT_REF_PATTERN =
-  `^${ANALYSIS_RESULT_REF_PREFIX}[0-9a-f]{${SHA256_HEX_LENGTH}}(?![\\s\\S])`;
+  requirePublicStringSchemaContract("AnalysisResultRef").pattern;
 
 const ANALYSIS_RESULT_REF_RE = new RegExp(ANALYSIS_RESULT_REF_PATTERN);
 

@@ -1,5 +1,7 @@
+import { requirePublicStringSchemaContract } from "./public-contract-source";
+
 export const RESOURCE_REF_PATTERN =
-  "^[a-z][a-z0-9_]*:[A-Za-z0-9_.-]+(?![\\s\\S])";
+  requirePublicStringSchemaContract("ResourceRef").pattern;
 
 const RESOURCE_REF_RE = new RegExp(RESOURCE_REF_PATTERN);
 declare const RESOURCE_REF_TYPE: unique symbol;

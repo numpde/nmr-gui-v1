@@ -1,9 +1,14 @@
+import { requireBoundedPublicStringSchemaContract } from "./public-contract-source";
+
 declare const ANALYSIS_KIND_REF_TYPE: unique symbol;
 
-export const ANALYSIS_KIND_REF_MIN_LENGTH = 1;
-export const ANALYSIS_KIND_REF_MAX_LENGTH = 128;
-export const ANALYSIS_KIND_REF_PATTERN =
-  "^[a-z][a-z0-9]*(?:_[a-z0-9]+)*(?![\\s\\S])";
+const ANALYSIS_KIND_REF_CONTRACT =
+  requireBoundedPublicStringSchemaContract("AnalysisKindRef");
+export const ANALYSIS_KIND_REF_MIN_LENGTH =
+  ANALYSIS_KIND_REF_CONTRACT.minLength;
+export const ANALYSIS_KIND_REF_MAX_LENGTH =
+  ANALYSIS_KIND_REF_CONTRACT.maxLength;
+export const ANALYSIS_KIND_REF_PATTERN = ANALYSIS_KIND_REF_CONTRACT.pattern;
 
 const ANALYSIS_KIND_REF_RE = new RegExp(ANALYSIS_KIND_REF_PATTERN);
 

@@ -1,10 +1,12 @@
+import { requireBoundedPublicStringSchemaContract } from "./public-contract-source";
+
 declare const PROVIDER_REF_TYPE: unique symbol;
 
-const PROVIDER_REF_PREFIX = "provider:";
-export const PROVIDER_REF_MAX_LENGTH = 128;
-export const PROVIDER_REF_MIN_LENGTH = PROVIDER_REF_PREFIX.length + 1;
-export const PROVIDER_REF_PATTERN =
-  `^${PROVIDER_REF_PREFIX}[A-Za-z0-9_.-]{1,${PROVIDER_REF_MAX_LENGTH - PROVIDER_REF_PREFIX.length}}(?![\\s\\S])`;
+const PROVIDER_REF_CONTRACT =
+  requireBoundedPublicStringSchemaContract("ProviderRef");
+export const PROVIDER_REF_MAX_LENGTH = PROVIDER_REF_CONTRACT.maxLength;
+export const PROVIDER_REF_MIN_LENGTH = PROVIDER_REF_CONTRACT.minLength;
+export const PROVIDER_REF_PATTERN = PROVIDER_REF_CONTRACT.pattern;
 
 const PROVIDER_REF_RE = new RegExp(PROVIDER_REF_PATTERN);
 

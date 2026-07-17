@@ -1,11 +1,19 @@
+import { requireBoundedPublicStringSchemaContract } from "./public-contract-source";
+
 declare const SHA256_FINGERPRINT_TYPE: unique symbol;
 
 const SHA256_FINGERPRINT_PREFIX = "sha256:";
-const SHA256_HEX_LENGTH = 64;
+const SHA256_FINGERPRINT_CONTRACT =
+  requireBoundedPublicStringSchemaContract("Fingerprint");
+if (
+  SHA256_FINGERPRINT_CONTRACT.minLength !==
+  SHA256_FINGERPRINT_CONTRACT.maxLength
+) {
+  throw new Error("API contract Fingerprint must have one canonical length.");
+}
 export const SHA256_FINGERPRINT_LENGTH =
-  SHA256_FINGERPRINT_PREFIX.length + SHA256_HEX_LENGTH;
-export const SHA256_FINGERPRINT_PATTERN =
-  `^${SHA256_FINGERPRINT_PREFIX}[0-9a-f]{${SHA256_HEX_LENGTH}}(?![\\s\\S])`;
+  SHA256_FINGERPRINT_CONTRACT.minLength;
+export const SHA256_FINGERPRINT_PATTERN = SHA256_FINGERPRINT_CONTRACT.pattern;
 
 const SHA256_FINGERPRINT_RE = new RegExp(SHA256_FINGERPRINT_PATTERN);
 
