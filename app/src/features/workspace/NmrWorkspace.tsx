@@ -148,7 +148,6 @@ import {
   type DeveloperRequestHistoryEntry,
   type DeveloperRequestRun
 } from "../../diagnostics/developer-request-ledger";
-import { developerSnapshotUrl } from "../../diagnostics/developer-snapshot-url";
 import { verboseLog } from "../../diagnostics/verbose-log";
 import {
   readVerboseLogging as readStoredVerboseLogging,
@@ -309,6 +308,7 @@ import {
   developerSnapshotFromResult,
   developerSnapshotHeading,
   developerSnapshotText,
+  developerRequestSnapshot,
   jobCreateRenderSecrets,
   jobListRenderSecrets,
   paginationRenderSecrets,
@@ -426,7 +426,6 @@ type SignedBodylessContext<Method extends "GET" | "PUT"> = {
     method: Method;
     body?: never;
   };
-  redactedHeaders: Record<string, string>;
   renderSecrets: string[];
 };
 
@@ -436,7 +435,6 @@ type SignedJobCreateContext = {
     method: "POST";
     body: string;
   };
-  redactedHeaders: Record<string, string>;
   renderSecrets: string[];
 };
 
@@ -2108,12 +2106,13 @@ export function NmrWorkspace({
         );
         return;
       }
-      const requestSnapshot: JobCancellationDeveloperSnapshot = {
+      const requestSnapshot = developerRequestSnapshot({
         owner: request.lease.owner,
         method: signed.signedRequest.method,
-        url: developerSnapshotUrl(signed.signedRequest.url, signed.renderSecrets),
-        headers: signed.redactedHeaders
-      };
+        url: signed.signedRequest.url,
+        headers: signed.signedRequest.headers,
+        secrets: signed.renderSecrets
+      });
       const running = markJobCancellationRunning(preparing);
       if (!recordCancellationHandoff(
         preparing,
@@ -2615,12 +2614,13 @@ export function NmrWorkspace({
     }
     if (!signedRequestLifetimes.isCurrent(workflow)) return;
 
-    const requestSnapshot: JobCreateDeveloperSnapshot = {
+    const requestSnapshot = developerRequestSnapshot({
       owner: request.lease.owner,
       method: signedJobCreate.signedRequest.method,
       url: signedJobCreate.signedRequest.url,
-      headers: signedJobCreate.redactedHeaders
-    };
+      headers: signedJobCreate.signedRequest.headers,
+      secrets: signedJobCreate.renderSecrets
+    });
     const awaiting = markJobCreateAwaitingConfirmation(signing);
     if (!recordJobCreateHandoffRuntime(
       signing,
@@ -2687,10 +2687,7 @@ export function NmrWorkspace({
       awaiting,
       nextJobCreate,
       {
-        owner: request.lease.owner,
-        method: signedJobCreate.signedRequest.method,
-        url: signedJobCreate.signedRequest.url,
-        headers: signedJobCreate.redactedHeaders,
+        ...requestSnapshot,
         ...developerSnapshotFromResult(result, signedJobCreate.renderSecrets)
       },
       request
@@ -4835,7 +4832,6 @@ async function buildSignedBodylessContext<Method extends "GET" | "PUT">({
   assertSignedRequestApiOrigin(signedRequest.url, expectedApiOrigin);
   return {
     signedRequest: signedRequest as SignedBodylessContext<Method>["signedRequest"],
-    redactedHeaders: redactHeaderPreview(signedRequest.headers),
     renderSecrets: [
       ...signingMaterial.renderSecrets,
       ...scopeSecrets,
@@ -4938,7 +4934,6 @@ async function buildSignedJobCreateContext({
   };
   return {
     signedRequest: signedPostRequest,
-    redactedHeaders: redactHeaderPreview(signedRequest.headers),
     renderSecrets: jobCreateRenderSecrets({
       signingSecrets: signingMaterial.renderSecrets,
       signedHeaders: signedRequest.headers,
@@ -5149,16 +5144,14 @@ function developerSnapshotFromSignedRead<Owner extends ReadDeveloperOwner>(
   signed: SignedBodylessContext<"GET">,
   sensitiveQueryNames: readonly string[] = []
 ): DeveloperSnapshot<Owner> {
-  return {
+  return developerRequestSnapshot({
     owner: request.lease.owner,
     method: signed.signedRequest.method,
-    url: developerSnapshotUrl(
-      signed.signedRequest.url,
-      signed.renderSecrets,
-      sensitiveQueryNames
-    ),
-    headers: signed.redactedHeaders
-  };
+    url: signed.signedRequest.url,
+    headers: signed.signedRequest.headers,
+    secrets: signed.renderSecrets,
+    sensitiveQueryNames
+  });
 }
 
 function discoveryFailureFromResult(

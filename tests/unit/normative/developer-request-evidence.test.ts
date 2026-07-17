@@ -8,17 +8,21 @@ import {
   developerSnapshotFromResult,
   developerSnapshotHeading,
   developerSnapshotText,
+  developerRequestSnapshot,
   jobListRenderSecrets,
   paginationRenderSecrets,
   type ReadDeveloperSnapshot
 } from "../../../src/features/workspace/developer-request-evidence";
 
-const REQUEST: ReadDeveloperSnapshot = {
+const REQUEST: ReadDeveloperSnapshot = developerRequestSnapshot({
   owner: "job-list",
   method: "GET",
   url: "https://api.example.test/v1/jobs?project_ref=project%3Aalpha&cursor=secret-page",
-  headers: { Signature: "[redacted]" }
-};
+  headers: {
+    "Content-Type": "application/json",
+    Signature: "secret-signature"
+  }
+});
 
 describe("developer request evidence", () => {
   it("classifies and redacts API Problem evidence", () => {
@@ -117,6 +121,10 @@ describe("developer request evidence", () => {
     expect(developerSnapshotHeading(snapshot)).toBe(
       "GET · job-list · HTTP 200"
     );
+    expect(snapshot.headers).toEqual({
+      "Content-Type": "application/json",
+      Signature: "[redacted]"
+    });
     expect(developerSnapshotText(snapshot)).toContain(
       "cursor=%5Bredacted%5D"
     );

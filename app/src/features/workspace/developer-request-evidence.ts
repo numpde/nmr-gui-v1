@@ -12,7 +12,7 @@ import {
   type JsonIntegerTree
 } from "../../api/json-integer-tree";
 import type { ProjectListResult } from "../../api/project-list";
-import { redactText } from "../../auth/redaction";
+import { redactHeaderPreview, redactText } from "../../auth/redaction";
 import { developerSnapshotUrl } from "../../diagnostics/developer-snapshot-url";
 import {
   problemSummary,
@@ -64,15 +64,18 @@ export type DeveloperOutcome =
       message: string;
     };
 
+declare const developerSnapshotBrand: unique symbol;
+
 export type DeveloperSnapshot<
   Owner extends SignedRequestOwner = SignedRequestOwner
-> = {
+> = Readonly<{
   owner: Owner;
   method: "GET" | "POST" | "PUT";
   url: string;
-  headers: Record<string, string>;
+  headers: Readonly<Record<string, string>>;
   outcome?: DeveloperOutcome;
-};
+  readonly [developerSnapshotBrand]: true;
+}>;
 
 export type MutationDeveloperOwner = "job-create" | "job-cancellation";
 export type ReadDeveloperOwner = Exclude<
@@ -91,6 +94,29 @@ export type ReadFailureContext = Readonly<{
   snapshot: ReadDeveloperSnapshot;
   phase: "port" | "response-processing";
 }>;
+
+export function developerRequestSnapshot<Owner extends SignedRequestOwner>({
+  owner,
+  method,
+  url,
+  headers,
+  secrets = [],
+  sensitiveQueryNames = []
+}: {
+  owner: Owner;
+  method: "GET" | "POST" | "PUT";
+  url: string;
+  headers: Record<string, string>;
+  secrets?: readonly string[];
+  sensitiveQueryNames?: readonly string[];
+}): DeveloperSnapshot<Owner> {
+  return {
+    owner,
+    method,
+    url: developerSnapshotUrl(url, secrets, sensitiveQueryNames),
+    headers: redactHeaderPreview(headers)
+  } as DeveloperSnapshot<Owner>;
+}
 
 export function jobCreateRenderSecrets({
   signingSecrets,
