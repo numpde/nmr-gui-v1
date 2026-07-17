@@ -479,7 +479,7 @@ function jsonApiOperation<Method extends "GET" | "PATCH" | "POST" | "PUT">(
   };
 }
 
-function getProjectListContractOperation(): PublicApiOperation {
+function admitProjectListContractOperation(): PublicApiOperation {
   const operation = getContractGetOperation(
     PROJECT_LIST_PATH_TEMPLATE,
     "project-list"
@@ -533,7 +533,7 @@ function getProjectListContractOperation(): PublicApiOperation {
   return operation;
 }
 
-function getAnalysisKindListContractOperation(): PublicApiOperation {
+function admitAnalysisKindListContractOperation(): PublicApiOperation {
   const operation = getContractGetOperation(
     ANALYSIS_KIND_LIST_PATH_TEMPLATE,
     "analysis-kind-list"
@@ -609,7 +609,7 @@ function getAnalysisKindListContractOperation(): PublicApiOperation {
   return operation;
 }
 
-function getJobAnalysisResultListContractOperation(): PublicApiOperation {
+function admitJobAnalysisResultListContractOperation(): PublicApiOperation {
   const operation = getContractGetOperation(
     JOB_ANALYSIS_RESULT_LIST_PATH_TEMPLATE,
     "job-analysis-result-list"
@@ -684,7 +684,7 @@ function getJobAnalysisResultListContractOperation(): PublicApiOperation {
   return operation;
 }
 
-function getJobAnalysisResultReadContractOperation(): PublicApiOperation {
+function admitJobAnalysisResultReadContractOperation(): PublicApiOperation {
   const operation = getContractGetOperation(
     JOB_ANALYSIS_RESULT_READ_PATH_TEMPLATE,
     "job-analysis-result-read"
@@ -796,7 +796,7 @@ function assertDiscoveryGetOperation(
   }
 }
 
-function getJobCreateContractOperation(): PublicApiOperation {
+function admitJobCreateContractOperation(): PublicApiOperation {
   const operation = requirePublicApiOperation(JOB_CREATE_PATH_TEMPLATE, "post");
   if (
     !operationRequiresNmrHttpSignatures(operation) ||
@@ -995,7 +995,7 @@ const JOB_CANCELLATION_CONTRACT = createJobCancellationContract(
   PUBLIC_CONTRACT_SOURCE
 );
 
-function getJobDescriptionUpdateContractOperation(): PublicApiOperation {
+function admitJobDescriptionUpdateContractOperation(): PublicApiOperation {
   const operation = requirePublicApiOperation(
     JOB_DESCRIPTION_UPDATE_PATH_TEMPLATE,
     "patch"
@@ -1150,7 +1150,7 @@ function isUniqueHttpStatusArray(value: unknown): value is number[] {
   );
 }
 
-function getJobListContractOperation(): PublicApiOperation {
+function admitJobListContractOperation(): PublicApiOperation {
   const operation = getContractGetOperation(JOB_LIST_PATH_TEMPLATE, "job-list");
   if (
     !operationRequiresNmrHttpSignatures(operation) ||
@@ -1226,7 +1226,7 @@ function getJobListContractOperation(): PublicApiOperation {
   return operation;
 }
 
-function getJobReadContractOperation(): PublicApiOperation {
+function admitJobReadContractOperation(): PublicApiOperation {
   const operation = getContractGetOperation(JOB_READ_PATH_TEMPLATE, "job-read");
   if (
     operation["x-nmr-route-name"] !== "job_read" ||
@@ -1274,6 +1274,38 @@ function getJobReadContractOperation(): PublicApiOperation {
     );
   }
   return operation;
+}
+
+function getProjectListContractOperation(): PublicApiOperation {
+  return PROJECT_LIST_CONTRACT_OPERATION;
+}
+
+function getAnalysisKindListContractOperation(): PublicApiOperation {
+  return ANALYSIS_KIND_LIST_CONTRACT_OPERATION;
+}
+
+function getJobAnalysisResultListContractOperation(): PublicApiOperation {
+  return JOB_ANALYSIS_RESULT_LIST_CONTRACT_OPERATION;
+}
+
+function getJobAnalysisResultReadContractOperation(): PublicApiOperation {
+  return JOB_ANALYSIS_RESULT_READ_CONTRACT_OPERATION;
+}
+
+function getJobCreateContractOperation(): PublicApiOperation {
+  return JOB_CREATE_CONTRACT_OPERATION;
+}
+
+function getJobDescriptionUpdateContractOperation(): PublicApiOperation {
+  return JOB_DESCRIPTION_UPDATE_CONTRACT_OPERATION;
+}
+
+function getJobListContractOperation(): PublicApiOperation {
+  return JOB_LIST_CONTRACT_OPERATION;
+}
+
+function getJobReadContractOperation(): PublicApiOperation {
+  return JOB_READ_CONTRACT_OPERATION;
 }
 
 export function buildJobCancellationPath(jobRef: JobRef): `/${string}` {
@@ -2947,3 +2979,16 @@ function requiresNmrHttpSignatures(security: unknown): boolean {
       Array.isArray(requirement.NmrSignatureInput)
   );
 }
+
+const PROJECT_LIST_CONTRACT_OPERATION = admitProjectListContractOperation();
+const ANALYSIS_KIND_LIST_CONTRACT_OPERATION =
+  admitAnalysisKindListContractOperation();
+const JOB_ANALYSIS_RESULT_LIST_CONTRACT_OPERATION =
+  admitJobAnalysisResultListContractOperation();
+const JOB_ANALYSIS_RESULT_READ_CONTRACT_OPERATION =
+  admitJobAnalysisResultReadContractOperation();
+const JOB_CREATE_CONTRACT_OPERATION = admitJobCreateContractOperation();
+const JOB_DESCRIPTION_UPDATE_CONTRACT_OPERATION =
+  admitJobDescriptionUpdateContractOperation();
+const JOB_LIST_CONTRACT_OPERATION = admitJobListContractOperation();
+const JOB_READ_CONTRACT_OPERATION = admitJobReadContractOperation();
