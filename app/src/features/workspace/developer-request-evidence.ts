@@ -160,14 +160,12 @@ export function developerRequestSnapshot<Owner extends SignedRequestOwner>({
 
 export function jobCreateRenderSecrets({
   signingSecrets,
-  signedHeaders,
   body,
   rawSpecificationJson,
   specification,
   attempt
 }: {
   signingSecrets: readonly string[];
-  signedHeaders: Record<string, string>;
   body: string;
   rawSpecificationJson: string;
   specification: JsonIntegerTree;
@@ -180,7 +178,6 @@ export function jobCreateRenderSecrets({
   // not erase useful API problem titles.
   return [
     ...signingSecrets,
-    ...Object.values(signedHeaders),
     ...nonEmptySecrets([
       body,
       attempt.draft.description,

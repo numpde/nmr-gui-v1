@@ -5492,8 +5492,7 @@ async function buildSignedBodylessContext<Method extends "GET" | "PUT">({
     signedRequest: signedRequest as SignedBodylessContext<Method>["signedRequest"],
     renderSecrets: [
       ...signingMaterial.renderSecrets,
-      ...scopeSecrets,
-      ...Object.values(signedRequest.headers)
+      ...scopeSecrets
     ]
   };
 }
@@ -5574,7 +5573,6 @@ async function buildSignedJobCreateContext({
     signedRequest: signed.signedRequest,
     renderSecrets: jobCreateRenderSecrets({
       signingSecrets: signed.renderSecrets,
-      signedHeaders: signed.signedRequest.headers,
       body: signed.signedRequest.body,
       rawSpecificationJson: draft.specificationJson,
       specification,
@@ -5627,8 +5625,7 @@ async function buildSignedJsonBodyContext<Method extends "PATCH" | "POST">({
     renderSecrets: [
       ...signingMaterial.renderSecrets,
       ...scopeSecrets,
-      body,
-      ...Object.values(signedRequest.headers)
+      body
     ]
   };
 }
