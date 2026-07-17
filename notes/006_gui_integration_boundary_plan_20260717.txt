@@ -1,0 +1,278 @@
+GUI INTEGRATION BOUNDARY PLAN
+=============================
+
+Status: proposed
+Date: 2026-07-17
+
+Boundary
+--------
+
+`../traefik-nmr-api` owns cross-repository order and supplies a reviewed
+handoff. This repo owns GUI admission, convergence, readiness, and teardown.
+The coordinator must not know GUI image, Compose, project, service, or build
+details.
+
+The complete coordinator-facing surface is:
+
+    integration/dev/check
+    integration/dev/up
+    integration/dev/status
+    integration/dev/down
+    integration/web/check
+    integration/web/up
+    integration/web/status
+    integration/web/down
+
+`dev` is the edge-routed Vite lane and `web` is the edge-routed nginx lane.
+`dev/solo` remains an operator-only loopback lane.
+
+Required lifecycle correction
+-----------------------------
+
+The existing edge-routed lifecycle is the right convergence authority, but it
+cannot yet back this interface unchanged:
+
+- `dev/up` and `web/up` remain attached instead of returning after readiness;
+- no target proves GUI readiness or reports current lane status;
+- Docker selection ignores the handed `NMR_DOCKER_CONTEXT`;
+- the edge-network guard requires a network which the coordinator creates only
+  after read-only admission.
+
+Fix these lifecycle properties once. Do not reproduce the lifecycle beneath
+`integration/`.
+
+Handoff
+-------
+
+The coordinator supplies:
+
+    NMR_DOCKER_CONTEXT
+    NMR_API_ORIGIN
+    NMR_GUI_EDGE_NETWORK
+
+Every integration target requires a valid `NMR_DOCKER_CONTEXT`, rejects
+`DOCKER_HOST`, and rejects a different ambient `DOCKER_CONTEXT`. All delegated
+Docker commands run with `DOCKER_CONTEXT` set from the handed value.
+
+`check`, `up`, and `status` require all three values. `down` requires only the
+Docker context so teardown still works after deployment configuration is lost
+or invalidated.
+
+Extract the runtime-config writer's origin checks into one side-effect-free
+validator used by both config writing and admission. Rendered Compose config
+must contain the handed origin and external-network name unchanged. Do not add
+another origin parser or normalize either value.
+
+Target contract
+---------------
+
+```text
+check    Finite, noninteractive, read-only admission. Validate Docker
+         selection and access, handoff values, rendered lane shape, and the
+         existing lifecycle's non-mutating prerequisites. Do not build, pull,
+         create networks, or create or start containers.
+
+up       Run check, then delegate to dev/up or web/up. The lifecycle target
+         owns builds and Compose convergence and returns after bounded healthy
+         readiness. Repeated up is safe.
+
+status   Finite, noninteractive, read-only comparison of desired rendered
+         configuration with inspected runtime state. Succeed only for exactly
+         one expected running, healthy service using the handed API origin,
+         edge network, and lane alias.
+
+down     Delegate to dev/down or web/down using only the handed Docker context.
+         Absence is success. Do not remove shared networks, images, credentials,
+         or unrelated projects.
+```
+
+Coordinator order is admission, edge preparation, sibling convergence, then
+edge activation. Therefore `check` validates the network name but does not
+require the network to exist. The delegated up target retains the existing
+network-existence guard and runs only after preparation.
+
+Status must reject a healthy container from an older handoff. It does not probe
+the public route or infer whether unconverged checkout changes are deployed.
+`up` owns convergence; routed readiness remains an edge responsibility.
+
+Every Docker- or Compose-backed check and status probe has an explicit deadline.
+
+Exit status is the machine contract:
+
+- 0: admitted, ready, or successfully absent after down, as applicable;
+- 1 from status: absent, stopped, unhealthy, duplicated, or drifted;
+- 2 from check or status: invalid handoff or inspection failure;
+- up and down propagate lifecycle failure.
+
+Diagnostics are for humans and may be streamed, but not parsed, by the
+coordinator.
+
+Readiness
+---------
+
+The two edge-routed services own bounded internal HTTP health checks:
+
+    dev: http://127.0.0.1:5177/
+    web: http://127.0.0.1:8080/
+
+Health means only that the GUI process serves HTTP inside its container. It
+does not call the API or prove edge routing. `dev/up` and `web/up` use detached
+Compose convergence with a bounded health wait. A failed wait returns nonzero
+and may leave the container available for diagnosis; no rollback is promised.
+
+Sources of truth
+----------------
+
+- Existing Make lifecycle targets own build and convergence commands.
+- Rendered Compose owns desired service configuration.
+- Docker inspection owns observed runtime state.
+- The shared runtime-origin validator owns canonical origin validation.
+
+The integration Make targets are thin adapters over those authorities. Add one
+narrow state checker to consume rendered Compose and Docker JSON. It compares
+the desired and observed facts above; it does not own a parallel lane manifest,
+invoke builds, or converge containers. It derives project, service, network,
+alias, origin, and health expectations from the rendered configuration rather
+than hard-coding a second lane catalog. Make supplies only the existing
+lane-specific Compose invocation.
+
+Do not add coordinator-facing build, config, log, Compose, container, image, or
+health-tuning targets.
+
+Implementation plan
+-------------------
+
+1. Extract and test the side-effect-free origin validator; add asserted health
+   checks to both rendered edge lanes.
+2. Make both existing up targets detached and bounded on health; separate
+   network-name admission from up-time existence and apply Docker-context
+   authority throughout.
+3. Add the rendered-versus-observed state checker.
+4. Add the eight thin adapters and concise `make help` documentation.
+5. Prove target delegation and non-mutation structurally, then exercise
+   pre-network admission, healthy convergence, drift, absence, unhealthy state,
+   repeated up/down, and conflicting Docker inputs.
+
+Acceptance
+----------
+
+- Check succeeds before the handed network exists and changes no durable state.
+- Up returns after bounded readiness and is repeatable.
+- Status accepts only the healthy deployment matching the current handoff.
+- Down is repeatable and removes only its GUI lane.
+- The coordinator needs only target names, the three handoff values, streamed
+  diagnostics, and exit status.
+- No coordinator artifact contains a GUI implementation detail.
+
+Non-goals are `dev/solo` coordination, public routing, TLS, shared-network
+creation, API/business probes, rollback, release history, dynamic project
+names, parallel same-daemon checkout support, and a second attached up mode.
+
+Audit addendum
+--------------
+
+Reviewed on 2026-07-17 against the current GUI Make/Compose/runtime-config
+implementation, the coordinator handoff, and the API sibling's implemented
+integration facade. The target inventory and ownership split are retained; the
+corrections below supersede the corresponding draft text above.
+
+### Project ownership
+
+The fixed Compose project names are daemon-global. Before `check`, `up`,
+`status`, or `down` trusts an existing lane project, inspect every container in
+that project, including stopped containers and orphans, and require its Compose
+`com.docker.compose.project.working_dir` label to equal the canonical working
+directory from which this checkout's lane Compose command runs. A missing or
+foreign label is exit 2 for every operation; do not converge, inspect as ready,
+or tear down that project. `up`, `status`, and `down` recheck ownership at their
+action boundary because an earlier `check` result is not a lease. Status ignores
+stopped same-checkout residue, but any additional active same-project container
+or service is drift and returns 1.
+
+This is a wrong-checkout destruction guard, not parallel-checkout support. A
+simultaneous first activation from two checkouts and concurrent lifecycle calls
+remain unsupported. Do not add a lock only to `integration/`: if serialization
+later becomes a supported invariant, the existing lifecycle targets must own
+the same lock so direct and delegated calls cannot bypass it.
+
+### Docker authority
+
+`NMR_DOCKER_CONTEXT` is authoritative. A coordinator-facing target rejects
+`DOCKER_HOST` and accepts ambient `DOCKER_CONTEXT` only when it is unset or
+exactly equal to the handed context. After that single admission it exports the
+handed context through the complete delegated lifecycle.
+
+Both integrations require the selected Docker endpoint to be a local Unix
+socket. Dev needs that because its daemon-side bind mounts must resolve to this
+checkout. Web could mechanically send its build context to a remote daemon, but
+the working-directory ownership label would then be only a client-supplied path
+string: two hosts with the same pathname could falsely claim the same project.
+Remote web deployment therefore requires a future globally meaningful
+deployment identity; do not pretend a pathname supplies one in this slice.
+
+Treat `NMR_GUI_EDGE_NETWORK` as an exact edge-owned opaque name. Admission
+requires a nonempty value and rendered Compose acceptance without normalization;
+it must not recode the edge repository's lexical grammar. Only `up` requires the
+exact named network to exist.
+
+### Status meaning
+
+Status proves only the integration projection: checkout ownership; expected
+project and service identity; exactly one active container and no active
+orphans; the handed API origin; attachment to the handed external network with
+the required alias; and running, healthy state. These facts come from rendered
+Compose plus Docker inspection. Do not call this a field-complete comparison of
+every command, mount, image, or other Compose implementation detail.
+
+Do not compare the running image ID with whatever image a mutable local tag
+names at status time. A later explicit image build may move that tag without
+changing the handed deployment. Such a comparison would turn local build state
+into deployment drift and contradict the stated exclusion of release/source
+currency. If release identity later becomes a product requirement, add an
+immutable image digest or deployment receipt as an explicit owned fact.
+
+The acceptance sentence about GUI implementation details is too broad. The
+coordinator's orchestration and lifecycle logic must not contain GUI image,
+Compose, project, service, or build details. Edge route configuration may and
+must contain the stable GUI backend alias and port contract; those are routing
+facts, not leaked lifecycle implementation.
+
+### Deadlines and outcomes
+
+Give each public `check`, `status`, and delegated `down` one operation-wide
+deadline covering context admission and all child Docker/Compose calls. Own the
+three budgets once in Make; do not wrap every subprocess or build a generic
+deadline framework. A `check` or `status` expiry returns 2. A `down` expiry
+returns 1 and warns that teardown may be partial. Invalid or conflicting Docker
+selection and foreign project ownership return 2 for every operation. After
+admission, `up` and `down` otherwise preserve delegated lifecycle failures;
+status continues to distinguish deployment drift (1) from invalid input or
+inability to inspect (2). Keep the bounded Compose health wait for `up`, but do
+not invent an overall build deadline in this slice.
+
+Healthchecks must use a client guaranteed by the owned runtime image, not an
+unexamined Alpine accident. Use Node for dev. For web, assert the exact chosen
+probe capability of the pinned nginx base; add a bespoke probe only if that
+capability is absent. Keep the health policy bounded and test its failure path.
+
+### Maintained proof
+
+Structural tests protect only the exact public target inventory, thin
+delegation, and rendered topology. Do not freeze Make recipe spelling or token
+order as a substitute for behavior. Put routine boundary coverage in three
+small layers:
+
+- pure desired/observed state-checker fixtures for healthy, absent, duplicate,
+  stopped, unhealthy, origin, network, and alias cases;
+- table-driven adapter tests for handoff admission, context propagation,
+  admission before delegated mutation, exit mapping, and ownership refusal;
+- a few fake-tool process cases for pre-network nonmutation, a hanging command,
+  and absent or repeated teardown.
+
+Keep one named opt-in disposable-daemon rehearsal for real dev and web
+`up -> status -> down`, because their images and health mechanisms differ.
+Leave unhealthy/drift matrices and foreign ownership to the pure or fake tests;
+do not manufacture a large live failure matrix. The fast boundary suite belongs
+in the routine maintained lane, while the real-daemon rehearsal remains an
+explicit readiness lane rather than a one-off exercise or a mandatory rebuild
+inside every `make tests`.
