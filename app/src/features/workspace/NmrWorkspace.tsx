@@ -2032,27 +2032,28 @@ export function NmrWorkspace({
     }
   }
 
-  function keepSelectedJob() {
+  function keepSelectedJob(candidate: JobCancellationState) {
+    if (readJobCancellation() !== candidate) return;
     publishJobCancellation(
-      dismissJobCancellationConfirmation(readJobCancellation())
+      dismissJobCancellationConfirmation(candidate)
     );
   }
 
-  function confirmJobCancellation() {
-    const preparing = prepareCurrentJobCancellation(
-      readJobCancellationAuthority()
-    );
+  function confirmJobCancellation(candidate: JobCancellationState) {
+    const authority = readJobCancellationAuthority();
+    if (authority.cancellation !== candidate) return;
+    const preparing = prepareCurrentJobCancellation(authority);
     if (preparing === undefined) return;
     publishJobCancellation(preparing);
     void cancelJob(preparing);
   }
 
-  function retryJobCancellation() {
-    const state = readJobCancellation();
+  function retryJobCancellation(candidate: JobCancellationState) {
     const currentCredential = readCredentialContext();
     if (
-      state.status !== "unconfirmed" ||
-      jobCancellationRetryBlock(state, {
+      candidate.status !== "unconfirmed" ||
+      readJobCancellation() !== candidate ||
+      jobCancellationRetryBlock(candidate, {
         apiOrigin: apiClientRef.current.origin,
         actorRef: currentCredential.credential?.principalRef ?? null,
         credentialImportOpen: readCredentialImportOpen(),
@@ -2065,7 +2066,7 @@ export function NmrWorkspace({
           )
       }) !== null
     ) return;
-    const preparing = prepareJobCancellation(state);
+    const preparing = prepareJobCancellation(candidate);
     publishJobCancellation(preparing);
     void cancelJob(preparing);
   }
@@ -2246,12 +2247,14 @@ export function NmrWorkspace({
     }
   }
 
-  function cancelJobCancellationPreparation() {
-    const state = readJobCancellation();
-    if (state.status !== "preparing") return;
-    const retrying = jobCancellationIsRetry(state);
+  function cancelJobCancellationPreparation(candidate: JobCancellationState) {
+    if (
+      candidate.status !== "preparing" ||
+      readJobCancellation() !== candidate
+    ) return;
+    const retrying = jobCancellationIsRetry(candidate);
     signedRequestLifetimes.cancel("job-cancellation");
-    const cancelled = cancelJobCancellationPreparationState(state);
+    const cancelled = cancelJobCancellationPreparationState(candidate);
     if (!retrying) {
       discardCancellationEvidence(cancelled);
     } else {
@@ -2259,12 +2262,11 @@ export function NmrWorkspace({
     }
   }
 
-  function stopWaitingForJobCancellation() {
+  function stopWaitingForJobCancellation(candidate: JobCancellationState) {
     const runtime = readJobCancellationRuntime();
-    if (runtime.workflow.status !== "running") return;
-    const state = runtime.workflow;
+    if (candidate.status !== "running" || runtime.workflow !== candidate) return;
     signedRequestLifetimes.cancel("job-cancellation");
-    const stopped = stopWaitingForJobCancellationState(state);
+    const stopped = stopWaitingForJobCancellationState(candidate);
     const revise = (snapshot: JobCancellationDeveloperSnapshot) => ({
       ...snapshot,
       outcome: {
@@ -2275,7 +2277,7 @@ export function NmrWorkspace({
     });
     const requestRunId = runtime.activeHandoffRunId;
     const next = reviseJobCancellationRuntime((current) =>
-      stopWaitingForJobCancellationRuntime(current, state, stopped, revise)
+      stopWaitingForJobCancellationRuntime(current, candidate, stopped, revise)
     );
     if (
       next.workflow !== stopped ||
@@ -2288,33 +2290,35 @@ export function NmrWorkspace({
     );
   }
 
-  function stopTrackingJobCancellation() {
-    const state = readJobCancellation();
-    if (state.status !== "unconfirmed") return;
-    publishJobCancellation(stopTrackingJobCancellationState(state));
+  function stopTrackingJobCancellation(candidate: JobCancellationState) {
+    if (
+      candidate.status !== "unconfirmed" ||
+      readJobCancellation() !== candidate
+    ) return;
+    publishJobCancellation(stopTrackingJobCancellationState(candidate));
   }
 
-  function acceptCancelledJobWithoutReceipt() {
-    const state = readJobCancellation();
+  function acceptCancelledJobWithoutReceipt(candidate: JobCancellationState) {
+    if (readJobCancellation() !== candidate) return;
     const observation = currentJobCancellationObservation(
       readJobList(),
       readCurrentProjectScope(),
-      state
+      candidate
     );
     if (observation === undefined) return;
     const accepted = acceptCancelledJobWithoutReceiptState(
-      state,
+      candidate,
       observation
     );
     unpinCancellationEvidence(accepted);
   }
 
-  function resumeTrackingJobCancellation() {
+  function resumeTrackingJobCancellation(candidate: JobCancellationState) {
     if (readCredentialImportOpen()) return;
-    const state = readJobCancellation();
+    if (readJobCancellation() !== candidate) return;
     const currentCredential = readCredentialContext();
     publishJobCancellation(resumeTrackingJobCancellationState(
-      state,
+      candidate,
       apiClientRef.current.origin,
       currentCredential.credential?.principalRef ?? null
     ));
@@ -3280,14 +3284,24 @@ export function NmrWorkspace({
         onLoadMoreJobs={(page) => void runJobListFromCurrentCredential(page)}
         onSelectJob={selectRetainedJob}
         onBeginJobCancellation={beginJobCancellation}
-        onKeepSelectedJob={keepSelectedJob}
-        onConfirmJobCancellation={confirmJobCancellation}
-        onRetryJobCancellation={retryJobCancellation}
-        onStopWaitingForJobCancellation={stopWaitingForJobCancellation}
-        onCancelJobCancellationPreparation={cancelJobCancellationPreparation}
-        onStopTrackingJobCancellation={stopTrackingJobCancellation}
-        onAcceptCancelledJobWithoutReceipt={acceptCancelledJobWithoutReceipt}
-        onResumeTrackingJobCancellation={resumeTrackingJobCancellation}
+        onKeepSelectedJob={() => keepSelectedJob(jobCancellation)}
+        onConfirmJobCancellation={() => confirmJobCancellation(jobCancellation)}
+        onRetryJobCancellation={() => retryJobCancellation(jobCancellation)}
+        onStopWaitingForJobCancellation={() => {
+          stopWaitingForJobCancellation(jobCancellation);
+        }}
+        onCancelJobCancellationPreparation={() => {
+          cancelJobCancellationPreparation(jobCancellation);
+        }}
+        onStopTrackingJobCancellation={() => {
+          stopTrackingJobCancellation(jobCancellation);
+        }}
+        onAcceptCancelledJobWithoutReceipt={() => {
+          acceptCancelledJobWithoutReceipt(jobCancellation);
+        }}
+        onResumeTrackingJobCancellation={() => {
+          resumeTrackingJobCancellation(jobCancellation);
+        }}
         onRefreshResults={() => {
           if (currentJobScope !== undefined) {
             void runAnalysisResultListForSelectedJob(refreshTarget(currentJobScope));
