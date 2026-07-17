@@ -4621,6 +4621,7 @@ describe("NMR workspace credential and signed workflows", () => {
   it("keeps handed-off description mutation context until it settles", async () => {
     const user = userEvent.setup();
     const first = jobItem("job:first");
+    let handoffWasGuarded = false;
     let resolveUpdate!: (result: JobDescriptionUpdateResult) => void;
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
@@ -4631,8 +4632,12 @@ describe("NMR workspace credential and signed workflows", () => {
       ])
     }));
     const runJobDescriptionUpdate = vi.fn(
-      async (): Promise<JobDescriptionUpdateResult> =>
-        new Promise((resolve) => { resolveUpdate = resolve; })
+      (): Promise<JobDescriptionUpdateResult> => {
+        const unload = new Event("beforeunload", { cancelable: true });
+        handoffWasGuarded =
+          !window.dispatchEvent(unload) && unload.defaultPrevented;
+        return new Promise((resolve) => { resolveUpdate = resolve; });
+      }
     );
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
@@ -4648,6 +4653,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Save description" }));
     await screen.findByText("Saving description.");
 
+    expect(handoffWasGuarded).toBe(true);
     expect((screen.getByLabelText(/job:second/) as HTMLInputElement).disabled)
       .toBe(true);
     expect((screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement)

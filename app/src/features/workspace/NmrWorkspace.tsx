@@ -2109,6 +2109,7 @@ export function NmrWorkspace({
         secrets: signed.renderSecrets
       });
       publishPendingDeveloperSnapshot(requestSnapshot, request);
+      armUnloadRecovery();
       const result: JobDescriptionUpdateResult =
         await ports.runJobDescriptionUpdate({
           method: "PATCH",
