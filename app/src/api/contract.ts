@@ -50,8 +50,8 @@ import {
   requireBoundedPublicStringSchemaContract,
   requirePublicComponentSchemaId,
   requirePublicOperationAction,
+  requirePublicStringPropertyContract,
   requirePublicStringSchemaContract,
-  requirePublicStringPropertyPattern,
   type PublicApiOperation
 } from "./public-contract-source";
 import { RequestInputError } from "./request-input-error";
@@ -172,11 +172,17 @@ export const JOB_CANCELLATION_RESPONSE_KEYS = [
   "request_fingerprint",
   "state"
 ] as const;
-export const JOB_CANCELLATION_OPERATION_REF_PATTERN =
-  requirePublicStringPropertyPattern(
+const JOB_CANCELLATION_OPERATION_REF_CONTRACT =
+  requirePublicStringPropertyContract(
     JOB_CANCELLATION_RESPONSE_SCHEMA,
     "operation_ref"
   );
+
+export function isJobCancellationOperationRef(
+  value: unknown
+): value is string {
+  return JOB_CANCELLATION_OPERATION_REF_CONTRACT.matches(value);
+}
 export const JOB_SNAPSHOT_KEYS = [
   "actor_ref",
   "analysis_kind_ref",

@@ -101,41 +101,40 @@ export function requirePublicComponentSchemaId<Name extends string>(
   return schemaId as PublicComponentSchemaId<Name>;
 }
 
-export function requirePublicStringPropertyPattern(
+export function requirePublicStringPropertyContract(
   schemaName: string,
   propertyName: string
-): string {
+): PublicStringSchemaContract {
   const schema = getPublicComponentSchema(schemaName);
   const properties = schema?.properties;
   const property = isRecord(properties) ? properties[propertyName] : undefined;
-  if (
-    !isRecord(property) ||
-    property.type !== "string" ||
-    typeof property.pattern !== "string"
-  ) {
-    throw new Error(
-      `Public API contract ${schemaName}.${propertyName} must publish a string pattern.`
-    );
-  }
-  try {
-    new RegExp(property.pattern);
-  } catch {
-    throw new Error(
-      `Public API contract ${schemaName}.${propertyName} must publish a valid string pattern.`
-    );
-  }
-  return property.pattern;
+  return readPublicStringSchemaContract(
+    property,
+    `Public API contract ${schemaName}.${propertyName}`
+  );
 }
 
 export function requirePublicStringSchemaContract(
   name: string
 ): PublicStringSchemaContract {
-  const schema = getPublicComponentSchema(name);
-  const minLength = schema?.minLength;
-  const maxLength = schema?.maxLength;
-  const format = schema?.format;
+  return readPublicStringSchemaContract(
+    getPublicComponentSchema(name),
+    `API contract ${name}`
+  );
+}
+
+function readPublicStringSchemaContract(
+  schema: unknown,
+  description: string
+): PublicStringSchemaContract {
+  if (!isRecord(schema)) {
+    throw new Error(`${description} must publish a valid string schema.`);
+  }
+  const minLength = schema.minLength;
+  const maxLength = schema.maxLength;
+  const format = schema.format;
   if (
-    schema?.type !== "string" ||
+    schema.type !== "string" ||
     typeof schema.pattern !== "string" ||
     (minLength !== undefined && !isNonNegativeInteger(minLength)) ||
     (maxLength !== undefined && !isNonNegativeInteger(maxLength)) ||
@@ -144,13 +143,13 @@ export function requirePublicStringSchemaContract(
       minLength > maxLength) ||
     (format !== undefined && typeof format !== "string")
   ) {
-    throw new Error(`API contract ${name} must publish a valid string schema.`);
+    throw new Error(`${description} must publish a valid string schema.`);
   }
   let regexp: RegExp;
   try {
     regexp = new RegExp(schema.pattern);
   } catch {
-    throw new Error(`API contract ${name} must publish a valid string pattern.`);
+    throw new Error(`${description} must publish a valid string pattern.`);
   }
   return Object.freeze({
     pattern: schema.pattern,

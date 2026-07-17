@@ -9,8 +9,8 @@ import {
   buildJobCancellationPath,
   getJobCancellationOperation,
   isDefinitiveJobCancellationRejectionStatus,
+  isJobCancellationOperationRef,
   JOB_CANCELLATION_ACTION,
-  JOB_CANCELLATION_OPERATION_REF_PATTERN,
   JOB_CANCELLATION_REQUEST_SCHEMA_ID,
   JOB_CANCELLATION_RESPONSE_KEYS,
   JOB_CANCELLATION_RESPONSE_SCHEMA_ID,
@@ -242,10 +242,7 @@ function parseJobCancellationResponse(
     !isPublicDateTimeString(value.cancelled_at) ||
     !isJobRef(value.job_ref) ||
     value.job_ref !== expectedJobRef ||
-    typeof value.operation_ref !== "string" ||
-    !new RegExp(JOB_CANCELLATION_OPERATION_REF_PATTERN).test(
-      value.operation_ref
-    ) ||
+    !isJobCancellationOperationRef(value.operation_ref) ||
     typeof value.replayed !== "boolean" ||
     !isSha256Fingerprint(value.request_fingerprint) ||
     value.state !== "cancelled"
