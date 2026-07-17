@@ -2239,16 +2239,18 @@ export function NmrWorkspace({
       }
     });
     const requestRunId = runtime.activeHandoffRunId;
-    reviseJobCancellationRuntime((current) =>
+    const next = reviseJobCancellationRuntime((current) =>
       stopWaitingForJobCancellationRuntime(current, state, stopped, revise)
     );
-    if (requestRunId !== undefined) {
-      revisePublishedDeveloperSnapshot(
-        requestRunId,
-        "job-cancellation",
-        (snapshot) => revise({ ...snapshot, owner: "job-cancellation" })
-      );
-    }
+    if (
+      next.workflow !== stopped ||
+      requestRunId === undefined
+    ) return;
+    revisePublishedDeveloperSnapshot(
+      requestRunId,
+      "job-cancellation",
+      (snapshot) => revise({ ...snapshot, owner: "job-cancellation" })
+    );
   }
 
   function stopTrackingJobCancellation() {
