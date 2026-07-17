@@ -1,3 +1,5 @@
+import { isMediaType } from "../protocol/media-type";
+
 import {
   getProblemResponseContract,
   httpStatusProblem,
@@ -454,10 +456,6 @@ async function performSignedFetch(
 
 function isJsonContentType(contentType: string | null): boolean {
   return isMediaType(contentType, "application/json");
-}
-
-function isMediaType(contentType: string | null, expected: string): boolean {
-  return contentType?.split(";", 1)[0]?.trim().toLowerCase() === expected;
 }
 
 function problemFailureFromStatus(

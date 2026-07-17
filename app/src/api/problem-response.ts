@@ -1,3 +1,4 @@
+import { isMediaType } from "../protocol/media-type";
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 import { isWellFormedUnicode, utf8ByteLength } from "../protocol/unicode";
@@ -237,10 +238,6 @@ function isStringPattern(value: unknown, rule: StringPattern): value is string {
 
 function unicodeLength(value: string): number {
   return [...value].length;
-}
-
-function isMediaType(contentType: string | null, expected: string): boolean {
-  return contentType?.split(";", 1)[0]?.trim().toLowerCase() === expected;
 }
 
 function problemFromJson(
