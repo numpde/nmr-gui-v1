@@ -1506,9 +1506,12 @@ export function parseJobSpecificationJson(value: string): JsonIntegerTree {
         code: "job-create-specification-duplicate-names"
       });
     }
-    throw new RequestInputError({
-      code: "job-create-specification-invalid-json"
-    });
+    if (error instanceof SyntaxError) {
+      throw new RequestInputError({
+        code: "job-create-specification-invalid-json"
+      });
+    }
+    throw error;
   }
   return normalizeJsonIntegerTree(parsed, maximumDepth);
 }
@@ -1565,7 +1568,10 @@ export function parseJobCreateBody(bodyText: string): JobCreateRequestBody {
         "Signed Job-create request body must not contain duplicate object names."
       );
     }
-    throw new Error("Signed Job-create request body must be valid JSON.");
+    if (error instanceof SyntaxError) {
+      throw new Error("Signed Job-create request body must be valid JSON.");
+    }
+    throw error;
   }
   if (
     !isRecord(value) ||

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { requireAnalysisKindRef } from "../../../src/api/analysis-kind-ref";
 
 import {
@@ -41,6 +41,18 @@ const PROJECT_REF = requireProjectRef(
 );
 
 describe("job-create API contract helper", () => {
+  it("does not blame user JSON for a parser implementation defect", () => {
+    const parser = vi.spyOn(JSON, "parse").mockImplementationOnce(() => {
+      throw new Error("parser defect");
+    });
+    try {
+      expect(() => parseJobSpecificationJson("{}"))
+        .toThrow("parser defect");
+    } finally {
+      parser.mockRestore();
+    }
+  });
+
   it("derives the Job description scalar from the public contract", () => {
     expect(JOB_DESCRIPTION_MAX_LENGTH).toBe(128);
     expect(isJobDescription("水素の解析 🧪\nreference")).toBe(true);

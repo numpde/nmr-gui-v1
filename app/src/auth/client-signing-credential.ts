@@ -111,7 +111,10 @@ function parseJsonDocument(jsonText: string): Record<string, unknown> {
     if (error instanceof DuplicateJsonObjectNameError) {
       throw new ClientSigningImportError("invalid-document");
     }
-    throw new ClientSigningImportError("invalid-json");
+    if (error instanceof SyntaxError) {
+      throw new ClientSigningImportError("invalid-json");
+    }
+    throw error;
   }
 
   if (!isRecord(value)) {

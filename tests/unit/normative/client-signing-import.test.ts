@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES,
@@ -15,6 +15,18 @@ const EXPECTED_FINGERPRINT =
   "oFCDfYUHBYLM9zlLCYiEfMMSy4glm4lImfbyOc8XkaU";
 
 describe("client signing credential import", () => {
+  it("does not blame credential JSON for a parser implementation defect", async () => {
+    const parser = vi.spyOn(JSON, "parse").mockImplementationOnce(() => {
+      throw new Error("parser defect");
+    });
+    try {
+      await expect(importClientSigningJson(clientSigningJson()))
+        .rejects.toThrow("parser defect");
+    } finally {
+      parser.mockRestore();
+    }
+  });
+
   it("owns and enforces its raw document byte budget", async () => {
     const fixture = clientSigningJson();
     const atLimit = fixture + " ".repeat(
