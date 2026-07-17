@@ -1270,23 +1270,28 @@ export function NmrWorkspace({
   async function handleCredentialFileChange(
     event: ChangeEvent<HTMLInputElement>
   ) {
-    if (credentialChangeIsLocked()) return;
+    const currentImport = readCredentialImport();
+    if (
+      credentialChangeIsLocked() ||
+      currentImport.status === "closed"
+    ) return;
     const file = event.currentTarget.files?.[0];
     if (file === undefined) {
       return;
     }
     const generation = importGeneration.current + 1;
     importGeneration.current = generation;
+    abortActiveRequest(fileReadAbortController);
     if (file.size > MAX_CREDENTIAL_DOCUMENT_BYTES) {
       publishCredentialImport(rejectCredentialImportDraft(
-        readCredentialImport(),
+        currentImport,
         CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE
       ));
       resetFileInput();
       focusAfterImportRef.current = "paste";
       return;
     }
-    publishCredentialImport(startCredentialImport(readCredentialImport()));
+    publishCredentialImport(startCredentialImport(currentImport));
     const fileReadController = new AbortController();
     fileReadAbortController.current = fileReadController;
     try {

@@ -378,6 +378,45 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.queryByText(CREDENTIAL_ID)).toBeNull();
   });
 
+  it("supersedes a credential file read without leaving it active", () => {
+    const readers: PendingFileReader[] = [];
+    const abort = vi.fn();
+    class PendingFileReader {
+      result: string | null = null;
+      error: DOMException | null = null;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onabort: (() => void) | null = null;
+
+      constructor() {
+        readers.push(this);
+      }
+
+      readAsText() {}
+      abort() {
+        abort();
+        this.onabort?.();
+      }
+    }
+    vi.stubGlobal("FileReader", PendingFileReader);
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
+    const fileInput = screen.getByLabelText(
+      "API client-signing JSON"
+    ) as HTMLInputElement;
+    const first = new File([CREDENTIAL_JSON], "first.json", {
+      type: "application/json"
+    });
+    const detached = new File([CREDENTIAL_JSON], "detached.json", {
+      type: "application/json"
+    });
+
+    fireEvent.change(fileInput, { target: { files: [first] } });
+    fireEvent.change(fileInput, { target: { files: [detached] } });
+
+    expect(readers).toHaveLength(2);
+    expect(abort).toHaveBeenCalledOnce();
+  });
+
   it("retains the loaded credential until replacement succeeds or is cancelled", async () => {
     const user = userEvent.setup();
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
