@@ -206,8 +206,8 @@ Implementation plan
    help which states that the current wizard uses only check/up.
 5. Protect behavior with table-driven desired/observed CLI fixtures in a
    locked-down container and an explicit disposable-daemon rehearsal covering
-   pre-network admission, `up -> status -> down`, repeat down, and refusal to
-   tear down a foreign-owned project.
+   pre-network admission, cold `up -> status`, warm `up -> status`, down,
+   repeat down, and refusal to tear down a foreign-owned project for both lanes.
 
 Structural tests protect the exact public inventory, thin delegation, and
 rendered topology. They must not freeze Make recipe spelling or replace runtime

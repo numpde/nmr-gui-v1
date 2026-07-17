@@ -637,7 +637,7 @@ integration/dev/up:
 		$(MAKE) --no-print-directory npm-deps/image/ensure-built-from-package-lock; \
 	$(MAKE) --no-print-directory guard-integration-docker-context; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
-		docker network inspect -- "$${NMR_GUI_EDGE_NETWORK}" >/dev/null; \
+		$(MAKE) --no-print-directory guard-nmr-gui-edge-network-present; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
 		$(MAKE) --no-print-directory guard-project-ownership/dev; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
@@ -656,7 +656,7 @@ integration/web/up:
 	$(MAKE) --no-print-directory guard-integration-docker-context; \
 	$(call ASSERT_WEB_IMAGE_REVISION,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",$$admitted_revision); \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
-		docker network inspect -- "$${NMR_GUI_EDGE_NETWORK}" >/dev/null; \
+		$(MAKE) --no-print-directory guard-nmr-gui-edge-network-present; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
 		$(MAKE) --no-print-directory guard-project-ownership/web; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \

@@ -869,6 +869,10 @@ describe("repository shape", () => {
       makefile,
       "integration/web/up"
     ).join("\n");
+    const integrationDevUp = makeRecipeLinesForTarget(
+      makefile,
+      "integration/dev/up"
+    ).join("\n");
     expect(makefile).toContain(
       "override WEB_UNADMITTED_REVISION := unadmitted"
     );
@@ -885,6 +889,10 @@ describe("repository shape", () => {
     expect(integrationWebUp).not.toContain(
       "git status --porcelain --untracked-files=all"
     );
+    for (const recipe of [integrationDevUp, integrationWebUp]) {
+      expect(recipe).toContain("guard-nmr-gui-edge-network-present");
+      expect(recipe).not.toContain("docker network inspect");
+    }
     expect(makefile.match(/\$\(call BUILD_WEB_IMAGE,/g)).toHaveLength(2);
     const integrationTargets = Array.from(
       makefile.matchAll(/^(integration\/[^:\s]+):/gm),
