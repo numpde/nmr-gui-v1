@@ -9,7 +9,9 @@ import {
 import type { ChangeEvent, ClipboardEvent } from "react";
 
 import {
+  CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES,
   ClientSigningImportError,
+  clientSigningDocumentFitsByteLimit,
   importClientSigningJson,
   type ImportedSigningCredential
 } from "../../auth/client-signing-credential";
@@ -308,10 +310,6 @@ import {
   type MutationEvidenceLedger,
   type MutationTrace
 } from "./mutation-evidence-ledger";
-
-const MAX_CREDENTIAL_DOCUMENT_BYTES = 64 * 1024;
-const CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE =
-  "Client-signing credential import failed. The document is invalid or exceeds the 64 KiB limit.";
 
 function soleItemWhenComplete<T>(
   items: readonly T[],
@@ -1233,10 +1231,10 @@ export function NmrWorkspace({
       jsonText
     ));
     try {
-      if (utf8ByteLength(jsonText) > MAX_CREDENTIAL_DOCUMENT_BYTES) {
+      if (!clientSigningDocumentFitsByteLimit(jsonText)) {
         publishCredentialImport(rejectCredentialImportDraft(
           readCredentialImport(),
-          CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE
+          credentialDocumentTooLargeMessage()
         ));
         resetFileInput();
         focusAfterImportRef.current = "paste";
@@ -1282,10 +1280,10 @@ export function NmrWorkspace({
     const generation = importGeneration.current + 1;
     importGeneration.current = generation;
     abortActiveRequest(fileReadAbortController);
-    if (file.size > MAX_CREDENTIAL_DOCUMENT_BYTES) {
+    if (file.size > CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES) {
       publishCredentialImport(rejectCredentialImportDraft(
         currentImport,
-        CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE
+        credentialDocumentTooLargeMessage()
       ));
       resetFileInput();
       focusAfterImportRef.current = "paste";
@@ -1324,10 +1322,10 @@ export function NmrWorkspace({
   function updateCredentialJsonDraft(nextValue: string): boolean {
     const currentImport = readCredentialImport();
     if (currentImport.status !== "editing") return false;
-    if (utf8ByteLength(nextValue) > MAX_CREDENTIAL_DOCUMENT_BYTES) {
+    if (!clientSigningDocumentFitsByteLimit(nextValue)) {
       publishCredentialImport(rejectCredentialImportDraft(
         currentImport,
-        CREDENTIAL_IMPORT_TOO_LARGE_MESSAGE
+        credentialDocumentTooLargeMessage()
       ));
       return false;
     }
@@ -5037,10 +5035,6 @@ async function buildSigningMaterialContext({
   };
 }
 
-function utf8ByteLength(value: string): number {
-  return new TextEncoder().encode(value).byteLength;
-}
-
 function abortActiveRequest(controller: { current: AbortController | null }) {
   controller.current?.abort();
   controller.current = null;
@@ -5116,6 +5110,10 @@ function safeCredentialImportError(error: unknown): string {
     return error.message;
   }
   return "Client-signing credential import failed. The document could not be imported.";
+}
+
+function credentialDocumentTooLargeMessage(): string {
+  return new ClientSigningImportError("document-too-large").message;
 }
 
 function credentialImportStatus(

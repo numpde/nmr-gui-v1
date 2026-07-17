@@ -458,7 +458,7 @@ describe("NMR workspace credential and signed workflows", () => {
     });
 
     expect(screen.getByRole("alert").textContent).toBe(
-      "Client-signing credential import failed. The document is invalid or exceeds the 64 KiB limit."
+      "Client-signing credential import failed.\nThe document exceeds the 64 KiB limit."
     );
     expect(textarea.value).toBe("");
     const importButton = screen.getByRole("button", {
@@ -515,7 +515,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await waitFor(() => {
       expect(screen.getByRole("alert").textContent).toBe(
-        "Client-signing credential import failed. The document is invalid or exceeds the 64 KiB limit."
+        "Client-signing credential import failed.\nThe document exceeds the 64 KiB limit."
       );
     });
     expect(screen.queryByText("Credential loaded.")).toBeNull();

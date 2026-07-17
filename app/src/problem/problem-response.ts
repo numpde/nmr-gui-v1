@@ -1,6 +1,6 @@
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
-import { isWellFormedUnicode } from "../protocol/unicode";
+import { isWellFormedUnicode, utf8ByteLength } from "../protocol/unicode";
 import { isProblemRequestId } from "./problem-request-id";
 
 export const PROBLEM_TYPE_MAX_LENGTH = 256;
@@ -156,10 +156,6 @@ function isInputProblemStatus(
   status: number
 ): status is (typeof INPUT_PROBLEM_HTTP_STATUSES)[number] {
   return INPUT_PROBLEM_HTTP_STATUSES.some((candidate) => candidate === status);
-}
-
-function utf8ByteLength(value: string): number {
-  return new TextEncoder().encode(value).byteLength;
 }
 
 function unicodeLength(value: string): number {

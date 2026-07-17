@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES,
+  clientSigningDocumentFitsByteLimit,
   importClientSigningJson,
   type ImportedSigningCredential
 } from "../../../src/auth/client-signing-credential";
@@ -13,6 +15,33 @@ const EXPECTED_FINGERPRINT =
   "oFCDfYUHBYLM9zlLCYiEfMMSy4glm4lImfbyOc8XkaU";
 
 describe("client signing credential import", () => {
+  it("owns and enforces its raw document byte budget", async () => {
+    const fixture = clientSigningJson();
+    const atLimit = fixture + " ".repeat(
+      CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES -
+        new TextEncoder().encode(fixture).byteLength
+    );
+
+    expect(clientSigningDocumentFitsByteLimit(atLimit)).toBe(true);
+    await expect(importClientSigningJson(atLimit)).resolves.toMatchObject({
+      credentialId: "credential:nmr-dev-ed25519"
+    });
+
+    const overLimit = `${atLimit}x`;
+    expect(clientSigningDocumentFitsByteLimit(overLimit)).toBe(false);
+    await expect(importClientSigningJson(overLimit)).rejects.toMatchObject({
+      name: "ClientSigningImportError",
+      kind: "document-too-large"
+    });
+  });
+
+  it("counts UTF-8 bytes rather than JavaScript string units", () => {
+    const value = "é".repeat(CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES / 2);
+
+    expect(clientSigningDocumentFitsByteLimit(value)).toBe(true);
+    expect(clientSigningDocumentFitsByteLimit(`${value}é`)).toBe(false);
+  });
+
   it("imports the real seed 00..1f fixture with stable metadata", async () => {
     const imported = await importClientSigningJson(clientSigningJson());
 

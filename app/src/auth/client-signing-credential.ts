@@ -10,9 +10,14 @@ import {
   parseJsonWithUniqueObjectNames
 } from "../protocol/strict-json";
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
+import { utf8ByteLength } from "../protocol/unicode";
 import { PROJECT_OWNER_SIGNING_CONTRACT } from "./project-owner-signing-contract";
 
+export const CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES = 64 * 1024;
+
 const ERROR_MESSAGES = {
+  "document-too-large":
+    "Client-signing credential import failed.\nThe document exceeds the 64 KiB limit.",
   "invalid-json":
     "Client-signing credential import failed.\nThe input is not valid JSON.",
   "invalid-document":
@@ -52,6 +57,9 @@ export async function importClientSigningJson(
   jsonText: string,
   subtle: ClientSigningSubtleCrypto | null = globalThis.crypto?.subtle ?? null
 ): Promise<ImportedSigningCredential> {
+  if (!clientSigningDocumentFitsByteLimit(jsonText)) {
+    throw new ClientSigningImportError("document-too-large");
+  }
   const document = parseJsonDocument(jsonText);
   const validated = validateClientSigningDocument(document);
   const privateKeyPkcs8Der = decodePrivatePem(validated.privateKeyPem);
@@ -79,6 +87,13 @@ export async function importClientSigningJson(
     }
     throw new ClientSigningImportError("unusable-key");
   }
+}
+
+export function clientSigningDocumentFitsByteLimit(value: string): boolean {
+  return (
+    value.length <= CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES &&
+    utf8ByteLength(value) <= CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES
+  );
 }
 
 type ClientSigningDocument = {

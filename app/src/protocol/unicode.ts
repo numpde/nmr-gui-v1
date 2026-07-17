@@ -12,3 +12,7 @@ export function isWellFormedUnicode(value: string): boolean {
   }
   return true;
 }
+
+export function utf8ByteLength(value: string): number {
+  return new TextEncoder().encode(value).byteLength;
+}
