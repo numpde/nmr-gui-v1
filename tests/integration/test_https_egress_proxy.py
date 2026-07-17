@@ -146,6 +146,41 @@ class HttpsEgressProxyPolicyTest(unittest.TestCase):
         with patch.object(PROXY.socket, "socket", side_effect=OSError("unavailable")):
             self.assert_rejected(lambda: PROXY.connect_first(addresses), 502)
 
+    def test_address_attempts_share_one_connection_deadline(self) -> None:
+        addresses = [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, ("8.8.8.8", 443)),
+            (socket.AF_INET, socket.SOCK_STREAM, 6, ("1.1.1.1", 443)),
+        ]
+        first = Mock()
+        first.connect.side_effect = OSError("unreachable")
+        second = Mock()
+        second.connect.side_effect = OSError("unreachable")
+
+        with (
+            patch.object(PROXY.time, "monotonic", side_effect=[100.0, 100.0, 104.0]),
+            patch.object(PROXY.socket, "socket", side_effect=[first, second]),
+        ):
+            self.assert_rejected(lambda: PROXY.connect_first(addresses), 502)
+
+        first.settimeout.assert_called_once_with(10.0)
+        second.settimeout.assert_called_once_with(6.0)
+
+    def test_expired_connection_deadline_stops_address_attempts(self) -> None:
+        addresses = [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, ("8.8.8.8", 443)),
+            (socket.AF_INET, socket.SOCK_STREAM, 6, ("1.1.1.1", 443)),
+        ]
+        first = Mock()
+        first.connect.side_effect = OSError("timed out")
+
+        with (
+            patch.object(PROXY.time, "monotonic", side_effect=[100.0, 100.0, 111.0]),
+            patch.object(PROXY.socket, "socket", return_value=first) as socket_factory,
+        ):
+            self.assert_rejected(lambda: PROXY.connect_first(addresses), 502)
+
+        socket_factory.assert_called_once()
+
     def test_connect_handler_does_not_launder_programming_errors(self) -> None:
         handler = Mock(path="registry.npmjs.org:443")
         with patch.object(

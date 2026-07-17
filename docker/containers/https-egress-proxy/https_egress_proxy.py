@@ -120,17 +120,22 @@ def resolve_global_addresses(
 def connect_first(
     addresses: list[tuple[int, int, int, tuple[str, int] | tuple[str, int, int, int]]]
 ) -> socket.socket:
-    """Reject empty plans; otherwise connect or report an upstream failure."""
+    """Try an admitted address plan within one total connection deadline."""
 
     if not addresses:
         raise ValueError("connect_first requires at least one admitted address")
 
+    deadline = time.monotonic() + CONNECT_TIMEOUT_SECONDS
     last_error: OSError | None = None
     for family, socktype, proto, sockaddr in addresses:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            last_error = TimeoutError("connection deadline expired")
+            break
         connection: socket.socket | None = None
         try:
             connection = socket.socket(family, socktype, proto)
-            connection.settimeout(CONNECT_TIMEOUT_SECONDS)
+            connection.settimeout(remaining)
             connection.connect(sockaddr)
             return connection
         except OSError as exc:
