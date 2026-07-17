@@ -35,7 +35,7 @@ services:
     tmpfs:
       - /tmp
       - /app/node_modules/.vite-temp
-  integration-state-tests:
+  python-policy-tests:
     image: ${DOCKER_BASE_IMAGE_PYTHON_PROXY:?missing_DOCKER_BASE_IMAGE_PYTHON_PROXY}
     pull_policy: never
     user: "65532:65532"
@@ -51,6 +51,7 @@ services:
       PYTHONDONTWRITEBYTECODE: "1"
     command: ["python3", "-m", "unittest", "discover", "-s", "tests/integration", "-v"]
     volumes:
+      - ../../docker/containers/https-egress-proxy:/repo/docker/containers/https-egress-proxy:ro
       - ../../docker/operations:/repo/docker/operations:ro
       - ../../tests/integration:/repo/tests/integration:ro
     tmpfs:

@@ -741,6 +741,10 @@ describe("repository shape", () => {
       makefile,
       "npm-deps/image/build-from-package-lock"
     );
+    const lockfileUpdateRecipe = makeRecipeLinesForTarget(
+      makefile,
+      "npm-deps/update-package-lock"
+    );
     const ensureRecipe = makeRecipeLinesForTarget(
       makefile,
       "npm-deps/image/ensure-built-from-package-lock"
@@ -984,9 +988,22 @@ describe("repository shape", () => {
     expect(makefile).not.toMatch(/^NPM_DEPS_BUILD_FINGERPRINT\s*[:?+]?=/m);
     expect(readRepoFile(".gitignore")).toContain(".make/");
     expectRecipeAcquiresLockBefore(
-      makeRecipeLinesForTarget(makefile, "npm-deps/update-package-lock"),
+      lockfileUpdateRecipe,
       "NPM_DEPS_COMPOSE_LOCK",
       "$(MAKE) guard-npm-deps-update-worktree"
+    );
+    const lockfileUpdateText = lockfileUpdateRecipe.join("\n");
+    expect(lockfileUpdateText).toContain(
+      'publish_tmp="$$(mktemp app/.package-lock.json.XXXXXX)"'
+    );
+    expect(lockfileUpdateText).toContain(
+      'install -m 0644 "$$output_dir/package-lock.json" "$$publish_tmp"'
+    );
+    expect(lockfileUpdateText).toContain(
+      'mv "$$publish_tmp" app/package-lock.json'
+    );
+    expect(lockfileUpdateText).not.toContain(
+      'cp "$$output_dir/package-lock.json" app/package-lock.json'
     );
     expectRecipeAcquiresLockBefore(
       explicitBuildRecipe,
@@ -1738,28 +1755,13 @@ describe("repository shape", () => {
 
     expect(proxy).toContain('ALLOWED_CONNECT_TARGET = ("registry.npmjs.org", 443)');
     expect(proxy).toContain('LISTEN_HOST = os.environ.get("HTTPS_EGRESS_PROXY_HOST", "127.0.0.1")');
-    expect(proxy).toContain("def do_CONNECT(self) -> None:");
-    expect(proxy).toContain("require_allowed_target(host, port)");
-    expect(proxy).toContain("resolve_global_addresses(host, port)");
     expect(proxy).not.toContain("HTTPS_EGRESS_PROXY_ALLOWED_HOSTS");
     expect(proxy).not.toMatch(/\brequests\b|\burllib\.request\b/);
-    expect(proxy).toContain("status_code: int = 400");
 
-    for (const method of ["DELETE", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]) {
-      expect(proxy).toContain(`def do_${method}(self) -> None:`);
-    }
-
-    expect(proxy).toContain('if self.path == "/healthz":');
-    expect(proxy).toContain("self.send_response(204)");
-    expect(proxy).toContain("self.send_error(405");
-    expect(proxy).toContain("if port != ALLOWED_CONNECT_TARGET[1]:");
-    expect(proxy).toContain("if (normalize_host(host), port) != ALLOWED_CONNECT_TARGET:");
-    expect(proxy).toContain("if ip.is_global:");
-    expect(proxy).toContain("rejected.add");
-    expect(proxy).toContain("403");
-    expect(proxy).toContain("502");
-    expect(proxy).toContain("if len(target.encode(\"utf-8\")) > MAX_CONNECT_TARGET_BYTES:");
-    expect(proxy).toContain("if any(ord(char) < 0x21 or ord(char) == 0x7F for char in target):");
+    const repoChecksCompose = readRepoFile("docker/compose/tests.repo-checks.yml");
+    expect(repoChecksCompose).toContain(
+      "../../docker/containers/https-egress-proxy:/repo/docker/containers/https-egress-proxy:ro"
+    );
   });
 
   it("keeps runtime env examples lane-owned and documentation-only", () => {

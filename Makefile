@@ -420,6 +420,7 @@ npm-deps/update-package-lock: guard-docker-base-images/npm-deps-present guard-no
 	$(MAKE) guard-npm-deps-update-worktree; \
 	input_dir="$$(mktemp -d)"; \
 	output_dir="$$(mktemp -d)"; \
+	publish_tmp=; \
 	cleanup() { \
 		status="$$?"; \
 		$(COMPOSE_HOST_IDENTITY) \
@@ -428,6 +429,7 @@ npm-deps/update-package-lock: guard-docker-base-images/npm-deps-present guard-no
 			NPM_DEPS_INPUT_DIR="$$input_dir" \
 			NPM_DEPS_OUTPUT_DIR="$$output_dir" \
 			$(NPM_DEPS_UPDATE_COMPOSE) down --remove-orphans >/dev/null 2>&1 || true; \
+		if [ -n "$$publish_tmp" ]; then rm -f "$$publish_tmp"; fi; \
 		rm -rf "$$input_dir" "$$output_dir"; \
 		exit "$$status"; \
 	}; \
@@ -443,7 +445,10 @@ npm-deps/update-package-lock: guard-docker-base-images/npm-deps-present guard-no
 		NPM_DEPS_OUTPUT_DIR="$$output_dir" \
 		$(NPM_DEPS_UPDATE_COMPOSE) run --build --rm npm-deps-update-package-lock; \
 	test -f "$$output_dir/package-lock.json"; \
-	cp "$$output_dir/package-lock.json" app/package-lock.json
+	publish_tmp="$$(mktemp app/.package-lock.json.XXXXXX)"; \
+	install -m 0644 "$$output_dir/package-lock.json" "$$publish_tmp"; \
+	mv "$$publish_tmp" app/package-lock.json; \
+	publish_tmp=
 
 define NPM_DEPS_BUILD_COMPOSE_ENV
 	$(COMPOSE_HOST_IDENTITY) \
@@ -596,7 +601,7 @@ tests/unit: npm-deps/image/ensure-built-from-package-lock
 
 tests/repo-checks: guard-reviewed-top-level guard-runtime-compose-shape guard-docker-base-images/npm-deps-present npm-deps/image/ensure-built-from-package-lock
 	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks
-	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps integration-state-tests
+	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps python-policy-tests
 
 tests/integration-runtime:
 	tests/integration/rehearse-runtime.sh
