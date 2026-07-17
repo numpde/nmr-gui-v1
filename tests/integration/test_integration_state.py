@@ -129,6 +129,26 @@ class IntegrationStateTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("only its edge network", result.stderr)
 
+    def test_admission_rejects_disabled_or_malformed_healthchecks(self) -> None:
+        invalid_tests: tuple[object, ...] = (
+            ["NONE"],
+            ["CMD"],
+            ["CMD", ""],
+            ["CMD", 7],
+            ["unsupported", "probe"],
+        )
+
+        for healthcheck_test in invalid_tests:
+            with self.subTest(healthcheck_test=healthcheck_test):
+                config = desired_config()
+                service = cast(dict[str, object], cast(dict[str, object], config["services"])[SERVICE])
+                service["healthcheck"] = {"test": healthcheck_test}
+
+                result = self.run_checker("admit", config=config, extra=self.admission_args())
+
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("executable healthcheck", result.stderr)
+
     def test_empty_project_has_no_foreign_owner(self) -> None:
         result = self.run_checker(
             "ownership",

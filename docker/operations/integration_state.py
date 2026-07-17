@@ -116,7 +116,12 @@ def assert_desired_handoff(
         invalid("Coordinated GUI services must not publish host ports.")
     healthcheck = require_mapping(service.get("healthcheck"), "service healthcheck")
     test = healthcheck.get("test")
-    if not isinstance(test, list) or not test:
+    if (
+        not isinstance(test, list)
+        or len(test) < 2
+        or test[0] not in {"CMD", "CMD-SHELL"}
+        or not all(isinstance(item, str) and item for item in test)
+    ):
         invalid("Coordinated GUI service must own an executable healthcheck.")
 
     networks = require_mapping(config.get("networks"), "rendered Compose networks")
