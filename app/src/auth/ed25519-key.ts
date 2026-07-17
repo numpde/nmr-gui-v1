@@ -1,4 +1,7 @@
-import { parseCanonicalBase64 } from "../protocol/canonical-base64";
+import {
+  canonicalBase64Bytes,
+  parseCanonicalBase64
+} from "../protocol/canonical-base64";
 import { isRecord } from "../protocol/object-shape";
 import { base64UrlEncode } from "./encoding";
 
@@ -184,9 +187,7 @@ function decodeCanonicalBase64(value: string): Uint8Array {
   }
 
   try {
-    return Uint8Array.from(atob(canonical.encoded), (character) =>
-      character.charCodeAt(0)
-    );
+    return canonicalBase64Bytes(canonical);
   } catch {
     throw new Error("Malformed base64.");
   }

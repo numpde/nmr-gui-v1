@@ -24,3 +24,9 @@ export function parseCanonicalBase64(
     decodedByteLength: (value.length / 4) * 3 - padding
   };
 }
+
+export function canonicalBase64Bytes(value: CanonicalBase64): Uint8Array {
+  return Uint8Array.from(globalThis.atob(value.encoded), (character) =>
+    character.charCodeAt(0)
+  );
+}

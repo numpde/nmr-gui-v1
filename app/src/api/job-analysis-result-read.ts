@@ -1,4 +1,7 @@
-import { parseCanonicalBase64 } from "../protocol/canonical-base64";
+import {
+  canonicalBase64Bytes,
+  parseCanonicalBase64
+} from "../protocol/canonical-base64";
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
@@ -149,9 +152,7 @@ async function decodeSuccess(
   let canonicalResultBytes: Uint8Array;
   let fingerprint: Sha256Fingerprint;
   try {
-    canonicalResultBytes = decodeCanonicalBase64(
-      canonicalResult.encoded
-    );
+    canonicalResultBytes = canonicalBase64Bytes(canonicalResult);
     fingerprint = await sha256Fingerprint(canonicalResultBytes);
   } catch {
     return responseProcessingFailure(httpStatus);
@@ -173,11 +174,6 @@ async function decodeSuccess(
       canonicalResultBytes
     }
   };
-}
-
-function decodeCanonicalBase64(value: string): Uint8Array {
-  const decoded = globalThis.atob(value);
-  return Uint8Array.from(decoded, (character) => character.charCodeAt(0));
 }
 
 function malformedSuccess(httpStatus: number): JobAnalysisResultReadResult {
