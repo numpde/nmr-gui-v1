@@ -50,17 +50,22 @@ import {
   parseJsonWithUniqueObjectNames
 } from "../protocol/strict-json";
 import { isWellFormedUnicode } from "../protocol/unicode";
-import { getProblemResponseContract } from "./problem-response";
+import {
+  createProblemResponseContract,
+  getProblemResponseContract,
+  type ProblemResponseContract
+} from "./problem-response";
 import {
   getPublicComponentSchema as getComponentSchema,
-  PUBLIC_API_CONTRACT as publicApiContract,
+  PUBLIC_CONTRACT_SOURCE,
   requirePublicApiOperation,
   requireBoundedPublicStringExclusionContract,
   requireBoundedPublicStringSchemaContract,
   requirePublicComponentSchemaId,
   requirePublicOperationAction,
   requirePublicStringSchemaContract,
-  type PublicApiOperation
+  type PublicApiOperation,
+  type PublicContractSource
 } from "./public-contract-source";
 import { RequestInputError } from "./request-input-error";
 const AUTHENTICATION_VERIFICATION_PATH_TEMPLATE =
@@ -298,28 +303,38 @@ type AuthenticationVerificationOperation = {
   };
 };
 
-export function getAuthenticationVerificationOperation(): AuthenticationVerificationOperation {
-  const pathItem = publicApiContract.paths[AUTHENTICATION_VERIFICATION_PATH_TEMPLATE];
+export function createAuthenticationVerificationOperation(
+  source: PublicContractSource
+): AuthenticationVerificationOperation {
+  const pathItem = source.getPathItem(AUTHENTICATION_VERIFICATION_PATH_TEMPLATE);
   if (!isRecord(pathItem) || pathItem.parameters !== undefined) {
     throw new Error(
       "API contract authentication-verification path must not declare parameters."
     );
   }
-  const operation = getContractGetOperation(
+  const operation = source.getOperation(
     AUTHENTICATION_VERIFICATION_PATH_TEMPLATE,
-    "authentication-verification"
+    "get"
   );
+  if (operation === undefined) {
+    throw new Error(
+      "API contract authentication-verification operation must remain an exact signed no-content boundary."
+    );
+  }
   const maxResponseBytes = operation["x-nmr-max-response-bytes"];
   if (
     operation["x-nmr-route-name"] !== "authentication_verify" ||
-    !operationRequiresNmrHttpSignatures(operation) ||
+    !operationRequiresNmrHttpSignatures(operation, source.security) ||
     operation["x-nmr-requires-content-digest"] !== false ||
     operation["x-nmr-max-body-bytes"] !== 0 ||
     operation["x-nmr-max-query-bytes"] !== 0 ||
     !isPositiveInteger(maxResponseBytes) ||
     operation.parameters !== undefined ||
     operation.requestBody !== undefined ||
-    !hasAuthenticationVerificationResponses(operation) ||
+    !hasAuthenticationVerificationResponses(
+      operation,
+      createProblemResponseContract(source)
+    ) ||
     !hasOnlyAuthenticationVerificationExtensions(operation)
   ) {
     throw new Error(
@@ -336,6 +351,13 @@ export function getAuthenticationVerificationOperation(): AuthenticationVerifica
       maxResponseBytes
     }
   };
+}
+
+const AUTHENTICATION_VERIFICATION_OPERATION =
+  createAuthenticationVerificationOperation(PUBLIC_CONTRACT_SOURCE);
+
+export function getAuthenticationVerificationOperation(): AuthenticationVerificationOperation {
+  return AUTHENTICATION_VERIFICATION_OPERATION;
 }
 
 export function getJobListOperation(): ApiOperation<"GET"> {
@@ -1064,9 +1086,11 @@ function hasResponseEntries(
   );
 }
 
-function hasReviewedProblemResponseRefs(responses: unknown): boolean {
+function hasReviewedProblemResponseRefs(
+  responses: unknown,
+  problemContract: ProblemResponseContract = getProblemResponseContract()
+): boolean {
   if (!isRecord(responses)) return false;
-  const problemContract = getProblemResponseContract();
   const problemResponses = Object.entries(responses).filter(
     ([status]) => !/^2[0-9]{2}$/.test(status)
   );
@@ -2086,11 +2110,7 @@ function hasRequiredContentDigestHeader(parameters: unknown): boolean {
   if (!declaresHeader) {
     return false;
   }
-  const components = publicApiContract.components;
-  if (!isRecord(components) || !isRecord(components.parameters)) {
-    return false;
-  }
-  const parameter = components.parameters.ContentDigestHeader;
+  const parameter = PUBLIC_CONTRACT_SOURCE.getParameter("ContentDigestHeader");
   return (
     isRecord(parameter) &&
     parameter.name === "Content-Digest" &&
@@ -2245,14 +2265,15 @@ function hasExactJsonContentSchemaRef(
 }
 
 function hasAuthenticationVerificationResponses(
-  operation: PublicApiOperation
+  operation: PublicApiOperation,
+  problemContract: ProblemResponseContract
 ): boolean {
   const responses = operation.responses;
   if (
     !isRecord(responses) ||
     !hasOnlySuccessResponseStatuses(responses, ["204"]) ||
     !hasResponseEntries(responses, ["204", "401", "default"]) ||
-    !hasReviewedProblemResponseRefs(responses)
+    !hasReviewedProblemResponseRefs(responses, problemContract)
   ) {
     return false;
   }
@@ -2887,11 +2908,12 @@ function isPlainJsonObject(
 }
 
 function operationRequiresNmrHttpSignatures(
-  operation: PublicApiOperation
+  operation: PublicApiOperation,
+  defaultSecurity: unknown = PUBLIC_CONTRACT_SOURCE.security
 ): boolean {
   return requiresNmrHttpSignatures(
     operation.security === undefined
-      ? publicApiContract.security
+      ? defaultSecurity
       : operation.security
   );
 }

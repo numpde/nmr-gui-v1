@@ -8,10 +8,10 @@ import {
   type ProblemResponseContract
 } from "../../../src/api/problem-response";
 import {
-  createPublicContractComponentSource,
-  PUBLIC_API_CONTRACT,
+  createPublicContractSource,
+  PUBLIC_CONTRACT_SOURCE,
   readPublicStringExclusionContract,
-  type PublicContractComponentSource
+  type PublicContractSource
 } from "../../../src/api/public-contract-source";
 
 const decodeProblem = (
@@ -376,7 +376,7 @@ describe("source boundary modules", () => {
 });
 
 function problemSchemaProperty(
-  source: PublicContractComponentSource,
+  source: PublicContractSource,
   schemaName: string,
   propertyName: string
 ): Record<string, unknown> {
@@ -390,10 +390,32 @@ function problemSchemaProperty(
 }
 
 function clonedComponentSource(): {
-  source: PublicContractComponentSource;
+  source: PublicContractSource;
 } {
-  const contract = structuredClone(PUBLIC_API_CONTRACT);
-  return { source: createPublicContractComponentSource(contract) };
+  const schemaNames = [
+    "InputProblemDetailsV1",
+    "NonEmptyText",
+    "ProblemDetailsV1"
+  ];
+  const responseNames = ["InputProblemResponse", "ProblemResponse"];
+  const schemas = Object.fromEntries(
+    schemaNames.map((name) => [
+      name,
+      structuredClone(PUBLIC_CONTRACT_SOURCE.getSchema(name))
+    ])
+  );
+  const responses = Object.fromEntries(
+    responseNames.map((name) => [
+      name,
+      structuredClone(PUBLIC_CONTRACT_SOURCE.getResponse(name))
+    ])
+  );
+  return {
+    source: createPublicContractSource({
+      paths: {},
+      components: { schemas, responses }
+    })
+  };
 }
 
 function decodeProblemWith(

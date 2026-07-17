@@ -4,11 +4,11 @@ import { parseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 import { isWellFormedUnicode, utf8ByteLength } from "../protocol/unicode";
 
 import {
-  PUBLIC_CONTRACT_COMPONENT_SOURCE,
+  PUBLIC_CONTRACT_SOURCE,
   readPublicStringExclusionContract,
   readPublicStringSchemaContract,
   readPublicStringShape,
-  type PublicContractComponentSource,
+  type PublicContractSource,
   type PublicStringExclusionContract,
   type PublicStringSchemaContract
 } from "./public-contract-source";
@@ -78,7 +78,7 @@ export type ProblemResponseEvidence = {
 };
 
 export function createProblemResponseContract(
-  source: PublicContractComponentSource
+  source: PublicContractSource
 ): ProblemResponseContract {
   const shape = readAdmittedProblemResponseShape(source);
   return Object.freeze({
@@ -102,7 +102,7 @@ export function createProblemResponseContract(
 }
 
 const PROBLEM_RESPONSE_CONTRACT = createProblemResponseContract(
-  PUBLIC_CONTRACT_COMPONENT_SOURCE
+  PUBLIC_CONTRACT_SOURCE
 );
 
 export function getProblemResponseContract(): ProblemResponseContract {
@@ -299,7 +299,7 @@ function problemFromInformativeJson(
 }
 
 function readAdmittedProblemResponseShape(
-  source: PublicContractComponentSource
+  source: PublicContractSource
 ): AdmittedProblemResponseShape {
   const standardResponse = requireProblemResponseComponent(
     source,
@@ -382,7 +382,7 @@ type ProblemResponseBoundary = Readonly<{
 }>;
 
 function requireProblemResponseComponent(
-  source: PublicContractComponentSource,
+  source: PublicContractSource,
   responseName: string,
   schemaName: string
 ): ProblemResponseBoundary {
@@ -430,7 +430,7 @@ function requireProblemResponseComponent(
 }
 
 function requireClosedProblemSchema(
-  source: PublicContractComponentSource,
+  source: PublicContractSource,
   schemaName: string,
   keys: readonly string[]
 ): Record<string, unknown> {

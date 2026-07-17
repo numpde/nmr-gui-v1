@@ -6,8 +6,15 @@ import {
   type SignedAuthenticationVerificationRequest
 } from "../../../src/api/authentication-verification";
 import { createApiClient } from "../../../src/api/client";
-import { getAuthenticationVerificationOperation } from "../../../src/api/contract";
-import { requirePublicApiOperation } from "../../../src/api/public-contract-source";
+import {
+  createAuthenticationVerificationOperation,
+  getAuthenticationVerificationOperation
+} from "../../../src/api/contract";
+import {
+  createPublicContractSource,
+  PUBLIC_CONTRACT_SOURCE,
+  type PublicContractSource
+} from "../../../src/api/public-contract-source";
 
 const SIGNED_GET: SignedAuthenticationVerificationRequest = {
   method: "GET",
@@ -35,49 +42,42 @@ describe("authentication verification", () => {
   });
 
   it("accepts additive Problem responses but not a new success meaning", () => {
-    const responses = requirePublicApiOperation(
+    const source = clonedAuthenticationContractSource();
+    const responses = source.getOperation(
       "/v1/authentication/verify",
       "get"
-    ).responses as Record<string, unknown>;
+    )?.responses as Record<string, unknown>;
     responses["418"] = {
       $ref: "#/components/responses/ProblemResponse"
     };
-    try {
-      expect(getAuthenticationVerificationOperation().success.httpStatus).toBe(204);
-      responses["200"] = { description: "Unexpected success" };
-      expect(() => getAuthenticationVerificationOperation()).toThrow(
-        "exact signed no-content boundary"
-      );
-    } finally {
-      delete responses["418"];
-      delete responses["200"];
-    }
+    expect(createAuthenticationVerificationOperation(source).success.httpStatus)
+      .toBe(204);
+    responses["200"] = { description: "Unexpected success" };
+    expect(() => createAuthenticationVerificationOperation(source)).toThrow(
+      "exact signed no-content boundary"
+    );
   });
 
   it("rejects invalid or misclassified Problem response entries", () => {
-    const responses = requirePublicApiOperation(
+    const source = clonedAuthenticationContractSource();
+    const responses = source.getOperation(
       "/v1/authentication/verify",
       "get"
-    ).responses as Record<string, unknown>;
+    )?.responses as Record<string, unknown>;
     const original400 = responses["400"];
-    try {
-      responses["400"] = {
-        $ref: "#/components/responses/ProblemResponse"
-      };
-      expect(() => getAuthenticationVerificationOperation()).toThrow(
-        "exact signed no-content boundary"
-      );
-      responses["400"] = original400;
-      responses["not-a-status"] = {
-        $ref: "#/components/responses/ProblemResponse"
-      };
-      expect(() => getAuthenticationVerificationOperation()).toThrow(
-        "exact signed no-content boundary"
-      );
-    } finally {
-      responses["400"] = original400;
-      delete responses["not-a-status"];
-    }
+    responses["400"] = {
+      $ref: "#/components/responses/ProblemResponse"
+    };
+    expect(() => createAuthenticationVerificationOperation(source)).toThrow(
+      "exact signed no-content boundary"
+    );
+    responses["400"] = original400;
+    responses["not-a-status"] = {
+      $ref: "#/components/responses/ProblemResponse"
+    };
+    expect(() => createAuthenticationVerificationOperation(source)).toThrow(
+      "exact signed no-content boundary"
+    );
   });
 
   it("builds the verification URL from the reviewed operation", () => {
@@ -171,6 +171,32 @@ describe("authentication verification", () => {
     });
   });
 });
+
+function clonedAuthenticationContractSource(): PublicContractSource {
+  const path = "/v1/authentication/verify";
+  const schemaNames = ["InputProblemDetailsV1", "ProblemDetailsV1"];
+  const responseNames = ["InputProblemResponse", "ProblemResponse"];
+  return createPublicContractSource({
+    paths: {
+      [path]: structuredClone(PUBLIC_CONTRACT_SOURCE.getPathItem(path))
+    },
+    security: structuredClone(PUBLIC_CONTRACT_SOURCE.security),
+    components: {
+      schemas: Object.fromEntries(
+        schemaNames.map((name) => [
+          name,
+          structuredClone(PUBLIC_CONTRACT_SOURCE.getSchema(name))
+        ])
+      ),
+      responses: Object.fromEntries(
+        responseNames.map((name) => [
+          name,
+          structuredClone(PUBLIC_CONTRACT_SOURCE.getResponse(name))
+        ])
+      )
+    }
+  });
+}
 
 function problemResponse(httpStatus: number, title: string): Response {
   return new Response(

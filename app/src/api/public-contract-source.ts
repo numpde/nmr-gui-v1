@@ -28,7 +28,14 @@ export type PublicApiOperation = {
 
 export type PublicApiMethod = "get" | "patch" | "post" | "put";
 
-export type PublicContractComponentSource = Readonly<{
+export type PublicContractSource = Readonly<{
+  security: unknown;
+  getPathItem: (path: string) => Record<string, unknown> | undefined;
+  getOperation: (
+    path: string,
+    method: PublicApiMethod
+  ) => PublicApiOperation | undefined;
+  getParameter: (name: string) => Record<string, unknown> | undefined;
   getSchema: (name: string) => Record<string, unknown> | undefined;
   getResponse: (name: string) => Record<string, unknown> | undefined;
 }>;
@@ -54,15 +61,23 @@ export type PublicStringExclusionContract = Readonly<PublicStringShape & {
   matches: (value: unknown) => value is string;
 }>;
 
-export const PUBLIC_API_CONTRACT = readPublicApiContract(apiContract);
-export const PUBLIC_CONTRACT_COMPONENT_SOURCE =
-  createPublicContractComponentSource(PUBLIC_API_CONTRACT);
+const PUBLIC_API_CONTRACT = readPublicApiContract(apiContract);
+export const PUBLIC_CONTRACT_SOURCE =
+  createPublicContractSource(PUBLIC_API_CONTRACT);
 
-export function createPublicContractComponentSource(
+export function createPublicContractSource(
   value: unknown
-): PublicContractComponentSource {
+): PublicContractSource {
   const contract = readPublicApiContract(value);
   return Object.freeze({
+    security: contract.security,
+    getPathItem: (path: string) => getPublicPathItem(contract, path),
+    getOperation: (path: string, method: PublicApiMethod) => {
+      const operation = getPublicPathItem(contract, path)?.[method];
+      return isRecord(operation) ? operation as PublicApiOperation : undefined;
+    },
+    getParameter: (name: string) =>
+      getPublicComponent(contract, "parameters", name),
     getSchema: (name: string) =>
       getPublicComponent(contract, "schemas", name),
     getResponse: (name: string) =>
@@ -74,13 +89,13 @@ export function requirePublicApiOperation(
   path: string,
   method: PublicApiMethod
 ): PublicApiOperation {
-  const pathItem = PUBLIC_API_CONTRACT.paths[path];
-  if (!isRecord(pathItem) || !isRecord(pathItem[method])) {
+  const operation = PUBLIC_CONTRACT_SOURCE.getOperation(path, method);
+  if (operation === undefined) {
     throw new Error(
       `Public API contract does not expose ${method.toUpperCase()} ${path}.`
     );
   }
-  return pathItem[method] as PublicApiOperation;
+  return operation;
 }
 
 export function requirePublicOperationAction(
@@ -99,18 +114,26 @@ export function requirePublicOperationAction(
 export function getPublicComponentSchema(
   name: string
 ): Record<string, unknown> | undefined {
-  return PUBLIC_CONTRACT_COMPONENT_SOURCE.getSchema(name);
+  return PUBLIC_CONTRACT_SOURCE.getSchema(name);
 }
 
 export function getPublicComponentResponse(
   name: string
 ): Record<string, unknown> | undefined {
-  return PUBLIC_CONTRACT_COMPONENT_SOURCE.getResponse(name);
+  return PUBLIC_CONTRACT_SOURCE.getResponse(name);
+}
+
+function getPublicPathItem(
+  contract: PublicApiContract,
+  path: string
+): Record<string, unknown> | undefined {
+  const pathItem = contract.paths[path];
+  return isRecord(pathItem) ? pathItem : undefined;
 }
 
 function getPublicComponent(
   contract: PublicApiContract,
-  group: "responses" | "schemas",
+  group: "parameters" | "responses" | "schemas",
   name: string
 ): Record<string, unknown> | undefined {
   const components = contract.components;
