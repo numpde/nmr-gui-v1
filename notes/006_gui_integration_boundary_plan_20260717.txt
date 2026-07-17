@@ -66,14 +66,19 @@ containers and orphans. Every container must carry this checkout's expected
 Compose working-directory label. A missing or foreign label returns 2; never
 converge, report ready, or tear down another checkout's project.
 
-`up`, `status`, and `down` repeat this guard at their action boundary because an
+Project ownership is a GUI lifecycle invariant, not an integration-only guard.
+The existing edge-routed up/down targets and every integration operation enforce
+it before trusting project state.
+
+`up`, `status`, and `down` recheck ownership at their action boundary because an
 earlier check is not a lease. Status ignores stopped same-checkout residue, but
 an additional active project container or service is drift.
 
-This prevents sequential wrong-checkout destruction; it does not make parallel
-same-daemon checkouts or concurrent first activation safe. Do not add an
-integration-only lock. If serialization becomes supported, the existing GUI
-lifecycle targets must own the same daemon-global lane lock.
+This refuses sequential wrong-checkout takeover. Concurrent lifecycle calls and
+simultaneous first activation remain unsupported. Do not add an integration-only
+lock: attached operator up could bypass it, while sharing it for the attached
+process lifetime would block legitimate inspection and teardown. A future
+concurrency contract must redesign the whole lane lifecycle.
 
 Revision and build admission
 ----------------------------
@@ -83,11 +88,15 @@ Each check owns its lane's revision and read-only build admission:
 - Dev admits the current mutable worktree because live editing is the lane's
   purpose. It makes no immutable-revision claim.
 - Web admits only a clean checkout. The final image records the admitted HEAD,
-  and up rechecks cleanliness before starting it. Web status requires a clean
-  checkout and the same immutable revision on the running image.
+  and up rechecks cleanliness before starting it. Web status requires the same
+  immutable revision on the running image; later uncommitted edits block the
+  next convergence but do not invalidate the deployed commit.
 
 Do not compare a running image ID with a mutable local tag. The revision label
-is the explicit deployment receipt. Both checks validate inputs and locally
+is the explicit deployment receipt. Only an integration build may stamp an
+admitted revision; the ordinary developer build records that it is unadmitted.
+If the post-build cleanliness check fails, integration up does not start that
+image and the next attempt rebuilds it. Both checks validate inputs and locally
 required build prerequisites without building, pulling, or requiring a
 generated GUI image that up can create.
 
@@ -101,25 +110,29 @@ Operation contract
 ```text
 check    Finite, noninteractive, read-only admission. Validate Docker and
          checkout ownership, handoff, rendered topology, revision, and build
-         prerequisites. Do not change the checkout or deployed state.
+         prerequisites. Do not build, pull, create networks, or create or start
+         containers.
 
-up       Run check, then delegate builds and convergence to dev/up or web/up.
-         Require the prepared network, return after bounded healthy readiness,
-         and converge safely when repeated.
+up       Run check, then reuse the lane's existing build targets and Compose
+         definition for detached convergence. Require the prepared network,
+         return after bounded healthy readiness, and converge safely when
+         repeated.
 
 status   Finite, noninteractive, read-only proof of the requested projection:
-         checkout ownership; one expected active service; handed origin;
-         handed network and required alias; running and healthy state; and,
-         for web, the admitted revision.
+         checkout ownership; one expected active service; desired Compose
+         service hash; handed origin; handed network and required alias;
+         running and healthy state; and, for web, the admitted revision.
 
 down     Delegate to dev/down or web/down under the handed Docker context.
          Absence is success. Remove only the owned GUI lane, never shared
          networks, images, credentials, or a foreign project.
 ```
 
-Status compares only these integration facts, not every command, mount, image,
-or other Compose field. Dev source is intentionally mutable. Neither lane probes
-the public route; routed readiness remains an edge responsibility.
+The desired Compose service hash and the container's Compose label prove the
+complete Compose-managed service shape without teaching the checker its fields.
+Explicit handoff checks provide useful drift diagnostics. Dev source contents
+remain intentionally mutable. Neither lane probes the public route; routed
+readiness remains an edge responsibility.
 
 Readiness and failure
 ---------------------
@@ -134,14 +147,17 @@ capability of the pinned nginx image before relying on it. Health proves only
 that the GUI serves HTTP inside its container. It neither calls the API nor
 proves edge routing.
 
-`dev/up` and `web/up` use detached Compose convergence with a bounded health
-wait. A failed wait returns nonzero and may leave the container for diagnosis;
-the GUI does not claim rollback. The coordinator stops at the owning failure,
-reports completed stages, and relies on a corrected rerun to converge.
+Integration up uses detached Compose convergence with a bounded health wait.
+The existing operator up targets retain their attached behavior. Both surfaces
+reuse the same lane definition and build targets; neither calls the other as a
+mode switch. A failed integration wait returns nonzero and may leave the
+container for diagnosis; the GUI does not claim rollback. The coordinator stops
+at the owning failure, reports completed stages, and relies on a corrected rerun
+to converge.
 
-Each public `check`, `status`, and `down` has one operation-wide
-deadline covering all Docker and Compose children. Own the three budgets once;
-do not wrap every subprocess or impose an overall build deadline.
+Each public `check`, `status`, and `down` has one operation-wide deadline
+covering all Docker and Compose children. Own the three budgets once; do not
+wrap every subprocess or impose an overall build deadline.
 
 Exit status is the machine contract:
 
@@ -157,16 +173,19 @@ Diagnostics are streamed for humans; the coordinator does not parse them.
 Sources of truth
 ----------------
 
-- Existing Make lifecycle targets own build and convergence commands.
-- Rendered Compose owns desired service topology.
+- Existing Make build targets own image construction.
+- Existing lane Compose definitions own service construction.
+- Operator up owns attached operation; integration up owns detached convergence.
+- Rendered Compose service hashes own desired service shape.
 - Docker inspection owns observed runtime state and checkout labels.
 - The shared runtime-origin validator owns canonical origin validation.
 - Git owns the admitted web revision; the final image records it.
 
 The eight Make targets are thin adapters. Add one narrow state checker that
-consumes rendered Compose and Docker JSON, derives the integration facts above,
-and compares desired with observed state. It must not own a parallel lane
-manifest, invoke builds, converge containers, or grow into a deployment engine.
+consumes rendered Compose JSON, desired service hashes, and Docker JSON, derives
+the integration facts above, and compares desired with observed state. It must
+not own a parallel lane manifest, invoke builds, converge containers, or grow
+into a deployment engine.
 
 Do not add coordinator-facing build, config, log, Compose, container, image, or
 health-tuning targets.
@@ -178,8 +197,8 @@ Implementation plan
    rendered edge lanes.
 2. Add Docker authority, checkout ownership, lane-appropriate revision/build
    admission, and web image revision provenance.
-3. Make the existing up targets detached and bounded on health; separate
-   network-name admission from up-time existence.
+3. Add integration-owned detached convergence with bounded health; preserve
+   attached operator up and separate network admission from up-time existence.
 4. Add the state checker, eight thin adapters, and concise coordinator-interface
    help which states that the current wizard uses only check/up.
 5. Protect behavior at three levels: pure desired/observed fixtures; table-driven
@@ -198,8 +217,8 @@ Acceptance
 - Check succeeds before the handed network exists and changes no durable state.
 - Every operation refuses a same-named project owned by another checkout.
 - Up returns after bounded readiness and is repeatable.
-- Status accepts only the healthy projection matching the current handoff;
-  web also rejects an uncommitted checkout or older image revision.
+- Status requires the desired Compose service hash and current handoff; web also
+  rejects an older admitted image revision.
 - Down is repeatable, bounded, and removes only its owned GUI lane.
 - The coordinator needs only target names, the three handoff values, streamed
   diagnostics, and exit status.
@@ -207,4 +226,5 @@ Acceptance
 
 Non-goals are `dev/solo` coordination, public routing, TLS, shared-network
 creation, API/business probes, cross-repository rollback, release history,
-remote Docker, parallel same-daemon checkouts, and a second attached up mode.
+remote Docker, parallel same-daemon checkouts, and changing operator up into a
+coordinator interface.
