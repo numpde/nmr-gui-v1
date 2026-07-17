@@ -15,7 +15,6 @@ import {
   buildProjectListPath,
   getProjectListOperation,
   PROJECT_ITEM_KEYS,
-  PROJECT_LIST_MAX_ITEMS,
   PROJECT_LIST_RESPONSE_KEYS,
   PROJECT_LIST_RESPONSE_SCHEMA_ID,
   parseProjectListRequestUrl,
@@ -93,7 +92,6 @@ function decodeProjectListSuccess(
       !hasExactKeys(value, PROJECT_LIST_RESPONSE_KEYS) ||
       value.schema_id !== PROJECT_LIST_RESPONSE_SCHEMA_ID ||
       !Array.isArray(value.projects) ||
-      value.projects.length > PROJECT_LIST_MAX_ITEMS ||
       value.projects.length > requestedLimit ||
       !isProjectListCursorTokenOrNull(value.next_cursor)
     ) {

@@ -178,9 +178,13 @@ export const JOB_CREATE_RESPONSE_KEYS = [
   "request_fingerprint",
   "specification_fingerprint"
 ] as const;
+const JOB_LIST_PAGINATION = requireListPaginationContract(
+  JOB_LIST_PATH_TEMPLATE,
+  "job-list"
+);
 export const JOB_LIST_RESPONSE_SCHEMA_ID = "nmr.job.list.response.v1";
-export const JOB_LIST_DEFAULT_LIMIT = 50;
-export const JOB_LIST_MAX_ITEMS = 100;
+export const JOB_LIST_DEFAULT_LIMIT = JOB_LIST_PAGINATION.defaultLimit;
+export const JOB_LIST_MAX_ITEMS = JOB_LIST_PAGINATION.maxItems;
 export const JOB_LIST_RESPONSE_KEYS = [
   "schema_id",
   "project_ref",
@@ -227,8 +231,12 @@ export const PROJECT_LIST_RESPONSE_KEYS = [
   "next_cursor"
 ] as const;
 export const PROJECT_ITEM_KEYS = ["project_ref"] as const;
-export const PROJECT_LIST_DEFAULT_LIMIT = 50;
-export const PROJECT_LIST_MAX_ITEMS = 100;
+const PROJECT_LIST_PAGINATION = requireListPaginationContract(
+  PROJECT_LIST_PATH_TEMPLATE,
+  "project-list"
+);
+export const PROJECT_LIST_DEFAULT_LIMIT = PROJECT_LIST_PAGINATION.defaultLimit;
+export const PROJECT_LIST_MAX_ITEMS = PROJECT_LIST_PAGINATION.maxItems;
 export const ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID =
   "nmr.analysis_kind.list.response.v1";
 export const ANALYSIS_KIND_LIST_RESPONSE_KEYS = [
@@ -238,8 +246,14 @@ export const ANALYSIS_KIND_LIST_RESPONSE_KEYS = [
   "next_cursor"
 ] as const;
 export const ANALYSIS_KIND_ITEM_KEYS = ["analysis_kind_ref", "name"] as const;
-export const ANALYSIS_KIND_LIST_DEFAULT_LIMIT = 50;
-export const ANALYSIS_KIND_LIST_MAX_ITEMS = 100;
+const ANALYSIS_KIND_LIST_PAGINATION = requireListPaginationContract(
+  ANALYSIS_KIND_LIST_PATH_TEMPLATE,
+  "analysis-kind-list"
+);
+export const ANALYSIS_KIND_LIST_DEFAULT_LIMIT =
+  ANALYSIS_KIND_LIST_PAGINATION.defaultLimit;
+export const ANALYSIS_KIND_LIST_MAX_ITEMS =
+  ANALYSIS_KIND_LIST_PAGINATION.maxItems;
 export const JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID =
   "nmr.job.analysis_result.list.response.v1";
 export const JOB_ANALYSIS_RESULT_LIST_RESPONSE_KEYS = [
@@ -256,8 +270,14 @@ export const ANALYSIS_RESULT_LIST_ITEM_KEYS = [
   "result_byte_length",
   "created_at"
 ] as const;
-export const JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS = 100;
-export const JOB_ANALYSIS_RESULT_LIST_DEFAULT_LIMIT = 50;
+const JOB_ANALYSIS_RESULT_LIST_PAGINATION = requireListPaginationContract(
+  JOB_ANALYSIS_RESULT_LIST_PATH_TEMPLATE,
+  "job-analysis-result-list"
+);
+export const JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS =
+  JOB_ANALYSIS_RESULT_LIST_PAGINATION.maxItems;
+export const JOB_ANALYSIS_RESULT_LIST_DEFAULT_LIMIT =
+  JOB_ANALYSIS_RESULT_LIST_PAGINATION.defaultLimit;
 export const JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID =
   "nmr.job.analysis_result.read.response.v1";
 export const JOB_ANALYSIS_RESULT_READ_RESPONSE_KEYS = [
@@ -821,6 +841,34 @@ function getContractGetOperation(
     );
   }
   return pathItem.get as PublicApiOperation;
+}
+
+type ListPaginationContract = Readonly<{
+  defaultLimit: number;
+  maxItems: number;
+}>;
+
+function requireListPaginationContract(
+  pathTemplate: string,
+  operationName: string
+): ListPaginationContract {
+  const operation = getContractGetOperation(pathTemplate, operationName);
+  const schema = getQueryParameterSchema(operation.parameters, "limit");
+  const defaultLimit = schema?.default;
+  const maxItems = schema?.maximum;
+  if (
+    !hasOptionalQueryParameter(operation.parameters, "limit") ||
+    schema?.type !== "integer" ||
+    schema.minimum !== 1 ||
+    !isPositiveInteger(defaultLimit) ||
+    !isPositiveInteger(maxItems) ||
+    defaultLimit > maxItems
+  ) {
+    throw new Error(
+      `API contract ${operationName} operation must publish valid pagination limits.`
+    );
+  }
+  return { defaultLimit, maxItems };
 }
 
 function assertDiscoveryGetOperation(

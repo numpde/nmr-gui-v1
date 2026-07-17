@@ -23,7 +23,6 @@ import {
   buildJobAnalysisResultListPath,
   getAnalysisResultMaxBytes,
   getJobAnalysisResultListOperation,
-  JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS,
   JOB_ANALYSIS_RESULT_LIST_RESPONSE_KEYS,
   JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
   parseJobAnalysisResultListRequestUrl,
@@ -123,7 +122,6 @@ function decodeSuccess(
       !isJobRef(value.job_ref) ||
       value.job_ref !== scope.jobRef ||
       !Array.isArray(value.results) ||
-      value.results.length > JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS ||
       value.results.length > scope.limit ||
       !isAnalysisResultListCursorTokenOrNull(value.next_cursor)
     ) {

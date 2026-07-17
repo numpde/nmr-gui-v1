@@ -20,7 +20,6 @@ import {
 } from "../protocol/object-shape";
 import {
   ANALYSIS_KIND_ITEM_KEYS,
-  ANALYSIS_KIND_LIST_MAX_ITEMS,
   ANALYSIS_KIND_LIST_RESPONSE_KEYS,
   ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
   buildAnalysisKindListPath,
@@ -110,7 +109,6 @@ function decodeAnalysisKindListSuccess(
       !isResourceRef(value.project_ref) ||
       value.project_ref !== scope.projectRef ||
       !Array.isArray(value.analysis_kinds) ||
-      value.analysis_kinds.length > ANALYSIS_KIND_LIST_MAX_ITEMS ||
       value.analysis_kinds.length > scope.limit ||
       !isAnalysisKindListCursorTokenOrNull(value.next_cursor)
     ) {
