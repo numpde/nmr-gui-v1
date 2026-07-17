@@ -167,14 +167,6 @@ def env_value(inspection: dict[str, Any], key: str) -> str | None:
     return matches[0] if matches else None
 
 
-def is_active(inspection: dict[str, Any]) -> bool:
-    state = require_mapping(inspection.get("State"), "container State")
-    status = state.get("Status")
-    if not isinstance(status, str):
-        invalid("Container State.Status must be a string.")
-    return status not in {"created", "exited", "dead"}
-
-
 def assert_status(args: argparse.Namespace) -> None:
     if not args.receipt_label or not args.receipt_value:
         invalid("Runtime receipt label and value must be nonempty.")
@@ -191,13 +183,12 @@ def assert_status(args: argparse.Namespace) -> None:
 
     inspections = require_inspections(load_json(args.inspect))
     assert_ownership(inspections, args.project, args.working_dir)
-    active = [inspection for inspection in inspections if is_active(inspection)]
-    if not active:
-        drift(f"Compose project {args.project} is absent or stopped.")
-    if len(active) != 1:
-        drift(f"Compose project {args.project} has {len(active)} active containers; expected one.")
+    if len(inspections) != 1:
+        drift(
+            f"Compose project {args.project} has {len(inspections)} containers; expected one."
+        )
 
-    inspection = active[0]
+    inspection = inspections[0]
     name = container_name(inspection)
     labels = labels_of(inspection)
     if labels.get(SERVICE_LABEL) != args.service:

@@ -214,7 +214,7 @@ class IntegrationStateTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("network handoff", result.stderr)
 
-    def test_status_ignores_stopped_same_checkout_residue(self) -> None:
+    def test_status_rejects_stopped_same_checkout_residue(self) -> None:
         stopped = inspected_container(status="exited", service="old")
         result = self.run_checker(
             "status",
@@ -222,7 +222,8 @@ class IntegrationStateTest(unittest.TestCase):
             inspect=[stopped, inspected_container()],
             extra=self.status_args(),
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("2 containers", result.stderr)
 
     def test_status_reports_runtime_drift_as_not_ready(self) -> None:
         cases: list[tuple[str, dict[str, object], str]] = []
@@ -271,7 +272,7 @@ class IntegrationStateTest(unittest.TestCase):
             extra=self.status_args(),
         )
         self.assertEqual(result.returncode, 1)
-        self.assertIn("2 active containers", result.stderr)
+        self.assertIn("2 containers", result.stderr)
 
 
 if __name__ == "__main__":
