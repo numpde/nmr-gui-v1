@@ -1,12 +1,12 @@
 import { requirePublicStringSchemaContract } from "./public-contract-source";
 
-export const JOB_LIST_CURSOR_PATTERN =
+const JOB_LIST_CURSOR_PATTERN =
   requirePublicStringSchemaContract("JobListCursorToken").pattern;
-export const PROJECT_LIST_CURSOR_PATTERN =
+const PROJECT_LIST_CURSOR_PATTERN =
   requirePublicStringSchemaContract("ProjectListCursorToken").pattern;
-export const ANALYSIS_KIND_LIST_CURSOR_PATTERN =
+const ANALYSIS_KIND_LIST_CURSOR_PATTERN =
   requirePublicStringSchemaContract("AnalysisKindListCursorToken").pattern;
-export const ANALYSIS_RESULT_LIST_CURSOR_PATTERN =
+const ANALYSIS_RESULT_LIST_CURSOR_PATTERN =
   requirePublicStringSchemaContract("AnalysisResultListCursorToken").pattern;
 
 const JOB_LIST_CURSOR_RE = new RegExp(JOB_LIST_CURSOR_PATTERN);

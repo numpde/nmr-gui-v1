@@ -5,8 +5,8 @@ const JOB_REF_PREFIX = "job:";
 declare const JOB_REF_TYPE: unique symbol;
 
 const JOB_REF_CONTRACT = requireBoundedPublicStringSchemaContract("JobRef");
-export const JOB_REF_MAX_LENGTH = JOB_REF_CONTRACT.maxLength;
-export const JOB_REF_MIN_LENGTH = JOB_REF_CONTRACT.minLength;
+const JOB_REF_MAX_LENGTH = JOB_REF_CONTRACT.maxLength;
+const JOB_REF_MIN_LENGTH = JOB_REF_CONTRACT.minLength;
 export const JOB_REF_PATTERN = JOB_REF_CONTRACT.pattern;
 
 const JOB_REF_RE = new RegExp(JOB_REF_PATTERN);

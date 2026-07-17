@@ -2,7 +2,7 @@ import { requirePublicStringSchemaContract } from "./public-contract-source";
 
 declare const ANALYSIS_RESULT_REF_TYPE: unique symbol;
 
-export const ANALYSIS_RESULT_REF_PATTERN =
+const ANALYSIS_RESULT_REF_PATTERN =
   requirePublicStringSchemaContract("AnalysisResultRef").pattern;
 
 const ANALYSIS_RESULT_REF_RE = new RegExp(ANALYSIS_RESULT_REF_PATTERN);

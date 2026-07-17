@@ -1,6 +1,6 @@
 import { requirePublicStringSchemaContract } from "./public-contract-source";
 
-export const RESOURCE_REF_PATTERN =
+const RESOURCE_REF_PATTERN =
   requirePublicStringSchemaContract("ResourceRef").pattern;
 
 const RESOURCE_REF_RE = new RegExp(RESOURCE_REF_PATTERN);

@@ -11,9 +11,9 @@ if (
 ) {
   throw new Error("API contract Fingerprint must have one canonical length.");
 }
-export const SHA256_FINGERPRINT_LENGTH =
+const SHA256_FINGERPRINT_LENGTH =
   SHA256_FINGERPRINT_CONTRACT.minLength;
-export const SHA256_FINGERPRINT_PATTERN = SHA256_FINGERPRINT_CONTRACT.pattern;
+const SHA256_FINGERPRINT_PATTERN = SHA256_FINGERPRINT_CONTRACT.pattern;
 
 const SHA256_FINGERPRINT_RE = new RegExp(SHA256_FINGERPRINT_PATTERN);
 
