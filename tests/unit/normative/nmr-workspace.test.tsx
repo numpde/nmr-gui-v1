@@ -1385,6 +1385,41 @@ describe("NMR workspace credential and signed workflows", () => {
     });
   });
 
+  it("shows an external Problem message without interpreting it", async () => {
+    const user = userEvent.setup();
+    const runAuthenticationVerification = vi.fn(
+      async (): Promise<AuthenticationVerificationResult> => ({
+        status: "problem",
+        httpStatus: 502,
+        problem: {
+          status: 502,
+          title: "Gateway could not reach the NMR API",
+          type: "urn:nmr-edge:problem:upstream-unavailable",
+          detail: "The API is unavailable or is not connected to the edge network."
+        },
+        contractIssues: ["request-id", "body"]
+      })
+    );
+    render(
+      <NmrWorkspace
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={{ runAuthenticationVerification }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await user.click(screen.getByRole("button", {
+      name: "Verify API authentication"
+    }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText(
+        "Problem (502): Gateway could not reach the NMR API: " +
+          "The API is unavailable or is not connected to the edge network."
+      ).length).toBeGreaterThan(0);
+    });
+  });
+
   it("persists opt-in verbose logging and redacts verification facts", async () => {
     const user = userEvent.setup();
     const log = vi.spyOn(console, "log").mockImplementation(() => {});

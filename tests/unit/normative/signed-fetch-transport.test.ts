@@ -243,6 +243,35 @@ describe("signed fetch transport", () => {
     });
   });
 
+  it("preserves an informative external Problem while reporting API-contract drift", async () => {
+    const response = new Response(JSON.stringify({
+      type: "urn:nmr-edge:problem:upstream-unavailable",
+      title: "Gateway could not reach the NMR API",
+      status: 502,
+      detail: "The API is unavailable or is not connected to the edge network."
+    }), {
+      status: 502,
+      headers: {
+        "content-type": "application/problem+json",
+        "cache-control": "no-store"
+      }
+    });
+
+    await expect(
+      executeSignedJsonFetch(request(), vi.fn(async () => response))
+    ).resolves.toEqual({
+      kind: "problem",
+      httpStatus: 502,
+      problem: {
+        status: 502,
+        title: "Gateway could not reach the NMR API",
+        type: "urn:nmr-edge:problem:upstream-unavailable",
+        detail: "The API is unavailable or is not connected to the edge network."
+      },
+      contractIssues: ["request-id", "body"]
+    });
+  });
+
   it.each([
     [undefined, "req-403"],
     ["request id", "req-403"],

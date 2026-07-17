@@ -436,7 +436,7 @@ async function performSignedFetch(
       bodyText
     );
     if (
-      decoded.source === "fallback" &&
+      decoded.source !== "problem-json" &&
       !problemContractIssues.includes("content-type")
     ) {
       problemContractIssues.push("body");
