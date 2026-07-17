@@ -77,7 +77,7 @@ describe("source boundary modules", () => {
     });
   });
 
-  it("decodes the closed input Problem shape only for its status class", () => {
+  it("admits input Problems authoritatively only for their status class", () => {
     const inputProblem = {
       status: 400,
       title: "Invalid request input",
@@ -101,23 +101,36 @@ describe("source boundary modules", () => {
       code: "invalid_project_ref",
       detail: "project_ref must identify a visible Project."
     });
-    expect(
-      decodeProblem(
-        403,
-        "application/problem+json",
-        JSON.stringify({ ...inputProblem, status: 403 })
-      )
-    ).toEqual({ status: 403, title: "HTTP 403" });
-    expect(
-      decodeProblem(
-        400,
-        "application/problem+json",
-        JSON.stringify({
-          ...inputProblem,
-          detail: "project_ref contains\u200bhidden formatting."
-        })
-      )
-    ).toEqual({ status: 400, title: "HTTP 400" });
+    const wrongStatusClass = decodeProblemResponseEnvelope(
+      403,
+      "application/problem+json",
+      JSON.stringify({ ...inputProblem, status: 403 })
+    );
+    expect(wrongStatusClass).toMatchObject({
+      source: "informative-problem-json",
+      problem: {
+        status: 403,
+        title: "Invalid request input",
+        type: "urn:nmr-api:problem:invalid-input",
+        detail: "project_ref must identify a visible Project."
+      }
+    });
+    const contractInvalidDetail = decodeProblemResponseEnvelope(
+      400,
+      "application/problem+json",
+      JSON.stringify({
+        ...inputProblem,
+        detail: "project_ref contains\u200bhidden formatting."
+      })
+    );
+    expect(contractInvalidDetail).toMatchObject({
+      source: "informative-problem-json",
+      problem: {
+        status: 400,
+        title: "Invalid request input",
+        detail: "project_ref contains\u200bhidden formatting."
+      }
+    });
   });
 
   it("derives the input-Problem status partition from the public contract", () => {
@@ -161,7 +174,7 @@ describe("source boundary modules", () => {
     inputTitle.maxLength = 4;
     try {
       expect(
-        decodeProblem(
+        decodeProblemResponseEnvelope(
           403,
           "application/problem+json",
           JSON.stringify({
@@ -172,7 +185,14 @@ describe("source boundary modules", () => {
             request_id: "req-403"
           })
         )
-      ).toEqual({ status: 403, title: "HTTP 403" });
+      ).toMatchObject({
+        source: "informative-problem-json",
+        problem: {
+          status: 403,
+          title: "Denied",
+          type: "urn:nmr-api:problem:denied"
+        }
+      });
     } finally {
       standardTitle.maxLength = standardMaximum;
       inputTitle.maxLength = inputMaximum;
@@ -284,7 +304,7 @@ describe("source boundary modules", () => {
           "application/problem+json",
           JSON.stringify(drift)
         ).source
-      ).toBe("fallback");
+      ).not.toBe("problem-json");
     }
   });
 });

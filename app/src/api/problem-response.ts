@@ -125,7 +125,7 @@ export function httpStatusProblem(status: number): ApiProblem {
 
 type DecodedProblemResponse = {
   problem: ApiProblem;
-  source: "problem-json" | "external-problem-json" | "fallback";
+  source: "problem-json" | "informative-problem-json" | "fallback";
 };
 
 type ContractProblemJson = {
@@ -141,11 +141,11 @@ type ContractInputProblemJson = ContractProblemJson & {
   detail: string;
 };
 
-type ExternalProblemJson = {
+type InformativeProblemJson = {
   status: number;
   title: string;
   type: string;
-  detail: string;
+  detail?: string;
 };
 
 export function decodeProblemResponseEnvelope(
@@ -167,18 +167,18 @@ function decodeProblemResponse(
       const parsed = parseJsonWithUniqueObjectNames(bodyText);
       if (isRecord(parsed)) {
         const authoritative = isContractProblemJson(shape, status, parsed);
-        const external =
-          !authoritative && isExternalProblemJson(shape, status, parsed);
+        const informative =
+          !authoritative && isInformativeProblemJson(status, parsed);
         return {
           problem: authoritative
             ? problemFromJson(status, parsed)
-            : external
-            ? problemFromExternalJson(status, parsed)
+            : informative
+            ? problemFromInformativeJson(status, parsed)
             : httpStatusProblem(status),
           source: authoritative
             ? "problem-json"
-            : external
-            ? "external-problem-json"
+            : informative
+            ? "informative-problem-json"
             : "fallback"
         };
       }
@@ -196,19 +196,20 @@ function decodeProblemResponse(
   };
 }
 
-function isExternalProblemJson(
-  contract: AdmittedProblemResponseShape,
+function isInformativeProblemJson(
   httpStatus: number,
   value: Record<string, unknown>
-): value is ExternalProblemJson {
-  return hasExactKeys(value, ["detail", "status", "title", "type"]) &&
-    value.status === httpStatus &&
-    isBoundedText(value.title, contract.title) &&
-    utf8ByteLength(value.title) <= contract.title.maxUtf8Bytes &&
-    isBoundedText(value.type, contract.type) &&
-    contract.detail.matches(value.detail) &&
-    isWellFormedUnicode(value.detail) &&
-    utf8ByteLength(value.detail) <= contract.detail.maxUtf8Bytes;
+): value is InformativeProblemJson {
+  return value.status === httpStatus &&
+    isInformativeText(value.title) &&
+    isInformativeText(value.type) &&
+    (value.detail === undefined || isInformativeText(value.detail));
+}
+
+function isInformativeText(value: unknown): value is string {
+  return typeof value === "string" &&
+    isWellFormedUnicode(value) &&
+    value.trim() !== "";
 }
 
 function isContractProblemJson(
@@ -273,15 +274,17 @@ function problemFromJson(
   };
 }
 
-function problemFromExternalJson(
+function problemFromInformativeJson(
   status: number,
-  problemJson: ExternalProblemJson
+  problemJson: InformativeProblemJson
 ): ApiProblem {
   return {
     status,
     title: problemJson.title.trim(),
     type: problemJson.type.trim(),
-    detail: problemJson.detail
+    ...(problemJson.detail === undefined
+      ? {}
+      : { detail: problemJson.detail })
   };
 }
 
