@@ -56,6 +56,20 @@ describe("mutation evidence record", () => {
     )).toBe(revised);
   });
 
+  it("revises one shared initial trace exactly once", () => {
+    const anchored = publishMutationRecord(undefined, initial, 1, "initial");
+    let revisions = 0;
+
+    const revised = reviseMutationRecord(anchored, 1, (snapshot) => {
+      revisions += 1;
+      return { ...snapshot, outcome: `stopped-${revisions}` };
+    });
+
+    expect(revisions).toBe(1);
+    expect(revised?.latest).toBe(revised?.unresolved);
+    expect(revised?.latest.snapshot.outcome).toBe("stopped-1");
+  });
+
   it("removes uncertainty without deleting the latest forensic trace", () => {
     const anchored = publishMutationRecord(
       undefined,

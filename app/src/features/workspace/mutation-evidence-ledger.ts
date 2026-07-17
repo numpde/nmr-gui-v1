@@ -39,6 +39,16 @@ export function reviseMutationRecord<Snapshot>(
   revise: (snapshot: Snapshot) => Snapshot
 ): MutationEvidenceRecord<Snapshot> | undefined {
   if (record === undefined) return undefined;
+  if (
+    record.unresolved === record.latest &&
+    record.latest.mutationRunId === mutationRunId
+  ) {
+    const revised = {
+      ...record.latest,
+      snapshot: revise(record.latest.snapshot)
+    };
+    return { latest: revised, unresolved: revised };
+  }
   const latest = record.latest.mutationRunId === mutationRunId
     ? { ...record.latest, snapshot: revise(record.latest.snapshot) }
     : record.latest;
