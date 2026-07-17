@@ -1,6 +1,6 @@
 import type { AnalysisKindListResult } from "../../api/analysis-kind-list";
 import type { AuthenticationVerificationResult } from "../../api/authentication-verification";
-import { encodeQueryComponent } from "../../api/contract";
+import { encodeQueryComponent } from "../../protocol/query-component";
 import type { JobAnalysisResultListResult } from "../../api/job-analysis-result-list";
 import type { JobAnalysisResultReadResult } from "../../api/job-analysis-result-read";
 import type { JobCancellationResult } from "../../api/job-cancellation";

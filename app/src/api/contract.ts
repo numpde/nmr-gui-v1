@@ -50,6 +50,7 @@ import {
   parseJsonWithUniqueObjectNames
 } from "../protocol/strict-json";
 import { isWellFormedUnicode } from "../protocol/unicode";
+import { encodeQueryComponent } from "../protocol/query-component";
 import {
   createProblemResponseContract,
   getProblemResponseContract,
@@ -2022,12 +2023,6 @@ function buildOptionalListQueryPath<Cursor extends string>(
 
 function isPositiveInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
-}
-
-export function encodeQueryComponent(value: string): string {
-  return encodeURIComponent(value).replace(/[!'()*]/g, (character) =>
-    `%${character.charCodeAt(0).toString(16).toUpperCase()}`
-  );
 }
 
 function byteLength(value: string): number {
