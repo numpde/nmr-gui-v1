@@ -8,7 +8,7 @@ import unittest
 from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -138,6 +138,25 @@ class HttpsEgressProxyPolicyTest(unittest.TestCase):
                 lambda: PROXY.resolve_global_addresses("registry.npmjs.org", 443),
                 502,
             )
+
+    def test_socket_creation_failure_is_an_upstream_failure(self) -> None:
+        addresses = [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, ("8.8.8.8", 443))
+        ]
+        with patch.object(PROXY.socket, "socket", side_effect=OSError("unavailable")):
+            self.assert_rejected(lambda: PROXY.connect_first(addresses), 502)
+
+    def test_connect_handler_does_not_launder_programming_errors(self) -> None:
+        handler = Mock(path="registry.npmjs.org:443")
+        with patch.object(
+            PROXY,
+            "parse_connect_target",
+            side_effect=RuntimeError("implementation defect"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "implementation defect"):
+                PROXY.Handler.do_CONNECT(handler)
+
+        handler.send_error.assert_not_called()
 
 
 if __name__ == "__main__":

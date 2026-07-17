@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Confine dependency-fetch CONNECT tunnels to the public npm registry."""
+
 from __future__ import annotations
 
 import http.server
@@ -118,15 +120,19 @@ def resolve_global_addresses(
 def connect_first(
     addresses: list[tuple[int, int, int, tuple[str, int] | tuple[str, int, int, int]]]
 ) -> socket.socket:
+    """Connect to the first reachable admitted address or report upstream failure."""
+
     last_error: OSError | None = None
     for family, socktype, proto, sockaddr in addresses:
-        connection = socket.socket(family, socktype, proto)
-        connection.settimeout(CONNECT_TIMEOUT_SECONDS)
+        connection: socket.socket | None = None
         try:
+            connection = socket.socket(family, socktype, proto)
+            connection.settimeout(CONNECT_TIMEOUT_SECONDS)
             connection.connect(sockaddr)
             return connection
         except OSError as exc:
-            connection.close()
+            if connection is not None:
+                connection.close()
             last_error = exc
 
     raise ProxyRejected(f"CONNECT target connection failed: {last_error}", 502)
@@ -207,16 +213,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_error(405, "method not allowed")
 
     def do_CONNECT(self) -> None:
-        upstream = None
+        """Open an admitted tunnel, mapping only expected policy and I/O failures."""
+
         try:
             host, port = parse_connect_target(self.path)
             require_allowed_target(host, port)
             upstream = connect_first(resolve_global_addresses(host, port))
         except ProxyRejected as exc:
             self.send_error(exc.status_code, str(exc))
-            return
-        except Exception:
-            self.send_error(502, "CONNECT failed")
             return
 
         try:
