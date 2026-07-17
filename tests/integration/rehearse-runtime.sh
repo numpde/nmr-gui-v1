@@ -10,6 +10,7 @@ network="nmr-gui-rehearsal-$suffix"
 dev_project="nmr-gui-rehearsal-dev-$suffix"
 web_project="nmr-gui-rehearsal-web-$suffix"
 origin="https://api.example.test"
+foreign_container=""
 
 run_make() {
   NMR_DOCKER_CONTEXT="$context" \
@@ -26,6 +27,9 @@ cleanup() {
   trap - EXIT INT TERM
   run_make integration/dev/down >/dev/null 2>&1 || true
   run_make integration/web/down >/dev/null 2>&1 || true
+  if [ -n "$foreign_container" ]; then
+    DOCKER_CONTEXT="$context" docker rm --force "$foreign_container" >/dev/null 2>&1 || true
+  fi
   DOCKER_CONTEXT="$context" docker network rm "$network" >/dev/null 2>&1 || true
   exit "$status"
 }
@@ -46,5 +50,22 @@ run_make integration/dev/down
 
 run_make integration/web/up
 run_make integration/web/status
+web_container="$(DOCKER_CONTEXT="$context" docker ps --quiet \
+  --filter "label=com.docker.compose.project=$web_project")"
+web_image="$(DOCKER_CONTEXT="$context" \
+  docker inspect --format '{{.Image}}' "$web_container")"
 run_make integration/web/down
 run_make integration/web/down
+
+# A same-named foreign project must never be removed by this checkout.
+foreign_container="$(DOCKER_CONTEXT="$context" docker create \
+    --label "com.docker.compose.project=$web_project" \
+    --label "com.docker.compose.project.working_dir=/foreign-checkout" \
+    "$web_image")"
+if run_make integration/web/down; then
+  printf '%s\n' 'Coordinated down accepted a foreign-owned Compose project.' >&2
+  exit 1
+fi
+DOCKER_CONTEXT="$context" docker inspect "$foreign_container" >/dev/null
+DOCKER_CONTEXT="$context" docker rm "$foreign_container" >/dev/null
+foreign_container=""
