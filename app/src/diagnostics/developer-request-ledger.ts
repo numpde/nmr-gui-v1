@@ -4,16 +4,14 @@ import { usePublishedState } from "../ui/use-published-state";
 
 export const DEVELOPER_REQUEST_HISTORY_LIMIT = 20;
 
-export type DeveloperRequestHistoryEntry<Snapshot> = {
-  requestRunId: number;
-  startedAt: string;
-  snapshot: Snapshot;
-};
-
 export type DeveloperRequestRun = Readonly<{
   requestRunId: number;
   startedAt: string;
 }>;
+
+export type DeveloperRequestHistoryEntry<Snapshot> = DeveloperRequestRun & {
+  snapshot: Snapshot;
+};
 
 type OwnedSnapshot = {
   owner: string;
@@ -21,16 +19,19 @@ type OwnedSnapshot = {
 
 export function retainDeveloperRequest<Snapshot>(
   history: readonly DeveloperRequestHistoryEntry<Snapshot>[],
-  requestRunId: number,
-  startedAt: string,
+  run: DeveloperRequestRun,
   snapshot: Snapshot
 ): DeveloperRequestHistoryEntry<Snapshot>[] {
   const retainedStart = history.find(
-    (entry) => entry.requestRunId === requestRunId
-  )?.startedAt ?? startedAt;
+    (entry) => entry.requestRunId === run.requestRunId
+  )?.startedAt ?? run.startedAt;
   return [
-    { requestRunId, startedAt: retainedStart, snapshot },
-    ...history.filter((entry) => entry.requestRunId !== requestRunId)
+    {
+      requestRunId: run.requestRunId,
+      startedAt: retainedStart,
+      snapshot
+    },
+    ...history.filter((entry) => entry.requestRunId !== run.requestRunId)
   ]
     .sort((left, right) => right.requestRunId - left.requestRunId)
     .slice(0, DEVELOPER_REQUEST_HISTORY_LIMIT);
@@ -71,12 +72,7 @@ export function useDeveloperRequestLedger<Snapshot extends OwnedSnapshot>(
 
   function publish(snapshot: Snapshot, run: DeveloperRequestRun) {
     reviseHistory((current) =>
-      retainDeveloperRequest(
-        current,
-        run.requestRunId,
-        run.startedAt,
-        snapshot
-      )
+      retainDeveloperRequest(current, run, snapshot)
     );
     if (nextRequestRunId.current === run.requestRunId) {
       focus(run.requestRunId);

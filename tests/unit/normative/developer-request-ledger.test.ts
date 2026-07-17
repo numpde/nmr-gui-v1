@@ -12,14 +12,12 @@ describe("developer request ledger", () => {
   it("updates one request in place without mistaking lifecycle updates for requests", () => {
     const started = retainDeveloperRequest(
       [],
-      1,
-      "2026-07-16T16:00:00Z",
+      { requestRunId: 1, startedAt: "2026-07-16T16:00:00Z" },
       "awaiting outcome"
     );
     const settled = retainDeveloperRequest(
       started,
-      1,
-      "2026-07-16T16:00:30Z",
+      { requestRunId: 1, startedAt: "2026-07-16T16:00:30Z" },
       "response 204"
     );
 
@@ -34,11 +32,14 @@ describe("developer request ledger", () => {
 
   it("keeps the bounded set of most recently started requests in newest-first order", () => {
     const startedAt = "2026-07-16T16:00:00Z";
-    let history = retainDeveloperRequest([], 2, startedAt, "second");
+    let history = retainDeveloperRequest(
+      [],
+      { requestRunId: 2, startedAt },
+      "second"
+    );
     history = retainDeveloperRequest(
       history,
-      1,
-      startedAt,
+      { requestRunId: 1, startedAt },
       "first completed late"
     );
     for (
@@ -48,8 +49,7 @@ describe("developer request ledger", () => {
     ) {
       history = retainDeveloperRequest(
         history,
-        requestRunId,
-        startedAt,
+        { requestRunId, startedAt },
         `request ${requestRunId}`
       );
     }
