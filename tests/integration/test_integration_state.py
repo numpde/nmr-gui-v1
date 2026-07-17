@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from copy import deepcopy
 from pathlib import Path
+from typing import cast
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -146,6 +147,21 @@ class IntegrationStateTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 2)
         self.assertIn("owned by /other", result.stderr)
+
+    def test_ownership_rejects_non_string_docker_labels(self) -> None:
+        inspection = inspected_container()
+        config = cast(dict[str, object], inspection["Config"])
+        labels = cast(dict[str, object], config["Labels"])
+        labels["com.docker.compose.project"] = 7
+
+        result = self.run_checker(
+            "ownership",
+            inspect=[inspection],
+            extra=("--project", PROJECT, "--working-dir", WORKING_DIR),
+        )
+
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Container labels must be strings", result.stderr)
 
     def test_status_accepts_one_healthy_desired_container(self) -> None:
         result = self.run_checker(

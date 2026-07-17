@@ -53,11 +53,16 @@ def require_inspections(value: Any) -> list[dict[str, Any]]:
 
 
 def labels_of(inspection: dict[str, Any]) -> dict[str, str]:
+    """Return Docker labels only after validating their JSON string shape."""
+
     config = require_mapping(inspection.get("Config"), "container Config")
     labels = require_mapping(config.get("Labels"), "container Config.Labels")
-    if not all(isinstance(key, str) and isinstance(value, str) for key, value in labels.items()):
-        invalid("Container labels must be strings.")
-    return labels  # type: ignore[return-value]
+    validated: dict[str, str] = {}
+    for key, value in labels.items():
+        if not isinstance(key, str) or not isinstance(value, str):
+            invalid("Container labels must be strings.")
+        validated[key] = value
+    return validated
 
 
 def container_name(inspection: dict[str, Any]) -> str:
