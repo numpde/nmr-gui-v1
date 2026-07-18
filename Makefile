@@ -153,58 +153,41 @@ help:
 	@printf '%s\n' \
 		'NMR GUI v1' \
 		'' \
-		'Hot path:' \
-		'  make docker/base-images/pull                 Pull pinned base images once per daemon.' \
-		'  make tests web/test/runtime                  Build deps/web image; run local gates.' \
-		'  NMR_API_ORIGIN=... NMR_GUI_EDGE_NETWORK=... make web/up' \
-		'                                                Start edge-routed nginx web container.' \
+		'Development:' \
+		'  make dev/solo/up NMR_API_ORIGIN=https://...  Start the loopback Vite runtime on port 5177.' \
+		'  make dev/solo/down                           Stop the loopback runtime.' \
+		'  make dev/up NMR_API_ORIGIN=https://... NMR_GUI_EDGE_NETWORK=...' \
+		'                                                Start the edge-routed Vite runtime.' \
+		'  make dev/down                                Stop the edge-routed Vite runtime.' \
 		'' \
-		'Source refresh targets:' \
-		'  make npm-deps/update-package-lock            Refresh app/package-lock.json through npm proxy.' \
-		'  make api-contract/update-from-api-repo       Snapshot API schemas from ../nmr-api-v1.' \
+		'Web runtime:' \
+		'  make web/up NMR_API_ORIGIN=https://... NMR_GUI_EDGE_NETWORK=...' \
+		'                                                Build and start the edge-routed nginx runtime.' \
+		'  make web/down                                Stop the edge-routed nginx runtime.' \
+		'  make web/test/runtime                        Smoke-test the production web process.' \
+		'  make web/admitted-images/prune               Remove unused checkout-owned deployment images.' \
 		'' \
-		'Build prerequisites:' \
-		'  make npm-deps/image/build-from-package-lock  Build $(NPM_DEPS_IMAGE).' \
-		'  make web/image/build-from-source             Build $(WEB_IMAGE).' \
+		'Coordinator interface (replace {topology} with dev-local, dev, or web):' \
+		'  make integration/{topology}/check            Check admitted inputs and current runtime state; change nothing.' \
+		'  make integration/{topology}/up               Converge the GUI runtime and verify its state.' \
+		'  make integration/{topology}/status           Verify the complete owned runtime state; change nothing.' \
+		'  make integration/{topology}/down             Remove the owned runtime; safe to repeat.' \
+		'  The coordinator supplies the inputs declared by integration/nmr_edge.v1.json.' \
 		'' \
 		'Validation:' \
-		'  make tests/unit                              Typecheck app; run unit tests.' \
+		'  make tests                                   Run unit and repository checks.' \
+		'  make tests/unit                              Typecheck the app and run unit tests.' \
 		'  make tests/repo-checks                       Run repository posture checks.' \
-		'  make tests/integration-runtime               Rehearse all coordinated lanes on Docker.' \
-		'  make tests                                   Run tests/unit then tests/repo-checks.' \
-		'  make api-contract/check-from-api-repo        Check snapshots against ../nmr-api-v1 HEAD.' \
+		'  make tests/integration-runtime               Rehearse all coordinator lanes on Docker.' \
+		'  make api-contract/check-from-api-repo        Check the API snapshot against ../nmr-api-v1 HEAD.' \
 		'  make guard-runtime-compose-shape             Check rendered runtime Compose lanes.' \
-		'  make web/test/runtime                        Inspect config; smoke-test the production web process.' \
-		'  make web/admitted-images/prune               Reclaim checkout-owned unused admitted images.' \
 		'' \
-		'Development runtime:' \
-		'  NMR_API_ORIGIN=... NMR_GUI_EDGE_NETWORK=... make dev/up' \
-		'                                                Start edge-routed Vite dev container.' \
-		'  make dev/down                                Stop fixed Compose project nmr-gui-dev.' \
-		'  NMR_API_ORIGIN=... make dev/solo/up          Start loopback Vite dev container; API must be HTTPS.' \
-		'  make dev/solo/down                           Stop fixed Compose project nmr-gui-dev-solo.' \
-		'  Host port default: NMR_GUI_DEV_HOST_PORT=5177.' \
-		'' \
-		'Deployable web runtime:' \
-		'  NMR_API_ORIGIN=... NMR_GUI_EDGE_NETWORK=... make web/up' \
-		'                                                Start edge-routed nginx web container.' \
-		'  make web/down                                Stop fixed Compose project nmr-gui-web.' \
-		'' \
-		'Coordinator interface:' \
-		'  integration/{dev-local,dev,web}/{check,up,status,down}' \
-		'                                                Stable GUI-owned lifecycle interface.' \
-		'  Receipt admits coordinator check/up; status/down are direct recovery operations.' \
-		'  Check/up receipt: integration/nmr_edge.v1.json.' \
-		'  Requires NMR_DOCKER_CONTEXT; check/up/status also require matching NMR_TOPOLOGY,' \
-		'  API origin, and edge network.' \
-		'' \
-		'Runtime project names:' \
-		'  DEV_LOCAL_COMPOSE_PROJECT=nmr-gui-dev-local; DEV_COMPOSE_PROJECT=nmr-gui-dev.' \
-		'  DEV_SOLO_COMPOSE_PROJECT=nmr-gui-dev-solo; WEB_COMPOSE_PROJECT=nmr-gui-web.' \
-		'  Same-daemon parallel checkouts are unsupported for now.' \
-		'' \
-		'Meta:' \
-		'  make help                                    Show this operator map.'
+		'Inputs and images:' \
+		'  make docker/base-images/pull                 Pull pinned base images.' \
+		'  make npm-deps/update-package-lock            Refresh app/package-lock.json through the npm proxy.' \
+		'  make api-contract/update-from-api-repo       Refresh the API snapshot from ../nmr-api-v1.' \
+		'  make npm-deps/image/build-from-package-lock  Build $(NPM_DEPS_IMAGE).' \
+		'  make web/image/build-from-source             Build the unadmitted local image $(WEB_IMAGE).'
 
 docker/base-images/pull:
 	@# This is the only Make lane that intentionally refreshes daemon base images.

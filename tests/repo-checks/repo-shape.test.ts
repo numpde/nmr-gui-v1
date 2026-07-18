@@ -1062,10 +1062,6 @@ describe("repository shape", () => {
     );
     expect(makefile).not.toContain("Start local nginx web runtime");
     expect(makefile).not.toContain("NMR_GUI_WEB_HOST_PORT");
-    expect(makefile).toContain(
-      "'  make web/down                                Stop fixed Compose project nmr-gui-web.'"
-    );
-    expect(makefile).toContain("'Runtime project names:'");
     expect(makeSimpleVariables(makefile).get("DEV_COMPOSE_PROJECT")).toBe(
       "nmr-gui-dev"
     );
