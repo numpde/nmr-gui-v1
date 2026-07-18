@@ -154,6 +154,25 @@ describe("signed fetch transport", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it("rejects a content type outside the signed JSON profile", async () => {
+    const fetchImpl = vi.fn();
+    const body = JSON.stringify({ description: "Exact body" });
+    await expect(executeSignedJsonFetch({
+      method: "PATCH",
+      url: "https://api.example.test/v1/jobs/job:one",
+      expectedApiOrigin: "https://api.example.test",
+      headers: {
+        "Content-Digest": "sha-256=:wrong:",
+        "Content-Type": "text/plain",
+        "Signature-Input": "sig=(...)",
+        Signature: "sig=:value:"
+      },
+      body,
+      signal: new AbortController().signal
+    }, fetchImpl)).rejects.toThrow("canonical JSON body profile");
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it("adds transport-owned negotiation without changing signed headers", async () => {
     const signal = new AbortController().signal;
     const fetchImpl = vi.fn(
@@ -293,7 +312,8 @@ describe("signed fetch transport", () => {
       status: 502,
       headers: {
         "content-type": "application/problem+json",
-        "cache-control": "no-store"
+        "cache-control": "no-store",
+        "x-request-id": "request:edge"
       }
     });
 
@@ -307,9 +327,10 @@ describe("signed fetch transport", () => {
         status: 502,
         title: "Gateway could not reach the NMR API",
         type: "urn:nmr-edge:problem:upstream-unavailable",
-        detail: "The API is unavailable or is not connected to the edge network."
+        detail: "The API is unavailable or is not connected to the edge network.",
+        requestId: "request:edge"
       },
-      contractIssues: ["request-id", "body"]
+      contractIssues: ["body"]
     });
   });
 

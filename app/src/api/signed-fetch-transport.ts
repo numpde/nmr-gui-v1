@@ -160,6 +160,7 @@ async function executeSignedFetch(
     admittedRequest.url,
     admittedRequest.expectedApiOrigin
   );
+  assertSignedContentProfile(admittedRequest, expectedMethod);
   if (admittedRequest.signal.aborted) {
     throw admittedRequest.signal.reason ??
       new DOMException("The operation was aborted.", "AbortError");
@@ -324,6 +325,23 @@ function assertSignedRequestEnvelope(
   // Constructing Headers here keeps malformed local values outside the
   // network-failure boundary owned by fetch.
   new Headers(request.headers);
+}
+
+function assertSignedContentProfile(
+  request: SignedFetchRequest,
+  expectedMethod: SignedFetchMethod
+): void {
+  if (expectedMethod !== "POST" && expectedMethod !== "PATCH") return;
+  if (typeof request.body !== "string") {
+    throw new Error("Signed content-bearing request must carry its string body.");
+  }
+  if (
+    request.headers["Content-Type"] !== "application/json"
+  ) {
+    throw new Error(
+      "Signed Content-Type must match the canonical JSON body profile."
+    );
+  }
 }
 
 /** Reject a signed target whose authority differs from its admitted API origin. */
@@ -525,7 +543,7 @@ async function performSignedFetch(
       httpStatus: response.status,
       problemSource: decoded.source,
       problem:
-        decoded.source === "fallback" && validResponseRequestId !== undefined
+        decoded.source !== "problem-json" && validResponseRequestId !== undefined
           ? { ...decoded.problem, requestId: validResponseRequestId }
           : decoded.problem,
       ...(problemContractIssues.length === 0
