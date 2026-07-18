@@ -28,6 +28,8 @@ describe("developer request ledger", () => {
         snapshot: "response 204"
       }
     ]);
+    expect(Object.isFrozen(settled)).toBe(true);
+    expect(Object.isFrozen(settled[0])).toBe(true);
   });
 
   it("keeps the bounded set of most recently started requests in newest-first order", () => {
@@ -90,6 +92,7 @@ describe("developer request ledger", () => {
 
     act(() => {
       const run = result.current.begin();
+      expect(Object.isFrozen(run)).toBe(true);
       const snapshot: Snapshot = { owner: "read", status: "pending" };
       result.current.publish(snapshot, run);
       result.current.settleWhenAborted(

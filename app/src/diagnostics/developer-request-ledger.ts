@@ -21,20 +21,26 @@ export function retainDeveloperRequest<Snapshot>(
   history: readonly DeveloperRequestHistoryEntry<Snapshot>[],
   run: DeveloperRequestRun,
   snapshot: Snapshot
-): DeveloperRequestHistoryEntry<Snapshot>[] {
+): readonly DeveloperRequestHistoryEntry<Snapshot>[] {
   const retainedStart = history.find(
     (entry) => entry.requestRunId === run.requestRunId
   )?.startedAt ?? run.startedAt;
-  return [
-    {
+  return Object.freeze([
+    Object.freeze({
       requestRunId: run.requestRunId,
       startedAt: retainedStart,
-      snapshot
-    },
+      snapshot: freezeSnapshot(snapshot)
+    }),
     ...history.filter((entry) => entry.requestRunId !== run.requestRunId)
   ]
     .sort((left, right) => right.requestRunId - left.requestRunId)
-    .slice(0, DEVELOPER_REQUEST_HISTORY_LIMIT);
+    .slice(0, DEVELOPER_REQUEST_HISTORY_LIMIT));
+}
+
+function freezeSnapshot<Snapshot>(snapshot: Snapshot): Snapshot {
+  return snapshot !== null && typeof snapshot === "object"
+    ? Object.freeze(snapshot)
+    : snapshot;
 }
 
 function currentTimestamp(): string {
@@ -49,7 +55,7 @@ export function useDeveloperRequestLedger<Snapshot extends OwnedSnapshot>(
     state: history,
     read: readHistory,
     revise: reviseHistory
-  } = usePublishedState<DeveloperRequestHistoryEntry<Snapshot>[]>([]);
+  } = usePublishedState<readonly DeveloperRequestHistoryEntry<Snapshot>[]>([]);
   const {
     state: focusedRequestRunId,
     read: readFocusedRequestRunId,
@@ -67,7 +73,7 @@ export function useDeveloperRequestLedger<Snapshot extends OwnedSnapshot>(
     nextRequestRunId.current += 1;
     const requestRunId = nextRequestRunId.current;
     focus(requestRunId);
-    return { requestRunId, startedAt: now() };
+    return Object.freeze({ requestRunId, startedAt: now() });
   }
 
   function publish(snapshot: Snapshot, run: DeveloperRequestRun) {
@@ -95,11 +101,14 @@ export function useDeveloperRequestLedger<Snapshot extends OwnedSnapshot>(
     owner: Snapshot["owner"],
     revision: (snapshot: Snapshot) => Snapshot
   ) {
-    reviseHistory((current) => current.map((entry) =>
+    reviseHistory((current) => Object.freeze(current.map((entry) =>
       entry.requestRunId === requestRunId && entry.snapshot.owner === owner
-        ? { ...entry, snapshot: revision(entry.snapshot) }
+        ? Object.freeze({
+            ...entry,
+            snapshot: freezeSnapshot(revision(entry.snapshot))
+          })
         : entry
-    ));
+    )));
   }
 
   function settleWhenAborted(
