@@ -123,27 +123,6 @@ describe("RFC 9421 signing", () => {
     );
   });
 
-  it("returns defensive copies of byte-array request bodies", async () => {
-    const material = await buildRfc9421SigningMaterial({
-      method: "POST",
-      url: "https://api.example.test/v1/jobs",
-      credentialId: "credential:nmr-dev-ed25519",
-      body: new TextEncoder().encode(BODY),
-      contentType: "application/json",
-      nonce: NONCE,
-      timestamps: TIMESTAMPS
-    });
-
-    const first = await signRfc9421SigningMaterial(SIGNING_CREDENTIAL, material);
-    expect(first.body).toBeInstanceOf(Uint8Array);
-    const firstBody = first.body as Uint8Array;
-    firstBody[0] = 0;
-
-    const second = await signRfc9421SigningMaterial(SIGNING_CREDENTIAL, material);
-    expect(second.body).toEqual(new TextEncoder().encode(BODY));
-    expect(second.body).not.toBe(first.body);
-  });
-
   it("rejects structurally copied material at the signing wrapper boundary", async () => {
     const built = await buildRfc9421SigningMaterial({
       method: "GET",
@@ -183,7 +162,7 @@ describe("RFC 9421 signing", () => {
         await digestGate;
         return originalDigest(algorithm, data);
       });
-    const body = new TextEncoder().encode(BODY);
+    const body = BODY;
     const optionalHeaders = { "if-none-match": "*" };
     const timestamps = { ...TIMESTAMPS };
     const input = {
@@ -201,7 +180,6 @@ describe("RFC 9421 signing", () => {
       const materialPromise = buildRfc9421SigningMaterial(input);
       await digestStartedPromise;
 
-      body[0] = 0;
       optionalHeaders["if-none-match"] = "drifted";
       timestamps.created = 0;
       input.url = "https://attacker.example/v1/jobs/job:drifted";

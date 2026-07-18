@@ -30,7 +30,7 @@ const BUILDER_ONLY_ERROR =
   "RFC 9421 signing material must be produced by buildRfc9421SigningMaterial.";
 const CONSTRUCTION_TOKEN = Symbol("Rfc9421SigningMaterial construction token");
 
-type SignableBody = string | Uint8Array;
+type SignableBody = string;
 
 type Rfc9421OptionalHeaders = Readonly<
   Partial<Record<(typeof OPTIONAL_COMPONENTS)[number], string>>
@@ -114,10 +114,7 @@ class Rfc9421SigningMaterial {
     input: Rfc9421SigningInput
   ): Promise<Rfc9421SigningMaterial> {
     const url = input.url;
-    const body =
-      input.body === undefined || typeof input.body === "string"
-        ? input.body
-        : new Uint8Array(input.body);
+    const body = input.body;
     const contentType = input.contentType;
     const optionalHeaders =
       input.optionalHeaders === undefined ? undefined : { ...input.optionalHeaders };
@@ -198,12 +195,7 @@ class Rfc9421SigningMaterial {
       }),
       ...(this.#body === undefined
         ? {}
-        : {
-            body:
-              typeof this.#body === "string"
-                ? this.#body
-                : new Uint8Array(this.#body)
-          }),
+        : { body: this.#body }),
       coveredComponents: Object.freeze([...this.coveredComponents]),
       nonce: this.nonce,
       created: this.timestamps.created,
@@ -303,7 +295,7 @@ function serializeSignatureInputMember(input: {
 }
 
 async function contentDigestHeader(body: SignableBody): Promise<string> {
-  const bytes = typeof body === "string" ? new TextEncoder().encode(body) : body;
+  const bytes = new TextEncoder().encode(body);
   const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
   return `sha-256=:${base64Encode(new Uint8Array(digest))}:`;
 }
