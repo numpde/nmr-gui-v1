@@ -117,8 +117,8 @@ class Rfc9421SigningMaterial {
     const optionalHeaders =
       input.optionalHeaders === undefined ? undefined : { ...input.optionalHeaders };
     const nonceInput = input.nonce ?? createRequestNonce();
-    const timestampsInput = input.timestamps === undefined
-      ? createSignatureTimestamps()
+    const providedTimestamps = input.timestamps === undefined
+      ? undefined
       : {
           created: input.timestamps.created,
           expires: input.timestamps.expires
@@ -127,8 +127,12 @@ class Rfc9421SigningMaterial {
     const target = deriveHttpsTarget(url);
     const credentialId = validateCredentialId(input.credentialId);
     const nonce = requireRequestNonceValue(nonceInput);
-    const timestamps = requireSignatureTimestamps(timestampsInput);
     const headers = await buildSignedHeaders(body, contentType, optionalHeaders);
+    // Digesting can be asynchronous; start the default validity window only
+    // after request content is ready to enter the signature base.
+    const timestamps = providedTimestamps === undefined
+      ? createSignatureTimestamps()
+      : requireSignatureTimestamps(providedTimestamps);
     const coveredComponents = [
       ...BASE_COMPONENTS,
       ...(body === undefined ? [] : BODY_COMPONENTS),

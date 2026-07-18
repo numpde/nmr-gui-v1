@@ -203,6 +203,50 @@ describe("RFC 9421 signing", () => {
     }
   });
 
+  it("starts the default signature window after body digest completion", async () => {
+    let releaseDigest!: () => void;
+    let digestStarted!: () => void;
+    const digestGate = new Promise<void>((resolve) => {
+      releaseDigest = resolve;
+    });
+    const digestStartedPromise = new Promise<void>((resolve) => {
+      digestStarted = resolve;
+    });
+    const originalDigest = globalThis.crypto.subtle.digest.bind(
+      globalThis.crypto.subtle
+    );
+    const digestSpy = vi
+      .spyOn(globalThis.crypto.subtle, "digest")
+      .mockImplementation(async (algorithm, data) => {
+        digestStarted();
+        await digestGate;
+        return originalDigest(algorithm, data);
+      });
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000);
+
+    try {
+      const materialPromise = buildRfc9421SigningMaterial({
+        method: "POST",
+        url: "https://api.example.test/v1/jobs",
+        credentialId: "credential:nmr-dev-ed25519",
+        body: BODY,
+        contentType: "application/json",
+        nonce: NONCE
+      });
+      await digestStartedPromise;
+      now.mockReturnValue(61_000);
+      releaseDigest();
+
+      await expect(materialPromise).resolves.toMatchObject({
+        timestamps: { created: 61, expires: 121 }
+      });
+    } finally {
+      releaseDigest();
+      now.mockRestore();
+      digestSpy.mockRestore();
+    }
+  });
+
   it("resists mutation after material construction", async () => {
     const material = await buildRfc9421SigningMaterial({
       method: "PUT",
