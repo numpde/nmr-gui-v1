@@ -43,11 +43,11 @@ export function currentJobCancellationObservation(
   );
   return observed === undefined
     ? undefined
-    : {
+    : Object.freeze({
         apiOrigin: jobList.apiOrigin,
         jobRef: observed.jobRef,
         state: observed.state
-      };
+      });
 }
 
 function submittedJobTarget(
@@ -66,11 +66,11 @@ function submittedJobTarget(
     (candidate) => candidate.jobRef === authority.selectedJobRef
   );
   return job?.state === "submitted"
-    ? {
+    ? Object.freeze({
         kind: "job-cancellation",
         scope: authority.scope,
         jobRef: job.jobRef
-      }
+      })
     : undefined;
 }
 

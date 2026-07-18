@@ -85,6 +85,7 @@ describe("Job-cancellation admission", () => {
   it("derives a canonical attempt from live scoped evidence", () => {
     const context = authority();
     const target = jobCancellationTarget(context)!;
+    expect(Object.isFrozen(target)).toBe(true);
     expect(admitJobCancellationTarget(context, target)).toEqual(target);
     expect(beginAdmittedJobCancellation(context, target)).toMatchObject({
       status: "confirming",
@@ -147,15 +148,17 @@ describe("Job-cancellation admission", () => {
       message: "Unknown"
     } satisfies JobCancellationState;
 
-    expect(currentJobCancellationObservation(
+    const observation = currentJobCancellationObservation(
       list("cancelled"),
       SCOPE,
       cancellation
-    )).toEqual({
+    );
+    expect(observation).toEqual({
       apiOrigin: SCOPE.apiOrigin,
       jobRef: JOB_REF,
       state: "cancelled"
     });
+    expect(Object.isFrozen(observation)).toBe(true);
     expect(currentJobCancellationObservation(
       list("cancelled"),
       { ...SCOPE, credentialRevision: 2 },
