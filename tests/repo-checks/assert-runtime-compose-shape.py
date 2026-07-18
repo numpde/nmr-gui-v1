@@ -106,13 +106,7 @@ def assert_dev_edge(config: dict[str, Any]) -> None:
         raise AssertionError("dev/up must use the controlled probe API origin")
     assert_healthcheck(
         dev,
-        [
-            "CMD",
-            "node",
-            "-e",
-            "fetch('http://127.0.0.1:5177/').then(r=>process.exit(r.ok?0:1))"
-            ".catch(()=>process.exit(1))",
-        ],
+        ["CMD", "/runtime/check-gui-health.sh", "dev"],
         "dev/up",
     )
 
@@ -134,7 +128,7 @@ def assert_web_edge(config: dict[str, Any]) -> None:
         raise AssertionError("web/up must use the controlled probe API origin")
     assert_healthcheck(
         web,
-        ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"],
+        ["CMD", "/runtime/check-gui-health.sh", "web"],
         "web/up",
     )
 

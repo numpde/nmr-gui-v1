@@ -39,18 +39,35 @@ assert_admission_left_no_daemon_state() {
 }
 
 cleanup() {
-  status="$?"
+  body_status="$?"
+  cleanup_status=0
   trap - EXIT INT TERM
-  run_make integration/dev/down >/dev/null 2>&1 || true
-  run_make integration/web/down >/dev/null 2>&1 || true
+  run_make integration/dev/down >/dev/null 2>&1 || cleanup_status=1
+  run_make integration/web/down >/dev/null 2>&1 || cleanup_status=1
   if [ -n "$foreign_container" ]; then
-    DOCKER_CONTEXT="$context" docker rm --force "$foreign_container" >/dev/null 2>&1 || true
+    DOCKER_CONTEXT="$context" docker rm --force "$foreign_container" >/dev/null 2>&1 || cleanup_status=1
   fi
   if [ -n "$foreign_error" ]; then
-    rm -f "$foreign_error"
+    rm -f "$foreign_error" || cleanup_status=1
   fi
-  DOCKER_CONTEXT="$context" docker network rm "$network" >/dev/null 2>&1 || true
-  exit "$status"
+  if DOCKER_CONTEXT="$context" docker network inspect "$network" >/dev/null 2>&1; then
+    DOCKER_CONTEXT="$context" docker network rm "$network" >/dev/null 2>&1 || cleanup_status=1
+  fi
+  for project in "$dev_project" "$web_project"; do
+    containers="$(DOCKER_CONTEXT="$context" docker ps --all --quiet \
+      --filter "label=com.docker.compose.project=$project")" || cleanup_status=1
+    [ -z "$containers" ] || cleanup_status=1
+  done
+  if DOCKER_CONTEXT="$context" docker network inspect "$network" >/dev/null 2>&1; then
+    cleanup_status=1
+  fi
+  if [ "$body_status" -ne 0 ]; then
+    exit "$body_status"
+  fi
+  if [ "$cleanup_status" -ne 0 ]; then
+    printf '%s\n' 'Runtime rehearsal passed but cleanup failed.' >&2
+    exit "$cleanup_status"
+  fi
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -92,23 +109,29 @@ web_image="$(DOCKER_CONTEXT="$context" \
 run_make integration/web/down
 run_make integration/web/down
 
-# A same-named foreign project must never be removed by this checkout.
-foreign_container="$(DOCKER_CONTEXT="$context" docker create \
-    --label "com.docker.compose.project=$web_project" \
-    --label "com.docker.compose.project.working_dir=/foreign-checkout" \
-    "$web_image")"
-foreign_error="$(mktemp)"
-if run_make integration/web/down >/dev/null 2>"$foreign_error"; then
-  printf '%s\n' 'Coordinated down accepted a foreign-owned Compose project.' >&2
-  exit 1
-fi
-if ! grep -F 'owned by /foreign-checkout' "$foreign_error" >/dev/null; then
-  cat "$foreign_error" >&2
-  printf '%s\n' 'Coordinated down failed without identifying the foreign owner.' >&2
-  exit 1
-fi
-rm -f "$foreign_error"
-foreign_error=""
-DOCKER_CONTEXT="$context" docker inspect "$foreign_container" >/dev/null
-DOCKER_CONTEXT="$context" docker rm "$foreign_container" >/dev/null
-foreign_container=""
+# Both lanes must refuse a same-named project owned by another checkout.
+for lane in dev web; do
+  case "$lane" in
+    dev) foreign_project="$dev_project" ;;
+    web) foreign_project="$web_project" ;;
+  esac
+  foreign_container="$(DOCKER_CONTEXT="$context" docker create \
+      --label "com.docker.compose.project=$foreign_project" \
+      --label "com.docker.compose.project.working_dir=/foreign-checkout" \
+      "$web_image")"
+  foreign_error="$(mktemp)"
+  if run_make "integration/$lane/down" >/dev/null 2>"$foreign_error"; then
+    printf '%s\n' "Coordinated $lane down accepted a foreign-owned Compose project." >&2
+    exit 1
+  fi
+  if ! grep -F 'owned by /foreign-checkout' "$foreign_error" >/dev/null; then
+    cat "$foreign_error" >&2
+    printf '%s\n' "Coordinated $lane down failed without identifying the foreign owner." >&2
+    exit 1
+  fi
+  rm -f "$foreign_error"
+  foreign_error=""
+  DOCKER_CONTEXT="$context" docker inspect "$foreign_container" >/dev/null
+  DOCKER_CONTEXT="$context" docker rm "$foreign_container" >/dev/null
+  foreign_container=""
+done

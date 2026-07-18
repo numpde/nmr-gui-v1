@@ -7,11 +7,7 @@ services:
         aliases:
           - nmr-gui-dev
     healthcheck:
-      test:
-        - CMD
-        - node
-        - -e
-        - fetch('http://127.0.0.1:5177/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))
+      test: ["CMD", "/runtime/check-gui-health.sh", "dev"]
       interval: 2s
       timeout: 2s
       retries: 30

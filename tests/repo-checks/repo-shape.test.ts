@@ -655,7 +655,6 @@ describe("repository shape", () => {
     );
 
     expect(directJsonParseOwners).toEqual([
-      "app/src/features/workspace/AnalysisResultsPanel.tsx",
       "app/src/protocol/strict-json.ts"
     ]);
   });
@@ -1895,6 +1894,17 @@ describe("repository shape", () => {
     expect(composeServiceBlock(webCompose, "web")).toContain("edge:");
     expect(webCompose).toContain("aliases:");
     expect(webCompose).toContain("- nmr-gui-web");
+  });
+
+  it("wires the shared GUI health admission into both runtime lanes", () => {
+    const probePath = "docker/containers/shared/check-gui-health.sh";
+    expect(statSync(repoPath(probePath)).mode & 0o111).not.toBe(0);
+    expect(readRepoFile("docker/compose/dev.base.yml")).toContain(
+      "../containers/shared/check-gui-health.sh:/runtime/check-gui-health.sh:ro"
+    );
+    expect(readRepoFile("docker/containers/web/Dockerfile")).toContain(
+      `COPY ${probePath} /runtime/check-gui-health.sh`
+    );
   });
 
   it("keeps web runtime headers and generated config cache posture explicit", () => {
