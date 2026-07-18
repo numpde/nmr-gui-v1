@@ -22,6 +22,7 @@ services:
       - ../../app:/repo/app:ro
       - ../../config:/repo/config:ro
       - ../../docker:/repo/docker:ro
+      - ../../integration:/repo/integration:ro
       - ../../notes:/repo/notes:ro
       - ../../tests:/repo/tests:ro
       - ../../app/package.json:/app/package.json:ro

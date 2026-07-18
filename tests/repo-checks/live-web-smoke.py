@@ -109,6 +109,7 @@ def require_security_headers(path: str, headers: dict[str, str]) -> None:
     require_header(path, headers, "Content-Security-Policy", EXPECTED_CSP)
     require_header(path, headers, "Referrer-Policy", "no-referrer")
     require_header(path, headers, "X-Content-Type-Options", "nosniff")
+    require_header(path, headers, "X-Nmr-Gui-Topology", "web")
 
 
 def main() -> int:

@@ -2,6 +2,7 @@ services:
   dev:
     environment:
       NMR_API_ORIGIN_REQUIRE_HTTPS: "1"
+      NMR_GUI_TOPOLOGY: "dev"
     networks:
       edge:
         aliases:

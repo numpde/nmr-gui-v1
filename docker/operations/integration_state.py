@@ -110,14 +110,24 @@ def assert_desired_handoff(
     *,
     project: str,
     service_name: str,
+    topology: str,
     origin: str,
     network: str,
     alias: str,
 ) -> dict[str, Any]:
+    expected_service = "web" if topology == "web" else "dev"
+    if service_name != expected_service:
+        invalid(
+            f"Topology {topology} requires Compose service {expected_service}, "
+            f"not {service_name}."
+        )
     service = desired_service(config, project, service_name)
     environment = require_mapping(service.get("environment"), "service environment")
     if environment.get("NMR_API_ORIGIN") != origin:
         invalid("Rendered NMR_API_ORIGIN does not match the coordinator handoff.")
+    expected_marker = topology if service_name == "dev" else None
+    if environment.get("NMR_GUI_TOPOLOGY") != expected_marker:
+        invalid("Rendered GUI topology marker does not match the selected integration lane.")
     if "ports" in service:
         invalid("Coordinated GUI services must not publish host ports.")
     healthcheck = require_mapping(service.get("healthcheck"), "service healthcheck")
@@ -153,6 +163,7 @@ def assert_admission(args: argparse.Namespace) -> None:
         config,
         project=args.project,
         service_name=args.service,
+        topology=args.topology,
         origin=args.origin,
         network=args.network,
         alias=args.alias,
@@ -182,6 +193,7 @@ def assert_status(args: argparse.Namespace) -> None:
         config,
         project=args.project,
         service_name=args.service,
+        topology=args.topology,
         origin=args.origin,
         network=args.network,
         alias=args.alias,
@@ -203,6 +215,9 @@ def assert_status(args: argparse.Namespace) -> None:
         drift(f"Service {args.service} does not match the desired Compose configuration.")
     if env_value(inspection, "NMR_API_ORIGIN") != args.origin:
         drift(f"Service {args.service} does not use the handed API origin.")
+    expected_marker = args.topology if args.service == "dev" else None
+    if env_value(inspection, "NMR_GUI_TOPOLOGY") != expected_marker:
+        drift(f"Service {args.service} does not expose its selected GUI topology marker.")
 
     network_settings = require_mapping(inspection.get("NetworkSettings"), "container NetworkSettings")
     actual_networks = require_mapping(network_settings.get("Networks"), "container networks")
@@ -245,6 +260,7 @@ def parser() -> argparse.ArgumentParser:
     admission.add_argument("--config", required=True)
     admission.add_argument("--project", required=True)
     admission.add_argument("--service", required=True)
+    admission.add_argument("--topology", choices=("dev-local", "dev", "web"), required=True)
     admission.add_argument("--origin", required=True)
     admission.add_argument("--network", required=True)
     admission.add_argument("--alias", required=True)
@@ -259,6 +275,7 @@ def parser() -> argparse.ArgumentParser:
     status.add_argument("--inspect", required=True)
     status.add_argument("--project", required=True)
     status.add_argument("--service", required=True)
+    status.add_argument("--topology", choices=("dev-local", "dev", "web"), required=True)
     status.add_argument("--service-hash", required=True)
     status.add_argument("--origin", required=True)
     status.add_argument("--network", required=True)

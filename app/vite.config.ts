@@ -1,6 +1,17 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
+const guiTopology = process.env.NMR_GUI_TOPOLOGY;
+if (
+  guiTopology !== undefined &&
+  guiTopology !== "dev-local" &&
+  guiTopology !== "dev"
+) {
+  throw new Error(
+    "NMR_GUI_TOPOLOGY must be dev-local or dev when Vite exposes a topology marker."
+  );
+}
+
 export default defineConfig({
   cacheDir: "/tmp/vite-cache",
   plugins: [react()],
@@ -8,7 +19,10 @@ export default defineConfig({
     fs: {
       allow: ["/app", "/repo"]
     },
-    host: "127.0.0.1"
+    host: "127.0.0.1",
+    ...(guiTopology !== undefined
+      ? { headers: { "X-Nmr-Gui-Topology": guiTopology } }
+      : {})
   },
   test: {
     // Repo-checks are filesystem/shape tests. Browser-like unit tests should

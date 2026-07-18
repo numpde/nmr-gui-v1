@@ -58,6 +58,7 @@ NPM_DEPS_UPDATE_PROJECT = nmr-gui-npm-deps-update
 TESTS_UNIT_PROJECT = nmr-gui-tests-unit
 TESTS_REPO_CHECKS_PROJECT = nmr-gui-tests-repo-checks
 DEV_COMPOSE_PROJECT = nmr-gui-dev
+DEV_LOCAL_COMPOSE_PROJECT = nmr-gui-dev-local
 DEV_SOLO_COMPOSE_PROJECT = nmr-gui-dev-solo
 WEB_BUILD_PROJECT = nmr-gui-web-build
 WEB_COMPOSE_PROJECT = nmr-gui-web
@@ -91,6 +92,11 @@ DEV_COMPOSE := $(DOCKER_COMPOSE) \
 	-f docker/compose/dev.base.yml \
 	-f docker/compose/shared-edge.yml \
 	-f docker/compose/dev.up.yml
+DEV_LOCAL_COMPOSE := $(DOCKER_COMPOSE) \
+	-p $(DEV_LOCAL_COMPOSE_PROJECT) \
+	-f docker/compose/dev.base.yml \
+	-f docker/compose/shared-edge.yml \
+	-f docker/compose/dev-local.up.yml
 DEV_SOLO_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(DEV_SOLO_COMPOSE_PROJECT) \
 	-f docker/compose/dev.base.yml \
@@ -112,8 +118,9 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: guard-nmr-api-origin guard-nmr-api-origin-present
 .PHONY: guard-nmr-api-origin-https guard-nmr-gui-edge-network-present
 .PHONY: guard-nmr-gui-edge-network-handoff guard-integration-docker-context
-.PHONY: guard-project-ownership/dev guard-project-ownership/dev-solo guard-project-ownership/web
-.PHONY: guard-integration-build-admission/dev guard-integration-build-admission/web
+.PHONY: guard-integration-topology/dev-local guard-integration-topology/dev guard-integration-topology/web
+.PHONY: guard-project-ownership/dev-local guard-project-ownership/dev guard-project-ownership/dev-solo guard-project-ownership/web
+.PHONY: guard-integration-build-admission/dev-local guard-integration-build-admission/dev guard-integration-build-admission/web
 .PHONY: guard-runtime-compose-shape
 .PHONY: guard-docker-base-images/node-present
 .PHONY: guard-docker-base-images/npm-deps-present
@@ -128,8 +135,10 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: dev/up dev/down dev/solo/up dev/solo/down
 .PHONY: web/image/build-from-source web/test/runtime web/up web/down
 .PHONY: _web/image/build-from-source _web/test/runtime _web/up
+.PHONY: integration/dev-local/check integration/dev-local/up integration/dev-local/status integration/dev-local/down
 .PHONY: integration/dev/check integration/dev/up integration/dev/status integration/dev/down
 .PHONY: integration/web/check integration/web/up integration/web/status integration/web/down
+.PHONY: _integration/dev-local/check _integration/dev-local/status _integration/dev-local/down
 .PHONY: _integration/dev/check _integration/dev/status _integration/dev/down
 .PHONY: _integration/web/check _integration/web/status _integration/web/down
 .PHONY: _integration/web/image/build-from-source
@@ -156,7 +165,7 @@ help:
 		'Validation:' \
 		'  make tests/unit                              Typecheck app; run unit tests.' \
 		'  make tests/repo-checks                       Run repository posture checks.' \
-		'  make tests/integration-runtime               Rehearse both coordinated lanes on Docker.' \
+		'  make tests/integration-runtime               Rehearse all coordinated lanes on Docker.' \
 		'  make tests                                   Run tests/unit then tests/repo-checks.' \
 		'  make api-contract/check-from-api-repo        Check snapshots against ../nmr-api-v1 HEAD.' \
 		'  make guard-runtime-compose-shape             Check rendered runtime Compose lanes.' \
@@ -176,14 +185,16 @@ help:
 		'  make web/down                                Stop fixed Compose project nmr-gui-web.' \
 		'' \
 		'Coordinator interface:' \
-		'  integration/{dev,web}/{check,up,status,down}' \
+		'  integration/{dev-local,dev,web}/{check,up,status,down}' \
 		'                                                Stable finite lifecycle handoff.' \
 		'  Current Traefik coordination uses check/up; status/down complete the interface.' \
-		'  Requires NMR_DOCKER_CONTEXT; check/up/status also require API origin and edge network.' \
+		'  Receipt: integration/nmr_edge.v1.json.' \
+		'  Requires NMR_DOCKER_CONTEXT; check/up/status also require matching NMR_TOPOLOGY,' \
+		'  API origin, and edge network.' \
 		'' \
 		'Runtime project names:' \
-		'  DEV_COMPOSE_PROJECT=nmr-gui-dev; DEV_SOLO_COMPOSE_PROJECT=nmr-gui-dev-solo.' \
-		'  WEB_COMPOSE_PROJECT=nmr-gui-web.' \
+		'  DEV_LOCAL_COMPOSE_PROJECT=nmr-gui-dev-local; DEV_COMPOSE_PROJECT=nmr-gui-dev.' \
+		'  DEV_SOLO_COMPOSE_PROJECT=nmr-gui-dev-solo; WEB_COMPOSE_PROJECT=nmr-gui-web.' \
 		'  Same-daemon parallel checkouts are unsupported for now.' \
 		'' \
 		'Meta:' \
@@ -376,6 +387,9 @@ define ASSERT_PROJECT_OWNERSHIP
 		--working-dir "$$(realpath "$(RUNTIME_COMPOSE_WORKING_DIR)")"
 endef
 
+guard-project-ownership/dev-local:
+	@$(call ASSERT_PROJECT_OWNERSHIP,$(DEV_LOCAL_COMPOSE_PROJECT))
+
 guard-project-ownership/dev:
 	@$(call ASSERT_PROJECT_OWNERSHIP,$(DEV_COMPOSE_PROJECT))
 
@@ -384,6 +398,24 @@ guard-project-ownership/dev-solo:
 
 guard-project-ownership/web:
 	@$(call ASSERT_PROJECT_OWNERSHIP,$(WEB_COMPOSE_PROJECT))
+
+guard-integration-topology/dev-local:
+	@if [ "$${NMR_TOPOLOGY:-}" != "dev-local" ]; then \
+		printf '%s\n' 'NMR_TOPOLOGY must be dev-local for the dev-local integration lane.' >&2; \
+		exit 2; \
+	fi
+
+guard-integration-topology/dev:
+	@if [ "$${NMR_TOPOLOGY:-}" != "dev" ]; then \
+		printf '%s\n' 'NMR_TOPOLOGY must be dev for the dev integration lane.' >&2; \
+		exit 2; \
+	fi
+
+guard-integration-topology/web:
+	@if [ "$${NMR_TOPOLOGY:-}" != "web" ]; then \
+		printf '%s\n' 'NMR_TOPOLOGY must be web for the web integration lane.' >&2; \
+		exit 2; \
+	fi
 
 guard-integration-build-admission/dev:
 	@test -f app/package-lock.json || { \
@@ -398,6 +430,8 @@ guard-integration-build-admission/dev:
 			$(MAKE) --no-print-directory guard-docker-base-images/npm-deps-present; \
 	fi
 
+guard-integration-build-admission/dev-local: guard-integration-build-admission/dev
+
 guard-integration-build-admission/web: guard-integration-build-admission/dev
 	@dirty="$$(git status --porcelain --untracked-files=all)"; \
 	if [ -n "$$dirty" ]; then \
@@ -411,9 +445,10 @@ guard-integration-build-admission/web: guard-integration-build-admission/dev
 guard-runtime-compose-shape:
 	@solo_default_config="$$(mktemp)"; \
 	solo_override_config="$$(mktemp)"; \
+	dev_local_config="$$(mktemp)"; \
 	edge_config="$$(mktemp)"; \
 	web_config="$$(mktemp)"; \
-	cleanup() { rm -f "$$solo_default_config" "$$solo_override_config" "$$edge_config" "$$web_config"; }; \
+	cleanup() { rm -f "$$solo_default_config" "$$solo_override_config" "$$dev_local_config" "$$edge_config" "$$web_config"; }; \
 	trap cleanup EXIT; \
 	env -u NMR_GUI_EDGE_NETWORK $(MAKE) --no-print-directory guard-nmr-gui-edge-network-present >/dev/null 2>&1 && { \
 		printf '%s\n' 'guard-nmr-gui-edge-network-present passed without NMR_GUI_EDGE_NETWORK.' >&2; \
@@ -431,12 +466,15 @@ guard-runtime-compose-shape:
 		$(RUNTIME_OWNER_ENV) $(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) config --format json >"$$solo_override_config"; \
 	NMR_GUI_EDGE_NETWORK=nmr_gui_edge_probe \
 	NMR_API_ORIGIN=https://api.example.test \
+		$(FINAL_IMAGE_ENV) $(DEV_LOCAL_COMPOSE) config --format json >"$$dev_local_config"; \
+	NMR_GUI_EDGE_NETWORK=nmr_gui_edge_probe \
+	NMR_API_ORIGIN=https://api.example.test \
 		$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) config --format json >"$$edge_config"; \
 	NMR_GUI_EDGE_NETWORK=nmr_gui_edge_probe \
 	NMR_API_ORIGIN=https://api.example.test \
 		$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) config --format json >"$$web_config"; \
 	python3 tests/repo-checks/assert-runtime-compose-shape.py \
-		"$$solo_default_config" "$$solo_override_config" "$$edge_config" "$$web_config"
+		"$$solo_default_config" "$$solo_override_config" "$$dev_local_config" "$$edge_config" "$$web_config"
 
 npm-deps/update-package-lock: guard-docker-base-images/npm-deps-present guard-non-root-host-writes
 	@mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
@@ -543,6 +581,7 @@ define CHECK_INTEGRATION_ADMISSION
 		--config "$$config_file" \
 		--project "$(3)" \
 		--service "$(4)" \
+		--topology "$(6)" \
 		--origin "$${NMR_API_ORIGIN}" \
 		--network "$${NMR_GUI_EDGE_NETWORK}" \
 		--alias "$(5)"
@@ -574,13 +613,14 @@ define CHECK_INTEGRATION_STATUS
 		--inspect "$$inspect_file" \
 		--project "$(2)" \
 		--service "$(3)" \
+		--topology "$(5)" \
 		--service-hash "$$service_hash" \
 		--origin "$${NMR_API_ORIGIN}" \
 		--network "$${NMR_GUI_EDGE_NETWORK}" \
 		--alias "$(4)" \
 		--working-dir "$$(realpath "$(RUNTIME_COMPOSE_WORKING_DIR)")" \
-		--receipt-label "$(5)" \
-		--receipt-value "$(6)"
+		--receipt-label "$(6)" \
+		--receipt-value "$(7)"
 endef
 
 define DOWN_OWNED_PROJECT
@@ -655,6 +695,9 @@ tests/repo-checks: guard-reviewed-top-level guard-runtime-compose-shape guard-do
 tests/integration-runtime:
 	tests/integration/rehearse-runtime.sh
 
+integration/dev-local/check:
+	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_CHECK_TIMEOUT),_integration/dev-local/check,)
+
 integration/dev/check:
 	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_CHECK_TIMEOUT),_integration/dev/check,)
 
@@ -663,11 +706,17 @@ integration/web/check:
 
 integration/web/check integration/web/status: WEB_IMAGE = $(WEB_INTEGRATION_IMAGE)
 
+integration/dev-local/status:
+	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_STATUS_TIMEOUT),_integration/dev-local/status,)
+
 integration/dev/status:
 	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_STATUS_TIMEOUT),_integration/dev/status,)
 
 integration/web/status:
 	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_STATUS_TIMEOUT),_integration/web/status,)
+
+integration/dev-local/down:
+	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_DOWN_TIMEOUT),_integration/dev-local/down,Teardown may be partial.)
 
 integration/dev/down:
 	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_DOWN_TIMEOUT),_integration/dev/down,Teardown may be partial.)
@@ -675,32 +724,45 @@ integration/dev/down:
 integration/web/down:
 	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_DOWN_TIMEOUT),_integration/web/down,Teardown may be partial.)
 
-_integration/dev/check: guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff guard-integration-build-admission/dev
-	$(call CHECK_INTEGRATION_ADMISSION,dev,$(DEV_COMPOSE),$(DEV_COMPOSE_PROJECT),dev,nmr-gui-dev)
+_integration/dev-local/check: guard-integration-topology/dev-local guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff guard-integration-build-admission/dev-local
+	$(call CHECK_INTEGRATION_ADMISSION,dev-local,$(DEV_LOCAL_COMPOSE),$(DEV_LOCAL_COMPOSE_PROJECT),dev,nmr-gui-dev-local,dev-local)
 
-_integration/web/check: guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff guard-integration-build-admission/web
-	$(call CHECK_INTEGRATION_ADMISSION,web,$(WEB_COMPOSE),$(WEB_COMPOSE_PROJECT),web,nmr-gui-web)
+_integration/dev/check: guard-integration-topology/dev guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff guard-integration-build-admission/dev
+	$(call CHECK_INTEGRATION_ADMISSION,dev,$(DEV_COMPOSE),$(DEV_COMPOSE_PROJECT),dev,nmr-gui-dev,dev)
 
-_integration/dev/status: guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff
-	$(call CHECK_INTEGRATION_STATUS,$(DEV_COMPOSE),$(DEV_COMPOSE_PROJECT),dev,nmr-gui-dev,$(NPM_DEPS_BUILD_FINGERPRINT_LABEL),$(NPM_DEPS_BUILD_FINGERPRINT))
+_integration/web/check: guard-integration-topology/web guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff guard-integration-build-admission/web
+	$(call CHECK_INTEGRATION_ADMISSION,web,$(WEB_COMPOSE),$(WEB_COMPOSE_PROJECT),web,nmr-gui-web,web)
 
-_integration/web/status: guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff
-	$(call CHECK_INTEGRATION_STATUS,$(WEB_COMPOSE),$(WEB_COMPOSE_PROJECT),web,nmr-gui-web,$(WEB_ADMITTED_REVISION_LABEL),$$(git rev-parse --verify HEAD))
+_integration/dev-local/status: guard-integration-topology/dev-local guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff
+	$(call CHECK_INTEGRATION_STATUS,$(DEV_LOCAL_COMPOSE),$(DEV_LOCAL_COMPOSE_PROJECT),dev,nmr-gui-dev-local,dev-local,$(NPM_DEPS_BUILD_FINGERPRINT_LABEL),$(NPM_DEPS_BUILD_FINGERPRINT))
 
-integration/dev/up:
-	@$(MAKE) --no-print-directory integration/dev/check; \
+_integration/dev/status: guard-integration-topology/dev guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff
+	$(call CHECK_INTEGRATION_STATUS,$(DEV_COMPOSE),$(DEV_COMPOSE_PROJECT),dev,nmr-gui-dev,dev,$(NPM_DEPS_BUILD_FINGERPRINT_LABEL),$(NPM_DEPS_BUILD_FINGERPRINT))
+
+_integration/web/status: guard-integration-topology/web guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff
+	$(call CHECK_INTEGRATION_STATUS,$(WEB_COMPOSE),$(WEB_COMPOSE_PROJECT),web,nmr-gui-web,web,$(WEB_ADMITTED_REVISION_LABEL),$$(git rev-parse --verify HEAD))
+
+define CONVERGE_INTEGRATION_VITE
+	@$(MAKE) --no-print-directory integration/$(1)/check; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
 		$(MAKE) --no-print-directory npm-deps/image/ensure-built-from-package-lock; \
 	$(MAKE) --no-print-directory guard-integration-docker-context; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
 		$(MAKE) --no-print-directory guard-nmr-gui-edge-network-present; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
-		$(MAKE) --no-print-directory guard-project-ownership/dev; \
+		$(MAKE) --no-print-directory guard-project-ownership/$(1); \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
-		$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) up \
+		$(FINAL_IMAGE_ENV) $(2) up \
 			--detach --wait --wait-timeout $(INTEGRATION_HEALTH_TIMEOUT) \
 			--no-build --pull never --remove-orphans dev; \
-	$(MAKE) --no-print-directory integration/dev/status
+	$(MAKE) --no-print-directory integration/$(1)/status
+endef
+
+integration/dev-local/up:
+	$(call CONVERGE_INTEGRATION_VITE,dev-local,$(DEV_LOCAL_COMPOSE))
+
+integration/dev/up:
+	$(call CONVERGE_INTEGRATION_VITE,dev,$(DEV_COMPOSE))
 
 integration/web/up:
 	@$(MAKE) --no-print-directory integration/web/check; \
@@ -730,6 +792,9 @@ integration/web/up:
 			--detach --wait --wait-timeout $(INTEGRATION_HEALTH_TIMEOUT) \
 			--no-build --pull never --remove-orphans web; \
 	$(MAKE) --no-print-directory WEB_IMAGE="$$admitted_image" integration/web/status
+
+_integration/dev-local/down: guard-integration-docker-context
+	$(call DOWN_OWNED_PROJECT,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",dev-local,$(DEV_LOCAL_COMPOSE_PROJECT),$(DEV_LOCAL_COMPOSE))
 
 _integration/dev/down: guard-integration-docker-context
 	$(call DOWN_OWNED_PROJECT,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",dev,$(DEV_COMPOSE_PROJECT),$(DEV_COMPOSE))

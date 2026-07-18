@@ -7,6 +7,7 @@ cd "$repo_root"
 context="${NMR_DOCKER_CONTEXT:-$(docker context show)}"
 suffix="$$"
 network="nmr-gui-rehearsal-$suffix"
+dev_local_project="nmr-gui-rehearsal-dev-local-$suffix"
 dev_project="nmr-gui-rehearsal-dev-$suffix"
 web_project="nmr-gui-rehearsal-web-$suffix"
 solo_project="nmr-gui-rehearsal-solo-$suffix"
@@ -26,13 +27,14 @@ run_make() {
     NMR_GUI_EDGE_NETWORK="$network" \
     make --no-print-directory \
       DEV_COMPOSE_PROJECT="$dev_project" \
+      DEV_LOCAL_COMPOSE_PROJECT="$dev_local_project" \
       DEV_SOLO_COMPOSE_PROJECT="$solo_project" \
       WEB_COMPOSE_PROJECT="$web_project" \
       "$@"
 }
 
 assert_admission_left_no_daemon_state() {
-  for project in "$dev_project" "$web_project"; do
+  for project in "$dev_local_project" "$dev_project" "$web_project"; do
     containers="$(DOCKER_CONTEXT="$context" docker ps --all --quiet \
       --filter "label=com.docker.compose.project=$project")"
     if [ -n "$containers" ]; then
@@ -50,6 +52,7 @@ cleanup() {
   body_status="$?"
   cleanup_status=0
   trap - EXIT INT TERM
+  run_make integration/dev-local/down >/dev/null 2>&1 || cleanup_status=1
   run_make integration/dev/down >/dev/null 2>&1 || cleanup_status=1
   run_make integration/web/down >/dev/null 2>&1 || cleanup_status=1
   run_make dev/solo/down >/dev/null 2>&1 || cleanup_status=1
@@ -62,7 +65,7 @@ cleanup() {
   if DOCKER_CONTEXT="$context" docker network inspect "$network" >/dev/null 2>&1; then
     DOCKER_CONTEXT="$context" docker network rm "$network" >/dev/null 2>&1 || cleanup_status=1
   fi
-  for project in "$dev_project" "$web_project" "$solo_project"; do
+  for project in "$dev_local_project" "$dev_project" "$web_project" "$solo_project"; do
     containers="$(DOCKER_CONTEXT="$context" docker ps --all --quiet \
       --filter "label=com.docker.compose.project=$project")" || cleanup_status=1
     [ -z "$containers" ] || cleanup_status=1
@@ -95,24 +98,41 @@ fi
 
 # Admission must not depend on coordinator-owned edge preparation.
 assert_admission_left_no_daemon_state
-run_make integration/dev/check
-run_make integration/web/check
+for lane in dev-local dev web; do
+  if run_make "integration/$lane/check" >/dev/null 2>&1; then
+    printf '%s\n' "$lane admission accepted a missing NMR_TOPOLOGY." >&2
+    exit 1
+  fi
+  if [ "$lane" = dev ]; then other=web; else other=dev; fi
+  if NMR_TOPOLOGY="$other" run_make "integration/$lane/check" >/dev/null 2>&1; then
+    printf '%s\n' "$lane admission accepted the $other topology." >&2
+    exit 1
+  fi
+  NMR_TOPOLOGY="$lane" run_make "integration/$lane/check"
+done
 assert_admission_left_no_daemon_state
 
 DOCKER_CONTEXT="$context" docker network create "$network" >/dev/null
 
 # Exercise both cold convergence and already-running convergence.
-run_make integration/dev/up
-run_make integration/dev/status
-run_make integration/dev/up
-run_make integration/dev/status
+NMR_TOPOLOGY=dev-local run_make integration/dev-local/up
+NMR_TOPOLOGY=dev-local run_make integration/dev-local/status
+NMR_TOPOLOGY=dev-local run_make integration/dev-local/up
+NMR_TOPOLOGY=dev-local run_make integration/dev-local/status
+run_make integration/dev-local/down
+run_make integration/dev-local/down
+
+NMR_TOPOLOGY=dev run_make integration/dev/up
+NMR_TOPOLOGY=dev run_make integration/dev/status
+NMR_TOPOLOGY=dev run_make integration/dev/up
+NMR_TOPOLOGY=dev run_make integration/dev/status
 run_make integration/dev/down
 run_make integration/dev/down
 
-run_make integration/web/up
-run_make integration/web/status
-run_make integration/web/up
-run_make integration/web/status
+NMR_TOPOLOGY=web run_make integration/web/up
+NMR_TOPOLOGY=web run_make integration/web/status
+NMR_TOPOLOGY=web run_make integration/web/up
+NMR_TOPOLOGY=web run_make integration/web/status
 web_container="$(DOCKER_CONTEXT="$context" docker ps --quiet \
   --filter "label=com.docker.compose.project=$web_project")"
 web_image="$(DOCKER_CONTEXT="$context" \
@@ -140,8 +160,9 @@ if DOCKER_CONTEXT="$context" docker network inspect "$solo_network" >/dev/null 2
 fi
 
 # Every fixed project must refuse a same-named project owned by another checkout.
-for lane in dev web solo; do
+for lane in dev-local dev web solo; do
   case "$lane" in
+    dev-local) foreign_project="$dev_local_project" ;;
     dev) foreign_project="$dev_project" ;;
     web) foreign_project="$web_project" ;;
     solo) foreign_project="$solo_project" ;;
@@ -157,7 +178,17 @@ for lane in dev web solo; do
     targets="integration/$lane/down integration/$lane/up"
   fi
   for target in $targets; do
-    if run_make "$target" >/dev/null 2>"$foreign_error"; then
+    accepted=0
+    if [ "$target" = "integration/$lane/up" ]; then
+      if NMR_TOPOLOGY="$lane" run_make "$target" >/dev/null 2>"$foreign_error"; then
+        accepted=1
+      fi
+    else
+      if run_make "$target" >/dev/null 2>"$foreign_error"; then
+        accepted=1
+      fi
+    fi
+    if [ "$accepted" -eq 1 ]; then
       printf '%s\n' "$target accepted a foreign-owned Compose project." >&2
       exit 1
     fi

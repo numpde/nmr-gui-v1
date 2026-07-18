@@ -65,6 +65,8 @@ def assert_dev_solo(config: dict[str, Any], expected_published_port: str) -> Non
     if not isinstance(owner, str) or not owner.endswith("/docker/compose"):
         raise AssertionError("dev/solo default network must identify its checkout owner")
     env = dev.get("environment", {})
+    if "NMR_GUI_TOPOLOGY" in env:
+        raise AssertionError("dev/solo must not expose an edge topology marker")
     if env.get("NMR_API_ORIGIN_REQUIRE_HTTPS") != "1":
         raise AssertionError("dev/solo must require HTTPS in runtime writer")
     if env.get("NMR_API_ORIGIN") != "https://api.example.test":
@@ -92,28 +94,31 @@ def assert_healthcheck(service: dict[str, Any], expected_test: list[str], lane: 
         raise AssertionError(f"{lane} health timing drifted: {actual_timing!r}")
 
 
-def assert_dev_edge(config: dict[str, Any]) -> None:
+def assert_vite_edge(config: dict[str, Any], topology: str) -> None:
     dev = config["services"]["dev"]
     assert_dev_hardening(dev)
     if "ports" in dev:
-        raise AssertionError("dev/up must not publish host ports")
+        raise AssertionError(f"{topology} must not publish host ports")
     networks = dev.get("networks", {})
     aliases = networks.get("edge", {}).get("aliases", [])
-    if "nmr-gui-dev" not in aliases:
-        raise AssertionError("dev/up must attach edge alias nmr-gui-dev")
-    assert_external_edge_network(config, "dev/up")
+    expected_alias = f"nmr-gui-{topology}"
+    if aliases != [expected_alias]:
+        raise AssertionError(f"{topology} edge aliases drifted: {aliases!r}")
+    assert_external_edge_network(config, topology)
     edge = config.get("networks", {}).get("edge", {})
     if edge.get("name") != "nmr_gui_edge_probe":
         raise AssertionError(f"edge network name drifted: {edge!r}")
     env = dev.get("environment", {})
+    if env.get("NMR_GUI_TOPOLOGY") != topology:
+        raise AssertionError(f"{topology} must expose its exact GUI topology marker")
     if env.get("NMR_API_ORIGIN_REQUIRE_HTTPS") != "1":
-        raise AssertionError("dev/up must require HTTPS in runtime writer")
+        raise AssertionError(f"{topology} must require HTTPS in runtime writer")
     if env.get("NMR_API_ORIGIN") != "https://api.example.test":
-        raise AssertionError("dev/up must use the controlled probe API origin")
+        raise AssertionError(f"{topology} must use the controlled probe API origin")
     assert_healthcheck(
         dev,
-        ["CMD", "/runtime/check-gui-health.sh", "dev"],
-        "dev/up",
+        ["CMD", "/runtime/check-gui-health.sh", topology],
+        topology,
     )
 
 
@@ -140,17 +145,18 @@ def assert_web_edge(config: dict[str, Any]) -> None:
 
 
 def main() -> int:
-    if len(sys.argv) != 5:
+    if len(sys.argv) != 6:
         print(
             "usage: assert-runtime-compose-shape.py "
-            "SOLO_DEFAULT_JSON SOLO_OVERRIDE_JSON DEV_EDGE_JSON WEB_JSON",
+            "SOLO_DEFAULT_JSON SOLO_OVERRIDE_JSON DEV_LOCAL_JSON DEV_JSON WEB_JSON",
             file=sys.stderr,
         )
         return 2
     assert_dev_solo(load_config(sys.argv[1]), "5177")
     assert_dev_solo(load_config(sys.argv[2]), "55177")
-    assert_dev_edge(load_config(sys.argv[3]))
-    assert_web_edge(load_config(sys.argv[4]))
+    assert_vite_edge(load_config(sys.argv[3]), "dev-local")
+    assert_vite_edge(load_config(sys.argv[4]), "dev")
+    assert_web_edge(load_config(sys.argv[5]))
     return 0
 
 

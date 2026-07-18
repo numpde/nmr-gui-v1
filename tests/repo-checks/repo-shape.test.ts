@@ -523,6 +523,60 @@ describe("repository shape", () => {
     }
   });
 
+  it("publishes the exact GUI edge-integration receipt", () => {
+    expect(listDir("integration")).toEqual(["nmr_edge.v1.json"]);
+    const receipt = JSON.parse(readRepoFile("integration/nmr_edge.v1.json"));
+    const acceptedEnvironment = [
+      "NMR_API_ORIGIN",
+      "NMR_DOCKER_CONTEXT",
+      "NMR_GUI_EDGE_NETWORK",
+      "NMR_TOPOLOGY"
+    ];
+    expect(receipt).toEqual({
+      role: "gui",
+      schema: "urn:nmr:edge-integration:v1",
+      topologies: {
+        "dev-local": {
+          accepted_environment: acceptedEnvironment,
+          check_effects: "read-only",
+          check_target: "integration/dev-local/check",
+          edge_network: "nmr_gui_edge_dev_local",
+          gui_upstream: "http://nmr-gui-dev-local:5177",
+          topology_header: "X-Nmr-Gui-Topology",
+          up_target: "integration/dev-local/up"
+        },
+        dev: {
+          accepted_environment: acceptedEnvironment,
+          check_effects: "read-only",
+          check_target: "integration/dev/check",
+          edge_network: "nmr_gui_edge_dev",
+          gui_upstream: "http://nmr-gui-dev:5177",
+          topology_header: "X-Nmr-Gui-Topology",
+          up_target: "integration/dev/up"
+        },
+        web: {
+          accepted_environment: acceptedEnvironment,
+          check_effects: "read-only",
+          check_target: "integration/web/check",
+          edge_network: "nmr_gui_edge_web",
+          gui_upstream: "http://nmr-gui-web:8080",
+          topology_header: "X-Nmr-Gui-Topology",
+          up_target: "integration/web/up"
+        }
+      }
+    });
+    const makefile = readRepoFile("Makefile");
+    expect(makefile).toContain(
+      "_integration/dev-local/check: guard-integration-topology/dev-local"
+    );
+    expect(makefile).toContain(
+      "_integration/dev/check: guard-integration-topology/dev"
+    );
+    expect(makefile).toContain(
+      "_integration/web/check: guard-integration-topology/web"
+    );
+  });
+
   it("keeps JavaScript ownership under app", () => {
     expectMissing("package.json");
     expectMissing("package-lock.json");
@@ -551,6 +605,7 @@ describe("repository shape", () => {
     expect(listDir("docker")).toEqual(["compose", "containers", "operations"]);
     expect(listDir("docker/compose")).toEqual([
       "api-contract.update-from-api-repo.yml",
+      "dev-local.up.yml",
       "dev.base.yml",
       "dev.solo.up.yml",
       "dev.up.yml",
@@ -890,6 +945,14 @@ describe("repository shape", () => {
       makefile,
       "integration/dev/up"
     ).join("\n");
+    const integrationDevLocalUp = makeRecipeLinesForTarget(
+      makefile,
+      "integration/dev-local/up"
+    ).join("\n");
+    const integrationViteUp = makefile.slice(
+      makefile.indexOf("define CONVERGE_INTEGRATION_VITE"),
+      makefile.indexOf("endef", makefile.indexOf("define CONVERGE_INTEGRATION_VITE"))
+    );
     expect(makefile).toContain(
       "override WEB_UNADMITTED_REVISION := unadmitted"
     );
@@ -915,7 +978,13 @@ describe("repository shape", () => {
     expect(integrationWebUp).not.toContain(
       "git status --porcelain --untracked-files=all"
     );
-    for (const recipe of [integrationDevUp, integrationWebUp]) {
+    expect(integrationDevLocalUp).toContain(
+      "$(call CONVERGE_INTEGRATION_VITE,dev-local,$(DEV_LOCAL_COMPOSE))"
+    );
+    expect(integrationDevUp).toContain(
+      "$(call CONVERGE_INTEGRATION_VITE,dev,$(DEV_COMPOSE))"
+    );
+    for (const recipe of [integrationViteUp, integrationWebUp]) {
       expect(recipe).toContain("guard-nmr-gui-edge-network-present");
       expect(recipe).not.toContain("docker network inspect");
     }
@@ -924,8 +993,9 @@ describe("repository shape", () => {
       makefile.indexOf("endef", makefile.indexOf("define CHECK_INTEGRATION_STATUS"))
     );
     expect(integrationStatus).not.toContain("docker image inspect");
-    expect(integrationStatus).toContain('--receipt-label "$(5)"');
-    expect(integrationStatus).toContain('--receipt-value "$(6)"');
+    expect(integrationStatus).toContain('--topology "$(5)"');
+    expect(integrationStatus).toContain('--receipt-label "$(6)"');
+    expect(integrationStatus).toContain('--receipt-value "$(7)"');
     expect(makefile).toMatch(
       /CHECK_INTEGRATION_STATUS,[^\n]*\$\(NPM_DEPS_BUILD_FINGERPRINT_LABEL\),\$\(NPM_DEPS_BUILD_FINGERPRINT\)/
     );
@@ -938,6 +1008,10 @@ describe("repository shape", () => {
       (match) => match[1]
     ).sort();
     expect(integrationTargets).toEqual([
+      "integration/dev-local/check",
+      "integration/dev-local/down",
+      "integration/dev-local/status",
+      "integration/dev-local/up",
       "integration/dev/check",
       "integration/dev/down",
       "integration/dev/status",
@@ -961,6 +1035,9 @@ describe("repository shape", () => {
     expect(makefile).toContain("'Runtime project names:'");
     expect(makeSimpleVariables(makefile).get("DEV_COMPOSE_PROJECT")).toBe(
       "nmr-gui-dev"
+    );
+    expect(makeSimpleVariables(makefile).get("DEV_LOCAL_COMPOSE_PROJECT")).toBe(
+      "nmr-gui-dev-local"
     );
     expect(makeSimpleVariables(makefile).get("DEV_SOLO_COMPOSE_PROJECT")).toBe(
       "nmr-gui-dev-solo"
@@ -1247,6 +1324,7 @@ describe("repository shape", () => {
   it("keeps compose files inside the reviewed lane inventory", () => {
     expect(listDir("docker/compose")).toEqual([
       "api-contract.update-from-api-repo.yml",
+      "dev-local.up.yml",
       "dev.base.yml",
       "dev.solo.up.yml",
       "dev.up.yml",
@@ -1872,6 +1950,7 @@ describe("repository shape", () => {
 
   it("keeps dev runtime config explicit and splits edge from solo exposure", () => {
     const devBaseCompose = readRepoFile("docker/compose/dev.base.yml");
+    const devLocalCompose = readRepoFile("docker/compose/dev-local.up.yml");
     const devEdgeCompose = readRepoFile("docker/compose/dev.up.yml");
     const devSoloCompose = readRepoFile("docker/compose/dev.solo.up.yml");
     const sharedEdgeCompose = readRepoFile("docker/compose/shared-edge.yml");
@@ -1894,8 +1973,15 @@ describe("repository shape", () => {
     expect(devBaseCompose).not.toContain("ports:");
     expect(devBaseCompose).not.toContain("networks:");
     expect(devBaseCompose).not.toContain("NMR_GUI_EDGE_NETWORK");
+    expect(devLocalCompose).not.toContain("ports:");
+    expect(devLocalCompose).toContain('NMR_GUI_TOPOLOGY: "dev-local"');
+    expect(devLocalCompose).toContain("- nmr-gui-dev-local");
     expect(devEdgeCompose).not.toContain("ports:");
     expect(devEdgeCompose).toContain('NMR_API_ORIGIN_REQUIRE_HTTPS: "1"');
+    expect(devEdgeCompose).toContain('NMR_GUI_TOPOLOGY: "dev"');
+    expect(readRepoFile("app/vite.config.ts")).toContain(
+      '"X-Nmr-Gui-Topology": guiTopology'
+    );
     expect(devEdgeCompose).toContain("aliases:");
     expect(devEdgeCompose).toContain("- nmr-gui-dev");
     expect(devEdgeCompose).toContain("edge:");
@@ -1936,7 +2022,7 @@ describe("repository shape", () => {
     expect(webCompose).toContain("- nmr-gui-web");
   });
 
-  it("wires the shared GUI health admission into both runtime lanes", () => {
+  it("wires the shared GUI health admission into every runtime kind", () => {
     const probePath = "docker/containers/shared/check-gui-health.sh";
     expect(statSync(repoPath(probePath)).mode & 0o111).not.toBe(0);
     expect(readRepoFile("docker/compose/dev.base.yml")).toContain(
@@ -1957,6 +2043,9 @@ describe("repository shape", () => {
       nginxConfig.match(
         /add_header Content-Security-Policy "\$nmr_gui_content_security_policy" always;/g
       )?.length
+    ).toBe(4);
+    expect(
+      nginxConfig.match(/add_header X-Nmr-Gui-Topology "web" always;/g)?.length
     ).toBe(4);
     expect(
       nginxConfig.match(/connect-src 'self' __NMR_API_ORIGIN__/g)?.length

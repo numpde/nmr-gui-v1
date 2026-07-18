@@ -10,6 +10,10 @@ Boundary
 `../traefik-nmr-api` owns cross-repository order and the reviewed handoff. This
 repo owns GUI admission, convergence, readiness, and teardown through exactly:
 
+    integration/dev-local/check
+    integration/dev-local/up
+    integration/dev-local/status
+    integration/dev-local/down
     integration/dev/check
     integration/dev/up
     integration/dev/status
@@ -19,14 +23,14 @@ repo owns GUI admission, convergence, readiness, and teardown through exactly:
     integration/web/status
     integration/web/down
 
-`dev` is the edge-routed Vite lane; `web` is the edge-routed nginx lane.
-`dev/solo` remains an operator-only loopback lane.
+`dev-local` and `dev` are distinct edge-routed Vite deployments; `web` is the
+edge-routed nginx deployment. `dev/solo` remains an operator-only direct
+loopback lane and is not a routed topology.
 
-The current Traefik wizard calls only `check` and `up`. Coordinated status,
-complete teardown, and application-only release do not exist yet. `status` and
-`down` complete the agreed sibling interface for later coordinator adoption;
-direct calls are not operator substitutes because they bypass the reviewed
-handoff.
+The current Traefik wizard calls only `check` and `up`. The GUI's `status` and
+`down` targets complete the agreed sibling interface, but the coordinator does
+not currently invoke them. Direct calls are not operator substitutes because
+they bypass the reviewed handoff.
 
 The GUI owns the stable backend alias and port it offers; the edge consumes that
 routing contract. Their presence in edge configuration is not lifecycle
@@ -38,17 +42,19 @@ Handoff and Docker authority
 
 The coordinator supplies:
 
+    NMR_TOPOLOGY
     NMR_DOCKER_CONTEXT
     NMR_API_ORIGIN
     NMR_GUI_EDGE_NETWORK
 
-Every target requires a valid `NMR_DOCKER_CONTEXT`, rejects `DOCKER_HOST`, and
-rejects a different ambient `DOCKER_CONTEXT`. The selected context must resolve
-to a local Unix-socket daemon. All delegated Docker commands use that context.
-Remote deployment needs a globally meaningful ownership identity; a local
-checkout pathname is not one.
+The receipt-backed check and status require `NMR_TOPOLOGY` to equal their
+selected lane; up reaches both checks. Every target requires a valid
+`NMR_DOCKER_CONTEXT`, rejects `DOCKER_HOST`, and rejects a different ambient
+`DOCKER_CONTEXT`. The selected context must resolve to a local Unix-socket
+daemon. All delegated Docker commands use that context. Remote deployment needs
+a globally meaningful ownership identity; a local checkout pathname is not one.
 
-`check`, `up`, and `status` require all three values. `down` requires only the
+`check`, `up`, and `status` require all four values. `down` requires only the
 Docker context so invalid or lost edge configuration cannot prevent cleanup.
 
 Treat `NMR_GUI_EDGE_NETWORK` as an opaque edge-owned name. Admission requires a
@@ -72,8 +78,8 @@ The existing edge-routed up/down targets and every integration operation enforce
 it before trusting project state.
 
 `up`, `status`, and `down` recheck ownership at their action boundary because an
-earlier check is not a lease. Status ignores stopped same-checkout residue, but
-an additional active project container or service is drift.
+earlier check is not a lease. Status rejects stopped same-checkout residue and
+any additional active project container or service as drift.
 
 This refuses sequential wrong-checkout takeover. Concurrent lifecycle calls and
 simultaneous first activation remain unsupported. Do not add an integration-only
@@ -86,8 +92,8 @@ Revision and build admission
 
 Each check owns its lane's revision and read-only build admission:
 
-- Dev admits the current mutable worktree because live editing is the lane's
-  purpose. It makes no immutable-revision claim, but status requires the
+- Dev-local and dev admit the current mutable worktree because live editing is
+  their purpose. They make no immutable-revision claim, but status requires the
   dependency image's current Make-owned input fingerprint.
 - Web admits only a clean checkout. The final image records the admitted HEAD,
   and up rechecks cleanliness before starting it. Web status requires the same
@@ -95,11 +101,11 @@ Each check owns its lane's revision and read-only build admission:
   next convergence but do not invalidate the deployed commit.
 
 Do not compare a running image ID with a mutable local tag. Lane-owned labels
-are the explicit runtime receipts: the dependency-input fingerprint for dev
-and the admitted revision for web. Only an integration build may stamp an
+are the explicit runtime receipts: the dependency-input fingerprint for both
+Vite deployments and the admitted revision for web. Only an integration build may stamp an
 admitted revision; the ordinary developer build records that it is unadmitted.
 If the post-build cleanliness check fails, integration up does not start that
-image and the next attempt rebuilds it. Both checks validate inputs and locally
+image and the next attempt rebuilds it. All checks validate inputs and locally
 required build prerequisites without building, pulling, or requiring a
 generated GUI image that up can create.
 
@@ -124,7 +130,7 @@ up       Run check, then reuse the lane's existing build implementation and
 status   Finite, noninteractive, read-only proof of the requested projection:
          checkout ownership; one expected active service; desired Compose
          service hash; handed origin; handed network and required alias;
-         running and healthy state; the dev dependency-input fingerprint or
+         running and healthy state; the Vite dependency-input fingerprint or
          web admitted revision, as appropriate.
 
 down     Invoke the shared owned-project teardown primitive under the handed
@@ -134,22 +140,24 @@ down     Invoke the shared owned-project teardown primitive under the handed
 
 The desired Compose service hash and the container's Compose label prove the
 complete Compose-managed service shape without teaching the checker its fields.
-Explicit handoff checks provide useful drift diagnostics. Dev source contents
-remain intentionally mutable. Neither lane probes the public route; routed
+Explicit handoff checks provide useful drift diagnostics. Vite source contents
+remain intentionally mutable. No GUI lane probes the public route; routed
 readiness remains an edge responsibility.
 
 Readiness and failure
 ---------------------
 
-Both edge-routed services own bounded internal HTTP health checks:
+All edge-routed deployments own bounded internal HTTP health checks:
 
+    dev-local: http://127.0.0.1:5177/
     dev: http://127.0.0.1:5177/
     web: http://127.0.0.1:8080/
 
-Use a client guaranteed by each owned image: Node for dev; for web, assert the
-capability of the pinned nginx image before relying on it. Health proves only
-that the GUI serves HTTP inside its container. It neither calls the API nor
-proves edge routing.
+Use a client guaranteed by each owned image: Node for both Vite deployments;
+for web, assert the capability of the pinned nginx image before relying on it.
+Health proves only that the expected GUI documents and runtime configuration are
+served inside the container with the lane's topology marker. It neither calls
+the API nor proves edge routing.
 
 Integration up uses detached Compose convergence with a bounded health wait.
 The existing operator up targets retain their attached behavior. Both surfaces
@@ -181,15 +189,18 @@ Sources of truth
   the public build stamps `unadmitted`, while integration stamps its validated
   clean HEAD.
 - Existing lane Compose definitions own service construction.
+- `integration/nmr_edge.v1.json` owns the versioned coordinator-facing
+  dev-local/dev/web capability declaration; repo checks bind it to the implemented
+  targets, networks, upstreams, and response marker.
 - Operator up owns attached operation; integration up owns detached convergence.
 - Rendered Compose service hashes own desired service shape.
 - Docker inspection owns observed runtime state and checkout labels.
-- Lane-owned image labels record the dev dependency-input fingerprint and the
+- Lane-owned image labels record the Vite dependency-input fingerprint and the
   admitted web revision without granting authority to mutable image tags.
 - The shared runtime-origin validator owns canonical origin validation.
 - Git owns the admitted web revision; the final image records it.
 
-The eight Make targets are thin adapters. Add one narrow state checker that
+The twelve Make targets are thin adapters. One narrow state checker
 consumes rendered Compose JSON, desired service hashes, and Docker JSON, derives
 the integration facts above, and compares desired with observed state. It must
 not own a parallel lane manifest, invoke builds, converge containers, or grow
@@ -201,18 +212,18 @@ health-tuning targets.
 Implementation plan
 -------------------
 
-1. Extract and test the origin validator; add asserted health checks to both
+1. Extract and test the origin validator; add asserted health checks to all
    rendered edge lanes.
 2. Add Docker authority, checkout ownership, lane-appropriate revision/build
    admission, and web image revision provenance.
 3. Add integration-owned detached convergence with bounded health; preserve
    attached operator up and separate network admission from up-time existence.
-4. Add the state checker, eight thin adapters, and concise coordinator-interface
+4. Add the state checker, twelve thin adapters, and concise coordinator-interface
    help which states that the current wizard uses only check/up.
 5. Protect behavior with table-driven desired/observed CLI fixtures in a
    locked-down container and an explicit disposable-daemon rehearsal covering
    pre-network admission, cold `up -> status`, warm `up -> status`, down,
-   repeat down, and refusal to tear down a foreign-owned project for both lanes.
+   repeat down, and refusal to tear down a foreign-owned project for all lanes.
 
 Structural tests protect the exact public inventory, thin delegation, and
 rendered topology. They must not freeze Make recipe spelling or replace runtime
@@ -227,10 +238,10 @@ Acceptance
 - Every operation refuses a same-named project owned by another checkout.
 - Up returns after bounded readiness and is repeatable.
 - Status requires the desired Compose service hash, current handoff, and the
-  lane's current runtime receipt: dependency-input fingerprint for dev,
+  lane's current runtime receipt: dependency-input fingerprint for dev-local/dev,
   admitted revision for web.
 - Down is repeatable, bounded, and removes only its owned GUI lane.
-- The coordinator needs only target names, the three handoff values, streamed
+- The coordinator needs only the versioned receipt, four handoff values, streamed
   diagnostics, and exit status.
 - Coordinator lifecycle code contains no GUI implementation detail.
 

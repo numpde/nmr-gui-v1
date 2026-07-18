@@ -23,27 +23,40 @@ RECEIPT_VALUE = "0123456789abcdef"
 RECEIPT_LABEL = "io.example.runtime-receipt"
 
 
-def desired_config() -> dict[str, object]:
+def desired_config(
+    *, service: str = SERVICE, alias: str = ALIAS, topology_marker: str | None = None
+) -> dict[str, object]:
+    environment = {"NMR_API_ORIGIN": ORIGIN}
+    if topology_marker is not None:
+        environment["NMR_GUI_TOPOLOGY"] = topology_marker
     return {
         "name": PROJECT,
         "networks": {"edge": {"external": True, "name": NETWORK}},
         "services": {
-            SERVICE: {
-                "environment": {"NMR_API_ORIGIN": ORIGIN},
+            service: {
+                "environment": environment,
                 "healthcheck": {"test": ["CMD", "wget", "http://127.0.0.1:8080/"]},
-                "networks": {"edge": {"aliases": [ALIAS]}},
+                "networks": {"edge": {"aliases": [alias]}},
             }
         },
     }
 
 
 def inspected_container(
-    *, status: str = "running", health: str = "healthy", service: str = SERVICE
+    *,
+    status: str = "running",
+    health: str = "healthy",
+    service: str = SERVICE,
+    alias: str = ALIAS,
+    topology_marker: str | None = None,
 ) -> dict[str, object]:
+    environment = [f"NMR_API_ORIGIN={ORIGIN}"]
+    if topology_marker is not None:
+        environment.append(f"NMR_GUI_TOPOLOGY={topology_marker}")
     return {
         "Name": f"/{PROJECT}-{service}-1",
         "Config": {
-            "Env": [f"NMR_API_ORIGIN={ORIGIN}"],
+            "Env": environment,
             "Labels": {
                 "com.docker.compose.project": PROJECT,
                 "com.docker.compose.service": service,
@@ -52,7 +65,7 @@ def inspected_container(
                 RECEIPT_LABEL: RECEIPT_VALUE,
             },
         },
-        "NetworkSettings": {"Networks": {NETWORK: {"Aliases": [ALIAS, f"{PROJECT}-{service}-1"]}}},
+        "NetworkSettings": {"Networks": {NETWORK: {"Aliases": [alias, f"{PROJECT}-{service}-1"]}}},
         "State": {"Status": status, "Health": {"Status": health}},
     }
 
@@ -89,26 +102,34 @@ class IntegrationStateTest(unittest.TestCase):
             arguments.extend(extra)
             return subprocess.run(arguments, check=False, capture_output=True, text=True)
 
-    def admission_args(self) -> tuple[str, ...]:
+    def admission_args(
+        self, *, service: str = SERVICE, alias: str = ALIAS, topology: str = "web"
+    ) -> tuple[str, ...]:
         return (
             "--project",
             PROJECT,
             "--service",
-            SERVICE,
+            service,
+            "--topology",
+            topology,
             "--origin",
             ORIGIN,
             "--network",
             NETWORK,
             "--alias",
-            ALIAS,
+            alias,
         )
 
-    def status_args(self) -> tuple[str, ...]:
+    def status_args(
+        self, *, service: str = SERVICE, alias: str = ALIAS, topology: str = "web"
+    ) -> tuple[str, ...]:
         return (
             "--project",
             PROJECT,
             "--service",
-            SERVICE,
+            service,
+            "--topology",
+            topology,
             "--service-hash",
             SERVICE_HASH,
             "--origin",
@@ -116,7 +137,7 @@ class IntegrationStateTest(unittest.TestCase):
             "--network",
             NETWORK,
             "--alias",
-            ALIAS,
+            alias,
             "--working-dir",
             WORKING_DIR,
             "--receipt-label",
@@ -128,6 +149,35 @@ class IntegrationStateTest(unittest.TestCase):
     def test_admission_accepts_the_rendered_handoff(self) -> None:
         result = self.run_checker("admit", config=desired_config(), extra=self.admission_args())
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_vite_admission_requires_the_selected_topology_marker(self) -> None:
+        for topology in ("dev-local", "dev"):
+            alias = f"nmr-gui-{topology}"
+            accepted = self.run_checker(
+                "admit",
+                config=desired_config(
+                    service="dev", alias=alias, topology_marker=topology
+                ),
+                extra=self.admission_args(
+                    service="dev", alias=alias, topology=topology
+                ),
+            )
+            self.assertEqual(accepted.returncode, 0, accepted.stderr)
+
+            other_topology = "dev" if topology == "dev-local" else "dev-local"
+            for marker in (None, other_topology):
+                with self.subTest(topology=topology, marker=marker):
+                    rejected = self.run_checker(
+                        "admit",
+                        config=desired_config(
+                            service="dev", alias=alias, topology_marker=marker
+                        ),
+                        extra=self.admission_args(
+                            service="dev", alias=alias, topology=topology
+                        ),
+                    )
+                    self.assertEqual(rejected.returncode, 2)
+                    self.assertIn("topology marker", rejected.stderr)
 
     def test_admission_rejects_a_parallel_network_projection(self) -> None:
         config = desired_config()
@@ -217,6 +267,29 @@ class IntegrationStateTest(unittest.TestCase):
             extra=self.status_args(),
         )
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_vite_status_requires_the_observed_topology_marker(self) -> None:
+        for topology in ("dev-local", "dev"):
+            alias = f"nmr-gui-{topology}"
+            config = desired_config(
+                service="dev", alias=alias, topology_marker=topology
+            )
+            extra = self.status_args(service="dev", alias=alias, topology=topology)
+            other_topology = "dev" if topology == "dev-local" else "dev-local"
+            for marker in (None, other_topology):
+                with self.subTest(topology=topology, marker=marker):
+                    result = self.run_checker(
+                        "status",
+                        config=config,
+                        inspect=[
+                            inspected_container(
+                                service="dev", alias=alias, topology_marker=marker
+                            )
+                        ],
+                        extra=extra,
+                    )
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn("topology marker", result.stderr)
 
     def test_status_rejects_an_empty_receipt_contract(self) -> None:
         result = self.run_checker(

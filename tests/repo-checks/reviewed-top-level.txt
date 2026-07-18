@@ -6,5 +6,6 @@ api-contract
 app
 config
 docker
+integration
 notes
 tests
