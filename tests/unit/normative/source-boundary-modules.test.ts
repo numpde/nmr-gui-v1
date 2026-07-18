@@ -3,6 +3,21 @@ import { describe, expect, it } from "vitest";
 import { isPublicNonEmptyText } from "../../../src/api/api-scalars";
 import { createApiClient } from "../../../src/api/client";
 import {
+  ANALYSIS_KIND_ITEM_KEYS,
+  ANALYSIS_KIND_LIST_RESPONSE_KEYS,
+  ANALYSIS_RESULT_LIST_ITEM_KEYS,
+  JOB_ANALYSIS_RESULT_LIST_RESPONSE_KEYS,
+  JOB_ANALYSIS_RESULT_READ_RESPONSE_KEYS,
+  JOB_CANCELLATION_RESPONSE_KEYS,
+  JOB_CREATE_RESPONSE_KEYS,
+  JOB_DESCRIPTION_UPDATE_RESPONSE_KEYS,
+  JOB_LIST_RESPONSE_KEYS,
+  JOB_READ_RESPONSE_KEYS,
+  JOB_SNAPSHOT_KEYS,
+  PROJECT_ITEM_KEYS,
+  PROJECT_LIST_RESPONSE_KEYS
+} from "../../../src/api/contract";
+import {
   createProblemResponseContract,
   decodeProblemResponseEnvelope,
   type ProblemResponseContract
@@ -20,6 +35,26 @@ const decodeProblem = (
 ) => decodeProblemResponseEnvelope(status, contentType, bodyText).problem;
 
 describe("source boundary modules", () => {
+  it("keeps exported response vocabularies immutable", () => {
+    const vocabularies = [
+      ANALYSIS_KIND_ITEM_KEYS,
+      ANALYSIS_KIND_LIST_RESPONSE_KEYS,
+      ANALYSIS_RESULT_LIST_ITEM_KEYS,
+      JOB_ANALYSIS_RESULT_LIST_RESPONSE_KEYS,
+      JOB_ANALYSIS_RESULT_READ_RESPONSE_KEYS,
+      JOB_CANCELLATION_RESPONSE_KEYS,
+      JOB_CREATE_RESPONSE_KEYS,
+      JOB_DESCRIPTION_UPDATE_RESPONSE_KEYS,
+      JOB_LIST_RESPONSE_KEYS,
+      JOB_READ_RESPONSE_KEYS,
+      JOB_SNAPSHOT_KEYS,
+      PROJECT_ITEM_KEYS,
+      PROJECT_LIST_RESPONSE_KEYS
+    ];
+
+    expect(vocabularies.every(Object.isFrozen)).toBe(true);
+  });
+
   it("exposes the checked-in contract as an immutable source", () => {
     const path = PUBLIC_CONTRACT_SOURCE.getPathItem("/v1/jobs");
     const schema = PUBLIC_CONTRACT_SOURCE.getSchema("ProblemDetailsV1");

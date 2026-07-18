@@ -137,7 +137,7 @@ export const JOB_CREATE_REQUEST_SCHEMA_ID = requirePublicComponentSchemaId(
 export const JOB_SPECIFICATION_SCHEMA_ID = requirePublicComponentSchemaId(
   JOB_SPECIFICATION_SCHEMA
 );
-export const JOB_CREATE_RESPONSE_KEYS = [
+export const JOB_CREATE_RESPONSE_KEYS = Object.freeze([
   "schema_id",
   "actor_ref",
   "analysis_kind_ref",
@@ -148,7 +148,7 @@ export const JOB_CREATE_RESPONSE_KEYS = [
   "replayed",
   "request_fingerprint",
   "specification_fingerprint"
-] as const;
+] as const);
 const JOB_LIST_PAGINATION = requireListPaginationContract(
   JOB_LIST_PATH_TEMPLATE,
   "job-list"
@@ -158,25 +158,25 @@ export const JOB_LIST_RESPONSE_SCHEMA_ID = requirePublicComponentSchemaId(
 );
 export const JOB_LIST_DEFAULT_LIMIT = JOB_LIST_PAGINATION.defaultLimit;
 export const JOB_LIST_MAX_ITEMS = JOB_LIST_PAGINATION.maxItems;
-export const JOB_LIST_RESPONSE_KEYS = [
+export const JOB_LIST_RESPONSE_KEYS = Object.freeze([
   "schema_id",
   "project_ref",
   "jobs",
   "next_cursor"
-] as const;
+] as const);
 export const JOB_READ_RESPONSE_SCHEMA_ID = requirePublicComponentSchemaId(
   JOB_READ_RESPONSE_SCHEMA
 );
-export const JOB_READ_RESPONSE_KEYS = ["schema_id", "job"] as const;
+export const JOB_READ_RESPONSE_KEYS = Object.freeze(["schema_id", "job"] as const);
 const JOB_READ_REQUEST_SCHEMA_ID = requirePublicComponentSchemaId(
   JOB_READ_REQUEST_SCHEMA
 );
 const JOB_READ_REQUEST_KEYS = ["job_ref"] as const;
 const JOB_DESCRIPTION_UPDATE_REQUEST_KEYS = ["description"] as const;
-export const JOB_DESCRIPTION_UPDATE_RESPONSE_KEYS = [
+export const JOB_DESCRIPTION_UPDATE_RESPONSE_KEYS = Object.freeze([
   "schema_id",
   "job"
-] as const;
+] as const);
 export const JOB_DESCRIPTION_UPDATE_ACTION = requirePublicOperationAction(
   JOB_DESCRIPTION_UPDATE_PATH_TEMPLATE,
   "patch"
@@ -194,7 +194,7 @@ export const JOB_CANCELLATION_REQUEST_SCHEMA_ID =
 const JOB_CANCELLATION_REQUEST_KEYS = ["job_ref"] as const;
 export const JOB_CANCELLATION_RESPONSE_SCHEMA_ID =
   requirePublicComponentSchemaId(JOB_CANCELLATION_RESPONSE_SCHEMA);
-export const JOB_CANCELLATION_RESPONSE_KEYS = [
+export const JOB_CANCELLATION_RESPONSE_KEYS = Object.freeze([
   "schema_id",
   "actor_ref",
   "cancelled_at",
@@ -203,8 +203,8 @@ export const JOB_CANCELLATION_RESPONSE_KEYS = [
   "replayed",
   "request_fingerprint",
   "state"
-] as const;
-export const JOB_SNAPSHOT_KEYS = [
+] as const);
+export const JOB_SNAPSHOT_KEYS = Object.freeze([
   "actor_ref",
   "analysis_kind_ref",
   "created_at",
@@ -215,16 +215,16 @@ export const JOB_SNAPSHOT_KEYS = [
   "request_fingerprint",
   "specification_fingerprint",
   "state"
-] as const;
+] as const);
 export const PROJECT_LIST_RESPONSE_SCHEMA_ID = requirePublicComponentSchemaId(
   PROJECT_LIST_RESPONSE_SCHEMA
 );
-export const PROJECT_LIST_RESPONSE_KEYS = [
+export const PROJECT_LIST_RESPONSE_KEYS = Object.freeze([
   "schema_id",
   "projects",
   "next_cursor"
-] as const;
-export const PROJECT_ITEM_KEYS = ["project_ref"] as const;
+] as const);
+export const PROJECT_ITEM_KEYS = Object.freeze(["project_ref"] as const);
 const PROJECT_LIST_PAGINATION = requireListPaginationContract(
   PROJECT_LIST_PATH_TEMPLATE,
   "project-list"
@@ -233,13 +233,16 @@ export const PROJECT_LIST_DEFAULT_LIMIT = PROJECT_LIST_PAGINATION.defaultLimit;
 export const PROJECT_LIST_MAX_ITEMS = PROJECT_LIST_PAGINATION.maxItems;
 export const ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID =
   requirePublicComponentSchemaId(ANALYSIS_KIND_LIST_RESPONSE_SCHEMA);
-export const ANALYSIS_KIND_LIST_RESPONSE_KEYS = [
+export const ANALYSIS_KIND_LIST_RESPONSE_KEYS = Object.freeze([
   "schema_id",
   "project_ref",
   "analysis_kinds",
   "next_cursor"
-] as const;
-export const ANALYSIS_KIND_ITEM_KEYS = ["analysis_kind_ref", "name"] as const;
+] as const);
+export const ANALYSIS_KIND_ITEM_KEYS = Object.freeze([
+  "analysis_kind_ref",
+  "name"
+] as const);
 const ANALYSIS_KIND_LIST_PAGINATION = requireListPaginationContract(
   ANALYSIS_KIND_LIST_PATH_TEMPLATE,
   "analysis-kind-list"
@@ -250,20 +253,20 @@ export const ANALYSIS_KIND_LIST_MAX_ITEMS =
   ANALYSIS_KIND_LIST_PAGINATION.maxItems;
 export const JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID =
   requirePublicComponentSchemaId(JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA);
-export const JOB_ANALYSIS_RESULT_LIST_RESPONSE_KEYS = [
+export const JOB_ANALYSIS_RESULT_LIST_RESPONSE_KEYS = Object.freeze([
   "schema_id",
   "job_ref",
   "results",
   "next_cursor"
-] as const;
-export const ANALYSIS_RESULT_LIST_ITEM_KEYS = [
+] as const);
+export const ANALYSIS_RESULT_LIST_ITEM_KEYS = Object.freeze([
   "analysis_result_ref",
   "provider_ref",
   "result_schema_id",
   "result_fingerprint",
   "result_byte_length",
   "created_at"
-] as const;
+] as const);
 const JOB_ANALYSIS_RESULT_LIST_PAGINATION = requireListPaginationContract(
   JOB_ANALYSIS_RESULT_LIST_PATH_TEMPLATE,
   "job-analysis-result-list"
@@ -274,7 +277,7 @@ export const JOB_ANALYSIS_RESULT_LIST_DEFAULT_LIMIT =
   JOB_ANALYSIS_RESULT_LIST_PAGINATION.defaultLimit;
 export const JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID =
   requirePublicComponentSchemaId(JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA);
-export const JOB_ANALYSIS_RESULT_READ_RESPONSE_KEYS = [
+export const JOB_ANALYSIS_RESULT_READ_RESPONSE_KEYS = Object.freeze([
   "schema_id",
   "job_ref",
   "analysis_result_ref",
@@ -283,7 +286,7 @@ export const JOB_ANALYSIS_RESULT_READ_RESPONSE_KEYS = [
   "result_byte_length",
   "created_at",
   "canonical_result_base64"
-] as const;
+] as const);
 const CONTENT_DIGEST_PARAMETER_REF =
   "#/components/parameters/ContentDigestHeader";
 type ApiOperation<Method extends "GET" | "PATCH" | "POST" | "PUT"> = Readonly<{
