@@ -125,7 +125,7 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: guard-nmr-gui-edge-network-handoff guard-integration-docker-context
 .PHONY: guard-integration-topology/dev-local guard-integration-topology/dev guard-integration-topology/web
 .PHONY: guard-project-ownership/dev-local guard-project-ownership/dev guard-project-ownership/dev-solo guard-project-ownership/web
-.PHONY: guard-integration-build-admission/dev-local guard-integration-build-admission/dev guard-integration-build-admission/web
+.PHONY: guard-integration-npm-deps-inputs guard-integration-web-deployment-inputs
 .PHONY: guard-runtime-compose-shape
 .PHONY: guard-docker-base-images/node-present
 .PHONY: guard-docker-base-images/npm-deps-present
@@ -154,31 +154,31 @@ help:
 		'NMR GUI v1' \
 		'' \
 		'Development:' \
-		'  make dev/solo/up NMR_API_ORIGIN=https://...  Start the loopback Vite runtime on port 5177.' \
+		'  make dev/solo/up NMR_API_ORIGIN=https://...  Run Vite on loopback; the default host port is 5177.' \
 		'  make dev/solo/down                           Stop the loopback runtime.' \
 		'  make dev/up NMR_API_ORIGIN=https://... NMR_GUI_EDGE_NETWORK=...' \
-		'                                                Start the edge-routed Vite runtime.' \
+		'                                                Run Vite on an existing edge network.' \
 		'  make dev/down                                Stop the edge-routed Vite runtime.' \
 		'' \
 		'Web runtime:' \
 		'  make web/up NMR_API_ORIGIN=https://... NMR_GUI_EDGE_NETWORK=...' \
-		'                                                Build and start the edge-routed nginx runtime.' \
+		'                                                Build and run nginx on an existing edge network.' \
 		'  make web/down                                Stop the edge-routed nginx runtime.' \
 		'  make web/test/runtime                        Smoke-test the production web process.' \
 		'  make web/admitted-images/prune               Remove unused checkout-owned deployment images.' \
 		'' \
-		'Coordinator interface (replace {topology} with dev-local, dev, or web):' \
-		'  make integration/{topology}/check            Check admitted inputs and current runtime state; change nothing.' \
-		'  make integration/{topology}/up               Converge the GUI runtime and verify its state.' \
-		'  make integration/{topology}/status           Verify the complete owned runtime state; change nothing.' \
-		'  make integration/{topology}/down             Remove the owned runtime; safe to repeat.' \
-		'  The coordinator supplies the inputs declared by integration/nmr_edge.v1.json.' \
+		'Edge-wizard interface (replace {topology} with dev-local, dev, or web):' \
+		'  make integration/{topology}/check            Check configuration, build inputs, and existing GUI resources; make no changes.' \
+		'  make integration/{topology}/up               Build if needed; start or update the GUI; wait until it is healthy.' \
+		'  make integration/{topology}/status           Verify GUI containers, networks, volumes, and image identity; make no changes.' \
+		'  make integration/{topology}/down             Remove GUI containers, networks, and volumes; safe to repeat.' \
+		'  The edge wizard calls these with the inputs declared by integration/nmr_edge.v1.json.' \
 		'' \
 		'Validation:' \
 		'  make tests                                   Run unit and repository checks.' \
 		'  make tests/unit                              Typecheck the app and run unit tests.' \
 		'  make tests/repo-checks                       Run repository posture checks.' \
-		'  make tests/integration-runtime               Rehearse all coordinator lanes on Docker.' \
+		'  make tests/integration-runtime               Rehearse all edge-wizard lanes on Docker.' \
 		'  make api-contract/check-from-api-repo        Check the API snapshot against ../nmr-api-v1 HEAD.' \
 		'  make guard-runtime-compose-shape             Check rendered runtime Compose lanes.' \
 		'' \
@@ -187,7 +187,7 @@ help:
 		'  make npm-deps/update-package-lock            Refresh app/package-lock.json through the npm proxy.' \
 		'  make api-contract/update-from-api-repo       Refresh the API snapshot from ../nmr-api-v1.' \
 		'  make npm-deps/image/build-from-package-lock  Build $(NPM_DEPS_IMAGE).' \
-		'  make web/image/build-from-source             Build the unadmitted local image $(WEB_IMAGE).'
+		'  make web/image/build-from-source             Build the local web image $(WEB_IMAGE).'
 
 docker/base-images/pull:
 	@# This is the only Make lane that intentionally refreshes daemon base images.
@@ -410,7 +410,7 @@ guard-integration-topology/web:
 		exit 2; \
 	fi
 
-guard-integration-build-admission/dev:
+guard-integration-npm-deps-inputs:
 	@test -f app/package-lock.json || { \
 		printf '%s\n' 'Missing app/package-lock.json; cannot build the GUI dependency image.' >&2; \
 		exit 2; \
@@ -423,12 +423,10 @@ guard-integration-build-admission/dev:
 			$(MAKE) --no-print-directory guard-docker-base-images/npm-deps-present; \
 	fi
 
-guard-integration-build-admission/dev-local: guard-integration-build-admission/dev
-
-guard-integration-build-admission/web: guard-integration-build-admission/dev
+guard-integration-web-deployment-inputs: guard-integration-npm-deps-inputs
 	@dirty="$$(git status --porcelain --untracked-files=all)"; \
 	if [ -n "$$dirty" ]; then \
-		printf '%s\n' 'Coordinated web convergence requires a clean checkout.' >&2; \
+		printf '%s\n' 'Edge-wizard web deployment requires a clean checkout.' >&2; \
 		printf '%s\n' "$$dirty" >&2; \
 		exit 2; \
 	fi; \
@@ -751,13 +749,13 @@ integration/web/down:
 _integration/web/down-with-image-lock:
 	$(call RUN_WITH_BOUNDED_WEB_IMAGE_LOCK,_integration/web/down)
 
-_integration/dev-local/check: guard-integration-topology/dev-local guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff guard-integration-build-admission/dev-local
+_integration/dev-local/check: guard-integration-topology/dev-local guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff guard-integration-npm-deps-inputs
 	$(call CHECK_INTEGRATION_ADMISSION,dev-local,$(DEV_LOCAL_COMPOSE),$(DEV_LOCAL_COMPOSE_PROJECT),dev,nmr-gui-dev-local,dev-local)
 
-_integration/dev/check: guard-integration-topology/dev guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff guard-integration-build-admission/dev
+_integration/dev/check: guard-integration-topology/dev guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff guard-integration-npm-deps-inputs
 	$(call CHECK_INTEGRATION_ADMISSION,dev,$(DEV_COMPOSE),$(DEV_COMPOSE_PROJECT),dev,nmr-gui-dev,dev)
 
-_integration/web/check: guard-integration-topology/web guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff guard-integration-build-admission/web
+_integration/web/check: guard-integration-topology/web guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff guard-integration-web-deployment-inputs
 	$(call CHECK_INTEGRATION_ADMISSION,web,$(WEB_COMPOSE),$(WEB_COMPOSE_PROJECT),web,nmr-gui-web,web)
 
 _integration/dev-local/status: guard-integration-topology/dev-local guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff
