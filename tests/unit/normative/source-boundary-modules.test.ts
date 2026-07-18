@@ -295,8 +295,7 @@ describe("source boundary modules", () => {
     expect(contract.expectedResponseRef("422")).toBe(
       "#/components/responses/ProblemResponse"
     );
-    expect(
-      contract.decode(
+    const decoded = contract.decode(
         400,
         "application/problem+json",
         JSON.stringify({
@@ -308,11 +307,13 @@ describe("source boundary modules", () => {
           code: "invalid_project_ref",
           detail: "project_ref is invalid."
         })
-      )
-    ).toMatchObject({
+      );
+    expect(decoded).toMatchObject({
       source: "problem-json",
       problem: { title: "Invalid request input" }
     });
+    expect(Object.isFrozen(decoded)).toBe(true);
+    expect(Object.isFrozen(decoded.problem)).toBe(true);
   });
 
   it("fails closed when the injected Problem components are incomplete", () => {

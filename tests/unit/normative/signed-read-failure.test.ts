@@ -4,6 +4,7 @@ import {
   mapSignedReadFailure,
   type SignedReadFailureMessages
 } from "../../../src/api/signed-read-failure";
+import type { ProblemResponseContractIssue } from "../../../src/api/problem-response";
 
 const MESSAGES = {
   malformedResponseTitle: "Malformed read response",
@@ -55,7 +56,7 @@ describe("signed read failure mapping", () => {
         title: "Denied",
         requestId: "request:one"
       },
-      contractIssues: ["cache-control" as const]
+      contractIssues: ["cache-control"] as ProblemResponseContractIssue[]
     });
 
     expect(mapSignedReadFailure(problem(401), MESSAGES)).toEqual({
@@ -76,5 +77,19 @@ describe("signed read failure mapping", () => {
       problem: problem(503).problem,
       contractIssues: ["cache-control"]
     });
+
+    const source = problem(401);
+    const mapped = mapSignedReadFailure(source, MESSAGES);
+    source.problem.title = "Mutated after mapping";
+    source.contractIssues.push("request-id");
+    if (mapped.status !== "authentication-failure") {
+      throw new Error("Expected authentication failure evidence.");
+    }
+    expect(mapped).toMatchObject({
+      problem: { title: "Denied" },
+      contractIssues: ["cache-control"]
+    });
+    expect(Object.isFrozen(mapped.problem)).toBe(true);
+    expect(Object.isFrozen(mapped.contractIssues)).toBe(true);
   });
 });

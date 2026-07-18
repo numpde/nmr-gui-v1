@@ -1,3 +1,4 @@
+/** Admits public Problem responses and preserves immutable diagnostic evidence. */
 import { isMediaType } from "../protocol/media-type";
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
@@ -57,14 +58,14 @@ export type ProblemResponseContract = Readonly<{
   ) => DecodedProblemResponse;
 }>;
 
-export type ApiProblem = {
+export type ApiProblem = Readonly<{
   status: number;
   title: string;
   type?: string;
   requestId?: string;
   code?: string;
   detail?: string;
-};
+}>;
 
 export type ProblemResponseContractIssue =
   | "body"
@@ -72,10 +73,10 @@ export type ProblemResponseContractIssue =
   | "content-type"
   | "request-id";
 
-export type ProblemResponseEvidence = {
+export type ProblemResponseEvidence = Readonly<{
   problem: ApiProblem;
   contractIssues?: readonly ProblemResponseContractIssue[];
-};
+}>;
 
 export function createProblemResponseContract(
   source: PublicContractSource
@@ -109,15 +110,16 @@ export function getProblemResponseContract(): ProblemResponseContract {
   return PROBLEM_RESPONSE_CONTRACT;
 }
 
+/** Snapshot the problem and any contract drift reported by the transport. */
 export function problemResponseEvidence(
   response: ProblemResponseEvidence
 ): ProblemResponseEvidence {
-  return {
-    problem: response.problem,
+  return Object.freeze({
+    problem: Object.freeze({ ...response.problem }),
     ...(response.contractIssues === undefined
       ? {}
-      : { contractIssues: response.contractIssues })
-  };
+      : { contractIssues: Object.freeze([...response.contractIssues]) })
+  });
 }
 
 export function problemSummary(problem: ApiProblem): string {
@@ -126,17 +128,18 @@ export function problemSummary(problem: ApiProblem): string {
     : `${problem.title}: ${problem.detail}`;
 }
 
+/** Represent a status-only failure when no trustworthy Problem body is available. */
 export function httpStatusProblem(status: number): ApiProblem {
-  return {
+  return Object.freeze({
     status,
     title: `HTTP ${status}`
-  };
+  });
 }
 
-type DecodedProblemResponse = {
+type DecodedProblemResponse = Readonly<{
   problem: ApiProblem;
   source: "problem-json" | "informative-problem-json" | "fallback";
-};
+}>;
 
 type ContractProblemJson = {
   status: number;
@@ -158,6 +161,7 @@ type InformativeProblemJson = {
   detail?: string;
 };
 
+/** Decode authoritative or informative Problem JSON, falling back to status only. */
 export function decodeProblemResponseEnvelope(
   status: number,
   contentType: string | null,
@@ -176,24 +180,24 @@ function decodeProblemResponse(
     const parsed = tryParseJsonWithUniqueObjectNames(bodyText);
     if (parsed.ok && isRecord(parsed.value)) {
       if (isContractProblemJson(shape, status, parsed.value)) {
-        return {
+        return Object.freeze({
           problem: problemFromJson(status, parsed.value),
           source: "problem-json"
-        };
+        });
       }
       if (isInformativeProblemJson(status, parsed.value)) {
-        return {
+        return Object.freeze({
           problem: problemFromInformativeJson(status, parsed.value),
           source: "informative-problem-json"
-        };
+        });
       }
     }
   }
 
-  return {
+  return Object.freeze({
     problem: httpStatusProblem(status),
     source: "fallback"
-  };
+  });
 }
 
 function isInformativeProblemJson(
@@ -263,7 +267,7 @@ function problemFromJson(
   status: number,
   problemJson: ContractProblemJson | ContractInputProblemJson
 ): ApiProblem {
-  return {
+  return Object.freeze({
     status,
     title: problemJson.title.trim(),
     type: problemJson.type.trim(),
@@ -271,21 +275,21 @@ function problemFromJson(
     ...("code" in problemJson
       ? { code: problemJson.code, detail: problemJson.detail }
       : {})
-  };
+  });
 }
 
 function problemFromInformativeJson(
   status: number,
   problemJson: InformativeProblemJson
 ): ApiProblem {
-  return {
+  return Object.freeze({
     status,
     title: problemJson.title.trim(),
     type: problemJson.type.trim(),
     ...(problemJson.detail === undefined
       ? {}
       : { detail: problemJson.detail })
-  };
+  });
 }
 
 function readAdmittedProblemResponseShape(
