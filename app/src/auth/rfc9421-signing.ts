@@ -14,12 +14,15 @@ import {
   requireSignatureTimestamps,
   type SignatureTimestamps
 } from "./timestamp";
+import {
+  requireNmrSignedRequestMethod,
+  type NmrSignedRequestMethod
+} from "../protocol/nmr-signed-request-method";
 
 const PROFILE_TAG = "nmr-api-v1";
 const SIGNATURE_LABEL = "sig-abc";
 const BASE_COMPONENTS = ["@method", "@authority", "@path", "@query"] as const;
 const BODY_COMPONENTS = ["content-type", "content-digest"] as const;
-const TOKEN_RE = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const URI_UNRESERVED = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
 const URI_SUB_DELIMS = "!$&'()*+,;=";
 const PATH_CHARACTERS = new Set(`${URI_UNRESERVED}${URI_SUB_DELIMS}:@/`);
@@ -29,7 +32,7 @@ const BUILDER_ONLY_ERROR =
 const CONSTRUCTION_TOKEN = Symbol("Rfc9421SigningMaterial construction token");
 
 type Rfc9421SigningInput = Readonly<{
-  method: string;
+  method: NmrSignedRequestMethod;
   url: string;
   credentialId: string;
   body?: string;
@@ -39,7 +42,7 @@ type Rfc9421SigningInput = Readonly<{
 }>;
 
 type Rfc9421SignedRequest = Readonly<{
-  method: string;
+  method: NmrSignedRequestMethod;
   url: string;
   headers: Readonly<Record<string, string>>;
   body?: string;
@@ -56,7 +59,7 @@ type DerivedTarget = {
 };
 
 class Rfc9421SigningMaterial {
-  readonly method: string;
+  readonly method: NmrSignedRequestMethod;
   readonly url: string;
   readonly credentialId: string;
   readonly coveredComponents: readonly string[];
@@ -71,7 +74,7 @@ class Rfc9421SigningMaterial {
   private constructor(
     token: typeof CONSTRUCTION_TOKEN,
     preview: {
-      method: string;
+      method: NmrSignedRequestMethod;
       url: string;
       credentialId: string;
       coveredComponents: string[];
@@ -114,7 +117,7 @@ class Rfc9421SigningMaterial {
           created: input.timestamps.created,
           expires: input.timestamps.expires
         };
-    const method = normalizeMethod(input.method);
+    const method = requireNmrSignedRequestMethod(input.method);
     const target = deriveHttpsTarget(url);
     const credentialId = validateCredentialId(input.credentialId);
     const nonce = requireRequestNonceValue(nonceInput);
@@ -237,7 +240,7 @@ async function buildSignedHeaders(
 }
 
 function buildSignatureBase(input: {
-  method: string;
+  method: NmrSignedRequestMethod;
   target: DerivedTarget;
   headers: Record<string, string>;
   coveredComponents: string[];
@@ -312,13 +315,6 @@ function deriveAuthority(url: URL): string {
     return `${host}:${url.port}`;
   }
   return host;
-}
-
-function normalizeMethod(method: string): string {
-  if (!TOKEN_RE.test(method) || method !== method.toUpperCase()) {
-    throw new Error("Signed request method must be an uppercase HTTP token.");
-  }
-  return method;
 }
 
 function validateRawUrlPathText(urlText: string): void {

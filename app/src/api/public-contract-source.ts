@@ -1,5 +1,6 @@
 import apiContract from "../../../api-contract/nmr_api_public.v1.json";
 
+import type { NmrSignedRequestMethod } from "../protocol/nmr-signed-request-method";
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 
 export type PublicApiContract = {
@@ -27,7 +28,7 @@ export type PublicApiOperation = {
   "x-nmr-outcome-certainty"?: unknown;
 };
 
-export type PublicApiMethod = "get" | "patch" | "post" | "put";
+export type PublicApiMethod = Lowercase<NmrSignedRequestMethod>;
 
 export type PublicContractSource = Readonly<{
   security: unknown;

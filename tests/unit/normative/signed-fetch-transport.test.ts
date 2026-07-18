@@ -70,7 +70,7 @@ describe("signed fetch transport", () => {
       "DELETE" as never,
       TEST_MAX_RESPONSE_BYTES,
       fetchImpl
-    )).rejects.toThrow("unsupported method");
+    )).rejects.toThrow("unsupported HTTP method");
     await expect(executeSignedJsonFetchWithMethod(
       request(),
       "PUT",

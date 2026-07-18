@@ -81,7 +81,7 @@ describe("RFC 9421 signing", () => {
 
   it("can sign already-built material so previews and signed headers match", async () => {
     const input = {
-      method: "GET",
+      method: "GET" as const,
       url: "https://api.example.test/v1/jobs/job:preview",
       credentialId: "credential:nmr-dev-ed25519",
       nonce: NONCE,
@@ -436,13 +436,13 @@ describe("RFC 9421 signing", () => {
   it("rejects caller-supplied signing metadata outside the API profile", async () => {
     await expect(
       buildRfc9421SigningMaterial({
-        method: "get",
+        method: "get" as never,
         url: "https://api.example.test/v1/jobs/job:abc",
         credentialId: "credential:nmr-dev-ed25519",
         nonce: NONCE,
         timestamps: TIMESTAMPS
       })
-    ).rejects.toThrow("Signed request method must be an uppercase HTTP token.");
+    ).rejects.toThrow("Signed request uses an unsupported HTTP method.");
 
     for (const credentialId of ["", "credential:bad\nvalue", "credential:café"]) {
       await expect(

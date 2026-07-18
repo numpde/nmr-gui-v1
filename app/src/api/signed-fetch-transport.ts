@@ -1,5 +1,9 @@
 /** Executes signed requests while owning response limits, policy, and cancellation. */
 import { isMediaType } from "../protocol/media-type";
+import {
+  requireNmrSignedRequestMethod,
+  type NmrSignedRequestMethod
+} from "../protocol/nmr-signed-request-method";
 
 import {
   getProblemResponseContract,
@@ -41,7 +45,7 @@ export type SignedFetchRequest =
   | SignedPostRequest
   | SignedPatchRequest;
 
-export type SignedFetchMethod = SignedFetchRequest["method"];
+export type SignedFetchMethod = NmrSignedRequestMethod;
 
 type SignedFetchFailure =
   | {
@@ -289,14 +293,7 @@ function assertSignedRequestEnvelope(
   request: SignedFetchRequest,
   expectedMethod: SignedFetchMethod
 ): void {
-  if (
-    expectedMethod !== "GET" &&
-    expectedMethod !== "PUT" &&
-    expectedMethod !== "PATCH" &&
-    expectedMethod !== "POST"
-  ) {
-    throw new Error("Signed request API operation uses an unsupported method.");
-  }
+  requireNmrSignedRequestMethod(expectedMethod);
   if (request.method !== expectedMethod) {
     throw new Error("Signed request method must match its API operation.");
   }
