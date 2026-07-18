@@ -164,6 +164,12 @@ export function jobDescriptionUpdateNeedsResolution(
   return state.status === "running" || state.status === "unconfirmed";
 }
 
+export function jobDescriptionUpdateHasTabLocalRecovery(
+  state: JobDescriptionUpdateState
+): boolean {
+  return jobDescriptionUpdateNeedsResolution(state) || state.status === "not-tracked";
+}
+
 export function jobDescriptionUpdateLocksContext(
   state: JobDescriptionUpdateState
 ): boolean {

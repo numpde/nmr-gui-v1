@@ -7,6 +7,7 @@ import {
   cancelJobDescriptionUpdatePreparation,
   discardJobDescriptionUpdateRecovery,
   handOffJobDescriptionUpdate,
+  jobDescriptionUpdateHasTabLocalRecovery,
   jobDescriptionUpdateLocksContext,
   jobDescriptionUpdateNeedsResolution,
   observeJobDescriptionUpdate,
@@ -104,6 +105,8 @@ describe("Job-description update workflow", () => {
     };
     const stopped = stopTrackingJobDescriptionUpdate(unconfirmed);
     expect(stopped).toMatchObject({ status: "not-tracked", ...ATTEMPT });
+    expect(jobDescriptionUpdateNeedsResolution(stopped)).toBe(false);
+    expect(jobDescriptionUpdateHasTabLocalRecovery(stopped)).toBe(true);
 
     expect(resumeTrackingJobDescriptionUpdate(stopped, {
       apiOrigin: ATTEMPT.apiOrigin,
