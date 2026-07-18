@@ -49,6 +49,7 @@ import {
   dismissJobCancellationConfirmation,
   hasUnresolvedJobCancellationEvidence,
   jobCancellationAttempt,
+  jobCancellationProjectScope,
   jobCancellationActorMatches,
   jobCancellationIsRetry,
   jobCancellationLifecycleIsCancelled,
@@ -265,6 +266,7 @@ import {
   isCurrentJobList,
   jobListUpdateFromResult,
   jobListPageTarget,
+  jobListRequestScope,
   jobListResponseForScope,
   markRetainedJobCancelled,
   mergeRetainedJobSnapshot,
@@ -334,8 +336,11 @@ import type {
   SignedReadFailureState
 } from "./discovery-failure";
 import {
+  publishMutationRecord,
   type MutationEvidenceLedger,
-  type MutationTrace
+  type MutationEvidenceRecord,
+  type MutationTrace,
+  unpinMutationRecord
 } from "./mutation-evidence-ledger";
 import {
   developerSnapshotFromJobCancellationResult,
@@ -572,6 +577,13 @@ export function NmrWorkspace({
     read: readJobDescriptionUpdate,
     publish: publishJobDescriptionUpdate
   } = usePublishedState<JobDescriptionUpdateState>({ status: "idle" });
+  const {
+    state: jobDescriptionEvidence,
+    read: readJobDescriptionEvidence,
+    publish: publishJobDescriptionEvidence
+  } = usePublishedState<
+    MutationEvidenceRecord<JobDescriptionUpdateDeveloperSnapshot> | undefined
+  >(undefined);
   function clearResolvedJobDescriptionUpdate() {
     if (readJobDescriptionUpdate().status !== "not-tracked") {
       publishJobDescriptionUpdate({ status: "idle" });
@@ -806,7 +818,10 @@ export function NmrWorkspace({
       : { "job-cancellation": jobCancellationRuntime.evidence }),
     ...(jobCreateRuntime.evidence === undefined
       ? {}
-      : { "job-create": jobCreateRuntime.evidence })
+      : { "job-create": jobCreateRuntime.evidence }),
+    ...(jobDescriptionEvidence === undefined
+      ? {}
+      : { "job-description-update": jobDescriptionEvidence })
   };
   const {
     state: verboseLogging,
@@ -1175,7 +1190,9 @@ export function NmrWorkspace({
     );
     if (nextProjectRef !== null) {
       const scope = readCurrentProjectScope();
-      if (scope !== undefined) void runAnalysisKindDiscovery(refreshTarget(scope));
+      if (scope !== undefined) {
+        void runAnalysisKindDiscovery(refreshTarget(scope));
+      }
     }
   }
 
@@ -2008,6 +2025,12 @@ export function NmrWorkspace({
         headers: signed.signedRequest.headers,
         secrets: signed.renderSecrets
       });
+      publishJobDescriptionEvidence(publishMutationRecord(
+        readJobDescriptionEvidence(),
+        requestSnapshot,
+        request.requestRunId,
+        retryAnchor === null ? "initial" : "retry"
+      ));
       publishPendingDeveloperSnapshot(requestSnapshot, request);
       armUnloadRecovery();
       const result: JobDescriptionUpdateResult =
@@ -2021,13 +2044,23 @@ export function NmrWorkspace({
           signal: request.lease.signal
         });
       if (!signedRequestLifetimes.isCurrent(request.lease)) return;
-      publishSignedRequestSnapshot({
+      const settledSnapshot = freezeDeveloperSnapshot({
         ...requestSnapshot,
         ...developerSnapshotFromJobDescriptionUpdateResult(
           result,
           signed.renderSecrets
         )
-      }, request);
+      });
+      publishSignedRequestSnapshot(settledSnapshot, request);
+      publishJobDescriptionEvidence(publishMutationRecord(
+        readJobDescriptionEvidence(),
+        settledSnapshot,
+        request.requestRunId,
+        result.status === "success" ||
+          (retryAnchor === null && result.status !== "unconfirmed")
+          ? "resolved"
+          : retryAnchor === null ? "initial" : "retry"
+      ));
       if (result.status === "success") {
         reviseJobList((current) =>
           mergeRetainedJobSnapshot(current, result.response.job) ?? {
@@ -2078,14 +2111,21 @@ export function NmrWorkspace({
           handOffJobDescriptionUpdate(preparing),
           message
         ));
-        publishSignedRequestSnapshot({
+        const failedSnapshot = freezeDeveloperSnapshot({
           ...requestSnapshot,
           outcome: {
             kind: "client",
             cause: "port-failure",
             message: redactText(message, renderSecrets)
           }
-        }, request);
+        });
+        publishSignedRequestSnapshot(failedSnapshot, request);
+        publishJobDescriptionEvidence(publishMutationRecord(
+          readJobDescriptionEvidence(),
+          failedSnapshot,
+          request.requestRunId,
+          retryAnchor === null ? "initial" : "retry"
+        ));
       }
     } finally {
       signedRequestLifetimes.releaseController(request.lease);
@@ -2120,6 +2160,9 @@ export function NmrWorkspace({
   function discardDescriptionUpdateRecovery() {
     publishJobDescriptionUpdate(
       discardJobDescriptionUpdateRecovery(readJobDescriptionUpdate())
+    );
+    publishJobDescriptionEvidence(
+      unpinMutationRecord(readJobDescriptionEvidence())
     );
   }
 
@@ -2335,10 +2378,19 @@ export function NmrWorkspace({
         request
       )) return;
       if (next.status === "committed") {
-        signedRequestLifetimes.cancel("job-list");
-        reviseJobList((current) =>
-          markRetainedJobCancelled(current, preparing.jobRef)
-        );
+        const cancellationScope = jobCancellationProjectScope(preparing);
+        const currentList = readJobList();
+        const currentListScope = jobListRequestScope(currentList);
+        if (
+          currentListScope !== undefined &&
+          sameProjectRequestScope(currentListScope, cancellationScope)
+        ) {
+          signedRequestLifetimes.cancel("job-list");
+          publishJobList(markRetainedJobCancelled(
+            currentList,
+            preparing.jobRef
+          ));
+        }
       }
       verboseLog({
         enabled: readCurrentVerboseLogging(),
@@ -2526,6 +2578,10 @@ export function NmrWorkspace({
           previousResults,
           cursor
         );
+        if (update.rejection?.cause === "aggregation-conflict") {
+          signedRequestLifetimes.cancel("result-read");
+          publishAnalysisResultRead({ status: "idle" });
+        }
         publishAnalysisResults(update.state);
         return developerSnapshotFromReadUpdate(
           result,
@@ -2638,12 +2694,26 @@ export function NmrWorkspace({
   function submitJobCreate(candidate: JobCreateWorkflow) {
     const currentCredential = readCredentialContext();
     const currentProjectScope = readCurrentProjectScope();
+    const currentAnalysisKinds = readAnalysisKindDiscovery();
+    const kindTarget = candidate.tag === "editing" &&
+        candidate.draft.analysisKindRef !== null
+      ? analysisKindSelectionTarget(
+          currentAnalysisKinds,
+          candidate.draft.analysisKindRef
+        )
+      : undefined;
     const currentApiClient = apiClientRef.current;
     if (
       readCredentialImportOpen() ||
       currentProjectScope === undefined ||
       candidate.tag !== "editing" ||
       readJobCreate() !== candidate ||
+      kindTarget === undefined ||
+      admitAnalysisKindSelection(
+        currentAnalysisKinds,
+        currentProjectScope,
+        kindTarget
+      ) === undefined ||
       !credentialCanSign(currentCredential.credential, currentApiClient.origin)
     ) return;
     let prepared: PreparedJobCreateAttempt;
@@ -3571,7 +3641,7 @@ function WorkspacePanel({
   onVerboseLoggingChange: (enabled: boolean) => void;
 }) {
   const visibleMutationEvidence = (
-    ["job-create", "job-cancellation"] as const
+    ["job-create", "job-description-update", "job-cancellation"] as const
   ).flatMap((owner) => {
     const record = mutationDeveloperEvidence[owner];
     if (record === undefined) return [];
@@ -4039,7 +4109,10 @@ function WorkspacePanel({
                 projectRef === null ||
                 jobCreateDraft.analysisKindRef === null ||
                 projectDiscovery.status === "running" ||
-                analysisKindDiscovery.status === "running" ||
+                analysisKindSelectionTarget(
+                  analysisKindDiscovery,
+                  jobCreateDraft.analysisKindRef
+                ) === undefined ||
                 credentialImportOpen
               }
             >
@@ -4185,7 +4258,7 @@ function WorkspacePanel({
               its exact start time. Reloading discards the history.
             </p>
             <p>
-              Submission or cancellation evidence may remain separately below when it is needed to
+              Submission, description, or cancellation evidence may remain separately below when it is needed to
               explain or recover a mutation attempt; it does not represent another request.
             </p>
           </div>
@@ -4252,10 +4325,14 @@ function WorkspacePanel({
                 {kind === "unresolved"
                   ? owner === "job-create"
                     ? "Unresolved Job submission evidence"
-                    : "Unresolved Job cancellation evidence"
+                    : owner === "job-description-update"
+                      ? "Unresolved Job description evidence"
+                      : "Unresolved Job cancellation evidence"
                   : owner === "job-create"
                     ? "Latest Job submission attempt details"
-                    : "Latest Job cancellation attempt details"}
+                    : owner === "job-description-update"
+                      ? "Latest Job description attempt details"
+                      : "Latest Job cancellation attempt details"}
               </span>
               <textarea
                 readOnly
@@ -4331,6 +4408,7 @@ function ProjectDiscoveryView({
   const page = projectPageTarget(state);
   const pageActionVisible = page !== undefined ||
     (state.status === "running" && state.loadingCursor !== undefined);
+  const pageActionDisabled = disabled || page === undefined;
   const displayedProjects =
     selectedProjectRef !== null &&
     !projects.some((project) => project.projectRef === selectedProjectRef) &&
@@ -4409,8 +4487,7 @@ function ProjectDiscoveryView({
           onClick={() => {
             if (page !== undefined && !disabled) onLoadMore(page);
           }}
-          disabled={disabled}
-          aria-disabled={disabled || state.status === "running"}
+          disabled={pageActionDisabled}
           aria-busy={state.status === "running"}
         >
           {state.status === "running" ? "Loading more projects" : "Load more projects"}
@@ -4443,6 +4520,7 @@ function AnalysisKindDiscoveryView({
   const visibleCursor = target?.cursor ?? (
     state.status === "running" ? state.loadingCursor ?? null : null
   );
+  const pageActionDisabled = disabled || target === undefined;
   const displayedKinds =
     selectedAnalysisKindRef !== null &&
     !kinds.some((kind) => kind.analysisKindRef === selectedAnalysisKindRef) &&
@@ -4548,8 +4626,7 @@ function AnalysisKindDiscoveryView({
               onLoadMore(target);
             }
           }}
-          disabled={disabled}
-          aria-disabled={disabled || state.status === "running"}
+          disabled={pageActionDisabled}
           aria-busy={state.status === "running"}
         >
           {state.status === "running" ? "Loading more analysis kinds" : "Load more analysis kinds"}
@@ -4972,6 +5049,7 @@ function JobListResultView({
         ? jobList.loadingCursor ?? null
         : null;
   const pageTarget = jobListPageTarget(jobList);
+  const pageActionDisabled = pageTarget === undefined;
 
   return (
     <div className="job-list-result">
@@ -5032,11 +5110,11 @@ function JobListResultView({
           type="button"
           className="secondary-button"
           onClick={() => {
-            if (jobList.status !== "running" && pageTarget !== undefined) {
+            if (pageTarget !== undefined) {
               onLoadMore(pageTarget);
             }
           }}
-          aria-disabled={jobList.status === "running"}
+          disabled={pageActionDisabled}
           aria-busy={jobList.status === "running"}
         >
           {jobList.status === "running" ? "Loading more jobs" : "Load more jobs"}

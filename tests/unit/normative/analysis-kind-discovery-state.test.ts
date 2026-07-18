@@ -85,5 +85,16 @@ describe("AnalysisKind selection authority", () => {
     expect(update.state.status).toBe("aggregation-conflict");
     expect(update.state).toMatchObject({ retryCursor: cursor });
     expect(update.rejection?.cause).toBe("aggregation-conflict");
+    expect(analysisKindSelectionTarget(update.state, KNOWN)).toBeUndefined();
+  });
+
+  it("does not issue selection authority from malformed retained evidence", () => {
+    expect(analysisKindSelectionTarget({
+      status: "malformed-success",
+      ...SCOPE,
+      httpStatus: 200,
+      title: "Project mismatch",
+      analysisKinds: state().analysisKinds
+    }, KNOWN)).toBeUndefined();
   });
 });

@@ -174,5 +174,7 @@ function sameJobCancellationAttempt(
   return leftAttempt !== undefined && rightAttempt !== undefined &&
     leftAttempt.actorRef === rightAttempt.actorRef &&
     leftAttempt.apiOrigin === rightAttempt.apiOrigin &&
+    leftAttempt.credentialRevision === rightAttempt.credentialRevision &&
+    leftAttempt.projectRef === rightAttempt.projectRef &&
     leftAttempt.jobRef === rightAttempt.jobRef;
 }

@@ -119,7 +119,11 @@ export function analysisKindSelectionTarget(
   state: AnalysisKindDiscoveryState,
   selection: AnalysisKindRef | null
 ): AnalysisKindSelectionTarget | undefined {
-  if (state.status === "idle") return undefined;
+  if (
+    state.status === "idle" ||
+    state.status === "malformed-success" ||
+    state.status === "aggregation-conflict"
+  ) return undefined;
   const scope = analysisKindRequestScope(state);
   if (scope === undefined) return undefined;
   if (

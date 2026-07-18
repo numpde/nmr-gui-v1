@@ -100,7 +100,7 @@ describe("Job-cancellation admission", () => {
     { selectedJobRef: OTHER_JOB_REF },
     { jobList: list("cancelled") },
     { jobList: runningList() },
-    { cancellation: { status: "unconfirmed", actorRef: SCOPE.principalRef, apiOrigin: SCOPE.apiOrigin, jobRef: JOB_REF, message: "Unknown" } satisfies JobCancellationState }
+    { cancellation: { status: "unconfirmed", actorRef: SCOPE.principalRef, apiOrigin: SCOPE.apiOrigin, credentialRevision: SCOPE.credentialRevision, projectRef: SCOPE.projectRef, jobRef: JOB_REF, message: "Unknown" } satisfies JobCancellationState }
   ])("does not issue without complete live authority", (overrides) => {
     expect(jobCancellationTarget(authority(overrides))).toBeUndefined();
   });
@@ -144,7 +144,9 @@ describe("Job-cancellation admission", () => {
       status: "unconfirmed",
       actorRef: SCOPE.principalRef,
       apiOrigin: SCOPE.apiOrigin,
+      credentialRevision: SCOPE.credentialRevision,
       jobRef: JOB_REF,
+      projectRef: SCOPE.projectRef,
       message: "Unknown"
     } satisfies JobCancellationState;
 

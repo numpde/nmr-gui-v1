@@ -100,6 +100,7 @@ export function AnalysisResultsPanel({
         : null;
   const publishedPageTarget = analysisResultPageTarget(listState);
   const currentPageTarget = listCurrent ? publishedPageTarget : undefined;
+  const pageActionDisabled = disabled || currentPageTarget === undefined;
   function currentResultReadTarget(
     item: AnalysisResultListItem
   ): AnalysisResultReadTarget | undefined {
@@ -243,12 +244,7 @@ export function AnalysisResultsPanel({
             <button
               type="button"
               className="secondary-button"
-              disabled={disabled || !listCurrent}
-              aria-disabled={
-                disabled ||
-                !listCurrent ||
-                visibleListState.status === "running"
-              }
+              disabled={pageActionDisabled}
               aria-busy={visibleListState.status === "running"}
               onClick={() => {
                 if (

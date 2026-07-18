@@ -4337,7 +4337,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(loadMore);
     const loading = screen.getByRole("button", { name: "Loading more projects" });
     expect(loading).toBe(loadMore);
-    expect(loading.getAttribute("aria-disabled")).toBe("true");
+    expect((loading as HTMLButtonElement).disabled).toBe(true);
     expect(document.activeElement).toBe(loading);
     resolveSecondPage({
       status: "success",
@@ -4786,6 +4786,9 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByRole("button", {
       name: "Retry same description"
     })).toBeTruthy();
+    expect((screen.getByLabelText(
+      "Unresolved Job description evidence"
+    ) as HTMLTextAreaElement).value).toContain('"cause": "network-error"');
     await user.click(screen.getByRole("button", {
       name: "Stop tracking description update"
     }));
@@ -4795,6 +4798,9 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", {
       name: "Discard description recovery"
     }));
+    expect(screen.queryByLabelText(
+      "Unresolved Job description evidence"
+    )).toBeNull();
     expect((screen.getByRole("button", {
       name: "Save description"
     }) as HTMLButtonElement).disabled).toBe(false);
@@ -5005,7 +5011,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
     const loading = screen.getByRole("button", { name: "Loading more jobs" });
     expect(loading).toBe(loadMore);
-    expect(loading.getAttribute("aria-disabled")).toBe("true");
+    expect((loading as HTMLButtonElement).disabled).toBe(true);
     expect(document.activeElement).toBe(loading);
     resolveSecondPage({
       status: "success",

@@ -153,7 +153,7 @@ describe("AnalysisResultsPanel", () => {
     );
     const loading = screen.getByRole("button", { name: "Loading more results" });
     expect(loading).toBe(loadMore);
-    expect(loading.getAttribute("aria-disabled")).toBe("true");
+    expect((loading as HTMLButtonElement).disabled).toBe(true);
     expect(document.activeElement).toBe(loading);
     const open = screen.getByRole("button", { name: /Open result/ }) as HTMLButtonElement;
     expect(open.disabled).toBe(false);

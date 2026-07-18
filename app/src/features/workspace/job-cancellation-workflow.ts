@@ -10,6 +10,8 @@ export type JobCancellationAttempt = Readonly<{
   actorRef: string;
   jobRef: JobRef;
   apiOrigin: string;
+  credentialRevision: number;
+  projectRef: ProjectRequestScope["projectRef"];
 }>;
 
 export type JobCancellationConfirmationIntent = Readonly<{
@@ -79,7 +81,9 @@ function cancellationAttempt(
   return {
     actorRef: state.actorRef,
     jobRef: state.jobRef,
-    apiOrigin: state.apiOrigin
+    apiOrigin: state.apiOrigin,
+    credentialRevision: state.credentialRevision,
+    projectRef: state.projectRef
   };
 }
 
@@ -123,7 +127,9 @@ export function prepareJobCancellation(
     return {
       actorRef: state.intent.scope.principalRef,
       apiOrigin: state.intent.scope.apiOrigin,
+      credentialRevision: state.intent.scope.credentialRevision,
       jobRef: state.intent.jobRef,
+      projectRef: state.intent.scope.projectRef,
       status: "preparing",
       resume: "initial"
     };
@@ -146,9 +152,22 @@ export function jobCancellationAttempt(
     ? {
         actorRef: state.intent.scope.principalRef,
         apiOrigin: state.intent.scope.apiOrigin,
-        jobRef: state.intent.jobRef
+        credentialRevision: state.intent.scope.credentialRevision,
+        jobRef: state.intent.jobRef,
+        projectRef: state.intent.scope.projectRef
       }
     : cancellationAttempt(state);
+}
+
+export function jobCancellationProjectScope(
+  state: JobCancellationAttempt
+): ProjectRequestScope {
+  return {
+    apiOrigin: state.apiOrigin,
+    credentialRevision: state.credentialRevision,
+    principalRef: state.actorRef,
+    projectRef: state.projectRef
+  };
 }
 
 export function jobCancellationIsRetry(

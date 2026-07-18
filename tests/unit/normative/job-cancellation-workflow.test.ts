@@ -44,14 +44,16 @@ import {
 const ATTEMPT: JobCancellationAttempt = {
   actorRef: "principal:one",
   jobRef: requireJobRef("test Job reference", "job:one"),
-  apiOrigin: "https://api.example.test"
+  apiOrigin: "https://api.example.test",
+  credentialRevision: 1,
+  projectRef: requireProjectRef("test Project", "project:alpha")
 };
 const INTENT = {
   scope: {
     apiOrigin: ATTEMPT.apiOrigin,
-    credentialRevision: 1,
+    credentialRevision: ATTEMPT.credentialRevision,
     principalRef: ATTEMPT.actorRef,
-    projectRef: requireProjectRef("test Project", "project:alpha")
+    projectRef: ATTEMPT.projectRef
   },
   jobRef: ATTEMPT.jobRef
 } as const;

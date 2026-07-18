@@ -79,10 +79,13 @@ export type DeveloperSnapshot<
   readonly [developerSnapshotBrand]: true;
 }>;
 
-export type MutationDeveloperOwner = "job-create" | "job-cancellation";
+export type MutationDeveloperOwner =
+  | "job-create"
+  | "job-cancellation"
+  | "job-description-update";
 export type ReadDeveloperOwner = Exclude<
   SignedRequestOwner,
-  MutationDeveloperOwner | "job-description-update"
+  MutationDeveloperOwner
 >;
 export type ReadDeveloperSnapshot = DeveloperSnapshot<ReadDeveloperOwner>;
 export type JobCreateDeveloperSnapshot = DeveloperSnapshot<"job-create">;
@@ -92,7 +95,8 @@ export type JobDescriptionUpdateDeveloperSnapshot =
   DeveloperSnapshot<"job-description-update">;
 export type MutationDeveloperSnapshot =
   | JobCreateDeveloperSnapshot
-  | JobCancellationDeveloperSnapshot;
+  | JobCancellationDeveloperSnapshot
+  | JobDescriptionUpdateDeveloperSnapshot;
 
 export type ReadFailureContext = Readonly<{
   snapshot: ReadDeveloperSnapshot;
