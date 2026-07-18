@@ -19,18 +19,18 @@ export function publishMutationRecord<Snapshot>(
   mutationRunId: number,
   publication: EvidencePublication
 ): MutationEvidenceRecord<Snapshot> {
-  const trace = { snapshot, mutationRunId };
+  const trace = Object.freeze({ snapshot, mutationRunId });
   if (publication === "initial") {
-    return { latest: trace, unresolved: trace };
+    return Object.freeze({ latest: trace, unresolved: trace });
   }
   if (publication === "retry") {
     const unresolved = previous?.unresolved;
     if (unresolved === undefined) {
       throw new Error("Mutation retry has no unresolved evidence anchor.");
     }
-    return { latest: trace, unresolved };
+    return Object.freeze({ latest: trace, unresolved });
   }
-  return { latest: trace };
+  return Object.freeze({ latest: trace });
 }
 
 export function reviseMutationRecord<Snapshot>(
@@ -43,27 +43,30 @@ export function reviseMutationRecord<Snapshot>(
     record.unresolved === record.latest &&
     record.latest.mutationRunId === mutationRunId
   ) {
-    const revised = {
+    const revised = Object.freeze({
       ...record.latest,
       snapshot: revise(record.latest.snapshot)
-    };
-    return { latest: revised, unresolved: revised };
+    });
+    return Object.freeze({ latest: revised, unresolved: revised });
   }
   const latest = record.latest.mutationRunId === mutationRunId
-    ? { ...record.latest, snapshot: revise(record.latest.snapshot) }
+    ? Object.freeze({
+        ...record.latest,
+        snapshot: revise(record.latest.snapshot)
+      })
     : record.latest;
   const unresolved = record.unresolved?.mutationRunId === mutationRunId
-    ? {
+    ? Object.freeze({
         ...record.unresolved,
         snapshot: revise(record.unresolved.snapshot)
-      }
+      })
     : record.unresolved;
   return latest === record.latest && unresolved === record.unresolved
     ? record
-    : {
+    : Object.freeze({
         latest,
         ...(unresolved === undefined ? {} : { unresolved })
-      };
+      });
 }
 
 export function unpinMutationRecord<Snapshot>(
@@ -71,5 +74,5 @@ export function unpinMutationRecord<Snapshot>(
 ): MutationEvidenceRecord<Snapshot> | undefined {
   return record?.unresolved === undefined
     ? record
-    : { latest: record.latest };
+    : Object.freeze({ latest: record.latest });
 }

@@ -25,6 +25,10 @@ describe("mutation evidence record", () => {
       unresolved: { snapshot: initial, mutationRunId: 1 },
       latest: { snapshot: retry, mutationRunId: 2 }
     });
+    expect(Object.isFrozen(anchored)).toBe(true);
+    expect(Object.isFrozen(anchored.latest)).toBe(true);
+    expect(Object.isFrozen(retried)).toBe(true);
+    expect(Object.isFrozen(retried.latest)).toBe(true);
     expect(() => publishMutationRecord(
       undefined,
       retry,
