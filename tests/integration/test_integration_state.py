@@ -21,6 +21,8 @@ WORKING_DIR = "/checkout"
 SERVICE_HASH = "abc123"
 RECEIPT_VALUE = "0123456789abcdef"
 RECEIPT_LABEL = "io.example.runtime-receipt"
+PUBLICATION_LABEL = "io.example.runtime-publication"
+PUBLICATION_VALUE = "nmr-gui/web:admitted-checkout-revision"
 
 
 def desired_config(
@@ -56,6 +58,7 @@ def inspected_container(
     return {
         "Name": f"/{PROJECT}-{service}-1",
         "Config": {
+            "Image": PUBLICATION_VALUE,
             "Env": environment,
             "Labels": {
                 "com.docker.compose.project": PROJECT,
@@ -63,6 +66,7 @@ def inspected_container(
                 "com.docker.compose.project.working_dir": WORKING_DIR,
                 "com.docker.compose.config-hash": SERVICE_HASH,
                 RECEIPT_LABEL: RECEIPT_VALUE,
+                PUBLICATION_LABEL: PUBLICATION_VALUE,
             },
         },
         "NetworkSettings": {"Networks": {NETWORK: {"Aliases": [alias, f"{PROJECT}-{service}-1"]}}},
@@ -140,7 +144,7 @@ class IntegrationStateTest(unittest.TestCase):
     def status_args(
         self, *, service: str = SERVICE, alias: str = ALIAS, topology: str = "web"
     ) -> tuple[str, ...]:
-        return (
+        common = (
             "--project",
             PROJECT,
             "--service",
@@ -161,6 +165,16 @@ class IntegrationStateTest(unittest.TestCase):
             RECEIPT_LABEL,
             "--receipt-value",
             RECEIPT_VALUE,
+        )
+        return common + (
+            (
+                "--publication-label",
+                PUBLICATION_LABEL,
+                "--publication-value",
+                PUBLICATION_VALUE,
+            )
+            if topology == "web"
+            else ()
         )
 
     def test_admission_accepts_the_rendered_handoff(self) -> None:
@@ -354,14 +368,56 @@ class IntegrationStateTest(unittest.TestCase):
                     self.assertIn("topology marker", result.stderr)
 
     def test_status_rejects_an_empty_receipt_contract(self) -> None:
+        arguments = list(self.status_args())
+        arguments[arguments.index("--receipt-value") + 1] = ""
         result = self.run_checker(
             "status",
             config=desired_config(),
             inspect=[],
-            extra=self.status_args()[:-1] + ("",),
+            extra=tuple(arguments),
         )
         self.assertEqual(result.returncode, 2)
         self.assertIn("receipt label and value must be nonempty", result.stderr)
+
+    def test_status_requires_publication_receipts_only_for_web(self) -> None:
+        web_arguments = list(self.status_args())
+        publication_index = web_arguments.index("--publication-label")
+        for missing in ("label", "value"):
+            with self.subTest(missing=missing):
+                arguments = web_arguments.copy()
+                remove_at = publication_index if missing == "label" else publication_index + 2
+                del arguments[remove_at : remove_at + 2]
+                result = self.run_checker(
+                    "status",
+                    config=desired_config(),
+                    inspect=[inspected_container()],
+                    extra=tuple(arguments),
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("publication label and value", result.stderr)
+
+        dev_arguments = self.status_args(
+            service="dev", alias="nmr-gui-dev", topology="dev"
+        ) + (
+            "--publication-label",
+            PUBLICATION_LABEL,
+            "--publication-value",
+            PUBLICATION_VALUE,
+        )
+        result = self.run_checker(
+            "status",
+            config=desired_config(
+                service="dev", alias="nmr-gui-dev", topology_marker="dev"
+            ),
+            inspect=[
+                inspected_container(
+                    service="dev", alias="nmr-gui-dev", topology_marker="dev"
+                )
+            ],
+            extra=dev_arguments,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Only web runtime status", result.stderr)
 
     def test_status_rejects_rendered_network_handoff_drift(self) -> None:
         config = desired_config()
@@ -403,6 +459,14 @@ class IntegrationStateTest(unittest.TestCase):
         stale_receipt = deepcopy(inspected_container())
         stale_receipt["Config"]["Labels"][RECEIPT_LABEL] = "older"  # type: ignore[index]
         cases.append(("stale receipt", stale_receipt, "runtime receipt"))
+
+        stale_publication = deepcopy(inspected_container())
+        stale_publication["Config"]["Labels"][PUBLICATION_LABEL] = "other"  # type: ignore[index]
+        cases.append(("stale publication", stale_publication, "publication receipt"))
+
+        wrong_published_image = deepcopy(inspected_container())
+        wrong_published_image["Config"]["Image"] = "nmr-gui/web:other"  # type: ignore[index]
+        cases.append(("wrong published image", wrong_published_image, "published admitted image"))
 
         wrong_origin = deepcopy(inspected_container())
         wrong_origin["Config"]["Env"] = ["NMR_API_ORIGIN=https://other.example.test"]  # type: ignore[index]

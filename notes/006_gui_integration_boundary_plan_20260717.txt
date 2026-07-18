@@ -90,14 +90,23 @@ lock: attached operator up could bypass it, while sharing it for the attached
 process lifetime would block legitimate teardown.
 
 An admitted web publication is qualified by a path-derived hash of its canonical
-checkout root as well as its clean-HEAD revision. Up can therefore reclaim only
-the exact publication it attempted. Down captures the exact publication used by
-its owned container before teardown and reclaims that publication afterward.
+checkout root as well as its clean-HEAD revision. The image publishes both that
+revision and its exact target tag as immutable labels. Up can therefore reclaim
+only the exact publication it attempted. Down captures the exact publication
+used by its owned container before teardown, verifies that its immutable receipt
+and current checkout namespace agree, and reclaims that publication afterward.
 Neither lifecycle path scans or mutates another checkout's publications. The
 checkout-local image lock covers publication through container handoff and
 teardown capture through exact reclamation. Coordinator lock acquisition is
 bounded. Operator web up holds the same lock while its attached process uses the
 mutable operator tag, but operator teardown does not acquire it.
+
+An interrupted build can outlive its shell cleanup. The explicit
+`web/admitted-images/prune` maintenance target scans only this checkout's
+path-qualified publication namespace, validates each immutable revision and
+publication receipt through the exact cleaner, and removes only publications
+unused by running or stopped containers. Normal up/down remain exact and never
+perform broad garbage collection as a side effect.
 
 Revision and build admission
 ----------------------------
@@ -209,7 +218,8 @@ Sources of truth
 - Rendered Compose service hashes own desired service shape.
 - Docker inspection owns observed runtime state and checkout labels.
 - Lane-owned image labels record the Vite dependency-input fingerprint and the
-  admitted web revision without granting authority to mutable image tags.
+  admitted web revision and exact publication without granting authority to a
+  subsequently retargeted mutable image tag.
 - The shared runtime-origin validator owns canonical origin validation.
 - Git owns the admitted web revision; the final image records it.
 

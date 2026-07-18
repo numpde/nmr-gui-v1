@@ -226,6 +226,11 @@ def env_value(inspection: dict[str, Any], key: str) -> str | None:
 def assert_status(args: argparse.Namespace, observed: ObservedProject) -> None:
     if not args.receipt_label or not args.receipt_value:
         invalid("Runtime receipt label and value must be nonempty.")
+    if args.topology == "web":
+        if not args.publication_label or not args.publication_value:
+            invalid("Web runtime publication label and value must be nonempty.")
+    elif args.publication_label is not None or args.publication_value is not None:
+        invalid("Only web runtime status accepts a publication receipt.")
 
     config = require_mapping(load_json(args.config), "rendered Compose config")
     assert_desired_handoff(
@@ -296,6 +301,12 @@ def assert_status(args: argparse.Namespace, observed: ObservedProject) -> None:
 
     if labels.get(args.receipt_label) != args.receipt_value:
         drift(f"Service {args.service} does not carry the required runtime receipt.")
+    if args.topology == "web":
+        if labels.get(args.publication_label) != args.publication_value:
+            drift(f"Service {args.service} does not carry the required publication receipt.")
+        config_image = require_mapping(inspection.get("Config"), "container Config").get("Image")
+        if config_image != args.publication_value:
+            drift(f"Service {args.service} does not use its published admitted image.")
 
 
 def parser() -> argparse.ArgumentParser:
@@ -329,6 +340,8 @@ def parser() -> argparse.ArgumentParser:
     status.add_argument("--working-dir", required=True)
     status.add_argument("--receipt-label", required=True)
     status.add_argument("--receipt-value", required=True)
+    status.add_argument("--publication-label")
+    status.add_argument("--publication-value")
     return result
 
 

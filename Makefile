@@ -31,8 +31,10 @@ WEB_ADMITTED_IMAGE_PREFIX = $(WEB_ADMITTED_IMAGE_NAMESPACE)$(WEB_INTEGRATION_PUB
 WEB_INTEGRATION_IMAGE = $(WEB_ADMITTED_IMAGE_PREFIX)$(shell git rev-parse --verify HEAD)
 override WEB_UNADMITTED_REVISION := unadmitted
 override WEB_ADMITTED_REVISION_LABEL := io.github.numpde.nmr-gui.web-admitted-revision
+override WEB_PUBLICATION_LABEL := io.github.numpde.nmr-gui.web-publication
 INTEGRATION_STATE_CHECKER = docker/operations/integration_state.py
 ADMITTED_WEB_IMAGE_CLEANER = docker/operations/remove-unused-admitted-web-image.sh
+ADMITTED_WEB_IMAGE_PRUNER = docker/operations/prune-unused-admitted-web-images.sh
 INTEGRATION_CHECK_TIMEOUT = 20s
 INTEGRATION_STATUS_TIMEOUT = 20s
 INTEGRATION_DOWN_TIMEOUT = 30s
@@ -136,8 +138,8 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 # target builds or runs production-like containers.
 .PHONY: tests tests/unit tests/repo-checks tests/integration-runtime
 .PHONY: dev/up dev/down dev/solo/up dev/solo/down
-.PHONY: web/image/build-from-source web/test/runtime web/up web/down
-.PHONY: _web/image/build-from-source _web/test/runtime _web/up
+.PHONY: web/image/build-from-source web/admitted-images/prune web/test/runtime web/up web/down
+.PHONY: _web/image/build-from-source _web/admitted-images/prune _web/test/runtime _web/up
 .PHONY: integration/dev-local/check integration/dev-local/up integration/dev-local/status integration/dev-local/down
 .PHONY: integration/dev/check integration/dev/up integration/dev/status integration/dev/down
 .PHONY: integration/web/check integration/web/up integration/web/status integration/web/down
@@ -173,6 +175,7 @@ help:
 		'  make api-contract/check-from-api-repo        Check snapshots against ../nmr-api-v1 HEAD.' \
 		'  make guard-runtime-compose-shape             Check rendered runtime Compose lanes.' \
 		'  make web/test/runtime                        Inspect config; smoke-test the production web process.' \
+		'  make web/admitted-images/prune               Reclaim checkout-owned unused admitted images.' \
 		'' \
 		'Development runtime:' \
 		'  NMR_API_ORIGIN=... NMR_GUI_EDGE_NETWORK=... make dev/up' \
@@ -627,7 +630,8 @@ define CHECK_INTEGRATION_STATUS
 		--alias "$(4)" \
 		--working-dir "$$(realpath "$(RUNTIME_COMPOSE_WORKING_DIR)")" \
 		--receipt-label "$(6)" \
-		--receipt-value "$(7)"
+		--receipt-value "$(7)" \
+		$(if $(8),--publication-label "$(8)" --publication-value "$(9)")
 endef
 
 define DOWN_OWNED_PROJECT_AFTER_READ
@@ -644,12 +648,17 @@ define DOWN_OWNED_PROJECT
 	$(call DOWN_OWNED_PROJECT_AFTER_READ,$(1),$(2),$(3),$(4))
 endef
 
-define ASSERT_WEB_IMAGE_REVISION
+define ASSERT_WEB_IMAGE_RECEIPT
 	built_revision="$$( $(1) docker image inspect \
-		--format '{{index .Config.Labels "$(WEB_ADMITTED_REVISION_LABEL)"}}' \
-		"$(3)")"; \
+		--format '{{index .Config.Labels "$(WEB_ADMITTED_REVISION_LABEL)"}}' "$(3)")"; \
+	built_publication="$$( $(1) docker image inspect \
+		--format '{{index .Config.Labels "$(WEB_PUBLICATION_LABEL)"}}' "$(3)")"; \
 	if [ "$$built_revision" != "$(2)" ]; then \
 		printf '%s\n' 'Built web image does not carry the expected revision receipt.' >&2; \
+		exit 2; \
+	fi; \
+	if [ "$$built_publication" != "$(3)" ]; then \
+		printf '%s\n' 'Built web image does not carry the expected publication receipt.' >&2; \
 		exit 2; \
 	fi
 endef
@@ -657,16 +666,26 @@ endef
 define BUILD_WEB_IMAGE
 	WEB_ADMITTED_REVISION_LABEL="$(WEB_ADMITTED_REVISION_LABEL)" \
 	WEB_ADMITTED_REVISION="$(1)" \
+	WEB_PUBLICATION_LABEL="$(WEB_PUBLICATION_LABEL)" \
+	WEB_PUBLICATION="$(WEB_IMAGE)" \
 	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(WEB_BUILD_COMPOSE) build web
 endef
 
 define REMOVE_UNUSED_ADMITTED_WEB_IMAGE
 	$(1) WEB_ADMITTED_REVISION_LABEL="$(WEB_ADMITTED_REVISION_LABEL)" \
+		WEB_PUBLICATION_LABEL="$(WEB_PUBLICATION_LABEL)" \
 		WEB_ADMITTED_IMAGE_PREFIX="$(WEB_ADMITTED_IMAGE_PREFIX)" \
 		WEB_ADMITTED_IMAGE="$(2)" \
 		WEB_ADMITTED_REVISION="$(3)" \
 		WEB_ADMITTED_IMAGE_ID="$(4)" \
 		$(ADMITTED_WEB_IMAGE_CLEANER)
+endef
+
+define PRUNE_UNUSED_ADMITTED_WEB_IMAGES
+	$(1) WEB_ADMITTED_REVISION_LABEL="$(WEB_ADMITTED_REVISION_LABEL)" \
+		WEB_PUBLICATION_LABEL="$(WEB_PUBLICATION_LABEL)" \
+		WEB_ADMITTED_IMAGE_PREFIX="$(WEB_ADMITTED_IMAGE_PREFIX)" \
+		$(ADMITTED_WEB_IMAGE_PRUNER)
 endef
 
 # The web build, its mutable local tag, and every consumer form one operation.
@@ -765,7 +784,7 @@ _integration/dev/status: guard-integration-topology/dev guard-integration-docker
 	$(call CHECK_INTEGRATION_STATUS,$(DEV_COMPOSE),$(DEV_COMPOSE_PROJECT),dev,nmr-gui-dev,dev,$(NPM_DEPS_BUILD_FINGERPRINT_LABEL),$(NPM_DEPS_BUILD_FINGERPRINT))
 
 _integration/web/status: guard-integration-topology/web guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff
-	$(call CHECK_INTEGRATION_STATUS,$(WEB_COMPOSE),$(WEB_COMPOSE_PROJECT),web,nmr-gui-web,web,$(WEB_ADMITTED_REVISION_LABEL),$$(git rev-parse --verify HEAD))
+	$(call CHECK_INTEGRATION_STATUS,$(WEB_COMPOSE),$(WEB_COMPOSE_PROJECT),web,nmr-gui-web,web,$(WEB_ADMITTED_REVISION_LABEL),$$(git rev-parse --verify HEAD),$(WEB_PUBLICATION_LABEL),$(WEB_INTEGRATION_IMAGE))
 
 define CONVERGE_INTEGRATION_VITE
 	@$(MAKE) --no-print-directory integration/$(1)/check; \
@@ -815,7 +834,7 @@ _integration/web/up:
 	admitted_image_id="$$(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" docker image inspect \
 		--format '{{.Id}}' "$$admitted_image")"; \
 	$(MAKE) --no-print-directory guard-integration-docker-context; \
-	$(call ASSERT_WEB_IMAGE_REVISION,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",$$admitted_revision,$$admitted_image); \
+	$(call ASSERT_WEB_IMAGE_RECEIPT,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",$$admitted_revision,$$admitted_image); \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
 		$(MAKE) --no-print-directory guard-nmr-gui-edge-network-present; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
@@ -836,23 +855,38 @@ _integration/web/down: guard-integration-docker-context
 	@$(call READ_PROJECT_RESOURCE_IDS,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",$(WEB_COMPOSE_PROJECT)); \
 	images=(); \
 	revisions=(); \
+	publications=(); \
 	image_ids=(); \
+	cleanup_receipt_error=0; \
+	image_cleanup_error=0; \
 	if [ "$${#container_ids[@]}" -gt 0 ]; then \
 		for container_id in "$${container_ids[@]}"; do \
 			image="$$(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" docker inspect --format '{{.Config.Image}}' "$$container_id")"; \
 			revision="$$(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" docker inspect \
 				--format '{{index .Config.Labels "$(WEB_ADMITTED_REVISION_LABEL)"}}' "$$container_id")"; \
-			if [[ "$$image" == "$(WEB_ADMITTED_IMAGE_PREFIX)$$revision" ]]; then \
+			publication="$$(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" docker inspect \
+				--format '{{index .Config.Labels "$(WEB_PUBLICATION_LABEL)"}}' "$$container_id")"; \
+			service="$$(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" docker inspect \
+				--format '{{index .Config.Labels "com.docker.compose.service"}}' "$$container_id")"; \
+			if [ "$$service" = web ] && { [ -z "$$revision" ] || [ "$$image" != "$$publication" ] || [[ "$$image" != "$(WEB_ADMITTED_IMAGE_PREFIX)"* ]]; }; then \
+				printf '%s\n' "Web container $$container_id has no coherent checkout-owned image publication receipt; teardown will continue without reclaiming $$image." >&2; \
+				cleanup_receipt_error=1; \
+			elif [ "$$service" = web ]; then \
 				images+=("$$image"); \
 				revisions+=("$$revision"); \
+				publications+=("$$publication"); \
 				image_ids+=("$$(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" docker inspect --format '{{.Image}}' "$$container_id")"); \
 			fi; \
 		done; \
 	fi; \
 	$(call DOWN_OWNED_PROJECT_AFTER_READ,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",web,$(WEB_COMPOSE_PROJECT),$(WEB_COMPOSE)); \
 	for index in "$${!images[@]}"; do \
-		$(call REMOVE_UNUSED_ADMITTED_WEB_IMAGE,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",$${images[$$index]},$${revisions[$$index]},$${image_ids[$$index]}); \
-	done
+		$(call REMOVE_UNUSED_ADMITTED_WEB_IMAGE,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",$${publications[$$index]},$${revisions[$$index]},$${image_ids[$$index]}) || image_cleanup_error=1; \
+	done; \
+	if [ "$$cleanup_receipt_error" -ne 0 ] || [ "$$image_cleanup_error" -ne 0 ]; then \
+		printf '%s\n' 'Web container teardown completed; admitted image reclamation was skipped or failed.' >&2; \
+		exit 2; \
+	fi
 
 dev/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
 	@$(MAKE) --no-print-directory guard-project-ownership/dev
@@ -872,6 +906,12 @@ dev/solo/down:
 
 web/image/build-from-source:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_web/image/build-from-source)
+
+web/admitted-images/prune:
+	$(call RUN_WITH_WEB_IMAGE_LOCK,_web/admitted-images/prune)
+
+_web/admitted-images/prune:
+	@$(call PRUNE_UNUSED_ADMITTED_WEB_IMAGES,)
 
 _web/image/build-from-source: guard-docker-base-images/web-present npm-deps/image/ensure-built-from-package-lock
 	$(call BUILD_WEB_IMAGE,$(WEB_UNADMITTED_REVISION))
@@ -895,7 +935,7 @@ web/test/runtime:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_web/test/runtime)
 
 _web/test/runtime: guard-docker-base-images/npm-deps-present _web/image/build-from-source
-	@$(call ASSERT_WEB_IMAGE_REVISION,,$(WEB_UNADMITTED_REVISION),$(WEB_IMAGE))
+	@$(call ASSERT_WEB_IMAGE_RECEIPT,,$(WEB_UNADMITTED_REVISION),$(WEB_IMAGE))
 	! docker run --rm \
 		-e NMR_API_ORIGIN=http://api.example.test:8080 \
 		$(WEB_IMAGE) \

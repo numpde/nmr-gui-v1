@@ -14,6 +14,10 @@ solo_project="nmr-gui-rehearsal-solo-$suffix"
 origin="https://api.example.test"
 foreign_container=""
 foreign_volume=""
+foreign_admitted_tag=""
+publication_fixture_container=""
+stale_admitted_image=""
+malformed_admitted_image=""
 foreign_error=""
 
 run_make() {
@@ -57,6 +61,18 @@ cleanup() {
   fi
   if [ -n "$foreign_volume" ]; then
     DOCKER_CONTEXT="$context" docker volume rm --force "$foreign_volume" >/dev/null 2>&1 || cleanup_status=1
+  fi
+  if [ -n "$foreign_admitted_tag" ]; then
+    DOCKER_CONTEXT="$context" docker image rm "$foreign_admitted_tag" >/dev/null 2>&1 || cleanup_status=1
+  fi
+  if [ -n "$publication_fixture_container" ]; then
+    DOCKER_CONTEXT="$context" docker rm --force "$publication_fixture_container" >/dev/null 2>&1 || cleanup_status=1
+  fi
+  if [ -n "$stale_admitted_image" ]; then
+    DOCKER_CONTEXT="$context" docker image rm "$stale_admitted_image" >/dev/null 2>&1 || cleanup_status=1
+  fi
+  if [ -n "$malformed_admitted_image" ]; then
+    DOCKER_CONTEXT="$context" docker image rm "$malformed_admitted_image" >/dev/null 2>&1 || cleanup_status=1
   fi
   if [ -n "$foreign_error" ]; then
     rm -f "$foreign_error" || cleanup_status=1
@@ -157,20 +173,31 @@ admitted_web_image_id="$(DOCKER_CONTEXT="$context" docker inspect \
 admitted_web_revision="$(DOCKER_CONTEXT="$context" docker inspect \
   --format '{{index .Config.Labels "io.github.numpde.nmr-gui.web-admitted-revision"}}' \
   "$web_container")"
+admitted_web_publication="$(DOCKER_CONTEXT="$context" docker inspect \
+  --format '{{index .Config.Labels "io.github.numpde.nmr-gui.web-publication"}}' \
+  "$web_container")"
 admitted_web_prefix="${admitted_web_image%"$admitted_web_revision"}"
+[ "$admitted_web_publication" = "$admitted_web_image" ] || {
+  printf '%s\n' 'Admitted web publication receipt does not name its configured image.' >&2
+  exit 1
+}
 DOCKER_CONTEXT="$context" \
   WEB_ADMITTED_REVISION_LABEL="io.github.numpde.nmr-gui.web-admitted-revision" \
+  WEB_PUBLICATION_LABEL="io.github.numpde.nmr-gui.web-publication" \
   WEB_ADMITTED_IMAGE_PREFIX="$admitted_web_prefix" \
   WEB_ADMITTED_IMAGE="$admitted_web_image" \
   WEB_ADMITTED_REVISION="$admitted_web_revision" \
   WEB_ADMITTED_IMAGE_ID="$admitted_web_image_id" \
   docker/operations/remove-unused-admitted-web-image.sh
 DOCKER_CONTEXT="$context" docker image inspect "$admitted_web_image" >/dev/null
+foreign_admitted_tag="nmr-gui/web:admitted-foreign-$suffix"
+DOCKER_CONTEXT="$context" docker image tag "$admitted_web_image" "$foreign_admitted_tag"
 foreign_error="$(mktemp)"
 if DOCKER_CONTEXT="$context" \
   WEB_ADMITTED_REVISION_LABEL="io.github.numpde.nmr-gui.web-admitted-revision" \
+  WEB_PUBLICATION_LABEL="io.github.numpde.nmr-gui.web-publication" \
   WEB_ADMITTED_IMAGE_PREFIX="$admitted_web_prefix" \
-  WEB_ADMITTED_IMAGE="nmr-gui/web:admitted-foreign-$admitted_web_revision" \
+  WEB_ADMITTED_IMAGE="$foreign_admitted_tag" \
   WEB_ADMITTED_REVISION="$admitted_web_revision" \
   WEB_ADMITTED_IMAGE_ID="$admitted_web_image_id" \
   docker/operations/remove-unused-admitted-web-image.sh 2>"$foreign_error"; then
@@ -180,12 +207,38 @@ fi
 grep -F "it is not this checkout's publication" "$foreign_error" >/dev/null
 rm -f "$foreign_error"
 foreign_error=""
+DOCKER_CONTEXT="$context" docker image rm "$foreign_admitted_tag" >/dev/null
+foreign_admitted_tag=""
 run_make integration/web/down
 run_make integration/web/down
 if DOCKER_CONTEXT="$context" docker image inspect "$admitted_web_image" >/dev/null 2>&1; then
   printf '%s\n' 'Integration web teardown left its admitted image publication behind.' >&2
   exit 1
 fi
+stale_revision="stale-$suffix"
+stale_admitted_image="$admitted_web_prefix$stale_revision"
+publication_fixture_container="$(DOCKER_CONTEXT="$context" docker create "$fixture_image")"
+DOCKER_CONTEXT="$context" docker commit \
+  --change "LABEL io.github.numpde.nmr-gui.web-admitted-revision=$stale_revision" \
+  --change "LABEL io.github.numpde.nmr-gui.web-publication=$stale_admitted_image" \
+  "$publication_fixture_container" "$stale_admitted_image" >/dev/null
+DOCKER_CONTEXT="$context" docker rm "$publication_fixture_container" >/dev/null
+publication_fixture_container=""
+malformed_admitted_image="$admitted_web_prefix"malformed-"$suffix"
+DOCKER_CONTEXT="$context" docker image tag "$stale_admitted_image" "$malformed_admitted_image"
+if run_make web/admitted-images/prune >/dev/null 2>&1; then
+  printf '%s\n' 'Admitted image pruning accepted an incoherent publication alias.' >&2
+  exit 1
+fi
+DOCKER_CONTEXT="$context" docker image inspect "$malformed_admitted_image" >/dev/null
+DOCKER_CONTEXT="$context" docker image rm "$malformed_admitted_image" >/dev/null
+malformed_admitted_image=""
+run_make web/admitted-images/prune
+if DOCKER_CONTEXT="$context" docker image inspect "$stale_admitted_image" >/dev/null 2>&1; then
+  printf '%s\n' 'Checkout-owned admitted image pruning left an unused publication behind.' >&2
+  exit 1
+fi
+stale_admitted_image=""
 
 # Teardown owns project resources, not merely containers. Rehearse recovery
 # from a partial solo convergence that left only its default network.

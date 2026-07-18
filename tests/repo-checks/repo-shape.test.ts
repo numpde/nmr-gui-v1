@@ -637,6 +637,7 @@ describe("repository shape", () => {
       .toContain("__pycache__/\n*.py[cod]\n");
     expect(listDir("docker/operations")).toEqual([
       "integration_state.py",
+      "prune-unused-admitted-web-images.sh",
       "remove-unused-admitted-web-image.sh"
     ]);
   });
@@ -1101,6 +1102,28 @@ describe("repository shape", () => {
     expect(makeSimpleVariables(makefile).get("WEB_ADMITTED_IMAGE_PREFIX")).toBe(
       "$(WEB_ADMITTED_IMAGE_NAMESPACE)$(WEB_INTEGRATION_PUBLICATION_ID)-"
     );
+    expect(makefile).toContain(
+      "override WEB_PUBLICATION_LABEL := io.github.numpde.nmr-gui.web-publication"
+    );
+    for (const source of [
+      readRepoFile("docker/compose/web.build-from-source.yml"),
+      readRepoFile("docker/containers/web/Dockerfile")
+    ]) {
+      expect(source).toContain("WEB_PUBLICATION_LABEL");
+      expect(source).toContain("WEB_PUBLICATION");
+    }
+    const admittedCleaner = readRepoFile(
+      "docker/operations/remove-unused-admitted-web-image.sh"
+    );
+    expect(admittedCleaner).toContain("WEB_ADMITTED_IMAGE_PREFIX");
+    expect(admittedCleaner).toContain("WEB_PUBLICATION_LABEL");
+    expect(admittedCleaner).toContain('actual_publication" != "$image"');
+    const admittedPruner = readRepoFile(
+      "docker/operations/prune-unused-admitted-web-images.sh"
+    );
+    expect(admittedPruner).toContain('case "$reference" in');
+    expect(admittedPruner).toContain('"$prefix"*');
+    expect(admittedPruner).toContain("remove-unused-admitted-web-image.sh");
     expect(makeVariableWords(makefile, "FINAL_IMAGE_ENV")).toEqual([
       "NPM_DEPS_IMAGE=$(NPM_DEPS_IMAGE)",
       "WEB_IMAGE=$(WEB_IMAGE)"
