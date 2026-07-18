@@ -38,7 +38,7 @@ export type SignedJobCancellationRequest = SignedPutRequest & {
   expectedActorRef: string;
 };
 
-export type JobCancellationSuccess = {
+export type JobCancellationSuccess = Readonly<{
   schemaId: typeof JOB_CANCELLATION_RESPONSE_SCHEMA_ID;
   actorRef: PrincipalRef;
   cancelledAt: string;
@@ -47,7 +47,7 @@ export type JobCancellationSuccess = {
   replayed: boolean;
   requestFingerprint: Sha256Fingerprint;
   state: "cancelled";
-};
+}>;
 
 export type JobCancellationResult =
   | {
@@ -226,7 +226,7 @@ async function decodeJobCancellationSuccess(
     return responseProcessingFailure(httpStatus);
   }
   return response.requestFingerprint === requestFingerprint
-    ? { status: "committed", httpStatus, response }
+    ? Object.freeze({ status: "committed", httpStatus, response })
     : malformedSuccess(httpStatus);
 }
 
@@ -251,7 +251,7 @@ function parseJobCancellationResponse(
   ) {
     return undefined;
   }
-  return {
+  return Object.freeze({
     schemaId: JOB_CANCELLATION_RESPONSE_SCHEMA_ID,
     actorRef: value.actor_ref,
     cancelledAt: value.cancelled_at,
@@ -260,7 +260,7 @@ function parseJobCancellationResponse(
     replayed: value.replayed,
     requestFingerprint: value.request_fingerprint,
     state: "cancelled"
-  };
+  });
 }
 
 function malformedSuccess(httpStatus: number): JobCancellationResult {

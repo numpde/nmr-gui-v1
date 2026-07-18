@@ -27,10 +27,10 @@ export type { JobReadPath } from "./contract";
 
 export type SignedJobReadRequest = SignedGetRequest;
 
-export type JobReadSuccess = {
+export type JobReadSuccess = Readonly<{
   schemaId: typeof JOB_READ_RESPONSE_SCHEMA_ID;
   job: JobSnapshot;
-};
+}>;
 
 export type JobReadResult =
   | { status: "success"; httpStatus: 200; response: JobReadSuccess }
@@ -85,11 +85,11 @@ function decodeJobReadSuccess(
   if (job === undefined || job.jobRef !== expectedJobRef) {
     return malformedSuccess(httpStatus);
   }
-  return {
+  return Object.freeze({
     status: "success",
     httpStatus,
-    response: { schemaId: JOB_READ_RESPONSE_SCHEMA_ID, job }
-  };
+    response: Object.freeze({ schemaId: JOB_READ_RESPONSE_SCHEMA_ID, job })
+  });
 }
 
 function malformedSuccess(httpStatus: number): JobReadResult {

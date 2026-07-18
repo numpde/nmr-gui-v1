@@ -45,19 +45,19 @@ export type { JobAnalysisResultReadPath } from "./contract";
 
 export type SignedJobAnalysisResultReadRequest = SignedGetRequest;
 
-export type ExpectedAnalysisResultRead = {
+export type ExpectedAnalysisResultRead = Readonly<{
   jobRef: JobRef;
   analysisResultRef: AnalysisResultRef;
   resultSchemaId: string;
   resultFingerprint: Sha256Fingerprint;
   resultByteLength: number;
   createdAt: string;
-};
+}>;
 
-export type JobAnalysisResultReadSuccess = ExpectedAnalysisResultRead & {
+export type JobAnalysisResultReadSuccess = Readonly<ExpectedAnalysisResultRead & {
   schemaId: typeof JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID;
   canonicalResultBase64: string;
-};
+}>;
 
 export type JobAnalysisResultReadResult =
   | {
@@ -160,10 +160,10 @@ async function decodeSuccess(
   if (fingerprint !== value.result_fingerprint) {
     return malformedSuccess(httpStatus);
   }
-  return {
+  return Object.freeze({
     status: "success",
     httpStatus,
-    response: {
+    response: Object.freeze({
       schemaId: JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
       jobRef: value.job_ref,
       analysisResultRef: value.analysis_result_ref,
@@ -172,8 +172,8 @@ async function decodeSuccess(
       resultByteLength: value.result_byte_length,
       createdAt: value.created_at,
       canonicalResultBase64: canonicalResult.encoded
-    }
-  };
+    })
+  });
 }
 
 function malformedSuccess(httpStatus: number): JobAnalysisResultReadResult {

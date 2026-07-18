@@ -112,14 +112,17 @@ describe("Job-description update", () => {
       })
     );
 
-    await expect(runJobDescriptionUpdate(request(), fetchImpl)).resolves
-      .toMatchObject({
+    const result = await runJobDescriptionUpdate(request(), fetchImpl);
+    expect(result).toMatchObject({
         status: "success",
         httpStatus: 200,
         response: {
           job: { jobRef: JOB_REF, description: DESCRIPTION }
         }
       });
+    if (result.status !== "success") throw new Error("Expected description update.");
+    expect(Object.isFrozen(result)).toBe(true);
+    expect(Object.isFrozen(result.response)).toBe(true);
     expect(fetchImpl).toHaveBeenCalledWith(
       "https://api.example.test/v1/jobs/job:one",
       expect.objectContaining({

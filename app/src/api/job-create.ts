@@ -45,7 +45,7 @@ export type SignedJobCreateRequest = SignedPostRequest & {
   expectedActorRef: string;
 };
 
-export type JobCreateSuccess = {
+export type JobCreateSuccess = Readonly<{
   schemaId: typeof JOB_CREATE_RESPONSE_SCHEMA_ID;
   actorRef: PrincipalRef;
   analysisKindRef: AnalysisKindRef;
@@ -56,7 +56,7 @@ export type JobCreateSuccess = {
   replayed: boolean;
   requestFingerprint: Sha256Fingerprint;
   specificationFingerprint: Sha256Fingerprint;
-};
+}>;
 
 export type JobCreateResult =
   | { status: "committed"; httpStatus: 200 | 201; response: JobCreateSuccess }
@@ -202,7 +202,7 @@ async function decodeJobCreateSuccess(
     response.specificationFingerprint !==
       expectedFingerprints.specificationFingerprint
   ) return malformedSuccess(httpStatus);
-  return { status: "committed", httpStatus, response };
+  return Object.freeze({ status: "committed", httpStatus, response });
 }
 
 function parseJobCreateResponse(
@@ -236,7 +236,7 @@ function parseJobCreateResponse(
   ) {
     return undefined;
   }
-  return {
+  return Object.freeze({
     schemaId: JOB_CREATE_RESPONSE_SCHEMA_ID,
     actorRef: value.actor_ref,
     analysisKindRef: value.analysis_kind_ref,
@@ -247,7 +247,7 @@ function parseJobCreateResponse(
     replayed: value.replayed,
     requestFingerprint: value.request_fingerprint,
     specificationFingerprint: value.specification_fingerprint
-  };
+  });
 }
 
 function malformedSuccess(httpStatus: number): JobCreateResult {

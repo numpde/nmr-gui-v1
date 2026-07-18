@@ -62,7 +62,8 @@ function problem(status: number, title: string): Response {
 describe("Job AnalysisResult read API boundary", () => {
   it("builds a literal scoped URL and verifies canonical result bytes", async () => {
     expect(buildJobAnalysisResultReadUrl(apiClient, { jobRef: JOB_REF, analysisResultRef: RESULT_REF })).toBe(`https://api.example.test/v1/jobs/job:one/analysis-results/${RESULT_REF}`);
-    await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => new Response(body(), { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store" } })))).resolves.toEqual({
+    const result = await runJobAnalysisResultRead(request(), expected, vi.fn(async () => new Response(body(), { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store" } })));
+    expect(result).toEqual({
       status: "success",
       httpStatus: 200,
       response: {
@@ -71,6 +72,9 @@ describe("Job AnalysisResult read API boundary", () => {
         canonicalResultBase64: "aGVsbG8="
       }
     });
+    if (result.status !== "success") throw new Error("Expected result read.");
+    expect(Object.isFrozen(result)).toBe(true);
+    expect(Object.isFrozen(result.response)).toBe(true);
   });
 
   it.each([

@@ -32,10 +32,10 @@ export type SignedJobDescriptionUpdateRequest = SignedPatchRequest & {
   expectedJob: JobSnapshot;
 };
 
-export type JobDescriptionUpdateSuccess = {
+export type JobDescriptionUpdateSuccess = Readonly<{
   schemaId: typeof JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID;
   job: JobSnapshot;
-};
+}>;
 
 export type JobDescriptionUpdateResult =
   | {
@@ -167,14 +167,14 @@ function decodeSuccess(
   ) {
     return malformedSuccess(httpStatus);
   }
-  return {
+  return Object.freeze({
     status: "success",
     httpStatus,
-    response: {
+    response: Object.freeze({
       schemaId: JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID,
       job
-    }
-  };
+    })
+  });
 }
 
 function malformedSuccess(httpStatus: number): JobDescriptionUpdateResult {

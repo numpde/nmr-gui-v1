@@ -76,6 +76,9 @@ describe("Job-read API", () => {
         }
       }
     });
+    if (result.status !== "success") throw new Error("Expected Job read.");
+    expect(Object.isFrozen(result)).toBe(true);
+    expect(Object.isFrozen(result.response)).toBe(true);
   });
 
   it.each([

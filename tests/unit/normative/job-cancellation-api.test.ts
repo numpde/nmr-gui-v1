@@ -142,11 +142,15 @@ describe("Job cancellation API", () => {
           cancellationResponse({ httpStatus, replayed })
       );
 
-      await expect(runJobCancellation(REQUEST, fetchImpl)).resolves.toEqual({
+      const result = await runJobCancellation(REQUEST, fetchImpl);
+      expect(result).toEqual({
         status: "committed",
         httpStatus,
         response: cancellationBody({ replayed })
       });
+      if (result.status !== "committed") throw new Error("Expected cancellation receipt.");
+      expect(Object.isFrozen(result)).toBe(true);
+      expect(Object.isFrozen(result.response)).toBe(true);
       expect(fetchImpl.mock.calls[0]?.[1]).not.toHaveProperty("body");
     }
   );

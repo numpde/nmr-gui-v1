@@ -349,9 +349,8 @@ describe("job-create API transport", () => {
         })
     );
 
-    await expect(
-      runJobCreate(signedJobCreateRequest(), fetchImpl)
-    ).resolves.toEqual({
+    const result = await runJobCreate(signedJobCreateRequest(), fetchImpl);
+    expect(result).toEqual({
       status: "committed",
       httpStatus: status,
       response: {
@@ -367,6 +366,9 @@ describe("job-create API transport", () => {
         specificationFingerprint: SPECIFICATION_FINGERPRINT
       }
     });
+    if (result.status !== "committed") throw new Error("Expected Job-create receipt.");
+    expect(Object.isFrozen(result)).toBe(true);
+    expect(Object.isFrozen(result.response)).toBe(true);
   });
 
   it.each([
