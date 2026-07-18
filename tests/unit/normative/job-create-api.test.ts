@@ -116,6 +116,53 @@ function invalidUtf8Json(jsonText: string): Uint8Array {
 }
 
 describe("job-create API transport", () => {
+  it("fingerprints one request snapshot across asynchronous digests", async () => {
+    const request = {
+      jobRef: JOB_REF,
+      operationRef: OPERATION_REF,
+      projectRef: PROJECT_REF,
+      analysisKindRef: ANALYSIS_KIND_REF,
+      description: DESCRIPTION,
+      specification: { charge: jsonInteger(0) }
+    };
+    const expected = await jobCreateFingerprints(request);
+    let releaseDigest!: () => void;
+    let digestStarted!: () => void;
+    const digestGate = new Promise<void>((resolve) => {
+      releaseDigest = resolve;
+    });
+    const digestStartedPromise = new Promise<void>((resolve) => {
+      digestStarted = resolve;
+    });
+    const originalDigest = globalThis.crypto.subtle.digest.bind(
+      globalThis.crypto.subtle
+    );
+    const digestSpy = vi.spyOn(globalThis.crypto.subtle, "digest")
+      .mockImplementation(async (algorithm, data) => {
+        digestStarted();
+        await digestGate;
+        return originalDigest(algorithm, data);
+      });
+
+    try {
+      const pending = jobCreateFingerprints(request);
+      await digestStartedPromise;
+      request.description = requireJobDescription(
+        "mutated description",
+        "Changed after hashing started"
+      );
+      request.specification.charge = jsonInteger(1);
+      releaseDigest();
+
+      const fingerprints = await pending;
+      expect(fingerprints).toEqual(expected);
+      expect(Object.isFrozen(fingerprints)).toBe(true);
+    } finally {
+      releaseDigest();
+      digestSpy.mockRestore();
+    }
+  });
+
   it("orders Unicode keys by code point like the API canonicalizer", async () => {
     await expect(
       jobCreateFingerprints({
