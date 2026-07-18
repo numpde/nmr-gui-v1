@@ -54,6 +54,7 @@ import {
   jobCancellationIsRetry,
   jobCancellationLifecycleIsCancelled,
   jobCancellationLocksCredential,
+  jobCancellationLocksProjectScope,
   jobCancellationRetryBlock,
   markJobCancellationRunning,
   prepareJobCancellation,
@@ -1149,6 +1150,7 @@ export function NmrWorkspace({
   function applyProjectSelection(target: ProjectSelectionTarget) {
     if (
       !jobCreateCanChangeScope(readJobCreate()) ||
+      jobCancellationLocksProjectScope(readJobCancellation()) ||
       jobDescriptionUpdateLocksContext(readJobDescriptionUpdate())
     ) {
       return;
@@ -2256,6 +2258,7 @@ export function NmrWorkspace({
       jobCancellationRetryBlock(candidate, {
         apiOrigin: apiClientRef.current.origin,
         actorRef: currentCredential.credential?.principalRef ?? null,
+        projectRef: readCurrentProjectScope()?.projectRef ?? null,
         credentialImportOpen: readCredentialImportOpen(),
         credentialReady:
           credentialCanSign(
@@ -2264,7 +2267,9 @@ export function NmrWorkspace({
           )
       }) !== null
     ) return;
-    const preparing = prepareJobCancellation(candidate);
+    const retryScope = readCurrentProjectScope();
+    if (retryScope === undefined) return;
+    const preparing = prepareJobCancellation(candidate, retryScope);
     publishJobCancellation(preparing);
     void cancelJob(preparing);
   }
@@ -2285,6 +2290,7 @@ export function NmrWorkspace({
       jobCancellationRetryBlock(preparing, {
         apiOrigin: currentApiClient.origin,
         actorRef: credentialForRequest?.principalRef ?? null,
+        projectRef: readCurrentProjectScope()?.projectRef ?? null,
         credentialImportOpen: readCredentialImportOpen(),
         credentialReady
       }) !== null
@@ -2323,6 +2329,21 @@ export function NmrWorkspace({
       );
       return;
     }
+    const currentCancellationScope = readCurrentProjectScope();
+    if (
+      currentCredential.revision !== preparing.credentialRevision ||
+      currentCancellationScope === undefined ||
+      !sameProjectRequestScope(
+        currentCancellationScope,
+        jobCancellationProjectScope(preparing)
+      )
+    ) {
+      failPreparation(
+        "Cancellation scope changed before signing. Refresh Jobs and start again.",
+        "The earlier cancellation remains unconfirmed. Restore its Project and signing principal before retrying."
+      );
+      return;
+    }
 
     const request = beginSignedRequest("job-cancellation");
     const { lease: workflow } = request;
@@ -2342,14 +2363,21 @@ export function NmrWorkspace({
       });
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
       const handoffCredential = readCredentialContext();
+      const handoffProjectScope = readCurrentProjectScope();
       if (
         readCredentialImportOpen() ||
         apiClientRef.current.origin !== currentApiClient.origin ||
         handoffCredential.revision !== currentCredential.revision ||
+        handoffCredential.revision !== preparing.credentialRevision ||
         handoffCredential.credential !== credentialForRequest ||
         !credentialCanSign(
           handoffCredential.credential,
           currentApiClient.origin
+        ) ||
+        handoffProjectScope === undefined ||
+        !sameProjectRequestScope(
+          handoffProjectScope,
+          jobCancellationProjectScope(preparing)
         )
       ) {
         failPreparation(
@@ -3198,6 +3226,7 @@ export function NmrWorkspace({
       ? jobCancellationRetryBlock(jobCancellation, {
           apiOrigin: apiClient.origin,
           actorRef: credential?.principalRef ?? null,
+          projectRef: currentProjectScope?.projectRef ?? null,
           credentialImportOpen,
           credentialReady: signingReadiness === "ready"
         })
@@ -3770,6 +3799,7 @@ function WorkspacePanel({
   const jobCreateDraftLocked = !jobCreateCanEdit(jobCreate);
   const projectScopeLocked =
     !jobCreateCanChangeScope(jobCreate) ||
+    jobCancellationLocksProjectScope(jobCancellation) ||
     jobDescriptionUpdateLocksContext(jobDescriptionUpdate);
   const jobCreateProjectRef =
     jobCreate.tag === "editing" ? projectRef : jobCreate.attempt.projectRef;
@@ -4906,6 +4936,12 @@ function JobCancellationPanel({
             <p role="status">
               This cancellation was signed as <strong>{state.actorRef}</strong>.
               Import a credential for that principal to retry it.
+            </p>
+          ) : null}
+          {retryBlock === "project" ? (
+            <p role="status">
+              Restore Project <strong>{state.projectRef}</strong> before
+              retrying this cancellation.
             </p>
           ) : null}
           {retryBlock === "credential-import" ? (

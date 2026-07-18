@@ -1,7 +1,7 @@
 import {
   hasUnresolvedJobCancellationEvidence,
-  jobCancellationAttempt,
   resetJobCancellationForContextChange,
+  sameJobCancellationAttempt,
   type JobCancellationPreparing,
   type JobCancellationRunning,
   type JobCancellationSettled,
@@ -163,18 +163,4 @@ function requireInactiveWorkflow(
     );
   }
   return workflow;
-}
-
-function sameJobCancellationAttempt(
-  left: JobCancellationState,
-  right: JobCancellationState
-): boolean {
-  const leftAttempt = jobCancellationAttempt(left);
-  const rightAttempt = jobCancellationAttempt(right);
-  return leftAttempt !== undefined && rightAttempt !== undefined &&
-    leftAttempt.actorRef === rightAttempt.actorRef &&
-    leftAttempt.apiOrigin === rightAttempt.apiOrigin &&
-    leftAttempt.credentialRevision === rightAttempt.credentialRevision &&
-    leftAttempt.projectRef === rightAttempt.projectRef &&
-    leftAttempt.jobRef === rightAttempt.jobRef;
 }

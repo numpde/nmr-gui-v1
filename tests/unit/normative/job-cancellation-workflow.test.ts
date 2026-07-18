@@ -17,6 +17,7 @@ import {
   jobCancellationIsRetry,
   jobCancellationCanBeginConfirmation,
   jobCancellationLifecycleIsCancelled,
+  jobCancellationProjectScope,
   jobCancellationRetryBlock,
   markJobCancellationRunning,
   prepareJobCancellation,
@@ -57,6 +58,7 @@ const INTENT = {
   },
   jobRef: ATTEMPT.jobRef
 } as const;
+const RETRY_SCOPE = jobCancellationProjectScope(ATTEMPT);
 
 function confirming(state: JobCancellationState = { status: "idle" }) {
   return beginJobCancellationConfirmation(state, INTENT);
@@ -141,7 +143,7 @@ describe("Job-cancellation workflow", () => {
       (snapshot) => snapshot
     );
 
-    const retryPreparing = prepareJobCancellation(firstStopped);
+    const retryPreparing = prepareJobCancellation(firstStopped, RETRY_SCOPE);
     const retryRunning = markJobCancellationRunning(retryPreparing);
     runtime = recordJobCancellationHandoff(
       transitionJobCancellationRuntime(runtime, retryPreparing),
@@ -201,6 +203,7 @@ describe("Job-cancellation workflow", () => {
     const context = {
       apiOrigin: ATTEMPT.apiOrigin,
       actorRef: ATTEMPT.actorRef,
+      projectRef: ATTEMPT.projectRef,
       credentialImportOpen: false,
       credentialReady: true
     };
@@ -214,6 +217,10 @@ describe("Job-cancellation workflow", () => {
       ...context,
       actorRef: "principal:other"
     })).toBe("actor");
+    expect(jobCancellationRetryBlock(ATTEMPT, {
+      ...context,
+      projectRef: "project:other" as typeof ATTEMPT.projectRef
+    })).toBe("project");
     expect(jobCancellationRetryBlock(ATTEMPT, {
       ...context,
       credentialImportOpen: true
@@ -260,8 +267,13 @@ describe("Job-cancellation workflow", () => {
   });
 
   it("carries prior uncertainty through every retry phase", () => {
-    const retryPreparing = prepareJobCancellation(unconfirmed());
+    const retryPreparing = prepareJobCancellation(unconfirmed(), {
+      ...RETRY_SCOPE,
+      credentialRevision: RETRY_SCOPE.credentialRevision + 1
+    });
     expect(jobCancellationIsRetry(retryPreparing)).toBe(true);
+    expect(retryPreparing.credentialRevision).toBe(2);
+    const rebasedAttempt = { ...ATTEMPT, credentialRevision: 2 };
     const retryRunning = markJobCancellationRunning(retryPreparing);
     expect(jobCancellationIsRetry(retryRunning)).toBe(true);
     expect(recordJobCancellationResult(retryRunning, {
@@ -271,17 +283,17 @@ describe("Job-cancellation workflow", () => {
       problem: { status: 403, title: "Different principal" },
       problemSource: "problem-json"
     })).toMatchObject({
-      ...ATTEMPT,
+      ...rebasedAttempt,
       status: "unconfirmed",
       message: expect.stringMatching(/earlier cancellation remains unconfirmed/)
     });
     expect(recordJobCancellationPortFailure(retryRunning)).toMatchObject({
-      ...ATTEMPT,
+      ...rebasedAttempt,
       status: "unconfirmed",
       message: expect.stringMatching(/earlier cancellation remains unconfirmed/)
     });
     expect(stopWaitingForJobCancellation(retryRunning)).toMatchObject({
-      ...ATTEMPT,
+      ...rebasedAttempt,
       status: "unconfirmed",
       message: expect.stringMatching(/earlier cancellation remains unconfirmed/)
     });
@@ -304,7 +316,7 @@ describe("Job-cancellation workflow", () => {
         ),
         state: "cancelled"
       }
-    })).toMatchObject({ ...ATTEMPT, status: "committed" });
+    })).toMatchObject({ ...rebasedAttempt, status: "committed" });
   });
 
   it("distinguishes initial and retry preparation failures", () => {
@@ -316,7 +328,7 @@ describe("Job-cancellation workflow", () => {
     )).toEqual({ ...ATTEMPT, status: "invalid", message: "No request was sent." });
     expect(cancelJobCancellationPreparation(initial)).toEqual({ status: "idle" });
 
-    const retry = prepareJobCancellation(unconfirmed());
+    const retry = prepareJobCancellation(unconfirmed(), RETRY_SCOPE);
     expect(recordJobCancellationPreparationFailure(
       retry,
       "unused",
@@ -373,6 +385,7 @@ describe("Job-cancellation workflow", () => {
     });
     for (const observation of [
       { ...exact, apiOrigin: "https://other-api.example.test" },
+      { ...exact, projectRef: "project:other" as typeof ATTEMPT.projectRef },
       { ...exact, jobRef: requireJobRef("test Job reference", "job:other") },
       { ...exact, state: "submitted" as const }
     ]) {
@@ -397,7 +410,7 @@ describe("Job-cancellation workflow", () => {
 
   it("owns context interruption for every in-flight phase", () => {
     const initialPreparing = prepareJobCancellation(confirming());
-    const retryPreparing = prepareJobCancellation(unconfirmed());
+    const retryPreparing = prepareJobCancellation(unconfirmed(), RETRY_SCOPE);
     expect(resetJobCancellationForContextChange(
       initialPreparing,
       "origin-change"

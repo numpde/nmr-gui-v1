@@ -22,6 +22,7 @@ export type JobCancellationConfirmationIntent = Readonly<{
 export type JobCancellationRetryBlock =
   | "api-origin"
   | "actor"
+  | "project"
   | "credential-import"
   | "credential-not-ready";
 
@@ -33,7 +34,10 @@ export type JobCancellationNotTracked = Readonly<{
 type JobCancellationResume = "initial" | "unconfirmed";
 
 export type JobCancellationObservation = Readonly<
-  Pick<JobSnapshot, "jobRef" | "state"> & { apiOrigin: string }
+  Pick<JobSnapshot, "jobRef" | "state"> & {
+    apiOrigin: string;
+    projectRef: ProjectRequestScope["projectRef"];
+  }
 >;
 
 export type JobCancellationState =
@@ -121,7 +125,8 @@ export function dismissJobCancellationConfirmation(
 }
 
 export function prepareJobCancellation(
-  state: JobCancellationState
+  state: JobCancellationState,
+  retryScope?: ProjectRequestScope
 ): JobCancellationPreparing {
   if (state.status === "confirming") {
     return {
@@ -135,8 +140,17 @@ export function prepareJobCancellation(
     };
   }
   if (state.status === "unconfirmed") {
+    if (
+      retryScope === undefined ||
+      retryScope.apiOrigin !== state.apiOrigin ||
+      retryScope.principalRef !== state.actorRef ||
+      retryScope.projectRef !== state.projectRef
+    ) {
+      throw new Error("Job-cancellation retry requires its current Project scope.");
+    }
     return {
       ...cancellationAttempt(state),
+      credentialRevision: retryScope.credentialRevision,
       status: "preparing",
       resume: "unconfirmed"
     };
@@ -157,6 +171,20 @@ export function jobCancellationAttempt(
         projectRef: state.intent.scope.projectRef
       }
     : cancellationAttempt(state);
+}
+
+export function sameJobCancellationAttempt(
+  left: JobCancellationState,
+  right: JobCancellationState
+): boolean {
+  const leftAttempt = jobCancellationAttempt(left);
+  const rightAttempt = jobCancellationAttempt(right);
+  return leftAttempt !== undefined && rightAttempt !== undefined &&
+    leftAttempt.actorRef === rightAttempt.actorRef &&
+    leftAttempt.apiOrigin === rightAttempt.apiOrigin &&
+    leftAttempt.credentialRevision === rightAttempt.credentialRevision &&
+    leftAttempt.projectRef === rightAttempt.projectRef &&
+    leftAttempt.jobRef === rightAttempt.jobRef;
 }
 
 export function jobCancellationProjectScope(
@@ -336,6 +364,7 @@ export function reconcileStoppedJobCancellation(
 ): JobCancellationState {
   return state.status === "not-tracked" &&
     observation.apiOrigin === state.apiOrigin &&
+    observation.projectRef === state.projectRef &&
     observation.jobRef === state.jobRef &&
     observation.state === "cancelled"
     ? { status: "idle" }
@@ -349,6 +378,7 @@ export function jobCancellationLifecycleIsCancelled(
   return (
     state.status === "unconfirmed" &&
     observation.apiOrigin === state.apiOrigin &&
+    observation.projectRef === state.projectRef &&
     observation.jobRef === state.jobRef &&
     observation.state === "cancelled"
   );
@@ -402,12 +432,14 @@ export function jobCancellationRetryBlock(
   context: Readonly<{
     apiOrigin: string;
     actorRef: string | null;
+    projectRef: ProjectRequestScope["projectRef"] | null;
     credentialImportOpen: boolean;
     credentialReady: boolean;
   }>
 ): JobCancellationRetryBlock | null {
   if (attempt.apiOrigin !== context.apiOrigin) return "api-origin";
   if (attempt.actorRef !== context.actorRef) return "actor";
+  if (attempt.projectRef !== context.projectRef) return "project";
   if (context.credentialImportOpen) return "credential-import";
   return context.credentialReady ? null : "credential-not-ready";
 }
@@ -431,4 +463,10 @@ export function jobCancellationLocksCredential(
     state.status === "preparing" ||
     state.status === "running"
   );
+}
+
+export function jobCancellationLocksProjectScope(
+  state: JobCancellationState
+): boolean {
+  return jobCancellationLocksCredential(state);
 }

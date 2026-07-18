@@ -5358,7 +5358,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.queryByText(/Cancellation for job:first/)).toBeNull();
   });
 
-  it("rejects detached and duplicate cancellation confirmation commands", async () => {
+  it("locks Project scope and rejects duplicate cancellation confirmation commands", async () => {
     const user = userEvent.setup();
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
@@ -5377,18 +5377,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
-    const staleConfirm = screen.getByRole("button", {
-      name: /Confirm cancellation for job:first/
-    });
-
-    await user.selectOptions(projectScopeSelect(), "project:next");
-    fireEvent.click(staleConfirm);
-    expect(runJobCancellation).not.toHaveBeenCalled();
-
-    await user.selectOptions(projectScopeSelect(), "project:alpha");
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
-    await user.click(await screen.findByLabelText(/job:first/));
-    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
+    expect(projectScopeSelect().disabled).toBe(true);
     const confirm = screen.getByRole("button", {
       name: /Confirm cancellation for job:first/
     });
@@ -6265,6 +6254,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(runJobCancellation).toHaveBeenCalledOnce();
 
     await replaceCredential(user);
+    await selectProjectScope(user);
     await user.click(screen.getByRole("button", {
       name: "Retry same cancellation"
     }));
@@ -6426,6 +6416,68 @@ describe("NMR workspace credential and signed workflows", () => {
       await Promise.resolve();
     });
     expect(runJobCancellation).not.toHaveBeenCalled();
+  });
+
+  it("does not hand off a cancellation signed for a superseded API origin", async () => {
+    const user = userEvent.setup();
+    let changeOrigin!: () => void;
+    let releaseCancellationSigning!: () => void;
+    const signSigningMaterial = vi.fn(
+      async (
+        credential: ImportedSigningCredential,
+        material: Awaited<ReturnType<typeof buildRfc9421SigningMaterial>>
+      ) => {
+        if (material.method === "PUT") {
+          await new Promise<void>((resolve) => {
+            releaseCancellationSigning = resolve;
+          });
+        }
+        return signRfc9421SigningMaterial(credential, material);
+      }
+    );
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobCancellation = vi.fn();
+
+    function OriginChangeHarness() {
+      const [origin, setOrigin] = useState(RUNTIME_CONFIG.nmrApiOrigin);
+      changeOrigin = () => {
+        startTransition(() => setOrigin("https://next-api.example.test"));
+      };
+      return (
+        <NmrWorkspace
+          runtimeConfig={{ nmrApiOrigin: origin }}
+          workspacePorts={{
+            signSigningMaterial,
+            runJobList,
+            runJobCancellation
+          }}
+        />
+      );
+    }
+
+    render(<OriginChangeHarness />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
+    await user.click(screen.getByRole("button", {
+      name: /Confirm cancellation for job:first/
+    }));
+    await screen.findByRole("button", { name: "Cancel preparation" });
+
+    await act(async () => changeOrigin());
+    await act(async () => {
+      releaseCancellationSigning();
+      await Promise.resolve();
+    });
+
+    expect(runJobCancellation).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Stop waiting" })).toBeNull();
   });
 
   it("stops waiting locally without claiming the cancellation stopped", async () => {

@@ -163,6 +163,7 @@ describe("Job-cancellation admission", () => {
     );
     expect(observation).toEqual({
       apiOrigin: SCOPE.apiOrigin,
+      projectRef: SCOPE.projectRef,
       jobRef: JOB_REF,
       state: "cancelled"
     });

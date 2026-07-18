@@ -45,6 +45,7 @@ export function currentJobCancellationObservation(
     ? undefined
     : Object.freeze({
         apiOrigin: jobList.apiOrigin,
+        projectRef: jobList.projectRef,
         jobRef: observed.jobRef,
         state: observed.state
       });
