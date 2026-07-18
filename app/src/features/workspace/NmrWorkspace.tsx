@@ -619,14 +619,11 @@ export function NmrWorkspace({
     );
   }
   function readJobDescriptionUpdateAuthority(): JobDescriptionUpdateAuthority {
-    const credential = readCredentialContext().credential;
-    const scope = readCurrentJobScope();
-    return {
-      apiOrigin: apiClientRef.current.origin,
-      actorRef: credential?.principalRef ?? null,
-      projectRef: scope?.projectRef ?? null,
-      jobRef: scope?.jobRef ?? null
-    };
+    return jobDescriptionUpdateAuthority(
+      apiClientRef.current.origin,
+      readCredentialContext().credential,
+      readCurrentJobScope()
+    );
   }
   const {
     state: jobCancellationRuntime,
@@ -647,14 +644,14 @@ export function NmrWorkspace({
   function readJobCancellationAuthority(): JobCancellationAuthority {
     const currentCredential = readCredentialContext();
     const currentApiOrigin = apiClientRef.current.origin;
-    return {
+    return jobCancellationAuthority({
+      apiOrigin: currentApiOrigin,
+      credential: currentCredential.credential,
       scope: readCurrentProjectScope(),
       selectedJob: readSelectedJobState(),
       cancellation: readJobCancellation(),
-      credentialReady:
-        credentialCanSign(currentCredential.credential, currentApiOrigin),
       credentialImportOpen: readCredentialImportOpen()
-    };
+    });
   }
   const {
     state: analysisResults,
@@ -3265,13 +3262,14 @@ export function NmrWorkspace({
     currentProjectScope,
     jobSelection
   );
-  const currentCancellationAuthority: JobCancellationAuthority = {
+  const currentCancellationAuthority = jobCancellationAuthority({
+    apiOrigin: apiClient.origin,
+    credential,
     scope: currentProjectScope,
     selectedJob: selectedJobState,
     cancellation: jobCancellation,
-    credentialReady: signingReadiness === "ready",
     credentialImportOpen
-  };
+  });
   const cancellationTarget = jobCancellationTarget(
     currentCancellationAuthority
   );
@@ -3888,12 +3886,11 @@ function WorkspacePanel({
     projectRef === null
       ? jobCreate.attempt.projectRef
       : null;
-  const descriptionAuthority: JobDescriptionUpdateAuthority = {
+  const descriptionAuthority = jobDescriptionUpdateAuthority(
     apiOrigin,
-    actorRef: currentPrincipalRef,
-    projectRef: currentJobScope?.projectRef ?? null,
-    jobRef: currentJobScope?.jobRef ?? null
-  };
+    signingCredential,
+    currentJobScope
+  );
   const descriptionRecovery =
     jobDescriptionUpdate.status === "unconfirmed" ||
       jobDescriptionUpdate.status === "not-tracked"
@@ -4772,6 +4769,43 @@ function credentialCanSign(
   apiOrigin: string
 ): credential is ImportedSigningCredential {
   return credential !== null && !apiOrigin.startsWith("http://");
+}
+
+function jobDescriptionUpdateAuthority(
+  apiOrigin: string,
+  credential: ImportedSigningCredential | null,
+  scope: JobRequestScope | undefined
+): JobDescriptionUpdateAuthority {
+  return Object.freeze({
+    apiOrigin,
+    actorRef: credential?.principalRef ?? null,
+    projectRef: scope?.projectRef ?? null,
+    jobRef: scope?.jobRef ?? null
+  });
+}
+
+function jobCancellationAuthority({
+  apiOrigin,
+  credential,
+  scope,
+  selectedJob,
+  cancellation,
+  credentialImportOpen
+}: {
+  apiOrigin: string;
+  credential: ImportedSigningCredential | null;
+  scope: ProjectRequestScope | undefined;
+  selectedJob: SelectedJobState;
+  cancellation: JobCancellationState;
+  credentialImportOpen: boolean;
+}): JobCancellationAuthority {
+  return Object.freeze({
+    scope,
+    selectedJob,
+    cancellation,
+    credentialReady: credentialCanSign(credential, apiOrigin),
+    credentialImportOpen
+  });
 }
 
 function credentialSigningReadiness(
