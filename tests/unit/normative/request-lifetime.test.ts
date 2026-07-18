@@ -69,6 +69,7 @@ describe("signed request lifetime registry", () => {
   });
 
   it("cancels every declared signed request owner", () => {
+    expect(Object.isFrozen(SIGNED_REQUEST_OWNERS)).toBe(true);
     const registry = createRequestLifetimeRegistry();
     const leases = SIGNED_REQUEST_OWNERS.map((owner) => registry.begin(owner));
 

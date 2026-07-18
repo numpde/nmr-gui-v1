@@ -1,4 +1,5 @@
-export const SIGNED_REQUEST_OWNERS = [
+/** Owns per-operation cancellation generations for signed browser requests. */
+export const SIGNED_REQUEST_OWNERS = Object.freeze([
   "authentication-verification",
   "project-list",
   "analysis-kind-list",
@@ -9,7 +10,7 @@ export const SIGNED_REQUEST_OWNERS = [
   "job-create",
   "result-list",
   "result-read"
-] as const;
+] as const);
 
 export type SignedRequestOwner = (typeof SIGNED_REQUEST_OWNERS)[number];
 
@@ -26,6 +27,7 @@ type Lifetime = {
   controller: AbortController | null;
 };
 
+/** Create an isolated registry whose newer leases stale and abort older work. */
 export function createRequestLifetimeRegistry() {
   const lifetimes = new Map<SignedRequestOwner, Lifetime>();
 
