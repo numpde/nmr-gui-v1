@@ -11,6 +11,7 @@ import {
   type SignedJobListRequest
 } from "../../../src/api/job-list";
 import { testJobListCursor } from "../helpers/list-cursor-token";
+import { requireProjectRef } from "../../../src/api/project-ref";
 
 const apiClient = createApiClient({
   nmrApiOrigin: "https://api.example.test"
@@ -74,7 +75,7 @@ describe("job-list API transport", () => {
   it("builds the contract-owned bodyless GET request URL", () => {
     expect(
       buildJobListUrl(apiClient, {
-        projectRef: "project:alpha",
+        projectRef: requireProjectRef("Test project", "project:alpha"),
         limit: 25,
         cursor: testJobListCursor("bmV4dA")
       })

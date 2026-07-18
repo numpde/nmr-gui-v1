@@ -6,7 +6,10 @@ import {
   parseJobListRequestUrl,
 } from "../../../src/api/contract";
 import type { JobListCursorToken } from "../../../src/api/list-cursor-token";
+import { requireProjectRef, type ProjectRef } from "../../../src/api/project-ref";
 import { testJobListCursor } from "../helpers/list-cursor-token";
+
+const projectRef = (value: string) => requireProjectRef("Test project", value);
 
 describe("job-list API contract helper", () => {
   it("selects the contract-owned signed bodyless Job-list operation", () => {
@@ -17,20 +20,20 @@ describe("job-list API contract helper", () => {
     });
   });
 
-  it("builds an origin-relative job-list path with strict query encoding", () => {
+  it("builds an origin-relative job-list path with canonical query encoding", () => {
     expect(
       buildJobListPath({
-        projectRef: "project:alpha beta+gamma",
+        projectRef: projectRef("project:alpha"),
         limit: 25,
         cursor: testJobListCursor("bmV4dA")
       })
     ).toBe(
-      "/v1/jobs?project_ref=project%3Aalpha%20beta%2Bgamma&limit=25&cursor=bmV4dA"
+      "/v1/jobs?project_ref=project%3Aalpha&limit=25&cursor=bmV4dA"
     );
   });
 
   it("omits optional query parameters when they are undefined", () => {
-    const path = buildJobListPath({ projectRef: "project:alpha" });
+    const path = buildJobListPath({ projectRef: projectRef("project:alpha") });
     expect(path).toBe(
       "/v1/jobs?project_ref=project%3Aalpha"
     );
@@ -46,10 +49,16 @@ describe("job-list API contract helper", () => {
     )).toThrow("query exceeds the API contract query budget");
   });
 
+  it("rejects a nonempty project_ref outside the ProjectRef contract", () => {
+    expect(() => parseJobListRequestUrl(
+      "https://api.example.test/v1/jobs?project_ref=not-a-project"
+    )).toThrow("one valid project_ref");
+  });
+
   it.each(["", " ", " project:alpha", "project:alpha "])(
     "rejects blank or surrounding-whitespace project_ref: %s",
     (projectRef) => {
-      expect(() => buildJobListPath({ projectRef })).toThrow(
+      expect(() => buildJobListPath({ projectRef: projectRef as ProjectRef })).toThrow(
         "Project reference is required for the job-list query."
       );
     }
@@ -58,7 +67,7 @@ describe("job-list API contract helper", () => {
   it.each([0, 101, 1.5, Number.NaN])(
     "rejects invalid job-list limit: %s",
     (limit) => {
-      expect(() => buildJobListPath({ projectRef: "project:alpha", limit })).toThrow(
+      expect(() => buildJobListPath({ projectRef: projectRef("project:alpha"), limit })).toThrow(
         "Job-list limit must match the API contract bounds."
       );
     }
@@ -69,16 +78,10 @@ describe("job-list API contract helper", () => {
     (cursor) => {
       expect(() =>
         buildJobListPath({
-          projectRef: "project:alpha",
+          projectRef: projectRef("project:alpha"),
           cursor: cursor as JobListCursorToken
         })
       ).toThrow("Job-list cursor must be an unpadded base64url token.");
     }
   );
-
-  it("rejects a query that exceeds the contract query byte budget", () => {
-    expect(() =>
-      buildJobListPath({ projectRef: "a".repeat(2037) })
-    ).toThrow("Job-list query exceeds the API contract query budget.");
-  });
 });

@@ -3,9 +3,6 @@ import {
   type AnalysisKindRef
 } from "./analysis-kind-ref";
 import {
-  isPublicNonEmptyText
-} from "./api-scalars";
-import {
   isProjectRef,
   type ProjectRef
 } from "./project-ref";
@@ -1647,7 +1644,7 @@ function assertJobSpecificationEnvelopeBudget(
 }
 
 export type JobListQuery = {
-  projectRef: string;
+  projectRef: ProjectRef;
   limit?: number;
   cursor?: JobListCursorToken;
 };
@@ -1655,7 +1652,7 @@ export type JobListQuery = {
 export function buildJobListPath(query: JobListQuery): `/${string}` {
   const operation = getJobListContractOperation();
   const projectRef = query.projectRef;
-  if (!isPublicNonEmptyText(projectRef)) {
+  if (!isProjectRef(projectRef)) {
     throw new RequestInputError({ code: "job-list-project-ref-missing" });
   }
   const queryParts = [`project_ref=${encodeQueryComponent(projectRef)}`];
@@ -1681,7 +1678,7 @@ export function buildJobListPath(query: JobListQuery): `/${string}` {
 }
 
 export function parseJobListRequestUrl(url: string): {
-  projectRef: string;
+  projectRef: ProjectRef;
   limit: number;
   cursor?: JobListCursorToken;
 } {
@@ -1699,7 +1696,7 @@ export function parseJobListRequestUrl(url: string): {
   );
   const projectRefs = parsed.url.searchParams.getAll("project_ref");
   const projectRef = projectRefs[0];
-  if (projectRefs.length !== 1 || !isPublicNonEmptyText(projectRef)) {
+  if (projectRefs.length !== 1 || !isProjectRef(projectRef)) {
     throw new Error(
       "Signed Job-list request must contain one valid project_ref."
     );
