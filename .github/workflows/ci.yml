@@ -32,3 +32,6 @@ jobs:
 
       - name: Verify production runtime image
         run: make web/test/runtime
+
+      - name: Rehearse coordinated runtime lifecycle
+        run: make tests/integration-runtime

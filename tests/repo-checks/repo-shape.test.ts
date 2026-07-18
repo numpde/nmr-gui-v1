@@ -845,7 +845,7 @@ describe("repository shape", () => {
     );
     expect(makefile).not.toContain("npm-deps/build-from-package-lock");
     expect(makefile).toMatch(/^tests: tests\/unit tests\/repo-checks$/m);
-    for (const target of ["tests/unit", "tests/repo-checks", "dev/solo/up", "web/image/build-from-source"]) {
+    for (const target of ["tests/unit", "tests/repo-checks", "web/image/build-from-source"]) {
       expect(makefile).toMatch(
         new RegExp(`^${target.replaceAll("/", "\\/")}\\s*:[^\\n]*npm-deps/image/ensure-built-from-package-lock`, "m")
       );
@@ -856,11 +856,12 @@ describe("repository shape", () => {
     expect(makefile).not.toMatch(
       /^api-contract\/update-from-api-repo:[^\n]*npm-deps\/image\/ensure-built-from-package-lock/m
     );
-    expect(makefile).toMatch(
-      /^dev\/solo\/up: guard-nmr-api-origin-https npm-deps\/image\/ensure-built-from-package-lock$/m
+    const soloUp = makeRecipeLinesForTarget(makefile, "dev/solo/up").join("\n");
+    expect(soloUp.indexOf("guard-project-ownership/dev-solo")).toBeLessThan(
+      soloUp.indexOf("npm-deps/image/ensure-built-from-package-lock")
     );
-    expect(makefile).toMatch(
-      /^dev\/solo\/down:\n\t\$\(FINAL_IMAGE_ENV\) \$\(DEV_SOLO_COMPOSE\) down --remove-orphans$/m
+    expect(makeRecipeLinesForTarget(makefile, "dev/solo/down").join("\n")).toContain(
+      "$(call DOWN_OWNED_PROJECT,,dev-solo,$(DEV_SOLO_COMPOSE_PROJECT),$(DEV_SOLO_COMPOSE))"
     );
     expect(makefile).not.toMatch(/^web\/build-from-source:/m);
     expect(makefile).toMatch(
@@ -990,6 +991,9 @@ describe("repository shape", () => {
     );
     expect(makefile).toContain(
       "NPM_DEPS_COMPOSE_LOCK = $(CURDIR)/.make/locks/npm-deps-compose.lock"
+    );
+    expect(makefile).toContain(
+      "API_CONTRACT_UPDATE_LOCK = $(CURDIR)/.make/locks/api-contract-update.lock"
     );
     expect(fingerprintStart).toBeGreaterThanOrEqual(0);
     expect(fingerprintEnd).toBeGreaterThan(fingerprintStart);
@@ -1125,7 +1129,8 @@ describe("repository shape", () => {
     expect(runLines).toEqual([
       "        run: make docker/base-images/pull",
       "        run: make tests",
-      "        run: make web/test/runtime"
+      "        run: make web/test/runtime",
+      "        run: make tests/integration-runtime"
     ]);
     expect(workflow).not.toContain("actions/setup-node");
   });

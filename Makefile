@@ -65,6 +65,7 @@ COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
 # Serialize them instead of making parallel fetch/build races observable to
 # operators.
 NPM_DEPS_COMPOSE_LOCK = $(CURDIR)/.make/locks/npm-deps-compose.lock
+API_CONTRACT_UPDATE_LOCK = $(CURDIR)/.make/locks/api-contract-update.lock
 NPM_DEPS_BUILD_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(NPM_DEPS_BUILD_PROJECT) \
 	-f docker/compose/npm-deps.shared-egress.yml \
@@ -105,7 +106,7 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: guard-nmr-api-origin guard-nmr-api-origin-present
 .PHONY: guard-nmr-api-origin-https guard-nmr-gui-edge-network-present
 .PHONY: guard-nmr-gui-edge-network-handoff guard-integration-docker-context
-.PHONY: guard-project-ownership/dev guard-project-ownership/web
+.PHONY: guard-project-ownership/dev guard-project-ownership/dev-solo guard-project-ownership/web
 .PHONY: guard-integration-build-admission/dev guard-integration-build-admission/web
 .PHONY: guard-runtime-compose-shape
 .PHONY: guard-docker-base-images/node-present
@@ -357,6 +358,9 @@ endef
 
 guard-project-ownership/dev:
 	@$(call ASSERT_PROJECT_OWNERSHIP,$(DEV_COMPOSE_PROJECT))
+
+guard-project-ownership/dev-solo:
+	@$(call ASSERT_PROJECT_OWNERSHIP,$(DEV_SOLO_COMPOSE_PROJECT))
 
 guard-project-ownership/web:
 	@$(call ASSERT_PROJECT_OWNERSHIP,$(WEB_COMPOSE_PROJECT))
@@ -688,11 +692,13 @@ dev/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
 dev/down:
 	$(call DOWN_OWNED_PROJECT,,dev,$(DEV_COMPOSE_PROJECT),$(DEV_COMPOSE))
 
-dev/solo/up: guard-nmr-api-origin-https npm-deps/image/ensure-built-from-package-lock
+dev/solo/up: guard-nmr-api-origin-https
+	@$(MAKE) --no-print-directory guard-project-ownership/dev-solo
+	@$(MAKE) --no-print-directory npm-deps/image/ensure-built-from-package-lock
 	$(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) up --remove-orphans dev
 
 dev/solo/down:
-	$(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) down --remove-orphans
+	$(call DOWN_OWNED_PROJECT,,dev-solo,$(DEV_SOLO_COMPOSE_PROJECT),$(DEV_SOLO_COMPOSE))
 
 web/image/build-from-source: guard-docker-base-images/web-present npm-deps/image/ensure-built-from-package-lock
 	$(call BUILD_WEB_IMAGE,$(WEB_UNADMITTED_REVISION))
@@ -797,7 +803,13 @@ web/down:
 	$(call DOWN_OWNED_PROJECT,,web,$(WEB_COMPOSE_PROJECT),$(WEB_COMPOSE))
 
 api-contract/update-from-api-repo: guard-non-root-host-writes guard-docker-base-images/node-present guard-api-contract-update-worktree guard-api-contract-sibling-artifact
-	@input_dir="$$(mktemp -d)"; \
+	@mkdir -p "$(dir $(API_CONTRACT_UPDATE_LOCK))"; \
+	exec 9>"$(API_CONTRACT_UPDATE_LOCK)"; \
+	flock 9; \
+	$(MAKE) --no-print-directory guard-api-contract-update-worktree; \
+	public_before="$$(git hash-object api-contract/nmr_api_public.v1.json)"; \
+	credential_before="$$(git hash-object api-contract/project_owner_private_signing.v1.schema.json)"; \
+	input_dir="$$(mktemp -d)"; \
 	output_dir="$$(mktemp -d)"; \
 	public_snapshot_tmp="$$(mktemp api-contract/.nmr_api_public.v1.json.XXXXXX)"; \
 	credential_snapshot_tmp="$$(mktemp api-contract/.project_owner_private_signing.v1.schema.json.XXXXXX)"; \
@@ -825,6 +837,11 @@ api-contract/update-from-api-repo: guard-non-root-host-writes guard-docker-base-
 	cp "$$output_dir/nmr_api_public.v1.json" "$$public_snapshot_tmp"; \
 	cp "$$output_dir/project_owner_private_signing.v1.schema.json" "$$credential_snapshot_tmp"; \
 	chmod 0644 "$$public_snapshot_tmp" "$$credential_snapshot_tmp"; \
+	if [ "$$(git hash-object api-contract/nmr_api_public.v1.json)" != "$$public_before" ] || \
+		[ "$$(git hash-object api-contract/project_owner_private_signing.v1.schema.json)" != "$$credential_before" ]; then \
+		printf '%s\n' 'API contract snapshots changed while refresh was running; refusing to overwrite them.' >&2; \
+		exit 2; \
+	fi; \
 	mv "$$public_snapshot_tmp" api-contract/nmr_api_public.v1.json; \
 	mv "$$credential_snapshot_tmp" api-contract/project_owner_private_signing.v1.schema.json
 

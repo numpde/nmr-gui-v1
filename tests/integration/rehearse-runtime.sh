@@ -9,6 +9,7 @@ suffix="$$"
 network="nmr-gui-rehearsal-$suffix"
 dev_project="nmr-gui-rehearsal-dev-$suffix"
 web_project="nmr-gui-rehearsal-web-$suffix"
+solo_project="nmr-gui-rehearsal-solo-$suffix"
 origin="https://api.example.test"
 foreign_container=""
 foreign_error=""
@@ -19,6 +20,7 @@ run_make() {
     NMR_GUI_EDGE_NETWORK="$network" \
     make --no-print-directory \
       DEV_COMPOSE_PROJECT="$dev_project" \
+      DEV_SOLO_COMPOSE_PROJECT="$solo_project" \
       WEB_COMPOSE_PROJECT="$web_project" \
       "$@"
 }
@@ -44,6 +46,7 @@ cleanup() {
   trap - EXIT INT TERM
   run_make integration/dev/down >/dev/null 2>&1 || cleanup_status=1
   run_make integration/web/down >/dev/null 2>&1 || cleanup_status=1
+  run_make dev/solo/down >/dev/null 2>&1 || cleanup_status=1
   if [ -n "$foreign_container" ]; then
     DOCKER_CONTEXT="$context" docker rm --force "$foreign_container" >/dev/null 2>&1 || cleanup_status=1
   fi
@@ -53,7 +56,7 @@ cleanup() {
   if DOCKER_CONTEXT="$context" docker network inspect "$network" >/dev/null 2>&1; then
     DOCKER_CONTEXT="$context" docker network rm "$network" >/dev/null 2>&1 || cleanup_status=1
   fi
-  for project in "$dev_project" "$web_project"; do
+  for project in "$dev_project" "$web_project" "$solo_project"; do
     containers="$(DOCKER_CONTEXT="$context" docker ps --all --quiet \
       --filter "label=com.docker.compose.project=$project")" || cleanup_status=1
     [ -z "$containers" ] || cleanup_status=1
@@ -109,26 +112,34 @@ web_image="$(DOCKER_CONTEXT="$context" \
 run_make integration/web/down
 run_make integration/web/down
 
-# Both lanes must refuse a same-named project owned by another checkout.
-for lane in dev web; do
+# Every fixed project must refuse a same-named project owned by another checkout.
+for lane in dev web solo; do
   case "$lane" in
     dev) foreign_project="$dev_project" ;;
     web) foreign_project="$web_project" ;;
+    solo) foreign_project="$solo_project" ;;
   esac
   foreign_container="$(DOCKER_CONTEXT="$context" docker create \
       --label "com.docker.compose.project=$foreign_project" \
       --label "com.docker.compose.project.working_dir=/foreign-checkout" \
       "$web_image")"
   foreign_error="$(mktemp)"
-  if run_make "integration/$lane/down" >/dev/null 2>"$foreign_error"; then
-    printf '%s\n' "Coordinated $lane down accepted a foreign-owned Compose project." >&2
-    exit 1
+  if [ "$lane" = solo ]; then
+    targets="dev/solo/down dev/solo/up"
+  else
+    targets="integration/$lane/down integration/$lane/up"
   fi
-  if ! grep -F 'owned by /foreign-checkout' "$foreign_error" >/dev/null; then
-    cat "$foreign_error" >&2
-    printf '%s\n' "Coordinated $lane down failed without identifying the foreign owner." >&2
-    exit 1
-  fi
+  for target in $targets; do
+    if run_make "$target" >/dev/null 2>"$foreign_error"; then
+      printf '%s\n' "$target accepted a foreign-owned Compose project." >&2
+      exit 1
+    fi
+    if ! grep -F 'owned by /foreign-checkout' "$foreign_error" >/dev/null; then
+      cat "$foreign_error" >&2
+      printf '%s\n' "$target failed without identifying the foreign owner." >&2
+      exit 1
+    fi
+  done
   rm -f "$foreign_error"
   foreign_error=""
   DOCKER_CONTEXT="$context" docker inspect "$foreign_container" >/dev/null
