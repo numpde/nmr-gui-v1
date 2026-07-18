@@ -5485,67 +5485,45 @@ function releaseActiveRequest(
   }
 }
 
-async function readBlobText(blob: Blob, signal?: AbortSignal): Promise<string> {
-  if (typeof FileReader !== "undefined") {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      const cleanup = () => {
-        signal?.removeEventListener("abort", abortReader);
-      };
-      const abortReader = () => {
-        reader.abort();
-      };
-      if (signal?.aborted) {
-        reject(new Error("Credential file read was aborted."));
-        return;
-      }
-      signal?.addEventListener("abort", abortReader, { once: true });
-      reader.onload = () => {
-        cleanup();
-        if (typeof reader.result === "string") {
-          resolve(reader.result);
-        } else {
-          reject(new Error("Credential file could not be read."));
-        }
-      };
-      reader.onerror = () => {
-        cleanup();
-        reject(reader.error ?? new Error("Credential file could not be read."));
-      };
-      reader.onabort = () => {
-        cleanup();
-        reject(new Error("Credential file read was aborted."));
-      };
-      try {
-        reader.readAsText(blob);
-      } catch (error) {
-        // FileReader may reject the handoff synchronously before any terminal
-        // event can remove the abort listener.
-        cleanup();
-        reject(error);
-      }
-    });
-  }
-
-  if (signal?.aborted) {
-    throw new Error("Credential file read was aborted.");
-  }
-  const blobWithText = blob as Blob & { text?: () => Promise<string> };
-  if (typeof blobWithText.text === "function") {
-    const text = await blobWithText.text();
+function readBlobText(blob: Blob, signal?: AbortSignal): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    const cleanup = () => {
+      signal?.removeEventListener("abort", abortReader);
+    };
+    const abortReader = () => {
+      reader.abort();
+    };
     if (signal?.aborted) {
-      throw new Error("Credential file read was aborted.");
+      reject(new Error("Credential file read was aborted."));
+      return;
     }
-    return text;
-  }
-  if (typeof blob.arrayBuffer === "function") {
-    const text = new TextDecoder().decode(await blob.arrayBuffer());
-    if (signal?.aborted) {
-      throw new Error("Credential file read was aborted.");
+    signal?.addEventListener("abort", abortReader, { once: true });
+    reader.onload = () => {
+      cleanup();
+      if (typeof reader.result === "string") {
+        resolve(reader.result);
+      } else {
+        reject(new Error("Credential file could not be read."));
+      }
+    };
+    reader.onerror = () => {
+      cleanup();
+      reject(reader.error ?? new Error("Credential file could not be read."));
+    };
+    reader.onabort = () => {
+      cleanup();
+      reject(new Error("Credential file read was aborted."));
+    };
+    try {
+      reader.readAsText(blob);
+    } catch (error) {
+      // FileReader may reject the handoff synchronously before any terminal
+      // event can remove the abort listener.
+      cleanup();
+      reject(error);
     }
-    return text;
-  }
-  throw new Error("Credential file could not be read.");
+  });
 }
 
 function safeCredentialImportError(error: unknown): string {
