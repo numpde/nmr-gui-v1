@@ -578,7 +578,9 @@ function readSuccess(
     resultFingerprint: item.resultFingerprint,
     resultByteLength: bytes.byteLength,
     createdAt: item.createdAt,
-    canonicalResultBytes: bytes,
+    canonicalResultBase64: btoa(
+      Array.from(bytes, (byte) => String.fromCharCode(byte)).join("")
+    ),
     ...overrides
   };
 }

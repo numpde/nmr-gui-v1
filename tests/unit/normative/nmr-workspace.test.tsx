@@ -6664,7 +6664,7 @@ describe("NMR workspace credential and signed workflows", () => {
         resultFingerprint: resultItem.resultFingerprint,
         resultByteLength: 7,
         createdAt: resultItem.createdAt,
-        canonicalResultBytes: new TextEncoder().encode('{"x":1}')
+        canonicalResultBase64: "eyJ4IjoxfQ=="
       }
     }));
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
@@ -6991,7 +6991,7 @@ describe("NMR workspace credential and signed workflows", () => {
         resultFingerprint: listedResult.resultFingerprint,
         resultByteLength: listedResult.resultByteLength,
         createdAt: listedResult.createdAt,
-        canonicalResultBytes: new TextEncoder().encode('{"verified":true}')
+        canonicalResultBase64: "eyJ4IjoxfQ=="
       }
     };
     let finishPage!: (result: JobAnalysisResultListResult) => void;

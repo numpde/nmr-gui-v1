@@ -68,7 +68,7 @@ describe("Job AnalysisResult read API boundary", () => {
       response: {
         schemaId: JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
         ...expected,
-        canonicalResultBytes: new Uint8Array([104, 101, 108, 108, 111])
+        canonicalResultBase64: "aGVsbG8="
       }
     });
   });

@@ -3,6 +3,10 @@ import type { RefObject } from "react";
 
 import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
 import type { JobAnalysisResultReadSuccess } from "../../api/job-analysis-result-read";
+import {
+  canonicalBase64Bytes,
+  parseCanonicalBase64
+} from "../../protocol/canonical-base64";
 import { useFocusOwnership } from "../focus-ownership";
 import { RelativeTime } from "../RelativeTime";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
@@ -331,26 +335,32 @@ function VerifiedResultView({
   response: JobAnalysisResultReadSuccess;
   statusRef: RefObject<HTMLDivElement>;
 }) {
+  const canonicalResultBytes = useMemo(() => {
+    const canonical = parseCanonicalBase64(response.canonicalResultBase64);
+    if (canonical?.decodedByteLength !== response.resultByteLength) {
+      throw new Error("Verified AnalysisResult evidence is internally inconsistent.");
+    }
+    return canonicalBase64Bytes(canonical);
+  }, [response.canonicalResultBase64, response.resultByteLength]);
   const preview = useMemo(
-    () => resultPreview(response.canonicalResultBytes),
-    [response.canonicalResultBytes]
+    () => resultPreview(canonicalResultBytes),
+    [canonicalResultBytes]
   );
   const [download, setDownload] = useState<{
-    source: Uint8Array;
+    source: string;
     kind: "json" | "binary";
     url: string | null;
   }>();
   useEffect(() => {
     if (typeof URL.createObjectURL !== "function") {
       setDownload({
-        source: response.canonicalResultBytes,
+        source: response.canonicalResultBase64,
         kind: preview.kind,
         url: null
       });
       return;
     }
-    const bytes = new Uint8Array(response.canonicalResultBytes.byteLength);
-    bytes.set(response.canonicalResultBytes);
+    const bytes = canonicalResultBytes;
     let url: string;
     try {
       url = URL.createObjectURL(
@@ -362,23 +372,23 @@ function VerifiedResultView({
       // Blob URL support is a runtime capability: browsers may expose the API
       // but reject allocation. Keep the verified result visible in that case.
       setDownload({
-        source: response.canonicalResultBytes,
+        source: response.canonicalResultBase64,
         kind: preview.kind,
         url: null
       });
       return;
     }
     setDownload({
-      source: response.canonicalResultBytes,
+      source: response.canonicalResultBase64,
       kind: preview.kind,
       url
     });
     return () => {
       if (typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(url);
     };
-  }, [response.canonicalResultBytes, preview.kind]);
+  }, [canonicalResultBytes, response.canonicalResultBase64, preview.kind]);
   const downloadUrl =
-    download?.source === response.canonicalResultBytes &&
+    download?.source === response.canonicalResultBase64 &&
     download.kind === preview.kind
       ? download.url
       : undefined;

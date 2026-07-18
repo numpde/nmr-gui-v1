@@ -204,7 +204,7 @@ describe("AnalysisResult Job authority", () => {
         resultFingerprint: ITEM.resultFingerprint,
         resultByteLength: ITEM.resultByteLength + 1,
         createdAt: ITEM.createdAt,
-        canonicalResultBytes: new Uint8Array(ITEM.resultByteLength + 1)
+        canonicalResultBase64: "eA=="
       }
     }, JOB_SCOPE, ITEM);
 

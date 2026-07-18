@@ -56,7 +56,7 @@ export type ExpectedAnalysisResultRead = {
 
 export type JobAnalysisResultReadSuccess = ExpectedAnalysisResultRead & {
   schemaId: typeof JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID;
-  canonicalResultBytes: Uint8Array;
+  canonicalResultBase64: string;
 };
 
 export type JobAnalysisResultReadResult =
@@ -171,7 +171,7 @@ async function decodeSuccess(
       resultFingerprint: value.result_fingerprint,
       resultByteLength: value.result_byte_length,
       createdAt: value.created_at,
-      canonicalResultBytes
+      canonicalResultBase64: canonicalResult.encoded
     }
   };
 }
