@@ -26,6 +26,10 @@ import {
   type AuthenticationVerificationResult
 } from "../../api/authentication-verification";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
+import {
+  requirePrincipalRef,
+  type PrincipalRef
+} from "../../api/principal-ref";
 import { createApiClient } from "../../api/client";
 import { assertSignedRequestApiOrigin } from "../../api/signed-fetch-transport";
 import {
@@ -454,6 +458,11 @@ type MutationDeveloperEvidence = MutationEvidenceLedger<
   MutationDeveloperOwner,
   MutationDeveloperSnapshot
 >;
+type ApiSigningCredential = Readonly<
+  Omit<ImportedSigningCredential, "principalRef"> & {
+    principalRef: PrincipalRef;
+  }
+>;
 type SignedRequestRun<Owner extends SignedRequestOwner> = DeveloperRequestRun & {
   lease: RequestLease<Owner>;
 };
@@ -497,7 +506,7 @@ export function NmrWorkspace({
     read: readCredentialContext,
     revise: reviseCredentialContext
   } = usePublishedState({
-    credential: null as ImportedSigningCredential | null,
+    credential: null as ApiSigningCredential | null,
     revision: 0
   });
   const { credential, revision: credentialRevision } = credentialContext;
@@ -1352,7 +1361,7 @@ export function NmrWorkspace({
       }
       invalidateSignedResults("credential-change");
       reviseCredentialContext((current) => ({
-        credential: imported,
+        credential: admitApiSigningCredential(imported),
         revision: current.revision + 1
       }));
       reviseJobCreateRuntime((current) =>
@@ -3534,6 +3543,19 @@ export function NmrWorkspace({
       />
     </section>
   );
+}
+
+/** Admit auth-owned credential metadata into API request identity. */
+function admitApiSigningCredential(
+  credential: ImportedSigningCredential
+): ApiSigningCredential {
+  return Object.freeze({
+    ...credential,
+    principalRef: requirePrincipalRef(
+      "Imported signing credential principal reference",
+      credential.principalRef
+    )
+  });
 }
 
 function WorkspacePanel({

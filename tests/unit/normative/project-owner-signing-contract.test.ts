@@ -1,5 +1,4 @@
-import { describe, expect, expectTypeOf, it } from "vitest";
-import type { PrincipalRef } from "../../../src/api/principal-ref";
+import { describe, expect, it } from "vitest";
 
 import projectOwnerSigningSchema from "../../../../api-contract/project_owner_private_signing.v1.schema.json";
 import {
@@ -30,8 +29,6 @@ describe("project-owner signing credential contract", () => {
     expect(Object.isFrozen(PROJECT_OWNER_SIGNING_CONTRACT.bindings)).toBe(true);
     expect(Object.isFrozen(PROJECT_OWNER_SIGNING_CONTRACT.bindings[0])).toBe(true);
     expect(Object.isFrozen(PROJECT_OWNER_SIGNING_CONTRACT.documentKeys)).toBe(true);
-    expectTypeOf(PROJECT_OWNER_SIGNING_CONTRACT.bindings[0]?.principalRef)
-      .toEqualTypeOf<PrincipalRef | undefined>();
   });
 
   it("rejects schema drift the client does not implement", () => {
@@ -39,11 +36,6 @@ describe("project-owner signing credential contract", () => {
       (() => {
         const schema = structuredClone(projectOwnerSigningSchema);
         schema.$schema = "unsupported-dialect";
-        return schema;
-      })(),
-      (() => {
-        const schema = structuredClone(projectOwnerSigningSchema);
-        schema.oneOf[0]!.properties.principal_ref.const = "not-a-principal-ref";
         return schema;
       })(),
       (() => {

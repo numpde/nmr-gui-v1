@@ -368,6 +368,28 @@ describe("NMR workspace credential and signed workflows", () => {
     });
   });
 
+  it("admits imported auth identity against the public API scalar", async () => {
+    const user = userEvent.setup();
+    const importClientSigningJson = vi.fn(async (jsonText: string) => ({
+      ...await importClientSigningJsonImpl(jsonText),
+      principalRef: "not-a-principal-ref"
+    }));
+    render(
+      <NmrWorkspace
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={{ importClientSigningJson }}
+      />
+    );
+
+    await user.click(screen.getByLabelText("Credential JSON"));
+    await user.paste(CREDENTIAL_JSON);
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("import failed");
+    });
+    expect(screen.queryByText(CREDENTIAL_ID)).toBeNull();
+  });
+
   it("admits only one typed credential import command per edit", async () => {
     const importClientSigningJson = vi.fn(
       () => new Promise<ImportedSigningCredential>(() => {})

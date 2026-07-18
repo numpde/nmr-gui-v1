@@ -1,5 +1,4 @@
-import { describe, expect, expectTypeOf, it, vi } from "vitest";
-import type { PrincipalRef } from "../../../src/api/principal-ref";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES,
@@ -70,7 +69,6 @@ describe("client signing credential import", () => {
       algorithm: { name: "Ed25519" }
     });
     expect(Object.isFrozen(imported)).toBe(true);
-    expectTypeOf(imported.principalRef).toEqualTypeOf<PrincipalRef>();
   });
 
   it("preserves the API credential reference and supports actual signing", async () => {

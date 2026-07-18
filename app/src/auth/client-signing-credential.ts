@@ -1,4 +1,3 @@
-import type { PrincipalRef } from "../api/principal-ref";
 import {
   decodeBase64Der,
   decodePrivateKeyPem,
@@ -47,7 +46,7 @@ export class ClientSigningImportError extends Error {
 
 export type ImportedSigningCredential = Readonly<{
   credentialId: string;
-  principalRef: PrincipalRef;
+  principalRef: string;
   signingKey: CryptoKey;
   publicKeyFingerprint: string;
 }>;
@@ -99,7 +98,7 @@ export function clientSigningDocumentFitsByteLimit(value: string): boolean {
 
 type ClientSigningDocument = {
   credentialId: string;
-  principalRef: PrincipalRef;
+  principalRef: string;
   privateKeyPem: string;
   publicKeyBase64: string;
 };
