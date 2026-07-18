@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { base64UrlDecode } from "../../../src/auth/encoding";
+import { signEd25519Bytes } from "../../../src/auth/ed25519-key";
 import { createRequestNonce } from "../../../src/auth/nonce";
 import { redactHeaderPreview, redactText } from "../../../src/auth/redaction";
 import { createSignatureTimestamps } from "../../../src/auth/timestamp";
@@ -87,5 +88,37 @@ describe("auth core", () => {
     };
 
     expect(JSON.stringify(diagnosticPayload)).not.toContain(SECRET_HEX);
+  });
+
+  it("snapshots signing bytes before async crypto handoff", async () => {
+    const message = Uint8Array.from([1, 2, 3]);
+    let releaseSign!: () => void;
+    let signStarted!: () => void;
+    const signGate = new Promise<void>((resolve) => {
+      releaseSign = resolve;
+    });
+    const signStartedPromise = new Promise<void>((resolve) => {
+      signStarted = resolve;
+    });
+    let observedMessage: Uint8Array | undefined;
+    const signature = signEd25519Bytes(
+      {} as CryptoKey,
+      message,
+      {
+        sign: async (_algorithm, _key, data) => {
+          signStarted();
+          await signGate;
+          observedMessage = Uint8Array.from(data as Uint8Array);
+          return new ArrayBuffer(64);
+        }
+      }
+    );
+
+    await signStartedPromise;
+    message.fill(0);
+    releaseSign();
+    await signature;
+
+    expect(observedMessage).toEqual(Uint8Array.from([1, 2, 3]));
   });
 });

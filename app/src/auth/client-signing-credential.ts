@@ -2,6 +2,7 @@ import {
   decodeBase64Der,
   decodePrivateKeyPem,
   importEd25519KeyPair,
+  isCredentialRejectionError,
   isNotSupportedErrorLike,
   type Ed25519CredentialSubtleCrypto
 } from "./ed25519-key";
@@ -63,13 +64,11 @@ export async function importClientSigningJson(
   const document = parseJsonDocument(jsonText);
   const validated = validateClientSigningDocument(document);
   const privateKeyPkcs8Der = decodePrivatePem(validated.privateKeyPem);
-  const publicKeySpkiDer = decodePublicSpki(validated.publicKeyBase64);
-
-  if (subtle === null) {
-    throw new ClientSigningImportError("unsupported-browser");
-  }
-
   try {
+    const publicKeySpkiDer = decodePublicSpki(validated.publicKeyBase64);
+    if (subtle === null) {
+      throw new ClientSigningImportError("unsupported-browser");
+    }
     const imported = await importEd25519KeyPair(
       privateKeyPkcs8Der,
       publicKeySpkiDer,
@@ -85,7 +84,12 @@ export async function importClientSigningJson(
     if (isNotSupportedErrorLike(error)) {
       throw new ClientSigningImportError("unsupported-browser");
     }
-    throw new ClientSigningImportError("unusable-key");
+    if (isCredentialRejectionError(error)) {
+      throw new ClientSigningImportError("unusable-key");
+    }
+    throw error;
+  } finally {
+    privateKeyPkcs8Der.fill(0);
   }
 }
 

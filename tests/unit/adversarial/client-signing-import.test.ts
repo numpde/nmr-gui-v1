@@ -5,6 +5,11 @@ import {
   importClientSigningJson,
   type ClientSigningSubtleCrypto
 } from "../../../src/auth/client-signing-credential";
+import {
+  decodeBase64Der,
+  decodePrivateKeyPem,
+  importEd25519KeyPair
+} from "../../../src/auth/ed25519-key";
 
 const PRIVATE_KEY_PEM = `-----BEGIN PRIVATE KEY-----
 MC4CAQAwBQYDK2VwBCIEIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f
@@ -448,10 +453,22 @@ describe("client signing credential import adversarial behavior", () => {
     await expectImportError(documentWith(), "unusable-key", subtle);
   });
 
-  it("maps signing and verification failures to unusable-key", async () => {
+  it("does not launder an unexpected crypto implementation defect", async () => {
+    const defect = new Error(INJECTED_EXCEPTION_TEXT);
+    const subtle = subtleWith({
+      sign: async () => {
+        throw defect;
+      }
+    });
+
+    await expect(importClientSigningJson(documentWith(), subtle))
+      .rejects.toBe(defect);
+  });
+
+  it("maps deliberate crypto rejection and pair mismatch to unusable-key", async () => {
     const signFailure = subtleWith({
       sign: async () => {
-        throw new Error(INJECTED_EXCEPTION_TEXT);
+        throw new DOMException(INJECTED_EXCEPTION_TEXT, "OperationError");
       }
     });
     await expectImportError(documentWith(), "unusable-key", signFailure);
@@ -469,7 +486,7 @@ describe("client signing credential import adversarial behavior", () => {
 
     const subtle = subtleWith({
       sign: async () => {
-        throw new Error(INJECTED_EXCEPTION_TEXT);
+        throw new DOMException(INJECTED_EXCEPTION_TEXT, "OperationError");
       }
     });
     const injectedMessage = await expectImportError(
@@ -478,5 +495,51 @@ describe("client signing credential import adversarial behavior", () => {
       subtle
     );
     expect(injectedMessage).not.toContain(INJECTED_EXCEPTION_TEXT);
+  });
+
+  it("snapshots DER inputs and clears its owned private-key bytes", async () => {
+    const privateDer = decodePrivateKeyPem(PRIVATE_KEY_PEM);
+    const publicDer = decodeBase64Der(PUBLIC_KEY_SPKI_BASE64);
+    const crypto = realSubtle();
+    let releaseImport!: () => void;
+    let importStarted!: () => void;
+    const importGate = new Promise<void>((resolve) => {
+      releaseImport = resolve;
+    });
+    const importStartedPromise = new Promise<void>((resolve) => {
+      importStarted = resolve;
+    });
+    let retainedPrivateBytes: Uint8Array | undefined;
+    const subtle = subtleWith({
+      importKey: async (format, keyData, algorithm, extractable, keyUsages) => {
+        if (format === "jwk") {
+          throw new Error("Ed25519 credential import must use DER key data.");
+        }
+        if (format === "pkcs8") {
+          retainedPrivateBytes = keyData as Uint8Array;
+          importStarted();
+          await importGate;
+        }
+        return crypto.importKey(
+          format,
+          keyData as BufferSource,
+          algorithm,
+          extractable,
+          keyUsages
+        );
+      }
+    });
+
+    const imported = importEd25519KeyPair(privateDer, publicDer, subtle);
+    await importStartedPromise;
+    privateDer.fill(0);
+    publicDer.fill(0);
+    releaseImport();
+
+    await expect(imported).resolves.toMatchObject({
+      publicKeyFingerprint:
+        "oFCDfYUHBYLM9zlLCYiEfMMSy4glm4lImfbyOc8XkaU"
+    });
+    expect(retainedPrivateBytes?.every((byte) => byte === 0)).toBe(true);
   });
 });

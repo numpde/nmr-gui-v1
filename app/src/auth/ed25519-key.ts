@@ -21,17 +21,30 @@ const ED25519_ALGORITHM = { name: "Ed25519" } as const;
 const IMPORT_PROOF_CHALLENGE = new TextEncoder().encode(
   "nmr-gui-client-signing-import-v1"
 );
+const CREDENTIAL_REJECTION_ERROR_NAMES = new Set([
+  "DataError",
+  "InvalidAccessError",
+  "OperationError",
+  "SyntaxError"
+]);
 
 export type Ed25519CredentialSubtleCrypto = Pick<
   SubtleCrypto,
   "digest" | "importKey" | "sign" | "verify"
 >;
 
-type ImportedEd25519KeyPair = {
+type ImportedEd25519KeyPair = Readonly<{
   signingKey: CryptoKey;
   publicKey: CryptoKey;
   publicKeyFingerprint: string;
-};
+}>;
+
+export class InvalidEd25519CredentialError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "InvalidEd25519CredentialError";
+  }
+}
 
 export function decodePrivateKeyPem(pem: string): Uint8Array {
   const normalizedPem = normalizePemLineEndings(pem);
@@ -74,55 +87,63 @@ export async function importEd25519KeyPair(
   publicKeySpkiDer: Uint8Array,
   subtle: Ed25519CredentialSubtleCrypto
 ): Promise<ImportedEd25519KeyPair> {
-  assertCanonicalFixedDer(
-    privateKeyPkcs8Der,
-    ED25519_PKCS8_PREFIX,
-    ED25519_PKCS8_LENGTH
-  );
-  assertCanonicalFixedDer(
-    publicKeySpkiDer,
-    ED25519_SPKI_PREFIX,
-    ED25519_SPKI_LENGTH
-  );
+  const privateKeyBytes = new Uint8Array(privateKeyPkcs8Der);
+  const publicKeyBytes = new Uint8Array(publicKeySpkiDer);
+  try {
+    assertCanonicalFixedDer(
+      privateKeyBytes,
+      ED25519_PKCS8_PREFIX,
+      ED25519_PKCS8_LENGTH
+    );
+    assertCanonicalFixedDer(
+      publicKeyBytes,
+      ED25519_SPKI_PREFIX,
+      ED25519_SPKI_LENGTH
+    );
+    const signingKey = await subtle.importKey(
+      "pkcs8",
+      privateKeyBytes,
+      ED25519_ALGORITHM,
+      false,
+      ["sign"]
+    );
+    assertSigningKeyInvariant(signingKey);
 
-  const signingKey = await subtle.importKey(
-    "pkcs8",
-    privateKeyPkcs8Der,
-    ED25519_ALGORITHM,
-    false,
-    ["sign"]
-  );
-  assertSigningKeyInvariant(signingKey);
+    const publicKey = await subtle.importKey(
+      "spki",
+      publicKeyBytes,
+      ED25519_ALGORITHM,
+      false,
+      ["verify"]
+    );
+    assertVerificationKeyInvariant(publicKey);
 
-  const publicKey = await subtle.importKey(
-    "spki",
-    publicKeySpkiDer,
-    ED25519_ALGORITHM,
-    false,
-    ["verify"]
-  );
-  assertVerificationKeyInvariant(publicKey);
+    const signature = await subtle.sign(
+      ED25519_ALGORITHM,
+      signingKey,
+      IMPORT_PROOF_CHALLENGE
+    );
+    const pairMatches = await subtle.verify(
+      ED25519_ALGORITHM,
+      publicKey,
+      signature,
+      IMPORT_PROOF_CHALLENGE
+    );
+    if (!pairMatches) {
+      throw new InvalidEd25519CredentialError(
+        "Ed25519 signing and verification keys do not match."
+      );
+    }
 
-  const signature = await subtle.sign(
-    ED25519_ALGORITHM,
-    signingKey,
-    IMPORT_PROOF_CHALLENGE
-  );
-  const pairMatches = await subtle.verify(
-    ED25519_ALGORITHM,
-    publicKey,
-    signature,
-    IMPORT_PROOF_CHALLENGE
-  );
-  if (!pairMatches) {
-    throw new Error("Ed25519 signing and verification keys do not match.");
+    return Object.freeze({
+      signingKey,
+      publicKey,
+      publicKeyFingerprint: await spkiSha256Fingerprint(publicKeyBytes, subtle)
+    });
+  } finally {
+    // This copy contains the private seed and is no longer needed after import.
+    privateKeyBytes.fill(0);
   }
-
-  return {
-    signingKey,
-    publicKey,
-    publicKeyFingerprint: await spkiSha256Fingerprint(publicKeySpkiDer, subtle)
-  };
 }
 
 export function isNonExtractableEd25519SigningKey(
@@ -163,12 +184,24 @@ export function isNotSupportedErrorLike(error: unknown): boolean {
   }
 }
 
+export function isCredentialRejectionError(error: unknown): boolean {
+  if (error instanceof InvalidEd25519CredentialError) {
+    return true;
+  }
+  return error instanceof DOMException &&
+    CREDENTIAL_REJECTION_ERROR_NAMES.has(error.name);
+}
+
 export async function signEd25519Bytes(
   key: CryptoKey,
   message: Uint8Array,
   subtle: Pick<SubtleCrypto, "sign"> = requireSubtleCrypto()
 ): Promise<Uint8Array> {
-  const signature = await subtle.sign(ED25519_ALGORITHM, key, message);
+  const signature = await subtle.sign(
+    ED25519_ALGORITHM,
+    key,
+    new Uint8Array(message)
+  );
   return new Uint8Array(signature);
 }
 
@@ -199,19 +232,25 @@ function assertCanonicalFixedDer(
   expectedLength: number
 ): void {
   if (derBytes.byteLength !== expectedLength) {
-    throw new Error("Ed25519 key DER has a noncanonical length.");
+    throw new InvalidEd25519CredentialError(
+      "Ed25519 key DER has a noncanonical length."
+    );
   }
 
   for (let index = 0; index < prefix.length; index += 1) {
     if (derBytes[index] !== prefix[index]) {
-      throw new Error("Ed25519 key DER has a noncanonical structure.");
+      throw new InvalidEd25519CredentialError(
+        "Ed25519 key DER has a noncanonical structure."
+      );
     }
   }
 }
 
 function assertSigningKeyInvariant(key: CryptoKey): void {
   if (!isNonExtractableEd25519SigningKey(key)) {
-    throw new Error("Imported Ed25519 signing key has invalid properties.");
+    throw new InvalidEd25519CredentialError(
+      "Imported Ed25519 signing key has invalid properties."
+    );
   }
 }
 
@@ -223,7 +262,9 @@ function assertVerificationKeyInvariant(key: CryptoKey): void {
     key.usages.length !== 1 ||
     key.usages[0] !== "verify"
   ) {
-    throw new Error("Imported Ed25519 verification key has invalid properties.");
+    throw new InvalidEd25519CredentialError(
+      "Imported Ed25519 verification key has invalid properties."
+    );
   }
 }
 
