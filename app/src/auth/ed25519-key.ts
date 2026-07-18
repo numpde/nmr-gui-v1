@@ -38,7 +38,7 @@ type ImportedEd25519KeyPair = Readonly<{
   publicKeyFingerprint: string;
 }>;
 
-export class InvalidEd25519CredentialError extends Error {
+class InvalidEd25519CredentialError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "InvalidEd25519CredentialError";

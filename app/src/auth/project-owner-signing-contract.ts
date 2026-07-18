@@ -16,13 +16,13 @@ const DOCUMENT_FIELDS = [
   "private_key_pkcs8_pem"
 ] as const;
 
-export type ProjectOwnerSigningBinding = Readonly<{
+type ProjectOwnerSigningBinding = Readonly<{
   profile: string;
   credentialId: string;
   principalRef: string;
 }>;
 
-export type ProjectOwnerSigningContract = Readonly<{
+type ProjectOwnerSigningContract = Readonly<{
   algorithm: string;
   bindings: readonly ProjectOwnerSigningBinding[];
   documentKeys: readonly string[];
