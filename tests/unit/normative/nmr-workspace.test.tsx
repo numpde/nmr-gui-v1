@@ -309,6 +309,42 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(fileInput.files).toHaveLength(0);
   });
 
+  it("releases file-read cancellation when FileReader handoff throws", async () => {
+    const user = userEvent.setup();
+    const removeAbortListener = vi.spyOn(
+      AbortSignal.prototype,
+      "removeEventListener"
+    );
+    class ThrowingFileReader {
+      result: string | null = null;
+      error: DOMException | null = null;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onabort: (() => void) | null = null;
+
+      readAsText() {
+        throw new DOMException("Reader unavailable.", "NotReadableError");
+      }
+
+      abort() {}
+    }
+    vi.stubGlobal("FileReader", ThrowingFileReader);
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
+
+    await user.upload(
+      screen.getByLabelText("API client-signing JSON"),
+      new File([CREDENTIAL_JSON], "unreadable.json")
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("import failed");
+    });
+    expect(removeAbortListener).toHaveBeenCalledWith(
+      "abort",
+      expect.any(Function)
+    );
+  });
+
   it("offers file and paste import together and imports a paste immediately", async () => {
     const user = userEvent.setup();
     const importClientSigningJson = vi.fn(importClientSigningJsonImpl);

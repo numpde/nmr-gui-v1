@@ -5709,7 +5709,14 @@ async function readBlobText(blob: Blob, signal?: AbortSignal): Promise<string> {
         cleanup();
         reject(new Error("Credential file read was aborted."));
       };
-      reader.readAsText(blob);
+      try {
+        reader.readAsText(blob);
+      } catch (error) {
+        // FileReader may reject the handoff synchronously before any terminal
+        // event can remove the abort listener.
+        cleanup();
+        reject(error);
+      }
     });
   }
 
