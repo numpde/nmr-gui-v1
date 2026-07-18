@@ -821,6 +821,8 @@ export function NmrWorkspace({
     invoke,
     sensitiveQueryNames = [],
     accept,
+    afterAccept,
+    ownsRequest,
     fail
   }: {
     request: SignedRequestRun<Owner>;
@@ -834,13 +836,21 @@ export function NmrWorkspace({
       result: Result,
       signed: SignedBodylessContext<"GET">
     ) => Pick<DeveloperSnapshot, "outcome">;
+    afterAccept?: (
+      result: Result,
+      signed: SignedBodylessContext<"GET">
+    ) => Promise<void>;
+    ownsRequest?: () => boolean;
     fail: (phase: SignedReadFailurePhase, error: unknown) => void;
   }): Promise<void> {
     const { lease } = request;
+    const requestIsCurrent = () =>
+      signedRequestLifetimes.isCurrent(lease) &&
+      (ownsRequest?.() ?? true);
     let failureContext: ReadFailureContext | null = null;
     try {
       const signed = await prepare();
-      if (!signedRequestLifetimes.isCurrent(lease)) return;
+      if (!requestIsCurrent()) return;
       const requestSnapshot = developerSnapshotFromSignedRead(
         request,
         signed,
@@ -853,12 +863,16 @@ export function NmrWorkspace({
         snapshot: requestSnapshot,
         phase: "response-processing"
       };
-      if (!signedRequestLifetimes.isCurrent(lease)) return;
+      if (!requestIsCurrent()) return;
       const outcome = accept(result, signed);
       publishSignedRequestSnapshot(
         { ...requestSnapshot, ...outcome },
         request
       );
+      if (afterAccept !== undefined) {
+        await afterAccept(result, signed);
+        if (!requestIsCurrent()) return;
+      }
       verboseLog({
         enabled: readCurrentVerboseLogging(),
         label: lease.owner,
@@ -866,7 +880,7 @@ export function NmrWorkspace({
         status: signedReadResultStatus(result)
       });
     } catch (error) {
-      if (!signedRequestLifetimes.isCurrent(lease)) return;
+      if (!requestIsCurrent()) return;
       fail(failureContext?.phase ?? "preparation", error);
       publishSignedRequestSnapshotOrClear(
         failureContext === null
@@ -3086,7 +3100,6 @@ export function NmrWorkspace({
     candidate: JobCreateObservationDecision
   ) {
     const decision = currentJobCreateObservationDecision();
-    const currentJobCreate = readJobCreate();
     const currentCredential = readCredentialContext().credential;
     const currentApiClient = apiClientRef.current;
     if (
@@ -3095,109 +3108,79 @@ export function NmrWorkspace({
       decision.attempt !== candidate.attempt ||
       currentCredential === null ||
       admitJobCreateObservation(
-        currentJobCreate,
+        readJobCreate(),
         readJobCreateObservation()
       ).status ===
         "running"
     ) return;
     const { attempt } = decision;
     const request = beginSignedRequest("job-create-observation");
-    const { lease: workflow } = request;
     publishJobCreateObservation(runningJobCreateObservation(attempt));
-    let failureContext: ReadFailureContext | null = null;
-    try {
-      const url = ports.buildJobReadUrl(currentApiClient, {
-        jobRef: attempt.draft.identity.jobRef
-      });
-      const signed = await buildSignedBodylessContext<"GET">({
-        credential: currentCredential,
-        url,
-        expectedApiOrigin: currentApiClient.origin,
-        ports,
-        scopeSecrets: [
-          attempt.actorRef,
-          attempt.projectRef,
-          attempt.draft.identity.jobRef,
-          attempt.draft.identity.operationRef
-        ]
-      });
-      if (!signedRequestLifetimes.isCurrent(workflow)) return;
-      const requestSnapshot = developerSnapshotFromSignedRead(request, signed);
-      publishPendingDeveloperSnapshot(requestSnapshot, request);
-      failureContext = { snapshot: requestSnapshot, phase: "port" };
-      const result = await ports.runJobRead({
+    const ownsRequest = () =>
+      jobCreateOwnsRecoveryAttempt(readJobCreate(), attempt);
+    await executeSignedRead({
+      request,
+      ownsRequest,
+      prepare: () => {
+        const url = ports.buildJobReadUrl(currentApiClient, {
+          jobRef: attempt.draft.identity.jobRef
+        });
+        return buildSignedBodylessContext<"GET">({
+          credential: currentCredential,
+          url,
+          expectedApiOrigin: currentApiClient.origin,
+          ports,
+          scopeSecrets: [
+            attempt.actorRef,
+            attempt.projectRef,
+            attempt.draft.identity.jobRef,
+            attempt.draft.identity.operationRef
+          ]
+        });
+      },
+      invoke: (signed, signal) => ports.runJobRead({
         signedRequest: signed.signedRequest,
         expectedApiOrigin: currentApiClient.origin,
-        signal: workflow.signal
-      });
-      failureContext = {
-        snapshot: requestSnapshot,
-        phase: "response-processing"
-      };
-      if (!signedRequestLifetimes.isCurrent(workflow)) return;
-      publishSignedRequestSnapshot(
-        {
-          ...requestSnapshot,
-          ...developerSnapshotFromResult(result, signed.renderSecrets)
-        },
-        request
-      );
-      if (!jobCreateOwnsRecoveryAttempt(readJobCreate(), attempt)) return;
-      if (result.status === "success") {
+        signal
+      }),
+      accept: (result, signed) => {
+        if (result.status !== "success") {
+          publishJobCreateObservation(
+            jobCreateObservationFromFailure(attempt, {
+              ...(result.status === "problem"
+                ? { httpStatus: result.httpStatus }
+                : {}),
+              message: redactedReadFailureMessage(result, signed.renderSecrets)
+            })
+          );
+        }
+        return developerSnapshotFromResult(result, signed.renderSecrets);
+      },
+      afterAccept: async (result) => {
+        if (result.status !== "success") return;
         const observed = await observeJobCreateFromSnapshot(
           readJobCreate(),
           result.response.job
         );
-        if (
-          !signedRequestLifetimes.isCurrent(workflow) ||
-          !jobCreateOwnsRecoveryAttempt(readJobCreate(), attempt)
-        ) return;
+        if (!ownsRequest()) return;
         reviseJobCreateRuntime((current) =>
           reconcileJobCreateObservation(current, attempt, observed)
         );
         publishJobCreateObservation({ status: "idle" });
-      } else {
-        if (!jobCreateOwnsRecoveryAttempt(readJobCreate(), attempt)) return;
+      },
+      fail: (phase, error) => {
         publishJobCreateObservation(
           jobCreateObservationFromFailure(attempt, {
-            ...(result.status === "problem"
-              ? { httpStatus: result.httpStatus }
-              : {}),
-            message: redactedReadFailureMessage(result, signed.renderSecrets)
-          })
-        );
-      }
-      verboseLog({
-        enabled: readCurrentVerboseLogging(),
-        label: request.lease.owner,
-        headers: signed.signedRequest.headers,
-        status: "httpStatus" in result ? result.httpStatus : result.status
-      });
-    } catch (error) {
-      if (
-        !signedRequestLifetimes.isCurrent(workflow) ||
-        !jobCreateOwnsRecoveryAttempt(readJobCreate(), attempt)
-      ) return;
-      publishJobCreateObservation(
-        jobCreateObservationFromFailure(attempt, {
-          message:
-            failureContext === null
+            message: phase === "preparation"
               ? safeSignedActionError(
                   error,
                   "Job reference could not be checked."
                 )
               : "Job reference could not be checked."
-        })
-      );
-      publishSignedRequestSnapshotOrClear(
-        failureContext === null
-          ? null
-          : developerSnapshotFromReadFailure(failureContext),
-        request
-      );
-    } finally {
-      releaseSignedRequest(request);
-    }
+          })
+        );
+      }
+    });
   }
 
   function cancelJobCreatePreparation(candidate: JobCreateWorkflow) {
