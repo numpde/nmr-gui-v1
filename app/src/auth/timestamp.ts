@@ -8,21 +8,12 @@ export type SignatureTimestamps = Readonly<{
 }>;
 
 /** Create a bounded signature window from browser-clock milliseconds. */
-export function createSignatureTimestamps(
-  nowMs = Date.now(),
-  lifetimeSeconds = DEFAULT_SIGNATURE_LIFETIME_SECONDS
-): SignatureTimestamps {
+export function createSignatureTimestamps(): SignatureTimestamps {
+  const nowMs = Date.now();
+  const lifetimeSeconds = DEFAULT_SIGNATURE_LIFETIME_SECONDS;
   if (!Number.isFinite(nowMs) || nowMs < 0) {
     throw new Error("Signature timestamp clock value must be a non-negative finite number.");
   }
-  if (
-    !Number.isInteger(lifetimeSeconds) ||
-    lifetimeSeconds <= 0 ||
-    lifetimeSeconds > MAX_SIGNATURE_LIFETIME_SECONDS
-  ) {
-    throw new Error("Signature lifetime must be an integer from 1 to 300 seconds.");
-  }
-
   const created = Math.floor(nowMs / 1000);
   if (
     !Number.isSafeInteger(created) ||

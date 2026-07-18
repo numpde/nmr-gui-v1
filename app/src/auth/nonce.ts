@@ -7,12 +7,8 @@ declare const REQUEST_NONCE_TYPE: unique symbol;
 export type RequestNonce = string & { readonly [REQUEST_NONCE_TYPE]: true };
 
 /** Create a nonce with at least 128 bits of browser-generated entropy. */
-export function createRequestNonce(byteLength = MINIMUM_NONCE_BYTES): RequestNonce {
-  if (!Number.isInteger(byteLength) || byteLength < MINIMUM_NONCE_BYTES) {
-    throw new Error("Request nonce must contain at least 16 random bytes.");
-  }
-
-  const bytes = new Uint8Array(byteLength);
+export function createRequestNonce(): RequestNonce {
+  const bytes = new Uint8Array(MINIMUM_NONCE_BYTES);
   const crypto = globalThis.crypto;
   if (crypto === undefined) {
     throw new Error("Web Crypto random source is not available in this browser.");
@@ -44,11 +40,6 @@ export function requireRequestNonce(value: unknown): RequestNonce {
     throw invalidNonce();
   }
   return value as RequestNonce;
-}
-
-/** Revalidate a nonce at the signing boundary and return its wire value. */
-export function requireRequestNonceValue(nonce: RequestNonce): string {
-  return requireRequestNonce(nonce);
 }
 
 function invalidNonce(): Error {

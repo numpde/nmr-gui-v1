@@ -6,7 +6,7 @@ import {
 import type { ImportedSigningCredential } from "./client-signing-credential";
 import {
   createRequestNonce,
-  requireRequestNonceValue,
+  requireRequestNonce,
   type RequestNonce
 } from "./nonce";
 import {
@@ -120,7 +120,7 @@ class Rfc9421SigningMaterial {
     const method = requireNmrSignedRequestMethod(input.method);
     const target = deriveHttpsTarget(url);
     const credentialId = validateCredentialId(input.credentialId);
-    const nonce = requireRequestNonceValue(nonceInput);
+    const nonce = requireRequestNonce(nonceInput);
     const headers = await buildSignedHeaders(body, contentType);
     // Digesting can be asynchronous; start the default validity window only
     // after request content is ready to enter the signature base.
