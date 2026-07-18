@@ -2695,7 +2695,7 @@ describe("NMR workspace credential and signed workflows", () => {
         ? {
             ...imported,
             credentialId: "credential:nmr-run-ed25519",
-            principalRef: "principal:nmr-run",
+            principalRef: testPrincipalRef("principal:nmr-run"),
             publicKeyFingerprint: `sha256:${"f".repeat(64)}`
           }
         : imported;
@@ -6250,7 +6250,7 @@ describe("NMR workspace credential and signed workflows", () => {
         ? {
             ...imported,
             credentialId: "credential:nmr-run-ed25519",
-            principalRef: "principal:nmr-run",
+            principalRef: testPrincipalRef("principal:nmr-run"),
             publicKeyFingerprint: `sha256:${"f".repeat(64)}`
           }
         : imported;

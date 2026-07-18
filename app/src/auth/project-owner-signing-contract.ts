@@ -1,4 +1,8 @@
 import projectOwnerSigningSchema from "../../../api-contract/project_owner_private_signing.v1.schema.json";
+import {
+  requirePrincipalRef,
+  type PrincipalRef
+} from "../api/principal-ref";
 import { CANONICAL_BASE64_PATTERN } from "../protocol/canonical-base64";
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 
@@ -19,7 +23,7 @@ const DOCUMENT_FIELDS = [
 export type ProjectOwnerSigningBinding = Readonly<{
   profile: string;
   credentialId: string;
-  principalRef: string;
+  principalRef: PrincipalRef;
 }>;
 
 export type ProjectOwnerSigningContract = Readonly<{
@@ -93,7 +97,7 @@ export function readProjectOwnerSigningContract(
   }
   const bindingsByProfile = new Map<
     string,
-    { credentialId: string; principalRef: string }
+    { credentialId: string; principalRef: PrincipalRef }
   >();
   for (const branch of value.oneOf) {
     if (
@@ -109,14 +113,23 @@ export function readProjectOwnerSigningContract(
       throw incompatibleContract();
     }
     const profile = stringConst(branch.properties.profile);
-    const principalRef = stringConst(branch.properties.principal_ref);
+    const principalRefValue = stringConst(branch.properties.principal_ref);
     const credentialId = stringConst(branch.properties.credential_ref);
     if (
       profile === undefined ||
-      principalRef === undefined ||
+      principalRefValue === undefined ||
       credentialId === undefined ||
       bindingsByProfile.has(profile)
     ) {
+      throw incompatibleContract();
+    }
+    let principalRef: PrincipalRef;
+    try {
+      principalRef = requirePrincipalRef(
+        "Project-owner signing principal reference",
+        principalRefValue
+      );
+    } catch {
       throw incompatibleContract();
     }
     bindingsByProfile.set(profile, { credentialId, principalRef });
