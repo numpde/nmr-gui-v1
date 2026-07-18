@@ -808,6 +808,24 @@ describe("signed fetch transport", () => {
     await expect(pending).rejects.toBe(abort);
   });
 
+  it("keeps the admitted cancellation signal after caller object mutation", async () => {
+    const admitted = new AbortController();
+    const replacement = new AbortController();
+    const abort = new DOMException("Cancelled admitted request.", "AbortError");
+    const mutableRequest = request({ signal: admitted.signal }) as {
+      signal: AbortSignal;
+    } & ReturnType<typeof request>;
+    const pending = executeSignedJsonFetch(
+      mutableRequest,
+      vi.fn(() => new Promise<Response>(() => undefined))
+    );
+
+    mutableRequest.signal = replacement.signal;
+    admitted.abort(abort);
+
+    await expect(pending).rejects.toBe(abort);
+  });
+
   it("times out while fetch is pending", async () => {
     vi.useFakeTimers();
     const fetchImpl = vi.fn(

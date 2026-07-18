@@ -8,12 +8,12 @@ import {
   type ProblemResponseContractIssue
 } from "./problem-response";
 
-type SignedFetchRequestBase = {
+type SignedFetchRequestBase = Readonly<{
   url: string;
   expectedApiOrigin: string;
-  headers: Record<string, string>;
+  headers: Readonly<Record<string, string>>;
   signal: AbortSignal;
-};
+}>;
 
 export type SignedGetRequest = SignedFetchRequestBase & {
   method: "GET";
@@ -149,10 +149,14 @@ async function executeSignedFetch(
   success: SignedSuccessExpectation,
   fetchImpl: typeof fetch
 ): Promise<SignedJsonFetchResult | SignedNoContentFetchResult> {
-  assertSignedRequestEnvelope(request, expectedMethod);
-  assertSignedRequestApiOrigin(request.url, request.expectedApiOrigin);
-  if (request.signal.aborted) {
-    throw request.signal.reason ??
+  const admittedRequest = snapshotSignedFetchRequest(request);
+  assertSignedRequestEnvelope(admittedRequest, expectedMethod);
+  assertSignedRequestApiOrigin(
+    admittedRequest.url,
+    admittedRequest.expectedApiOrigin
+  );
+  if (admittedRequest.signal.aborted) {
+    throw admittedRequest.signal.reason ??
       new DOMException("The operation was aborted.", "AbortError");
   }
   const transportController = new AbortController();
@@ -166,12 +170,14 @@ async function executeSignedFetch(
       return;
     }
     abortCause = "caller";
-    const reason = request.signal.reason ??
+    const reason = admittedRequest.signal.reason ??
       new DOMException("The operation was aborted.", "AbortError");
     transportController.abort(reason);
     rejectCaller(reason);
   };
-  request.signal.addEventListener("abort", abortFromCaller, { once: true });
+  admittedRequest.signal.addEventListener("abort", abortFromCaller, {
+    once: true
+  });
   let receivedNonSuccess: {
     httpStatus: number;
     contractIssues: readonly ProblemResponseContractIssue[];
@@ -202,7 +208,7 @@ async function executeSignedFetch(
 
   try {
     const operation = performSignedFetch(
-      request,
+      admittedRequest,
       success,
       transportController.signal,
       fetchImpl,
@@ -216,7 +222,7 @@ async function executeSignedFetch(
     )
       .catch((error: unknown): SignedFetchFailure => {
         if (abortCause === "caller") {
-          throw request.signal.reason ?? error;
+          throw admittedRequest.signal.reason ?? error;
         }
         if (abortCause === "timeout") {
           return timeoutOutcome();
@@ -231,8 +237,22 @@ async function executeSignedFetch(
     );
   } finally {
     globalThis.clearTimeout(timeout);
-    request.signal.removeEventListener("abort", abortFromCaller);
+    admittedRequest.signal.removeEventListener("abort", abortFromCaller);
   }
+}
+
+/** Capture the exact signed envelope and cancellation signal before handoff. */
+function snapshotSignedFetchRequest(
+  request: SignedFetchRequest
+): SignedFetchRequest {
+  return Object.freeze({
+    method: request.method,
+    url: request.url,
+    expectedApiOrigin: request.expectedApiOrigin,
+    headers: Object.freeze({ ...request.headers }),
+    signal: request.signal,
+    ...(request.body === undefined ? {} : { body: request.body })
+  }) as SignedFetchRequest;
 }
 
 function freezeSignedFetchResult(
