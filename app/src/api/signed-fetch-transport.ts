@@ -1,3 +1,4 @@
+/** Executes signed requests while owning response limits, policy, and cancellation. */
 import { isMediaType } from "../protocol/media-type";
 
 import {
@@ -91,6 +92,7 @@ class ResponseTooLargeError extends Error {}
 class InvalidUtf8Error extends Error {}
 class SignedFetchIoError extends Error {}
 
+/** Execute a signed request whose successful response is bounded JSON. */
 export async function executeSignedJsonFetch(
   request: SignedFetchRequest,
   expectedMethod: SignedFetchMethod,
@@ -106,6 +108,7 @@ export async function executeSignedJsonFetch(
   );
 }
 
+/** Execute a signed request whose successful response has no content. */
 export async function executeSignedNoContentFetch(
   request: SignedFetchRequest,
   expectedMethod: SignedFetchMethod,
@@ -223,11 +226,43 @@ async function executeSignedFetch(
         }
         throw error;
       });
-    return await Promise.race([operation, timeoutResult, callerCancellation]);
+    return freezeSignedFetchResult(
+      await Promise.race([operation, timeoutResult, callerCancellation])
+    );
   } finally {
     globalThis.clearTimeout(timeout);
     request.signal.removeEventListener("abort", abortFromCaller);
   }
+}
+
+function freezeSignedFetchResult(
+  result: SignedJsonFetchResult
+): SignedJsonFetchResult;
+function freezeSignedFetchResult(
+  result: SignedNoContentFetchResult
+): SignedNoContentFetchResult;
+function freezeSignedFetchResult(
+  result: SignedJsonFetchResult | SignedNoContentFetchResult
+): SignedJsonFetchResult | SignedNoContentFetchResult;
+function freezeSignedFetchResult(
+  result: SignedJsonFetchResult | SignedNoContentFetchResult
+): SignedJsonFetchResult | SignedNoContentFetchResult {
+  if (result.kind === "response") {
+    return Object.freeze({
+      ...result,
+      responseHeaders: Object.freeze({ ...result.responseHeaders })
+    });
+  }
+  if (result.kind === "problem") {
+    return Object.freeze({
+      ...result,
+      problem: Object.freeze({ ...result.problem }),
+      ...(result.contractIssues === undefined
+        ? {}
+        : { contractIssues: Object.freeze([...result.contractIssues]) })
+    });
+  }
+  return Object.freeze({ ...result });
 }
 
 function assertSignedRequestEnvelope(
@@ -256,6 +291,7 @@ function assertSignedRequestEnvelope(
   }
 }
 
+/** Reject a signed target whose authority differs from its admitted API origin. */
 export function assertSignedRequestApiOrigin(
   url: string,
   expectedApiOrigin: string

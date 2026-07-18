@@ -345,14 +345,20 @@ describe("signed fetch transport", () => {
       }
     );
 
-    await expect(
-      executeSignedJsonFetch(request(), vi.fn(async () => response))
-    ).resolves.toEqual({
+    const result = await executeSignedJsonFetch(
+      request(),
+      vi.fn(async () => response)
+    );
+    expect(result).toEqual({
       kind: "problem",
       httpStatus: 403,
       problem: { status: 403, title: "HTTP 403", requestId: "req-403" },
       contractIssues: ["body"]
     });
+    if (result.kind !== "problem") throw new Error("Expected Problem evidence.");
+    expect(Object.isFrozen(result)).toBe(true);
+    expect(Object.isFrozen(result.problem)).toBe(true);
+    expect(Object.isFrozen(result.contractIssues)).toBe(true);
   });
 
   it("accepts a parameterized case-insensitive JSON success media type", async () => {
@@ -958,6 +964,8 @@ describe("signed fetch transport", () => {
     expect(result).toMatchObject({ kind: "response", httpStatus: 200 });
     if (result.kind !== "response") throw new Error("Expected a response.");
     expect(result.bodyText).toHaveLength(routeLimit);
+    expect(Object.isFrozen(result)).toBe(true);
+    expect(Object.isFrozen(result.responseHeaders)).toBe(true);
   });
 
   it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
