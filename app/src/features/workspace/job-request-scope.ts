@@ -24,13 +24,13 @@ export function jobRequestScope(
   projectScope: ProjectRequestScope,
   jobRef: JobRef
 ): JobRequestScope {
-  return {
+  return Object.freeze({
     apiOrigin: projectScope.apiOrigin,
     credentialRevision: projectScope.credentialRevision,
     principalRef: projectScope.principalRef,
     projectRef: projectScope.projectRef,
     jobRef
-  };
+  });
 }
 
 export function admittedJobRequestScope(

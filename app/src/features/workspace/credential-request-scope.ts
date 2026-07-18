@@ -1,3 +1,4 @@
+/** Immutable identity of the credential and API origin that admitted a request. */
 export type CredentialRequestScope = Readonly<{
   apiOrigin: string;
   credentialRevision: number;
@@ -11,7 +12,7 @@ export function credentialRequestScope(
 ): CredentialRequestScope | undefined {
   return principalRef === undefined
     ? undefined
-    : { apiOrigin, credentialRevision, principalRef };
+    : Object.freeze({ apiOrigin, credentialRevision, principalRef });
 }
 
 export function sameCredentialRequestScope(

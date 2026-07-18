@@ -5,9 +5,13 @@ import {
   selectionTarget
 } from "../../../src/features/workspace/selection-target";
 import {
+  projectRequestScope,
   sameProjectRequestScope,
   type ProjectRequestScope
 } from "../../../src/features/workspace/project-request-scope";
+import { credentialRequestScope } from "../../../src/features/workspace/credential-request-scope";
+import { jobRequestScope } from "../../../src/features/workspace/job-request-scope";
+import { requireJobRef } from "../../../src/api/job-ref";
 import { requireProjectRef } from "../../../src/api/project-ref";
 
 const SCOPE = {
@@ -18,6 +22,32 @@ const SCOPE = {
 } satisfies ProjectRequestScope;
 
 describe("selection-target authority", () => {
+  it("cannot be retargeted after publication", () => {
+    expect(Object.isFrozen(selectionTarget(SCOPE, "selected"))).toBe(true);
+  });
+
+  it("freezes each admitted request-scope projection", () => {
+    const credentialScope = credentialRequestScope(
+      SCOPE.apiOrigin,
+      SCOPE.credentialRevision,
+      SCOPE.principalRef
+    );
+    const projectScope = projectRequestScope(
+      SCOPE.apiOrigin,
+      SCOPE.credentialRevision,
+      SCOPE.principalRef,
+      SCOPE.projectRef
+    );
+    const jobScope = jobRequestScope(
+      projectScope!,
+      requireJobRef("test Job", "job:one")
+    );
+
+    expect(Object.isFrozen(credentialScope)).toBe(true);
+    expect(Object.isFrozen(projectScope)).toBe(true);
+    expect(Object.isFrozen(jobScope)).toBe(true);
+  });
+
   it("returns canonical published selection evidence", () => {
     const published = selectionTarget(SCOPE, "selected");
     expect(admitSelectionTarget(

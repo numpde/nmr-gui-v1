@@ -22,7 +22,7 @@ export function projectRequestScope(
   );
   return credentialScope === undefined || projectRef === null
     ? undefined
-    : { ...credentialScope, projectRef };
+    : Object.freeze({ ...credentialScope, projectRef });
 }
 
 export function sameProjectRequestScope(
