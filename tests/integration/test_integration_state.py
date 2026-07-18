@@ -80,6 +80,16 @@ def inspected_network(*, owner: str = WORKING_DIR) -> dict[str, object]:
     }
 
 
+def inspected_volume(*, owner: str = WORKING_DIR) -> dict[str, object]:
+    return {
+        "Name": f"{PROJECT}_data",
+        "Labels": {
+            "com.docker.compose.project": PROJECT,
+            "io.github.numpde.nmr-gui.runtime-working-dir": owner,
+        },
+    }
+
+
 class IntegrationStateTest(unittest.TestCase):
     def run_checker(
         self,
@@ -87,6 +97,8 @@ class IntegrationStateTest(unittest.TestCase):
         *,
         config: dict[str, object] | None = None,
         inspect: list[dict[str, object]] | None = None,
+        networks: list[dict[str, object]] | None = None,
+        volumes: list[dict[str, object]] | None = None,
         extra: tuple[str, ...] = (),
     ) -> subprocess.CompletedProcess[str]:
         with tempfile.TemporaryDirectory() as directory:
@@ -95,10 +107,15 @@ class IntegrationStateTest(unittest.TestCase):
                 path = Path(directory) / "config.json"
                 path.write_text(json.dumps(config), encoding="utf-8")
                 arguments.extend(("--config", str(path)))
-            if inspect is not None:
-                path = Path(directory) / "inspect.json"
-                path.write_text(json.dumps(inspect), encoding="utf-8")
-                arguments.extend(("--inspect", str(path)))
+            if command in {"ownership", "status"}:
+                for option, values in (
+                    ("containers", inspect or []),
+                    ("networks", networks or []),
+                    ("volumes", volumes or []),
+                ):
+                    path = Path(directory) / f"{option}.json"
+                    path.write_text(json.dumps(values), encoding="utf-8")
+                    arguments.extend((f"--{option}", str(path)))
             arguments.extend(extra)
             return subprocess.run(arguments, check=False, capture_output=True, text=True)
 
@@ -228,17 +245,30 @@ class IntegrationStateTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("owned by /other", result.stderr)
 
+    def test_container_working_directory_label_is_authoritative(self) -> None:
+        inspection = inspected_container()
+        labels = inspection["Config"]["Labels"]  # type: ignore[index]
+        labels["com.docker.compose.project.working_dir"] = ""  # type: ignore[index]
+        labels["io.github.numpde.nmr-gui.runtime-working-dir"] = WORKING_DIR  # type: ignore[index]
+        result = self.run_checker(
+            "ownership",
+            inspect=[inspection],
+            extra=("--project", PROJECT, "--working-dir", WORKING_DIR),
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("unknown checkout", result.stderr)
+
     def test_ownership_covers_project_resources_without_containers(self) -> None:
         accepted = self.run_checker(
             "ownership",
-            inspect=[inspected_network()],
+            networks=[inspected_network()],
             extra=("--project", PROJECT, "--working-dir", WORKING_DIR),
         )
         self.assertEqual(accepted.returncode, 0, accepted.stderr)
 
         rejected = self.run_checker(
             "ownership",
-            inspect=[inspected_network(owner="/other")],
+            networks=[inspected_network(owner="/other")],
             extra=("--project", PROJECT, "--working-dir", WORKING_DIR),
         )
         self.assertEqual(rejected.returncode, 2)
@@ -257,7 +287,7 @@ class IntegrationStateTest(unittest.TestCase):
         )
 
         self.assertEqual(result.returncode, 2)
-        self.assertIn("Container labels must be strings", result.stderr)
+        self.assertIn("Docker resource labels must be strings", result.stderr)
 
     def test_status_accepts_one_healthy_desired_container(self) -> None:
         result = self.run_checker(
@@ -267,6 +297,38 @@ class IntegrationStateTest(unittest.TestCase):
             extra=self.status_args(),
         )
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_status_rejects_foreign_project_resources(self) -> None:
+        for resource_kind, resources in (
+            ("network", {"networks": [inspected_network(owner="/other")]}),
+            ("volume", {"volumes": [inspected_volume(owner="/other")]}),
+        ):
+            with self.subTest(resource_kind=resource_kind):
+                result = self.run_checker(
+                    "status",
+                    config=desired_config(),
+                    inspect=[inspected_container()],
+                    extra=self.status_args(),
+                    **resources,
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("owned by /other", result.stderr)
+
+    def test_status_rejects_owned_non_container_residue(self) -> None:
+        for resource_kind, resources in (
+            ("networks", {"networks": [inspected_network()]}),
+            ("volumes", {"volumes": [inspected_volume()]}),
+        ):
+            with self.subTest(resource_kind=resource_kind):
+                result = self.run_checker(
+                    "status",
+                    config=desired_config(),
+                    inspect=[inspected_container()],
+                    extra=self.status_args(),
+                    **resources,
+                )
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"project {resource_kind}", result.stderr)
 
     def test_vite_status_requires_the_observed_topology_marker(self) -> None:
         for topology in ("dev-local", "dev"):

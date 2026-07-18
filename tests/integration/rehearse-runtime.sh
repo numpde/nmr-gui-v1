@@ -13,6 +13,7 @@ web_project="nmr-gui-rehearsal-web-$suffix"
 solo_project="nmr-gui-rehearsal-solo-$suffix"
 origin="https://api.example.test"
 foreign_container=""
+foreign_volume=""
 foreign_error=""
 
 run_make() {
@@ -53,6 +54,9 @@ cleanup() {
   run_make dev/solo/down >/dev/null 2>&1 || cleanup_status=1
   if [ -n "$foreign_container" ]; then
     DOCKER_CONTEXT="$context" docker rm --force "$foreign_container" >/dev/null 2>&1 || cleanup_status=1
+  fi
+  if [ -n "$foreign_volume" ]; then
+    DOCKER_CONTEXT="$context" docker volume rm --force "$foreign_volume" >/dev/null 2>&1 || cleanup_status=1
   fi
   if [ -n "$foreign_error" ]; then
     rm -f "$foreign_error" || cleanup_status=1
@@ -118,6 +122,18 @@ run_make integration/dev-local/down
 run_make integration/dev-local/down
 
 NMR_TOPOLOGY=dev run_make integration/dev/up
+NMR_TOPOLOGY=dev run_make integration/dev/status
+foreign_volume="nmr-gui-rehearsal-foreign-volume-$suffix"
+DOCKER_CONTEXT="$context" docker volume create \
+  --label "com.docker.compose.project=$dev_project" \
+  --label "io.github.numpde.nmr-gui.runtime-working-dir=$repo_root/docker/compose" \
+  "$foreign_volume" >/dev/null
+if NMR_TOPOLOGY=dev run_make integration/dev/status >/dev/null 2>&1; then
+  printf '%s\n' 'Integration status ignored same-checkout project-volume residue.' >&2
+  exit 1
+fi
+DOCKER_CONTEXT="$context" docker volume rm "$foreign_volume" >/dev/null
+foreign_volume=""
 NMR_TOPOLOGY=dev run_make integration/dev/status
 NMR_TOPOLOGY=dev run_make integration/dev/up
 NMR_TOPOLOGY=dev run_make integration/dev/status

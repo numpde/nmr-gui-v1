@@ -78,8 +78,11 @@ The existing edge-routed up/down targets and every integration operation enforce
 it before trusting project state.
 
 `up`, `status`, and `down` recheck ownership at their action boundary because an
-earlier check is not a lease. Status rejects stopped same-checkout residue and
-any additional active project container or service as drift.
+earlier check is not a lease. Status checks every observed project container,
+Compose-labeled network, and volume before evaluating readiness. It rejects
+stopped same-checkout residue, any project-owned network or volume outside the
+external-network topology, and any additional active project container or
+service as drift.
 
 This refuses sequential wrong-checkout takeover. Concurrent lifecycle calls and
 simultaneous first activation remain unsupported. Do not add an integration-only

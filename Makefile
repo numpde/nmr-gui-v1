@@ -371,21 +371,25 @@ define READ_PROJECT_RESOURCE_IDS
 	if [ -n "$$volume_names_output" ]; then mapfile -t volume_names <<<"$$volume_names_output"; fi
 endef
 
+define WRITE_PROJECT_RESOURCE_INSPECTIONS
+	$(call READ_PROJECT_RESOURCE_IDS,$(1),$(2)); \
+	if [ "$${#container_ids[@]}" -eq 0 ]; then printf '%s\n' '[]' >"$(3)"; \
+	else $(1) docker container inspect "$${container_ids[@]}" >"$(3)"; fi; \
+	if [ "$${#network_ids[@]}" -eq 0 ]; then printf '%s\n' '[]' >"$(4)"; \
+	else $(1) docker network inspect "$${network_ids[@]}" >"$(4)"; fi; \
+	if [ "$${#volume_names[@]}" -eq 0 ]; then printf '%s\n' '[]' >"$(5)"; \
+	else $(1) docker volume inspect "$${volume_names[@]}" >"$(5)"; fi
+endef
+
 define ASSERT_PROJECT_OWNERSHIP
 	container_inspect="$$(mktemp)"; \
 	network_inspect="$$(mktemp)"; \
 	volume_inspect="$$(mktemp)"; \
 	cleanup() { rm -f "$$container_inspect" "$$network_inspect" "$$volume_inspect"; }; \
 	trap cleanup EXIT; \
-	$(call READ_PROJECT_RESOURCE_IDS,,$(1)); \
-	if [ "$${#container_ids[@]}" -eq 0 ]; then printf '%s\n' '[]' >"$$container_inspect"; \
-	else docker container inspect "$${container_ids[@]}" >"$$container_inspect"; fi; \
-	if [ "$${#network_ids[@]}" -eq 0 ]; then printf '%s\n' '[]' >"$$network_inspect"; \
-	else docker network inspect "$${network_ids[@]}" >"$$network_inspect"; fi; \
-	if [ "$${#volume_names[@]}" -eq 0 ]; then printf '%s\n' '[]' >"$$volume_inspect"; \
-	else docker volume inspect "$${volume_names[@]}" >"$$volume_inspect"; fi; \
+	$(call WRITE_PROJECT_RESOURCE_INSPECTIONS,,$(1),$$container_inspect,$$network_inspect,$$volume_inspect); \
 	python3 $(INTEGRATION_STATE_CHECKER) ownership \
-		--inspect "$$container_inspect" --inspect "$$network_inspect" --inspect "$$volume_inspect" \
+		--containers "$$container_inspect" --networks "$$network_inspect" --volumes "$$volume_inspect" \
 		--project "$(1)" \
 		--working-dir "$$(realpath "$(RUNTIME_COMPOSE_WORKING_DIR)")"
 endef
@@ -594,8 +598,10 @@ endef
 
 define CHECK_INTEGRATION_STATUS
 	@config_file="$$(mktemp)"; \
-	inspect_file="$$(mktemp)"; \
-	cleanup() { rm -f "$$config_file" "$$inspect_file"; }; \
+	container_inspect="$$(mktemp)"; \
+	network_inspect="$$(mktemp)"; \
+	volume_inspect="$$(mktemp)"; \
+	cleanup() { rm -f "$$config_file" "$$container_inspect" "$$network_inspect" "$$volume_inspect"; }; \
 	trap cleanup EXIT; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
 		$(FINAL_IMAGE_ENV) $(1) config --format json >"$$config_file"; \
@@ -606,16 +612,12 @@ define CHECK_INTEGRATION_STATUS
 		printf '%s\n' 'Compose returned an invalid service hash.' >&2; \
 		exit 2; \
 	fi; \
-	$(call READ_PROJECT_CONTAINER_IDS,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",$(2)); \
-	if [ "$${#container_ids[@]}" -eq 0 ]; then \
-		printf '%s\n' '[]' >"$$inspect_file"; \
-	else \
-		DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
-			docker inspect "$${container_ids[@]}" >"$$inspect_file"; \
-	fi; \
+	$(call WRITE_PROJECT_RESOURCE_INSPECTIONS,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",$(2),$$container_inspect,$$network_inspect,$$volume_inspect); \
 	python3 $(INTEGRATION_STATE_CHECKER) status \
 		--config "$$config_file" \
-		--inspect "$$inspect_file" \
+		--containers "$$container_inspect" \
+		--networks "$$network_inspect" \
+		--volumes "$$volume_inspect" \
 		--project "$(2)" \
 		--service "$(3)" \
 		--topology "$(5)" \

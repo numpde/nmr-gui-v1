@@ -1004,6 +1004,11 @@ describe("repository shape", () => {
       makefile.indexOf("endef", makefile.indexOf("define CHECK_INTEGRATION_STATUS"))
     );
     expect(integrationStatus).not.toContain("docker image inspect");
+    expect(integrationStatus).toContain("WRITE_PROJECT_RESOURCE_INSPECTIONS");
+    expect(integrationStatus).not.toContain("READ_PROJECT_CONTAINER_IDS");
+    for (const resource of ["containers", "networks", "volumes"]) {
+      expect(integrationStatus).toContain(`--${resource}`);
+    }
     expect(integrationStatus).toContain('--topology "$(5)"');
     expect(integrationStatus).toContain('--receipt-label "$(6)"');
     expect(integrationStatus).toContain('--receipt-value "$(7)"');

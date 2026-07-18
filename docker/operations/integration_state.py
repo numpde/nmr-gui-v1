@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -21,6 +22,13 @@ class ContractFailure(Exception):
     def __init__(self, message: str, exit_code: int) -> None:
         super().__init__(message)
         self.exit_code = exit_code
+
+
+@dataclass(frozen=True)
+class ObservedProject:
+    containers: tuple[dict[str, Any], ...]
+    networks: tuple[dict[str, Any], ...]
+    volumes: tuple[dict[str, Any], ...]
 
 
 def invalid(message: str) -> NoReturn:
@@ -53,6 +61,14 @@ def require_inspections(value: Any) -> list[dict[str, Any]]:
     return inspections
 
 
+def load_observed_project(args: argparse.Namespace) -> ObservedProject:
+    return ObservedProject(
+        containers=tuple(require_inspections(load_json(args.containers))),
+        networks=tuple(require_inspections(load_json(args.networks))),
+        volumes=tuple(require_inspections(load_json(args.volumes))),
+    )
+
+
 def labels_of(inspection: dict[str, Any]) -> dict[str, str]:
     """Return labels from a container or another Docker project resource."""
 
@@ -66,7 +82,7 @@ def labels_of(inspection: dict[str, Any]) -> dict[str, str]:
     validated: dict[str, str] = {}
     for key, value in labels.items():
         if not isinstance(key, str) or not isinstance(value, str):
-            invalid("Container labels must be strings.")
+            invalid("Docker resource labels must be strings.")
         validated[key] = value
     return validated
 
@@ -79,19 +95,42 @@ def resource_name(inspection: dict[str, Any]) -> str:
 
 
 def assert_ownership(
-    inspections: list[dict[str, Any]], expected_project: str, expected_working_dir: str
+    inspections: tuple[dict[str, Any], ...],
+    resource_kind: str,
+    expected_project: str,
+    expected_working_dir: str,
 ) -> None:
     for inspection in inspections:
         labels = labels_of(inspection)
         name = resource_name(inspection)
         if labels.get(PROJECT_LABEL) != expected_project:
-            invalid(f"Container {name} does not belong to Compose project {expected_project}.")
-        owner = labels.get(WORKING_DIR_LABEL) or labels.get(RESOURCE_OWNER_LABEL)
+            invalid(
+                f"{resource_kind.capitalize()} {name} does not belong to Compose project "
+                f"{expected_project}."
+            )
+        owner = (
+            labels[WORKING_DIR_LABEL]
+            if WORKING_DIR_LABEL in labels
+            else labels.get(RESOURCE_OWNER_LABEL)
+        )
         if owner != expected_working_dir:
             invalid(
                 f"Compose project {expected_project} is owned by {owner or 'an unknown checkout'}, "
                 f"not {expected_working_dir}."
             )
+
+
+def assert_project_ownership(
+    observed: ObservedProject, expected_project: str, expected_working_dir: str
+) -> None:
+    for resource_kind, inspections in (
+        ("container", observed.containers),
+        ("network", observed.networks),
+        ("volume", observed.volumes),
+    ):
+        assert_ownership(
+            inspections, resource_kind, expected_project, expected_working_dir
+        )
 
 
 def desired_service(
@@ -184,7 +223,7 @@ def env_value(inspection: dict[str, Any], key: str) -> str | None:
     return matches[0] if matches else None
 
 
-def assert_status(args: argparse.Namespace) -> None:
+def assert_status(args: argparse.Namespace, observed: ObservedProject) -> None:
     if not args.receipt_label or not args.receipt_value:
         invalid("Runtime receipt label and value must be nonempty.")
 
@@ -199,14 +238,21 @@ def assert_status(args: argparse.Namespace) -> None:
         alias=args.alias,
     )
 
-    inspections = require_inspections(load_json(args.inspect))
-    assert_ownership(inspections, args.project, args.working_dir)
-    if len(inspections) != 1:
+    assert_project_ownership(observed, args.project, args.working_dir)
+    if observed.networks:
         drift(
-            f"Compose project {args.project} has {len(inspections)} containers; expected one."
+            f"Compose project {args.project} has {len(observed.networks)} project networks; expected none."
+        )
+    if observed.volumes:
+        drift(
+            f"Compose project {args.project} has {len(observed.volumes)} project volumes; expected none."
+        )
+    if len(observed.containers) != 1:
+        drift(
+            f"Compose project {args.project} has {len(observed.containers)} containers; expected one."
         )
 
-    inspection = inspections[0]
+    inspection = observed.containers[0]
     name = resource_name(inspection)
     labels = labels_of(inspection)
     if labels.get(SERVICE_LABEL) != args.service:
@@ -266,13 +312,13 @@ def parser() -> argparse.ArgumentParser:
     admission.add_argument("--alias", required=True)
 
     ownership = subparsers.add_parser("ownership")
-    ownership.add_argument("--inspect", action="append", required=True)
+    add_observed_project_arguments(ownership)
     ownership.add_argument("--project", required=True)
     ownership.add_argument("--working-dir", required=True)
 
     status = subparsers.add_parser("status")
     status.add_argument("--config", required=True)
-    status.add_argument("--inspect", required=True)
+    add_observed_project_arguments(status)
     status.add_argument("--project", required=True)
     status.add_argument("--service", required=True)
     status.add_argument("--topology", choices=("dev-local", "dev", "web"), required=True)
@@ -286,20 +332,22 @@ def parser() -> argparse.ArgumentParser:
     return result
 
 
+def add_observed_project_arguments(command: argparse.ArgumentParser) -> None:
+    command.add_argument("--containers", required=True)
+    command.add_argument("--networks", required=True)
+    command.add_argument("--volumes", required=True)
+
+
 def main() -> int:
     args = parser().parse_args()
     try:
         if args.command == "admit":
             assert_admission(args)
         elif args.command == "ownership":
-            inspections = [
-                inspection
-                for path in args.inspect
-                for inspection in require_inspections(load_json(path))
-            ]
-            assert_ownership(inspections, args.project, args.working_dir)
+            observed = load_observed_project(args)
+            assert_project_ownership(observed, args.project, args.working_dir)
         else:
-            assert_status(args)
+            assert_status(args, load_observed_project(args))
     except ContractFailure as exc:
         print(str(exc), file=sys.stderr)
         return exc.exit_code
