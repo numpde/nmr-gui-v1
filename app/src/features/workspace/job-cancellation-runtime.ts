@@ -129,6 +129,21 @@ export function stopWaitingForJobCancellationRuntime<Snapshot>(
   return { workflow: stopped, evidence };
 }
 
+export function reviseJobCancellationEvidence<Snapshot>(
+  state: JobCancellationRuntimeState<Snapshot>,
+  mutationRunId: number,
+  revise: (snapshot: Snapshot) => Snapshot
+): JobCancellationRuntimeState<Snapshot> {
+  const evidence = reviseMutationRecord(
+    state.evidence,
+    mutationRunId,
+    revise
+  );
+  return evidence === undefined || evidence === state.evidence
+    ? state
+    : { ...state, evidence };
+}
+
 export function unpinJobCancellationEvidence<Snapshot>(
   state: JobCancellationRuntimeState<Snapshot>,
   workflow: JobCancellationState = state.workflow

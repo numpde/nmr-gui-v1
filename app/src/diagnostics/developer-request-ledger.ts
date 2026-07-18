@@ -111,24 +111,6 @@ export function useDeveloperRequestLedger<Snapshot extends OwnedSnapshot>(
     )));
   }
 
-  function settleWhenAborted(
-    snapshot: Snapshot,
-    requestRunId: number,
-    signal: AbortSignal,
-    revision: (snapshot: Snapshot) => Snapshot
-  ) {
-    const settle = () => revise(
-      requestRunId,
-      snapshot.owner,
-      revision
-    );
-    if (signal.aborted) {
-      settle();
-    } else {
-      signal.addEventListener("abort", settle, { once: true });
-    }
-  }
-
   function clearFocusWhen(predicate: (snapshot: Snapshot) => boolean) {
     const focused = readFocusedRequest();
     if (focused === undefined || predicate(focused.snapshot)) focus(null);
@@ -145,7 +127,6 @@ export function useDeveloperRequestLedger<Snapshot extends OwnedSnapshot>(
     publish,
     publishOrClear,
     revise,
-    settleWhenAborted,
     readFocusedRequest,
     clearFocus: () => focus(null),
     clearFocusWhen

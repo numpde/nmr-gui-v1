@@ -97,6 +97,7 @@ import {
   recordJobCancellationHandoff,
   recordJobCancellationSettled,
   resetJobCancellationRuntimeForContext,
+  reviseJobCancellationEvidence,
   stopWaitingForJobCancellationRuntime,
   transitionJobCancellationRuntime,
   unpinJobCancellationEvidence,
@@ -246,6 +247,7 @@ import {
   recordJobCreateSettled,
   replaceJobCreateRuntime,
   resetJobCreateRuntimeForContext,
+  reviseJobCreateEvidence,
   startJobCreateSigningRuntime,
   stopWaitingForJobCreateRuntime,
   type JobCreateRuntimeState
@@ -338,6 +340,7 @@ import type {
 } from "./discovery-failure";
 import {
   publishMutationRecord,
+  reviseMutationRecord,
   type MutationEvidenceLedger,
   type MutationEvidenceRecord,
   type MutationTrace,
@@ -682,7 +685,6 @@ export function NmrWorkspace({
     publish: publishDeveloperSnapshot,
     publishOrClear: publishDeveloperSnapshotOrClear,
     revise: revisePublishedDeveloperSnapshot,
-    settleWhenAborted: settlePublishedDeveloperRequestWhenAborted,
     readFocusedRequest: readFocusedDeveloperRequest,
     clearFocus: clearDeveloperRequestFocus,
     clearFocusWhen: clearDeveloperRequestFocusWhen
@@ -702,25 +704,55 @@ export function NmrWorkspace({
     snapshot: DeveloperSnapshot<Owner>,
     request: SignedRequestRun<Owner>
   ) {
-    settlePublishedDeveloperRequestWhenAborted(
-      snapshot,
-      request.requestRunId,
-      request.lease.signal,
-      (current) => current.outcome === undefined
-        ? {
-            ...current,
-            outcome: {
-              kind: "client",
-              cause: "stopped-waiting",
-              message: snapshot.owner === "job-create" ||
-                  snapshot.owner === "job-cancellation" ||
-                  snapshot.owner === "job-description-update"
-                ? "The GUI stopped waiting before the API confirmed whether this mutation was accepted."
-                : "The GUI stopped waiting for this request."
-            }
-          }
-        : current
-    );
+    const settle = () => {
+      const stopped = freezeDeveloperSnapshot({
+        ...snapshot,
+        outcome: {
+          kind: "client",
+          cause: "stopped-waiting",
+          message: snapshot.owner === "job-create" ||
+              snapshot.owner === "job-cancellation" ||
+              snapshot.owner === "job-description-update"
+            ? "The GUI stopped waiting before the API confirmed whether this mutation was accepted."
+            : "The GUI stopped waiting for this request."
+        }
+      });
+      reviseStoppedMutationEvidence(stopped, request.requestRunId);
+      revisePublishedDeveloperSnapshot(
+        request.requestRunId,
+        snapshot.owner,
+        (current) => current.outcome === undefined ? stopped : current
+      );
+    };
+    if (request.lease.signal.aborted) {
+      settle();
+    } else {
+      request.lease.signal.addEventListener("abort", settle, { once: true });
+    }
+  }
+  function reviseStoppedMutationEvidence(
+    snapshot: DeveloperSnapshot,
+    mutationRunId: number
+  ) {
+    if (snapshot.owner === "job-create") {
+      reviseJobCreateRuntime((current) => reviseJobCreateEvidence(
+        current,
+        mutationRunId,
+        () => ({ ...snapshot, owner: "job-create" })
+      ));
+    } else if (snapshot.owner === "job-cancellation") {
+      reviseJobCancellationRuntime((current) => reviseJobCancellationEvidence(
+        current,
+        mutationRunId,
+        () => ({ ...snapshot, owner: "job-cancellation" })
+      ));
+    } else if (snapshot.owner === "job-description-update") {
+      publishJobDescriptionEvidence(reviseMutationRecord(
+        readJobDescriptionEvidence(),
+        mutationRunId,
+        () => ({ ...snapshot, owner: "job-description-update" })
+      ));
+    }
   }
   function publishPendingDeveloperSnapshot<Owner extends SignedRequestOwner>(
     snapshot: DeveloperSnapshot<Owner>,

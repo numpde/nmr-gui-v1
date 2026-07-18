@@ -83,6 +83,7 @@ import {
   signRfc9421SigningMaterial
 } from "../../../src/auth/rfc9421-signing";
 import { readVerboseLogging } from "../../../src/diagnostics/verbose-preference-storage";
+import { DEVELOPER_REQUEST_HISTORY_LIMIT } from "../../../src/diagnostics/developer-request-ledger";
 import { NmrWorkspace } from "../../../src/features/workspace/NmrWorkspace";
 import {
   importClientSigningJson as importClientSigningJsonImpl,
@@ -694,6 +695,11 @@ describe("NMR workspace credential and signed workflows", () => {
         finishCreate = resolve;
       });
     });
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [])
+    }));
 
     function OriginChangeHarness() {
       const [origin, setOrigin] = useState(RUNTIME_CONFIG.nmrApiOrigin);
@@ -707,7 +713,7 @@ describe("NMR workspace credential and signed workflows", () => {
       return (
         <NmrWorkspace
           runtimeConfig={{ nmrApiOrigin: origin }}
-          workspacePorts={{ runJobCreate }}
+          workspacePorts={{ runJobCreate, runJobList }}
         />
       );
     }
@@ -718,6 +724,10 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Create job" }));
     await waitFor(() => expect(runJobCreate).toHaveBeenCalledOnce());
     expect(screen.getByRole("button", { name: "Stop waiting" })).toBeTruthy();
+    for (let index = 0; index <= DEVELOPER_REQUEST_HISTORY_LIMIT; index += 1) {
+      await user.click(screen.getByRole("button", { name: "List jobs" }));
+      await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(index + 1));
+    }
 
     await act(async () => changeOrigin());
 
@@ -726,7 +736,10 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByText("Submission being recovered")).toBeTruthy();
     expect((
       screen.getByLabelText("Request and response details") as HTMLTextAreaElement
-    ).value).toContain("https://api.example.test/v1/jobs");
+    ).value).toBe("The current action has not produced signed request details.");
+    expect((screen.getByLabelText(
+      "Unresolved Job submission evidence"
+    ) as HTMLTextAreaElement).value).toContain('"cause": "stopped-waiting"');
 
     await act(async () => {
       finishCreate({
@@ -4863,6 +4876,56 @@ describe("NMR workspace credential and signed workflows", () => {
     )).toBeTruthy();
   });
 
+  it("settles pinned description evidence when an origin change aborts handoff", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobDescriptionUpdate = vi.fn(
+      () => new Promise<JobDescriptionUpdateResult>(() => {})
+    );
+    const runAuthenticationVerification = vi.fn(
+      async (): Promise<AuthenticationVerificationResult> => ({
+        status: "success",
+        httpStatus: 204
+      })
+    );
+    const ports = {
+      runAuthenticationVerification,
+      runJobList,
+      runJobDescriptionUpdate
+    };
+    const { rerender } = render(
+      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={ports} />
+    );
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    const editor = screen.getByLabelText("Human description");
+    await user.clear(editor);
+    await user.type(editor, "Pending description");
+    await user.click(screen.getByRole("button", { name: "Save description" }));
+    await waitFor(() => expect(runJobDescriptionUpdate).toHaveBeenCalledOnce());
+
+    rerender(
+      <NmrWorkspace
+        runtimeConfig={{ nmrApiOrigin: "https://next-api.example.test" }}
+        workspacePorts={ports}
+      />
+    );
+    await user.click(screen.getByRole("button", {
+      name: "Verify API authentication"
+    }));
+    await waitFor(() => expect(runAuthenticationVerification).toHaveBeenCalledOnce());
+
+    expect((await screen.findByLabelText(
+      "Unresolved Job description evidence"
+    ) as HTMLTextAreaElement).value).toContain('"cause": "stopped-waiting"');
+  });
+
   it("does not invent description uncertainty when origin changes during signing", async () => {
     const user = userEvent.setup();
     const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
@@ -5809,6 +5872,56 @@ describe("NMR workspace credential and signed workflows", () => {
     ).toContain('"cause": "network-error"');
   });
 
+  it("settles pinned cancellation evidence when an origin change aborts handoff", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobCancellation = vi.fn(
+      () => new Promise<JobCancellationResult>(() => {})
+    );
+    const runAuthenticationVerification = vi.fn(
+      async (): Promise<AuthenticationVerificationResult> => ({
+        status: "success",
+        httpStatus: 204
+      })
+    );
+    const ports = {
+      runAuthenticationVerification,
+      runJobList,
+      runJobCancellation
+    };
+    const { rerender } = render(
+      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={ports} />
+    );
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
+    await user.click(screen.getByRole("button", {
+      name: /Confirm cancellation for job:first/
+    }));
+    await waitFor(() => expect(runJobCancellation).toHaveBeenCalledOnce());
+
+    rerender(
+      <NmrWorkspace
+        runtimeConfig={{ nmrApiOrigin: "https://next-api.example.test" }}
+        workspacePorts={ports}
+      />
+    );
+    await user.click(screen.getByRole("button", {
+      name: "Verify API authentication"
+    }));
+    await waitFor(() => expect(runAuthenticationVerification).toHaveBeenCalledOnce());
+
+    expect((await screen.findByLabelText(
+      "Unresolved Job cancellation evidence"
+    ) as HTMLTextAreaElement).value).toContain('"cause": "stopped-waiting"');
+  });
+
   it("clears a resolved cancellation when API authority changes", async () => {
     const user = userEvent.setup();
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
@@ -6313,6 +6426,67 @@ describe("NMR workspace credential and signed workflows", () => {
     ) as HTMLTextAreaElement;
     expect(latest.value).toContain('"status": 401');
     expect(latest.value).toContain('"summary": "Authentication failed"');
+  });
+
+  it("settles an aborted cancellation retry without overwriting its anchor", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobCancellation = vi
+      .fn<() => Promise<JobCancellationResult>>()
+      .mockResolvedValueOnce({
+        status: "unconfirmed",
+        cause: "network-error",
+        message: "The response was lost."
+      })
+      .mockImplementationOnce(() => new Promise(() => {}));
+    const runAuthenticationVerification = vi.fn(
+      async (): Promise<AuthenticationVerificationResult> => ({
+        status: "success",
+        httpStatus: 204
+      })
+    );
+    const ports = {
+      runAuthenticationVerification,
+      runJobList,
+      runJobCancellation
+    };
+    const { rerender } = render(
+      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={ports} />
+    );
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
+    await user.click(screen.getByRole("button", {
+      name: /Confirm cancellation for job:first/
+    }));
+    await user.click(await screen.findByRole("button", {
+      name: "Retry same cancellation"
+    }));
+    await waitFor(() => expect(runJobCancellation).toHaveBeenCalledTimes(2));
+
+    rerender(
+      <NmrWorkspace
+        runtimeConfig={{ nmrApiOrigin: "https://next-api.example.test" }}
+        workspacePorts={ports}
+      />
+    );
+    await user.click(screen.getByRole("button", {
+      name: "Verify API authentication"
+    }));
+    await waitFor(() => expect(runAuthenticationVerification).toHaveBeenCalledOnce());
+
+    expect((await screen.findByLabelText(
+      "Unresolved Job cancellation evidence"
+    ) as HTMLTextAreaElement).value).toContain('"cause": "network-error"');
+    expect((screen.getByLabelText(
+      "Latest Job cancellation attempt details"
+    ) as HTMLTextAreaElement).value).toContain('"cause": "stopped-waiting"');
   });
 
   it("keeps both cancellation attempts when a read takes developer focus", async () => {

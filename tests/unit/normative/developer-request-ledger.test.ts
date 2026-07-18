@@ -83,30 +83,6 @@ describe("developer request ledger", () => {
     )?.snapshot.status).toBe("settled");
   });
 
-  it("settles the exact recorded run when its request is aborted", () => {
-    type Snapshot = { owner: string; status: "pending" | "stopped" };
-    const controller = new AbortController();
-    const { result } = renderHook(() =>
-      useDeveloperRequestLedger<Snapshot>(() => "2026-07-16T16:00:00Z")
-    );
-
-    act(() => {
-      const run = result.current.begin();
-      expect(Object.isFrozen(run)).toBe(true);
-      const snapshot: Snapshot = { owner: "read", status: "pending" };
-      result.current.publish(snapshot, run);
-      result.current.settleWhenAborted(
-        snapshot,
-        run.requestRunId,
-        controller.signal,
-        (current) => ({ ...current, status: "stopped" })
-      );
-      controller.abort();
-    });
-
-    expect(result.current.history[0]?.snapshot.status).toBe("stopped");
-  });
-
   it("timestamps a request when its run begins, not when details arrive", () => {
     const timestamps = [
       "2026-07-16T16:00:00Z",

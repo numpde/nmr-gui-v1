@@ -228,6 +228,21 @@ export function stopWaitingForJobCreateRuntime<Snapshot>(
   return { workflow: stopped, evidence };
 }
 
+export function reviseJobCreateEvidence<Snapshot>(
+  state: JobCreateRuntimeState<Snapshot>,
+  mutationRunId: number,
+  revise: (snapshot: Snapshot) => Snapshot
+): JobCreateRuntimeState<Snapshot> {
+  const evidence = reviseMutationRecord(
+    state.evidence,
+    mutationRunId,
+    revise
+  );
+  return evidence === undefined || evidence === state.evidence
+    ? state
+    : { ...state, evidence };
+}
+
 export function resetJobCreateRuntimeForContext<Snapshot>(
   state: JobCreateRuntimeState<Snapshot>,
   reason: "credential-change" | "origin-change",
