@@ -470,7 +470,8 @@ type ApiSigningCredential = Readonly<
     principalRef: PrincipalRef;
   }
 >;
-type SignedRequestRun<Owner extends SignedRequestOwner> = DeveloperRequestRun & {
+type SignedRequestRun<Owner extends SignedRequestOwner> =
+  DeveloperRequestRun<Owner> & {
   lease: RequestLease<Owner>;
 };
 
@@ -696,12 +697,14 @@ export function NmrWorkspace({
     clearFocus: clearDeveloperRequestFocus,
     clearFocusWhen: clearDeveloperRequestFocusWhen
   } = useDeveloperRequestLedger<DeveloperSnapshot>();
-  const developerSnapshot = focusedDeveloperRequest?.snapshot ?? null;
+  const developerSnapshot = focusedDeveloperRequest?.phase === "detailed"
+    ? focusedDeveloperRequest.snapshot
+    : null;
   function beginSignedRequest<Owner extends SignedRequestOwner>(
     owner: Owner
   ): SignedRequestRun<Owner> {
     return {
-      ...beginDeveloperRequestRun(),
+      ...beginDeveloperRequestRun(owner),
       lease: signedRequestLifetimes.begin(owner)
     };
   }
@@ -1141,10 +1144,13 @@ export function NmrWorkspace({
     if (
       focused === undefined ||
       !(
-        (focused.snapshot.owner === "job-cancellation" &&
+        (focused.phase === "detailed" &&
+          focused.snapshot.owner === "job-cancellation" &&
           preserveCancellationEvidence) ||
-        (focused.snapshot.owner === "job-create" && preserveJobCreateEvidence) ||
-        (focused.snapshot.owner === "job-description-update" &&
+        (focused.phase === "detailed" &&
+          focused.snapshot.owner === "job-create" && preserveJobCreateEvidence) ||
+        (focused.phase === "detailed" &&
+          focused.snapshot.owner === "job-description-update" &&
           preserveDescriptionEvidence)
       )
     ) {
@@ -4318,9 +4324,9 @@ function WorkspacePanel({
         <div className="developer-panel-body">
           <div className="developer-panel-explanation">
             <p>
-              This panel keeps redacted diagnostics for at most {DEVELOPER_REQUEST_HISTORY_LIMIT} signed
-              request attempts in this tab, newest first. An attempt appears after signing succeeds,
-              even if request handoff or response processing later fails.
+              This panel keeps redacted diagnostics for at most {DEVELOPER_REQUEST_HISTORY_LIMIT} request
+              preparations and signed attempts in this tab, newest first. An entry appears when
+              preparation starts; its redacted HTTP details appear after signing succeeds.
             </p>
             <p>
               Each JSON record identifies the GUI workflow, HTTP method, URL, and request headers.
@@ -4379,13 +4385,17 @@ function WorkspacePanel({
               ) : earlierDeveloperRequests.map((entry, index) => (
                 <label className="preview-block" key={entry.requestRunId}>
                   <span>
-                    {developerSnapshotHeading(entry.snapshot)} ·{" "}
+                    {entry.phase === "pending"
+                      ? `${entry.owner} · preparing request`
+                      : developerSnapshotHeading(entry.snapshot)} ·{" "}
                     <RelativeTime timestamp={entry.startedAt} />
                   </span>
                   <textarea
                     readOnly
                     aria-label={`Earlier request and response details ${index + 1}`}
-                    value={developerSnapshotText(entry.snapshot)}
+                    value={entry.phase === "pending"
+                      ? "Request details are not available until signing completes."
+                      : developerSnapshotText(entry.snapshot)}
                   />
                 </label>
               ))}
