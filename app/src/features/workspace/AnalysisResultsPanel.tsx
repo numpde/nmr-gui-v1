@@ -342,13 +342,8 @@ function VerifiedResultView({
     }
     return canonicalBase64Bytes(canonical);
   }, [response.canonicalResultBase64, response.resultByteLength]);
-  const preview = useMemo(
-    () => resultPreview(canonicalResultBytes),
-    [canonicalResultBytes]
-  );
   const [download, setDownload] = useState<{
     source: string;
-    kind: "json" | "binary";
     url: string | null;
   }>();
   useEffect(() => {
@@ -358,7 +353,6 @@ function VerifiedResultView({
     ) {
       setDownload({
         source: response.canonicalResultBase64,
-        kind: preview.kind,
         url: null
       });
       return;
@@ -368,7 +362,8 @@ function VerifiedResultView({
     try {
       url = URL.createObjectURL(
         new Blob([bytes.buffer], {
-          type: preview.kind === "json" ? "application/json" : "application/octet-stream"
+          // Provider schemas, not byte sniffing, own result interpretation.
+          type: "application/octet-stream"
         })
       );
     } catch {
@@ -376,39 +371,30 @@ function VerifiedResultView({
       // but reject allocation. Keep the verified result visible in that case.
       setDownload({
         source: response.canonicalResultBase64,
-        kind: preview.kind,
         url: null
       });
       return;
     }
     setDownload({
       source: response.canonicalResultBase64,
-      kind: preview.kind,
       url
     });
     return () => {
       URL.revokeObjectURL(url);
     };
-  }, [canonicalResultBytes, response.canonicalResultBase64, preview.kind]);
+  }, [canonicalResultBytes, response.canonicalResultBase64]);
   const downloadUrl =
-    download?.source === response.canonicalResultBase64 &&
-    download.kind === preview.kind
+    download?.source === response.canonicalResultBase64
       ? download.url
       : undefined;
-  const filename = verifiedResultFilename(response, preview.kind);
+  const filename = verifiedResultFilename(response);
   return (
     <div ref={statusRef} tabIndex={-1} className="result-read-view">
       <p role="status">Integrity verified. SHA-256 and byte length match.</p>
-      {preview.kind === "json" ? (
-        <label>
-          <span>Canonical JSON result</span>
-          <textarea readOnly value={preview.text} />
-        </label>
-      ) : (
-        <p>
-          Binary result: {formatBytes(response.resultByteLength)} verified; no text preview shown.
-        </p>
-      )}
+      <p>
+        Opaque provider result: {formatBytes(response.resultByteLength)} verified;
+        download preserves the exact bytes.
+      </p>
       {downloadUrl === null ? (
         <p role="status">
           Verified-result download is not supported by this browser.
@@ -422,24 +408,11 @@ function VerifiedResultView({
   );
 }
 
-function resultPreview(bytes: Uint8Array): { kind: "json"; text: string } | { kind: "binary" } {
-  try {
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    JSON.parse(text);
-    return { kind: "json", text };
-  } catch {
-    return { kind: "binary" };
-  }
-}
-
-function verifiedResultFilename(
-  response: JobAnalysisResultReadSuccess,
-  kind: "json" | "binary"
-): string {
+function verifiedResultFilename(response: JobAnalysisResultReadSuccess): string {
   const identity = `${response.analysisResultRef}--${response.resultSchemaId}`
     .replace(/[^A-Za-z0-9._-]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  return `${identity || "analysis-result"}.${kind === "json" ? "json" : "bin"}`;
+  return `${identity || "analysis-result"}.bin`;
 }
 
 function formatBytes(value: number): string {

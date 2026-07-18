@@ -395,7 +395,7 @@ describe("AnalysisResultsPanel", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it("renders verified JSON bytes", () => {
+  it("keeps parseable verified bytes opaque to provider-owned schemas", () => {
     const canonicalText = '{ "spectrum": [1.00, 2e0] }\n';
     const response = readSuccess(new TextEncoder().encode(canonicalText));
     render(
@@ -408,34 +408,9 @@ describe("AnalysisResultsPanel", () => {
       />
     );
     expect(screen.getByText("Integrity verified. SHA-256 and byte length match.")).toBeTruthy();
-    expect((screen.getByLabelText("Canonical JSON result") as HTMLTextAreaElement).value).toBe(canonicalText);
-  });
-
-  it("does not decode unchanged verified bytes again on parent rerender", () => {
-    const response = readSuccess(new TextEncoder().encode('{"value":1}'));
-    const decode = vi.spyOn(TextDecoder.prototype, "decode");
-    const props = {
-      currentJobScope: JOB_SCOPE,
-      listState: {
-        status: "success",
-        ...JOB_SCOPE,
-        results: [item],
-        nextCursor: null
-      } satisfies AnalysisResultListState,
-      readState: {
-        status: "success",
-        ...JOB_SCOPE,
-        response
-      } satisfies AnalysisResultReadState,
-      ...handlers
-    };
-    const { rerender } = render(
-      <AnalysisResultsPanel {...props} disabled={false} />
-    );
-
-    rerender(<AnalysisResultsPanel {...props} disabled />);
-
-    expect(decode).toHaveBeenCalledOnce();
+    expect(screen.getByText(/Opaque provider result: 28 bytes verified/)).toBeTruthy();
+    expect(screen.queryByLabelText("Canonical JSON result")).toBeNull();
+    expect(screen.getByRole("link", { name: "Download verified result" }).getAttribute("download")).toMatch(/\.bin$/);
   });
 
   it("downloads exact verified binary bytes with a deterministic safe filename", async () => {
@@ -448,7 +423,7 @@ describe("AnalysisResultsPanel", () => {
         {...handlers}
       />
     );
-    expect(screen.getByText(/Binary result: 2 bytes verified/)).toBeTruthy();
+    expect(screen.getByText(/Opaque provider result: 2 bytes verified/)).toBeTruthy();
     expect(screen.queryByLabelText("Canonical JSON result")).toBeNull();
     const download = screen.getByRole("link", { name: "Download verified result" }) as HTMLAnchorElement;
     expect(download.download).toMatch(/^analysis_result-sha256-[a-f0-9]+--nmr.result.v1\.bin$/);
@@ -585,7 +560,7 @@ describe("AnalysisResultsPanel", () => {
       />
     );
 
-    expect(screen.getByText(/Binary result: 2 bytes verified/)).toBeTruthy();
+    expect(screen.getByText(/Opaque provider result: 2 bytes verified/)).toBeTruthy();
     expect(screen.getByText(
       "Verified-result download is not supported by this browser."
     )).toBeTruthy();
