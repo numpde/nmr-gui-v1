@@ -1,11 +1,13 @@
+/** Owns the bounded creation and expiry window signed into each request. */
 const DEFAULT_SIGNATURE_LIFETIME_SECONDS = 60;
 const MAX_SIGNATURE_LIFETIME_SECONDS = 300;
 
-export type SignatureTimestamps = {
+export type SignatureTimestamps = Readonly<{
   created: number;
   expires: number;
-};
+}>;
 
+/** Create a bounded signature window from browser-clock milliseconds. */
 export function createSignatureTimestamps(
   nowMs = Date.now(),
   lifetimeSeconds = DEFAULT_SIGNATURE_LIFETIME_SECONDS
@@ -35,8 +37,9 @@ export function createSignatureTimestamps(
   });
 }
 
+/** Admit exact safe-integer seconds with a bounded positive lifetime. */
 export function requireSignatureTimestamps(
-  timestamps: Readonly<SignatureTimestamps>
+  timestamps: SignatureTimestamps
 ): SignatureTimestamps {
   const { created, expires } = timestamps;
   if (!Number.isSafeInteger(created) || !Number.isSafeInteger(expires)) {
@@ -51,5 +54,5 @@ export function requireSignatureTimestamps(
       `Signature timestamps must use a positive lifetime of at most ${MAX_SIGNATURE_LIFETIME_SECONDS} seconds.`
     );
   }
-  return { created, expires };
+  return Object.freeze({ created, expires });
 }

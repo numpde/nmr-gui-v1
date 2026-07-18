@@ -27,12 +27,16 @@ describe("auth core", () => {
   });
 
   it("creates browser-clock timestamps with a 60-second default lifetime", () => {
-    expect(createSignatureTimestamps(Date.UTC(2026, 6, 7, 12, 0, 1, 900))).toEqual(
+    const timestamps = createSignatureTimestamps(
+      Date.UTC(2026, 6, 7, 12, 0, 1, 900)
+    );
+    expect(timestamps).toEqual(
       {
         created: 1783425601,
         expires: 1783425661
       }
     );
+    expect(Object.isFrozen(timestamps)).toBe(true);
     expect(() => createSignatureTimestamps(Number.NaN)).toThrow(
       "Signature timestamp clock value must be a non-negative finite number."
     );
