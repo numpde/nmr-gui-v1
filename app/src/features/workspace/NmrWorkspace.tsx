@@ -3619,11 +3619,14 @@ function WorkspacePanel({
       (jobCreate.tag === "editing" &&
         (previousTag === "signing" || previousTag === "committed"))
     ) {
-      (jobCreateNextActionRef.current ?? jobCreateRecoveryStatusRef.current)?.focus();
+      const focusTarget = jobCreateRetry.status === "blocked"
+        ? jobCreateRecoveryStatusRef.current
+        : jobCreateNextActionRef.current ?? jobCreateRecoveryStatusRef.current;
+      focusTarget?.focus();
     } else if (jobCreate.tag === "awaiting-confirmation") {
       jobCreateNextActionRef.current?.focus();
     }
-  }, [jobCreate.tag]);
+  }, [jobCreate.tag, jobCreateRetry.status]);
 
   if (signingReadiness === "credential-required") {
     return null;
