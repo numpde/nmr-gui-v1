@@ -4,6 +4,7 @@ import type {
   JobListSuccess
 } from "../../api/job-list";
 import type { JobRef } from "../../api/job-ref";
+import { cancelledJobSnapshot } from "../../api/job-snapshot";
 import type { JobListCursorToken } from "../../api/list-cursor-token";
 import {
   sameProjectRequestScope,
@@ -274,7 +275,7 @@ export function markRetainedJobCancelled(
     return state.status === "running" ? { status: "idle" } : state;
   }
   const jobs = response.jobs.map((job) =>
-    job.jobRef === jobRef ? { ...job, state: "cancelled" as const } : job
+    job.jobRef === jobRef ? cancelledJobSnapshot(job) : job
   );
   const patchedResponse = { ...response, jobs };
   if (state.status === "running") {
@@ -350,7 +351,7 @@ function reconcileJobListItems(
       return undefined;
     }
     const next = known?.state === "cancelled" || job.state === "cancelled"
-      ? { ...job, state: "cancelled" as const }
+      ? cancelledJobSnapshot(job)
       : job;
     if (index === undefined) {
       indices.set(job.jobRef, reconciled.length);

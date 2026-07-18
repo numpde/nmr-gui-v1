@@ -16,6 +16,7 @@ import {
   jobListResponseForScope,
   jobListUpdateFromResult,
   jobListRequestScope,
+  markRetainedJobCancelled,
   mergeRetainedJobSnapshot,
   retainedJobSelectionTarget,
   retainedJobPage,
@@ -226,6 +227,13 @@ describe("Job-list state authority", () => {
       state,
       { ...knownJob, createdAt: "2026-07-17T00:00:00Z" }
     )).toBeUndefined();
+
+    const cancelled = markRetainedJobCancelled(state, knownJob.jobRef);
+    if (cancelled.status !== "success") {
+      throw new Error("Expected retained Job-list success.");
+    }
+    expect(cancelled.response.jobs[0]?.state).toBe("cancelled");
+    expect(Object.isFrozen(cancelled.response.jobs[0])).toBe(true);
     expect(mergeRetainedJobSnapshot(
       state,
       { ...knownJob, jobRef: requireJobRef("other Job", "job:other") }

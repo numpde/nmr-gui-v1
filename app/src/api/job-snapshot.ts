@@ -62,6 +62,13 @@ export function parseJobSnapshot(value: unknown): JobSnapshot | undefined {
   });
 }
 
+/** Project a Job into its terminal state without weakening snapshot immutability. */
+export function cancelledJobSnapshot(job: JobSnapshot): JobSnapshot {
+  return job.state === "cancelled"
+    ? job
+    : Object.freeze({ ...job, state: "cancelled" });
+}
+
 export function sameJobSnapshotIdentity(
   left: JobSnapshot,
   right: JobSnapshot
