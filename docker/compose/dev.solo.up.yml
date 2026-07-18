@@ -4,3 +4,8 @@ services:
       NMR_API_ORIGIN_REQUIRE_HTTPS: "1"
     ports:
       - "127.0.0.1:${NMR_GUI_DEV_HOST_PORT:-5177}:5177"
+
+networks:
+  default:
+    labels:
+      io.github.numpde.nmr-gui.runtime-working-dir: "${NMR_GUI_RUNTIME_WORKING_DIR:?missing_NMR_GUI_RUNTIME_WORKING_DIR}"

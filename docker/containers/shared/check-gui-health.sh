@@ -2,8 +2,12 @@
 set -eu
 
 lane="${1:?check-gui-health requires dev or web}"
-expected_config="window.__NMR_GUI_RUNTIME_CONFIG__ = {\"nmrApiOrigin\":\"${NMR_API_ORIGIN:?missing_NMR_API_ORIGIN}\"};"
 max_text_bytes=65536
+expected_path="$(mktemp)"
+cleanup() { rm -f "$expected_path"; }
+trap cleanup EXIT INT TERM
+/runtime/write-runtime-config.sh "$expected_path"
+expected_config="$(cat "$expected_path")"
 
 case "$lane" in
   dev)

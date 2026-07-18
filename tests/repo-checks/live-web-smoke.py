@@ -7,6 +7,8 @@ import http.client
 import os
 import re
 import socket
+import subprocess
+import tempfile
 import time
 
 
@@ -32,6 +34,19 @@ ASSET_RE = re.compile(
 
 class SmokeFailure(AssertionError):
     pass
+
+
+def expected_runtime_config() -> bytes:
+    """Render expected bytes through the same serializer shipped in the image."""
+
+    with tempfile.NamedTemporaryFile() as rendered:
+        subprocess.run(
+            ["/probe/write-runtime-config.sh", rendered.name],
+            check=True,
+            env={**os.environ, "NMR_API_ORIGIN": EXPECTED_ORIGIN},
+        )
+        rendered.seek(0)
+        return rendered.read()
 
 
 def fetch(path: str) -> tuple[int, dict[str, str], bytes]:
@@ -118,10 +133,7 @@ def main() -> int:
     )
     require_security_headers(runtime_path, runtime_headers)
     require_header(runtime_path, runtime_headers, "Cache-Control", "no-store")
-    expected_runtime_body = (
-        'window.__NMR_GUI_RUNTIME_CONFIG__ = '
-        f'{{"nmrApiOrigin":"{EXPECTED_ORIGIN}"}};\n'
-    ).encode()
+    expected_runtime_body = expected_runtime_config()
     if runtime_body != expected_runtime_body:
         raise SmokeFailure(f"{runtime_path}: runtime config body did not match")
 

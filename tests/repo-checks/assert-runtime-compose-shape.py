@@ -58,6 +58,12 @@ def assert_dev_solo(config: dict[str, Any], expected_published_port: str) -> Non
         raise AssertionError(f"dev/solo port drifted: {port!r}")
     if "edge" in dev.get("networks", {}):
         raise AssertionError("dev/solo must not attach to the edge network")
+    default_network = config.get("networks", {}).get("default", {})
+    owner = default_network.get("labels", {}).get(
+        "io.github.numpde.nmr-gui.runtime-working-dir"
+    )
+    if not isinstance(owner, str) or not owner.endswith("/docker/compose"):
+        raise AssertionError("dev/solo default network must identify its checkout owner")
     env = dev.get("environment", {})
     if env.get("NMR_API_ORIGIN_REQUIRE_HTTPS") != "1":
         raise AssertionError("dev/solo must require HTTPS in runtime writer")

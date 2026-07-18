@@ -25,6 +25,8 @@ override NPM_DEPS_BUILD_FINGERPRINT := $(shell { \
 	printf '%s\0' 'DOCKER_BASE_IMAGE_NODE'; printf '%s' '$(DOCKER_BASE_IMAGE_NODE)'; \
 } | sha256sum | cut -d' ' -f1)
 WEB_IMAGE = nmr-gui/web:built-from-source
+WEB_ADMITTED_IMAGE_PREFIX = nmr-gui/web:admitted-
+WEB_INTEGRATION_IMAGE = $(WEB_ADMITTED_IMAGE_PREFIX)$(shell git rev-parse --verify HEAD)
 override WEB_UNADMITTED_REVISION := unadmitted
 override WEB_ADMITTED_REVISION_LABEL := io.github.numpde.nmr-gui.web-admitted-revision
 INTEGRATION_STATE_CHECKER = docker/operations/integration_state.py
@@ -59,6 +61,8 @@ DEV_SOLO_COMPOSE_PROJECT = nmr-gui-dev-solo
 WEB_BUILD_PROJECT = nmr-gui-web-build
 WEB_COMPOSE_PROJECT = nmr-gui-web
 RUNTIME_COMPOSE_WORKING_DIR = $(CURDIR)/docker/compose
+RUNTIME_WORKING_DIR = $(realpath $(RUNTIME_COMPOSE_WORKING_DIR))
+RUNTIME_OWNER_ENV = NMR_GUI_RUNTIME_WORKING_DIR=$(RUNTIME_WORKING_DIR)
 API_CONTRACT_UPDATE_PROJECT = nmr-gui-api-contract-update
 COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
 # The npm dependency lanes share a final image tag and fixed compose projects.
@@ -66,6 +70,7 @@ COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
 # operators.
 NPM_DEPS_COMPOSE_LOCK = $(CURDIR)/.make/locks/npm-deps-compose.lock
 API_CONTRACT_UPDATE_LOCK = $(CURDIR)/.make/locks/api-contract-update.lock
+WEB_IMAGE_LOCK = $(CURDIR)/.make/locks/web-image.lock
 NPM_DEPS_BUILD_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(NPM_DEPS_BUILD_PROJECT) \
 	-f docker/compose/npm-deps.shared-egress.yml \
@@ -121,6 +126,7 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: tests tests/unit tests/repo-checks tests/integration-runtime
 .PHONY: dev/up dev/down dev/solo/up dev/solo/down
 .PHONY: web/image/build-from-source web/test/runtime web/up web/down
+.PHONY: _web/image/build-from-source _web/test/runtime _web/up
 .PHONY: integration/dev/check integration/dev/up integration/dev/status integration/dev/down
 .PHONY: integration/web/check integration/web/up integration/web/status integration/web/down
 .PHONY: _integration/dev/check _integration/dev/status _integration/dev/down
@@ -340,18 +346,31 @@ define READ_PROJECT_CONTAINER_IDS
 	fi
 endef
 
+define READ_PROJECT_RESOURCE_IDS
+	$(call READ_PROJECT_CONTAINER_IDS,$(1),$(2)); \
+	network_ids_output="$$( $(1) docker network ls --quiet --filter "label=com.docker.compose.project=$(2)")"; \
+	network_ids=(); \
+	if [ -n "$$network_ids_output" ]; then mapfile -t network_ids <<<"$$network_ids_output"; fi; \
+	volume_names_output="$$( $(1) docker volume ls --quiet --filter "label=com.docker.compose.project=$(2)")"; \
+	volume_names=(); \
+	if [ -n "$$volume_names_output" ]; then mapfile -t volume_names <<<"$$volume_names_output"; fi
+endef
+
 define ASSERT_PROJECT_OWNERSHIP
-	inspect_file="$$(mktemp)"; \
-	cleanup() { rm -f "$$inspect_file"; }; \
+	container_inspect="$$(mktemp)"; \
+	network_inspect="$$(mktemp)"; \
+	volume_inspect="$$(mktemp)"; \
+	cleanup() { rm -f "$$container_inspect" "$$network_inspect" "$$volume_inspect"; }; \
 	trap cleanup EXIT; \
-	$(call READ_PROJECT_CONTAINER_IDS,,$(1)); \
-	if [ "$${#container_ids[@]}" -eq 0 ]; then \
-		printf '%s\n' '[]' >"$$inspect_file"; \
-	else \
-		docker inspect "$${container_ids[@]}" >"$$inspect_file"; \
-	fi; \
+	$(call READ_PROJECT_RESOURCE_IDS,,$(1)); \
+	if [ "$${#container_ids[@]}" -eq 0 ]; then printf '%s\n' '[]' >"$$container_inspect"; \
+	else docker container inspect "$${container_ids[@]}" >"$$container_inspect"; fi; \
+	if [ "$${#network_ids[@]}" -eq 0 ]; then printf '%s\n' '[]' >"$$network_inspect"; \
+	else docker network inspect "$${network_ids[@]}" >"$$network_inspect"; fi; \
+	if [ "$${#volume_names[@]}" -eq 0 ]; then printf '%s\n' '[]' >"$$volume_inspect"; \
+	else docker volume inspect "$${volume_names[@]}" >"$$volume_inspect"; fi; \
 	python3 $(INTEGRATION_STATE_CHECKER) ownership \
-		--inspect "$$inspect_file" \
+		--inspect "$$container_inspect" --inspect "$$network_inspect" --inspect "$$volume_inspect" \
 		--project "$(1)" \
 		--working-dir "$$(realpath "$(RUNTIME_COMPOSE_WORKING_DIR)")"
 endef
@@ -405,10 +424,10 @@ guard-runtime-compose-shape:
 	} || test "$$?" -eq 2; \
 	env -u NMR_GUI_DEV_HOST_PORT \
 		NMR_API_ORIGIN=https://api.example.test \
-		$(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) config --format json >"$$solo_default_config"; \
+		$(RUNTIME_OWNER_ENV) $(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) config --format json >"$$solo_default_config"; \
 	NMR_GUI_DEV_HOST_PORT=55177 \
 	NMR_API_ORIGIN=https://api.example.test \
-		$(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) config --format json >"$$solo_override_config"; \
+		$(RUNTIME_OWNER_ENV) $(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) config --format json >"$$solo_override_config"; \
 	NMR_GUI_EDGE_NETWORK=nmr_gui_edge_probe \
 	NMR_API_ORIGIN=https://api.example.test \
 		$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) config --format json >"$$edge_config"; \
@@ -428,14 +447,16 @@ npm-deps/update-package-lock: guard-docker-base-images/npm-deps-present guard-no
 	publish_tmp=; \
 	cleanup() { \
 		status="$$?"; \
+		cleanup_status=0; \
 		$(COMPOSE_HOST_IDENTITY) \
 			$(DOCKER_BASE_IMAGE_ENV) \
 			$(FINAL_IMAGE_ENV) \
 			NPM_DEPS_INPUT_DIR="$$input_dir" \
 			NPM_DEPS_OUTPUT_DIR="$$output_dir" \
-			$(NPM_DEPS_UPDATE_COMPOSE) down --remove-orphans >/dev/null 2>&1 || true; \
+			$(NPM_DEPS_UPDATE_COMPOSE) down --remove-orphans >/dev/null 2>&1 || cleanup_status="$$?"; \
 		if [ -n "$$publish_tmp" ]; then rm -f "$$publish_tmp"; fi; \
 		rm -rf "$$input_dir" "$$output_dir"; \
+		if [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then status="$$cleanup_status"; fi; \
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
@@ -477,11 +498,13 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 	build_context=; \
 	cleanup() { \
 		status="$$?"; \
+		cleanup_status=0; \
 		if [ -d "$$work_dir" ] && [ -d "$$input_dir" ] && [ -d "$$build_context" ]; then \
 			$(NPM_DEPS_BUILD_COMPOSE_ENV) \
-				$(NPM_DEPS_BUILD_COMPOSE) down --remove-orphans >/dev/null 2>&1 || true; \
+				$(NPM_DEPS_BUILD_COMPOSE) down --remove-orphans >/dev/null 2>&1 || cleanup_status="$$?"; \
 		fi; \
 		if [ -n "$$work_dir" ]; then rm -rf "$$work_dir"; fi; \
+		if [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then status="$$cleanup_status"; fi; \
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
@@ -560,10 +583,11 @@ define CHECK_INTEGRATION_STATUS
 endef
 
 define DOWN_OWNED_PROJECT
-	@$(call READ_PROJECT_CONTAINER_IDS,$(1),$(3)); \
-	if [ "$${#container_ids[@]}" -eq 0 ]; then exit 0; fi; \
+	@$(call READ_PROJECT_RESOURCE_IDS,$(1),$(3)); \
+	if [ "$${#container_ids[@]}" -eq 0 ] && [ "$${#network_ids[@]}" -eq 0 ] && \
+		[ "$${#volume_names[@]}" -eq 0 ]; then exit 0; fi; \
 	$(1) $(MAKE) --no-print-directory "guard-project-ownership/$(2)"; \
-	$(1) NMR_GUI_EDGE_NETWORK=__nmr_gui_down_unused__ \
+	$(1) $(RUNTIME_OWNER_ENV) NMR_GUI_EDGE_NETWORK=__nmr_gui_down_unused__ \
 		NMR_API_ORIGIN=https://down.invalid \
 		$(FINAL_IMAGE_ENV) $(4) down --remove-orphans
 endef
@@ -571,7 +595,7 @@ endef
 define ASSERT_WEB_IMAGE_REVISION
 	built_revision="$$( $(1) docker image inspect \
 		--format '{{index .Config.Labels "$(WEB_ADMITTED_REVISION_LABEL)"}}' \
-		"$(WEB_IMAGE)")"; \
+		"$(3)")"; \
 	if [ "$$built_revision" != "$(2)" ]; then \
 		printf '%s\n' 'Built web image does not carry the expected revision receipt.' >&2; \
 		exit 2; \
@@ -582,6 +606,16 @@ define BUILD_WEB_IMAGE
 	WEB_ADMITTED_REVISION_LABEL="$(WEB_ADMITTED_REVISION_LABEL)" \
 	WEB_ADMITTED_REVISION="$(1)" \
 	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(WEB_BUILD_COMPOSE) build web
+endef
+
+# The web build, its mutable local tag, and every consumer form one operation.
+# Holding this lock across that whole operation prevents another lane from
+# replacing the image between admission and use.
+define RUN_WITH_WEB_IMAGE_LOCK
+	@mkdir -p "$(dir $(WEB_IMAGE_LOCK))"; \
+	exec 8>"$(WEB_IMAGE_LOCK)"; \
+	flock 8; \
+	$(MAKE) --no-print-directory $(1)
 endef
 
 npm-deps/image/build-from-package-lock: guard-docker-base-images/npm-deps-present guard-non-root-host-writes
@@ -619,6 +653,8 @@ integration/dev/check:
 
 integration/web/check:
 	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_CHECK_TIMEOUT),_integration/web/check,)
+
+integration/web/check integration/web/status: WEB_IMAGE = $(WEB_INTEGRATION_IMAGE)
 
 integration/dev/status:
 	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_STATUS_TIMEOUT),_integration/dev/status,)
@@ -662,21 +698,23 @@ integration/dev/up:
 integration/web/up:
 	@$(MAKE) --no-print-directory integration/web/check; \
 	admitted_revision="$$(git rev-parse --verify HEAD)"; \
+	admitted_image="$(WEB_ADMITTED_IMAGE_PREFIX)$$admitted_revision"; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
 		$(MAKE) --no-print-directory \
+			WEB_IMAGE="$$admitted_image" \
 			INTEGRATION_WEB_ADMITTED_REVISION="$$admitted_revision" \
 			_integration/web/image/build-from-source; \
 	$(MAKE) --no-print-directory guard-integration-docker-context; \
-	$(call ASSERT_WEB_IMAGE_REVISION,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",$$admitted_revision); \
+	$(call ASSERT_WEB_IMAGE_REVISION,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",$$admitted_revision,$$admitted_image); \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
 		$(MAKE) --no-print-directory guard-nmr-gui-edge-network-present; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
 		$(MAKE) --no-print-directory guard-project-ownership/web; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
-		$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) up \
+		NPM_DEPS_IMAGE="$(NPM_DEPS_IMAGE)" WEB_IMAGE="$$admitted_image" $(WEB_COMPOSE) up \
 			--detach --wait --wait-timeout $(INTEGRATION_HEALTH_TIMEOUT) \
 			--no-build --pull never --remove-orphans web; \
-	$(MAKE) --no-print-directory integration/web/status
+	$(MAKE) --no-print-directory WEB_IMAGE="$$admitted_image" integration/web/status
 
 _integration/dev/down: guard-integration-docker-context
 	$(call DOWN_OWNED_PROJECT,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",dev,$(DEV_COMPOSE_PROJECT),$(DEV_COMPOSE))
@@ -695,12 +733,15 @@ dev/down:
 dev/solo/up: guard-nmr-api-origin-https
 	@$(MAKE) --no-print-directory guard-project-ownership/dev-solo
 	@$(MAKE) --no-print-directory npm-deps/image/ensure-built-from-package-lock
-	$(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) up --remove-orphans dev
+	$(RUNTIME_OWNER_ENV) $(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) up --remove-orphans dev
 
 dev/solo/down:
 	$(call DOWN_OWNED_PROJECT,,dev-solo,$(DEV_SOLO_COMPOSE_PROJECT),$(DEV_SOLO_COMPOSE))
 
-web/image/build-from-source: guard-docker-base-images/web-present npm-deps/image/ensure-built-from-package-lock
+web/image/build-from-source:
+	$(call RUN_WITH_WEB_IMAGE_LOCK,_web/image/build-from-source)
+
+_web/image/build-from-source: guard-docker-base-images/web-present npm-deps/image/ensure-built-from-package-lock
 	$(call BUILD_WEB_IMAGE,$(WEB_UNADMITTED_REVISION))
 
 _integration/web/image/build-from-source: guard-docker-base-images/web-present npm-deps/image/ensure-built-from-package-lock
@@ -718,8 +759,11 @@ _integration/web/image/build-from-source: guard-docker-base-images/web-present n
 		exit 2; \
 	fi
 
-web/test/runtime: guard-docker-base-images/npm-deps-present web/image/build-from-source
-	@$(call ASSERT_WEB_IMAGE_REVISION,,$(WEB_UNADMITTED_REVISION))
+web/test/runtime:
+	$(call RUN_WITH_WEB_IMAGE_LOCK,_web/test/runtime)
+
+_web/test/runtime: guard-docker-base-images/npm-deps-present _web/image/build-from-source
+	@$(call ASSERT_WEB_IMAGE_REVISION,,$(WEB_UNADMITTED_REVISION),$(WEB_IMAGE))
 	! docker run --rm \
 		-e NMR_API_ORIGIN=http://api.example.test:8080 \
 		$(WEB_IMAGE) \
@@ -790,13 +834,18 @@ web/test/runtime: guard-docker-base-images/npm-deps-present web/image/build-from
 		-e PYTHONDONTWRITEBYTECODE=1 \
 		-e EXPECTED_NMR_API_ORIGIN=https://api.example.test:8443 \
 		-v "$(CURDIR)/tests/repo-checks/live-web-smoke.py:/probe/live-web-smoke.py:ro" \
+		-v "$(CURDIR)/docker/containers/shared/validate-runtime-origin.sh:/probe/validate-runtime-origin.sh:ro" \
+		-v "$(CURDIR)/docker/containers/shared/write-runtime-config.sh:/probe/write-runtime-config.sh:ro" \
 		--entrypoint python3 \
 		$(DOCKER_BASE_IMAGE_PYTHON_PROXY) \
 		/probe/live-web-smoke.py
 
-web/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
+web/up:
+	$(call RUN_WITH_WEB_IMAGE_LOCK,_web/up)
+
+_web/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
 	@$(MAKE) --no-print-directory guard-project-ownership/web
-	@$(MAKE) --no-print-directory web/image/build-from-source
+	@$(MAKE) --no-print-directory _web/image/build-from-source
 	$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) up --remove-orphans web
 
 web/down:

@@ -15,7 +15,8 @@ foreign_container=""
 foreign_error=""
 
 run_make() {
-  NMR_DOCKER_CONTEXT="$context" \
+  DOCKER_CONTEXT="$context" \
+    NMR_DOCKER_CONTEXT="$context" \
     NMR_API_ORIGIN="$origin" \
     NMR_GUI_EDGE_NETWORK="$network" \
     make --no-print-directory \
@@ -64,12 +65,14 @@ cleanup() {
   if DOCKER_CONTEXT="$context" docker network inspect "$network" >/dev/null 2>&1; then
     cleanup_status=1
   fi
+  if [ "$cleanup_status" -ne 0 ]; then
+    printf '%s\n' 'Runtime rehearsal cleanup failed.' >&2
+    if [ "$body_status" -eq 0 ]; then
+      exit "$cleanup_status"
+    fi
+  fi
   if [ "$body_status" -ne 0 ]; then
     exit "$body_status"
-  fi
-  if [ "$cleanup_status" -ne 0 ]; then
-    printf '%s\n' 'Runtime rehearsal passed but cleanup failed.' >&2
-    exit "$cleanup_status"
   fi
 }
 trap cleanup EXIT
@@ -111,6 +114,20 @@ web_image="$(DOCKER_CONTEXT="$context" \
   docker inspect --format '{{.Image}}' "$web_container")"
 run_make integration/web/down
 run_make integration/web/down
+
+# Teardown owns project resources, not merely containers. Rehearse recovery
+# from a partial solo convergence that left only its default network.
+solo_network="${solo_project}_default"
+DOCKER_CONTEXT="$context" docker network create \
+  --label "com.docker.compose.project=$solo_project" \
+  --label "com.docker.compose.network=default" \
+  --label "io.github.numpde.nmr-gui.runtime-working-dir=$repo_root/docker/compose" \
+  "$solo_network" >/dev/null
+run_make dev/solo/down
+if DOCKER_CONTEXT="$context" docker network inspect "$solo_network" >/dev/null 2>&1; then
+  printf '%s\n' 'Solo teardown left its containerless project network behind.' >&2
+  exit 1
+fi
 
 # Every fixed project must refuse a same-named project owned by another checkout.
 for lane in dev web solo; do

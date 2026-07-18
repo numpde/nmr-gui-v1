@@ -13,6 +13,7 @@ from typing import Any, NoReturn
 PROJECT_LABEL = "com.docker.compose.project"
 SERVICE_LABEL = "com.docker.compose.service"
 WORKING_DIR_LABEL = "com.docker.compose.project.working_dir"
+RESOURCE_OWNER_LABEL = "io.github.numpde.nmr-gui.runtime-working-dir"
 CONFIG_HASH_LABEL = "com.docker.compose.config-hash"
 
 
@@ -53,10 +54,15 @@ def require_inspections(value: Any) -> list[dict[str, Any]]:
 
 
 def labels_of(inspection: dict[str, Any]) -> dict[str, str]:
-    """Return Docker labels only after validating their JSON string shape."""
+    """Return labels from a container or another Docker project resource."""
 
-    config = require_mapping(inspection.get("Config"), "container Config")
-    labels = require_mapping(config.get("Labels"), "container Config.Labels")
+    config = inspection.get("Config")
+    labels_value = (
+        require_mapping(config, "container Config").get("Labels")
+        if config is not None
+        else inspection.get("Labels")
+    )
+    labels = require_mapping(labels_value, "Docker resource labels")
     validated: dict[str, str] = {}
     for key, value in labels.items():
         if not isinstance(key, str) or not isinstance(value, str):
@@ -65,10 +71,10 @@ def labels_of(inspection: dict[str, Any]) -> dict[str, str]:
     return validated
 
 
-def container_name(inspection: dict[str, Any]) -> str:
+def resource_name(inspection: dict[str, Any]) -> str:
     name = inspection.get("Name")
     if not isinstance(name, str) or not name:
-        invalid("Inspected container has no valid Name.")
+        invalid("Inspected Docker resource has no valid Name.")
     return name.removeprefix("/")
 
 
@@ -77,10 +83,10 @@ def assert_ownership(
 ) -> None:
     for inspection in inspections:
         labels = labels_of(inspection)
-        name = container_name(inspection)
+        name = resource_name(inspection)
         if labels.get(PROJECT_LABEL) != expected_project:
             invalid(f"Container {name} does not belong to Compose project {expected_project}.")
-        owner = labels.get(WORKING_DIR_LABEL)
+        owner = labels.get(WORKING_DIR_LABEL) or labels.get(RESOURCE_OWNER_LABEL)
         if owner != expected_working_dir:
             invalid(
                 f"Compose project {expected_project} is owned by {owner or 'an unknown checkout'}, "
@@ -189,7 +195,7 @@ def assert_status(args: argparse.Namespace) -> None:
         )
 
     inspection = inspections[0]
-    name = container_name(inspection)
+    name = resource_name(inspection)
     labels = labels_of(inspection)
     if labels.get(SERVICE_LABEL) != args.service:
         drift(f"Active container {name} is not service {args.service}.")
@@ -244,7 +250,7 @@ def parser() -> argparse.ArgumentParser:
     admission.add_argument("--alias", required=True)
 
     ownership = subparsers.add_parser("ownership")
-    ownership.add_argument("--inspect", required=True)
+    ownership.add_argument("--inspect", action="append", required=True)
     ownership.add_argument("--project", required=True)
     ownership.add_argument("--working-dir", required=True)
 
@@ -269,7 +275,11 @@ def main() -> int:
         if args.command == "admit":
             assert_admission(args)
         elif args.command == "ownership":
-            inspections = require_inspections(load_json(args.inspect))
+            inspections = [
+                inspection
+                for path in args.inspect
+                for inspection in require_inspections(load_json(path))
+            ]
             assert_ownership(inspections, args.project, args.working_dir)
         else:
             assert_status(args)

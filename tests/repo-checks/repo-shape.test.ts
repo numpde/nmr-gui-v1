@@ -845,7 +845,7 @@ describe("repository shape", () => {
     );
     expect(makefile).not.toContain("npm-deps/build-from-package-lock");
     expect(makefile).toMatch(/^tests: tests\/unit tests\/repo-checks$/m);
-    for (const target of ["tests/unit", "tests/repo-checks", "web/image/build-from-source"]) {
+    for (const target of ["tests/unit", "tests/repo-checks", "_web/image/build-from-source"]) {
       expect(makefile).toMatch(
         new RegExp(`^${target.replaceAll("/", "\\/")}\\s*:[^\\n]*npm-deps/image/ensure-built-from-package-lock`, "m")
       );
@@ -865,11 +865,15 @@ describe("repository shape", () => {
     );
     expect(makefile).not.toMatch(/^web\/build-from-source:/m);
     expect(makefile).toMatch(
-      /^web\/test\/runtime: guard-docker-base-images\/npm-deps-present web\/image\/build-from-source$/m
+      /^_web\/test\/runtime: guard-docker-base-images\/npm-deps-present _web\/image\/build-from-source$/m
     );
     const publicWebBuild = makeRecipeLinesForTarget(
       makefile,
       "web/image/build-from-source"
+    ).join("\n");
+    const sharedWebBuild = makeRecipeLinesForTarget(
+      makefile,
+      "_web/image/build-from-source"
     ).join("\n");
     const admittedWebBuild = makeRecipeLinesForTarget(
       makefile,
@@ -887,9 +891,18 @@ describe("repository shape", () => {
       "override WEB_UNADMITTED_REVISION := unadmitted"
     );
     expect(makefile.match(/\bbuild web\b/g)).toHaveLength(1);
-    expect(publicWebBuild).toContain(
+    expect(sharedWebBuild).toContain(
       "$(call BUILD_WEB_IMAGE,$(WEB_UNADMITTED_REVISION))"
     );
+    for (const target of ["web/image/build-from-source", "web/test/runtime", "web/up"]) {
+      expect(makeRecipeLinesForTarget(makefile, target).join("\n")).toContain(
+        "$(call RUN_WITH_WEB_IMAGE_LOCK,"
+      );
+    }
+    expect(publicWebBuild).not.toContain("BUILD_WEB_IMAGE");
+    expect(integrationWebUp).toContain("WEB_ADMITTED_IMAGE_PREFIX");
+    expect(integrationWebUp).toContain('WEB_IMAGE="$$admitted_image"');
+    expect(integrationWebUp).not.toContain("$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) up");
     expect(admittedWebBuild).toContain(
       "$(call BUILD_WEB_IMAGE,$$admitted_revision)"
     );
@@ -1719,6 +1732,9 @@ describe("repository shape", () => {
       ]
     );
     expect(makefile).toContain("test -d \"$$build_context/node_modules\"");
+    expect(makefile).not.toMatch(/down --remove-orphans[^\n]*\|\| true/);
+    expect(makefile.match(/cleanup_status="\$\$\?"/g)).toHaveLength(2);
+    expect(makefile.match(/"\$\$status" -eq 0[^\n]*"\$\$cleanup_status" -ne 0/g)).toHaveLength(2);
     expect(makefile).not.toContain("NPM_DEPS_HTTPS_PROXY");
   });
 
@@ -1872,7 +1888,8 @@ describe("repository shape", () => {
       '"127.0.0.1:${NMR_GUI_DEV_HOST_PORT:-5177}:5177"'
     );
     expect(devSoloCompose).toContain('NMR_API_ORIGIN_REQUIRE_HTTPS: "1"');
-    expect(devSoloCompose).not.toContain("networks:");
+    expect(devSoloCompose).toContain("io.github.numpde.nmr-gui.runtime-working-dir");
+    expect(devSoloCompose).toContain("NMR_GUI_RUNTIME_WORKING_DIR");
     expect(devSoloCompose).not.toContain("NMR_GUI_EDGE_NETWORK");
   });
 
@@ -1942,7 +1959,7 @@ describe("repository shape", () => {
     const makefile = readRepoFile("Makefile");
     const runtimeRecipe = makeRecipeLinesForTarget(
       makefile,
-      "web/test/runtime"
+      "_web/test/runtime"
     ).join("\n");
     const webDockerfile = readRepoFile("docker/containers/web/Dockerfile");
     const sharedRuntimeWriter = readRepoFile(
@@ -1970,7 +1987,7 @@ describe("repository shape", () => {
     );
     expect(entrypoint).not.toContain("set -- nginx");
     expect(makefile).toContain(
-      "web/test/runtime: guard-docker-base-images/npm-deps-present web/image/build-from-source"
+      "_web/test/runtime: guard-docker-base-images/npm-deps-present _web/image/build-from-source"
     );
     expect(makefile).toContain("NMR_API_ORIGIN=http://api.example.test:8080");
     expect(makefile).toContain("nginx -T -c /tmp/nginx.conf");
@@ -1998,6 +2015,15 @@ describe("repository shape", () => {
     expect(runtimeRecipe).toContain(
       "tests/repo-checks/live-web-smoke.py:/probe/live-web-smoke.py:ro"
     );
+    expect(runtimeRecipe).toContain(
+      "docker/containers/shared/write-runtime-config.sh:/probe/write-runtime-config.sh:ro"
+    );
+    const healthProbe = readRepoFile("docker/containers/shared/check-gui-health.sh");
+    const liveSmoke = readRepoFile("tests/repo-checks/live-web-smoke.py");
+    expect(healthProbe).toContain('/runtime/write-runtime-config.sh "$expected_path"');
+    expect(healthProbe).not.toContain("window.__NMR_GUI_RUNTIME_CONFIG__");
+    expect(liveSmoke).toContain('["/probe/write-runtime-config.sh", rendered.name]');
+    expect(liveSmoke).not.toContain("window.__NMR_GUI_RUNTIME_CONFIG__");
   });
 
   it("exercises the shared runtime config writer contract", () => {

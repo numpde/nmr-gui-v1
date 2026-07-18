@@ -57,6 +57,16 @@ def inspected_container(
     }
 
 
+def inspected_network(*, owner: str = WORKING_DIR) -> dict[str, object]:
+    return {
+        "Name": f"{PROJECT}_default",
+        "Labels": {
+            "com.docker.compose.project": PROJECT,
+            "io.github.numpde.nmr-gui.runtime-working-dir": owner,
+        },
+    }
+
+
 class IntegrationStateTest(unittest.TestCase):
     def run_checker(
         self,
@@ -167,6 +177,22 @@ class IntegrationStateTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 2)
         self.assertIn("owned by /other", result.stderr)
+
+    def test_ownership_covers_project_resources_without_containers(self) -> None:
+        accepted = self.run_checker(
+            "ownership",
+            inspect=[inspected_network()],
+            extra=("--project", PROJECT, "--working-dir", WORKING_DIR),
+        )
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+
+        rejected = self.run_checker(
+            "ownership",
+            inspect=[inspected_network(owner="/other")],
+            extra=("--project", PROJECT, "--working-dir", WORKING_DIR),
+        )
+        self.assertEqual(rejected.returncode, 2)
+        self.assertIn("owned by /other", rejected.stderr)
 
     def test_ownership_rejects_non_string_docker_labels(self) -> None:
         inspection = inspected_container()
