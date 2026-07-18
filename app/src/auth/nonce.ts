@@ -2,10 +2,7 @@ import { base64UrlDecode, base64UrlEncode } from "./encoding";
 
 const MINIMUM_NONCE_BYTES = 16;
 
-export type RequestNonce = Readonly<{
-  bytes: Readonly<Uint8Array>;
-  value: string;
-}>;
+export type RequestNonce = string;
 
 export function createRequestNonce(byteLength = MINIMUM_NONCE_BYTES): RequestNonce {
   if (!Number.isInteger(byteLength) || byteLength < MINIMUM_NONCE_BYTES) {
@@ -19,35 +16,26 @@ export function createRequestNonce(byteLength = MINIMUM_NONCE_BYTES): RequestNon
   }
   crypto.getRandomValues(bytes);
 
-  return {
-    bytes,
-    value: base64UrlEncode(bytes)
-  };
+  return base64UrlEncode(bytes);
 }
 
 export function requireRequestNonceValue(nonce: RequestNonce): string {
-  if (!/^[A-Za-z0-9_-]+$/.test(nonce.value) || nonce.value.includes("=")) {
+  if (!/^[A-Za-z0-9_-]+$/.test(nonce) || nonce.includes("=")) {
     throw invalidNonce();
   }
   let decoded: Uint8Array;
   try {
-    decoded = base64UrlDecode(nonce.value);
+    decoded = base64UrlDecode(nonce);
   } catch {
     throw invalidNonce();
   }
   if (
     decoded.byteLength < MINIMUM_NONCE_BYTES ||
-    base64UrlEncode(decoded) !== nonce.value
+    base64UrlEncode(decoded) !== nonce
   ) {
     throw invalidNonce();
   }
-  if (
-    nonce.bytes.byteLength !== decoded.byteLength ||
-    nonce.bytes.some((byte, index) => byte !== decoded[index])
-  ) {
-    throw new Error("Request nonce bytes must match the encoded nonce value.");
-  }
-  return nonce.value;
+  return nonce;
 }
 
 function invalidNonce(): Error {

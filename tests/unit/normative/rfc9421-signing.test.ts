@@ -9,10 +9,7 @@ import {
   type ImportedSigningCredential
 } from "../../../src/auth/client-signing-credential";
 import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
-const NONCE = {
-  bytes: Uint8Array.from(Array.from({ length: 16 }, (_, index) => index)),
-  value: "AAECAwQFBgcICQoLDA0ODw"
-};
+const NONCE = "AAECAwQFBgcICQoLDA0ODw";
 const TIMESTAMPS = {
   created: 1_782_360_000,
   expires: 1_782_360_060
@@ -102,8 +99,8 @@ describe("RFC 9421 signing", () => {
     expect(signed.headers["Signature-Input"]).toBe(material.signatureInputHeader);
     expect(signed.method).toBe(material.method);
     expect(signed.url).toBe(material.url);
-    expect(material.nonce).toBe(NONCE.value);
-    expect(signed.nonce).toBe(NONCE.value);
+    expect(material.nonce).toBe(NONCE);
+    expect(signed.nonce).toBe(NONCE);
     expect(signed.created).toBe(TIMESTAMPS.created);
     expect("body" in signed).toBe(false);
   });
@@ -187,10 +184,6 @@ describe("RFC 9421 signing", () => {
       });
     const body = new TextEncoder().encode(BODY);
     const optionalHeaders = { "if-none-match": "*" };
-    const nonce = {
-      bytes: new Uint8Array(NONCE.bytes),
-      value: NONCE.value
-    };
     const timestamps = { ...TIMESTAMPS };
 
     try {
@@ -201,14 +194,13 @@ describe("RFC 9421 signing", () => {
         body,
         contentType: "application/json",
         optionalHeaders,
-        nonce,
+        nonce: NONCE,
         timestamps
       });
       await digestStartedPromise;
 
       body[0] = 0;
       optionalHeaders["if-none-match"] = "drifted";
-      nonce.bytes[0] = 0;
       timestamps.created = 0;
       releaseDigest();
 
@@ -218,7 +210,7 @@ describe("RFC 9421 signing", () => {
         "Content-Digest": "sha-256=:F39tfKI/h3heYHS6ygjG6eaeOGgteIuhfz+PVYXvGJY=:",
         "If-None-Match": "*"
       });
-      expect(material.nonce).toBe(NONCE.value);
+      expect(material.nonce).toBe(NONCE);
       expect(material.timestamps).toEqual(TIMESTAMPS);
       expect(material.signatureBase).toContain('"if-none-match": *');
     } finally {
@@ -452,23 +444,7 @@ describe("RFC 9421 signing", () => {
         method: "GET",
         url: "https://api.example.test/v1/jobs/job:abc",
         credentialId: "credential:nmr-dev-ed25519",
-        nonce: {
-          bytes: Uint8Array.from(Array.from({ length: 16 }, () => 7)),
-          value: NONCE.value
-        },
-        timestamps: TIMESTAMPS
-      })
-    ).rejects.toThrow("Request nonce bytes must match the encoded nonce value.");
-
-    await expect(
-      buildRfc9421SigningMaterial({
-        method: "GET",
-        url: "https://api.example.test/v1/jobs/job:abc",
-        credentialId: "credential:nmr-dev-ed25519",
-        nonce: {
-          bytes: Uint8Array.from(Array.from({ length: 16 }, () => 0)),
-          value: "A"
-        },
+        nonce: "A",
         timestamps: TIMESTAMPS
       })
     ).rejects.toThrow(

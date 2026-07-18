@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { base64UrlEncode } from "../../../src/auth/encoding";
+import { base64UrlDecode } from "../../../src/auth/encoding";
 import { createRequestNonce } from "../../../src/auth/nonce";
 import { redactHeaderPreview, redactText } from "../../../src/auth/redaction";
 import { createSignatureTimestamps } from "../../../src/auth/timestamp";
@@ -15,10 +15,9 @@ describe("auth core", () => {
   it("creates unpadded base64url nonces from at least 16 random bytes", () => {
     const nonce = createRequestNonce();
 
-    expect(nonce.bytes).toHaveLength(16);
-    expect(nonce.value).toMatch(/^[A-Za-z0-9_-]+$/);
-    expect(nonce.value).not.toContain("=");
-    expect(base64UrlEncode(nonce.bytes)).toBe(nonce.value);
+    expect(nonce).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(nonce).not.toContain("=");
+    expect(base64UrlDecode(nonce)).toHaveLength(16);
     expect(() => createRequestNonce(15)).toThrow(
       "Request nonce must contain at least 16 random bytes."
     );

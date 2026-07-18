@@ -120,12 +120,7 @@ class Rfc9421SigningMaterial {
     const contentType = input.contentType;
     const optionalHeaders =
       input.optionalHeaders === undefined ? undefined : { ...input.optionalHeaders };
-    const nonceInput = input.nonce === undefined
-      ? createRequestNonce()
-      : {
-          bytes: new Uint8Array(input.nonce.bytes),
-          value: input.nonce.value
-        };
+    const nonceInput = input.nonce ?? createRequestNonce();
     const timestampsInput = input.timestamps === undefined
       ? createSignatureTimestamps()
       : {

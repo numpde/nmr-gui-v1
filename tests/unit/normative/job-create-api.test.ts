@@ -58,10 +58,7 @@ const REQUEST_BODY = buildUnsignedJobCreateBody({
   description: DESCRIPTION,
   specification: { basis: "sto-3g", charge: jsonInteger(0) }
 });
-const NONCE = {
-  bytes: Uint8Array.from(Array.from({ length: 16 }, (_, index) => index)),
-  value: "AAECAwQFBgcICQoLDA0ODw"
-};
+const NONCE = "AAECAwQFBgcICQoLDA0ODw";
 const TIMESTAMPS = {
   created: 1_782_360_000,
   expires: 1_782_360_060
