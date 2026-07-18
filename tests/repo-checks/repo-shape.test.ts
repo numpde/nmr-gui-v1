@@ -829,21 +829,50 @@ describe("repository shape", () => {
       makefile,
       "npm-deps/image/ensure-built-from-package-lock"
     );
+    const documentedTargets = [
+      "help",
+      "docker/base-images/pull",
+      "npm-deps/update-package-lock",
+      "npm-deps/image/build-from-package-lock",
+      "api-contract/update-from-api-repo",
+      "api-contract/check-from-api-repo",
+      "tests",
+      "tests/unit",
+      "tests/repo-checks",
+      "tests/integration-runtime",
+      "guard-runtime-compose-shape",
+      "dev/solo/up",
+      "dev/solo/down",
+      "dev/up",
+      "dev/down",
+      "web/image/build-from-source",
+      "web/admitted-images/prune",
+      "web/test/runtime",
+      "web/up",
+      "web/down"
+    ];
+    for (const target of documentedTargets) {
+      expect(makefile, `missing Make target: ${target}`).toMatch(
+        new RegExp(`^${target.replaceAll("/", "\\/")}:`, "m")
+      );
+    }
+    // Command discovery is stable operator behavior; the explanatory text is
+    // intentionally free to improve without turning copy edits into failures.
+    const helpRecipe = makeRecipeLinesForTarget(makefile, "help").join("\n");
+    for (const target of documentedTargets.filter((target) => target !== "help")) {
+      expect(helpRecipe, `Make help omits: ${target}`).toMatch(
+        new RegExp(`make ${target.replaceAll("/", "\\/")}(?:\\s|')`)
+      );
+    }
+    for (const operation of ["check", "up", "status", "down"]) {
+      expect(helpRecipe).toContain(`make integration/{topology}/${operation}`);
+    }
     // Do not hide deploy-image checks behind a generic local aggregate. Public
     // aggregates should map to a visible repo folder such as tests/.
     expect(makefile).not.toMatch(/^checks:/m);
     // Keep root Make constants explicit. Command-line overrides stay possible,
     // but ambient environment values should not silently become repo defaults.
     expect(makefile).not.toMatch(/^\w[\w./-]*\s*\?=/m);
-    expect(makefile).toContain(
-      "'  make tests web/test/runtime                  Build deps/web image; run local gates.'"
-    );
-    expect(makefile).toContain(
-      "'  NMR_API_ORIGIN=... NMR_GUI_EDGE_NETWORK=... make web/up'"
-    );
-    expect(makefile).toContain(
-      "'                                                Start edge-routed nginx web container.'"
-    );
     expect(makefile).toMatch(
       /^\.PHONY: docker\/base-images\/pull$/m
     );
@@ -871,53 +900,8 @@ describe("repository shape", () => {
       'docker network inspect -- "$${NMR_GUI_EDGE_NETWORK}"'
     );
     expect(edgeNetworkGuard).not.toMatch(/docker network create/);
-    expect(makefile).toContain("'Hot path:'");
-    expect(makefile).toContain(
-      "'  make docker/base-images/pull                 Pull pinned base images once per daemon.'"
-    );
     expect(makefile).not.toMatch(/base images.*offline/i);
-    expect(makefile).toContain("'Source refresh targets:'");
-    expect(makefile).toContain(
-      "'  make npm-deps/update-package-lock            Refresh app/package-lock.json through npm proxy.'"
-    );
-    expect(makefile).toContain(
-      "'  make api-contract/update-from-api-repo       Snapshot API schemas from ../nmr-api-v1.'"
-    );
-    expect(makefile).toContain("'Build prerequisites:'");
-    expect(makefile).toContain(
-      "'  make npm-deps/image/build-from-package-lock  Build $(NPM_DEPS_IMAGE).'"
-    );
-    expect(makefile).toContain(
-      "'  make web/image/build-from-source             Build $(WEB_IMAGE).'"
-    );
     expect(makefile).toContain("npm-deps/image/ensure-built-from-package-lock");
-    expect(makefile).toMatch(
-      /make tests\/unit\s+Typecheck app; run unit tests\./
-    );
-    expect(makefile).toContain(
-      "'  make api-contract/check-from-api-repo        Check snapshots against ../nmr-api-v1 HEAD.'"
-    );
-    expect(makefile).toContain(
-      "'  make guard-runtime-compose-shape             Check rendered runtime Compose lanes.'"
-    );
-    expect(makefile).toContain(
-      "'  NMR_API_ORIGIN=... NMR_GUI_EDGE_NETWORK=... make dev/up'"
-    );
-    expect(makefile).toContain(
-      "'                                                Start edge-routed Vite dev container.'"
-    );
-    expect(makefile).toContain(
-      "'  make dev/down                                Stop fixed Compose project nmr-gui-dev.'"
-    );
-    expect(makefile).toContain(
-      "'  NMR_API_ORIGIN=... make dev/solo/up          Start loopback Vite dev container; API must be HTTPS.'"
-    );
-    expect(makefile).toContain(
-      "'  Host port default: NMR_GUI_DEV_HOST_PORT=5177.'"
-    );
-    expect(makefile).toContain(
-      "'  make dev/solo/down                           Stop fixed Compose project nmr-gui-dev-solo.'"
-    );
     expect(makefile).not.toContain("npm-deps/build-from-package-lock");
     expect(makefile).toMatch(/^tests: tests\/unit tests\/repo-checks$/m);
     for (const target of ["tests/unit", "tests/repo-checks", "_web/image/build-from-source"]) {
@@ -1055,13 +1039,6 @@ describe("repository shape", () => {
       "integration/web/up"
     ]);
     expect(makefile).not.toMatch(/^tests\/e2e:$/m);
-    expect(makefile).not.toContain("'  make checks'");
-    expect(makefile).not.toContain("'  make web/build-from-source'");
-    expect(makefile).toMatch(
-      /make web\/test\/runtime\s+Inspect config; smoke-test the production web process\./
-    );
-    expect(makefile).not.toContain("Start local nginx web runtime");
-    expect(makefile).not.toContain("NMR_GUI_WEB_HOST_PORT");
     expect(makeSimpleVariables(makefile).get("DEV_COMPOSE_PROJECT")).toBe(
       "nmr-gui-dev"
     );

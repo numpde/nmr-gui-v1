@@ -154,22 +154,22 @@ help:
 		'NMR GUI v1' \
 		'' \
 		'Development:' \
-		'  make dev/solo/up NMR_API_ORIGIN=https://...  Run Vite on loopback; the default host port is 5177.' \
+		'  make dev/solo/up NMR_API_ORIGIN=https://...  Run Vite in the foreground on loopback; the default host port is 5177.' \
 		'  make dev/solo/down                           Stop the loopback runtime.' \
 		'  make dev/up NMR_API_ORIGIN=https://... NMR_GUI_EDGE_NETWORK=...' \
-		'                                                Run Vite on an existing edge network.' \
+		'                                                Run Vite in the foreground on an existing edge network.' \
 		'  make dev/down                                Stop the edge-routed Vite runtime.' \
 		'' \
 		'Web runtime:' \
 		'  make web/up NMR_API_ORIGIN=https://... NMR_GUI_EDGE_NETWORK=...' \
-		'                                                Build and run nginx on an existing edge network.' \
+		'                                                Build and run nginx in the foreground on an existing edge network.' \
 		'  make web/down                                Stop the edge-routed nginx runtime.' \
 		'  make web/test/runtime                        Smoke-test the production web process.' \
 		'  make web/admitted-images/prune               Remove unused checkout-owned deployment images.' \
 		'' \
 		'Edge-wizard interface (replace {topology} with dev-local, dev, or web):' \
 		'  make integration/{topology}/check            Check configuration, build inputs, and existing GUI resources; make no changes.' \
-		'  make integration/{topology}/up               Build if needed; start or update the GUI; wait until it is healthy.' \
+		'  make integration/{topology}/up               Build if needed; start or update the GUI in the background; wait until healthy.' \
 		'  make integration/{topology}/status           Verify GUI containers, networks, volumes, and image identity; make no changes.' \
 		'  make integration/{topology}/down             Remove GUI containers, networks, and volumes; safe to repeat.' \
 		'  The edge wizard calls these with the inputs declared by integration/nmr_edge.v1.json.' \
