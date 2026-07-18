@@ -3,10 +3,10 @@ export const CANONICAL_BASE64_PATTERN =
 
 const CANONICAL_BASE64_RE = new RegExp(CANONICAL_BASE64_PATTERN);
 
-export type CanonicalBase64 = {
+export type CanonicalBase64 = Readonly<{
   encoded: string;
   decodedByteLength: number;
-};
+}>;
 
 export function parseCanonicalBase64(
   value: unknown
@@ -19,10 +19,10 @@ export function parseCanonicalBase64(
     return undefined;
   }
   const padding = value.endsWith("==") ? 2 : value.endsWith("=") ? 1 : 0;
-  return {
+  return Object.freeze({
     encoded: value,
     decodedByteLength: (value.length / 4) * 3 - padding
-  };
+  });
 }
 
 export function canonicalBase64Bytes(value: CanonicalBase64): Uint8Array {

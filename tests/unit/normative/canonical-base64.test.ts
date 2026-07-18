@@ -17,6 +17,7 @@ describe("canonical Base64", () => {
       decodedByteLength: byteLength
     });
     if (parsed === undefined) throw new Error("Expected canonical Base64.");
+    expect(Object.isFrozen(parsed)).toBe(true);
     expect(Array.from(canonicalBase64Bytes(parsed))).toEqual(
       Array.from(new TextEncoder().encode("foo".slice(0, byteLength)))
     );
