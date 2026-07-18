@@ -54,11 +54,11 @@ export function createRequestLifetimeRegistry() {
     const current = lifetime(owner);
     const controller = new AbortController();
     current.controller = controller;
-    return {
+    return Object.freeze({
       owner,
       generation: current.generation,
       signal: controller.signal
-    };
+    });
   }
 
   function isCurrent(lease: RequestLease): boolean {

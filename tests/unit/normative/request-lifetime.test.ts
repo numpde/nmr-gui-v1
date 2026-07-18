@@ -25,6 +25,7 @@ describe("signed request lifetime registry", () => {
     expect(registry.isCurrent(first)).toBe(false);
     expect(registry.isCurrent(second)).toBe(true);
     expect(registry.isCurrent(unrelated)).toBe(true);
+    expect(Object.isFrozen(second)).toBe(true);
   });
 
   it("cancels atomically even when no controller is active", () => {
