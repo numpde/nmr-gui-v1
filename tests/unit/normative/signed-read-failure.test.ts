@@ -15,36 +15,39 @@ const MESSAGES = {
 
 describe("signed read failure mapping", () => {
   it("owns non-response transport outcomes and public copy", () => {
-    expect(
+    const outcomes = [
       mapSignedReadFailure(
         { kind: "malformed-response", httpStatus: 200, reason: "content-type" },
         MESSAGES
-      )
-    ).toEqual({
+      ),
+      mapSignedReadFailure({ kind: "timeout" }, MESSAGES),
+      mapSignedReadFailure(
+        { kind: "response-too-large", httpStatus: 200 },
+        MESSAGES
+      ),
+      mapSignedReadFailure({ kind: "network-error" }, MESSAGES)
+    ];
+    expect(outcomes[0]).toEqual({
       status: "malformed-success",
       httpStatus: 200,
       problem: { status: 200, title: "Malformed read response" }
     });
-    expect(mapSignedReadFailure({ kind: "timeout" }, MESSAGES)).toEqual({
+    expect(outcomes[1]).toEqual({
       status: "timeout",
       message: "Read timed out."
     });
-    expect(
-      mapSignedReadFailure(
-        { kind: "response-too-large", httpStatus: 200 },
-        MESSAGES
-      )
-    ).toEqual({
+    expect(outcomes[2]).toEqual({
       status: "response-too-large",
       httpStatus: 200,
       message: "Read response was too large."
     });
-    expect(
-      mapSignedReadFailure(
-        { kind: "network-error" },
-        MESSAGES
-      )
-    ).toEqual({ status: "network-error", message: "Read failed." });
+    expect(outcomes[3]).toEqual({ status: "network-error", message: "Read failed." });
+    expect(outcomes.every(Object.isFrozen)).toBe(true);
+    const malformed = outcomes[0];
+    if (malformed?.status !== "malformed-success") {
+      throw new Error("Expected malformed-success evidence.");
+    }
+    expect(Object.isFrozen(malformed.problem)).toBe(true);
   });
 
   it("classifies only authentication Problems and preserves evidence", () => {
@@ -91,5 +94,6 @@ describe("signed read failure mapping", () => {
     });
     expect(Object.isFrozen(mapped.problem)).toBe(true);
     expect(Object.isFrozen(mapped.contractIssues)).toBe(true);
+    expect(Object.isFrozen(mapped)).toBe(true);
   });
 });

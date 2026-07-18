@@ -34,21 +34,21 @@ export function mapSignedReadFailure(
         messages.malformedResponseTitle
       );
     case "timeout":
-      return { status: "timeout", message: messages.timeout };
+      return freezeSignedReadFailure({ status: "timeout", message: messages.timeout });
     case "response-too-large":
-      return {
+      return freezeSignedReadFailure({
         status: "response-too-large",
         httpStatus: result.httpStatus,
         message: messages.responseTooLarge
-      };
+      });
     case "problem": {
       const { httpStatus } = result;
-      return httpStatus === 401
+      return freezeSignedReadFailure(httpStatus === 401
         ? { status: "authentication-failure", httpStatus, ...problemResponseEvidence(result) }
-        : { status: "problem", httpStatus, ...problemResponseEvidence(result) };
+        : { status: "problem", httpStatus, ...problemResponseEvidence(result) });
     }
     case "network-error":
-      return { status: "network-error", message: messages.networkError };
+      return freezeSignedReadFailure({ status: "network-error", message: messages.networkError });
     default:
       return assertNever(result);
   }
@@ -58,11 +58,15 @@ export function malformedSignedReadFailure(
   httpStatus: number,
   title: string
 ): SignedReadFailure {
-  return {
+  return freezeSignedReadFailure({
     status: "malformed-success",
     httpStatus,
-    problem: { status: httpStatus, title }
-  };
+    problem: Object.freeze({ status: httpStatus, title })
+  });
+}
+
+function freezeSignedReadFailure<T extends SignedReadFailure>(failure: T): T {
+  return Object.freeze(failure);
 }
 
 function assertNever(value: never): never {
