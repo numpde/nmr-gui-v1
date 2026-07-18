@@ -4864,12 +4864,21 @@ describe("NMR workspace credential and signed workflows", () => {
     signSigningMaterial.mockImplementationOnce(() => new Promise<never>(() => {}));
     await user.click(screen.getByRole("button", { name: "Save description" }));
     await screen.findByText("Preparing description update.");
+    expect((screen.getByRole("button", {
+      name: "List jobs"
+    }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(
+      "Finish preparing the description update before refreshing Jobs."
+    )).toBeTruthy();
     await user.click(screen.getByRole("button", {
       name: "Cancel description preparation"
     }));
     expect(runJobDescriptionUpdate).not.toHaveBeenCalled();
     expect((screen.getByRole("button", {
       name: "Save description"
+    }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole("button", {
+      name: "List jobs"
     }) as HTMLButtonElement).disabled).toBe(false);
 
     signSigningMaterial.mockImplementationOnce(() => new Promise<never>(() => {}));

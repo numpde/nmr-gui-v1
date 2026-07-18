@@ -402,6 +402,13 @@ type NmrWorkspaceProps = {
 
 type SigningReadiness = "credential-required" | "https-required" | "ready";
 
+type JobListRefreshAdmission =
+  | { status: "ready"; scope: ProjectRequestScope }
+  | {
+      status: "blocked";
+      reason: "project-required" | "list-running" | "description-mutating";
+    };
+
 type AuthenticationVerificationState =
   | { status: "idle" }
   | { status: "running" }
@@ -1743,12 +1750,13 @@ export function NmrWorkspace({
 
   async function runJobListFromCurrentCredential(target: JobListReadTarget) {
     const { credential: currentCredential } = readCredentialContext();
-    const scope = readCurrentProjectScope();
-    if (
-      scope === undefined ||
-      (readJobDescriptionUpdate().status === "preparing" ||
-        readJobDescriptionUpdate().status === "running")
-    ) return;
+    const admission = jobListRefreshAdmission(
+      readJobList(),
+      readJobDescriptionUpdate(),
+      readCurrentProjectScope()
+    );
+    if (admission.status === "blocked") return;
+    const { scope } = admission;
     if (
       !credentialCanSign(currentCredential, apiClientRef.current.origin)
     ) {
@@ -3072,13 +3080,27 @@ export function NmrWorkspace({
   );
   const cancellationConfirmable =
     prepareCurrentJobCancellation(currentCancellationAuthority) !== undefined;
-  const jobCreateObservationAdmission =
-    currentJobCreateObservationDecision();
+  const jobCreateObservationAdmission = jobCreateObservationDecision(
+    jobCreate,
+    {
+      apiOrigin: apiClient.origin,
+      actorRef: credential?.principalRef ?? null,
+      credentialImportOpen,
+      credentialReady: signingReadiness === "ready"
+    }
+  );
   const admittedJobCreateObservation = admitJobCreateObservation(
     jobCreate,
     jobCreateObservation
   );
-  const jobCreateRetry = currentJobCreateRetryDecision();
+  const jobCreateRetry = jobCreateRetryDecision(jobCreate, {
+    apiOrigin: apiClient.origin,
+    actorRef: credential?.principalRef ?? null,
+    credentialImportOpen,
+    scopeRefreshRunning:
+      projectDiscovery.status === "running" ||
+      analysisKindDiscovery.status === "running"
+  });
   const cancellationRetryBlock =
     jobCancellation.status === "unconfirmed"
       ? jobCancellationRetryBlock(jobCancellation, {
@@ -3680,6 +3702,11 @@ function WorkspacePanel({
       descriptionAuthority
     );
   const listCurrent = isCurrentJobList(jobList, currentProjectScope);
+  const jobListRefresh = jobListRefreshAdmission(
+    jobList,
+    jobDescriptionUpdate,
+    currentProjectScope
+  );
   const cancellationObservation = currentJobCancellationObservation(
     jobList,
     currentProjectScope,
@@ -4035,9 +4062,12 @@ function WorkspacePanel({
           <div>
             <h3>Jobs</h3>
             <p id="job-list-scope-status">
-              {projectRef === null
-                ? "Load projects and choose one to list jobs."
-                : <>Selected project: <strong>{projectRef}</strong></>}
+              {jobListRefresh.status === "blocked" &&
+              jobListRefresh.reason === "description-mutating"
+                ? "Finish preparing the description update before refreshing Jobs."
+                : projectRef === null
+                  ? "Load projects and choose one to list jobs."
+                  : <>Selected project: <strong>{projectRef}</strong></>}
             </p>
           </div>
           <button
@@ -4045,9 +4075,7 @@ function WorkspacePanel({
             className="secondary-button"
             onClick={onRunJobList}
             disabled={
-              jobList.status === "running" ||
-              jobDescriptionUpdate.status === "running" ||
-              projectRef === null
+              jobListRefresh.status === "blocked"
             }
             aria-describedby="job-list-scope-status"
             aria-busy={
@@ -4536,6 +4564,27 @@ function credentialSigningReadiness(
 ): SigningReadiness {
   if (credential === null) return "credential-required";
   return credentialCanSign(credential, apiOrigin) ? "ready" : "https-required";
+}
+
+/** Admit a Job-list refresh only when its scope and mutation context are stable. */
+function jobListRefreshAdmission(
+  jobList: JobListState,
+  descriptionUpdate: JobDescriptionUpdateState,
+  scope: ProjectRequestScope | undefined
+): JobListRefreshAdmission {
+  if (scope === undefined) {
+    return { status: "blocked", reason: "project-required" };
+  }
+  if (jobList.status === "running") {
+    return { status: "blocked", reason: "list-running" };
+  }
+  if (
+    descriptionUpdate.status === "preparing" ||
+    descriptionUpdate.status === "running"
+  ) {
+    return { status: "blocked", reason: "description-mutating" };
+  }
+  return { status: "ready", scope };
 }
 
 function JobCancellationPanel({
