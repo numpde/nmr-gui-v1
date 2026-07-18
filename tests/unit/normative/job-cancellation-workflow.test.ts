@@ -327,17 +327,15 @@ describe("Job-cancellation workflow", () => {
     });
   });
 
-  it("preserves a stopped recovery when another confirmation is declined", () => {
+  it("requires stopped recovery to be discarded before another confirmation", () => {
     const stopped = stopTrackingJobCancellation(unconfirmed());
     const nextIntent = {
       ...INTENT,
       jobRef: requireJobRef("test Job reference", "job:two")
     };
-    const nextConfirmation = beginJobCancellationConfirmation(
-      stopped,
-      nextIntent
-    );
-    expect(dismissJobCancellationConfirmation(nextConfirmation)).toBe(stopped);
+    expect(() => beginJobCancellationConfirmation(stopped, nextIntent))
+      .toThrow("while not-tracked");
+    expect(dismissJobCancellationConfirmation(stopped)).toBe(stopped);
   });
 
   it("keeps exact attempt identity through stop and resume", () => {
@@ -417,14 +415,6 @@ describe("Job-cancellation workflow", () => {
     });
 
     const stopped = stopTrackingJobCancellation(unconfirmed());
-    const pendingOther = beginJobCancellationConfirmation(
-      stopped,
-      { ...INTENT, jobRef: requireJobRef("test Job reference", "job:two") }
-    );
-    expect(resetJobCancellationForContextChange(
-      pendingOther,
-      "origin-change"
-    )).toBe(stopped);
     expect(resetJobCancellationForContextChange(
       stopped,
       "origin-change"
@@ -445,22 +435,18 @@ describe("Job-cancellation workflow", () => {
   });
 
   it("owns confirmation transition eligibility", () => {
-    expect(jobCancellationCanBeginConfirmation({ status: "idle" }, ATTEMPT.jobRef))
+    expect(jobCancellationCanBeginConfirmation({ status: "idle" }))
       .toBe(true);
     const stopped = stopTrackingJobCancellation(unconfirmed());
-    expect(jobCancellationCanBeginConfirmation(stopped, ATTEMPT.jobRef))
+    expect(jobCancellationCanBeginConfirmation(stopped))
       .toBe(false);
-    expect(jobCancellationCanBeginConfirmation(
-      stopped,
-      requireJobRef("other Job", "job:other")
-    )).toBe(true);
     for (const state of [
       confirming(),
       prepareJobCancellation(confirming()),
       markJobCancellationRunning(prepareJobCancellation(confirming())),
       unconfirmed()
     ]) {
-      expect(jobCancellationCanBeginConfirmation(state, ATTEMPT.jobRef))
+      expect(jobCancellationCanBeginConfirmation(state))
         .toBe(false);
     }
   });

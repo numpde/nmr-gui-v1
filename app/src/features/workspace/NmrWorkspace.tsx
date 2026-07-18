@@ -288,6 +288,7 @@ import {
   failJobDescriptionUpdateBeforeHandoff,
   handOffJobDescriptionUpdate,
   jobDescriptionUpdateAuthorityMatches,
+  jobDescriptionUpdateHasTabLocalRecovery,
   jobDescriptionUpdateLocksContext,
   jobDescriptionUpdateNeedsResolution,
   observeJobDescriptionUpdate,
@@ -2165,11 +2166,7 @@ export function NmrWorkspace({
     const authority = readJobCancellationAuthority();
     const next = beginAdmittedJobCancellation(authority, target);
     if (next === undefined) return;
-    if (authority.cancellation.status !== "not-tracked") {
-      discardCancellationEvidence(next);
-    } else {
-      publishJobCancellation(next);
-    }
+    discardCancellationEvidence(next);
   }
 
   function keepSelectedJob(candidate: JobCancellationState) {
@@ -3117,7 +3114,7 @@ export function NmrWorkspace({
   const tabLocalMutationRecovery =
     jobCreateHasTabLocalRecovery(jobCreate) ||
     hasUnresolvedJobCancellationEvidence(jobCancellation) ||
-    jobDescriptionUpdateNeedsResolution(jobDescriptionUpdate);
+    jobDescriptionUpdateHasTabLocalRecovery(jobDescriptionUpdate);
   useLayoutEffect(() => {
     syncUnloadRecoveryListener(tabLocalMutationRecovery);
   }, [tabLocalMutationRecovery, syncUnloadRecoveryListener]);
@@ -3379,6 +3376,14 @@ export function NmrWorkspace({
         onResumeTrackingJobCancellation={() => {
           resumeTrackingJobCancellation(jobCancellation);
         }}
+        onDiscardJobCancellationRecovery={() => {
+          if (
+            jobCancellation.status === "not-tracked" &&
+            readJobCancellation() === jobCancellation
+          ) {
+            discardCancellationEvidence({ status: "idle" });
+          }
+        }}
         onRefreshResults={() => {
           if (currentJobScope !== undefined) {
             void runAnalysisResultListForSelectedJob(refreshTarget(currentJobScope));
@@ -3474,6 +3479,7 @@ function WorkspacePanel({
   onStopTrackingJobCancellation,
   onAcceptCancelledJobWithoutReceipt,
   onResumeTrackingJobCancellation,
+  onDiscardJobCancellationRecovery,
   onRefreshResults,
   onLoadMoreResults,
   onOpenResult,
@@ -3547,6 +3553,7 @@ function WorkspacePanel({
   onStopTrackingJobCancellation: () => void;
   onAcceptCancelledJobWithoutReceipt: () => void;
   onResumeTrackingJobCancellation: () => void;
+  onDiscardJobCancellationRecovery: () => void;
   onRefreshResults: () => void;
   onLoadMoreResults: (page: AnalysisResultPageTarget) => void;
   onOpenResult: (read: AnalysisResultReadTarget) => void;
@@ -4149,6 +4156,7 @@ function WorkspacePanel({
           onStopTracking={onStopTrackingJobCancellation}
           onAcceptCancelledWithoutReceipt={onAcceptCancelledJobWithoutReceipt}
           onResumeTracking={onResumeTrackingJobCancellation}
+          onDiscardRecovery={onDiscardJobCancellationRecovery}
         />
       </section>
       <AnalysisResultsPanel
@@ -4607,7 +4615,8 @@ function JobCancellationPanel({
   onStopWaiting,
   onStopTracking,
   onAcceptCancelledWithoutReceipt,
-  onResumeTracking
+  onResumeTracking,
+  onDiscardRecovery
 }: {
   selectedJob: JobListItem | null;
   selectedJobRef: JobRef | null;
@@ -4629,6 +4638,7 @@ function JobCancellationPanel({
   onStopTracking: () => void;
   onAcceptCancelledWithoutReceipt: () => void;
   onResumeTracking: () => void;
+  onDiscardRecovery: () => void;
 }) {
   const panelRef = useRef<HTMLElement>(null);
   const focusOwned = useFocusOwnership(panelRef);
@@ -4706,13 +4716,6 @@ function JobCancellationPanel({
             It prevents new productive provider work but does not stop a provider
             process already running or remove accepted results.
           </p>
-          {state.previous === undefined ? null : (
-            <p role="alert">
-              Confirming will abandon recovery and evidence for the unresolved
-              cancellation of <strong>{state.previous.jobRef}</strong>, even if
-              this new cancellation cannot be prepared.
-            </p>
-          )}
           <button
             type="button"
             className="primary-button"
@@ -4733,7 +4736,7 @@ function JobCancellationPanel({
             type="button"
             className="secondary-button"
             onClick={() => {
-              restoreCancelFocus.current = state.previous === undefined;
+              restoreCancelFocus.current = true;
               onKeep();
             }}
           >
@@ -4887,6 +4890,13 @@ function JobCancellationPanel({
               Import a credential for that principal to resume it.
             </p>
           ) : null}
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={onDiscardRecovery}
+          >
+            Discard cancellation recovery
+          </button>
         </div>
       ) : state.status === "rejected" || state.status === "invalid" ? (
         <div ref={outcomeRef} tabIndex={-1}>

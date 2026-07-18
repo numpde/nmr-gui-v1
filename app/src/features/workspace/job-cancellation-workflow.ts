@@ -39,7 +39,6 @@ export type JobCancellationState =
   | ({
       status: "confirming";
       intent: JobCancellationConfirmationIntent;
-      previous?: JobCancellationNotTracked;
     })
   | ({ status: "preparing"; resume: JobCancellationResume } &
       JobCancellationAttempt)
@@ -88,37 +87,33 @@ export function beginJobCancellationConfirmation(
   state: JobCancellationState,
   intent: JobCancellationConfirmationIntent
 ): JobCancellationState {
-  if (!jobCancellationCanBeginConfirmation(state, intent.jobRef)) {
+  if (!jobCancellationCanBeginConfirmation(state)) {
     throw new Error(
       `Cannot begin Job-cancellation confirmation while ${state.status}.`
     );
   }
   return {
     intent,
-    status: "confirming",
-    ...(state.status === "not-tracked" ? { previous: state } : {})
+    status: "confirming"
   };
 }
 
 export function jobCancellationCanBeginConfirmation(
-  state: JobCancellationState,
-  jobRef: JobRef
+  state: JobCancellationState
 ): boolean {
   return !(
     state.status === "confirming" ||
     state.status === "preparing" ||
     state.status === "running" ||
     state.status === "unconfirmed" ||
-    (state.status === "not-tracked" && state.jobRef === jobRef)
+    state.status === "not-tracked"
   );
 }
 
 export function dismissJobCancellationConfirmation(
   state: JobCancellationState
 ): JobCancellationState {
-  return state.status === "confirming"
-    ? state.previous ?? { status: "idle" }
-    : state;
+  return state.status === "confirming" ? { status: "idle" } : state;
 }
 
 export function prepareJobCancellation(
@@ -405,7 +400,6 @@ export function hasUnresolvedJobCancellationEvidence(
     state.status === "running" ||
     state.status === "unconfirmed" ||
     state.status === "not-tracked" ||
-    (state.status === "confirming" && state.previous !== undefined) ||
     (state.status === "preparing" && state.resume === "unconfirmed")
   );
 }

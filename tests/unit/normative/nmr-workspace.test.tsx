@@ -5366,11 +5366,10 @@ describe("NMR workspace credential and signed workflows", () => {
     const confirm = screen.getByRole("button", {
       name: /Confirm cancellation for job:first/
     });
+    await user.click(confirm);
     fireEvent.click(confirm);
-    fireEvent.click(confirm);
-    fireEvent.click(staleReplace);
-
     await waitFor(() => expect(runJobCancellation).toHaveBeenCalledOnce());
+    fireEvent.click(staleReplace);
     expect(screen.queryByLabelText("Credential JSON")).toBeNull();
   });
 
@@ -5680,7 +5679,10 @@ describe("NMR workspace credential and signed workflows", () => {
       .toBe(false);
     expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
     await user.click(screen.getByLabelText(/job:second/));
-    expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
+    expect(screen.getByRole("button", {
+      name: "Discard cancellation recovery"
+    })).toBeTruthy();
     await user.click(screen.getByLabelText(/job:first/));
     expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Resume same cancellation" }));
@@ -5695,7 +5697,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
   });
 
-  it("preserves a stopped cancellation when a different cancellation is declined", async () => {
+  it("requires explicit recovery discard before a different cancellation", async () => {
     const user = userEvent.setup();
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
@@ -5727,20 +5729,17 @@ describe("NMR workspace credential and signed workflows", () => {
     }));
 
     await user.click(screen.getByLabelText(/job:second/));
-    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
-    await user.click(screen.getByRole("button", { name: "Keep Job" }));
-
+    expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
     expect(screen.getByRole("button", {
       name: "Resume same cancellation"
     })).toBeTruthy();
-    const restoredOutcome = screen.getByText(
-      /No longer retrying this cancellation/
-    ).closest('[tabindex="-1"]');
-    expect(restoredOutcome).not.toBeNull();
+    await user.click(screen.getByRole("button", {
+      name: "Discard cancellation recovery"
+    }));
+    expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
     expect(
       (screen.getByLabelText("Request and response details") as HTMLTextAreaElement).value
-    ).toContain('"cause": "network-error"');
-    expect(document.activeElement).toBe(restoredOutcome);
+    ).not.toContain('"cause": "network-error"');
   });
 
   it("preserves a stopped cancellation when origin change dismisses another confirmation", async () => {
@@ -5776,7 +5775,6 @@ describe("NMR workspace credential and signed workflows", () => {
       name: "Stop tracking cancellation"
     }));
     await user.click(screen.getByLabelText(/job:second/));
-    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
 
     rerender(
       <NmrWorkspace
@@ -5796,7 +5794,6 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(
       (screen.getByLabelText("Request and response details") as HTMLTextAreaElement).value
     ).toContain('"cause": "network-error"');
-    expect(document.activeElement).toBe(restoredOutcome);
   });
 
   it("clears a resolved cancellation when API authority changes", async () => {
@@ -5883,7 +5880,6 @@ describe("NMR workspace credential and signed workflows", () => {
       name: "Stop tracking cancellation"
     }));
     await user.click(screen.getByLabelText(/job:second/));
-    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
 
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     const competingFocus = document.createElement("button");
@@ -5902,7 +5898,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it("abandons a stopped cancellation only when a different one is confirmed", async () => {
+  it("starts a different cancellation only after explicit recovery discard", async () => {
     const user = userEvent.setup();
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
@@ -5936,13 +5932,10 @@ describe("NMR workspace credential and signed workflows", () => {
       name: "Stop tracking cancellation"
     }));
     await user.click(screen.getByLabelText(/job:second/));
+    await user.click(screen.getByRole("button", {
+      name: "Discard cancellation recovery"
+    }));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
-
-    expect(within(
-      screen.getByRole("region", { name: "Job lifecycle" })
-    ).getByRole("alert").textContent).toContain(
-      "abandon recovery and evidence for the unresolved cancellation of job:first"
-    );
 
     await user.click(screen.getByRole("button", {
       name: /Confirm cancellation for job:second/

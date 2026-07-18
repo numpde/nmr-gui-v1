@@ -79,10 +79,7 @@ export function jobCancellationTarget(
 ): JobCancellationTarget | undefined {
   const target = submittedJobTarget(authority);
   return target !== undefined &&
-    jobCancellationCanBeginConfirmation(
-      authority.cancellation,
-      target.jobRef
-    )
+    jobCancellationCanBeginConfirmation(authority.cancellation)
     ? target
     : undefined;
 }
