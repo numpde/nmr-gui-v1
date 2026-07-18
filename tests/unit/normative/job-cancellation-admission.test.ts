@@ -8,6 +8,7 @@ import { requirePrincipalRef } from "../../../src/api/principal-ref";
 import { requireProjectRef } from "../../../src/api/project-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import {
+  admitPreparedJobCancellation,
   admitJobCancellationTarget,
   beginAdmittedJobCancellation,
   currentJobCancellationObservation,
@@ -148,6 +149,48 @@ describe("Job-cancellation admission", () => {
         { ...SCOPE, credentialRevision: 2 }
       )
     }))).toBeUndefined();
+  });
+
+  it("re-admits preparation only while selected Job authority remains current", () => {
+    const initialAuthority = authority();
+    const confirming = beginAdmittedJobCancellation(
+      initialAuthority,
+      jobCancellationTarget(initialAuthority)!
+    )!;
+    const preparing = prepareCurrentJobCancellation(authority({
+      cancellation: confirming
+    }))!;
+
+    expect(admitPreparedJobCancellation(authority({
+      cancellation: preparing
+    }), preparing)).toBe(preparing);
+    expect(admitPreparedJobCancellation(authority({
+      cancellation: preparing,
+      selectedJob: Object.freeze({
+        ...selectedJob()!,
+        observation: "retained" as const
+      })
+    }), preparing)).toBeUndefined();
+    expect(admitPreparedJobCancellation(authority({
+      cancellation: preparing,
+      selectedJob: selectedJob("cancelled")
+    }), preparing)).toBeUndefined();
+    expect(admitPreparedJobCancellation(authority(), preparing))
+      .toBeUndefined();
+
+    const retry = Object.freeze({
+      actorRef: SCOPE.principalRef,
+      apiOrigin: SCOPE.apiOrigin,
+      credentialRevision: SCOPE.credentialRevision,
+      jobRef: JOB_REF,
+      projectRef: SCOPE.projectRef,
+      status: "preparing" as const,
+      resume: "unconfirmed" as const
+    });
+    expect(admitPreparedJobCancellation(authority({
+      cancellation: retry,
+      selectedJob: undefined
+    }), retry)).toBe(retry);
   });
 
   it("observes cancellation lifecycle only from the current Job-list epoch", () => {

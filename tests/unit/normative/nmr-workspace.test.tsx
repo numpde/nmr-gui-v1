@@ -6833,6 +6833,59 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.queryByRole("button", { name: "Stop waiting" })).toBeNull();
   });
 
+  it("does not hand off cancellation after Job authority becomes retained", async () => {
+    const user = userEvent.setup();
+    let releaseCancellationSigning!: () => void;
+    const signSigningMaterial = vi.fn(
+      async (
+        credential: ImportedSigningCredential,
+        material: Awaited<ReturnType<typeof buildRfc9421SigningMaterial>>
+      ) => {
+        if (material.method === "PUT") {
+          await new Promise<void>((resolve) => {
+            releaseCancellationSigning = resolve;
+          });
+        }
+        return signRfc9421SigningMaterial(credential, material);
+      }
+    );
+    const runJobList = vi
+      .fn<() => Promise<JobListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [jobItem("job:first")])
+      })
+      .mockImplementationOnce(() => new Promise(() => {}));
+    const runJobCancellation = vi.fn();
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      signSigningMaterial,
+      runJobList,
+      runJobCancellation
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
+    await user.click(screen.getByRole("button", {
+      name: /Confirm cancellation for job:first/
+    }));
+    await screen.findByRole("button", { name: "Cancel preparation" });
+
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await act(async () => {
+      releaseCancellationSigning();
+      await Promise.resolve();
+    });
+
+    expect(runJobCancellation).not.toHaveBeenCalled();
+    expect(await screen.findByText(
+      /Cancellation authority changed before request handoff/
+    )).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Stop waiting" })).toBeNull();
+  });
+
   it("stops waiting locally without claiming the cancellation stopped", async () => {
     const user = userEvent.setup();
     let cancellationSignal: AbortSignal | undefined;

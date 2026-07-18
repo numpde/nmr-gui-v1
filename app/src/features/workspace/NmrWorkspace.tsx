@@ -74,6 +74,7 @@ import {
   type JobCancellationState
 } from "./job-cancellation-workflow";
 import {
+  admitPreparedJobCancellation,
   beginAdmittedJobCancellation,
   currentJobCancellationObservation,
   jobCancellationTarget,
@@ -2447,6 +2448,10 @@ export function NmrWorkspace({
       const handoffCredential = readCredentialContext();
       const handoffProjectScope = readCurrentProjectScope();
       if (
+        admitPreparedJobCancellation(
+          readJobCancellationAuthority(),
+          preparing
+        ) === undefined ||
         readCredentialImportOpen() ||
         apiClientRef.current.origin !== currentApiClient.origin ||
         handoffCredential.revision !== currentCredential.revision ||

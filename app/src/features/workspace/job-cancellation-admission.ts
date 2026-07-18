@@ -3,6 +3,7 @@ import {
   beginJobCancellationConfirmation,
   jobCancellationAttempt,
   jobCancellationCanBeginConfirmation,
+  jobCancellationProjectScope,
   prepareJobCancellation,
   type JobCancellationObservation,
   type JobCancellationPreparing,
@@ -123,5 +124,31 @@ export function prepareCurrentJobCancellation(
     confirmation.intent.jobRef === target.jobRef &&
     sameProjectRequestScope(confirmation.intent.scope, target.scope)
     ? prepareJobCancellation(confirmation)
+    : undefined;
+}
+
+export function admitPreparedJobCancellation(
+  authority: JobCancellationAuthority,
+  candidate: JobCancellationPreparing
+): JobCancellationPreparing | undefined {
+  if (
+    authority.cancellation !== candidate ||
+    authority.scope === undefined ||
+    !authority.credentialReady ||
+    authority.credentialImportOpen ||
+    !sameProjectRequestScope(
+      authority.scope,
+      jobCancellationProjectScope(candidate)
+    )
+  ) return undefined;
+  if (candidate.resume === "unconfirmed") return candidate;
+  const target = submittedJobTarget(authority);
+  return target !== undefined &&
+      target.jobRef === candidate.jobRef &&
+      sameProjectRequestScope(
+        target.scope,
+        jobCancellationProjectScope(candidate)
+      )
+    ? candidate
     : undefined;
 }
