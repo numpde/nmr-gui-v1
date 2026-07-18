@@ -75,7 +75,7 @@ export type ProblemResponseContractIssue =
 
 export type ProblemResponseEvidence = Readonly<{
   problem: ApiProblem;
-  problemSource?: DecodedProblemResponse["source"];
+  problemSource: DecodedProblemResponse["source"];
   contractIssues?: readonly ProblemResponseContractIssue[];
 }>;
 
@@ -117,9 +117,7 @@ export function problemResponseEvidence(
 ): ProblemResponseEvidence {
   return Object.freeze({
     problem: Object.freeze({ ...response.problem }),
-    ...(response.problemSource === undefined
-      ? {}
-      : { problemSource: response.problemSource }),
+    problemSource: response.problemSource,
     ...(response.contractIssues === undefined
       ? {}
       : { contractIssues: Object.freeze([...response.contractIssues]) })

@@ -230,7 +230,8 @@ describe("Job-cancellation workflow", () => {
       status: "rejected",
       cause: "authentication-failure",
       httpStatus: 401,
-      problem: { status: 401, title: "Denied" }
+      problem: { status: 401, title: "Denied" },
+      problemSource: "problem-json"
     })).toMatchObject({
       ...ATTEMPT,
       status: "rejected",
@@ -241,7 +242,8 @@ describe("Job-cancellation workflow", () => {
       status: "rejected",
       cause: "request-headers-too-large",
       httpStatus: 431,
-      problem: { status: 431, title: "Request headers too large" }
+      problem: { status: 431, title: "Request headers too large" },
+      problemSource: "problem-json"
     })).toMatchObject({
       ...ATTEMPT,
       status: "rejected",
@@ -264,7 +266,8 @@ describe("Job-cancellation workflow", () => {
       status: "rejected",
       cause: "denied",
       httpStatus: 403,
-      problem: { status: 403, title: "Different principal" }
+      problem: { status: 403, title: "Different principal" },
+      problemSource: "problem-json"
     })).toMatchObject({
       ...ATTEMPT,
       status: "unconfirmed",

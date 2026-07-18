@@ -626,6 +626,7 @@ describe("job-create API transport", () => {
       status: "rejected",
       httpStatus: 401,
       problem: { status: 401, title: "HTTP 401", requestId: "request:test" },
+      problemSource: "fallback",
       contractIssues: ["body"]
     });
   });
@@ -647,6 +648,7 @@ describe("job-create API transport", () => {
       cause: "unconfirmed-response",
       httpStatus: 503,
       problem: { status: 503, title: "HTTP 503", requestId: "request:test" },
+      problemSource: "fallback",
       contractIssues: ["cache-control", "body"],
       message: "Job-create acceptance is unconfirmed because the API did not return a definitive outcome. Retry the same submission."
     });
@@ -681,6 +683,7 @@ describe("job-create API transport", () => {
           type: "urn:nmr-api:problem:unconfirmed-test",
           requestId: `req-${httpStatus}`
         },
+        problemSource: "problem-json",
         message:
           "Job-create acceptance is unconfirmed because the API did not return a definitive outcome. Retry the same submission."
       });
@@ -768,7 +771,8 @@ describe("job-create API transport", () => {
     ).resolves.toEqual({
       status: "rejected",
       httpStatus: 401,
-      problem: { status: 401, title: "Invalid signature", type: "urn:nmr-api:problem:invalid-signature", requestId: "req-401" }
+      problem: { status: 401, title: "Invalid signature", type: "urn:nmr-api:problem:invalid-signature", requestId: "req-401" },
+      problemSource: "problem-json"
     });
     await expect(
       runJobCreate(signedJobCreateRequest(), authorizationDenied)
@@ -780,7 +784,8 @@ describe("job-create API transport", () => {
         title: "Authorization denied",
         type: "urn:nmr-api:problem:authorization-denied",
         requestId: "req-403"
-      }
+      },
+      problemSource: "problem-json"
     });
   });
 
@@ -805,6 +810,7 @@ describe("job-create API transport", () => {
       cause: "unconfirmed-response",
       httpStatus: 502,
       problem: { status: 502, title: "HTTP 502" },
+      problemSource: "fallback",
       contractIssues: ["cache-control", "content-type", "request-id"],
       message: "Job-create acceptance is unconfirmed because the API did not return a definitive outcome. Retry the same submission."
     });

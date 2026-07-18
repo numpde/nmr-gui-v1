@@ -480,7 +480,8 @@ describe("Job-create workflow", () => {
       {
         status: "rejected",
         httpStatus: 403,
-        problem: { status: 403, title: "Different principal" }
+        problem: { status: 403, title: "Different principal" },
+        problemSource: "problem-json"
       },
       String
     );
@@ -565,7 +566,8 @@ describe("Job-create workflow", () => {
       {
         status: "rejected",
         httpStatus: 403,
-        problem: { status: 403, title: "Different principal" }
+        problem: { status: 403, title: "Different principal" },
+        problemSource: "problem-json"
       },
       String
     );
@@ -627,7 +629,8 @@ describe("Job-create workflow", () => {
         {
           status: "rejected",
           httpStatus: 409,
-          problem: { status: 409, title: "Operation conflict" }
+          problem: { status: 409, title: "Operation conflict" },
+          problemSource: "problem-json"
         },
         String
       )
@@ -647,7 +650,8 @@ describe("Job-create workflow", () => {
       {
         status: "rejected",
         httpStatus: 409,
-        problem: { status: 409, title: "Operation conflict" }
+        problem: { status: 409, title: "Operation conflict" },
+        problemSource: "problem-json"
       },
       String
     );
@@ -742,7 +746,8 @@ describe("Job-create workflow", () => {
       {
         status: "rejected",
         httpStatus: 409,
-        problem: { status: 409, title: "Operation conflict" }
+        problem: { status: 409, title: "Operation conflict" },
+        problemSource: "problem-json"
       },
       String
     );
@@ -798,7 +803,8 @@ describe("Job-create workflow", () => {
       {
         status: "rejected",
         httpStatus: 409,
-        problem: { status: 409, title: "Operation conflict" }
+        problem: { status: 409, title: "Operation conflict" },
+        problemSource: "problem-json"
       },
       String
     );

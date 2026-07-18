@@ -36,6 +36,7 @@ describe("developer request evidence", () => {
         kind: "response",
         status: 502,
         summary: "Bad gateway",
+        problemSource: "fallback",
         contractIssues
       }
     });
@@ -61,14 +62,16 @@ describe("developer request evidence", () => {
         title: "Denied project:alpha",
         requestId: "request:project:alpha",
         code: "authorization_denied"
-      }
+      },
+      problemSource: "problem-json"
     }, ["project:alpha"])).toEqual({
       outcome: {
         kind: "response",
         status: 401,
         summary: "Denied [redacted]",
         requestId: "request:[redacted]",
-        code: "authorization_denied"
+        code: "authorization_denied",
+        problemSource: "problem-json"
       }
     });
   });

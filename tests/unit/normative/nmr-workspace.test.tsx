@@ -1360,17 +1360,20 @@ describe("NMR workspace credential and signed workflows", () => {
           status: 403,
           title: "Authorization denied",
           type: "urn:nmr-api:problem:authorization-denied"
-        }
+        },
+        problemSource: "problem-json"
       },
       {
         status: "authentication-failure",
         httpStatus: 401,
-        problem: { status: 401, title: "Invalid signature" }
+        problem: { status: 401, title: "Invalid signature" },
+        problemSource: "problem-json"
       },
       {
         status: "authentication-failure",
         httpStatus: 401,
-        problem: { status: 401, title: "Signature expired" }
+        problem: { status: 401, title: "Signature expired" },
+        problemSource: "problem-json"
       }
     ];
     const runAuthenticationVerification = vi.fn(
@@ -1424,6 +1427,7 @@ describe("NMR workspace credential and signed workflows", () => {
           type: "urn:nmr-edge:problem:upstream-unavailable",
           detail: "The API is unavailable or is not connected to the edge network."
         },
+        problemSource: "informative-problem-json",
         contractIssues: ["request-id", "body"]
       })
     );
@@ -1715,7 +1719,8 @@ describe("NMR workspace credential and signed workflows", () => {
       problem: {
         status: 401,
         title: `Denied ${CREDENTIAL_ID} project:alpha project%3Aalpha sig-abc=:secret:`,
-      }
+      },
+      problemSource: "problem-json"
     }));
     render(
       <NmrWorkspace
@@ -2415,6 +2420,7 @@ describe("NMR workspace credential and signed workflows", () => {
         title: "Service unavailable",
         requestId: "request:job-create-503"
       },
+      problemSource: "problem-json",
       message:
         "The API returned a server error before acceptance could be confirmed. The job may still have been accepted."
     }));
@@ -2472,6 +2478,7 @@ describe("NMR workspace credential and signed workflows", () => {
         title: "Service unavailable",
         requestId: "request:retry-cancel"
       },
+      problemSource: "problem-json",
       message: "The API did not confirm acceptance."
     }));
     render(
@@ -2569,7 +2576,8 @@ describe("NMR workspace credential and signed workflows", () => {
       .mockResolvedValueOnce({
         status: "rejected",
         httpStatus: 403,
-        problem: { status: 403, title: "Different principal" }
+        problem: { status: 403, title: "Different principal" },
+        problemSource: "problem-json"
       });
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobCreate
@@ -2698,7 +2706,8 @@ describe("NMR workspace credential and signed workflows", () => {
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
       status: "rejected",
       httpStatus: 409,
-      problem: { status: 409, title: "Operation fingerprint conflict" }
+      problem: { status: 409, title: "Operation fingerprint conflict" },
+      problemSource: "problem-json"
     }));
     render(
       <NmrWorkspace
@@ -2738,7 +2747,8 @@ describe("NMR workspace credential and signed workflows", () => {
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
       status: "rejected",
       httpStatus: 409,
-      problem: { status: 409, title: "Operation fingerprint conflict" }
+      problem: { status: 409, title: "Operation fingerprint conflict" },
+      problemSource: "problem-json"
     }));
     render(
       <NmrWorkspace
@@ -3061,7 +3071,8 @@ describe("NMR workspace credential and signed workflows", () => {
       const runJobRead = vi.fn(async (): Promise<JobReadResult> => ({
         status: "problem",
         httpStatus,
-        problem: { status: httpStatus, title: "Job not visible" }
+        problem: { status: httpStatus, title: "Job not visible" },
+        problemSource: "problem-json"
       }));
       render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
         runJobCreate,
@@ -3285,7 +3296,8 @@ describe("NMR workspace credential and signed workflows", () => {
       finishObservation({
         status: "problem",
         httpStatus: 404,
-        problem: { status: 404, title: "Job not visible" }
+        problem: { status: 404, title: "Job not visible" },
+        problemSource: "problem-json"
       });
       await Promise.resolve();
     });
@@ -3389,7 +3401,8 @@ describe("NMR workspace credential and signed workflows", () => {
       .mockResolvedValueOnce({
         status: "rejected",
         httpStatus: 409,
-        problem: { status: 409, title: "Temporary conflict" }
+        problem: { status: 409, title: "Temporary conflict" },
+        problemSource: "problem-json"
       })
       .mockResolvedValueOnce({
         status: "committed",
@@ -3465,7 +3478,8 @@ describe("NMR workspace credential and signed workflows", () => {
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
       status: "rejected",
       httpStatus: 409,
-      problem: { status: 409, title: "Temporary conflict" }
+      problem: { status: 409, title: "Temporary conflict" },
+      problemSource: "problem-json"
     }));
     render(
       <NmrWorkspace
@@ -3509,7 +3523,8 @@ describe("NMR workspace credential and signed workflows", () => {
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
       status: "rejected",
       httpStatus: 409,
-      problem: { status: 409, title: "Temporary conflict" }
+      problem: { status: 409, title: "Temporary conflict" },
+      problemSource: "problem-json"
     }));
     render(
       <NmrWorkspace
@@ -3717,7 +3732,8 @@ describe("NMR workspace credential and signed workflows", () => {
           "operation:one",
           "project:alpha"
           ].join(" | ")
-        }
+        },
+        problemSource: "problem-json"
       };
     });
     render(
@@ -3767,7 +3783,8 @@ describe("NMR workspace credential and signed workflows", () => {
       problem: {
         status: 400,
         title: "Invalid project id for job specification"
-      }
+      },
+      problemSource: "problem-json"
     }));
     render(
       <NmrWorkspace
@@ -4057,6 +4074,7 @@ describe("NMR workspace credential and signed workflows", () => {
           title: "Original response",
           requestId: "request:original-attempt"
         },
+        problemSource: "problem-json",
         message: "The original response was ambiguous."
       })
       .mockImplementationOnce(() => new Promise(() => {}));
@@ -4617,7 +4635,8 @@ describe("NMR workspace credential and signed workflows", () => {
       async (): Promise<JobDescriptionUpdateResult> => ({
         status: "rejected",
         httpStatus: 403,
-        problem: { status: 403, title: "Authorization denied" }
+        problem: { status: 403, title: "Authorization denied" },
+        problemSource: "problem-json"
       })
     );
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
@@ -4728,7 +4747,8 @@ describe("NMR workspace credential and signed workflows", () => {
       .mockResolvedValueOnce({
         status: "rejected",
         httpStatus: 403,
-        problem: { status: 403, title: "Authorization denied" }
+        problem: { status: 403, title: "Authorization denied" },
+        problemSource: "problem-json"
       });
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
@@ -5150,7 +5170,8 @@ describe("NMR workspace credential and signed workflows", () => {
           status: 503,
           title: "Job page page_two failed.",
           requestId: "request:page_two"
-        }
+        },
+        problemSource: "problem-json"
       })
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [jobItem("job:second")], null) });
     const buildJobListUrl = vi.fn((_client, query) => {
@@ -6265,7 +6286,8 @@ describe("NMR workspace credential and signed workflows", () => {
         status: "rejected",
         cause: "authentication-failure",
         httpStatus: 401,
-        problem: { status: 401, title: "Authentication failed" }
+        problem: { status: 401, title: "Authentication failed" },
+        problemSource: "problem-json"
       });
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
@@ -6467,6 +6489,7 @@ describe("NMR workspace credential and signed workflows", () => {
       cause: "denied",
       httpStatus: 403,
       problem: { status: 403, title: "Forbidden" },
+      problemSource: "problem-json",
       contractIssues: ["cache-control"]
     }));
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
@@ -7133,7 +7156,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const runJobAnalysisResultRead = vi.fn(async (
       _request: unknown,
       _expected: unknown
-    ): Promise<JobAnalysisResultReadResult> => ({ status: "problem", httpStatus: 502, problem: { status: 502, title: `Failed ${resultRef}` } }));
+    ): Promise<JobAnalysisResultReadResult> => ({ status: "problem", httpStatus: 502, problem: { status: 502, title: `Failed ${resultRef}` }, problemSource: "fallback" }));
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList, runJobAnalysisResultRead }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);

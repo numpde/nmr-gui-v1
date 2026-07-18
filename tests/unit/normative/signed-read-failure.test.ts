@@ -54,6 +54,7 @@ describe("signed read failure mapping", () => {
     const problem = (httpStatus: number) => ({
       kind: "problem" as const,
       httpStatus,
+      problemSource: "problem-json" as const,
       problem: {
         status: httpStatus,
         title: "Denied",
@@ -66,18 +67,21 @@ describe("signed read failure mapping", () => {
       status: "authentication-failure",
       httpStatus: 401,
       problem: problem(401).problem,
+      problemSource: "problem-json",
       contractIssues: ["cache-control"]
     });
     expect(mapSignedReadFailure(problem(403), MESSAGES)).toEqual({
       status: "problem",
       httpStatus: 403,
       problem: problem(403).problem,
+      problemSource: "problem-json",
       contractIssues: ["cache-control"]
     });
     expect(mapSignedReadFailure(problem(503), MESSAGES)).toEqual({
       status: "problem",
       httpStatus: 503,
       problem: problem(503).problem,
+      problemSource: "problem-json",
       contractIssues: ["cache-control"]
     });
 

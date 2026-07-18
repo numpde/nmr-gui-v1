@@ -637,7 +637,8 @@ describe("job-list API transport", () => {
     ).resolves.toEqual({
       status: "authentication-failure",
       httpStatus: 401,
-      problem: { status: 401, title: "Invalid signature", type: "urn:nmr-api:problem:invalid-signature", requestId: "req-401" }
+      problem: { status: 401, title: "Invalid signature", type: "urn:nmr-api:problem:invalid-signature", requestId: "req-401" },
+      problemSource: "problem-json"
     });
     await expect(
       runJobList(signedJobListRequest(), authorizationDenied)
@@ -649,7 +650,8 @@ describe("job-list API transport", () => {
         title: "Authorization denied",
         type: "urn:nmr-api:problem:authorization-denied",
         requestId: "req-403"
-      }
+      },
+      problemSource: "problem-json"
     });
   });
 
@@ -673,6 +675,7 @@ describe("job-list API transport", () => {
       status: "problem",
       httpStatus: 502,
       problem: { status: 502, title: "HTTP 502" },
+      problemSource: "fallback",
       contractIssues: ["cache-control", "content-type", "request-id"]
     });
     await expect(

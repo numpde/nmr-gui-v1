@@ -37,6 +37,7 @@ export type DeveloperOutcome =
       summary: string;
       requestId?: string;
       code?: string;
+      problemSource: ProblemResponseEvidence["problemSource"];
       contractIssues?: ProblemResponseEvidence["contractIssues"];
     }
   | {
@@ -453,6 +454,7 @@ function developerResponseOutcome(
       kind: "response",
       status,
       summary: redactText(problemSummary(problem), secrets),
+      problemSource: response.problemSource,
       ...(problem.requestId === undefined
         ? {}
         : { requestId: redactText(problem.requestId, secrets) }),
