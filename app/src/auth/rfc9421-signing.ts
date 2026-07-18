@@ -36,7 +36,7 @@ type Rfc9421OptionalHeaders = Readonly<
   Partial<Record<(typeof OPTIONAL_COMPONENTS)[number], string>>
 >;
 
-type Rfc9421SigningInput = {
+type Rfc9421SigningInput = Readonly<{
   method: string;
   url: string;
   credentialId: string;
@@ -45,18 +45,18 @@ type Rfc9421SigningInput = {
   optionalHeaders?: Rfc9421OptionalHeaders;
   nonce?: RequestNonce;
   timestamps?: Readonly<SignatureTimestamps>;
-};
+}>;
 
-type Rfc9421SignedRequest = {
+type Rfc9421SignedRequest = Readonly<{
   method: string;
   url: string;
-  headers: Record<string, string>;
+  headers: Readonly<Record<string, string>>;
   body?: SignableBody;
-  coveredComponents: string[];
+  coveredComponents: readonly string[];
   nonce: string;
   created: number;
   expires: number;
-};
+}>;
 
 type DerivedTarget = {
   authority: string;
@@ -113,6 +113,7 @@ class Rfc9421SigningMaterial {
   static async build(
     input: Rfc9421SigningInput
   ): Promise<Rfc9421SigningMaterial> {
+    const url = input.url;
     const body =
       input.body === undefined || typeof input.body === "string"
         ? input.body
@@ -128,7 +129,7 @@ class Rfc9421SigningMaterial {
           expires: input.timestamps.expires
         };
     const method = normalizeMethod(input.method);
-    const target = deriveHttpsTarget(input.url);
+    const target = deriveHttpsTarget(url);
     const credentialId = validateCredentialId(input.credentialId);
     const nonce = requireRequestNonceValue(nonceInput);
     const timestamps = requireSignatureTimestamps(timestampsInput);
@@ -159,7 +160,7 @@ class Rfc9421SigningMaterial {
       CONSTRUCTION_TOKEN,
       {
         method,
-        url: input.url,
+        url,
         credentialId,
         coveredComponents,
         signatureInputMember,
@@ -187,14 +188,14 @@ class Rfc9421SigningMaterial {
       new TextEncoder().encode(this.signatureBase)
     );
 
-    return {
+    return Object.freeze({
       method: this.method,
       url: this.url,
-      headers: {
+      headers: Object.freeze({
         ...this.headers,
         "Signature-Input": this.signatureInputHeader,
         Signature: `${SIGNATURE_LABEL}=:${base64Encode(signature)}:`
-      },
+      }),
       ...(this.#body === undefined
         ? {}
         : {
@@ -203,11 +204,11 @@ class Rfc9421SigningMaterial {
                 ? this.#body
                 : new Uint8Array(this.#body)
           }),
-      coveredComponents: [...this.coveredComponents],
+      coveredComponents: Object.freeze([...this.coveredComponents]),
       nonce: this.nonce,
       created: this.timestamps.created,
       expires: this.timestamps.expires
-    };
+    });
   }
 }
 

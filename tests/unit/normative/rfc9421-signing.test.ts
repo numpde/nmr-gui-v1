@@ -186,23 +186,25 @@ describe("RFC 9421 signing", () => {
     const body = new TextEncoder().encode(BODY);
     const optionalHeaders = { "if-none-match": "*" };
     const timestamps = { ...TIMESTAMPS };
+    const input = {
+      method: "PUT" as const,
+      url: "https://api.example.test/v1/jobs/job:snapshot",
+      credentialId: "credential:nmr-dev-ed25519",
+      body,
+      contentType: "application/json",
+      optionalHeaders,
+      nonce: NONCE,
+      timestamps
+    };
 
     try {
-      const materialPromise = buildRfc9421SigningMaterial({
-        method: "PUT",
-        url: "https://api.example.test/v1/jobs/job:snapshot",
-        credentialId: "credential:nmr-dev-ed25519",
-        body,
-        contentType: "application/json",
-        optionalHeaders,
-        nonce: NONCE,
-        timestamps
-      });
+      const materialPromise = buildRfc9421SigningMaterial(input);
       await digestStartedPromise;
 
       body[0] = 0;
       optionalHeaders["if-none-match"] = "drifted";
       timestamps.created = 0;
+      input.url = "https://attacker.example/v1/jobs/job:drifted";
       releaseDigest();
 
       const material = await materialPromise;
@@ -212,6 +214,9 @@ describe("RFC 9421 signing", () => {
         "If-None-Match": "*"
       });
       expect(material.nonce).toBe(NONCE);
+      expect(material.url).toBe(
+        "https://api.example.test/v1/jobs/job:snapshot"
+      );
       expect(material.timestamps).toEqual(TIMESTAMPS);
       expect(material.signatureBase).toContain('"if-none-match": *');
     } finally {
@@ -260,6 +265,9 @@ describe("RFC 9421 signing", () => {
       material
     );
     expect(signedAfterMutation).toEqual(signedBeforeMutation);
+    expect(Object.isFrozen(signedAfterMutation)).toBe(true);
+    expect(Object.isFrozen(signedAfterMutation.headers)).toBe(true);
+    expect(Object.isFrozen(signedAfterMutation.coveredComponents)).toBe(true);
   });
 
   it("rejects signing keys that violate the imported credential invariant", async () => {
