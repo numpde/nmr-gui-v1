@@ -116,6 +116,22 @@ function invalidUtf8Json(jsonText: string): Uint8Array {
 }
 
 describe("job-create API transport", () => {
+  it("pins expected actor evidence before transport handoff", async () => {
+    const signedRequest = signedJobCreateRequest();
+    let release!: (response: Response) => void;
+    const pending = runJobCreate(
+      signedRequest,
+      vi.fn(() => new Promise<Response>((resolve) => { release = resolve; }))
+    );
+    signedRequest.expectedActorRef = "principal:other";
+    release(new Response(validJobCreateResponse(), {
+      status: 201,
+      headers: { "content-type": "application/json", "cache-control": "no-store" }
+    }));
+
+    await expect(pending).resolves.toMatchObject({ status: "committed" });
+  });
+
   it("fingerprints one request snapshot across asynchronous digests", async () => {
     const request = {
       jobRef: JOB_REF,
@@ -426,7 +442,7 @@ describe("job-create API transport", () => {
     );
     const digestSpy = vi
       .spyOn(globalThis.crypto.subtle, "digest")
-      .mockRejectedValueOnce(new Error("digest unavailable"));
+      .mockRejectedValueOnce(new DOMException("digest unavailable", "OperationError"));
     try {
       await expect(
         runJobCreate(signedJobCreateRequest(), fetchImpl)
@@ -438,6 +454,22 @@ describe("job-create API transport", () => {
           "This client could not verify the Job-create receipt, so acceptance is unconfirmed. Retry the same submission."
       });
       expect(fetchImpl).toHaveBeenCalledOnce();
+    } finally {
+      digestSpy.mockRestore();
+    }
+  });
+
+  it("does not launder an unexpected fingerprint defect as uncertainty", async () => {
+    const defect = new Error("fingerprint invariant failed");
+    const digestSpy = vi.spyOn(globalThis.crypto.subtle, "digest").mockRejectedValueOnce(defect);
+    try {
+      await expect(runJobCreate(
+        signedJobCreateRequest(),
+        vi.fn(async () => new Response(validJobCreateResponse(), {
+          status: 201,
+          headers: { "content-type": "application/json", "cache-control": "no-store" }
+        }))
+      )).rejects.toBe(defect);
     } finally {
       digestSpy.mockRestore();
     }

@@ -84,6 +84,22 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 describe("Job-description update", () => {
+  it("pins selected Job evidence before transport handoff", async () => {
+    const signedRequest = request();
+    let release!: (response: Response) => void;
+    const pending = runJobDescriptionUpdate(
+      signedRequest,
+      vi.fn(() => new Promise<Response>((resolve) => { release = resolve; }))
+    );
+    signedRequest.expectedJob = parseJobSnapshot(responseJob("Replacement"))!;
+    release(jsonResponse({
+      schema_id: JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID,
+      job: responseJob()
+    }));
+
+    await expect(pending).resolves.toMatchObject({ status: "success" });
+  });
+
   it("derives one content-bearing PATCH from the public contract", () => {
     expect(getJobDescriptionUpdateOperation()).toEqual({
       method: "PATCH",

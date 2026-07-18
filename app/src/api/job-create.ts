@@ -38,6 +38,7 @@ import {
 } from "./signed-fetch-transport";
 import {
   isSha256Fingerprint,
+  Sha256FingerprintUnavailableError,
   type Sha256Fingerprint
 } from "./sha256-fingerprint";
 
@@ -99,6 +100,7 @@ export async function runJobCreate(
 ): Promise<JobCreateResult> {
   const operation = getJobCreateOperation();
   const expectedRequest = requestFromSignedRequest(request);
+  const expectedActorRef = request.expectedActorRef;
   const result = await executeSignedJsonFetch(
     request,
     operation.method,
@@ -110,7 +112,7 @@ export async function runJobCreate(
       result.httpStatus,
       result.bodyText,
       expectedRequest,
-      request.expectedActorRef
+      expectedActorRef
     );
   }
   if (result.kind === "malformed-response") {
@@ -194,8 +196,11 @@ async function decodeJobCreateSuccess(
   let expectedFingerprints: JobCreateFingerprints;
   try {
     expectedFingerprints = await jobCreateFingerprints(expectedRequest);
-  } catch {
-    return responseProcessingFailure(httpStatus);
+  } catch (error) {
+    if (error instanceof Sha256FingerprintUnavailableError) {
+      return responseProcessingFailure(httpStatus);
+    }
+    throw error;
   }
   if (
     response.requestFingerprint !== expectedFingerprints.requestFingerprint ||

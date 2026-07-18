@@ -84,7 +84,8 @@ export async function runJobDescriptionUpdate(
 ): Promise<JobDescriptionUpdateResult> {
   const operation = getJobDescriptionUpdateOperation();
   const { jobRef } = parseJobDescriptionUpdateRequestUrl(request.url);
-  if (request.expectedJob.jobRef !== jobRef) {
+  const expectedJob = Object.freeze({ ...request.expectedJob });
+  if (expectedJob.jobRef !== jobRef) {
     throw new Error(
       "Signed Job-description update must carry the selected Job snapshot."
     );
@@ -100,7 +101,7 @@ export async function runJobDescriptionUpdate(
     return decodeSuccess(
       result.httpStatus,
       result.bodyText,
-      request.expectedJob,
+      expectedJob,
       expected.description
     );
   }

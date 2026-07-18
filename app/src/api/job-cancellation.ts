@@ -30,6 +30,7 @@ import {
 import {
   isSha256Fingerprint,
   sha256Fingerprint,
+  Sha256FingerprintUnavailableError,
   type Sha256Fingerprint
 } from "./sha256-fingerprint";
 import { isJobRef, type JobRef } from "./job-ref";
@@ -222,8 +223,11 @@ async function decodeJobCancellationSuccess(
         schema_id: JOB_CANCELLATION_REQUEST_SCHEMA_ID
       })
     );
-  } catch {
-    return responseProcessingFailure(httpStatus);
+  } catch (error) {
+    if (error instanceof Sha256FingerprintUnavailableError) {
+      return responseProcessingFailure(httpStatus);
+    }
+    throw error;
   }
   return response.requestFingerprint === requestFingerprint
     ? Object.freeze({ status: "committed", httpStatus, response })

@@ -60,6 +60,23 @@ function problem(status: number, title: string): Response {
 }
 
 describe("Job AnalysisResult read API boundary", () => {
+  it("pins selected result evidence before transport handoff", async () => {
+    const selected = { ...expected };
+    let release!: (response: Response) => void;
+    const pending = runJobAnalysisResultRead(
+      request(),
+      selected,
+      vi.fn(() => new Promise<Response>((resolve) => { release = resolve; }))
+    );
+    selected.resultSchemaId = "replacement";
+    release(new Response(body(), {
+      status: 200,
+      headers: { "content-type": "application/json", "cache-control": "no-store" }
+    }));
+
+    await expect(pending).resolves.toMatchObject({ status: "success" });
+  });
+
   it("builds a literal scoped URL and verifies canonical result bytes", async () => {
     expect(buildJobAnalysisResultReadUrl(apiClient, { jobRef: JOB_REF, analysisResultRef: RESULT_REF })).toBe(`https://api.example.test/v1/jobs/job:one/analysis-results/${RESULT_REF}`);
     const result = await runJobAnalysisResultRead(request(), expected, vi.fn(async () => new Response(body(), { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store" } })));
@@ -119,7 +136,7 @@ describe("Job AnalysisResult read API boundary", () => {
   it("reports local fingerprint verification failure without blaming the API", async () => {
     const digestSpy = vi
       .spyOn(globalThis.crypto.subtle, "digest")
-      .mockRejectedValueOnce(new Error("digest unavailable"));
+      .mockRejectedValueOnce(new DOMException("digest unavailable", "OperationError"));
     try {
       await expect(runJobAnalysisResultRead(
         request(),
@@ -137,6 +154,23 @@ describe("Job AnalysisResult read API boundary", () => {
         message:
           "This client could not verify the selected result fingerprint. Retry the result read."
       });
+    } finally {
+      digestSpy.mockRestore();
+    }
+  });
+
+  it("does not launder an unexpected fingerprint defect as a read outcome", async () => {
+    const defect = new Error("fingerprint invariant failed");
+    const digestSpy = vi.spyOn(globalThis.crypto.subtle, "digest").mockRejectedValueOnce(defect);
+    try {
+      await expect(runJobAnalysisResultRead(
+        request(),
+        expected,
+        vi.fn(async () => new Response(body(), {
+          status: 200,
+          headers: { "content-type": "application/json", "cache-control": "no-store" }
+        }))
+      )).rejects.toBe(defect);
     } finally {
       digestSpy.mockRestore();
     }

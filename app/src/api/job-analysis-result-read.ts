@@ -37,6 +37,7 @@ import {
 import {
   isSha256Fingerprint,
   sha256Fingerprint,
+  Sha256FingerprintUnavailableError,
   type Sha256Fingerprint
 } from "./sha256-fingerprint";
 import { isJobRef, type JobRef } from "./job-ref";
@@ -94,9 +95,10 @@ export async function runJobAnalysisResultRead(
 ): Promise<JobAnalysisResultReadResult> {
   const operation = getJobAnalysisResultReadOperation();
   const requestScope = parseJobAnalysisResultReadRequestUrl(request.url);
+  const expectedResult = Object.freeze({ ...expected });
   if (
-    requestScope.jobRef !== expected.jobRef ||
-    requestScope.analysisResultRef !== expected.analysisResultRef
+    requestScope.jobRef !== expectedResult.jobRef ||
+    requestScope.analysisResultRef !== expectedResult.analysisResultRef
   ) {
     throw new Error(
       "Selected AnalysisResult metadata must match the signed read request scope."
@@ -109,7 +111,7 @@ export async function runJobAnalysisResultRead(
     fetchImpl
   );
   if (result.kind === "response") {
-    return decodeSuccess(result.httpStatus, result.bodyText, expected);
+    return decodeSuccess(result.httpStatus, result.bodyText, expectedResult);
   }
   return mapSignedReadFailure(result, FAILURE_MESSAGES);
 }
@@ -154,8 +156,11 @@ async function decodeSuccess(
   try {
     canonicalResultBytes = canonicalBase64Bytes(canonicalResult);
     fingerprint = await sha256Fingerprint(canonicalResultBytes);
-  } catch {
-    return responseProcessingFailure(httpStatus);
+  } catch (error) {
+    if (error instanceof Sha256FingerprintUnavailableError) {
+      return responseProcessingFailure(httpStatus);
+    }
+    throw error;
   }
   if (fingerprint !== value.result_fingerprint) {
     return malformedSuccess(httpStatus);

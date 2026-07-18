@@ -15,6 +15,14 @@ export type Sha256Fingerprint = string & {
   readonly [SHA256_FINGERPRINT_TYPE]: true;
 };
 
+/** Identifies an expected browser WebCrypto capability failure. */
+export class Sha256FingerprintUnavailableError extends Error {
+  constructor(cause: DOMException) {
+    super("SHA-256 fingerprinting is unavailable.", { cause });
+    this.name = "Sha256FingerprintUnavailableError";
+  }
+}
+
 export function isSha256Fingerprint(
   value: unknown
 ): value is Sha256Fingerprint {
@@ -38,10 +46,15 @@ export async function sha256Fingerprint(
     typeof value === "string" ? new TextEncoder().encode(value) : value;
   const digestInput = new Uint8Array(source.byteLength);
   digestInput.set(source);
-  const digest = await globalThis.crypto.subtle.digest(
-    "SHA-256",
-    digestInput.buffer
-  );
+  let digest: ArrayBuffer;
+  try {
+    digest = await globalThis.crypto.subtle.digest("SHA-256", digestInput.buffer);
+  } catch (error) {
+    if (error instanceof DOMException) {
+      throw new Sha256FingerprintUnavailableError(error);
+    }
+    throw error;
+  }
   const hex = Array.from(new Uint8Array(digest), (byte) =>
     byte.toString(16).padStart(2, "0")
   ).join("");

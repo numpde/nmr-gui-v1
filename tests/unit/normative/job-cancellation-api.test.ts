@@ -258,7 +258,7 @@ describe("Job cancellation API", () => {
     );
     const digestSpy = vi
       .spyOn(globalThis.crypto.subtle, "digest")
-      .mockRejectedValueOnce(new Error("digest unavailable"));
+      .mockRejectedValueOnce(new DOMException("digest unavailable", "OperationError"));
     try {
       await expect(runJobCancellation(REQUEST, fetchImpl)).resolves.toMatchObject({
         status: "unconfirmed",
@@ -268,6 +268,19 @@ describe("Job cancellation API", () => {
           "This client could not verify the Job-cancellation receipt, so cancellation is unconfirmed. Retry the same cancellation."
       });
       expect(fetchImpl).toHaveBeenCalledOnce();
+    } finally {
+      digestSpy.mockRestore();
+    }
+  });
+
+  it("does not launder an unexpected fingerprint defect as uncertainty", async () => {
+    const defect = new Error("fingerprint invariant failed");
+    const digestSpy = vi.spyOn(globalThis.crypto.subtle, "digest").mockRejectedValueOnce(defect);
+    try {
+      await expect(runJobCancellation(
+        REQUEST,
+        vi.fn(async () => cancellationResponse({ httpStatus: 201, replayed: false }))
+      )).rejects.toBe(defect);
     } finally {
       digestSpy.mockRestore();
     }
