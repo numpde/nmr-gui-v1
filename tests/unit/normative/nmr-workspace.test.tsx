@@ -6764,6 +6764,9 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(runJobCancellation).not.toHaveBeenCalled();
     expect(screen.queryByText(/unconfirmed/)).toBeNull();
     expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
+    await user.click(screen.getByText("Developer details"));
+    expect(screen.queryByText("job-cancellation · preparing request"))
+      .toBeNull();
     await act(async () => {
       releaseCancellationSigning();
       await Promise.resolve();

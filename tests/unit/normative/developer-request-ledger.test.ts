@@ -160,4 +160,30 @@ describe("developer request ledger", () => {
       first.requestRunId
     );
   });
+
+  it("discards only an unpublished run", () => {
+    type Snapshot = { owner: string; status: string };
+    const { result } = renderHook(() =>
+      useDeveloperRequestLedger<Snapshot>(() => "2026-07-16T16:00:00Z")
+    );
+    let first!: ReturnType<typeof result.current.begin>;
+    let pending!: ReturnType<typeof result.current.begin>;
+
+    act(() => {
+      first = result.current.begin("first");
+      result.current.publish({ owner: "first", status: "sent" }, first);
+      pending = result.current.begin("second");
+      result.current.discardPending(pending);
+      result.current.discardPending(first);
+    });
+
+    expect(result.current.history).toEqual([
+      expect.objectContaining({
+        requestRunId: first.requestRunId,
+        phase: "detailed",
+        snapshot: { owner: "first", status: "sent" }
+      })
+    ]);
+    expect(result.current.focusedRequest).toBeUndefined();
+  });
 });

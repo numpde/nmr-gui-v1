@@ -124,6 +124,31 @@ export function useDeveloperRequestLedger<Snapshot extends OwnedSnapshot>(
     }
   }
 
+  function discardPending(run: DeveloperRequestRun) {
+    let discarded = false;
+    let nextHistory: readonly DeveloperRequestHistoryEntry<Snapshot>[] = [];
+    reviseHistory((current) => {
+      const entry = current.find(
+        (candidate) => candidate.requestRunId === run.requestRunId
+      );
+      if (
+        entry === undefined ||
+        entry.phase !== "pending" ||
+        entry.owner !== run.owner
+      ) return current;
+      discarded = true;
+      nextHistory = Object.freeze(current.filter(
+        (candidate) => candidate.requestRunId !== run.requestRunId
+      ));
+      return nextHistory;
+    });
+    if (discarded && readFocusedRequestRunId() === run.requestRunId) {
+      focus(nextHistory.find(
+        (entry) => entry.phase === "pending"
+      )?.requestRunId ?? null);
+    }
+  }
+
   function revise(
     requestRunId: number,
     owner: Snapshot["owner"],
@@ -160,6 +185,7 @@ export function useDeveloperRequestLedger<Snapshot extends OwnedSnapshot>(
     begin,
     publish,
     publishOrClear,
+    discardPending,
     revise,
     readFocusedRequest,
     clearFocus: () => focus(null),

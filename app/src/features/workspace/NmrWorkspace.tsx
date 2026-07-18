@@ -702,6 +702,7 @@ export function NmrWorkspace({
     begin: beginDeveloperRequestRun,
     publish: publishDeveloperSnapshot,
     publishOrClear: publishDeveloperSnapshotOrClear,
+    discardPending: discardPendingDeveloperRequest,
     revise: revisePublishedDeveloperSnapshot,
     readFocusedRequest: readFocusedDeveloperRequest,
     clearFocus: clearDeveloperRequestFocus,
@@ -713,10 +714,22 @@ export function NmrWorkspace({
   function beginSignedRequest<Owner extends SignedRequestOwner>(
     owner: Owner
   ): SignedRequestRun<Owner> {
-    return {
+    const request = Object.freeze({
       ...beginDeveloperRequestRun(owner),
       lease: signedRequestLifetimes.begin(owner)
-    };
+    });
+    request.lease.signal.addEventListener(
+      "abort",
+      () => discardPendingDeveloperRequest(request),
+      { once: true }
+    );
+    return request;
+  }
+  function releaseSignedRequest(
+    request: SignedRequestRun<SignedRequestOwner>
+  ) {
+    discardPendingDeveloperRequest(request);
+    signedRequestLifetimes.releaseController(request.lease);
   }
   function settleDeveloperRequestWhenAborted<
     Owner extends SignedRequestOwner
@@ -862,7 +875,7 @@ export function NmrWorkspace({
         request
       );
     } finally {
-      signedRequestLifetimes.releaseController(lease);
+      releaseSignedRequest(request);
     }
   }
   const mutationDeveloperEvidence: MutationDeveloperEvidence = {
@@ -2217,7 +2230,7 @@ export function NmrWorkspace({
         ));
       }
     } finally {
-      signedRequestLifetimes.releaseController(request.lease);
+      releaseSignedRequest(request);
     }
   }
 
@@ -2563,7 +2576,7 @@ export function NmrWorkspace({
         discardCancellationEvidence();
       }
     } finally {
-      signedRequestLifetimes.releaseController(workflow);
+      releaseSignedRequest(request);
     }
   }
 
@@ -2905,7 +2918,7 @@ export function NmrWorkspace({
         "Enter a valid HTTPS signing credential before creating a job."
       );
       endJobCreateSigningBeforeHandoff(signing, failed);
-      signedRequestLifetimes.releaseController(workflow);
+      releaseSignedRequest(request);
       return;
     }
     if (currentCredential.principalRef !== signing.attempt.actorRef) {
@@ -2916,7 +2929,7 @@ export function NmrWorkspace({
           `Import a credential for ${signing.attempt.actorRef} before retrying this submission.`
         )
       );
-      signedRequestLifetimes.releaseController(workflow);
+      releaseSignedRequest(request);
       return;
     }
 
@@ -2935,7 +2948,7 @@ export function NmrWorkspace({
         safeJobCreateActionError(error)
       );
       endJobCreateSigningBeforeHandoff(signing, failed);
-      signedRequestLifetimes.releaseController(workflow);
+      releaseSignedRequest(request);
       return;
     }
     if (!signedRequestLifetimes.isCurrent(workflow)) return;
@@ -2955,7 +2968,7 @@ export function NmrWorkspace({
       request
     )) {
       publishSignedRequestSnapshotOrClear(null, request);
-      signedRequestLifetimes.releaseController(workflow);
+      releaseSignedRequest(request);
       return;
     }
     settleDeveloperRequestWhenAborted(requestSnapshot, request);
@@ -2997,7 +3010,7 @@ export function NmrWorkspace({
       }
       return;
     } finally {
-      signedRequestLifetimes.releaseController(workflow);
+      releaseSignedRequest(request);
     }
     if (!signedRequestLifetimes.isCurrent(workflow)) return;
 
@@ -3183,7 +3196,7 @@ export function NmrWorkspace({
         request
       );
     } finally {
-      signedRequestLifetimes.releaseController(workflow);
+      releaseSignedRequest(request);
     }
   }
 
