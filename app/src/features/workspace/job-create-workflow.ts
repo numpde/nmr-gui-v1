@@ -155,6 +155,25 @@ export type JobCreateSettledWorkflow = Extract<
   { tag: "unconfirmed" | "rejected" | "committed" }
 >;
 
+export function committedJobCreateSnapshot(
+  workflow: Extract<JobCreateWorkflow, { tag: "committed" }>
+): JobSnapshot | undefined {
+  if (workflow.response.replayed) return undefined;
+  const request = parseJobCreateBody(workflow.attempt.body);
+  return Object.freeze({
+    actorRef: workflow.response.actorRef,
+    analysisKindRef: workflow.response.analysisKindRef,
+    createdAt: workflow.response.createdAt,
+    description: request.description,
+    jobRef: workflow.response.jobRef,
+    operationRef: workflow.response.operationRef,
+    projectRef: workflow.response.projectRef,
+    requestFingerprint: workflow.response.requestFingerprint,
+    specificationFingerprint: workflow.response.specificationFingerprint,
+    state: "submitted"
+  });
+}
+
 export function createJobCreateWorkflow(
   draft: JobCreateDraft
 ): JobCreateEditingWorkflow {

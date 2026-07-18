@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { JOB_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import { requireAnalysisKindRef } from "../../../src/api/analysis-kind-ref";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireJobDescription } from "../../../src/api/job-description";
@@ -18,7 +17,12 @@ import {
 } from "../../../src/features/workspace/job-cancellation-admission";
 import type { JobCancellationState } from "../../../src/features/workspace/job-cancellation-workflow";
 import type { JobListState } from "../../../src/features/workspace/job-list-state";
+import { JOB_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import type { ProjectRequestScope } from "../../../src/features/workspace/project-request-scope";
+import {
+  selectJobSnapshot,
+  type SelectedJobState
+} from "../../../src/features/workspace/selected-job-state";
 
 const JOB_REF = requireJobRef("test Job", "job:one");
 const OTHER_JOB_REF = requireJobRef("test Job", "job:other");
@@ -33,7 +37,31 @@ const FINGERPRINT = requireSha256Fingerprint(
   `sha256:${"a".repeat(64)}`
 );
 
+function selectedJob(
+  state: "submitted" | "cancelled" = "submitted",
+  jobRef = JOB_REF,
+  scope = SCOPE
+): SelectedJobState {
+  return selectJobSnapshot(scope, {
+        actorRef: requirePrincipalRef("test principal", SCOPE.principalRef),
+        analysisKindRef: requireAnalysisKindRef("test AnalysisKind", "nmr"),
+        createdAt: "2026-07-16T00:00:00Z",
+        description: requireJobDescription(
+          "test Job description",
+          "Proton reference calculation"
+        ),
+        jobRef,
+        operationRef: requireOperationRef("test operation", "operation:one"),
+        projectRef: scope.projectRef,
+        requestFingerprint: FINGERPRINT,
+        specificationFingerprint: FINGERPRINT,
+        state
+      });
+}
+
 function list(state: "submitted" | "cancelled" = "submitted"): JobListState {
+  const selected = selectedJob(state);
+  if (selected === undefined) throw new Error("Expected Job fixture.");
   return {
     status: "success",
     ...SCOPE,
@@ -43,21 +71,7 @@ function list(state: "submitted" | "cancelled" = "submitted"): JobListState {
       schemaId: JOB_LIST_RESPONSE_SCHEMA_ID,
       projectRef: SCOPE.projectRef,
       nextCursor: null,
-      jobs: [{
-        actorRef: requirePrincipalRef("test principal", SCOPE.principalRef),
-        analysisKindRef: requireAnalysisKindRef("test AnalysisKind", "nmr"),
-        createdAt: "2026-07-16T00:00:00Z",
-        description: requireJobDescription(
-          "test Job description",
-          "Proton reference calculation"
-        ),
-        jobRef: JOB_REF,
-        operationRef: requireOperationRef("test operation", "operation:one"),
-        projectRef: SCOPE.projectRef,
-        requestFingerprint: FINGERPRINT,
-        specificationFingerprint: FINGERPRINT,
-        state
-      }]
+      jobs: [selected.snapshot]
     }
   };
 }
@@ -67,23 +81,11 @@ function authority(
 ): JobCancellationAuthority {
   return {
     scope: SCOPE,
-    jobList: list(),
-    selectedJobRef: JOB_REF,
+    selectedJob: selectedJob(),
     cancellation: { status: "idle" },
     credentialReady: true,
     credentialImportOpen: false,
     ...overrides
-  };
-}
-
-function runningList(): JobListState {
-  const current = list();
-  if (current.status !== "success") throw new Error("Expected success fixture.");
-  return {
-    status: "running",
-    ...SCOPE,
-    response: current.response,
-    cursorHistory: []
   };
 }
 
@@ -103,9 +105,12 @@ describe("Job-cancellation admission", () => {
     { scope: undefined },
     { credentialReady: false },
     { credentialImportOpen: true },
-    { selectedJobRef: OTHER_JOB_REF },
-    { jobList: list("cancelled") },
-    { jobList: runningList() },
+    { selectedJob: selectedJob("cancelled") },
+    { selectedJob: Object.freeze({
+        ...selectedJob()!,
+        observation: "conflicted" as const
+      }) },
+    { selectedJob: undefined },
     { cancellation: { status: "unconfirmed", actorRef: SCOPE.principalRef, apiOrigin: SCOPE.apiOrigin, credentialRevision: SCOPE.credentialRevision, projectRef: SCOPE.projectRef, jobRef: JOB_REF, message: "Unknown" } satisfies JobCancellationState }
   ])("does not issue without complete live authority", (overrides) => {
     expect(jobCancellationTarget(authority(overrides))).toBeUndefined();
@@ -117,10 +122,10 @@ describe("Job-cancellation admission", () => {
       scope: { ...SCOPE, credentialRevision: 2 }
     }), target)).toBeUndefined();
     expect(admitJobCancellationTarget(authority({
-      selectedJobRef: OTHER_JOB_REF
+      selectedJob: selectedJob("submitted", OTHER_JOB_REF)
     }), target)).toBeUndefined();
     expect(admitJobCancellationTarget(authority({
-      jobList: list("cancelled")
+      selectedJob: selectedJob("cancelled")
     }), target)).toBeUndefined();
   });
 
@@ -132,16 +137,16 @@ describe("Job-cancellation admission", () => {
     }))).toMatchObject({ status: "preparing", jobRef: JOB_REF });
     expect(prepareCurrentJobCancellation(authority({
       cancellation: confirming,
-      selectedJobRef: OTHER_JOB_REF
+      selectedJob: selectedJob("submitted", OTHER_JOB_REF)
     }))).toBeUndefined();
-    const nextEpochList = list();
-    if (nextEpochList.status !== "success") {
-      throw new Error("Expected success fixture.");
-    }
     expect(prepareCurrentJobCancellation(authority({
       cancellation: confirming,
       scope: { ...SCOPE, credentialRevision: 2 },
-      jobList: { ...nextEpochList, credentialRevision: 2 }
+      selectedJob: selectedJob(
+        "submitted",
+        JOB_REF,
+        { ...SCOPE, credentialRevision: 2 }
+      )
     }))).toBeUndefined();
   });
 

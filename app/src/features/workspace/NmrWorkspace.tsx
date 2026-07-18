@@ -195,6 +195,7 @@ import {
 import { useFocusOwnership } from "../focus-ownership";
 import {
   beginJobCreateSigning,
+  committedJobCreateSnapshot,
   createJobCreateWorkflow,
   editJobCreateDraft,
   jobCreateCanChangeScope,
@@ -268,7 +269,6 @@ import {
 } from "./analysis-kind-discovery-state";
 import {
   admitJobSelection,
-  isCurrentJobList,
   jobListUpdateFromResult,
   jobListPageTarget,
   jobListRequestScope,
@@ -276,15 +276,23 @@ import {
   markRetainedJobCancelled,
   mergeRetainedJobSnapshot,
   retainedJobSelectionTarget,
+  retainedJobObservation,
   runningJobList,
   type JobListPageTarget,
   type JobListReadTarget,
   type JobListState
 } from "./job-list-state";
+import {
+  markSelectedJobCancelled,
+  reconcileSelectedJob,
+  replaceSelectedJobSnapshot,
+  retainSelectedJobObservation,
+  selectJobSnapshot,
+  type SelectedJobState
+} from "./selected-job-state";
 import { admitReadTarget, refreshTarget } from "./page-target";
 import {
   admittedJobRequestScope,
-  jobSelectionTarget,
   sameJobRequestScope,
   type JobRequestScope,
   type JobSelectionTarget
@@ -579,11 +587,13 @@ export function NmrWorkspace({
     revise: reviseJobList
   } = usePublishedState<JobListState>({ status: "idle" });
   const {
-    state: jobSelection,
-    read: readJobSelection,
-    publish: publishJobSelection
-  } = usePublishedState<JobSelectionTarget | undefined>(undefined);
-  const selectedJobRef = jobSelection?.selection ?? null;
+    state: selectedJobState,
+    read: readSelectedJobState,
+    publish: publishSelectedJobState,
+    revise: reviseSelectedJobState
+  } = usePublishedState<SelectedJobState>(undefined);
+  const jobSelection = selectedJobState?.target;
+  const selectedJobRef = selectedJobState?.target.selection ?? null;
   const {
     state: jobDescriptionUpdate,
     read: readJobDescriptionUpdate,
@@ -604,7 +614,7 @@ export function NmrWorkspace({
   function readCurrentJobScope() {
     return admittedJobRequestScope(
       readCurrentProjectScope(),
-      readJobSelection()
+      readSelectedJobState()?.target
     );
   }
   function readJobDescriptionUpdateAuthority(): JobDescriptionUpdateAuthority {
@@ -638,8 +648,7 @@ export function NmrWorkspace({
     const currentApiOrigin = apiClientRef.current.origin;
     return {
       scope: readCurrentProjectScope(),
-      jobList: readJobList(),
-      selectedJobRef: readCurrentJobScope()?.jobRef ?? null,
+      selectedJob: readSelectedJobState(),
       cancellation: readJobCancellation(),
       credentialReady:
         credentialCanSign(currentCredential.credential, currentApiOrigin),
@@ -1120,7 +1129,7 @@ export function NmrWorkspace({
     publishAnalysisKindDiscovery({ status: "idle" });
     publishProjectSelection(undefined);
     publishJobList({ status: "idle" });
-    publishJobSelection(undefined);
+    publishSelectedJobState(undefined);
     publishJobDescriptionUpdate(
       resetJobDescriptionUpdateForContextChange(
         readJobDescriptionUpdate(),
@@ -1164,7 +1173,7 @@ export function NmrWorkspace({
 
   useEffect(() => {
     const observation = currentJobCancellationObservation(
-      jobList,
+      readJobList(),
       readCurrentProjectScope(),
       jobCancellation
     );
@@ -1193,6 +1202,14 @@ export function NmrWorkspace({
   }, []);
 
   function applyProjectSelection(target: ProjectSelectionTarget) {
+    const currentTarget = readProjectSelection();
+    if (
+      currentTarget !== undefined &&
+      currentTarget.selection === target.selection &&
+      sameCredentialRequestScope(currentTarget.scope, target.scope)
+    ) {
+      return;
+    }
     if (
       !jobCreateCanChangeScope(readJobCreate()) ||
       jobCancellationLocksProjectScope(readJobCancellation()) ||
@@ -1210,7 +1227,7 @@ export function NmrWorkspace({
       "result-read"
     ]);
     publishJobList({ status: "idle" });
-    publishJobSelection(undefined);
+    publishSelectedJobState(undefined);
     clearResolvedJobDescriptionUpdate();
     publishAnalysisResults({ status: "idle" });
     publishAnalysisResultRead({ status: "idle" });
@@ -1847,6 +1864,11 @@ export function NmrWorkspace({
     const request = beginSignedRequest("job-list");
 
     const previousResponse = jobListResponseForScope(currentJobList, scope);
+    if (cursor === undefined) {
+      reviseSelectedJobState((current) =>
+        retainSelectedJobObservation(current, scope)
+      );
+    }
     publishJobList(runningJobList(
       scope,
       previousResponse,
@@ -1879,7 +1901,7 @@ export function NmrWorkspace({
       }),
       sensitiveQueryNames: ["project_ref"],
       accept: (result, signed) => {
-        const update = jobListUpdateFromResult(
+        let update = jobListUpdateFromResult(
           result.status === "success"
             ? result
             : discoveryFailureFromResult(result, signed.renderSecrets),
@@ -1888,7 +1910,28 @@ export function NmrWorkspace({
           cursorHistory,
           cursor
         );
-        const nextJobList = update.state;
+        let nextJobList = update.state;
+        if (nextJobList.status === "success") {
+          const freshJobs = result.status === "success"
+            ? result.response.jobs
+            : [];
+          const reconciliation = reconcileSelectedJob(
+            readSelectedJobState(),
+            scope,
+            freshJobs,
+            cursor === undefined
+          );
+          publishSelectedJobState(reconciliation.state);
+          if (reconciliation.conflict) {
+            update = jobListUpdateFromResult({
+              status: "aggregation-conflict",
+              httpStatus: result.status === "success" ? result.httpStatus : 200,
+              title:
+                "The selected Job was returned with conflicting identity details."
+            }, scope, previousResponse, cursorHistory, cursor);
+            nextJobList = update.state;
+          }
+        }
         publishJobList(nextJobList);
         if (nextJobList.status === "success") {
           const freshJobs =
@@ -1928,28 +1971,15 @@ export function NmrWorkspace({
             return transitionJobCancellationRuntime(current, next);
           });
           const currentSelectedJobRef = readCurrentJobScope()?.jobRef ?? null;
-          const selectionStillPresent = nextJobList.response.jobs.some(
-            (job) => job.jobRef === currentSelectedJobRef
-          );
           const soleJob = soleItemWhenComplete(
             nextJobList.response.jobs,
             nextJobList.response.nextCursor === null
           );
           if (
-            currentSelectedJobRef !== null &&
-            !selectionStillPresent &&
-            nextJobList.response.nextCursor === null
-          ) {
-            applyJobSelection(undefined);
-          } else if (
             currentSelectedJobRef === null &&
             soleJob !== undefined
           ) {
-            const target = retainedJobSelectionTarget(
-              nextJobList,
-              soleJob.jobRef
-            );
-            if (target !== undefined) applyJobSelection(target);
+            applyJobSelection(selectJobSnapshot(scope, soleJob));
           }
         }
         return developerSnapshotFromReadUpdate(
@@ -1978,17 +2008,16 @@ export function NmrWorkspace({
   async function updateSelectedJobDescription(rawDescription: string) {
     const currentCredential = readCredentialContext();
     const scope = readCurrentJobScope();
-    const currentList = readJobList();
+    const selected = readSelectedJobState();
     if (
       scope === undefined ||
+      selected === undefined ||
+      selected.observation !== "current" ||
+      readJobList().status === "running" ||
       !credentialCanSign(currentCredential.credential, scope.apiOrigin) ||
-      !isCurrentJobList(currentList, scope) ||
       readJobDescriptionUpdate().status === "running"
     ) return;
-    const selectedJob = currentList.response.jobs.find(
-      (job) => job.jobRef === scope.jobRef
-    );
-    if (selectedJob === undefined) return;
+    const selectedJob = selected.snapshot;
 
     const previousUpdate = readJobDescriptionUpdate();
     if (previousUpdate.status === "not-tracked") return;
@@ -2118,6 +2147,9 @@ export function NmrWorkspace({
           : retryAnchor === null ? "initial" : "retry"
       ));
       if (result.status === "success") {
+        reviseSelectedJobState((current) =>
+          replaceSelectedJobSnapshot(current, result.response.job)
+        );
         reviseJobList((current) =>
           mergeRetainedJobSnapshot(current, result.response.job) ?? {
             status: "idle"
@@ -2222,24 +2254,27 @@ export function NmrWorkspace({
     );
   }
 
-  function applyJobSelection(next: JobSelectionTarget | undefined) {
+  function applyJobSelection(next: SelectedJobState) {
     if (jobDescriptionUpdateLocksContext(readJobDescriptionUpdate())) {
       return;
     }
-    const current = readJobSelection();
+    const current = readSelectedJobState();
+    if (current === undefined && next === undefined) return;
     if (
-      (current === undefined && next === undefined) ||
-      (current !== undefined &&
-        next !== undefined &&
-        current.selection === next.selection &&
-        sameProjectRequestScope(current.scope, next.scope))
-    ) return;
+      current !== undefined &&
+      next !== undefined &&
+      current.target.selection === next.target.selection &&
+      sameProjectRequestScope(current.target.scope, next.target.scope)
+    ) {
+      publishSelectedJobState(next);
+      return;
+    }
     signedRequestLifetimes.cancelMany([
       "job-description-update",
       "result-list",
       "result-read"
     ]);
-    publishJobSelection(next);
+    publishSelectedJobState(next);
     clearResolvedJobDescriptionUpdate();
     publishJobCancellation(
       dismissJobCancellationConfirmation(readJobCancellation())
@@ -2257,8 +2292,21 @@ export function NmrWorkspace({
   function selectRetainedJob(target: JobSelectionTarget) {
     const scope = readCurrentProjectScope();
     if (scope === undefined) return;
-    const admitted = admitJobSelection(readJobList(), scope, target);
-    if (admitted !== undefined) applyJobSelection(admitted);
+    const currentList = readJobList();
+    const admitted = admitJobSelection(currentList, scope, target);
+    const snapshot = admitted !== undefined && "response" in currentList &&
+        currentList.response != null
+      ? currentList.response.jobs.find(
+          (job) => job.jobRef === admitted.selection
+        )
+      : undefined;
+    if (snapshot !== undefined) {
+      applyJobSelection(selectJobSnapshot(
+        scope,
+        snapshot,
+        retainedJobObservation(currentList, scope)
+      ));
+    }
   }
 
   function beginJobCancellation(target: JobCancellationTarget) {
@@ -2471,6 +2519,9 @@ export function NmrWorkspace({
             preparing.jobRef
           ));
         }
+        reviseSelectedJobState((current) =>
+          markSelectedJobCancelled(current, preparing.jobRef)
+        );
       }
       verboseLog({
         enabled: readCurrentVerboseLogging(),
@@ -2961,14 +3012,17 @@ export function NmrWorkspace({
     );
     if (!recorded) return;
     if (nextJobCreate.tag === "committed") {
-      signedRequestLifetimes.cancel("job-list");
-      publishJobList({ status: "idle" });
       const scope = readCurrentProjectScope();
-      applyJobSelection(
-        scope !== undefined && scope.projectRef === nextJobCreate.response.projectRef
-          ? jobSelectionTarget(scope, nextJobCreate.response.jobRef)
-          : undefined
-      );
+      const snapshot = committedJobCreateSnapshot(nextJobCreate);
+      if (
+        scope !== undefined &&
+        scope.projectRef === nextJobCreate.response.projectRef &&
+        snapshot !== undefined
+      ) {
+        signedRequestLifetimes.cancel("job-list");
+        publishJobList({ status: "idle" });
+        applyJobSelection(selectJobSnapshot(scope, snapshot));
+      }
     }
     verboseLog({
       enabled: readCurrentVerboseLogging(),
@@ -3212,8 +3266,7 @@ export function NmrWorkspace({
   );
   const currentCancellationAuthority: JobCancellationAuthority = {
     scope: currentProjectScope,
-    jobList,
-    selectedJobRef,
+    selectedJob: selectedJobState,
     cancellation: jobCancellation,
     credentialReady: signingReadiness === "ready",
     credentialImportOpen
@@ -3454,6 +3507,7 @@ export function NmrWorkspace({
         apiOrigin={apiClient.origin}
         jobList={jobList}
         selectedJobRef={selectedJobRef}
+        selectedJobState={selectedJobState}
         jobDescriptionUpdate={jobDescriptionUpdate}
         jobCancellation={jobCancellation}
         jobCancellationTarget={cancellationTarget}
@@ -3583,6 +3637,7 @@ function WorkspacePanel({
   apiOrigin,
   jobList,
   selectedJobRef,
+  selectedJobState,
   jobDescriptionUpdate,
   jobCancellation,
   jobCancellationTarget,
@@ -3655,6 +3710,7 @@ function WorkspacePanel({
   apiOrigin: string;
   jobList: JobListState;
   selectedJobRef: JobRef | null;
+  selectedJobState: SelectedJobState;
   jobDescriptionUpdate: JobDescriptionUpdateState;
   jobCancellation: JobCancellationState;
   jobCancellationTarget: JobCancellationTarget | undefined;
@@ -3831,14 +3887,6 @@ function WorkspacePanel({
     projectRef === null
       ? jobCreate.attempt.projectRef
       : null;
-  const retainedJobList =
-    jobList.status === "success" || jobList.status === "running"
-      ? jobList.response
-      : "response" in jobList
-        ? jobList.response ?? null
-        : null;
-  const selectedJob =
-    retainedJobList?.jobs.find((job) => job.jobRef === selectedJobRef) ?? null;
   const descriptionAuthority: JobDescriptionUpdateAuthority = {
     apiOrigin,
     actorRef: currentPrincipalRef,
@@ -3856,7 +3904,6 @@ function WorkspacePanel({
       descriptionRecovery,
       descriptionAuthority
     );
-  const listCurrent = isCurrentJobList(jobList, currentProjectScope);
   const jobListRefresh = jobListRefreshAdmission(
     jobList,
     jobDescriptionUpdate,
@@ -3873,6 +3920,7 @@ function WorkspacePanel({
       jobCancellation,
       cancellationObservation
     );
+  const selectedJob = selectedJobState?.snapshot ?? null;
 
   return (
     <section className="preview-panel" aria-label="NMR workspace">
@@ -4275,7 +4323,7 @@ function WorkspacePanel({
             updateState={jobDescriptionUpdate}
             updateDisabled={
               jobList.status === "running" ||
-              !listCurrent ||
+              selectedJobState?.observation !== "current" ||
               credentialImportOpen
             }
             onUpdate={onUpdateJobDescription}
@@ -4295,7 +4343,7 @@ function WorkspacePanel({
           retryBlock={cancellationRetryBlock}
           currentApiOrigin={apiOrigin}
           currentPrincipalRef={currentPrincipalRef}
-          listCurrent={listCurrent}
+          selectedJobObservation={selectedJobState?.observation ?? null}
           cancellationLifecycleCancelled={cancellationLifecycleCancelled}
           credentialImportOpen={credentialImportOpen}
           onBegin={onBeginJobCancellation}
@@ -4763,7 +4811,7 @@ function JobCancellationPanel({
   retryBlock,
   currentApiOrigin,
   currentPrincipalRef,
-  listCurrent,
+  selectedJobObservation,
   cancellationLifecycleCancelled,
   credentialImportOpen,
   onBegin,
@@ -4785,7 +4833,7 @@ function JobCancellationPanel({
   retryBlock: JobCancellationRetryBlock | null;
   currentApiOrigin: string;
   currentPrincipalRef: string | null;
-  listCurrent: boolean;
+  selectedJobObservation: "current" | "retained" | "conflicted" | null;
   cancellationLifecycleCancelled: boolean;
   credentialImportOpen: boolean;
   onBegin: (target: JobCancellationTarget) => void;
@@ -4848,6 +4896,13 @@ function JobCancellationPanel({
           {selectedJobRef === null
             ? "Choose a Job to inspect its lifecycle actions."
             : `Job ${selectedJobRef} is not in the current page. Load or refresh Jobs to verify its lifecycle state.`}
+        </p>
+      ) : null}
+      {selectedJobObservation === "conflicted" ? (
+        <p role="alert">
+          This Job reference was returned with conflicting identity details.
+          Lifecycle actions remain unavailable; select another Job or refresh
+          after the API data is corrected.
         </p>
       ) : null}
 
@@ -5082,9 +5137,12 @@ function JobCancellationPanel({
         </button>
       ) : selectedJob?.state === "cancelled" && state.status === "idle" ? (
         <p role="status">This Job is cancelled.</p>
-      ) : selectedJob?.state === "submitted" && !listCurrent ? (
+      ) : selectedJob?.state === "submitted" &&
+          selectedJobObservation !== "current" ? (
         <p role="status">
-          Refresh Jobs successfully before starting a cancellation from retained data.
+          {selectedJobObservation === "conflicted"
+            ? "Cancellation is unavailable while Job identity details conflict."
+            : "Refresh Jobs successfully before starting a cancellation from retained data."}
         </p>
       ) : null}
     </section>

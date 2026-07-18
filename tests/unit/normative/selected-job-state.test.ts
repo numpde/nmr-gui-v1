@@ -1,0 +1,110 @@
+import { describe, expect, it } from "vitest";
+
+import type { JobListItem } from "../../../src/api/job-list";
+import { requireJobDescription } from "../../../src/api/job-description";
+import { requireJobRef } from "../../../src/api/job-ref";
+import { requireOperationRef } from "../../../src/api/operation-ref";
+import { requireProjectRef } from "../../../src/api/project-ref";
+import {
+  markSelectedJobCancelled,
+  reconcileSelectedJob,
+  replaceSelectedJobSnapshot,
+  retainSelectedJobObservation,
+  selectJobSnapshot
+} from "../../../src/features/workspace/selected-job-state";
+
+const scope = {
+  apiOrigin: "https://api.example.test",
+  credentialRevision: 1,
+  principalRef: "principal:owner",
+  projectRef: requireProjectRef("test Project", "project:one")
+} as const;
+
+function job(overrides: Partial<JobListItem> = {}): JobListItem {
+  return {
+    actorRef: "principal:owner",
+    analysisKindRef: "analysis_kind:test",
+    createdAt: "2026-07-18T12:00:00Z",
+    description: requireJobDescription("test description", "Selected Job"),
+    jobRef: requireJobRef("test Job", "job:11111111111111111111111111111111"),
+    operationRef: "operation:11111111-1111-4111-8111-111111111111",
+    projectRef: scope.projectRef,
+    requestFingerprint: `sha256:${"1".repeat(64)}`,
+    specificationFingerprint: `sha256:${"2".repeat(64)}`,
+    state: "submitted",
+    ...overrides
+  } as JobListItem;
+}
+
+describe("selected Job state", () => {
+  it("owns selection and snapshot atomically", () => {
+    const selected = selectJobSnapshot(scope, job());
+
+    expect(selected?.target.selection).toBe(selected?.snapshot?.jobRef);
+    expect(selected?.target.scope).toBe(scope);
+  });
+
+  it("retains the entity when a collection observation omits it", () => {
+    const selected = selectJobSnapshot(scope, job());
+
+    const retained = reconcileSelectedJob(selected, scope, []).state;
+    expect(retained?.snapshot).toBe(selected?.snapshot);
+    expect(retained?.observation).toBe("retained");
+  });
+
+  it("accepts matching observations and rejects foreign scope updates", () => {
+    const selected = selectJobSnapshot(scope, job());
+    const observed = job({
+      description: requireJobDescription("test description", "Observed description")
+    });
+
+    expect(reconcileSelectedJob(selected, scope, [observed]).state?.snapshot).toBe(
+      observed
+    );
+    expect(reconcileSelectedJob(selected, {
+      ...scope,
+      projectRef: requireProjectRef("test Project", "project:other")
+    }, [observed]).state).toBe(selected);
+  });
+
+  it("rejects another Job claiming the selected operation", () => {
+    const selected = selectJobSnapshot(scope, job());
+    const other = job({
+      jobRef: requireJobRef("test Job", "job:22222222222222222222222222222222")
+    });
+
+    const reconciled = reconcileSelectedJob(selected, scope, [other]);
+
+    expect(reconciled.conflict).toBe(true);
+    expect(reconciled.state?.snapshot).toBe(selected?.snapshot);
+    expect(reconciled.state?.observation).toBe("conflicted");
+  });
+
+  it("updates only the selected identity", () => {
+    const selected = selectJobSnapshot(scope, job());
+    const updated = job({
+      description: requireJobDescription("test description", "Updated")
+    });
+    const other = job({
+      jobRef: requireJobRef("test Job", "job:22222222222222222222222222222222")
+    });
+    const conflicting = job({
+      operationRef: requireOperationRef(
+        "test operation",
+        "operation:22222222-2222-4222-8222-222222222222"
+      )
+    });
+
+    expect(replaceSelectedJobSnapshot(selected, updated)?.snapshot).toBe(updated);
+    expect(replaceSelectedJobSnapshot(selected, other)).toBe(selected);
+    const conflicted = replaceSelectedJobSnapshot(selected, conflicting);
+    expect(conflicted?.observation).toBe("conflicted");
+    expect(retainSelectedJobObservation(conflicted, scope)?.observation)
+      .toBe("conflicted");
+    expect(markSelectedJobCancelled(selected, job().jobRef)?.snapshot?.state)
+      .toBe("cancelled");
+    const cancelled = markSelectedJobCancelled(selected, job().jobRef);
+    expect(replaceSelectedJobSnapshot(cancelled, job())?.snapshot?.state)
+      .toBe("cancelled");
+  });
+});

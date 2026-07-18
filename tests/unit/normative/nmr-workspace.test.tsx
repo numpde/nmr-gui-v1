@@ -892,7 +892,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(details.value).toContain('"Signature-Input": "[redacted]"');
     expect(details.value).toContain('"Signature": "[redacted]"');
     expect(details.value).not.toContain(CREDENTIAL_ID);
-    expect(screen.getByText(/at most 20 signed request attempts in this tab/)).toBeTruthy();
+    expect(screen.getByText(/at most 20 request preparations and signed attempts/)).toBeTruthy();
     expect(screen.getByText(/request and response bodies are never included/)).toBeTruthy();
     expect(screen.getByText("1 / 20 retained")).toBeTruthy();
 
@@ -3597,7 +3597,9 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(screen.getAllByText("Submitted (201): job:one").length).toBeGreaterThan(0);
     });
-    expect(screen.getByText("sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")).toBeTruthy();
+    expect(screen.getAllByText(
+      "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ).length).toBeGreaterThan(0);
     const details = screen.getByLabelText(
       "Request and response details"
     ) as HTMLTextAreaElement;
@@ -3638,12 +3640,10 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => expect(screen.getByText("Job list not run.")).toBeTruthy());
     expect(jobListSignal?.aborted).toBe(true);
     expect(screen.getByText("Selected Job:").parentElement?.textContent).toContain("job:one");
-    expect(
-      screen.getByText(
-        /Job job:one is not in the current page. Load or refresh Jobs to verify its lifecycle state/
-      )
-    ).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
+    expect(within(screen.getByRole("region", {
+      name: "Selected Job details"
+    })).getByDisplayValue("Proton reference calculation")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
 
     resolveJobList({
       status: "success",
@@ -3652,6 +3652,109 @@ describe("NMR workspace credential and signed workflows", () => {
     });
     await waitFor(() => expect(screen.getByText("Job list not run.")).toBeTruthy());
     expect(screen.getByText("Selected Job:").parentElement?.textContent).toContain("job:one");
+  });
+
+  it("reports a conflicting list identity for the selected created Job", async () => {
+    const user = userEvent.setup();
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "committed",
+      httpStatus: 201,
+      response: validJobCreateResponse()
+    }));
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:one")])
+    }));
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobCreate,
+      runJobList
+    }} />);
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+    expect((await screen.findAllByText("Submitted (201): job:one")).length)
+      .toBeGreaterThan(0);
+
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+
+    expect((await screen.findAllByText(
+      /returned with conflicting identity details/
+    )).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
+    const details = screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement;
+    expect(details.value).toContain('"cause": "aggregation-conflict"');
+  });
+
+  it("rejects a listed Job claiming the selected created Job operation", async () => {
+    const user = userEvent.setup();
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "committed",
+      httpStatus: 201,
+      response: validJobCreateResponse()
+    }));
+    const conflictingOwner = {
+      ...jobItem("job:other"),
+      operationRef: testOperationRef("operation:one")
+    };
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [conflictingOwner])
+    }));
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobCreate,
+      runJobList
+    }} />);
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+
+    expect((await screen.findAllByText(
+      /returned with conflicting identity details/
+    )).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
+    const details = screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement;
+    expect(details.value).toContain('"cause": "aggregation-conflict"');
+  });
+
+  it("does not invent a current selected snapshot from a replay receipt", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "committed",
+      httpStatus: 200,
+      response: validJobCreateResponse({ replayed: true })
+    }));
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobCreate,
+      runJobList
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+
+    expect((await screen.findAllByText(
+      "Already submitted (200): job:one"
+    )).length).toBeGreaterThan(0);
+    expect((screen.getByLabelText(/job:first/) as HTMLInputElement).checked)
+      .toBe(true);
+    expect(within(screen.getByRole("region", {
+      name: "Selected Job details"
+    })).getByDisplayValue("Proton reference calculation")).toBeTruthy();
   });
 
   it("does not submit while authoritative Project scope is refreshing", async () => {
@@ -4594,6 +4697,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await selectProjectScope(user);
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
+    expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
     const editor = screen.getByLabelText("Human description");
     await user.clear(editor);
     await user.type(editor, description);
@@ -5074,11 +5178,23 @@ describe("NMR workspace credential and signed workflows", () => {
       if (query.cursor !== undefined) search.set("cursor", query.cursor);
       return `https://api.example.test/v1/jobs?${search}`;
     });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, buildJobListUrl }} />);
+    const runJobDescriptionUpdate = vi.fn();
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      buildJobListUrl,
+      runJobDescriptionUpdate
+    }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
+    const description = screen.getByLabelText("Human description");
+    await user.clear(description);
+    await user.type(description, "Updated while paging");
+    const saveDescription = screen.getByRole("button", {
+      name: "Save description"
+    });
+    expect((saveDescription as HTMLButtonElement).disabled).toBe(false);
     const loadMore = screen.getByRole("button", { name: "Load more jobs" });
     loadMore.focus();
     fireEvent.click(loadMore);
@@ -5088,13 +5204,21 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(loading).toBe(loadMore);
     expect((loading as HTMLButtonElement).disabled).toBe(true);
     expect(document.activeElement).toBe(loading);
+    expect((saveDescription as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(saveDescription);
+    expect(runJobDescriptionUpdate).not.toHaveBeenCalled();
     resolveSecondPage({
       status: "success",
       httpStatus: 200,
-      response: validJobListResponse("project:alpha", [firstJob, secondJob], null)
+      response: validJobListResponse("project:alpha", [secondJob], null)
     });
     await waitFor(() => expect(screen.getByText("2 Jobs shown.")).toBeTruthy());
     expect((screen.getByLabelText(/job:first/) as HTMLInputElement).checked).toBe(true);
+    expect((saveDescription as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
+    expect(within(screen.getByRole("region", {
+      name: "Selected Job details"
+    })).getByDisplayValue("Updated while paging")).toBeTruthy();
     const developerDetails = screen.getByLabelText(
       "Request and response details"
     ) as HTMLTextAreaElement;
@@ -5276,6 +5400,8 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(
       within(screen.getByRole("region", { name: "Job list" })).getAllByText("job:first")
     ).toBeTruthy();
+    await user.click(screen.getByLabelText(/job:first/));
+    expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Retry jobs" }));
     await waitFor(() => expect(screen.getByText("2 Jobs shown.")).toBeTruthy());
     expect(buildJobListUrl).toHaveBeenNthCalledWith(3, expect.anything(), {
@@ -5313,6 +5439,43 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(
       screen.getByText(/Refresh Jobs successfully before starting a cancellation/)
     ).toBeTruthy();
+  });
+
+  it("rejects a detached description command after Job evidence becomes retained", async () => {
+    const user = userEvent.setup();
+    let resolveRefresh!: (result: JobListResult) => void;
+    const runJobList = vi
+      .fn<() => Promise<JobListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [jobItem("job:first")])
+      })
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        resolveRefresh = resolve;
+      }));
+    const runJobDescriptionUpdate = vi.fn();
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobDescriptionUpdate
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.clear(screen.getByLabelText("Human description"));
+    await user.type(screen.getByLabelText("Human description"), "New label");
+    const detachedSave = screen.getByRole("button", {
+      name: "Save description"
+    });
+    expect((detachedSave as HTMLButtonElement).disabled).toBe(false);
+
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    fireEvent.click(detachedSave);
+
+    expect(runJobDescriptionUpdate).not.toHaveBeenCalled();
+    resolveRefresh({ status: "network-error", message: "Refresh failed." });
+    await screen.findByText("Network error: Refresh failed.");
   });
 
   it("does not clear a newer Job selection when an older refresh completes", async () => {

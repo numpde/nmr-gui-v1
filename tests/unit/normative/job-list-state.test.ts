@@ -18,6 +18,7 @@ import {
   jobListRequestScope,
   markRetainedJobCancelled,
   mergeRetainedJobSnapshot,
+  retainedJobObservation,
   retainedJobSelectionTarget,
   retainedJobPage,
   runningJobList,
@@ -102,6 +103,26 @@ describe("Job-list state authority", () => {
       loadingCursor: CURSOR
     } satisfies JobListState;
     expect(jobListPageTarget(running)).toBeUndefined();
+    expect(retainedJobObservation(running, SCOPE)).toBe("current");
+    expect(retainedJobObservation(
+      runningJobList(SCOPE, response(), []),
+      SCOPE
+    )).toBe("retained");
+    expect(retainedJobObservation({
+      status: "network-error",
+      ...SCOPE,
+      message: "Continuation failed.",
+      response: response(),
+      retryCursor: CURSOR,
+      cursorHistory: []
+    }, SCOPE)).toBe("current");
+    expect(retainedJobObservation({
+      status: "network-error",
+      ...SCOPE,
+      message: "Refresh failed.",
+      response: response(),
+      cursorHistory: []
+    }, SCOPE)).toBe("retained");
   });
 
   it("rejects response identity that contradicts request scope", () => {

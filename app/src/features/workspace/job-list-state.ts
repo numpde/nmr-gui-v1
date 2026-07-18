@@ -23,7 +23,7 @@ import {
 import {
   admitSelectionTarget
 } from "./selection-target";
-import type { DiscoveryAttemptFailure } from "./discovery-failure";
+import type { DiscoveryFailure } from "./discovery-failure";
 import type { ReadUpdate } from "./read-update";
 
 type RetainedJobPage =
@@ -54,7 +54,7 @@ export type JobListReadTarget = ReadTarget<
 >;
 type JobListTransitionResult =
   | Extract<JobListResult, { status: "success" }>
-  | DiscoveryAttemptFailure;
+  | DiscoveryFailure;
 type JobListFailure = ProjectRequestScope & RetainedJobPage & (
   | { status: "invalid"; message: string }
   | { status: "authentication-failure"; httpStatus: 401; title: string }
@@ -124,6 +124,20 @@ export function isCurrentJobList(
     scope !== undefined &&
     currentScope !== undefined &&
     sameProjectRequestScope(scope, currentScope);
+}
+
+export function retainedJobObservation(
+  state: JobListState,
+  scope: ProjectRequestScope
+): "current" | "retained" {
+  const publishedScope = jobListRequestScope(state);
+  return publishedScope !== undefined &&
+      sameProjectRequestScope(publishedScope, scope) &&
+      (state.status === "success" ||
+        (state.status === "running" && state.loadingCursor !== undefined) ||
+        ("retryCursor" in state && state.retryCursor !== undefined))
+    ? "current"
+    : "retained";
 }
 
 export function jobListRequestScope(
@@ -219,7 +233,13 @@ export function jobListUpdateFromResult(
   if (result.status !== "success") {
     return {
       state: { ...result, ...scope, ...retained, cursorHistory },
-      rejection: null
+      rejection: result.status === "aggregation-conflict"
+        ? {
+            cause: "aggregation-conflict",
+            responseStatus: result.httpStatus,
+            message: result.title
+          }
+        : null
     };
   }
   if (!jobListResponseMatchesProject(result.response, scope.projectRef)) {

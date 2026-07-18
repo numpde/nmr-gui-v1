@@ -8,6 +8,7 @@ import {
   type JobCancellationPreparing,
   type JobCancellationState
 } from "./job-cancellation-workflow";
+import type { SelectedJobState } from "./selected-job-state";
 import { isCurrentJobList, type JobListState } from "./job-list-state";
 import {
   sameProjectRequestScope,
@@ -22,8 +23,7 @@ export type JobCancellationTarget = Readonly<{
 
 export type JobCancellationAuthority = Readonly<{
   scope: ProjectRequestScope | undefined;
-  jobList: JobListState;
-  selectedJobRef: JobRef | null;
+  selectedJob: SelectedJobState;
   cancellation: JobCancellationState;
   credentialReady: boolean;
   credentialImportOpen: boolean;
@@ -58,14 +58,16 @@ function submittedJobTarget(
     authority.scope === undefined ||
     !authority.credentialReady ||
     authority.credentialImportOpen ||
-    authority.selectedJobRef === null ||
-    !isCurrentJobList(authority.jobList, authority.scope)
+    authority.selectedJob === undefined ||
+    authority.selectedJob.observation !== "current" ||
+    !sameProjectRequestScope(
+      authority.selectedJob.target.scope,
+      authority.scope
+    )
   ) {
     return undefined;
   }
-  const job = authority.jobList.response.jobs.find(
-    (candidate) => candidate.jobRef === authority.selectedJobRef
-  );
+  const job = authority.selectedJob.snapshot;
   return job?.state === "submitted"
     ? Object.freeze({
         kind: "job-cancellation",
