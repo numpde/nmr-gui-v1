@@ -164,9 +164,9 @@ describe("job-list API transport", () => {
         })
     );
 
-    await expect(
-      runJobList(signedJobListRequest(), fetchImpl)
-    ).resolves.toEqual({
+    const result = await runJobList(signedJobListRequest(), fetchImpl);
+
+    expect(result).toEqual({
       status: "success",
       httpStatus: 200,
       response: {
@@ -189,6 +189,8 @@ describe("job-list API transport", () => {
         ]
       }
     });
+    expect(result.status === "success" && Object.isFrozen(result.response.jobs[0]))
+      .toBe(true);
   });
 
   it("derives response correlation from the actual signed URL", async () => {

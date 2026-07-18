@@ -18,7 +18,7 @@ import {
   type Sha256Fingerprint
 } from "./sha256-fingerprint";
 
-export type JobSnapshot = {
+export type JobSnapshot = Readonly<{
   actorRef: PrincipalRef;
   analysisKindRef: AnalysisKindRef;
   createdAt: string;
@@ -29,7 +29,7 @@ export type JobSnapshot = {
   requestFingerprint: Sha256Fingerprint;
   specificationFingerprint: Sha256Fingerprint;
   state: "submitted" | "cancelled";
-};
+}>;
 
 export function parseJobSnapshot(value: unknown): JobSnapshot | undefined {
   if (
@@ -48,7 +48,7 @@ export function parseJobSnapshot(value: unknown): JobSnapshot | undefined {
   ) {
     return undefined;
   }
-  return {
+  return Object.freeze({
     actorRef: value.actor_ref,
     analysisKindRef: value.analysis_kind_ref,
     createdAt: value.created_at,
@@ -59,7 +59,7 @@ export function parseJobSnapshot(value: unknown): JobSnapshot | undefined {
     requestFingerprint: value.request_fingerprint,
     specificationFingerprint: value.specification_fingerprint,
     state: value.state
-  };
+  });
 }
 
 export function sameJobSnapshotIdentity(
