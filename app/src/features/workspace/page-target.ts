@@ -14,7 +14,7 @@ export type ReadTarget<Scope, Cursor extends string> =
   | PageTarget<Scope, Cursor>;
 
 export function refreshTarget<Scope>(scope: Scope): RefreshTarget<Scope> {
-  return { kind: "refresh", scope };
+  return Object.freeze({ kind: "refresh", scope });
 }
 
 export function pageTarget<Scope, Cursor extends string>(
@@ -23,7 +23,7 @@ export function pageTarget<Scope, Cursor extends string>(
 ): PageTarget<Scope, Cursor> | undefined {
   return scope === undefined || cursor === null || cursor === undefined
     ? undefined
-    : { kind: "continuation", scope, cursor };
+    : Object.freeze({ kind: "continuation", scope, cursor });
 }
 
 export function admitReadTarget<Scope, Cursor extends string>(

@@ -20,11 +20,13 @@ const SCOPE = {
 
 describe("page-target authority", () => {
   it("issues only a concrete continuation", () => {
-    expect(pageTarget(SCOPE, "next")).toEqual({
+    const target = pageTarget(SCOPE, "next");
+    expect(target).toEqual({
       kind: "continuation",
       scope: SCOPE,
       cursor: "next"
     });
+    expect(Object.isFrozen(target)).toBe(true);
     expect(pageTarget(SCOPE, null)).toBeUndefined();
     expect(pageTarget(undefined, "next")).toBeUndefined();
   });
@@ -75,6 +77,7 @@ describe("page-target authority", () => {
 
   it("admits a scoped refresh only while the read is not running", () => {
     const candidate = refreshTarget(SCOPE);
+    expect(Object.isFrozen(candidate)).toBe(true);
     expect(admitReadTarget(
       undefined,
       { ...SCOPE },
