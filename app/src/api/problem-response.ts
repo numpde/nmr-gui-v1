@@ -276,8 +276,8 @@ function problemFromJson(
 ): ApiProblem {
   return Object.freeze({
     status,
-    title: problemJson.title.trim(),
-    type: problemJson.type.trim(),
+    title: problemJson.title,
+    type: problemJson.type,
     requestId: problemJson.request_id,
     ...("code" in problemJson
       ? { code: problemJson.code, detail: problemJson.detail }
@@ -291,8 +291,8 @@ function problemFromInformativeJson(
 ): ApiProblem {
   return Object.freeze({
     status,
-    title: problemJson.title.trim(),
-    type: problemJson.type.trim(),
+    title: problemJson.title,
+    type: problemJson.type,
     ...(problemJson.detail === undefined
       ? {}
       : { detail: problemJson.detail })

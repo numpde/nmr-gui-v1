@@ -9,6 +9,7 @@ export type PublicApiContract = {
     parameters: Record<string, unknown>;
     responses: Record<string, unknown>;
     schemas: Record<string, unknown>;
+    securitySchemes: Record<string, unknown>;
   };
   paths: Record<string, unknown>;
   security: readonly unknown[];
@@ -44,6 +45,7 @@ export type PublicContractSource = Readonly<{
   getParameter: (name: string) => Record<string, unknown> | undefined;
   getSchema: (name: string) => Record<string, unknown> | undefined;
   getResponse: (name: string) => Record<string, unknown> | undefined;
+  getSecurityScheme: (name: string) => Record<string, unknown> | undefined;
 }>;
 
 declare const publicComponentSchemaIdBrand: unique symbol;
@@ -88,7 +90,9 @@ export function createPublicContractSource(
     getSchema: (name: string) =>
       getPublicComponent(contract, "schemas", name),
     getResponse: (name: string) =>
-      getPublicComponent(contract, "responses", name)
+      getPublicComponent(contract, "responses", name),
+    getSecurityScheme: (name: string) =>
+      getPublicComponent(contract, "securitySchemes", name)
   });
 }
 
@@ -128,7 +132,7 @@ function getPublicPathItem(
 
 function getPublicComponent(
   contract: PublicApiContract,
-  group: "parameters" | "responses" | "schemas",
+  group: "parameters" | "responses" | "schemas" | "securitySchemes",
   name: string
 ): Record<string, unknown> | undefined {
   const component = contract.components[group][name];
@@ -248,6 +252,7 @@ function readPublicApiContract(value: unknown): PublicApiContract {
     !isRecord(value.components.parameters) ||
     !isRecord(value.components.responses) ||
     !isRecord(value.components.schemas) ||
+    !isRecord(value.components.securitySchemes) ||
     !Array.isArray(value.security)
   ) {
     throw new Error("Public API contract snapshot is malformed.");

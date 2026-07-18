@@ -79,7 +79,7 @@ describe("source boundary modules", () => {
       expect(() => createPublicContractSource(document))
         .toThrow("Public API contract snapshot is malformed");
     }
-    for (const group of ["parameters", "responses", "schemas"] as const) {
+    for (const group of ["parameters", "responses", "schemas", "securitySchemes"] as const) {
       const document = clonedComponentDocument();
       delete document.components[group];
       expect(() => createPublicContractSource(document))
@@ -203,6 +203,24 @@ describe("source boundary modules", () => {
         extra: "not admitted"
       })
     ).source).toBe("fallback");
+  });
+
+  it("preserves admitted Problem text exactly as received", () => {
+    expect(decodeProblemResponseEnvelope(
+      502,
+      "application/problem+json",
+      JSON.stringify({
+        status: 502,
+        title: "  Gateway unavailable  ",
+        type: "  urn:nmr-edge:problem:upstream-unavailable  "
+      })
+    )).toMatchObject({
+      source: "informative-problem-json",
+      problem: {
+        title: "  Gateway unavailable  ",
+        type: "  urn:nmr-edge:problem:upstream-unavailable  "
+      }
+    });
   });
 
   it("derives the input-Problem status partition from the public contract", () => {
@@ -475,6 +493,7 @@ type ComponentDocument = {
     parameters: Record<string, unknown>;
     schemas: Record<string, unknown>;
     responses: Record<string, unknown>;
+    securitySchemes: Record<string, unknown>;
   };
 };
 
@@ -521,7 +540,7 @@ function clonedComponentDocument(): ComponentDocument {
     openapi: "3.1.1",
     paths: {},
     security: [],
-    components: { parameters: {}, schemas, responses }
+    components: { parameters: {}, schemas, responses, securitySchemes: {} }
   };
 }
 

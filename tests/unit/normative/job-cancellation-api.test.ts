@@ -372,6 +372,10 @@ function clonedJobCancellationContractDocument(): Record<string, unknown> {
     security: structuredClone(PUBLIC_CONTRACT_SOURCE.security),
     components: {
       parameters: {},
+      securitySchemes: {
+        NmrSignature: structuredClone(PUBLIC_CONTRACT_SOURCE.getSecurityScheme("NmrSignature")),
+        NmrSignatureInput: structuredClone(PUBLIC_CONTRACT_SOURCE.getSecurityScheme("NmrSignatureInput"))
+      },
       schemas: Object.fromEntries(
         schemaNames.map((name) => [
           name,

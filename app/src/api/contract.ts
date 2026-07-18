@@ -329,7 +329,7 @@ export function createAuthenticationVerificationOperation(
   const maxResponseBytes = operation["x-nmr-max-response-bytes"];
   if (
     operation["x-nmr-route-name"] !== "authentication_verify" ||
-    !operationRequiresNmrHttpSignatures(operation, source.security) ||
+    !operationRequiresNmrHttpSignatures(operation, source) ||
     operation["x-nmr-requires-content-digest"] !== false ||
     operation["x-nmr-max-body-bytes"] !== 0 ||
     operation["x-nmr-max-query-bytes"] !== 0 ||
@@ -931,7 +931,7 @@ export function createJobCancellationContract(
     [200, 201]
   );
   if (
-    !operationRequiresNmrHttpSignatures(operation, source.security) ||
+    !operationRequiresNmrHttpSignatures(operation, source) ||
     operation["x-nmr-route-name"] !== "job_cancellation" ||
     operation["x-nmr-request-schema-id"] !==
       JOB_CANCELLATION_REQUEST_SCHEMA_ID ||
@@ -1123,6 +1123,7 @@ function hasReviewedProblemResponseRefs(
     problemResponses.length > 0 &&
     problemResponses.every(
       ([status, response]) =>
+        (status === "default" || /^[45][0-9]{2}$/.test(status)) &&
         isRecord(response) &&
         hasExactKeys(response, ["$ref"]) &&
         response.$ref === problemContract.expectedResponseRef(status)
@@ -2982,25 +2983,47 @@ function isPlainJsonObject(
 
 function operationRequiresNmrHttpSignatures(
   operation: PublicApiOperation,
-  defaultSecurity: unknown = PUBLIC_CONTRACT_SOURCE.security
+  source: PublicContractSource = PUBLIC_CONTRACT_SOURCE
 ): boolean {
   return requiresNmrHttpSignatures(
     operation.security === undefined
-      ? defaultSecurity
-      : operation.security
+      ? source.security
+      : operation.security,
+    source
   );
 }
 
-function requiresNmrHttpSignatures(security: unknown): boolean {
-  if (!Array.isArray(security)) {
+function requiresNmrHttpSignatures(
+  security: unknown,
+  source: PublicContractSource
+): boolean {
+  const signature = source.getSecurityScheme("NmrSignature");
+  const signatureInput = source.getSecurityScheme("NmrSignatureInput");
+  if (
+    !isNmrSignatureHeaderScheme(signature, "Signature") ||
+    !isNmrSignatureHeaderScheme(signatureInput, "Signature-Input")
+  ) {
     return false;
   }
-  return security.some(
-    (requirement) =>
-      isRecord(requirement) &&
-      Array.isArray(requirement.NmrSignature) &&
-      Array.isArray(requirement.NmrSignatureInput)
-  );
+  if (!Array.isArray(security) || security.length !== 1) {
+    return false;
+  }
+  const requirement = security[0];
+  return isRecord(requirement) &&
+    hasExactKeys(requirement, ["NmrSignature", "NmrSignatureInput"]) &&
+    Array.isArray(requirement.NmrSignature) &&
+    requirement.NmrSignature.length === 0 &&
+    Array.isArray(requirement.NmrSignatureInput) &&
+    requirement.NmrSignatureInput.length === 0;
+}
+
+function isNmrSignatureHeaderScheme(
+  scheme: Record<string, unknown> | undefined,
+  headerName: "Signature" | "Signature-Input"
+): boolean {
+  return scheme?.type === "apiKey" &&
+    scheme.in === "header" &&
+    scheme.name === headerName;
 }
 
 const PROJECT_LIST_CONTRACT_OPERATION = admitProjectListContractOperation();

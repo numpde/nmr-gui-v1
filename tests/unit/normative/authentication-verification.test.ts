@@ -52,12 +52,73 @@ describe("authentication verification", () => {
       createPublicContractSource(document)
     ).success.httpStatus)
       .toBe(204);
+    responses["302"] = {
+      $ref: "#/components/responses/ProblemResponse"
+    };
+    expect(() => createAuthenticationVerificationOperation(
+      createPublicContractSource(document)
+    )).toThrow("exact signed no-content boundary");
+    delete responses["302"];
     responses["200"] = { description: "Unexpected success" };
     expect(() => createAuthenticationVerificationOperation(
       createPublicContractSource(document)
     )).toThrow(
       "exact signed no-content boundary"
     );
+  });
+
+  it("rejects drift in the complete HTTP signature security profile", () => {
+    const missingScheme = clonedAuthenticationContractDocument();
+    const missingComponents = missingScheme.components as {
+      securitySchemes: Record<string, unknown>;
+    };
+    delete missingComponents.securitySchemes.NmrSignatureInput;
+    expect(() => createAuthenticationVerificationOperation(
+      createPublicContractSource(missingScheme)
+    )).toThrow("exact signed no-content boundary");
+
+    const wrongHeader = clonedAuthenticationContractDocument();
+    const wrongComponents = wrongHeader.components as {
+      securitySchemes: Record<string, Record<string, unknown>>;
+    };
+    const signatureScheme = wrongComponents.securitySchemes.NmrSignature;
+    if (signatureScheme === undefined) {
+      throw new Error("Missing NmrSignature test fixture.");
+    }
+    signatureScheme.name = "Authorization";
+    expect(() => createAuthenticationVerificationOperation(
+      createPublicContractSource(wrongHeader)
+    )).toThrow("exact signed no-content boundary");
+
+    for (const alternative of [{}, { BearerAuth: [] }]) {
+      const bypassAlternative = clonedAuthenticationContractDocument();
+      bypassAlternative.security = [
+        { NmrSignature: [], NmrSignatureInput: [] },
+        alternative
+      ];
+      expect(() => createAuthenticationVerificationOperation(
+        createPublicContractSource(bypassAlternative)
+      )).toThrow("exact signed no-content boundary");
+    }
+
+    const extraScheme = clonedAuthenticationContractDocument();
+    extraScheme.security = [{
+      NmrSignature: [],
+      NmrSignatureInput: [],
+      BearerAuth: []
+    }];
+    expect(() => createAuthenticationVerificationOperation(
+      createPublicContractSource(extraScheme)
+    )).toThrow("exact signed no-content boundary");
+
+    const scopedRequirement = clonedAuthenticationContractDocument();
+    scopedRequirement.security = [{
+      NmrSignature: ["write"],
+      NmrSignatureInput: []
+    }];
+    expect(() => createAuthenticationVerificationOperation(
+      createPublicContractSource(scopedRequirement)
+    )).toThrow("exact signed no-content boundary");
   });
 
   it("rejects invalid or misclassified Problem response entries", () => {
@@ -187,6 +248,7 @@ function clonedAuthenticationContractDocument(): Record<string, unknown> {
     security: structuredClone(PUBLIC_CONTRACT_SOURCE.security),
     components: {
       parameters: {},
+      securitySchemes: nmrSignatureSecuritySchemes(),
       schemas: Object.fromEntries(
         schemaNames.map((name) => [
           name,
@@ -200,6 +262,13 @@ function clonedAuthenticationContractDocument(): Record<string, unknown> {
         ])
       )
     }
+  };
+}
+
+function nmrSignatureSecuritySchemes(): Record<string, unknown> {
+  return {
+    NmrSignature: structuredClone(PUBLIC_CONTRACT_SOURCE.getSecurityScheme("NmrSignature")),
+    NmrSignatureInput: structuredClone(PUBLIC_CONTRACT_SOURCE.getSecurityScheme("NmrSignatureInput"))
   };
 }
 

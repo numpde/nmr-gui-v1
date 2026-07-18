@@ -91,6 +91,29 @@ describe("signed fetch transport", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it("rejects unsigned, extended, or locally malformed signer envelopes", async () => {
+    const fetchImpl = vi.fn();
+    for (const headers of [
+      {},
+      { Signature: "sig=:value:" },
+      {
+        "Signature-Input": "sig=(...)",
+        Signature: "sig=:value:",
+        Authorization: "Bearer unexpected"
+      },
+      {
+        "Signature-Input": "sig=(...)",
+        Signature: "invalid\nvalue"
+      }
+    ]) {
+      await expect(executeSignedJsonFetch(
+        request({ headers }),
+        fetchImpl
+      )).rejects.toThrow(/signer-owned profile|Headers/);
+    }
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it("rejects a bodyless request outside its trusted API origin before fetch", async () => {
     const fetchImpl = vi.fn();
     await expect(executeSignedNoContentFetch(
@@ -115,7 +138,12 @@ describe("signed fetch transport", () => {
       method: "POST",
       url: "https://user@api.example.test/v1/jobs",
       expectedApiOrigin: "https://api.example.test/path",
-      headers: { Signature: "sig=:value:" },
+      headers: {
+        "Content-Digest": "sha-256=:digest:",
+        "Content-Type": "application/json",
+        "Signature-Input": "sig=(...)",
+        Signature: "sig=:value:"
+      },
       body: "sensitive specification",
       signal: new AbortController().signal
     };

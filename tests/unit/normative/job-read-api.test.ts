@@ -29,7 +29,7 @@ function request(overrides: Partial<SignedJobReadRequest> = {}): SignedJobReadRe
     method: "GET",
     url: buildJobReadUrl(API_CLIENT, { jobRef: JOB_REF }),
     expectedApiOrigin: API_CLIENT.origin,
-    headers: {},
+    headers: { "Signature-Input": "sig=(...)", Signature: "sig=:value:" },
     signal: new AbortController().signal,
     ...overrides
   };

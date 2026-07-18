@@ -295,9 +295,6 @@ function assertSignedRequestEnvelope(
   expectedMethod: SignedFetchMethod
 ): void {
   requireNmrSignedRequestMethod(expectedMethod);
-  if (Object.keys(request.headers).some((name) => name.toLowerCase() === "accept")) {
-    throw new Error("Signed request must not override transport-owned Accept.");
-  }
   if (request.method !== expectedMethod) {
     throw new Error("Signed request method must match its API operation.");
   }
@@ -305,11 +302,28 @@ function assertSignedRequestEnvelope(
     if (typeof request.body !== "string") {
       throw new Error("Signed content-bearing request must carry its string body.");
     }
-    return;
-  }
-  if (request.body !== undefined) {
+  } else if (request.body !== undefined) {
     throw new Error("Signed bodyless request must not carry a body.");
   }
+  if (Object.keys(request.headers).some((name) => name.toLowerCase() === "accept")) {
+    throw new Error("Signed request must not override transport-owned Accept.");
+  }
+  const expectedHeaders = expectedMethod === "POST" || expectedMethod === "PATCH"
+    ? ["Content-Digest", "Content-Type", "Signature", "Signature-Input"]
+    : ["Signature", "Signature-Input"];
+  const actualHeaders = Object.keys(request.headers).sort();
+  if (
+    actualHeaders.length !== expectedHeaders.length ||
+    actualHeaders.some((name, index) => name !== expectedHeaders[index]) ||
+    actualHeaders.some((name) => request.headers[name]?.length === 0)
+  ) {
+    throw new Error(
+      "Signed request headers must be the exact signer-owned profile."
+    );
+  }
+  // Constructing Headers here keeps malformed local values outside the
+  // network-failure boundary owned by fetch.
+  new Headers(request.headers);
 }
 
 /** Reject a signed target whose authority differs from its admitted API origin. */
