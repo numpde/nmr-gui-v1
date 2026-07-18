@@ -22,6 +22,7 @@ import type { ReadUpdate } from "./read-update";
 
 type AnalysisResultFailure = JobRequestScope & {
   status: "error";
+  cause: "request-failure" | "malformed-response" | "aggregation-conflict";
   message: string;
   results: readonly AnalysisResultListItem[];
   retryCursor?: AnalysisResultListCursorToken;
@@ -116,7 +117,10 @@ export function analysisResultReadTarget(
   state: AnalysisResultListState,
   item: AnalysisResultListItem
 ): AnalysisResultReadTarget | undefined {
-  if (state.status === "idle") return undefined;
+  if (
+    state.status === "idle" ||
+    (state.status === "error" && state.cause !== "request-failure")
+  ) return undefined;
   const scope = analysisResultRequestScope(state);
   if (
     scope === undefined ||
@@ -221,6 +225,7 @@ export function analysisResultListUpdateFromResult(
       return {
         state: {
           status: "error",
+          cause: "malformed-response",
           ...scope,
           results: previousResults,
           ...(cursor === undefined ? {} : { retryCursor: cursor }),
@@ -244,6 +249,7 @@ export function analysisResultListUpdateFromResult(
       return {
         state: {
           status: "error",
+          cause: "aggregation-conflict",
           ...scope,
           results: previousResults,
           ...(cursor === undefined ? {} : { retryCursor: cursor }),
@@ -265,6 +271,7 @@ export function analysisResultListUpdateFromResult(
   return {
     state: {
       status: "error",
+      cause: "request-failure",
       ...scope,
       results: previousResults,
       ...(cursor === undefined ? {} : { retryCursor: cursor }),

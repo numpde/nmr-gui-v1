@@ -170,6 +170,7 @@ describe("AnalysisResult Job authority", () => {
     }, JOB_SCOPE, [ITEM], CURSOR);
     expect(update.state.status).toBe("error");
     expect(update.rejection?.cause).toBe("aggregation-conflict");
+    expect(analysisResultReadTarget(update.state, ITEM)).toBeUndefined();
   });
 
   it("rejects a success correlated to another Job", () => {

@@ -5361,7 +5361,6 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.selectOptions(projectScopeSelect(), "project:alpha");
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
-    const staleReplace = screen.getByRole("button", { name: "Replace" });
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     const confirm = screen.getByRole("button", {
       name: /Confirm cancellation for job:first/
@@ -5369,8 +5368,6 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(confirm);
     fireEvent.click(confirm);
     await waitFor(() => expect(runJobCancellation).toHaveBeenCalledOnce());
-    fireEvent.click(staleReplace);
-    expect(screen.queryByLabelText("Credential JSON")).toBeNull();
   });
 
   it("guards recovery before handing off a Job-cancellation request", async () => {

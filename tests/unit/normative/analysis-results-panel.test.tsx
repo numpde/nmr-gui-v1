@@ -95,6 +95,7 @@ describe("AnalysisResultsPanel", () => {
         currentJobScope={JOB_SCOPE}
         listState={{
           status: "error",
+          cause: "request-failure",
           ...JOB_SCOPE,
           results: [item],
           retryCursor: testAnalysisResultListCursor("page_two"),
@@ -187,7 +188,7 @@ describe("AnalysisResultsPanel", () => {
     render(
       <AnalysisResultsPanel
         currentJobScope={JOB_SCOPE}
-        listState={{ status: "error", ...JOB_SCOPE, results: [], message: "Refresh failed." }}
+        listState={{ status: "error", cause: "request-failure", ...JOB_SCOPE, results: [], message: "Refresh failed." }}
         readState={{ status: "idle" }}
         disabled={false}
         {...handlers}
@@ -208,6 +209,7 @@ describe("AnalysisResultsPanel", () => {
         }}
         listState={{
           status: "error",
+          cause: "request-failure",
           ...JOB_SCOPE,
           results: [item],
           retryCursor: testAnalysisResultListCursor("page_two"),
