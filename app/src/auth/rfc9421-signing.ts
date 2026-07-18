@@ -19,9 +19,7 @@ const PROFILE_TAG = "nmr-api-v1";
 const SIGNATURE_LABEL = "sig-abc";
 const BASE_COMPONENTS = ["@method", "@authority", "@path", "@query"] as const;
 const BODY_COMPONENTS = ["content-type", "content-digest"] as const;
-const OPTIONAL_COMPONENTS = ["range", "if-match", "if-none-match"] as const;
 const TOKEN_RE = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
-const HEADER_NAME_RE = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const URI_UNRESERVED = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
 const URI_SUB_DELIMS = "!$&'()*+,;=";
 const PATH_CHARACTERS = new Set(`${URI_UNRESERVED}${URI_SUB_DELIMS}:@/`);
@@ -30,17 +28,12 @@ const BUILDER_ONLY_ERROR =
   "RFC 9421 signing material must be produced by buildRfc9421SigningMaterial.";
 const CONSTRUCTION_TOKEN = Symbol("Rfc9421SigningMaterial construction token");
 
-type Rfc9421OptionalHeaders = Readonly<
-  Partial<Record<(typeof OPTIONAL_COMPONENTS)[number], string>>
->;
-
 type Rfc9421SigningInput = Readonly<{
   method: string;
   url: string;
   credentialId: string;
   body?: string;
   contentType?: string;
-  optionalHeaders?: Rfc9421OptionalHeaders;
   nonce?: RequestNonce;
   timestamps?: Readonly<SignatureTimestamps>;
 }>;
@@ -114,8 +107,6 @@ class Rfc9421SigningMaterial {
     const url = input.url;
     const body = input.body;
     const contentType = input.contentType;
-    const optionalHeaders =
-      input.optionalHeaders === undefined ? undefined : { ...input.optionalHeaders };
     const nonceInput = input.nonce ?? createRequestNonce();
     const providedTimestamps = input.timestamps === undefined
       ? undefined
@@ -127,7 +118,7 @@ class Rfc9421SigningMaterial {
     const target = deriveHttpsTarget(url);
     const credentialId = validateCredentialId(input.credentialId);
     const nonce = requireRequestNonceValue(nonceInput);
-    const headers = await buildSignedHeaders(body, contentType, optionalHeaders);
+    const headers = await buildSignedHeaders(body, contentType);
     // Digesting can be asynchronous; start the default validity window only
     // after request content is ready to enter the signature base.
     const timestamps = providedTimestamps === undefined
@@ -135,8 +126,7 @@ class Rfc9421SigningMaterial {
       : requireSignatureTimestamps(providedTimestamps);
     const coveredComponents = [
       ...BASE_COMPONENTS,
-      ...(body === undefined ? [] : BODY_COMPONENTS),
-      ...OPTIONAL_COMPONENTS.filter((name) => headers[toHeaderCase(name)] !== undefined)
+      ...(body === undefined ? [] : BODY_COMPONENTS)
     ];
 
     const signatureInputMember = serializeSignatureInputMember({
@@ -232,8 +222,7 @@ function validateCredentialId(credentialId: string): string {
 
 async function buildSignedHeaders(
   body: string | undefined,
-  contentType: string | undefined,
-  optionalHeaders: Rfc9421OptionalHeaders | undefined
+  contentType: string | undefined
 ): Promise<Record<string, string>> {
   const headers: Record<string, string> = {};
   if (body !== undefined) {
@@ -243,13 +232,6 @@ async function buildSignedHeaders(
     }
     headers["Content-Type"] = canonicalHeaderValue(normalizedContentType);
     headers["Content-Digest"] = await contentDigestHeader(body);
-  }
-
-  for (const name of OPTIONAL_COMPONENTS) {
-    const value = optionalHeaders?.[name];
-    if (value !== undefined) {
-      headers[toHeaderCase(name)] = canonicalHeaderValue(value);
-    }
   }
   return headers;
 }
@@ -448,14 +430,4 @@ function assertSigningKeyInvariant(key: CryptoKey): void {
       "RFC 9421 signing requires a non-extractable Ed25519 signing key."
     );
   }
-}
-
-function toHeaderCase(name: string): string {
-  if (!HEADER_NAME_RE.test(name)) {
-    throw new Error("Signed header name is invalid.");
-  }
-  return name
-    .split("-")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join("-");
 }

@@ -35,9 +35,6 @@ describe("RFC 9421 signing", () => {
       credentialId: "credential:nmr-dev-ed25519",
       body: BODY,
       contentType: "application/json",
-      optionalHeaders: {
-        "if-none-match": "*"
-      },
       nonce: NONCE,
       timestamps: TIMESTAMPS
     });
@@ -49,16 +46,14 @@ describe("RFC 9421 signing", () => {
       "@path",
       "@query",
       "content-type",
-      "content-digest",
-      "if-none-match"
+      "content-digest"
     ]);
     expect(material.headers).toEqual({
       "Content-Type": "application/json",
-      "Content-Digest": "sha-256=:F39tfKI/h3heYHS6ygjG6eaeOGgteIuhfz+PVYXvGJY=:",
-      "If-None-Match": "*"
+      "Content-Digest": "sha-256=:F39tfKI/h3heYHS6ygjG6eaeOGgteIuhfz+PVYXvGJY=:"
     });
     expect(material.signatureInputHeader).toBe(
-      'sig-abc=("@method" "@authority" "@path" "@query" "content-type" "content-digest" "if-none-match");created=1782360000;expires=1782360060;nonce="AAECAwQFBgcICQoLDA0ODw";keyid="credential:nmr-dev-ed25519";tag="nmr-api-v1"'
+      'sig-abc=("@method" "@authority" "@path" "@query" "content-type" "content-digest");created=1782360000;expires=1782360060;nonce="AAECAwQFBgcICQoLDA0ODw";keyid="credential:nmr-dev-ed25519";tag="nmr-api-v1"'
     );
     expect(material.signatureBase).toBe(
       [
@@ -68,8 +63,7 @@ describe("RFC 9421 signing", () => {
         '"@query": ?project_id=project%3Atest',
         '"content-type": application/json',
         '"content-digest": sha-256=:F39tfKI/h3heYHS6ygjG6eaeOGgteIuhfz+PVYXvGJY=:',
-        '"if-none-match": *',
-        '"@signature-params": ("@method" "@authority" "@path" "@query" "content-type" "content-digest" "if-none-match");created=1782360000;expires=1782360060;nonce="AAECAwQFBgcICQoLDA0ODw";keyid="credential:nmr-dev-ed25519";tag="nmr-api-v1"'
+        '"@signature-params": ("@method" "@authority" "@path" "@query" "content-type" "content-digest");created=1782360000;expires=1782360060;nonce="AAECAwQFBgcICQoLDA0ODw";keyid="credential:nmr-dev-ed25519";tag="nmr-api-v1"'
       ].join("\n")
     );
 
@@ -78,7 +72,7 @@ describe("RFC 9421 signing", () => {
       material
     );
     expect(signed.headers.Signature).toBe(
-      "sig-abc=:E2/rYuYKY8CnCcx/0+kylvrNUfDNFYyyRdyObV1atuSI6mti3sPU0pvI/nR96dkvsn5Sa/gZMhFobHcxaS/9Aw==:"
+      "sig-abc=:8a3pbEq6hEyDED0qxYoWcIlwTf+2NBJcT2JD25AZMDpvmX63qI0j2u2aSfzewSTHWFMsNfQhDQXDbX8kAzxuBQ==:"
     );
     expect(signed.body).toBe(BODY);
     expect("signatureBase" in signed).toBe(false);
@@ -163,7 +157,6 @@ describe("RFC 9421 signing", () => {
         return originalDigest(algorithm, data);
       });
     const body = BODY;
-    const optionalHeaders = { "if-none-match": "*" };
     const timestamps = { ...TIMESTAMPS };
     const input = {
       method: "PUT" as const,
@@ -171,7 +164,6 @@ describe("RFC 9421 signing", () => {
       credentialId: "credential:nmr-dev-ed25519",
       body,
       contentType: "application/json",
-      optionalHeaders,
       nonce: NONCE,
       timestamps
     };
@@ -180,7 +172,6 @@ describe("RFC 9421 signing", () => {
       const materialPromise = buildRfc9421SigningMaterial(input);
       await digestStartedPromise;
 
-      optionalHeaders["if-none-match"] = "drifted";
       timestamps.created = 0;
       input.url = "https://attacker.example/v1/jobs/job:drifted";
       releaseDigest();
@@ -188,15 +179,13 @@ describe("RFC 9421 signing", () => {
       const material = await materialPromise;
       expect(material.headers).toEqual({
         "Content-Type": "application/json",
-        "Content-Digest": "sha-256=:F39tfKI/h3heYHS6ygjG6eaeOGgteIuhfz+PVYXvGJY=:",
-        "If-None-Match": "*"
+        "Content-Digest": "sha-256=:F39tfKI/h3heYHS6ygjG6eaeOGgteIuhfz+PVYXvGJY=:"
       });
       expect(material.nonce).toBe(NONCE);
       expect(material.url).toBe(
         "https://api.example.test/v1/jobs/job:snapshot"
       );
       expect(material.timestamps).toEqual(TIMESTAMPS);
-      expect(material.signatureBase).toContain('"if-none-match": *');
     } finally {
       releaseDigest();
       digestSpy.mockRestore();
@@ -254,9 +243,6 @@ describe("RFC 9421 signing", () => {
       credentialId: "credential:nmr-dev-ed25519",
       body: BODY,
       contentType: "application/json",
-      optionalHeaders: {
-        "if-none-match": "*"
-      },
       nonce: NONCE,
       timestamps: TIMESTAMPS
     });
@@ -273,7 +259,7 @@ describe("RFC 9421 signing", () => {
       (material.coveredComponents as string[]).push("@query");
     }).toThrow();
     expect(() => {
-      (material.headers as Record<string, string>)["If-None-Match"] = "etag";
+      (material.headers as Record<string, string>)["Content-Type"] = "text/plain";
     }).toThrow();
     expect(() => {
       (material as { nonce: string }).nonce = "drifted";
