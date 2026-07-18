@@ -941,6 +941,11 @@ describe("repository shape", () => {
       makefile,
       "integration/web/up"
     ).join("\n");
+    for (const target of ["integration/web/check", "integration/web/status"]) {
+      expect(makeRecipeLinesForTarget(makefile, target).join("\n")).toContain(
+        'WEB_IMAGE="$(WEB_INTEGRATION_IMAGE)"'
+      );
+    }
     const integrationDevUp = makeRecipeLinesForTarget(
       makefile,
       "integration/dev/up"

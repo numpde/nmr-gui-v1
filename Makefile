@@ -559,10 +559,12 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 		$(NPM_DEPS_BUILD_COMPOSE) build npm-deps
 endef
 
+# Argument 4 carries optional inner-Make command-line assignments. Environment
+# values cannot override this Makefile's image defaults.
 define RUN_BOUNDED_INTEGRATION
 	@status=0; \
 	timeout --kill-after=2s "$(1)" \
-		$(MAKE) --no-print-directory "$(2)" || status="$$?"; \
+		$(MAKE) --no-print-directory $(4) "$(2)" || status="$$?"; \
 	case "$$status" in \
 		124|137) printf '%s\n' '$(2) exceeded its operation deadline. $(3)' >&2; exit 2 ;; \
 		*) exit "$$status" ;; \
@@ -702,9 +704,7 @@ integration/dev/check:
 	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_CHECK_TIMEOUT),_integration/dev/check,)
 
 integration/web/check:
-	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_CHECK_TIMEOUT),_integration/web/check,)
-
-integration/web/check integration/web/status: WEB_IMAGE = $(WEB_INTEGRATION_IMAGE)
+	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_CHECK_TIMEOUT),_integration/web/check,,WEB_IMAGE="$(WEB_INTEGRATION_IMAGE)")
 
 integration/dev-local/status:
 	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_STATUS_TIMEOUT),_integration/dev-local/status,)
@@ -713,7 +713,7 @@ integration/dev/status:
 	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_STATUS_TIMEOUT),_integration/dev/status,)
 
 integration/web/status:
-	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_STATUS_TIMEOUT),_integration/web/status,)
+	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_STATUS_TIMEOUT),_integration/web/status,,WEB_IMAGE="$(WEB_INTEGRATION_IMAGE)")
 
 integration/dev-local/down:
 	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_DOWN_TIMEOUT),_integration/dev-local/down,Teardown may be partial.)
