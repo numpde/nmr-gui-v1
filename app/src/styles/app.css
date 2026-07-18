@@ -536,10 +536,6 @@ h1 {
   justify-self: start;
 }
 
-.signing-diagnostics > :not(summary) {
-  margin-top: 12px;
-}
-
 .analysis-results-heading,
 .analysis-result-summary {
   display: flex;

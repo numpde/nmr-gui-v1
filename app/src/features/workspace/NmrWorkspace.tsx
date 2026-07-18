@@ -15,7 +15,7 @@ import {
   importClientSigningJson,
   type ImportedSigningCredential
 } from "../../auth/client-signing-credential";
-import { redactHeaderPreview, redactText } from "../../diagnostics/redaction";
+import { redactText } from "../../diagnostics/redaction";
 import {
   buildRfc9421SigningMaterial,
   signRfc9421SigningMaterial
@@ -400,30 +400,7 @@ type NmrWorkspaceProps = {
   workspacePorts?: Partial<WorkspacePorts>;
 };
 
-type PreviewState =
-  | { status: "idle" }
-  | {
-      status: "loading";
-      credentialRevision: number;
-      apiOrigin: string;
-    }
-  | { status: "https-required" }
-  | {
-      status: "invalid";
-      credentialRevision: number;
-      apiOrigin: string;
-      message: string;
-    }
-  | {
-      status: "ready";
-      credentialRevision: number;
-      apiOrigin: string;
-      credentialId: string;
-      fingerprint: string;
-      signatureBase: string;
-      verificationUrl: string;
-      headersToSign: Record<string, string>;
-    };
+type SigningReadiness = "credential-required" | "https-required" | "ready";
 
 type AuthenticationVerificationState =
   | { status: "idle" }
@@ -536,11 +513,6 @@ export function NmrWorkspace({
     "paste"
   );
   const {
-    state: preview,
-    read: readPreview,
-    publish: publishPreview
-  } = usePublishedState<PreviewState>({ status: "idle" });
-  const {
     state: authenticationVerification,
     read: readAuthenticationVerification,
     publish: publishAuthenticationVerification
@@ -638,12 +610,7 @@ export function NmrWorkspace({
       selectedJobRef: readCurrentJobScope()?.jobRef ?? null,
       cancellation: readJobCancellation(),
       credentialReady:
-        currentCredential.credential !== null &&
-        previewMatchesCurrentCredential(
-          readPreview(),
-          currentCredential.revision,
-          currentApiOrigin
-        ),
+        credentialCanSign(currentCredential.credential, currentApiOrigin),
       credentialImportOpen: readCredentialImportOpen()
     };
   }
@@ -1082,7 +1049,6 @@ export function NmrWorkspace({
       readJobDescriptionUpdate()
     );
     signedRequestLifetimes.cancelAll();
-    publishPreview({ status: "idle" });
     publishAuthenticationVerification({ status: "idle" });
     publishProjectDiscovery({ status: "idle" });
     publishAnalysisKindDiscovery({ status: "idle" });
@@ -1492,75 +1458,13 @@ export function NmrWorkspace({
     focusAfterImportRef.current = "paste";
   }
 
-  useEffect(() => {
-    let cancelled = false;
-    const currentCredentialRevision = credentialRevision;
-    const currentApiOrigin = apiClient.origin;
-
-    async function refreshPreview() {
-      if (credential === null) {
-        publishPreview({ status: "idle" });
-        return;
-      }
-      if (apiClient.origin.startsWith("http://")) {
-        publishPreview({ status: "https-required" });
-        return;
-      }
-      publishPreview({
-        status: "loading",
-        credentialRevision: currentCredentialRevision,
-        apiOrigin: currentApiOrigin
-      });
-
-      try {
-        const signingMaterial = await buildSigningMaterialContext({
-          credentialId: credential.credentialId,
-          url: ports.buildAuthenticationVerificationUrl(apiClient),
-          ports
-        });
-        if (cancelled) {
-          return;
-        }
-        publishPreview({
-          status: "ready",
-          credentialRevision: currentCredentialRevision,
-          apiOrigin: currentApiOrigin,
-          credentialId: credential.credentialId,
-          fingerprint: credential.publicKeyFingerprint,
-          signatureBase: signingMaterial.material.signatureBase,
-          verificationUrl: signingMaterial.material.url,
-          headersToSign: redactHeaderPreview(
-            signingMaterial.material.headers,
-            signingMaterial.renderSecrets
-          )
-        });
-      } catch {
-        if (!cancelled) {
-          publishPreview({
-            status: "invalid",
-            credentialRevision: currentCredentialRevision,
-            apiOrigin: currentApiOrigin,
-            message: "Credential signing preview could not be built."
-          });
-        }
-      }
-    }
-
-    void refreshPreview();
-    return () => {
-      cancelled = true;
-    };
-  }, [apiClient, credential, credentialRevision, ports]);
-
   async function verifyAuthentication() {
     if (readAuthenticationVerification().status === "running") return;
     const currentCredential = readCredentialContext();
     const currentApiClient = apiClientRef.current;
     if (
-      currentCredential.credential === null ||
-      !previewMatchesCurrentCredential(
-        readPreview(),
-        currentCredential.revision,
+      !credentialCanSign(
+        currentCredential.credential,
         currentApiClient.origin
       )
     ) {
@@ -1617,13 +1521,8 @@ export function NmrWorkspace({
     const currentCredential = readCredentialContext();
     const scope = readCurrentCredentialScope();
     if (
-      currentCredential.credential === null ||
-      scope === undefined ||
-      !previewMatchesCurrentCredential(
-        readPreview(),
-        currentCredential.revision,
-        apiClientRef.current.origin
-      )
+      !credentialCanSign(currentCredential.credential, apiClientRef.current.origin) ||
+      scope === undefined
     ) {
       return;
     }
@@ -1732,19 +1631,11 @@ export function NmrWorkspace({
   }
 
   async function runAnalysisKindDiscovery(target: AnalysisKindReadTarget) {
-    const {
-      credential: currentCredential,
-      revision: currentCredentialRevision
-    } = readCredentialContext();
+    const { credential: currentCredential } = readCredentialContext();
     const scope = readCurrentProjectScope();
     if (scope === undefined) return;
     if (
-      currentCredential === null ||
-      !previewMatchesCurrentCredential(
-        readPreview(),
-        currentCredentialRevision,
-        apiClientRef.current.origin
-      )
+      !credentialCanSign(currentCredential, apiClientRef.current.origin)
     ) {
       return;
     }
@@ -1851,10 +1742,7 @@ export function NmrWorkspace({
   }
 
   async function runJobListFromCurrentCredential(target: JobListReadTarget) {
-    const {
-      credential: currentCredential,
-      revision: currentCredentialRevision
-    } = readCredentialContext();
+    const { credential: currentCredential } = readCredentialContext();
     const scope = readCurrentProjectScope();
     if (
       scope === undefined ||
@@ -1862,12 +1750,7 @@ export function NmrWorkspace({
         readJobDescriptionUpdate().status === "running")
     ) return;
     if (
-      currentCredential === null ||
-      !previewMatchesCurrentCredential(
-        readPreview(),
-        currentCredentialRevision,
-        apiClientRef.current.origin
-      )
+      !credentialCanSign(currentCredential, apiClientRef.current.origin)
     ) {
       return;
     }
@@ -2013,12 +1896,7 @@ export function NmrWorkspace({
     const currentList = readJobList();
     if (
       scope === undefined ||
-      currentCredential.credential === null ||
-      !previewMatchesCurrentCredential(
-        readPreview(),
-        currentCredential.revision,
-        scope.apiOrigin
-      ) ||
+      !credentialCanSign(currentCredential.credential, scope.apiOrigin) ||
       !isCurrentJobList(currentList, scope) ||
       readJobDescriptionUpdate().status === "running"
     ) return;
@@ -2102,11 +1980,7 @@ export function NmrWorkspace({
         handoffCredential.revision !== currentCredential.revision ||
         handoffScope === undefined ||
         !sameJobRequestScope(handoffScope, scope) ||
-        !previewMatchesCurrentCredential(
-          readPreview(),
-          handoffCredential.revision,
-          scope.apiOrigin
-        )
+        !credentialCanSign(handoffCredential.credential, scope.apiOrigin)
       ) {
         publishJobDescriptionUpdate(failJobDescriptionUpdateBeforeHandoff(
           preparing,
@@ -2316,10 +2190,8 @@ export function NmrWorkspace({
         actorRef: currentCredential.credential?.principalRef ?? null,
         credentialImportOpen: readCredentialImportOpen(),
         credentialReady:
-          currentCredential.credential !== null &&
-          previewMatchesCurrentCredential(
-            readPreview(),
-            currentCredential.revision,
+          credentialCanSign(
+            currentCredential.credential,
             apiClientRef.current.origin
           )
       }) !== null
@@ -2335,13 +2207,10 @@ export function NmrWorkspace({
     const currentCredential = readCredentialContext();
     const credentialForRequest = currentCredential.credential;
     const currentApiClient = apiClientRef.current;
-    const credentialReady =
-      credentialForRequest !== null &&
-      previewMatchesCurrentCredential(
-        readPreview(),
-        currentCredential.revision,
-        currentApiClient.origin
-      );
+    const credentialReady = credentialCanSign(
+      credentialForRequest,
+      currentApiClient.origin
+    );
     const retrying = jobCancellationIsRetry(preparing);
     if (
       retrying &&
@@ -2375,7 +2244,7 @@ export function NmrWorkspace({
     ) {
       failPreparation(
         "Import a valid signing credential before cancelling a Job.",
-        "The earlier cancellation remains unconfirmed. Wait for a signing credential to become ready before retrying."
+        "The earlier cancellation remains unconfirmed. Import its signing credential under an HTTPS API origin before retrying."
       );
       return;
     }
@@ -2410,9 +2279,8 @@ export function NmrWorkspace({
         apiClientRef.current.origin !== currentApiClient.origin ||
         handoffCredential.revision !== currentCredential.revision ||
         handoffCredential.credential !== credentialForRequest ||
-        !previewMatchesCurrentCredential(
-          readPreview(),
-          handoffCredential.revision,
+        !credentialCanSign(
+          handoffCredential.credential,
           currentApiClient.origin
         )
       ) {
@@ -2590,13 +2458,8 @@ export function NmrWorkspace({
     const scope = readCurrentJobScope();
     const currentApiClient = apiClientRef.current;
     if (
-      currentCredential.credential === null ||
-      scope === undefined ||
-      !previewMatchesCurrentCredential(
-        readPreview(),
-        currentCredential.revision,
-        currentApiClient.origin
-      )
+      !credentialCanSign(currentCredential.credential, currentApiClient.origin) ||
+      scope === undefined
     ) return;
     const credential = currentCredential.credential;
     const currentResults = readAnalysisResults();
@@ -2694,12 +2557,7 @@ export function NmrWorkspace({
     const currentCredential = readCredentialContext();
     const currentApiClient = apiClientRef.current;
     if (
-      currentCredential.credential === null ||
-      !previewMatchesCurrentCredential(
-        readPreview(),
-        currentCredential.revision,
-        currentApiClient.origin
-      )
+      !credentialCanSign(currentCredential.credential, currentApiClient.origin)
     ) return;
     const credential = currentCredential.credential;
     const request = beginSignedRequest("result-read");
@@ -2781,12 +2639,7 @@ export function NmrWorkspace({
       currentProjectScope === undefined ||
       candidate.tag !== "editing" ||
       readJobCreate() !== candidate ||
-      currentCredential.credential === null ||
-      !previewMatchesCurrentCredential(
-        readPreview(),
-        currentCredential.revision,
-        currentApiClient.origin
-      )
+      !credentialCanSign(currentCredential.credential, currentApiClient.origin)
     ) return;
     let prepared: PreparedJobCreateAttempt;
     try {
@@ -2833,12 +2686,7 @@ export function NmrWorkspace({
     const currentCredential = credentialContext.credential;
     const currentApiClient = apiClientRef.current;
     if (
-      currentCredential === null ||
-      !previewMatchesCurrentCredential(
-        readPreview(),
-        credentialContext.revision,
-        currentApiClient.origin
-      )
+      !credentialCanSign(currentCredential, currentApiClient.origin)
     ) {
       const failed = recordJobCreatePreHandoffFailure(
         signing,
@@ -2985,12 +2833,7 @@ export function NmrWorkspace({
       actorRef: currentCredential.credential?.principalRef ?? null,
       credentialImportOpen: readCredentialImportOpen(),
       credentialReady:
-        currentCredential.credential !== null &&
-        previewMatchesCurrentCredential(
-          readPreview(),
-          currentCredential.revision,
-          currentApiOrigin
-        )
+        credentialCanSign(currentCredential.credential, currentApiOrigin)
     });
   }
 
@@ -3199,10 +3042,8 @@ export function NmrWorkspace({
     );
   }
 
-  const currentPreview = deriveCurrentPreview(
-    preview,
+  const signingReadiness = credentialSigningReadiness(
     credential,
-    credentialRevision,
     apiClient.origin
   );
   const currentCredentialScope = credentialRequestScope(
@@ -3223,7 +3064,7 @@ export function NmrWorkspace({
     jobList,
     selectedJobRef,
     cancellation: jobCancellation,
-    credentialReady: currentPreview.status === "ready",
+    credentialReady: signingReadiness === "ready",
     credentialImportOpen
   };
   const cancellationTarget = jobCancellationTarget(
@@ -3244,7 +3085,7 @@ export function NmrWorkspace({
           apiOrigin: apiClient.origin,
           actorRef: credential?.principalRef ?? null,
           credentialImportOpen,
-          credentialReady: currentPreview.status === "ready"
+          credentialReady: signingReadiness === "ready"
         })
       : null;
   const credentialChangeLocked =
@@ -3414,13 +3255,9 @@ export function NmrWorkspace({
           <strong>{credential === null ? "Not loaded" : "Loaded"}</strong>
         </li>
         <li>
-          <span>Signing preview</span>
+          <span>Request signing</span>
           <strong role="status">
-            {currentPreview.status === "ready"
-              ? "Ready"
-              : currentPreview.status === "loading"
-                ? "Preparing"
-                : "Unavailable"}
+            {signingReadiness === "ready" ? "Ready" : "Unavailable"}
           </strong>
         </li>
         <li>
@@ -3439,7 +3276,8 @@ export function NmrWorkspace({
         </p>
       ) : null}
       <WorkspacePanel
-        preview={currentPreview}
+        signingReadiness={signingReadiness}
+        signingCredential={credential}
         currentPrincipalRef={credential?.principalRef ?? null}
         currentProjectScope={currentProjectScope}
         currentJobScope={currentJobScope}
@@ -3559,7 +3397,8 @@ function admitApiSigningCredential(
 }
 
 function WorkspacePanel({
-  preview,
+  signingReadiness,
+  signingCredential,
   currentPrincipalRef,
   currentProjectScope,
   currentJobScope,
@@ -3629,7 +3468,8 @@ function WorkspacePanel({
   onRunJobCreate,
   onVerboseLoggingChange
 }: {
-  preview: PreviewState;
+  signingReadiness: SigningReadiness;
+  signingCredential: ApiSigningCredential | null;
   currentPrincipalRef: string | null;
   currentProjectScope: ProjectRequestScope | undefined;
   currentJobScope: JobRequestScope | undefined;
@@ -3783,40 +3623,22 @@ function WorkspacePanel({
     } else if (jobCreate.tag === "awaiting-confirmation") {
       jobCreateNextActionRef.current?.focus();
     }
-  }, [jobCreate.tag, preview.status]);
+  }, [jobCreate.tag]);
 
-  if (preview.status === "idle") {
+  if (signingReadiness === "credential-required") {
     return null;
   }
 
-  if (preview.status === "https-required") {
+  if (signingReadiness === "https-required") {
     return (
-      <section className="preview-panel" aria-label="Signing preview">
-        <h2>Signing preview</h2>
+      <section className="preview-panel" aria-label="NMR workspace">
+        <h2>Workspace</h2>
         <p>Signed requests require an HTTPS API origin.</p>
       </section>
     );
   }
 
-  if (preview.status === "loading") {
-    return (
-      <section className="preview-panel" aria-label="Signing preview">
-        <h2>Signing preview</h2>
-        <p role="status">
-          Preparing signing preview.
-        </p>
-      </section>
-    );
-  }
-
-  if (preview.status === "invalid") {
-    return (
-      <section className="preview-panel" aria-label="Signing preview">
-        <h2>Signing preview</h2>
-        <p>{preview.message}</p>
-      </section>
-    );
-  }
+  if (signingCredential === null) return null;
 
   const jobCreateDraftLocked = !jobCreateCanEdit(jobCreate);
   const projectScopeLocked =
@@ -3877,33 +3699,13 @@ function WorkspacePanel({
         </div>
         <div>
           <dt>Credential ID</dt>
-          <dd>{preview.credentialId}</dd>
+          <dd>{signingCredential.credentialId}</dd>
         </div>
         <div>
           <dt>Public key fingerprint</dt>
-          <dd>{preview.fingerprint}</dd>
+          <dd>{signingCredential.publicKeyFingerprint}</dd>
         </div>
       </dl>
-      <details className="signing-diagnostics">
-        <summary>Signing diagnostics</summary>
-        <dl className="preview-facts">
-          <div>
-            <dt>Verification URL</dt>
-            <dd>{preview.verificationUrl}</dd>
-          </div>
-        </dl>
-        <label className="preview-block">
-          <span>Signature base</span>
-          <textarea readOnly value={preview.signatureBase} />
-        </label>
-        <label className="preview-block">
-          <span>Headers to sign</span>
-          <textarea
-            readOnly
-            value={JSON.stringify(preview.headersToSign, null, 2)}
-          />
-        </label>
-      </details>
       <div className="workflow-actions">
         <button
           type="button"
@@ -4718,44 +4520,19 @@ function AnalysisKindDiscoveryView({
   );
 }
 
-function previewMatchesCurrentCredential(
-  preview: PreviewState,
-  credentialRevision: number,
+function credentialCanSign(
+  credential: ImportedSigningCredential | null,
   apiOrigin: string
-): preview is Extract<PreviewState, { status: "ready" }> {
-  return (
-    preview.status === "ready" &&
-    preview.credentialRevision === credentialRevision &&
-    preview.apiOrigin === apiOrigin
-  );
+): credential is ImportedSigningCredential {
+  return credential !== null && !apiOrigin.startsWith("http://");
 }
 
-function deriveCurrentPreview(
-  preview: PreviewState,
+function credentialSigningReadiness(
   credential: ImportedSigningCredential | null,
-  credentialRevision: number,
   apiOrigin: string
-): PreviewState {
-  if (credential === null) {
-    return { status: "idle" };
-  }
-  if (apiOrigin.startsWith("http://")) {
-    return { status: "https-required" };
-  }
-  if (
-    (preview.status === "ready" ||
-      preview.status === "loading" ||
-      preview.status === "invalid") &&
-    preview.credentialRevision === credentialRevision &&
-    preview.apiOrigin === apiOrigin
-  ) {
-    return preview;
-  }
-  return {
-    status: "loading",
-    credentialRevision,
-    apiOrigin
-  };
+): SigningReadiness {
+  if (credential === null) return "credential-required";
+  return credentialCanSign(credential, apiOrigin) ? "ready" : "https-required";
 }
 
 function JobCancellationPanel({
@@ -4981,7 +4758,8 @@ function JobCancellationPanel({
           ) : null}
           {retryBlock === "credential-not-ready" ? (
             <p role="status">
-              Wait for the signing credential to become ready before retrying.
+              Import the required signing credential under an HTTPS API origin
+              before retrying.
             </p>
           ) : null}
           <button

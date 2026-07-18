@@ -195,23 +195,21 @@ describe("NMR workspace credential and signed workflows", () => {
     vi.unstubAllGlobals();
   });
 
-  it("shows local signing material without exposing imported JSON or PEM", async () => {
+  it("shows credential identity without signing a request or exposing secrets", async () => {
     const user = userEvent.setup();
-    const { container } = render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
+    const buildSigningMaterial = vi.fn(buildRfc9421SigningMaterial);
+    const { container } = render(
+      <NmrWorkspace
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={{ buildSigningMaterial }}
+      />
+    );
 
     await enterReadyCredential(user);
 
     expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
     expect(screen.getByText("oFCDfYUHBYLM9zlLCYiEfMMSy4glm4lImfbyOc8XkaU")).toBeTruthy();
-    const signatureBase = screen.getByLabelText("Signature base") as HTMLTextAreaElement;
-    const headersToSign = screen.getByLabelText("Headers to sign") as HTMLTextAreaElement;
-    expect(signatureBase.value).toContain('"@method": GET');
-    expect(signatureBase.value).toContain('"@authority": api.example.test');
-    expect(signatureBase.value).toContain('"@path": /v1/authentication/verify');
-    expect(signatureBase.value).toContain('"@query": ?');
-    expect(signatureBase.value).toContain('"@signature-params":');
-    expect(headersToSign.value).toBe("{}");
-    expect(screen.getByText("https://api.example.test/v1/authentication/verify")).toBeTruthy();
+    expect(buildSigningMaterial).not.toHaveBeenCalled();
     expect(
       (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
         .value
@@ -681,91 +679,6 @@ describe("NMR workspace credential and signed workflows", () => {
       );
     });
     expect(screen.queryByText("Credential loaded.")).toBeNull();
-  });
-
-  it("clears the verification preview while a replacement is being prepared", async () => {
-    const user = userEvent.setup();
-    const buildSigningMaterial = buildSigningMaterialWithPendingPreviewRefresh();
-    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
-    const runAuthenticationVerification = vi.fn(async (): Promise<AuthenticationVerificationResult> => ({
-      status: "success",
-      httpStatus: 204
-    }));
-    render(
-      <NmrWorkspace
-        runtimeConfig={RUNTIME_CONFIG}
-        workspacePorts={{ buildSigningMaterial, signSigningMaterial, runAuthenticationVerification }}
-      />
-    );
-
-    await enterReadyCredential(user);
-    await replaceCredential(user, false);
-    await waitFor(() => expect(screen.getByText("Preparing")).toBeTruthy());
-    expect(screen.getByText("Preparing signing preview.")).toBeTruthy();
-    expect(
-      screen.queryByText("https://api.example.test/v1/authentication/verify")
-    ).toBeNull();
-    expect(screen.queryByRole("button", { name: "Verify API authentication" })).toBeNull();
-    expect(buildSigningMaterial).toHaveBeenCalledTimes(2);
-    expect(signSigningMaterial).not.toHaveBeenCalled();
-    expect(runAuthenticationVerification).not.toHaveBeenCalled();
-  });
-
-  it("clears the job-list preview while a replacement is still being prepared", async () => {
-    const user = userEvent.setup();
-    const buildSigningMaterial = buildSigningMaterialWithPendingPreviewRefresh();
-    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
-    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
-      status: "success",
-      httpStatus: 200,
-      response: validJobListResponse("project:alpha", [])
-    }));
-    render(
-      <NmrWorkspace
-        runtimeConfig={RUNTIME_CONFIG}
-        workspacePorts={{ buildSigningMaterial, signSigningMaterial, runJobList }}
-      />
-    );
-
-    await enterReadyCredential(user);
-    await replaceCredential(user, false);
-    await waitFor(() => expect(screen.getByText("Preparing")).toBeTruthy());
-    expect(
-      screen.queryByText("https://api.example.test/v1/authentication/verify")
-    ).toBeNull();
-    expect(screen.queryByRole("button", { name: "List jobs" })).toBeNull();
-    expect(buildSigningMaterial).toHaveBeenCalledTimes(2);
-    expect(signSigningMaterial).not.toHaveBeenCalled();
-    expect(runJobList).not.toHaveBeenCalled();
-  });
-
-  it("does not render a preview from the previous API origin", async () => {
-    const user = userEvent.setup();
-    const buildSigningMaterial = buildSigningMaterialWithPendingPreviewRefresh();
-    const { rerender } = render(
-      <NmrWorkspace
-        runtimeConfig={RUNTIME_CONFIG}
-        workspacePorts={{ buildSigningMaterial }}
-      />
-    );
-
-    await enterReadyCredential(user);
-    expect(
-      screen.getByText("https://api.example.test/v1/authentication/verify")
-    ).toBeTruthy();
-
-    rerender(
-      <NmrWorkspace
-        runtimeConfig={{ nmrApiOrigin: "https://next-api.example.test" }}
-        workspacePorts={{ buildSigningMaterial }}
-      />
-    );
-
-    expect(screen.getByText("Preparing signing preview.")).toBeTruthy();
-    expect(
-      screen.queryByText("https://api.example.test/v1/authentication/verify")
-    ).toBeNull();
-    expect(screen.queryByRole("button", { name: "Verify API authentication" })).toBeNull();
   });
 
   it("invalidates an in-flight Job-create lease when a new API origin commits", async () => {
@@ -7650,21 +7563,6 @@ async function enterJobCreateFormWithValues(
     "specification JSON"
   ) as HTMLTextAreaElement;
   fireEvent.change(specification, { target: { value: values.specificationJson } });
-}
-
-function buildSigningMaterialWithPendingPreviewRefresh() {
-  let calls = 0;
-  return vi.fn(
-    async (
-      input: Parameters<typeof buildRfc9421SigningMaterial>[0]
-    ): ReturnType<typeof buildRfc9421SigningMaterial> => {
-      calls += 1;
-      if (calls === 2) {
-        return new Promise(() => {});
-      }
-      return buildRfc9421SigningMaterial(input);
-    }
-  );
 }
 
 const FINGERPRINT = testFingerprint("a".repeat(64));

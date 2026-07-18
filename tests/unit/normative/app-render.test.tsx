@@ -10,7 +10,7 @@ describe("App skeleton", () => {
 
     expect(screen.getByRole("heading", { name: "NMR workspace" })).toBeTruthy();
     expect(screen.getByText("Credential")).toBeTruthy();
-    expect(screen.getByText("Signing preview")).toBeTruthy();
+    expect(screen.getByText("Request signing")).toBeTruthy();
     expect(screen.getByText("http://127.0.0.1:8000")).toBeTruthy();
   });
 });
