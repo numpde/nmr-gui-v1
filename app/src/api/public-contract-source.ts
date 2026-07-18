@@ -5,9 +5,13 @@ import { hasExactKeys, isRecord } from "../protocol/object-shape";
 
 export type PublicApiContract = {
   openapi: "3.1.1";
-  components?: unknown;
+  components: {
+    parameters: Record<string, unknown>;
+    responses: Record<string, unknown>;
+    schemas: Record<string, unknown>;
+  };
   paths: Record<string, unknown>;
-  security?: unknown;
+  security: readonly unknown[];
 };
 
 export type PublicApiOperation = {
@@ -127,9 +131,7 @@ function getPublicComponent(
   group: "parameters" | "responses" | "schemas",
   name: string
 ): Record<string, unknown> | undefined {
-  const components = contract.components;
-  if (!isRecord(components) || !isRecord(components[group])) return undefined;
-  const component = components[group][name];
+  const component = contract.components[group][name];
   return isRecord(component) ? component : undefined;
 }
 
@@ -241,7 +243,12 @@ function readPublicApiContract(value: unknown): PublicApiContract {
   if (
     !isRecord(value) ||
     value.openapi !== "3.1.1" ||
-    !isRecord(value.paths)
+    !isRecord(value.paths) ||
+    !isRecord(value.components) ||
+    !isRecord(value.components.parameters) ||
+    !isRecord(value.components.responses) ||
+    !isRecord(value.components.schemas) ||
+    !Array.isArray(value.security)
   ) {
     throw new Error("Public API contract snapshot is malformed.");
   }

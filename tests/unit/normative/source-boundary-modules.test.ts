@@ -73,6 +73,18 @@ describe("source boundary modules", () => {
   it("rejects a contract version whose schema semantics it does not implement", () => {
     expect(() => createPublicContractSource({ openapi: "3.0.3", paths: {} }))
       .toThrow("Public API contract snapshot is malformed");
+    for (const field of ["paths", "security", "components"] as const) {
+      const document = clonedComponentDocument() as Record<string, unknown>;
+      delete document[field];
+      expect(() => createPublicContractSource(document))
+        .toThrow("Public API contract snapshot is malformed");
+    }
+    for (const group of ["parameters", "responses", "schemas"] as const) {
+      const document = clonedComponentDocument();
+      delete document.components[group];
+      expect(() => createPublicContractSource(document))
+        .toThrow("Public API contract snapshot is malformed");
+    }
   });
 
   it("derives exclusion-based public text constraints from the API contract", () => {
@@ -458,7 +470,9 @@ function problemSchemaProperty(
 type ComponentDocument = {
   openapi: "3.1.1";
   paths: Record<string, unknown>;
+  security: readonly unknown[];
   components: {
+    parameters: Record<string, unknown>;
     schemas: Record<string, unknown>;
     responses: Record<string, unknown>;
   };
@@ -506,7 +520,8 @@ function clonedComponentDocument(): ComponentDocument {
   return {
     openapi: "3.1.1",
     paths: {},
-    components: { schemas, responses }
+    security: [],
+    components: { parameters: {}, schemas, responses }
   };
 }
 

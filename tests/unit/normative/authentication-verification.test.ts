@@ -186,6 +186,7 @@ function clonedAuthenticationContractDocument(): Record<string, unknown> {
     },
     security: structuredClone(PUBLIC_CONTRACT_SOURCE.security),
     components: {
+      parameters: {},
       schemas: Object.fromEntries(
         schemaNames.map((name) => [
           name,

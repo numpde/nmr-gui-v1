@@ -371,6 +371,7 @@ function clonedJobCancellationContractDocument(): Record<string, unknown> {
     paths: { [path]: structuredClone(PUBLIC_CONTRACT_SOURCE.getPathItem(path)) },
     security: structuredClone(PUBLIC_CONTRACT_SOURCE.security),
     components: {
+      parameters: {},
       schemas: Object.fromEntries(
         schemaNames.map((name) => [
           name,
