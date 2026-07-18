@@ -576,7 +576,10 @@ describe("repository shape", () => {
     ]);
     expect(readRepoFile("docker/containers/https-egress-proxy/.dockerignore"))
       .toContain("__pycache__/\n*.py[cod]\n");
-    expect(listDir("docker/operations")).toEqual(["integration_state.py"]);
+    expect(listDir("docker/operations")).toEqual([
+      "integration_state.py",
+      "remove-orphaned-admitted-web-images.sh"
+    ]);
   });
 
   it("keeps the test taxonomy materialized only by real tests", () => {
@@ -1733,8 +1736,23 @@ describe("repository shape", () => {
     );
     expect(makefile).toContain("test -d \"$$build_context/node_modules\"");
     expect(makefile).not.toMatch(/down --remove-orphans[^\n]*\|\| true/);
-    expect(makefile.match(/cleanup_status="\$\$\?"/g)).toHaveLength(2);
-    expect(makefile.match(/"\$\$status" -eq 0[^\n]*"\$\$cleanup_status" -ne 0/g)).toHaveLength(2);
+    const npmBuildRecipe = makefile.slice(
+      makefile.indexOf("define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE"),
+      makefile.indexOf("endef", makefile.indexOf("define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE"))
+    );
+    const lockfileUpdateCleanup = makeRecipeLinesForTarget(
+      makefile,
+      "npm-deps/update-package-lock"
+    ).join("\n");
+    expect(lockfileUpdateCleanup).toMatch(
+      /NPM_DEPS_UPDATE_COMPOSE\) down --remove-orphans[^\n]*\|\| cleanup_status="\$\$\?"/
+    );
+    expect(npmBuildRecipe).toMatch(
+      /NPM_DEPS_BUILD_COMPOSE\) down --remove-orphans[^\n]*\|\| cleanup_status="\$\$\?"/
+    );
+    for (const cleanupOwner of [lockfileUpdateCleanup, npmBuildRecipe]) {
+      expect(cleanupOwner).toMatch(/"\$\$status" -eq 0[^\n]*"\$\$cleanup_status" -ne 0/);
+    }
     expect(makefile).not.toContain("NPM_DEPS_HTTPS_PROXY");
   });
 

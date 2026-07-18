@@ -30,6 +30,7 @@ WEB_INTEGRATION_IMAGE = $(WEB_ADMITTED_IMAGE_PREFIX)$(shell git rev-parse --veri
 override WEB_UNADMITTED_REVISION := unadmitted
 override WEB_ADMITTED_REVISION_LABEL := io.github.numpde.nmr-gui.web-admitted-revision
 INTEGRATION_STATE_CHECKER = docker/operations/integration_state.py
+ADMITTED_WEB_IMAGE_CLEANER = docker/operations/remove-orphaned-admitted-web-images.sh
 INTEGRATION_CHECK_TIMEOUT = 20s
 INTEGRATION_STATUS_TIMEOUT = 20s
 INTEGRATION_DOWN_TIMEOUT = 30s
@@ -608,6 +609,12 @@ define BUILD_WEB_IMAGE
 	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(WEB_BUILD_COMPOSE) build web
 endef
 
+define REMOVE_ORPHANED_ADMITTED_WEB_IMAGES
+	$(1) WEB_ADMITTED_REVISION_LABEL="$(WEB_ADMITTED_REVISION_LABEL)" \
+		WEB_ADMITTED_IMAGE_PREFIX="$(WEB_ADMITTED_IMAGE_PREFIX)" \
+		$(ADMITTED_WEB_IMAGE_CLEANER)
+endef
+
 # The web build, its mutable local tag, and every consumer form one operation.
 # Holding this lock across that whole operation prevents another lane from
 # replacing the image between admission and use.
@@ -697,6 +704,14 @@ integration/dev/up:
 
 integration/web/up:
 	@$(MAKE) --no-print-directory integration/web/check; \
+	cleanup() { \
+		status="$$?"; cleanup_status=0; \
+		$(call REMOVE_ORPHANED_ADMITTED_WEB_IMAGES,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}") || cleanup_status="$$?"; \
+		if [ "$$cleanup_status" -ne 0 ]; then printf '%s\n' 'Admitted web image cleanup failed.' >&2; fi; \
+		if [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then status="$$cleanup_status"; fi; \
+		exit "$$status"; \
+	}; \
+	trap cleanup EXIT; \
 	admitted_revision="$$(git rev-parse --verify HEAD)"; \
 	admitted_image="$(WEB_ADMITTED_IMAGE_PREFIX)$$admitted_revision"; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
@@ -721,6 +736,7 @@ _integration/dev/down: guard-integration-docker-context
 
 _integration/web/down: guard-integration-docker-context
 	$(call DOWN_OWNED_PROJECT,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",web,$(WEB_COMPOSE_PROJECT),$(WEB_COMPOSE))
+	@$(call REMOVE_ORPHANED_ADMITTED_WEB_IMAGES,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}")
 
 dev/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
 	@$(MAKE) --no-print-directory guard-project-ownership/dev

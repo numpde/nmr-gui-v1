@@ -11,6 +11,11 @@ dev_project="nmr-gui-rehearsal-dev-$suffix"
 web_project="nmr-gui-rehearsal-web-$suffix"
 solo_project="nmr-gui-rehearsal-solo-$suffix"
 origin="https://api.example.test"
+admitted_web_image="nmr-gui/web:admitted-$(git rev-parse --verify HEAD)"
+admitted_web_image_existed=0
+if DOCKER_CONTEXT="$context" docker image inspect "$admitted_web_image" >/dev/null 2>&1; then
+  admitted_web_image_existed=1
+fi
 foreign_container=""
 foreign_error=""
 
@@ -114,6 +119,11 @@ web_image="$(DOCKER_CONTEXT="$context" \
   docker inspect --format '{{.Image}}' "$web_container")"
 run_make integration/web/down
 run_make integration/web/down
+if [ "$admitted_web_image_existed" -eq 0 ] && \
+  DOCKER_CONTEXT="$context" docker image inspect "$admitted_web_image" >/dev/null 2>&1; then
+  printf '%s\n' 'Integration web teardown left its admitted image publication behind.' >&2
+  exit 1
+fi
 
 # Teardown owns project resources, not merely containers. Rehearse recovery
 # from a partial solo convergence that left only its default network.
