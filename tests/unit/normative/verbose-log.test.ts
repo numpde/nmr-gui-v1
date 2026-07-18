@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { verboseLog } from "../../../src/diagnostics/verbose-log";
+import {
+  redactHeaderPreview,
+  redactText
+} from "../../../src/diagnostics/redaction";
+
+const SECRET_HEX = Array.from({ length: 32 }, (_, index) =>
+  index.toString(16).padStart(2, "0")
+).join("");
 
 describe("verbose logging", () => {
   afterEach(() => {
@@ -20,6 +28,25 @@ describe("verbose logging", () => {
     });
 
     expect(log).not.toHaveBeenCalled();
+  });
+
+  it("redacts diagnostic text and security-sensitive headers", () => {
+    expect(redactText(`secret=${SECRET_HEX}`)).toBe("secret=[redacted]");
+    expect(redactText(`secret=0x${SECRET_HEX}`)).toBe("secret=[redacted]");
+    expect(redactText("signature sig-abc=:YWJjZGVm=:")).toBe(
+      "signature [redacted]"
+    );
+    expect(redactHeaderPreview({
+      Signature: "sig-abc=:abcdef:",
+      "Signature-Input": `sig-abc=("@method");keyid="credential:test"`,
+      Authorization: "Bearer secret",
+      "X-Trace": `safe ${SECRET_HEX}`
+    })).toEqual({
+      Signature: "[redacted]",
+      "Signature-Input": "[redacted]",
+      Authorization: "[redacted]",
+      "X-Trace": "safe [redacted]"
+    });
   });
 
   it("redacts signed headers when verbose mode is on", () => {

@@ -1,4 +1,4 @@
-import { redactText } from "../auth/redaction";
+import { redactText } from "./redaction";
 
 const ALWAYS_REDACTED_QUERY_PARAMS = ["cursor"] as const;
 

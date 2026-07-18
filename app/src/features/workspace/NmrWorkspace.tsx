@@ -15,7 +15,7 @@ import {
   importClientSigningJson,
   type ImportedSigningCredential
 } from "../../auth/client-signing-credential";
-import { redactHeaderPreview, redactText } from "../../auth/redaction";
+import { redactHeaderPreview, redactText } from "../../diagnostics/redaction";
 import {
   buildRfc9421SigningMaterial,
   signRfc9421SigningMaterial

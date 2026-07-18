@@ -13,7 +13,7 @@ import {
   type JsonIntegerTree
 } from "../../api/json-integer-tree";
 import type { ProjectListResult } from "../../api/project-list";
-import { redactHeaderPreview, redactText } from "../../auth/redaction";
+import { redactHeaderPreview, redactText } from "../../diagnostics/redaction";
 import { developerSnapshotUrl } from "../../diagnostics/developer-snapshot-url";
 import {
   problemSummary,

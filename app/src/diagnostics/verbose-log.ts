@@ -1,4 +1,4 @@
-import { redactHeaderPreview } from "../auth/redaction";
+import { redactHeaderPreview } from "./redaction";
 
 type VerboseLogEvent = {
   label: string;
