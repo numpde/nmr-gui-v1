@@ -49,6 +49,18 @@ describe("verbose logging", () => {
     });
   });
 
+  it("redacts overlapping declared secrets independently of caller order", () => {
+    expect(redactText("abcdef", ["abc", "abcdef"])).toBe("[redacted]");
+    expect(redactText("abcdef", ["abcdef", "abc"])).toBe("[redacted]");
+  });
+
+  it("redacts a declared body before recognizable fragments can split it", () => {
+    const body = `prefix-${SECRET_HEX}-suffix`;
+    expect(redactText(`error echoed ${body}`, [body])).toBe(
+      "error echoed [redacted]"
+    );
+  });
+
   it("redacts signed headers when verbose mode is on", () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
 
