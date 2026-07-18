@@ -7,7 +7,7 @@ const SECRET_HEADER_NAMES = new Set([
   "signature-input"
 ]);
 
-type HeaderPreview = Record<string, string>;
+type HeaderPreview = Readonly<Record<string, string>>;
 
 export function redactText(value: string, secrets: readonly string[] = []): string {
   let redacted = value
@@ -25,12 +25,12 @@ export function redactHeaderPreview(
   headers: HeaderPreview,
   secrets: readonly string[] = []
 ): HeaderPreview {
-  return Object.fromEntries(
+  return Object.freeze(Object.fromEntries(
     Object.entries(headers).map(([name, value]) => [
       name,
       SECRET_HEADER_NAMES.has(name.toLowerCase())
         ? REDACTED
         : redactText(value, secrets)
     ])
-  );
+  ));
 }

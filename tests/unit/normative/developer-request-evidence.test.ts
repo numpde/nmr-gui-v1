@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { requireProjectRef } from "../../../src/api/project-ref";
+import type { ProblemResponseContractIssue } from "../../../src/api/problem-response";
 
 import { JOB_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import type { JobListResult } from "../../../src/api/job-list";
@@ -10,6 +11,7 @@ import {
   developerSnapshotHeading,
   developerSnapshotText,
   developerRequestSnapshot,
+  freezeDeveloperSnapshot,
   jobListRenderSecrets,
   paginationRenderSecrets,
   type ReadDeveloperSnapshot
@@ -26,6 +28,30 @@ const REQUEST: ReadDeveloperSnapshot = developerRequestSnapshot({
 });
 
 describe("developer request evidence", () => {
+  it("snapshots nested evidence before publication", () => {
+    const contractIssues: ProblemResponseContractIssue[] = ["content-type"];
+    const snapshot = freezeDeveloperSnapshot({
+      ...REQUEST,
+      outcome: {
+        kind: "response",
+        status: 502,
+        summary: "Bad gateway",
+        contractIssues
+      }
+    });
+
+    contractIssues.push("request-id");
+    expect(snapshot.outcome).toMatchObject({
+      contractIssues: ["content-type"]
+    });
+    expect(Object.isFrozen(snapshot)).toBe(true);
+    expect(Object.isFrozen(snapshot.headers)).toBe(true);
+    expect(Object.isFrozen(snapshot.outcome)).toBe(true);
+    expect(snapshot.outcome !== undefined &&
+      "contractIssues" in snapshot.outcome &&
+      Object.isFrozen(snapshot.outcome.contractIssues)).toBe(true);
+  });
+
   it("classifies and redacts API Problem evidence", () => {
     expect(developerSnapshotFromResult({
       status: "authentication-failure",

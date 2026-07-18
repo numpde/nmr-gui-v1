@@ -340,6 +340,7 @@ import {
   developerSnapshotFromResult,
   developerSnapshotHeading,
   developerSnapshotText,
+  freezeDeveloperSnapshot,
   developerRequestSnapshot,
   jobCreateRenderSecrets,
   jobListRenderSecrets,
@@ -735,7 +736,7 @@ export function NmrWorkspace({
     snapshot: DeveloperSnapshot<Owner>,
     request: SignedRequestRun<Owner>
   ) {
-    publishDeveloperSnapshot(snapshot, request);
+    publishDeveloperSnapshot(freezeDeveloperSnapshot(snapshot), request);
   }
   function publishSignedRequestSnapshotOrClear<
     Owner extends SignedRequestOwner
@@ -743,7 +744,10 @@ export function NmrWorkspace({
     snapshot: DeveloperSnapshot<Owner> | null,
     request: SignedRequestRun<Owner>
   ) {
-    publishDeveloperSnapshotOrClear(snapshot, request);
+    publishDeveloperSnapshotOrClear(
+      snapshot === null ? null : freezeDeveloperSnapshot(snapshot),
+      request
+    );
   }
 
   async function executeSignedRead<

@@ -150,12 +150,33 @@ export function developerRequestSnapshot<Owner extends SignedRequestOwner>({
   secrets?: readonly string[];
   sensitiveQueryNames?: readonly string[];
 }): DeveloperSnapshot<Owner> {
-  return {
+  return Object.freeze({
     owner,
     method,
     url: developerSnapshotUrl(url, secrets, sensitiveQueryNames),
     headers: redactHeaderPreview(headers, secrets)
-  } as DeveloperSnapshot<Owner>;
+  } as DeveloperSnapshot<Owner>);
+}
+
+/** Snapshot nested evidence before it enters either diagnostics ledger. */
+export function freezeDeveloperSnapshot<Owner extends SignedRequestOwner>(
+  snapshot: DeveloperSnapshot<Owner>
+): DeveloperSnapshot<Owner> {
+  const outcome = snapshot.outcome === undefined
+    ? undefined
+    : Object.freeze({
+        ...snapshot.outcome,
+        ...(snapshot.outcome.kind === "response" &&
+            "contractIssues" in snapshot.outcome &&
+            snapshot.outcome.contractIssues !== undefined
+          ? { contractIssues: Object.freeze([...snapshot.outcome.contractIssues]) }
+          : {})
+      });
+  return Object.freeze({
+    ...snapshot,
+    headers: Object.freeze({ ...snapshot.headers }),
+    ...(outcome === undefined ? {} : { outcome })
+  });
 }
 
 export function jobCreateRenderSecrets({
