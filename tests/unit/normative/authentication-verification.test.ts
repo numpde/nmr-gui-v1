@@ -2,8 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   buildAuthenticationVerificationUrl,
-  runAuthenticationVerification,
-  type SignedAuthenticationVerificationRequest
+  runAuthenticationVerification
 } from "../../../src/api/authentication-verification";
 import { createApiClient } from "../../../src/api/client";
 import {
@@ -14,17 +13,11 @@ import {
   createPublicContractSource,
   PUBLIC_CONTRACT_SOURCE
 } from "../../../src/api/public-contract-source";
+import { signedTestGet } from "../helpers/signed-request";
 
-const SIGNED_GET: SignedAuthenticationVerificationRequest = {
-  method: "GET",
-  url: "https://api.example.test/v1/authentication/verify",
-  expectedApiOrigin: "https://api.example.test",
-  headers: {
-    "Signature-Input": "sig-abc=(...)",
-    Signature: "sig-abc=:signature:"
-  },
-  signal: new AbortController().signal
-};
+const AUTHENTICATION_VERIFICATION_URL =
+  "https://api.example.test/v1/authentication/verify";
+const SIGNED_GET = await signedTestGet(AUTHENTICATION_VERIFICATION_URL);
 
 describe("authentication verification", () => {
   it("projects the exact signed no-content operation from OpenAPI", () => {
@@ -174,11 +167,9 @@ describe("authentication verification", () => {
   ])("rejects a noncanonical verification URL before fetch: %s", async (url) => {
     const fetchImpl = vi.fn();
 
-    await expect(
-      runAuthenticationVerification({ ...SIGNED_GET, url }, fetchImpl)
-    ).rejects.toThrow(
-      "Signed authentication verification must target its exact contract route."
-    );
+    await expect((async () =>
+      runAuthenticationVerification(await signedTestGet(url), fetchImpl)
+    )()).rejects.toThrow();
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 

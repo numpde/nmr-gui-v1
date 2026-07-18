@@ -11,6 +11,7 @@ import {
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireAnalysisResultRef } from "../../../src/api/analysis-result-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
+import { signedTestGet } from "../helpers/signed-request";
 
 const apiClient = createApiClient({ nmrApiOrigin: "https://api.example.test" });
 const RESULT_REF = requireAnalysisResultRef(
@@ -22,6 +23,9 @@ const HELLO_FINGERPRINT = requireSha256Fingerprint(
   "sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
 );
 const JOB_REF = requireJobRef("test Job reference", "job:one");
+const DEFAULT_REQUEST_URL =
+  `https://api.example.test/v1/jobs/job:one/analysis-results/${RESULT_REF}`;
+const defaultRequest = await signedTestGet(DEFAULT_REQUEST_URL);
 const expected: ExpectedAnalysisResultRead = {
   jobRef: JOB_REF,
   analysisResultRef: RESULT_REF,
@@ -32,13 +36,7 @@ const expected: ExpectedAnalysisResultRead = {
 };
 
 function request(): SignedJobAnalysisResultReadRequest {
-  return {
-    method: "GET",
-    url: `https://api.example.test/v1/jobs/job:one/analysis-results/${RESULT_REF}`,
-    expectedApiOrigin: "https://api.example.test",
-    headers: { "Signature-Input": "sig=(...)", Signature: "sig=:value:" },
-    signal: new AbortController().signal
-  };
+  return defaultRequest;
 }
 
 function body(overrides: Record<string, unknown> = {}): string {
@@ -126,9 +124,17 @@ describe("Job AnalysisResult read API boundary", () => {
 
   it("rejects signed path or selected-metadata mismatch before fetch", async () => {
     const fetchImpl = vi.fn();
-    await expect(runJobAnalysisResultRead({ ...request(), url: `${request().url}?extra=1` }, expected, fetchImpl)).rejects.toThrow();
-    await expect(runJobAnalysisResultRead({ ...request(), url: `${request().url}#fragment` }, expected, fetchImpl)).rejects.toThrow();
-    await expect(runJobAnalysisResultRead({ ...request(), url: request().url.replace("job:one", "job%3Aone") }, expected, fetchImpl)).rejects.toThrow();
+    await expect((async () => runJobAnalysisResultRead(
+      await signedTestGet(`${DEFAULT_REQUEST_URL}?extra=1`), expected, fetchImpl
+    ))()).rejects.toThrow();
+    await expect((async () => runJobAnalysisResultRead(
+      await signedTestGet(`${DEFAULT_REQUEST_URL}#fragment`), expected, fetchImpl
+    ))()).rejects.toThrow();
+    await expect((async () => runJobAnalysisResultRead(
+      await signedTestGet(DEFAULT_REQUEST_URL.replace("job:one", "job%3Aone")),
+      expected,
+      fetchImpl
+    ))()).rejects.toThrow();
     await expect(runJobAnalysisResultRead(request(), { ...expected, jobRef: requireJobRef("test Job reference", "job:other") }, fetchImpl)).rejects.toThrow("Selected AnalysisResult metadata must match");
     expect(fetchImpl).not.toHaveBeenCalled();
   });

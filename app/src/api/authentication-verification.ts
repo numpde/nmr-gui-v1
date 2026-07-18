@@ -39,7 +39,7 @@ export async function runAuthenticationVerification(
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<AuthenticationVerificationResult> {
   const operation = getAuthenticationVerificationOperation();
-  const parsedUrl = new URL(request.url);
+  const parsedUrl = new URL(request.signedRequest.url);
   if (
     parsedUrl.pathname !== operation.pathTemplate ||
     parsedUrl.search !== "" ||

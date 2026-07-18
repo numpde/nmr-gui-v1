@@ -9,19 +9,15 @@ import {
 import { createApiClient } from "../../../src/api/client";
 import { requireProjectRef } from "../../../src/api/project-ref";
 import { testAnalysisKindListCursor } from "../helpers/list-cursor-token";
+import { signedTestGet } from "../helpers/signed-request";
 
 const apiClient = createApiClient({ nmrApiOrigin: "https://api.example.test" });
+const DEFAULT_REQUEST_URL =
+  "https://api.example.test/v1/analysis-kinds?project_ref=project%3Aalpha";
+const defaultRequest = await signedTestGet(DEFAULT_REQUEST_URL);
 
-function request(
-  url = "https://api.example.test/v1/analysis-kinds?project_ref=project%3Aalpha"
-): SignedAnalysisKindListRequest {
-  return {
-    method: "GET",
-    url,
-    expectedApiOrigin: "https://api.example.test",
-    headers: { "Signature-Input": "sig=(...)", Signature: "sig=:value:" },
-    signal: new AbortController().signal
-  };
+function request(): SignedAnalysisKindListRequest {
+  return defaultRequest;
 }
 
 function body(overrides: Record<string, unknown> = {}): string {
@@ -48,7 +44,7 @@ describe("analysis-kind-list API boundary", () => {
         headers: { "content-type": "application/json", "cache-control": "no-store" }
       })
     );
-    const result = await runAnalysisKindList(request(url), fetchImpl);
+    const result = await runAnalysisKindList(await signedTestGet(url), fetchImpl);
     expect(result).toEqual({
       status: "success",
       httpStatus: 200,
@@ -74,7 +70,7 @@ describe("analysis-kind-list API boundary", () => {
     });
     await expect(
       runAnalysisKindList(
-        request("https://api.example.test/v1/analysis-kinds?project_ref=project%3Aalpha&limit=1"),
+        await signedTestGet("https://api.example.test/v1/analysis-kinds?project_ref=project%3Aalpha&limit=1"),
         vi.fn(async () =>
           new Response(responseBody, {
             status: 200,
@@ -92,7 +88,7 @@ describe("analysis-kind-list API boundary", () => {
     "https://api.example.test/v1/analysis-kinds?project_ref=project%3Aalpha&cursor=not%20a%20token"
   ])("fails before fetch for an invalid signed URL: %s", async (url) => {
     const fetchImpl = vi.fn();
-    await expect(runAnalysisKindList(request(url), fetchImpl)).rejects.toThrow();
+    await expect(runAnalysisKindList(await signedTestGet(url), fetchImpl)).rejects.toThrow();
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -242,10 +238,9 @@ describe("analysis-kind-list API boundary", () => {
     const fetchImpl = vi.fn();
     await expect(
       runAnalysisKindList(
-        {
-          ...request(),
-          url: "https://api.example.test/v1/analysis-kinds"
-        },
+        await signedTestGet(
+          "https://api.example.test/v1/analysis-kinds"
+        ),
         fetchImpl
       )
     ).rejects.toThrow(

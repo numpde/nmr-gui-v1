@@ -8,9 +8,12 @@ import {
   type SignedJobReadRequest
 } from "../../../src/api/job-read";
 import { requireJobRef } from "../../../src/api/job-ref";
+import { signedTestGet } from "../helpers/signed-request";
 
 const API_CLIENT = createApiClient({ nmrApiOrigin: "https://api.example.test" });
 const JOB_REF = requireJobRef("test Job reference", "job:one");
+const DEFAULT_REQUEST_URL = buildJobReadUrl(API_CLIENT, { jobRef: JOB_REF });
+const defaultRequest = await signedTestGet(DEFAULT_REQUEST_URL);
 const JOB = {
   actor_ref: "principal:one",
   analysis_kind_ref: "nmr",
@@ -24,15 +27,8 @@ const JOB = {
   state: "submitted"
 };
 
-function request(overrides: Partial<SignedJobReadRequest> = {}): SignedJobReadRequest {
-  return {
-    method: "GET",
-    url: buildJobReadUrl(API_CLIENT, { jobRef: JOB_REF }),
-    expectedApiOrigin: API_CLIENT.origin,
-    headers: { "Signature-Input": "sig=(...)", Signature: "sig=:value:" },
-    signal: new AbortController().signal,
-    ...overrides
-  };
+function request(): SignedJobReadRequest {
+  return defaultRequest;
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -160,7 +156,7 @@ describe("Job-read API", () => {
     const fetchImpl = vi.fn();
     await expect(
       runJobRead(
-        request({ url: "https://api.example.test/v1/jobs/job:one?extra=true" }),
+        await signedTestGet("https://api.example.test/v1/jobs/job:one?extra=true"),
         fetchImpl
       )
     ).rejects.toThrow();

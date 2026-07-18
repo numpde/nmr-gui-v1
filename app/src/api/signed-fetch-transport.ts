@@ -4,6 +4,10 @@ import {
   requireNmrSignedRequestMethod,
   type NmrSignedRequestMethod
 } from "../protocol/nmr-signed-request-method";
+import {
+  requireRfc9421SignedRequest,
+  type Rfc9421SignedRequest
+} from "../auth/rfc9421-signing";
 
 import {
   getProblemResponseContract,
@@ -12,38 +16,31 @@ import {
   type ProblemResponseContractIssue
 } from "./problem-response";
 
-type SignedFetchRequestBase = Readonly<{
-  url: string;
+type SignedFetchRequestBase<Method extends NmrSignedRequestMethod> = Readonly<{
+  signedRequest: Rfc9421SignedRequest<
+    Method,
+    Method extends "POST" | "PATCH" ? string : undefined
+  >;
   expectedApiOrigin: string;
-  headers: Readonly<Record<string, string>>;
   signal: AbortSignal;
 }>;
 
-export type SignedGetRequest = SignedFetchRequestBase & {
-  method: "GET";
-  body?: never;
-};
-
-export type SignedPutRequest = SignedFetchRequestBase & {
-  method: "PUT";
-  body?: never;
-};
-
-export type SignedPostRequest = SignedFetchRequestBase & {
-  method: "POST";
-  body: string;
-};
-
-export type SignedPatchRequest = SignedFetchRequestBase & {
-  method: "PATCH";
-  body: string;
-};
+export type SignedGetRequest = SignedFetchRequestBase<"GET">;
+export type SignedPutRequest = SignedFetchRequestBase<"PUT">;
+export type SignedPostRequest = SignedFetchRequestBase<"POST">;
+export type SignedPatchRequest = SignedFetchRequestBase<"PATCH">;
 
 export type SignedFetchRequest =
   | SignedGetRequest
   | SignedPutRequest
   | SignedPostRequest
   | SignedPatchRequest;
+
+type SignedFetchRequestSnapshot = Readonly<{
+  signedRequest: Rfc9421SignedRequest;
+  expectedApiOrigin: string;
+  signal: AbortSignal;
+}>;
 
 export type SignedFetchMethod = NmrSignedRequestMethod;
 
@@ -155,12 +152,11 @@ async function executeSignedFetch(
   fetchImpl: typeof fetch
 ): Promise<SignedJsonFetchResult | SignedNoContentFetchResult> {
   const admittedRequest = snapshotSignedFetchRequest(request);
-  assertSignedRequestEnvelope(admittedRequest, expectedMethod);
+  assertSignedRequestEnvelope(admittedRequest.signedRequest, expectedMethod);
   assertSignedRequestApiOrigin(
-    admittedRequest.url,
+    admittedRequest.signedRequest.url,
     admittedRequest.expectedApiOrigin
   );
-  assertSignedContentProfile(admittedRequest, expectedMethod);
   if (admittedRequest.signal.aborted) {
     throw admittedRequest.signal.reason ??
       new DOMException("The operation was aborted.", "AbortError");
@@ -250,15 +246,13 @@ async function executeSignedFetch(
 /** Capture the exact signed envelope and cancellation signal before handoff. */
 function snapshotSignedFetchRequest(
   request: SignedFetchRequest
-): SignedFetchRequest {
-  return Object.freeze({
-    method: request.method,
-    url: request.url,
+): SignedFetchRequestSnapshot {
+  const snapshot: SignedFetchRequestSnapshot = {
+    signedRequest: request.signedRequest,
     expectedApiOrigin: request.expectedApiOrigin,
-    headers: Object.freeze({ ...request.headers }),
-    signal: request.signal,
-    ...(request.body === undefined ? {} : { body: request.body })
-  }) as SignedFetchRequest;
+    signal: request.signal
+  };
+  return Object.freeze(snapshot);
 }
 
 function freezeSignedFetchResult(
@@ -292,55 +286,33 @@ function freezeSignedFetchResult(
 }
 
 function assertSignedRequestEnvelope(
-  request: SignedFetchRequest,
+  request: Rfc9421SignedRequest,
   expectedMethod: SignedFetchMethod
 ): void {
   requireNmrSignedRequestMethod(expectedMethod);
+  requireRfc9421SignedRequest(request);
   if (request.method !== expectedMethod) {
     throw new Error("Signed request method must match its API operation.");
   }
-  if (expectedMethod === "POST" || expectedMethod === "PATCH") {
-    if (typeof request.body !== "string") {
-      throw new Error("Signed content-bearing request must carry its string body.");
-    }
-  } else if (request.body !== undefined) {
-    throw new Error("Signed bodyless request must not carry a body.");
-  }
-  if (Object.keys(request.headers).some((name) => name.toLowerCase() === "accept")) {
-    throw new Error("Signed request must not override transport-owned Accept.");
-  }
-  const expectedHeaders = expectedMethod === "POST" || expectedMethod === "PATCH"
-    ? ["Content-Digest", "Content-Type", "Signature", "Signature-Input"]
-    : ["Signature", "Signature-Input"];
-  const actualHeaders = Object.keys(request.headers).sort();
+  // Signature provenance is generic RFC 9421 evidence. This transport owns
+  // the narrower body profile of the currently published NMR API operations.
   if (
-    actualHeaders.length !== expectedHeaders.length ||
-    actualHeaders.some((name, index) => name !== expectedHeaders[index]) ||
-    actualHeaders.some((name) => request.headers[name]?.length === 0)
+    (request.method === "GET" || request.method === "PUT") &&
+    request.body !== undefined
   ) {
-    throw new Error(
-      "Signed request headers must be the exact signer-owned profile."
-    );
-  }
-  // Constructing Headers here keeps malformed local values outside the
-  // network-failure boundary owned by fetch.
-  new Headers(request.headers);
-}
-
-function assertSignedContentProfile(
-  request: SignedFetchRequest,
-  expectedMethod: SignedFetchMethod
-): void {
-  if (expectedMethod !== "POST" && expectedMethod !== "PATCH") return;
-  if (typeof request.body !== "string") {
-    throw new Error("Signed content-bearing request must carry its string body.");
+    throw new Error("Signed GET and PUT API requests must be bodyless.");
   }
   if (
+    (request.method === "PATCH" || request.method === "POST") &&
+    typeof request.body !== "string"
+  ) {
+    throw new Error("Signed PATCH and POST API requests must carry a string body.");
+  }
+  if (
+    request.body !== undefined &&
     request.headers["Content-Type"] !== "application/json"
   ) {
-    throw new Error(
-      "Signed Content-Type must match the canonical JSON body profile."
-    );
+    throw new Error("Signed API request bodies must use application/json.");
   }
 }
 
@@ -372,7 +344,7 @@ export function assertSignedRequestApiOrigin(
 }
 
 async function performSignedFetch(
-  request: SignedFetchRequest,
+  request: SignedFetchRequestSnapshot,
   success: SignedSuccessExpectation,
   signal: AbortSignal,
   fetchImpl: typeof fetch,
@@ -383,14 +355,15 @@ async function performSignedFetch(
   ) => void
 ): Promise<SignedJsonFetchResult | SignedNoContentFetchResult> {
     const publicProblemContract = getProblemResponseContract();
-    const url = request.url;
-  const init: RequestInit = {
-      method: request.method,
+    const signedRequest = request.signedRequest;
+    const url = signedRequest.url;
+    const init: RequestInit = {
+      method: signedRequest.method,
       headers: {
-        ...request.headers,
+        ...signedRequest.headers,
         Accept: `application/json, ${publicProblemContract.contentType}`
       },
-      ...(request.body === undefined ? {} : { body: request.body }),
+      ...(signedRequest.body === undefined ? {} : { body: signedRequest.body }),
       cache: "no-store",
       credentials: "omit",
       redirect: "error",

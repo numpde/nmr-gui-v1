@@ -186,7 +186,7 @@ function expectedCancellationFromSignedRequest(
       "Signed Job-cancellation request must identify its expected actor."
     );
   }
-  const { jobRef } = parseJobCancellationRequestUrl(request.url);
+  const { jobRef } = parseJobCancellationRequestUrl(request.signedRequest.url);
   const location = buildJobCancellationPath(jobRef);
   return { jobRef, location, actorRef: request.expectedActorRef };
 }

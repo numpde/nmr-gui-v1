@@ -94,7 +94,7 @@ export async function runJobAnalysisResultRead(
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobAnalysisResultReadResult> {
   const operation = getJobAnalysisResultReadOperation();
-  const requestScope = parseJobAnalysisResultReadRequestUrl(request.url);
+  const requestScope = parseJobAnalysisResultReadRequestUrl(request.signedRequest.url);
   const expectedResult = Object.freeze({ ...expected });
   if (
     requestScope.jobRef !== expectedResult.jobRef ||

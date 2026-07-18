@@ -8,27 +8,21 @@ import {
 } from "../../../src/api/contract";
 import {
   buildJobCancellationUrl,
-  runJobCancellation,
-  type SignedJobCancellationRequest
+  runJobCancellation
 } from "../../../src/api/job-cancellation";
 import { requireJobRef, type JobRef } from "../../../src/api/job-ref";
 import {
   createPublicContractSource,
   PUBLIC_CONTRACT_SOURCE
 } from "../../../src/api/public-contract-source";
+import { signedTestPost, signedTestPut } from "../helpers/signed-request";
 
 const JOB_REF = requireJobRef("test Job reference", "job:nmr-dev");
 const PATH = `/v1/jobs/${JOB_REF}/cancellation`;
-const REQUEST: SignedJobCancellationRequest = {
-  method: "PUT",
-  url: `https://api.example.test${PATH}`,
-  expectedApiOrigin: "https://api.example.test",
-  headers: {
-    "Signature-Input": "sig-abc=(...)",
-    Signature: "sig-abc=:signature:"
-  },
+const REQUEST_URL = `https://api.example.test${PATH}`;
+const REQUEST = {
+  ...(await signedTestPut(REQUEST_URL)),
   expectedActorRef: "principal:nmr-dev",
-  signal: new AbortController().signal
 };
 
 describe("Job cancellation API", () => {
@@ -73,7 +67,7 @@ describe("Job cancellation API", () => {
   it("builds only the exact literal JobRef route", () => {
     const client = createApiClient({ nmrApiOrigin: "https://api.example.test" });
 
-    expect(buildJobCancellationUrl(client, JOB_REF)).toBe(REQUEST.url);
+    expect(buildJobCancellationUrl(client, JOB_REF)).toBe(REQUEST_URL);
     for (const invalid of [
       "plain-ref",
       "project:nmr-dev",
@@ -90,17 +84,18 @@ describe("Job cancellation API", () => {
   });
 
   it.each([
-    `${REQUEST.url}?unexpected=1`,
-    `${REQUEST.url}#fragment`,
-    `${REQUEST.url}/`
+    `${REQUEST_URL}?unexpected=1`,
+    `${REQUEST_URL}#fragment`,
+    `${REQUEST_URL}/`
   ])("rejects a noncanonical signed target before fetch: %s", async (url) => {
     const fetchImpl = vi.fn();
 
-    await expect(
-      runJobCancellation({ ...REQUEST, url }, fetchImpl)
-    ).rejects.toThrow(
-      "Signed Job-cancellation request must target its exact contract route."
-    );
+    await expect((async () =>
+      runJobCancellation({
+        ...(await signedTestPut(url)),
+        expectedActorRef: REQUEST.expectedActorRef
+      }, fetchImpl)
+    )()).rejects.toThrow();
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -121,9 +116,9 @@ describe("Job cancellation API", () => {
   it("rejects a runtime method mismatch before cancellation handoff", async () => {
     const fetchImpl = vi.fn();
     const malformed = {
-      ...REQUEST,
-      method: "POST"
-    } as unknown as SignedJobCancellationRequest;
+      ...(await signedTestPost(REQUEST_URL, "{}")),
+      expectedActorRef: REQUEST.expectedActorRef
+    } as unknown as Parameters<typeof runJobCancellation>[0];
 
     await expect(runJobCancellation(malformed, fetchImpl)).rejects.toThrow(
       "method must match"

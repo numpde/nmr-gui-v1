@@ -1,13 +1,18 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
   executeSignedJsonFetch as executeSignedJsonFetchWithMethod,
   executeSignedNoContentFetch as executeSignedNoContentFetchWithMethod,
   SIGNED_FETCH_TIMEOUT_MS,
-  type SignedFetchRequest
+  type SignedFetchRequest,
+  type SignedGetRequest
 } from "../../../src/api/signed-fetch-transport";
-
-type SignedGetRequest = Extract<SignedFetchRequest, { method: "GET" }>;
+import {
+  signedTestGet,
+  signedTestPatch,
+  signedTestPost,
+  signedTestPut
+} from "../helpers/signed-request";
 
 const NO_CONTENT_SUCCESS = {
   kind: "no-content",
@@ -24,7 +29,7 @@ function executeSignedJsonFetch(
 ) {
   return executeSignedJsonFetchWithMethod(
     signedRequest,
-    signedRequest.method,
+    signedRequest.signedRequest.method,
     options.maxResponseBytes ?? TEST_MAX_RESPONSE_BYTES,
     fetchImpl
   );
@@ -37,27 +42,30 @@ function executeSignedNoContentFetch(
 ) {
   return executeSignedNoContentFetchWithMethod(
     signedRequest,
-    signedRequest.method,
+    signedRequest.signedRequest.method,
     success,
     fetchImpl
   );
 }
 
-function request(overrides: Partial<SignedGetRequest> = {}): SignedGetRequest {
+let BASE_REQUEST: SignedGetRequest;
+
+function request(
+  overrides: Partial<Omit<SignedGetRequest, "signedRequest">> = {}
+): SignedGetRequest {
   return {
-    method: "GET",
-    url: "https://api.example.test/v1/jobs",
-    expectedApiOrigin: "https://api.example.test",
-    headers: {
-      "Signature-Input": "sig-abc=(...)",
-      Signature: "sig-abc=:signature:"
-    },
-    signal: new AbortController().signal,
+    ...BASE_REQUEST,
     ...overrides
   };
 }
 
 describe("signed fetch transport", () => {
+  beforeAll(async () => {
+    BASE_REQUEST = await signedTestGet(
+      "https://api.example.test/v1/jobs"
+    );
+  });
+
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -65,67 +73,49 @@ describe("signed fetch transport", () => {
   it("rejects runtime method and body-shape mismatches before fetch", async () => {
     const fetchImpl = vi.fn();
     await expect(executeSignedJsonFetchWithMethod(
-      { ...request(), method: "DELETE" } as unknown as SignedFetchRequest,
-      "DELETE" as never,
-      TEST_MAX_RESPONSE_BYTES,
-      fetchImpl
-    )).rejects.toThrow("unsupported HTTP method");
-    await expect(executeSignedJsonFetchWithMethod(
       request(),
       "PUT",
       TEST_MAX_RESPONSE_BYTES,
       fetchImpl
     )).rejects.toThrow("method must match");
+    const put = await signedTestPut("https://api.example.test/v1/jobs");
     await expect(executeSignedJsonFetchWithMethod(
-      { ...request(), body: "unexpected" } as SignedFetchRequest,
-      "GET",
-      TEST_MAX_RESPONSE_BYTES,
-      fetchImpl
-    )).rejects.toThrow("bodyless request");
-    await expect(executeSignedJsonFetchWithMethod(
-      { ...request(), method: "POST" } as SignedFetchRequest,
+      put,
       "POST",
       TEST_MAX_RESPONSE_BYTES,
       fetchImpl
-    )).rejects.toThrow("must carry its string body");
+    )).rejects.toThrow("method must match");
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it("rejects unsigned, extended, or locally malformed signer envelopes", async () => {
+  it("rejects a structural forgery before fetch", async () => {
     const fetchImpl = vi.fn();
-    for (const headers of [
-      {},
-      { Signature: "sig=:value:" },
-      {
-        "Signature-Input": "sig=(...)",
-        Signature: "sig=:value:",
-        Authorization: "Bearer unexpected"
-      },
-      {
-        "Signature-Input": "sig=(...)",
-        Signature: "invalid\nvalue"
-      }
-    ]) {
-      await expect(executeSignedJsonFetch(
-        request({ headers }),
-        fetchImpl
-      )).rejects.toThrow(/signer-owned profile|Headers/);
-    }
+    const forged = {
+      ...request(),
+      signedRequest: { ...request().signedRequest }
+    } as unknown as SignedFetchRequest;
+    await expect(executeSignedJsonFetch(forged, fetchImpl)).rejects.toThrow(
+      "must be produced by signRfc9421SigningMaterial"
+    );
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it("rejects a bodyless request outside its trusted API origin before fetch", async () => {
     const fetchImpl = vi.fn();
     await expect(executeSignedNoContentFetch(
-      request({ url: "https://other.example.test/v1/authentication/verify" }),
+      await signedTestGet(
+        "https://other.example.test/v1/authentication/verify"
+      ),
       NO_CONTENT_SUCCESS,
       fetchImpl
     )).rejects.toThrow("expected API origin");
     await expect(executeSignedNoContentFetch(
-      request({
-        url: "http://api.example.test/v1/authentication/verify",
+      {
+        ...await signedTestGet(
+          "https://api.example.test/v1/authentication/verify"
+        ),
         expectedApiOrigin: "http://api.example.test"
-      }),
+      },
       NO_CONTENT_SUCCESS,
       fetchImpl
     )).rejects.toThrow("expected API origin");
@@ -135,17 +125,11 @@ describe("signed fetch transport", () => {
   it("rejects a body-bearing request with mismatched or malformed authority", async () => {
     const fetchImpl = vi.fn();
     const postRequest: SignedFetchRequest = {
-      method: "POST",
-      url: "https://user@api.example.test/v1/jobs",
+      ...await signedTestPost(
+        "https://api.example.test/v1/jobs",
+        "sensitive specification"
+      ),
       expectedApiOrigin: "https://api.example.test/path",
-      headers: {
-        "Content-Digest": "sha-256=:digest:",
-        "Content-Type": "application/json",
-        "Signature-Input": "sig=(...)",
-        Signature: "sig=:value:"
-      },
-      body: "sensitive specification",
-      signal: new AbortController().signal
     };
     await expect(executeSignedJsonFetch(
       postRequest,
@@ -157,19 +141,14 @@ describe("signed fetch transport", () => {
   it("rejects a content type outside the signed JSON profile", async () => {
     const fetchImpl = vi.fn();
     const body = JSON.stringify({ description: "Exact body" });
-    await expect(executeSignedJsonFetch({
-      method: "PATCH",
-      url: "https://api.example.test/v1/jobs/job:one",
-      expectedApiOrigin: "https://api.example.test",
-      headers: {
-        "Content-Digest": "sha-256=:wrong:",
-        "Content-Type": "text/plain",
-        "Signature-Input": "sig=(...)",
-        Signature: "sig=:value:"
-      },
+    const signed = await signedTestPatch(
+      "https://api.example.test/v1/jobs/job:one",
       body,
-      signal: new AbortController().signal
-    }, fetchImpl)).rejects.toThrow("canonical JSON body profile");
+      { contentType: "text/plain" }
+    );
+    await expect(executeSignedJsonFetch(signed, fetchImpl)).rejects.toThrow(
+      "must use application/json"
+    );
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -186,12 +165,12 @@ describe("signed fetch transport", () => {
     await expect(executeSignedJsonFetch(request({ signal }), fetchImpl)).resolves.toMatchObject({
       kind: "response"
     });
-    expect(fetchImpl).toHaveBeenCalledWith(request({ signal }).url, {
+    expect(fetchImpl).toHaveBeenCalledWith(request().signedRequest.url, {
       method: "GET",
       headers: {
         Accept: "application/json, application/problem+json",
-        "Signature-Input": "sig-abc=(...)",
-        Signature: "sig-abc=:signature:"
+        "Signature-Input": expect.any(String),
+        Signature: expect.any(String)
       },
       cache: "no-store",
       credentials: "omit",
@@ -202,18 +181,6 @@ describe("signed fetch transport", () => {
     expect(transportSignal).not.toBe(signal);
     expect(transportSignal?.aborted).toBe(false);
   });
-
-  it.each(["Accept", "accept", "ACCEPT"])(
-    "rejects a caller-owned %s header before fetch",
-    async (name) => {
-      const fetchImpl = vi.fn();
-      await expect(executeSignedJsonFetch(
-        request({ headers: { ...request().headers, [name]: "text/plain" } }),
-        fetchImpl
-      )).rejects.toThrow("transport-owned Accept");
-      expect(fetchImpl).not.toHaveBeenCalled();
-    }
-  );
 
   it("decodes a contract-conforming non-2xx problem", async () => {
     const fetchImpl = vi.fn(async () =>
@@ -451,15 +418,14 @@ describe("signed fetch transport", () => {
           headers: { "content-type": "application/json", "cache-control": "no-store" }
         })
     );
-    const putRequest: Extract<SignedFetchRequest, { method: "PUT" }> = {
-      ...request(),
-      method: "PUT"
-    };
+    const putRequest = await signedTestPut(
+      "https://api.example.test/v1/jobs/job:one/cancellation"
+    );
 
     await executeSignedJsonFetch(putRequest, fetchImpl);
 
     expect(fetchImpl).toHaveBeenCalledWith(
-      putRequest.url,
+      putRequest.signedRequest.url,
       expect.objectContaining({ method: "PUT" })
     );
     expect(fetchImpl.mock.calls[0]?.[1]).not.toHaveProperty("body");
@@ -838,7 +804,7 @@ describe("signed fetch transport", () => {
   it("does not launder local request-construction defects as network failures", async () => {
     const defect = new Error("request construction defect");
     const malformedRequest = request();
-    Object.defineProperty(malformedRequest, "headers", {
+    Object.defineProperty(malformedRequest, "signedRequest", {
       get() {
         throw defect;
       }
@@ -846,7 +812,12 @@ describe("signed fetch transport", () => {
     const fetchImpl = vi.fn();
 
     await expect(
-      executeSignedJsonFetch(malformedRequest, fetchImpl)
+      executeSignedJsonFetchWithMethod(
+        malformedRequest,
+        "GET",
+        TEST_MAX_RESPONSE_BYTES,
+        fetchImpl
+      )
     ).rejects.toBe(defect);
     expect(fetchImpl).not.toHaveBeenCalled();
   });

@@ -27,6 +27,7 @@ import {
   signRfc9421SigningMaterial
 } from "../../../src/auth/rfc9421-signing";
 import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
+import { signedTestPost } from "../helpers/signed-request";
 import { requireRequestNonce } from "../../../src/auth/nonce";
 
 const apiClient = createApiClient({
@@ -72,20 +73,26 @@ beforeAll(async () => {
   );
 });
 
-function signedJobCreateRequest(): SignedJobCreateRequest {
+type JobCreateRequestOverrides = {
+  readonly url?: string;
+  readonly body?: string;
+  readonly expectedActorRef?: string;
+  readonly signal?: AbortSignal;
+};
+
+async function signedJobCreateRequest(
+  overrides: JobCreateRequestOverrides = {}
+): Promise<SignedJobCreateRequest> {
+  const url = overrides.url ?? "https://api.example.test/v1/jobs";
+  const body = overrides.body ?? REQUEST_BODY;
+  const signal = overrides.signal;
+  const transportContext = signal === undefined
+    ? {}
+    : { signal };
   return {
-    method: "POST",
-    url: "https://api.example.test/v1/jobs",
-    expectedApiOrigin: "https://api.example.test",
-    headers: {
-      "Content-Type": "application/json",
-      "Content-Digest": "sha-256=:digest:",
-      "Signature-Input": "sig-abc=(...)",
-      Signature: "sig-abc=:signature:"
-    },
-    body: REQUEST_BODY,
-    expectedActorRef: SIGNING_CREDENTIAL.principalRef,
-    signal: new AbortController().signal
+    ...(await signedTestPost(url, body, transportContext)),
+    expectedActorRef:
+      overrides.expectedActorRef ?? SIGNING_CREDENTIAL.principalRef
   };
 }
 
@@ -117,7 +124,7 @@ function invalidUtf8Json(jsonText: string): Uint8Array {
 
 describe("job-create API transport", () => {
   it("pins expected actor evidence before transport handoff", async () => {
-    const signedRequest = signedJobCreateRequest();
+    const signedRequest = await signedJobCreateRequest();
     let release!: (response: Response) => void;
     const pending = runJobCreate(
       signedRequest,
@@ -220,14 +227,14 @@ describe("job-create API transport", () => {
     ]
   ])("rejects signed request drift before mutation transport: %s", async (_name, override) => {
     const fetchImpl = vi.fn();
-    await expect(
-      runJobCreate({ ...signedJobCreateRequest(), ...override }, fetchImpl)
-    ).rejects.toThrow();
+    await expect((async () =>
+      runJobCreate(await signedJobCreateRequest(override), fetchImpl)
+    )()).rejects.toThrow();
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it("sends an already signed JSON POST request with strict fetch options", async () => {
-    const request = signedJobCreateRequest();
+    const request = await signedJobCreateRequest();
     const fetchImpl = vi.fn(
       async () =>
         new Response(validJobCreateResponse(), {
@@ -247,10 +254,7 @@ describe("job-create API transport", () => {
       method: "POST",
       headers: {
         Accept: "application/json, application/problem+json",
-        "Content-Type": "application/json",
-        "Content-Digest": "sha-256=:digest:",
-        "Signature-Input": "sig-abc=(...)",
-        Signature: "sig-abc=:signature:"
+        ...request.signedRequest.headers
       },
       body: REQUEST_BODY,
       cache: "no-store",
@@ -294,11 +298,8 @@ describe("job-create API transport", () => {
     await expect(
       runJobCreate(
         {
-          method: "POST",
-          url: signed.url,
+          signedRequest: signed,
           expectedApiOrigin: "https://api.example.test",
-          headers: signed.headers,
-          body: REQUEST_BODY,
           expectedActorRef: SIGNING_CREDENTIAL.principalRef,
           signal
         }, fetchImpl
@@ -347,7 +348,7 @@ describe("job-create API transport", () => {
 
       await expect(
         runJobCreate(
-          { ...signedJobCreateRequest(), signal: controller.signal }, fetchImpl
+          await signedJobCreateRequest({ signal: controller.signal }), fetchImpl
         )
       ).rejects.toMatchObject({ name: "AbortError" });
     }
@@ -365,7 +366,7 @@ describe("job-create API transport", () => {
         })
     );
 
-    const result = await runJobCreate(signedJobCreateRequest(), fetchImpl);
+    const result = await runJobCreate(await signedJobCreateRequest(), fetchImpl);
     expect(result).toEqual({
       status: "committed",
       httpStatus: status,
@@ -400,7 +401,7 @@ describe("job-create API transport", () => {
     });
 
     await expect(
-      runJobCreate(signedJobCreateRequest(), vi.fn(async () => response))
+      runJobCreate(await signedJobCreateRequest(), vi.fn(async () => response))
     ).resolves.toMatchObject({
       status: "unconfirmed",
       cause: "malformed-success",
@@ -422,7 +423,7 @@ describe("job-create API transport", () => {
     });
 
     await expect(
-      runJobCreate(signedJobCreateRequest(), vi.fn(async () => response))
+      runJobCreate(await signedJobCreateRequest(), vi.fn(async () => response))
     ).resolves.toMatchObject({
       status: "unconfirmed",
       cause: "malformed-success",
@@ -431,6 +432,7 @@ describe("job-create API transport", () => {
   });
 
   it("hashes identity only after receiving a success response", async () => {
+    const request = await signedJobCreateRequest();
     const fetchImpl = vi.fn(async () =>
       new Response(validJobCreateResponse(), {
         status: 201,
@@ -445,7 +447,7 @@ describe("job-create API transport", () => {
       .mockRejectedValueOnce(new DOMException("digest unavailable", "OperationError"));
     try {
       await expect(
-        runJobCreate(signedJobCreateRequest(), fetchImpl)
+        runJobCreate(request, fetchImpl)
       ).resolves.toMatchObject({
         status: "unconfirmed",
         cause: "response-processing-failure",
@@ -460,11 +462,12 @@ describe("job-create API transport", () => {
   });
 
   it("does not launder an unexpected fingerprint defect as uncertainty", async () => {
+    const request = await signedJobCreateRequest();
     const defect = new Error("fingerprint invariant failed");
     const digestSpy = vi.spyOn(globalThis.crypto.subtle, "digest").mockRejectedValueOnce(defect);
     try {
       await expect(runJobCreate(
-        signedJobCreateRequest(),
+        request,
         vi.fn(async () => new Response(validJobCreateResponse(), {
           status: 201,
           headers: { "content-type": "application/json", "cache-control": "no-store" }
@@ -476,12 +479,13 @@ describe("job-create API transport", () => {
   });
 
   it("rejects a malformed candidate before local fingerprint verification", async () => {
+    const request = await signedJobCreateRequest();
     const digestSpy = vi
       .spyOn(globalThis.crypto.subtle, "digest")
       .mockRejectedValue(new Error("digest unavailable"));
     try {
       await expect(runJobCreate(
-        signedJobCreateRequest(),
+        request,
         vi.fn(async () => new Response(
           validJobCreateResponse({ actor_ref: "principal:other" }),
           {
@@ -516,7 +520,7 @@ describe("job-create API transport", () => {
     );
 
     await expect(
-      runJobCreate(signedJobCreateRequest(), fetchImpl)
+      runJobCreate(await signedJobCreateRequest(), fetchImpl)
     ).resolves.toMatchObject({
       status: "committed",
       response: {
@@ -573,7 +577,7 @@ describe("job-create API transport", () => {
     );
 
     await expect(
-      runJobCreate(signedJobCreateRequest(), fetchImpl)
+      runJobCreate(await signedJobCreateRequest(), fetchImpl)
     ).resolves.toEqual({
       status: "unconfirmed",
       cause: "malformed-success",
@@ -602,7 +606,7 @@ describe("job-create API transport", () => {
     ]
   ])("keeps a malformed success representation retryable: %s", async (_name, response) => {
     await expect(
-      runJobCreate(signedJobCreateRequest(), vi.fn(async () => response()))
+      runJobCreate(await signedJobCreateRequest(), vi.fn(async () => response()))
     ).resolves.toEqual({
       status: "unconfirmed",
       cause: "malformed-success",
@@ -621,7 +625,7 @@ describe("job-create API transport", () => {
     );
 
     await expect(
-      runJobCreate(signedJobCreateRequest(), vi.fn(async () => response))
+      runJobCreate(await signedJobCreateRequest(), vi.fn(async () => response))
     ).resolves.toEqual({
       status: "rejected",
       httpStatus: 401,
@@ -642,7 +646,7 @@ describe("job-create API transport", () => {
     });
 
     await expect(
-      runJobCreate(signedJobCreateRequest(), vi.fn(async () => response))
+      runJobCreate(await signedJobCreateRequest(), vi.fn(async () => response))
     ).resolves.toEqual({
       status: "unconfirmed",
       cause: "unconfirmed-response",
@@ -672,7 +676,7 @@ describe("job-create API transport", () => {
       );
 
       await expect(
-        runJobCreate(signedJobCreateRequest(), vi.fn(async () => response))
+        runJobCreate(await signedJobCreateRequest(), vi.fn(async () => response))
       ).resolves.toEqual({
         status: "unconfirmed",
         cause: "unconfirmed-response",
@@ -702,7 +706,7 @@ describe("job-create API transport", () => {
       );
 
       await expect(
-        runJobCreate(signedJobCreateRequest(), vi.fn(async () => response))
+        runJobCreate(await signedJobCreateRequest(), vi.fn(async () => response))
       ).resolves.toEqual({
         status: "unconfirmed",
         cause: "malformed-success",
@@ -726,7 +730,7 @@ describe("job-create API transport", () => {
     );
 
     await expect(
-      runJobCreate(signedJobCreateRequest(), fetchImpl)
+      runJobCreate(await signedJobCreateRequest(), fetchImpl)
     ).resolves.toEqual({
       status: "unconfirmed",
       cause: "malformed-success",
@@ -767,7 +771,7 @@ describe("job-create API transport", () => {
     );
 
     await expect(
-      runJobCreate(signedJobCreateRequest(), authFailure)
+      runJobCreate(await signedJobCreateRequest(), authFailure)
     ).resolves.toEqual({
       status: "rejected",
       httpStatus: 401,
@@ -775,7 +779,7 @@ describe("job-create API transport", () => {
       problemSource: "problem-json"
     });
     await expect(
-      runJobCreate(signedJobCreateRequest(), authorizationDenied)
+      runJobCreate(await signedJobCreateRequest(), authorizationDenied)
     ).resolves.toEqual({
       status: "rejected",
       httpStatus: 403,
@@ -804,7 +808,7 @@ describe("job-create API transport", () => {
     });
 
     await expect(
-      runJobCreate(signedJobCreateRequest(), serverProblem)
+      runJobCreate(await signedJobCreateRequest(), serverProblem)
     ).resolves.toEqual({
       status: "unconfirmed",
       cause: "unconfirmed-response",
@@ -815,7 +819,7 @@ describe("job-create API transport", () => {
       message: "Job-create acceptance is unconfirmed because the API did not return a definitive outcome. Retry the same submission."
     });
     await expect(
-      runJobCreate(signedJobCreateRequest(), networkFailure)
+      runJobCreate(await signedJobCreateRequest(), networkFailure)
     ).resolves.toEqual({
       status: "unconfirmed",
       cause: "network-error",
@@ -835,7 +839,7 @@ describe("job-create API transport", () => {
     const fetchImpl = vi.fn(async () => response);
 
     await expect(
-      runJobCreate(signedJobCreateRequest(), fetchImpl)
+      runJobCreate(await signedJobCreateRequest(), fetchImpl)
     ).resolves.toEqual({
       status: "unconfirmed",
       cause: "network-error",
@@ -855,7 +859,7 @@ describe("job-create API transport", () => {
 
     await expect(
       runJobCreate(
-        signedJobCreateRequest(), vi.fn(async () => response)
+        await signedJobCreateRequest(), vi.fn(async () => response)
       )
     ).resolves.toEqual({
       status: "unconfirmed",
@@ -869,7 +873,7 @@ describe("job-create API transport", () => {
     vi.useFakeTimers();
     try {
       const pending = runJobCreate(
-        signedJobCreateRequest(), vi.fn(
+        await signedJobCreateRequest(), vi.fn(
           (_input: string | URL | Request, init?: RequestInit) =>
             new Promise<Response>((_resolve, reject) => {
               init?.signal?.addEventListener("abort", () =>
@@ -910,7 +914,7 @@ describe("job-create API transport", () => {
 
     await expect(
       runJobCreate(
-        { ...signedJobCreateRequest(), signal: controller.signal }, fetchImpl
+        await signedJobCreateRequest({ signal: controller.signal }), fetchImpl
       )
     ).rejects.toBe(abort);
   });

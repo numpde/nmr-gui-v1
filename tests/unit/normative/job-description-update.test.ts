@@ -9,12 +9,12 @@ import {
 import {
   buildJobDescriptionUpdateUrl,
   buildUnsignedJobDescriptionUpdateBody,
-  runJobDescriptionUpdate,
-  type SignedJobDescriptionUpdateRequest
+  runJobDescriptionUpdate
 } from "../../../src/api/job-description-update";
 import { requireJobDescription } from "../../../src/api/job-description";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { parseJobSnapshot } from "../../../src/api/job-snapshot";
+import { signedTestPatch } from "../helpers/signed-request";
 
 const API_CLIENT = createApiClient({
   nmrApiOrigin: "https://api.example.test"
@@ -28,23 +28,13 @@ const BODY = buildUnsignedJobDescriptionUpdateBody({
   description: DESCRIPTION
 });
 
-function request(
-  overrides: Partial<SignedJobDescriptionUpdateRequest> = {}
-): SignedJobDescriptionUpdateRequest {
+async function request(): Promise<Parameters<typeof runJobDescriptionUpdate>[0]> {
   return {
-    method: "PATCH",
-    url: buildJobDescriptionUpdateUrl(API_CLIENT, { jobRef: JOB_REF }),
-    expectedApiOrigin: API_CLIENT.origin,
-    headers: {
-      "Content-Type": "application/json",
-      "Content-Digest": "sha-256=:digest:",
-      "Signature-Input": "sig=(...)",
-      Signature: "sig=:signature:"
-    },
-    body: BODY,
-    expectedJob: expectedJob(),
-    signal: new AbortController().signal,
-    ...overrides
+    ...(await signedTestPatch(
+      buildJobDescriptionUpdateUrl(API_CLIENT, { jobRef: JOB_REF }),
+      BODY
+    )),
+    expectedJob: expectedJob()
   };
 }
 
@@ -85,7 +75,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 describe("Job-description update", () => {
   it("pins selected Job evidence before transport handoff", async () => {
-    const signedRequest = request();
+    const signedRequest = await request();
     let release!: (response: Response) => void;
     const pending = runJobDescriptionUpdate(
       signedRequest,
@@ -128,7 +118,7 @@ describe("Job-description update", () => {
       })
     );
 
-    const result = await runJobDescriptionUpdate(request(), fetchImpl);
+    const result = await runJobDescriptionUpdate(await request(), fetchImpl);
     expect(result).toMatchObject({
         status: "success",
         httpStatus: 200,
@@ -152,7 +142,7 @@ describe("Job-description update", () => {
 
   it("distinguishes a definitive rejection from an unconfirmed response", async () => {
     await expect(runJobDescriptionUpdate(
-      request(),
+      await request(),
       vi.fn(async () => jsonResponse({
         schema_id: JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID,
         job: responseJob("Different current value")
@@ -163,7 +153,7 @@ describe("Job-description update", () => {
     });
 
     await expect(runJobDescriptionUpdate(
-      request(),
+      await request(),
       vi.fn(async () => jsonResponse({
         type: "about:blank",
         title: "Denied",
@@ -177,7 +167,7 @@ describe("Job-description update", () => {
     });
 
     await expect(runJobDescriptionUpdate(
-      request(),
+      await request(),
       vi.fn(async () => jsonResponse({
         type: "about:blank",
         title: "Unavailable",
@@ -194,7 +184,7 @@ describe("Job-description update", () => {
 
   it("rejects changed immutable Job facts in a successful response", async () => {
     await expect(runJobDescriptionUpdate(
-      request(),
+      await request(),
       vi.fn(async () => jsonResponse({
         schema_id: JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID,
         job: responseJob(DESCRIPTION, { actor_ref: "principal:other" })

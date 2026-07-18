@@ -66,7 +66,7 @@ export async function runProjectList(
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<ProjectListResult> {
   const operation = getProjectListOperation();
-  const { limit: requestedLimit } = parseProjectListRequestUrl(request.url);
+  const { limit: requestedLimit } = parseProjectListRequestUrl(request.signedRequest.url);
   const result = await executeSignedJsonFetch(
     request,
     operation.method,

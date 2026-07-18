@@ -80,6 +80,7 @@ import type { JobAnalysisResultListResult } from "../../../src/api/job-analysis-
 import type { JobAnalysisResultReadResult } from "../../../src/api/job-analysis-result-read";
 import {
   buildRfc9421SigningMaterial,
+  type Rfc9421SignedRequest,
   signRfc9421SigningMaterial
 } from "../../../src/auth/rfc9421-signing";
 import { readVerboseLogging } from "../../../src/diagnostics/verbose-preference-storage";
@@ -164,7 +165,7 @@ vi.mock("../../../src/api/analysis-kind-list", async (importOriginal) => {
         schemaId: ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
         projectRef: requireProjectRef(
           "mock AnalysisKind project",
-          new URL(request.url).searchParams.get("project_ref")
+          new URL(request.signedRequest.url).searchParams.get("project_ref")
         ),
         analysisKinds: [
           { analysisKindRef: testAnalysisKindRef("nmr"), name: "NMR" },
@@ -198,7 +199,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("shows credential identity without signing a request or exposing secrets", async () => {
     const user = userEvent.setup();
-    const buildSigningMaterial = vi.fn(buildRfc9421SigningMaterial);
+    const buildSigningMaterial = vi.fn<typeof buildRfc9421SigningMaterial>(buildRfc9421SigningMaterial);
     const { container } = render(
       <NmrWorkspace
         runtimeConfig={RUNTIME_CONFIG}
@@ -232,7 +233,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("does not create a signature until the user verifies authentication", async () => {
     const user = userEvent.setup();
-    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    const signSigningMaterial = vi.fn<typeof signRfc9421SigningMaterial>(signRfc9421SigningMaterial);
     render(
       <NmrWorkspace
         runtimeConfig={RUNTIME_CONFIG}
@@ -264,7 +265,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("admits only one authentication verification command per running request", async () => {
     const user = userEvent.setup();
-    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    const signSigningMaterial = vi.fn<typeof signRfc9421SigningMaterial>(signRfc9421SigningMaterial);
     const runAuthenticationVerification = vi.fn(
       () => new Promise<AuthenticationVerificationResult>(() => {})
     );
@@ -871,13 +872,15 @@ describe("NMR workspace credential and signed workflows", () => {
       ).toBeGreaterThan(0);
     });
     expect(runAuthenticationVerification).toHaveBeenCalledWith({
-      method: "GET",
-      url: "https://api.example.test/v1/authentication/verify",
-      expectedApiOrigin: "https://api.example.test",
-      headers: expect.objectContaining({
-        "Signature-Input": expect.stringContaining("sig-abc="),
-        Signature: expect.stringContaining("sig-abc=:")
+      signedRequest: expect.objectContaining({
+        method: "GET",
+        url: "https://api.example.test/v1/authentication/verify",
+        headers: expect.objectContaining({
+          "Signature-Input": expect.stringContaining("sig-abc="),
+          Signature: expect.stringContaining("sig-abc=:")
+        })
       }),
+      expectedApiOrigin: "https://api.example.test",
       signal: expect.any(AbortSignal)
     });
 
@@ -1567,13 +1570,15 @@ describe("NMR workspace credential and signed workflows", () => {
     });
     expect(runJobList).toHaveBeenCalledWith(
       {
-        method: "GET",
-        url: "https://api.example.test/v1/jobs?project_ref=project%3Aalpha",
-        expectedApiOrigin: "https://api.example.test",
-        headers: expect.objectContaining({
-          "Signature-Input": expect.stringContaining("sig-abc="),
-          Signature: expect.stringContaining("sig-abc=:")
+        signedRequest: expect.objectContaining({
+          method: "GET",
+          url: "https://api.example.test/v1/jobs?project_ref=project%3Aalpha",
+          headers: expect.objectContaining({
+            "Signature-Input": expect.stringContaining("sig-abc="),
+            Signature: expect.stringContaining("sig-abc=:")
+          })
         }),
+        expectedApiOrigin: "https://api.example.test",
         signal: expect.any(AbortSignal)
       }
     );
@@ -1801,8 +1806,8 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("signs and runs a job-create request with body-bearing signing material", async () => {
     const user = userEvent.setup();
-    const buildSigningMaterial = vi.fn(buildRfc9421SigningMaterial);
-    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    const buildSigningMaterial = vi.fn<typeof buildRfc9421SigningMaterial>(buildRfc9421SigningMaterial);
+    const signSigningMaterial = vi.fn<typeof signRfc9421SigningMaterial>(signRfc9421SigningMaterial);
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
       status: "committed",
       httpStatus: 201,
@@ -1857,26 +1862,28 @@ describe("NMR workspace credential and signed workflows", () => {
     ]);
     expect(runJobCreate).toHaveBeenCalledWith(
       {
-        method: "POST",
-        url: "https://api.example.test/v1/jobs",
+        signedRequest: expect.objectContaining({
+          method: "POST",
+          url: "https://api.example.test/v1/jobs",
+          headers: expect.objectContaining({
+            "Content-Type": "application/json",
+            "Content-Digest": expect.stringMatching(/^sha-256=:/),
+            "Signature-Input": expect.stringMatching(
+              /content-type.*content-digest/
+            ),
+            Signature: expect.stringContaining("sig-abc=:")
+          }),
+          body: JSON.stringify({
+            job_ref: generatedJobRef,
+            operation_ref: "operation:one",
+            project_ref: "project:alpha",
+            analysis_kind_ref: "nmr",
+            description: "Proton reference calculation",
+            specification: { charge: 0, basis: "sto-3g" }
+          })
+        }),
         expectedApiOrigin: "https://api.example.test",
-        headers: expect.objectContaining({
-          "Content-Type": "application/json",
-          "Content-Digest": expect.stringMatching(/^sha-256=:/),
-          "Signature-Input": expect.stringMatching(
-            /content-type.*content-digest/
-          ),
-          Signature: expect.stringContaining("sig-abc=:")
-        }),
         expectedActorRef: "principal:nmr-dev",
-        body: JSON.stringify({
-          job_ref: generatedJobRef,
-          operation_ref: "operation:one",
-          project_ref: "project:alpha",
-          analysis_kind_ref: "nmr",
-          description: "Proton reference calculation",
-          specification: { charge: 0, basis: "sto-3g" }
-        }),
         signal: expect.any(AbortSignal)
       }
     );
@@ -1885,21 +1892,22 @@ describe("NMR workspace credential and signed workflows", () => {
   it("rejects a signed job-create body mismatch before transport", async () => {
     const user = userEvent.setup();
     const signedBody = "{\"signed\":\"body-b\"}";
-    let bodyReads = 0;
     const signSigningMaterial = vi.fn(
       async (
         credential: ImportedSigningCredential,
         material: Awaited<ReturnType<typeof buildRfc9421SigningMaterial>>
       ) => {
-        const signed = await signRfc9421SigningMaterial(credential, material);
-        if (material.method !== "POST") return signed;
-        return {
-          ...signed,
-          get body() {
-            bodyReads += 1;
-            return signedBody;
-          }
-        };
+        if (material.method !== "POST") {
+          return signRfc9421SigningMaterial(credential, material);
+        }
+        const mismatchedMaterial = await buildRfc9421SigningMaterial({
+          method: "POST",
+          url: material.url,
+          credentialId: material.credentialId,
+          body: signedBody,
+          contentType: "application/json"
+        });
+        return signRfc9421SigningMaterial(credential, mismatchedMaterial);
       }
     );
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
@@ -1925,11 +1933,10 @@ describe("NMR workspace credential and signed workflows", () => {
         )
       ).toBeTruthy();
     });
-    expect(bodyReads).toBe(1);
     expect(runJobCreate).not.toHaveBeenCalled();
   });
 
-  it("rejects a POST signing result without a string body before transport", async () => {
+  it("rejects a structural copy returned by an injected signer port", async () => {
     const user = userEvent.setup();
     const signSigningMaterial = vi.fn(
       async (
@@ -1937,8 +1944,9 @@ describe("NMR workspace credential and signed workflows", () => {
         material: Awaited<ReturnType<typeof buildRfc9421SigningMaterial>>
       ) => {
         const signed = await signRfc9421SigningMaterial(credential, material);
+        if (material.method !== "POST") return signed;
         const { body: _body, ...signedWithoutBody } = signed;
-        return signedWithoutBody;
+        return signedWithoutBody as unknown as Rfc9421SignedRequest;
       }
     );
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
@@ -1965,7 +1973,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("blocks invalid job-create specification JSON before signing", async () => {
     const user = userEvent.setup();
-    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    const signSigningMaterial = vi.fn<typeof signRfc9421SigningMaterial>(signRfc9421SigningMaterial);
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
       status: "committed",
       httpStatus: 201,
@@ -1994,7 +2002,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("keeps an invalid Job description visible and blocks signing", async () => {
     const user = userEvent.setup();
-    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    const signSigningMaterial = vi.fn<typeof signRfc9421SigningMaterial>(signRfc9421SigningMaterial);
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
       status: "committed",
       httpStatus: 201,
@@ -2032,7 +2040,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("blocks non-integer job-create specification numbers before signing", async () => {
     const user = userEvent.setup();
-    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    const signSigningMaterial = vi.fn<typeof signRfc9421SigningMaterial>(signRfc9421SigningMaterial);
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
       status: "committed",
       httpStatus: 201,
@@ -2061,7 +2069,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("explains ambiguous duplicate specification names before signing", async () => {
     const user = userEvent.setup();
-    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    const signSigningMaterial = vi.fn<typeof signRfc9421SigningMaterial>(signRfc9421SigningMaterial);
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
       status: "committed",
       httpStatus: 201,
@@ -2092,7 +2100,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("blocks over-depth job-create specifications before signing", async () => {
     const user = userEvent.setup();
-    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    const signSigningMaterial = vi.fn<typeof signRfc9421SigningMaterial>(signRfc9421SigningMaterial);
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
       status: "committed",
       httpStatus: 201,
@@ -2174,7 +2182,7 @@ describe("NMR workspace credential and signed workflows", () => {
   it("cancels preparation before handoff without consuming submission identity", async () => {
     const user = userEvent.setup();
     let finishSigning: (() => void) | undefined;
-    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    const signSigningMaterial = vi.fn<typeof signRfc9421SigningMaterial>(signRfc9421SigningMaterial);
     const runJobCreate = vi.fn();
     render(
       <NmrWorkspace
@@ -2226,7 +2234,7 @@ describe("NMR workspace credential and signed workflows", () => {
       .mockReturnValueOnce(testOperationRef("operation:one"))
       .mockReturnValueOnce(testOperationRef("operation:two"));
     const runJobCreate = vi
-      .fn<(_request: { body: string }) => Promise<JobCreateResult>>()
+      .fn<(_request: SignedJobCreateRequest) => Promise<JobCreateResult>>()
       .mockResolvedValueOnce({
         status: "unconfirmed",
         cause: "network-error",
@@ -2311,8 +2319,8 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "Start new submission" })
     );
-    expect(runJobCreate.mock.calls[1]?.[0]).toMatchObject({
-      body: firstRequest?.body
+    expect(runJobCreate.mock.calls[1]?.[0].signedRequest).toMatchObject({
+      body: firstRequest?.signedRequest.body
     });
     expect(
       screen.queryByLabelText("Unresolved Job submission evidence")
@@ -2379,7 +2387,7 @@ describe("NMR workspace credential and signed workflows", () => {
   it("keeps a port failure unconfirmed and retries the same prepared request", async () => {
     const user = userEvent.setup();
     const runJobCreate = vi
-      .fn<(_request: { url: string; body: string }) => Promise<JobCreateResult>>()
+      .fn<(_request: SignedJobCreateRequest) => Promise<JobCreateResult>>()
       .mockRejectedValueOnce(new Error("opaque port failure"))
       .mockResolvedValueOnce({
         status: "committed",
@@ -2415,15 +2423,15 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await user.click(screen.getByRole("button", { name: "Retry same submission" }));
     await waitFor(() => expect(runJobCreate).toHaveBeenCalledTimes(2));
-    expect(runJobCreate.mock.calls[1]?.[0]).toMatchObject({
-      url: firstRequest?.url,
-      body: firstRequest?.body
+    expect(runJobCreate.mock.calls[1]?.[0].signedRequest).toMatchObject({
+      url: firstRequest?.signedRequest.url,
+      body: firstRequest?.signedRequest.body
     });
   });
 
   it("preserves unconfirmed recovery when retry signing fails", async () => {
     const user = userEvent.setup();
-    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    const signSigningMaterial = vi.fn<typeof signRfc9421SigningMaterial>(signRfc9421SigningMaterial);
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
       status: "unconfirmed",
       cause: "unconfirmed-response",
@@ -2481,7 +2489,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("preserves prior response evidence when retry preparation is cancelled", async () => {
     const user = userEvent.setup();
-    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    const signSigningMaterial = vi.fn<typeof signRfc9421SigningMaterial>(signRfc9421SigningMaterial);
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
       status: "unconfirmed",
       cause: "unconfirmed-response",
@@ -2529,7 +2537,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("keeps unresolved mutation evidence beside unrelated diagnostics", async () => {
     const user = userEvent.setup();
-    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    const signSigningMaterial = vi.fn<typeof signRfc9421SigningMaterial>(signRfc9421SigningMaterial);
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
       status: "unconfirmed",
       cause: "network-error",
@@ -2789,7 +2797,7 @@ describe("NMR workspace credential and signed workflows", () => {
   it("blocks an unconfirmed retry while the API origin differs", async () => {
     const user = userEvent.setup();
     const runJobCreate = vi
-      .fn<(_request: { url: string; body: string }) => Promise<JobCreateResult>>()
+      .fn<(_request: SignedJobCreateRequest) => Promise<JobCreateResult>>()
       .mockResolvedValueOnce({
         status: "unconfirmed",
         cause: "network-error",
@@ -2893,9 +2901,9 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(details.value).toContain('"cause": "network-error"');
     await user.click(restoredRetry);
     await waitFor(() => expect(runJobCreate).toHaveBeenCalledTimes(2));
-    expect(runJobCreate.mock.calls[1]?.[0]).toMatchObject({
-      url: firstRequest?.url,
-      body: firstRequest?.body
+    expect(runJobCreate.mock.calls[1]?.[0].signedRequest).toMatchObject({
+      url: firstRequest?.signedRequest.url,
+      body: firstRequest?.signedRequest.body
     });
   });
 
@@ -3046,8 +3054,10 @@ describe("NMR workspace credential and signed workflows", () => {
     }));
 
     expect(runJobRead).toHaveBeenCalledWith(expect.objectContaining({
-      method: "GET",
-      url: `https://api.example.test/v1/jobs/${jobRef}`
+      signedRequest: expect.objectContaining({
+        method: "GET",
+        url: `https://api.example.test/v1/jobs/${jobRef}`
+      })
     }));
     expect(await screen.findByRole("button", {
       name: "Start new submission"
@@ -3410,7 +3420,7 @@ describe("NMR workspace credential and signed workflows", () => {
           })
       );
     const runJobCreate = vi
-      .fn<(_request: { url: string; body: string }) => Promise<JobCreateResult>>()
+      .fn<(_request: SignedJobCreateRequest) => Promise<JobCreateResult>>()
       .mockResolvedValueOnce({
         status: "rejected",
         httpStatus: 409,
@@ -3459,9 +3469,9 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => expect((retry as HTMLButtonElement).disabled).toBe(false));
     await user.click(retry);
     await waitFor(() => expect(runJobCreate).toHaveBeenCalledTimes(2));
-    expect(runJobCreate.mock.calls[1]?.[0]).toMatchObject({
-      url: firstRequest?.url,
-      body: firstRequest?.body
+    expect(runJobCreate.mock.calls[1]?.[0].signedRequest).toMatchObject({
+      url: firstRequest?.signedRequest.url,
+      body: firstRequest?.signedRequest.body
     });
   });
 
@@ -4591,9 +4601,11 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await screen.findByText("Description saved.");
     expect(runJobDescriptionUpdate).toHaveBeenCalledWith(expect.objectContaining({
-      method: "PATCH",
-      url: "https://api.example.test/v1/jobs/job:first",
-      body: JSON.stringify({ description })
+      signedRequest: expect.objectContaining({
+        method: "PATCH",
+        url: "https://api.example.test/v1/jobs/job:first",
+        body: JSON.stringify({ description })
+      })
     }));
     expect((editor as HTMLTextAreaElement).value).toBe(description);
     expect(screen.getByLabelText(/job:first/).closest("label")?.textContent)
@@ -4607,7 +4619,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("keeps an invalid description edit visible without signing it", async () => {
     const user = userEvent.setup();
-    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    const signSigningMaterial = vi.fn<typeof signRfc9421SigningMaterial>(signRfc9421SigningMaterial);
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
       httpStatus: 200,
@@ -4928,7 +4940,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("does not invent description uncertainty when origin changes during signing", async () => {
     const user = userEvent.setup();
-    const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
+    const signSigningMaterial = vi.fn<typeof signRfc9421SigningMaterial>(signRfc9421SigningMaterial);
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
       httpStatus: 200,
@@ -5368,12 +5380,14 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await waitFor(() => expect(screen.getByText(/Job cancelled/)).toBeTruthy());
     expect(runJobCancellation).toHaveBeenCalledWith({
-      method: "PUT",
-      url: "https://api.example.test/v1/jobs/job:first/cancellation",
-      expectedApiOrigin: "https://api.example.test",
-      headers: expect.objectContaining({
-        "Signature-Input": expect.stringContaining('"@method" "@authority" "@path" "@query"')
+      signedRequest: expect.objectContaining({
+        method: "PUT",
+        url: "https://api.example.test/v1/jobs/job:first/cancellation",
+        headers: expect.objectContaining({
+          "Signature-Input": expect.stringContaining('"@method" "@authority" "@path" "@query"')
+        })
       }),
+      expectedApiOrigin: "https://api.example.test",
       expectedActorRef: "principal:nmr-dev",
       signal: expect.any(AbortSignal)
     });
@@ -5675,8 +5689,10 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(await screen.findByRole("button", { name: "Retry same cancellation" }));
 
     await waitFor(() => expect(runJobCancellation).toHaveBeenCalledTimes(2));
-    const firstSignatureInput = runJobCancellation.mock.calls[0]![0].headers["Signature-Input"];
-    const secondSignatureInput = runJobCancellation.mock.calls[1]![0].headers["Signature-Input"];
+    const firstSignatureInput = runJobCancellation.mock.calls[0]![0]
+      .signedRequest.headers["Signature-Input"];
+    const secondSignatureInput = runJobCancellation.mock.calls[1]![0]
+      .signedRequest.headers["Signature-Input"];
     expect(firstSignatureInput).not.toBe(secondSignatureInput);
     expect(screen.getByText(/Cancellation already recorded/)).toBeTruthy();
     expect(
@@ -6906,13 +6922,17 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: new RegExp(`Open result ${resultRef} from provider:one`) }));
     await waitFor(() => expect(screen.getByText(/Integrity verified/)).toBeTruthy());
     expect(runJobAnalysisResultList).toHaveBeenCalledWith(expect.objectContaining({
-      method: "GET",
-      url: "https://api.example.test/v1/jobs/job:first/analysis-results?limit=100"
+      signedRequest: expect.objectContaining({
+        method: "GET",
+        url: "https://api.example.test/v1/jobs/job:first/analysis-results?limit=100"
+      })
     }));
     expect(runJobAnalysisResultRead).toHaveBeenCalledWith(
       expect.objectContaining({
-        method: "GET",
-        url: `https://api.example.test/v1/jobs/job:first/analysis-results/${resultRef}`
+        signedRequest: expect.objectContaining({
+          method: "GET",
+          url: `https://api.example.test/v1/jobs/job:first/analysis-results/${resultRef}`
+        })
       }),
       expect.objectContaining({ jobRef: TEST_JOB_REFS.first, analysisResultRef: resultRef })
     );

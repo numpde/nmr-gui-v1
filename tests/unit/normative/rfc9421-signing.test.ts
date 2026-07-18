@@ -1,7 +1,9 @@
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, expectTypeOf, it, vi } from "vitest";
 
 import {
   buildRfc9421SigningMaterial,
+  requireRfc9421SignedRequest,
+  type Rfc9421SignedRequest,
   signRfc9421SigningMaterial
 } from "../../../src/auth/rfc9421-signing";
 import {
@@ -98,6 +100,66 @@ describe("RFC 9421 signing", () => {
     expect(signed.nonce).toBe(NONCE);
     expect(signed.created).toBe(TIMESTAMPS.created);
     expect("body" in signed).toBe(false);
+    expectTypeOf(signed.method).toEqualTypeOf<"GET">();
+    expectTypeOf(signed.body).toEqualTypeOf<undefined>();
+    expect(requireRfc9421SignedRequest(signed)).toBe(signed);
+  });
+
+  it("preserves literal method and body types in an opaque signed capability", async () => {
+    const material = await buildRfc9421SigningMaterial({
+      method: "POST",
+      url: "https://api.example.test/v1/jobs",
+      credentialId: "credential:nmr-dev-ed25519",
+      body: BODY,
+      contentType: "application/json",
+      nonce: NONCE,
+      timestamps: TIMESTAMPS
+    });
+    const signed = await signRfc9421SigningMaterial(SIGNING_CREDENTIAL, material);
+
+    expectTypeOf(signed.method).toEqualTypeOf<"POST">();
+    expectTypeOf(signed.body).toMatchTypeOf<string>();
+    expect(requireRfc9421SignedRequest(signed)).toBe(signed);
+    expect(signed.body).toBe(BODY);
+    expect(Object.isFrozen(signed)).toBe(true);
+    expect(Object.isFrozen(signed.headers)).toBe(true);
+    expect(Object.isFrozen(signed.coveredComponents)).toBe(true);
+  });
+
+  it("rejects structural copies and direct runtime construction", async () => {
+    const material = await buildRfc9421SigningMaterial({
+      method: "GET",
+      url: "https://api.example.test/v1/jobs/job:opaque",
+      credentialId: "credential:nmr-dev-ed25519",
+      nonce: NONCE,
+      timestamps: TIMESTAMPS
+    });
+    const signed = await signRfc9421SigningMaterial(SIGNING_CREDENTIAL, material);
+    const copied = {
+      method: signed.method,
+      url: signed.url,
+      headers: { ...signed.headers },
+      body: signed.body,
+      coveredComponents: [...signed.coveredComponents],
+      nonce: signed.nonce,
+      created: signed.created,
+      expires: signed.expires
+    };
+    const prototypeForgery = Object.create(Object.getPrototypeOf(signed));
+    const RuntimeSignedRequest = signed.constructor as new (
+      ...args: unknown[]
+    ) => Rfc9421SignedRequest;
+
+    expect(() => requireRfc9421SignedRequest(copied)).toThrow(
+      "RFC 9421 signed requests must be produced by signRfc9421SigningMaterial."
+    );
+    expectTypeOf(copied).not.toMatchTypeOf<Rfc9421SignedRequest>();
+    expect(() => requireRfc9421SignedRequest(prototypeForgery)).toThrow(
+      "RFC 9421 signed requests must be produced by signRfc9421SigningMaterial."
+    );
+    expect(() => new RuntimeSignedRequest({}, {}, undefined)).toThrow(
+      "RFC 9421 signed requests must be produced by signRfc9421SigningMaterial."
+    );
   });
 
   it("rejects direct runtime construction through a built value", async () => {

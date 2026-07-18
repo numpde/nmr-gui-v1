@@ -18,6 +18,8 @@ import {
 import { redactText } from "../../diagnostics/redaction";
 import {
   buildRfc9421SigningMaterial,
+  requireRfc9421SignedRequest,
+  type Rfc9421SignedRequest,
   signRfc9421SigningMaterial
 } from "../../auth/rfc9421-signing";
 import {
@@ -403,7 +405,18 @@ const DEFAULT_WORKSPACE_PORTS = {
   buildJobAnalysisResultReadUrl,
   runJobAnalysisResultRead
 };
-type WorkspacePorts = typeof DEFAULT_WORKSPACE_PORTS;
+type WorkspacePorts = Omit<
+  typeof DEFAULT_WORKSPACE_PORTS,
+  "buildSigningMaterial" | "signSigningMaterial"
+> & {
+  buildSigningMaterial: (
+    input: Parameters<typeof buildRfc9421SigningMaterial>[0]
+  ) => ReturnType<typeof buildRfc9421SigningMaterial>;
+  signSigningMaterial: (
+    credential: Parameters<typeof signRfc9421SigningMaterial>[0],
+    material: Parameters<typeof signRfc9421SigningMaterial>[1]
+  ) => ReturnType<typeof signRfc9421SigningMaterial>;
+};
 
 type NmrWorkspaceProps = {
   runtimeConfig: RuntimeConfig;
@@ -462,18 +475,12 @@ type SignedRequestRun<Owner extends SignedRequestOwner> = DeveloperRequestRun & 
 };
 
 type SignedBodylessContext<Method extends "GET" | "PUT"> = {
-  signedRequest: Awaited<ReturnType<typeof signRfc9421SigningMaterial>> & {
-    method: Method;
-    body?: never;
-  };
+  signedRequest: Rfc9421SignedRequest<Method, undefined>;
   renderSecrets: string[];
 };
 
 type SignedJsonBodyContext<Method extends "PATCH" | "POST"> = {
-  signedRequest: Awaited<ReturnType<typeof signRfc9421SigningMaterial>> & {
-    method: Method;
-    body: string;
-  };
+  signedRequest: Rfc9421SignedRequest<Method, string>;
   renderSecrets: string[];
 };
 
@@ -1550,10 +1557,8 @@ export function NmrWorkspace({
         ports
       }),
       invoke: (signed, signal) => ports.runAuthenticationVerification({
-        method: "GET",
-        url: signed.signedRequest.url,
+        signedRequest: signed.signedRequest,
         expectedApiOrigin: currentApiClient.origin,
-        headers: signed.signedRequest.headers,
         signal
       }),
       accept: (result, signed) => {
@@ -1622,10 +1627,8 @@ export function NmrWorkspace({
         });
       },
       invoke: (signed, signal) => ports.runProjectList({
-        method: "GET",
-        url: signed.signedRequest.url,
+        signedRequest: signed.signedRequest,
         expectedApiOrigin: scope.apiOrigin,
-        headers: signed.signedRequest.headers,
         signal
       }),
       accept: (result, signed) => {
@@ -1742,10 +1745,8 @@ export function NmrWorkspace({
         });
       },
       invoke: (signed, signal) => ports.runAnalysisKindList({
-        method: "GET",
-        url: signed.signedRequest.url,
+        signedRequest: signed.signedRequest,
         expectedApiOrigin: scope.apiOrigin,
-        headers: signed.signedRequest.headers,
         signal
       }),
       sensitiveQueryNames: ["project_ref"],
@@ -1866,10 +1867,8 @@ export function NmrWorkspace({
         });
       },
       invoke: (signed, signal) => ports.runJobList({
-        method: "GET",
-        url: signed.signedRequest.url,
+        signedRequest: signed.signedRequest,
         expectedApiOrigin: scope.apiOrigin,
-        headers: signed.signedRequest.headers,
         signal
       }),
       sensitiveQueryNames: ["project_ref"],
@@ -2089,11 +2088,8 @@ export function NmrWorkspace({
       armUnloadRecovery();
       const result: JobDescriptionUpdateResult =
         await ports.runJobDescriptionUpdate({
-          method: "PATCH",
-          url: signed.signedRequest.url,
+          signedRequest: signed.signedRequest,
           expectedApiOrigin: scope.apiOrigin,
-          headers: signed.signedRequest.headers,
-          body: signed.signedRequest.body,
           expectedJob: selectedJob,
           signal: request.lease.signal
         });
@@ -2436,10 +2432,8 @@ export function NmrWorkspace({
       settleDeveloperRequestWhenAborted(requestSnapshot, request);
       armUnloadRecovery();
       const result = await ports.runJobCancellation({
-        method: "PUT",
-        url: signed.signedRequest.url,
+        signedRequest: signed.signedRequest,
         expectedApiOrigin: running.apiOrigin,
-        headers: signed.signedRequest.headers,
         expectedActorRef: preparing.actorRef,
         signal: workflow.signal
       });
@@ -2643,10 +2637,8 @@ export function NmrWorkspace({
         });
       },
       invoke: (signed, signal) => ports.runJobAnalysisResultList({
-        method: "GET",
-        url: signed.signedRequest.url,
+        signedRequest: signed.signedRequest,
         expectedApiOrigin: scope.apiOrigin,
-        headers: signed.signedRequest.headers,
         signal
       }),
       accept: (result, signed) => {
@@ -2735,10 +2727,8 @@ export function NmrWorkspace({
       },
       invoke: (signed, signal) => ports.runJobAnalysisResultRead(
         {
-          method: "GET",
-          url: signed.signedRequest.url,
+          signedRequest: signed.signedRequest,
           expectedApiOrigin: admitted.scope.apiOrigin,
-          headers: signed.signedRequest.headers,
           signal
         },
         expected
@@ -2911,11 +2901,8 @@ export function NmrWorkspace({
     try {
       armUnloadRecovery();
       result = await ports.runJobCreate({
-        method: signedJobCreate.signedRequest.method,
-        url: signedJobCreate.signedRequest.url,
+        signedRequest: signedJobCreate.signedRequest,
         expectedApiOrigin: currentApiClient.origin,
-        headers: signedJobCreate.signedRequest.headers,
-        body: signedJobCreate.signedRequest.body,
         expectedActorRef: signing.attempt.actorRef,
         signal: workflow.signal
       });
@@ -3061,10 +3048,8 @@ export function NmrWorkspace({
       publishPendingDeveloperSnapshot(requestSnapshot, request);
       failureContext = { snapshot: requestSnapshot, phase: "port" };
       const result = await ports.runJobRead({
-        method: "GET",
-        url: signed.signedRequest.url,
+        signedRequest: signed.signedRequest,
         expectedApiOrigin: currentApiClient.origin,
-        headers: signed.signedRequest.headers,
         signal: workflow.signal
       });
       failureContext = {
@@ -5518,20 +5503,16 @@ async function buildSignedBodylessContext<Method extends "GET" | "PUT">({
     url,
     ports
   });
-  const signedRequest = await ports.signSigningMaterial(
-    credential,
-    signingMaterial.material
+  const signedRequest = requireSignedRequestCorrelation(
+    await ports.signSigningMaterial(
+      credential,
+      signingMaterial.material
+    ),
+    { method, url, body: undefined }
   );
-  if (
-    signedRequest.method !== method ||
-    signedRequest.url !== url ||
-    signedRequest.body !== undefined
-  ) {
-    throw new Error("Signed bodyless request changed its method, URL, or body.");
-  }
   assertSignedRequestApiOrigin(signedRequest.url, expectedApiOrigin);
   return {
-    signedRequest: signedRequest as SignedBodylessContext<Method>["signedRequest"],
+    signedRequest,
     renderSecrets: [
       ...signingMaterial.renderSecrets,
       ...scopeSecrets
@@ -5648,28 +5629,42 @@ async function buildSignedJsonBodyContext<Method extends "PATCH" | "POST">({
     contentType: "application/json",
     ports
   });
-  const signedRequest = await ports.signSigningMaterial(
-    credential,
-    signingMaterial.material
+  const signedRequest = requireSignedRequestCorrelation(
+    await ports.signSigningMaterial(
+      credential,
+      signingMaterial.material
+    ),
+    { method, url, body }
   );
-  if (
-    signedRequest.method !== method ||
-    signedRequest.url !== url ||
-    signedRequest.body !== body
-  ) {
-    throw new Error(
-      `Signed ${method} request changed its method, URL, or body.`
-    );
-  }
   assertSignedRequestApiOrigin(signedRequest.url, expectedApiOrigin);
   return {
-    signedRequest: signedRequest as SignedJsonBodyContext<Method>["signedRequest"],
+    signedRequest,
     renderSecrets: [
       ...signingMaterial.renderSecrets,
       ...scopeSecrets,
       body
     ]
   };
+}
+
+function requireSignedRequestCorrelation<
+  Method extends "GET" | "PATCH" | "POST" | "PUT",
+  Body extends string | undefined
+>(
+  value: Rfc9421SignedRequest,
+  expected: Readonly<{ method: Method; url: string; body: Body }>
+): Rfc9421SignedRequest<Method, Body> {
+  const signedRequest = requireRfc9421SignedRequest(value);
+  if (
+    signedRequest.method !== expected.method ||
+    signedRequest.url !== expected.url ||
+    signedRequest.body !== expected.body
+  ) {
+    throw new Error(
+      `Signed ${expected.method} request changed its method, URL, or body.`
+    );
+  }
+  return signedRequest as Rfc9421SignedRequest<Method, Body>;
 }
 
 async function buildSigningMaterialContext({

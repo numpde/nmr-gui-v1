@@ -164,7 +164,7 @@ function requestFromSignedRequest(
   if (!isPrincipalRef(request.expectedActorRef)) {
     throw new Error("Signed Job-create request must identify its expected actor.");
   }
-  const parsedUrl = new URL(request.url);
+  const parsedUrl = new URL(request.signedRequest.url);
   if (
     parsedUrl.pathname !== buildJobCreatePath() ||
     parsedUrl.search !== "" ||
@@ -172,7 +172,7 @@ function requestFromSignedRequest(
   ) {
     throw new Error("Signed Job-create request must target the Job-create route.");
   }
-  return parseJobCreateBody(request.body);
+  return parseJobCreateBody(request.signedRequest.body);
 }
 
 async function decodeJobCreateSuccess(

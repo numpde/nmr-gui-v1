@@ -52,7 +52,7 @@ export async function runJobRead(
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobReadResult> {
   const operation = getJobReadOperation();
-  const { jobRef } = parseJobReadRequestUrl(request.url);
+  const { jobRef } = parseJobReadRequestUrl(request.signedRequest.url);
   const result = await executeSignedJsonFetch(
     request,
     operation.method,

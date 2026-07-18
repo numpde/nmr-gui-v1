@@ -63,7 +63,7 @@ export async function runJobList(
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobListResult> {
   const operation = getJobListOperation();
-  const expectedRequest = parseJobListRequestUrl(request.url);
+  const expectedRequest = parseJobListRequestUrl(request.signedRequest.url);
   const result = await executeSignedJsonFetch(
     request,
     operation.method,

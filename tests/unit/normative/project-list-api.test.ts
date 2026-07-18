@@ -8,19 +8,14 @@ import {
   type SignedProjectListRequest
 } from "../../../src/api/project-list";
 import { testProjectListCursor } from "../helpers/list-cursor-token";
+import { signedTestGet } from "../helpers/signed-request";
 
 const apiClient = createApiClient({ nmrApiOrigin: "https://api.example.test" });
+const DEFAULT_REQUEST_URL = "https://api.example.test/v1/projects";
+const defaultRequest = await signedTestGet(DEFAULT_REQUEST_URL);
 
-function request(
-  url = "https://api.example.test/v1/projects"
-): SignedProjectListRequest {
-  return {
-    method: "GET",
-    url,
-    expectedApiOrigin: "https://api.example.test",
-    headers: { "Signature-Input": "sig=(...)", Signature: "sig=:value:" },
-    signal: new AbortController().signal
-  };
+function request(): SignedProjectListRequest {
+  return defaultRequest;
 }
 
 function body(overrides: Record<string, unknown> = {}): string {
@@ -45,7 +40,7 @@ describe("project-list API boundary", () => {
         headers: { "content-type": "application/json", "cache-control": "no-store" }
       })
     );
-    const result = await runProjectList(request(url), fetchImpl);
+    const result = await runProjectList(await signedTestGet(url), fetchImpl);
     expect(result).toEqual({
       status: "success",
       httpStatus: 200,
@@ -70,7 +65,7 @@ describe("project-list API boundary", () => {
     });
     await expect(
       runProjectList(
-        request("https://api.example.test/v1/projects?limit=1"),
+        await signedTestGet("https://api.example.test/v1/projects?limit=1"),
         vi.fn(async () =>
           new Response(responseBody, {
             status: 200,
@@ -88,7 +83,7 @@ describe("project-list API boundary", () => {
     "https://api.example.test/v1/projects?cursor=not%20a%20token"
   ])("fails before fetch for an invalid signed URL: %s", async (url) => {
     const fetchImpl = vi.fn();
-    await expect(runProjectList(request(url), fetchImpl)).rejects.toThrow();
+    await expect(runProjectList(await signedTestGet(url), fetchImpl)).rejects.toThrow();
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 

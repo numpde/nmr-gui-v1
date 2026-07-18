@@ -759,6 +759,10 @@ describe("repository shape", () => {
   });
 
   it("keeps obvious app import direction boundaries", () => {
+    const admittedApiAuthEdges = new Set([
+      "app/src/api/signed-fetch-transport->app/src/auth/rfc9421-signing"
+    ]);
+    const observedApiAuthEdges = new Set<string>();
     for (const relativePath of sourceFiles()) {
       const source = readRepoFile(relativePath);
       const resolvedImports = importSpecifiers(source)
@@ -767,8 +771,15 @@ describe("repository shape", () => {
 
       if (relativePath.startsWith("app/src/api/")) {
         expect(resolvedImports).not.toContainEqual(
-          expect.stringMatching(/^app\/src\/(?:auth|features|ui)\//)
+          expect.stringMatching(/^app\/src\/(?:features|ui)\//)
         );
+        for (const imported of resolvedImports.filter((candidate) =>
+          candidate.startsWith("app/src/auth/")
+        )) {
+          const edge = `${relativePath.replace(/\.tsx?$/, "")}->${imported}`;
+          expect(admittedApiAuthEdges).toContain(edge);
+          observedApiAuthEdges.add(edge);
+        }
       }
       if (relativePath.startsWith("app/src/auth/")) {
         expect(resolvedImports).not.toContainEqual(
@@ -798,6 +809,7 @@ describe("repository shape", () => {
           readRepoFile(relativePath).includes("nmr_api_public.v1.json")
         )
     ).toEqual([]);
+    expect(observedApiAuthEdges).toEqual(admittedApiAuthEdges);
   });
 
   it("keeps Make operator entrypoints Docker-backed", () => {

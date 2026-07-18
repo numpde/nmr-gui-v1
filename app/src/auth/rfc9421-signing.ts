@@ -29,27 +29,28 @@ const PATH_CHARACTERS = new Set(`${URI_UNRESERVED}${URI_SUB_DELIMS}:@/`);
 const QUERY_CHARACTERS = new Set(`${URI_UNRESERVED}${URI_SUB_DELIMS}:@/?`);
 const BUILDER_ONLY_ERROR =
   "RFC 9421 signing material must be produced by buildRfc9421SigningMaterial.";
+const SIGNER_ONLY_ERROR =
+  "RFC 9421 signed requests must be produced by signRfc9421SigningMaterial.";
 const CONSTRUCTION_TOKEN = Symbol("Rfc9421SigningMaterial construction token");
+const SIGNED_REQUEST_CONSTRUCTION_TOKEN = Symbol(
+  "Rfc9421SignedRequest construction token"
+);
+const SIGNED_REQUEST_TYPE_BRAND: unique symbol = Symbol(
+  "Rfc9421SignedRequest type brand"
+);
+const SIGNED_REQUESTS = new WeakSet<object>();
 
-type Rfc9421SigningInput = Readonly<{
-  method: NmrSignedRequestMethod;
+type Rfc9421SigningInput<
+  Method extends NmrSignedRequestMethod,
+  Body extends string | undefined
+> = Readonly<{
+  method: Method;
   url: string;
   credentialId: string;
-  body?: string;
+  body?: Body;
   contentType?: string;
   nonce?: RequestNonce;
   timestamps?: Readonly<SignatureTimestamps>;
-}>;
-
-type Rfc9421SignedRequest = Readonly<{
-  method: NmrSignedRequestMethod;
-  url: string;
-  headers: Readonly<Record<string, string>>;
-  body?: string;
-  coveredComponents: readonly string[];
-  nonce: string;
-  created: number;
-  expires: number;
 }>;
 
 type DerivedTarget = {
@@ -58,8 +59,11 @@ type DerivedTarget = {
   query: string;
 };
 
-class Rfc9421SigningMaterial {
-  readonly method: NmrSignedRequestMethod;
+class Rfc9421SigningMaterial<
+  Method extends NmrSignedRequestMethod = NmrSignedRequestMethod,
+  Body extends string | undefined = string | undefined
+> {
+  readonly method: Method;
   readonly url: string;
   readonly credentialId: string;
   readonly coveredComponents: readonly string[];
@@ -69,12 +73,12 @@ class Rfc9421SigningMaterial {
   readonly headers: Readonly<Record<string, string>>;
   readonly nonce: string;
   readonly timestamps: Readonly<SignatureTimestamps>;
-  #body: string | undefined;
+  #body: Body;
 
   private constructor(
     token: typeof CONSTRUCTION_TOKEN,
     preview: {
-      method: NmrSignedRequestMethod;
+      method: Method;
       url: string;
       credentialId: string;
       coveredComponents: string[];
@@ -85,7 +89,7 @@ class Rfc9421SigningMaterial {
       nonce: string;
       timestamps: SignatureTimestamps;
     },
-    body: string | undefined
+    body: Body
   ) {
     if (token !== CONSTRUCTION_TOKEN) {
       throw new Error(BUILDER_ONLY_ERROR);
@@ -104,11 +108,14 @@ class Rfc9421SigningMaterial {
     Object.freeze(this);
   }
 
-  static async build(
-    input: Rfc9421SigningInput
-  ): Promise<Rfc9421SigningMaterial> {
+  static async build<
+    Method extends NmrSignedRequestMethod,
+    Body extends string | undefined = undefined
+  >(
+    input: Rfc9421SigningInput<Method, Body>
+  ): Promise<Rfc9421SigningMaterial<Method, Body>> {
     const url = input.url;
-    const body = input.body;
+    const body = input.body as Body;
     const contentType = input.contentType;
     const nonceInput = input.nonce ?? createRequestNonce();
     const providedTimestamps = input.timestamps === undefined
@@ -117,7 +124,7 @@ class Rfc9421SigningMaterial {
           created: input.timestamps.created,
           expires: input.timestamps.expires
         };
-    const method = requireNmrSignedRequestMethod(input.method);
+    const method = requireNmrSignedRequestMethod(input.method) as Method;
     const target = deriveHttpsTarget(url);
     const credentialId = validateCredentialId(input.credentialId);
     const nonce = requireRequestNonce(nonceInput);
@@ -148,7 +155,7 @@ class Rfc9421SigningMaterial {
       signatureInputMember
     });
 
-    return new Rfc9421SigningMaterial(
+    return new Rfc9421SigningMaterial<Method, Body>(
       CONSTRUCTION_TOKEN,
       {
         method,
@@ -168,7 +175,7 @@ class Rfc9421SigningMaterial {
 
   async sign(
     credential: ImportedSigningCredential
-  ): Promise<Rfc9421SignedRequest> {
+  ): Promise<Rfc9421SignedRequest<Method, Body>> {
     if (this.credentialId !== credential.credentialId) {
       throw new Error(
         "RFC 9421 signing credential does not match the signing material credential id."
@@ -180,38 +187,150 @@ class Rfc9421SigningMaterial {
       new TextEncoder().encode(this.signatureBase)
     );
 
-    return Object.freeze({
-      method: this.method,
-      url: this.url,
-      headers: Object.freeze({
-        ...this.headers,
-        "Signature-Input": this.signatureInputHeader,
-        Signature: `${SIGNATURE_LABEL}=:${base64Encode(signature)}:`
-      }),
-      ...(this.#body === undefined
-        ? {}
-        : { body: this.#body }),
-      coveredComponents: Object.freeze([...this.coveredComponents]),
-      nonce: this.nonce,
-      created: this.timestamps.created,
-      expires: this.timestamps.expires
-    });
+    return createRfc9421SignedRequest(
+      SIGNED_REQUEST_CONSTRUCTION_TOKEN,
+      {
+        method: this.method,
+        url: this.url,
+        headers: {
+          ...this.headers,
+          "Signature-Input": this.signatureInputHeader,
+          Signature: `${SIGNATURE_LABEL}=:${base64Encode(signature)}:`
+        },
+        coveredComponents: [...this.coveredComponents],
+        nonce: this.nonce,
+        created: this.timestamps.created,
+        expires: this.timestamps.expires
+      },
+      this.#body
+    );
   }
 }
 
-export async function signRfc9421SigningMaterial(
+/** Immutable proof that one exact request envelope was produced by the signer. */
+export type Rfc9421SignedRequest<
+  Method extends NmrSignedRequestMethod = NmrSignedRequestMethod,
+  Body extends string | undefined = string | undefined
+> = Readonly<{
+  [SIGNED_REQUEST_TYPE_BRAND]: true;
+  method: Method;
+  url: string;
+  headers: Readonly<Record<string, string>>;
+  body: Body;
+  coveredComponents: readonly string[];
+  nonce: string;
+  created: number;
+  expires: number;
+}>;
+
+class SignerProducedRequest<
+  Method extends NmrSignedRequestMethod,
+  Body extends string | undefined
+> implements Rfc9421SignedRequest<Method, Body> {
+  declare readonly [SIGNED_REQUEST_TYPE_BRAND]: true;
+  readonly method: Method;
+  readonly url: string;
+  readonly headers: Readonly<Record<string, string>>;
+  declare readonly body: Body;
+  readonly coveredComponents: readonly string[];
+  readonly nonce: string;
+  readonly created: number;
+  readonly expires: number;
+
+  constructor(
+    token: typeof SIGNED_REQUEST_CONSTRUCTION_TOKEN,
+    evidence: {
+      method: Method;
+      url: string;
+      headers: Record<string, string>;
+      coveredComponents: string[];
+      nonce: string;
+      created: number;
+      expires: number;
+    },
+    body: Body
+  ) {
+    if (token !== SIGNED_REQUEST_CONSTRUCTION_TOKEN) {
+      throw new Error(SIGNER_ONLY_ERROR);
+    }
+    Object.defineProperty(this, SIGNED_REQUEST_TYPE_BRAND, {
+      value: true,
+      enumerable: false,
+      writable: false,
+      configurable: false
+    });
+    this.method = evidence.method;
+    this.url = evidence.url;
+    this.headers = Object.freeze({ ...evidence.headers });
+    if (body !== undefined) {
+      Object.defineProperty(this, "body", {
+        value: body,
+        enumerable: true,
+        writable: false,
+        configurable: false
+      });
+    }
+    this.coveredComponents = Object.freeze([...evidence.coveredComponents]);
+    this.nonce = evidence.nonce;
+    this.created = evidence.created;
+    this.expires = evidence.expires;
+    SIGNED_REQUESTS.add(this);
+    Object.freeze(this);
+  }
+}
+
+function createRfc9421SignedRequest<
+  Method extends NmrSignedRequestMethod,
+  Body extends string | undefined
+>(
+  token: typeof SIGNED_REQUEST_CONSTRUCTION_TOKEN,
+  evidence: {
+    method: Method;
+    url: string;
+    headers: Record<string, string>;
+    coveredComponents: string[];
+    nonce: string;
+    created: number;
+    expires: number;
+  },
+  body: Body
+): Rfc9421SignedRequest<Method, Body> {
+  return new SignerProducedRequest(token, evidence, body);
+}
+
+/** Reject values that do not carry the signer's runtime construction authority. */
+export function requireRfc9421SignedRequest(
+  value: unknown
+): Rfc9421SignedRequest {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !SIGNED_REQUESTS.has(value)
+  ) {
+    throw new Error(SIGNER_ONLY_ERROR);
+  }
+  return value as Rfc9421SignedRequest;
+}
+
+export async function signRfc9421SigningMaterial<
+  Method extends NmrSignedRequestMethod,
+  Body extends string | undefined
+>(
   credential: ImportedSigningCredential,
-  material: Rfc9421SigningMaterial
-): Promise<Rfc9421SignedRequest> {
+  material: Rfc9421SigningMaterial<Method, Body>
+): Promise<Rfc9421SignedRequest<Method, Body>> {
   if (!(material instanceof Rfc9421SigningMaterial)) {
     throw new Error(BUILDER_ONLY_ERROR);
   }
   return material.sign(credential);
 }
 
-export async function buildRfc9421SigningMaterial(
-  input: Rfc9421SigningInput
-): Promise<Rfc9421SigningMaterial> {
+export async function buildRfc9421SigningMaterial<
+  Method extends NmrSignedRequestMethod,
+  Body extends string | undefined = undefined
+>(
+  input: Rfc9421SigningInput<Method, Body>
+): Promise<Rfc9421SigningMaterial<Method, Body>> {
   return Rfc9421SigningMaterial.build(input);
 }
 

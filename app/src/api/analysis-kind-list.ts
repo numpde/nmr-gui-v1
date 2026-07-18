@@ -78,7 +78,7 @@ export async function runAnalysisKindList(
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<AnalysisKindListResult> {
   const operation = getAnalysisKindListOperation();
-  const requestScope = parseAnalysisKindListRequestUrl(request.url);
+  const requestScope = parseAnalysisKindListRequestUrl(request.signedRequest.url);
   const result = await executeSignedJsonFetch(
     request,
     operation.method,

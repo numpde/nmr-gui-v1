@@ -9,22 +9,18 @@ import {
 } from "../../../src/api/job-analysis-result-list";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { testAnalysisResultListCursor } from "../helpers/list-cursor-token";
+import { signedTestGet } from "../helpers/signed-request";
 
 const apiClient = createApiClient({ nmrApiOrigin: "https://api.example.test" });
 const RESULT_REF = `analysis_result:sha256:${"a".repeat(64)}`;
 const FINGERPRINT = `sha256:${"b".repeat(64)}`;
 const JOB_REF = requireJobRef("test Job reference", "job:one");
+const DEFAULT_REQUEST_URL =
+  "https://api.example.test/v1/jobs/job:one/analysis-results?limit=2";
+const defaultRequest = await signedTestGet(DEFAULT_REQUEST_URL);
 
-function request(
-  url = "https://api.example.test/v1/jobs/job:one/analysis-results?limit=2"
-): SignedJobAnalysisResultListRequest {
-  return {
-    method: "GET",
-    url,
-    expectedApiOrigin: "https://api.example.test",
-    headers: { "Signature-Input": "sig=(...)", Signature: "sig=:value:" },
-    signal: new AbortController().signal
-  };
+function request(): SignedJobAnalysisResultListRequest {
+  return defaultRequest;
 }
 
 function item(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -83,12 +79,12 @@ describe("Job AnalysisResult list API boundary", () => {
     await expect(
       runJobAnalysisResultList(signedRequest, fetchImpl)
     ).resolves.toMatchObject({ status: "success", httpStatus: 200 });
-    expect(fetchImpl).toHaveBeenCalledWith(signedRequest.url, {
+    expect(fetchImpl).toHaveBeenCalledWith(signedRequest.signedRequest.url, {
       method: "GET",
       headers: {
         Accept: "application/json, application/problem+json",
-        "Signature-Input": "sig=(...)",
-        Signature: "sig=:value:"
+        "Signature-Input": expect.any(String),
+        Signature: expect.any(String)
       },
       cache: "no-store",
       credentials: "omit",
@@ -151,7 +147,7 @@ describe("Job AnalysisResult list API boundary", () => {
   ])("rejects malformed success: %s", async (_name, responseBody) => {
     await expect(
       runJobAnalysisResultList(
-        request("https://api.example.test/v1/jobs/job:one/analysis-results?limit=1"),
+        await signedTestGet("https://api.example.test/v1/jobs/job:one/analysis-results?limit=1"),
         vi.fn(async () =>
           new Response(responseBody, {
             status: 200,
@@ -183,7 +179,9 @@ describe("Job AnalysisResult list API boundary", () => {
     "https://api.example.test/v1/jobs/job:one/analysis-results#fragment"
   ])("rejects invalid signed scope before fetch: %s", async (url) => {
     const fetchImpl = vi.fn();
-    await expect(runJobAnalysisResultList(request(url), fetchImpl)).rejects.toThrow();
+    await expect((async () =>
+      runJobAnalysisResultList(await signedTestGet(url), fetchImpl)
+    )()).rejects.toThrow();
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 

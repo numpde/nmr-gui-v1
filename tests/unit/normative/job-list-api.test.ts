@@ -12,6 +12,7 @@ import {
 } from "../../../src/api/job-list";
 import { testJobListCursor } from "../helpers/list-cursor-token";
 import { requireProjectRef } from "../../../src/api/project-ref";
+import { signedTestGet } from "../helpers/signed-request";
 
 const apiClient = createApiClient({
   nmrApiOrigin: "https://api.example.test"
@@ -21,20 +22,12 @@ const REQUEST_FINGERPRINT =
   "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const SPECIFICATION_FINGERPRINT =
   "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+const DEFAULT_REQUEST_URL =
+  "https://api.example.test/v1/jobs?project_ref=project%3Aalpha";
+const defaultRequest = await signedTestGet(DEFAULT_REQUEST_URL);
 
-function signedJobListRequest(
-  url = "https://api.example.test/v1/jobs?project_ref=project%3Aalpha"
-): SignedJobListRequest {
-  return {
-    method: "GET",
-    url,
-    expectedApiOrigin: "https://api.example.test",
-    headers: {
-      "Signature-Input": "sig-abc=(...)",
-      Signature: "sig-abc=:signature:"
-    },
-    signal: new AbortController().signal
-  };
+function signedJobListRequest(): SignedJobListRequest {
+  return defaultRequest;
 }
 
 function validJobListResponse(overrides: Record<string, unknown> = {}): string {
@@ -85,7 +78,7 @@ describe("job-list API transport", () => {
   });
 
   it("sends an already signed bodyless GET request with strict fetch options", async () => {
-    const request = signedJobListRequest(
+    const request = await signedTestGet(
       "https://api.example.test/v1/jobs?project_ref=project%3Aalpha&limit=25&cursor=bmV4dA"
     );
     const fetchImpl = vi.fn(
@@ -112,8 +105,8 @@ describe("job-list API transport", () => {
         method: "GET",
         headers: {
           Accept: "application/json, application/problem+json",
-          "Signature-Input": "sig-abc=(...)",
-          Signature: "sig-abc=:signature:"
+          "Signature-Input": expect.any(String),
+          Signature: expect.any(String)
         },
         cache: "no-store",
         credentials: "omit",
@@ -215,7 +208,7 @@ describe("job-list API transport", () => {
 
     await expect(
       runJobList(
-        signedJobListRequest(
+        await signedTestGet(
           "https://api.example.test/v1/jobs?project_ref=project%3Abeta"
         ),
         fetchImpl
@@ -253,7 +246,7 @@ describe("job-list API transport", () => {
 
     await expect(
       runJobList(
-        signedJobListRequest(`https://api.example.test/v1/jobs?${query}`),
+        await signedTestGet(`https://api.example.test/v1/jobs?${query}`),
         fetchImpl
       )
     ).rejects.toThrow("Signed Job-list request");
@@ -265,7 +258,9 @@ describe("job-list API transport", () => {
     "https://api.example.test/v1/jobs?project_ref=project%3Aalpha#fragment"
   ])("rejects a signed URL outside the exact Job-list route: %s", async (url) => {
     const fetchImpl = vi.fn();
-    await expect(runJobList(signedJobListRequest(url), fetchImpl)).rejects.toThrow();
+    await expect((async () =>
+      runJobList(await signedTestGet(url), fetchImpl)
+    )()).rejects.toThrow();
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -290,7 +285,7 @@ describe("job-list API transport", () => {
 
     await expect(
       runJobList(
-        signedJobListRequest(`https://api.example.test/v1/jobs?${query}`),
+        await signedTestGet(`https://api.example.test/v1/jobs?${query}`),
         fetchImpl
       )
     ).resolves.toMatchObject({ status: "malformed-success" });

@@ -83,14 +83,14 @@ export async function runJobDescriptionUpdate(
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobDescriptionUpdateResult> {
   const operation = getJobDescriptionUpdateOperation();
-  const { jobRef } = parseJobDescriptionUpdateRequestUrl(request.url);
+  const { jobRef } = parseJobDescriptionUpdateRequestUrl(request.signedRequest.url);
   const expectedJob = Object.freeze({ ...request.expectedJob });
   if (expectedJob.jobRef !== jobRef) {
     throw new Error(
       "Signed Job-description update must carry the selected Job snapshot."
     );
   }
-  const expected = parseJobDescriptionUpdateBody(request.body);
+  const expected = parseJobDescriptionUpdateBody(request.signedRequest.body);
   const result = await executeSignedJsonFetch(
     request,
     operation.method,
