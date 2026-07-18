@@ -12,11 +12,6 @@ dev_project="nmr-gui-rehearsal-dev-$suffix"
 web_project="nmr-gui-rehearsal-web-$suffix"
 solo_project="nmr-gui-rehearsal-solo-$suffix"
 origin="https://api.example.test"
-admitted_web_image="nmr-gui/web:admitted-$(git rev-parse --verify HEAD)"
-admitted_web_image_existed=0
-if DOCKER_CONTEXT="$context" docker image inspect "$admitted_web_image" >/dev/null 2>&1; then
-  admitted_web_image_existed=1
-fi
 foreign_container=""
 foreign_error=""
 
@@ -126,6 +121,10 @@ NMR_TOPOLOGY=dev run_make integration/dev/up
 NMR_TOPOLOGY=dev run_make integration/dev/status
 NMR_TOPOLOGY=dev run_make integration/dev/up
 NMR_TOPOLOGY=dev run_make integration/dev/status
+dev_container="$(DOCKER_CONTEXT="$context" docker ps --quiet \
+  --filter "label=com.docker.compose.project=$dev_project")"
+fixture_image="$(DOCKER_CONTEXT="$context" \
+  docker inspect --format '{{.Image}}' "$dev_container")"
 run_make integration/dev/down
 run_make integration/dev/down
 
@@ -135,12 +134,39 @@ NMR_TOPOLOGY=web run_make integration/web/up
 NMR_TOPOLOGY=web run_make integration/web/status
 web_container="$(DOCKER_CONTEXT="$context" docker ps --quiet \
   --filter "label=com.docker.compose.project=$web_project")"
-web_image="$(DOCKER_CONTEXT="$context" \
-  docker inspect --format '{{.Image}}' "$web_container")"
+admitted_web_image="$(DOCKER_CONTEXT="$context" docker inspect \
+  --format '{{.Config.Image}}' "$web_container")"
+admitted_web_image_id="$(DOCKER_CONTEXT="$context" docker inspect \
+  --format '{{.Image}}' "$web_container")"
+admitted_web_revision="$(DOCKER_CONTEXT="$context" docker inspect \
+  --format '{{index .Config.Labels "io.github.numpde.nmr-gui.web-admitted-revision"}}' \
+  "$web_container")"
+admitted_web_prefix="${admitted_web_image%"$admitted_web_revision"}"
+DOCKER_CONTEXT="$context" \
+  WEB_ADMITTED_REVISION_LABEL="io.github.numpde.nmr-gui.web-admitted-revision" \
+  WEB_ADMITTED_IMAGE_PREFIX="$admitted_web_prefix" \
+  WEB_ADMITTED_IMAGE="$admitted_web_image" \
+  WEB_ADMITTED_REVISION="$admitted_web_revision" \
+  WEB_ADMITTED_IMAGE_ID="$admitted_web_image_id" \
+  docker/operations/remove-unused-admitted-web-image.sh
+DOCKER_CONTEXT="$context" docker image inspect "$admitted_web_image" >/dev/null
+foreign_error="$(mktemp)"
+if DOCKER_CONTEXT="$context" \
+  WEB_ADMITTED_REVISION_LABEL="io.github.numpde.nmr-gui.web-admitted-revision" \
+  WEB_ADMITTED_IMAGE_PREFIX="$admitted_web_prefix" \
+  WEB_ADMITTED_IMAGE="nmr-gui/web:admitted-foreign-$admitted_web_revision" \
+  WEB_ADMITTED_REVISION="$admitted_web_revision" \
+  WEB_ADMITTED_IMAGE_ID="$admitted_web_image_id" \
+  docker/operations/remove-unused-admitted-web-image.sh 2>"$foreign_error"; then
+  printf '%s\n' 'Admitted image cleanup accepted another publication identity.' >&2
+  exit 1
+fi
+grep -F "it is not this checkout's publication" "$foreign_error" >/dev/null
+rm -f "$foreign_error"
+foreign_error=""
 run_make integration/web/down
 run_make integration/web/down
-if [ "$admitted_web_image_existed" -eq 0 ] && \
-  DOCKER_CONTEXT="$context" docker image inspect "$admitted_web_image" >/dev/null 2>&1; then
+if DOCKER_CONTEXT="$context" docker image inspect "$admitted_web_image" >/dev/null 2>&1; then
   printf '%s\n' 'Integration web teardown left its admitted image publication behind.' >&2
   exit 1
 fi
@@ -170,7 +196,7 @@ for lane in dev-local dev web solo; do
   foreign_container="$(DOCKER_CONTEXT="$context" docker create \
       --label "com.docker.compose.project=$foreign_project" \
       --label "com.docker.compose.project.working_dir=/foreign-checkout" \
-      "$web_image")"
+      "$fixture_image")"
   foreign_error="$(mktemp)"
   if [ "$lane" = solo ]; then
     targets="dev/solo/down dev/solo/up"

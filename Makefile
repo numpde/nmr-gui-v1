@@ -25,15 +25,18 @@ override NPM_DEPS_BUILD_FINGERPRINT := $(shell { \
 	printf '%s\0' 'DOCKER_BASE_IMAGE_NODE'; printf '%s' '$(DOCKER_BASE_IMAGE_NODE)'; \
 } | sha256sum | cut -d' ' -f1)
 WEB_IMAGE = nmr-gui/web:built-from-source
-WEB_ADMITTED_IMAGE_PREFIX = nmr-gui/web:admitted-
+WEB_INTEGRATION_PUBLICATION_ID := $(shell pwd -P | sha256sum | cut -d' ' -f1)
+WEB_ADMITTED_IMAGE_NAMESPACE = nmr-gui/web:admitted-
+WEB_ADMITTED_IMAGE_PREFIX = $(WEB_ADMITTED_IMAGE_NAMESPACE)$(WEB_INTEGRATION_PUBLICATION_ID)-
 WEB_INTEGRATION_IMAGE = $(WEB_ADMITTED_IMAGE_PREFIX)$(shell git rev-parse --verify HEAD)
 override WEB_UNADMITTED_REVISION := unadmitted
 override WEB_ADMITTED_REVISION_LABEL := io.github.numpde.nmr-gui.web-admitted-revision
 INTEGRATION_STATE_CHECKER = docker/operations/integration_state.py
-ADMITTED_WEB_IMAGE_CLEANER = docker/operations/remove-orphaned-admitted-web-images.sh
+ADMITTED_WEB_IMAGE_CLEANER = docker/operations/remove-unused-admitted-web-image.sh
 INTEGRATION_CHECK_TIMEOUT = 20s
 INTEGRATION_STATUS_TIMEOUT = 20s
 INTEGRATION_DOWN_TIMEOUT = 30s
+INTEGRATION_IMAGE_LOCK_TIMEOUT = 20
 INTEGRATION_HEALTH_TIMEOUT = 60
 DOCKER_BASE_IMAGES_NPM_DEPS = \
 	$(DOCKER_BASE_IMAGE_NODE) \
@@ -140,7 +143,7 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: integration/web/check integration/web/up integration/web/status integration/web/down
 .PHONY: _integration/dev-local/check _integration/dev-local/status _integration/dev-local/down
 .PHONY: _integration/dev/check _integration/dev/status _integration/dev/down
-.PHONY: _integration/web/check _integration/web/status _integration/web/down
+.PHONY: _integration/web/check _integration/web/up _integration/web/status _integration/web/down-with-image-lock _integration/web/down
 .PHONY: _integration/web/image/build-from-source
 .PHONY: api-contract/update-from-api-repo api-contract/check-from-api-repo
 
@@ -625,14 +628,18 @@ define CHECK_INTEGRATION_STATUS
 		--receipt-value "$(7)"
 endef
 
-define DOWN_OWNED_PROJECT
-	@$(call READ_PROJECT_RESOURCE_IDS,$(1),$(3)); \
+define DOWN_OWNED_PROJECT_AFTER_READ
 	if [ "$${#container_ids[@]}" -eq 0 ] && [ "$${#network_ids[@]}" -eq 0 ] && \
 		[ "$${#volume_names[@]}" -eq 0 ]; then exit 0; fi; \
 	$(1) $(MAKE) --no-print-directory "guard-project-ownership/$(2)"; \
 	$(1) $(RUNTIME_OWNER_ENV) NMR_GUI_EDGE_NETWORK=__nmr_gui_down_unused__ \
 		NMR_API_ORIGIN=https://down.invalid \
 		$(FINAL_IMAGE_ENV) $(4) down --remove-orphans
+endef
+
+define DOWN_OWNED_PROJECT
+	@$(call READ_PROJECT_RESOURCE_IDS,$(1),$(3)); \
+	$(call DOWN_OWNED_PROJECT_AFTER_READ,$(1),$(2),$(3),$(4))
 endef
 
 define ASSERT_WEB_IMAGE_REVISION
@@ -651,9 +658,12 @@ define BUILD_WEB_IMAGE
 	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(WEB_BUILD_COMPOSE) build web
 endef
 
-define REMOVE_ORPHANED_ADMITTED_WEB_IMAGES
+define REMOVE_UNUSED_ADMITTED_WEB_IMAGE
 	$(1) WEB_ADMITTED_REVISION_LABEL="$(WEB_ADMITTED_REVISION_LABEL)" \
 		WEB_ADMITTED_IMAGE_PREFIX="$(WEB_ADMITTED_IMAGE_PREFIX)" \
+		WEB_ADMITTED_IMAGE="$(2)" \
+		WEB_ADMITTED_REVISION="$(3)" \
+		WEB_ADMITTED_IMAGE_ID="$(4)" \
 		$(ADMITTED_WEB_IMAGE_CLEANER)
 endef
 
@@ -664,6 +674,16 @@ define RUN_WITH_WEB_IMAGE_LOCK
 	@mkdir -p "$(dir $(WEB_IMAGE_LOCK))"; \
 	exec 8>"$(WEB_IMAGE_LOCK)"; \
 	flock 8; \
+	$(MAKE) --no-print-directory $(1)
+endef
+
+define RUN_WITH_BOUNDED_WEB_IMAGE_LOCK
+	@mkdir -p "$(dir $(WEB_IMAGE_LOCK))"; \
+	exec 8>"$(WEB_IMAGE_LOCK)"; \
+	if ! flock -w "$(INTEGRATION_IMAGE_LOCK_TIMEOUT)" 8; then \
+		printf '%s\n' 'Timed out waiting to publish or reclaim a web image.' >&2; \
+		exit 2; \
+	fi; \
 	$(MAKE) --no-print-directory $(1)
 endef
 
@@ -722,7 +742,10 @@ integration/dev/down:
 	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_DOWN_TIMEOUT),_integration/dev/down,Teardown may be partial.)
 
 integration/web/down:
-	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_DOWN_TIMEOUT),_integration/web/down,Teardown may be partial.)
+	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_DOWN_TIMEOUT),_integration/web/down-with-image-lock,Teardown may be partial.)
+
+_integration/web/down-with-image-lock:
+	$(call RUN_WITH_BOUNDED_WEB_IMAGE_LOCK,_integration/web/down)
 
 _integration/dev-local/check: guard-integration-topology/dev-local guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff guard-integration-build-admission/dev-local
 	$(call CHECK_INTEGRATION_ADMISSION,dev-local,$(DEV_LOCAL_COMPOSE),$(DEV_LOCAL_COMPOSE_PROJECT),dev,nmr-gui-dev-local,dev-local)
@@ -765,15 +788,21 @@ integration/dev/up:
 	$(call CONVERGE_INTEGRATION_VITE,dev,$(DEV_COMPOSE))
 
 integration/web/up:
+	$(call RUN_WITH_BOUNDED_WEB_IMAGE_LOCK,_integration/web/up)
+
+_integration/web/up:
 	@$(MAKE) --no-print-directory integration/web/check; \
 	cleanup() { \
 		status="$$?"; cleanup_status=0; \
-		$(call REMOVE_ORPHANED_ADMITTED_WEB_IMAGES,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}") || cleanup_status="$$?"; \
+		if [ -n "$$admitted_image_id" ]; then \
+			$(call REMOVE_UNUSED_ADMITTED_WEB_IMAGE,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",$$admitted_image,$$admitted_revision,$$admitted_image_id) || cleanup_status="$$?"; \
+		fi; \
 		if [ "$$cleanup_status" -ne 0 ]; then printf '%s\n' 'Admitted web image cleanup failed.' >&2; fi; \
 		if [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then status="$$cleanup_status"; fi; \
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
+	admitted_image_id=""; \
 	admitted_revision="$$(git rev-parse --verify HEAD)"; \
 	admitted_image="$(WEB_ADMITTED_IMAGE_PREFIX)$$admitted_revision"; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
@@ -781,6 +810,8 @@ integration/web/up:
 			WEB_IMAGE="$$admitted_image" \
 			INTEGRATION_WEB_ADMITTED_REVISION="$$admitted_revision" \
 			_integration/web/image/build-from-source; \
+	admitted_image_id="$$(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" docker image inspect \
+		--format '{{.Id}}' "$$admitted_image")"; \
 	$(MAKE) --no-print-directory guard-integration-docker-context; \
 	$(call ASSERT_WEB_IMAGE_REVISION,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",$$admitted_revision,$$admitted_image); \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
@@ -800,8 +831,26 @@ _integration/dev/down: guard-integration-docker-context
 	$(call DOWN_OWNED_PROJECT,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",dev,$(DEV_COMPOSE_PROJECT),$(DEV_COMPOSE))
 
 _integration/web/down: guard-integration-docker-context
-	$(call DOWN_OWNED_PROJECT,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",web,$(WEB_COMPOSE_PROJECT),$(WEB_COMPOSE))
-	@$(call REMOVE_ORPHANED_ADMITTED_WEB_IMAGES,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}")
+	@$(call READ_PROJECT_RESOURCE_IDS,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",$(WEB_COMPOSE_PROJECT)); \
+	images=(); \
+	revisions=(); \
+	image_ids=(); \
+	if [ "$${#container_ids[@]}" -gt 0 ]; then \
+		for container_id in "$${container_ids[@]}"; do \
+			image="$$(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" docker inspect --format '{{.Config.Image}}' "$$container_id")"; \
+			revision="$$(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" docker inspect \
+				--format '{{index .Config.Labels "$(WEB_ADMITTED_REVISION_LABEL)"}}' "$$container_id")"; \
+			if [[ "$$image" == "$(WEB_ADMITTED_IMAGE_PREFIX)$$revision" ]]; then \
+				images+=("$$image"); \
+				revisions+=("$$revision"); \
+				image_ids+=("$$(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" docker inspect --format '{{.Image}}' "$$container_id")"); \
+			fi; \
+		done; \
+	fi; \
+	$(call DOWN_OWNED_PROJECT_AFTER_READ,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",web,$(WEB_COMPOSE_PROJECT),$(WEB_COMPOSE)); \
+	for index in "$${!images[@]}"; do \
+		$(call REMOVE_UNUSED_ADMITTED_WEB_IMAGE,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",$${images[$$index]},$${revisions[$$index]},$${image_ids[$$index]}); \
+	done
 
 dev/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
 	@$(MAKE) --no-print-directory guard-project-ownership/dev

@@ -84,8 +84,17 @@ any additional active project container or service as drift.
 This refuses sequential wrong-checkout takeover. Concurrent lifecycle calls and
 simultaneous first activation remain unsupported. Do not add an integration-only
 lock: attached operator up could bypass it, while sharing it for the attached
-process lifetime would block legitimate inspection and teardown. A future
-concurrency contract must redesign the whole lane lifecycle.
+process lifetime would block legitimate teardown.
+
+An admitted web publication is qualified by a path-derived hash of its canonical
+checkout root as well as its clean-HEAD revision. Up can therefore reclaim only
+the exact publication it attempted. Down captures the exact publication used by
+its owned container before teardown and reclaims that publication afterward.
+Neither lifecycle path scans or mutates another checkout's publications. The
+checkout-local image lock covers publication through container handoff and
+teardown capture through exact reclamation. Coordinator lock acquisition is
+bounded. Operator web up holds the same lock while its attached process uses the
+mutable operator tag, but operator teardown does not acquire it.
 
 Revision and build admission
 ----------------------------

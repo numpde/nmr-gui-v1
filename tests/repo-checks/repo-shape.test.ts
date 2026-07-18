@@ -633,7 +633,7 @@ describe("repository shape", () => {
       .toContain("__pycache__/\n*.py[cod]\n");
     expect(listDir("docker/operations")).toEqual([
       "integration_state.py",
-      "remove-orphaned-admitted-web-images.sh"
+      "remove-unused-admitted-web-image.sh"
     ]);
   });
 
@@ -939,7 +939,7 @@ describe("repository shape", () => {
     ).join("\n");
     const integrationWebUp = makeRecipeLinesForTarget(
       makefile,
-      "integration/web/up"
+      "_integration/web/up"
     ).join("\n");
     for (const target of ["integration/web/check", "integration/web/status"]) {
       expect(makeRecipeLinesForTarget(makefile, target).join("\n")).toContain(
@@ -970,6 +970,12 @@ describe("repository shape", () => {
         "$(call RUN_WITH_WEB_IMAGE_LOCK,"
       );
     }
+    expect(makeRecipeLinesForTarget(makefile, "integration/web/up").join("\n")).toContain(
+      "$(call RUN_WITH_BOUNDED_WEB_IMAGE_LOCK,_integration/web/up)"
+    );
+    expect(
+      makeRecipeLinesForTarget(makefile, "_integration/web/down-with-image-lock").join("\n")
+    ).toContain("$(call RUN_WITH_BOUNDED_WEB_IMAGE_LOCK,_integration/web/down)");
     expect(publicWebBuild).not.toContain("BUILD_WEB_IMAGE");
     expect(integrationWebUp).toContain("WEB_ADMITTED_IMAGE_PREFIX");
     expect(integrationWebUp).toContain('WEB_IMAGE="$$admitted_image"');
@@ -1079,6 +1085,12 @@ describe("repository shape", () => {
     );
     expect(makeSimpleVariables(makefile).get("WEB_IMAGE")).toBe(
       "nmr-gui/web:built-from-source"
+    );
+    expect(makefile).toContain(
+      "WEB_INTEGRATION_PUBLICATION_ID := $(shell pwd -P | sha256sum | cut -d' ' -f1)"
+    );
+    expect(makeSimpleVariables(makefile).get("WEB_ADMITTED_IMAGE_PREFIX")).toBe(
+      "$(WEB_ADMITTED_IMAGE_NAMESPACE)$(WEB_INTEGRATION_PUBLICATION_ID)-"
     );
     expect(makeVariableWords(makefile, "FINAL_IMAGE_ENV")).toEqual([
       "NPM_DEPS_IMAGE=$(NPM_DEPS_IMAGE)",
