@@ -55,6 +55,17 @@ describe("job-list API contract helper", () => {
     )).toThrow("one valid project_ref");
   });
 
+  it.each([
+    "project_ref=project%3aalpha",
+    "project%5Fref=project%3Aalpha",
+    "limit=%32%35&project_ref=project%3Aalpha",
+    "limit=25&project_ref=project%3Aalpha"
+  ])("rejects a noncanonical signed query: %s", (query) => {
+    expect(() => parseJobListRequestUrl(
+      `https://api.example.test/v1/jobs?${query}`
+    )).toThrow("canonical query encoding and order");
+  });
+
   it.each(["", " ", " project:alpha", "project:alpha "])(
     "rejects blank or surrounding-whitespace project_ref: %s",
     (projectRef) => {

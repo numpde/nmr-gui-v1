@@ -1965,13 +1965,30 @@ function parseListRequestUrl<Cursor extends string>(
       );
     }
   }
-  const limits = parsed.searchParams.getAll("limit");
-  const cursors = parsed.searchParams.getAll("cursor");
-  if (limits.length > 1 || cursors.length > 1) {
+  const canonicalQueryParts: string[] = [];
+  for (const name of options.allowedNames) {
+    const values = parsed.searchParams.getAll(name);
+    if (values.length > 1) {
+      throw new Error(
+        `Signed ${options.label} request must not duplicate query fields.`
+      );
+    }
+    if (values[0] !== undefined) {
+      canonicalQueryParts.push(
+        `${encodeQueryComponent(name)}=${encodeQueryComponent(values[0])}`
+      );
+    }
+  }
+  const canonicalSearch = canonicalQueryParts.length === 0
+    ? ""
+    : `?${canonicalQueryParts.join("&")}`;
+  if (parsed.search !== canonicalSearch) {
     throw new Error(
-      `Signed ${options.label} request must not duplicate query fields.`
+      `Signed ${options.label} request must use canonical query encoding and order.`
     );
   }
+  const limits = parsed.searchParams.getAll("limit");
+  const cursors = parsed.searchParams.getAll("cursor");
   const limitText = limits[0];
   if (limitText !== undefined && !/^[1-9][0-9]*$/.test(limitText)) {
     throw new Error(`Signed ${options.label} request has an invalid limit.`);
