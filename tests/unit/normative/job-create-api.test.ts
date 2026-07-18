@@ -27,6 +27,7 @@ import {
   signRfc9421SigningMaterial
 } from "../../../src/auth/rfc9421-signing";
 import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
+import { requireRequestNonce } from "../../../src/auth/nonce";
 
 const apiClient = createApiClient({
   nmrApiOrigin: "https://api.example.test"
@@ -58,7 +59,7 @@ const REQUEST_BODY = buildUnsignedJobCreateBody({
   description: DESCRIPTION,
   specification: { basis: "sto-3g", charge: jsonInteger(0) }
 });
-const NONCE = "AAECAwQFBgcICQoLDA0ODw";
+const NONCE = requireRequestNonce("AAECAwQFBgcICQoLDA0ODw");
 const TIMESTAMPS = {
   created: 1_782_360_000,
   expires: 1_782_360_060

@@ -9,7 +9,8 @@ import {
   type ImportedSigningCredential
 } from "../../../src/auth/client-signing-credential";
 import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
-const NONCE = "AAECAwQFBgcICQoLDA0ODw";
+import { requireRequestNonce } from "../../../src/auth/nonce";
+const NONCE = requireRequestNonce("AAECAwQFBgcICQoLDA0ODw");
 const TIMESTAMPS = {
   created: 1_782_360_000,
   expires: 1_782_360_060
@@ -444,7 +445,7 @@ describe("RFC 9421 signing", () => {
         method: "GET",
         url: "https://api.example.test/v1/jobs/job:abc",
         credentialId: "credential:nmr-dev-ed25519",
-        nonce: "A",
+        nonce: "A" as typeof NONCE,
         timestamps: TIMESTAMPS
       })
     ).rejects.toThrow(
