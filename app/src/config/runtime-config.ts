@@ -1,6 +1,6 @@
-export type RuntimeConfig = {
+export type RuntimeConfig = Readonly<{
   nmrApiOrigin: string;
-};
+}>;
 
 const INVALID_ORIGIN_MESSAGE =
   "Runtime config nmrApiOrigin must use a canonical HTTP(S) origin with lowercase DNS, IPv4, or [::1].";
@@ -77,7 +77,7 @@ export function readRuntimeConfig(): RuntimeConfig {
     throw new Error("Missing runtime config.");
   }
 
-  return {
+  return Object.freeze({
     nmrApiOrigin: validateHttpOrigin(rawConfig.nmrApiOrigin)
-  };
+  });
 }

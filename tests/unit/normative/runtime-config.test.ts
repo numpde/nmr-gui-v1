@@ -17,9 +17,11 @@ describe("runtime config", () => {
   ])("accepts canonical API origin %s without normalization", (nmrApiOrigin) => {
     window.__NMR_GUI_RUNTIME_CONFIG__ = { nmrApiOrigin };
 
-    expect(readRuntimeConfig()).toEqual({
+    const config = readRuntimeConfig();
+    expect(config).toEqual({
       nmrApiOrigin
     });
+    expect(Object.isFrozen(config)).toBe(true);
   });
 
   it("requires the runtime config global", () => {
