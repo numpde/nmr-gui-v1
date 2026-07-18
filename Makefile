@@ -189,9 +189,9 @@ help:
 		'' \
 		'Coordinator interface:' \
 		'  integration/{dev-local,dev,web}/{check,up,status,down}' \
-		'                                                Stable finite lifecycle handoff.' \
-		'  Current Traefik coordination uses check/up; status/down complete the interface.' \
-		'  Receipt: integration/nmr_edge.v1.json.' \
+		'                                                Stable GUI-owned lifecycle interface.' \
+		'  Receipt admits coordinator check/up; status/down are direct recovery operations.' \
+		'  Check/up receipt: integration/nmr_edge.v1.json.' \
 		'  Requires NMR_DOCKER_CONTEXT; check/up/status also require matching NMR_TOPOLOGY,' \
 		'  API origin, and edge network.' \
 		'' \

@@ -202,8 +202,9 @@ Sources of truth
   clean HEAD.
 - Existing lane Compose definitions own service construction.
 - `integration/nmr_edge.v1.json` owns the versioned coordinator-facing
-  dev-local/dev/web capability declaration; repo checks bind it to the implemented
-  targets, networks, upstreams, and response marker.
+  dev-local/dev/web check/up handoff declaration; repo checks bind it to the
+  implemented targets, networks, upstreams, and response marker. Status/down are
+  GUI-owned lifecycle operations outside v1 receipt discovery.
 - Operator up owns attached operation; integration up owns detached convergence.
 - Rendered Compose service hashes own desired service shape.
 - Docker inspection owns observed runtime state and checkout labels.
@@ -253,8 +254,9 @@ Acceptance
   lane's current runtime receipt: dependency-input fingerprint for dev-local/dev,
   admitted revision for web.
 - Down is repeatable, bounded, and removes only its owned GUI lane.
-- The coordinator needs only the versioned receipt, four handoff values, streamed
-  diagnostics, and exit status.
+- The current check/up wizard needs only the versioned receipt, four handoff
+  values, streamed diagnostics, and exit status. Status/down remain direct
+  recovery operations until a coordinated receipt revision admits them.
 - Coordinator lifecycle code contains no GUI implementation detail.
 
 Non-goals are `dev/solo` coordination, public routing, TLS, shared-network

@@ -565,6 +565,10 @@ describe("repository shape", () => {
         }
       }
     });
+    for (const topology of Object.values(receipt.topologies)) {
+      expect(topology).not.toHaveProperty("status_target");
+      expect(topology).not.toHaveProperty("down_target");
+    }
     const makefile = readRepoFile("Makefile");
     expect(makefile).toContain(
       "_integration/dev-local/check: guard-integration-topology/dev-local"
