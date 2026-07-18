@@ -49,7 +49,7 @@ import {
   DuplicateJsonObjectNameError,
   parseJsonWithUniqueObjectNames
 } from "../protocol/strict-json";
-import { isWellFormedUnicode } from "../protocol/unicode";
+import { isWellFormedUnicode, utf8ByteLength } from "../protocol/unicode";
 import { encodeQueryComponent } from "../protocol/query-component";
 import {
   createProblemResponseContract,
@@ -1439,7 +1439,7 @@ export function buildJobDescriptionUpdateBody(
       "API contract Job-description update must publish a body budget."
     );
   }
-  if (byteLength(bodyText) > maxBodyBytes) {
+  if (utf8ByteLength(bodyText) > maxBodyBytes) {
     throw new RequestInputError({ code: "job-description-update-body-too-large" });
   }
   return bodyText;
@@ -1450,7 +1450,10 @@ export function parseJobDescriptionUpdateBody(
 ): JobDescriptionUpdateRequestBody {
   const operation = getJobDescriptionUpdateContractOperation();
   const maxBodyBytes = operation["x-nmr-max-body-bytes"];
-  if (!isPositiveInteger(maxBodyBytes) || byteLength(bodyText) > maxBodyBytes) {
+  if (
+    !isPositiveInteger(maxBodyBytes) ||
+    utf8ByteLength(bodyText) > maxBodyBytes
+  ) {
     throw new Error(
       "Signed Job-description update body exceeds its contract budget."
     );
@@ -1610,7 +1613,7 @@ function assertJobCreateBodyBudget(
   if (!isPositiveInteger(maxBodyBytes)) {
     throw new Error("API contract job-create operation must have a body budget.");
   }
-  if (byteLength(bodyText) > maxBodyBytes) {
+  if (utf8ByteLength(bodyText) > maxBodyBytes) {
     throw new RequestInputError({ code: "job-create-body-too-large" });
   }
 }
@@ -1634,7 +1637,9 @@ function assertJobSpecificationEnvelopeBudget(
   canonicalEnvelope.schema_id = JOB_SPECIFICATION_SCHEMA_ID;
   canonicalEnvelope.specification = specification;
   const envelope = serializeJsonIntegerTreeInCanonicalOrder(canonicalEnvelope);
-  if (byteLength(envelope) > getJobSpecificationMaxCanonicalEnvelopeBytes()) {
+  if (
+    utf8ByteLength(envelope) > getJobSpecificationMaxCanonicalEnvelopeBytes()
+  ) {
     throw new RequestInputError({
       code: "job-create-specification-too-large"
     });
@@ -1669,7 +1674,7 @@ export function buildJobListPath(query: JobListQuery): `/${string}` {
   if (!isPositiveInteger(maxQueryBytes)) {
     throw new Error("API contract job-list operation must have a query budget.");
   }
-  if (byteLength(queryString) > maxQueryBytes) {
+  if (utf8ByteLength(queryString) > maxQueryBytes) {
     throw new Error("Job-list query exceeds the API contract query budget.");
   }
   return `${JOB_LIST_PATH_TEMPLATE}?${queryString}` as `/${string}`;
@@ -1987,7 +1992,7 @@ function parseListRequestUrl<Cursor extends string>(
   const maxQueryBytes = options.operation["x-nmr-max-query-bytes"];
   if (
     !isPositiveInteger(maxQueryBytes) ||
-    byteLength(parsed.search.slice(1)) > maxQueryBytes
+    utf8ByteLength(parsed.search.slice(1)) > maxQueryBytes
   ) {
     throw new Error(
       `Signed ${options.label} query exceeds the API contract query budget.`
@@ -2023,7 +2028,10 @@ function buildOptionalListQueryPath<Cursor extends string>(
   }
   const queryString = queryParts.join("&");
   const maxQueryBytes = operation["x-nmr-max-query-bytes"];
-  if (!isPositiveInteger(maxQueryBytes) || byteLength(queryString) > maxQueryBytes) {
+  if (
+    !isPositiveInteger(maxQueryBytes) ||
+    utf8ByteLength(queryString) > maxQueryBytes
+  ) {
     throw new Error(`${label} query exceeds the API contract query budget.`);
   }
   return `${path}?${queryString}` as `/${string}`;
@@ -2031,10 +2039,6 @@ function buildOptionalListQueryPath<Cursor extends string>(
 
 function isPositiveInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
-}
-
-function byteLength(value: string): number {
-  return new TextEncoder().encode(value).length;
 }
 
 function hasRequiredQueryParameter(parameters: unknown, name: string): boolean {
