@@ -541,6 +541,32 @@ describe("AnalysisResultsPanel", () => {
     ).toBeNull();
   });
 
+  it("does not allocate a verified-result URL without a release capability", () => {
+    const createObjectUrl = vi.mocked(URL.createObjectURL);
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      value: undefined
+    });
+    render(
+      <AnalysisResultsPanel
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, results: [item], nextCursor: null }}
+        readState={{
+          status: "success",
+          ...JOB_SCOPE,
+          response: readSuccess(new Uint8Array([0xff, 0x00]))
+        }}
+        disabled={false}
+        {...handlers}
+      />
+    );
+
+    expect(createObjectUrl).not.toHaveBeenCalled();
+    expect(screen.getByText(
+      "Verified-result download is not supported by this browser."
+    )).toBeTruthy();
+  });
+
   it("keeps verified results visible when Blob URL allocation fails", () => {
     vi.mocked(URL.createObjectURL).mockImplementation(() => {
       throw new DOMException("Blob URL allocation denied.", "NotSupportedError");

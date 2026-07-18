@@ -352,7 +352,10 @@ function VerifiedResultView({
     url: string | null;
   }>();
   useEffect(() => {
-    if (typeof URL.createObjectURL !== "function") {
+    if (
+      typeof URL.createObjectURL !== "function" ||
+      typeof URL.revokeObjectURL !== "function"
+    ) {
       setDownload({
         source: response.canonicalResultBase64,
         kind: preview.kind,
@@ -384,7 +387,7 @@ function VerifiedResultView({
       url
     });
     return () => {
-      if (typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(url);
+      URL.revokeObjectURL(url);
     };
   }, [canonicalResultBytes, response.canonicalResultBase64, preview.kind]);
   const downloadUrl =
