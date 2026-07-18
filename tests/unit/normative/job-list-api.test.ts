@@ -191,6 +191,10 @@ describe("job-list API transport", () => {
     });
     expect(result.status === "success" && Object.isFrozen(result.response.jobs[0]))
       .toBe(true);
+    expect(result.status === "success" && Object.isFrozen(result.response))
+      .toBe(true);
+    expect(result.status === "success" && Object.isFrozen(result.response.jobs))
+      .toBe(true);
   });
 
   it("derives response correlation from the actual signed URL", async () => {

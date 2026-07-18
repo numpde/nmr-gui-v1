@@ -20,15 +20,15 @@ import {
 } from "./credential-request-scope";
 
 type ProjectDiscoveryFailure = CredentialRequestScope & DiscoveryFailure & {
-  projects: ProjectListItem[];
+  projects: readonly ProjectListItem[];
   retryCursor?: ProjectListCursorToken;
 };
 
 type RunningProjectDiscovery =
-  | { status: "running"; projects: ProjectListItem[]; loadingCursor?: never }
+  | { status: "running"; projects: readonly ProjectListItem[]; loadingCursor?: never }
   | {
       status: "running";
-      projects: ProjectListItem[];
+      projects: readonly ProjectListItem[];
       loadingCursor: ProjectListCursorToken;
     };
 
@@ -38,7 +38,7 @@ export type ProjectDiscoveryState =
   | (CredentialRequestScope & {
       status: "success";
       httpStatus: 200;
-      projects: ProjectListItem[];
+      projects: readonly ProjectListItem[];
       nextCursor: ProjectListCursorToken | null;
     })
   | ProjectDiscoveryFailure;
@@ -74,7 +74,7 @@ export function projectDiscoveryScope(
 export function projectItemsForScope(
   state: ProjectDiscoveryState,
   scope: CredentialRequestScope
-): ProjectListItem[] {
+): readonly ProjectListItem[] {
   const publishedScope = projectDiscoveryScope(state);
   return state.status !== "idle" &&
       publishedScope !== undefined &&
@@ -85,7 +85,7 @@ export function projectItemsForScope(
 
 export function runningProjectDiscovery(
   scope: CredentialRequestScope,
-  projects: ProjectListItem[],
+  projects: readonly ProjectListItem[],
   cursor?: ProjectListCursorToken
 ): ProjectDiscoveryState {
   return {
@@ -139,7 +139,7 @@ export function admitProjectSelection(
 export function projectDiscoveryStateFromResult(
   result: ProjectDiscoveryResult,
   scope: CredentialRequestScope,
-  previousProjects: ProjectListItem[],
+  previousProjects: readonly ProjectListItem[],
   retryCursor?: ProjectListCursorToken
 ): ProjectDiscoveryState {
   if (result.status === "success") {
@@ -164,12 +164,12 @@ export function projectDiscoveryStateFromResult(
 function appendUniqueProjects(
   existing: readonly ProjectListItem[],
   incoming: readonly ProjectListItem[]
-): ProjectListItem[] {
+): readonly ProjectListItem[] {
   const seen = new Set(existing.map((item) => item.projectRef));
   const appended = incoming.filter((item) => {
     if (seen.has(item.projectRef)) return false;
     seen.add(item.projectRef);
     return true;
   });
-  return [...existing, ...appended];
+  return Object.freeze([...existing, ...appended]);
 }

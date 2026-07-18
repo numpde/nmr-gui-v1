@@ -50,19 +50,19 @@ export type { JobAnalysisResultListQuery } from "./contract";
 
 export type SignedJobAnalysisResultListRequest = SignedGetRequest;
 
-export type AnalysisResultListItem = {
+export type AnalysisResultListItem = Readonly<{
   analysisResultRef: AnalysisResultRef;
   providerRef: ProviderRef;
   resultSchemaId: string;
   resultFingerprint: Sha256Fingerprint;
   resultByteLength: number;
   createdAt: string;
-};
+}>;
 
 type JobAnalysisResultListSuccess = {
   schemaId: typeof JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID;
   jobRef: JobRef;
-  results: AnalysisResultListItem[];
+  results: readonly AnalysisResultListItem[];
   nextCursor: AnalysisResultListCursorToken | null;
 };
 
@@ -135,16 +135,16 @@ function decodeSuccess(
     (item) => item.analysisResultRef
   );
   if (results === undefined) return malformedSuccess(httpStatus);
-  return {
+  return Object.freeze({
     status: "success",
     httpStatus,
-    response: {
+    response: Object.freeze({
       schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
       jobRef: value.job_ref,
-      results,
+      results: Object.freeze(results),
       nextCursor: value.next_cursor
-    }
-  };
+    })
+  });
 }
 
 function parseItem(
@@ -163,14 +163,14 @@ function parseItem(
   ) {
     return undefined;
   }
-  return {
+  return Object.freeze({
     analysisResultRef: value.analysis_result_ref,
     providerRef: value.provider_ref,
     resultSchemaId: value.result_schema_id,
     resultFingerprint: value.result_fingerprint,
     resultByteLength: value.result_byte_length,
     createdAt: value.created_at
-  };
+  });
 }
 
 function malformedSuccess(httpStatus: number): JobAnalysisResultListResult {

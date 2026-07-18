@@ -35,11 +35,11 @@ export type { ProjectListQuery } from "./contract";
 
 export type SignedProjectListRequest = SignedGetRequest;
 
-export type ProjectListItem = { projectRef: ProjectRef };
+export type ProjectListItem = Readonly<{ projectRef: ProjectRef }>;
 
 type ProjectListSuccess = {
   schemaId: typeof PROJECT_LIST_RESPONSE_SCHEMA_ID;
-  projects: ProjectListItem[];
+  projects: readonly ProjectListItem[];
   nextCursor: ProjectListCursorToken | null;
 };
 
@@ -104,15 +104,15 @@ function decodeProjectListSuccess(
     (project) => project.projectRef
   );
   if (projects === undefined) return malformedSuccess(httpStatus);
-  return {
+  return Object.freeze({
     status: "success",
     httpStatus,
-    response: {
+    response: Object.freeze({
       schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
-      projects,
+      projects: Object.freeze(projects),
       nextCursor: value.next_cursor
-    }
-  };
+    })
+  });
 }
 
 function parseProjectListItem(value: unknown): ProjectListItem | undefined {
@@ -123,7 +123,7 @@ function parseProjectListItem(value: unknown): ProjectListItem | undefined {
   ) {
     return undefined;
   }
-  return { projectRef: value.project_ref };
+  return Object.freeze({ projectRef: value.project_ref });
 }
 
 function malformedSuccess(httpStatus: number): ProjectListResult {

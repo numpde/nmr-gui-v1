@@ -21,19 +21,19 @@ import {
 import type { ReadUpdate } from "./read-update";
 
 type AnalysisKindDiscoveryFailure = ProjectRequestScope & DiscoveryFailure & {
-  analysisKinds: AnalysisKindListItem[];
+  analysisKinds: readonly AnalysisKindListItem[];
   retryCursor?: AnalysisKindListCursorToken;
 };
 
 type RunningAnalysisKindDiscovery =
   | {
       status: "running";
-      analysisKinds: AnalysisKindListItem[];
+      analysisKinds: readonly AnalysisKindListItem[];
       loadingCursor?: never;
     }
   | {
       status: "running";
-      analysisKinds: AnalysisKindListItem[];
+      analysisKinds: readonly AnalysisKindListItem[];
       loadingCursor: AnalysisKindListCursorToken;
     };
 
@@ -43,7 +43,7 @@ export type AnalysisKindDiscoveryState =
   | (ProjectRequestScope & {
       status: "success";
       httpStatus: 200;
-      analysisKinds: AnalysisKindListItem[];
+      analysisKinds: readonly AnalysisKindListItem[];
       nextCursor: AnalysisKindListCursorToken | null;
     })
   | AnalysisKindDiscoveryFailure;
@@ -80,7 +80,7 @@ export function analysisKindRequestScope(
 export function analysisKindItemsForScope(
   state: AnalysisKindDiscoveryState,
   scope: ProjectRequestScope
-): AnalysisKindListItem[] {
+): readonly AnalysisKindListItem[] {
   const publishedScope = analysisKindRequestScope(state);
   return state.status !== "idle" &&
       publishedScope !== undefined &&
@@ -91,7 +91,7 @@ export function analysisKindItemsForScope(
 
 export function runningAnalysisKindDiscovery(
   scope: ProjectRequestScope,
-  analysisKinds: AnalysisKindListItem[],
+  analysisKinds: readonly AnalysisKindListItem[],
   cursor?: AnalysisKindListCursorToken
 ): AnalysisKindDiscoveryState {
   return {
@@ -147,7 +147,7 @@ export function admitAnalysisKindSelection(
 export function analysisKindDiscoveryUpdateFromResult(
   result: AnalysisKindDiscoveryResult,
   scope: ProjectRequestScope,
-  previousKinds: AnalysisKindListItem[],
+  previousKinds: readonly AnalysisKindListItem[],
   retryCursor?: AnalysisKindListCursorToken
 ): ReadUpdate<AnalysisKindDiscoveryState> {
   if (result.status === "success") {
@@ -216,7 +216,7 @@ export function analysisKindDiscoveryUpdateFromResult(
 function appendExactAnalysisKinds(
   existing: readonly AnalysisKindListItem[],
   incoming: readonly AnalysisKindListItem[]
-): AnalysisKindListItem[] | undefined {
+): readonly AnalysisKindListItem[] | undefined {
   const byRef = new Map(existing.map((item) => [item.analysisKindRef, item]));
   const appended = [...existing];
   for (const item of incoming) {
@@ -228,5 +228,5 @@ function appendExactAnalysisKinds(
     byRef.set(item.analysisKindRef, item);
     appended.push(item);
   }
-  return appended;
+  return Object.freeze(appended);
 }

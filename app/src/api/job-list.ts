@@ -39,7 +39,7 @@ export type JobListItem = JobSnapshot;
 export type JobListSuccess = {
   schemaId: typeof JOB_LIST_RESPONSE_SCHEMA_ID;
   projectRef: ProjectRef;
-  jobs: JobListItem[];
+  jobs: readonly JobListItem[];
   nextCursor: JobListCursorToken | null;
 };
 
@@ -135,12 +135,12 @@ function parseJobListResponse(
     operationRefs.add(job.operationRef);
     jobs.push(job);
   }
-  return {
+  return Object.freeze({
     schemaId: JOB_LIST_RESPONSE_SCHEMA_ID,
     projectRef: value.project_ref,
-    jobs,
+    jobs: Object.freeze(jobs),
     nextCursor: value.next_cursor
-  };
+  });
 }
 
 function malformedSuccess(httpStatus: number): JobListResult {

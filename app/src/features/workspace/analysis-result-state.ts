@@ -23,7 +23,7 @@ import type { ReadUpdate } from "./read-update";
 type AnalysisResultFailure = JobRequestScope & {
   status: "error";
   message: string;
-  results: AnalysisResultListItem[];
+  results: readonly AnalysisResultListItem[];
   retryCursor?: AnalysisResultListCursorToken;
 };
 
@@ -32,18 +32,18 @@ export type AnalysisResultListState =
   | (JobRequestScope & (
       | {
           status: "running";
-          results: AnalysisResultListItem[];
+          results: readonly AnalysisResultListItem[];
           loadingCursor?: never;
         }
       | {
           status: "running";
-          results: AnalysisResultListItem[];
+          results: readonly AnalysisResultListItem[];
           loadingCursor: AnalysisResultListCursorToken;
         }
     ))
   | (JobRequestScope & {
       status: "success";
-      results: AnalysisResultListItem[];
+      results: readonly AnalysisResultListItem[];
       nextCursor: AnalysisResultListCursorToken | null;
     })
   | AnalysisResultFailure;
@@ -175,7 +175,7 @@ export function sameAnalysisResultItem(
 export function analysisResultItemsForScope(
   state: AnalysisResultListState,
   scope: JobRequestScope
-): AnalysisResultListItem[] {
+): readonly AnalysisResultListItem[] {
   return state.status !== "idle" && sameJobRequestScope(state, scope)
     ? state.results
     : [];
@@ -183,7 +183,7 @@ export function analysisResultItemsForScope(
 
 export function runningAnalysisResultList(
   scope: JobRequestScope,
-  results: AnalysisResultListItem[],
+  results: readonly AnalysisResultListItem[],
   cursor?: AnalysisResultListCursorToken
 ): AnalysisResultListState {
   return {
@@ -208,7 +208,7 @@ export function runningAnalysisResultRead(
 export function analysisResultListUpdateFromResult(
   result: AnalysisResultListTransitionResult,
   scope: JobRequestScope,
-  previousResults: AnalysisResultListItem[],
+  previousResults: readonly AnalysisResultListItem[],
   cursor?: AnalysisResultListCursorToken
 ): ReadUpdate<AnalysisResultListState> {
   if (result.status === "success") {
@@ -324,7 +324,7 @@ function reconcileAnalysisResultItems(
   previous: readonly AnalysisResultListItem[],
   incoming: readonly AnalysisResultListItem[],
   appendPage: boolean
-): AnalysisResultListItem[] | undefined {
+): readonly AnalysisResultListItem[] | undefined {
   const knownByRef = new Map(
     previous.map((item) => [item.analysisResultRef, item])
   );
@@ -341,5 +341,5 @@ function reconcileAnalysisResultItems(
       seen.add(item.analysisResultRef);
     }
   }
-  return reconciled;
+  return Object.freeze(reconciled);
 }

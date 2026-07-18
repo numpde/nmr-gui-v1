@@ -98,8 +98,7 @@ describe("Job AnalysisResult list API boundary", () => {
   });
 
   it("decodes exact metadata correlated to the signed Job scope", async () => {
-    await expect(
-      runJobAnalysisResultList(
+    const result = await runJobAnalysisResultList(
         request(),
         vi.fn(async () =>
           new Response(body(), {
@@ -107,8 +106,8 @@ describe("Job AnalysisResult list API boundary", () => {
             headers: { "content-type": "application/json", "cache-control": "no-store" }
           })
         )
-      )
-    ).resolves.toEqual({
+      );
+    expect(result).toEqual({
       status: "success",
       httpStatus: 200,
       response: {
@@ -127,6 +126,10 @@ describe("Job AnalysisResult list API boundary", () => {
         nextCursor: null
       }
     });
+    if (result.status !== "success") throw new Error("Expected AnalysisResult list.");
+    expect(Object.isFrozen(result.response)).toBe(true);
+    expect(Object.isFrozen(result.response.results)).toBe(true);
+    expect(Object.isFrozen(result.response.results[0])).toBe(true);
   });
 
   it.each([

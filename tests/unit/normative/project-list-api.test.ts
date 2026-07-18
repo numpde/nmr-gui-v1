@@ -45,7 +45,8 @@ describe("project-list API boundary", () => {
         headers: { "content-type": "application/json", "cache-control": "no-store" }
       })
     );
-    await expect(runProjectList(request(url), fetchImpl)).resolves.toEqual({
+    const result = await runProjectList(request(url), fetchImpl);
+    expect(result).toEqual({
       status: "success",
       httpStatus: 200,
       response: {
@@ -54,6 +55,10 @@ describe("project-list API boundary", () => {
         nextCursor: null
       }
     });
+    if (result.status !== "success") throw new Error("Expected Project list.");
+    expect(Object.isFrozen(result.response)).toBe(true);
+    expect(Object.isFrozen(result.response.projects)).toBe(true);
+    expect(Object.isFrozen(result.response.projects[0])).toBe(true);
   });
 
   it("rejects a response larger than the signed page limit", async () => {

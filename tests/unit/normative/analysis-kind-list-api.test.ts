@@ -48,9 +48,8 @@ describe("analysis-kind-list API boundary", () => {
         headers: { "content-type": "application/json", "cache-control": "no-store" }
       })
     );
-    await expect(
-      runAnalysisKindList(request(url), fetchImpl)
-    ).resolves.toEqual({
+    const result = await runAnalysisKindList(request(url), fetchImpl);
+    expect(result).toEqual({
       status: "success",
       httpStatus: 200,
       response: {
@@ -60,6 +59,10 @@ describe("analysis-kind-list API boundary", () => {
         nextCursor: null
       }
     });
+    if (result.status !== "success") throw new Error("Expected AnalysisKind list.");
+    expect(Object.isFrozen(result.response)).toBe(true);
+    expect(Object.isFrozen(result.response.analysisKinds)).toBe(true);
+    expect(Object.isFrozen(result.response.analysisKinds[0])).toBe(true);
   });
 
   it("rejects a response larger than the signed page limit", async () => {

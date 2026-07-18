@@ -259,7 +259,7 @@ export function jobListUpdateFromResult(
     state: {
       ...result,
       ...scope,
-      response: { ...result.response, jobs }
+      response: Object.freeze({ ...result.response, jobs })
     },
     rejection: null
   };
@@ -274,10 +274,10 @@ export function markRetainedJobCancelled(
   if (response === null || response === undefined) {
     return state.status === "running" ? { status: "idle" } : state;
   }
-  const jobs = response.jobs.map((job) =>
+  const jobs = Object.freeze(response.jobs.map((job) =>
     job.jobRef === jobRef ? cancelledJobSnapshot(job) : job
-  );
-  const patchedResponse = { ...response, jobs };
+  ));
+  const patchedResponse = Object.freeze({ ...response, jobs });
   if (state.status === "running") {
     return state.loadingCursor !== undefined
       ? {
@@ -319,14 +319,17 @@ export function mergeRetainedJobSnapshot(
   const jobs = reconcileJobListItems(state.response.jobs, [job], true);
   return jobs === undefined
     ? undefined
-    : { ...state, response: { ...state.response, jobs } };
+    : {
+        ...state,
+        response: Object.freeze({ ...state.response, jobs })
+      };
 }
 
 function reconcileJobListItems(
   previous: readonly JobListItem[],
   incoming: readonly JobListItem[],
   appendPage: boolean
-): JobListItem[] | undefined {
+): readonly JobListItem[] | undefined {
   const previousByRef = new Map(previous.map((job) => [job.jobRef, job]));
   const previousByOperationRef = new Map(
     previous.map((job) => [job.operationRef, job])
@@ -361,7 +364,7 @@ function reconcileJobListItems(
       reconciled[index] = next;
     }
   }
-  return reconciled;
+  return Object.freeze(reconciled);
 }
 
 function sameJobListItemFacts(left: JobListItem, right: JobListItem): boolean {

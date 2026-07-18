@@ -43,15 +43,15 @@ export type { AnalysisKindListQuery } from "./contract";
 
 export type SignedAnalysisKindListRequest = SignedGetRequest;
 
-export type AnalysisKindListItem = {
+export type AnalysisKindListItem = Readonly<{
   analysisKindRef: AnalysisKindRef;
   name: AnalysisKindName;
-};
+}>;
 
 type AnalysisKindListSuccess = {
   schemaId: typeof ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID;
   projectRef: ProjectRef;
-  analysisKinds: AnalysisKindListItem[];
+  analysisKinds: readonly AnalysisKindListItem[];
   nextCursor: AnalysisKindListCursorToken | null;
 };
 
@@ -122,16 +122,16 @@ function decodeAnalysisKindListSuccess(
     (item) => item.analysisKindRef
   );
   if (analysisKinds === undefined) return malformedSuccess(httpStatus);
-  return {
+  return Object.freeze({
     status: "success",
     httpStatus,
-    response: {
+    response: Object.freeze({
       schemaId: ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
       projectRef: value.project_ref,
-      analysisKinds,
+      analysisKinds: Object.freeze(analysisKinds),
       nextCursor: value.next_cursor
-    }
-  };
+    })
+  });
 }
 
 function parseAnalysisKindListItem(
@@ -145,7 +145,10 @@ function parseAnalysisKindListItem(
   ) {
     return undefined;
   }
-  return { analysisKindRef: value.analysis_kind_ref, name: value.name };
+  return Object.freeze({
+    analysisKindRef: value.analysis_kind_ref,
+    name: value.name
+  });
 }
 
 function malformedSuccess(httpStatus: number): AnalysisKindListResult {
