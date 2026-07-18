@@ -8,7 +8,12 @@ import type {
   DiscoveryAttemptFailure,
   DiscoveryFailure
 } from "./discovery-failure";
-import { pageTarget, type PageTarget, type ReadTarget } from "./page-target";
+import {
+  advanceCursorHistory,
+  pageTarget,
+  type PageTarget,
+  type ReadTarget
+} from "./page-target";
 import {
   admitSelectionTarget,
   selectionTarget,
@@ -21,14 +26,21 @@ import {
 
 type ProjectDiscoveryFailure = CredentialRequestScope & DiscoveryFailure & {
   projects: readonly ProjectListItem[];
+  cursorHistory: readonly ProjectListCursorToken[];
   retryCursor?: ProjectListCursorToken;
 };
 
 type RunningProjectDiscovery =
-  | { status: "running"; projects: readonly ProjectListItem[]; loadingCursor?: never }
   | {
       status: "running";
       projects: readonly ProjectListItem[];
+      cursorHistory: readonly ProjectListCursorToken[];
+      loadingCursor?: never;
+    }
+  | {
+      status: "running";
+      projects: readonly ProjectListItem[];
+      cursorHistory: readonly ProjectListCursorToken[];
       loadingCursor: ProjectListCursorToken;
     };
 
@@ -39,6 +51,7 @@ export type ProjectDiscoveryState =
       status: "success";
       httpStatus: 200;
       projects: readonly ProjectListItem[];
+      cursorHistory: readonly ProjectListCursorToken[];
       nextCursor: ProjectListCursorToken | null;
     })
   | ProjectDiscoveryFailure;
@@ -86,12 +99,14 @@ export function projectItemsForScope(
 export function runningProjectDiscovery(
   scope: CredentialRequestScope,
   projects: readonly ProjectListItem[],
+  cursorHistory: readonly ProjectListCursorToken[],
   cursor?: ProjectListCursorToken
 ): ProjectDiscoveryState {
   return {
     status: "running",
     ...scope,
     projects,
+    cursorHistory,
     ...(cursor === undefined ? {} : { loadingCursor: cursor })
   };
 }
@@ -99,14 +114,15 @@ export function runningProjectDiscovery(
 export function projectPageTarget(
   state: ProjectDiscoveryState
 ): ProjectPageTarget | undefined {
+  if (state.status === "idle" || state.status === "running") return undefined;
   const scope = projectDiscoveryScope(state);
-  if (scope === undefined || state.status === "running") return undefined;
+  if (scope === undefined) return undefined;
   const cursor = state.status === "success"
     ? state.nextCursor
     : "retryCursor" in state
       ? state.retryCursor
       : undefined;
-  return pageTarget(scope, cursor);
+  return pageTarget(scope, cursor, state.cursorHistory);
 }
 
 export function projectSelectionTarget(
@@ -140,9 +156,26 @@ export function projectDiscoveryStateFromResult(
   result: ProjectDiscoveryResult,
   scope: CredentialRequestScope,
   previousProjects: readonly ProjectListItem[],
+  cursorHistory: readonly ProjectListCursorToken[],
   retryCursor?: ProjectListCursorToken
 ): ProjectDiscoveryState {
   if (result.status === "success") {
+    const advancedHistory = advanceCursorHistory(
+      cursorHistory,
+      retryCursor,
+      result.response.nextCursor
+    );
+    if (advancedHistory === undefined) {
+      return {
+        status: "malformed-success",
+        ...scope,
+        httpStatus: result.httpStatus,
+        title: "Project-list response repeated an already consumed cursor.",
+        projects: previousProjects,
+        cursorHistory,
+        ...(retryCursor === undefined ? {} : { retryCursor })
+      };
+    }
     return {
       status: "success",
       ...scope,
@@ -150,6 +183,7 @@ export function projectDiscoveryStateFromResult(
       projects: retryCursor === undefined
         ? result.response.projects
         : appendUniqueProjects(previousProjects, result.response.projects),
+      cursorHistory: advancedHistory,
       nextCursor: result.response.nextCursor
     };
   }
@@ -157,6 +191,7 @@ export function projectDiscoveryStateFromResult(
     ...result,
     ...scope,
     projects: previousProjects,
+    cursorHistory,
     ...(retryCursor === undefined ? {} : { retryCursor })
   };
 }

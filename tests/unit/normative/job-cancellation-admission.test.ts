@@ -38,6 +38,7 @@ function list(state: "submitted" | "cancelled" = "submitted"): JobListState {
     status: "success",
     ...SCOPE,
     httpStatus: 200,
+    cursorHistory: [],
     response: {
       schemaId: JOB_LIST_RESPONSE_SCHEMA_ID,
       projectRef: SCOPE.projectRef,
@@ -78,7 +79,12 @@ function authority(
 function runningList(): JobListState {
   const current = list();
   if (current.status !== "success") throw new Error("Expected success fixture.");
-  return { status: "running", ...SCOPE, response: current.response };
+  return {
+    status: "running",
+    ...SCOPE,
+    response: current.response,
+    cursorHistory: []
+  };
 }
 
 describe("Job-cancellation admission", () => {

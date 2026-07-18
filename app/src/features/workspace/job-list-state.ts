@@ -15,6 +15,7 @@ import {
   type JobSelectionTarget
 } from "./job-request-scope";
 import {
+  advanceCursorHistory,
   pageTarget,
   type PageTarget,
   type ReadTarget
@@ -33,11 +34,13 @@ type RunningJobList =
   | {
       status: "running";
       response: JobListSuccess | null;
+      cursorHistory: readonly JobListCursorToken[];
       loadingCursor?: never;
     }
   | {
       status: "running";
       response: JobListSuccess;
+      cursorHistory: readonly JobListCursorToken[];
       loadingCursor: JobListCursorToken;
     };
 
@@ -65,7 +68,7 @@ type JobListFailure = ProjectRequestScope & RetainedJobPage & (
     }
   | { status: "timeout" | "network-error"; message: string }
   | { status: "response-too-large"; httpStatus: number; message: string }
-);
+) & { cursorHistory: readonly JobListCursorToken[] };
 
 export type JobListState =
   | { status: "idle" }
@@ -74,16 +77,18 @@ export type JobListState =
       status: "success";
       httpStatus: 200;
       response: JobListSuccess;
+      cursorHistory: readonly JobListCursorToken[];
     })
   | JobListFailure;
 
 export function runningJobList(
   scope: ProjectRequestScope,
   response: JobListSuccess | null,
+  cursorHistory: readonly JobListCursorToken[],
   cursor?: JobListCursorToken
 ): JobListState {
   if (cursor === undefined) {
-    return { status: "running", ...scope, response };
+    return { status: "running", ...scope, response, cursorHistory };
   }
   if (response === null) {
     throw new Error("Job-list continuation requires retained response evidence.");
@@ -92,6 +97,7 @@ export function runningJobList(
     status: "running",
     ...scope,
     response,
+    cursorHistory,
     loadingCursor: cursor
   };
 }
@@ -165,16 +171,15 @@ export function jobListResponseMatchesProject(
 export function jobListPageTarget(
   state: JobListState
 ): JobListPageTarget | undefined {
+  if (state.status === "idle" || state.status === "running") return undefined;
   const scope = jobListRequestScope(state);
-  if (scope === undefined || state.status === "running") {
-    return undefined;
-  }
+  if (scope === undefined) return undefined;
   const cursor = state.status === "success"
     ? state.response.nextCursor
     : "retryCursor" in state
       ? state.retryCursor
       : undefined;
-  return pageTarget(scope, cursor);
+  return pageTarget(scope, cursor, state.cursorHistory);
 }
 
 export function retainedJobSelectionTarget(
@@ -207,12 +212,13 @@ export function jobListUpdateFromResult(
   result: JobListTransitionResult,
   scope: ProjectRequestScope,
   previousResponse: JobListSuccess | null,
+  cursorHistory: readonly JobListCursorToken[],
   retryCursor?: JobListCursorToken
 ): ReadUpdate<JobListState> {
   const retained = retainedJobPage(previousResponse, retryCursor);
   if (result.status !== "success") {
     return {
-      state: { ...result, ...scope, ...retained },
+      state: { ...result, ...scope, ...retained, cursorHistory },
       rejection: null
     };
   }
@@ -228,7 +234,31 @@ export function jobListUpdateFromResult(
         ...scope,
         httpStatus: result.httpStatus,
         title: rejection.message,
-        ...retained
+        ...retained,
+        cursorHistory
+      },
+      rejection
+    };
+  }
+  const advancedHistory = advanceCursorHistory(
+    cursorHistory,
+    retryCursor,
+    result.response.nextCursor
+  );
+  if (advancedHistory === undefined) {
+    const rejection = {
+      cause: "malformed-response" as const,
+      responseStatus: result.httpStatus,
+      message: "Job-list response repeated an already consumed cursor."
+    };
+    return {
+      state: {
+        status: "malformed-success",
+        ...scope,
+        httpStatus: result.httpStatus,
+        title: rejection.message,
+        ...retained,
+        cursorHistory
       },
       rejection
     };
@@ -250,7 +280,8 @@ export function jobListUpdateFromResult(
         ...scope,
         httpStatus: result.httpStatus,
         title: rejection.message,
-        ...retained
+        ...retained,
+        cursorHistory
       },
       rejection
     };
@@ -259,7 +290,8 @@ export function jobListUpdateFromResult(
     state: {
       ...result,
       ...scope,
-      response: Object.freeze({ ...result.response, jobs })
+      response: Object.freeze({ ...result.response, jobs }),
+      cursorHistory: advancedHistory
     },
     rejection: null
   };
@@ -287,7 +319,8 @@ export function markRetainedJobCancelled(
           principalRef: state.principalRef,
           projectRef: state.projectRef,
           httpStatus: 200,
-          response: patchedResponse
+          response: patchedResponse,
+          cursorHistory: state.cursorHistory
         }
       : {
           status: "invalid",
@@ -297,7 +330,8 @@ export function markRetainedJobCancelled(
           projectRef: state.projectRef,
           message:
             "Job refresh was interrupted after cancellation committed. Refresh Jobs before another lifecycle action.",
-          response: patchedResponse
+          response: patchedResponse,
+          cursorHistory: state.cursorHistory
         };
   }
   return { ...state, response: patchedResponse };

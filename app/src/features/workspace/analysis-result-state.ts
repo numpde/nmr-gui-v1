@@ -9,6 +9,7 @@ import type {
 import type { AnalysisResultRef } from "../../api/analysis-result-ref";
 import type { AnalysisResultListCursorToken } from "../../api/list-cursor-token";
 import {
+  advanceCursorHistory,
   pageTarget,
   type PageTarget,
   type ReadTarget
@@ -25,6 +26,7 @@ type AnalysisResultFailure = JobRequestScope & {
   cause: "request-failure" | "malformed-response" | "aggregation-conflict";
   message: string;
   results: readonly AnalysisResultListItem[];
+  cursorHistory: readonly AnalysisResultListCursorToken[];
   retryCursor?: AnalysisResultListCursorToken;
 };
 
@@ -34,17 +36,20 @@ export type AnalysisResultListState =
       | {
           status: "running";
           results: readonly AnalysisResultListItem[];
+          cursorHistory: readonly AnalysisResultListCursorToken[];
           loadingCursor?: never;
         }
       | {
           status: "running";
           results: readonly AnalysisResultListItem[];
+          cursorHistory: readonly AnalysisResultListCursorToken[];
           loadingCursor: AnalysisResultListCursorToken;
         }
     ))
   | (JobRequestScope & {
       status: "success";
       results: readonly AnalysisResultListItem[];
+      cursorHistory: readonly AnalysisResultListCursorToken[];
       nextCursor: AnalysisResultListCursorToken | null;
     })
   | AnalysisResultFailure;
@@ -110,7 +115,7 @@ export function analysisResultPageTarget(
   const cursor = state.status === "success"
     ? state.nextCursor
     : state.retryCursor;
-  return pageTarget(scope, cursor);
+  return pageTarget(scope, cursor, state.cursorHistory);
 }
 
 export function analysisResultReadTarget(
@@ -188,12 +193,14 @@ export function analysisResultItemsForScope(
 export function runningAnalysisResultList(
   scope: JobRequestScope,
   results: readonly AnalysisResultListItem[],
+  cursorHistory: readonly AnalysisResultListCursorToken[],
   cursor?: AnalysisResultListCursorToken
 ): AnalysisResultListState {
   return {
     status: "running",
     ...scope,
     results,
+    cursorHistory,
     ...(cursor === undefined ? {} : { loadingCursor: cursor })
   };
 }
@@ -213,6 +220,7 @@ export function analysisResultListUpdateFromResult(
   result: AnalysisResultListTransitionResult,
   scope: JobRequestScope,
   previousResults: readonly AnalysisResultListItem[],
+  cursorHistory: readonly AnalysisResultListCursorToken[],
   cursor?: AnalysisResultListCursorToken
 ): ReadUpdate<AnalysisResultListState> {
   if (result.status === "success") {
@@ -228,6 +236,7 @@ export function analysisResultListUpdateFromResult(
           cause: "malformed-response",
           ...scope,
           results: previousResults,
+          cursorHistory,
           ...(cursor === undefined ? {} : { retryCursor: cursor }),
           message: rejection.message
         },
@@ -252,6 +261,31 @@ export function analysisResultListUpdateFromResult(
           cause: "aggregation-conflict",
           ...scope,
           results: previousResults,
+          cursorHistory,
+          ...(cursor === undefined ? {} : { retryCursor: cursor }),
+          message: rejection.message
+        },
+        rejection
+      };
+    }
+    const advancedHistory = advanceCursorHistory(
+      cursorHistory,
+      cursor,
+      result.response.nextCursor
+    );
+    if (advancedHistory === undefined) {
+      const rejection = {
+        cause: "malformed-response" as const,
+        responseStatus: result.httpStatus,
+        message: "AnalysisResult-list response repeated an already consumed cursor."
+      };
+      return {
+        state: {
+          status: "error",
+          cause: "malformed-response",
+          ...scope,
+          results: previousResults,
+          cursorHistory,
           ...(cursor === undefined ? {} : { retryCursor: cursor }),
           message: rejection.message
         },
@@ -263,6 +297,7 @@ export function analysisResultListUpdateFromResult(
         status: "success",
         ...scope,
         results,
+        cursorHistory: advancedHistory,
         nextCursor: result.response.nextCursor
       },
       rejection: null
@@ -274,6 +309,7 @@ export function analysisResultListUpdateFromResult(
       cause: "request-failure",
       ...scope,
       results: previousResults,
+      cursorHistory,
       ...(cursor === undefined ? {} : { retryCursor: cursor }),
       message: result.message
     },

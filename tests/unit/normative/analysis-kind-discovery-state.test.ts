@@ -34,6 +34,7 @@ function state(): AnalysisKindSuccessState {
     ...SCOPE,
     httpStatus: 200,
     analysisKinds: [{ analysisKindRef: KNOWN, name: "Known" }],
+    cursorHistory: [],
     nextCursor: null
   };
 }
@@ -81,7 +82,7 @@ describe("AnalysisKind selection authority", () => {
         analysisKinds: [{ analysisKindRef: KNOWN, name: "Changed" }],
         nextCursor: null
       }
-    }, SCOPE, state().analysisKinds, cursor);
+    }, SCOPE, state().analysisKinds, [], cursor);
     expect(update.state.status).toBe("aggregation-conflict");
     expect(update.state).toMatchObject({ retryCursor: cursor });
     expect(update.rejection?.cause).toBe("aggregation-conflict");
@@ -94,7 +95,25 @@ describe("AnalysisKind selection authority", () => {
       ...SCOPE,
       httpStatus: 200,
       title: "Project mismatch",
-      analysisKinds: state().analysisKinds
+      analysisKinds: state().analysisKinds,
+      cursorHistory: []
     }, KNOWN)).toBeUndefined();
+  });
+
+  it("rejects a cursor already present in the consumed lineage", () => {
+    const first = testAnalysisKindListCursor("page_one");
+    const second = testAnalysisKindListCursor("page_two");
+    const update = analysisKindDiscoveryUpdateFromResult({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
+        projectRef: SCOPE.projectRef,
+        analysisKinds: [],
+        nextCursor: first
+      }
+    }, SCOPE, state().analysisKinds, [first], second);
+    expect(update.state.status).toBe("malformed-success");
+    expect(update.rejection?.cause).toBe("malformed-response");
   });
 });

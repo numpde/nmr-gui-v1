@@ -58,6 +58,7 @@ function state(): Extract<AnalysisResultListState, { status: "success" }> {
     status: "success",
     ...JOB_SCOPE,
     results: [ITEM],
+    cursorHistory: [],
     nextCursor: CURSOR
   };
 }
@@ -85,7 +86,8 @@ describe("AnalysisResult Job authority", () => {
     expect(target).toEqual({
       kind: "continuation",
       scope: JOB_SCOPE,
-      cursor: CURSOR
+      cursor: CURSOR,
+      consumedCursors: []
     });
     expect(admitReadTarget(
       target,
@@ -144,7 +146,8 @@ describe("AnalysisResult Job authority", () => {
     const running = {
       status: "running",
       ...JOB_SCOPE,
-      results: [ITEM]
+      results: [ITEM],
+      cursorHistory: []
     } satisfies AnalysisResultListState;
 
     expect(analysisResultReadTarget(running, ITEM)).toBeUndefined();
@@ -167,7 +170,7 @@ describe("AnalysisResult Job authority", () => {
         }],
         nextCursor: null
       }
-    }, JOB_SCOPE, [ITEM], CURSOR);
+    }, JOB_SCOPE, [ITEM], [], CURSOR);
     expect(update.state.status).toBe("error");
     expect(update.rejection?.cause).toBe("aggregation-conflict");
     expect(analysisResultReadTarget(update.state, ITEM)).toBeUndefined();
@@ -183,7 +186,7 @@ describe("AnalysisResult Job authority", () => {
         results: [],
         nextCursor: null
       }
-    }, JOB_SCOPE, [ITEM], CURSOR);
+    }, JOB_SCOPE, [ITEM], [], CURSOR);
 
     expect(update.state).toMatchObject({
       status: "error",
@@ -191,6 +194,28 @@ describe("AnalysisResult Job authority", () => {
       retryCursor: CURSOR
     });
     expect(update.rejection?.cause).toBe("malformed-response");
+  });
+
+  it("rejects a cursor cycle without replacing verified results", () => {
+    const first = testAnalysisResultListCursor("page_one");
+    const second = testAnalysisResultListCursor("page_two");
+    const update = analysisResultListUpdateFromResult({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
+        jobRef: JOB_REF,
+        results: [],
+        nextCursor: first
+      }
+    }, JOB_SCOPE, [ITEM], [first], second);
+    expect(update.state).toMatchObject({
+      status: "error",
+      cause: "malformed-response",
+      results: [ITEM],
+      cursorHistory: [first],
+      retryCursor: second
+    });
   });
 
   it("rejects read success that contradicts retained result evidence", () => {

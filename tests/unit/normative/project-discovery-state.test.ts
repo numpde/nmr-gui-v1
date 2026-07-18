@@ -28,6 +28,7 @@ function state(): Extract<ProjectDiscoveryState, { status: "success" }> {
     ...SCOPE,
     httpStatus: 200,
     projects: [{ projectRef: PROJECT_REF }],
+    cursorHistory: [],
     nextCursor: CURSOR
   };
 }
@@ -37,7 +38,8 @@ describe("Project discovery authority", () => {
     expect(projectPageTarget(state())).toEqual({
       kind: "continuation",
       scope: SCOPE,
-      cursor: CURSOR
+      cursor: CURSOR,
+      consumedCursors: []
     });
     const selected = projectSelectionTarget(state(), PROJECT_REF)!;
     expect(admitProjectSelection(state(), SCOPE, selected)).toEqual(selected);
@@ -59,7 +61,7 @@ describe("Project discovery authority", () => {
       credentialRevision: 2
     }, selected)).toBeUndefined();
     expect(projectPageTarget(
-      runningProjectDiscovery(SCOPE, state().projects, CURSOR)
+      runningProjectDiscovery(SCOPE, state().projects, [], CURSOR)
     )).toBeUndefined();
     expect(projectItemsForScope(state(), {
       ...SCOPE,
@@ -79,7 +81,7 @@ describe("Project discovery authority", () => {
         ],
         nextCursor: null
       }
-    }, SCOPE, state().projects, CURSOR)).toMatchObject({
+    }, SCOPE, state().projects, [], CURSOR)).toMatchObject({
       status: "success",
       projects: [
         { projectRef: PROJECT_REF },
@@ -89,9 +91,25 @@ describe("Project discovery authority", () => {
     expect(projectDiscoveryStateFromResult({
       status: "network-error",
       message: "Safe failure."
-    }, SCOPE, state().projects, CURSOR)).toMatchObject({
+    }, SCOPE, state().projects, [], CURSOR)).toMatchObject({
       status: "network-error",
       projects: state().projects,
+      retryCursor: CURSOR
+    });
+  });
+
+  it("rejects a continuation cursor cycle", () => {
+    expect(projectDiscoveryStateFromResult({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
+        projects: [],
+        nextCursor: CURSOR
+      }
+    }, SCOPE, state().projects, [], CURSOR)).toMatchObject({
+      status: "malformed-success",
+      cursorHistory: [],
       retryCursor: CURSOR
     });
   });

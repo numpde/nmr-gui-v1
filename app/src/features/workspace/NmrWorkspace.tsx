@@ -1564,10 +1564,13 @@ export function NmrWorkspace({
     const cursor = admitted.kind === "continuation"
       ? admitted.cursor
       : undefined;
+    const cursorHistory = admitted.kind === "continuation"
+      ? admitted.consumedCursors
+      : [];
     const previousProjects = projectItemsForScope(currentDiscovery, scope);
     const request = beginSignedRequest("project-list");
     publishProjectDiscovery(
-      runningProjectDiscovery(scope, previousProjects, cursor)
+      runningProjectDiscovery(scope, previousProjects, cursorHistory, cursor)
     );
     await executeSignedRead({
       request,
@@ -1598,6 +1601,7 @@ export function NmrWorkspace({
             : discoveryFailureFromResult(result, signed.renderSecrets),
           scope,
           previousProjects,
+          cursorHistory,
           cursor
         );
         publishProjectDiscovery(nextDiscovery);
@@ -1648,6 +1652,7 @@ export function NmrWorkspace({
             },
             scope,
             previousProjects,
+            cursorHistory,
             cursor
           )
         );
@@ -1674,11 +1679,14 @@ export function NmrWorkspace({
     );
     if (admitted === undefined) return;
     const cursor = admitted.kind === "continuation" ? admitted.cursor : undefined;
+    const cursorHistory = admitted.kind === "continuation"
+      ? admitted.consumedCursors
+      : [];
     const previousKinds = analysisKindItemsForScope(currentDiscovery, scope);
     const mayAutoSelectSoleKind = currentDiscovery.status === "idle";
     const request = beginSignedRequest("analysis-kind-list");
     publishAnalysisKindDiscovery(
-      runningAnalysisKindDiscovery(scope, previousKinds, cursor)
+      runningAnalysisKindDiscovery(scope, previousKinds, cursorHistory, cursor)
     );
     await executeSignedRead({
       request,
@@ -1714,6 +1722,7 @@ export function NmrWorkspace({
             : discoveryFailureFromResult(result, signed.renderSecrets),
           scope,
           previousKinds,
+          cursorHistory,
           cursor
         );
         const nextDiscovery = update.state;
@@ -1759,6 +1768,7 @@ export function NmrWorkspace({
             },
             scope,
             previousKinds,
+            cursorHistory,
             cursor
           ).state
         );
@@ -1790,10 +1800,18 @@ export function NmrWorkspace({
     );
     if (admitted === undefined) return;
     const cursor = admitted.kind === "continuation" ? admitted.cursor : undefined;
+    const cursorHistory = admitted.kind === "continuation"
+      ? admitted.consumedCursors
+      : [];
     const request = beginSignedRequest("job-list");
 
     const previousResponse = jobListResponseForScope(currentJobList, scope);
-    publishJobList(runningJobList(scope, previousResponse, cursor));
+    publishJobList(runningJobList(
+      scope,
+      previousResponse,
+      cursorHistory,
+      cursor
+    ));
     await executeSignedRead({
       request,
       prepare: () => {
@@ -1828,6 +1846,7 @@ export function NmrWorkspace({
             : discoveryFailureFromResult(result, signed.renderSecrets),
           scope,
           previousResponse,
+          cursorHistory,
           cursor
         );
         const nextJobList = update.state;
@@ -1909,6 +1928,7 @@ export function NmrWorkspace({
             { status: "invalid", message },
             scope,
             previousResponse,
+            cursorHistory,
             cursor
           ).state
         );
@@ -2531,6 +2551,9 @@ export function NmrWorkspace({
     const cursor = admitted.kind === "continuation"
       ? admitted.cursor
       : undefined;
+    const cursorHistory = admitted.kind === "continuation"
+      ? admitted.consumedCursors
+      : [];
     const request = beginSignedRequest("result-list");
     if (cursor === undefined) {
       signedRequestLifetimes.cancel("result-read");
@@ -2541,7 +2564,7 @@ export function NmrWorkspace({
       scope
     );
     publishAnalysisResults(
-      runningAnalysisResultList(scope, previousResults, cursor)
+      runningAnalysisResultList(scope, previousResults, cursorHistory, cursor)
     );
     await executeSignedRead({
       request,
@@ -2576,6 +2599,7 @@ export function NmrWorkspace({
               },
           scope,
           previousResults,
+          cursorHistory,
           cursor
         );
         if (update.rejection?.cause === "aggregation-conflict") {
@@ -2598,6 +2622,7 @@ export function NmrWorkspace({
             { status: "error", message },
             scope,
             previousResults,
+            cursorHistory,
             cursor
           ).state
         );

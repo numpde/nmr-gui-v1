@@ -51,14 +51,16 @@ describe("Job-list state authority", () => {
       status: "success",
       ...SCOPE,
       httpStatus: 200,
-      response: response()
+      response: response(),
+      cursorHistory: []
     } satisfies JobListState;
     expect(jobListRequestScope(success)).toEqual(SCOPE);
     expect(jobListResponseForScope(success, SCOPE)).toEqual(success.response);
     expect(jobListRequestScope({
       status: "network-error",
       ...SCOPE,
-      message: "Job list failed."
+      message: "Job list failed.",
+      cursorHistory: []
     })).toEqual(SCOPE);
     expect(jobListRequestScope({
       status: "idle"
@@ -74,12 +76,14 @@ describe("Job-list state authority", () => {
       status: "success",
       ...SCOPE,
       httpStatus: 200,
-      response: response()
+      response: response(),
+      cursorHistory: []
     } satisfies JobListState;
     expect(jobListPageTarget(state)).toEqual({
       kind: "continuation",
       scope: SCOPE,
-      cursor: CURSOR
+      cursor: CURSOR,
+      consumedCursors: []
     });
     expect(isCurrentJobList(state, SCOPE)).toBe(true);
     expect(isCurrentJobList(state, {
@@ -94,6 +98,7 @@ describe("Job-list state authority", () => {
       status: "running",
       ...SCOPE,
       response: response(),
+      cursorHistory: [],
       loadingCursor: CURSOR
     } satisfies JobListState;
     expect(jobListPageTarget(running)).toBeUndefined();
@@ -107,7 +112,8 @@ describe("Job-list state authority", () => {
       response: {
         ...response(),
         projectRef: requireProjectRef("other Project", "project:other")
-      }
+      },
+      cursorHistory: []
     } satisfies JobListState;
 
     expect(jobListRequestScope(state)).toBeUndefined();
@@ -120,6 +126,7 @@ describe("Job-list state authority", () => {
       httpStatus: 503,
       title: "Unavailable",
       response: state.response,
+      cursorHistory: [],
       retryCursor: CURSOR
     } satisfies JobListState;
     expect(jobListRequestScope(failedPage)).toBeUndefined();
@@ -127,7 +134,7 @@ describe("Job-list state authority", () => {
   });
 
   it("rejects continuation state without retained response evidence", () => {
-    expect(() => runningJobList(SCOPE, null, CURSOR)).toThrow(
+    expect(() => runningJobList(SCOPE, null, [], CURSOR)).toThrow(
       "Job-list continuation requires retained response evidence."
     );
     expect(() => retainedJobPage(null, CURSOR)).toThrow(
@@ -164,7 +171,8 @@ describe("Job-list state authority", () => {
       response: {
         ...response(),
         jobs: [knownJob]
-      }
+      },
+      cursorHistory: []
     } satisfies JobListState;
     const target = retainedJobSelectionTarget(state, knownJob.jobRef);
     expect(target).toBeDefined();
@@ -191,11 +199,30 @@ describe("Job-list state authority", () => {
       httpStatus: 200,
       response: {
         ...response(),
-        jobs: [{ ...knownJob, createdAt: "2026-07-17T00:00:00Z" }]
+        jobs: [{ ...knownJob, createdAt: "2026-07-17T00:00:00Z" }],
+        nextCursor: null
       }
-    }, SCOPE, state.response, CURSOR);
+    }, SCOPE, state.response, [], CURSOR);
     expect(conflict.state.status).toBe("aggregation-conflict");
     expect(conflict.rejection?.cause).toBe("aggregation-conflict");
+
+    const firstCursor = testJobListCursor("page_one");
+    const secondCursor = testJobListCursor("page_two");
+    const cycle = jobListUpdateFromResult({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        ...response(),
+        jobs: [],
+        nextCursor: firstCursor
+      }
+    }, SCOPE, state.response, [firstCursor], secondCursor);
+    expect(cycle.state).toMatchObject({
+      status: "malformed-success",
+      cursorHistory: [firstCursor],
+      retryCursor: secondCursor
+    });
+    expect(cycle.rejection?.cause).toBe("malformed-response");
 
     const changedDescription = requireJobDescription(
       "changed Job description",
@@ -208,7 +235,7 @@ describe("Job-list state authority", () => {
         ...response(),
         jobs: [{ ...knownJob, description: changedDescription }]
       }
-    }, SCOPE, state.response);
+    }, SCOPE, state.response, []);
     expect(refreshed.state).toMatchObject({
       status: "success",
       response: { jobs: [{ description: changedDescription }] }

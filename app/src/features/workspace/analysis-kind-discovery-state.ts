@@ -8,7 +8,12 @@ import {
   sameProjectRequestScope,
   type ProjectRequestScope
 } from "./project-request-scope";
-import { pageTarget, type PageTarget, type ReadTarget } from "./page-target";
+import {
+  advanceCursorHistory,
+  pageTarget,
+  type PageTarget,
+  type ReadTarget
+} from "./page-target";
 import type {
   DiscoveryAttemptFailure,
   DiscoveryFailure
@@ -22,6 +27,7 @@ import type { ReadUpdate } from "./read-update";
 
 type AnalysisKindDiscoveryFailure = ProjectRequestScope & DiscoveryFailure & {
   analysisKinds: readonly AnalysisKindListItem[];
+  cursorHistory: readonly AnalysisKindListCursorToken[];
   retryCursor?: AnalysisKindListCursorToken;
 };
 
@@ -29,11 +35,13 @@ type RunningAnalysisKindDiscovery =
   | {
       status: "running";
       analysisKinds: readonly AnalysisKindListItem[];
+      cursorHistory: readonly AnalysisKindListCursorToken[];
       loadingCursor?: never;
     }
   | {
       status: "running";
       analysisKinds: readonly AnalysisKindListItem[];
+      cursorHistory: readonly AnalysisKindListCursorToken[];
       loadingCursor: AnalysisKindListCursorToken;
     };
 
@@ -44,6 +52,7 @@ export type AnalysisKindDiscoveryState =
       status: "success";
       httpStatus: 200;
       analysisKinds: readonly AnalysisKindListItem[];
+      cursorHistory: readonly AnalysisKindListCursorToken[];
       nextCursor: AnalysisKindListCursorToken | null;
     })
   | AnalysisKindDiscoveryFailure;
@@ -92,12 +101,14 @@ export function analysisKindItemsForScope(
 export function runningAnalysisKindDiscovery(
   scope: ProjectRequestScope,
   analysisKinds: readonly AnalysisKindListItem[],
+  cursorHistory: readonly AnalysisKindListCursorToken[],
   cursor?: AnalysisKindListCursorToken
 ): AnalysisKindDiscoveryState {
   return {
     status: "running",
     ...scope,
     analysisKinds,
+    cursorHistory,
     ...(cursor === undefined ? {} : { loadingCursor: cursor })
   };
 }
@@ -105,14 +116,15 @@ export function runningAnalysisKindDiscovery(
 export function analysisKindPageTarget(
   state: AnalysisKindDiscoveryState
 ): AnalysisKindPageTarget | undefined {
+  if (state.status === "idle" || state.status === "running") return undefined;
   const scope = analysisKindRequestScope(state);
-  if (scope === undefined || state.status === "running") return undefined;
+  if (scope === undefined) return undefined;
   const cursor = state.status === "success"
     ? state.nextCursor
     : "retryCursor" in state
       ? state.retryCursor
       : undefined;
-  return pageTarget(scope, cursor);
+  return pageTarget(scope, cursor, state.cursorHistory);
 }
 
 export function analysisKindSelectionTarget(
@@ -152,6 +164,7 @@ export function analysisKindDiscoveryUpdateFromResult(
   result: AnalysisKindDiscoveryResult,
   scope: ProjectRequestScope,
   previousKinds: readonly AnalysisKindListItem[],
+  cursorHistory: readonly AnalysisKindListCursorToken[],
   retryCursor?: AnalysisKindListCursorToken
 ): ReadUpdate<AnalysisKindDiscoveryState> {
   if (result.status === "success") {
@@ -168,6 +181,7 @@ export function analysisKindDiscoveryUpdateFromResult(
           httpStatus: result.httpStatus,
           title: rejection.message,
           analysisKinds: previousKinds,
+          cursorHistory,
           ...(retryCursor === undefined ? {} : { retryCursor })
         },
         rejection
@@ -190,6 +204,31 @@ export function analysisKindDiscoveryUpdateFromResult(
           title: rejection.message,
           ...scope,
           analysisKinds: previousKinds,
+          cursorHistory,
+          ...(retryCursor === undefined ? {} : { retryCursor })
+        },
+        rejection
+      };
+    }
+    const advancedHistory = advanceCursorHistory(
+      cursorHistory,
+      retryCursor,
+      result.response.nextCursor
+    );
+    if (advancedHistory === undefined) {
+      const rejection = {
+        cause: "malformed-response" as const,
+        responseStatus: result.httpStatus,
+        message: "Analysis-kind response repeated an already consumed cursor."
+      };
+      return {
+        state: {
+          status: "malformed-success",
+          ...scope,
+          httpStatus: result.httpStatus,
+          title: rejection.message,
+          analysisKinds: previousKinds,
+          cursorHistory,
           ...(retryCursor === undefined ? {} : { retryCursor })
         },
         rejection
@@ -201,6 +240,7 @@ export function analysisKindDiscoveryUpdateFromResult(
         httpStatus: result.httpStatus,
         ...scope,
         analysisKinds,
+        cursorHistory: advancedHistory,
         nextCursor: result.response.nextCursor
       },
       rejection: null
@@ -209,8 +249,9 @@ export function analysisKindDiscoveryUpdateFromResult(
   return {
     state: {
       ...result,
-      ...scope,
-      analysisKinds: previousKinds,
+    ...scope,
+    analysisKinds: previousKinds,
+    cursorHistory,
       ...(retryCursor === undefined ? {} : { retryCursor })
     },
     rejection: null

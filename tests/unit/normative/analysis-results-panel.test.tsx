@@ -77,7 +77,7 @@ describe("AnalysisResultsPanel", () => {
     render(
       <AnalysisResultsPanel
         currentJobScope={JOB_SCOPE}
-        listState={{ status: "success", ...JOB_SCOPE, results: [], nextCursor: null }}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [], nextCursor: null }}
         readState={{ status: "idle" }}
         disabled={false}
         {...handlers}
@@ -97,6 +97,7 @@ describe("AnalysisResultsPanel", () => {
           status: "error",
           cause: "request-failure",
           ...JOB_SCOPE,
+          cursorHistory: [],
           results: [item],
           retryCursor: testAnalysisResultListCursor("page_two"),
           message: "Results page failed."
@@ -112,7 +113,8 @@ describe("AnalysisResultsPanel", () => {
     expect(onLoadMore).toHaveBeenCalledWith({
       kind: "continuation",
       scope: JOB_SCOPE,
-      cursor: "page_two"
+      cursor: "page_two",
+      consumedCursors: []
     });
   });
 
@@ -125,6 +127,7 @@ describe("AnalysisResultsPanel", () => {
         listState={{
           status: "success",
           ...JOB_SCOPE,
+          cursorHistory: [],
           results: [item],
           nextCursor: testAnalysisResultListCursor("page_two")
         }}
@@ -142,6 +145,7 @@ describe("AnalysisResultsPanel", () => {
         listState={{
           status: "running",
           ...JOB_SCOPE,
+          cursorHistory: [],
           results: [item],
           loadingCursor: testAnalysisResultListCursor("page_two")
         }}
@@ -167,7 +171,7 @@ describe("AnalysisResultsPanel", () => {
     render(
       <AnalysisResultsPanel
         currentJobScope={JOB_SCOPE}
-        listState={{ status: "running", ...JOB_SCOPE, results: [item] }}
+        listState={{ status: "running", ...JOB_SCOPE, cursorHistory: [], results: [item] }}
         readState={{ status: "idle" }}
         disabled={false}
         {...handlers}
@@ -188,7 +192,7 @@ describe("AnalysisResultsPanel", () => {
     render(
       <AnalysisResultsPanel
         currentJobScope={JOB_SCOPE}
-        listState={{ status: "error", cause: "request-failure", ...JOB_SCOPE, results: [], message: "Refresh failed." }}
+        listState={{ status: "error", cause: "request-failure", ...JOB_SCOPE, cursorHistory: [], results: [], message: "Refresh failed." }}
         readState={{ status: "idle" }}
         disabled={false}
         {...handlers}
@@ -211,6 +215,7 @@ describe("AnalysisResultsPanel", () => {
           status: "error",
           cause: "request-failure",
           ...JOB_SCOPE,
+          cursorHistory: [],
           results: [item],
           retryCursor: testAnalysisResultListCursor("page_two"),
           message: "Results page failed."
@@ -237,7 +242,7 @@ describe("AnalysisResultsPanel", () => {
     render(
       <AnalysisResultsPanel
         currentJobScope={JOB_SCOPE}
-        listState={{ status: "success", ...JOB_SCOPE, results: [item], nextCursor: null }}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
         readState={{ status: "error", ...JOB_SCOPE, item, message: "Read failed." }}
         disabled={false}
         {...handlers}
@@ -258,6 +263,7 @@ describe("AnalysisResultsPanel", () => {
         listState={{
           status: "success",
           ...otherJobScope,
+          cursorHistory: [],
           results: [item],
           nextCursor: null
         }}
@@ -288,6 +294,7 @@ describe("AnalysisResultsPanel", () => {
       listState: {
         status: "success",
         ...JOB_SCOPE,
+        cursorHistory: [],
         results: [item],
         nextCursor: null
       } satisfies AnalysisResultListState,
@@ -332,6 +339,7 @@ describe("AnalysisResultsPanel", () => {
       listState: {
         status: "success",
         ...JOB_SCOPE,
+        cursorHistory: [],
         results: [item],
         nextCursor: null
       } satisfies AnalysisResultListState,
@@ -369,6 +377,7 @@ describe("AnalysisResultsPanel", () => {
       listState: {
         status: "success",
         ...JOB_SCOPE,
+        cursorHistory: [],
         results: [item],
         nextCursor: null
       } satisfies AnalysisResultListState,
@@ -403,7 +412,7 @@ describe("AnalysisResultsPanel", () => {
     render(
       <AnalysisResultsPanel
         currentJobScope={JOB_SCOPE}
-        listState={{ status: "success", ...JOB_SCOPE, results: [item], nextCursor: null }}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
         readState={{ status: "success", ...JOB_SCOPE, response }}
         disabled={false}
         {...handlers}
@@ -419,7 +428,7 @@ describe("AnalysisResultsPanel", () => {
     const { unmount } = render(
       <AnalysisResultsPanel
         currentJobScope={JOB_SCOPE}
-        listState={{ status: "success", ...JOB_SCOPE, results: [item], nextCursor: null }}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
         readState={{ status: "success", ...JOB_SCOPE, response: readSuccess(new Uint8Array([0xff, 0x00])) }}
         disabled={false}
         {...handlers}
@@ -449,6 +458,7 @@ describe("AnalysisResultsPanel", () => {
       listState: {
         status: "success",
         ...JOB_SCOPE,
+        cursorHistory: [],
         results: [item],
         nextCursor: null
       } satisfies AnalysisResultListState,
@@ -497,7 +507,7 @@ describe("AnalysisResultsPanel", () => {
     render(
       <AnalysisResultsPanel
         currentJobScope={JOB_SCOPE}
-        listState={{ status: "success", ...JOB_SCOPE, results: [item], nextCursor: null }}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
         readState={{
           status: "success",
           ...JOB_SCOPE,
@@ -527,7 +537,7 @@ describe("AnalysisResultsPanel", () => {
     render(
       <AnalysisResultsPanel
         currentJobScope={JOB_SCOPE}
-        listState={{ status: "success", ...JOB_SCOPE, results: [item], nextCursor: null }}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
         readState={{
           status: "success",
           ...JOB_SCOPE,
@@ -551,7 +561,7 @@ describe("AnalysisResultsPanel", () => {
     render(
       <AnalysisResultsPanel
         currentJobScope={JOB_SCOPE}
-        listState={{ status: "success", ...JOB_SCOPE, results: [item], nextCursor: null }}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
         readState={{
           status: "success",
           ...JOB_SCOPE,
