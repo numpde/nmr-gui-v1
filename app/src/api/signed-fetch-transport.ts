@@ -294,6 +294,9 @@ function assertSignedRequestEnvelope(
   expectedMethod: SignedFetchMethod
 ): void {
   requireNmrSignedRequestMethod(expectedMethod);
+  if (Object.keys(request.headers).some((name) => name.toLowerCase() === "accept")) {
+    throw new Error("Signed request must not override transport-owned Accept.");
+  }
   if (request.method !== expectedMethod) {
     throw new Error("Signed request method must match its API operation.");
   }
@@ -348,11 +351,11 @@ async function performSignedFetch(
 ): Promise<SignedJsonFetchResult | SignedNoContentFetchResult> {
     const publicProblemContract = getProblemResponseContract();
     const url = request.url;
-    const init: RequestInit = {
+  const init: RequestInit = {
       method: request.method,
       headers: {
-        Accept: `application/json, ${publicProblemContract.contentType}`,
-        ...request.headers
+        ...request.headers,
+        Accept: `application/json, ${publicProblemContract.contentType}`
       },
       ...(request.body === undefined ? {} : { body: request.body }),
       cache: "no-store",
@@ -363,8 +366,9 @@ async function performSignedFetch(
     let response: Response;
     try {
       response = await fetchImpl(url, init);
-    } catch {
-      throw new SignedFetchIoError();
+    } catch (error) {
+      if (error instanceof TypeError) throw new SignedFetchIoError();
+      throw error;
     }
     const problemContract = !response.ok ? publicProblemContract : null;
     const problemContractIssues: ProblemResponseContractIssue[] = [];

@@ -328,7 +328,7 @@ describe("Job cancellation API", () => {
       runJobCancellation(
         REQUEST,
         vi.fn(async () => {
-          throw new Error("private network detail");
+          throw new TypeError("Failed to fetch");
         })
       )
     ).resolves.toEqual({

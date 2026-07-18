@@ -163,7 +163,7 @@ describe("authentication verification", () => {
 
   it("normalizes network failures", async () => {
     const fetchImpl = vi.fn(async () => {
-      throw new Error("private network detail");
+      throw new TypeError("Failed to fetch");
     });
 
     await expect(

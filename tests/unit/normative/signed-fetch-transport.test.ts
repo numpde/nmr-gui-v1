@@ -49,7 +49,6 @@ function request(overrides: Partial<SignedGetRequest> = {}): SignedGetRequest {
     url: "https://api.example.test/v1/jobs",
     expectedApiOrigin: "https://api.example.test",
     headers: {
-      Accept: "application/vnd.signed-request+json",
       "Signature-Input": "sig-abc=(...)",
       Signature: "sig-abc=:signature:"
     },
@@ -127,7 +126,7 @@ describe("signed fetch transport", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it("preserves signed headers over shared defaults and passes exact options", async () => {
+  it("adds transport-owned negotiation without changing signed headers", async () => {
     const signal = new AbortController().signal;
     const fetchImpl = vi.fn(
       async (_input: string | URL | Request, _init?: RequestInit) =>
@@ -143,7 +142,7 @@ describe("signed fetch transport", () => {
     expect(fetchImpl).toHaveBeenCalledWith(request({ signal }).url, {
       method: "GET",
       headers: {
-        Accept: "application/vnd.signed-request+json",
+        Accept: "application/json, application/problem+json",
         "Signature-Input": "sig-abc=(...)",
         Signature: "sig-abc=:signature:"
       },
@@ -156,6 +155,18 @@ describe("signed fetch transport", () => {
     expect(transportSignal).not.toBe(signal);
     expect(transportSignal?.aborted).toBe(false);
   });
+
+  it.each(["Accept", "accept", "ACCEPT"])(
+    "rejects a caller-owned %s header before fetch",
+    async (name) => {
+      const fetchImpl = vi.fn();
+      await expect(executeSignedJsonFetch(
+        request({ headers: { ...request().headers, [name]: "text/plain" } }),
+        fetchImpl
+      )).rejects.toThrow("transport-owned Accept");
+      expect(fetchImpl).not.toHaveBeenCalled();
+    }
+  );
 
   it("decodes a contract-conforming non-2xx problem", async () => {
     const fetchImpl = vi.fn(async () =>
@@ -714,14 +725,23 @@ describe("signed fetch transport", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("normalizes ordinary fetch rejection", async () => {
+  it("normalizes browser fetch network rejection", async () => {
     const fetchImpl = vi.fn(async () => {
-      throw new Error("socket closed");
+      throw new TypeError("Failed to fetch");
     });
 
     await expect(executeSignedJsonFetch(request(), fetchImpl)).resolves.toEqual({
       kind: "network-error"
     });
+  });
+
+  it("does not launder fetch implementation defects as network failures", async () => {
+    const defect = new Error("fetch implementation defect");
+    const fetchImpl = vi.fn(async () => {
+      throw defect;
+    });
+
+    await expect(executeSignedJsonFetch(request(), fetchImpl)).rejects.toBe(defect);
   });
 
   it("normalizes a success-body stream failure as network I/O", async () => {
