@@ -289,6 +289,7 @@ import {
   replaceSelectedJobSnapshot,
   retainSelectedJobObservation,
   selectJobSnapshot,
+  type SelectedJob,
   type SelectedJobState
 } from "./selected-job-state";
 import { admitReadTarget, refreshTarget } from "./page-target";
@@ -594,7 +595,6 @@ export function NmrWorkspace({
     revise: reviseSelectedJobState
   } = usePublishedState<SelectedJobState>(undefined);
   const jobSelection = selectedJobState?.target;
-  const selectedJobRef = selectedJobState?.target.selection ?? null;
   const {
     state: jobDescriptionUpdate,
     read: readJobDescriptionUpdate,
@@ -3505,7 +3505,6 @@ export function NmrWorkspace({
         projectRef={projectRef}
         apiOrigin={apiClient.origin}
         jobList={jobList}
-        selectedJobRef={selectedJobRef}
         selectedJobState={selectedJobState}
         jobDescriptionUpdate={jobDescriptionUpdate}
         jobCancellation={jobCancellation}
@@ -3635,7 +3634,6 @@ function WorkspacePanel({
   projectRef,
   apiOrigin,
   jobList,
-  selectedJobRef,
   selectedJobState,
   jobDescriptionUpdate,
   jobCancellation,
@@ -3708,7 +3706,6 @@ function WorkspacePanel({
   projectRef: ProjectRef | null;
   apiOrigin: string;
   jobList: JobListState;
-  selectedJobRef: JobRef | null;
   selectedJobState: SelectedJobState;
   jobDescriptionUpdate: JobDescriptionUpdateState;
   jobCancellation: JobCancellationState;
@@ -3918,7 +3915,7 @@ function WorkspacePanel({
       jobCancellation,
       cancellationObservation
     );
-  const selectedJob = selectedJobState?.snapshot ?? null;
+  const selectedJobRef = selectedJobState?.target.selection ?? null;
 
   return (
     <section className="preview-panel" aria-label="NMR workspace">
@@ -4313,11 +4310,10 @@ function WorkspacePanel({
             onDiscardRecovery={onDiscardJobDescriptionRecovery}
           />
         ) : null}
-        {selectedJobRef === null ? null : (
+        {selectedJobState === undefined ? null : (
           <SelectedJobDetails
-            key={selectedJobRef}
-            selectedJob={selectedJob}
-            selectedJobRef={selectedJobRef}
+            key={selectedJobState.target.selection}
+            selectedJob={selectedJobState}
             updateState={jobDescriptionUpdate}
             updateDisabled={
               jobList.status === "running" ||
@@ -4333,15 +4329,13 @@ function WorkspacePanel({
           />
         )}
         <JobCancellationPanel
-          selectedJob={selectedJob}
-          selectedJobRef={selectedJobRef}
+          selectedJob={selectedJobState}
           state={jobCancellation}
           beginTarget={jobCancellationTarget}
           confirmationAllowed={jobCancellationConfirmable}
           retryBlock={cancellationRetryBlock}
           currentApiOrigin={apiOrigin}
           currentPrincipalRef={currentPrincipalRef}
-          selectedJobObservation={selectedJobState?.observation ?? null}
           cancellationLifecycleCancelled={cancellationLifecycleCancelled}
           credentialImportOpen={credentialImportOpen}
           onBegin={onBeginJobCancellation}
@@ -4839,14 +4833,12 @@ function jobListRefreshAdmission(
 
 function JobCancellationPanel({
   selectedJob,
-  selectedJobRef,
   state,
   beginTarget,
   confirmationAllowed,
   retryBlock,
   currentApiOrigin,
   currentPrincipalRef,
-  selectedJobObservation,
   cancellationLifecycleCancelled,
   credentialImportOpen,
   onBegin,
@@ -4860,15 +4852,13 @@ function JobCancellationPanel({
   onResumeTracking,
   onDiscardRecovery
 }: {
-  selectedJob: JobListItem | null;
-  selectedJobRef: JobRef | null;
+  selectedJob: SelectedJobState;
   state: JobCancellationState;
   beginTarget: JobCancellationTarget | undefined;
   confirmationAllowed: boolean;
   retryBlock: JobCancellationRetryBlock | null;
   currentApiOrigin: string;
   currentPrincipalRef: string | null;
-  selectedJobObservation: "current" | "retained" | "conflicted" | null;
   cancellationLifecycleCancelled: boolean;
   credentialImportOpen: boolean;
   onBegin: (target: JobCancellationTarget) => void;
@@ -4882,6 +4872,8 @@ function JobCancellationPanel({
   onResumeTracking: () => void;
   onDiscardRecovery: () => void;
 }) {
+  const selectedJobSnapshot = selectedJob?.snapshot ?? null;
+  const selectedJobObservation = selectedJob?.observation ?? null;
   const panelRef = useRef<HTMLElement>(null);
   const focusOwned = useFocusOwnership(panelRef);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
@@ -4926,11 +4918,9 @@ function JobCancellationPanel({
       tabIndex={-1}
     >
       <h3>Job lifecycle</h3>
-      {selectedJob === null ? (
+      {selectedJobSnapshot === null ? (
         <p role="status">
-          {selectedJobRef === null
-            ? "Choose a Job to inspect its lifecycle actions."
-            : `Job ${selectedJobRef} is not in the current page. Load or refresh Jobs to verify its lifecycle state.`}
+          Choose a Job to inspect its lifecycle actions.
         </p>
       ) : null}
       {selectedJobObservation === "conflicted" ? (
@@ -5170,9 +5160,9 @@ function JobCancellationPanel({
         >
           Cancel Job
         </button>
-      ) : selectedJob?.state === "cancelled" && state.status === "idle" ? (
+      ) : selectedJobSnapshot?.state === "cancelled" && state.status === "idle" ? (
         <p role="status">This Job is cancelled.</p>
-      ) : selectedJob?.state === "submitted" &&
+      ) : selectedJobSnapshot?.state === "submitted" &&
           selectedJobObservation !== "current" ? (
         <p role="status">
           {selectedJobObservation === "conflicted"
@@ -5391,7 +5381,6 @@ function JobDescriptionRecoveryAction({
 
 function SelectedJobDetails({
   selectedJob,
-  selectedJobRef,
   updateState,
   updateDisabled,
   onUpdate,
@@ -5401,8 +5390,7 @@ function SelectedJobDetails({
   onResumeTracking,
   onDiscardRecovery
 }: {
-  selectedJob: JobListItem | null;
-  selectedJobRef: JobRef;
+  selectedJob: SelectedJob;
   updateState: JobDescriptionUpdateState;
   updateDisabled: boolean;
   onUpdate: (description: string) => void;
@@ -5414,8 +5402,10 @@ function SelectedJobDetails({
   onResumeTracking: () => void;
   onDiscardRecovery: () => void;
 }) {
-  const currentDescription = selectedJob?.description ?? "";
-  const [draft, setDraft] = useState(currentDescription);
+  const selectedJobRef = selectedJob.target.selection;
+  const snapshot = selectedJob.snapshot;
+  const currentDescription = snapshot.description;
+  const [draft, setDraft] = useState<string>(currentDescription);
   const [submittedDraft, setSubmittedDraft] = useState<string | null>(null);
   const [changedRemotely, setChangedRemotely] = useState(false);
   const baselineRef = useRef(currentDescription);
@@ -5471,14 +5461,7 @@ function SelectedJobDetails({
   return (
     <section className="selected-job-panel" aria-label="Selected Job details">
       <h3>Selected Job details</h3>
-      {selectedJob === null ? (
-        <p role="status">
-          Job {selectedJobRef} is not in the retained Jobs response. Load or
-          refresh Jobs to inspect it.
-        </p>
-      ) : (
-        <>
-          <div className="job-description-editor">
+      <div className="job-description-editor">
             <label className="preview-block">
               <span>Human description</span>
               <textarea
@@ -5559,28 +5542,26 @@ function SelectedJobDetails({
                 />
               ) : null}
             </div>
-          </div>
-          <dl className="preview-facts">
-            <div><dt>Job reference</dt><dd>{selectedJob.jobRef}</dd></div>
-            <div><dt>Status</dt><dd>{jobStateLabel(selectedJob.state)}</dd></div>
+      </div>
+      <dl className="preview-facts">
+            <div><dt>Job reference</dt><dd>{snapshot.jobRef}</dd></div>
+            <div><dt>Status</dt><dd>{jobStateLabel(snapshot.state)}</dd></div>
             <div>
               <dt>Created</dt>
               <dd>
-                <RelativeTime timestamp={selectedJob.createdAt} /> ({selectedJob.createdAt})
+                <RelativeTime timestamp={snapshot.createdAt} /> ({snapshot.createdAt})
               </dd>
             </div>
-            <div><dt>Project reference</dt><dd>{selectedJob.projectRef}</dd></div>
-            <div><dt>Analysis kind</dt><dd>{selectedJob.analysisKindRef}</dd></div>
-            <div><dt>Actor</dt><dd>{selectedJob.actorRef}</dd></div>
-            <div><dt>Operation reference</dt><dd>{selectedJob.operationRef}</dd></div>
-            <div><dt>Request fingerprint</dt><dd>{selectedJob.requestFingerprint}</dd></div>
+            <div><dt>Project reference</dt><dd>{snapshot.projectRef}</dd></div>
+            <div><dt>Analysis kind</dt><dd>{snapshot.analysisKindRef}</dd></div>
+            <div><dt>Actor</dt><dd>{snapshot.actorRef}</dd></div>
+            <div><dt>Operation reference</dt><dd>{snapshot.operationRef}</dd></div>
+            <div><dt>Request fingerprint</dt><dd>{snapshot.requestFingerprint}</dd></div>
             <div>
               <dt>Specification fingerprint</dt>
-              <dd>{selectedJob.specificationFingerprint}</dd>
+              <dd>{snapshot.specificationFingerprint}</dd>
             </div>
-          </dl>
-        </>
-      )}
+      </dl>
     </section>
   );
 }

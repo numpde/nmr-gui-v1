@@ -12,11 +12,13 @@ import {
   type ProjectRequestScope
 } from "./project-request-scope";
 
-export type SelectedJobState = Readonly<{
+export type SelectedJob = Readonly<{
   target: JobSelectionTarget;
   snapshot: JobListItem;
   observation: "current" | "retained" | "conflicted";
-}> | undefined;
+}>;
+
+export type SelectedJobState = SelectedJob | undefined;
 
 export type SelectedJobReconciliation = Readonly<{
   state: SelectedJobState;
