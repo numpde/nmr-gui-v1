@@ -35,7 +35,6 @@ export type Ed25519CredentialSubtleCrypto = Pick<
 
 type ImportedEd25519KeyPair = Readonly<{
   signingKey: CryptoKey;
-  publicKey: CryptoKey;
   publicKeyFingerprint: string;
 }>;
 
@@ -137,7 +136,6 @@ export async function importEd25519KeyPair(
 
     return Object.freeze({
       signingKey,
-      publicKey,
       publicKeyFingerprint: await spkiSha256Fingerprint(publicKeyBytes, subtle)
     });
   } finally {

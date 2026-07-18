@@ -30,8 +30,6 @@ const BUILDER_ONLY_ERROR =
   "RFC 9421 signing material must be produced by buildRfc9421SigningMaterial.";
 const CONSTRUCTION_TOKEN = Symbol("Rfc9421SigningMaterial construction token");
 
-type SignableBody = string;
-
 type Rfc9421OptionalHeaders = Readonly<
   Partial<Record<(typeof OPTIONAL_COMPONENTS)[number], string>>
 >;
@@ -40,7 +38,7 @@ type Rfc9421SigningInput = Readonly<{
   method: string;
   url: string;
   credentialId: string;
-  body?: SignableBody;
+  body?: string;
   contentType?: string;
   optionalHeaders?: Rfc9421OptionalHeaders;
   nonce?: RequestNonce;
@@ -51,7 +49,7 @@ type Rfc9421SignedRequest = Readonly<{
   method: string;
   url: string;
   headers: Readonly<Record<string, string>>;
-  body?: SignableBody;
+  body?: string;
   coveredComponents: readonly string[];
   nonce: string;
   created: number;
@@ -75,7 +73,7 @@ class Rfc9421SigningMaterial {
   readonly headers: Readonly<Record<string, string>>;
   readonly nonce: string;
   readonly timestamps: Readonly<SignatureTimestamps>;
-  #body: SignableBody | undefined;
+  #body: string | undefined;
 
   private constructor(
     token: typeof CONSTRUCTION_TOKEN,
@@ -91,7 +89,7 @@ class Rfc9421SigningMaterial {
       nonce: string;
       timestamps: SignatureTimestamps;
     },
-    body: SignableBody | undefined
+    body: string | undefined
   ) {
     if (token !== CONSTRUCTION_TOKEN) {
       throw new Error(BUILDER_ONLY_ERROR);
@@ -229,7 +227,7 @@ function validateCredentialId(credentialId: string): string {
 }
 
 async function buildSignedHeaders(
-  body: SignableBody | undefined,
+  body: string | undefined,
   contentType: string | undefined,
   optionalHeaders: Rfc9421OptionalHeaders | undefined
 ): Promise<Record<string, string>> {
@@ -294,7 +292,7 @@ function serializeSignatureInputMember(input: {
   return `(${components});created=${input.created};expires=${input.expires};nonce=${serializeSfString(input.nonce)};keyid=${serializeSfString(input.credentialId)};tag=${serializeSfString(PROFILE_TAG)}`;
 }
 
-async function contentDigestHeader(body: SignableBody): Promise<string> {
+async function contentDigestHeader(body: string): Promise<string> {
   const bytes = new TextEncoder().encode(body);
   const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
   return `sha-256=:${base64Encode(new Uint8Array(digest))}:`;
