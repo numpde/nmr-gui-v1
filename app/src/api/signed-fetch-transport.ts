@@ -52,6 +52,7 @@ type SignedFetchFailure =
       kind: "problem";
       httpStatus: number;
       problem: ApiProblem;
+      problemSource: "problem-json" | "informative-problem-json" | "fallback";
       contractIssues?: readonly ProblemResponseContractIssue[];
     }
   | { kind: "network-error" }
@@ -508,6 +509,7 @@ async function performSignedFetch(
     return {
       kind: "problem",
       httpStatus: response.status,
+      problemSource: decoded.source,
       problem:
         decoded.source === "fallback" && validResponseRequestId !== undefined
           ? { ...decoded.problem, requestId: validResponseRequestId }
@@ -531,6 +533,7 @@ function problemFailureFromStatus(
   return {
     kind: "problem",
     httpStatus,
+    problemSource: "fallback",
     problem:
       requestId === undefined
         ? problem

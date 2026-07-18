@@ -163,12 +163,10 @@ describe("source boundary modules", () => {
       JSON.stringify({ ...inputProblem, status: 403 })
     );
     expect(wrongStatusClass).toMatchObject({
-      source: "informative-problem-json",
+      source: "fallback",
       problem: {
         status: 403,
-        title: "Invalid request input",
-        type: "urn:nmr-api:problem:invalid-input",
-        detail: "project_ref must identify a visible Project."
+        title: "HTTP 403"
       }
     });
     const contractInvalidDetail = decodeProblemResponseEnvelope(
@@ -180,13 +178,19 @@ describe("source boundary modules", () => {
       })
     );
     expect(contractInvalidDetail).toMatchObject({
-      source: "informative-problem-json",
-      problem: {
-        status: 400,
-        title: "Invalid request input",
-        detail: "project_ref contains\u200bhidden formatting."
-      }
+      source: "fallback",
+      problem: { status: 400, title: "HTTP 400" }
     });
+    expect(decodeProblemResponseEnvelope(
+      503,
+      "application/problem+json",
+      JSON.stringify({
+        status: 503,
+        title: "Unavailable",
+        type: "urn:nmr-edge:problem:unavailable",
+        extra: "not admitted"
+      })
+    ).source).toBe("fallback");
   });
 
   it("derives the input-Problem status partition from the public contract", () => {
@@ -259,12 +263,8 @@ describe("source boundary modules", () => {
         })
       )
     ).toMatchObject({
-      source: "informative-problem-json",
-      problem: {
-        status: 403,
-        title: "Denied",
-        type: "urn:nmr-api:problem:denied"
-      }
+      source: "fallback",
+      problem: { status: 403, title: "HTTP 403" }
     });
   });
 

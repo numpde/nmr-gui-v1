@@ -75,6 +75,7 @@ export type ProblemResponseContractIssue =
 
 export type ProblemResponseEvidence = Readonly<{
   problem: ApiProblem;
+  problemSource?: DecodedProblemResponse["source"];
   contractIssues?: readonly ProblemResponseContractIssue[];
 }>;
 
@@ -116,6 +117,9 @@ export function problemResponseEvidence(
 ): ProblemResponseEvidence {
   return Object.freeze({
     problem: Object.freeze({ ...response.problem }),
+    ...(response.problemSource === undefined
+      ? {}
+      : { problemSource: response.problemSource }),
     ...(response.contractIssues === undefined
       ? {}
       : { contractIssues: Object.freeze([...response.contractIssues]) })
@@ -185,7 +189,7 @@ function decodeProblemResponse(
           source: "problem-json"
         });
       }
-      if (isInformativeProblemJson(status, parsed.value)) {
+      if (isInformativeProblemJson(shape, status, parsed.value)) {
         return Object.freeze({
           problem: problemFromInformativeJson(status, parsed.value),
           source: "informative-problem-json"
@@ -201,19 +205,24 @@ function decodeProblemResponse(
 }
 
 function isInformativeProblemJson(
+  contract: AdmittedProblemResponseShape,
   httpStatus: number,
   value: Record<string, unknown>
 ): value is InformativeProblemJson {
-  return value.status === httpStatus &&
-    isInformativeText(value.title) &&
-    isInformativeText(value.type) &&
-    (value.detail === undefined || isInformativeText(value.detail));
-}
-
-function isInformativeText(value: unknown): value is string {
-  return typeof value === "string" &&
-    isWellFormedUnicode(value) &&
-    value.trim() !== "";
+  const hasDetail = value.detail !== undefined;
+  return hasExactKeys(
+    value,
+    hasDetail ? ["detail", "status", "title", "type"] : ["status", "title", "type"]
+  ) &&
+    value.status === httpStatus &&
+    isBoundedText(value.title, contract.title) &&
+    utf8ByteLength(value.title) <= contract.title.maxUtf8Bytes &&
+    isBoundedText(value.type, contract.type) &&
+    (!hasDetail || (
+      contract.detail.matches(value.detail) &&
+      isWellFormedUnicode(value.detail) &&
+      utf8ByteLength(value.detail) <= contract.detail.maxUtf8Bytes
+    ));
 }
 
 function isContractProblemJson(

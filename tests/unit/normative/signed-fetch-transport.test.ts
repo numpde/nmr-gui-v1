@@ -244,6 +244,7 @@ describe("signed fetch transport", () => {
     ).resolves.toEqual({
       kind: "problem",
       httpStatus: 403,
+      problemSource: "problem-json",
       problem: {
         status: 403,
         title: "Denied",
@@ -273,6 +274,7 @@ describe("signed fetch transport", () => {
     ).resolves.toEqual({
       kind: "problem",
       httpStatus: 502,
+      problemSource: "informative-problem-json",
       problem: {
         status: 502,
         title: "Gateway could not reach the NMR API",
@@ -363,6 +365,7 @@ describe("signed fetch transport", () => {
     expect(result).toEqual({
       kind: "problem",
       httpStatus: 403,
+      problemSource: "fallback",
       problem: { status: 403, title: "HTTP 403", requestId: "req-403" },
       contractIssues: ["body"]
     });
@@ -515,6 +518,7 @@ describe("signed fetch transport", () => {
     ).resolves.toMatchObject({
       kind: "problem",
       httpStatus: 401,
+      problemSource: "problem-json",
       problem: { status: 401, title: "Authentication failed" }
     });
   });
@@ -540,6 +544,7 @@ describe("signed fetch transport", () => {
     ).resolves.toEqual({
       kind: "problem",
       httpStatus: 401,
+      problemSource: "fallback",
       problem: {
         status: 401,
         title: "HTTP 401",
@@ -623,6 +628,7 @@ describe("signed fetch transport", () => {
     ).resolves.toEqual({
       kind: "problem",
       httpStatus: 403,
+      problemSource: "fallback",
       problem: { status: 403, title: "HTTP 403", requestId: "request:test" },
       contractIssues: ["body"]
     });
@@ -645,6 +651,7 @@ describe("signed fetch transport", () => {
       ).resolves.toEqual({
         kind: "problem",
         httpStatus: 403,
+        problemSource: "fallback",
         problem: { status: 403, title: "HTTP 403" },
         contractIssues: ["request-id", "body"]
       });
@@ -670,6 +677,7 @@ describe("signed fetch transport", () => {
     ).resolves.toEqual({
       kind: "problem",
       httpStatus: 503,
+      problemSource: "fallback",
       problem: { status: 503, title: "HTTP 503", requestId: "request:test" },
       contractIssues: ["body"]
     });
@@ -694,6 +702,7 @@ describe("signed fetch transport", () => {
       await expect(pending).resolves.toEqual({
         kind: "problem",
         httpStatus,
+        problemSource: "fallback",
         problem: {
           status: httpStatus,
           title: `HTTP ${httpStatus}`,
@@ -1059,6 +1068,7 @@ describe("signed fetch transport", () => {
     ).resolves.toEqual({
       kind: "problem",
       httpStatus: 503,
+      problemSource: "fallback",
       problem: { status: 503, title: "HTTP 503", requestId: "request:test" },
       contractIssues: ["body"]
     });
