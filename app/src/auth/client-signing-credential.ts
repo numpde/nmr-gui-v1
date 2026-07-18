@@ -3,7 +3,6 @@ import {
   decodePrivateKeyPem,
   importEd25519KeyPair,
   isCredentialRejectionError,
-  isNotSupportedErrorLike,
   type Ed25519CredentialSubtleCrypto
 } from "./ed25519-key";
 import {
@@ -81,7 +80,7 @@ export async function importClientSigningJson(
       publicKeyFingerprint: imported.publicKeyFingerprint
     });
   } catch (error) {
-    if (isNotSupportedErrorLike(error)) {
+    if (error instanceof DOMException && error.name === "NotSupportedError") {
       throw new ClientSigningImportError("unsupported-browser");
     }
     if (isCredentialRejectionError(error)) {

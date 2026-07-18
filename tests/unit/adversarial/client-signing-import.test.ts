@@ -255,10 +255,10 @@ describe("client signing credential import adversarial behavior", () => {
     );
   });
 
-  it("maps a cross-realm-like NotSupportedError to unsupported-browser", async () => {
+  it("maps a WebCrypto NotSupportedError to unsupported-browser", async () => {
     const subtle = subtleWith({
       importKey: async () => {
-        throw { name: "NotSupportedError", message: INJECTED_EXCEPTION_TEXT };
+        throw new DOMException(INJECTED_EXCEPTION_TEXT, "NotSupportedError");
       }
     });
 
@@ -267,7 +267,7 @@ describe("client signing credential import adversarial behavior", () => {
 
   it("maps unsupported signing, verification, and digest operations", async () => {
     const unsupported = async () => {
-      throw { name: "NotSupportedError", message: INJECTED_EXCEPTION_TEXT };
+      throw new DOMException(INJECTED_EXCEPTION_TEXT, "NotSupportedError");
     };
 
     await expectImportError(
@@ -285,6 +285,18 @@ describe("client signing credential import adversarial behavior", () => {
       "unsupported-browser",
       subtleWith({ digest: unsupported })
     );
+  });
+
+  it("does not trust a lookalike unsupported-browser error", async () => {
+    const defect = { name: "NotSupportedError", message: INJECTED_EXCEPTION_TEXT };
+    const subtle = subtleWith({
+      importKey: async () => {
+        throw defect;
+      }
+    });
+
+    await expect(importClientSigningJson(documentWith(), subtle))
+      .rejects.toBe(defect);
   });
 
   it("rejects malformed, encrypted, multiple, and trailing PEM", async () => {

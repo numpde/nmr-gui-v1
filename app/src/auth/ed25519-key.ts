@@ -166,22 +166,6 @@ async function spkiSha256Fingerprint(
   return base64UrlEncode(await sha256(spkiDer, subtle));
 }
 
-export function isNotSupportedErrorLike(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) {
-    return false;
-  }
-
-  try {
-    return (
-      "name" in error &&
-      typeof error.name === "string" &&
-      error.name === "NotSupportedError"
-    );
-  } catch {
-    return false;
-  }
-}
-
 export function isCredentialRejectionError(error: unknown): boolean {
   if (error instanceof InvalidEd25519CredentialError) {
     return true;
