@@ -82,3 +82,14 @@ export function sameJobSnapshotIdentity(
     left.requestFingerprint === right.requestFingerprint &&
     left.specificationFingerprint === right.specificationFingerprint;
 }
+
+/** Reconcile a fresh observation without permitting identity or lifecycle drift. */
+export function reconcileJobSnapshot(
+  known: JobSnapshot,
+  observed: JobSnapshot
+): JobSnapshot | undefined {
+  if (!sameJobSnapshotIdentity(known, observed)) return undefined;
+  return known.state === "cancelled" || observed.state === "cancelled"
+    ? cancelledJobSnapshot(observed)
+    : observed;
+}

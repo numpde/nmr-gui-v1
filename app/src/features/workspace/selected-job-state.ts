@@ -1,7 +1,7 @@
 import type { JobListItem } from "../../api/job-list";
 import {
   cancelledJobSnapshot,
-  sameJobSnapshotIdentity
+  reconcileJobSnapshot
 } from "../../api/job-snapshot";
 import {
   jobSelectionTarget,
@@ -95,12 +95,8 @@ export function replaceSelectedJobSnapshot(
     current.target.selection !== snapshot.jobRef ||
     current.target.scope.projectRef !== snapshot.projectRef
   ) return current;
-  if (!sameJobSnapshotIdentity(current.snapshot, snapshot)) {
-    return conflictSelectedJob(current);
-  }
-  const reconciled = current.snapshot?.state === "cancelled"
-    ? cancelledJobSnapshot(snapshot)
-    : snapshot;
+  const reconciled = reconcileJobSnapshot(current.snapshot, snapshot);
+  if (reconciled === undefined) return conflictSelectedJob(current);
   return Object.freeze({
     ...current,
     snapshot: reconciled,

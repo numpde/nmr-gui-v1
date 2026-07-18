@@ -4,7 +4,10 @@ import type {
   JobListSuccess
 } from "../../api/job-list";
 import type { JobRef } from "../../api/job-ref";
-import { cancelledJobSnapshot } from "../../api/job-snapshot";
+import {
+  cancelledJobSnapshot,
+  reconcileJobSnapshot
+} from "../../api/job-snapshot";
 import type { JobListCursorToken } from "../../api/list-cursor-token";
 import {
   sameProjectRequestScope,
@@ -404,12 +407,8 @@ function reconcileJobListItems(
     ) return undefined;
     const index = indices.get(job.jobRef);
     const known = index === undefined ? prior : reconciled[index];
-    if (known !== undefined && !sameJobListItemFacts(known, job)) {
-      return undefined;
-    }
-    const next = known?.state === "cancelled" || job.state === "cancelled"
-      ? cancelledJobSnapshot(job)
-      : job;
+    const next = known === undefined ? job : reconcileJobSnapshot(known, job);
+    if (next === undefined) return undefined;
     if (index === undefined) {
       indices.set(job.jobRef, reconciled.length);
       operationOwners.set(job.operationRef, job.jobRef);
@@ -419,15 +418,4 @@ function reconcileJobListItems(
     }
   }
   return Object.freeze(reconciled);
-}
-
-function sameJobListItemFacts(left: JobListItem, right: JobListItem): boolean {
-  return left.actorRef === right.actorRef &&
-    left.analysisKindRef === right.analysisKindRef &&
-    left.createdAt === right.createdAt &&
-    left.jobRef === right.jobRef &&
-    left.operationRef === right.operationRef &&
-    left.projectRef === right.projectRef &&
-    left.requestFingerprint === right.requestFingerprint &&
-    left.specificationFingerprint === right.specificationFingerprint;
 }
