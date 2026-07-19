@@ -373,6 +373,7 @@ import {
   developerRequestSnapshot,
   jobCreateRenderSecrets,
   jobListRenderSecrets,
+  MUTATION_DEVELOPER_OWNERS,
   paginationRenderSecrets,
   type DeveloperSnapshot,
   type JobCancellationDeveloperSnapshot,
@@ -870,8 +871,14 @@ export function NmrWorkspace({
         request
       );
       if (afterAccept !== undefined) {
-        await afterAccept(result, signed);
-        if (!requestIsCurrent()) return;
+        try {
+          await afterAccept(result, signed);
+          if (!requestIsCurrent()) return;
+        } catch (error) {
+          if (!requestIsCurrent()) return;
+          fail("response-processing", error);
+          return;
+        }
       }
       verboseLog({
         enabled: readCurrentVerboseLogging(),
@@ -3733,9 +3740,7 @@ function WorkspacePanel({
   onRunJobCreate: () => void;
   onVerboseLoggingChange: (enabled: boolean) => void;
 }) {
-  const visibleMutationEvidence = (
-    ["job-create", "job-description-update", "job-cancellation"] as const
-  ).flatMap((owner) => {
+  const visibleMutationEvidence = MUTATION_DEVELOPER_OWNERS.flatMap((owner) => {
     const record = mutationDeveloperEvidence[owner];
     if (record === undefined) return [];
     const visible: Array<{

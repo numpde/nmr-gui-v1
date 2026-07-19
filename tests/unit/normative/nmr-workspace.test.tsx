@@ -3082,6 +3082,52 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(observedCommits.every((commit) => !commit.recoveryAction)).toBe(true);
   });
 
+  it("keeps a successful Job-read diagnostic when local recovery fails", async () => {
+    const user = userEvent.setup();
+    let observedJob: JobListItem | undefined;
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "unconfirmed",
+      cause: "network-error",
+      message: "The API did not confirm acceptance."
+    }));
+    const runJobRead = vi.fn(async (): Promise<JobReadResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
+        job: observedJob!
+      }
+    }));
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobCreate,
+      runJobRead
+    }} />);
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    const jobRef = (screen.getByLabelText("job_ref") as HTMLInputElement).value;
+    observedJob = {
+      ...jobItem(jobRef),
+      actorRef: testPrincipalRef("principal:nmr-dev"),
+      operationRef: testOperationRef("operation:one")
+    };
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+    await screen.findByRole("button", { name: "Check Job reference" });
+    vi.spyOn(globalThis.crypto.subtle, "digest").mockRejectedValueOnce(
+      new DOMException("Digest unavailable", "NotSupportedError")
+    );
+
+    await user.click(screen.getByRole("button", { name: "Check Job reference" }));
+
+    expect(await screen.findByText("Job reference could not be checked."))
+      .toBeTruthy();
+    const details = screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement;
+    expect(details.value).toContain('"owner": "job-create-observation"');
+    expect(details.value).toContain('"status": 200');
+    expect(details.value).not.toContain('"cause": "response-processing"');
+  });
+
   it.each([403, 404] as const)(
     "keeps submission acceptance uncertain when Job observation returns %i",
     async (httpStatus) => {

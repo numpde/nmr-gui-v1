@@ -79,10 +79,13 @@ export type DeveloperSnapshot<
   readonly [developerSnapshotBrand]: true;
 }>;
 
+export const MUTATION_DEVELOPER_OWNERS = Object.freeze([
+  "job-create",
+  "job-description-update",
+  "job-cancellation"
+] as const);
 export type MutationDeveloperOwner =
-  | "job-create"
-  | "job-cancellation"
-  | "job-description-update";
+  (typeof MUTATION_DEVELOPER_OWNERS)[number];
 export type ReadDeveloperOwner = Exclude<
   SignedRequestOwner,
   MutationDeveloperOwner
