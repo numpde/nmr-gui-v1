@@ -14,6 +14,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SUPERVISOR = REPO_ROOT / "docker" / "operations" / "supervise-compose-service.py"
 FIXTURE = REPO_ROOT / "tests" / "integration" / "fake-compose-supervision.sh"
 CONTAINER_ID = "a" * 64
+ENDPOINT_ID = "b" * 64
 
 
 class ComposeServiceSupervisionTests(unittest.TestCase):
@@ -26,13 +27,18 @@ class ComposeServiceSupervisionTests(unittest.TestCase):
             (self.bin_dir / name).symlink_to(FIXTURE)
         self.compose = self.bin_dir / "fake-compose"
         self.compose.symlink_to(FIXTURE)
-        self.stop_request = self.root / "stop-request"
+        self.stop_request_dir = self.root / "stop-requests"
+        self.stop_request_dir.mkdir()
+        self.stop_request = self.stop_request_dir / "request-test"
         self.down_record = self.root / "down-record"
+        self.stop_record = self.root / "stop-record"
         self.environment = {
             **os.environ,
             "PATH": f"{self.bin_dir}:{os.environ['PATH']}",
             "FAKE_CONTAINER_ID": CONTAINER_ID,
             "FAKE_DOWN_RECORD": str(self.down_record),
+            "FAKE_STOP_RECORD": str(self.stop_record),
+            "NMR_GUI_DOCKER_ENDPOINT_ID": ENDPOINT_ID,
         }
 
     def tearDown(self) -> None:
@@ -45,8 +51,8 @@ class ComposeServiceSupervisionTests(unittest.TestCase):
                 str(SUPERVISOR),
                 "--service",
                 "web",
-                "--stop-request",
-                str(self.stop_request),
+                "--stop-request-dir",
+                str(self.stop_request_dir),
                 "--down-target",
                 "_web/down-final",
                 "--",
@@ -62,10 +68,31 @@ class ComposeServiceSupervisionTests(unittest.TestCase):
     def assert_down_once(self) -> None:
         self.assertEqual(self.down_record.read_text(encoding="utf-8"), "_web/down-final\n")
 
+    def run_start_admission(self, endpoint_id: str = ENDPOINT_ID) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [
+                sys.executable,
+                str(SUPERVISOR),
+                "--require-no-live-stop",
+                str(self.stop_request_dir),
+            ],
+            env={**self.environment, "NMR_GUI_DOCKER_ENDPOINT_ID": endpoint_id},
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+
     def write_stop_request(self, requested_container: str = "pending") -> None:
-        started = Path(f"/proc/{os.getpid()}/stat").read_text(encoding="ascii").rsplit(")", 1)[1].split()[19]
+        identity = subprocess.run(
+            [sys.executable, str(SUPERVISOR), "--process-identity", str(os.getpid())],
+            text=True,
+            stdout=subprocess.PIPE,
+            check=True,
+        ).stdout.split()
         self.stop_request.write_text(
-            f"{os.getpid()} {started} {requested_container}\n", encoding="ascii"
+            f"{identity[0]} {identity[1]} {identity[2]} {ENDPOINT_ID} {requested_container}\n",
+            encoding="ascii",
         )
 
     def test_returns_the_stopped_container_exit_status_and_finalizes(self) -> None:
@@ -84,7 +111,11 @@ class ComposeServiceSupervisionTests(unittest.TestCase):
         self.write_stop_request()
         stopped = self.run_supervisor(FAKE_CONTAINER_STATE="false 143")
         self.assertEqual(stopped.returncode, 0, stopped.stderr)
+        self.assertEqual(
+            self.stop_record.read_text(encoding="utf-8"), f"{CONTAINER_ID}\n"
+        )
         self.down_record.unlink()
+        self.stop_record.unlink()
         cleanup_failed = self.run_supervisor(
             FAKE_CONTAINER_STATE="false 143", FAKE_DOWN_STATUS="6"
         )
@@ -97,8 +128,51 @@ class ComposeServiceSupervisionTests(unittest.TestCase):
         self.assertEqual(result.returncode, 9)
         self.assert_down_once()
 
+    def test_live_stop_blocks_only_its_admitted_docker_endpoint(self) -> None:
+        self.write_stop_request()
+        blocked = self.run_start_admission()
+        other_endpoint = self.run_start_admission("c" * 64)
+        self.assertEqual(blocked.returncode, 2)
+        self.assertIn("prevents starting", blocked.stderr)
+        self.assertEqual(other_endpoint.returncode, 0, other_endpoint.stderr)
+
+    def test_multiple_live_requesters_share_one_exact_stop(self) -> None:
+        self.write_stop_request()
+        requester = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(10)"])
+        try:
+            identity = subprocess.run(
+                [sys.executable, str(SUPERVISOR), "--process-identity", str(requester.pid)],
+                text=True,
+                stdout=subprocess.PIPE,
+                check=True,
+            ).stdout.split()
+            second = self.stop_request_dir / "request-second"
+            second.write_text(
+                f"{identity[0]} {identity[1]} {identity[2]} {ENDPOINT_ID} pending\n",
+                encoding="ascii",
+            )
+            result = self.run_supervisor(FAKE_CONTAINER_STATE="false 143")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(
+                self.stop_record.read_text(encoding="utf-8"), f"{CONTAINER_ID}\n"
+            )
+        finally:
+            requester.terminate()
+            requester.wait(timeout=3)
+
+    def test_rejects_a_live_request_for_another_container_generation(self) -> None:
+        self.write_stop_request("c" * 64)
+        result = self.run_supervisor(FAKE_CONTAINER_STATE="true 0")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("does not name", result.stderr)
+        self.assertFalse(self.stop_record.exists())
+        self.assert_down_once()
+
     def test_discards_a_request_whose_requester_has_ended(self) -> None:
-        self.stop_request.write_text("999999999 1 pending\n", encoding="ascii")
+        boot_id = Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
+        self.stop_request.write_text(
+            f"999999999 1 {boot_id} {ENDPOINT_ID} pending\n", encoding="ascii"
+        )
         result = self.run_supervisor(FAKE_CONTAINER_STATE="false 8")
         self.assertEqual(result.returncode, 8)
         self.assertFalse(self.stop_request.exists())
@@ -119,8 +193,8 @@ class ComposeServiceSupervisionTests(unittest.TestCase):
                 str(SUPERVISOR),
                 "--service",
                 "web",
-                "--stop-request",
-                str(self.stop_request),
+                "--stop-request-dir",
+                str(self.stop_request_dir),
                 "--down-target",
                 "_web/down-final",
                 "--",
@@ -178,9 +252,10 @@ class ComposeServiceSupervisionTests(unittest.TestCase):
             check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        pid, started = result.stdout.split()
+        pid, started, boot_id = result.stdout.split()
         self.assertEqual(pid, str(os.getpid()))
         self.assertTrue(started.isdigit())
+        self.assertRegex(boot_id, r"^[0-9a-f-]{36}$")
 
 
 if __name__ == "__main__":

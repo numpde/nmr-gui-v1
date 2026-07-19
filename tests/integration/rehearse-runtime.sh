@@ -26,12 +26,15 @@ npm_deps_fixture_container=""
 obsolete_npm_deps_image=""
 malformed_npm_deps_image=""
 npm_deps_fixture_alias=""
+foreground_up_pid=""
+foreground_up_log=""
 
 run_make() {
   DOCKER_CONTEXT="$context" \
     NMR_DOCKER_CONTEXT="$context" \
     NMR_API_ORIGIN="$origin" \
     NMR_GUI_EDGE_NETWORK="$network" \
+    NMR_GUI_DEV_HOST_PORT=0 \
     make --no-print-directory \
       DEV_COMPOSE_PROJECT="$dev_project" \
       DEV_LOCAL_COMPOSE_PROJECT="$dev_local_project" \
@@ -59,6 +62,15 @@ cleanup() {
   body_status="$?"
   cleanup_status=0
   trap - EXIT INT TERM
+  if [ -n "$foreground_up_pid" ] && kill -0 "$foreground_up_pid" >/dev/null 2>&1; then
+    kill "$foreground_up_pid" >/dev/null 2>&1 || cleanup_status=1
+    wait "$foreground_up_pid" >/dev/null 2>&1 || true
+  fi
+  foreground_up_pid=""
+  if [ -n "$foreground_up_log" ]; then
+    rm -f "$foreground_up_log" || cleanup_status=1
+  fi
+  foreground_up_log=""
   run_make integration/dev-local/down >/dev/null 2>&1 || cleanup_status=1
   run_make integration/dev/down >/dev/null 2>&1 || cleanup_status=1
   run_make integration/web/down >/dev/null 2>&1 || cleanup_status=1
@@ -306,6 +318,46 @@ if DOCKER_CONTEXT="$context" docker image inspect "$stale_admitted_image" >/dev/
   exit 1
 fi
 stale_admitted_image=""
+
+# The foreground lane owns one supervised generation. Public down must lease
+# that exact generation, stop it through the supervisor, and let up finish 0.
+foreground_up_log="$(mktemp)"
+run_make dev/solo/up >"$foreground_up_log" 2>&1 &
+foreground_up_pid="$!"
+foreground_container=""
+attempt=0
+while [ "$attempt" -lt 60 ]; do
+  foreground_container="$(DOCKER_CONTEXT="$context" docker ps --quiet \
+    --filter "label=com.docker.compose.project=$solo_project" \
+    --filter "label=com.docker.compose.service=dev")"
+  if [ -n "$foreground_container" ] && \
+    [ "$(DOCKER_CONTEXT="$context" docker inspect --format '{{.State.Health.Status}}' "$foreground_container")" = healthy ]; then
+    break
+  fi
+  if ! kill -0 "$foreground_up_pid" >/dev/null 2>&1; then break; fi
+  sleep 0.25
+  attempt=$((attempt + 1))
+done
+if [ -z "$foreground_container" ] || \
+  [ "$(DOCKER_CONTEXT="$context" docker inspect --format '{{.State.Health.Status}}' "$foreground_container" 2>/dev/null || true)" != healthy ]; then
+  cat "$foreground_up_log" >&2
+  printf '%s\n' 'Foreground solo runtime did not become healthy.' >&2
+  exit 1
+fi
+run_make dev/solo/down
+if ! wait "$foreground_up_pid"; then
+  cat "$foreground_up_log" >&2
+  printf '%s\n' 'Foreground solo runtime did not accept its leased stop.' >&2
+  exit 1
+fi
+foreground_up_pid=""
+rm -f "$foreground_up_log"
+foreground_up_log=""
+if DOCKER_CONTEXT="$context" docker ps --all --quiet \
+  --filter "label=com.docker.compose.project=$solo_project" | grep . >/dev/null; then
+  printf '%s\n' 'Foreground solo teardown left a project container behind.' >&2
+  exit 1
+fi
 
 # Teardown owns project resources, not merely containers. Rehearse recovery
 # from a partial solo convergence that left only its default network.

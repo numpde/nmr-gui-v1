@@ -8,6 +8,7 @@ the admitted command's lifetime; the selected context name is pinned across exec
 from __future__ import annotations
 
 import errno
+import hashlib
 import math
 import os
 from pathlib import Path
@@ -19,14 +20,15 @@ import time
 from urllib.parse import urlsplit
 
 
-LOCK_FAMILIES = frozenset({
-    "api-contract-update",
+ENDPOINT_LOCK_FAMILIES = frozenset({
     "dev-runtime",
     "dev-solo-runtime",
     "npm-deps",
     "web-image",
     "web-runtime",
 })
+HOST_LOCK_FAMILIES = frozenset({"api-contract-update", "npm-deps-worktree"})
+LOCK_FAMILIES = ENDPOINT_LOCK_FAMILIES | HOST_LOCK_FAMILIES
 MAX_TIMEOUT_SECONDS = 3600.0
 REDIRECT_ENVIRONMENT = (
     "DOCKER_HOST",
@@ -43,10 +45,16 @@ class AdmissionError(Exception):
 def main(argv: list[str]) -> int:
     try:
         family, timeout, command = parse_arguments(argv)
-        context = require_local_docker_socket()
-        lock_socket = acquire_lock(timeout, family)
+        context, endpoint_identity = require_local_docker_socket()
+        endpoint_id = hashlib.sha256(os.fsencode(endpoint_identity)).hexdigest()
+        lock_socket = acquire_lock(
+            timeout,
+            family,
+            endpoint_id if family in ENDPOINT_LOCK_FAMILIES else None,
+        )
         os.set_inheritable(lock_socket.fileno(), True)
         os.environ["DOCKER_CONTEXT"] = context
+        os.environ["NMR_GUI_DOCKER_ENDPOINT_ID"] = endpoint_id
         os.execvp(command[0], command)
     except AdmissionError as error:
         print(error, file=sys.stderr)
@@ -88,7 +96,7 @@ def parse_arguments(argv: list[str]) -> tuple[str, float | None, list[str]]:
     return family, timeout, argv[index + 1 :]
 
 
-def require_local_docker_socket() -> str:
+def require_local_docker_socket() -> tuple[str, str]:
     redirected = [name for name in REDIRECT_ENVIRONMENT if os.environ.get(name)]
     if redirected:
         raise AdmissionError(
@@ -119,7 +127,8 @@ def require_local_docker_socket() -> str:
         )
     socket_path = Path(parsed.path)
     try:
-        socket_stat = socket_path.stat()
+        canonical_socket_path = socket_path.resolve(strict=True)
+        socket_stat = canonical_socket_path.stat()
     except OSError as error:
         raise AdmissionError(
             f"Docker context '{context}' Unix socket is unavailable: {socket_path}."
@@ -128,7 +137,7 @@ def require_local_docker_socket() -> str:
         raise AdmissionError(
             f"Docker context '{context}' endpoint is not a Unix socket: {socket_path}."
         )
-    return context
+    return context, str(canonical_socket_path)
 
 
 def run_docker_context_command(arguments: list[str]) -> str:
@@ -154,7 +163,9 @@ def run_docker_context_command(arguments: list[str]) -> str:
     return output
 
 
-def acquire_lock(timeout: float | None, family: str) -> socket.socket:
+def acquire_lock(
+    timeout: float | None, family: str, endpoint_id: str | None
+) -> socket.socket:
     if not sys.platform.startswith("linux"):
         raise AdmissionError(
             "Shared local Docker locking requires a Linux host network namespace."
@@ -163,7 +174,8 @@ def acquire_lock(timeout: float | None, family: str) -> socket.socket:
     while True:
         lock_socket = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         try:
-            lock_socket.bind(f"\0nmr-gui-v1-docker-lock/{family}")
+            suffix = "" if endpoint_id is None else f"/{endpoint_id}"
+            lock_socket.bind(f"\0nmr-gui-v1/{family}{suffix}")
             return lock_socket
         except OSError as error:
             lock_socket.close()

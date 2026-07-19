@@ -20,10 +20,11 @@ class LocalDockerLockTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
-        self.socket, self.socket_peer = socket.socketpair(socket.AF_UNIX)
-        self.socket_path = Path(
-            f"/proc/{os.getpid()}/fd/{self.socket.fileno()}"
-        )
+        self.socket = socket.socket(socket.AF_UNIX)
+        self.socket_path = self.root / "docker.sock"
+        self.socket.bind(str(self.socket_path))
+        self.socket_alias = self.root / "docker-alias.sock"
+        self.socket_alias.symlink_to(self.socket_path)
         self.bin_dir = self.root / "bin"
         self.bin_dir.mkdir()
         docker = self.bin_dir / "docker"
@@ -43,7 +44,6 @@ class LocalDockerLockTests(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.socket.close()
-        self.socket_peer.close()
         self.temporary.cleanup()
 
     def run_locker(
@@ -135,6 +135,10 @@ class LocalDockerLockTests(unittest.TestCase):
                 sys.executable,
                 "-c",
                 "raise SystemExit(0)",
+                environment={
+                    **self.environment,
+                    "FAKE_DOCKER_ENDPOINT": f"unix://{self.socket_alias}",
+                },
                 cwd=checkout_b,
             )
             self.assertEqual(contender.returncode, 2)
@@ -149,6 +153,27 @@ class LocalDockerLockTests(unittest.TestCase):
             )
             self.assertEqual(independent.returncode, 0, independent.stderr)
             self.assertEqual(independent.stdout, "independent\n")
+            other_socket = socket.socket(socket.AF_UNIX)
+            other_socket_path = self.root / "other-docker.sock"
+            other_socket.bind(str(other_socket_path))
+            try:
+                other_endpoint = self.run_locker(
+                    "web-image",
+                    "--timeout",
+                    "0.1",
+                    "--",
+                    "true",
+                    environment={
+                        **self.environment,
+                        "FAKE_DOCKER_ENDPOINT": (
+                            f"unix://{other_socket_path}"
+                        ),
+                    },
+                    cwd=checkout_b,
+                )
+                self.assertEqual(other_endpoint.returncode, 0, other_endpoint.stderr)
+            finally:
+                other_socket.close()
         finally:
             release.touch()
             holder.wait(timeout=3)

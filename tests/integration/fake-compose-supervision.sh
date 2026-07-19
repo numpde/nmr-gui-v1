@@ -20,6 +20,7 @@ case "$role:$1" in
     exit "${FAKE_INSPECT_STATUS:-0}"
     ;;
   docker:stop)
+    printf '%s\n' "$2" >> "${FAKE_STOP_RECORD:?}"
     exit "${FAKE_STOP_STATUS:-0}"
     ;;
   make:--no-print-directory)

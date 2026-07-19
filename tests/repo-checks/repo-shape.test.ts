@@ -879,7 +879,7 @@ describe("repository shape", () => {
     );
     const lockfileUpdateRecipe = makeRecipeLinesForTarget(
       makefile,
-      "_npm-deps/update-package-lock"
+      "__npm-deps/update-package-lock"
     );
     const ensureRecipe = makeRecipeLinesForTarget(
       makefile,
@@ -1132,7 +1132,13 @@ describe("repository shape", () => {
       "override NPM_DEPS_BUILD_FINGERPRINT_LABEL := io.github.numpde.nmr-gui.npm-deps-build-fingerprint"
     );
     expect(readRepoFile(".gitignore")).toContain(".make/");
-    for (const entry of [lockfileUpdateEntry, explicitBuildEntry, ensureEntry]) {
+    expect(lockfileUpdateEntry.join("\n")).toContain(
+      "$(LOCAL_DOCKER_LOCK) npm-deps-worktree --"
+    );
+    expect(
+      makeRecipeLinesForTarget(makefile, "_npm-deps/update-package-lock").join("\n")
+    ).toContain("$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,__npm-deps/update-package-lock)");
+    for (const entry of [explicitBuildEntry, ensureEntry]) {
       expect(entry.join("\n")).toContain(
         "$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,"
       );
@@ -1895,7 +1901,7 @@ describe("repository shape", () => {
     );
     const lockfileUpdateCleanup = makeRecipeLinesForTarget(
       makefile,
-      "_npm-deps/update-package-lock"
+      "__npm-deps/update-package-lock"
     ).join("\n");
     expect(lockfileUpdateCleanup).toMatch(
       /NPM_DEPS_UPDATE_COMPOSE\) down --remove-orphans[^\n]*\|\| cleanup_status="\$\$\?"/

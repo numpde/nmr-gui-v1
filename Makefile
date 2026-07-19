@@ -73,10 +73,10 @@ API_CONTRACT_UPDATE_PROJECT = nmr-gui-api-contract-update
 COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
 LOCAL_DOCKER_LOCK = docker/operations/with-local-docker-lock.py
 COMPOSE_SERVICE_SUPERVISOR = docker/operations/supervise-compose-service.py
-RUNTIME_STOP_DIR = $(CURDIR)/.make/runtime-stops
-DEV_STOP_REQUEST = $(RUNTIME_STOP_DIR)/dev
-DEV_SOLO_STOP_REQUEST = $(RUNTIME_STOP_DIR)/dev-solo
-WEB_STOP_REQUEST = $(RUNTIME_STOP_DIR)/web
+RUNTIME_STOP_ROOT = $(CURDIR)/.make/runtime-stops
+DEV_STOP_REQUEST_DIR = $(RUNTIME_STOP_ROOT)/dev
+DEV_SOLO_STOP_REQUEST_DIR = $(RUNTIME_STOP_ROOT)/dev-solo
+WEB_STOP_REQUEST_DIR = $(RUNTIME_STOP_ROOT)/web
 NPM_DEPS_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(NPM_DEPS_UPDATE_PROJECT) \
 	-f docker/compose/npm-deps.shared-egress.yml \
@@ -143,7 +143,7 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: _integration/web/check _integration/web/up _integration/web/status _integration/web/down-with-image-lock _integration/web/down
 .PHONY: _integration/web/image/build-from-source
 .PHONY: api-contract/update-from-api-repo api-contract/check-from-api-repo
-.PHONY: _npm-deps/update-package-lock _npm-deps/image/build-from-package-lock
+.PHONY: _npm-deps/update-package-lock __npm-deps/update-package-lock _npm-deps/image/build-from-package-lock
 .PHONY: _npm-deps/image/ensure-built-from-package-lock _npm-deps/images/prune
 .PHONY: _tests/unit _tests/repo-checks _integration/dev-local/up _integration/dev/up
 .PHONY: _dev/run _dev/start _dev/request-stop _dev/down-final
@@ -468,9 +468,13 @@ runtime/compose/check:
 		"$$solo_default_config" "$$solo_override_config" "$$dev_local_config" "$$edge_config" "$$web_config"
 
 npm-deps/update-package-lock: guard-docker-base-images/npm-deps-present guard-non-root-host-writes
-	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_npm-deps/update-package-lock)
+	@$(LOCAL_DOCKER_LOCK) npm-deps-worktree -- \
+		$(MAKE) --no-print-directory _npm-deps/update-package-lock
 
 _npm-deps/update-package-lock:
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,__npm-deps/update-package-lock)
+
+__npm-deps/update-package-lock:
 	@$(MAKE) guard-npm-deps-update-worktree; \
 	package_before="$$(git hash-object app/package.json)"; \
 	lock_before=missing; \
@@ -790,17 +794,27 @@ define RUN_WITH_RUNTIME_LOCK
 		$(MAKE) --no-print-directory $(2)
 endef
 
-define PUBLISH_STOP_REQUEST_WITH_LOCK
+define STOP_RUNTIME
 	@requester_identity="$$( $(COMPOSE_SERVICE_SUPERVISOR) --process-identity "$${PPID}" )"; \
-	read -r requester_pid requester_started extra <<< "$$requester_identity"; \
-	if [ -n "$${extra:-}" ] || [[ ! "$$requester_pid" =~ ^[1-9][0-9]*$$ ]] || [[ ! "$$requester_started" =~ ^[1-9][0-9]*$$ ]]; then \
+	read -r requester_pid requester_started requester_boot_id extra <<< "$$requester_identity"; \
+	if [ -n "$${extra:-}" ] || [[ ! "$$requester_pid" =~ ^[1-9][0-9]*$$ ]] || [[ ! "$$requester_started" =~ ^[1-9][0-9]*$$ ]] || [[ ! "$$requester_boot_id" =~ ^[0-9a-f-]{36}$$ ]]; then \
 		printf '%s\n' 'Runtime stop requester identity is unavailable.' >&2; \
 		exit 2; \
 	fi; \
+	request_path="$(5)/request-$$requester_pid-$$requester_started-$$requester_boot_id"; \
+	trap 'rm -f "$$request_path"' EXIT; \
 	$(LOCAL_DOCKER_LOCK) $(1) -- \
 		$(MAKE) --no-print-directory \
 			RUNTIME_STOP_REQUESTER_PID="$$requester_pid" \
-			RUNTIME_STOP_REQUESTER_STARTED="$$requester_started" $(2)
+			RUNTIME_STOP_REQUESTER_STARTED="$$requester_started" \
+			RUNTIME_STOP_REQUESTER_BOOT_ID="$$requester_boot_id" \
+			RUNTIME_STOP_REQUEST_PATH="$$request_path" $(2); \
+	status=0; \
+	$(LOCAL_DOCKER_LOCK) $(3) -- \
+		$(MAKE) --no-print-directory $(4) || status="$$?"; \
+	rm -f "$$request_path"; \
+	trap - EXIT; \
+	exit "$$status"
 endef
 
 define PUBLISH_RUNTIME_STOP_REQUEST
@@ -810,24 +824,26 @@ define PUBLISH_RUNTIME_STOP_REQUEST
 		printf '%s\n' 'Owned runtime did not resolve to at most one Docker container.' >&2; \
 		exit 2; \
 	fi; \
-	mkdir -p "$(RUNTIME_STOP_DIR)"; \
+	mkdir -p "$(dir $(RUNTIME_STOP_REQUEST_PATH))"; \
 	requester_pid="$(RUNTIME_STOP_REQUESTER_PID)"; \
 	requester_started="$(RUNTIME_STOP_REQUESTER_STARTED)"; \
-	if [[ ! "$$requester_pid" =~ ^[1-9][0-9]*$$ ]] || [[ ! "$$requester_started" =~ ^[1-9][0-9]*$$ ]]; then \
+	requester_boot_id="$(RUNTIME_STOP_REQUESTER_BOOT_ID)"; \
+	endpoint_id="$${NMR_GUI_DOCKER_ENDPOINT_ID:-}"; \
+	if [[ ! "$$requester_pid" =~ ^[1-9][0-9]*$$ ]] || [[ ! "$$requester_started" =~ ^[1-9][0-9]*$$ ]] || [[ ! "$$requester_boot_id" =~ ^[0-9a-f-]{36}$$ ]] || [[ ! "$$endpoint_id" =~ ^[0-9a-f]{64}$$ ]]; then \
 		printf '%s\n' 'Runtime stop requester identity is unavailable.' >&2; \
 		exit 2; \
 	fi; \
-	request_tmp="$$(mktemp "$(RUNTIME_STOP_DIR)/.request.XXXXXX")"; \
+	request_tmp="$$(mktemp "$(dir $(RUNTIME_STOP_REQUEST_PATH)).request.XXXXXX")"; \
 	trap 'rm -f "$$request_tmp"' EXIT; \
-	printf '%s %s %s\n' "$$requester_pid" "$$requester_started" "$${container_id:-pending}" > "$$request_tmp"; \
-	mv -f "$$request_tmp" "$(4)"; \
+	printf '%s %s %s %s %s\n' "$$requester_pid" "$$requester_started" "$$requester_boot_id" "$$endpoint_id" "$${container_id:-pending}" > "$$request_tmp"; \
+	mv -f "$$request_tmp" "$(RUNTIME_STOP_REQUEST_PATH)"; \
 	trap - EXIT
 endef
 
 define SUPERVISE_RUNNING_SERVICE
 	@$(COMPOSE_SERVICE_SUPERVISOR) \
 		--service $(2) \
-		--stop-request "$(3)" \
+		--stop-request-dir "$(3)" \
 		--down-target $(4) -- \
 		env $(1)
 endef
@@ -1045,46 +1061,44 @@ dev/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
 
 _dev/run:
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_dev/start)
-	$(call SUPERVISE_RUNNING_SERVICE,$(FINAL_IMAGE_ENV) $(DEV_COMPOSE),dev,$(DEV_STOP_REQUEST),_dev/down-final)
+	$(call SUPERVISE_RUNNING_SERVICE,$(FINAL_IMAGE_ENV) $(DEV_COMPOSE),dev,$(DEV_STOP_REQUEST_DIR),_dev/down-final)
 
 _dev/start:
 	@$(MAKE) --no-print-directory guard-project-ownership/dev; \
 	$(ENSURE_NPM_DEPS_IMAGE); \
+	$(COMPOSE_SERVICE_SUPERVISOR) --require-no-live-stop "$(DEV_STOP_REQUEST_DIR)"; \
 	$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) up --detach --no-build --pull never --remove-orphans dev
 
 dev/down:
-	$(call PUBLISH_STOP_REQUEST_WITH_LOCK,npm-deps,_dev/request-stop)
-	$(call RUN_WITH_RUNTIME_LOCK,dev-runtime,_dev/down-final)
+	$(call STOP_RUNTIME,npm-deps,_dev/request-stop,dev-runtime,_dev/down-final,$(DEV_STOP_REQUEST_DIR))
 
 _dev/request-stop:
-	$(call PUBLISH_RUNTIME_STOP_REQUEST,dev,$(DEV_COMPOSE),dev,$(DEV_STOP_REQUEST))
+	$(call PUBLISH_RUNTIME_STOP_REQUEST,dev,$(DEV_COMPOSE),dev)
 
 _dev/down-final:
 	$(call DOWN_OWNED_PROJECT,,dev,$(DEV_COMPOSE_PROJECT),$(DEV_COMPOSE))
-	@rm -f "$(DEV_STOP_REQUEST)"
 
 dev/solo/up: guard-nmr-api-origin-https
 	$(call RUN_WITH_RUNTIME_LOCK,dev-solo-runtime,_dev/solo/run)
 
 _dev/solo/run:
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_dev/solo/start)
-	$(call SUPERVISE_RUNNING_SERVICE,$(RUNTIME_OWNER_ENV) $(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE),dev,$(DEV_SOLO_STOP_REQUEST),_dev/solo/down-final)
+	$(call SUPERVISE_RUNNING_SERVICE,$(RUNTIME_OWNER_ENV) $(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE),dev,$(DEV_SOLO_STOP_REQUEST_DIR),_dev/solo/down-final)
 
 _dev/solo/start:
 	@$(MAKE) --no-print-directory guard-project-ownership/dev-solo; \
 	$(ENSURE_NPM_DEPS_IMAGE); \
+	$(COMPOSE_SERVICE_SUPERVISOR) --require-no-live-stop "$(DEV_SOLO_STOP_REQUEST_DIR)"; \
 	$(RUNTIME_OWNER_ENV) $(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) up --detach --no-build --pull never --remove-orphans dev
 
 dev/solo/down:
-	$(call PUBLISH_STOP_REQUEST_WITH_LOCK,npm-deps,_dev/solo/request-stop)
-	$(call RUN_WITH_RUNTIME_LOCK,dev-solo-runtime,_dev/solo/down-final)
+	$(call STOP_RUNTIME,npm-deps,_dev/solo/request-stop,dev-solo-runtime,_dev/solo/down-final,$(DEV_SOLO_STOP_REQUEST_DIR))
 
 _dev/solo/request-stop:
-	$(call PUBLISH_RUNTIME_STOP_REQUEST,dev-solo,$(DEV_SOLO_COMPOSE),dev,$(DEV_SOLO_STOP_REQUEST))
+	$(call PUBLISH_RUNTIME_STOP_REQUEST,dev-solo,$(DEV_SOLO_COMPOSE),dev)
 
 _dev/solo/down-final:
 	$(call DOWN_OWNED_PROJECT,,dev-solo,$(DEV_SOLO_COMPOSE_PROJECT),$(DEV_SOLO_COMPOSE))
-	@rm -f "$(DEV_SOLO_STOP_REQUEST)"
 
 web/image/build-from-source:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_web/image/build-from-source)
@@ -1208,26 +1222,25 @@ web/up:
 
 _web/run:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_web/start)
-	$(call SUPERVISE_RUNNING_SERVICE,$(FINAL_IMAGE_ENV) $(WEB_COMPOSE),web,$(WEB_STOP_REQUEST),_web/down-with-image-lock)
+	$(call SUPERVISE_RUNNING_SERVICE,$(FINAL_IMAGE_ENV) $(WEB_COMPOSE),web,$(WEB_STOP_REQUEST_DIR),_web/down-with-image-lock)
 
 _web/start: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
 	@$(MAKE) --no-print-directory guard-project-ownership/web
 	@$(MAKE) --no-print-directory _web/image/build-from-source
+	@$(COMPOSE_SERVICE_SUPERVISOR) --require-no-live-stop "$(WEB_STOP_REQUEST_DIR)"
 	$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) up --detach --no-build --pull never --remove-orphans web
 
 web/down:
-	$(call PUBLISH_STOP_REQUEST_WITH_LOCK,web-image,_web/request-stop)
-	$(call RUN_WITH_RUNTIME_LOCK,web-runtime,_web/down-with-image-lock)
+	$(call STOP_RUNTIME,web-image,_web/request-stop,web-runtime,_web/down-with-image-lock,$(WEB_STOP_REQUEST_DIR))
 
 _web/request-stop:
-	$(call PUBLISH_RUNTIME_STOP_REQUEST,web,$(WEB_COMPOSE),web,$(WEB_STOP_REQUEST))
+	$(call PUBLISH_RUNTIME_STOP_REQUEST,web,$(WEB_COMPOSE),web)
 
 _web/down-with-image-lock:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_web/down-final)
 
 _web/down-final:
 	$(call DOWN_OWNED_PROJECT,,web,$(WEB_COMPOSE_PROJECT),$(WEB_COMPOSE))
-	@rm -f "$(WEB_STOP_REQUEST)"
 
 api-contract/update-from-api-repo: guard-non-root-host-writes guard-docker-base-images/node-present guard-api-contract-update-worktree
 	@$(LOCAL_DOCKER_LOCK) api-contract-update -- \
