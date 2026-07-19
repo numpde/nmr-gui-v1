@@ -126,7 +126,7 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: guard-integration-topology/dev-local guard-integration-topology/dev guard-integration-topology/web
 .PHONY: guard-project-ownership/dev-local guard-project-ownership/dev guard-project-ownership/dev-solo guard-project-ownership/web
 .PHONY: guard-integration-npm-deps-inputs guard-integration-web-deployment-inputs
-.PHONY: guard-runtime-compose-shape
+.PHONY: runtime/compose/check
 .PHONY: guard-docker-base-images/node-present
 .PHONY: guard-docker-base-images/npm-deps-present
 .PHONY: guard-docker-base-images/web-present
@@ -138,7 +138,7 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 # target builds or runs production-like containers.
 .PHONY: tests tests/unit tests/repo-checks tests/integration-runtime
 .PHONY: dev/up dev/down dev/solo/up dev/solo/down
-.PHONY: web/image/build-from-source web/admitted-images/prune web/test/runtime web/up web/down
+.PHONY: web/image/build-from-source web/deployment-images/prune web/test/runtime web/up web/down
 .PHONY: _web/image/build-from-source _web/admitted-images/prune _web/test/runtime _web/up
 .PHONY: integration/dev-local/check integration/dev-local/up integration/dev-local/status integration/dev-local/down
 .PHONY: integration/dev/check integration/dev/up integration/dev/status integration/dev/down
@@ -165,7 +165,7 @@ help:
 		'                                                Build and run nginx in the foreground on an existing edge network.' \
 		'  make web/down                                Stop the edge-routed nginx runtime.' \
 		'  make web/test/runtime                        Smoke-test the production web process.' \
-		'  make web/admitted-images/prune               Remove unused checkout-owned deployment images.' \
+		'  make web/deployment-images/prune              Remove unused checkout-owned deployment images.' \
 		'' \
 		'Edge-wizard interface (replace {topology} with dev-local, dev, or web):' \
 		'  make integration/{topology}/check            Check configuration, build inputs, and existing GUI resources; make no changes.' \
@@ -180,7 +180,7 @@ help:
 		'  make tests/repo-checks                       Run repository posture checks.' \
 		'  make tests/integration-runtime               Rehearse all edge-wizard lanes on Docker.' \
 		'  make api-contract/check-from-api-repo        Check the API snapshot against ../nmr-api-v1 HEAD.' \
-		'  make guard-runtime-compose-shape             Check rendered runtime Compose lanes.' \
+		'  make runtime/compose/check                    Check rendered runtime Compose lanes.' \
 		'' \
 		'Inputs and images:' \
 		'  make docker/base-images/pull                 Pull pinned base images.' \
@@ -431,7 +431,7 @@ guard-integration-web-deployment-inputs: guard-integration-npm-deps-inputs
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
 		$(MAKE) --no-print-directory guard-docker-base-images/web-present
 
-guard-runtime-compose-shape:
+runtime/compose/check:
 	@solo_default_config="$$(mktemp)"; \
 	solo_override_config="$$(mktemp)"; \
 	dev_local_config="$$(mktemp)"; \
@@ -710,7 +710,7 @@ tests: tests/unit tests/repo-checks
 tests/unit: npm-deps/image/ensure-built-from-package-lock
 	$(FINAL_IMAGE_ENV) $(TESTS_UNIT_COMPOSE) run --rm --no-deps unit-tests
 
-tests/repo-checks: guard-reviewed-top-level guard-runtime-compose-shape guard-docker-base-images/npm-deps-present npm-deps/image/ensure-built-from-package-lock
+tests/repo-checks: guard-reviewed-top-level runtime/compose/check guard-docker-base-images/npm-deps-present npm-deps/image/ensure-built-from-package-lock
 	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks
 	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps python-policy-tests
 
@@ -886,7 +886,7 @@ dev/solo/down:
 web/image/build-from-source:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_web/image/build-from-source)
 
-web/admitted-images/prune:
+web/deployment-images/prune:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_web/admitted-images/prune)
 
 _web/admitted-images/prune:

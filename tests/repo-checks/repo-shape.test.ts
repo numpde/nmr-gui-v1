@@ -279,6 +279,15 @@ function makeRecipeLinesForTarget(makefile: string, target: string): string[] {
   return recipeLines;
 }
 
+function makePhonyTargets(makefile: string): Set<string> {
+  const logicalMakefile = makefile.replace(/\\\n[\t ]*/g, " ");
+  return new Set(
+    Array.from(logicalMakefile.matchAll(/^\.PHONY:\s*(.*)$/gm))
+      .flatMap((match) => match[1]?.trim().split(/\s+/) ?? [])
+      .filter(Boolean)
+  );
+}
+
 function makeSimpleVariables(makefile: string): Map<string, string> {
   const variables = new Map<string, string>();
   for (const line of makefile.split("\n")) {
@@ -825,21 +834,23 @@ describe("repository shape", () => {
       "tests/unit",
       "tests/repo-checks",
       "tests/integration-runtime",
-      "guard-runtime-compose-shape",
+      "runtime/compose/check",
       "dev/solo/up",
       "dev/solo/down",
       "dev/up",
       "dev/down",
       "web/image/build-from-source",
-      "web/admitted-images/prune",
+      "web/deployment-images/prune",
       "web/test/runtime",
       "web/up",
       "web/down"
     ];
+    const phonyTargets = makePhonyTargets(makefile);
     for (const target of documentedTargets) {
       expect(makefile, `missing Make target: ${target}`).toMatch(
         new RegExp(`^${target.replaceAll("/", "\\/")}:`, "m")
       );
+      expect(phonyTargets, `Make target is not phony: ${target}`).toContain(target);
     }
     // Command discovery is stable operator behavior; the explanatory text is
     // intentionally free to improve without turning copy edits into failures.
@@ -877,22 +888,6 @@ describe("repository shape", () => {
     // Keep root Make constants explicit. Command-line overrides stay possible,
     // but ambient environment values should not silently become repo defaults.
     expect(makefile).not.toMatch(/^\w[\w./-]*\s*\?=/m);
-    expect(makefile).toMatch(
-      /^\.PHONY: docker\/base-images\/pull$/m
-    );
-    expect(makefile).toMatch(
-      /^\.PHONY: guard-docker-base-images\/npm-deps-present$/m
-    );
-    expect(makefile).toMatch(
-      /^\.PHONY: guard-docker-base-images\/web-present$/m
-    );
-    expect(makefile).toMatch(
-      /^\.PHONY: guard-nmr-api-origin-present$/m
-    );
-    expect(makefile).toMatch(
-      /^\.PHONY: guard-nmr-api-origin-https guard-nmr-gui-edge-network-present$/m
-    );
-    expect(makefile).toMatch(/^\.PHONY: guard-runtime-compose-shape$/m);
     expect(makefile).toContain("validate-runtime-origin.sh");
     const edgeNetworkGuard = makeRecipeLinesForTarget(
       makefile,

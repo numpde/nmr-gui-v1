@@ -102,7 +102,7 @@ bounded. Operator web up holds the same lock while its attached process uses the
 mutable operator tag, but operator teardown does not acquire it.
 
 An interrupted build can outlive its shell cleanup. The explicit
-`web/admitted-images/prune` maintenance target scans only this checkout's
+`web/deployment-images/prune` maintenance target scans only this checkout's
 path-qualified publication namespace, validates each immutable revision and
 publication receipt through the exact cleaner, and removes only publications
 unused by running or stopped containers. Normal up/down remain exact and never
