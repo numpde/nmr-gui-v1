@@ -40,7 +40,7 @@ export function rejectCredentialImportDraft(
 
 export function startCredentialImport(
   workflow: CredentialImportWorkflow,
-  draft: string = workflow.status === "closed" ? "" : workflow.draft
+  draft: string
 ): CredentialImportWorkflow {
   if (workflow.status === "closed") {
     throw new Error("Cannot start a closed credential import.");

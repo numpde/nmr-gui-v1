@@ -14,9 +14,7 @@ import {
 describe("credential-import workflow", () => {
   it("retains a failed document for inspection and clears the error on edit", () => {
     const editing = createCredentialImportWorkflow();
-    const importing = startCredentialImport(
-      editCredentialImportDraft(editing, "not-json")
-    );
+    const importing = startCredentialImport(editing, "not-json");
     const failed = failCredentialImport(importing, "Invalid JSON.");
 
     expect(failed).toEqual({

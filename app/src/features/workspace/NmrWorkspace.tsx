@@ -1507,10 +1507,6 @@ export function NmrWorkspace({
     }
     // File-read cancellation ends at text handoff; import owns supersession
     // through the captured generation from this point onward.
-    publishCredentialImport(startCredentialImport(
-      readCredentialImport(),
-      jsonText
-    ));
     await importCredentialText(jsonText, generation);
   }
 
