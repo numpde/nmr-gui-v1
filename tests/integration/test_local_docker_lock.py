@@ -143,6 +143,7 @@ class LocalDockerLockTests(unittest.TestCase):
             )
             self.assertEqual(contender.returncode, 2)
             self.assertIn("Timed out waiting", contender.stderr)
+            self.assertIn("interrupt or stop that owner", contender.stderr)
             independent = self.run_locker(
                 "npm-deps",
                 "--",

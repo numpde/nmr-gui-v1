@@ -73,6 +73,7 @@ API_CONTRACT_UPDATE_PROJECT = nmr-gui-api-contract-update
 COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
 LOCAL_DOCKER_LOCK = docker/operations/with-local-docker-lock.py
 COMPOSE_SERVICE_SUPERVISOR = docker/operations/supervise-compose-service.py
+RUNTIME_STOP_WAIT_SECONDS = 30
 RUNTIME_STOP_ROOT = $(CURDIR)/.make/runtime-stops
 DEV_STOP_REQUEST_DIR = $(RUNTIME_STOP_ROOT)/dev
 DEV_SOLO_STOP_REQUEST_DIR = $(RUNTIME_STOP_ROOT)/dev-solo
@@ -810,7 +811,7 @@ define STOP_RUNTIME
 			RUNTIME_STOP_REQUESTER_BOOT_ID="$$requester_boot_id" \
 			RUNTIME_STOP_REQUEST_PATH="$$request_path" $(2); \
 	status=0; \
-	$(LOCAL_DOCKER_LOCK) $(3) -- \
+	$(LOCAL_DOCKER_LOCK) $(3) --timeout "$(RUNTIME_STOP_WAIT_SECONDS)" -- \
 		$(MAKE) --no-print-directory $(4) || status="$$?"; \
 	rm -f "$$request_path"; \
 	trap - EXIT; \

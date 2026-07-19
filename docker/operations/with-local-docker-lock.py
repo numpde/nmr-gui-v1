@@ -183,7 +183,8 @@ def acquire_lock(
                 raise
         if deadline is not None and deadline - time.monotonic() <= 0:
             raise AdmissionError(
-                f"Timed out waiting for the shared local Docker '{family}' lock."
+                f"Timed out waiting for the shared local Docker '{family}' lock. "
+                "The current owner is still running; interrupt or stop that owner before retrying."
             )
         delay = 0.05 if deadline is None else min(0.05, deadline - time.monotonic())
         time.sleep(max(0, delay))
