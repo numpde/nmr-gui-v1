@@ -16,9 +16,9 @@ override NPM_DEPS_BUILD_FINGERPRINTER := docker/operations/npm-deps-build-finger
 # The fingerprint command owns artifact-producing inputs and npm staging policy.
 # CONNECT proxy implementation/Python are excluded: registry bytes remain
 # TLS-and-lockfile owned, and reuse performs no fetch.
-override NPM_DEPS_BUILD_FINGERPRINT = $(shell $(NPM_DEPS_BUILD_FINGERPRINTER) . '$(DOCKER_BASE_IMAGE_NODE)')
+override NPM_DEPS_BUILD_FINGERPRINT := $(shell $(NPM_DEPS_BUILD_FINGERPRINTER) fingerprint . '$(DOCKER_BASE_IMAGE_NODE)')
 override NPM_DEPS_IMAGE_PREFIX := nmr-gui/npm-deps:inputs-
-NPM_DEPS_IMAGE = $(NPM_DEPS_IMAGE_PREFIX)$(NPM_DEPS_BUILD_FINGERPRINT)
+override NPM_DEPS_IMAGE := $(NPM_DEPS_IMAGE_PREFIX)$(NPM_DEPS_BUILD_FINGERPRINT)
 WEB_IMAGE = nmr-gui/web:built-from-source
 WEB_INTEGRATION_PUBLICATION_ID := $(shell pwd -P | sha256sum | cut -d' ' -f1)
 WEB_ADMITTED_IMAGE_NAMESPACE = nmr-gui/web:admitted-
@@ -565,31 +565,20 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 	input_dir="$$snapshot_root/app"; \
 	build_context="$$work_dir/build_context"; \
 	mkdir -p \
-		"$$input_dir" \
 		"$$build_context" \
-		"$$snapshot_root/docker/compose" \
-		"$$snapshot_root/docker/operations" \
-		"$$snapshot_root/docker/containers/npm-deps" \
 		"$$snapshot_root/docker/containers/https-egress-proxy"; \
-	cp app/package.json app/package-lock.json "$$input_dir"/; \
-	cp docker/compose/npm-deps.shared-egress.yml \
-		docker/compose/npm-deps.build-from-package-lock.yml \
-		"$$snapshot_root/docker/compose"/; \
-	cp docker/containers/npm-deps/Dockerfile \
-		"$$snapshot_root/docker/containers/npm-deps/Dockerfile"; \
-	cp $(NPM_DEPS_BUILD_FINGERPRINTER) \
-		"$$snapshot_root/docker/operations/npm-deps-build-fingerprint.sh"; \
+	$(NPM_DEPS_BUILD_FINGERPRINTER) capture . "$$snapshot_root"; \
 	cp -a docker/containers/https-egress-proxy/. \
 		"$$snapshot_root/docker/containers/https-egress-proxy"/; \
 	admitted_fingerprint="$$( \
-		"$$snapshot_root/$(NPM_DEPS_BUILD_FINGERPRINTER)" "$$snapshot_root" "$(DOCKER_BASE_IMAGE_NODE)" \
+		"$$snapshot_root/$(NPM_DEPS_BUILD_FINGERPRINTER)" fingerprint "$$snapshot_root" "$(DOCKER_BASE_IMAGE_NODE)" \
 	)"; \
 	if [ "$$admitted_fingerprint" != "$(NPM_DEPS_BUILD_FINGERPRINT)" ]; then \
 		printf '%s\n' 'Dependency image inputs changed before capture; retry the operation.' >&2; \
 		exit 2; \
 	fi; \
 	candidate_image="nmr-gui/npm-deps:building-$$admitted_fingerprint-$$$$"; \
-	published_image="nmr-gui/npm-deps:inputs-$$admitted_fingerprint"; \
+	published_image="$(NPM_DEPS_IMAGE_PREFIX)$$admitted_fingerprint"; \
 	$(NPM_DEPS_BUILD_COMPOSE_ENV) \
 		$(NPM_DEPS_SNAPSHOT_COMPOSE) run --build --rm npm-deps-stage-node-modules; \
 	test -d "$$build_context/node_modules"; \
@@ -600,7 +589,7 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 		--format '{{index .Config.Labels "$(NPM_DEPS_BUILD_FINGERPRINT_LABEL)"}}' \
 		"$$candidate_image")"; \
 	current_fingerprint="$$( \
-		$(NPM_DEPS_BUILD_FINGERPRINTER) . "$(DOCKER_BASE_IMAGE_NODE)" \
+		$(NPM_DEPS_BUILD_FINGERPRINTER) fingerprint . "$(DOCKER_BASE_IMAGE_NODE)" \
 	)"; \
 	if [ "$$candidate_fingerprint" != "$$admitted_fingerprint" ]; then \
 		printf '%s\n' 'Built dependency image does not carry its captured input fingerprint.' >&2; \
@@ -620,7 +609,7 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 		exit 2; \
 	fi; \
 	current_fingerprint="$$( \
-		$(NPM_DEPS_BUILD_FINGERPRINTER) . "$(DOCKER_BASE_IMAGE_NODE)" \
+		$(NPM_DEPS_BUILD_FINGERPRINTER) fingerprint . "$(DOCKER_BASE_IMAGE_NODE)" \
 	)"; \
 	if [ "$$current_fingerprint" != "$$admitted_fingerprint" ]; then \
 		printf '%s\n' 'Dependency image inputs changed during publication; rolling back the stale publication.' >&2; \
@@ -812,7 +801,7 @@ npm-deps/images/prune: guard-npm-deps-build-fingerprint-valid
 	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
 	flock 9; \
 	current_fingerprint="$$( \
-		$(NPM_DEPS_BUILD_FINGERPRINTER) . '$(DOCKER_BASE_IMAGE_NODE)' \
+		$(NPM_DEPS_BUILD_FINGERPRINTER) fingerprint . '$(DOCKER_BASE_IMAGE_NODE)' \
 	)"; \
 	if [[ ! "$$current_fingerprint" =~ ^[0-9a-f]{64}$$ ]]; then \
 		printf '%s\n' 'Cannot derive the current dependency image identity for pruning.' >&2; \

@@ -21,9 +21,11 @@ case "$current_suffix" in
 esac
 
 inventory="$(mktemp)"
+unsorted_inventory="$(mktemp)"
 admitted="$(mktemp)"
-trap 'rm -f "$inventory" "$admitted"' EXIT
-docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=${prefix}*" >"$inventory"
+trap 'rm -f "$inventory" "$unsorted_inventory" "$admitted"' EXIT
+docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=${prefix}*" >"$unsorted_inventory"
+LC_ALL=C sort "$unsorted_inventory" >"$inventory"
 
 # Admit the whole namespace before deleting anything so malformed ownership
 # cannot turn a partial cleanup into apparent success.

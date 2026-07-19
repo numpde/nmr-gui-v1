@@ -5,7 +5,10 @@ repo_root="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
 cd "$repo_root"
 
 context="${NMR_DOCKER_CONTEXT:-$(docker context show)}"
-suffix="$$"
+nonce_path="$(mktemp)"
+run_nonce="$(printf '%s' "${nonce_path##*.}" | tr '[:upper:]' '[:lower:]')"
+rm -f "$nonce_path"
+suffix="$$-$run_nonce"
 network="nmr-gui-rehearsal-$suffix"
 dev_local_project="nmr-gui-rehearsal-dev-local-$suffix"
 dev_project="nmr-gui-rehearsal-dev-$suffix"
@@ -178,7 +181,9 @@ current_npm_deps_image="$(DOCKER_CONTEXT="$context" \
 run_make integration/dev/down
 run_make integration/dev/down
 
-obsolete_fingerprint="0000000000000000000000000000000000000000000000000000000000000001"
+fixture_digest_line="$(printf '%s' "obsolete-npm-deps-$repo_root-$suffix" | sha256sum)"
+obsolete_fingerprint="1${fixture_digest_line%% *}"
+obsolete_fingerprint="${obsolete_fingerprint%?}"
 obsolete_npm_deps_image="nmr-gui/npm-deps:inputs-$obsolete_fingerprint"
 npm_deps_fixture_container="$(DOCKER_CONTEXT="$context" docker create "$fixture_image")"
 DOCKER_CONTEXT="$context" docker commit \
@@ -201,19 +206,26 @@ if DOCKER_CONTEXT="$context" docker image inspect "$obsolete_npm_deps_image" >/d
 fi
 obsolete_npm_deps_image=""
 DOCKER_CONTEXT="$context" docker image inspect "$npm_deps_fixture_alias" >/dev/null
-DOCKER_CONTEXT="$context" docker image rm "$npm_deps_fixture_alias" >/dev/null
-npm_deps_fixture_alias=""
 
-malformed_fingerprint="0000000000000000000000000000000000000000000000000000000000000002"
+fixture_digest_line="$(printf '%s' "malformed-npm-deps-$repo_root-$suffix" | sha256sum)"
+malformed_fingerprint="f${fixture_digest_line%% *}"
+malformed_fingerprint="${malformed_fingerprint%?}"
 malformed_npm_deps_image="nmr-gui/npm-deps:inputs-$malformed_fingerprint"
 DOCKER_CONTEXT="$context" docker image tag "$current_npm_deps_image" "$malformed_npm_deps_image"
+obsolete_npm_deps_image="nmr-gui/npm-deps:inputs-$obsolete_fingerprint"
+DOCKER_CONTEXT="$context" docker image tag "$npm_deps_fixture_alias" "$obsolete_npm_deps_image"
 if run_make npm-deps/images/prune >/dev/null 2>&1; then
   printf '%s\n' 'Dependency image pruning accepted an incoherent fingerprint alias.' >&2
   exit 1
 fi
 DOCKER_CONTEXT="$context" docker image inspect "$malformed_npm_deps_image" >/dev/null
+DOCKER_CONTEXT="$context" docker image inspect "$obsolete_npm_deps_image" >/dev/null
+DOCKER_CONTEXT="$context" docker image rm "$obsolete_npm_deps_image" >/dev/null
+obsolete_npm_deps_image=""
 DOCKER_CONTEXT="$context" docker image rm "$malformed_npm_deps_image" >/dev/null
 malformed_npm_deps_image=""
+DOCKER_CONTEXT="$context" docker image rm "$npm_deps_fixture_alias" >/dev/null
+npm_deps_fixture_alias=""
 
 NMR_TOPOLOGY=web run_make integration/web/up
 NMR_TOPOLOGY=web run_make integration/web/status

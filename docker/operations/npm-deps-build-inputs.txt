@@ -1,0 +1,7 @@
+app/package.json
+app/package-lock.json
+docker/operations/npm-deps-build-inputs.txt
+docker/operations/npm-deps-build-fingerprint.sh
+docker/containers/npm-deps/Dockerfile
+docker/compose/npm-deps.build-from-package-lock.yml
+docker/compose/npm-deps.shared-egress.yml

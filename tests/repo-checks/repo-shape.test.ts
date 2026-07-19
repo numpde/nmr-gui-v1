@@ -4,14 +4,13 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   appendFileSync,
-  copyFileSync,
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
-  statSync
+  statSync,
+  writeFileSync
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -650,6 +649,7 @@ describe("repository shape", () => {
     expect(listDir("docker/operations")).toEqual([
       "integration_state.py",
       "npm-deps-build-fingerprint.sh",
+      "npm-deps-build-inputs.txt",
       "prune-unused-admitted-web-images.sh",
       "prune-unused-npm-deps-images.sh",
       "remove-unused-admitted-web-image.sh"
@@ -1069,8 +1069,8 @@ describe("repository shape", () => {
       "$(DOCKER_BASE_IMAGE_NODE)",
       "$(DOCKER_BASE_IMAGE_NGINX)"
     ]);
-    expect(makeSimpleVariables(makefile).get("NPM_DEPS_IMAGE")).toBe(
-      "$(NPM_DEPS_IMAGE_PREFIX)$(NPM_DEPS_BUILD_FINGERPRINT)"
+    expect(makefile).toContain(
+      "override NPM_DEPS_IMAGE := $(NPM_DEPS_IMAGE_PREFIX)$(NPM_DEPS_BUILD_FINGERPRINT)"
     );
     expect(makefile).toContain(
       "override NPM_DEPS_IMAGE_PREFIX := nmr-gui/npm-deps:inputs-"
@@ -1080,7 +1080,7 @@ describe("repository shape", () => {
       `override NPM_DEPS_BUILD_FINGERPRINTER := ${fingerprintCommand}`
     );
     expect(makefile).toContain(
-      "override NPM_DEPS_BUILD_FINGERPRINT = $(shell $(NPM_DEPS_BUILD_FINGERPRINTER) . '$(DOCKER_BASE_IMAGE_NODE)')"
+      "override NPM_DEPS_BUILD_FINGERPRINT := $(shell $(NPM_DEPS_BUILD_FINGERPRINTER) fingerprint . '$(DOCKER_BASE_IMAGE_NODE)')"
     );
     expect(makeSimpleVariables(makefile).get("WEB_IMAGE")).toBe(
       "nmr-gui/web:built-from-source"
@@ -1127,18 +1127,11 @@ describe("repository shape", () => {
       "API_CONTRACT_UPDATE_LOCK = $(CURDIR)/.make/locks/api-contract-update.lock"
     );
     const fingerprintSource = readRepoFile(fingerprintCommand);
-    for (const inputPath of [
-      "app/package.json",
-      "app/package-lock.json",
-      "docker/operations/npm-deps-build-fingerprint.sh",
-      "docker/containers/npm-deps/Dockerfile",
-      "docker/compose/npm-deps.build-from-package-lock.yml",
-      "docker/compose/npm-deps.shared-egress.yml"
-    ]) {
-      expect(fingerprintSource).toContain(inputPath);
-    }
+    expect(fingerprintSource).toContain("docker/operations/npm-deps-build-inputs.txt");
+    expect(fingerprintSource).toContain("fingerprint)");
+    expect(fingerprintSource).toContain("capture)");
     expect(fingerprintSource).toContain("DOCKER_BASE_IMAGE_NODE");
-    expect(makefile).toMatch(/^override NPM_DEPS_BUILD_FINGERPRINT\s*=/m);
+    expect(makefile).toMatch(/^override NPM_DEPS_BUILD_FINGERPRINT\s*:=/m);
     expect(makefile).toContain(
       "override NPM_DEPS_BUILD_FINGERPRINT_LABEL := io.github.numpde.nmr-gui.npm-deps-build-fingerprint"
     );
@@ -1477,27 +1470,18 @@ describe("repository shape", () => {
 
   it("derives the dependency image identity from every governed input", () => {
     const helper = repoPath("docker/operations/npm-deps-build-fingerprint.sh");
-    const governedInputs = [
-      "app/package.json",
-      "app/package-lock.json",
-      "docker/operations/npm-deps-build-fingerprint.sh",
-      "docker/containers/npm-deps/Dockerfile",
-      "docker/compose/npm-deps.build-from-package-lock.yml",
-      "docker/compose/npm-deps.shared-egress.yml"
-    ];
+    const governedInputs = readRepoFile("docker/operations/npm-deps-build-inputs.txt")
+      .trim()
+      .split("\n");
     const nodeImage = "node:test@sha256:baseline";
     const tempDir = mkdtempSync(path.join(os.tmpdir(), "nmr-npm-deps-fingerprint-"));
     const copyInputs = (name: string): string => {
       const root = path.join(tempDir, name);
-      for (const input of governedInputs) {
-        const destination = path.join(root, input);
-        mkdirSync(path.dirname(destination), { recursive: true });
-        copyFileSync(repoPath(input), destination);
-      }
+      execFileSync(helper, ["capture", repoRoot, root]);
       return root;
     };
     const fingerprint = (root: string, image = nodeImage): string =>
-      execFileSync(helper, [root, image], { encoding: "utf8" }).trim();
+      execFileSync(helper, ["fingerprint", root, image], { encoding: "utf8" }).trim();
 
     try {
       const baselineRoot = copyInputs("baseline");
@@ -1505,16 +1489,33 @@ describe("repository shape", () => {
       const baseline = fingerprint(baselineRoot);
       expect(fingerprint(relocatedRoot)).toBe(baseline);
 
-      for (const [index, input] of governedInputs.entries()) {
+      for (const [index, input] of governedInputs
+        .filter((path) => !path.endsWith("npm-deps-build-inputs.txt"))
+        .entries()) {
         const changedRoot = copyInputs(`changed-${index}`);
         appendFileSync(path.join(changedRoot, input), "\n# fingerprint probe\n");
         expect(fingerprint(changedRoot), input).not.toBe(baseline);
       }
+      const extendedSource = copyInputs("extended-source");
+      const extraInput = "app/fingerprint-probe.txt";
+      writeFileSync(path.join(extendedSource, extraInput), "declared input\n");
+      appendFileSync(
+        path.join(extendedSource, "docker/operations/npm-deps-build-inputs.txt"),
+        extraInput
+      );
+      const extendedCapture = path.join(tempDir, "extended-capture");
+      execFileSync(helper, ["capture", extendedSource, extendedCapture]);
+      expect(readFileSync(path.join(extendedCapture, extraInput), "utf8")).toBe(
+        "declared input\n"
+      );
+      const extendedFingerprint = fingerprint(extendedCapture);
+      appendFileSync(path.join(extendedCapture, extraInput), "changed\n");
+      expect(fingerprint(extendedCapture)).not.toBe(extendedFingerprint);
       expect(fingerprint(baselineRoot, `${nodeImage}-changed`)).not.toBe(baseline);
 
       const incompleteRoot = copyInputs("incomplete");
       rmSync(path.join(incompleteRoot, governedInputs[0]!));
-      const missingInput = spawnSync(helper, [incompleteRoot, nodeImage], {
+      const missingInput = spawnSync(helper, ["fingerprint", incompleteRoot, nodeImage], {
         encoding: "utf8"
       });
       expect(missingInput.status).not.toBe(0);
@@ -2453,8 +2454,8 @@ describe("repository shape", () => {
       ]
     ]);
 
-    expect(makeSimpleVariables(makefile).get("NPM_DEPS_IMAGE")).toBe(
-      "$(NPM_DEPS_IMAGE_PREFIX)$(NPM_DEPS_BUILD_FINGERPRINT)"
+    expect(makefile).toContain(
+      "override NPM_DEPS_IMAGE := $(NPM_DEPS_IMAGE_PREFIX)$(NPM_DEPS_BUILD_FINGERPRINT)"
     );
     expect(makeSimpleVariables(makefile).get("WEB_IMAGE")).toBe(
       "nmr-gui/web:built-from-source"
