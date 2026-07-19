@@ -16,6 +16,9 @@ import {
   importClientSigningJson,
   type ImportedSigningCredential
 } from "../../auth/client-signing-credential";
+import {
+  browserRememberedSigningCredentialStore
+} from "../../auth/remembered-signing-credential";
 import { redactText } from "../../diagnostics/redaction";
 import {
   buildRfc9421SigningMaterial,
@@ -95,6 +98,10 @@ import {
   startCredentialImport,
   type CredentialImportWorkflow
 } from "./credential-import-workflow";
+import {
+  useCredentialPersistence,
+  type CredentialPersistenceState
+} from "./credential-persistence";
 import {
   createJobCancellationRuntime,
   discardJobCancellationEvidence,
@@ -396,6 +403,7 @@ function soleItemWhenComplete<T>(
 
 const DEFAULT_WORKSPACE_PORTS = {
   importClientSigningJson,
+  rememberedSigningCredentialStore: browserRememberedSigningCredentialStore,
   buildSigningMaterial: buildRfc9421SigningMaterial,
   signSigningMaterial: signRfc9421SigningMaterial,
   buildAuthenticationVerificationUrl,
@@ -556,6 +564,7 @@ export function NmrWorkspace({
     revision: 0
   });
   const { credential, revision: credentialRevision } = credentialContext;
+  const [rememberAfterImport, setRememberAfterImport] = useState(false);
   const {
     state: credentialImport,
     read: readCredentialImport,
@@ -719,7 +728,8 @@ export function NmrWorkspace({
   function credentialChangeIsLocked(): boolean {
     return jobCreateLocksCredential(readJobCreate()) ||
       jobCancellationLocksCredential(readJobCancellation()) ||
-      jobDescriptionUpdateLocksContext(readJobDescriptionUpdate());
+      jobDescriptionUpdateLocksContext(readJobDescriptionUpdate()) ||
+      credentialPersistence.busy;
   }
   const {
     state: jobCreateObservation,
@@ -1178,6 +1188,29 @@ export function NmrWorkspace({
     [workspacePorts]
   );
 
+  function installCredential(imported: ImportedSigningCredential) {
+    const credential = admitApiSigningCredential(imported);
+    invalidateSignedResults("credential-change");
+    reviseCredentialContext((current) => ({
+      credential,
+      revision: current.revision + 1
+    }));
+    reviseJobCreateRuntime((current) =>
+      ensureJobCreateRuntimeIdentity(current, createJobSubmissionIdentity)
+    );
+    return credential;
+  }
+
+  const credentialPersistence = useCredentialPersistence({
+    apiOrigin: apiClient.origin,
+    credential,
+    store: ports.rememberedSigningCredentialStore,
+    onRestore: (remembered) => {
+      installCredential(remembered);
+      publishCredentialImport({ status: "closed" });
+    }
+  });
+
   function invalidateSignedResults(
     reason: "credential-change" | "origin-change"
   ) {
@@ -1459,6 +1492,9 @@ export function NmrWorkspace({
     expectedGeneration?: number
   ) {
     if (credentialChangeIsLocked()) return;
+    // Manual import supersedes an in-flight browser restore so neither source
+    // can replace the credential selected by the later user action.
+    credentialPersistence.supersedeRestore();
     const generation = expectedGeneration ?? importGeneration.current + 1;
     importGeneration.current = generation;
     publishCredentialImport(startCredentialImport(
@@ -1479,19 +1515,17 @@ export function NmrWorkspace({
       if (importGeneration.current !== generation) {
         return;
       }
-      invalidateSignedResults("credential-change");
-      reviseCredentialContext((current) => ({
-        credential: admitApiSigningCredential(imported),
-        revision: current.revision + 1
-      }));
-      reviseJobCreateRuntime((current) =>
-        ensureJobCreateRuntimeIdentity(current, createJobSubmissionIdentity)
-      );
+      const admitted = installCredential(imported);
       publishCredentialImport(completeCredentialImport(
         readCredentialImport()
       ));
       resetFileInput();
       focusAfterImportRef.current = "replace";
+      if (rememberAfterImport) {
+        void credentialPersistence.remember(admitted);
+      } else {
+        void credentialPersistence.keepSessionOnly(admitted);
+      }
     } catch (error) {
       if (importGeneration.current !== generation) {
         return;
@@ -1593,19 +1627,33 @@ export function NmrWorkspace({
     void importCredentialText(draft);
   }
 
-  function forgetCredential() {
+  async function forgetCredential() {
     if (
       credentialChangeIsLocked() ||
       readCredentialContext().credential === null
     ) return;
+    // Keep the live credential until durable deletion succeeds; otherwise a
+    // reload could restore authority that the UI claimed to have forgotten.
+    if (!await credentialPersistence.forget()) return;
     invalidateSignedResults("credential-change");
     reviseCredentialContext((current) => ({
       credential: null,
       revision: current.revision + 1
     }));
     publishCredentialImport(openCredentialImport());
+    setRememberAfterImport(false);
     resetFileInput();
     focusAfterImportRef.current = "paste";
+  }
+
+  function rememberCurrentCredential() {
+    const current = readCredentialContext().credential;
+    if (
+      current === null ||
+      credentialChangeIsLocked() ||
+      credentialPersistence.busy
+    ) return;
+    void credentialPersistence.remember(current);
   }
 
   async function verifyAuthentication() {
@@ -3292,10 +3340,7 @@ export function NmrWorkspace({
   });
   const cancellationRetryBlock =
     currentJobCancellationRetryBlock(currentCancellationAuthority);
-  const credentialChangeLocked =
-    jobCreateLocksCredential(jobCreate) ||
-    jobCancellationLocksCredential(jobCancellation) ||
-    jobDescriptionUpdateLocksContext(jobDescriptionUpdate);
+  const credentialChangeLocked = credentialChangeIsLocked();
   const tabLocalMutationRecovery =
     jobCreateHasTabLocalRecovery(jobCreate) ||
     hasUnresolvedJobCancellationEvidence(jobCancellation) ||
@@ -3308,6 +3353,8 @@ export function NmrWorkspace({
     [syncUnloadRecoveryListener]
   );
   const currentJobCreateDraft = jobCreateDraft(jobCreate);
+  const credentialRemembered = credentialPersistence.remembered;
+  const credentialPersistenceBusy = credentialPersistence.busy;
 
   return (
     <section className="diagnostic-panel" aria-labelledby="app-title">
@@ -3333,9 +3380,10 @@ export function NmrWorkspace({
             }
           >
             <p id="credential-trust" className="credential-trust-statement">
-              Your private signing key stays only in this page's memory until
-              refresh or close. Paste credential JSON to import it immediately,
-              or choose a file. The key is never stored or sent to the API.
+              Paste credential JSON to import it immediately, or choose a file.
+              By default the private key stays only in this page's memory. If
+              you choose to remember it, this browser stores the non-extractable
+              signing key; the JSON and PEM are never stored or sent to the API.
             </p>
             <p
               id="credential-import-status"
@@ -3344,7 +3392,8 @@ export function NmrWorkspace({
             >
               {credentialImportStatus(
                 credential,
-                credentialImport
+                credentialImport,
+                credentialPersistence.state
               )}
             </p>
             {credential === null || credentialImportOpen ? (
@@ -3374,6 +3423,17 @@ export function NmrWorkspace({
                     />
                   </label>
                   <div className="credential-actions">
+                    <label className="checkbox-field">
+                      <input
+                        type="checkbox"
+                        checked={rememberAfterImport}
+                        onChange={(event) =>
+                          setRememberAfterImport(event.currentTarget.checked)
+                        }
+                        disabled={importing || credentialChangeLocked}
+                      />
+                      Remember this credential in this browser
+                    </label>
                     <button
                       type="button"
                       className="primary-button"
@@ -3409,7 +3469,11 @@ export function NmrWorkspace({
                   </div>
                   <div>
                     <dt>Signing</dt>
-                    <dd>Ed25519 ready / session-only</dd>
+                    <dd>
+                      {credentialRemembered
+                        ? "Ed25519 ready / remembered in this browser"
+                        : "Ed25519 ready / this session only"}
+                    </dd>
                   </div>
                 </dl>
                 <details>
@@ -3432,6 +3496,20 @@ export function NmrWorkspace({
                   </dl>
                 </details>
                 <div className="credential-actions">
+                  {!credentialRemembered ? (
+                    <button
+                      type="button"
+                      className="primary-button"
+                      onClick={rememberCurrentCredential}
+                      disabled={
+                        credentialChangeLocked || credentialPersistenceBusy
+                      }
+                    >
+                      {credentialPersistence.state.status === "saving"
+                        ? "Remembering credential"
+                        : "Remember in this browser"}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className="secondary-button"
@@ -3447,8 +3525,10 @@ export function NmrWorkspace({
                   <button
                     type="button"
                     className="secondary-button"
-                    onClick={forgetCredential}
-                    disabled={credentialChangeLocked}
+                    onClick={() => void forgetCredential()}
+                    disabled={
+                      credentialChangeLocked || credentialPersistenceBusy
+                    }
                     aria-describedby={
                       credentialChangeLocked ? "credential-change-lock" : undefined
                     }
@@ -3464,6 +3544,11 @@ export function NmrWorkspace({
                 ) : null}
               </fieldset>
             )}
+            {credentialPersistence.state.status === "error" ? (
+              <p className="message-error" role="alert">
+                {credentialPersistence.state.message}
+              </p>
+            ) : null}
             {importError !== null ? (
               <p id="credential-import-error" className="message-error credential-import-message" role="alert">
                 {importError}
@@ -5980,8 +6065,12 @@ function credentialDocumentTooLargeMessage(): string {
 
 function credentialImportStatus(
   credential: ImportedSigningCredential | null,
-  workflow: CredentialImportWorkflow
+  workflow: CredentialImportWorkflow,
+  persistence: CredentialPersistenceState
 ): string {
+  if (credential === null && persistence.status === "checking") {
+    return "Checking this browser for a remembered credential.";
+  }
   if (workflow.status === "importing") {
     return "Importing credential.";
   }
