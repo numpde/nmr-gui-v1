@@ -208,7 +208,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
 
-    expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("principal:nmr-dev").length).toBeGreaterThan(0);
     expect(screen.getByText("oFCDfYUHBYLM9zlLCYiEfMMSy4glm4lImfbyOc8XkaU")).toBeTruthy();
     expect(buildSigningMaterial).not.toHaveBeenCalled();
     expect(
@@ -257,9 +257,11 @@ describe("NMR workspace credential and signed workflows", () => {
 
     const status = screen.getByText("Load projects and choose one to list jobs.");
     const listJobs = screen.getByRole("button", { name: "List jobs" });
-    expect((listJobs as HTMLButtonElement).disabled).toBe(true);
+    expect((listJobs as HTMLButtonElement).disabled).toBe(false);
+    expect(listJobs.getAttribute("aria-disabled")).toBe("true");
     expect(listJobs.getAttribute("aria-describedby")).toBe(status.id);
-    expect(listJobs.getAttribute("aria-busy")).toBe("false");
+    listJobs.focus();
+    expect(document.activeElement).toBe(listJobs);
   });
 
   it("admits only one authentication verification command per running request", async () => {
@@ -595,7 +597,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByRole("alert").textContent).toContain("import failed");
     expect((screen.getByLabelText("Credential JSON") as HTMLTextAreaElement).value)
       .toBe("not-json");
-    expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("principal:nmr-dev").length).toBeGreaterThan(0);
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByLabelText("Credential JSON")).toBeNull();
@@ -1683,10 +1685,8 @@ describe("NMR workspace credential and signed workflows", () => {
 
     expect((screen.getByLabelText("Analysis kind") as HTMLSelectElement).value)
       .toBe("");
-    expect(
-      (screen.getByRole("button", { name: "Create job" }) as HTMLButtonElement)
-        .disabled
-    ).toBe(true);
+    expect(screen.getByRole("button", { name: "Create job" })
+      .getAttribute("aria-disabled")).toBe("true");
   });
 
   it("aborts job-list synchronously on project_ref edits and suppresses stale errors and logs", async () => {
@@ -1975,7 +1975,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(runJobCreate).not.toHaveBeenCalled();
   });
 
-  it("blocks invalid job-create specification JSON before signing", async () => {
+  it("blocks an invalid analysis input before signing", async () => {
     const user = userEvent.setup();
     const signSigningMaterial = vi.fn<typeof signRfc9421SigningMaterial>(signRfc9421SigningMaterial);
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
@@ -2133,9 +2133,9 @@ describe("NMR workspace credential and signed workflows", () => {
       ).toBeTruthy();
     });
     expect(
-      (screen.getByLabelText("specification JSON") as HTMLTextAreaElement).value
+      (screen.getByLabelText("Analysis input (JSON for the current API)") as HTMLTextAreaElement).value
     ).toBe(specificationJson);
-    fireEvent.change(screen.getByLabelText("specification JSON"), {
+    fireEvent.change(screen.getByLabelText("Analysis input (JSON for the current API)"), {
       target: { value: "{}" }
     });
     expect((screen.getByLabelText("job_ref") as HTMLInputElement).value).toBe(
@@ -2166,7 +2166,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
-    fireEvent.change(screen.getByLabelText("specification JSON"), {
+    fireEvent.change(screen.getByLabelText("Analysis input (JSON for the current API)"), {
       target: { value: JSON.stringify({ payload: "x".repeat(65536) }) }
     });
     await user.click(screen.getByRole("button", { name: "Create job" }));
@@ -2302,7 +2302,7 @@ describe("NMR workspace credential and signed workflows", () => {
       .toBe(true);
     const frozenJobRef = screen.getByLabelText("job_ref") as HTMLInputElement;
     const frozenSpecification = screen.getByLabelText(
-      "specification JSON"
+      "Analysis input (JSON for the current API)"
     ) as HTMLTextAreaElement;
     expect(frozenJobRef.disabled).toBe(false);
     expect(frozenJobRef.readOnly).toBe(true);
@@ -2344,7 +2344,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(
       (screen.getByLabelText("Analysis kind") as HTMLSelectElement).value
     ).toBe("nmr");
-    expect((screen.getByLabelText("specification JSON") as HTMLTextAreaElement).value)
+    expect((screen.getByLabelText("Analysis input (JSON for the current API)") as HTMLTextAreaElement).value)
       .toBe(JSON.stringify({ charge: 0, basis: "sto-3g" }));
     const createNext = screen.getByRole("button", { name: "Create job" });
     expect(createNext).toBeTruthy();
@@ -2482,7 +2482,7 @@ describe("NMR workspace credential and signed workflows", () => {
         .value
     ).toContain('"requestId": "request:job-create-503"');
     const frozenSpecification = screen.getByLabelText(
-      "specification JSON"
+      "Analysis input (JSON for the current API)"
     ) as HTMLTextAreaElement;
     expect(frozenSpecification.disabled).toBe(false);
     expect(frozenSpecification.readOnly).toBe(true);
@@ -2751,7 +2751,7 @@ describe("NMR workspace credential and signed workflows", () => {
       screen.getByRole("button", { name: "Try same submission again" })
     );
 
-    fireEvent.change(screen.getByLabelText("specification JSON"), {
+    fireEvent.change(screen.getByLabelText("Analysis input (JSON for the current API)"), {
       target: { value: JSON.stringify({ charge: 1 }) }
     });
 
@@ -2873,12 +2873,14 @@ describe("NMR workspace credential and signed workflows", () => {
     expect((screen.getByRole("button", {
       name: "Resume same submission"
     }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole("button", {
+    const startDifferent = screen.getByRole("button", {
       name: "Start different submission"
-    }) as HTMLButtonElement).disabled).toBe(false);
-    expect(document.activeElement).toBe(screen.getByRole("button", {
-      name: "Start different submission"
-    }));
+    });
+    expect((startDifferent as HTMLButtonElement).disabled).toBe(false);
+    expect(document.activeElement).toBe(startDifferent);
+    const warning = screen.getByText(/The earlier Job may already exist/);
+    expect(warning.getAttribute("role")).toBe("alert");
+    expect(startDifferent.getAttribute("aria-describedby")).toBe(warning.id);
     expect(screen.getByText(/or start a different submission here/)).toBeTruthy();
 
     rerender(
@@ -2951,13 +2953,12 @@ describe("NMR workspace credential and signed workflows", () => {
     expect((screen.getByLabelText("operation_ref") as HTMLInputElement).value)
       .toBe("operation:two");
     const specification = screen.getByLabelText(
-      "specification JSON"
+      "Analysis input (JSON for the current API)"
     ) as HTMLTextAreaElement;
     expect(specification.readOnly).toBe(false);
     expect(document.activeElement).toBe(specification);
-    expect((screen.getByRole("button", {
-      name: "Create job"
-    }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Create job" })
+      .getAttribute("aria-disabled")).toBe("true");
     expect(screen.queryByLabelText(
       "Unresolved Job submission evidence"
     )).toBeNull();
@@ -3438,7 +3439,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect((screen.getByLabelText("operation_ref") as HTMLInputElement).value)
       .toBe("operation:two");
     const specification = screen.getByLabelText(
-      "specification JSON"
+      "Analysis input (JSON for the current API)"
     ) as HTMLTextAreaElement;
     expect(document.activeElement).toBe(specification);
     expect(screen.queryByLabelText(
@@ -3830,7 +3831,11 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Load projects" }));
 
     const create = screen.getByRole("button", { name: "Create job" }) as HTMLButtonElement;
-    expect(create.disabled).toBe(true);
+    expect(create.getAttribute("aria-disabled")).toBe("true");
+    const reason = screen.getByText(
+      "Wait for Project loading to finish before creating a Job."
+    );
+    expect(create.getAttribute("aria-describedby")).toBe(reason.id);
     await user.click(create);
     expect(runJobCreate).not.toHaveBeenCalled();
   });
@@ -4030,11 +4035,11 @@ describe("NMR workspace credential and signed workflows", () => {
       (screen.getByLabelText("Analysis kind") as HTMLSelectElement).disabled
     ).toBe(true);
     expect(
-      (screen.getByLabelText("specification JSON") as HTMLTextAreaElement).readOnly
+      (screen.getByLabelText("Analysis input (JSON for the current API)") as HTMLTextAreaElement).readOnly
     ).toBe(true);
     await user.selectOptions(projectRefInput, "project:next");
     const specification = screen.getByLabelText(
-      "specification JSON"
+      "Analysis input (JSON for the current API)"
     ) as HTMLTextAreaElement;
     const frozenSpecification = specification.value;
     specification.focus();
@@ -4083,7 +4088,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const create = screen.getByRole("button", {
       name: "Create job"
     }) as HTMLButtonElement;
-    expect(create.disabled).toBe(true);
+    expect(create.getAttribute("aria-disabled")).toBe("true");
     await user.click(create);
     expect(runJobCreate).not.toHaveBeenCalled();
 
@@ -4121,7 +4126,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const create = screen.getByRole("button", {
       name: "Create job"
     }) as HTMLButtonElement;
-    expect(create.disabled).toBe(true);
+    expect(create.getAttribute("aria-disabled")).toBe("true");
     await user.click(create);
     expect(runJobCreate).not.toHaveBeenCalled();
   });
@@ -4171,7 +4176,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect((screen.getByLabelText("job_ref") as HTMLInputElement).readOnly)
       .toBe(true);
     const stoppedSpecification = screen.getByLabelText(
-      "specification JSON"
+      "Analysis input (JSON for the current API)"
     ) as HTMLTextAreaElement;
     expect(stoppedSpecification.disabled).toBe(false);
     expect(stoppedSpecification.readOnly).toBe(true);
@@ -4218,11 +4223,11 @@ describe("NMR workspace credential and signed workflows", () => {
       .not.toBe(originalJobRef);
     expect((screen.getByLabelText("operation_ref") as HTMLInputElement).value)
       .toBe("operation:two");
-    expect((screen.getByLabelText("specification JSON") as HTMLTextAreaElement).value)
+    expect((screen.getByLabelText("Analysis input (JSON for the current API)") as HTMLTextAreaElement).value)
       .toBe(JSON.stringify({ charge: 0, basis: "sto-3g" }));
     expect(screen.getByRole("button", { name: "Create job" })).toBeTruthy();
     expect(document.activeElement).toBe(
-      screen.getByLabelText("specification JSON")
+      screen.getByLabelText("Analysis input (JSON for the current API)")
     );
     expect(screen.queryByLabelText(
       "Unresolved Job submission evidence"
@@ -4354,10 +4359,8 @@ describe("NMR workspace credential and signed workflows", () => {
     });
 
     expect(getCreateJobSection().getByText("Not selected")).toBeTruthy();
-    expect(
-      (screen.getByRole("button", { name: "Create job" }) as HTMLButtonElement)
-        .disabled
-    ).toBe(true);
+    expect(screen.getByRole("button", { name: "Create job" })
+      .getAttribute("aria-disabled")).toBe("true");
 
     await user.selectOptions(analysisKindSelect, "nmr");
 
@@ -4697,9 +4700,11 @@ describe("NMR workspace credential and signed workflows", () => {
     await selectProjectScope(user);
     await user.click(screen.getByRole("button", { name: "List jobs" }));
 
-    await user.click(await screen.findByLabelText(/job:first/));
+    const selected = await screen.findByLabelText(/job:first/);
+    await user.click(selected);
 
     const details = screen.getByRole("region", { name: "Selected Job details" });
+    expect(selected.getAttribute("aria-controls")).toBe(details.id);
     expect(within(details).getByText("job:first")).toBeTruthy();
     expect((within(details).getByLabelText(
       "Human description"
@@ -5116,9 +5121,8 @@ describe("NMR workspace credential and signed workflows", () => {
     signSigningMaterial.mockImplementationOnce(() => new Promise<never>(() => {}));
     await user.click(screen.getByRole("button", { name: "Save description" }));
     await screen.findByText("Preparing description update.");
-    expect((screen.getByRole("button", {
-      name: "List jobs"
-    }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "List jobs" })
+      .getAttribute("aria-disabled")).toBe("true");
     expect(screen.getByText(
       "Finish preparing the description update before refreshing Jobs."
     )).toBeTruthy();
@@ -5251,6 +5255,12 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(loading).toBe(loadMore);
     expect((loading as HTMLButtonElement).disabled).toBe(true);
     expect(document.activeElement).toBe(loading);
+    const refreshJobs = screen.getByRole("button", { name: "List jobs" });
+    const refreshReason = screen.getByText(
+      "Wait for the current Jobs request to finish."
+    );
+    expect(refreshJobs.getAttribute("aria-disabled")).toBe("true");
+    expect(refreshJobs.getAttribute("aria-describedby")).toBe(refreshReason.id);
     expect((saveDescription as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(saveDescription);
     expect(runJobDescriptionUpdate).not.toHaveBeenCalled();
@@ -8101,7 +8111,7 @@ async function enterJobCreateFormWithValues(
     target: { value: values.description ?? "Proton reference calculation" }
   });
   const specification = screen.getByLabelText(
-    "specification JSON"
+    "Analysis input (JSON for the current API)"
   ) as HTMLTextAreaElement;
   fireEvent.change(specification, { target: { value: values.specificationJson } });
 }

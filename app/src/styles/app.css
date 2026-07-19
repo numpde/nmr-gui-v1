@@ -175,7 +175,7 @@ h1 {
   cursor: pointer;
 }
 
-.primary-button:not(:disabled):hover {
+.primary-button:not(:disabled):not([aria-disabled="true"]):hover {
   background: #184b73;
 }
 

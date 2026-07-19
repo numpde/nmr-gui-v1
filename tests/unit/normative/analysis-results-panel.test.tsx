@@ -73,6 +73,29 @@ afterEach(() => {
 });
 
 describe("AnalysisResultsPanel", () => {
+  it("keeps a blocked refresh reachable and explains why it cannot run", async () => {
+    const user = userEvent.setup();
+    const onRefresh = vi.fn();
+    render(
+      <AnalysisResultsPanel
+        currentJobScope={undefined}
+        listState={{ status: "idle" }}
+        readState={{ status: "idle" }}
+        disabled={false}
+        {...handlers}
+        onRefresh={onRefresh}
+      />
+    );
+    const refresh = screen.getByRole("button", { name: "Refresh results" });
+    expect(refresh.getAttribute("aria-disabled")).toBe("true");
+    expect(refresh.getAttribute("aria-describedby"))
+      .toBe(screen.getByText("Select a Job to inspect accepted results.").id);
+    refresh.focus();
+    expect(document.activeElement).toBe(refresh);
+    await user.click(refresh);
+    expect(onRefresh).not.toHaveBeenCalled();
+  });
+
   it("states an empty accepted-result set truthfully", () => {
     render(
       <AnalysisResultsPanel

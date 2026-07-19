@@ -10,6 +10,7 @@ import {
 import { useFocusOwnership } from "../focus-ownership";
 import { RelativeTime } from "../RelativeTime";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
+import { AdmittedButton } from "../../ui/AdmittedButton";
 import {
   sameJobRequestScope,
   type JobRequestScope
@@ -110,37 +111,36 @@ export function AnalysisResultsPanel({
   }
   const publishedRetryTarget = analysisResultReadRetryTarget(listState, readState);
   const retryTarget = listCurrent ? publishedRetryTarget : undefined;
+  const refreshBlocked = disabled || selectedJobRef === null;
 
   return (
     <section className="analysis-results-panel" aria-label="Analysis results">
       <div className="analysis-results-heading">
         <div>
           <h3>Accepted results</h3>
-          <p>
+          <p id="analysis-results-scope-status">
             {selectedJobRef === null
               ? "Select a Job to inspect accepted results."
+              : disabled
+                ? "Wait for the Jobs refresh to finish before checking results."
               : <>Selected Job: <strong>{selectedJobRef}</strong></>}
           </p>
         </div>
-        <button
-          type="button"
+        <AdmittedButton
           className="secondary-button"
-          disabled={
-            disabled ||
-            selectedJobRef === null ||
-            visibleListState.status === "running"
-          }
-          aria-busy={
+          blocked={refreshBlocked}
+          busy={
             visibleListState.status === "running" &&
             visibleListState.loadingCursor === undefined
           }
+          aria-describedby="analysis-results-scope-status"
           onClick={onRefresh}
         >
           {visibleListState.status === "running" &&
           visibleListState.loadingCursor === undefined
             ? "Refreshing results"
             : "Refresh results"}
-        </button>
+        </AdmittedButton>
       </div>
 
       {visibleListState.status === "error" ? (

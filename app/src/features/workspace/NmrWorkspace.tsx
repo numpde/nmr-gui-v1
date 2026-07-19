@@ -7,6 +7,7 @@ import {
   useState
 } from "react";
 import type { ChangeEvent, ClipboardEvent } from "react";
+import { AdmittedButton } from "../../ui/AdmittedButton";
 
 import {
   CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES,
@@ -444,6 +445,24 @@ type JobListRefreshAdmission =
   | {
       status: "blocked";
       reason: "project-required" | "list-running" | "description-mutating";
+    };
+
+type JobCreateStartAdmission =
+  | {
+      status: "ready";
+      credential: ImportedSigningCredential;
+      scope: ProjectRequestScope;
+      workflow: JobCreateEditingWorkflow;
+    }
+  | {
+      status: "blocked";
+      reason:
+        | "credential-import"
+        | "credential-required"
+        | "project-loading"
+        | "project-required"
+        | "analysis-kind-required"
+        | "workflow-unavailable";
     };
 
 type AuthenticationVerificationState =
@@ -2833,36 +2852,25 @@ export function NmrWorkspace({
 
   function submitJobCreate(candidate: JobCreateWorkflow) {
     const currentCredential = readCredentialContext();
-    const currentProjectScope = readCurrentProjectScope();
-    const currentAnalysisKinds = readAnalysisKindDiscovery();
-    const kindTarget = candidate.tag === "editing" &&
-        candidate.draft.analysisKindRef !== null
-      ? analysisKindSelectionTarget(
-          currentAnalysisKinds,
-          candidate.draft.analysisKindRef
-        )
-      : undefined;
     const currentApiClient = apiClientRef.current;
-    if (
-      readCredentialImportOpen() ||
-      currentProjectScope === undefined ||
-      candidate.tag !== "editing" ||
-      readJobCreate() !== candidate ||
-      kindTarget === undefined ||
-      admitAnalysisKindSelection(
-        currentAnalysisKinds,
-        currentProjectScope,
-        kindTarget
-      ) === undefined ||
-      !credentialCanSign(currentCredential.credential, currentApiClient.origin)
-    ) return;
+    const admission = jobCreateStartAdmission({
+      workflow: candidate,
+      currentWorkflow: readJobCreate(),
+      credential: currentCredential.credential,
+      credentialImportOpen: readCredentialImportOpen(),
+      apiOrigin: currentApiClient.origin,
+      projectLoading: readProjectDiscovery().status === "running",
+      scope: readCurrentProjectScope(),
+      analysisKinds: readAnalysisKindDiscovery()
+    });
+    if (admission.status === "blocked") return;
     let prepared: PreparedJobCreateAttempt;
     try {
       prepared = prepareJobCreateContext({
-        actorRef: currentCredential.credential.principalRef,
+        actorRef: admission.credential.principalRef,
         apiClient: currentApiClient,
-        draft: candidate.draft,
-        projectRef: currentProjectScope.projectRef,
+        draft: admission.workflow.draft,
+        projectRef: admission.scope.projectRef,
         ports
       });
     } catch (error) {
@@ -2874,7 +2882,7 @@ export function NmrWorkspace({
       );
       return;
     }
-    const signing = beginJobCreateSigning(candidate, prepared);
+    const signing = beginJobCreateSigning(admission.workflow, prepared);
     if (!startJobCreateSigning(signing)) return;
     void executeJobCreateSigning(signing);
   }
@@ -3389,14 +3397,33 @@ export function NmrWorkspace({
                 <legend>Loaded credential</legend>
                 <dl className="preview-facts">
                   <div>
-                    <dt>Credential ID</dt>
-                    <dd>{credential.credentialId}</dd>
+                    <dt>Signing principal</dt>
+                    <dd>{credential.principalRef}</dd>
                   </div>
                   <div>
                     <dt>Signing</dt>
                     <dd>Ed25519 ready / session-only</dd>
                   </div>
                 </dl>
+                <details>
+                  <summary>Signing details</summary>
+                  <dl className="preview-facts">
+                    <div>
+                      <dt>Credential ID</dt>
+                      <dd>{credential.credentialId}</dd>
+                    </div>
+                    <div>
+                      <dt>Public key fingerprint</dt>
+                      <dd>{credential.publicKeyFingerprint}</dd>
+                    </div>
+                    {credential.ignoredDocumentKeys.length > 0 ? (
+                      <div>
+                        <dt>Ignored credential fields</dt>
+                        <dd>{credential.ignoredDocumentKeys.join(", ")}</dd>
+                      </div>
+                    ) : null}
+                  </dl>
+                </details>
                 <div className="credential-actions">
                   <button
                     type="button"
@@ -3885,6 +3912,16 @@ function WorkspacePanel({
       cancellationObservation
     );
   const selectedJobRef = selectedJobState?.target.selection ?? null;
+  const jobCreateStart = jobCreateStartAdmission({
+    workflow: jobCreate,
+    currentWorkflow: jobCreate,
+    credential: signingCredential,
+    credentialImportOpen,
+    apiOrigin,
+    projectLoading: projectDiscovery.status === "running",
+    scope: currentProjectScope,
+    analysisKinds: analysisKindDiscovery
+  });
 
   return (
     <section className="preview-panel" aria-label="NMR workspace">
@@ -3894,20 +3931,6 @@ function WorkspacePanel({
           <dt>Signing principal</dt>
           <dd>{currentPrincipalRef}</dd>
         </div>
-        <div>
-          <dt>Credential ID</dt>
-          <dd>{signingCredential.credentialId}</dd>
-        </div>
-        <div>
-          <dt>Public key fingerprint</dt>
-          <dd>{signingCredential.publicKeyFingerprint}</dd>
-        </div>
-        {signingCredential.ignoredDocumentKeys.length > 0 ? (
-          <div>
-            <dt>Ignored credential fields</dt>
-            <dd>{signingCredential.ignoredDocumentKeys.join(", ")}</dd>
-          </div>
-        ) : null}
       </dl>
       <div className="workflow-actions">
         <button
@@ -4029,16 +4052,21 @@ function WorkspacePanel({
           Describe this Job for people who will find it later. {JOB_DESCRIPTION_REQUIREMENTS}
         </span>
         <label className="preview-block">
-          <span>specification JSON</span>
+          <span>Analysis input (JSON for the current API)</span>
           <textarea
             ref={jobCreateEditingRef}
             value={jobCreateDraft.specificationJson}
             readOnly={jobCreateDraftLocked}
+            aria-describedby="job-create-input-guidance"
             onChange={(event) =>
               onJobCreateSpecificationChange(event.currentTarget.value)
             }
           />
         </label>
+        <p id="job-create-input-guidance">
+          The current API accepts this field as JSON; provider validation
+          remains authoritative.
+        </p>
         <div className="workflow-actions" ref={jobCreateActionGroupRef}>
           {jobCreate.tag === "unconfirmed" ? (
             <JobCreateUnconfirmedRecovery
@@ -4098,10 +4126,15 @@ function WorkspacePanel({
                 className="secondary-button"
                 ref={!jobCreateCanResumeTracking ? jobCreateNextActionRef : undefined}
                 onClick={onStartDifferentJobSubmission}
+                aria-describedby="job-create-different-submission-warning"
               >
                 Start different submission
               </button>
-              <span className="message-warning">
+              <span
+                id="job-create-different-submission-warning"
+                className="message-warning"
+                role="alert"
+              >
                 The earlier Job may already exist. Starting a different
                 submission rotates both identifiers and stops exact recovery.
               </span>
@@ -4190,27 +4223,22 @@ function WorkspacePanel({
               Try same submission again
             </button>
           ) : (
-            <button
-              type="button"
+            <AdmittedButton
               className="primary-button"
               ref={jobCreateNextActionRef}
               onClick={onRunJobCreate}
-              disabled={
-                projectRef === null ||
-                jobCreateDraft.analysisKindRef === null ||
-                projectDiscovery.status === "running" ||
-                analysisKindSelectionTarget(
-                  analysisKindDiscovery,
-                  jobCreateDraft.analysisKindRef
-                ) === undefined ||
-                credentialImportOpen
-              }
+              blocked={jobCreateStart.status === "blocked"}
+              aria-describedby="job-create-admission-status"
             >
               Create job
-            </button>
+            </AdmittedButton>
           )}
           {jobCreate.tag === "unconfirmed" ? null : (
-            <span role="status">{jobCreateStatusMessage}</span>
+            <span id="job-create-admission-status" role="status">
+              {jobCreate.tag === "editing" && jobCreateStart.status === "blocked"
+                ? jobCreateStartBlockedMessage(jobCreateStart.reason)
+                : jobCreateStatusMessage}
+            </span>
           )}
         </div>
         <JobCreateResultView jobCreate={jobCreate} />
@@ -4223,20 +4251,20 @@ function WorkspacePanel({
               {jobListRefresh.status === "blocked" &&
               jobListRefresh.reason === "description-mutating"
                 ? "Finish preparing the description update before refreshing Jobs."
+                : jobListRefresh.status === "blocked" &&
+                    jobListRefresh.reason === "list-running"
+                  ? "Wait for the current Jobs request to finish."
                 : projectRef === null
                   ? "Load projects and choose one to list jobs."
                   : <>Selected project: <strong>{projectRef}</strong></>}
             </p>
           </div>
-          <button
-            type="button"
+          <AdmittedButton
             className="secondary-button"
             onClick={onRunJobList}
-            disabled={
-              jobListRefresh.status === "blocked"
-            }
+            blocked={jobListRefresh.status === "blocked"}
             aria-describedby="job-list-scope-status"
-            aria-busy={
+            busy={
               jobList.status === "running" &&
               jobList.loadingCursor === undefined
             }
@@ -4245,7 +4273,7 @@ function WorkspacePanel({
             jobList.loadingCursor === undefined
               ? "Listing jobs"
               : "List jobs"}
-          </button>
+          </AdmittedButton>
         </div>
         <JobListResultView
           jobList={jobList}
@@ -4267,7 +4295,16 @@ function WorkspacePanel({
             onDiscardRecovery={onDiscardJobDescriptionRecovery}
           />
         ) : null}
-        {selectedJobState === undefined ? null : (
+        {selectedJobState === undefined ? (
+          <section
+            id="selected-job-details"
+            className="selected-job-panel"
+            aria-label="Selected Job details"
+          >
+            <h3>Selected Job details</h3>
+            <p>Select a Job to inspect and manage it.</p>
+          </section>
+        ) : (
           <SelectedJobDetails
             key={selectedJobState.target.selection}
             selectedJob={selectedJobState}
@@ -4775,6 +4812,74 @@ function credentialSigningReadiness(
   return credentialCanSign(credential, apiOrigin) ? "ready" : "https-required";
 }
 
+function jobCreateStartAdmission({
+  workflow,
+  currentWorkflow,
+  credential,
+  credentialImportOpen,
+  apiOrigin,
+  projectLoading,
+  scope,
+  analysisKinds
+}: {
+  workflow: JobCreateWorkflow;
+  currentWorkflow: JobCreateWorkflow;
+  credential: ImportedSigningCredential | null;
+  credentialImportOpen: boolean;
+  apiOrigin: string;
+  projectLoading: boolean;
+  scope: ProjectRequestScope | undefined;
+  analysisKinds: AnalysisKindDiscoveryState;
+}): JobCreateStartAdmission {
+  if (workflow !== currentWorkflow || workflow.tag !== "editing") {
+    return { status: "blocked", reason: "workflow-unavailable" };
+  }
+  if (credentialImportOpen) {
+    return { status: "blocked", reason: "credential-import" };
+  }
+  if (!credentialCanSign(credential, apiOrigin)) {
+    return { status: "blocked", reason: "credential-required" };
+  }
+  if (projectLoading) {
+    return { status: "blocked", reason: "project-loading" };
+  }
+  if (scope === undefined) {
+    return { status: "blocked", reason: "project-required" };
+  }
+  const kindTarget = workflow.draft.analysisKindRef === null
+    ? undefined
+    : analysisKindSelectionTarget(
+        analysisKinds,
+        workflow.draft.analysisKindRef
+      );
+  if (
+    kindTarget === undefined ||
+    admitAnalysisKindSelection(analysisKinds, scope, kindTarget) === undefined
+  ) {
+    return { status: "blocked", reason: "analysis-kind-required" };
+  }
+  return { status: "ready", credential, scope, workflow };
+}
+
+function jobCreateStartBlockedMessage(
+  reason: Extract<JobCreateStartAdmission, { status: "blocked" }>["reason"]
+): string {
+  switch (reason) {
+    case "credential-import":
+      return "Finish or cancel credential import before creating a Job.";
+    case "credential-required":
+      return "Import a signing credential under an HTTPS API origin before creating a Job.";
+    case "project-loading":
+      return "Wait for Project loading to finish before creating a Job.";
+    case "project-required":
+      return "Load projects and choose one before creating a Job.";
+    case "analysis-kind-required":
+      return "Choose an available Analysis kind before creating a Job.";
+    case "workflow-unavailable":
+      return "Finish or resolve the current submission before creating another Job.";
+  }
+}
+
 /** Admit a Job-list refresh only when its scope and mutation context are stable. */
 function jobListRefreshAdmission(
   jobList: JobListState,
@@ -5217,7 +5322,10 @@ function JobListResultView({
               : `${response?.jobs.length ?? 0} Job${response?.jobs.length === 1 ? "" : "s"} shown.`}
       </p>
       {response !== null && response.jobs.length > 0 ? (
-        <ul role="radiogroup" aria-label="Select a Job">
+        <ul
+          role="radiogroup"
+          aria-label="Select a Job"
+        >
           {response.jobs.map((job) => (
             <li key={job.jobRef}>
               <label className="job-list-option">
@@ -5226,6 +5334,7 @@ function JobListResultView({
                   name="selected-job"
                   checked={selectedJobRef === job.jobRef}
                   disabled={selectionDisabled}
+                  aria-controls="selected-job-details"
                   onChange={() => {
                     const target = retainedJobSelectionTarget(jobList, job.jobRef);
                     if (target !== undefined) onSelectJob(target);
@@ -5424,7 +5533,11 @@ function SelectedJobDetails({
                 ? relevantUpdate.message
                 : "";
   return (
-    <section className="selected-job-panel" aria-label="Selected Job details">
+    <section
+      id="selected-job-details"
+      className="selected-job-panel"
+      aria-label="Selected Job details"
+    >
       <h3>Selected Job details</h3>
       <div className="job-description-editor">
             <label className="preview-block">
