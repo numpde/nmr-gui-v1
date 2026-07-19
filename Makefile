@@ -50,10 +50,9 @@ DOCKER_BASE_IMAGE_ENV := \
 FINAL_IMAGE_ENV := \
 	NPM_DEPS_IMAGE=$(NPM_DEPS_IMAGE) \
 	WEB_IMAGE=$(WEB_IMAGE)
-# Fixed Compose project names and final image tags assume one active checkout
-# per Docker daemon. Same-daemon parallel checkouts are unsupported for now;
-# command-line overrides remain mechanically possible but are not documented
-# or promised as an isolation scheme.
+# Fixed runtime Compose projects retain one active owning checkout per Docker
+# daemon. Daemon-global image and build-project mutations are serialized across
+# checkouts by the host lock executor below.
 NPM_DEPS_BUILD_PROJECT = nmr-gui-npm-deps-build
 NPM_DEPS_UPDATE_PROJECT = nmr-gui-npm-deps-update
 TESTS_UNIT_PROJECT = nmr-gui-tests-unit
@@ -68,12 +67,7 @@ RUNTIME_WORKING_DIR = $(realpath $(RUNTIME_COMPOSE_WORKING_DIR))
 RUNTIME_OWNER_ENV = NMR_GUI_RUNTIME_WORKING_DIR=$(RUNTIME_WORKING_DIR)
 API_CONTRACT_UPDATE_PROJECT = nmr-gui-api-contract-update
 COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
-# The npm dependency lanes share a final image tag and fixed compose projects.
-# Serialize them instead of making parallel fetch/build races observable to
-# operators.
-NPM_DEPS_COMPOSE_LOCK = $(CURDIR)/.make/locks/npm-deps-compose.lock
-API_CONTRACT_UPDATE_LOCK = $(CURDIR)/.make/locks/api-contract-update.lock
-WEB_IMAGE_LOCK = $(CURDIR)/.make/locks/web-image.lock
+LOCAL_DOCKER_LOCK = docker/operations/with-local-docker-lock.py
 NPM_DEPS_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(NPM_DEPS_UPDATE_PROJECT) \
 	-f docker/compose/npm-deps.shared-egress.yml \
@@ -131,7 +125,7 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: tests tests/unit tests/repo-checks tests/integration-runtime
 .PHONY: dev/up dev/down dev/solo/up dev/solo/down
 .PHONY: web/image/build-from-source web/deployment-images/prune web/test/runtime web/up web/down
-.PHONY: _web/image/build-from-source _web/admitted-images/prune _web/test/runtime _web/up
+.PHONY: _web/image/build-from-source _web/admitted-images/prune _web/test/runtime
 .PHONY: integration/dev-local/check integration/dev-local/up integration/dev-local/status integration/dev-local/down
 .PHONY: integration/dev/check integration/dev/up integration/dev/status integration/dev/down
 .PHONY: integration/web/check integration/web/up integration/web/status integration/web/down
@@ -140,6 +134,12 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: _integration/web/check _integration/web/up _integration/web/status _integration/web/down-with-image-lock _integration/web/down
 .PHONY: _integration/web/image/build-from-source
 .PHONY: api-contract/update-from-api-repo api-contract/check-from-api-repo
+.PHONY: _npm-deps/update-package-lock _npm-deps/image/build-from-package-lock
+.PHONY: _npm-deps/image/ensure-built-from-package-lock _npm-deps/images/prune
+.PHONY: _tests/unit _tests/repo-checks _integration/dev-local/up _integration/dev/up
+.PHONY: _dev/start _dev/solo/start __web/image/build-from-source
+.PHONY: __integration/web/image/build-from-source _web/start _web/down
+.PHONY: _api-contract/update-from-api-repo
 
 help:
 	@printf '%s\n' \
@@ -457,10 +457,10 @@ runtime/compose/check:
 		"$$solo_default_config" "$$solo_override_config" "$$dev_local_config" "$$edge_config" "$$web_config"
 
 npm-deps/update-package-lock: guard-docker-base-images/npm-deps-present guard-non-root-host-writes
-	@mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
-	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
-	flock 9; \
-	$(MAKE) guard-npm-deps-update-worktree; \
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_npm-deps/update-package-lock)
+
+_npm-deps/update-package-lock:
+	@$(MAKE) guard-npm-deps-update-worktree; \
 	package_before="$$(git hash-object app/package.json)"; \
 	lock_before=missing; \
 	if [ -f app/package-lock.json ]; then \
@@ -751,20 +751,15 @@ endef
 # Holding this lock across that whole operation prevents another lane from
 # replacing the image between admission and use.
 define RUN_WITH_WEB_IMAGE_LOCK
-	@mkdir -p "$(dir $(WEB_IMAGE_LOCK))"; \
-	exec 8>"$(WEB_IMAGE_LOCK)"; \
-	flock 8; \
-	$(MAKE) --no-print-directory $(1)
+	@$(LOCAL_DOCKER_LOCK) web-image -- \
+		$(MAKE) --no-print-directory $(1)
 endef
 
 define RUN_WITH_BOUNDED_WEB_IMAGE_LOCK
-	@mkdir -p "$(dir $(WEB_IMAGE_LOCK))"; \
-	exec 8>"$(WEB_IMAGE_LOCK)"; \
-	if ! flock -w "$(INTEGRATION_IMAGE_LOCK_TIMEOUT)" 8; then \
-		printf '%s\n' 'Timed out waiting to publish or reclaim a web image.' >&2; \
-		exit 2; \
-	fi; \
-	$(MAKE) --no-print-directory $(1)
+	@env DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+		$(LOCAL_DOCKER_LOCK) web-image \
+		--timeout "$(INTEGRATION_IMAGE_LOCK_TIMEOUT)" -- \
+		$(MAKE) --no-print-directory $(1)
 endef
 
 define ENSURE_NPM_DEPS_IMAGE
@@ -777,30 +772,41 @@ define ENSURE_NPM_DEPS_IMAGE
 endef
 
 define RUN_WITH_NPM_DEPS_IMAGE_LOCK
-	@mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
-	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
-	flock 9; \
-	$(ENSURE_NPM_DEPS_IMAGE); \
-	$(1)
+	@$(LOCAL_DOCKER_LOCK) npm-deps -- \
+		$(MAKE) --no-print-directory $(1)
+endef
+
+define ATTACH_RUNNING_SERVICE
+	@cleanup() { \
+		status="$$?"; cleanup_status=0; \
+		trap - EXIT INT TERM; \
+		$(MAKE) --no-print-directory $(3) || cleanup_status="$$?"; \
+		if [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then status="$$cleanup_status"; fi; \
+		exit "$$status"; \
+	}; \
+	trap cleanup EXIT; \
+	trap 'exit 130' INT; \
+	trap 'exit 143' TERM; \
+	$(1) logs --follow $(2)
 endef
 
 npm-deps/image/build-from-package-lock: guard-npm-deps-build-fingerprint-valid guard-docker-base-images/npm-deps-present guard-non-root-host-writes
-	@mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
-	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
-	flock 9; \
-	$(NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE)
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_npm-deps/image/build-from-package-lock)
+
+_npm-deps/image/build-from-package-lock:
+	@$(NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE)
 
 npm-deps/image/ensure-built-from-package-lock: guard-npm-deps-build-fingerprint-valid
-	@mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
-	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
-	flock 9; \
-	$(ENSURE_NPM_DEPS_IMAGE)
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_npm-deps/image/ensure-built-from-package-lock)
+
+_npm-deps/image/ensure-built-from-package-lock:
+	@$(ENSURE_NPM_DEPS_IMAGE)
 
 npm-deps/images/prune: guard-npm-deps-build-fingerprint-valid
-	@mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
-	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
-	flock 9; \
-	current_fingerprint="$$( \
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_npm-deps/images/prune)
+
+_npm-deps/images/prune:
+	@current_fingerprint="$$( \
 		$(NPM_DEPS_BUILD_FINGERPRINTER) fingerprint . '$(DOCKER_BASE_IMAGE_NODE)' \
 	)"; \
 	if [[ ! "$$current_fingerprint" =~ ^[0-9a-f]{64}$$ ]]; then \
@@ -815,11 +821,19 @@ npm-deps/images/prune: guard-npm-deps-build-fingerprint-valid
 tests: tests/unit tests/repo-checks
 
 tests/unit: guard-npm-deps-build-fingerprint-valid
-	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,$(FINAL_IMAGE_ENV) $(TESTS_UNIT_COMPOSE) run --rm --no-deps unit-tests)
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/unit)
+
+_tests/unit:
+	@$(ENSURE_NPM_DEPS_IMAGE); \
+	$(FINAL_IMAGE_ENV) $(TESTS_UNIT_COMPOSE) run --rm --no-deps unit-tests
 
 tests/repo-checks: guard-reviewed-top-level runtime/compose/check guard-npm-deps-build-fingerprint-valid
-	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks)
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/repo-checks)
 	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps python-policy-tests
+
+_tests/repo-checks:
+	@$(ENSURE_NPM_DEPS_IMAGE); \
+	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks
 
 tests/integration-runtime:
 	tests/integration/rehearse-runtime.sh
@@ -874,9 +888,6 @@ _integration/web/status: guard-integration-topology/web guard-integration-docker
 
 define CONVERGE_INTEGRATION_VITE
 	@$(MAKE) --no-print-directory integration/$(1)/check; \
-	mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
-	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
-	flock 9; \
 	export DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}"; \
 	$(ENSURE_NPM_DEPS_IMAGE); \
 	$(MAKE) --no-print-directory guard-integration-docker-context; \
@@ -892,9 +903,19 @@ define CONVERGE_INTEGRATION_VITE
 endef
 
 integration/dev-local/up:
-	$(call CONVERGE_INTEGRATION_VITE,dev-local,$(DEV_LOCAL_COMPOSE))
+	@env DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+		$(LOCAL_DOCKER_LOCK) npm-deps -- \
+		$(MAKE) --no-print-directory _integration/dev-local/up
 
 integration/dev/up:
+	@env DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+		$(LOCAL_DOCKER_LOCK) npm-deps -- \
+		$(MAKE) --no-print-directory _integration/dev/up
+
+_integration/dev-local/up:
+	$(call CONVERGE_INTEGRATION_VITE,dev-local,$(DEV_LOCAL_COMPOSE))
+
+_integration/dev/up:
 	$(call CONVERGE_INTEGRATION_VITE,dev,$(DEV_COMPOSE))
 
 integration/web/up:
@@ -978,15 +999,25 @@ _integration/web/down: guard-integration-docker-context
 	fi
 
 dev/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
-	@$(MAKE) --no-print-directory guard-project-ownership/dev
-	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) up --remove-orphans dev)
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_dev/start)
+	$(call ATTACH_RUNNING_SERVICE,$(FINAL_IMAGE_ENV) $(DEV_COMPOSE),dev,dev/down)
+
+_dev/start:
+	@$(MAKE) --no-print-directory guard-project-ownership/dev; \
+	$(ENSURE_NPM_DEPS_IMAGE); \
+	$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) up --detach --no-build --pull never --remove-orphans dev
 
 dev/down:
 	$(call DOWN_OWNED_PROJECT,,dev,$(DEV_COMPOSE_PROJECT),$(DEV_COMPOSE))
 
 dev/solo/up: guard-nmr-api-origin-https
-	@$(MAKE) --no-print-directory guard-project-ownership/dev-solo
-	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,$(RUNTIME_OWNER_ENV) $(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) up --remove-orphans dev)
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_dev/solo/start)
+	$(call ATTACH_RUNNING_SERVICE,$(RUNTIME_OWNER_ENV) $(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE),dev,dev/solo/down)
+
+_dev/solo/start:
+	@$(MAKE) --no-print-directory guard-project-ownership/dev-solo; \
+	$(ENSURE_NPM_DEPS_IMAGE); \
+	$(RUNTIME_OWNER_ENV) $(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) up --detach --no-build --pull never --remove-orphans dev
 
 dev/solo/down:
 	$(call DOWN_OWNED_PROJECT,,dev-solo,$(DEV_SOLO_COMPOSE_PROJECT),$(DEV_SOLO_COMPOSE))
@@ -1001,9 +1032,16 @@ _web/admitted-images/prune:
 	@$(call PRUNE_UNUSED_ADMITTED_WEB_IMAGES,)
 
 _web/image/build-from-source: guard-docker-base-images/web-present guard-npm-deps-build-fingerprint-valid
-	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,$(call BUILD_WEB_IMAGE,$(WEB_UNADMITTED_REVISION)))
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,__web/image/build-from-source)
+
+__web/image/build-from-source:
+	@$(ENSURE_NPM_DEPS_IMAGE); \
+	$(call BUILD_WEB_IMAGE,$(WEB_UNADMITTED_REVISION))
 
 _integration/web/image/build-from-source: guard-docker-base-images/web-present guard-npm-deps-build-fingerprint-valid
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,__integration/web/image/build-from-source)
+
+__integration/web/image/build-from-source:
 	@admitted_revision="$(INTEGRATION_WEB_ADMITTED_REVISION)"; \
 	if [ -z "$$admitted_revision" ] || \
 		[ "$$(git rev-parse --verify HEAD)" != "$$admitted_revision" ] || \
@@ -1011,9 +1049,6 @@ _integration/web/image/build-from-source: guard-docker-base-images/web-present g
 		printf '%s\n' 'Integration web image build requires the clean current HEAD.' >&2; \
 		exit 2; \
 	fi; \
-	mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
-	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
-	flock 9; \
 	export DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}"; \
 	$(ENSURE_NPM_DEPS_IMAGE); \
 	$(call BUILD_WEB_IMAGE,$$admitted_revision); \
@@ -1105,21 +1140,26 @@ _web/test/runtime: guard-docker-base-images/npm-deps-present _web/image/build-fr
 		/probe/live-web-smoke.py
 
 web/up:
-	$(call RUN_WITH_WEB_IMAGE_LOCK,_web/up)
+	$(call RUN_WITH_WEB_IMAGE_LOCK,_web/start)
+	$(call ATTACH_RUNNING_SERVICE,$(FINAL_IMAGE_ENV) $(WEB_COMPOSE),web,web/down)
 
-_web/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
+_web/start: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
 	@$(MAKE) --no-print-directory guard-project-ownership/web
 	@$(MAKE) --no-print-directory _web/image/build-from-source
-	$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) up --remove-orphans web
+	$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) up --detach --no-build --pull never --remove-orphans web
 
 web/down:
+	$(call RUN_WITH_WEB_IMAGE_LOCK,_web/down)
+
+_web/down:
 	$(call DOWN_OWNED_PROJECT,,web,$(WEB_COMPOSE_PROJECT),$(WEB_COMPOSE))
 
 api-contract/update-from-api-repo: guard-non-root-host-writes guard-docker-base-images/node-present guard-api-contract-update-worktree
-	@mkdir -p "$(dir $(API_CONTRACT_UPDATE_LOCK))"; \
-	exec 9>"$(API_CONTRACT_UPDATE_LOCK)"; \
-	flock 9; \
-	$(MAKE) --no-print-directory guard-api-contract-update-worktree; \
+	@$(LOCAL_DOCKER_LOCK) api-contract-update -- \
+		$(MAKE) --no-print-directory _api-contract/update-from-api-repo
+
+_api-contract/update-from-api-repo:
+	@$(MAKE) --no-print-directory guard-api-contract-update-worktree; \
 	public_before="$$(git hash-object api-contract/nmr_api_public.v1.json)"; \
 	credential_before="$$(git hash-object api-contract/project_owner_private_signing.v1.schema.json)"; \
 	input_dir="$$(mktemp -d)"; \

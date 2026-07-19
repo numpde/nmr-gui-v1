@@ -354,21 +354,6 @@ function makeWords(value: string): string[] {
     .filter((word) => word.length > 0);
 }
 
-function expectRecipeAcquiresLockBefore(
-  recipeLines: string[],
-  lockVariableName: string,
-  requiredLaterText: string
-): void {
-  const recipe = recipeLines.join("\n");
-  const lockOpenIndex = recipe.indexOf(`>"$(${lockVariableName})"`);
-  const lockAcquireIndex = recipe.indexOf("flock 9");
-  const laterIndex = recipe.indexOf(requiredLaterText);
-
-  expect(lockOpenIndex, `${lockVariableName} must be opened by the recipe`).toBeGreaterThanOrEqual(0);
-  expect(lockAcquireIndex, `${lockVariableName} fd must be locked`).toBeGreaterThan(lockOpenIndex);
-  expect(laterIndex, `${requiredLaterText} must stay inside the serialized region`).toBeGreaterThan(lockAcquireIndex);
-}
-
 function expectNpmDepsCommandContract(
   serviceName: string,
   scriptLines: string[],
@@ -652,7 +637,8 @@ describe("repository shape", () => {
       "npm-deps-build-inputs.txt",
       "prune-unused-admitted-web-images.sh",
       "prune-unused-npm-deps-images.sh",
-      "remove-unused-admitted-web-image.sh"
+      "remove-unused-admitted-web-image.sh",
+      "with-local-docker-lock.py"
     ]);
   });
 
@@ -874,17 +860,29 @@ describe("repository shape", () => {
   it("keeps Make operator entrypoints Docker-backed", () => {
     const makefile = readRepoFile("Makefile");
     const fingerprintCommand = "docker/operations/npm-deps-build-fingerprint.sh";
-    const explicitBuildRecipe = makeRecipeLinesForTarget(
+    const explicitBuildEntry = makeRecipeLinesForTarget(
       makefile,
       "npm-deps/image/build-from-package-lock"
     );
-    const lockfileUpdateRecipe = makeRecipeLinesForTarget(
+    const lockfileUpdateEntry = makeRecipeLinesForTarget(
       makefile,
       "npm-deps/update-package-lock"
     );
-    const ensureRecipe = makeRecipeLinesForTarget(
+    const ensureEntry = makeRecipeLinesForTarget(
       makefile,
       "npm-deps/image/ensure-built-from-package-lock"
+    );
+    const explicitBuildRecipe = makeRecipeLinesForTarget(
+      makefile,
+      "_npm-deps/image/build-from-package-lock"
+    );
+    const lockfileUpdateRecipe = makeRecipeLinesForTarget(
+      makefile,
+      "_npm-deps/update-package-lock"
+    );
+    const ensureRecipe = makeRecipeLinesForTarget(
+      makefile,
+      "_npm-deps/image/ensure-built-from-package-lock"
     );
     // Keep root Make constants explicit. Command-line overrides stay possible,
     // but ambient environment values should not silently become repo defaults.
@@ -927,11 +925,11 @@ describe("repository shape", () => {
     ).join("\n");
     const sharedWebBuild = makeRecipeLinesForTarget(
       makefile,
-      "_web/image/build-from-source"
+      "__web/image/build-from-source"
     ).join("\n");
     const admittedWebBuild = makeRecipeLinesForTarget(
       makefile,
-      "_integration/web/image/build-from-source"
+      "__integration/web/image/build-from-source"
     ).join("\n");
     const integrationWebUp = makeRecipeLinesForTarget(
       makefile,
@@ -944,11 +942,11 @@ describe("repository shape", () => {
     }
     const integrationDevUp = makeRecipeLinesForTarget(
       makefile,
-      "integration/dev/up"
+      "_integration/dev/up"
     ).join("\n");
     const integrationDevLocalUp = makeRecipeLinesForTarget(
       makefile,
-      "integration/dev-local/up"
+      "_integration/dev-local/up"
     ).join("\n");
     const integrationViteUp = makefile.slice(
       makefile.indexOf("define CONVERGE_INTEGRATION_VITE"),
@@ -1120,11 +1118,8 @@ describe("repository shape", () => {
     expect(makefile).toContain(
       "DOCKER_BASE_IMAGES = $(sort $(DOCKER_BASE_IMAGES_NPM_DEPS) $(DOCKER_BASE_IMAGES_WEB))"
     );
-    expect(makefile).toContain(
-      "NPM_DEPS_COMPOSE_LOCK = $(CURDIR)/.make/locks/npm-deps-compose.lock"
-    );
-    expect(makefile).toContain(
-      "API_CONTRACT_UPDATE_LOCK = $(CURDIR)/.make/locks/api-contract-update.lock"
+    expect(makeSimpleVariables(makefile).get("LOCAL_DOCKER_LOCK")).toBe(
+      "docker/operations/with-local-docker-lock.py"
     );
     const fingerprintSource = readRepoFile(fingerprintCommand);
     expect(fingerprintSource).toContain("docker/operations/npm-deps-build-inputs.txt");
@@ -1136,11 +1131,11 @@ describe("repository shape", () => {
       "override NPM_DEPS_BUILD_FINGERPRINT_LABEL := io.github.numpde.nmr-gui.npm-deps-build-fingerprint"
     );
     expect(readRepoFile(".gitignore")).toContain(".make/");
-    expectRecipeAcquiresLockBefore(
-      lockfileUpdateRecipe,
-      "NPM_DEPS_COMPOSE_LOCK",
-      "$(MAKE) guard-npm-deps-update-worktree"
-    );
+    for (const entry of [lockfileUpdateEntry, explicitBuildEntry, ensureEntry]) {
+      expect(entry.join("\n")).toContain(
+        "$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,"
+      );
+    }
     const lockfileUpdateText = lockfileUpdateRecipe.join("\n");
     expect(lockfileUpdateText).toContain(
       'publish_tmp="$$(mktemp app/.package-lock.json.XXXXXX)"'
@@ -1154,16 +1149,10 @@ describe("repository shape", () => {
     expect(lockfileUpdateText).not.toContain(
       'cp "$$output_dir/package-lock.json" app/package-lock.json'
     );
-    expectRecipeAcquiresLockBefore(
-      explicitBuildRecipe,
-      "NPM_DEPS_COMPOSE_LOCK",
+    expect(explicitBuildRecipe.join("\n")).toContain(
       "$(NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE)"
     );
-    expectRecipeAcquiresLockBefore(
-      ensureRecipe,
-      "NPM_DEPS_COMPOSE_LOCK",
-      "$(ENSURE_NPM_DEPS_IMAGE)"
-    );
+    expect(ensureRecipe.join("\n")).toContain("$(ENSURE_NPM_DEPS_IMAGE)");
     const ensureText = makefile.slice(
       makefile.indexOf("define ENSURE_NPM_DEPS_IMAGE"),
       makefile.indexOf("endef", makefile.indexOf("define ENSURE_NPM_DEPS_IMAGE"))
@@ -1905,7 +1894,7 @@ describe("repository shape", () => {
     );
     const lockfileUpdateCleanup = makeRecipeLinesForTarget(
       makefile,
-      "npm-deps/update-package-lock"
+      "_npm-deps/update-package-lock"
     ).join("\n");
     expect(lockfileUpdateCleanup).toMatch(
       /NPM_DEPS_UPDATE_COMPOSE\) down --remove-orphans[^\n]*\|\| cleanup_status="\$\$\?"/
@@ -2487,13 +2476,13 @@ describe("repository shape", () => {
     expect(makefile).toContain("$(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) up");
     expect(makefile).toContain("$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) up");
     expect(
-      makeRecipeLinesForTarget(makefile, "api-contract/update-from-api-repo").join("\n")
+      makeRecipeLinesForTarget(makefile, "_api-contract/update-from-api-repo").join("\n")
     ).toContain(
       "DOCKER_BASE_IMAGE_NODE=$(DOCKER_BASE_IMAGE_NODE) \\\n\tAPI_CONTRACT_INPUT_DIR=\"$$input_dir\" \\\n\tAPI_CONTRACT_OUTPUT_DIR=\"$$output_dir\" \\\n\t\t$(API_CONTRACT_UPDATE_COMPOSE)"
     );
     const apiContractRecipe = makeRecipeLinesForTarget(
       makefile,
-      "api-contract/update-from-api-repo"
+      "_api-contract/update-from-api-repo"
     ).join("\n");
     expect(apiContractRecipe.match(/\$\(COMPOSE_HOST_IDENTITY\)/g)).toHaveLength(1);
     const apiContractCheckRecipe = makeRecipeLinesForTarget(
@@ -2515,7 +2504,7 @@ describe("repository shape", () => {
     expect(apiContractCheckRecipe).not.toMatch(/\b(?:cp|mv|install|mkdir|docker)\b/);
     const apiContractUpdateRecipe = makeRecipeLinesForTarget(
       makefile,
-      "api-contract/update-from-api-repo"
+      "_api-contract/update-from-api-repo"
     ).join("\n");
     expect(apiContractUpdateRecipe.match(/\$\$source_head:/g)).toHaveLength(2);
     expect(apiContractCheckRecipe.match(/\$\$source_head:/g)).toHaveLength(2);
