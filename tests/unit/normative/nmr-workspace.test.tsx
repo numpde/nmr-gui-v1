@@ -309,7 +309,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(fileInput.files).toHaveLength(0);
   });
 
-  it("releases file-read cancellation when FileReader handoff throws", async () => {
+  it("clears unrelated text and releases file-read cancellation on failure", async () => {
     const user = userEvent.setup();
     const removeAbortListener = vi.spyOn(
       AbortSignal.prototype,
@@ -330,6 +330,10 @@ describe("NMR workspace credential and signed workflows", () => {
     }
     vi.stubGlobal("FileReader", ThrowingFileReader);
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
+    const credentialJson = screen.getByLabelText(
+      "Credential JSON"
+    ) as HTMLTextAreaElement;
+    fireEvent.change(credentialJson, { target: { value: "unrelated paste" } });
 
     await user.upload(
       screen.getByLabelText("API client-signing JSON"),
@@ -339,6 +343,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(screen.getByRole("alert").textContent).toContain("import failed");
     });
+    expect(credentialJson.value).toBe("");
     expect(removeAbortListener).toHaveBeenCalledWith(
       "abort",
       expect.any(Function)

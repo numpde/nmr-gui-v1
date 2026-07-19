@@ -1485,7 +1485,7 @@ export function NmrWorkspace({
       focusAfterImportRef.current = "paste";
       return;
     }
-    publishCredentialImport(startCredentialImport(currentImport));
+    publishCredentialImport(startCredentialImport(currentImport, ""));
     const fileReadController = new AbortController();
     fileReadAbortController.current = fileReadController;
     let jsonText: string;
