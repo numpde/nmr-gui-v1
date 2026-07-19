@@ -131,7 +131,7 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: guard-docker-base-images/npm-deps-present
 .PHONY: guard-docker-base-images/web-present
 .PHONY: guard-reviewed-top-level
-.PHONY: guard-api-contract-update-worktree guard-api-contract-sibling-artifact
+.PHONY: guard-api-contract-update-worktree
 .PHONY: npm-deps/image/build-from-package-lock npm-deps/image/ensure-built-from-package-lock npm-deps/update-package-lock
 # Keep public aggregate targets folder-shaped. `make tests` means the tests/
 # inventory; deploy-image checks stay explicit so operators can see when a
@@ -266,15 +266,6 @@ guard-api-contract-update-worktree:
 		printf '%s\n' "$$dirty" >&2; \
 		exit 2; \
 	fi
-
-guard-api-contract-sibling-artifact:
-	@# Unrelated sibling work is allowed. Contract lanes read the immutable
-	@# artifacts from one captured sibling HEAD, never mutable worktree bytes.
-	@source_head="$$(git -C ../nmr-api-v1 rev-parse --verify HEAD)"; \
-	git -C ../nmr-api-v1 cat-file -e \
-		"$$source_head:nmr_api/public/openapi/openapi.v1.json"; \
-	git -C ../nmr-api-v1 cat-file -e \
-		"$$source_head:nmr_api/security/project_owner_private_signing_schema/project_owner_private_signing.v1.schema.json"
 
 guard-nmr-api-origin-present:
 	@# Compose expands service environment before it decides whether a command
@@ -1002,7 +993,7 @@ _web/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
 web/down:
 	$(call DOWN_OWNED_PROJECT,,web,$(WEB_COMPOSE_PROJECT),$(WEB_COMPOSE))
 
-api-contract/update-from-api-repo: guard-non-root-host-writes guard-docker-base-images/node-present guard-api-contract-update-worktree guard-api-contract-sibling-artifact
+api-contract/update-from-api-repo: guard-non-root-host-writes guard-docker-base-images/node-present guard-api-contract-update-worktree
 	@mkdir -p "$(dir $(API_CONTRACT_UPDATE_LOCK))"; \
 	exec 9>"$(API_CONTRACT_UPDATE_LOCK)"; \
 	flock 9; \
@@ -1045,7 +1036,7 @@ api-contract/update-from-api-repo: guard-non-root-host-writes guard-docker-base-
 	mv "$$public_snapshot_tmp" api-contract/nmr_api_public.v1.json; \
 	mv "$$credential_snapshot_tmp" api-contract/project_owner_private_signing.v1.schema.json
 
-api-contract/check-from-api-repo: guard-api-contract-sibling-artifact
+api-contract/check-from-api-repo:
 	@source_head="$$(git -C ../nmr-api-v1 rev-parse --verify HEAD)"; \
 	if ! git -C ../nmr-api-v1 show \
 		"$$source_head:nmr_api/public/openapi/openapi.v1.json" \

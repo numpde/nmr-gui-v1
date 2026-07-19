@@ -2463,18 +2463,6 @@ describe("repository shape", () => {
       "cmp -s - api-contract/project_owner_private_signing.v1.schema.json"
     );
     expect(apiContractCheckRecipe).not.toMatch(/\b(?:cp|mv|install|mkdir|docker)\b/);
-    const siblingArtifactGuard = makeRecipeLinesForTarget(
-      makefile,
-      "guard-api-contract-sibling-artifact"
-    ).join("\n");
-    expect(siblingArtifactGuard).toContain(
-      "git -C ../nmr-api-v1 cat-file -e"
-    );
-    expect(siblingArtifactGuard).toContain(
-      "$$source_head:nmr_api/security/project_owner_private_signing_schema/project_owner_private_signing.v1.schema.json"
-    );
-    expect(siblingArtifactGuard.match(/\$\$source_head:/g)).toHaveLength(2);
-    expect(siblingArtifactGuard).not.toContain("status --porcelain");
     const apiContractUpdateRecipe = makeRecipeLinesForTarget(
       makefile,
       "api-contract/update-from-api-repo"
