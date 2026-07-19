@@ -466,6 +466,16 @@ type JobCreateStartAdmission =
         | "workflow-unavailable";
     };
 
+type JobDescriptionUpdateStartAdmission =
+  | {
+      status: "ready";
+      credential: ImportedSigningCredential;
+      scope: JobRequestScope;
+      selectedJob: SelectedJob;
+      previousUpdate: JobDescriptionUpdateState;
+    }
+  | { status: "blocked" };
+
 type AuthenticationVerificationState =
   | { status: "idle" }
   | { status: "running" }
@@ -2058,20 +2068,22 @@ export function NmrWorkspace({
 
   async function updateSelectedJobDescription(rawDescription: string) {
     const currentCredential = readCredentialContext();
-    const scope = readCurrentJobScope();
-    const selected = readSelectedJobState();
-    if (
-      scope === undefined ||
-      selected === undefined ||
-      selected.observation !== "current" ||
-      readJobList().status === "running" ||
-      !credentialCanSign(currentCredential.credential, scope.apiOrigin) ||
-      readJobDescriptionUpdate().status === "running"
-    ) return;
+    const admission = jobDescriptionUpdateStartAdmission({
+      credential: currentCredential.credential,
+      credentialImportOpen: readCredentialImportOpen(),
+      scope: readCurrentJobScope(),
+      selectedJob: readSelectedJobState(),
+      jobList: readJobList(),
+      update: readJobDescriptionUpdate()
+    });
+    if (admission.status === "blocked") return;
+    const {
+      credential,
+      scope,
+      selectedJob: selected,
+      previousUpdate
+    } = admission;
     const selectedJob = selected.snapshot;
-
-    const previousUpdate = readJobDescriptionUpdate();
-    if (previousUpdate.status === "not-tracked") return;
     const retryAnchor = previousUpdate.status === "unconfirmed"
       ? previousUpdate
       : null;
@@ -2112,7 +2124,7 @@ export function NmrWorkspace({
     const request = beginSignedRequest("job-description-update");
     const attempt = {
       apiOrigin: scope.apiOrigin,
-      actorRef: currentCredential.credential.principalRef,
+      actorRef: credential.principalRef,
       projectRef: scope.projectRef,
       jobRef: scope.jobRef,
       description
@@ -2128,7 +2140,7 @@ export function NmrWorkspace({
       const body = ports.buildUnsignedJobDescriptionUpdateBody({ description });
       const signed = await buildSignedJsonBodyContext({
         method: "PATCH",
-        credential: currentCredential.credential,
+        credential,
         url,
         body,
         expectedApiOrigin: scope.apiOrigin,
@@ -3917,6 +3929,14 @@ function WorkspacePanel({
     scope: currentProjectScope,
     analysisKinds: analysisKindDiscovery
   });
+  const descriptionUpdateStart = jobDescriptionUpdateStartAdmission({
+    credential: signingCredential,
+    credentialImportOpen,
+    scope: currentJobScope,
+    selectedJob: selectedJobState,
+    jobList,
+    update: jobDescriptionUpdate
+  });
 
   return (
     <section className="preview-panel" aria-label="NMR workspace">
@@ -4304,11 +4324,7 @@ function WorkspacePanel({
             key={selectedJobState.target.selection}
             selectedJob={selectedJobState}
             updateState={jobDescriptionUpdate}
-            updateDisabled={
-              jobList.status === "running" ||
-              selectedJobState?.observation !== "current" ||
-              credentialImportOpen
-            }
+            updateDisabled={descriptionUpdateStart.status === "blocked"}
             onUpdate={onUpdateJobDescription}
             onCancelPreparation={onCancelJobDescriptionPreparation}
             canResumeTracking={canResumeDescriptionTracking}
@@ -4873,6 +4889,45 @@ function jobCreateStartBlockedMessage(
     case "workflow-unavailable":
       return "Finish or resolve the current submission before creating another Job.";
   }
+}
+
+function jobDescriptionUpdateStartAdmission({
+  credential,
+  credentialImportOpen,
+  scope,
+  selectedJob,
+  jobList,
+  update
+}: {
+  credential: ImportedSigningCredential | null;
+  credentialImportOpen: boolean;
+  scope: JobRequestScope | undefined;
+  selectedJob: SelectedJobState;
+  jobList: JobListState;
+  update: JobDescriptionUpdateState;
+}): JobDescriptionUpdateStartAdmission {
+  if (
+    credentialImportOpen ||
+    scope === undefined ||
+    selectedJob === undefined ||
+    selectedJob.observation !== "current" ||
+    selectedJob.target.selection !== scope.jobRef ||
+    !sameProjectRequestScope(selectedJob.target.scope, scope) ||
+    !credentialCanSign(credential, scope.apiOrigin) ||
+    jobList.status === "running" ||
+    update.status === "preparing" ||
+    update.status === "running" ||
+    update.status === "not-tracked"
+  ) {
+    return { status: "blocked" };
+  }
+  return {
+    status: "ready",
+    credential,
+    scope,
+    selectedJob,
+    previousUpdate: update
+  };
 }
 
 /** Admit a Job-list refresh only when its scope and mutation context are stable. */

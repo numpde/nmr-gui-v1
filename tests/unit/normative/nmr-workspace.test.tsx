@@ -3447,7 +3447,7 @@ describe("NMR workspace credential and signed workflows", () => {
     )).toBeNull();
   });
 
-  it("gates an exact rejected retry until project refresh settles", async () => {
+  it("keeps an exact rejected retry independent of Project refresh", async () => {
     const user = userEvent.setup();
     let resolveRefresh: ((result: ProjectListResult) => void) | undefined;
     const runProjectList = vi
@@ -3496,14 +3496,14 @@ describe("NMR workspace credential and signed workflows", () => {
     const firstRequest = runJobCreate.mock.calls[0]?.[0];
 
     await user.click(screen.getByRole("button", { name: "Load projects" }));
-    expect((retry as HTMLButtonElement).disabled).toBe(true);
-    expect(
-      screen.getByText(
-        "Not accepted (409): Temporary conflict — Wait for the scope refresh to finish before retrying."
-      )
-    ).toBeTruthy();
+    await waitFor(() => expect(runProjectList).toHaveBeenCalledTimes(2));
+    expect((retry as HTMLButtonElement).disabled).toBe(false);
     await user.click(retry);
-    expect(runJobCreate).toHaveBeenCalledOnce();
+    await waitFor(() => expect(runJobCreate).toHaveBeenCalledTimes(2));
+    expect(runJobCreate.mock.calls[1]?.[0].signedRequest).toMatchObject({
+      url: firstRequest?.signedRequest.url,
+      body: firstRequest?.signedRequest.body
+    });
 
     resolveRefresh?.({
       status: "success",
@@ -3513,13 +3513,6 @@ describe("NMR workspace credential and signed workflows", () => {
         projects: [{ projectRef: testProjectRef("project:alpha") }],
         nextCursor: null
       }
-    });
-    await waitFor(() => expect((retry as HTMLButtonElement).disabled).toBe(false));
-    await user.click(retry);
-    await waitFor(() => expect(runJobCreate).toHaveBeenCalledTimes(2));
-    expect(runJobCreate.mock.calls[1]?.[0].signedRequest).toMatchObject({
-      url: firstRequest?.signedRequest.url,
-      body: firstRequest?.signedRequest.body
     });
   });
 
@@ -5564,11 +5557,42 @@ describe("NMR workspace credential and signed workflows", () => {
     expect((detachedSave as HTMLButtonElement).disabled).toBe(false);
 
     await user.click(screen.getByRole("button", { name: "List jobs" }));
+    (detachedSave as HTMLButtonElement).disabled = false;
     fireEvent.click(detachedSave);
 
     expect(runJobDescriptionUpdate).not.toHaveBeenCalled();
     resolveRefresh({ status: "network-error", message: "Refresh failed." });
     await screen.findByText("Network error: Refresh failed.");
+  });
+
+  it("rejects a detached description command while credential replacement is open", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobDescriptionUpdate = vi.fn();
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobDescriptionUpdate
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.clear(screen.getByLabelText("Human description"));
+    await user.type(screen.getByLabelText("Human description"), "New label");
+    const detachedSave = screen.getByRole("button", {
+      name: "Save description"
+    });
+
+    await user.click(screen.getByRole("button", { name: "Replace" }));
+    expect((detachedSave as HTMLButtonElement).disabled).toBe(true);
+    (detachedSave as HTMLButtonElement).disabled = false;
+    fireEvent.click(detachedSave);
+
+    expect(runJobDescriptionUpdate).not.toHaveBeenCalled();
   });
 
   it("does not clear a newer Job selection when an older refresh completes", async () => {
