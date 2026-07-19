@@ -187,7 +187,7 @@ describe("job-create API contract helper", () => {
         description: "" as never,
         specification: { basis: "sto-3g" }
       })
-    ).toThrow("Job description must match the API JobDescription contract.");
+    ).toThrow("Job description is invalid. Use 1–128 Unicode characters; null and invalid Unicode characters are not allowed.");
   });
 
   it("rejects non-JSON specification values before signing", () => {

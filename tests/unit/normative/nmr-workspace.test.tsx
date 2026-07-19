@@ -2037,7 +2037,7 @@ describe("NMR workspace credential and signed workflows", () => {
       screen.getByText(new RegExp(`129/${JOB_DESCRIPTION_MAX_LENGTH}$`, "u"))
     ).toBeTruthy();
     await screen.findByText(
-      "Job description must match the API JobDescription contract."
+      "Job description is invalid. Use 1–128 Unicode characters; null and invalid Unicode characters are not allowed."
     );
     expect(signSigningMaterial).not.toHaveBeenCalled();
     expect(runJobCreate).not.toHaveBeenCalled();
@@ -4752,7 +4752,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     expect((editor as HTMLTextAreaElement).value).toBe(invalid);
     expect(screen.getByText(
-      "Job description must match the API JobDescription contract."
+      "Job description is invalid. Use 1–128 Unicode characters; null and invalid Unicode characters are not allowed."
     )).toBeTruthy();
     expect(signSigningMaterial).not.toHaveBeenCalled();
     expect(runJobDescriptionUpdate).not.toHaveBeenCalled();

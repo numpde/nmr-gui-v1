@@ -119,6 +119,7 @@ import {
 } from "../../api/job-ref";
 import {
   JOB_DESCRIPTION_MAX_LENGTH,
+  JOB_DESCRIPTION_REQUIREMENTS,
   type JobDescription,
   requireJobDescription
 } from "../../api/job-description";
@@ -4019,7 +4020,7 @@ function WorkspacePanel({
           />
         </label>
         <span id="job-create-description-guidance">
-          Describe this Job for people who will find it later. {[
+          Describe this Job for people who will find it later. {JOB_DESCRIPTION_REQUIREMENTS} {[
             ...jobCreateDraft.description
           ].length}/{JOB_DESCRIPTION_MAX_LENGTH}
         </span>
@@ -5443,7 +5444,9 @@ function SelectedJobDetails({
             </label>
             <p id="job-description-guidance">
               A current human-facing label for this Job; changing it does not
-              change the analysis. {[...draft].length}/{JOB_DESCRIPTION_MAX_LENGTH}
+              change the analysis. {JOB_DESCRIPTION_REQUIREMENTS} {[
+                ...draft
+              ].length}/{JOB_DESCRIPTION_MAX_LENGTH}
             </p>
             {changedRemotely ? (
               <p role="alert">

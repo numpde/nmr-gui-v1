@@ -12,6 +12,8 @@ export type JobDescription = string & {
 
 export const JOB_DESCRIPTION_MAX_LENGTH =
   JOB_DESCRIPTION_CONTRACT.maxLength;
+export const JOB_DESCRIPTION_REQUIREMENTS =
+  `Use 1–${JOB_DESCRIPTION_MAX_LENGTH} Unicode characters; null and invalid Unicode characters are not allowed.`;
 
 export function isJobDescription(value: unknown): value is JobDescription {
   return JOB_DESCRIPTION_CONTRACT.matches(value);
@@ -22,7 +24,7 @@ export function requireJobDescription(
   value: unknown
 ): JobDescription {
   if (!isJobDescription(value)) {
-    throw new Error(`${description} must match the API JobDescription contract.`);
+    throw new Error(`${description} is invalid. ${JOB_DESCRIPTION_REQUIREMENTS}`);
   }
   return value;
 }

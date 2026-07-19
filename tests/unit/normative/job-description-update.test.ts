@@ -101,7 +101,7 @@ describe("Job-description update", () => {
     expect(BODY).toBe(JSON.stringify({ description: DESCRIPTION }));
     expect(() =>
       buildUnsignedJobDescriptionUpdateBody({ description: "" as never })
-    ).toThrow("Job description must match the API JobDescription contract.");
+    ).toThrow("Job description is invalid. Use 1–128 Unicode characters; null and invalid Unicode characters are not allowed.");
     for (const status of [400, 401, 403, 413, 431]) {
       expect(isDefinitiveJobDescriptionUpdateRejectionStatus(status)).toBe(true);
     }
