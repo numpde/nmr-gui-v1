@@ -31,6 +31,7 @@ import {
   type JobRef
 } from "./job-ref";
 import {
+  jobDescriptionErrorKind,
   isJobDescription,
   type JobDescription
 } from "./job-description";
@@ -1538,8 +1539,12 @@ export function buildJobCreateBody(body: JobCreateRequestBody): string {
       code: "job-create-analysis-kind-invalid"
     });
   }
-  if (!isJobDescription(body.description)) {
-    throw new RequestInputError({ code: "job-create-description-invalid" });
+  const descriptionError = jobDescriptionErrorKind(body.description);
+  if (descriptionError !== null) {
+    throw new RequestInputError({
+      code: "job-create-description-invalid",
+      reason: descriptionError
+    });
   }
   const specification = normalizeJsonIntegerTree(
     body.specification,

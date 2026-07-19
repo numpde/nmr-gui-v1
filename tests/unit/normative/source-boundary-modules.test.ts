@@ -104,6 +104,9 @@ describe("source boundary modules", () => {
       schema,
       "API contract NonEmptyText"
     );
+    expect(contract.excludes("allowed")).toBe(false);
+    expect(contract.excludes("contains forbidden text")).toBe(true);
+    expect(contract.excludes(42)).toBe(false);
     expect(contract.matches("allowed")).toBe(true);
     expect(contract.matches("contains forbidden text")).toBe(false);
     expect(contract.matches(42)).toBe(false);

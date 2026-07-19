@@ -119,6 +119,7 @@ import {
 } from "../../api/job-ref";
 import {
   JOB_DESCRIPTION_REQUIREMENTS,
+  JobDescriptionError,
   type JobDescription,
   requireJobDescription
 } from "../../api/job-description";
@@ -239,6 +240,7 @@ import {
   type JobCreateObservationDecision,
   type JobCreateObservationState
 } from "./job-create-observation";
+import { JobCreateUnconfirmedRecovery } from "./JobCreateUnconfirmedRecovery";
 import {
   changeJobCreateTrackingRuntime,
   createJobCreateRuntime,
@@ -4034,72 +4036,43 @@ function WorkspacePanel({
         </label>
         <div className="workflow-actions" ref={jobCreateActionGroupRef}>
           {jobCreate.tag === "unconfirmed" ? (
-            <section
-              className="message-stack"
-              aria-label="Unconfirmed submission recovery"
-            >
-              <p
-                className="message-warning"
-                role="status"
-                ref={!jobCreateRetryAllowed ? jobCreateRecoveryStatusRef : undefined}
-                tabIndex={!jobCreateRetryAllowed ? -1 : undefined}
-              >
-                {jobCreateStatusMessage}
-              </p>
-              <div className="workflow-actions">
-                <JobReferenceCheckButton
-                  primary
-                  observation={jobCreateObservation}
-                  decision={jobCreateObservationDecision}
-                  described={jobCreateObservationStatus !== ""}
-                  onCheck={onCheckJobReference}
-                />
-                <button
-                  type="button"
-                  className="secondary-button"
-                  ref={jobCreateRetryAllowed ? jobCreateNextActionRef : undefined}
-                  onClick={onRetrySameJobSubmission}
-                  disabled={!jobCreateRetryAllowed}
-                >
-                  Retry same submission
-                </button>
-              </div>
-              {jobCreateObservationStatus === "" ? null : (
-                <p
-                  id="job-create-observation-status"
-                  className="message-hint"
-                  role="status"
-                >
-                  {jobCreateObservationStatus}
-                </p>
-              )}
-              <p className="message-warning">
-                The Job may already exist. Check its reference before retrying
-                or abandoning recovery.
-              </p>
-              <details className="message-hint">
-                <summary>Stop recovery</summary>
-                <p>
-                  Stopping recovery discards the exact retry controls for this
-                  submission.
-                </p>
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={onStopTrackingJobSubmission}
-                >
-                  Stop tracking submission
-                </button>
-              </details>
-            </section>
+            <JobCreateUnconfirmedRecovery
+              statusMessage={jobCreateStatusMessage}
+              statusRef={
+                jobCreateRetryAllowed ? undefined : jobCreateRecoveryStatusRef
+              }
+              observation={jobCreateObservation}
+              observationDecision={jobCreateObservationDecision}
+              observationStatus={jobCreateObservationStatus}
+              retryAllowed={jobCreateRetryAllowed}
+              retryButtonRef={
+                jobCreateRetryAllowed ? jobCreateNextActionRef : undefined
+              }
+              onCheck={onCheckJobReference}
+              onRetry={onRetrySameJobSubmission}
+              onStopTracking={onStopTrackingJobSubmission}
+            />
           ) : jobCreate.tag === "not-tracked" ? (
             <>
-              <JobReferenceCheckButton
-                observation={jobCreateObservation}
-                decision={jobCreateObservationDecision}
-                described={jobCreateObservationStatus !== ""}
-                onCheck={onCheckJobReference}
-              />
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={onCheckJobReference}
+                aria-describedby={
+                  jobCreateObservationStatus === ""
+                    ? undefined
+                    : "job-create-observation-status"
+                }
+                disabled={
+                  jobCreateObservation.status === "running" ||
+                  jobCreateObservationDecision.status !== "ready"
+                }
+                aria-busy={jobCreateObservation.status === "running"}
+              >
+                {jobCreateObservation.status === "running"
+                  ? "Checking Job reference"
+                  : "Check Job reference"}
+              </button>
               {jobCreateObservationStatus === "" ? null : (
                 <span id="job-create-observation-status" role="status">
                   {jobCreateObservationStatus}
@@ -5621,8 +5594,12 @@ function prepareJobCreateContext({
   let description: JobDescription;
   try {
     description = requireJobDescription("Job description", draft.description);
-  } catch {
-    throw new RequestInputError({ code: "job-create-description-invalid" });
+  } catch (error) {
+    if (!(error instanceof JobDescriptionError)) throw error;
+    throw new RequestInputError({
+      code: "job-create-description-invalid",
+      reason: error.kind
+    });
   }
   const body = ports.buildUnsignedJobCreateBody({
     jobRef,
@@ -5835,34 +5812,6 @@ function safeCredentialImportError(error: unknown): string {
 
 function credentialDocumentTooLargeMessage(): string {
   return new ClientSigningImportError("document-too-large").message;
-}
-
-function JobReferenceCheckButton({
-  observation,
-  decision,
-  described,
-  onCheck,
-  primary = false
-}: {
-  observation: JobCreateObservationState;
-  decision: JobCreateObservationDecision;
-  described: boolean;
-  onCheck: () => void;
-  primary?: boolean;
-}) {
-  const running = observation.status === "running";
-  return (
-    <button
-      type="button"
-      className={primary ? "primary-button" : "secondary-button"}
-      onClick={onCheck}
-      aria-describedby={described ? "job-create-observation-status" : undefined}
-      disabled={running || decision.status !== "ready"}
-      aria-busy={running}
-    >
-      {running ? "Checking Job reference" : "Check Job reference"}
-    </button>
-  );
 }
 
 function credentialImportStatus(

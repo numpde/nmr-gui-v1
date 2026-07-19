@@ -66,6 +66,7 @@ export type PublicStringSchemaContract = Readonly<PublicStringShape & {
 
 export type PublicStringExclusionContract = Readonly<PublicStringShape & {
   excludedPattern: string;
+  excludes: (value: unknown) => boolean;
   matches: (value: unknown) => value is string;
 }>;
 
@@ -215,11 +216,14 @@ export function readPublicStringExclusionContract(
     );
   }
   const regexp = compilePublicPattern(exclusion.pattern, description);
+  const excludes = (value: unknown): boolean =>
+    typeof value === "string" && regexp.test(value);
   return Object.freeze({
     excludedPattern: exclusion.pattern,
+    excludes,
     ...shape,
     matches: (value: unknown): value is string =>
-      matchesPublicStringShape(value, shape) && !regexp.test(value)
+      matchesPublicStringShape(value, shape) && !excludes(value)
   });
 }
 

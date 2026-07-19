@@ -1,4 +1,8 @@
-import { JOB_DESCRIPTION_REQUIREMENTS } from "./job-description";
+import {
+  jobDescriptionErrorMessage,
+  JOB_DESCRIPTION_REQUIREMENTS,
+  type JobDescriptionErrorKind
+} from "./job-description";
 
 type FixedRequestInputIssueCode =
   | "job-description-update-body-too-large"
@@ -6,7 +10,6 @@ type FixedRequestInputIssueCode =
   | "job-create-analysis-kind-invalid"
   | "job-create-analysis-kind-missing"
   | "job-create-body-too-large"
-  | "job-create-description-invalid"
   | "job-create-identity-missing"
   | "job-create-job-ref-invalid"
   | "job-create-operation-ref-invalid"
@@ -21,6 +24,10 @@ type FixedRequestInputIssueCode =
 
 export type RequestInputIssue =
   | Readonly<{ code: FixedRequestInputIssueCode }>
+  | Readonly<{
+      code: "job-create-description-invalid";
+      reason: JobDescriptionErrorKind;
+    }>
   | Readonly<{
       code: "job-create-specification-too-deep";
       maximumDepth: number;
@@ -37,8 +44,6 @@ const FIXED_MESSAGES = {
     "Job-create analysis kind is not selected.",
   "job-create-body-too-large":
     "Job-create body exceeds the API contract body budget.",
-  "job-create-description-invalid":
-    `Job description is invalid. ${JOB_DESCRIPTION_REQUIREMENTS}`,
   "job-create-identity-missing": "Job-create identity is not ready.",
   "job-create-job-ref-invalid":
     "Job-create job_ref must match the API JobRef contract.",
@@ -74,7 +79,11 @@ export class RequestInputError extends Error {
 }
 
 function requestInputMessage(issue: RequestInputIssue): string {
-  return issue.code === "job-create-specification-too-deep"
-    ? `Job-create specification exceeds the API contract nesting-depth limit of ${issue.maximumDepth}.`
-    : FIXED_MESSAGES[issue.code];
+  if (issue.code === "job-create-specification-too-deep") {
+    return `Job-create specification exceeds the API contract nesting-depth limit of ${issue.maximumDepth}.`;
+  }
+  if (issue.code === "job-create-description-invalid") {
+    return jobDescriptionErrorMessage("Job description", issue.reason);
+  }
+  return FIXED_MESSAGES[issue.code];
 }

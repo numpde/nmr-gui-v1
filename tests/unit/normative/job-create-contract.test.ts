@@ -18,7 +18,7 @@ import {
 } from "../../../src/api/json-integer-tree";
 import { requireJobRef } from "../../../src/api/job-ref";
 import {
-  JOB_DESCRIPTION_MAX_LENGTH,
+  JOB_DESCRIPTION_INPUT_MAX_LENGTH,
   isJobDescription,
   requireJobDescription
 } from "../../../src/api/job-description";
@@ -54,13 +54,13 @@ describe("job-create API contract helper", () => {
   });
 
   it("keeps the Job description safety budget independent of API rollout", () => {
-    expect(JOB_DESCRIPTION_MAX_LENGTH).toBe(65_536);
+    expect(JOB_DESCRIPTION_INPUT_MAX_LENGTH).toBe(65_536);
     expect(isJobDescription("水素の解析 🧪\nreference")).toBe(true);
     expect(isJobDescription("x".repeat(1024))).toBe(true);
-    expect(isJobDescription("x".repeat(JOB_DESCRIPTION_MAX_LENGTH))).toBe(true);
+    expect(isJobDescription("x".repeat(JOB_DESCRIPTION_INPUT_MAX_LENGTH))).toBe(true);
     for (const invalid of [
       "",
-      "x".repeat(JOB_DESCRIPTION_MAX_LENGTH + 1),
+      "x".repeat(JOB_DESCRIPTION_INPUT_MAX_LENGTH + 1),
       "nul\0description",
       "surrogate\ud800description"
     ]) {
@@ -189,6 +189,21 @@ describe("job-create API contract helper", () => {
         specification: { basis: "sto-3g" }
       })
     ).toThrow("Job description is invalid. Enter at least one Unicode character; null and invalid Unicode characters are not allowed.");
+  });
+
+  it("names the GUI-owned Job-description safety ceiling", () => {
+    expect(() =>
+      buildJobCreateBody({
+        jobRef: JOB_REF,
+        operationRef: OPERATION_REF,
+        projectRef: PROJECT_REF,
+        analysisKindRef: ANALYSIS_KIND_REF,
+        description: "x".repeat(JOB_DESCRIPTION_INPUT_MAX_LENGTH + 1) as never,
+        specification: { basis: "sto-3g" }
+      })
+    ).toThrow(
+      "Job description exceeds the GUI safety limit of 65,536 Unicode characters."
+    );
   });
 
   it("rejects non-JSON specification values before signing", () => {
