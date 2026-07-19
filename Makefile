@@ -50,6 +50,10 @@ DOCKER_BASE_IMAGE_ENV := \
 FINAL_IMAGE_ENV := \
 	NPM_DEPS_IMAGE=$(NPM_DEPS_IMAGE) \
 	WEB_IMAGE=$(WEB_IMAGE)
+DOWN_COMPOSE_ENV = $(RUNTIME_OWNER_ENV) \
+	NMR_GUI_EDGE_NETWORK=__nmr_gui_down_unused__ \
+	NMR_API_ORIGIN=https://down.invalid \
+	$(FINAL_IMAGE_ENV)
 # Fixed runtime Compose projects retain one active owning checkout per Docker
 # daemon. Daemon-global image and build-project mutations are serialized across
 # checkouts by the host lock executor below.
@@ -68,6 +72,11 @@ RUNTIME_OWNER_ENV = NMR_GUI_RUNTIME_WORKING_DIR=$(RUNTIME_WORKING_DIR)
 API_CONTRACT_UPDATE_PROJECT = nmr-gui-api-contract-update
 COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
 LOCAL_DOCKER_LOCK = docker/operations/with-local-docker-lock.py
+COMPOSE_SERVICE_SUPERVISOR = docker/operations/supervise-compose-service.py
+RUNTIME_STOP_DIR = $(CURDIR)/.make/runtime-stops
+DEV_STOP_REQUEST = $(RUNTIME_STOP_DIR)/dev
+DEV_SOLO_STOP_REQUEST = $(RUNTIME_STOP_DIR)/dev-solo
+WEB_STOP_REQUEST = $(RUNTIME_STOP_DIR)/web
 NPM_DEPS_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(NPM_DEPS_UPDATE_PROJECT) \
 	-f docker/compose/npm-deps.shared-egress.yml \
@@ -137,8 +146,10 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: _npm-deps/update-package-lock _npm-deps/image/build-from-package-lock
 .PHONY: _npm-deps/image/ensure-built-from-package-lock _npm-deps/images/prune
 .PHONY: _tests/unit _tests/repo-checks _integration/dev-local/up _integration/dev/up
-.PHONY: _dev/start _dev/solo/start __web/image/build-from-source
-.PHONY: __integration/web/image/build-from-source _web/start _web/down
+.PHONY: _dev/run _dev/start _dev/request-stop _dev/down-final
+.PHONY: _dev/solo/run _dev/solo/start _dev/solo/request-stop _dev/solo/down-final
+.PHONY: __web/image/build-from-source __integration/web/image/build-from-source
+.PHONY: _web/run _web/start _web/request-stop _web/down-with-image-lock _web/down-final
 .PHONY: _api-contract/update-from-api-repo
 
 help:
@@ -697,9 +708,7 @@ define DOWN_OWNED_PROJECT_AFTER_READ
 	if [ "$${#container_ids[@]}" -eq 0 ] && [ "$${#network_ids[@]}" -eq 0 ] && \
 		[ "$${#volume_names[@]}" -eq 0 ]; then exit 0; fi; \
 	$(1) $(MAKE) --no-print-directory "guard-project-ownership/$(2)"; \
-	$(1) $(RUNTIME_OWNER_ENV) NMR_GUI_EDGE_NETWORK=__nmr_gui_down_unused__ \
-		NMR_API_ORIGIN=https://down.invalid \
-		$(FINAL_IMAGE_ENV) $(4) down --remove-orphans
+	$(1) $(DOWN_COMPOSE_ENV) $(4) down --remove-orphans
 endef
 
 define DOWN_OWNED_PROJECT
@@ -776,18 +785,51 @@ define RUN_WITH_NPM_DEPS_IMAGE_LOCK
 		$(MAKE) --no-print-directory $(1)
 endef
 
-define ATTACH_RUNNING_SERVICE
-	@cleanup() { \
-		status="$$?"; cleanup_status=0; \
-		trap - EXIT INT TERM; \
-		$(MAKE) --no-print-directory $(3) || cleanup_status="$$?"; \
-		if [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then status="$$cleanup_status"; fi; \
-		exit "$$status"; \
-	}; \
-	trap cleanup EXIT; \
-	trap 'exit 130' INT; \
-	trap 'exit 143' TERM; \
-	$(1) logs --follow $(2)
+define RUN_WITH_RUNTIME_LOCK
+	@$(LOCAL_DOCKER_LOCK) $(1) -- \
+		$(MAKE) --no-print-directory $(2)
+endef
+
+define PUBLISH_STOP_REQUEST_WITH_LOCK
+	@requester_identity="$$( $(COMPOSE_SERVICE_SUPERVISOR) --process-identity "$${PPID}" )"; \
+	read -r requester_pid requester_started extra <<< "$$requester_identity"; \
+	if [ -n "$${extra:-}" ] || [[ ! "$$requester_pid" =~ ^[1-9][0-9]*$$ ]] || [[ ! "$$requester_started" =~ ^[1-9][0-9]*$$ ]]; then \
+		printf '%s\n' 'Runtime stop requester identity is unavailable.' >&2; \
+		exit 2; \
+	fi; \
+	$(LOCAL_DOCKER_LOCK) $(1) -- \
+		$(MAKE) --no-print-directory \
+			RUNTIME_STOP_REQUESTER_PID="$$requester_pid" \
+			RUNTIME_STOP_REQUESTER_STARTED="$$requester_started" $(2)
+endef
+
+define PUBLISH_RUNTIME_STOP_REQUEST
+	@$(MAKE) --no-print-directory guard-project-ownership/$(1); \
+	container_id="$$( $(DOWN_COMPOSE_ENV) $(2) ps --all --quiet $(3) )"; \
+	if [ -n "$$container_id" ] && [[ ! "$$container_id" =~ ^[0-9a-f]{64}$$ ]]; then \
+		printf '%s\n' 'Owned runtime did not resolve to at most one Docker container.' >&2; \
+		exit 2; \
+	fi; \
+	mkdir -p "$(RUNTIME_STOP_DIR)"; \
+	requester_pid="$(RUNTIME_STOP_REQUESTER_PID)"; \
+	requester_started="$(RUNTIME_STOP_REQUESTER_STARTED)"; \
+	if [[ ! "$$requester_pid" =~ ^[1-9][0-9]*$$ ]] || [[ ! "$$requester_started" =~ ^[1-9][0-9]*$$ ]]; then \
+		printf '%s\n' 'Runtime stop requester identity is unavailable.' >&2; \
+		exit 2; \
+	fi; \
+	request_tmp="$$(mktemp "$(RUNTIME_STOP_DIR)/.request.XXXXXX")"; \
+	trap 'rm -f "$$request_tmp"' EXIT; \
+	printf '%s %s %s\n' "$$requester_pid" "$$requester_started" "$${container_id:-pending}" > "$$request_tmp"; \
+	mv -f "$$request_tmp" "$(4)"; \
+	trap - EXIT
+endef
+
+define SUPERVISE_RUNNING_SERVICE
+	@$(COMPOSE_SERVICE_SUPERVISOR) \
+		--service $(2) \
+		--stop-request "$(3)" \
+		--down-target $(4) -- \
+		env $(1)
 endef
 
 npm-deps/image/build-from-package-lock: guard-npm-deps-build-fingerprint-valid guard-docker-base-images/npm-deps-present guard-non-root-host-writes
@@ -829,11 +871,11 @@ _tests/unit:
 
 tests/repo-checks: guard-reviewed-top-level runtime/compose/check guard-npm-deps-build-fingerprint-valid
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/repo-checks)
-	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps python-policy-tests
 
 _tests/repo-checks:
 	@$(ENSURE_NPM_DEPS_IMAGE); \
-	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks
+	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks; \
+	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps python-policy-tests
 
 tests/integration-runtime:
 	tests/integration/rehearse-runtime.sh
@@ -999,8 +1041,11 @@ _integration/web/down: guard-integration-docker-context
 	fi
 
 dev/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
+	$(call RUN_WITH_RUNTIME_LOCK,dev-runtime,_dev/run)
+
+_dev/run:
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_dev/start)
-	$(call ATTACH_RUNNING_SERVICE,$(FINAL_IMAGE_ENV) $(DEV_COMPOSE),dev,dev/down)
+	$(call SUPERVISE_RUNNING_SERVICE,$(FINAL_IMAGE_ENV) $(DEV_COMPOSE),dev,$(DEV_STOP_REQUEST),_dev/down-final)
 
 _dev/start:
 	@$(MAKE) --no-print-directory guard-project-ownership/dev; \
@@ -1008,11 +1053,22 @@ _dev/start:
 	$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) up --detach --no-build --pull never --remove-orphans dev
 
 dev/down:
+	$(call PUBLISH_STOP_REQUEST_WITH_LOCK,npm-deps,_dev/request-stop)
+	$(call RUN_WITH_RUNTIME_LOCK,dev-runtime,_dev/down-final)
+
+_dev/request-stop:
+	$(call PUBLISH_RUNTIME_STOP_REQUEST,dev,$(DEV_COMPOSE),dev,$(DEV_STOP_REQUEST))
+
+_dev/down-final:
 	$(call DOWN_OWNED_PROJECT,,dev,$(DEV_COMPOSE_PROJECT),$(DEV_COMPOSE))
+	@rm -f "$(DEV_STOP_REQUEST)"
 
 dev/solo/up: guard-nmr-api-origin-https
+	$(call RUN_WITH_RUNTIME_LOCK,dev-solo-runtime,_dev/solo/run)
+
+_dev/solo/run:
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_dev/solo/start)
-	$(call ATTACH_RUNNING_SERVICE,$(RUNTIME_OWNER_ENV) $(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE),dev,dev/solo/down)
+	$(call SUPERVISE_RUNNING_SERVICE,$(RUNTIME_OWNER_ENV) $(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE),dev,$(DEV_SOLO_STOP_REQUEST),_dev/solo/down-final)
 
 _dev/solo/start:
 	@$(MAKE) --no-print-directory guard-project-ownership/dev-solo; \
@@ -1020,7 +1076,15 @@ _dev/solo/start:
 	$(RUNTIME_OWNER_ENV) $(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) up --detach --no-build --pull never --remove-orphans dev
 
 dev/solo/down:
+	$(call PUBLISH_STOP_REQUEST_WITH_LOCK,npm-deps,_dev/solo/request-stop)
+	$(call RUN_WITH_RUNTIME_LOCK,dev-solo-runtime,_dev/solo/down-final)
+
+_dev/solo/request-stop:
+	$(call PUBLISH_RUNTIME_STOP_REQUEST,dev-solo,$(DEV_SOLO_COMPOSE),dev,$(DEV_SOLO_STOP_REQUEST))
+
+_dev/solo/down-final:
 	$(call DOWN_OWNED_PROJECT,,dev-solo,$(DEV_SOLO_COMPOSE_PROJECT),$(DEV_SOLO_COMPOSE))
+	@rm -f "$(DEV_SOLO_STOP_REQUEST)"
 
 web/image/build-from-source:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_web/image/build-from-source)
@@ -1140,8 +1204,11 @@ _web/test/runtime: guard-docker-base-images/npm-deps-present _web/image/build-fr
 		/probe/live-web-smoke.py
 
 web/up:
+	$(call RUN_WITH_RUNTIME_LOCK,web-runtime,_web/run)
+
+_web/run:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_web/start)
-	$(call ATTACH_RUNNING_SERVICE,$(FINAL_IMAGE_ENV) $(WEB_COMPOSE),web,web/down)
+	$(call SUPERVISE_RUNNING_SERVICE,$(FINAL_IMAGE_ENV) $(WEB_COMPOSE),web,$(WEB_STOP_REQUEST),_web/down-with-image-lock)
 
 _web/start: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
 	@$(MAKE) --no-print-directory guard-project-ownership/web
@@ -1149,10 +1216,18 @@ _web/start: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
 	$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) up --detach --no-build --pull never --remove-orphans web
 
 web/down:
-	$(call RUN_WITH_WEB_IMAGE_LOCK,_web/down)
+	$(call PUBLISH_STOP_REQUEST_WITH_LOCK,web-image,_web/request-stop)
+	$(call RUN_WITH_RUNTIME_LOCK,web-runtime,_web/down-with-image-lock)
 
-_web/down:
+_web/request-stop:
+	$(call PUBLISH_RUNTIME_STOP_REQUEST,web,$(WEB_COMPOSE),web,$(WEB_STOP_REQUEST))
+
+_web/down-with-image-lock:
+	$(call RUN_WITH_WEB_IMAGE_LOCK,_web/down-final)
+
+_web/down-final:
 	$(call DOWN_OWNED_PROJECT,,web,$(WEB_COMPOSE_PROJECT),$(WEB_COMPOSE))
+	@rm -f "$(WEB_STOP_REQUEST)"
 
 api-contract/update-from-api-repo: guard-non-root-host-writes guard-docker-base-images/node-present guard-api-contract-update-worktree
 	@$(LOCAL_DOCKER_LOCK) api-contract-update -- \

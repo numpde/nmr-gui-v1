@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Run one command while holding a host-shared lock for a local Docker effect."""
+"""Run one command under a lock shared by host entrypoints in one network namespace.
+
+Docker context definitions are external configuration and must remain stable for
+the admitted command's lifetime; the selected context name is pinned across exec.
+"""
 
 from __future__ import annotations
 
@@ -15,7 +19,14 @@ import time
 from urllib.parse import urlsplit
 
 
-LOCK_FAMILIES = frozenset({"api-contract-update", "npm-deps", "web-image"})
+LOCK_FAMILIES = frozenset({
+    "api-contract-update",
+    "dev-runtime",
+    "dev-solo-runtime",
+    "npm-deps",
+    "web-image",
+    "web-runtime",
+})
 MAX_TIMEOUT_SECONDS = 3600.0
 REDIRECT_ENVIRONMENT = (
     "DOCKER_HOST",
@@ -43,6 +54,9 @@ def main(argv: list[str]) -> int:
     except OSError as error:
         print(f"Local Docker lock operation failed: {error}.", file=sys.stderr)
         return 2
+    except KeyboardInterrupt:
+        print("Waiting for the shared local Docker lock was cancelled.", file=sys.stderr)
+        return 130
     return 2
 
 
@@ -141,6 +155,10 @@ def run_docker_context_command(arguments: list[str]) -> str:
 
 
 def acquire_lock(timeout: float | None, family: str) -> socket.socket:
+    if not sys.platform.startswith("linux"):
+        raise AdmissionError(
+            "Shared local Docker locking requires a Linux host network namespace."
+        )
     deadline = None if timeout is None else time.monotonic() + timeout
     while True:
         lock_socket = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)

@@ -638,6 +638,7 @@ describe("repository shape", () => {
       "prune-unused-admitted-web-images.sh",
       "prune-unused-npm-deps-images.sh",
       "remove-unused-admitted-web-image.sh",
+      "supervise-compose-service.py",
       "with-local-docker-lock.py"
     ]);
   });
@@ -909,11 +910,11 @@ describe("repository shape", () => {
     expect(makefile).not.toMatch(
       /^api-contract\/update-from-api-repo:[^\n]*npm-deps\/image\/ensure-built-from-package-lock/m
     );
-    const soloUp = makeRecipeLinesForTarget(makefile, "dev/solo/up").join("\n");
-    expect(soloUp.indexOf("guard-project-ownership/dev-solo")).toBeLessThan(
-      soloUp.indexOf("RUN_WITH_NPM_DEPS_IMAGE_LOCK")
+    const soloStart = makeRecipeLinesForTarget(makefile, "_dev/solo/start").join("\n");
+    expect(soloStart.indexOf("guard-project-ownership/dev-solo")).toBeLessThan(
+      soloStart.indexOf("ENSURE_NPM_DEPS_IMAGE")
     );
-    expect(makeRecipeLinesForTarget(makefile, "dev/solo/down").join("\n")).toContain(
+    expect(makeRecipeLinesForTarget(makefile, "_dev/solo/down-final").join("\n")).toContain(
       "$(call DOWN_OWNED_PROJECT,,dev-solo,$(DEV_SOLO_COMPOSE_PROJECT),$(DEV_SOLO_COMPOSE))"
     );
     expect(makefile).toMatch(
@@ -959,7 +960,7 @@ describe("repository shape", () => {
     expect(sharedWebBuild).toContain(
       "$(call BUILD_WEB_IMAGE,$(WEB_UNADMITTED_REVISION))"
     );
-    for (const target of ["web/image/build-from-source", "web/test/runtime", "web/up"]) {
+    for (const target of ["web/image/build-from-source", "web/test/runtime", "_web/run"]) {
       expect(makeRecipeLinesForTarget(makefile, target).join("\n")).toContain(
         "$(call RUN_WITH_WEB_IMAGE_LOCK,"
       );

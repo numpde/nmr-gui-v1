@@ -158,6 +158,60 @@ class LocalDockerLockTests(unittest.TestCase):
         )
         self.assertEqual(reacquired.returncode, 0, reacquired.stderr)
 
+    def test_waiting_can_be_cancelled_without_a_traceback(self) -> None:
+        ready = self.root / "cancel-ready"
+        release = self.root / "cancel-release"
+        holder = subprocess.Popen(
+            [
+                sys.executable,
+                str(LOCKER),
+                "dev-runtime",
+                "--",
+                sys.executable,
+                "-c",
+                (
+                    "from pathlib import Path; import sys, time; "
+                    "ready=Path(sys.argv[1]); release=Path(sys.argv[2]); "
+                    "ready.touch(); "
+                    "\nwhile not release.exists(): time.sleep(0.01)"
+                ),
+                str(ready),
+                str(release),
+            ],
+            env=self.environment,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        waiter: subprocess.Popen[str] | None = None
+        try:
+            deadline = time.monotonic() + 3
+            while not ready.exists() and holder.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertTrue(ready.exists())
+            inspected = self.root / "waiter-inspected"
+            waiter = subprocess.Popen(
+                [sys.executable, str(LOCKER), "dev-runtime", "--", "true"],
+                env={**self.environment, "FAKE_DOCKER_INSPECTED": str(inspected)},
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+            deadline = time.monotonic() + 3
+            while not inspected.exists() and waiter.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertTrue(inspected.exists())
+            waiter.send_signal(signal.SIGINT)
+            _, stderr = waiter.communicate(timeout=3)
+            self.assertEqual(waiter.returncode, 130)
+            self.assertIn("was cancelled", stderr)
+            self.assertNotIn("Traceback", stderr)
+        finally:
+            if waiter is not None and waiter.poll() is None:
+                waiter.kill()
+                waiter.wait(timeout=3)
+            release.touch()
+            holder.wait(timeout=3)
+
     def test_rejects_endpoint_redirects_and_non_local_contexts(self) -> None:
         for name in (
             "DOCKER_HOST",
