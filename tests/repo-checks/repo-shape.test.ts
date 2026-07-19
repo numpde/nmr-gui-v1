@@ -812,23 +812,8 @@ describe("repository shape", () => {
     expect(observedApiAuthEdges).toEqual(admittedApiAuthEdges);
   });
 
-  it("keeps Make operator entrypoints Docker-backed", () => {
+  it("publishes Make commands without fixing their explanatory prose", () => {
     const makefile = readRepoFile("Makefile");
-    const fingerprintStart = makefile.indexOf("override NPM_DEPS_BUILD_FINGERPRINT :=");
-    const fingerprintEnd = makefile.indexOf("\nWEB_IMAGE =", fingerprintStart);
-    const fingerprintRecipe = makefile.slice(fingerprintStart, fingerprintEnd);
-    const explicitBuildRecipe = makeRecipeLinesForTarget(
-      makefile,
-      "npm-deps/image/build-from-package-lock"
-    );
-    const lockfileUpdateRecipe = makeRecipeLinesForTarget(
-      makefile,
-      "npm-deps/update-package-lock"
-    );
-    const ensureRecipe = makeRecipeLinesForTarget(
-      makefile,
-      "npm-deps/image/ensure-built-from-package-lock"
-    );
     const documentedTargets = [
       "help",
       "docker/base-images/pull",
@@ -867,6 +852,25 @@ describe("repository shape", () => {
     for (const operation of ["check", "up", "status", "down"]) {
       expect(helpRecipe).toContain(`make integration/{topology}/${operation}`);
     }
+  });
+
+  it("keeps Make operator entrypoints Docker-backed", () => {
+    const makefile = readRepoFile("Makefile");
+    const fingerprintStart = makefile.indexOf("override NPM_DEPS_BUILD_FINGERPRINT :=");
+    const fingerprintEnd = makefile.indexOf("\nWEB_IMAGE =", fingerprintStart);
+    const fingerprintRecipe = makefile.slice(fingerprintStart, fingerprintEnd);
+    const explicitBuildRecipe = makeRecipeLinesForTarget(
+      makefile,
+      "npm-deps/image/build-from-package-lock"
+    );
+    const lockfileUpdateRecipe = makeRecipeLinesForTarget(
+      makefile,
+      "npm-deps/update-package-lock"
+    );
+    const ensureRecipe = makeRecipeLinesForTarget(
+      makefile,
+      "npm-deps/image/ensure-built-from-package-lock"
+    );
     // Do not hide deploy-image checks behind a generic local aggregate. Public
     // aggregates should map to a visible repo folder such as tests/.
     expect(makefile).not.toMatch(/^checks:/m);
@@ -883,14 +887,12 @@ describe("repository shape", () => {
       /^\.PHONY: guard-docker-base-images\/web-present$/m
     );
     expect(makefile).toMatch(
-      /^\.PHONY: guard-nmr-api-origin guard-nmr-api-origin-present$/m
+      /^\.PHONY: guard-nmr-api-origin-present$/m
     );
     expect(makefile).toMatch(
       /^\.PHONY: guard-nmr-api-origin-https guard-nmr-gui-edge-network-present$/m
     );
     expect(makefile).toMatch(/^\.PHONY: guard-runtime-compose-shape$/m);
-    expect(makefile).toContain("NMR_API_ORIGIN is required.");
-    expect(makefile).toContain("NMR_GUI_EDGE_NETWORK is required for");
     expect(makefile).toContain("validate-runtime-origin.sh");
     const edgeNetworkGuard = makeRecipeLinesForTarget(
       makefile,

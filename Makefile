@@ -120,7 +120,7 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: help
 .PHONY: docker/base-images/pull
 .PHONY: guard-non-root-host-writes guard-npm-deps-update-worktree
-.PHONY: guard-nmr-api-origin guard-nmr-api-origin-present
+.PHONY: guard-nmr-api-origin-present
 .PHONY: guard-nmr-api-origin-https guard-nmr-gui-edge-network-present
 .PHONY: guard-nmr-gui-edge-network-handoff guard-integration-docker-context
 .PHONY: guard-integration-topology/dev-local guard-integration-topology/dev guard-integration-topology/web
@@ -276,7 +276,7 @@ guard-api-contract-sibling-artifact:
 	git -C ../nmr-api-v1 cat-file -e \
 		"$$source_head:nmr_api/security/project_owner_private_signing_schema/project_owner_private_signing.v1.schema.json"
 
-guard-nmr-api-origin:
+guard-nmr-api-origin-present:
 	@# Compose expands service environment before it decides whether a command
 	@# starts or stops containers. Keep NMR_API_ORIGIN required for up targets
 	@# here so down targets remain usable without runtime config.
@@ -285,25 +285,23 @@ guard-nmr-api-origin:
 		exit 2; \
 	fi
 
-guard-nmr-api-origin-present: guard-nmr-api-origin
-
 guard-nmr-api-origin-https: guard-nmr-api-origin-present
 	@NMR_API_ORIGIN_REQUIRE_HTTPS=1 \
 		docker/containers/shared/validate-runtime-origin.sh
 
 guard-nmr-gui-edge-network-handoff:
 	@if [ -z "$${NMR_GUI_EDGE_NETWORK:-}" ]; then \
-		printf '%s\n' 'NMR_GUI_EDGE_NETWORK is required for coordinated runtime lanes.' >&2; \
+		printf '%s\n' 'Edge-wizard GUI checks require NMR_GUI_EDGE_NETWORK.' >&2; \
 		exit 2; \
 	fi
 
 guard-integration-docker-context:
 	@if [ -z "$${NMR_DOCKER_CONTEXT:-}" ]; then \
-		printf '%s\n' 'NMR_DOCKER_CONTEXT is required for coordinated runtime lanes.' >&2; \
+		printf '%s\n' 'Edge-wizard GUI operations require NMR_DOCKER_CONTEXT.' >&2; \
 		exit 2; \
 	fi; \
 	if [ -n "$${DOCKER_HOST:-}" ]; then \
-		printf '%s\n' 'DOCKER_HOST conflicts with the coordinated Docker context.' >&2; \
+		printf '%s\n' 'Edge-wizard GUI operations cannot select NMR_DOCKER_CONTEXT while DOCKER_HOST is set.' >&2; \
 		exit 2; \
 	fi; \
 	if [ -n "$${DOCKER_CONTEXT:-}" ] && [ "$${DOCKER_CONTEXT}" != "$${NMR_DOCKER_CONTEXT}" ]; then \
