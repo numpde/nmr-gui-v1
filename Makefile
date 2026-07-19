@@ -461,6 +461,11 @@ npm-deps/update-package-lock: guard-docker-base-images/npm-deps-present guard-no
 	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
 	flock 9; \
 	$(MAKE) guard-npm-deps-update-worktree; \
+	package_before="$$(git hash-object app/package.json)"; \
+	lock_before=missing; \
+	if [ -f app/package-lock.json ]; then \
+		lock_before="$$(git hash-object app/package-lock.json)"; \
+	fi; \
 	input_dir="$$(mktemp -d)"; \
 	output_dir="$$(mktemp -d)"; \
 	publish_tmp=; \
@@ -492,6 +497,20 @@ npm-deps/update-package-lock: guard-docker-base-images/npm-deps-present guard-no
 	test -f "$$output_dir/package-lock.json"; \
 	publish_tmp="$$(mktemp app/.package-lock.json.XXXXXX)"; \
 	install -m 0644 "$$output_dir/package-lock.json" "$$publish_tmp"; \
+	lock_current=missing; \
+	if [ -f app/package-lock.json ]; then \
+		lock_current="$$(git hash-object app/package-lock.json)"; \
+	fi; \
+	package_current=missing; \
+	if [ -f app/package.json ]; then \
+		package_current="$$(git hash-object app/package.json)"; \
+	fi; \
+	if [ "$$package_current" != "$$package_before" ] || \
+		[ "$$lock_current" != "$$lock_before" ]; then \
+		printf '%s\n' \
+			'Dependency inputs changed while refreshing the lockfile; refusing to overwrite it.' >&2; \
+		exit 2; \
+	fi; \
 	mv "$$publish_tmp" app/package-lock.json; \
 	publish_tmp=
 
