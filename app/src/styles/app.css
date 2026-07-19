@@ -339,18 +339,18 @@ h1 {
   font-weight: 700;
 }
 
-.message-stack {
+.unconfirmed-recovery {
   flex: 1 1 100%;
   display: grid;
   gap: 12px;
 }
 
-.message-stack > p,
-.message-stack details p {
+.unconfirmed-recovery > p,
+.unconfirmed-recovery details p {
   margin: 0;
 }
 
-.message-stack details[open] {
+.unconfirmed-recovery details[open] {
   display: grid;
   gap: 10px;
 }

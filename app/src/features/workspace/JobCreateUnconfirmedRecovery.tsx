@@ -18,12 +18,12 @@ export function JobCreateUnconfirmedRecovery({
   onStopTracking
 }: {
   statusMessage: string;
-  statusRef?: Ref<HTMLParagraphElement> | undefined;
+  statusRef: Ref<HTMLParagraphElement>;
   observation: JobCreateObservationState;
   observationDecision: JobCreateObservationDecision;
   observationStatus: string;
   retryAllowed: boolean;
-  retryButtonRef?: Ref<HTMLButtonElement> | undefined;
+  retryButtonRef: Ref<HTMLButtonElement>;
   onCheck: () => void;
   onRetry: () => void;
   onStopTracking: () => void;
@@ -32,14 +32,14 @@ export function JobCreateUnconfirmedRecovery({
   const observationDescribed = observationStatus !== "";
   return (
     <section
-      className="message-stack"
+      className="unconfirmed-recovery"
       aria-label="Unconfirmed submission recovery"
     >
       <p
         className="message-warning"
         role="status"
-        ref={statusRef}
-        tabIndex={statusRef === undefined ? undefined : -1}
+        ref={retryAllowed ? undefined : statusRef}
+        tabIndex={retryAllowed ? undefined : -1}
       >
         {statusMessage}
       </p>
@@ -59,7 +59,7 @@ export function JobCreateUnconfirmedRecovery({
         <button
           type="button"
           className="secondary-button"
-          ref={retryButtonRef}
+          ref={retryAllowed ? retryButtonRef : undefined}
           onClick={onRetry}
           disabled={!retryAllowed}
         >

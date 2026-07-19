@@ -4038,16 +4038,12 @@ function WorkspacePanel({
           {jobCreate.tag === "unconfirmed" ? (
             <JobCreateUnconfirmedRecovery
               statusMessage={jobCreateStatusMessage}
-              statusRef={
-                jobCreateRetryAllowed ? undefined : jobCreateRecoveryStatusRef
-              }
+              statusRef={jobCreateRecoveryStatusRef}
               observation={jobCreateObservation}
               observationDecision={jobCreateObservationDecision}
               observationStatus={jobCreateObservationStatus}
               retryAllowed={jobCreateRetryAllowed}
-              retryButtonRef={
-                jobCreateRetryAllowed ? jobCreateNextActionRef : undefined
-              }
+              retryButtonRef={jobCreateNextActionRef}
               onCheck={onCheckJobReference}
               onRetry={onRetrySameJobSubmission}
               onStopTracking={onStopTrackingJobSubmission}
