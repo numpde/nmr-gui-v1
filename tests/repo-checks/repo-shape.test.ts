@@ -651,6 +651,7 @@ describe("repository shape", () => {
       "integration_state.py",
       "npm-deps-build-fingerprint.sh",
       "prune-unused-admitted-web-images.sh",
+      "prune-unused-npm-deps-images.sh",
       "remove-unused-admitted-web-image.sh"
     ]);
   });
@@ -832,6 +833,7 @@ describe("repository shape", () => {
       "docker/base-images/pull",
       "npm-deps/update-package-lock",
       "npm-deps/image/build-from-package-lock",
+      "npm-deps/images/prune",
       "api-contract/update-from-api-repo",
       "api-contract/check-from-api-repo",
       "tests",
@@ -899,8 +901,8 @@ describe("repository shape", () => {
     expect(makefile).toContain("npm-deps/image/ensure-built-from-package-lock");
     expect(makefile).toMatch(/^tests: tests\/unit tests\/repo-checks$/m);
     for (const target of ["tests/unit", "tests/repo-checks", "_web/image/build-from-source"]) {
-      expect(makefile).toMatch(
-        new RegExp(`^${target.replaceAll("/", "\\/")}\\s*:[^\\n]*npm-deps/image/ensure-built-from-package-lock`, "m")
+      expect(makeRecipeLinesForTarget(makefile, target).join("\n")).toContain(
+        "RUN_WITH_NPM_DEPS_IMAGE_LOCK"
       );
     }
     expect(makefile).toMatch(
@@ -911,7 +913,7 @@ describe("repository shape", () => {
     );
     const soloUp = makeRecipeLinesForTarget(makefile, "dev/solo/up").join("\n");
     expect(soloUp.indexOf("guard-project-ownership/dev-solo")).toBeLessThan(
-      soloUp.indexOf("npm-deps/image/ensure-built-from-package-lock")
+      soloUp.indexOf("RUN_WITH_NPM_DEPS_IMAGE_LOCK")
     );
     expect(makeRecipeLinesForTarget(makefile, "dev/solo/down").join("\n")).toContain(
       "$(call DOWN_OWNED_PROJECT,,dev-solo,$(DEV_SOLO_COMPOSE_PROJECT),$(DEV_SOLO_COMPOSE))"
@@ -1068,11 +1070,17 @@ describe("repository shape", () => {
       "$(DOCKER_BASE_IMAGE_NGINX)"
     ]);
     expect(makeSimpleVariables(makefile).get("NPM_DEPS_IMAGE")).toBe(
-      "nmr-gui/npm-deps:inputs-$(NPM_DEPS_BUILD_FINGERPRINT)"
+      "$(NPM_DEPS_IMAGE_PREFIX)$(NPM_DEPS_BUILD_FINGERPRINT)"
+    );
+    expect(makefile).toContain(
+      "override NPM_DEPS_IMAGE_PREFIX := nmr-gui/npm-deps:inputs-"
     );
     expect(statSync(repoPath(fingerprintCommand)).mode & 0o111).not.toBe(0);
     expect(makefile).toContain(
-      `override NPM_DEPS_BUILD_FINGERPRINT = $(shell ${fingerprintCommand} . '$(DOCKER_BASE_IMAGE_NODE)')`
+      `override NPM_DEPS_BUILD_FINGERPRINTER := ${fingerprintCommand}`
+    );
+    expect(makefile).toContain(
+      "override NPM_DEPS_BUILD_FINGERPRINT = $(shell $(NPM_DEPS_BUILD_FINGERPRINTER) . '$(DOCKER_BASE_IMAGE_NODE)')"
     );
     expect(makeSimpleVariables(makefile).get("WEB_IMAGE")).toBe(
       "nmr-gui/web:built-from-source"
@@ -1161,9 +1169,12 @@ describe("repository shape", () => {
     expectRecipeAcquiresLockBefore(
       ensureRecipe,
       "NPM_DEPS_COMPOSE_LOCK",
-      "docker image inspect"
+      "$(ENSURE_NPM_DEPS_IMAGE)"
     );
-    const ensureText = ensureRecipe.join("\n");
+    const ensureText = makefile.slice(
+      makefile.indexOf("define ENSURE_NPM_DEPS_IMAGE"),
+      makefile.indexOf("endef", makefile.indexOf("define ENSURE_NPM_DEPS_IMAGE"))
+    );
     expect(ensureText).toContain("docker image inspect");
     expect(ensureText).toContain("$(NPM_DEPS_BUILD_FINGERPRINT_LABEL)");
     expect(ensureText).toMatch(/if \[ .*label.*NPM_DEPS_BUILD_FINGERPRINT.*\]; then/);
@@ -2443,7 +2454,7 @@ describe("repository shape", () => {
     ]);
 
     expect(makeSimpleVariables(makefile).get("NPM_DEPS_IMAGE")).toBe(
-      "nmr-gui/npm-deps:inputs-$(NPM_DEPS_BUILD_FINGERPRINT)"
+      "$(NPM_DEPS_IMAGE_PREFIX)$(NPM_DEPS_BUILD_FINGERPRINT)"
     );
     expect(makeSimpleVariables(makefile).get("WEB_IMAGE")).toBe(
       "nmr-gui/web:built-from-source"

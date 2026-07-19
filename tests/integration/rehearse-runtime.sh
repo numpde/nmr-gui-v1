@@ -19,6 +19,10 @@ publication_fixture_container=""
 stale_admitted_image=""
 malformed_admitted_image=""
 foreign_error=""
+npm_deps_fixture_container=""
+obsolete_npm_deps_image=""
+malformed_npm_deps_image=""
+npm_deps_fixture_alias=""
 
 run_make() {
   DOCKER_CONTEXT="$context" \
@@ -73,6 +77,18 @@ cleanup() {
   fi
   if [ -n "$malformed_admitted_image" ]; then
     DOCKER_CONTEXT="$context" docker image rm "$malformed_admitted_image" >/dev/null 2>&1 || cleanup_status=1
+  fi
+  if [ -n "$npm_deps_fixture_container" ]; then
+    DOCKER_CONTEXT="$context" docker rm --force "$npm_deps_fixture_container" >/dev/null 2>&1 || cleanup_status=1
+  fi
+  if [ -n "$obsolete_npm_deps_image" ]; then
+    DOCKER_CONTEXT="$context" docker image rm "$obsolete_npm_deps_image" >/dev/null 2>&1 || cleanup_status=1
+  fi
+  if [ -n "$malformed_npm_deps_image" ]; then
+    DOCKER_CONTEXT="$context" docker image rm "$malformed_npm_deps_image" >/dev/null 2>&1 || cleanup_status=1
+  fi
+  if [ -n "$npm_deps_fixture_alias" ]; then
+    DOCKER_CONTEXT="$context" docker image rm "$npm_deps_fixture_alias" >/dev/null 2>&1 || cleanup_status=1
   fi
   if [ -n "$foreign_error" ]; then
     rm -f "$foreign_error" || cleanup_status=1
@@ -157,8 +173,47 @@ dev_container="$(DOCKER_CONTEXT="$context" docker ps --quiet \
   --filter "label=com.docker.compose.project=$dev_project")"
 fixture_image="$(DOCKER_CONTEXT="$context" \
   docker inspect --format '{{.Image}}' "$dev_container")"
+current_npm_deps_image="$(DOCKER_CONTEXT="$context" \
+  docker inspect --format '{{.Config.Image}}' "$dev_container")"
 run_make integration/dev/down
 run_make integration/dev/down
+
+obsolete_fingerprint="0000000000000000000000000000000000000000000000000000000000000001"
+obsolete_npm_deps_image="nmr-gui/npm-deps:inputs-$obsolete_fingerprint"
+npm_deps_fixture_container="$(DOCKER_CONTEXT="$context" docker create "$fixture_image")"
+DOCKER_CONTEXT="$context" docker commit \
+  --change "LABEL io.github.numpde.nmr-gui.npm-deps-build-fingerprint=$obsolete_fingerprint" \
+  "$npm_deps_fixture_container" "$obsolete_npm_deps_image" >/dev/null
+DOCKER_CONTEXT="$context" docker rm "$npm_deps_fixture_container" >/dev/null
+npm_deps_fixture_container=""
+npm_deps_fixture_alias="nmr-gui/npm-deps:rehearsal-alias-$suffix"
+DOCKER_CONTEXT="$context" docker image tag "$obsolete_npm_deps_image" "$npm_deps_fixture_alias"
+npm_deps_fixture_container="$(DOCKER_CONTEXT="$context" docker create "$obsolete_npm_deps_image")"
+run_make npm-deps/images/prune
+DOCKER_CONTEXT="$context" docker image inspect "$current_npm_deps_image" >/dev/null
+DOCKER_CONTEXT="$context" docker image inspect "$obsolete_npm_deps_image" >/dev/null
+DOCKER_CONTEXT="$context" docker rm "$npm_deps_fixture_container" >/dev/null
+npm_deps_fixture_container=""
+run_make npm-deps/images/prune
+if DOCKER_CONTEXT="$context" docker image inspect "$obsolete_npm_deps_image" >/dev/null 2>&1; then
+  printf '%s\n' 'Dependency image pruning left an unused coherent publication behind.' >&2
+  exit 1
+fi
+obsolete_npm_deps_image=""
+DOCKER_CONTEXT="$context" docker image inspect "$npm_deps_fixture_alias" >/dev/null
+DOCKER_CONTEXT="$context" docker image rm "$npm_deps_fixture_alias" >/dev/null
+npm_deps_fixture_alias=""
+
+malformed_fingerprint="0000000000000000000000000000000000000000000000000000000000000002"
+malformed_npm_deps_image="nmr-gui/npm-deps:inputs-$malformed_fingerprint"
+DOCKER_CONTEXT="$context" docker image tag "$current_npm_deps_image" "$malformed_npm_deps_image"
+if run_make npm-deps/images/prune >/dev/null 2>&1; then
+  printf '%s\n' 'Dependency image pruning accepted an incoherent fingerprint alias.' >&2
+  exit 1
+fi
+DOCKER_CONTEXT="$context" docker image inspect "$malformed_npm_deps_image" >/dev/null
+DOCKER_CONTEXT="$context" docker image rm "$malformed_npm_deps_image" >/dev/null
+malformed_npm_deps_image=""
 
 NMR_TOPOLOGY=web run_make integration/web/up
 NMR_TOPOLOGY=web run_make integration/web/status

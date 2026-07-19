@@ -12,11 +12,13 @@ DOCKER_BASE_IMAGE_NODE = docker.io/library/node:24.4.1-alpine3.22@sha256:820e866
 DOCKER_BASE_IMAGE_PYTHON_PROXY = docker.io/library/python:3.13-alpine@sha256:420cd0bf0f3998275875e02ecd5808168cf0843cbb4d3c536432f729247b2acc
 DOCKER_BASE_IMAGE_NGINX = docker.io/nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
 override NPM_DEPS_BUILD_FINGERPRINT_LABEL := io.github.numpde.nmr-gui.npm-deps-build-fingerprint
+override NPM_DEPS_BUILD_FINGERPRINTER := docker/operations/npm-deps-build-fingerprint.sh
 # The fingerprint command owns artifact-producing inputs and npm staging policy.
 # CONNECT proxy implementation/Python are excluded: registry bytes remain
 # TLS-and-lockfile owned, and reuse performs no fetch.
-override NPM_DEPS_BUILD_FINGERPRINT = $(shell docker/operations/npm-deps-build-fingerprint.sh . '$(DOCKER_BASE_IMAGE_NODE)')
-NPM_DEPS_IMAGE = nmr-gui/npm-deps:inputs-$(NPM_DEPS_BUILD_FINGERPRINT)
+override NPM_DEPS_BUILD_FINGERPRINT = $(shell $(NPM_DEPS_BUILD_FINGERPRINTER) . '$(DOCKER_BASE_IMAGE_NODE)')
+override NPM_DEPS_IMAGE_PREFIX := nmr-gui/npm-deps:inputs-
+NPM_DEPS_IMAGE = $(NPM_DEPS_IMAGE_PREFIX)$(NPM_DEPS_BUILD_FINGERPRINT)
 WEB_IMAGE = nmr-gui/web:built-from-source
 WEB_INTEGRATION_PUBLICATION_ID := $(shell pwd -P | sha256sum | cut -d' ' -f1)
 WEB_ADMITTED_IMAGE_NAMESPACE = nmr-gui/web:admitted-
@@ -26,7 +28,7 @@ override WEB_UNADMITTED_REVISION := unadmitted
 override WEB_ADMITTED_REVISION_LABEL := io.github.numpde.nmr-gui.web-admitted-revision
 override WEB_PUBLICATION_LABEL := io.github.numpde.nmr-gui.web-publication
 INTEGRATION_STATE_CHECKER = docker/operations/integration_state.py
-NPM_DEPS_BUILD_FINGERPRINTER = docker/operations/npm-deps-build-fingerprint.sh
+override NPM_DEPS_IMAGE_PRUNER := docker/operations/prune-unused-npm-deps-images.sh
 ADMITTED_WEB_IMAGE_CLEANER = docker/operations/remove-unused-admitted-web-image.sh
 ADMITTED_WEB_IMAGE_PRUNER = docker/operations/prune-unused-admitted-web-images.sh
 INTEGRATION_CHECK_TIMEOUT = 20s
@@ -122,7 +124,7 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: guard-docker-base-images/web-present
 .PHONY: guard-reviewed-top-level
 .PHONY: guard-api-contract-update-worktree
-.PHONY: npm-deps/image/build-from-package-lock npm-deps/image/ensure-built-from-package-lock npm-deps/update-package-lock
+.PHONY: npm-deps/image/build-from-package-lock npm-deps/image/ensure-built-from-package-lock npm-deps/images/prune npm-deps/update-package-lock
 # Keep public aggregate targets folder-shaped. `make tests` means the tests/
 # inventory; deploy-image checks stay explicit so operators can see when a
 # target builds or runs production-like containers.
@@ -177,6 +179,7 @@ help:
 		'  make npm-deps/update-package-lock            Refresh app/package-lock.json through the npm proxy.' \
 		'  make api-contract/update-from-api-repo       Refresh the API snapshot from ../nmr-api-v1.' \
 		'  make npm-deps/image/build-from-package-lock  Build $(NPM_DEPS_IMAGE).' \
+		'  make npm-deps/images/prune                    Remove unused obsolete dependency images.' \
 		'  make web/image/build-from-source             Build the local web image $(WEB_IMAGE).'
 
 docker/base-images/pull:
@@ -775,6 +778,23 @@ define RUN_WITH_BOUNDED_WEB_IMAGE_LOCK
 	$(MAKE) --no-print-directory $(1)
 endef
 
+define ENSURE_NPM_DEPS_IMAGE
+	label="$$(docker image inspect --format '{{index .Config.Labels "$(NPM_DEPS_BUILD_FINGERPRINT_LABEL)"}}' "$(NPM_DEPS_IMAGE)" 2>/dev/null || true)"; \
+	if [ "$$label" != "$(NPM_DEPS_BUILD_FINGERPRINT)" ]; then \
+		printf '%s\n' 'npm-deps image missing or stale; rebuilding.'; \
+		$(MAKE) guard-docker-base-images/npm-deps-present guard-non-root-host-writes; \
+		$(NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE); \
+	fi
+endef
+
+define RUN_WITH_NPM_DEPS_IMAGE_LOCK
+	@mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
+	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
+	flock 9; \
+	$(ENSURE_NPM_DEPS_IMAGE); \
+	$(1)
+endef
+
 npm-deps/image/build-from-package-lock: guard-npm-deps-build-fingerprint-valid guard-docker-base-images/npm-deps-present guard-non-root-host-writes
 	@mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
 	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
@@ -785,21 +805,31 @@ npm-deps/image/ensure-built-from-package-lock: guard-npm-deps-build-fingerprint-
 	@mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
 	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
 	flock 9; \
-	label="$$(docker image inspect --format '{{index .Config.Labels "$(NPM_DEPS_BUILD_FINGERPRINT_LABEL)"}}' "$(NPM_DEPS_IMAGE)" 2>/dev/null || true)"; \
-	if [ "$$label" = "$(NPM_DEPS_BUILD_FINGERPRINT)" ]; then \
-		exit 0; \
+	$(ENSURE_NPM_DEPS_IMAGE)
+
+npm-deps/images/prune: guard-npm-deps-build-fingerprint-valid
+	@mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
+	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
+	flock 9; \
+	current_fingerprint="$$( \
+		$(NPM_DEPS_BUILD_FINGERPRINTER) . '$(DOCKER_BASE_IMAGE_NODE)' \
+	)"; \
+	if [[ ! "$$current_fingerprint" =~ ^[0-9a-f]{64}$$ ]]; then \
+		printf '%s\n' 'Cannot derive the current dependency image identity for pruning.' >&2; \
+		exit 2; \
 	fi; \
-	printf '%s\n' 'npm-deps image missing or stale; rebuilding.'; \
-	$(MAKE) guard-docker-base-images/npm-deps-present guard-non-root-host-writes; \
-	$(NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE)
+	NPM_DEPS_IMAGE_PREFIX='$(NPM_DEPS_IMAGE_PREFIX)' \
+	NPM_DEPS_CURRENT_IMAGE='$(NPM_DEPS_IMAGE_PREFIX)'"$$current_fingerprint" \
+	NPM_DEPS_BUILD_FINGERPRINT_LABEL='$(NPM_DEPS_BUILD_FINGERPRINT_LABEL)' \
+		$(NPM_DEPS_IMAGE_PRUNER)
 
 tests: tests/unit tests/repo-checks
 
-tests/unit: npm-deps/image/ensure-built-from-package-lock
-	$(FINAL_IMAGE_ENV) $(TESTS_UNIT_COMPOSE) run --rm --no-deps unit-tests
+tests/unit: guard-npm-deps-build-fingerprint-valid
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,$(FINAL_IMAGE_ENV) $(TESTS_UNIT_COMPOSE) run --rm --no-deps unit-tests)
 
-tests/repo-checks: guard-reviewed-top-level runtime/compose/check guard-docker-base-images/npm-deps-present npm-deps/image/ensure-built-from-package-lock
-	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks
+tests/repo-checks: guard-reviewed-top-level runtime/compose/check guard-npm-deps-build-fingerprint-valid
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks)
 	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps python-policy-tests
 
 tests/integration-runtime:
@@ -855,8 +885,11 @@ _integration/web/status: guard-integration-topology/web guard-integration-docker
 
 define CONVERGE_INTEGRATION_VITE
 	@$(MAKE) --no-print-directory integration/$(1)/check; \
-	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
-		$(MAKE) --no-print-directory npm-deps/image/ensure-built-from-package-lock; \
+	mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
+	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
+	flock 9; \
+	export DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}"; \
+	$(ENSURE_NPM_DEPS_IMAGE); \
 	$(MAKE) --no-print-directory guard-integration-docker-context; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
 		$(MAKE) --no-print-directory guard-nmr-gui-edge-network-present; \
@@ -957,16 +990,14 @@ _integration/web/down: guard-integration-docker-context
 
 dev/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
 	@$(MAKE) --no-print-directory guard-project-ownership/dev
-	@$(MAKE) --no-print-directory npm-deps/image/ensure-built-from-package-lock
-	$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) up --remove-orphans dev
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) up --remove-orphans dev)
 
 dev/down:
 	$(call DOWN_OWNED_PROJECT,,dev,$(DEV_COMPOSE_PROJECT),$(DEV_COMPOSE))
 
 dev/solo/up: guard-nmr-api-origin-https
 	@$(MAKE) --no-print-directory guard-project-ownership/dev-solo
-	@$(MAKE) --no-print-directory npm-deps/image/ensure-built-from-package-lock
-	$(RUNTIME_OWNER_ENV) $(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) up --remove-orphans dev
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,$(RUNTIME_OWNER_ENV) $(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) up --remove-orphans dev)
 
 dev/solo/down:
 	$(call DOWN_OWNED_PROJECT,,dev-solo,$(DEV_SOLO_COMPOSE_PROJECT),$(DEV_SOLO_COMPOSE))
@@ -980,10 +1011,10 @@ web/deployment-images/prune:
 _web/admitted-images/prune:
 	@$(call PRUNE_UNUSED_ADMITTED_WEB_IMAGES,)
 
-_web/image/build-from-source: guard-docker-base-images/web-present npm-deps/image/ensure-built-from-package-lock
-	$(call BUILD_WEB_IMAGE,$(WEB_UNADMITTED_REVISION))
+_web/image/build-from-source: guard-docker-base-images/web-present guard-npm-deps-build-fingerprint-valid
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,$(call BUILD_WEB_IMAGE,$(WEB_UNADMITTED_REVISION)))
 
-_integration/web/image/build-from-source: guard-docker-base-images/web-present npm-deps/image/ensure-built-from-package-lock
+_integration/web/image/build-from-source: guard-docker-base-images/web-present guard-npm-deps-build-fingerprint-valid
 	@admitted_revision="$(INTEGRATION_WEB_ADMITTED_REVISION)"; \
 	if [ -z "$$admitted_revision" ] || \
 		[ "$$(git rev-parse --verify HEAD)" != "$$admitted_revision" ] || \
@@ -991,6 +1022,11 @@ _integration/web/image/build-from-source: guard-docker-base-images/web-present n
 		printf '%s\n' 'Integration web image build requires the clean current HEAD.' >&2; \
 		exit 2; \
 	fi; \
+	mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
+	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
+	flock 9; \
+	export DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}"; \
+	$(ENSURE_NPM_DEPS_IMAGE); \
 	$(call BUILD_WEB_IMAGE,$$admitted_revision); \
 	if [ "$$(git rev-parse --verify HEAD)" != "$$admitted_revision" ] || \
 		[ -n "$$(git status --porcelain --untracked-files=all)" ]; then \
