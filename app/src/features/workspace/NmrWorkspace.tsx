@@ -2860,7 +2860,7 @@ export function NmrWorkspace({
       credential: currentCredential.credential,
       credentialImportOpen: readCredentialImportOpen(),
       apiOrigin: currentApiClient.origin,
-      projectLoading: readProjectDiscovery().status === "running",
+      projectLoading: projectDiscoveryRefreshRunning(readProjectDiscovery()),
       scope: readCurrentProjectScope(),
       analysisKinds: readAnalysisKindDiscovery()
     });

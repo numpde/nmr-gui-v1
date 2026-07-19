@@ -3866,6 +3866,9 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
     await user.click(screen.getByRole("button", { name: "Load more projects" }));
+    await waitFor(() => expect(runProjectList).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("button", { name: "Loading more projects" }))
+      .toBeTruthy();
 
     const create = screen.getByRole("button", { name: "Create job" });
     expect(create.getAttribute("aria-disabled")).toBeNull();
