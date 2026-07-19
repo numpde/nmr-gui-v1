@@ -99,8 +99,7 @@ const ATTEMPT: PreparedJobCreateAttempt = {
 const RETRY_CONTEXT = {
   apiOrigin: "https://api.example.test",
   actorRef: testPrincipalRef("principal:one"),
-  credentialImportOpen: false,
-  scopeRefreshRunning: false
+  credentialImportOpen: false
 };
 
 describe("Job-create workflow", () => {
@@ -139,24 +138,17 @@ describe("Job-create workflow", () => {
       ...RETRY_CONTEXT,
       apiOrigin: "https://next.example.test",
       actorRef: testPrincipalRef("principal:other"),
-      credentialImportOpen: true,
-      scopeRefreshRunning: true
+      credentialImportOpen: true
     })).toMatchObject({ status: "blocked", reason: "api-origin" });
     expect(jobCreateRetryDecision(unconfirmed, {
       ...RETRY_CONTEXT,
       actorRef: testPrincipalRef("principal:other"),
-      credentialImportOpen: true,
-      scopeRefreshRunning: true
+      credentialImportOpen: true
     })).toMatchObject({ status: "blocked", reason: "actor" });
     expect(jobCreateRetryDecision(unconfirmed, {
       ...RETRY_CONTEXT,
-      credentialImportOpen: true,
-      scopeRefreshRunning: true
+      credentialImportOpen: true
     })).toMatchObject({ status: "blocked", reason: "credential-import" });
-    expect(jobCreateRetryDecision(unconfirmed, {
-      ...RETRY_CONTEXT,
-      scopeRefreshRunning: true
-    })).toMatchObject({ status: "blocked", reason: "scope-refresh" });
   });
 
   it("admits exact observation only for the retained recovery attempt", () => {

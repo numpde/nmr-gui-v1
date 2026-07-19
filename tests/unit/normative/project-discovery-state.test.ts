@@ -5,6 +5,7 @@ import { requireProjectRef } from "../../../src/api/project-ref";
 import {
   admitProjectSelection,
   projectItemsForScope,
+  projectDiscoveryRefreshRunning,
   projectDiscoveryStateFromResult,
   projectPageTarget,
   projectSelectionTarget,
@@ -34,6 +35,15 @@ function state(): Extract<ProjectDiscoveryState, { status: "success" }> {
 }
 
 describe("Project discovery authority", () => {
+  it("distinguishes an authority-replacing refresh from retained pagination", () => {
+    expect(projectDiscoveryRefreshRunning(
+      runningProjectDiscovery(SCOPE, state().projects, [])
+    )).toBe(true);
+    expect(projectDiscoveryRefreshRunning(
+      runningProjectDiscovery(SCOPE, state().projects, [], CURSOR)
+    )).toBe(false);
+  });
+
   it("publishes pages and selections from one credential scope", () => {
     expect(projectPageTarget(state())).toEqual({
       kind: "continuation",

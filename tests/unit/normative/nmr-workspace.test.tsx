@@ -3840,6 +3840,39 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(runJobCreate).not.toHaveBeenCalled();
   });
 
+  it("keeps retained Project authority usable while another page loads", async () => {
+    const user = userEvent.setup();
+    const runProjectList = vi
+      .fn<() => Promise<ProjectListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
+          projects: [{ projectRef: testProjectRef("project:alpha") }],
+          nextCursor: testProjectListCursor("page_two")
+        }
+      })
+      .mockImplementationOnce(() => new Promise(() => undefined));
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "committed",
+      httpStatus: 201,
+      response: validJobCreateResponse()
+    }));
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runProjectList,
+      runJobCreate
+    }} />);
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Load more projects" }));
+
+    const create = screen.getByRole("button", { name: "Create job" });
+    expect(create.getAttribute("aria-disabled")).toBeNull();
+    await user.click(create);
+    await waitFor(() => expect(runJobCreate).toHaveBeenCalledOnce());
+  });
+
   it("logs redacted job-create verbose facts without the request body", async () => {
     const user = userEvent.setup();
     const log = vi.spyOn(console, "log").mockImplementation(() => {});

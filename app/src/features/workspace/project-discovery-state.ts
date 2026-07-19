@@ -111,6 +111,12 @@ export function runningProjectDiscovery(
   };
 }
 
+export function projectDiscoveryRefreshRunning(
+  state: ProjectDiscoveryState
+): boolean {
+  return state.status === "running" && state.loadingCursor === undefined;
+}
+
 export function projectPageTarget(
   state: ProjectDiscoveryState
 ): ProjectPageTarget | undefined {

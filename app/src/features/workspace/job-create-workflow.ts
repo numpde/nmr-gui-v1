@@ -122,8 +122,7 @@ type JobCreateRetryableWorkflow = Extract<
 export type JobCreateRetryBlock =
   | "api-origin"
   | "actor"
-  | "credential-import"
-  | "scope-refresh";
+  | "credential-import";
 
 export type JobCreateRetryDecision =
   | { status: "unavailable" }
@@ -597,7 +596,6 @@ export function jobCreateRetryDecision(
     apiOrigin: string;
     actorRef: string | null;
     credentialImportOpen: boolean;
-    scopeRefreshRunning: boolean;
   }>
 ): JobCreateRetryDecision {
   if (workflow.tag !== "rejected" && workflow.tag !== "unconfirmed") {
@@ -610,9 +608,7 @@ export function jobCreateRetryDecision(
         ? "actor"
         : context.credentialImportOpen
           ? "credential-import"
-          : context.scopeRefreshRunning
-            ? "scope-refresh"
-            : null;
+          : null;
   return reason === null
     ? { status: "ready", workflow }
     : { status: "blocked", reason, workflow };
@@ -629,8 +625,6 @@ export function jobCreateRetryBlockedMessage(
       return `This submission was signed as ${workflow.attempt.actorRef}. Import a credential for that principal to retry the preserved submission.`;
     case "credential-import":
       return `${jobCreateMessage(workflow)} — Finish or cancel credential replacement before retrying.`;
-    case "scope-refresh":
-      return `${jobCreateMessage(workflow)} — Wait for the scope refresh to finish before retrying.`;
   }
 }
 

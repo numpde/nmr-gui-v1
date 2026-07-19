@@ -335,6 +335,7 @@ import {
 import {
   admitProjectSelection,
   projectDiscoveryStateFromResult,
+  projectDiscoveryRefreshRunning,
   projectItemsForScope,
   projectPageTarget,
   projectSelectionTarget,
@@ -3065,10 +3066,7 @@ export function NmrWorkspace({
     return jobCreateRetryDecision(readJobCreate(), {
       apiOrigin: apiClientRef.current.origin,
       actorRef: currentCredential.credential?.principalRef ?? null,
-      credentialImportOpen: readCredentialImportOpen(),
-      scopeRefreshRunning:
-        readProjectDiscovery().status === "running" ||
-        readAnalysisKindDiscovery().status === "running"
+      credentialImportOpen: readCredentialImportOpen()
     });
   }
 
@@ -3278,10 +3276,7 @@ export function NmrWorkspace({
   const jobCreateRetry = jobCreateRetryDecision(jobCreate, {
     apiOrigin: apiClient.origin,
     actorRef: credential?.principalRef ?? null,
-    credentialImportOpen,
-    scopeRefreshRunning:
-      projectDiscovery.status === "running" ||
-      analysisKindDiscovery.status === "running"
+    credentialImportOpen
   });
   const cancellationRetryBlock =
     currentJobCancellationRetryBlock(currentCancellationAuthority);
@@ -3918,7 +3913,7 @@ function WorkspacePanel({
     credential: signingCredential,
     credentialImportOpen,
     apiOrigin,
-    projectLoading: projectDiscovery.status === "running",
+    projectLoading: projectDiscoveryRefreshRunning(projectDiscovery),
     scope: currentProjectScope,
     analysisKinds: analysisKindDiscovery
   });
