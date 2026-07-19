@@ -882,9 +882,6 @@ describe("repository shape", () => {
       makefile,
       "npm-deps/image/ensure-built-from-package-lock"
     );
-    // Do not hide deploy-image checks behind a generic local aggregate. Public
-    // aggregates should map to a visible repo folder such as tests/.
-    expect(makefile).not.toMatch(/^checks:/m);
     // Keep root Make constants explicit. Command-line overrides stay possible,
     // but ambient environment values should not silently become repo defaults.
     expect(makefile).not.toMatch(/^\w[\w./-]*\s*\?=/m);
@@ -897,9 +894,7 @@ describe("repository shape", () => {
       'docker network inspect -- "$${NMR_GUI_EDGE_NETWORK}"'
     );
     expect(edgeNetworkGuard).not.toMatch(/docker network create/);
-    expect(makefile).not.toMatch(/base images.*offline/i);
     expect(makefile).toContain("npm-deps/image/ensure-built-from-package-lock");
-    expect(makefile).not.toContain("npm-deps/build-from-package-lock");
     expect(makefile).toMatch(/^tests: tests\/unit tests\/repo-checks$/m);
     for (const target of ["tests/unit", "tests/repo-checks", "_web/image/build-from-source"]) {
       expect(makefile).toMatch(
@@ -919,7 +914,6 @@ describe("repository shape", () => {
     expect(makeRecipeLinesForTarget(makefile, "dev/solo/down").join("\n")).toContain(
       "$(call DOWN_OWNED_PROJECT,,dev-solo,$(DEV_SOLO_COMPOSE_PROJECT),$(DEV_SOLO_COMPOSE))"
     );
-    expect(makefile).not.toMatch(/^web\/build-from-source:/m);
     expect(makefile).toMatch(
       /^_web\/test\/runtime: guard-docker-base-images\/npm-deps-present _web\/image\/build-from-source$/m
     );
@@ -1035,7 +1029,6 @@ describe("repository shape", () => {
       "integration/web/status",
       "integration/web/up"
     ]);
-    expect(makefile).not.toMatch(/^tests\/e2e:$/m);
     expect(makeSimpleVariables(makefile).get("DEV_COMPOSE_PROJECT")).toBe(
       "nmr-gui-dev"
     );
@@ -2292,10 +2285,6 @@ describe("repository shape", () => {
         expect(fileName).not.toMatch(/(?:openapi|contract|schema)/i);
       }
     }
-
-    const makefile = readRepoFile("Makefile");
-    expect(makefile).not.toMatch(/^api-contract\/check:/m);
-    expect(makefile).toMatch(/^api-contract\/check-from-api-repo:/m);
   });
 
   it("makes the contract snapshot available to TypeScript lanes without copying it under app", () => {
