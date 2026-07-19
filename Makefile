@@ -11,19 +11,12 @@ LOCAL_GID = $(shell id -g)
 DOCKER_BASE_IMAGE_NODE = docker.io/library/node:24.4.1-alpine3.22@sha256:820e86612c21d0636580206d802a726f2595366e1b867e564cbc652024151e8a
 DOCKER_BASE_IMAGE_PYTHON_PROXY = docker.io/library/python:3.13-alpine@sha256:420cd0bf0f3998275875e02ecd5808168cf0843cbb4d3c536432f729247b2acc
 DOCKER_BASE_IMAGE_NGINX = docker.io/nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
-NPM_DEPS_IMAGE = nmr-gui/npm-deps:built-from-package-lock
 override NPM_DEPS_BUILD_FINGERPRINT_LABEL := io.github.numpde.nmr-gui.npm-deps-build-fingerprint
-# Fingerprints artifact-producing inputs and npm staging policy.
-# CONNECT proxy implementation/Python base are excluded: reuse runs no fetch,
-# and registry bytes remain TLS+lockfile owned.
-override NPM_DEPS_BUILD_FINGERPRINT := $(shell { \
-	printf '%s\0' 'app/package.json'; sha256sum app/package.json; \
-	printf '%s\0' 'app/package-lock.json'; sha256sum app/package-lock.json; \
-	printf '%s\0' 'docker/containers/npm-deps/Dockerfile'; sha256sum docker/containers/npm-deps/Dockerfile; \
-	printf '%s\0' 'docker/compose/npm-deps.build-from-package-lock.yml'; sha256sum docker/compose/npm-deps.build-from-package-lock.yml; \
-	printf '%s\0' 'docker/compose/npm-deps.shared-egress.yml'; sha256sum docker/compose/npm-deps.shared-egress.yml; \
-	printf '%s\0' 'DOCKER_BASE_IMAGE_NODE'; printf '%s' '$(DOCKER_BASE_IMAGE_NODE)'; \
-} | sha256sum | cut -d' ' -f1)
+# The fingerprint command owns artifact-producing inputs and npm staging policy.
+# CONNECT proxy implementation/Python are excluded: registry bytes remain
+# TLS-and-lockfile owned, and reuse performs no fetch.
+override NPM_DEPS_BUILD_FINGERPRINT = $(shell docker/operations/npm-deps-build-fingerprint.sh . '$(DOCKER_BASE_IMAGE_NODE)')
+NPM_DEPS_IMAGE = nmr-gui/npm-deps:inputs-$(NPM_DEPS_BUILD_FINGERPRINT)
 WEB_IMAGE = nmr-gui/web:built-from-source
 WEB_INTEGRATION_PUBLICATION_ID := $(shell pwd -P | sha256sum | cut -d' ' -f1)
 WEB_ADMITTED_IMAGE_NAMESPACE = nmr-gui/web:admitted-
@@ -33,6 +26,7 @@ override WEB_UNADMITTED_REVISION := unadmitted
 override WEB_ADMITTED_REVISION_LABEL := io.github.numpde.nmr-gui.web-admitted-revision
 override WEB_PUBLICATION_LABEL := io.github.numpde.nmr-gui.web-publication
 INTEGRATION_STATE_CHECKER = docker/operations/integration_state.py
+NPM_DEPS_BUILD_FINGERPRINTER = docker/operations/npm-deps-build-fingerprint.sh
 ADMITTED_WEB_IMAGE_CLEANER = docker/operations/remove-unused-admitted-web-image.sh
 ADMITTED_WEB_IMAGE_PRUNER = docker/operations/prune-unused-admitted-web-images.sh
 INTEGRATION_CHECK_TIMEOUT = 20s
@@ -78,10 +72,6 @@ COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
 NPM_DEPS_COMPOSE_LOCK = $(CURDIR)/.make/locks/npm-deps-compose.lock
 API_CONTRACT_UPDATE_LOCK = $(CURDIR)/.make/locks/api-contract-update.lock
 WEB_IMAGE_LOCK = $(CURDIR)/.make/locks/web-image.lock
-NPM_DEPS_BUILD_COMPOSE := $(DOCKER_COMPOSE) \
-	-p $(NPM_DEPS_BUILD_PROJECT) \
-	-f docker/compose/npm-deps.shared-egress.yml \
-	-f docker/compose/npm-deps.build-from-package-lock.yml
 NPM_DEPS_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(NPM_DEPS_UPDATE_PROJECT) \
 	-f docker/compose/npm-deps.shared-egress.yml \
@@ -119,7 +109,7 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 
 .PHONY: help
 .PHONY: docker/base-images/pull
-.PHONY: guard-non-root-host-writes guard-npm-deps-update-worktree
+.PHONY: guard-non-root-host-writes guard-npm-deps-update-worktree guard-npm-deps-build-fingerprint-valid
 .PHONY: guard-nmr-api-origin-present
 .PHONY: guard-nmr-api-origin-https guard-nmr-gui-edge-network-present
 .PHONY: guard-nmr-gui-edge-network-handoff guard-integration-docker-context
@@ -400,6 +390,7 @@ guard-integration-topology/web:
 	fi
 
 guard-integration-npm-deps-inputs:
+	@$(MAKE) --no-print-directory guard-npm-deps-build-fingerprint-valid
 	@test -f app/package-lock.json || { \
 		printf '%s\n' 'Missing app/package-lock.json; cannot build the GUI dependency image.' >&2; \
 		exit 2; \
@@ -410,6 +401,12 @@ guard-integration-npm-deps-inputs:
 	if [ "$$label" != "$(NPM_DEPS_BUILD_FINGERPRINT)" ]; then \
 		DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
 			$(MAKE) --no-print-directory guard-docker-base-images/npm-deps-present; \
+	fi
+
+guard-npm-deps-build-fingerprint-valid:
+	@if [[ ! "$(NPM_DEPS_BUILD_FINGERPRINT)" =~ ^[0-9a-f]{64}$$ ]]; then \
+		printf '%s\n' 'Cannot derive the dependency image identity from its governed inputs.' >&2; \
+		exit 2; \
 	fi
 
 guard-integration-web-deployment-inputs: guard-integration-npm-deps-inputs
@@ -517,12 +514,20 @@ npm-deps/update-package-lock: guard-docker-base-images/npm-deps-present guard-no
 define NPM_DEPS_BUILD_COMPOSE_ENV
 	$(COMPOSE_HOST_IDENTITY) \
 		$(DOCKER_BASE_IMAGE_ENV) \
-		$(FINAL_IMAGE_ENV) \
+		NPM_DEPS_IMAGE="$$candidate_image" \
+		WEB_IMAGE=$(WEB_IMAGE) \
 		NPM_DEPS_BUILD_FINGERPRINT_LABEL="$(NPM_DEPS_BUILD_FINGERPRINT_LABEL)" \
-		NPM_DEPS_BUILD_FINGERPRINT="$(NPM_DEPS_BUILD_FINGERPRINT)" \
+		NPM_DEPS_BUILD_FINGERPRINT="$$admitted_fingerprint" \
 		NPM_DEPS_INPUT_DIR="$$input_dir" \
 		NPM_DEPS_BUILD_CONTEXT="$$build_context" \
-		NPM_DEPS_DOCKERFILE="$(CURDIR)/docker/containers/npm-deps/Dockerfile"
+		NPM_DEPS_DOCKERFILE="$$snapshot_root/docker/containers/npm-deps/Dockerfile"
+endef
+
+define NPM_DEPS_SNAPSHOT_COMPOSE
+	$(DOCKER_COMPOSE) \
+		-p $(NPM_DEPS_BUILD_PROJECT) \
+		-f "$$snapshot_root/docker/compose/npm-deps.shared-egress.yml" \
+		-f "$$snapshot_root/docker/compose/npm-deps.build-from-package-lock.yml"
 endef
 
 define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
@@ -532,14 +537,20 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 		exit 2; \
 	}; \
 	work_dir=; \
+	snapshot_root=; \
 	input_dir=; \
 	build_context=; \
+	candidate_image=; \
+	admitted_fingerprint=; \
 	cleanup() { \
 		status="$$?"; \
 		cleanup_status=0; \
-		if [ -d "$$work_dir" ] && [ -d "$$input_dir" ] && [ -d "$$build_context" ]; then \
+		if [ -n "$$candidate_image" ] && docker image inspect "$$candidate_image" >/dev/null 2>&1; then \
+			docker image rm "$$candidate_image" >/dev/null || cleanup_status="$$?"; \
+		fi; \
+		if [ -d "$$snapshot_root" ] && [ -d "$$input_dir" ] && [ -d "$$build_context" ]; then \
 			$(NPM_DEPS_BUILD_COMPOSE_ENV) \
-				$(NPM_DEPS_BUILD_COMPOSE) down --remove-orphans >/dev/null 2>&1 || cleanup_status="$$?"; \
+				$(NPM_DEPS_SNAPSHOT_COMPOSE) down --remove-orphans >/dev/null 2>&1 || cleanup_status="$$?"; \
 		fi; \
 		if [ -n "$$work_dir" ]; then rm -rf "$$work_dir"; fi; \
 		if [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then status="$$cleanup_status"; fi; \
@@ -547,15 +558,82 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 	}; \
 	trap cleanup EXIT; \
 	work_dir="$$(mktemp -d)"; \
-	input_dir="$$work_dir/input"; \
+	snapshot_root="$$work_dir/source"; \
+	input_dir="$$snapshot_root/app"; \
 	build_context="$$work_dir/build_context"; \
-	mkdir "$$input_dir" "$$build_context"; \
+	mkdir -p \
+		"$$input_dir" \
+		"$$build_context" \
+		"$$snapshot_root/docker/compose" \
+		"$$snapshot_root/docker/operations" \
+		"$$snapshot_root/docker/containers/npm-deps" \
+		"$$snapshot_root/docker/containers/https-egress-proxy"; \
 	cp app/package.json app/package-lock.json "$$input_dir"/; \
+	cp docker/compose/npm-deps.shared-egress.yml \
+		docker/compose/npm-deps.build-from-package-lock.yml \
+		"$$snapshot_root/docker/compose"/; \
+	cp docker/containers/npm-deps/Dockerfile \
+		"$$snapshot_root/docker/containers/npm-deps/Dockerfile"; \
+	cp $(NPM_DEPS_BUILD_FINGERPRINTER) \
+		"$$snapshot_root/docker/operations/npm-deps-build-fingerprint.sh"; \
+	cp -a docker/containers/https-egress-proxy/. \
+		"$$snapshot_root/docker/containers/https-egress-proxy"/; \
+	admitted_fingerprint="$$( \
+		"$$snapshot_root/$(NPM_DEPS_BUILD_FINGERPRINTER)" "$$snapshot_root" "$(DOCKER_BASE_IMAGE_NODE)" \
+	)"; \
+	if [ "$$admitted_fingerprint" != "$(NPM_DEPS_BUILD_FINGERPRINT)" ]; then \
+		printf '%s\n' 'Dependency image inputs changed before capture; retry the operation.' >&2; \
+		exit 2; \
+	fi; \
+	candidate_image="nmr-gui/npm-deps:building-$$admitted_fingerprint-$$$$"; \
+	published_image="nmr-gui/npm-deps:inputs-$$admitted_fingerprint"; \
 	$(NPM_DEPS_BUILD_COMPOSE_ENV) \
-		$(NPM_DEPS_BUILD_COMPOSE) run --build --rm npm-deps-stage-node-modules; \
+		$(NPM_DEPS_SNAPSHOT_COMPOSE) run --build --rm npm-deps-stage-node-modules; \
 	test -d "$$build_context/node_modules"; \
 	$(NPM_DEPS_BUILD_COMPOSE_ENV) \
-		$(NPM_DEPS_BUILD_COMPOSE) build npm-deps
+		$(NPM_DEPS_SNAPSHOT_COMPOSE) build npm-deps; \
+	candidate_id="$$(docker image inspect --format '{{.Id}}' "$$candidate_image")"; \
+	candidate_fingerprint="$$(docker image inspect \
+		--format '{{index .Config.Labels "$(NPM_DEPS_BUILD_FINGERPRINT_LABEL)"}}' \
+		"$$candidate_image")"; \
+	current_fingerprint="$$( \
+		$(NPM_DEPS_BUILD_FINGERPRINTER) . "$(DOCKER_BASE_IMAGE_NODE)" \
+	)"; \
+	if [ "$$candidate_fingerprint" != "$$admitted_fingerprint" ]; then \
+		printf '%s\n' 'Built dependency image does not carry its captured input fingerprint.' >&2; \
+		exit 2; \
+	fi; \
+	if [ "$$current_fingerprint" != "$$admitted_fingerprint" ]; then \
+		printf '%s\n' 'Dependency image inputs changed while building; refusing publication.' >&2; \
+		exit 2; \
+	fi; \
+	prior_published_id=; \
+	if docker image inspect "$$published_image" >/dev/null 2>&1; then \
+		prior_published_id="$$(docker image inspect --format '{{.Id}}' "$$published_image")"; \
+	fi; \
+	docker image tag "$$candidate_id" "$$published_image"; \
+	if [ "$$(docker image inspect --format '{{.Id}}' "$$published_image")" != "$$candidate_id" ]; then \
+		printf '%s\n' 'Published dependency image does not identify the admitted candidate.' >&2; \
+		exit 2; \
+	fi; \
+	current_fingerprint="$$( \
+		$(NPM_DEPS_BUILD_FINGERPRINTER) . "$(DOCKER_BASE_IMAGE_NODE)" \
+	)"; \
+	if [ "$$current_fingerprint" != "$$admitted_fingerprint" ]; then \
+		printf '%s\n' 'Dependency image inputs changed during publication; rolling back the stale publication.' >&2; \
+		published_id_now=; \
+		if docker image inspect "$$published_image" >/dev/null 2>&1; then \
+			published_id_now="$$(docker image inspect --format '{{.Id}}' "$$published_image")"; \
+		fi; \
+		if [ "$$published_id_now" = "$$candidate_id" ]; then \
+			if [ -n "$$prior_published_id" ]; then \
+				docker image tag "$$prior_published_id" "$$published_image"; \
+			else \
+				docker image rm "$$published_image" >/dev/null; \
+			fi; \
+		fi; \
+		exit 2; \
+	fi
 endef
 
 # Argument 4 carries optional inner-Make command-line assignments. Environment
@@ -697,13 +775,13 @@ define RUN_WITH_BOUNDED_WEB_IMAGE_LOCK
 	$(MAKE) --no-print-directory $(1)
 endef
 
-npm-deps/image/build-from-package-lock: guard-docker-base-images/npm-deps-present guard-non-root-host-writes
+npm-deps/image/build-from-package-lock: guard-npm-deps-build-fingerprint-valid guard-docker-base-images/npm-deps-present guard-non-root-host-writes
 	@mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
 	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
 	flock 9; \
 	$(NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE)
 
-npm-deps/image/ensure-built-from-package-lock:
+npm-deps/image/ensure-built-from-package-lock: guard-npm-deps-build-fingerprint-valid
 	@mkdir -p "$(dir $(NPM_DEPS_COMPOSE_LOCK))"; \
 	exec 9>"$(NPM_DEPS_COMPOSE_LOCK)"; \
 	flock 9; \
