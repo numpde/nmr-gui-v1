@@ -144,8 +144,10 @@ export function AnalysisResultsPanel({
       </div>
 
       {visibleListState.status === "error" ? (
-        <div className="result-error">
-          <p role="alert">{visibleListState.message}</p>
+        <div className="result-recovery">
+          <p className="message-error" role="alert">
+            {visibleListState.message}
+          </p>
           <button
             type="button"
             className="secondary-button"
@@ -306,8 +308,13 @@ function ResultReadView({
   }
   if (state.status === "error") {
     return (
-      <div ref={statusRef} tabIndex={-1} role="alert" className="result-error">
-        <p>{state.message}</p>
+      <div
+        ref={statusRef}
+        tabIndex={-1}
+        role="alert"
+        className="result-recovery"
+      >
+        <p className="message-error">{state.message}</p>
         <button
           type="button"
           className="secondary-button"

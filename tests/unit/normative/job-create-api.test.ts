@@ -592,7 +592,8 @@ describe("job-create API transport", () => {
       () => new Response(validJobCreateResponse(), {
         status: 201,
         headers: { "content-type": "text/html" }
-      })
+      }),
+      "The API returned HTTP 201, but the receipt was not labelled as JSON; acceptance is unconfirmed. Retry the same submission."
     ],
     [
       "invalid UTF-8",
@@ -602,16 +603,17 @@ describe("job-create API transport", () => {
           status: 201,
           headers: { "content-type": "application/json", "cache-control": "no-store" }
         }
-      )
+      ),
+      "The API returned HTTP 201, but the receipt body was not valid UTF-8; acceptance is unconfirmed. Retry the same submission."
     ]
-  ])("keeps a malformed success representation retryable: %s", async (_name, response) => {
+  ])("keeps a malformed success representation retryable: %s", async (_name, response, message) => {
     await expect(
       runJobCreate(await signedJobCreateRequest(), vi.fn(async () => response()))
     ).resolves.toEqual({
       status: "unconfirmed",
       cause: "malformed-success",
       httpStatus: 201,
-      message: "The API response could not be verified, so acceptance is unconfirmed. Retry the same submission."
+      message
     });
   });
 

@@ -53,9 +53,10 @@ describe("job-create API contract helper", () => {
     }
   });
 
-  it("derives the Job description scalar from the public contract", () => {
-    expect(JOB_DESCRIPTION_MAX_LENGTH).toBe(128);
+  it("keeps the Job description safety budget independent of API rollout", () => {
+    expect(JOB_DESCRIPTION_MAX_LENGTH).toBe(65_536);
     expect(isJobDescription("水素の解析 🧪\nreference")).toBe(true);
+    expect(isJobDescription("x".repeat(1024))).toBe(true);
     expect(isJobDescription("x".repeat(JOB_DESCRIPTION_MAX_LENGTH))).toBe(true);
     for (const invalid of [
       "",
@@ -187,7 +188,7 @@ describe("job-create API contract helper", () => {
         description: "" as never,
         specification: { basis: "sto-3g" }
       })
-    ).toThrow("Job description is invalid. Use 1–128 Unicode characters; null and invalid Unicode characters are not allowed.");
+    ).toThrow("Job description is invalid. Enter at least one Unicode character; null and invalid Unicode characters are not allowed.");
   });
 
   it("rejects non-JSON specification values before signing", () => {
@@ -200,7 +201,7 @@ describe("job-create API contract helper", () => {
         description: DESCRIPTION,
         specification: { bad: Number.NaN } as unknown as JsonIntegerTree
       })
-    ).toThrow("Job-create specification must be a JSON integer tree.");
+    ).toThrow("Job-create specification may contain null, text, booleans, whole numbers from -9,007,199,254,740,991 to 9,007,199,254,740,991, arrays, and objects. Fractional and out-of-range numbers are not accepted.");
   });
 
   it.each([
@@ -216,7 +217,7 @@ describe("job-create API contract helper", () => {
         description: DESCRIPTION,
         specification: { nested: [value] } as unknown as JsonIntegerTree
       })
-    ).toThrow("Job-create specification must be a JSON integer tree.");
+    ).toThrow("Job-create specification may contain null, text, booleans, whole numbers from -9,007,199,254,740,991 to 9,007,199,254,740,991, arrays, and objects. Fractional and out-of-range numbers are not accepted.");
   });
 
   it("rejects sparse arrays in the specification JSON tree", () => {
@@ -230,7 +231,7 @@ describe("job-create API contract helper", () => {
         description: DESCRIPTION,
         specification: sparse as unknown as JsonIntegerTree
       })
-    ).toThrow("Job-create specification must be a JSON integer tree.");
+    ).toThrow("Job-create specification may contain null, text, booleans, whole numbers from -9,007,199,254,740,991 to 9,007,199,254,740,991, arrays, and objects. Fractional and out-of-range numbers are not accepted.");
   });
 
   it("rejects non-data objects and serialization hooks in the specification tree", () => {
@@ -259,7 +260,7 @@ describe("job-create API contract helper", () => {
           description: DESCRIPTION,
           specification: specification as unknown as JsonIntegerTree
         })
-      ).toThrow("Job-create specification must be a JSON integer tree.");
+      ).toThrow("Job-create specification may contain null, text, booleans, whole numbers from -9,007,199,254,740,991 to 9,007,199,254,740,991, arrays, and objects. Fractional and out-of-range numbers are not accepted.");
     }
   });
 

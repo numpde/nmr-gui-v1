@@ -41,7 +41,6 @@ import type {
 import { createJobCreateOperationRef } from "../../../src/api/job-create-operation-ref";
 import { jobCreateFingerprints } from "../../../src/api/job-create-identity";
 import {
-  JOB_DESCRIPTION_MAX_LENGTH,
   requireJobDescription
 } from "../../../src/api/job-description";
 import { requireJobRef } from "../../../src/api/job-ref";
@@ -2024,7 +2023,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterJobCreateFormWithValues(user, {
       projectRef: testProjectRef("project:alpha"),
       analysisKindRef: "nmr",
-      description: "x".repeat(JOB_DESCRIPTION_MAX_LENGTH + 1),
+      description: "invalid\u0000description",
       specificationJson: "{}"
     });
     signSigningMaterial.mockClear();
@@ -2032,12 +2031,9 @@ describe("NMR workspace credential and signed workflows", () => {
 
     expect(
       (screen.getByLabelText("Job description") as HTMLTextAreaElement).value
-    ).toHaveLength(JOB_DESCRIPTION_MAX_LENGTH + 1);
-    expect(
-      screen.getByText(new RegExp(`129/${JOB_DESCRIPTION_MAX_LENGTH}$`, "u"))
-    ).toBeTruthy();
+    ).toBe("invalid\u0000description");
     await screen.findByText(
-      "Job description is invalid. Use 1–128 Unicode characters; null and invalid Unicode characters are not allowed."
+      "Job description is invalid. Enter at least one Unicode character; null and invalid Unicode characters are not allowed."
     );
     expect(signSigningMaterial).not.toHaveBeenCalled();
     expect(runJobCreate).not.toHaveBeenCalled();
@@ -2065,7 +2061,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText("Job-create specification must be a JSON integer tree.")
+        screen.getByText("Job-create specification may contain null, text, booleans, whole numbers from -9,007,199,254,740,991 to 9,007,199,254,740,991, arrays, and objects. Fractional and out-of-range numbers are not accepted.")
       ).toBeTruthy();
     });
     expect(signSigningMaterial).not.toHaveBeenCalled();
@@ -2282,7 +2278,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(guardedUnload.defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(retryButton);
     expect(
-      screen.getByText(/Starting a different submission could duplicate a Job/)
+      screen.getByText(/The Job may already exist/)
     ).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: "Start a different submission" })
@@ -4746,13 +4742,13 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(await screen.findByLabelText(/job:first/));
     signSigningMaterial.mockClear();
     const editor = screen.getByLabelText("Human description");
-    const invalid = "x".repeat(JOB_DESCRIPTION_MAX_LENGTH + 1);
+    const invalid = "invalid\u0000description";
     fireEvent.change(editor, { target: { value: invalid } });
     await user.click(screen.getByRole("button", { name: "Save description" }));
 
     expect((editor as HTMLTextAreaElement).value).toBe(invalid);
     expect(screen.getByText(
-      "Job description is invalid. Use 1–128 Unicode characters; null and invalid Unicode characters are not allowed."
+      "Job description is invalid. Enter at least one Unicode character; null and invalid Unicode characters are not allowed."
     )).toBeTruthy();
     expect(signSigningMaterial).not.toHaveBeenCalled();
     expect(runJobDescriptionUpdate).not.toHaveBeenCalled();
@@ -7758,7 +7754,8 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByRole("option", { name: "First (first)" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Retry analysis kinds" }));
     await waitFor(() => expect(screen.getByRole("option", { name: "Second (second)" })).toBeTruthy());
-    expect(screen.getByText(/Submission permission is checked when the Job is created/)).toBeTruthy();
+    expect(screen.getByText("2 enabled analysis kinds visible.").getAttribute("role"))
+      .toBe("status");
   });
 
   it("rejects an AnalysisKind page for a different Project at ingestion", async () => {

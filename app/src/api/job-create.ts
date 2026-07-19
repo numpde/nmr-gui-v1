@@ -116,7 +116,7 @@ export async function runJobCreate(
     );
   }
   if (result.kind === "malformed-response") {
-    return malformedSuccess(result.httpStatus);
+    return malformedTransportSuccess(result.httpStatus, result.reason);
   }
   if (result.kind === "timeout") {
     return {
@@ -261,6 +261,24 @@ function malformedSuccess(httpStatus: number): JobCreateResult {
     cause: "malformed-success",
     httpStatus,
     message: "The API response could not be verified, so acceptance is unconfirmed. Retry the same submission."
+  };
+}
+
+function malformedTransportSuccess(
+  httpStatus: number,
+  reason: "content-type" | "invalid-utf8" | "cache-control"
+): JobCreateResult {
+  const detail = reason === "content-type"
+    ? "the receipt was not labelled as JSON"
+    : reason === "invalid-utf8"
+      ? "the receipt body was not valid UTF-8"
+      : "the receipt did not declare Cache-Control: no-store";
+  return {
+    status: "unconfirmed",
+    cause: "malformed-success",
+    httpStatus,
+    message:
+      `The API returned HTTP ${httpStatus}, but ${detail}; acceptance is unconfirmed. Retry the same submission.`
   };
 }
 

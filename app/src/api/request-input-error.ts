@@ -55,7 +55,7 @@ const FIXED_MESSAGES = {
   "job-create-specification-invalid-string":
     "Job-create specification strings must be valid Unicode.",
   "job-create-specification-invalid-tree":
-    "Job-create specification must be a JSON integer tree.",
+    "Job-create specification may contain null, text, booleans, whole numbers from -9,007,199,254,740,991 to 9,007,199,254,740,991, arrays, and objects. Fractional and out-of-range numbers are not accepted.",
   "job-create-specification-too-large":
     "Job-create specification exceeds the API contract canonical envelope budget.",
   "job-list-project-ref-missing":

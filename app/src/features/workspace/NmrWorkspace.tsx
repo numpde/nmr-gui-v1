@@ -118,7 +118,6 @@ import {
   type JobRef
 } from "../../api/job-ref";
 import {
-  JOB_DESCRIPTION_MAX_LENGTH,
   JOB_DESCRIPTION_REQUIREMENTS,
   type JobDescription,
   requireJobDescription
@@ -3423,7 +3422,7 @@ export function NmrWorkspace({
               </fieldset>
             )}
             {importError !== null ? (
-              <p id="credential-import-error" className="credential-error" role="alert">
+              <p id="credential-import-error" className="message-error credential-import-message" role="alert">
                 {importError}
               </p>
             ) : null}
@@ -3451,7 +3450,7 @@ export function NmrWorkspace({
         </li>
       </ul>
       {tabLocalMutationRecovery ? (
-        <p className="ambiguous-submission-warning" role="alert">
+        <p className="message-warning" role="alert">
           Exact retry details exist only in this tab. Reloading or closing it
           discards mutation recovery, even if you re-import the credential.
         </p>
@@ -3779,14 +3778,14 @@ function WorkspacePanel({
         : jobCreateObservation.status === "not-visible" ||
             jobCreateObservation.status === "failure"
           ? jobCreateObservation.message
-          : "Looks up the preserved Job reference without resubmitting.";
+          : "";
   const jobCreateStatusMessage =
     jobCreateRetry.status === "blocked"
       ? jobCreateRetryBlockedMessage(jobCreateRetry)
       : jobCreateMessage(jobCreate);
   const jobCreateNextActionRef = useRef<HTMLButtonElement>(null);
   const jobCreateEditingRef = useRef<HTMLTextAreaElement>(null);
-  const jobCreateRecoveryStatusRef = useRef<HTMLSpanElement>(null);
+  const jobCreateRecoveryStatusRef = useRef<HTMLParagraphElement>(null);
   const jobCreateActionGroupRef = useRef<HTMLDivElement>(null);
   const jobCreateFocusOwned = useFocusOwnership(jobCreateActionGroupRef);
   const previousJobCreateTag = useRef(jobCreate.tag);
@@ -4020,9 +4019,7 @@ function WorkspacePanel({
           />
         </label>
         <span id="job-create-description-guidance">
-          Describe this Job for people who will find it later. {JOB_DESCRIPTION_REQUIREMENTS} {[
-            ...jobCreateDraft.description
-          ].length}/{JOB_DESCRIPTION_MAX_LENGTH}
+          Describe this Job for people who will find it later. {JOB_DESCRIPTION_REQUIREMENTS}
         </span>
         <label className="preview-block">
           <span>specification JSON</span>
@@ -4036,53 +4033,82 @@ function WorkspacePanel({
           />
         </label>
         <div className="workflow-actions" ref={jobCreateActionGroupRef}>
-          {jobCreate.tag === "unconfirmed" ||
-          jobCreate.tag === "not-tracked" ? (
-            <>
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={onCheckJobReference}
-                aria-describedby="job-create-observation-status"
-                disabled={
-                  jobCreateObservation.status === "running" ||
-                  jobCreateObservationDecision.status !== "ready"
-                }
-                aria-busy={jobCreateObservation.status === "running"}
+          {jobCreate.tag === "unconfirmed" ? (
+            <section
+              className="message-stack"
+              aria-label="Unconfirmed submission recovery"
+            >
+              <p
+                className="message-warning"
+                role="status"
+                ref={!jobCreateRetryAllowed ? jobCreateRecoveryStatusRef : undefined}
+                tabIndex={!jobCreateRetryAllowed ? -1 : undefined}
               >
-                {jobCreateObservation.status === "running"
-                  ? "Checking Job reference"
-                  : "Check Job reference"}
-              </button>
-              <span id="job-create-observation-status" role="status">
-                {jobCreateObservationStatus}
-              </span>
+                {jobCreateStatusMessage}
+              </p>
+              <div className="workflow-actions">
+                <JobReferenceCheckButton
+                  primary
+                  observation={jobCreateObservation}
+                  decision={jobCreateObservationDecision}
+                  described={jobCreateObservationStatus !== ""}
+                  onCheck={onCheckJobReference}
+                />
+                <button
+                  type="button"
+                  className="secondary-button"
+                  ref={jobCreateRetryAllowed ? jobCreateNextActionRef : undefined}
+                  onClick={onRetrySameJobSubmission}
+                  disabled={!jobCreateRetryAllowed}
+                >
+                  Retry same submission
+                </button>
+              </div>
+              {jobCreateObservationStatus === "" ? null : (
+                <p
+                  id="job-create-observation-status"
+                  className="message-hint"
+                  role="status"
+                >
+                  {jobCreateObservationStatus}
+                </p>
+              )}
+              <p className="message-warning">
+                The Job may already exist. Check its reference before retrying
+                or abandoning recovery.
+              </p>
+              <details className="message-hint">
+                <summary>Stop recovery</summary>
+                <p>
+                  Stopping recovery discards the exact retry controls for this
+                  submission.
+                </p>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={onStopTrackingJobSubmission}
+                >
+                  Stop tracking submission
+                </button>
+              </details>
+            </section>
+          ) : jobCreate.tag === "not-tracked" ? (
+            <>
+              <JobReferenceCheckButton
+                observation={jobCreateObservation}
+                decision={jobCreateObservationDecision}
+                described={jobCreateObservationStatus !== ""}
+                onCheck={onCheckJobReference}
+              />
+              {jobCreateObservationStatus === "" ? null : (
+                <span id="job-create-observation-status" role="status">
+                  {jobCreateObservationStatus}
+                </span>
+              )}
             </>
           ) : null}
-          {jobCreate.tag === "unconfirmed" ? (
-            <>
-              <button
-                type="button"
-                className="primary-button"
-                ref={jobCreateRetryAllowed ? jobCreateNextActionRef : undefined}
-                onClick={onRetrySameJobSubmission}
-                disabled={!jobCreateRetryAllowed}
-              >
-                Retry same submission
-              </button>
-              <span className="ambiguous-submission-warning">
-                Uses the preserved Job and operation identifiers. Starting a
-                different submission could duplicate a Job whose response was lost.
-              </span>
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={onStopTrackingJobSubmission}
-              >
-                Stop tracking submission
-              </button>
-            </>
-          ) : jobCreate.tag === "not-tracked" ? (
+          {jobCreate.tag === "unconfirmed" ? null :
+          jobCreate.tag === "not-tracked" ? (
             <>
               <button
                 type="button"
@@ -4101,7 +4127,7 @@ function WorkspacePanel({
               >
                 Start different submission
               </button>
-              <span className="ambiguous-submission-warning">
+              <span className="message-warning">
                 The earlier Job may already exist. Starting a different
                 submission rotates both identifiers and stops exact recovery.
               </span>
@@ -4209,21 +4235,9 @@ function WorkspacePanel({
               Create job
             </button>
           )}
-          <span
-            role="status"
-            ref={
-              jobCreate.tag === "unconfirmed" && !jobCreateRetryAllowed
-                ? jobCreateRecoveryStatusRef
-                : undefined
-            }
-            tabIndex={
-              jobCreate.tag === "unconfirmed" && !jobCreateRetryAllowed
-                ? -1
-                : undefined
-            }
-          >
-            {jobCreateStatusMessage}
-          </span>
+          {jobCreate.tag === "unconfirmed" ? null : (
+            <span role="status">{jobCreateStatusMessage}</span>
+          )}
         </div>
         <JobCreateResultView jobCreate={jobCreate} />
       </section>
@@ -4536,15 +4550,18 @@ function ProjectDiscoveryView({
           )}
         </>
       ) : null}
-      <p role="status">
-        {state.status === "running" && state.loadingCursor !== undefined
-          ? `Loading more projects; ${projects.length} visible.`
-          : `${projects.length} project${projects.length === 1 ? "" : "s"} visible.`}
-      </p>
       <label className="field" htmlFor="project-scope">
-        <span>Project</span>
+        <span className="field-heading">
+          <span>Project</span>
+          <span role="status">
+            {state.status === "running" && state.loadingCursor !== undefined
+              ? `Loading more projects; ${projects.length} visible.`
+              : `${projects.length} project${projects.length === 1 ? "" : "s"} visible.`}
+          </span>
+        </span>
         <select
           id="project-scope"
+          aria-label="Project"
           value={selectedProjectRef ?? ""}
           disabled={disabled}
           onChange={(event) => {
@@ -4670,15 +4687,18 @@ function AnalysisKindDiscoveryView({
           </button>
         </>
       ) : null}
-      <p role="status">
-        {state.status === "running" && state.loadingCursor !== undefined
-          ? `Loading more analysis kinds; ${kinds.length} visible.`
-          : `${kinds.length} enabled analysis kind${kinds.length === 1 ? "" : "s"} visible. Submission permission is checked when the Job is created.`}
-      </p>
       <label className="field" htmlFor="analysis-kind-scope">
-        <span>Analysis kind</span>
+        <span className="field-heading">
+          <span>Analysis kind</span>
+          <span role="status">
+            {state.status === "running" && state.loadingCursor !== undefined
+              ? `Loading more analysis kinds; ${kinds.length} visible.`
+              : `${kinds.length} enabled analysis kind${kinds.length === 1 ? "" : "s"} visible.`}
+          </span>
+        </span>
         <select
           id="analysis-kind-scope"
+          aria-label="Analysis kind"
           value={selectedAnalysisKindRef ?? ""}
           disabled={disabled}
           onChange={(event) => {
@@ -5444,9 +5464,7 @@ function SelectedJobDetails({
             </label>
             <p id="job-description-guidance">
               A current human-facing label for this Job; changing it does not
-              change the analysis. {JOB_DESCRIPTION_REQUIREMENTS} {[
-                ...draft
-              ].length}/{JOB_DESCRIPTION_MAX_LENGTH}
+              change the analysis. {JOB_DESCRIPTION_REQUIREMENTS}
             </p>
             {changedRemotely ? (
               <p role="alert">
@@ -5817,6 +5835,34 @@ function safeCredentialImportError(error: unknown): string {
 
 function credentialDocumentTooLargeMessage(): string {
   return new ClientSigningImportError("document-too-large").message;
+}
+
+function JobReferenceCheckButton({
+  observation,
+  decision,
+  described,
+  onCheck,
+  primary = false
+}: {
+  observation: JobCreateObservationState;
+  decision: JobCreateObservationDecision;
+  described: boolean;
+  onCheck: () => void;
+  primary?: boolean;
+}) {
+  const running = observation.status === "running";
+  return (
+    <button
+      type="button"
+      className={primary ? "primary-button" : "secondary-button"}
+      onClick={onCheck}
+      aria-describedby={described ? "job-create-observation-status" : undefined}
+      disabled={running || decision.status !== "ready"}
+      aria-busy={running}
+    >
+      {running ? "Checking Job reference" : "Check Job reference"}
+    </button>
+  );
 }
 
 function credentialImportStatus(

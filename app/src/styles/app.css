@@ -98,10 +98,8 @@ h1 {
   grid-template-columns: 1fr;
 }
 
-.credential-error {
+.credential-import-message {
   margin: 0;
-  color: #a12a2a;
-  font-weight: 700;
   white-space: pre-line;
 }
 
@@ -117,6 +115,13 @@ h1 {
 .checkbox-field span {
   color: #57616a;
   font-size: 0.875rem;
+}
+
+.field .field-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
 }
 
 .field input {
@@ -232,7 +237,7 @@ h1 {
   padding-top: 24px;
 }
 
-.diagnostic-panel > .ambiguous-submission-warning {
+.diagnostic-panel > .message-warning {
   grid-column: 1 / -1;
   margin: 0;
 }
@@ -320,9 +325,38 @@ h1 {
   margin: 0;
 }
 
-.ambiguous-submission-warning {
-  flex-basis: 100%;
+.message-warning {
   color: #7a3e00;
+  font-weight: 700;
+}
+
+.message-hint {
+  color: #57616a;
+}
+
+.message-error {
+  color: #a12a2a;
+  font-weight: 700;
+}
+
+.message-stack {
+  flex: 1 1 100%;
+  display: grid;
+  gap: 12px;
+}
+
+.message-stack > p,
+.message-stack details p {
+  margin: 0;
+}
+
+.message-stack details[open] {
+  display: grid;
+  gap: 10px;
+}
+
+.workflow-actions > .message-warning {
+  flex-basis: 100%;
 }
 
 .job-create-result p,
@@ -554,7 +588,7 @@ h1 {
 
 .analysis-result-list > li,
 .result-read-view,
-.result-error {
+.result-recovery {
   display: grid;
   gap: 10px;
   padding: 12px;

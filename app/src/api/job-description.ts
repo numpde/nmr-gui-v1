@@ -1,22 +1,29 @@
 import {
-  requireBoundedPublicStringExclusionContract
+  requirePublicStringExclusionContract
 } from "./public-contract-source";
 
 const JOB_DESCRIPTION_CONTRACT =
-  requireBoundedPublicStringExclusionContract("JobDescription");
+  requirePublicStringExclusionContract("JobDescription");
+const JOB_DESCRIPTION_EXCLUDED_RE = new RegExp(
+  JOB_DESCRIPTION_CONTRACT.excludedPattern,
+  "u"
+);
 
 declare const jobDescriptionBrand: unique symbol;
 export type JobDescription = string & {
   readonly [jobDescriptionBrand]: true;
 };
 
-export const JOB_DESCRIPTION_MAX_LENGTH =
-  JOB_DESCRIPTION_CONTRACT.maxLength;
+export const JOB_DESCRIPTION_MAX_LENGTH = 65_536;
 export const JOB_DESCRIPTION_REQUIREMENTS =
-  `Use 1–${JOB_DESCRIPTION_MAX_LENGTH} Unicode characters; null and invalid Unicode characters are not allowed.`;
+  "Enter at least one Unicode character; null and invalid Unicode characters are not allowed.";
 
 export function isJobDescription(value: unknown): value is JobDescription {
-  return JOB_DESCRIPTION_CONTRACT.matches(value);
+  if (typeof value !== "string") return false;
+  const length = [...value].length;
+  return length > 0 &&
+    length <= JOB_DESCRIPTION_MAX_LENGTH &&
+    !JOB_DESCRIPTION_EXCLUDED_RE.test(value);
 }
 
 export function requireJobDescription(
