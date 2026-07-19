@@ -325,23 +325,26 @@ foreground_up_log="$(mktemp)"
 run_make dev/solo/up >"$foreground_up_log" 2>&1 &
 foreground_up_pid="$!"
 foreground_container=""
+foreground_ready=0
 attempt=0
 while [ "$attempt" -lt 60 ]; do
   foreground_container="$(DOCKER_CONTEXT="$context" docker ps --quiet \
     --filter "label=com.docker.compose.project=$solo_project" \
     --filter "label=com.docker.compose.service=dev")"
   if [ -n "$foreground_container" ] && \
-    [ "$(DOCKER_CONTEXT="$context" docker inspect --format '{{.State.Health.Status}}' "$foreground_container")" = healthy ]; then
+    DOCKER_CONTEXT="$context" docker exec "$foreground_container" node -e \
+      'fetch("http://127.0.0.1:5177/").then((response) => process.exit(response.ok ? 0 : 1), () => process.exit(1))' \
+      >/dev/null 2>&1; then
+    foreground_ready=1
     break
   fi
   if ! kill -0 "$foreground_up_pid" >/dev/null 2>&1; then break; fi
   sleep 0.25
   attempt=$((attempt + 1))
 done
-if [ -z "$foreground_container" ] || \
-  [ "$(DOCKER_CONTEXT="$context" docker inspect --format '{{.State.Health.Status}}' "$foreground_container" 2>/dev/null || true)" != healthy ]; then
+if [ "$foreground_ready" -ne 1 ]; then
   cat "$foreground_up_log" >&2
-  printf '%s\n' 'Foreground solo runtime did not become healthy.' >&2
+  printf '%s\n' 'Foreground solo runtime did not become ready.' >&2
   exit 1
 fi
 run_make dev/solo/down
