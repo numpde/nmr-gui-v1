@@ -1578,6 +1578,7 @@ describe("repository shape", () => {
       "!docker/",
       "!docker/containers/",
       "!docker/containers/shared/",
+      "!docker/containers/shared/check-gui-health.sh",
       "!docker/containers/shared/validate-runtime-origin.sh",
       "!docker/containers/shared/write-runtime-config.sh",
       "!docker/containers/web/",
