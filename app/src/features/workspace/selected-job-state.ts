@@ -88,6 +88,24 @@ export function retainSelectedJobObservation(
     : current;
 }
 
+/** Re-admit a selection without letting retained collection data replace identity. */
+export function reselectJobSnapshot(
+  current: SelectedJobState,
+  candidate: SelectedJobState
+): SelectedJobState {
+  if (
+    current === undefined ||
+    candidate === undefined ||
+    current.target.selection !== candidate.target.selection ||
+    !sameProjectRequestScope(current.target.scope, candidate.target.scope)
+  ) {
+    return candidate;
+  }
+  return candidate.observation === "retained"
+    ? retainSelectedJobObservation(current, candidate.target.scope)
+    : replaceSelectedJobSnapshot(current, candidate.snapshot);
+}
+
 export function replaceSelectedJobSnapshot(
   current: SelectedJobState,
   snapshot: JobListItem

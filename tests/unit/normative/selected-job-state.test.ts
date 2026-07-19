@@ -8,6 +8,7 @@ import { requireProjectRef } from "../../../src/api/project-ref";
 import {
   markSelectedJobCancelled,
   reconcileSelectedJob,
+  reselectJobSnapshot,
   replaceSelectedJobSnapshot,
   retainSelectedJobObservation,
   selectJobSnapshot
@@ -106,5 +107,32 @@ describe("selected Job state", () => {
     const cancelled = markSelectedJobCancelled(selected, job().jobRef);
     expect(replaceSelectedJobSnapshot(cancelled, job())?.snapshot?.state)
       .toBe("cancelled");
+  });
+
+  it("does not let retained re-selection erase conflict evidence", () => {
+    const selected = selectJobSnapshot(scope, job());
+    const conflicted = replaceSelectedJobSnapshot(selected, job({
+      operationRef: requireOperationRef(
+        "test operation",
+        "operation:22222222-2222-4222-8222-222222222222"
+      )
+    }));
+    const retained = selectJobSnapshot(scope, job(), "retained");
+
+    expect(reselectJobSnapshot(conflicted, retained)).toBe(conflicted);
+  });
+
+  it("reconciles current re-selection instead of replacing identity", () => {
+    const selected = selectJobSnapshot(scope, job());
+    const conflicting = selectJobSnapshot(scope, job({
+      operationRef: requireOperationRef(
+        "test operation",
+        "operation:22222222-2222-4222-8222-222222222222"
+      )
+    }));
+
+    const reconciled = reselectJobSnapshot(selected, conflicting);
+    expect(reconciled?.snapshot).toBe(selected?.snapshot);
+    expect(reconciled?.observation).toBe("conflicted");
   });
 });

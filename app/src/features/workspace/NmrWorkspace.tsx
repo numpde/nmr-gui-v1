@@ -286,6 +286,7 @@ import {
 import {
   markSelectedJobCancelled,
   reconcileSelectedJob,
+  reselectJobSnapshot,
   replaceSelectedJobSnapshot,
   retainSelectedJobObservation,
   selectJobSnapshot,
@@ -2291,7 +2292,7 @@ export function NmrWorkspace({
       current.target.selection === next.target.selection &&
       sameProjectRequestScope(current.target.scope, next.target.scope)
     ) {
-      publishSelectedJobState(next);
+      publishSelectedJobState(reselectJobSnapshot(current, next));
       return;
     }
     signedRequestLifetimes.cancelMany([
