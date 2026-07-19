@@ -11,8 +11,10 @@ import {
   admitPreparedJobCancellation,
   admitJobCancellationTarget,
   beginAdmittedJobCancellation,
+  currentJobCancellationRetryBlock,
   currentJobCancellationObservation,
   jobCancellationTarget,
+  prepareCurrentJobCancellationRetry,
   prepareCurrentJobCancellation,
   type JobCancellationAuthority
 } from "../../../src/features/workspace/job-cancellation-admission";
@@ -81,6 +83,8 @@ function authority(
   overrides: Partial<JobCancellationAuthority> = {}
 ): JobCancellationAuthority {
   return {
+    apiOrigin: SCOPE.apiOrigin,
+    actorRef: SCOPE.principalRef,
     scope: SCOPE,
     selectedJob: selectedJob(),
     cancellation: { status: "idle" },
@@ -191,6 +195,49 @@ describe("Job-cancellation admission", () => {
       cancellation: retry,
       selectedJob: undefined
     }), retry)).toBe(retry);
+  });
+
+  it("prepares an unconfirmed retry only under its original authority", () => {
+    const cancellation = {
+      status: "unconfirmed" as const,
+      actorRef: SCOPE.principalRef,
+      apiOrigin: SCOPE.apiOrigin,
+      credentialRevision: SCOPE.credentialRevision,
+      projectRef: SCOPE.projectRef,
+      jobRef: JOB_REF,
+      message: "Unknown"
+    };
+    const current = authority({ cancellation });
+
+    expect(currentJobCancellationRetryBlock(current)).toBeNull();
+    expect(prepareCurrentJobCancellationRetry(current)).toMatchObject({
+      status: "preparing",
+      resume: "unconfirmed",
+      jobRef: JOB_REF
+    });
+    expect(currentJobCancellationRetryBlock(authority({
+      cancellation,
+      actorRef: "principal:other"
+    }))).toBe("actor");
+    expect(currentJobCancellationRetryBlock(authority({
+      cancellation,
+      apiOrigin: "https://other.example.test"
+    }))).toBe("api-origin");
+    expect(currentJobCancellationRetryBlock(authority({
+      cancellation,
+      scope: { ...SCOPE, projectRef: requireProjectRef(
+        "other Project",
+        "project:other"
+      ) }
+    }))).toBe("project");
+    expect(currentJobCancellationRetryBlock(authority({
+      cancellation,
+      credentialImportOpen: true
+    }))).toBe("credential-import");
+    expect(prepareCurrentJobCancellationRetry(authority({
+      cancellation,
+      credentialReady: false
+    }))).toBeUndefined();
   });
 
   it("observes cancellation lifecycle only from the current Job-list epoch", () => {

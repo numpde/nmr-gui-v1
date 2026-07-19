@@ -57,9 +57,7 @@ import {
   jobCancellationLifecycleIsCancelled,
   jobCancellationLocksCredential,
   jobCancellationLocksProjectScope,
-  jobCancellationRetryBlock,
   markJobCancellationRunning,
-  prepareJobCancellation,
   recordJobCancellationPortFailure,
   recordJobCancellationPreparationFailure,
   recordJobCancellationResult,
@@ -76,8 +74,10 @@ import {
 import {
   admitPreparedJobCancellation,
   beginAdmittedJobCancellation,
+  currentJobCancellationRetryBlock,
   currentJobCancellationObservation,
   jobCancellationTarget,
+  prepareCurrentJobCancellationRetry,
   prepareCurrentJobCancellation,
   type JobCancellationAuthority,
   type JobCancellationTarget
@@ -2358,25 +2358,10 @@ export function NmrWorkspace({
   }
 
   function retryJobCancellation(candidate: JobCancellationState) {
-    const currentCredential = readCredentialContext();
-    if (
-      candidate.status !== "unconfirmed" ||
-      readJobCancellation() !== candidate ||
-      jobCancellationRetryBlock(candidate, {
-        apiOrigin: apiClientRef.current.origin,
-        actorRef: currentCredential.credential?.principalRef ?? null,
-        projectRef: readCurrentProjectScope()?.projectRef ?? null,
-        credentialImportOpen: readCredentialImportOpen(),
-        credentialReady:
-          credentialCanSign(
-            currentCredential.credential,
-            apiClientRef.current.origin
-          )
-      }) !== null
-    ) return;
-    const retryScope = readCurrentProjectScope();
-    if (retryScope === undefined) return;
-    const preparing = prepareJobCancellation(candidate, retryScope);
+    const authority = readJobCancellationAuthority();
+    if (authority.cancellation !== candidate) return;
+    const preparing = prepareCurrentJobCancellationRetry(authority);
+    if (preparing === undefined) return;
     publishJobCancellation(preparing);
     void cancelJob(preparing);
   }
@@ -2392,18 +2377,6 @@ export function NmrWorkspace({
       currentApiClient.origin
     );
     const retrying = jobCancellationIsRetry(preparing);
-    if (
-      retrying &&
-      jobCancellationRetryBlock(preparing, {
-        apiOrigin: currentApiClient.origin,
-        actorRef: credentialForRequest?.principalRef ?? null,
-        projectRef: readCurrentProjectScope()?.projectRef ?? null,
-        credentialImportOpen: readCredentialImportOpen(),
-        credentialReady
-      }) !== null
-    ) {
-      return;
-    }
     if (!retrying) discardCancellationEvidence();
     const failPreparation = (initialMessage: string, retryMessage: string) => {
       publishJobCancellation(recordJobCancellationPreparationFailure(
@@ -3297,15 +3270,7 @@ export function NmrWorkspace({
       analysisKindDiscovery.status === "running"
   });
   const cancellationRetryBlock =
-    jobCancellation.status === "unconfirmed"
-      ? jobCancellationRetryBlock(jobCancellation, {
-          apiOrigin: apiClient.origin,
-          actorRef: credential?.principalRef ?? null,
-          projectRef: currentProjectScope?.projectRef ?? null,
-          credentialImportOpen,
-          credentialReady: signingReadiness === "ready"
-        })
-      : null;
+    currentJobCancellationRetryBlock(currentCancellationAuthority);
   const credentialChangeLocked =
     jobCreateLocksCredential(jobCreate) ||
     jobCancellationLocksCredential(jobCancellation) ||
@@ -4794,6 +4759,8 @@ function jobCancellationAuthority({
   credentialImportOpen: boolean;
 }): JobCancellationAuthority {
   return Object.freeze({
+    apiOrigin,
+    actorRef: credential?.principalRef ?? null,
     scope,
     selectedJob,
     cancellation,

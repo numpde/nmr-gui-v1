@@ -4,6 +4,7 @@ import {
   jobCancellationAttempt,
   jobCancellationCanBeginConfirmation,
   jobCancellationProjectScope,
+  jobCancellationRetryBlock,
   prepareJobCancellation,
   type JobCancellationObservation,
   type JobCancellationPreparing,
@@ -23,12 +24,40 @@ export type JobCancellationTarget = Readonly<{
 }>;
 
 export type JobCancellationAuthority = Readonly<{
+  apiOrigin: string;
+  actorRef: string | null;
   scope: ProjectRequestScope | undefined;
   selectedJob: SelectedJobState;
   cancellation: JobCancellationState;
   credentialReady: boolean;
   credentialImportOpen: boolean;
 }>;
+
+export function currentJobCancellationRetryBlock(
+  authority: JobCancellationAuthority
+) {
+  const cancellation = authority.cancellation;
+  return cancellation.status === "unconfirmed"
+    ? jobCancellationRetryBlock(cancellation, {
+        apiOrigin: authority.apiOrigin,
+        actorRef: authority.actorRef,
+        projectRef: authority.scope?.projectRef ?? null,
+        credentialImportOpen: authority.credentialImportOpen,
+        credentialReady: authority.credentialReady
+      })
+    : null;
+}
+
+export function prepareCurrentJobCancellationRetry(
+  authority: JobCancellationAuthority
+): JobCancellationPreparing | undefined {
+  const cancellation = authority.cancellation;
+  return cancellation.status === "unconfirmed" &&
+      currentJobCancellationRetryBlock(authority) === null &&
+      authority.scope !== undefined
+    ? prepareJobCancellation(cancellation, authority.scope)
+    : undefined;
+}
 
 export function currentJobCancellationObservation(
   jobList: JobListState,
