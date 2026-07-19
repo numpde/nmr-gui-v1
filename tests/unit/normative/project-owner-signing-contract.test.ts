@@ -7,27 +7,13 @@ import {
 } from "../../../src/auth/project-owner-signing-contract";
 
 describe("project-owner signing credential contract", () => {
-  it("projects the reviewed v1 identity bindings", () => {
+  it("projects only the credential fields consumed by the client", () => {
     expect(PROJECT_OWNER_SIGNING_CONTRACT).toMatchObject({
       algorithm: "ed25519",
       schemaId: "nmr.authority_bootstrap.client_signing.v1"
     });
-    expect(PROJECT_OWNER_SIGNING_CONTRACT.bindings).toHaveLength(2);
-    expect(PROJECT_OWNER_SIGNING_CONTRACT.bindings).toEqual(expect.arrayContaining([
-      {
-        profile: "dev",
-        credentialId: "credential:nmr-dev-ed25519",
-        principalRef: "principal:nmr-dev"
-      },
-      {
-        profile: "run",
-        credentialId: "credential:nmr-run-ed25519",
-        principalRef: "principal:nmr-run"
-      }
-    ]));
+    expect(PROJECT_OWNER_SIGNING_CONTRACT.documentKeys).not.toContain("profile");
     expect(Object.isFrozen(PROJECT_OWNER_SIGNING_CONTRACT)).toBe(true);
-    expect(Object.isFrozen(PROJECT_OWNER_SIGNING_CONTRACT.bindings)).toBe(true);
-    expect(Object.isFrozen(PROJECT_OWNER_SIGNING_CONTRACT.bindings[0])).toBe(true);
     expect(Object.isFrozen(PROJECT_OWNER_SIGNING_CONTRACT.documentKeys)).toBe(true);
   });
 

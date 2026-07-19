@@ -59,6 +59,7 @@ describe("client signing credential import", () => {
 
     expect(imported).toMatchObject({
       credentialId: "credential:nmr-dev-ed25519",
+      ignoredDocumentKeys: ["profile"],
       principalRef: "principal:nmr-dev",
       publicKeyFingerprint: EXPECTED_FINGERPRINT
     });
@@ -107,6 +108,21 @@ describe("client signing credential import", () => {
         message
       )
     ).resolves.toBe(true);
+  });
+
+  it("imports consumed fields without owning deployment metadata", async () => {
+    const imported = await importClientSigningJson(clientSigningJson({
+      profile: "dev-local",
+      principal_ref: "principal:nmr-dev-local",
+      credential_ref: "credential:nmr-dev-local-ed25519",
+      issued_for: "local edge"
+    }));
+
+    expect(imported).toMatchObject({
+      credentialId: "credential:nmr-dev-local-ed25519",
+      ignoredDocumentKeys: ["profile", "issued_for"],
+      principalRef: "principal:nmr-dev-local"
+    });
   });
 
   it("rejects export of the imported private key", async () => {

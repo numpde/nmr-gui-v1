@@ -3895,6 +3895,12 @@ function WorkspacePanel({
           <dt>Public key fingerprint</dt>
           <dd>{signingCredential.publicKeyFingerprint}</dd>
         </div>
+        {signingCredential.ignoredDocumentKeys.length > 0 ? (
+          <div>
+            <dt>Ignored credential fields</dt>
+            <dd>{signingCredential.ignoredDocumentKeys.join(", ")}</dd>
+          </div>
+        ) : null}
       </dl>
       <div className="workflow-actions">
         <button

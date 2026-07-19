@@ -160,7 +160,6 @@ describe("client signing credential import adversarial behavior", () => {
   it("requires every API field and validates each field type", async () => {
     const requiredFields = [
       "schema_id",
-      "profile",
       "principal_ref",
       "algorithm",
       "credential_ref",
@@ -182,14 +181,6 @@ describe("client signing credential import adversarial behavior", () => {
     );
     await expectImportError(
       documentWith({ algorithm: 42 }),
-      "invalid-document"
-    );
-    await expectImportError(
-      documentWith({ profile: "" }),
-      "invalid-document"
-    );
-    await expectImportError(
-      documentWith({ profile: 42 }),
       "invalid-document"
     );
     await expectImportError(
@@ -218,24 +209,16 @@ describe("client signing credential import adversarial behavior", () => {
     );
   });
 
-  it("enforces the closed v1 document and profile identity binding", async () => {
-    await expectImportError(
-      documentWith({ future_metadata: { issuer: "authority" } }),
-      "invalid-document"
-    );
+  it("reports fields outside the credential projection without rejecting them", async () => {
+    const imported = await importClientSigningJson(documentWith({
+      profile: "staging-v2",
+      future_metadata: { issuer: "authority" }
+    }));
 
-    await expectImportError(
-      documentWith({ profile: "staging-v2" }),
-      "invalid-document"
-    );
-    await expectImportError(
-      documentWith({ principal_ref: "principal:nmr-run" }),
-      "invalid-document"
-    );
-    await expectImportError(
-      documentWith({ credential_ref: "credential:nmr-run-ed25519" }),
-      "invalid-document"
-    );
+    expect(imported.ignoredDocumentKeys).toEqual([
+      "profile",
+      "future_metadata"
+    ]);
   });
 
   it("rejects unsupported declared algorithms before browser checks", async () => {

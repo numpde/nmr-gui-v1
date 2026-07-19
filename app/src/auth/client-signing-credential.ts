@@ -9,7 +9,7 @@ import {
   DuplicateJsonObjectNameError,
   parseJsonWithUniqueObjectNames
 } from "../protocol/strict-json";
-import { hasExactKeys, isRecord } from "../protocol/object-shape";
+import { isRecord } from "../protocol/object-shape";
 import { utf8ByteLength } from "../protocol/unicode";
 import { PROJECT_OWNER_SIGNING_CONTRACT } from "./project-owner-signing-contract";
 
@@ -46,6 +46,7 @@ export class ClientSigningImportError extends Error {
 
 export type ImportedSigningCredential = Readonly<{
   credentialId: string;
+  ignoredDocumentKeys: readonly string[];
   principalRef: string;
   signingKey: CryptoKey;
   publicKeyFingerprint: string;
@@ -75,6 +76,11 @@ export async function importClientSigningJson(
     );
     return Object.freeze({
       credentialId: validated.credentialId,
+      ignoredDocumentKeys: Object.freeze(
+        Object.keys(document).filter(
+          (key) => !PROJECT_OWNER_SIGNING_CONTRACT.documentKeys.includes(key)
+        )
+      ),
       principalRef: validated.principalRef,
       signingKey: imported.signingKey,
       publicKeyFingerprint: imported.publicKeyFingerprint
@@ -130,7 +136,7 @@ function validateClientSigningDocument(
   document: Record<string, unknown>
 ): ClientSigningDocument {
   if (
-    !hasExactKeys(document, PROJECT_OWNER_SIGNING_CONTRACT.documentKeys) ||
+    !PROJECT_OWNER_SIGNING_CONTRACT.documentKeys.every((key) => key in document) ||
     document.schema_id !== PROJECT_OWNER_SIGNING_CONTRACT.schemaId
   ) {
     throw new ClientSigningImportError("invalid-document");
@@ -141,16 +147,11 @@ function validateClientSigningDocument(
   if (document.algorithm !== PROJECT_OWNER_SIGNING_CONTRACT.algorithm) {
     throw new ClientSigningImportError("unsupported-algorithm");
   }
-  if (typeof document.profile !== "string") {
-    throw new ClientSigningImportError("invalid-document");
-  }
-  const binding = PROJECT_OWNER_SIGNING_CONTRACT.bindings.find(
-    (candidate) => candidate.profile === document.profile
-  );
   if (
-    binding === undefined ||
-    document.principal_ref !== binding.principalRef ||
-    document.credential_ref !== binding.credentialId
+    typeof document.principal_ref !== "string" ||
+    document.principal_ref.length === 0 ||
+    typeof document.credential_ref !== "string" ||
+    document.credential_ref.length === 0
   ) {
     throw new ClientSigningImportError("invalid-document");
   }
@@ -169,7 +170,7 @@ function validateClientSigningDocument(
 
   return {
     credentialId: document.credential_ref,
-    principalRef: binding.principalRef,
+    principalRef: document.principal_ref,
     privateKeyPem: document.private_key_pkcs8_pem,
     publicKeyBase64: document.public_key_spki_der_b64
   };
