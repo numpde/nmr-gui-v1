@@ -100,7 +100,7 @@ describe("NMR workspace credential storage", () => {
 
     await screen.findByText("Ed25519 ready / remembered in this browser");
     expect(screen.queryByLabelText("Credential JSON")).toBeNull();
-    expect(store.port.read).toHaveBeenLastCalledWith(RUNTIME_CONFIG.nmrApiOrigin);
+    expect(store.port.read).toHaveBeenCalledWith();
   });
 
   it("forgets durable and in-memory credential authority together", async () => {
@@ -122,6 +122,44 @@ describe("NMR workspace credential storage", () => {
     expect(store.current()).toBeNull();
   });
 
+  it("reports unknown retention when cross-origin session-only cleanup fails", async () => {
+    const user = userEvent.setup();
+    const store = memoryCredentialStore();
+    const { rerender } = render(
+      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+        rememberedSigningCredentialStore: store.port
+      }} />
+    );
+    await user.click(screen.getByLabelText(
+      "Remember this credential in this browser"
+    ));
+    await enterReadyCredential(user);
+    await screen.findByText("Ed25519 ready / remembered in this browser");
+
+    rerender(<NmrWorkspace
+      runtimeConfig={{ nmrApiOrigin: "https://other-api.example.test" }}
+      workspacePorts={{ rememberedSigningCredentialStore: store.port }}
+    />);
+    await screen.findByText(
+      "Ed25519 ready / remembered for another API origin"
+    );
+    store.port.forget.mockRejectedValueOnce(new Error("storage denied"));
+    await user.click(screen.getByRole("button", { name: "Replace" }));
+    await user.click(screen.getByLabelText(
+      "Remember this credential in this browser"
+    ));
+    await user.click(screen.getByLabelText("Credential JSON"));
+    await user.paste(CREDENTIAL_JSON);
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "could not remove a previously remembered credential"
+    );
+    expect(screen.getByText(
+      "Ed25519 ready / browser retention unknown"
+    )).toBeTruthy();
+    expect(store.current()).not.toBeNull();
+  });
+
   it("keeps a failed remember explicit while retaining the session credential", async () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
@@ -136,8 +174,11 @@ describe("NMR workspace credential storage", () => {
     await enterReadyCredential(user);
 
     expect((await screen.findByRole("alert")).textContent).toContain(
-      "available for this session but could not be remembered"
+      "browser retention could not be confirmed"
     );
+    expect(screen.getByText(
+      "Ed25519 ready / browser retention unknown"
+    )).toBeTruthy();
     expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
   });
 
@@ -166,13 +207,23 @@ describe("NMR workspace credential storage", () => {
   it("prevents credential replacement while a durable write is unsettled", async () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
-    let finishRemember: (() => void) | undefined;
-    store.port.remember.mockImplementationOnce(() => new Promise<void>(
-      (resolve) => { finishRemember = resolve; }
-    ));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      rememberedSigningCredentialStore: store.port
-    }} />);
+    let releaseRemember: (() => void) | undefined;
+    const rememberGate = new Promise<void>((resolve) => {
+      releaseRemember = resolve;
+    });
+    const rememberImmediately = store.port.remember.getMockImplementation();
+    if (rememberImmediately === undefined) {
+      throw new Error("Missing remembered-credential test store implementation.");
+    }
+    store.port.remember.mockImplementationOnce(async (apiOrigin, credential) => {
+      await rememberGate;
+      await rememberImmediately(apiOrigin, credential);
+    });
+    const { rerender } = render(
+      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+        rememberedSigningCredentialStore: store.port
+      }} />
+    );
     await user.click(screen.getByLabelText(
       "Remember this credential in this browser"
     ));
@@ -181,10 +232,17 @@ describe("NMR workspace credential storage", () => {
 
     expect(button("Replace").disabled).toBe(true);
     expect(button("Forget").disabled).toBe(true);
-    finishRemember?.();
-    await waitFor(() => {
-      expect(button("Replace").disabled).toBe(false);
-    });
+    rerender(<NmrWorkspace
+      runtimeConfig={{ nmrApiOrigin: "https://other-api.example.test" }}
+      workspacePorts={{ rememberedSigningCredentialStore: store.port }}
+    />);
+    expect(button("Replace").disabled).toBe(true);
+    expect(button("Forget").disabled).toBe(true);
+    releaseRemember?.();
+    await screen.findByText(
+      "Ed25519 ready / remembered for another API origin"
+    );
+    expect(button("Replace").disabled).toBe(false);
   });
 
   it("removes an older remembered credential when its replacement is session-only", async () => {
@@ -210,7 +268,7 @@ describe("NMR workspace credential storage", () => {
     expect(store.current()).toBeNull();
   });
 
-  it("projects remembered status only under the stored API origin", async () => {
+  it("keeps durable status honest while restoring only under the stored API origin", async () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
     const { rerender } = render(
@@ -229,7 +287,50 @@ describe("NMR workspace credential storage", () => {
       workspacePorts={{ rememberedSigningCredentialStore: store.port }}
     />);
 
+    await screen.findByText(
+      "Ed25519 ready / remembered for another API origin"
+    );
+
+    cleanup();
+    render(<NmrWorkspace
+      runtimeConfig={{ nmrApiOrigin: "https://other-api.example.test" }}
+      workspacePorts={{ rememberedSigningCredentialStore: store.port }}
+    />);
+    await screen.findByLabelText("Credential JSON");
+    expect(store.current()).not.toBeNull();
+  });
+
+  it("removes a different-origin remembered capability for a session-only import", async () => {
+    const user = userEvent.setup();
+    const store = memoryCredentialStore();
+    const { rerender } = render(
+      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+        rememberedSigningCredentialStore: store.port
+      }} />
+    );
+    await user.click(screen.getByLabelText(
+      "Remember this credential in this browser"
+    ));
+    await enterReadyCredential(user);
+    await screen.findByText("Ed25519 ready / remembered in this browser");
+
+    rerender(<NmrWorkspace
+      runtimeConfig={{ nmrApiOrigin: "https://other-api.example.test" }}
+      workspacePorts={{ rememberedSigningCredentialStore: store.port }}
+    />);
+    await screen.findByText(
+      "Ed25519 ready / remembered for another API origin"
+    );
+    await user.click(screen.getByRole("button", { name: "Replace" }));
+    await user.click(screen.getByLabelText(
+      "Remember this credential in this browser"
+    ));
+    await user.click(screen.getByLabelText("Credential JSON"));
+    await user.paste(CREDENTIAL_JSON);
+
     await screen.findByText("Ed25519 ready / this session only");
+    expect(store.port.forget).toHaveBeenCalled();
+    expect(store.current()).toBeNull();
   });
 
   it("reports an unreadable remembered record without blocking manual import", async () => {
@@ -252,6 +353,7 @@ describe("NMR workspace credential storage", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
 
     await enterReadyCredential(user);
+    await screen.findByText("Ed25519 ready / this session only");
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Replace" }));
     const removeItem = vi.spyOn(Storage.prototype, "removeItem");
     removeItem.mockClear();
@@ -351,9 +453,7 @@ function memoryCredentialStore() {
     credential: ImportedSigningCredential;
   }> | null = null;
   const port = {
-    read: vi.fn(async (apiOrigin: string) =>
-      remembered?.apiOrigin === apiOrigin ? remembered.credential : null
-    ),
+    read: vi.fn(async () => remembered),
     remember: vi.fn(async (
       apiOrigin: string,
       credential: ImportedSigningCredential

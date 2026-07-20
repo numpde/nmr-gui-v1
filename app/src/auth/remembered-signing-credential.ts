@@ -34,8 +34,13 @@ type RememberedCredentialRecord = Readonly<{
   signingKey: CryptoKey;
 }>;
 
+export type RememberedSigningCredential = Readonly<{
+  apiOrigin: string;
+  credential: ImportedSigningCredential;
+}>;
+
 export type RememberedSigningCredentialStore = Readonly<{
-  read: (apiOrigin: string) => Promise<ImportedSigningCredential | null>;
+  read: () => Promise<RememberedSigningCredential | null>;
   remember: (
     apiOrigin: string,
     credential: ImportedSigningCredential
@@ -51,10 +56,9 @@ export const browserRememberedSigningCredentialStore:
     forget: forgetRememberedSigningCredential
   });
 
-async function readRememberedSigningCredential(
-  apiOrigin: string
-): Promise<ImportedSigningCredential | null> {
-  if (!isHttpsOrigin(apiOrigin)) return null;
+async function readRememberedSigningCredential(): Promise<
+  RememberedSigningCredential | null
+> {
   const database = await openDatabase();
   if (database === null) return null;
   try {
@@ -65,13 +69,15 @@ async function readRememberedSigningCredential(
     );
     if (value === undefined) return null;
     const record = requireRememberedCredentialRecord(value);
-    if (record.apiOrigin !== apiOrigin) return null;
     return Object.freeze({
-      credentialId: record.credentialId,
-      ignoredDocumentKeys: Object.freeze([]),
-      principalRef: record.principalRef,
-      publicKeyFingerprint: record.publicKeyFingerprint,
-      signingKey: record.signingKey
+      apiOrigin: record.apiOrigin,
+      credential: Object.freeze({
+        credentialId: record.credentialId,
+        ignoredDocumentKeys: Object.freeze([]),
+        principalRef: record.principalRef,
+        publicKeyFingerprint: record.publicKeyFingerprint,
+        signingKey: record.signingKey
+      })
     });
   } finally {
     database.close();
@@ -131,6 +137,7 @@ function requireRememberedCredentialRecord(
     value.key !== RECORD_KEY ||
     value.version !== DATABASE_VERSION ||
     typeof value.apiOrigin !== "string" ||
+    !isHttpsOrigin(value.apiOrigin) ||
     typeof value.credentialId !== "string" ||
     value.credentialId === "" ||
     typeof value.principalRef !== "string" ||

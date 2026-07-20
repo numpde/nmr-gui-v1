@@ -1450,7 +1450,7 @@ export function NmrWorkspace({
 
   useEffect(() => {
     const focusTarget = focusAfterImportRef.current;
-    if (focusTarget === null || importing) {
+    if (focusTarget === null || importing || credentialPersistence.busy) {
       return;
     }
     const element = focusTarget === "paste"
@@ -1461,7 +1461,12 @@ export function NmrWorkspace({
     }
     focusAfterImportRef.current = null;
     element.focus();
-  }, [credential, credentialImportOpen, importing]);
+  }, [
+    credential,
+    credentialImportOpen,
+    credentialPersistence.busy,
+    importing
+  ]);
 
   function resetFileInput() {
     if (fileInputRef.current !== null) {
@@ -3597,11 +3602,9 @@ export function NmrWorkspace({
                   </div>
                   <div>
                     <dt>Signing</dt>
-                    <dd>
-                      {credentialRemembered
-                        ? "Ed25519 ready / remembered in this browser"
-                        : "Ed25519 ready / this session only"}
-                    </dd>
+                    <dd>{credentialPersistenceLabel(
+                      credentialPersistence.state
+                    )}</dd>
                   </div>
                 </dl>
                 <details>
@@ -6251,6 +6254,27 @@ function credentialImportStatus(
     return "Credential loaded.";
   }
   return "Choose a JSON file or paste a credential.";
+}
+
+function credentialPersistenceLabel(
+  persistence: CredentialPersistenceState
+): string {
+  switch (persistence.status) {
+    case "checking":
+      return "Ed25519 ready / checking browser retention";
+    case "saving":
+      return "Ed25519 ready / remembering in this browser";
+    case "forgetting":
+      return "Ed25519 ready / removing the browser copy";
+    case "remembered":
+      return "Ed25519 ready / remembered in this browser";
+    case "remembered-other-origin":
+      return "Ed25519 ready / remembered for another API origin";
+    case "error":
+      return "Ed25519 ready / browser retention unknown";
+    case "session-only":
+      return "Ed25519 ready / this session only";
+  }
 }
 
 function safeSignedActionError(error: unknown, fallback: string): string {

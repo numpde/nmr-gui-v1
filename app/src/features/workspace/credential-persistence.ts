@@ -15,11 +15,11 @@ export type CredentialPersistenceState =
         | "session-only"
         | "saving"
         | "remembered"
+        | "remembered-other-origin"
         | "forgetting";
     }
   | {
       status: "error";
-      retention: "session-only" | "remembered";
       message: string;
     };
 
@@ -44,36 +44,41 @@ export function useCredentialPersistence({
   const onRestoreRef = useRef(onRestore);
   onRestoreRef.current = onRestore;
   const generationRef = useRef(0);
+  const storeCommandTailRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     const generation = generationRef.current + 1;
     generationRef.current = generation;
-    setState({ status: "checking" });
-    void store.read(apiOrigin)
+    setState((current) =>
+      persistenceIsBusy(current) ? current : { status: "checking" }
+    );
+    void runStoreCommand(() => store.read())
       .then((remembered) => {
         if (generationRef.current !== generation) return;
         const current = credentialRef.current;
         if (current !== null) {
+          const sameCredential = remembered !== null &&
+            sameSigningCredentialIdentity(current, remembered.credential);
           setState({
-            status: remembered !== null &&
-                sameSigningCredentialIdentity(current, remembered)
-              ? "remembered"
+            status: sameCredential
+              ? remembered.apiOrigin === apiOrigin
+                ? "remembered"
+                : "remembered-other-origin"
               : "session-only"
           });
           return;
         }
-        if (remembered === null) {
+        if (remembered === null || remembered.apiOrigin !== apiOrigin) {
           setState({ status: "session-only" });
           return;
         }
-        onRestoreRef.current(remembered);
+        onRestoreRef.current(remembered.credential);
         setState({ status: "remembered" });
       })
       .catch(() => {
         if (generationRef.current !== generation) return;
         setState({
           status: "error",
-          retention: "session-only",
           message:
             "A remembered credential could not be read. Import the " +
             "credential again or clear this site's browser data."
@@ -88,21 +93,34 @@ export function useCredentialPersistence({
     generationRef.current += 1;
   }
 
+  function runStoreCommand<Result>(
+    command: () => Promise<Result>
+  ): Promise<Result> {
+    const result = storeCommandTailRef.current.then(command);
+    storeCommandTailRef.current = result.then(
+      () => undefined,
+      () => undefined
+    );
+    return result;
+  }
+
   async function remember(current: ImportedSigningCredential) {
     const generation = generationRef.current + 1;
     generationRef.current = generation;
     setState({ status: "saving" });
     try {
-      await store.remember(apiOrigin, current);
-      if (owns(generation, current)) setState({ status: "remembered" });
+      await runStoreCommand(() => store.remember(apiOrigin, current));
+      if (owns(generation, current)) {
+        setState({ status: "remembered" });
+      }
     } catch {
       if (owns(generation, current)) {
         setState({
           status: "error",
-          retention: "session-only",
           message:
-            "The credential is available for this session but could not be " +
-            "remembered by this browser."
+            "The credential is available for this session, but browser " +
+            "retention could not be confirmed. Retry Remember or Forget " +
+            "before leaving this device."
         });
       }
     }
@@ -111,19 +129,16 @@ export function useCredentialPersistence({
   async function keepSessionOnly(current: ImportedSigningCredential) {
     const generation = generationRef.current + 1;
     generationRef.current = generation;
-    if (stateRef.current.status === "session-only") {
-      setState({ status: "session-only" });
-      return;
-    }
     setState({ status: "forgetting" });
     try {
-      await store.forget();
-      if (owns(generation, current)) setState({ status: "session-only" });
+      await runStoreCommand(() => store.forget());
+      if (owns(generation, current)) {
+        setState({ status: "session-only" });
+      }
     } catch {
       if (owns(generation, current)) {
         setState({
           status: "error",
-          retention: "session-only",
           message:
             "This credential is available for the session, but the browser " +
             "could not remove a previously remembered credential. Retry " +
@@ -138,10 +153,9 @@ export function useCredentialPersistence({
     if (current === null || persistenceIsBusy(stateRef.current)) return false;
     const generation = generationRef.current + 1;
     generationRef.current = generation;
-    const wasRemembered = credentialIsRemembered(stateRef.current);
     setState({ status: "forgetting" });
     try {
-      await store.forget();
+      await runStoreCommand(() => store.forget());
       if (!owns(generation, current)) return false;
       setState({ status: "session-only" });
       return true;
@@ -149,10 +163,10 @@ export function useCredentialPersistence({
       if (owns(generation, current)) {
         setState({
           status: "error",
-          retention: wasRemembered ? "remembered" : "session-only",
           message:
-            "The browser could not forget this credential. It remains " +
-            "loaded; retry before leaving this device."
+            "The browser could not confirm that this credential was removed. " +
+            "It remains loaded for this session; retry Forget before leaving " +
+            "this device."
         });
       }
       return false;
@@ -180,8 +194,7 @@ function persistenceIsBusy(state: CredentialPersistenceState): boolean {
 }
 
 function credentialIsRemembered(state: CredentialPersistenceState): boolean {
-  return state.status === "remembered" ||
-    (state.status === "error" && state.retention === "remembered");
+  return state.status === "remembered";
 }
 
 function sameSigningCredentialIdentity(
