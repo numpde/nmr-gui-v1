@@ -6504,7 +6504,7 @@ describe("NMR workspace credential and signed workflows", () => {
       }),
       expect.objectContaining({ jobRef: TEST_JOB_REFS.first, analysisResultRef: resultRef })
     );
-    expect(screen.getByText(/Opaque provider result: 7 bytes verified/)).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Verified result" })).toBeTruthy();
   });
 
   it("aborts and suppresses stale result discovery after selecting another Job", async () => {

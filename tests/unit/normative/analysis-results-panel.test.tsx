@@ -430,7 +430,8 @@ describe("AnalysisResultsPanel", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it("keeps parseable verified bytes opaque to provider-owned schemas", () => {
+  it("defaults strict JSON to a formatted preview and retains original text", async () => {
+    const user = userEvent.setup();
     const canonicalText = '{ "spectrum": [1.00, 2e0] }\n';
     const response = readSuccess(new TextEncoder().encode(canonicalText));
     render(
@@ -443,9 +444,24 @@ describe("AnalysisResultsPanel", () => {
       />
     );
     expect(screen.getByText("Integrity verified. SHA-256 and byte length match.")).toBeTruthy();
-    expect(screen.getByText(/Opaque provider result: 28 bytes verified/)).toBeTruthy();
-    expect(screen.queryByLabelText("Canonical JSON result")).toBeNull();
-    expect(screen.getByRole("link", { name: "Download verified result" }).getAttribute("download")).toMatch(/\.bin$/);
+    expect(screen.getByRole("region", { name: "Verified result" })).toBeTruthy();
+    const formattedChoice = screen.getByRole("radio", { name: "Formatted JSON" });
+    const originalChoice = screen.getByRole("radio", { name: "Text" });
+    expect((formattedChoice as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByLabelText("Formatted JSON preview").textContent).toBe(
+      '{\n  "spectrum": [\n    1.00,\n    2e0\n  ]\n}'
+    );
+    const download = screen.getByRole("link", { name: "Download exact result" });
+    const downloadHref = download.getAttribute("href");
+    expect(download.getAttribute("download")).toMatch(/\.bin$/);
+
+    await user.click(originalChoice);
+    expect((originalChoice as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByLabelText("Text preview").textContent).toBe(canonicalText);
+    expect(download.getAttribute("href")).toBe(downloadHref);
+
+    await user.click(formattedChoice);
+    expect(screen.getByLabelText("Formatted JSON preview")).toBeTruthy();
   });
 
   it("downloads exact verified binary bytes with a deterministic safe filename", async () => {
@@ -458,9 +474,12 @@ describe("AnalysisResultsPanel", () => {
         {...handlers}
       />
     );
-    expect(screen.getByText(/Opaque provider result: 2 bytes verified/)).toBeTruthy();
-    expect(screen.queryByLabelText("Canonical JSON result")).toBeNull();
-    const download = screen.getByRole("link", { name: "Download verified result" }) as HTMLAnchorElement;
+    expect(screen.getByText("Preview unavailable")).toBeTruthy();
+    expect(screen.getByText(/not valid UTF-8 text/)).toBeTruthy();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByLabelText("Text preview")).toBeNull();
+    expect(screen.queryByLabelText("Formatted JSON preview")).toBeNull();
+    const download = screen.getByRole("link", { name: "Download exact result" }) as HTMLAnchorElement;
     expect(download.download).toMatch(/^analysis_result-sha256-[a-f0-9]+--nmr.result.v1\.bin$/);
     expect(new Uint8Array(await readBlob(createdBlob!))).toEqual(new Uint8Array([0xff, 0x00]));
     unmount();
@@ -468,8 +487,8 @@ describe("AnalysisResultsPanel", () => {
   });
 
   it("never reuses a prior result download link for new verified bytes", async () => {
-    const firstBytes = new Uint8Array([0xff, 0x00]);
-    const secondBytes = new Uint8Array([0xfe, 0x01]);
+    const firstBytes = new TextEncoder().encode('{"first":1}');
+    const secondBytes = new TextEncoder().encode('{"second":2}');
     const createdBlobs: Blob[] = [];
     vi.mocked(URL.createObjectURL).mockImplementation((value) => {
       if (!(value instanceof Blob)) throw new Error("Expected a result Blob.");
@@ -495,10 +514,20 @@ describe("AnalysisResultsPanel", () => {
         readState={{ status: "success", ...JOB_SCOPE, response: readSuccess(firstBytes) }}
       />
     );
+    await userEvent.setup().click(screen.getByRole("radio", { name: "Text" }));
+    expect((screen.getByRole("radio", { name: "Text" }) as HTMLInputElement).checked).toBe(true);
     const firstLink = screen.getByRole("link", {
-      name: "Download verified result"
+      name: "Download exact result"
     });
     expect(firstLink.getAttribute("href")).toBe("blob:verified-result-1");
+
+    rerender(
+      <AnalysisResultsPanel
+        {...props}
+        readState={{ status: "success", ...JOB_SCOPE, response: readSuccess(firstBytes) }}
+      />
+    );
+    expect((screen.getByRole("radio", { name: "Text" }) as HTMLInputElement).checked).toBe(true);
 
     rerender(
       <AnalysisResultsPanel
@@ -515,12 +544,12 @@ describe("AnalysisResultsPanel", () => {
     );
 
     const secondLink = screen.getByRole("link", {
-      name: "Download verified result"
+      name: "Download exact result"
     });
     expect(secondLink).not.toBe(firstLink);
     expect(secondLink.getAttribute("href")).toBe("blob:verified-result-2");
     expect(revokeObjectUrl).toHaveBeenCalledWith("blob:verified-result-1");
-    expect(new Uint8Array(await readBlob(createdBlobs[1]!))).toEqual(secondBytes);
+    expect((screen.getByRole("radio", { name: "Formatted JSON" }) as HTMLInputElement).checked).toBe(true);
   });
 
   it("states when verified-result downloads are unsupported", () => {
@@ -544,11 +573,11 @@ describe("AnalysisResultsPanel", () => {
 
     expect(
       screen.getByText(
-        "Verified-result download is not supported by this browser."
+        "Downloading exact results is not supported by this browser."
       )
     ).toBeTruthy();
     expect(
-      screen.queryByRole("link", { name: "Download verified result" })
+      screen.queryByRole("link", { name: "Download exact result" })
     ).toBeNull();
   });
 
@@ -574,7 +603,7 @@ describe("AnalysisResultsPanel", () => {
 
     expect(createObjectUrl).not.toHaveBeenCalled();
     expect(screen.getByText(
-      "Verified-result download is not supported by this browser."
+      "Downloading exact results is not supported by this browser."
     )).toBeTruthy();
   });
 
@@ -589,16 +618,16 @@ describe("AnalysisResultsPanel", () => {
         readState={{
           status: "success",
           ...JOB_SCOPE,
-          response: readSuccess(new Uint8Array([0xff, 0x00]))
+          response: readSuccess(new TextEncoder().encode("plain result text"))
         }}
         disabled={false}
         {...handlers}
       />
     );
 
-    expect(screen.getByText(/Opaque provider result: 2 bytes verified/)).toBeTruthy();
+    expect(screen.getByLabelText("Text preview").textContent).toBe("plain result text");
     expect(screen.getByText(
-      "Verified-result download is not supported by this browser."
+      "Downloading exact results is not supported by this browser."
     )).toBeTruthy();
   });
 });

@@ -652,10 +652,52 @@ h1 {
   color: #173f55;
 }
 
-.result-read-view textarea {
-  min-height: 14rem;
+.result-preview {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.result-preview-format {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.result-preview-format legend {
   width: 100%;
+  margin-bottom: 6px;
+  font-weight: 700;
+}
+
+.result-preview-format label {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.result-preview pre {
+  max-height: 24rem;
+  margin: 0;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid #d8dfe3;
+  border-radius: 4px;
+  background: #f7f9fa;
+  isolation: isolate;
   font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
+  white-space: pre-wrap;
+}
+
+.result-preview pre:focus-visible {
+  outline: 3px solid #f4b942;
+  outline-offset: 2px;
 }
 
 .developer-panel {

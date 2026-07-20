@@ -1,16 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
 
 import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
-import type { JobAnalysisResultReadSuccess } from "../../api/job-analysis-result-read";
-import {
-  canonicalBase64Bytes,
-  parseCanonicalBase64
-} from "../../protocol/canonical-base64";
 import { useFocusOwnership } from "../focus-ownership";
 import { RelativeTime } from "../RelativeTime";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { AdmittedButton } from "../../ui/AdmittedButton";
+import { formatByteCount } from "../../ui/format-byte-count";
 import {
   sameJobRequestScope,
   type JobRequestScope
@@ -26,6 +22,7 @@ import {
   type AnalysisResultReadTarget,
   type AnalysisResultReadState
 } from "./analysis-result-state";
+import { VerifiedResultPresentation } from "./result-presentation/VerifiedResultPresentation";
 
 export function AnalysisResultsPanel({
   currentJobScope,
@@ -194,7 +191,7 @@ export function AnalysisResultsPanel({
                     <div><dt>Created</dt><dd><RelativeTime timestamp={result.createdAt} /></dd></div>
                     <div><dt>Provider</dt><dd>{result.providerRef}</dd></div>
                     <div><dt>Schema</dt><dd>{result.resultSchemaId}</dd></div>
-                    <div><dt>Size</dt><dd>{formatBytes(result.resultByteLength)}</dd></div>
+                    <div><dt>Size</dt><dd>{formatByteCount(result.resultByteLength)}</dd></div>
                   </dl>
                   <button
                     type="button"
@@ -328,96 +325,7 @@ function ResultReadView({
       </div>
     );
   }
-  return <VerifiedResultView response={state.response} statusRef={statusRef} />;
-}
-
-function VerifiedResultView({
-  response,
-  statusRef
-}: {
-  response: JobAnalysisResultReadSuccess;
-  statusRef: RefObject<HTMLDivElement>;
-}) {
-  const canonicalResultBytes = useMemo(() => {
-    const canonical = parseCanonicalBase64(response.canonicalResultBase64);
-    if (canonical?.decodedByteLength !== response.resultByteLength) {
-      throw new Error("Verified AnalysisResult evidence is internally inconsistent.");
-    }
-    return canonicalBase64Bytes(canonical);
-  }, [response.canonicalResultBase64, response.resultByteLength]);
-  const [download, setDownload] = useState<{
-    source: string;
-    url: string | null;
-  }>();
-  useEffect(() => {
-    if (
-      typeof URL.createObjectURL !== "function" ||
-      typeof URL.revokeObjectURL !== "function"
-    ) {
-      setDownload({
-        source: response.canonicalResultBase64,
-        url: null
-      });
-      return;
-    }
-    const bytes = canonicalResultBytes;
-    let url: string;
-    try {
-      url = URL.createObjectURL(
-        new Blob([bytes.buffer], {
-          // Provider schemas, not byte sniffing, own result interpretation.
-          type: "application/octet-stream"
-        })
-      );
-    } catch {
-      // Blob URL support is a runtime capability: browsers may expose the API
-      // but reject allocation. Keep the verified result visible in that case.
-      setDownload({
-        source: response.canonicalResultBase64,
-        url: null
-      });
-      return;
-    }
-    setDownload({
-      source: response.canonicalResultBase64,
-      url
-    });
-    return () => {
-      URL.revokeObjectURL(url);
-    };
-  }, [canonicalResultBytes, response.canonicalResultBase64]);
-  const downloadUrl =
-    download?.source === response.canonicalResultBase64
-      ? download.url
-      : undefined;
-  const filename = verifiedResultFilename(response);
   return (
-    <div ref={statusRef} tabIndex={-1} className="result-read-view">
-      <p role="status">Integrity verified. SHA-256 and byte length match.</p>
-      <p>
-        Opaque provider result: {formatBytes(response.resultByteLength)} verified;
-        download preserves the exact bytes.
-      </p>
-      {downloadUrl === null ? (
-        <p role="status">
-          Verified-result download is not supported by this browser.
-        </p>
-      ) : downloadUrl === undefined ? null : (
-        <a href={downloadUrl} download={filename} className="secondary-button">
-          Download verified result
-        </a>
-      )}
-    </div>
+    <VerifiedResultPresentation response={state.response} statusRef={statusRef} />
   );
-}
-
-function verifiedResultFilename(response: JobAnalysisResultReadSuccess): string {
-  const identity = `${response.analysisResultRef}--${response.resultSchemaId}`
-    .replace(/[^A-Za-z0-9._-]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  return `${identity || "analysis-result"}.bin`;
-}
-
-function formatBytes(value: number): string {
-  return `${value.toLocaleString("en-US")} byte${value === 1 ? "" : "s"}`;
 }
