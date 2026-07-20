@@ -23,9 +23,14 @@ import {
 import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
 
 const depictSmiles = vi.hoisted(() => vi.fn());
+const compareSmiles = vi.hoisted(() => vi.fn());
 vi.mock(
   "../../../src/features/workspace/result-presentation/smiles-depiction-runtime",
   () => ({ depictSmiles })
+);
+vi.mock(
+  "../../../src/features/workspace/result-presentation/smiles-comparison-runtime",
+  () => ({ compareSmiles })
 );
 
 const resultRef = (hex: string) =>
@@ -60,6 +65,13 @@ let createdBlob: Blob | undefined;
 const revokeObjectUrl = vi.fn();
 
 beforeEach(() => {
+  compareSmiles.mockReset();
+  compareSmiles.mockImplementation(async (candidates: readonly string[]) =>
+    candidates.map((smiles) => (
+      smiles === "C1CCC" || smiles.length > 256
+    )
+      ? undefined
+      : { withStereo: smiles, withoutStereo: smiles }));
   depictSmiles.mockReset();
   depictSmiles.mockImplementation((smiles: string, target: SVGSVGElement) => {
     if (smiles.length > 1_024) return "too-large";
@@ -504,10 +516,13 @@ describe("AnalysisResultsPanel", () => {
 
     const postprocessing = screen.getByRole("region", { name: "Postprocessing" });
     const candidates = screen.getAllByRole("button", { name: /C1=CC=CC=C1|N#CCCC/ });
-    expect(candidates).toHaveLength(2);
+    expect(candidates).toHaveLength(3);
     expect(postprocessing.textContent).toContain("Select a candidate to depict it.");
+    expect(await screen.findByRole("button", {
+      name: /3\. C1=CC=CC=C1 Browser comparison: Same structure, including specified stereochemistry: #1/
+    })).toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: "C1=CC=CC=C1" }));
+    await user.click(screen.getByRole("button", { name: "1. C1=CC=CC=C1" }));
 
     await waitFor(() => expect(depictSmiles).toHaveBeenCalledOnce());
     expect(depictSmiles).toHaveBeenCalledWith(
@@ -515,6 +530,130 @@ describe("AnalysisResultsPanel", () => {
       expect.any(SVGSVGElement)
     );
     expect(screen.getByRole("img", { name: "Molecular structure" })).toBeTruthy();
+  });
+
+  it("numbers occurrences and distinguishes stereo-aware from stereoless matches", async () => {
+    compareSmiles.mockImplementation(async (candidates: readonly string[]) =>
+      candidates.map((smiles) => {
+        if (smiles === "c1ccccc1" || smiles === "C1=CC=CC=C1") {
+          return { withStereo: "ring", withoutStereo: "ring" };
+        }
+        if (smiles === "C[C@H](O)C(=O)O") {
+          return { withStereo: "clockwise", withoutStereo: "lactic" };
+        }
+        if (smiles === "C[C@@H](O)C(=O)O") {
+          return { withStereo: "anticlockwise", withoutStereo: "lactic" };
+        }
+        return { withStereo: smiles, withoutStereo: smiles };
+      }));
+    const user = userEvent.setup();
+    const resultText = [
+      "c1ccccc1",
+      "N#CCCC",
+      "C1=CC=CC=C1",
+      "C[C@H](O)C(=O)O",
+      "BrC(Cl)C",
+      "c1ccccc1",
+      "C[C@@H](O)C(=O)O"
+    ].join(" ");
+    render(
+      <AnalysisResultsPanel
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
+        readState={{
+          status: "success",
+          ...JOB_SCOPE,
+          response: readSuccess(new TextEncoder().encode(resultText))
+        }}
+        disabled={false}
+        {...handlers}
+      />
+    );
+
+    const third = await screen.findByRole("button", {
+      name: /3\. C1=CC=CC=C1 Browser comparison: Same structure, including specified stereochemistry: #1/
+    });
+    expect(third.textContent).toContain("≡ #1");
+    expect(screen.getByRole("button", {
+      name: /6\. c1ccccc1 Browser comparison: Same structure, including specified stereochemistry: #1, #3/
+    })).toBeTruthy();
+    const seventh = screen.getByRole("button", {
+      name: /7\. C\[C@@H\]\(O\)C\(=O\)O Browser comparison: Same structure when stereochemistry is ignored: #4/
+    });
+    expect(seventh.textContent).toContain("≈ #4");
+
+    await user.click(third);
+
+    expect(third.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", {
+      name: "1. c1ccccc1"
+    }).getAttribute("aria-pressed")).toBe("false");
+    await waitFor(() => expect(depictSmiles).toHaveBeenCalledWith(
+      "C1=CC=CC=C1",
+      expect.any(SVGSVGElement)
+    ));
+  });
+
+  it("never applies comparison results to a replacement candidate source", async () => {
+    const props = (resultText: string) => ({
+      currentJobScope: JOB_SCOPE,
+      listState: {
+        status: "success" as const,
+        ...JOB_SCOPE,
+        cursorHistory: [],
+        results: [item],
+        nextCursor: null
+      },
+      readState: {
+        status: "success" as const,
+        ...JOB_SCOPE,
+        response: readSuccess(new TextEncoder().encode(resultText))
+      },
+      disabled: false,
+      ...handlers
+    });
+    const { rerender } = render(
+      <AnalysisResultsPanel {...props(
+        "C1=CC=CC=C1 N#CCCC C1=CC=CC=C1"
+      )} />
+    );
+    expect(await screen.findByRole("button", {
+      name: /3\. C1=CC=CC=C1 Browser comparison: Same structure/
+    })).toBeTruthy();
+
+    rerender(
+      <AnalysisResultsPanel {...props("N#CCCC BrC(Cl)C C1CCCCC1")} />
+    );
+
+    expect(screen.queryByRole("button", {
+      name: /Browser comparison: Same structure/
+    })).toBeNull();
+    await waitFor(() => expect(
+      screen.getAllByRole("button", { name: /^[1-3]\. / })
+    ).toHaveLength(3));
+  });
+
+  it("keeps numbered candidates usable when structure comparison fails", async () => {
+    compareSmiles.mockRejectedValue(new Error("test Worker failure"));
+    render(
+      <AnalysisResultsPanel
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
+        readState={{
+          status: "success",
+          ...JOB_SCOPE,
+          response: readSuccess(new TextEncoder().encode("C1CCCCC1 N#CCCC"))
+        }}
+        disabled={false}
+        {...handlers}
+      />
+    );
+
+    expect(await screen.findByText(
+      "Structure comparison is unavailable."
+    )).toBeTruthy();
+    expect(screen.getByRole("button", { name: "1. C1CCCCC1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "2. N#CCCC" })).toBeTruthy();
   });
 
   it("keeps malformed SMILES-like candidates and explains depiction failure", async () => {
@@ -533,7 +672,9 @@ describe("AnalysisResultsPanel", () => {
       />
     );
 
-    await user.click(screen.getByRole("button", { name: "C1CCC" }));
+    await user.click(await screen.findByRole("button", {
+      name: "1. C1CCC Not compared"
+    }));
 
     expect(await screen.findByText(
       "The molecule renderer could not interpret this candidate."
@@ -558,7 +699,9 @@ describe("AnalysisResultsPanel", () => {
       />
     );
 
-    await user.click(screen.getByRole("button", { name: oversized }));
+    await user.click(await screen.findByRole("button", {
+      name: `1. ${oversized} Not compared`
+    }));
 
     expect(await screen.findByText(
       "This candidate is too large to depict safely in the browser."

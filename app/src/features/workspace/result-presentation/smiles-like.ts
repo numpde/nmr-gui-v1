@@ -32,15 +32,13 @@ export function findSmilesLikeCandidates(
   }
 
   const values: string[] = [];
-  const seen = new Set<string>();
   const pattern = new RegExp(SMILES_LIKE_SOURCE, "gu");
   for (const match of text.matchAll(pattern)) {
     const candidate = match.groups?.smiles;
-    if (candidate === undefined || seen.has(candidate)) continue;
+    if (candidate === undefined) continue;
     if (values.length === limit) {
       return Object.freeze({ values: Object.freeze(values), truncated: true });
     }
-    seen.add(candidate);
     values.push(candidate);
   }
   return Object.freeze({ values: Object.freeze(values), truncated: false });
