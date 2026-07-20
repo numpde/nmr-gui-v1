@@ -409,11 +409,17 @@ describe("job-create API transport", () => {
     });
   });
 
-  it("hashes identity only after receiving a success response", async () => {
+  it.each([
+    { httpStatus: 201 as const, replayed: false },
+    { httpStatus: 200 as const, replayed: true }
+  ])("hashes identity only after receiving a $httpStatus receipt", async ({
+    httpStatus,
+    replayed
+  }) => {
     const request = await signedJobCreateRequest();
     const fetchImpl = vi.fn(async () =>
-      new Response(validJobCreateResponse(), {
-        status: 201,
+      new Response(validJobCreateResponse({ replayed }), {
+        status: httpStatus,
         headers: {
           "content-type": "application/json",
           "cache-control": "no-store"
@@ -429,7 +435,7 @@ describe("job-create API transport", () => {
       ).resolves.toMatchObject({
         status: "unconfirmed",
         cause: "response-processing-failure",
-        httpStatus: 201,
+        httpStatus,
         message:
           "This client could not verify the Job-create receipt, so acceptance is unconfirmed. Retry the same submission."
       });

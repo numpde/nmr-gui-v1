@@ -146,6 +146,20 @@ describe("Job-description update", () => {
     );
   });
 
+  it("keeps a contract-shaped partial response unconfirmed", async () => {
+    await expect(runJobDescriptionUpdate(
+      await request(),
+      vi.fn(async () => jsonResponse({
+        schema_id: JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID,
+        job: responseJob()
+      }, 206))
+    )).resolves.toMatchObject({
+      status: "unconfirmed",
+      cause: "malformed-success",
+      httpStatus: 206
+    });
+  });
+
   it("distinguishes a definitive rejection from an unconfirmed response", async () => {
     await expect(runJobDescriptionUpdate(
       await request(),

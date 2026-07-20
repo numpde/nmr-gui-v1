@@ -116,6 +116,20 @@ describe("Job cancellation API", () => {
     }
   );
 
+  it("keeps a contract-shaped partial response unconfirmed", async () => {
+    await expect(runJobCancellation(
+      REQUEST,
+      vi.fn(async () => cancellationResponse({
+        httpStatus: 206,
+        replayed: false
+      }))
+    )).resolves.toMatchObject({
+      status: "unconfirmed",
+      cause: "malformed-success",
+      httpStatus: 206
+    });
+  });
+
   it("preserves definitive rejection while reporting ProblemResponse drift", async () => {
     const response = problemResponse(403, {
       title: "Authorization denied",

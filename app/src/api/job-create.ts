@@ -69,11 +69,14 @@ export type JobCreateResult =
     }
   | {
       status: "unconfirmed";
-      cause:
-        | "response-too-large"
-        | "malformed-success"
-        | "response-processing-failure";
+      cause: "response-too-large" | "malformed-success";
       httpStatus: number;
+      message: string;
+    }
+  | {
+      status: "unconfirmed";
+      cause: "response-processing-failure";
+      httpStatus: 200 | 201;
       message: string;
     }
   | ({
@@ -279,7 +282,9 @@ function malformedTransportSuccess(
   };
 }
 
-function responseProcessingFailure(httpStatus: number): JobCreateResult {
+function responseProcessingFailure(
+  httpStatus: 200 | 201
+): JobCreateResult {
   return {
     status: "unconfirmed",
     cause: "response-processing-failure",
