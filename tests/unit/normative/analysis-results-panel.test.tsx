@@ -417,7 +417,7 @@ describe("AnalysisResultsPanel", () => {
     }} />);
 
     expect(document.activeElement).toBe(
-      screen.getByText(/Downloaded bytes match/).closest('[tabindex="-1"]')
+      screen.getByRole("region", { name: "Result content" })
     );
   });
 
@@ -472,9 +472,7 @@ describe("AnalysisResultsPanel", () => {
         {...handlers}
       />
     );
-    expect(screen.getByText(
-      "Downloaded bytes match the SHA-256 and byte length reported by the API."
-    )).toBeTruthy();
+    expect(screen.getByText(/SHA-256 and size match the API/)).toBeTruthy();
     expect(screen.getByRole("region", { name: "Result content" })).toBeTruthy();
     expect(screen.queryByText("Preview format")).toBeNull();
     const formattedChoice = screen.getByRole("tab", { name: "Formatted JSON" });

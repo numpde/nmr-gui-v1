@@ -6496,7 +6496,7 @@ describe("NMR workspace credential and signed workflows", () => {
       expect(runJobAnalysisResultList).toHaveBeenCalledOnce();
     });
     await user.click(screen.getByRole("button", { name: new RegExp(`View result ${resultRef} from provider:one`) }));
-    await waitFor(() => expect(screen.getByText(/Downloaded bytes match/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/SHA-256 and size match the API/)).toBeTruthy());
     expect(runJobAnalysisResultList).toHaveBeenCalledWith(expect.objectContaining({
       signedRequest: expect.objectContaining({
         method: "GET",
@@ -6887,7 +6887,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => expect(runJobAnalysisResultList).toHaveBeenCalledTimes(2));
     expect(readSignals[0]?.aborted).toBe(false);
     finishRead(readSuccess);
-    await screen.findByText(/Downloaded bytes match/);
+    await screen.findByText(/SHA-256 and size match the API/);
     finishPage({
       status: "success",
       httpStatus: 200,
@@ -6907,10 +6907,10 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
     await waitFor(() => expect(runJobAnalysisResultList).toHaveBeenCalledTimes(3));
     expect(readSignals[1]?.aborted).toBe(true);
-    expect(screen.queryByText(/Downloaded bytes match/)).toBeNull();
+    expect(screen.queryByText(/SHA-256 and size match the API/)).toBeNull();
     finishRead(readSuccess);
     await Promise.resolve();
-    expect(screen.queryByText(/Downloaded bytes match/)).toBeNull();
+    expect(screen.queryByText(/SHA-256 and size match the API/)).toBeNull();
     finishRefresh({ status: "network-error", message: "Refresh failed." });
     await screen.findByText("Refresh failed.");
   });
