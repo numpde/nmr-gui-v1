@@ -63,6 +63,7 @@ import type {
 } from "../../../src/api/job-read";
 import type { ProjectListResult } from "../../../src/api/project-list";
 import {
+  ANALYSIS_KIND_LIST_MAX_ITEMS,
   ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
   JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
   JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
@@ -70,6 +71,7 @@ import {
   JOB_CREATE_RESPONSE_SCHEMA_ID,
   JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID,
   JOB_LIST_RESPONSE_SCHEMA_ID,
+  JOB_LIST_MAX_ITEMS,
   JOB_READ_RESPONSE_SCHEMA_ID,
   PROJECT_LIST_RESPONSE_SCHEMA_ID
 } from "../../../src/api/contract";
@@ -729,6 +731,7 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<OriginChangeHarness />);
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
+    runJobList.mockClear();
     await user.click(screen.getByRole("button", { name: "Create job" }));
     await waitFor(() => expect(runJobCreate).toHaveBeenCalledOnce());
     expect(screen.getByRole("button", { name: "Stop waiting" })).toBeTruthy();
@@ -1094,10 +1097,15 @@ describe("NMR workspace credential and signed workflows", () => {
       status: "success",
       httpStatus: 204
     }));
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [])
+    }));
     render(
       <NmrWorkspace
         runtimeConfig={RUNTIME_CONFIG}
-        workspacePorts={{ runAuthenticationVerification }}
+        workspacePorts={{ runAuthenticationVerification, runJobList }}
       />
     );
 
@@ -1117,8 +1125,13 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(screen.getAllByText("API authenticated the signed request (204)").length).toBeGreaterThan(0);
     });
-    expect(details.value).toContain('"owner": "analysis-kind-list"');
-    expect(details.value).toContain('"status": 200');
+    const snapshots = developerRequestSnapshots();
+    expect(snapshots.find(
+      (snapshot) => snapshot.owner === "authentication-verification"
+    )?.outcome).toMatchObject({ kind: "response", status: 204 });
+    expect(snapshots.find(
+      (snapshot) => snapshot.owner === "job-list"
+    )?.outcome).toMatchObject({ kind: "response", status: 200 });
     expect(screen.queryByText("Not run")).toBeNull();
   });
 
@@ -1131,10 +1144,15 @@ describe("NMR workspace credential and signed workflows", () => {
           resolveVerification = resolve;
         })
     );
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [])
+    }));
     render(
       <NmrWorkspace
         runtimeConfig={RUNTIME_CONFIG}
-        workspacePorts={{ runAuthenticationVerification }}
+        workspacePorts={{ runAuthenticationVerification, runJobList }}
       />
     );
 
@@ -1153,10 +1171,13 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(screen.getAllByText("API authenticated the signed request (204)").length).toBeGreaterThan(0);
     });
-    expect(
-      (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
-        .value
-    ).toContain('"owner": "analysis-kind-list"');
+    const snapshots = developerRequestSnapshots();
+    expect(snapshots.find(
+      (snapshot) => snapshot.owner === "authentication-verification"
+    )?.outcome).toMatchObject({ kind: "response", status: 204 });
+    expect(snapshots.find(
+      (snapshot) => snapshot.owner === "job-list"
+    )?.outcome).toMatchObject({ kind: "response", status: 200 });
   });
 
   it("keeps newer job-list developer details when older verification finishes", async () => {
@@ -1187,7 +1208,6 @@ describe("NMR workspace credential and signed workflows", () => {
     });
 
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await waitFor(() => {
       expect(screen.getByText("0 Jobs shown.")).toBeTruthy();
     });
@@ -1231,7 +1251,6 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await waitFor(() => {
       expect(runJobList).toHaveBeenCalledTimes(1);
     });
@@ -1266,6 +1285,9 @@ describe("NMR workspace credential and signed workflows", () => {
     }));
     const buildJobListUrl = vi.fn()
       .mockImplementationOnce(() => {
+        return "https://api.example.test/v1/jobs?project_ref=project%3Aalpha";
+      })
+      .mockImplementationOnce(() => {
         throw new RequestInputError({
           code: "job-list-project-ref-missing"
         });
@@ -1276,7 +1298,10 @@ describe("NMR workspace credential and signed workflows", () => {
     render(
       <NmrWorkspace
         runtimeConfig={RUNTIME_CONFIG}
-        workspacePorts={{ runAuthenticationVerification, buildJobListUrl }}
+        workspacePorts={{
+          runAuthenticationVerification,
+          buildJobListUrl
+        }}
       />
     );
 
@@ -1292,7 +1317,6 @@ describe("NMR workspace credential and signed workflows", () => {
     ).toContain('"owner": "authentication-verification"');
 
     await user.click(screen.getByRole("button", { name: "List jobs" }));
-
     await waitFor(() => {
       expect(
         screen.getByText("Project reference is required for the job-list query.")
@@ -1322,7 +1346,6 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
 
     await screen.findByText("Job list could not be loaded.");
     const details = screen.getByLabelText(
@@ -1359,7 +1382,6 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
 
     await screen.findByText("Job list could not be loaded.");
     const details = screen.getByLabelText(
@@ -1566,7 +1588,6 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
 
     await waitFor(() => {
       expect(runJobList).toHaveBeenCalledTimes(1);
@@ -1623,7 +1644,6 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
 
     await waitFor(() => {
       expect(screen.getByText("1 Job shown.")).toBeTruthy();
@@ -1637,11 +1657,14 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("clears stale job list results when project_ref or credential inputs change", async () => {
     const user = userEvent.setup();
-    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
-      status: "success",
-      httpStatus: 200,
-      response: validJobListResponse("project:alpha", [])
-    }));
+    const runJobList = vi
+      .fn<() => Promise<JobListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [jobItem("job:old")])
+      })
+      .mockImplementationOnce(() => new Promise<JobListResult>(() => {}));
     render(
       <NmrWorkspace
         runtimeConfig={RUNTIME_CONFIG}
@@ -1651,21 +1674,16 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await waitFor(() => {
-      expect(screen.getByText("0 Jobs shown.")).toBeTruthy();
+      expect(screen.getByText("1 Job shown.")).toBeTruthy();
     });
 
     await user.selectOptions(projectScopeSelect(), "project:next");
     await waitFor(() => {
-      expect(screen.getByText("Job list not run.")).toBeTruthy();
+      expect(runJobList).toHaveBeenCalledTimes(2);
     });
-    expect(screen.queryByText("0 Jobs shown.")).toBeNull();
-
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
-    await waitFor(() => {
-      expect(screen.getByText("0 Jobs shown.")).toBeTruthy();
-    });
+    expect(screen.getByRole("button", { name: "Listing jobs" })).toBeTruthy();
+    expect(screen.queryByLabelText(/job:old/)).toBeNull();
     await replaceCredential(user);
     await waitFor(() => {
       expect(screen.getByText("Job list not run.")).toBeTruthy();
@@ -1693,13 +1711,14 @@ describe("NMR workspace credential and signed workflows", () => {
   it("aborts job-list synchronously on project_ref edits and suppresses stale errors and logs", async () => {
     const user = userEvent.setup();
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    let rejectJobList: ((error: Error) => void) | undefined;
-    let jobListSignal: AbortSignal | undefined;
+    const requests: Array<{
+      signal: AbortSignal;
+      reject: (error: Error) => void;
+    }> = [];
     const runJobList = vi.fn(
       async (request: SignedJobListRequest): Promise<JobListResult> => {
-        jobListSignal = request.signal;
         return new Promise((_resolve, reject) => {
-          rejectJobList = reject;
+          requests.push({ signal: request.signal, reject });
         });
       }
     );
@@ -1713,7 +1732,6 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await toggleVerboseLogging(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await waitFor(() => {
       expect(runJobList).toHaveBeenCalledTimes(1);
     });
@@ -1721,12 +1739,13 @@ describe("NMR workspace credential and signed workflows", () => {
     fireEvent.change(projectScopeSelect(), {
       target: { value: "project:next" }
     });
-    expect(jobListSignal?.aborted).toBe(true);
-    rejectJobList?.(new Error("stale job-list failed"));
+    expect(requests[0]?.signal.aborted).toBe(true);
+    requests[0]?.reject(new Error("stale job-list failed"));
 
     await waitFor(() => {
-      expect(screen.getByText("Job list not run.")).toBeTruthy();
+      expect(runJobList).toHaveBeenCalledTimes(2);
     });
+    expect(screen.getByRole("button", { name: "Listing jobs" })).toBeTruthy();
     expect(screen.queryByText("stale job-list failed")).toBeNull();
     expect(log).not.toHaveBeenCalledWith(
       "[nmr-gui] job-list",
@@ -1754,7 +1773,6 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await selectProjectScope(user, "project:alpha");
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await waitFor(() => {
       expect(
         screen.getByText(
@@ -1796,7 +1814,6 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await toggleVerboseLogging(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
 
     await waitFor(() => {
       expect(log).toHaveBeenCalledWith("[nmr-gui] job-list", {
@@ -2608,7 +2625,6 @@ describe("NMR workspace credential and signed workflows", () => {
     );
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await waitFor(() => expect(runJobList).toHaveBeenCalledOnce());
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
@@ -2636,11 +2652,18 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 201,
       response: validJobCreateResponse()
     }));
-    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
-      status: "success",
-      httpStatus: 200,
-      response: validJobListResponse("project:alpha", [jobItem("job:one")])
-    }));
+    const runJobList = vi
+      .fn<() => Promise<JobListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [])
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [jobItem("job:one")])
+      });
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobCreate,
       runJobList
@@ -2717,7 +2740,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await enterJobCreateForm(user);
     await user.click(screen.getByRole("button", { name: "Create job" }));
@@ -3157,6 +3179,76 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(getCreateJobSection().getByText("current")).toBeTruthy();
   });
 
+  it("loads Project-scoped discovery when a Project is selected manually", async () => {
+    const user = userEvent.setup();
+    const runProjectList = vi.fn(async (): Promise<ProjectListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
+        projects: [
+          { projectRef: testProjectRef("project:alpha") },
+          { projectRef: testProjectRef("project:next") }
+        ],
+        nextCursor: null
+      }
+    }));
+    const runAnalysisKindList = vi.fn(
+      async (): Promise<AnalysisKindListResult> => ({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
+          projectRef: testProjectRef("project:next"),
+          analysisKinds: [],
+          nextCursor: null
+        }
+      })
+    );
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:next", [])
+    }));
+    const buildAnalysisKindListUrl = vi.fn(
+      (_apiClient, query: { projectRef: string }) =>
+        `https://api.example.test/v1/analysis-kinds?project_ref=${encodeURIComponent(query.projectRef)}`
+    );
+    const buildJobListUrl = vi.fn(
+      (_apiClient, query: { projectRef: string }) =>
+        `https://api.example.test/v1/jobs?project_ref=${encodeURIComponent(query.projectRef)}`
+    );
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runProjectList,
+      runAnalysisKindList,
+      runJobList,
+      buildAnalysisKindListUrl,
+      buildJobListUrl
+    }} />);
+    await enterReadyCredential(user);
+
+    await user.click(screen.getByRole("button", { name: "Load projects" }));
+    await screen.findByRole("option", { name: "project:alpha" });
+    expect(runAnalysisKindList).not.toHaveBeenCalled();
+    expect(runJobList).not.toHaveBeenCalled();
+
+    await user.selectOptions(projectScopeSelect(), "project:next");
+
+    await waitFor(() => {
+      expect(runAnalysisKindList).toHaveBeenCalledOnce();
+      expect(runJobList).toHaveBeenCalledOnce();
+    });
+    expect(buildAnalysisKindListUrl).toHaveBeenCalledWith(expect.anything(), {
+      projectRef: testProjectRef("project:next"),
+      limit: ANALYSIS_KIND_LIST_MAX_ITEMS
+    });
+    expect(buildJobListUrl).toHaveBeenCalledWith(expect.anything(), {
+      projectRef: testProjectRef("project:next"),
+      limit: JOB_LIST_MAX_ITEMS
+    });
+    expect(screen.getByText("0 Jobs shown.")).toBeTruthy();
+  });
+
   it("advances through complete singleton discoveries without extra choices", async () => {
     const user = userEvent.setup();
     const runProjectList = vi.fn(async (): Promise<ProjectListResult> => ({
@@ -3208,10 +3300,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(runAnalysisKindList).toHaveBeenCalledOnce();
     expect(runJobList).toHaveBeenCalledOnce();
     await waitFor(() => {
-      const snapshots = [
-        screen.getByLabelText("Request and response details"),
-        ...screen.getAllByLabelText(/Earlier request and response details/)
-      ].map((field) => JSON.parse((field as HTMLTextAreaElement).value));
+      const snapshots = developerRequestSnapshots();
       for (const owner of ["project-list", "analysis-kind-list", "job-list"]) {
         expect(snapshots.find((snapshot) => snapshot.owner === owner)?.outcome)
           .toMatchObject({ kind: "response", status: 200 });
@@ -3458,7 +3547,6 @@ describe("NMR workspace credential and signed workflows", () => {
     );
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
 
     const selected = await screen.findByLabelText(/job:first/);
     await user.click(selected);
@@ -3520,7 +3608,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
 
     const details = await screen.findByRole("region", {
       name: "Selected Job details"
@@ -3564,7 +3651,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
 
     const details = await screen.findByRole("region", {
       name: "Selected Job details"
@@ -3618,7 +3704,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
 
     const details = await screen.findByRole("region", {
       name: "Selected Job details"
@@ -3682,7 +3767,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await waitFor(() => expect(runJobRead).toHaveBeenCalledTimes(1));
     expect(screen.getByText("Loading analysis input.")).toBeTruthy();
@@ -3736,7 +3820,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
     const editor = screen.getByLabelText("Human description");
@@ -3778,7 +3861,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     signSigningMaterial.mockClear();
     const editor = screen.getByLabelText("Human description");
@@ -3815,7 +3897,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     const editor = screen.getByLabelText("Human description");
     await user.clear(editor);
@@ -3861,7 +3942,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     const editor = screen.getByLabelText("Human description");
     await user.clear(editor);
@@ -3926,7 +4006,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     const editor = screen.getByLabelText("Human description");
     await user.clear(editor);
@@ -3996,7 +4075,6 @@ describe("NMR workspace credential and signed workflows", () => {
     );
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     const editor = screen.getByLabelText("Human description");
     await user.clear(editor);
@@ -4059,7 +4137,6 @@ describe("NMR workspace credential and signed workflows", () => {
     );
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     const editor = screen.getByLabelText("Human description");
     await user.clear(editor);
@@ -4102,7 +4179,6 @@ describe("NMR workspace credential and signed workflows", () => {
     );
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     const editor = screen.getByLabelText("Human description");
     await user.clear(editor);
@@ -4178,7 +4254,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     const editor = screen.getByLabelText("Human description");
     await user.clear(editor);
@@ -4226,7 +4301,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     const description = screen.getByLabelText("Human description");
     await user.clear(description);
@@ -4286,7 +4360,7 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    const refresh = screen.getByRole("button", { name: "List jobs" });
+    const refresh = screen.getByRole("button", { name: "Listing jobs" });
 
     fireEvent.click(refresh);
     fireEvent.click(refresh);
@@ -4319,7 +4393,6 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     const stale = await screen.findByLabelText(/job:old/);
     await user.selectOptions(projectScopeSelect(), "project:next");
     await user.click(screen.getByRole("button", { name: "List jobs" }));
@@ -4361,7 +4434,6 @@ describe("NMR workspace credential and signed workflows", () => {
     );
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     const retained = await screen.findByLabelText(/job:first/);
     await user.click(retained);
 
@@ -4404,7 +4476,6 @@ describe("NMR workspace credential and signed workflows", () => {
     );
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
 
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Malformed job-list response (200): Job-list response Project did not match the request."
@@ -4436,7 +4507,6 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, buildJobListUrl }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByRole("button", { name: "Load more jobs" }));
     await waitFor(() =>
       expect(screen.getByText("Problem (503): Job page [redacted] failed.")).toBeTruthy()
@@ -4475,7 +4545,6 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     const selectedJob = await screen.findByLabelText(/job:first/);
     await user.click(selectedJob);
 
@@ -4512,7 +4581,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.clear(screen.getByLabelText("Human description"));
     await user.type(screen.getByLabelText("Human description"), "New label");
@@ -4544,7 +4612,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.clear(screen.getByLabelText("Human description"));
     await user.type(screen.getByLabelText("Human description"), "New label");
@@ -4579,7 +4646,6 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(screen.getByLabelText(/job:second/));
@@ -4613,7 +4679,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     expect(screen.getByText(/does not stop a provider process already running/)).toBeTruthy();
@@ -4669,7 +4734,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     const staleCancel = screen.getByRole("button", { name: "Cancel Job" });
 
@@ -4696,7 +4760,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     expect(projectScopeSelect().disabled).toBe(true);
@@ -4732,7 +4795,6 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", {
@@ -4767,7 +4829,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     const confirm = screen.getByRole("button", {
@@ -4819,7 +4880,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", { name: /Confirm cancellation for job:first/ }));
@@ -4906,7 +4966,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", {
@@ -4973,7 +5032,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", {
@@ -5026,7 +5084,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", { name: /Confirm cancellation for job:first/ }));
@@ -5091,7 +5148,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", { name: /Confirm cancellation for job:first/ }));
@@ -5154,7 +5210,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", {
@@ -5201,7 +5256,6 @@ describe("NMR workspace credential and signed workflows", () => {
     );
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", {
@@ -5258,7 +5312,6 @@ describe("NMR workspace credential and signed workflows", () => {
     );
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", {
@@ -5302,7 +5355,6 @@ describe("NMR workspace credential and signed workflows", () => {
     );
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", {
@@ -5355,8 +5407,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    const refreshJobs = screen.getByRole("button", { name: "List jobs" });
-    await user.click(refreshJobs);
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", {
@@ -5408,7 +5458,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", {
@@ -5464,7 +5513,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", {
@@ -5518,7 +5566,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", {
@@ -5596,7 +5643,6 @@ describe("NMR workspace credential and signed workflows", () => {
     );
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", {
@@ -5611,7 +5657,6 @@ describe("NMR workspace credential and signed workflows", () => {
     );
     await screen.findByText("Ready");
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await screen.findByRole("button", { name: "List jobs" });
     expect(screen.getByText(/Status: Cancelled/)).toBeTruthy();
     expect(screen.queryByRole("button", {
@@ -5649,7 +5694,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", { name: /Confirm cancellation for job:first/ }));
@@ -5697,7 +5741,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", {
@@ -5764,7 +5807,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", { name: /Confirm cancellation for job:first/ }));
@@ -5819,7 +5861,6 @@ describe("NMR workspace credential and signed workflows", () => {
     );
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", {
@@ -5871,7 +5912,6 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", {
@@ -5930,7 +5970,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", { name: /Confirm cancellation for job:first/ }));
@@ -5999,7 +6038,6 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<OriginChangeHarness />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", {
@@ -6049,7 +6087,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", {
@@ -6090,7 +6127,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", { name: /Confirm cancellation for job:first/ }));
@@ -6116,7 +6152,6 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByLabelText(/job:second/));
@@ -6146,7 +6181,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", { name: /Confirm cancellation for job:first/ }));
@@ -6185,7 +6219,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", { name: /Confirm cancellation for job:first/ }));
@@ -6215,7 +6248,6 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByRole("button", { name: "Load more jobs" }));
     await within(screen.getByRole("region", { name: "Job list" }))
       .findByText(/Conflicting Job metadata/);
@@ -6258,7 +6290,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByRole("button", { name: "Load more jobs" }));
 
     await within(screen.getByRole("region", { name: "Job list" }))
@@ -6315,7 +6346,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
     await waitFor(() => expect(screen.getByText("provider:one")).toBeTruthy());
@@ -6355,7 +6385,6 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
     await waitFor(() => expect(runJobAnalysisResultList).toHaveBeenCalledOnce());
@@ -6435,7 +6464,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
 
@@ -6495,7 +6523,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
     const openResult = await screen.findByRole("button", { name: /Open result/ });
@@ -6533,7 +6560,6 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
     await waitFor(() => expect(
@@ -6593,7 +6619,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
     const open = await screen.findByRole("button", { name: /Open result/ }) as HTMLButtonElement;
@@ -6679,7 +6704,6 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
     await user.click(await screen.findByRole("button", { name: /Open result/ }));
@@ -6731,7 +6755,6 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
     await waitFor(() => expect(screen.getByText("provider:one")).toBeTruthy());
@@ -6753,7 +6776,6 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
     await waitFor(() => expect(screen.getByText("provider:one")).toBeTruthy());
@@ -6783,7 +6805,6 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
     await user.click(await screen.findByRole("button", { name: "Load more results" }));
@@ -6810,7 +6831,6 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList, runJobAnalysisResultRead }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
     await user.click(await screen.findByRole("button", { name: /Open result/ }));
@@ -6836,7 +6856,6 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ signSigningMaterial, runJobList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
     await waitFor(() => expect(screen.getByText("Job list could not be signed.")).toBeTruthy());
     expect(runJobList).not.toHaveBeenCalled();
   });
@@ -7144,6 +7163,13 @@ describe("NMR workspace credential and signed workflows", () => {
 
 function getCreateJobSection() {
   return within(screen.getByRole("region", { name: "Create job" }));
+}
+
+function developerRequestSnapshots() {
+  return [
+    screen.getByLabelText("Request and response details"),
+    ...screen.getAllByLabelText(/Earlier request and response details/)
+  ].map((field) => JSON.parse((field as HTMLTextAreaElement).value));
 }
 
 function expectDeveloperAggregationConflict(owner: string, message: string) {

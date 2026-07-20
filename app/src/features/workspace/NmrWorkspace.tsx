@@ -1356,6 +1356,7 @@ export function NmrWorkspace({
       const scope = readCurrentProjectScope();
       if (scope !== undefined) {
         void runAnalysisKindDiscovery(refreshTarget(scope));
+        void runJobListFromCurrentCredential(refreshTarget(scope));
       }
     }
   }
@@ -1799,10 +1800,6 @@ export function NmrWorkspace({
           );
           if (target !== undefined) {
             applyProjectSelection(target);
-            const projectScope = readCurrentProjectScope();
-            if (projectScope !== undefined) {
-              void runJobListFromCurrentCredential(refreshTarget(projectScope));
-            }
           }
         }
         if (
