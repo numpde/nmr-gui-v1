@@ -4401,9 +4401,9 @@ function WorkspacePanel({
             }
           />
         </label>
-        <span id="job-create-description-guidance">
+        <p id="job-create-description-guidance" className="message-hint">
           Describe this Job for people who will find it later. {JOB_DESCRIPTION_REQUIREMENTS}
-        </span>
+        </p>
         <label className="preview-block">
           <span>Analysis input</span>
           <textarea
@@ -4416,7 +4416,7 @@ function WorkspacePanel({
             }
           />
         </label>
-        <p id="job-create-input-guidance">
+        <p id="job-create-input-guidance" className="message-hint">
           Freeform provider input. Sent exactly as shown; spacing and line
           breaks matter. The provider validates its meaning.
         </p>
