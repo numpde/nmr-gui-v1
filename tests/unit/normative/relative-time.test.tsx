@@ -52,6 +52,39 @@ describe("relative time", () => {
     expect(screen.getByText("3 minutes ago")).toBeTruthy();
   });
 
+  it("refreshes the shared clock before a later timestamp subscribes", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const { rerender } = render(
+      <RelativeTime timestamp="2026-07-16T16:00:00Z" />
+    );
+
+    vi.setSystemTime(NOW + 1_000);
+    rerender(
+      <>
+        <RelativeTime timestamp="2026-07-16T16:00:00Z" />
+        <RelativeTime timestamp="2026-07-16T16:00:01Z" />
+      </>
+    );
+
+    expect(screen.getAllByText("less than a minute ago")).toHaveLength(2);
+    expect(screen.queryByText("in less than a minute")).toBeNull();
+  });
+
+  it("refreshes the shared clock when a mounted timestamp changes", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const { rerender } = render(
+      <RelativeTime timestamp="2026-07-16T16:00:00Z" />
+    );
+
+    vi.setSystemTime(NOW + 1_000);
+    rerender(<RelativeTime timestamp="2026-07-16T16:00:01Z" />);
+
+    expect(screen.getByText("less than a minute ago")).toBeTruthy();
+    expect(screen.queryByText("in less than a minute")).toBeNull();
+  });
+
   it("rejects values outside the public date-time boundary", () => {
     expect(() => formatRelativeTime("not-a-date", NOW)).toThrow(
       "Relative time requires a PublicDateTime value."

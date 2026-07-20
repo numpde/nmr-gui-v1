@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 
 import { isPublicDateTimeString } from "../api/public-date-time";
 
@@ -17,6 +17,7 @@ export function RelativeTime({ timestamp }: { timestamp: string }) {
     currentClockSnapshot,
     currentClockSnapshot
   );
+  useLayoutEffect(refreshClock, [timestamp]);
   const relative = formatRelativeTime(timestamp, now);
 
   return (
@@ -73,9 +74,9 @@ function relativeTimeUnit(
 }
 
 function subscribeToClock(listener: () => void): () => void {
+  refreshClock();
   clockListeners.add(listener);
   if (clockListeners.size === 1) {
-    clockSnapshot = Date.now();
     clockTimer = setInterval(refreshClock, CLOCK_REFRESH_MILLISECONDS);
   }
   return () => {
@@ -92,6 +93,8 @@ function currentClockSnapshot(): number {
 }
 
 function refreshClock(): void {
-  clockSnapshot = Date.now();
+  const nextSnapshot = Date.now();
+  if (nextSnapshot === clockSnapshot) return;
+  clockSnapshot = nextSnapshot;
   for (const listener of clockListeners) listener();
 }
