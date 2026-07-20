@@ -35,7 +35,7 @@ describe("NMR workspace credential storage", () => {
     cleanup();
   });
 
-  it("keeps imported credential material out of durable storage", async () => {
+  it("keeps imported credential material out of localStorage", async () => {
     const user = userEvent.setup();
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
 
