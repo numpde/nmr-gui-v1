@@ -73,12 +73,8 @@ export function ResultPresentation({
       >
         <h4>Result content</h4>
         <p role="status">
-          Downloaded bytes match the SHA-256 and byte length reported by the API.
-        </p>
-        <p>
-          {formatByteCount(response.resultByteLength)}. This is a byte check,
-          not scientific validation. Preview is for reading; the download
-          contains the same bytes fetched from the API.
+          {formatByteCount(response.resultByteLength)}. SHA-256 and size match
+          the API.
         </p>
         <ResultPreview
           preview={preview}
