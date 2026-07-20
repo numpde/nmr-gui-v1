@@ -11,22 +11,31 @@ import { isNonExtractableEd25519SigningKey } from "./ed25519-key";
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 
 const DATABASE_NAME = "nmr-gui-v1";
-const DATABASE_VERSION = 1;
+const DATABASE_VERSION = 2;
 const STORE_NAME = "remembered-credentials";
 const RECORD_KEY = "client-signing";
-const RECORD_KEYS = Object.freeze([
+const RECORD_VERSION = 2;
+const LEGACY_RECORD_VERSION = 1;
+const ENVELOPE_KEYS = Object.freeze([
   "key",
   "version",
+  "revision",
+  "remembered"
+]);
+const STORED_CREDENTIAL_KEYS = Object.freeze([
   "apiOrigin",
   "credentialId",
   "principalRef",
   "publicKeyFingerprint",
   "signingKey"
 ]);
+const LEGACY_RECORD_KEYS = Object.freeze([
+  "key",
+  "version",
+  ...STORED_CREDENTIAL_KEYS
+]);
 
-type RememberedCredentialRecord = Readonly<{
-  key: typeof RECORD_KEY;
-  version: typeof DATABASE_VERSION;
+type StoredSigningCredential = Readonly<{
   apiOrigin: string;
   credentialId: string;
   principalRef: string;
@@ -34,108 +43,220 @@ type RememberedCredentialRecord = Readonly<{
   signingKey: CryptoKey;
 }>;
 
+type RememberedCredentialEnvelope = Readonly<{
+  key: typeof RECORD_KEY;
+  version: typeof RECORD_VERSION;
+  revision: number;
+  remembered: StoredSigningCredential | null;
+}>;
+
+type LegacyRememberedCredentialRecord = StoredSigningCredential & Readonly<{
+  key: typeof RECORD_KEY;
+  version: typeof LEGACY_RECORD_VERSION;
+}>;
+
 export type RememberedSigningCredential = Readonly<{
   apiOrigin: string;
   credential: ImportedSigningCredential;
 }>;
 
+export type RememberedSigningCredentialSnapshot = Readonly<{
+  revision: number;
+  remembered: RememberedSigningCredential | null;
+}>;
+
+export type RememberedSigningCredentialReplacementResult =
+  | Readonly<{
+      kind: "replaced";
+      snapshot: RememberedSigningCredentialSnapshot;
+    }>
+  | Readonly<{
+      kind: "conflict";
+      snapshot: RememberedSigningCredentialSnapshot;
+    }>;
+
 export type RememberedSigningCredentialStore = Readonly<{
-  read: () => Promise<RememberedSigningCredential | null>;
-  remember: (
-    apiOrigin: string,
-    credential: ImportedSigningCredential
-  ) => Promise<void>;
-  forget: () => Promise<void>;
+  read: () => Promise<RememberedSigningCredentialSnapshot>;
+  replace: (
+    expectedRevision: number,
+    remembered: RememberedSigningCredential | null
+  ) => Promise<RememberedSigningCredentialReplacementResult>;
 }>;
 
 /** Browser implementation of the remembered credential replacement seam. */
 export const browserRememberedSigningCredentialStore:
   RememberedSigningCredentialStore = Object.freeze({
     read: readRememberedSigningCredential,
-    remember: rememberSigningCredential,
-    forget: forgetRememberedSigningCredential
+    replace: replaceRememberedSigningCredential
   });
 
 async function readRememberedSigningCredential(): Promise<
-  RememberedSigningCredential | null
+  RememberedSigningCredentialSnapshot
 > {
   const database = await openDatabase();
-  if (database === null) return null;
+  if (database === null) return emptySnapshot();
   try {
+    const transaction = database.transaction(STORE_NAME, "readonly");
+    const completion = observedTransactionCompletion(transaction);
     const value = await requestResult(
-      database.transaction(STORE_NAME, "readonly")
-        .objectStore(STORE_NAME)
-        .get(RECORD_KEY)
+      transaction.objectStore(STORE_NAME).get(RECORD_KEY)
     );
-    if (value === undefined) return null;
-    const record = requireRememberedCredentialRecord(value);
+    await completion;
+    return snapshotFromEnvelope(requireEnvelope(value));
+  } finally {
+    database.close();
+  }
+}
+
+async function replaceRememberedSigningCredential(
+  expectedRevision: number,
+  remembered: RememberedSigningCredential | null
+): Promise<RememberedSigningCredentialReplacementResult> {
+  requireRevision("Expected remembered-credential revision", expectedRevision);
+  const replacement = remembered === null
+    ? null
+    : requireRememberedCredential(remembered);
+  const database = await openDatabase();
+  if (database === null) {
+    if (replacement === null && expectedRevision === 0) {
+      return Object.freeze({ kind: "replaced", snapshot: emptySnapshot() });
+    }
+    throw new Error(
+      "Remembered credential storage is unavailable in this browser."
+    );
+  }
+  try {
+    const transaction = database.transaction(STORE_NAME, "readwrite");
+    const completion = observedTransactionCompletion(transaction);
+    const store = transaction.objectStore(STORE_NAME);
+    const currentEnvelope = requireEnvelope(
+      await requestResult(store.get(RECORD_KEY))
+    );
+    const current = snapshotFromEnvelope(currentEnvelope);
+    if (current.revision !== expectedRevision) {
+      await completion;
+      return Object.freeze({ kind: "conflict", snapshot: current });
+    }
+    if (current.revision === Number.MAX_SAFE_INTEGER) {
+      await completion;
+      throw new Error("Remembered-credential revision is exhausted.");
+    }
+    const envelope = Object.freeze({
+      key: RECORD_KEY,
+      version: RECORD_VERSION,
+      revision: current.revision + 1,
+      remembered: replacement === null
+        ? null
+        : storedCredential(replacement)
+    } satisfies RememberedCredentialEnvelope);
+    store.put(envelope);
+    await completion;
     return Object.freeze({
-      apiOrigin: record.apiOrigin,
-      credential: Object.freeze({
-        credentialId: record.credentialId,
-        ignoredDocumentKeys: Object.freeze([]),
-        principalRef: record.principalRef,
-        publicKeyFingerprint: record.publicKeyFingerprint,
-        signingKey: record.signingKey
-      })
+      kind: "replaced",
+      snapshot: snapshotFromEnvelope(envelope)
     });
   } finally {
     database.close();
   }
 }
 
-async function rememberSigningCredential(
-  apiOrigin: string,
-  credential: ImportedSigningCredential
+function observedTransactionCompletion(
+  transaction: IDBTransaction
 ): Promise<void> {
-  if (!isHttpsOrigin(apiOrigin)) {
-    throw new Error(
-      "A signing credential can be remembered only for an HTTPS API origin."
-    );
-  }
-  if (!isNonExtractableEd25519SigningKey(credential.signingKey)) {
-    throw new Error(
-      "Only a non-extractable Ed25519 signing key can be remembered."
-    );
-  }
-  const database = await requireDatabase();
-  try {
-    const transaction = database.transaction(STORE_NAME, "readwrite");
-    transaction.objectStore(STORE_NAME).put({
-      key: RECORD_KEY,
-      version: DATABASE_VERSION,
-      apiOrigin,
-      credentialId: credential.credentialId,
-      principalRef: credential.principalRef,
-      publicKeyFingerprint: credential.publicKeyFingerprint,
-      signingKey: credential.signingKey
-    } satisfies RememberedCredentialRecord);
-    await transactionCompletion(transaction);
-  } finally {
-    database.close();
-  }
+  const completion = transactionCompletion(transaction);
+  void completion.catch(() => undefined);
+  return completion;
 }
 
-async function forgetRememberedSigningCredential(): Promise<void> {
-  const database = await openDatabase();
-  if (database === null) return;
-  try {
-    const transaction = database.transaction(STORE_NAME, "readwrite");
-    transaction.objectStore(STORE_NAME).delete(RECORD_KEY);
-    await transactionCompletion(transaction);
-  } finally {
-    database.close();
-  }
-}
-
-function requireRememberedCredentialRecord(
-  value: unknown
-): RememberedCredentialRecord {
+function requireEnvelope(value: unknown): RememberedCredentialEnvelope {
   if (
     !isRecord(value) ||
-    !hasExactKeys(value, RECORD_KEYS) ||
+    !hasExactKeys(value, ENVELOPE_KEYS) ||
     value.key !== RECORD_KEY ||
-    value.version !== DATABASE_VERSION ||
+    value.version !== RECORD_VERSION
+  ) {
+    throw new Error("The remembered signing credential envelope is invalid.");
+  }
+  const revision = requireRevision(
+    "Remembered-credential revision",
+    value.revision
+  );
+  const remembered = value.remembered === null
+    ? null
+    : requireStoredCredential(value.remembered);
+  return Object.freeze({
+    key: RECORD_KEY,
+    version: RECORD_VERSION,
+    revision,
+    remembered
+  });
+}
+
+function snapshotFromEnvelope(
+  envelope: RememberedCredentialEnvelope
+): RememberedSigningCredentialSnapshot {
+  return Object.freeze({
+    revision: envelope.revision,
+    remembered: envelope.remembered === null
+      ? null
+      : rememberedCredential(envelope.remembered)
+  });
+}
+
+function emptyEnvelope(): RememberedCredentialEnvelope {
+  return Object.freeze({
+    key: RECORD_KEY,
+    version: RECORD_VERSION,
+    revision: 0,
+    remembered: null
+  });
+}
+
+function emptySnapshot(): RememberedSigningCredentialSnapshot {
+  return Object.freeze({ revision: 0, remembered: null });
+}
+
+function storedCredential(
+  remembered: RememberedSigningCredential
+): StoredSigningCredential {
+  return Object.freeze({
+    apiOrigin: remembered.apiOrigin,
+    credentialId: remembered.credential.credentialId,
+    principalRef: remembered.credential.principalRef,
+    publicKeyFingerprint: remembered.credential.publicKeyFingerprint,
+    signingKey: remembered.credential.signingKey
+  });
+}
+
+function rememberedCredential(
+  stored: StoredSigningCredential
+): RememberedSigningCredential {
+  return Object.freeze({
+    apiOrigin: stored.apiOrigin,
+    credential: Object.freeze({
+      credentialId: stored.credentialId,
+      ignoredDocumentKeys: Object.freeze([]),
+      principalRef: stored.principalRef,
+      publicKeyFingerprint: stored.publicKeyFingerprint,
+      signingKey: stored.signingKey
+    })
+  });
+}
+
+function requireRememberedCredential(
+  remembered: RememberedSigningCredential
+): RememberedSigningCredential {
+  requireStoredCredential(storedCredential(remembered));
+  return Object.freeze({
+    apiOrigin: remembered.apiOrigin,
+    credential: remembered.credential
+  });
+}
+
+function requireStoredCredential(value: unknown): StoredSigningCredential {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, STORED_CREDENTIAL_KEYS) ||
     typeof value.apiOrigin !== "string" ||
     !isHttpsOrigin(value.apiOrigin) ||
     typeof value.credentialId !== "string" ||
@@ -146,9 +267,47 @@ function requireRememberedCredentialRecord(
     value.publicKeyFingerprint === "" ||
     !isNonExtractableEd25519SigningKey(value.signingKey)
   ) {
-    throw new Error("The remembered signing credential is invalid.");
+    throw new Error(
+      "Only an HTTPS-scoped non-extractable Ed25519 signing credential can be remembered."
+    );
   }
-  return value as RememberedCredentialRecord;
+  return Object.freeze({
+    apiOrigin: value.apiOrigin,
+    credentialId: value.credentialId,
+    principalRef: value.principalRef,
+    publicKeyFingerprint: value.publicKeyFingerprint,
+    signingKey: value.signingKey
+  });
+}
+
+function requireLegacyRecord(value: unknown): LegacyRememberedCredentialRecord {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, LEGACY_RECORD_KEYS) ||
+    value.key !== RECORD_KEY ||
+    value.version !== LEGACY_RECORD_VERSION
+  ) {
+    throw new Error("The previous remembered signing credential is invalid.");
+  }
+  const stored = requireStoredCredential({
+    apiOrigin: value.apiOrigin,
+    credentialId: value.credentialId,
+    principalRef: value.principalRef,
+    publicKeyFingerprint: value.publicKeyFingerprint,
+    signingKey: value.signingKey
+  });
+  return Object.freeze({
+    key: RECORD_KEY,
+    version: LEGACY_RECORD_VERSION,
+    ...stored
+  });
+}
+
+function requireRevision(name: string, value: unknown): number {
+  if (!Number.isSafeInteger(value) || (value as number) < 0) {
+    throw new Error(`${name} must be a non-negative safe integer.`);
+  }
+  return value as number;
 }
 
 function isHttpsOrigin(value: string): boolean {
@@ -160,24 +319,41 @@ function isHttpsOrigin(value: string): boolean {
   }
 }
 
-async function requireDatabase(): Promise<IDBDatabase> {
-  const database = await openDatabase();
-  if (database === null) {
-    throw new Error(
-      "Remembered credential storage is unavailable in this browser."
-    );
-  }
-  return database;
-}
-
 async function openDatabase(): Promise<IDBDatabase | null> {
   if (globalThis.indexedDB === undefined) return null;
   const request = globalThis.indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
   request.onupgradeneeded = () => {
     const database = request.result;
-    if (!database.objectStoreNames.contains(STORE_NAME)) {
-      database.createObjectStore(STORE_NAME, { keyPath: "key" });
+    const transaction = request.transaction;
+    if (transaction === null) {
+      throw new Error("Remembered credential database upgrade has no transaction.");
     }
+    if (!database.objectStoreNames.contains(STORE_NAME)) {
+      database.createObjectStore(STORE_NAME, { keyPath: "key" })
+        .put(emptyEnvelope());
+      return;
+    }
+    const store = transaction.objectStore(STORE_NAME);
+    const legacyRequest = store.get(RECORD_KEY);
+    legacyRequest.onsuccess = () => {
+      if (legacyRequest.result === undefined) {
+        store.put(emptyEnvelope());
+        return;
+      }
+      const legacy = requireLegacyRecord(legacyRequest.result);
+      store.put({
+        key: RECORD_KEY,
+        version: RECORD_VERSION,
+        revision: 0,
+        remembered: Object.freeze({
+          apiOrigin: legacy.apiOrigin,
+          credentialId: legacy.credentialId,
+          principalRef: legacy.principalRef,
+          publicKeyFingerprint: legacy.publicKeyFingerprint,
+          signingKey: legacy.signingKey
+        })
+      } satisfies RememberedCredentialEnvelope);
+    };
   };
   return new Promise((resolve, reject) => {
     let settled = false;

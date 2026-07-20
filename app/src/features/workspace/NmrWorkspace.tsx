@@ -3498,6 +3498,16 @@ export function NmrWorkspace({
   const currentJobCreateDraft = jobCreateDraft(jobCreate);
   const credentialRemembered = credentialPersistence.remembered;
   const credentialPersistenceBusy = credentialPersistence.busy;
+  const credentialPersistenceConflict =
+    "conflict" in credentialPersistence.state
+      ? credentialPersistence.state.conflict
+      : undefined;
+  const canKeepCredentialSessionOnly =
+    credentialPersistence.browserValueRemembered ||
+    (
+      credentialPersistence.state.status === "error" &&
+      credentialPersistence.state.retry === "keep-session-only"
+    );
 
   return (
     <section className="diagnostic-panel" aria-labelledby="app-title">
@@ -3683,11 +3693,28 @@ export function NmrWorkspace({
                     replacing this credential.
                   </p>
                 ) : null}
+                {canKeepCredentialSessionOnly ? (
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => void credentialPersistence.keepSessionOnly(
+                      credential
+                    )}
+                    disabled={credentialChangeLocked}
+                  >
+                    Keep session-only
+                  </button>
+                ) : null}
               </fieldset>
             )}
             {credentialPersistence.state.status === "error" ? (
               <p className="message-error" role="alert">
                 {credentialPersistence.state.message}
+              </p>
+            ) : null}
+            {credentialPersistenceConflict !== undefined ? (
+              <p className="message-warning" role="alert">
+                {credentialPersistenceConflict}
               </p>
             ) : null}
             {importError !== null ? (
@@ -6286,6 +6313,8 @@ function credentialPersistenceLabel(
       return "Ed25519 ready / remembered in this browser";
     case "remembered-other-origin":
       return "Ed25519 ready / remembered for another API origin";
+    case "another-credential-remembered":
+      return "Ed25519 ready / another credential is remembered in this browser";
     case "error":
       return "Ed25519 ready / browser retention unknown";
     case "session-only":
