@@ -34,7 +34,7 @@ ADMITTED_WEB_IMAGE_PRUNER = docker/operations/prune-unused-admitted-web-images.s
 INTEGRATION_CHECK_TIMEOUT = 20s
 INTEGRATION_STATUS_TIMEOUT = 20s
 INTEGRATION_DOWN_TIMEOUT = 30s
-INTEGRATION_IMAGE_LOCK_TIMEOUT = 20
+INTEGRATION_LOCK_TIMEOUT = 20
 INTEGRATION_HEALTH_TIMEOUT = 60
 DOCKER_BASE_IMAGES_NPM_DEPS = \
 	$(DOCKER_BASE_IMAGE_NODE) \
@@ -70,6 +70,11 @@ RUNTIME_COMPOSE_WORKING_DIR = $(CURDIR)/docker/compose
 RUNTIME_WORKING_DIR = $(realpath $(RUNTIME_COMPOSE_WORKING_DIR))
 RUNTIME_OWNER_ENV = NMR_GUI_RUNTIME_WORKING_DIR=$(RUNTIME_WORKING_DIR)
 API_CONTRACT_UPDATE_PROJECT = nmr-gui-api-contract-update
+NMR_API_REPO = ../nmr-api-v1
+NMR_API_PUBLIC_CONTRACT_ARTIFACT = nmr_api/public/openapi/openapi.v1.json
+NMR_API_SIGNING_CONTRACT_ARTIFACT = nmr_api/security/project_owner_private_signing_schema/project_owner_private_signing.v1.schema.json
+GUI_PUBLIC_CONTRACT_SNAPSHOT = api-contract/nmr_api_public.v1.json
+GUI_SIGNING_CONTRACT_SNAPSHOT = api-contract/project_owner_private_signing.v1.schema.json
 COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
 LOCAL_DOCKER_LOCK = docker/operations/with-local-docker-lock.py
 COMPOSE_SERVICE_SUPERVISOR = docker/operations/supervise-compose-service.py
@@ -112,6 +117,10 @@ WEB_COMPOSE := $(DOCKER_COMPOSE) \
 API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(API_CONTRACT_UPDATE_PROJECT) \
 	-f docker/compose/api-contract.update-from-api-repo.yml
+INTEGRATION_CHECK_TARGETS := \
+	_integration/dev-local/check \
+	_integration/dev/check \
+	_integration/web/check
 
 .PHONY: help
 .PHONY: docker/base-images/pull
@@ -139,14 +148,18 @@ API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 .PHONY: integration/dev-local/check integration/dev-local/up integration/dev-local/status integration/dev-local/down
 .PHONY: integration/dev/check integration/dev/up integration/dev/status integration/dev/down
 .PHONY: integration/web/check integration/web/up integration/web/status integration/web/down
-.PHONY: _integration/dev-local/check _integration/dev-local/status _integration/dev-local/down
-.PHONY: _integration/dev/check _integration/dev/status _integration/dev/down
-.PHONY: _integration/web/check _integration/web/up _integration/web/status _integration/web/down-with-image-lock _integration/web/down
+.PHONY: $(INTEGRATION_CHECK_TARGETS)
+.PHONY: _integration/dev-local/status _integration/dev-local/up _integration/dev-local/down-with-runtime-lock _integration/dev-local/down
+.PHONY: _integration/dev/status _integration/dev/up _integration/dev/down-with-runtime-lock _integration/dev/down
+.PHONY: _integration/web/up-with-image-lock _integration/web/up _integration/web/status
+.PHONY: _integration/web/down-with-runtime-lock _integration/web/down-with-image-lock _integration/web/down
 .PHONY: _integration/web/image/build-from-source
 .PHONY: api-contract/update-from-api-repo api-contract/check-from-api-repo
 .PHONY: _npm-deps/update-package-lock __npm-deps/update-package-lock _npm-deps/image/build-from-package-lock
 .PHONY: _npm-deps/image/ensure-built-from-package-lock _npm-deps/images/prune
-.PHONY: _tests/unit _tests/repo-checks _integration/dev-local/up _integration/dev/up
+.PHONY: _tests/unit _tests/repo-checks
+.PHONY: _integration/dev-local/up-with-npm-lock _integration/dev-local/up
+.PHONY: _integration/dev/up-with-npm-lock _integration/dev/up
 .PHONY: _dev/run _dev/start _dev/request-stop _dev/down-final
 .PHONY: _dev/solo/run _dev/solo/start _dev/solo/request-stop _dev/solo/down-final
 .PHONY: __web/image/build-from-source __integration/web/image/build-from-source
@@ -264,8 +277,8 @@ guard-reviewed-top-level:
 guard-api-contract-update-worktree:
 	@# Contract refresh is a generated write lane. Refuse unrelated local dirt.
 	@dirty="$$(git status --porcelain --untracked-files=all -- . \
-		':!api-contract/nmr_api_public.v1.json' \
-		':!api-contract/project_owner_private_signing.v1.schema.json')"; \
+		':!$(GUI_PUBLIC_CONTRACT_SNAPSHOT)' \
+		':!$(GUI_SIGNING_CONTRACT_SNAPSHOT)')"; \
 	if [ -n "$$dirty" ]; then \
 		printf '%s\n' 'Refusing API contract update with unrelated working-tree changes:' >&2; \
 		printf '%s\n' "$$dirty" >&2; \
@@ -374,33 +387,19 @@ define ASSERT_PROJECT_OWNERSHIP
 		--working-dir "$$(realpath "$(RUNTIME_COMPOSE_WORKING_DIR)")"
 endef
 
-guard-project-ownership/dev-local:
-	@$(call ASSERT_PROJECT_OWNERSHIP,$(DEV_LOCAL_COMPOSE_PROJECT))
+guard-project-ownership/dev-local: OWNED_COMPOSE_PROJECT = $(DEV_LOCAL_COMPOSE_PROJECT)
+guard-project-ownership/dev: OWNED_COMPOSE_PROJECT = $(DEV_COMPOSE_PROJECT)
+guard-project-ownership/dev-solo: OWNED_COMPOSE_PROJECT = $(DEV_SOLO_COMPOSE_PROJECT)
+guard-project-ownership/web: OWNED_COMPOSE_PROJECT = $(WEB_COMPOSE_PROJECT)
+guard-project-ownership/dev-local guard-project-ownership/dev guard-project-ownership/dev-solo guard-project-ownership/web:
+	@$(call ASSERT_PROJECT_OWNERSHIP,$(OWNED_COMPOSE_PROJECT))
 
-guard-project-ownership/dev:
-	@$(call ASSERT_PROJECT_OWNERSHIP,$(DEV_COMPOSE_PROJECT))
-
-guard-project-ownership/dev-solo:
-	@$(call ASSERT_PROJECT_OWNERSHIP,$(DEV_SOLO_COMPOSE_PROJECT))
-
-guard-project-ownership/web:
-	@$(call ASSERT_PROJECT_OWNERSHIP,$(WEB_COMPOSE_PROJECT))
-
-guard-integration-topology/dev-local:
-	@if [ "$${NMR_TOPOLOGY:-}" != "dev-local" ]; then \
-		printf '%s\n' 'NMR_TOPOLOGY must be dev-local for the dev-local integration lane.' >&2; \
-		exit 2; \
-	fi
-
-guard-integration-topology/dev:
-	@if [ "$${NMR_TOPOLOGY:-}" != "dev" ]; then \
-		printf '%s\n' 'NMR_TOPOLOGY must be dev for the dev integration lane.' >&2; \
-		exit 2; \
-	fi
-
-guard-integration-topology/web:
-	@if [ "$${NMR_TOPOLOGY:-}" != "web" ]; then \
-		printf '%s\n' 'NMR_TOPOLOGY must be web for the web integration lane.' >&2; \
+guard-integration-topology/dev-local: REQUIRED_INTEGRATION_TOPOLOGY = dev-local
+guard-integration-topology/dev: REQUIRED_INTEGRATION_TOPOLOGY = dev
+guard-integration-topology/web: REQUIRED_INTEGRATION_TOPOLOGY = web
+guard-integration-topology/dev-local guard-integration-topology/dev guard-integration-topology/web:
+	@if [ "$${NMR_TOPOLOGY:-}" != "$(REQUIRED_INTEGRATION_TOPOLOGY)" ]; then \
+		printf '%s\n' 'NMR_TOPOLOGY must be $(REQUIRED_INTEGRATION_TOPOLOGY) for this integration lane.' >&2; \
 		exit 2; \
 	fi
 
@@ -772,8 +771,15 @@ endef
 define RUN_WITH_BOUNDED_WEB_IMAGE_LOCK
 	@env DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
 		$(LOCAL_DOCKER_LOCK) web-image \
-		--timeout "$(INTEGRATION_IMAGE_LOCK_TIMEOUT)" -- \
+		--timeout "$(INTEGRATION_LOCK_TIMEOUT)" -- \
 		$(MAKE) --no-print-directory $(1)
+endef
+
+define RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK
+	@env DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+		$(LOCAL_DOCKER_LOCK) $(1) \
+		--timeout "$(INTEGRATION_LOCK_TIMEOUT)" -- \
+		$(MAKE) --no-print-directory $(2)
 endef
 
 define ENSURE_NPM_DEPS_IMAGE
@@ -916,16 +922,27 @@ integration/web/status:
 	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_STATUS_TIMEOUT),_integration/web/status,,WEB_IMAGE="$(WEB_INTEGRATION_IMAGE)")
 
 integration/dev-local/down:
-	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_DOWN_TIMEOUT),_integration/dev-local/down,Teardown may be partial.)
+	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_DOWN_TIMEOUT),_integration/dev-local/down-with-runtime-lock,Teardown may be partial.)
 
 integration/dev/down:
-	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_DOWN_TIMEOUT),_integration/dev/down,Teardown may be partial.)
+	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_DOWN_TIMEOUT),_integration/dev/down-with-runtime-lock,Teardown may be partial.)
 
 integration/web/down:
-	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_DOWN_TIMEOUT),_integration/web/down-with-image-lock,Teardown may be partial.)
+	$(call RUN_BOUNDED_INTEGRATION,$(INTEGRATION_DOWN_TIMEOUT),_integration/web/down-with-runtime-lock,Teardown may be partial.)
+
+_integration/dev-local/down-with-runtime-lock:
+	$(call RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK,dev-local-runtime,_integration/dev-local/down)
+
+_integration/dev/down-with-runtime-lock:
+	$(call RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK,dev-runtime,_integration/dev/down)
+
+_integration/web/down-with-runtime-lock:
+	$(call RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK,web-runtime,_integration/web/down-with-image-lock)
 
 _integration/web/down-with-image-lock:
 	$(call RUN_WITH_BOUNDED_WEB_IMAGE_LOCK,_integration/web/down)
+
+$(INTEGRATION_CHECK_TARGETS): api-contract/check-from-api-repo
 
 _integration/dev-local/check: guard-integration-topology/dev-local guard-integration-docker-context guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff guard-integration-npm-deps-inputs
 	$(call CHECK_INTEGRATION_ADMISSION,dev-local,$(DEV_LOCAL_COMPOSE),$(DEV_LOCAL_COMPOSE_PROJECT),dev,nmr-gui-dev-local,dev-local)
@@ -949,11 +966,13 @@ define CONVERGE_INTEGRATION_VITE
 	@$(MAKE) --no-print-directory integration/$(1)/check; \
 	export DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}"; \
 	$(ENSURE_NPM_DEPS_IMAGE); \
-	$(MAKE) --no-print-directory guard-integration-docker-context; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
 		$(MAKE) --no-print-directory guard-nmr-gui-edge-network-present; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
 		$(MAKE) --no-print-directory guard-project-ownership/$(1); \
+	if [ -n "$(3)" ]; then \
+		$(COMPOSE_SERVICE_SUPERVISOR) --require-no-live-stop "$(3)"; \
+	fi; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
 		$(FINAL_IMAGE_ENV) $(2) up \
 			--detach --wait --wait-timeout $(INTEGRATION_HEALTH_TIMEOUT) \
@@ -962,22 +981,27 @@ define CONVERGE_INTEGRATION_VITE
 endef
 
 integration/dev-local/up:
-	@env DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
-		$(LOCAL_DOCKER_LOCK) npm-deps -- \
-		$(MAKE) --no-print-directory _integration/dev-local/up
+	$(call RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK,dev-local-runtime,_integration/dev-local/up-with-npm-lock)
 
 integration/dev/up:
-	@env DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
-		$(LOCAL_DOCKER_LOCK) npm-deps -- \
-		$(MAKE) --no-print-directory _integration/dev/up
+	$(call RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK,dev-runtime,_integration/dev/up-with-npm-lock)
+
+_integration/dev-local/up-with-npm-lock:
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_integration/dev-local/up)
+
+_integration/dev/up-with-npm-lock:
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_integration/dev/up)
 
 _integration/dev-local/up:
 	$(call CONVERGE_INTEGRATION_VITE,dev-local,$(DEV_LOCAL_COMPOSE))
 
 _integration/dev/up:
-	$(call CONVERGE_INTEGRATION_VITE,dev,$(DEV_COMPOSE))
+	$(call CONVERGE_INTEGRATION_VITE,dev,$(DEV_COMPOSE),$(DEV_STOP_REQUEST_DIR))
 
 integration/web/up:
+	$(call RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK,web-runtime,_integration/web/up-with-image-lock)
+
+_integration/web/up-with-image-lock:
 	$(call RUN_WITH_BOUNDED_WEB_IMAGE_LOCK,_integration/web/up)
 
 _integration/web/up:
@@ -1008,6 +1032,7 @@ _integration/web/up:
 		$(MAKE) --no-print-directory guard-nmr-gui-edge-network-present; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
 		$(MAKE) --no-print-directory guard-project-ownership/web; \
+	$(COMPOSE_SERVICE_SUPERVISOR) --require-no-live-stop "$(WEB_STOP_REQUEST_DIR)"; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
 		NPM_DEPS_IMAGE="$(NPM_DEPS_IMAGE)" WEB_IMAGE="$$admitted_image" $(WEB_COMPOSE) up \
 			--detach --wait --wait-timeout $(INTEGRATION_HEALTH_TIMEOUT) \
@@ -1249,12 +1274,12 @@ api-contract/update-from-api-repo: guard-non-root-host-writes guard-docker-base-
 
 _api-contract/update-from-api-repo:
 	@$(MAKE) --no-print-directory guard-api-contract-update-worktree; \
-	public_before="$$(git hash-object api-contract/nmr_api_public.v1.json)"; \
-	credential_before="$$(git hash-object api-contract/project_owner_private_signing.v1.schema.json)"; \
+	public_before="$$(git hash-object $(GUI_PUBLIC_CONTRACT_SNAPSHOT))"; \
+	credential_before="$$(git hash-object $(GUI_SIGNING_CONTRACT_SNAPSHOT))"; \
 	input_dir="$$(mktemp -d)"; \
 	output_dir="$$(mktemp -d)"; \
-	public_snapshot_tmp="$$(mktemp api-contract/.nmr_api_public.v1.json.XXXXXX)"; \
-	credential_snapshot_tmp="$$(mktemp api-contract/.project_owner_private_signing.v1.schema.json.XXXXXX)"; \
+	public_snapshot_tmp="$$(mktemp $(dir $(GUI_PUBLIC_CONTRACT_SNAPSHOT)).$(notdir $(GUI_PUBLIC_CONTRACT_SNAPSHOT)).XXXXXX)"; \
+	credential_snapshot_tmp="$$(mktemp $(dir $(GUI_SIGNING_CONTRACT_SNAPSHOT)).$(notdir $(GUI_SIGNING_CONTRACT_SNAPSHOT)).XXXXXX)"; \
 	cleanup() { \
 		status="$$?"; \
 		rm -rf "$$input_dir" "$$output_dir"; \
@@ -1262,12 +1287,12 @@ _api-contract/update-from-api-repo:
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
-	source_head="$$(git -C ../nmr-api-v1 rev-parse --verify HEAD)"; \
-	git -C ../nmr-api-v1 show \
-		"$$source_head:nmr_api/public/openapi/openapi.v1.json" \
+	source_head="$$(git -C $(NMR_API_REPO) rev-parse --verify HEAD)"; \
+	git -C $(NMR_API_REPO) show \
+		"$$source_head:$(NMR_API_PUBLIC_CONTRACT_ARTIFACT)" \
 		>"$$input_dir/openapi.v1.json"; \
-	git -C ../nmr-api-v1 show \
-		"$$source_head:nmr_api/security/project_owner_private_signing_schema/project_owner_private_signing.v1.schema.json" \
+	git -C $(NMR_API_REPO) show \
+		"$$source_head:$(NMR_API_SIGNING_CONTRACT_ARTIFACT)" \
 		>"$$input_dir/project_owner_private_signing.v1.schema.json"; \
 	$(COMPOSE_HOST_IDENTITY) \
 	DOCKER_BASE_IMAGE_NODE=$(DOCKER_BASE_IMAGE_NODE) \
@@ -1279,22 +1304,22 @@ _api-contract/update-from-api-repo:
 	cp "$$output_dir/nmr_api_public.v1.json" "$$public_snapshot_tmp"; \
 	cp "$$output_dir/project_owner_private_signing.v1.schema.json" "$$credential_snapshot_tmp"; \
 	chmod 0644 "$$public_snapshot_tmp" "$$credential_snapshot_tmp"; \
-	if [ "$$(git hash-object api-contract/nmr_api_public.v1.json)" != "$$public_before" ] || \
-		[ "$$(git hash-object api-contract/project_owner_private_signing.v1.schema.json)" != "$$credential_before" ]; then \
+	if [ "$$(git hash-object $(GUI_PUBLIC_CONTRACT_SNAPSHOT))" != "$$public_before" ] || \
+		[ "$$(git hash-object $(GUI_SIGNING_CONTRACT_SNAPSHOT))" != "$$credential_before" ]; then \
 		printf '%s\n' 'API contract snapshots changed while refresh was running; refusing to overwrite them.' >&2; \
 		exit 2; \
 	fi; \
-	mv "$$public_snapshot_tmp" api-contract/nmr_api_public.v1.json; \
-	mv "$$credential_snapshot_tmp" api-contract/project_owner_private_signing.v1.schema.json
+	mv "$$public_snapshot_tmp" $(GUI_PUBLIC_CONTRACT_SNAPSHOT); \
+	mv "$$credential_snapshot_tmp" $(GUI_SIGNING_CONTRACT_SNAPSHOT)
 
 api-contract/check-from-api-repo:
-	@source_head="$$(git -C ../nmr-api-v1 rev-parse --verify HEAD)"; \
-	if ! git -C ../nmr-api-v1 show \
-		"$$source_head:nmr_api/public/openapi/openapi.v1.json" \
-		| cmp -s - api-contract/nmr_api_public.v1.json || \
-		! git -C ../nmr-api-v1 show \
-		"$$source_head:nmr_api/security/project_owner_private_signing_schema/project_owner_private_signing.v1.schema.json" \
-		| cmp -s - api-contract/project_owner_private_signing.v1.schema.json; then \
-		printf '%s\n' 'API contract snapshots differ from ../nmr-api-v1 HEAD; run make api-contract/update-from-api-repo.' >&2; \
+	@source_head="$$(git -C $(NMR_API_REPO) rev-parse --verify HEAD)"; \
+	if ! git -C $(NMR_API_REPO) show \
+		"$$source_head:$(NMR_API_PUBLIC_CONTRACT_ARTIFACT)" \
+		| cmp -s - $(GUI_PUBLIC_CONTRACT_SNAPSHOT) || \
+		! git -C $(NMR_API_REPO) show \
+		"$$source_head:$(NMR_API_SIGNING_CONTRACT_ARTIFACT)" \
+		| cmp -s - $(GUI_SIGNING_CONTRACT_SNAPSHOT); then \
+		printf '%s\n' 'API contract snapshots differ from $(NMR_API_REPO) HEAD; run make api-contract/update-from-api-repo.' >&2; \
 		exit 1; \
 	fi

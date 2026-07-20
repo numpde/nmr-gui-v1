@@ -63,16 +63,27 @@ class LocalDockerLockTests(unittest.TestCase):
         )
 
     def test_executes_while_holding_the_kernel_lock(self) -> None:
-        result = self.run_locker(
+        for family in (
+            "api-contract-update",
+            "dev-local-runtime",
+            "dev-runtime",
+            "dev-solo-runtime",
             "npm-deps",
-            "--",
-            sys.executable,
-            "-c",
-            "import os; print('entered', os.environ['DOCKER_CONTEXT'])",
-        )
+            "npm-deps-worktree",
+            "web-image",
+            "web-runtime",
+        ):
+            with self.subTest(family=family):
+                result = self.run_locker(
+                    family,
+                    "--",
+                    sys.executable,
+                    "-c",
+                    "import os; print('entered', os.environ['DOCKER_CONTEXT'])",
+                )
 
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "entered default\n")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, "entered default\n")
 
     def test_preserves_command_exit_and_signal_status(self) -> None:
         failed = self.run_locker(

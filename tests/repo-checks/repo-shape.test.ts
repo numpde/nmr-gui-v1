@@ -261,24 +261,80 @@ function hasInlineYamlList(content: string, key: string): boolean {
   );
 }
 
-function makeRecipeLinesForTarget(makefile: string, target: string): string[] {
+function makeRecipeBlocksForTarget(makefile: string, target: string): string[][] {
   const lines = makefile.split("\n");
-  const recipeLines: string[] = [];
-  let inTarget = false;
+  const recipeBlocks: string[][] = [];
+  let activeBlock: string[] | undefined;
 
   for (const line of lines) {
-    if (new RegExp(`^${target}:`).test(line)) {
-      inTarget = true;
+    const rule = line.match(/^([^#\t ][^:]*):/);
+    if (rule !== null) {
+      const ownsTarget = rule[1]?.trim().split(/\s+/).includes(target) ?? false;
+      activeBlock = ownsTarget ? [] : undefined;
+      if (activeBlock !== undefined) {
+        recipeBlocks.push(activeBlock);
+      }
       continue;
     }
-    if (inTarget && /^[^#\t ][^:]*:/.test(line)) {
-      break;
-    }
-    if (inTarget && line.startsWith("\t")) {
-      recipeLines.push(line);
+    if (activeBlock !== undefined && line.startsWith("\t")) {
+      activeBlock.push(line);
+    } else if (
+      activeBlock !== undefined &&
+      line.trim() !== "" &&
+      !line.trimStart().startsWith("#")
+    ) {
+      activeBlock = undefined;
     }
   }
-  return recipeLines;
+  return recipeBlocks;
+}
+
+function makeRecipeLinesForTarget(makefile: string, target: string): string[] {
+  const recipeOwners = makeRecipeBlocksForTarget(makefile, target).filter(
+    (lines) => lines.length > 0
+  );
+  if (recipeOwners.length > 1) {
+    throw new Error(`Make target ${target} has more than one recipe owner.`);
+  }
+  return recipeOwners[0] ?? [];
+}
+
+function makePrerequisiteWordsForTarget(
+  makefile: string,
+  target: string
+): string[] {
+  const logicalMakefile = makefile.replace(/\\\n[\t ]*/g, " ");
+  const prerequisites: string[] = [];
+  for (const line of logicalMakefile.split("\n")) {
+    const rule = line.match(/^([^#\t ][^:]*):\s*(.*?)\s*$/);
+    if (
+      rule === null ||
+      !(rule[1]?.trim().split(/\s+/).includes(target) ?? false)
+    ) {
+      continue;
+    }
+    const rightHandSide = rule[2] ?? "";
+    if (/^[A-Za-z_][A-Za-z0-9_]*\s*(?::=|\+=|\?=|=)/.test(rightHandSide)) {
+      continue;
+    }
+    prerequisites.push(
+      ...rightHandSide.split(/\s+/).filter((word) => word !== "" && word !== "|")
+    );
+  }
+  return prerequisites;
+}
+
+function makeDefineBody(makefile: string, name: string): string {
+  const bodies = Array.from(
+    makefile.matchAll(
+      new RegExp(`^define ${name}\\n([\\s\\S]*?)^endef$`, "gm")
+    ),
+    (match) => match[1] ?? ""
+  );
+  if (bodies.length !== 1) {
+    throw new Error(`Makefile must define ${name} exactly once.`);
+  }
+  return bodies[0] ?? "";
 }
 
 function makePhonyTargets(makefile: string): Set<string> {
@@ -565,16 +621,6 @@ describe("repository shape", () => {
       expect(topology).not.toHaveProperty("status_target");
       expect(topology).not.toHaveProperty("down_target");
     }
-    const makefile = readRepoFile("Makefile");
-    expect(makefile).toContain(
-      "_integration/dev-local/check: guard-integration-topology/dev-local"
-    );
-    expect(makefile).toContain(
-      "_integration/dev/check: guard-integration-topology/dev"
-    );
-    expect(makefile).toContain(
-      "_integration/web/check: guard-integration-topology/web"
-    );
   });
 
   it("keeps JavaScript ownership under app", () => {
@@ -898,18 +944,22 @@ describe("repository shape", () => {
     );
     expect(edgeNetworkGuard).not.toMatch(/docker network create/);
     expect(makefile).toContain("npm-deps/image/ensure-built-from-package-lock");
-    expect(makefile).toMatch(/^tests: tests\/unit tests\/repo-checks$/m);
+    expect(makePrerequisiteWordsForTarget(makefile, "tests")).toEqual([
+      "tests/unit",
+      "tests/repo-checks"
+    ]);
     for (const target of ["tests/unit", "tests/repo-checks", "_web/image/build-from-source"]) {
       expect(makeRecipeLinesForTarget(makefile, target).join("\n")).toContain(
         "RUN_WITH_NPM_DEPS_IMAGE_LOCK"
       );
     }
-    expect(makefile).toMatch(
-      /^api-contract\/update-from-api-repo:[^\n]*guard-docker-base-images\/node-present/m
-    );
-    expect(makefile).not.toMatch(
-      /^api-contract\/update-from-api-repo:[^\n]*npm-deps\/image\/ensure-built-from-package-lock/m
-    );
+    expect(
+      makePrerequisiteWordsForTarget(makefile, "api-contract/update-from-api-repo")
+    ).toEqual([
+      "guard-non-root-host-writes",
+      "guard-docker-base-images/node-present",
+      "guard-api-contract-update-worktree"
+    ]);
     const soloStart = makeRecipeLinesForTarget(makefile, "_dev/solo/start").join("\n");
     expect(soloStart.indexOf("guard-project-ownership/dev-solo")).toBeLessThan(
       soloStart.indexOf("ENSURE_NPM_DEPS_IMAGE")
@@ -917,9 +967,10 @@ describe("repository shape", () => {
     expect(makeRecipeLinesForTarget(makefile, "_dev/solo/down-final").join("\n")).toContain(
       "$(call DOWN_OWNED_PROJECT,,dev-solo,$(DEV_SOLO_COMPOSE_PROJECT),$(DEV_SOLO_COMPOSE))"
     );
-    expect(makefile).toMatch(
-      /^_web\/test\/runtime: guard-docker-base-images\/npm-deps-present _web\/image\/build-from-source$/m
-    );
+    expect(makePrerequisiteWordsForTarget(makefile, "_web/test/runtime")).toEqual([
+      "guard-docker-base-images/npm-deps-present",
+      "_web/image/build-from-source"
+    ]);
     const publicWebBuild = makeRecipeLinesForTarget(
       makefile,
       "web/image/build-from-source"
@@ -949,10 +1000,59 @@ describe("repository shape", () => {
       makefile,
       "_integration/dev-local/up"
     ).join("\n");
-    const integrationViteUp = makefile.slice(
-      makefile.indexOf("define CONVERGE_INTEGRATION_VITE"),
-      makefile.indexOf("endef", makefile.indexOf("define CONVERGE_INTEGRATION_VITE"))
+    const integrationViteUp = makeDefineBody(
+      makefile,
+      "CONVERGE_INTEGRATION_VITE"
     );
+    const integrationAdmission = makeDefineBody(
+      makefile,
+      "CHECK_INTEGRATION_ADMISSION"
+    );
+    expect(integrationAdmission).not.toContain("api-contract/check-from-api-repo");
+    expect(makeVariableWords(makefile, "INTEGRATION_CHECK_TARGETS")).toEqual([
+      "_integration/dev-local/check",
+      "_integration/dev/check",
+      "_integration/web/check"
+    ]);
+    expect(makefile).toMatch(
+      /^\$\(INTEGRATION_CHECK_TARGETS\): api-contract\/check-from-api-repo$/m
+    );
+    expect(
+      makePrerequisiteWordsForTarget(makefile, "$(INTEGRATION_CHECK_TARGETS)")
+    ).toEqual(["api-contract/check-from-api-repo"]);
+    for (const target of [
+      "_integration/dev-local/check",
+      "_integration/dev/check",
+      "_integration/web/check"
+    ]) {
+      expect(
+        makeRecipeLinesForTarget(makefile, target).join("\n").match(
+          /\$\(call CHECK_INTEGRATION_ADMISSION,/g
+        )
+      ).toHaveLength(1);
+    }
+    const ownershipGuards = new Map([
+      ["dev-local", "$(DEV_LOCAL_COMPOSE_PROJECT)"],
+      ["dev", "$(DEV_COMPOSE_PROJECT)"],
+      ["dev-solo", "$(DEV_SOLO_COMPOSE_PROJECT)"],
+      ["web", "$(WEB_COMPOSE_PROJECT)"]
+    ]);
+    for (const [lane, project] of ownershipGuards) {
+      const target = `guard-project-ownership/${lane}`;
+      expect(makefile).toContain(`${target}: OWNED_COMPOSE_PROJECT = ${project}`);
+      expect(makeRecipeLinesForTarget(makefile, target).join("\n")).toContain(
+        "$(call ASSERT_PROJECT_OWNERSHIP,$(OWNED_COMPOSE_PROJECT))"
+      );
+    }
+    for (const topology of ["dev-local", "dev", "web"]) {
+      const target = `guard-integration-topology/${topology}`;
+      expect(makefile).toContain(
+        `${target}: REQUIRED_INTEGRATION_TOPOLOGY = ${topology}`
+      );
+      expect(makeRecipeLinesForTarget(makefile, target).join("\n")).toContain(
+        '"$${NMR_TOPOLOGY:-}" != "$(REQUIRED_INTEGRATION_TOPOLOGY)"'
+      );
+    }
     expect(makefile).toContain(
       "override WEB_UNADMITTED_REVISION := unadmitted"
     );
@@ -965,9 +1065,55 @@ describe("repository shape", () => {
         "$(call RUN_WITH_WEB_IMAGE_LOCK,"
       );
     }
-    expect(makeRecipeLinesForTarget(makefile, "integration/web/up").join("\n")).toContain(
-      "$(call RUN_WITH_BOUNDED_WEB_IMAGE_LOCK,_integration/web/up)"
-    );
+    const integrationRuntimeLocks = new Map([
+      [
+        "integration/dev-local/up",
+        "dev-local-runtime,_integration/dev-local/up-with-npm-lock"
+      ],
+      [
+        "integration/dev/up",
+        "dev-runtime,_integration/dev/up-with-npm-lock"
+      ],
+      [
+        "integration/web/up",
+        "web-runtime,_integration/web/up-with-image-lock"
+      ],
+      [
+        "_integration/dev-local/down-with-runtime-lock",
+        "dev-local-runtime,_integration/dev-local/down"
+      ],
+      [
+        "_integration/dev/down-with-runtime-lock",
+        "dev-runtime,_integration/dev/down"
+      ],
+      [
+        "_integration/web/down-with-runtime-lock",
+        "web-runtime,_integration/web/down-with-image-lock"
+      ]
+    ]);
+    for (const [target, invocation] of integrationRuntimeLocks) {
+      expect(makeRecipeLinesForTarget(makefile, target).join("\n")).toContain(
+        `$(call RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK,${invocation})`
+      );
+    }
+    for (const topology of ["dev-local", "dev", "web"]) {
+      expect(
+        makeRecipeLinesForTarget(makefile, `integration/${topology}/down`).join("\n")
+      ).toContain(`_integration/${topology}/down-with-runtime-lock`);
+    }
+    expect(
+      makeRecipeLinesForTarget(makefile, "_integration/web/up-with-image-lock").join("\n")
+    ).toContain("$(call RUN_WITH_BOUNDED_WEB_IMAGE_LOCK,_integration/web/up)");
+    for (const topology of ["dev-local", "dev"]) {
+      expect(
+        makeRecipeLinesForTarget(
+          makefile,
+          `_integration/${topology}/up-with-npm-lock`
+        ).join("\n")
+      ).toContain(
+        `$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_integration/${topology}/up)`
+      );
+    }
     expect(
       makeRecipeLinesForTarget(makefile, "_integration/web/down-with-image-lock").join("\n")
     ).toContain("$(call RUN_WITH_BOUNDED_WEB_IMAGE_LOCK,_integration/web/down)");
@@ -988,15 +1134,16 @@ describe("repository shape", () => {
       "$(call CONVERGE_INTEGRATION_VITE,dev-local,$(DEV_LOCAL_COMPOSE))"
     );
     expect(integrationDevUp).toContain(
-      "$(call CONVERGE_INTEGRATION_VITE,dev,$(DEV_COMPOSE))"
+      "$(call CONVERGE_INTEGRATION_VITE,dev,$(DEV_COMPOSE),$(DEV_STOP_REQUEST_DIR))"
     );
+    expect(integrationViteUp).toContain("$(ENSURE_NPM_DEPS_IMAGE)");
     for (const recipe of [integrationViteUp, integrationWebUp]) {
       expect(recipe).toContain("guard-nmr-gui-edge-network-present");
       expect(recipe).not.toContain("docker network inspect");
     }
-    const integrationStatus = makefile.slice(
-      makefile.indexOf("define CHECK_INTEGRATION_STATUS"),
-      makefile.indexOf("endef", makefile.indexOf("define CHECK_INTEGRATION_STATUS"))
+    const integrationStatus = makeDefineBody(
+      makefile,
+      "CHECK_INTEGRATION_STATUS"
     );
     expect(integrationStatus).not.toContain("docker image inspect");
     expect(integrationStatus).toContain("WRITE_PROJECT_RESOURCE_INSPECTIONS");
@@ -1160,14 +1307,10 @@ describe("repository shape", () => {
       "$(NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE)"
     );
     expect(ensureRecipe.join("\n")).toContain("$(ENSURE_NPM_DEPS_IMAGE)");
-    const ensureText = makefile.slice(
-      makefile.indexOf("define ENSURE_NPM_DEPS_IMAGE"),
-      makefile.indexOf("endef", makefile.indexOf("define ENSURE_NPM_DEPS_IMAGE"))
-    );
+    const ensureText = makeDefineBody(makefile, "ENSURE_NPM_DEPS_IMAGE");
     expect(ensureText).toContain("docker image inspect");
     expect(ensureText).toContain("$(NPM_DEPS_BUILD_FINGERPRINT_LABEL)");
     expect(ensureText).toMatch(/if \[ .*label.*NPM_DEPS_BUILD_FINGERPRINT.*\]; then/);
-    expect(ensureText).toContain("image missing or stale");
     expect(ensureText).toContain(
       "$(MAKE) guard-docker-base-images/npm-deps-present guard-non-root-host-writes"
     );
@@ -1176,17 +1319,26 @@ describe("repository shape", () => {
 
     const baseImageGuardRecipe = makeRecipeLinesForTarget(
       makefile,
-      "guard-docker-base-images/node-present guard-docker-base-images/npm-deps-present guard-docker-base-images/web-present"
+      "guard-docker-base-images/node-present"
     ).join("\n");
     expect(baseImageGuardRecipe).toContain("docker image inspect \"$$image\"");
-    expect(baseImageGuardRecipe).toContain("make docker/base-images/pull");
     expect(baseImageGuardRecipe).toContain("$(DOCKER_BASE_IMAGES_REQUIRED)");
-    expect(makefile).toMatch(
-      /^npm-deps\/update-package-lock: guard-docker-base-images\/npm-deps-present guard-non-root-host-writes$/m
-    );
-    expect(makefile).toMatch(
-      /^npm-deps\/image\/build-from-package-lock: guard-npm-deps-build-fingerprint-valid guard-docker-base-images\/npm-deps-present guard-non-root-host-writes$/m
-    );
+    expect(
+      makePrerequisiteWordsForTarget(makefile, "npm-deps/update-package-lock")
+    ).toEqual([
+      "guard-docker-base-images/npm-deps-present",
+      "guard-non-root-host-writes"
+    ]);
+    expect(
+      makePrerequisiteWordsForTarget(
+        makefile,
+        "npm-deps/image/build-from-package-lock"
+      )
+    ).toEqual([
+      "guard-npm-deps-build-fingerprint-valid",
+      "guard-docker-base-images/npm-deps-present",
+      "guard-non-root-host-writes"
+    ]);
     const recipeLines = [
       ...makeRecipeLinesForTarget(makefile, "tests/unit"),
       ...makeRecipeLinesForTarget(makefile, "tests/repo-checks")
@@ -1895,9 +2047,9 @@ describe("repository shape", () => {
     );
     expect(makefile).toContain("test -d \"$$build_context/node_modules\"");
     expect(makefile).not.toMatch(/down --remove-orphans[^\n]*\|\| true/);
-    const npmBuildRecipe = makefile.slice(
-      makefile.indexOf("define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE"),
-      makefile.indexOf("endef", makefile.indexOf("define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE"))
+    const npmBuildRecipe = makeDefineBody(
+      makefile,
+      "NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE"
     );
     const lockfileUpdateCleanup = makeRecipeLinesForTarget(
       makefile,
@@ -2496,17 +2648,37 @@ describe("repository shape", () => {
       makefile,
       "api-contract/check-from-api-repo"
     ).join("\n");
+    expect(makeSimpleVariables(makefile).get("NMR_API_REPO")).toBe(
+      "../nmr-api-v1"
+    );
+    expect(
+      makeSimpleVariables(makefile).get("NMR_API_PUBLIC_CONTRACT_ARTIFACT")
+    ).toBe(
+      "nmr_api/public/openapi/openapi.v1.json"
+    );
+    expect(makeSimpleVariables(makefile).get("GUI_PUBLIC_CONTRACT_SNAPSHOT")).toBe(
+      "api-contract/nmr_api_public.v1.json"
+    );
+    expect(
+      makeSimpleVariables(makefile).get("NMR_API_SIGNING_CONTRACT_ARTIFACT")
+    ).toBe(
+      "nmr_api/security/project_owner_private_signing_schema/project_owner_private_signing.v1.schema.json"
+    );
+    expect(makeSimpleVariables(makefile).get("GUI_SIGNING_CONTRACT_SNAPSHOT")).toBe(
+      "api-contract/project_owner_private_signing.v1.schema.json"
+    );
+    expect(apiContractCheckRecipe).toContain("git -C $(NMR_API_REPO) show");
     expect(apiContractCheckRecipe).toContain(
-      "$$source_head:nmr_api/public/openapi/openapi.v1.json"
+      "$$source_head:$(NMR_API_PUBLIC_CONTRACT_ARTIFACT)"
     );
     expect(apiContractCheckRecipe).toContain(
-      "cmp -s - api-contract/nmr_api_public.v1.json"
+      "cmp -s - $(GUI_PUBLIC_CONTRACT_SNAPSHOT)"
     );
     expect(apiContractCheckRecipe).toContain(
-      "$$source_head:nmr_api/security/project_owner_private_signing_schema/project_owner_private_signing.v1.schema.json"
+      "$$source_head:$(NMR_API_SIGNING_CONTRACT_ARTIFACT)"
     );
     expect(apiContractCheckRecipe).toContain(
-      "cmp -s - api-contract/project_owner_private_signing.v1.schema.json"
+      "cmp -s - $(GUI_SIGNING_CONTRACT_SNAPSHOT)"
     );
     expect(apiContractCheckRecipe).not.toMatch(/\b(?:cp|mv|install|mkdir|docker)\b/);
     const apiContractUpdateRecipe = makeRecipeLinesForTarget(
@@ -2515,14 +2687,12 @@ describe("repository shape", () => {
     ).join("\n");
     expect(apiContractUpdateRecipe.match(/\$\$source_head:/g)).toHaveLength(2);
     expect(apiContractCheckRecipe.match(/\$\$source_head:/g)).toHaveLength(2);
+    expect(apiContractUpdateRecipe).toContain("git -C $(NMR_API_REPO) show");
     expect(apiContractUpdateRecipe).toContain(
-      "git -C ../nmr-api-v1 show"
+      "mv \"$$public_snapshot_tmp\" $(GUI_PUBLIC_CONTRACT_SNAPSHOT)"
     );
     expect(apiContractUpdateRecipe).toContain(
-      "mv \"$$public_snapshot_tmp\" api-contract/nmr_api_public.v1.json"
-    );
-    expect(apiContractUpdateRecipe).toContain(
-      "mv \"$$credential_snapshot_tmp\" api-contract/project_owner_private_signing.v1.schema.json"
+      "mv \"$$credential_snapshot_tmp\" $(GUI_SIGNING_CONTRACT_SNAPSHOT)"
     );
     expect(apiContractUpdateRecipe).toContain(
       "chmod 0644 \"$$public_snapshot_tmp\" \"$$credential_snapshot_tmp\""

@@ -21,6 +21,7 @@ from urllib.parse import urlsplit
 
 
 ENDPOINT_LOCK_FAMILIES = frozenset({
+    "dev-local-runtime",
     "dev-runtime",
     "dev-solo-runtime",
     "npm-deps",
