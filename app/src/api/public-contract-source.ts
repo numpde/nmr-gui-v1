@@ -115,35 +115,18 @@ export function requirePublicApiOperation(
   return operation;
 }
 
-export function requirePublicOperationAction(
-  path: string,
-  method: PublicApiMethod
-): string {
-  const actions = requirePublicOperationAuthorizationActions(path, method);
-  if (actions.length !== 1) {
-    throw new Error(
-      `Public API contract ${method.toUpperCase()} ${path} must publish one authorization action.`
-    );
-  }
-  return actions[0] as string;
-}
-
-export function requirePublicOperationAuthorizationActions(
-  path: string,
-  method: PublicApiMethod
+export function readPublicOperationAuthorizationActions(
+  operation: PublicApiOperation,
+  description: string
 ): readonly string[] {
-  const actions = requirePublicApiOperation(path, method)[
-    "x-nmr-authorization-actions"
-  ];
+  const actions = operation["x-nmr-authorization-actions"];
   if (
     !Array.isArray(actions) ||
     actions.length === 0 ||
     !actions.every((action) => typeof action === "string" && action.length > 0) ||
     new Set(actions).size !== actions.length
   ) {
-    throw new Error(
-      `Public API contract ${method.toUpperCase()} ${path} must publish authorization actions.`
-    );
+    throw new Error(`${description} must publish authorization actions.`);
   }
   return Object.freeze([...actions]);
 }

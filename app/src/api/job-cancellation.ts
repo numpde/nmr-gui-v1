@@ -7,9 +7,9 @@ import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 import type { ApiClient } from "./client";
 import {
   buildJobCancellationPath,
+  getJobCancellationFingerprintAction,
   getJobCancellationOperation,
   isDefinitiveJobCancellationRejectionStatus,
-  JOB_CANCELLATION_ACTION,
   JOB_CANCELLATION_REQUEST_SCHEMA_ID,
   JOB_CANCELLATION_RESPONSE_KEYS,
   JOB_CANCELLATION_RESPONSE_SCHEMA_ID,
@@ -217,7 +217,7 @@ async function decodeJobCancellationSuccess(
   try {
     requestFingerprint = await sha256Fingerprint(
       serializeJsonIntegerTreeInCanonicalOrder({
-        action: JOB_CANCELLATION_ACTION,
+        action: getJobCancellationFingerprintAction(),
         job_ref: expected.jobRef,
         schema_id: JOB_CANCELLATION_REQUEST_SCHEMA_ID
       })

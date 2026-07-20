@@ -16,6 +16,7 @@ import {
   JOB_SNAPSHOT_KEYS,
   PROJECT_ITEM_KEYS,
   PROJECT_LIST_RESPONSE_KEYS,
+  createJobCancellationContract,
   getJobCreateOperation
 } from "../../../src/api/contract";
 import {
@@ -25,6 +26,7 @@ import {
   clonePublicApiContractSnapshot,
   createPublicContractSource,
   PUBLIC_CONTRACT_SOURCE,
+  readPublicOperationAuthorizationActions,
   readPublicStringExclusionContract
 } from "../../../src/api/public-contract-source";
 
@@ -67,6 +69,46 @@ describe("source boundary modules", () => {
     expect(Object.isFrozen(PUBLIC_CONTRACT_SOURCE.security)).toBe(true);
     expect(Object.isFrozen(path)).toBe(true);
     expect(Object.isFrozen(schema)).toBe(true);
+  });
+
+  it("admits authorization inventories without mirroring action policy", () => {
+    expect(readPublicOperationAuthorizationActions({
+      "x-nmr-authorization-actions": ["first", "second"]
+    }, "Test operation")).toEqual(["first", "second"]);
+
+    for (const actions of [
+      undefined,
+      [],
+      [""],
+      ["same", "same"],
+      ["valid", 42]
+    ]) {
+      expect(() => readPublicOperationAuthorizationActions({
+        "x-nmr-authorization-actions": actions
+      }, "Test operation")).toThrow(
+        "Test operation must publish authorization actions."
+      );
+    }
+  });
+
+  it("correlates the cancellation fingerprint action to its source", () => {
+    const document = clonedComponentDocument();
+    const operation = contractOperation(
+      document,
+      "/v1/jobs/{job_ref}/cancellation",
+      "put"
+    );
+    operation["x-nmr-authorization-actions"] = ["test.job.cancel"];
+    expect(createJobCancellationContract(
+      createPublicContractSource(document)
+    ).fingerprintAction).toBe("test.job.cancel");
+
+    operation["x-nmr-authorization-actions"] = ["first", "second"];
+    expect(() => createJobCancellationContract(
+      createPublicContractSource(document)
+    )).toThrow(
+      "API contract Job-cancellation operation must publish exactly one authorization action for request fingerprinting."
+    );
   });
 
   it("rejects a contract version whose schema semantics it does not implement", () => {
@@ -435,6 +477,19 @@ function componentSchema(
   return typeof value === "object" && value !== null
     ? value as Record<string, unknown>
     : undefined;
+}
+
+function contractOperation(
+  document: ComponentDocument,
+  path: string,
+  method: "get" | "patch" | "post" | "put"
+): Record<string, unknown> {
+  const pathItem = document.paths[path] as Record<string, unknown>;
+  const operation = pathItem[method];
+  if (typeof operation !== "object" || operation === null) {
+    throw new Error(`Missing ${method.toUpperCase()} ${path} fixture.`);
+  }
+  return operation as Record<string, unknown>;
 }
 
 function operationResponse(

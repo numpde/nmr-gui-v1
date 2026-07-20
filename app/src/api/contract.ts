@@ -66,8 +66,7 @@ import {
   requirePublicApiOperation,
   requireBoundedPublicStringExclusionContract,
   requirePublicComponentSchemaId,
-  requirePublicOperationAuthorizationActions,
-  requirePublicOperationAction,
+  readPublicOperationAuthorizationActions,
   readPublicStringSchemaContract,
   type PublicApiOperation,
   type PublicContractSource
@@ -184,18 +183,10 @@ export const JOB_DESCRIPTION_UPDATE_RESPONSE_KEYS = Object.freeze([
   "schema_id",
   "job"
 ] as const);
-export const JOB_DESCRIPTION_UPDATE_ACTION = requirePublicOperationAction(
-  JOB_DESCRIPTION_UPDATE_PATH_TEMPLATE,
-  "patch"
-);
 export const JOB_DESCRIPTION_UPDATE_REQUEST_SCHEMA_ID =
   requirePublicComponentSchemaId(JOB_DESCRIPTION_UPDATE_REQUEST_SCHEMA);
 export const JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID =
   requirePublicComponentSchemaId(JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA);
-export const JOB_CANCELLATION_ACTION = requirePublicOperationAction(
-  JOB_CANCELLATION_PATH_TEMPLATE,
-  "put"
-);
 export const JOB_CANCELLATION_REQUEST_SCHEMA_ID =
   requirePublicComponentSchemaId(JOB_CANCELLATION_REQUEST_SCHEMA);
 const JOB_CANCELLATION_REQUEST_KEYS = ["job_ref"] as const;
@@ -322,6 +313,7 @@ type AuthenticationVerificationOperation = Readonly<{
 
 export type JobCancellationContract = Readonly<{
   operation: ApiOperation<"PUT">;
+  fingerprintAction: string;
   isDefinitiveRejectionStatus: (httpStatus: number) => boolean;
 }>;
 
@@ -413,6 +405,10 @@ export function getJobDescriptionUpdateOperation(): ApiOperation<"PATCH"> {
 
 export function getJobCancellationOperation(): ApiOperation<"PUT"> {
   return JOB_CANCELLATION_CONTRACT.operation;
+}
+
+export function getJobCancellationFingerprintAction(): string {
+  return JOB_CANCELLATION_CONTRACT.fingerprintAction;
 }
 
 export function getJobCreateOperation(): ApiOperation<"POST"> {
@@ -776,13 +772,19 @@ function getContractGetOperation(
   pathTemplate: string,
   operationName: string
 ): PublicApiOperation {
+  let operation: PublicApiOperation;
   try {
-    return requirePublicApiOperation(pathTemplate, "get");
+    operation = requirePublicApiOperation(pathTemplate, "get");
   } catch {
     throw new Error(
       `API contract does not expose the ${operationName} GET operation.`
     );
   }
+  readPublicOperationAuthorizationActions(
+    operation,
+    `API contract ${operationName} operation`
+  );
+  return operation;
 }
 
 type ListPaginationContract = Readonly<{
@@ -831,7 +833,10 @@ function assertDiscoveryGetOperation(
 
 function admitJobCreateContractOperation(): AdmittedPublicApiOperation {
   const operation = requirePublicApiOperation(JOB_CREATE_PATH_TEMPLATE, "post");
-  requirePublicOperationAuthorizationActions(JOB_CREATE_PATH_TEMPLATE, "post");
+  readPublicOperationAuthorizationActions(
+    operation,
+    "API contract job-create operation"
+  );
   if (
     !operationRequiresNmrHttpSignatures(operation) ||
     !hasRequiredContentDigestHeader(operation.parameters) ||
@@ -955,6 +960,16 @@ export function createJobCancellationContract(
       "API contract Job-cancellation operation must remain an exact signed bodyless mutation."
     );
   }
+  const authorizationActions = readPublicOperationAuthorizationActions(
+    operation,
+    "API contract Job-cancellation operation"
+  );
+  const [fingerprintAction] = authorizationActions;
+  if (authorizationActions.length !== 1 || fingerprintAction === undefined) {
+    throw new Error(
+      "API contract Job-cancellation operation must publish exactly one authorization action for request fingerprinting."
+    );
+  }
   const admitted = admitPublicApiOperation(operation, source);
   const certainty = requireMutationOutcomeCertainty(
     operation,
@@ -1016,6 +1031,7 @@ export function createJobCancellationContract(
     operation: Object.freeze(
       jsonApiOperation("PUT", JOB_CANCELLATION_PATH_TEMPLATE, admitted)
     ),
+    fingerprintAction,
     isDefinitiveRejectionStatus: (httpStatus: number) =>
       rejectedStatuses.includes(httpStatus)
   });
@@ -1030,14 +1046,14 @@ function admitJobDescriptionUpdateContractOperation(): AdmittedPublicApiOperatio
     JOB_DESCRIPTION_UPDATE_PATH_TEMPLATE,
     "patch"
   );
+  readPublicOperationAuthorizationActions(
+    operation,
+    "API contract Job-description update operation"
+  );
   requireMutationOutcomeCertainty(operation, "Job-description update", [200]);
   if (
     !operationRequiresNmrHttpSignatures(operation) ||
     operation["x-nmr-route-name"] !== "job_description_update" ||
-    requirePublicOperationAction(
-      JOB_DESCRIPTION_UPDATE_PATH_TEMPLATE,
-      "patch"
-    ) !== JOB_DESCRIPTION_UPDATE_ACTION ||
     operation["x-nmr-request-schema-id"] !==
       JOB_DESCRIPTION_UPDATE_REQUEST_SCHEMA_ID ||
     operation["x-nmr-response-schema-id"] !==
@@ -1242,7 +1258,6 @@ function admitJobReadContractOperation(): AdmittedPublicApiOperation {
   const operation = getContractGetOperation(JOB_READ_PATH_TEMPLATE, "job-read");
   if (
     operation["x-nmr-route-name"] !== "job_read" ||
-    requirePublicOperationAction(JOB_READ_PATH_TEMPLATE, "get").length === 0 ||
     operation["x-nmr-request-schema-id"] !== JOB_READ_REQUEST_SCHEMA_ID ||
     operation["x-nmr-response-schema-id"] !== JOB_READ_RESPONSE_SCHEMA_ID ||
     !operationRequiresNmrHttpSignatures(operation) ||
