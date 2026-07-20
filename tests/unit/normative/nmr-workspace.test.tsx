@@ -5055,6 +5055,9 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("blocks cancellation retry throughout credential replacement", async () => {
     const user = userEvent.setup();
+    const buildSigningMaterial = vi.fn<typeof buildRfc9421SigningMaterial>(
+      buildRfc9421SigningMaterial
+    );
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
       httpStatus: 200,
@@ -5066,6 +5069,7 @@ describe("NMR workspace credential and signed workflows", () => {
       message: "The response was lost."
     }));
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      buildSigningMaterial,
       runJobList,
       runJobCancellation
     }} />);
@@ -5085,8 +5089,10 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByText(
       "Finish or cancel credential replacement before retrying."
     )).toBeTruthy();
+    buildSigningMaterial.mockClear();
     retry.removeAttribute("disabled");
     fireEvent.click(retry);
+    expect(buildSigningMaterial).not.toHaveBeenCalled();
     expect(runJobCancellation).toHaveBeenCalledOnce();
     expect(screen.getByText(
       "Finish or cancel credential replacement before retrying."
@@ -6651,6 +6657,9 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("rejects retained-result reads until replacement membership settles", async () => {
     const user = userEvent.setup();
+    const buildSigningMaterial = vi.fn<typeof buildRfc9421SigningMaterial>(
+      buildRfc9421SigningMaterial
+    );
     const resultRef = testAnalysisResultRef("d".repeat(64));
     const listedResult = {
       analysisResultRef: resultRef,
@@ -6688,6 +6697,7 @@ describe("NMR workspace credential and signed workflows", () => {
       })
     );
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      buildSigningMaterial,
       runJobList,
       runJobAnalysisResultList,
       runJobAnalysisResultRead
@@ -6699,9 +6709,11 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
     await waitFor(() => expect(runJobAnalysisResultList).toHaveBeenCalledTimes(2));
+    buildSigningMaterial.mockClear();
     expect(open.disabled).toBe(true);
     open.removeAttribute("disabled");
     await user.click(open);
+    expect(buildSigningMaterial).not.toHaveBeenCalled();
     expect(runJobAnalysisResultRead).not.toHaveBeenCalled();
 
     finishRefresh({ status: "network-error", message: "Refresh failed." });
