@@ -13,9 +13,9 @@ import {
 } from "./generic-result-preview";
 import { formatByteCount } from "../../../ui/format-byte-count";
 import { decodeUtf8ResultText } from "./result-text";
-import { SmilesPostprocessing } from "./SmilesPostprocessing";
+import { SmilesBrowserTools } from "./SmilesBrowserTools";
 
-export function VerifiedResultPresentation({
+export function ResultPresentation({
   response,
   statusRef
 }: {
@@ -25,7 +25,7 @@ export function VerifiedResultPresentation({
   const bytes = useMemo(() => {
     const canonical = parseCanonicalBase64(response.canonicalResultBase64);
     if (canonical?.decodedByteLength !== response.resultByteLength) {
-      throw new Error("Verified AnalysisResult evidence is internally inconsistent.");
+      throw new Error("Downloaded AnalysisResult bytes are internally inconsistent.");
     }
     return canonicalBase64Bytes(canonical);
   }, [response.canonicalResultBase64, response.resultByteLength]);
@@ -68,37 +68,44 @@ export function VerifiedResultPresentation({
       ? download.url
       : undefined;
   return (
-    <div
-      ref={statusRef}
-      tabIndex={-1}
-      role="region"
-      aria-label="Verified result"
-      className="result-read-view"
-    >
-      <h4>Verified result</h4>
-      <p role="status">Integrity verified. SHA-256 and byte length match.</p>
-      <p>
-        {formatByteCount(response.resultByteLength)}. Preview is for reading;
-        download preserves the exact verified bytes.
-      </p>
-      <ResultPreview
-        preview={preview}
-        chosenKind={chosenKind}
-        onChoose={(kind) => setChoice({ sourceKey, kind })}
-      />
-      {downloadUrl === null ? (
-        <p role="status">Downloading exact results is not supported by this browser.</p>
-      ) : downloadUrl === undefined ? null : (
-        <a
-          href={downloadUrl}
-          download={verifiedResultFilename(response)}
-          className="secondary-button"
-        >
-          Download exact result
-        </a>
-      )}
-      <SmilesPostprocessing key={sourceKey} text={resultText} />
-    </div>
+    <>
+      <div
+        ref={statusRef}
+        tabIndex={-1}
+        role="region"
+        aria-label="Result content"
+        className="result-read-view"
+      >
+        <h4>Result content</h4>
+        <p role="status">
+          Downloaded bytes match the SHA-256 and byte length reported by the API.
+        </p>
+        <p>
+          {formatByteCount(response.resultByteLength)}. This is a byte check,
+          not scientific validation. Preview is for reading; the download
+          contains the same bytes fetched from the API.
+        </p>
+        <ResultPreview
+          preview={preview}
+          chosenKind={chosenKind}
+          onChoose={(kind) => setChoice({ sourceKey, kind })}
+        />
+        {downloadUrl === null ? (
+          <p role="status">
+            Downloading result bytes is not supported by this browser.
+          </p>
+        ) : downloadUrl === undefined ? null : (
+          <a
+            href={downloadUrl}
+            download={resultFilename(response)}
+            className="secondary-button"
+          >
+            Download result bytes
+          </a>
+        )}
+      </div>
+      <SmilesBrowserTools key={sourceKey} text={resultText} />
+    </>
   );
 }
 
@@ -117,7 +124,7 @@ function ResultPreview({
       <section className="result-preview" aria-label="Result preview">
         <h5>Preview unavailable</h5>
         <p>
-          This result is not valid UTF-8 text. Download the exact result to open
+          This result is not valid UTF-8 text. Download the result bytes to open
           it with another tool.
         </p>
       </section>
@@ -181,7 +188,7 @@ function ResultPreview({
         {selected.text}
       </pre>
       {selected.truncated ? (
-        <p>Preview truncated; download the exact result to inspect all verified bytes.</p>
+        <p>Preview truncated; download the result bytes to inspect all content.</p>
       ) : null}
     </section>
   );
@@ -217,7 +224,7 @@ function selectedPreviewKind(
   return choice?.sourceKey === sourceKey ? choice.kind : "formatted-json";
 }
 
-function verifiedResultFilename(response: JobAnalysisResultReadSuccess): string {
+function resultFilename(response: JobAnalysisResultReadSuccess): string {
   const identity = `${response.analysisResultRef}--${response.resultSchemaId}`
     .replace(/[^A-Za-z0-9._-]+/g, "-")
     .replace(/^-+|-+$/g, "");

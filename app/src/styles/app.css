@@ -724,9 +724,9 @@ h1 {
   background: #f7f9fa;
 }
 
-.result-postprocessing > :is(h5, p),
-.smiles-candidate-pane > :is(h6, p),
-.molecule-depiction > :is(h6, p) {
+.result-postprocessing > :is(h4, p),
+.smiles-candidate-pane > :is(h5, p),
+.molecule-depiction > :is(h5, p) {
   margin: 0;
 }
 

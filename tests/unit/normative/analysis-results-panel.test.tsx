@@ -117,7 +117,7 @@ describe("AnalysisResultsPanel", () => {
     const refresh = screen.getByRole("button", { name: "Refresh results" });
     expect(refresh.getAttribute("aria-disabled")).toBe("true");
     expect(refresh.getAttribute("aria-describedby"))
-      .toBe(screen.getByText("Select a Job to inspect accepted results.").id);
+      .toBe(screen.getByText("Select a Job to inspect its results.").id);
     refresh.focus();
     expect(document.activeElement).toBe(refresh);
     await user.click(refresh);
@@ -134,7 +134,7 @@ describe("AnalysisResultsPanel", () => {
         {...handlers}
       />
     );
-    expect(screen.getByText("No accepted results yet.")).toBeTruthy();
+    expect(screen.getByText("No results yet.")).toBeTruthy();
     expect(screen.queryByText(/complete|running/i)).toBeNull();
   });
 
@@ -210,7 +210,7 @@ describe("AnalysisResultsPanel", () => {
     expect(loading).toBe(loadMore);
     expect((loading as HTMLButtonElement).disabled).toBe(true);
     expect(document.activeElement).toBe(loading);
-    const open = screen.getByRole("button", { name: /Open result/ }) as HTMLButtonElement;
+    const open = screen.getByRole("button", { name: /View result/ }) as HTMLButtonElement;
     expect(open.disabled).toBe(false);
     await user.click(open);
     expect(onOpen).toHaveBeenCalledWith({ scope: JOB_SCOPE, item });
@@ -231,9 +231,9 @@ describe("AnalysisResultsPanel", () => {
     );
     expect(screen.getByRole("button", { name: "Refreshing results" })).toBeTruthy();
     expect(
-      screen.getByText("Refreshing accepted results; 1 previously verified shown.")
+      screen.getByText("Refreshing results; 1 already shown.")
     ).toBeTruthy();
-    const open = screen.getByRole("button", { name: /Open result/ }) as HTMLButtonElement;
+    const open = screen.getByRole("button", { name: /View result/ }) as HTMLButtonElement;
     expect(open.disabled).toBe(true);
     await user.click(open);
     expect(onOpen).not.toHaveBeenCalled();
@@ -250,7 +250,7 @@ describe("AnalysisResultsPanel", () => {
       />
     );
     expect(screen.getByRole("alert").textContent).toContain("Refresh failed.");
-    expect(screen.queryByText("No accepted results yet.")).toBeNull();
+    expect(screen.queryByText("No results yet.")).toBeNull();
   });
 
   it("does not render or retry result-list state from another Job scope", () => {
@@ -402,7 +402,7 @@ describe("AnalysisResultsPanel", () => {
     const { rerender } = render(
       <AnalysisResultsPanel {...props} readState={{ status: "idle" }} />
     );
-    await user.click(screen.getByRole("button", { name: /Open result/ }));
+    await user.click(screen.getByRole("button", { name: /View result/ }));
     rerender(<AnalysisResultsPanel {...props} readState={{
       status: "running",
       ...JOB_SCOPE,
@@ -415,7 +415,7 @@ describe("AnalysisResultsPanel", () => {
     }} />);
 
     expect(document.activeElement).toBe(
-      screen.getByText(/Integrity verified/).closest('[tabindex="-1"]')
+      screen.getByText(/Downloaded bytes match/).closest('[tabindex="-1"]')
     );
   });
 
@@ -438,7 +438,7 @@ describe("AnalysisResultsPanel", () => {
     const { rerender } = render(
       <AnalysisResultsPanel {...props} readState={{ status: "idle" }} />
     );
-    await user.click(screen.getByRole("button", { name: /Open result/ }));
+    await user.click(screen.getByRole("button", { name: /View result/ }));
     rerender(<AnalysisResultsPanel {...props} readState={{
       status: "running",
       ...JOB_SCOPE,
@@ -470,8 +470,10 @@ describe("AnalysisResultsPanel", () => {
         {...handlers}
       />
     );
-    expect(screen.getByText("Integrity verified. SHA-256 and byte length match.")).toBeTruthy();
-    expect(screen.getByRole("region", { name: "Verified result" })).toBeTruthy();
+    expect(screen.getByText(
+      "Downloaded bytes match the SHA-256 and byte length reported by the API."
+    )).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Result content" })).toBeTruthy();
     expect(screen.queryByText("Preview format")).toBeNull();
     const formattedChoice = screen.getByRole("tab", { name: "Formatted JSON" });
     const originalChoice = screen.getByRole("tab", { name: "Text" });
@@ -479,7 +481,7 @@ describe("AnalysisResultsPanel", () => {
     expect(screen.getByRole("tabpanel", { name: "Formatted JSON" }).textContent).toBe(
       '{\n  "spectrum": [\n    1.00,\n    2e0\n  ]\n}'
     );
-    const download = screen.getByRole("link", { name: "Download exact result" });
+    const download = screen.getByRole("link", { name: "Download result bytes" });
     const downloadHref = download.getAttribute("href");
     expect(download.getAttribute("download")).toMatch(/\.bin$/);
 
@@ -514,12 +516,14 @@ describe("AnalysisResultsPanel", () => {
       />
     );
 
-    const postprocessing = screen.getByRole("region", { name: "Postprocessing" });
+    const resultContent = screen.getByRole("region", { name: "Result content" });
+    const postprocessing = screen.getByRole("region", { name: "Browser tools" });
+    expect(resultContent.contains(postprocessing)).toBe(false);
     const candidates = screen.getAllByRole("button", { name: /C1=CC=CC=C1|N#CCCC/ });
     expect(candidates).toHaveLength(3);
-    expect(postprocessing.textContent).toContain("Select a candidate to depict it.");
+    expect(postprocessing.textContent).toContain("Select a candidate to draw it.");
     expect(await screen.findByRole("button", {
-      name: /3\. C1=CC=CC=C1 Browser comparison: Same structure, including specified stereochemistry: #1/
+      name: /3\. C1=CC=CC=C1 Browser parser match, including specified stereochemistry: #1/
     })).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "1. C1=CC=CC=C1" }));
@@ -529,7 +533,7 @@ describe("AnalysisResultsPanel", () => {
       "C1=CC=CC=C1",
       expect.any(SVGSVGElement)
     );
-    expect(screen.getByRole("img", { name: "Molecular structure" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Structure preview" })).toBeTruthy();
   });
 
   it("numbers occurrences and distinguishes stereo-aware from stereoless matches", async () => {
@@ -571,14 +575,14 @@ describe("AnalysisResultsPanel", () => {
     );
 
     const third = await screen.findByRole("button", {
-      name: /3\. C1=CC=CC=C1 Browser comparison: Same structure, including specified stereochemistry: #1/
+      name: /3\. C1=CC=CC=C1 Browser parser match, including specified stereochemistry: #1/
     });
     expect(third.textContent).toContain("≡ #1");
     expect(screen.getByRole("button", {
-      name: /6\. c1ccccc1 Browser comparison: Same structure, including specified stereochemistry: #1, #3/
+      name: /6\. c1ccccc1 Browser parser match, including specified stereochemistry: #1, #3/
     })).toBeTruthy();
     const seventh = screen.getByRole("button", {
-      name: /7\. C\[C@@H\]\(O\)C\(=O\)O Browser comparison: Same structure when stereochemistry is ignored: #4/
+      name: /7\. C\[C@@H\]\(O\)C\(=O\)O Browser parser match when stereochemistry is ignored: #4/
     });
     expect(seventh.textContent).toContain("≈ #4");
 
@@ -618,7 +622,7 @@ describe("AnalysisResultsPanel", () => {
       )} />
     );
     expect(await screen.findByRole("button", {
-      name: /3\. C1=CC=CC=C1 Browser comparison: Same structure/
+      name: /3\. C1=CC=CC=C1 Browser parser match/
     })).toBeTruthy();
 
     rerender(
@@ -626,7 +630,7 @@ describe("AnalysisResultsPanel", () => {
     );
 
     expect(screen.queryByRole("button", {
-      name: /Browser comparison: Same structure/
+      name: /Browser parser match/
     })).toBeNull();
     await waitFor(() => expect(
       screen.getAllByRole("button", { name: /^[1-3]\. / })
@@ -677,9 +681,9 @@ describe("AnalysisResultsPanel", () => {
     }));
 
     expect(await screen.findByText(
-      "The molecule renderer could not interpret this candidate."
+      "The structure preview could not interpret this candidate."
     )).toBeTruthy();
-    expect(screen.queryByRole("img", { name: "Molecular structure" })).toBeNull();
+    expect(screen.queryByRole("img", { name: "Structure preview" })).toBeNull();
   });
 
   it("refuses a candidate that is too large for safe browser depiction", async () => {
@@ -706,10 +710,10 @@ describe("AnalysisResultsPanel", () => {
     expect(await screen.findByText(
       "This candidate is too large to depict safely in the browser."
     )).toBeTruthy();
-    expect(screen.queryByRole("img", { name: "Molecular structure" })).toBeNull();
+    expect(screen.queryByRole("img", { name: "Structure preview" })).toBeNull();
   });
 
-  it("downloads exact verified binary bytes with a deterministic safe filename", async () => {
+  it("downloads the exact API result bytes with a deterministic safe filename", async () => {
     const { unmount } = render(
       <AnalysisResultsPanel
         currentJobScope={JOB_SCOPE}
@@ -724,7 +728,7 @@ describe("AnalysisResultsPanel", () => {
     expect(screen.queryByRole("tab")).toBeNull();
     expect(screen.queryByLabelText("Text preview")).toBeNull();
     expect(screen.queryByLabelText("Formatted JSON preview")).toBeNull();
-    const download = screen.getByRole("link", { name: "Download exact result" }) as HTMLAnchorElement;
+    const download = screen.getByRole("link", { name: "Download result bytes" }) as HTMLAnchorElement;
     expect(download.download).toMatch(/^analysis_result-sha256-[a-f0-9]+--nmr.result.v1\.bin$/);
     expect(new Uint8Array(await readBlob(createdBlob!))).toEqual(new Uint8Array([0xff, 0x00]));
     unmount();
@@ -762,7 +766,7 @@ describe("AnalysisResultsPanel", () => {
     await userEvent.setup().click(screen.getByRole("tab", { name: "Text" }));
     expect(screen.getByRole("tab", { name: "Text" }).getAttribute("aria-selected")).toBe("true");
     const firstLink = screen.getByRole("link", {
-      name: "Download exact result"
+      name: "Download result bytes"
     });
     expect(firstLink.getAttribute("href")).toBe("blob:verified-result-1");
 
@@ -789,7 +793,7 @@ describe("AnalysisResultsPanel", () => {
     );
 
     const secondLink = screen.getByRole("link", {
-      name: "Download exact result"
+      name: "Download result bytes"
     });
     expect(secondLink).not.toBe(firstLink);
     expect(secondLink.getAttribute("href")).toBe("blob:verified-result-2");
@@ -818,11 +822,11 @@ describe("AnalysisResultsPanel", () => {
 
     expect(
       screen.getByText(
-        "Downloading exact results is not supported by this browser."
+        "Downloading result bytes is not supported by this browser."
       )
     ).toBeTruthy();
     expect(
-      screen.queryByRole("link", { name: "Download exact result" })
+      screen.queryByRole("link", { name: "Download result bytes" })
     ).toBeNull();
   });
 
@@ -848,7 +852,7 @@ describe("AnalysisResultsPanel", () => {
 
     expect(createObjectUrl).not.toHaveBeenCalled();
     expect(screen.getByText(
-      "Downloading exact results is not supported by this browser."
+      "Downloading result bytes is not supported by this browser."
     )).toBeTruthy();
   });
 
@@ -872,7 +876,7 @@ describe("AnalysisResultsPanel", () => {
 
     expect(screen.getByLabelText("Text preview").textContent).toBe("plain result text");
     expect(screen.getByText(
-      "Downloading exact results is not supported by this browser."
+      "Downloading result bytes is not supported by this browser."
     )).toBeTruthy();
   });
 });
