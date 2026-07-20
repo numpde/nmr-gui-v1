@@ -5581,7 +5581,9 @@ function JobListResultView({
               onLoadMore(pageTarget);
             }}
           >
-            Retry jobs
+            {pageTarget?.kind === "continuation"
+              ? "Retry loading more jobs"
+              : "Retry jobs"}
           </button>
         </div>
       ) : null}
@@ -5590,7 +5592,11 @@ function JobListResultView({
           ? `Loading more Jobs; ${response?.jobs.length ?? 0} shown.`
           : jobList.status === "running"
             ? `Refreshing Jobs; ${response?.jobs.length ?? 0} previously verified shown.`
-            : failureMessage !== null && response !== null
+            : failureMessage !== null &&
+                response !== null &&
+                pageTarget?.kind === "continuation"
+              ? `${response.jobs.length} Job${response.jobs.length === 1 ? "" : "s"} shown; the next page has not loaded.`
+              : failureMessage !== null && response !== null
               ? `Refresh failed; ${response.jobs.length} previously verified Job${response.jobs.length === 1 ? "" : "s"} shown.`
               : `${response?.jobs.length ?? 0} Job${response?.jobs.length === 1 ? "" : "s"} shown.`}
       </p>

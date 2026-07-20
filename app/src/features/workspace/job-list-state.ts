@@ -58,6 +58,8 @@ export type JobListReadTarget = ReadTarget<
 type JobListTransitionResult =
   | Extract<JobListResult, { status: "success" }>
   | DiscoveryFailure;
+const JOB_LIST_REFRESH_INTERRUPTED_MESSAGE =
+  "Job refresh was interrupted after cancellation committed. Refresh Jobs to confirm the current list.";
 type JobListFailure = ProjectRequestScope & RetainedJobPage & (
   | { status: "invalid"; message: string }
   | { status: "authentication-failure"; httpStatus: 401; title: string }
@@ -327,33 +329,44 @@ export function markRetainedJobCancelled(
   if (state.status === "idle") return state;
   const response = state.response;
   if (response === null || response === undefined) {
-    return state.status === "running" ? { status: "idle" } : state;
+    return state.status === "running"
+      ? {
+          status: "invalid",
+          apiOrigin: state.apiOrigin,
+          credentialRevision: state.credentialRevision,
+          principalRef: state.principalRef,
+          projectRef: state.projectRef,
+          message: JOB_LIST_REFRESH_INTERRUPTED_MESSAGE,
+          cursorHistory: state.cursorHistory
+        }
+      : state;
   }
   const jobs = Object.freeze(response.jobs.map((job) =>
     job.jobRef === jobRef ? cancelledJobSnapshot(job) : job
   ));
   const patchedResponse = Object.freeze({ ...response, jobs });
   if (state.status === "running") {
-    return state.loadingCursor !== undefined
+    const scope = {
+      apiOrigin: state.apiOrigin,
+      credentialRevision: state.credentialRevision,
+      principalRef: state.principalRef,
+      projectRef: state.projectRef
+    };
+    return state.loadingCursor === undefined
       ? {
-          status: "success",
-          apiOrigin: state.apiOrigin,
-          credentialRevision: state.credentialRevision,
-          principalRef: state.principalRef,
-          projectRef: state.projectRef,
-          httpStatus: 200,
+          status: "invalid",
+          ...scope,
+          message: JOB_LIST_REFRESH_INTERRUPTED_MESSAGE,
           response: patchedResponse,
           cursorHistory: state.cursorHistory
         }
       : {
           status: "invalid",
-          apiOrigin: state.apiOrigin,
-          credentialRevision: state.credentialRevision,
-          principalRef: state.principalRef,
-          projectRef: state.projectRef,
+          ...scope,
           message:
-            "Job refresh was interrupted after cancellation committed. Refresh Jobs before another lifecycle action.",
+            "Loading more Jobs was interrupted after cancellation committed. Retry loading more Jobs to continue.",
           response: patchedResponse,
+          retryCursor: state.loadingCursor,
           cursorHistory: state.cursorHistory
         };
   }

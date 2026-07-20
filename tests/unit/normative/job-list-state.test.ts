@@ -282,6 +282,48 @@ describe("Job-list state authority", () => {
     }
     expect(cancelled.response.jobs[0]?.state).toBe("cancelled");
     expect(Object.isFrozen(cancelled.response.jobs[0])).toBe(true);
+
+    const interruptedPage = markRetainedJobCancelled(
+      runningJobList(SCOPE, state.response, [], CURSOR),
+      knownJob.jobRef
+    );
+    expect(interruptedPage).toMatchObject({
+      status: "invalid",
+      response: { jobs: [{ state: "cancelled" }] },
+      retryCursor: CURSOR,
+      cursorHistory: []
+    });
+    expect("httpStatus" in interruptedPage).toBe(false);
+    expect(isCurrentJobList(interruptedPage, SCOPE)).toBe(false);
+    expect(retainedJobObservation(interruptedPage, SCOPE)).toBe("current");
+    expect(jobListPageTarget(interruptedPage)).toEqual({
+      kind: "continuation",
+      scope: SCOPE,
+      cursor: CURSOR,
+      consumedCursors: []
+    });
+
+    const interruptedRefresh = markRetainedJobCancelled(
+      runningJobList(SCOPE, state.response, []),
+      knownJob.jobRef
+    );
+    expect(interruptedRefresh).toMatchObject({
+      status: "invalid",
+      response: { jobs: [{ state: "cancelled" }] },
+      cursorHistory: []
+    });
+    expect("retryCursor" in interruptedRefresh).toBe(false);
+
+    const interruptedInitialList = markRetainedJobCancelled(
+      runningJobList(SCOPE, null, []),
+      knownJob.jobRef
+    );
+    expect(interruptedInitialList).toMatchObject({
+      status: "invalid",
+      cursorHistory: []
+    });
+    expect("response" in interruptedInitialList).toBe(false);
+    expect(jobListPageTarget(interruptedInitialList)).toBeUndefined();
     expect(mergeRetainedJobSnapshot(
       state,
       { ...knownJob, jobRef: requireJobRef("other Job", "job:other") }

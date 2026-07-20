@@ -4396,7 +4396,9 @@ describe("NMR workspace credential and signed workflows", () => {
     ).toBeTruthy();
     await user.click(screen.getByLabelText(/job:first/));
     expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Retry jobs" }));
+    await user.click(screen.getByRole("button", {
+      name: "Retry loading more jobs"
+    }));
     await waitFor(() => expect(screen.getByText("2 Jobs shown.")).toBeTruthy());
     expect(buildJobListUrl).toHaveBeenNthCalledWith(3, expect.anything(), {
       projectRef: testProjectRef("project:alpha"),
@@ -4797,6 +4799,105 @@ describe("NMR workspace credential and signed workflows", () => {
     });
     await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
     expect(screen.getByText(/Status: Cancelled/)).toBeTruthy();
+  });
+
+  it("preserves an interrupted Job-page retry after cancellation commits", async () => {
+    const user = userEvent.setup();
+    let continuationSignal: AbortSignal | undefined;
+    let resolveContinuation!: (result: JobListResult) => void;
+    let resolveCancellation!: (result: JobCancellationResult) => void;
+    const listed = jobItem("job:first");
+    const runJobList = vi
+      .fn<(request: SignedJobListRequest) => Promise<JobListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse(
+          "project:alpha",
+          [listed],
+          testJobListCursor("page_two")
+        )
+      })
+      .mockImplementationOnce((request) => {
+        continuationSignal = request.signal;
+        return new Promise((resolve) => { resolveContinuation = resolve; });
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse(
+          "project:alpha",
+          [jobItem("job:second")],
+          null
+        )
+      });
+    const runJobCancellation = vi.fn(
+      () => new Promise<JobCancellationResult>((resolve) => {
+        resolveCancellation = resolve;
+      })
+    );
+    const buildJobListUrl = vi.fn((_client, query) => {
+      const search = new URLSearchParams({
+        project_ref: query.projectRef,
+        limit: String(query.limit)
+      });
+      if (query.cursor !== undefined) search.set("cursor", query.cursor);
+      return `https://api.example.test/v1/jobs?${search}`;
+    });
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobCancellation,
+      buildJobListUrl
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
+    await user.click(screen.getByRole("button", {
+      name: /Confirm cancellation for job:first/
+    }));
+    await waitFor(() => expect(runJobCancellation).toHaveBeenCalledOnce());
+    await user.click(screen.getByRole("button", { name: "Load more jobs" }));
+    await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
+
+    resolveCancellation({
+      status: "committed",
+      httpStatus: 201,
+      response: validJobCancellationResponse("job:first")
+    });
+
+    await waitFor(() => expect(screen.getByText(/Status: Cancelled/)).toBeTruthy());
+    expect(continuationSignal?.aborted).toBe(true);
+    expect(screen.getByText(
+      /Loading more Jobs was interrupted after cancellation committed/
+    )).toBeTruthy();
+    expect(screen.getByText(/the next page has not loaded/)).toBeTruthy();
+
+    await act(async () => {
+      resolveContinuation({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse(
+          "project:alpha",
+          [listed, jobItem("job:stale")],
+          null
+        )
+      });
+    });
+    expect(screen.getByText(/Status: Cancelled/)).toBeTruthy();
+    expect(screen.queryByLabelText(/job:stale/)).toBeNull();
+
+    await user.click(screen.getByRole("button", {
+      name: "Retry loading more jobs"
+    }));
+    await waitFor(() => expect(screen.getByText("2 Jobs shown.")).toBeTruthy());
+    expect(screen.getByText(/Status: Cancelled/)).toBeTruthy();
+    expect(buildJobListUrl).toHaveBeenNthCalledWith(3, expect.anything(), {
+      projectRef: testProjectRef("project:alpha"),
+      limit: 100,
+      cursor: "page_two"
+    });
   });
 
   it("blocks cancellation retry throughout credential replacement", async () => {
