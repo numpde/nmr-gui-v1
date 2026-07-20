@@ -29,6 +29,7 @@ import {
 import type { ProjectRequestScope } from "../../../src/features/workspace/project-request-scope";
 import { testAnalysisResultListCursor } from "../helpers/list-cursor-token";
 import { testResultSchemaId } from "../helpers/result-schema-id";
+import { testCanonicalBase64 } from "../helpers/canonical-base64";
 
 const PROJECT_SCOPE = {
   apiOrigin: "https://api.example.test",
@@ -197,7 +198,7 @@ describe("AnalysisResult Job authority", () => {
     expect(update.rejection?.cause).toBe("malformed-response");
   });
 
-  it("rejects a cursor cycle without replacing verified results", () => {
+  it("rejects a cursor cycle without replacing retained results", () => {
     const first = testAnalysisResultListCursor("page_one");
     const second = testAnalysisResultListCursor("page_two");
     const update = analysisResultListUpdateFromResult({
@@ -231,7 +232,7 @@ describe("AnalysisResult Job authority", () => {
         resultFingerprint: ITEM.resultFingerprint,
         resultByteLength: ITEM.resultByteLength + 1,
         createdAt: ITEM.createdAt,
-        canonicalResultBase64: "eA=="
+        canonicalResultBase64: testCanonicalBase64("eA==")
       }
     }, JOB_SCOPE, ITEM);
 

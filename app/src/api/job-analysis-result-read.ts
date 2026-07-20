@@ -1,6 +1,7 @@
 import {
   canonicalBase64Bytes,
-  parseCanonicalBase64
+  parseCanonicalBase64,
+  type CanonicalBase64
 } from "../protocol/canonical-base64";
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
@@ -59,7 +60,7 @@ export type ExpectedAnalysisResultRead = Readonly<{
 
 export type JobAnalysisResultReadSuccess = Readonly<ExpectedAnalysisResultRead & {
   schemaId: typeof JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID;
-  canonicalResultBase64: string;
+  canonicalResultBase64: CanonicalBase64;
 }>;
 
 export type JobAnalysisResultReadResult =
@@ -175,7 +176,7 @@ async function decodeSuccess(
       resultFingerprint: value.result_fingerprint,
       resultByteLength: value.result_byte_length,
       createdAt: value.created_at,
-      canonicalResultBase64: canonicalResult.encoded
+      canonicalResultBase64: canonicalResult
     })
   });
 }

@@ -2,10 +2,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import type { KeyboardEvent, RefObject } from "react";
 
 import type { JobAnalysisResultReadSuccess } from "../../../api/job-analysis-result-read";
-import {
-  canonicalBase64Bytes,
-  parseCanonicalBase64
-} from "../../../protocol/canonical-base64";
+import { canonicalBase64Bytes } from "../../../protocol/canonical-base64";
 import {
   prepareResultPreview,
   type PreparedResultPreview,
@@ -22,13 +19,11 @@ export function ResultPresentation({
   response: JobAnalysisResultReadSuccess;
   statusRef: RefObject<HTMLDivElement>;
 }) {
-  const bytes = useMemo(() => {
-    const canonical = parseCanonicalBase64(response.canonicalResultBase64);
-    if (canonical?.decodedByteLength !== response.resultByteLength) {
-      throw new Error("Downloaded AnalysisResult bytes are internally inconsistent.");
-    }
-    return canonicalBase64Bytes(canonical);
-  }, [response.canonicalResultBase64, response.resultByteLength]);
+  const resultEncoding = response.canonicalResultBase64.encoded;
+  const bytes = useMemo(
+    () => canonicalBase64Bytes(response.canonicalResultBase64),
+    [resultEncoding]
+  );
   const resultText = useMemo(() => decodeUtf8ResultText(bytes), [bytes]);
   const preview = useMemo(() => prepareResultPreview(resultText), [resultText]);
   const sourceKey = `${response.analysisResultRef}:${response.resultFingerprint}`;
@@ -47,7 +42,7 @@ export function ResultPresentation({
       typeof URL.createObjectURL !== "function" ||
       typeof URL.revokeObjectURL !== "function"
     ) {
-      setDownload({ source: response.canonicalResultBase64, url: null });
+      setDownload({ source: resultEncoding, url: null });
       return;
     }
     let url: string;
@@ -56,15 +51,15 @@ export function ResultPresentation({
         new Blob([bytes.buffer], { type: "application/octet-stream" })
       );
     } catch {
-      setDownload({ source: response.canonicalResultBase64, url: null });
+      setDownload({ source: resultEncoding, url: null });
       return;
     }
-    setDownload({ source: response.canonicalResultBase64, url });
+    setDownload({ source: resultEncoding, url });
     return () => URL.revokeObjectURL(url);
-  }, [bytes, response.canonicalResultBase64]);
+  }, [bytes, resultEncoding]);
 
   const downloadUrl =
-    download?.source === response.canonicalResultBase64
+    download?.source === resultEncoding
       ? download.url
       : undefined;
   return (

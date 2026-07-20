@@ -3,9 +3,12 @@ export const CANONICAL_BASE64_PATTERN =
 
 const CANONICAL_BASE64_RE = new RegExp(CANONICAL_BASE64_PATTERN);
 
+declare const canonicalBase64Brand: unique symbol;
+
 export type CanonicalBase64 = Readonly<{
   encoded: string;
   decodedByteLength: number;
+  [canonicalBase64Brand]: true;
 }>;
 
 export function parseCanonicalBase64(
@@ -22,7 +25,7 @@ export function parseCanonicalBase64(
   return Object.freeze({
     encoded: value,
     decodedByteLength: (value.length / 4) * 3 - padding
-  });
+  }) as CanonicalBase64;
 }
 
 export function canonicalBase64Bytes(value: CanonicalBase64): Uint8Array {

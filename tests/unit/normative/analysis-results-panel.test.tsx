@@ -13,6 +13,7 @@ import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import { requireProjectRef } from "../../../src/api/project-ref";
 import { testAnalysisResultListCursor } from "../helpers/list-cursor-token";
 import { testResultSchemaId } from "../helpers/result-schema-id";
+import { testCanonicalBase64 } from "../helpers/canonical-base64";
 import {
   AnalysisResultsPanel
 } from "../../../src/features/workspace/AnalysisResultsPanel";
@@ -87,7 +88,7 @@ beforeEach(() => {
     configurable: true,
     value: vi.fn((blob: Blob) => {
       createdBlob = blob;
-      return "blob:verified-result";
+      return "blob:result-bytes";
     })
   });
   Object.defineProperty(URL, "revokeObjectURL", {
@@ -732,10 +733,10 @@ describe("AnalysisResultsPanel", () => {
     expect(download.download).toMatch(/^analysis_result-sha256-[a-f0-9]+--nmr.result.v1\.bin$/);
     expect(new Uint8Array(await readBlob(createdBlob!))).toEqual(new Uint8Array([0xff, 0x00]));
     unmount();
-    expect(revokeObjectUrl).toHaveBeenCalledWith("blob:verified-result");
+    expect(revokeObjectUrl).toHaveBeenCalledWith("blob:result-bytes");
   });
 
-  it("never reuses a prior result download link for new verified bytes", async () => {
+  it("never reuses a prior download link for different result bytes", async () => {
     const firstBytes = new TextEncoder().encode('{"first":1}');
     const secondBytes = new TextEncoder().encode('{"second":2}');
     const createdBlobs: Blob[] = [];
@@ -743,7 +744,7 @@ describe("AnalysisResultsPanel", () => {
       if (!(value instanceof Blob)) throw new Error("Expected a result Blob.");
       const blob = value;
       createdBlobs.push(blob);
-      return `blob:verified-result-${createdBlobs.length}`;
+      return `blob:result-bytes-${createdBlobs.length}`;
     });
     const props = {
       currentJobScope: JOB_SCOPE,
@@ -768,7 +769,7 @@ describe("AnalysisResultsPanel", () => {
     const firstLink = screen.getByRole("link", {
       name: "Download result bytes"
     });
-    expect(firstLink.getAttribute("href")).toBe("blob:verified-result-1");
+    expect(firstLink.getAttribute("href")).toBe("blob:result-bytes-1");
 
     rerender(
       <AnalysisResultsPanel
@@ -796,12 +797,12 @@ describe("AnalysisResultsPanel", () => {
       name: "Download result bytes"
     });
     expect(secondLink).not.toBe(firstLink);
-    expect(secondLink.getAttribute("href")).toBe("blob:verified-result-2");
-    expect(revokeObjectUrl).toHaveBeenCalledWith("blob:verified-result-1");
+    expect(secondLink.getAttribute("href")).toBe("blob:result-bytes-2");
+    expect(revokeObjectUrl).toHaveBeenCalledWith("blob:result-bytes-1");
     expect(screen.getByRole("tab", { name: "Formatted JSON" }).getAttribute("aria-selected")).toBe("true");
   });
 
-  it("states when verified-result downloads are unsupported", () => {
+  it("states when result-byte downloads are unsupported", () => {
     Object.defineProperty(URL, "createObjectURL", {
       configurable: true,
       value: undefined
@@ -830,7 +831,7 @@ describe("AnalysisResultsPanel", () => {
     ).toBeNull();
   });
 
-  it("does not allocate a verified-result URL without a release capability", () => {
+  it("does not allocate a result download URL without a release capability", () => {
     const createObjectUrl = vi.mocked(URL.createObjectURL);
     Object.defineProperty(URL, "revokeObjectURL", {
       configurable: true,
@@ -856,7 +857,7 @@ describe("AnalysisResultsPanel", () => {
     )).toBeTruthy();
   });
 
-  it("keeps verified results visible when Blob URL allocation fails", () => {
+  it("keeps result content visible when Blob URL allocation fails", () => {
     vi.mocked(URL.createObjectURL).mockImplementation(() => {
       throw new DOMException("Blob URL allocation denied.", "NotSupportedError");
     });
@@ -893,9 +894,9 @@ function readSuccess(
     resultFingerprint: item.resultFingerprint,
     resultByteLength: bytes.byteLength,
     createdAt: item.createdAt,
-    canonicalResultBase64: btoa(
+    canonicalResultBase64: testCanonicalBase64(btoa(
       Array.from(bytes, (byte) => String.fromCharCode(byte)).join("")
-    ),
+    )),
     ...overrides
   };
 }
