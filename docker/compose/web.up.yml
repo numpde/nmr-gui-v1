@@ -2,6 +2,7 @@ services:
   web:
     image: ${WEB_IMAGE:?missing_WEB_IMAGE}
     pull_policy: never
+    restart: unless-stopped
     read_only: true
     init: true
     security_opt:
