@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import type { JobListItem } from "../../../src/api/job-list";
+import { JOB_READ_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import { requireJobDescription } from "../../../src/api/job-description";
 import { requireJobRef } from "../../../src/api/job-ref";
+import {
+  jobSpecificationFingerprint,
+  requireJobSpecification
+} from "../../../src/api/job-specification";
 import { requireOperationRef } from "../../../src/api/operation-ref";
 import { requireProjectRef } from "../../../src/api/project-ref";
 import {
@@ -11,6 +16,7 @@ import {
   reselectJobSnapshot,
   replaceSelectedJobSnapshot,
   retainSelectedJobObservation,
+  selectJobRead,
   selectJobSnapshot
 } from "../../../src/features/workspace/selected-job-state";
 
@@ -43,6 +49,30 @@ describe("selected Job state", () => {
 
     expect(selected?.target.selection).toBe(selected?.snapshot?.jobRef);
     expect(selected?.target.scope).toBe(scope);
+  });
+
+  it("retains validated Job-read detail across matching list refreshes", async () => {
+    const specification = requireJobSpecification(
+      "test analysis input",
+      "13 C atoms; 1H NMR peaks at 7.4 and 3.2 ppm"
+    );
+    const readJob = job({
+      specificationFingerprint: await jobSpecificationFingerprint(specification)
+    });
+    const selected = selectJobRead(scope, {
+      schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
+      job: readJob,
+      specification
+    });
+    const refreshed = job({
+      specificationFingerprint: readJob.specificationFingerprint,
+      description: requireJobDescription("test description", "Updated")
+    });
+
+    const reconciled = reconcileSelectedJob(selected, scope, [refreshed]).state;
+
+    expect(reconciled?.snapshot).toBe(refreshed);
+    expect(reconciled?.specification).toBe(specification);
   });
 
   it("retains the entity when a collection observation omits it", () => {

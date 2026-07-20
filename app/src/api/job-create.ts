@@ -19,10 +19,7 @@ import {
   parseJobCreateBody,
   type JobCreateRequestBody
 } from "./contract";
-import {
-  jobCreateFingerprints,
-  type JobCreateFingerprints
-} from "./job-create-identity";
+import { jobSpecificationFingerprint } from "./job-specification";
 import {
   isAnalysisKindRef,
   type AnalysisKindRef
@@ -103,8 +100,7 @@ export async function runJobCreate(
   const expectedActorRef = request.expectedActorRef;
   const result = await executeSignedJsonFetch(
     request,
-    operation.method,
-    operation.maxResponseBytes,
+    operation,
     fetchImpl
   );
   if (result.kind === "response") {
@@ -193,9 +189,12 @@ async function decodeJobCreateSuccess(
     expectedActorRef
   );
   if (response === undefined) return malformedSuccess(httpStatus);
-  let expectedFingerprints: JobCreateFingerprints;
+  // OpenAPI no longer publishes the request-fingerprint algorithm. The
+  // specification fingerprint is the only receipt identity the GUI can derive.
+  let expectedSpecificationFingerprint: Sha256Fingerprint;
   try {
-    expectedFingerprints = await jobCreateFingerprints(expectedRequest);
+    expectedSpecificationFingerprint =
+      await jobSpecificationFingerprint(expectedRequest.specification);
   } catch (error) {
     if (error instanceof Sha256FingerprintUnavailableError) {
       return responseProcessingFailure(httpStatus);
@@ -203,9 +202,7 @@ async function decodeJobCreateSuccess(
     throw error;
   }
   if (
-    response.requestFingerprint !== expectedFingerprints.requestFingerprint ||
-    response.specificationFingerprint !==
-      expectedFingerprints.specificationFingerprint
+    response.specificationFingerprint !== expectedSpecificationFingerprint
   ) return malformedSuccess(httpStatus);
   return Object.freeze({ status: "committed", httpStatus, response });
 }

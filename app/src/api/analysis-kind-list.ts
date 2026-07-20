@@ -81,8 +81,7 @@ export async function runAnalysisKindList(
   const requestScope = parseAnalysisKindListRequestUrl(request.signedRequest.url);
   const result = await executeSignedJsonFetch(
     request,
-    operation.method,
-    operation.maxResponseBytes,
+    operation,
     fetchImpl
   );
   if (result.kind === "response") {

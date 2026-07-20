@@ -1,4 +1,6 @@
 import type { JobListItem } from "../../api/job-list";
+import type { JobReadSuccess } from "../../api/job-read";
+import type { JobSpecification } from "../../api/job-specification";
 import {
   cancelledJobSnapshot,
   reconcileJobSnapshot
@@ -15,6 +17,7 @@ import {
 export type SelectedJob = Readonly<{
   target: JobSelectionTarget;
   snapshot: JobListItem;
+  specification?: JobSpecification;
   observation: "current" | "retained" | "conflicted";
 }>;
 
@@ -36,6 +39,17 @@ export function selectJobSnapshot(
     snapshot,
     observation
   });
+}
+
+/** Admit exact detail from a Job-read result already validated by `runJobRead`. */
+export function selectJobRead(
+  scope: ProjectRequestScope,
+  response: JobReadSuccess
+): SelectedJobState {
+  const selected = selectJobSnapshot(scope, response.job);
+  return selected === undefined
+    ? undefined
+    : Object.freeze({ ...selected, specification: response.specification });
 }
 
 export function reconcileSelectedJob(
@@ -103,7 +117,7 @@ export function reselectJobSnapshot(
   }
   return candidate.observation === "retained"
     ? retainSelectedJobObservation(current, candidate.target.scope)
-    : replaceSelectedJobSnapshot(current, candidate.snapshot);
+    : mergeSelectedJob(current, candidate);
 }
 
 export function replaceSelectedJobSnapshot(
@@ -121,6 +135,22 @@ export function replaceSelectedJobSnapshot(
     ...current,
     snapshot: reconciled,
     observation: "current"
+  });
+}
+
+function mergeSelectedJob(
+  current: SelectedJobState,
+  candidate: Exclude<SelectedJobState, undefined>
+): SelectedJobState {
+  const reconciled = replaceSelectedJobSnapshot(current, candidate.snapshot);
+  if (
+    reconciled === undefined ||
+    reconciled.observation === "conflicted" ||
+    candidate.specification === undefined
+  ) return reconciled;
+  return Object.freeze({
+    ...reconciled,
+    specification: candidate.specification
   });
 }
 

@@ -13,7 +13,7 @@ const projectRef = (value: string) => requireProjectRef("Test project", value);
 
 describe("job-list API contract helper", () => {
   it("selects the contract-owned signed bodyless Job-list operation", () => {
-    expect(getJobListOperation()).toEqual({
+    expect(getJobListOperation()).toMatchObject({
       method: "GET",
       pathTemplate: "/v1/jobs",
       maxResponseBytes: 262_144

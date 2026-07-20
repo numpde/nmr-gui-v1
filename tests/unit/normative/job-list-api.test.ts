@@ -599,8 +599,8 @@ describe("job-list API transport", () => {
         new Response(
           JSON.stringify({
             status: 401,
-            title: "Invalid signature",
-            type: "urn:nmr-api:problem:invalid-signature",
+            title: "Request authentication failed",
+            type: "urn:nmr-api:problem:authentication-failed",
             instance: "urn:nmr-api:request:req-401",
             request_id: "req-401"
           }),
@@ -632,7 +632,12 @@ describe("job-list API transport", () => {
     ).resolves.toEqual({
       status: "authentication-failure",
       httpStatus: 401,
-      problem: { status: 401, title: "Invalid signature", type: "urn:nmr-api:problem:invalid-signature", requestId: "req-401" },
+      problem: {
+        status: 401,
+        title: "Request authentication failed",
+        type: "urn:nmr-api:problem:authentication-failed",
+        requestId: "req-401"
+      },
       problemSource: "problem-json"
     });
     await expect(

@@ -9,7 +9,7 @@ export type JobCreateObservationState =
   | {
       status: "not-visible";
       attempt: PreparedJobCreateAttempt;
-      httpStatus: 403 | 404;
+      httpStatus: 404;
       message: string;
     }
   | {
@@ -37,14 +37,23 @@ export function jobCreateObservationFromFailure(
   attempt: PreparedJobCreateAttempt,
   failure: Readonly<{ httpStatus?: number; message: string }>
 ): JobCreateObservationState {
-  if (failure.httpStatus === 403 || failure.httpStatus === 404) {
+  if (failure.httpStatus === 404) {
     return {
       status: "not-visible",
       attempt,
       httpStatus: failure.httpStatus,
       message:
-        `No Job is visible for this reference (${failure.httpStatus}). ` +
-        "That does not confirm whether the submission was accepted."
+        `No Job was found (${failure.httpStatus}). The submission response ` +
+        "was interrupted, so the Job may still appear."
+    };
+  }
+  if (failure.httpStatus === 403) {
+    return {
+      status: "failure",
+      attempt,
+      message:
+        "The Job could not be checked (403). This credential is not " +
+        "authorized to determine whether it exists."
     };
   }
   return { status: "failure", attempt, message: failure.message };
@@ -119,12 +128,12 @@ export function jobCreateObservationBlockedMessage(
 ): string {
   switch (decision.reason) {
     case "api-origin":
-      return `Restore ${new URL(decision.attempt.url).origin} to check this Job reference.`;
+      return `Restore ${new URL(decision.attempt.url).origin} to check whether the Job was created.`;
     case "actor":
-      return `Import a credential for ${decision.attempt.actorRef} to check this Job reference.`;
+      return `Import a credential for ${decision.attempt.actorRef} to check whether the Job was created.`;
     case "credential-import":
-      return "Finish or cancel credential replacement before checking this Job reference.";
+      return "Finish or cancel credential replacement before checking whether the Job was created.";
     case "credential":
-      return "Wait for the signing credential to become ready before checking this Job reference.";
+      return "Wait for the signing credential to become ready before checking whether the Job was created.";
   }
 }

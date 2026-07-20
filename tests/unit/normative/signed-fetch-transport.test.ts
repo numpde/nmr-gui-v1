@@ -8,6 +8,10 @@ import {
   type SignedGetRequest
 } from "../../../src/api/signed-fetch-transport";
 import {
+  getAuthenticationVerificationOperation,
+  getJobListOperation
+} from "../../../src/api/contract";
+import {
   signedTestGet,
   signedTestPatch,
   signedTestPost,
@@ -29,8 +33,11 @@ function executeSignedJsonFetch(
 ) {
   return executeSignedJsonFetchWithMethod(
     signedRequest,
-    signedRequest.signedRequest.method,
-    options.maxResponseBytes ?? TEST_MAX_RESPONSE_BYTES,
+    {
+      ...getJobListOperation(),
+      method: signedRequest.signedRequest.method,
+      maxResponseBytes: options.maxResponseBytes ?? TEST_MAX_RESPONSE_BYTES
+    },
     fetchImpl
   );
 }
@@ -42,8 +49,11 @@ function executeSignedNoContentFetch(
 ) {
   return executeSignedNoContentFetchWithMethod(
     signedRequest,
-    signedRequest.signedRequest.method,
-    success,
+    {
+      ...getAuthenticationVerificationOperation(),
+      method: signedRequest.signedRequest.method,
+      success
+    },
     fetchImpl
   );
 }
@@ -74,15 +84,21 @@ describe("signed fetch transport", () => {
     const fetchImpl = vi.fn();
     await expect(executeSignedJsonFetchWithMethod(
       request(),
-      "PUT",
-      TEST_MAX_RESPONSE_BYTES,
+      {
+        ...getJobListOperation(),
+        method: "PUT",
+        maxResponseBytes: TEST_MAX_RESPONSE_BYTES
+      },
       fetchImpl
     )).rejects.toThrow("method must match");
     const put = await signedTestPut("https://api.example.test/v1/jobs");
     await expect(executeSignedJsonFetchWithMethod(
       put,
-      "POST",
-      TEST_MAX_RESPONSE_BYTES,
+      {
+        ...getJobListOperation(),
+        method: "POST",
+        maxResponseBytes: TEST_MAX_RESPONSE_BYTES
+      },
       fetchImpl
     )).rejects.toThrow("method must match");
     expect(fetchImpl).not.toHaveBeenCalled();
@@ -210,11 +226,11 @@ describe("signed fetch transport", () => {
   it("preserves actionable detail only for an input Problem status", async () => {
     const response = new Response(JSON.stringify({
       status: 400,
-      title: "Invalid request input",
-      type: "urn:nmr-api:problem:invalid-input",
+      title: "Bad request",
+      type: "urn:nmr-api:problem:bad-request",
       instance: "urn:nmr-api:request:req-400",
       request_id: "req-400",
-      code: "invalid_project_ref",
+      code: "job_list_request_invalid",
       detail: "project_ref must identify a visible Project."
     }), {
       status: 400,
@@ -232,7 +248,7 @@ describe("signed fetch transport", () => {
       httpStatus: 400,
       problem: {
         status: 400,
-        code: "invalid_project_ref",
+        code: "job_list_request_invalid",
         detail: "project_ref must identify a visible Project."
       }
     });
@@ -241,8 +257,8 @@ describe("signed fetch transport", () => {
   it("keeps a definitive Problem while reporting cache-policy drift", async () => {
     const response = new Response(JSON.stringify({
       status: 403,
-      title: "Denied",
-      type: "urn:nmr-api:problem:denied",
+      title: "Authorization denied",
+      type: "urn:nmr-api:problem:authorization-denied",
       instance: "urn:nmr-api:request:req-403",
       request_id: "req-403"
     }), {
@@ -261,8 +277,8 @@ describe("signed fetch transport", () => {
       problemSource: "problem-json",
       problem: {
         status: 403,
-        title: "Denied",
-        type: "urn:nmr-api:problem:denied",
+        title: "Authorization denied",
+        type: "urn:nmr-api:problem:authorization-denied",
         requestId: "req-403"
       },
       contractIssues: ["cache-control"]
@@ -311,8 +327,8 @@ describe("signed fetch transport", () => {
     async (headerRequestId, bodyRequestId) => {
       const response = new Response(JSON.stringify({
         status: 403,
-        title: "Denied",
-        type: "urn:nmr-api:problem:denied",
+        title: "Authorization denied",
+        type: "urn:nmr-api:problem:authorization-denied",
         instance: "urn:nmr-api:request:req-403",
         request_id: bodyRequestId
       }), {
@@ -342,8 +358,8 @@ describe("signed fetch transport", () => {
   ])("reports an undeclared Problem field: %j", async (field) => {
     const response = new Response(JSON.stringify({
       status: 403,
-      title: "Denied",
-      type: "urn:nmr-api:problem:denied",
+      title: "Authorization denied",
+      type: "urn:nmr-api:problem:authorization-denied",
       instance: "urn:nmr-api:request:req-403",
       request_id: "req-403",
       ...field
@@ -509,8 +525,8 @@ describe("signed fetch transport", () => {
     const response = new Response(
       JSON.stringify({
         status: 401,
-        title: "Authentication failed",
-        type: "urn:nmr-api:problem:authentication",
+        title: "Request authentication failed",
+        type: "urn:nmr-api:problem:authentication-failed",
         instance: "urn:nmr-api:request:test",
         request_id: "request:test"
       }),
@@ -534,7 +550,7 @@ describe("signed fetch transport", () => {
       kind: "problem",
       httpStatus: 401,
       problemSource: "problem-json",
-      problem: { status: 401, title: "Authentication failed" }
+      problem: { status: 401, title: "Request authentication failed" }
     });
   });
 
@@ -814,8 +830,11 @@ describe("signed fetch transport", () => {
     await expect(
       executeSignedJsonFetchWithMethod(
         malformedRequest,
-        "GET",
-        TEST_MAX_RESPONSE_BYTES,
+        {
+          ...getJobListOperation(),
+          method: "GET",
+          maxResponseBytes: TEST_MAX_RESPONSE_BYTES
+        },
         fetchImpl
       )
     ).rejects.toBe(defect);

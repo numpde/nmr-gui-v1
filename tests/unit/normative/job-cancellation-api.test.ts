@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
 import {
-  createJobCancellationContract,
   isDefinitiveJobCancellationRejectionStatus,
   JOB_CANCELLATION_RESPONSE_SCHEMA_ID
 } from "../../../src/api/contract";
@@ -11,10 +10,6 @@ import {
   runJobCancellation
 } from "../../../src/api/job-cancellation";
 import { requireJobRef, type JobRef } from "../../../src/api/job-ref";
-import {
-  createPublicContractSource,
-  PUBLIC_CONTRACT_SOURCE
-} from "../../../src/api/public-contract-source";
 import { signedTestPost, signedTestPut } from "../helpers/signed-request";
 
 const JOB_REF = requireJobRef("test Job reference", "job:nmr-dev");
@@ -33,35 +28,6 @@ describe("Job cancellation API", () => {
     for (const status of [404, 409, 422, 500, 503]) {
       expect(isDefinitiveJobCancellationRejectionStatus(status)).toBe(false);
     }
-  });
-
-  it("represents a newly published definitive rejection without a client status edit", () => {
-    const document = clonedJobCancellationContractDocument();
-    const operation = cancellationOperation(document);
-    const certainty = operation["x-nmr-outcome-certainty"] as {
-      "rejected-statuses": number[];
-    };
-    const responses = operation.responses as Record<string, unknown>;
-    certainty["rejected-statuses"].push(409);
-    responses["409"] = { $ref: "#/components/responses/ProblemResponse" };
-    expect(
-      createJobCancellationContract(
-        createPublicContractSource(document)
-      ).isDefinitiveRejectionStatus(409)
-    ).toBe(true);
-  });
-
-  it("accepts additive Problem responses without changing outcome certainty", () => {
-    const document = clonedJobCancellationContractDocument();
-    const responses = cancellationOperation(document).responses as Record<string, unknown>;
-    responses["418"] = {
-      $ref: "#/components/responses/ProblemResponse"
-    };
-    const contract = createJobCancellationContract(
-      createPublicContractSource(document)
-    );
-    expect(contract.operation.method).toBe("PUT");
-    expect(contract.isDefinitiveRejectionStatus(418)).toBe(false);
   });
 
   it("builds only the exact literal JobRef route", () => {
@@ -151,7 +117,10 @@ describe("Job cancellation API", () => {
   );
 
   it("preserves definitive rejection while reporting ProblemResponse drift", async () => {
-    const response = problemResponse(403);
+    const response = problemResponse(403, {
+      title: "Authorization denied",
+      type: "urn:nmr-api:problem:authorization-denied"
+    });
     response.headers.delete("cache-control");
 
     await expect(
@@ -347,54 +316,6 @@ describe("Job cancellation API", () => {
   });
 });
 
-function clonedJobCancellationContractDocument(): Record<string, unknown> {
-  const path = "/v1/jobs/{job_ref}/cancellation";
-  const schemaNames = [
-    "Fingerprint",
-    "InputProblemDetailsV1",
-    "JobCancellationOperationRef",
-    "JobCancellationRequestV1",
-    "JobCancellationResponseV1",
-    "JobRef",
-    "PrincipalRef",
-    "ProblemDetailsV1",
-    "PublicDateTime"
-  ];
-  const responseNames = ["InputProblemResponse", "ProblemResponse"];
-  return {
-    openapi: "3.1.1",
-    paths: { [path]: structuredClone(PUBLIC_CONTRACT_SOURCE.getPathItem(path)) },
-    security: structuredClone(PUBLIC_CONTRACT_SOURCE.security),
-    components: {
-      parameters: {},
-      securitySchemes: {
-        NmrSignature: structuredClone(PUBLIC_CONTRACT_SOURCE.getSecurityScheme("NmrSignature")),
-        NmrSignatureInput: structuredClone(PUBLIC_CONTRACT_SOURCE.getSecurityScheme("NmrSignatureInput"))
-      },
-      schemas: Object.fromEntries(
-        schemaNames.map((name) => [
-          name,
-          structuredClone(PUBLIC_CONTRACT_SOURCE.getSchema(name))
-        ])
-      ),
-      responses: Object.fromEntries(
-        responseNames.map((name) => [
-          name,
-          structuredClone(PUBLIC_CONTRACT_SOURCE.getResponse(name))
-        ])
-      )
-    }
-  };
-}
-
-function cancellationOperation(
-  document: Record<string, unknown>
-): Record<string, unknown> {
-  const paths = document.paths as Record<string, unknown>;
-  const path = paths["/v1/jobs/{job_ref}/cancellation"] as Record<string, unknown>;
-  return path.put as Record<string, unknown>;
-}
-
 function cancellationBody({
   replayed,
   actorRef = "principal:nmr-dev",
@@ -464,12 +385,15 @@ function cancellationResponse({
   );
 }
 
-function problemResponse(httpStatus: number): Response {
+function problemResponse(
+  httpStatus: number,
+  overrides: Readonly<{ title?: string; type?: string }> = {}
+): Response {
   return new Response(
     JSON.stringify({
       status: httpStatus,
-      title: `Problem ${httpStatus}`,
-      type: `urn:nmr-api:problem:${httpStatus}`,
+      title: overrides.title ?? `Problem ${httpStatus}`,
+      type: overrides.type ?? `urn:nmr-api:problem:${httpStatus}`,
       instance: `urn:nmr-api:request:req-${httpStatus}`,
       request_id: `req-${httpStatus}`
     }),

@@ -102,8 +102,7 @@ export async function runJobCancellation(
   const expected = expectedCancellationFromSignedRequest(request);
   const result = await executeSignedJsonFetch(
     request,
-    operation.method,
-    operation.maxResponseBytes,
+    operation,
     fetchImpl
   );
   if (result.kind === "response") {

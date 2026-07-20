@@ -1,27 +1,21 @@
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 
+import {
+  NMR_API_TOPOLOGY_HEADER_CONTRACT,
+  type NmrApiTopologyHeaderContract
+} from "./nmr-api-topology-header";
+
 export function isStandardJsonSuccessResponse(
   response: unknown,
   schemaName: string
 ): boolean {
   if (!isRecord(response)) return false;
   const headers = response.headers;
-  const cacheControl = isRecord(headers) ? headers["Cache-Control"] : undefined;
-  const cacheControlSchema = isRecord(cacheControl)
-    ? cacheControl.schema
-    : undefined;
   const content = response.content;
   const jsonContent = isRecord(content) ? content["application/json"] : undefined;
   const schema = isRecord(jsonContent) ? jsonContent.schema : undefined;
   return (
-    isRecord(headers) &&
-    hasExactKeys(headers, ["Cache-Control"]) &&
-    isRecord(cacheControl) &&
-    hasExactKeys(cacheControl, ["schema"]) &&
-    isRecord(cacheControlSchema) &&
-    hasExactKeys(cacheControlSchema, ["const", "type"]) &&
-    cacheControlSchema.type === "string" &&
-    cacheControlSchema.const === "no-store" &&
+    hasStandardNoStoreHeaders(headers) &&
     isRecord(content) &&
     hasExactKeys(content, ["application/json"]) &&
     isRecord(jsonContent) &&
@@ -30,4 +24,28 @@ export function isStandardJsonSuccessResponse(
     hasExactKeys(schema, ["$ref"]) &&
     schema.$ref === `#/components/schemas/${schemaName}`
   );
+}
+
+export function hasStandardNoStoreHeaders(
+  value: unknown,
+  additionalNames: readonly string[] = [],
+  topologyHeader: NmrApiTopologyHeaderContract =
+    NMR_API_TOPOLOGY_HEADER_CONTRACT
+): value is Record<string, unknown> {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, [
+      "Cache-Control",
+      "Nmr-Api-Topology",
+      ...additionalNames
+    ])
+  ) return false;
+  const cacheControl = value["Cache-Control"];
+  return isRecord(cacheControl) &&
+    hasExactKeys(cacheControl, ["schema"]) &&
+    isRecord(cacheControl.schema) &&
+    hasExactKeys(cacheControl.schema, ["const", "type"]) &&
+    cacheControl.schema.type === "string" &&
+    cacheControl.schema.const === "no-store" &&
+    topologyHeader.admitsRef(value["Nmr-Api-Topology"]);
 }

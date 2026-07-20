@@ -66,8 +66,7 @@ export async function runJobList(
   const expectedRequest = parseJobListRequestUrl(request.signedRequest.url);
   const result = await executeSignedJsonFetch(
     request,
-    operation.method,
-    operation.maxResponseBytes,
+    operation,
     fetchImpl
   );
   if (result.kind === "response") {

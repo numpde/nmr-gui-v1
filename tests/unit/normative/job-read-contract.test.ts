@@ -11,10 +11,10 @@ const JOB_REF = requireJobRef("test Job reference", "job:one");
 
 describe("Job-read API contract", () => {
   it("exposes the reviewed exact-resource operation", () => {
-    expect(getJobReadOperation()).toEqual({
+    expect(getJobReadOperation()).toMatchObject({
       method: "GET",
       pathTemplate: "/v1/jobs/{job_ref}",
-      maxResponseBytes: 65_536
+      maxResponseBytes: 524_288
     });
   });
 

@@ -5,10 +5,15 @@ import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 import { isWellFormedUnicode, utf8ByteLength } from "../protocol/unicode";
 
 import {
-  PUBLIC_CONTRACT_SOURCE,
+  createNmrApiTopologyHeaderContract,
+  type NmrApiTopologyHeaderContract
+} from "./nmr-api-topology-header";
+import {
   readPublicStringExclusionContract,
   readPublicStringSchemaContract,
   readPublicStringShape,
+  PUBLIC_CONTRACT_SOURCE,
+  type PublicApiOperation,
   type PublicContractSource,
   type PublicStringExclusionContract,
   type PublicStringSchemaContract
@@ -31,25 +36,18 @@ type DisallowedStringPattern =
 type AdmittedProblemResponseShape = Readonly<{
   cacheControl: "no-store";
   contentType: "application/problem+json";
-  standardResponseRef: string;
-  inputResponseRef: string;
   requestId: StringPattern;
-  type: StringBounds;
-  title: Utf8StringBounds;
-  instance: StringBounds;
-  standardStatus: Readonly<{
-    minimum: number;
-    maximum: number;
+  responses: readonly InlineProblemResponse[];
+  informative: Readonly<{
+    type: StringBounds;
+    title: Utf8StringBounds;
+    detail: DisallowedStringPattern;
   }>;
-  inputStatuses: readonly number[];
-  code: StringPattern;
-  detail: DisallowedStringPattern;
 }>;
 
 export type ProblemResponseContract = Readonly<{
   cacheControl: "no-store";
   contentType: "application/problem+json";
-  expectedResponseRef: (status: string) => string | undefined;
   isRequestId: (value: unknown) => value is string;
   decode: (
     status: number,
@@ -79,20 +77,18 @@ export type ProblemResponseEvidence = Readonly<{
   contractIssues?: readonly ProblemResponseContractIssue[];
 }>;
 
-export function createProblemResponseContract(
-  source: PublicContractSource
+/** Keep transport decoding scoped to the exact operation being executed. */
+export function createOperationProblemResponseContract(
+  operation: PublicApiOperation,
+  source: PublicContractSource = PUBLIC_CONTRACT_SOURCE
 ): ProblemResponseContract {
-  const shape = readAdmittedProblemResponseShape(source);
+  const shape = readAdmittedProblemResponseShape(
+    operation,
+    createNmrApiTopologyHeaderContract(source)
+  );
   return Object.freeze({
     cacheControl: shape.cacheControl,
     contentType: shape.contentType,
-    expectedResponseRef: (status: string) => {
-      if (status === "default") return shape.standardResponseRef;
-      if (!/^[1-5][0-9]{2}$/.test(status)) return undefined;
-      return shape.inputStatuses.includes(Number(status))
-        ? shape.inputResponseRef
-        : shape.standardResponseRef;
-    },
     isRequestId: (value: unknown): value is string =>
       isStringPattern(value, shape.requestId),
     decode: (
@@ -101,14 +97,6 @@ export function createProblemResponseContract(
       bodyText: string
     ) => decodeProblemResponse(shape, status, contentType, bodyText)
   });
-}
-
-const PROBLEM_RESPONSE_CONTRACT = createProblemResponseContract(
-  PUBLIC_CONTRACT_SOURCE
-);
-
-export function getProblemResponseContract(): ProblemResponseContract {
-  return PROBLEM_RESPONSE_CONTRACT;
 }
 
 /** Snapshot the problem and any contract drift reported by the transport. */
@@ -163,15 +151,6 @@ type InformativeProblemJson = {
   detail?: string;
 };
 
-/** Decode authoritative or informative Problem JSON, falling back to status only. */
-export function decodeProblemResponseEnvelope(
-  status: number,
-  contentType: string | null,
-  bodyText: string
-): DecodedProblemResponse {
-  return getProblemResponseContract().decode(status, contentType, bodyText);
-}
-
 function decodeProblemResponse(
   shape: AdmittedProblemResponseShape,
   status: number,
@@ -208,18 +187,14 @@ function isInformativeProblemJson(
   value: Record<string, unknown>
 ): value is InformativeProblemJson {
   const hasDetail = value.detail !== undefined;
-  return hasExactKeys(
-    value,
-    hasDetail ? ["detail", "status", "title", "type"] : ["status", "title", "type"]
-  ) &&
-    value.status === httpStatus &&
-    isBoundedText(value.title, contract.title) &&
-    utf8ByteLength(value.title) <= contract.title.maxUtf8Bytes &&
-    isBoundedText(value.type, contract.type) &&
+  return value.status === httpStatus &&
+    isBoundedText(value.title, contract.informative.title) &&
+    utf8ByteLength(value.title) <= contract.informative.title.maxUtf8Bytes &&
+    isBoundedText(value.type, contract.informative.type) &&
     (!hasDetail || (
-      contract.detail.matches(value.detail) &&
+      contract.informative.detail.matches(value.detail) &&
       isWellFormedUnicode(value.detail) &&
-      utf8ByteLength(value.detail) <= contract.detail.maxUtf8Bytes
+      utf8ByteLength(value.detail) <= contract.informative.detail.maxUtf8Bytes
     ));
 }
 
@@ -228,7 +203,11 @@ function isContractProblemJson(
   httpStatus: number,
   value: Record<string, unknown>
 ): value is ContractProblemJson | ContractInputProblemJson {
-  const inputProblem = contract.inputStatuses.includes(httpStatus);
+  const response = contract.responses.find(
+    (candidate) => candidate.status === httpStatus
+  );
+  if (response === undefined) return false;
+  const inputProblem = response.detail !== undefined;
   if (
     !hasExactKeys(
       value,
@@ -237,22 +216,19 @@ function isContractProblemJson(
         : ["instance", "request_id", "status", "title", "type"]
     ) ||
     value.status !== httpStatus ||
-    (!inputProblem &&
-      (httpStatus < contract.standardStatus.minimum ||
-        httpStatus > contract.standardStatus.maximum)) ||
-    !isBoundedText(value.title, contract.title) ||
-    utf8ByteLength(value.title) > contract.title.maxUtf8Bytes ||
-    !isBoundedText(value.type, contract.type) ||
-    !isBoundedText(value.instance, contract.instance) ||
+    value.title !== response.title ||
+    value.type !== response.type ||
+    !isBoundedText(value.instance, response.instance) ||
     !isStringPattern(value.request_id, contract.requestId)
   ) {
     return false;
   }
   return !inputProblem || (
-    isStringPattern(value.code, contract.code) &&
-    contract.detail.matches(value.detail) &&
+    typeof value.code === "string" &&
+    response.codes.includes(value.code) &&
+    response.detail?.matches(value.detail) === true &&
     isWellFormedUnicode(value.detail) &&
-    utf8ByteLength(value.detail) <= contract.detail.maxUtf8Bytes
+    utf8ByteLength(value.detail) <= response.detail.maxUtf8Bytes
   );
 }
 
@@ -300,159 +276,166 @@ function problemFromInformativeJson(
 }
 
 function readAdmittedProblemResponseShape(
-  source: PublicContractSource
+  operation: PublicApiOperation,
+  topologyHeader: NmrApiTopologyHeaderContract
 ): AdmittedProblemResponseShape {
-  const standardResponse = requireProblemResponseComponent(
-    source,
-    "ProblemResponse",
-    "ProblemDetailsV1"
-  );
-  const inputResponse = requireProblemResponseComponent(
-    source,
-    "InputProblemResponse",
-    "InputProblemDetailsV1"
-  );
-  const standardProperties = requireClosedProblemSchema(
-    source,
-    "ProblemDetailsV1",
-    ["type", "title", "status", "instance", "request_id"]
-  );
-  const inputProperties = requireClosedProblemSchema(
-    source,
-    "InputProblemDetailsV1",
-    ["type", "title", "status", "instance", "request_id", "code", "detail"]
-  );
-
-  const type = requireStringBounds(standardProperties.type);
-  const title = requireUtf8StringBounds(standardProperties.title);
-  const instance = requireStringBounds(standardProperties.instance);
-  const requestId = requireStringPattern(standardProperties.request_id);
-  requireSameStringBounds(type, requireStringBounds(inputProperties.type));
-  requireSameUtf8StringBounds(
-    title,
-    requireUtf8StringBounds(inputProperties.title)
-  );
-  requireSameStringBounds(
-    instance,
-    requireStringBounds(inputProperties.instance)
-  );
-  requireSameStringPattern(
-    requestId,
-    requireStringPattern(inputProperties.request_id)
-  );
-  requireSameResponseBoundary(standardResponse, inputResponse);
-  requireSameStringPattern(requestId, standardResponse.requestId);
-
-  const standardStatus = requireStandardProblemStatus(
-    standardProperties.status
-  );
-  const inputStatuses = requireInputProblemStatuses(inputProperties.status);
-  if (
-    !sameNumberArray(standardStatus.excludedStatuses, inputStatuses) ||
-    inputStatuses.some(
-      (status) =>
-        status < standardStatus.minimum || status > standardStatus.maximum
-    )
-  ) {
+  const admitted = !isRecord(operation.responses)
+    ? [undefined]
+    : Object.entries(operation.responses)
+      .filter(([status]) => !/^2[0-9]{2}$/.test(status))
+      .map(([status, response]) => /^[45][0-9]{2}$/.test(status)
+        ? readInlineProblemResponse(status, response, topologyHeader)
+        : undefined);
+  if (admitted.length === 0 || admitted.some((item) => item === undefined)) {
     throw incompatibleProblemContract();
   }
-
+  const responses = admitted.filter(
+    (item): item is InlineProblemResponse => item !== undefined
+  );
+  const first = responses[0] as InlineProblemResponse;
+  for (const response of responses.slice(1)) {
+    requireSameStringBounds(first.instance, response.instance);
+    requireSameStringPattern(first.requestId, response.requestId);
+  }
+  const input = responses.filter((response) => response.detail !== undefined);
+  if (input.length === 0) throw incompatibleProblemContract();
+  const firstInput = input[0] as InlineProblemResponse & {
+    detail: DisallowedStringPattern;
+  };
+  for (const response of input.slice(1)) {
+    if (response.detail === undefined) throw incompatibleProblemContract();
+    requireSameUtf8StringBounds(firstInput.detail, response.detail);
+    if (firstInput.detail.excludedPattern !== response.detail.excludedPattern) {
+      throw incompatibleProblemContract();
+    }
+  }
   return {
-    cacheControl: standardResponse.cacheControl,
-    contentType: standardResponse.contentType,
-    standardResponseRef: "#/components/responses/ProblemResponse",
-    inputResponseRef: "#/components/responses/InputProblemResponse",
-    requestId,
-    type,
-    title,
-    instance,
-    standardStatus: {
-      minimum: standardStatus.minimum,
-      maximum: standardStatus.maximum
-    },
-    inputStatuses: Object.freeze([...inputStatuses]),
-    code: requireStringPattern(inputProperties.code),
-    detail: requireDisallowedStringPattern(inputProperties.detail)
+    cacheControl: "no-store",
+    contentType: "application/problem+json",
+    requestId: first.requestId,
+    responses: Object.freeze(responses),
+    informative: Object.freeze({
+      type: { minLength: 1, maxLength: 1024 },
+      title: { minLength: 1, maxLength: 1024, maxUtf8Bytes: 1024 },
+      detail: firstInput.detail
+    })
   };
 }
 
-type ProblemResponseBoundary = Readonly<{
-  cacheControl: "no-store";
-  contentType: "application/problem+json";
+type InlineProblemResponse = Readonly<{
+  status: number;
+  type: string;
+  title: string;
   requestId: StringPattern;
+  instance: StringBounds;
+  codes: readonly string[];
+  detail?: DisallowedStringPattern;
 }>;
 
-function requireProblemResponseComponent(
-  source: PublicContractSource,
-  responseName: string,
-  schemaName: string
-): ProblemResponseBoundary {
-  const response = source.getResponse(responseName);
-  const headers = response?.headers;
-  const cacheControl = isRecord(headers) ? headers["Cache-Control"] : undefined;
-  const requestId = isRecord(headers) ? headers["X-Request-ID"] : undefined;
-  const content = response?.content;
+function readInlineProblemResponse(
+  statusText: string,
+  value: unknown,
+  topologyHeader: NmrApiTopologyHeaderContract
+): InlineProblemResponse | undefined {
+  if (!/^[45][0-9]{2}$/.test(statusText) || !isRecord(value)) return undefined;
+  const status = Number(statusText);
+  const headers = value.headers;
+  const content = value.content;
   if (
-    response === undefined ||
-    !hasExactKeys(response, ["content", "description", "headers"]) ||
-    typeof response.description !== "string" ||
+    !hasExactKeys(value, ["content", "description", "headers"]) ||
+    typeof value.description !== "string" ||
     !isRecord(headers) ||
-    !hasExactKeys(headers, ["Cache-Control", "X-Request-ID"]) ||
-    !isRecord(cacheControl) ||
-    !isRecord(cacheControl.schema) ||
-    !hasExactKeys(cacheControl.schema, ["const", "type"]) ||
-    cacheControl.schema.type !== "string" ||
-    cacheControl.schema.const !== "no-store" ||
-    !isRecord(requestId) ||
-    !isRecord(requestId.schema) ||
+    !hasExactKeys(headers, [
+      "Cache-Control",
+      "Nmr-Api-Topology",
+      "X-Request-ID"
+    ]) ||
+    !isNoStoreHeader(headers["Cache-Control"]) ||
+    !topologyHeader.admitsRef(headers["Nmr-Api-Topology"]) ||
+    !isRecord(headers["X-Request-ID"]) ||
+    !isRecord(headers["X-Request-ID"].schema) ||
     !isRecord(content) ||
-    Object.keys(content).length !== 1
-  ) {
-    throw incompatibleProblemContract();
-  }
-  const contentEntry = Object.entries(content)[0];
-  if (contentEntry === undefined) throw incompatibleProblemContract();
-  const [contentType, representation] = contentEntry;
+    !hasExactKeys(content, ["application/problem+json"])
+  ) return undefined;
+  const representation = content["application/problem+json"];
+  const schema = isRecord(representation) ? representation.schema : undefined;
   if (
-    contentType !== "application/problem+json" ||
     !isRecord(representation) ||
     !hasExactKeys(representation, ["schema"]) ||
-    !isRecord(representation.schema) ||
-    !hasExactKeys(representation.schema, ["$ref"]) ||
-    representation.schema.$ref !== `#/components/schemas/${schemaName}`
-  ) {
-    throw incompatibleProblemContract();
-  }
-  return {
-    cacheControl: cacheControl.schema.const,
-    contentType,
-    requestId: requireStringPattern(requestId.schema)
-  };
-}
-
-function requireClosedProblemSchema(
-  source: PublicContractSource,
-  schemaName: string,
-  keys: readonly string[]
-): Record<string, unknown> {
-  const schema = source.getSchema(schemaName);
-  if (
-    schema === undefined ||
+    !isRecord(schema) ||
     !hasExactKeys(schema, [
       "additionalProperties",
       "properties",
       "required",
       "type"
     ]) ||
-    schema.type !== "object" ||
     schema.additionalProperties !== false ||
+    schema.type !== "object" ||
+    !isRecord(schema.properties)
+  ) return undefined;
+  const properties = schema.properties;
+  const input = "code" in properties || "detail" in properties;
+  const keys = input
+    ? ["type", "title", "status", "instance", "request_id", "code", "detail"]
+    : ["type", "title", "status", "instance", "request_id"];
+  if (
     !sameStringSet(schema.required, keys) ||
-    !isRecord(schema.properties) ||
-    !sameStringSet(Object.keys(schema.properties), keys)
-  ) {
-    throw incompatibleProblemContract();
+    !sameStringSet(Object.keys(properties), keys) ||
+    !isRecord(properties.status) ||
+    properties.status.const !== status ||
+    readNonEmptyStringConst(properties.type) === undefined ||
+    readNonEmptyStringConst(properties.title) === undefined
+  ) return undefined;
+  try {
+    const requestId = requireStringPattern(
+      (headers["X-Request-ID"] as Record<string, unknown>).schema
+    );
+    requireSameStringPattern(
+      requestId,
+      requireStringPattern(properties.request_id)
+    );
+    const instance = requireStringBounds(properties.instance);
+    const type = readNonEmptyStringConst(properties.type);
+    const title = readNonEmptyStringConst(properties.title);
+    if (type === undefined || title === undefined) return undefined;
+    if (!input) return { status, type, title, requestId, instance, codes: [] };
+    if (!isRecord(properties.code) || !Array.isArray(properties.code.enum)) {
+      return undefined;
+    }
+    const codes = properties.code.enum;
+    if (
+      codes.length === 0 ||
+      !codes.every((code) => typeof code === "string" && code.length > 0) ||
+      new Set(codes).size !== codes.length
+    ) return undefined;
+    return {
+      status,
+      type,
+      title,
+      requestId,
+      instance,
+      codes: [...codes] as string[],
+      detail: requireDisallowedStringPattern(properties.detail)
+    };
+  } catch {
+    return undefined;
   }
-  return schema.properties;
+}
+
+function isNoStoreHeader(value: unknown): boolean {
+  return isRecord(value) &&
+    isRecord(value.schema) &&
+    hasExactKeys(value.schema, ["const", "type"]) &&
+    value.schema.const === "no-store" &&
+    value.schema.type === "string";
+}
+
+function readNonEmptyStringConst(value: unknown): string | undefined {
+  return isRecord(value) &&
+      typeof value.const === "string" &&
+      value.const.length > 0
+    ? value.const
+    : undefined;
 }
 
 function requireStringBounds(value: unknown): StringBounds {
@@ -557,66 +540,6 @@ function requireDisallowedStringPattern(
   }
 }
 
-function requireStandardProblemStatus(value: unknown): {
-  minimum: number;
-  maximum: number;
-  excludedStatuses: readonly number[];
-} {
-  if (
-    !isRecord(value) ||
-    !hasExactKeys(value, ["maximum", "minimum", "not", "type"]) ||
-    value.type !== "integer" ||
-    !isHttpStatus(value.minimum) ||
-    !isHttpStatus(value.maximum) ||
-    value.minimum > value.maximum ||
-    !isRecord(value.not) ||
-    !hasExactKeys(value.not, ["enum"])
-  ) {
-    throw incompatibleProblemContract();
-  }
-  return {
-    minimum: value.minimum,
-    maximum: value.maximum,
-    excludedStatuses: requireUniqueHttpStatuses(value.not.enum)
-  };
-}
-
-function requireInputProblemStatuses(value: unknown): readonly number[] {
-  if (
-    !isRecord(value) ||
-    !hasExactKeys(value, ["enum", "type"]) ||
-    value.type !== "integer"
-  ) {
-    throw incompatibleProblemContract();
-  }
-  return requireUniqueHttpStatuses(value.enum);
-}
-
-function requireUniqueHttpStatuses(value: unknown): readonly number[] {
-  if (
-    !Array.isArray(value) ||
-    value.length === 0 ||
-    !value.every(isHttpStatus) ||
-    new Set(value).size !== value.length
-  ) {
-    throw incompatibleProblemContract();
-  }
-  return [...value];
-}
-
-function requireSameResponseBoundary(
-  left: ProblemResponseBoundary,
-  right: ProblemResponseBoundary
-): void {
-  if (
-    left.cacheControl !== right.cacheControl ||
-    left.contentType !== right.contentType
-  ) {
-    throw incompatibleProblemContract();
-  }
-  requireSameStringPattern(left.requestId, right.requestId);
-}
-
 function requireSameStringBounds(left: StringBounds, right: StringBounds): void {
   if (
     left.minLength !== right.minLength ||
@@ -639,11 +562,6 @@ function requireSameStringPattern(left: StringPattern, right: StringPattern): vo
   if (left.pattern !== right.pattern) throw incompatibleProblemContract();
 }
 
-function sameNumberArray(left: readonly number[], right: readonly number[]) {
-  return left.length === right.length &&
-    left.every((value, index) => value === right[index]);
-}
-
 function sameStringSet(value: unknown, expected: readonly string[]): boolean {
   return Array.isArray(value) &&
     value.length === expected.length &&
@@ -654,13 +572,6 @@ function sameStringSet(value: unknown, expected: readonly string[]): boolean {
 
 function isPositiveInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
-}
-
-function isHttpStatus(value: unknown): value is number {
-  return typeof value === "number" &&
-    Number.isSafeInteger(value) &&
-    value >= 100 &&
-    value <= 599;
 }
 
 function incompatibleProblemContract(): Error {

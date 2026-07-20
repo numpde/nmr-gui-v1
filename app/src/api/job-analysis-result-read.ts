@@ -7,9 +7,9 @@ import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
 import {
-  isPublicNonEmptyText,
   isSafeIntegerInRange
 } from "./api-scalars";
+import { isResultSchemaId, type ResultSchemaId } from "./result-schema-id";
 import {
   isAnalysisResultRef,
   type AnalysisResultRef
@@ -49,7 +49,7 @@ export type SignedJobAnalysisResultReadRequest = SignedGetRequest;
 export type ExpectedAnalysisResultRead = Readonly<{
   jobRef: JobRef;
   analysisResultRef: AnalysisResultRef;
-  resultSchemaId: string;
+  resultSchemaId: ResultSchemaId;
   resultFingerprint: Sha256Fingerprint;
   resultByteLength: number;
   createdAt: string;
@@ -106,8 +106,7 @@ export async function runJobAnalysisResultRead(
   }
   const result = await executeSignedJsonFetch(
     request,
-    operation.method,
-    operation.maxResponseBytes,
+    operation,
     fetchImpl
   );
   if (result.kind === "response") {
@@ -134,7 +133,7 @@ async function decodeSuccess(
     value.job_ref !== expected.jobRef ||
     !isAnalysisResultRef(value.analysis_result_ref) ||
     value.analysis_result_ref !== expected.analysisResultRef ||
-    !isPublicNonEmptyText(value.result_schema_id) ||
+    !isResultSchemaId(value.result_schema_id) ||
     value.result_schema_id !== expected.resultSchemaId ||
     !isSha256Fingerprint(value.result_fingerprint) ||
     value.result_fingerprint !== expected.resultFingerprint ||

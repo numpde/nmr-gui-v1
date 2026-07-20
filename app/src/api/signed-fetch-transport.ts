@@ -10,9 +10,9 @@ import {
 } from "../auth/rfc9421-signing";
 
 import {
-  getProblemResponseContract,
   httpStatusProblem,
   type ApiProblem,
+  type ProblemResponseContract,
   type ProblemResponseContractIssue
 } from "./problem-response";
 
@@ -79,6 +79,20 @@ type SignedNoContentSuccess = {
   maxResponseBytes: number;
 };
 
+export type SignedJsonFetchOperation<Method extends SignedFetchMethod> =
+  Readonly<{
+    method: Method;
+    maxResponseBytes: number;
+    problemResponse: ProblemResponseContract;
+  }>;
+
+export type SignedNoContentFetchOperation<Method extends SignedFetchMethod> =
+  Readonly<{
+    method: Method;
+    success: SignedNoContentSuccess;
+    problemResponse: ProblemResponseContract;
+  }>;
+
 export type SignedNoContentFetchResult =
   | { kind: "no-content-response"; httpStatus: 204 }
   | {
@@ -95,30 +109,35 @@ class InvalidUtf8Error extends Error {}
 class SignedFetchIoError extends Error {}
 
 /** Execute a signed request whose successful response is bounded JSON. */
-export async function executeSignedJsonFetch(
-  request: SignedFetchRequest,
-  expectedMethod: SignedFetchMethod,
-  maxResponseBytes: number,
+export async function executeSignedJsonFetch<Method extends SignedFetchMethod>(
+  request: SignedFetchRequestBase<Method>,
+  operation: SignedJsonFetchOperation<Method>,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<SignedJsonFetchResult> {
-  assertResponseByteLimit(maxResponseBytes);
+  assertResponseByteLimit(operation.maxResponseBytes);
   return executeSignedFetch(
     request,
-    expectedMethod,
-    { kind: "json", maxResponseBytes },
+    operation.method,
+    { kind: "json", maxResponseBytes: operation.maxResponseBytes },
+    operation.problemResponse,
     fetchImpl
   );
 }
 
 /** Execute a signed request whose successful response has no content. */
-export async function executeSignedNoContentFetch(
-  request: SignedFetchRequest,
-  expectedMethod: SignedFetchMethod,
-  success: SignedNoContentSuccess,
+export async function executeSignedNoContentFetch<Method extends SignedFetchMethod>(
+  request: SignedFetchRequestBase<Method>,
+  operation: SignedNoContentFetchOperation<Method>,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<SignedNoContentFetchResult> {
-  assertResponseByteLimit(success.maxResponseBytes);
-  return executeSignedFetch(request, expectedMethod, success, fetchImpl);
+  assertResponseByteLimit(operation.success.maxResponseBytes);
+  return executeSignedFetch(
+    request,
+    operation.method,
+    operation.success,
+    operation.problemResponse,
+    fetchImpl
+  );
 }
 
 function assertResponseByteLimit(maxResponseBytes: number): void {
@@ -134,21 +153,24 @@ type SignedSuccessExpectation =
   | SignedNoContentSuccess;
 
 function executeSignedFetch(
-  request: SignedFetchRequest,
+  request: SignedFetchRequestBase<SignedFetchMethod>,
   expectedMethod: SignedFetchMethod,
   success: { kind: "json"; maxResponseBytes: number },
+  problemResponse: ProblemResponseContract,
   fetchImpl: typeof fetch
 ): Promise<SignedJsonFetchResult>;
 function executeSignedFetch(
-  request: SignedFetchRequest,
+  request: SignedFetchRequestBase<SignedFetchMethod>,
   expectedMethod: SignedFetchMethod,
   success: SignedNoContentSuccess,
+  problemResponse: ProblemResponseContract,
   fetchImpl: typeof fetch
 ): Promise<SignedNoContentFetchResult>;
 async function executeSignedFetch(
-  request: SignedFetchRequest,
+  request: SignedFetchRequestBase<SignedFetchMethod>,
   expectedMethod: SignedFetchMethod,
   success: SignedSuccessExpectation,
+  problemResponse: ProblemResponseContract,
   fetchImpl: typeof fetch
 ): Promise<SignedJsonFetchResult | SignedNoContentFetchResult> {
   const admittedRequest = snapshotSignedFetchRequest(request);
@@ -212,6 +234,7 @@ async function executeSignedFetch(
     const operation = performSignedFetch(
       admittedRequest,
       success,
+      problemResponse,
       transportController.signal,
       fetchImpl,
       (httpStatus, contractIssues, requestId) => {
@@ -245,7 +268,7 @@ async function executeSignedFetch(
 
 /** Capture the exact signed envelope and cancellation signal before handoff. */
 function snapshotSignedFetchRequest(
-  request: SignedFetchRequest
+  request: SignedFetchRequestBase<SignedFetchMethod>
 ): SignedFetchRequestSnapshot {
   const snapshot: SignedFetchRequestSnapshot = {
     signedRequest: request.signedRequest,
@@ -346,6 +369,7 @@ export function assertSignedRequestApiOrigin(
 async function performSignedFetch(
   request: SignedFetchRequestSnapshot,
   success: SignedSuccessExpectation,
+  publicProblemContract: ProblemResponseContract,
   signal: AbortSignal,
   fetchImpl: typeof fetch,
   observeNonSuccessStatus: (
@@ -354,7 +378,6 @@ async function performSignedFetch(
     requestId: string | undefined
   ) => void
 ): Promise<SignedJsonFetchResult | SignedNoContentFetchResult> {
-    const publicProblemContract = getProblemResponseContract();
     const signedRequest = request.signedRequest;
     const url = signedRequest.url;
     const init: RequestInit = {

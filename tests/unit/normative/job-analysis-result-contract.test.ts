@@ -24,12 +24,12 @@ const JOB_REF = requireJobRef("test Job reference", "job:one");
 
 describe("Job AnalysisResult API contract helpers", () => {
   it("exposes the validated execution operations", () => {
-    expect(getJobAnalysisResultListOperation()).toEqual({
+    expect(getJobAnalysisResultListOperation()).toMatchObject({
       method: "GET",
       pathTemplate: "/v1/jobs/{job_ref}/analysis-results",
-      maxResponseBytes: 2_097_152
+      maxResponseBytes: 1_048_576
     });
-    expect(getJobAnalysisResultReadOperation()).toEqual({
+    expect(getJobAnalysisResultReadOperation()).toMatchObject({
       method: "GET",
       pathTemplate:
         "/v1/jobs/{job_ref}/analysis-results/{analysis_result_ref}",

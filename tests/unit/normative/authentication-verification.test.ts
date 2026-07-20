@@ -10,8 +10,8 @@ import {
   getAuthenticationVerificationOperation
 } from "../../../src/api/contract";
 import {
-  createPublicContractSource,
-  PUBLIC_CONTRACT_SOURCE
+  clonePublicApiContractSnapshot,
+  createPublicContractSource
 } from "../../../src/api/public-contract-source";
 import { signedTestGet } from "../helpers/signed-request";
 
@@ -21,7 +21,7 @@ const SIGNED_GET = await signedTestGet(AUTHENTICATION_VERIFICATION_URL);
 
 describe("authentication verification", () => {
   it("projects the exact signed no-content operation from OpenAPI", () => {
-    expect(getAuthenticationVerificationOperation()).toEqual({
+    expect(getAuthenticationVerificationOperation()).toMatchObject({
       method: "GET",
       pathTemplate: "/v1/authentication/verify",
       success: {
@@ -33,31 +33,18 @@ describe("authentication verification", () => {
     });
     expect(Object.isFrozen(getAuthenticationVerificationOperation())).toBe(true);
     expect(Object.isFrozen(getAuthenticationVerificationOperation().success)).toBe(true);
+    expect(Object.isFrozen(
+      getAuthenticationVerificationOperation().problemResponse
+    )).toBe(true);
   });
 
-  it("accepts additive Problem responses but not a new success meaning", () => {
+  it("rejects a new success meaning", () => {
     const document = clonedAuthenticationContractDocument();
     const responses = authenticationResponses(document);
-    responses["418"] = {
-      $ref: "#/components/responses/ProblemResponse"
-    };
-    expect(createAuthenticationVerificationOperation(
-      createPublicContractSource(document)
-    ).success.httpStatus)
-      .toBe(204);
-    responses["302"] = {
-      $ref: "#/components/responses/ProblemResponse"
-    };
-    expect(() => createAuthenticationVerificationOperation(
-      createPublicContractSource(document)
-    )).toThrow("exact signed no-content boundary");
-    delete responses["302"];
     responses["200"] = { description: "Unexpected success" };
     expect(() => createAuthenticationVerificationOperation(
       createPublicContractSource(document)
-    )).toThrow(
-      "exact signed no-content boundary"
-    );
+    )).toThrow("exact signed no-content boundary");
   });
 
   it("rejects drift in the complete HTTP signature security profile", () => {
@@ -123,18 +110,14 @@ describe("authentication verification", () => {
     };
     expect(() => createAuthenticationVerificationOperation(
       createPublicContractSource(document)
-    )).toThrow(
-      "exact signed no-content boundary"
-    );
+    )).toThrow("API contract Problem responses");
     responses["400"] = original400;
     responses["not-a-status"] = {
       $ref: "#/components/responses/ProblemResponse"
     };
     expect(() => createAuthenticationVerificationOperation(
       createPublicContractSource(document)
-    )).toThrow(
-      "exact signed no-content boundary"
-    );
+    )).toThrow("API contract Problem responses");
   });
 
   it("builds the verification URL from the reviewed operation", () => {
@@ -228,39 +211,7 @@ describe("authentication verification", () => {
 });
 
 function clonedAuthenticationContractDocument(): Record<string, unknown> {
-  const path = "/v1/authentication/verify";
-  const schemaNames = ["InputProblemDetailsV1", "ProblemDetailsV1"];
-  const responseNames = ["InputProblemResponse", "ProblemResponse"];
-  return {
-    openapi: "3.1.1",
-    paths: {
-      [path]: structuredClone(PUBLIC_CONTRACT_SOURCE.getPathItem(path))
-    },
-    security: structuredClone(PUBLIC_CONTRACT_SOURCE.security),
-    components: {
-      parameters: {},
-      securitySchemes: nmrSignatureSecuritySchemes(),
-      schemas: Object.fromEntries(
-        schemaNames.map((name) => [
-          name,
-          structuredClone(PUBLIC_CONTRACT_SOURCE.getSchema(name))
-        ])
-      ),
-      responses: Object.fromEntries(
-        responseNames.map((name) => [
-          name,
-          structuredClone(PUBLIC_CONTRACT_SOURCE.getResponse(name))
-        ])
-      )
-    }
-  };
-}
-
-function nmrSignatureSecuritySchemes(): Record<string, unknown> {
-  return {
-    NmrSignature: structuredClone(PUBLIC_CONTRACT_SOURCE.getSecurityScheme("NmrSignature")),
-    NmrSignatureInput: structuredClone(PUBLIC_CONTRACT_SOURCE.getSecurityScheme("NmrSignatureInput"))
-  };
+  return clonePublicApiContractSnapshot();
 }
 
 function authenticationResponses(

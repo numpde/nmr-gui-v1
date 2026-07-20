@@ -36,42 +36,54 @@ import {
   type JobDescription
 } from "./job-description";
 import {
-  jsonInteger,
-  serializeJsonIntegerTreeInCanonicalOrder,
   serializeJsonIntegerTreeInPropertyOrder,
   type JsonIntegerTree
 } from "./json-integer-tree";
+import {
+  JOB_SPECIFICATION_SCHEMA_ID,
+  jobSpecificationErrorKind,
+  isJobSpecification,
+  type JobSpecification
+} from "./job-specification";
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import { CANONICAL_BASE64_PATTERN } from "../protocol/canonical-base64";
 import {
   DuplicateJsonObjectNameError,
   parseJsonWithUniqueObjectNames
 } from "../protocol/strict-json";
-import { isWellFormedUnicode, utf8ByteLength } from "../protocol/unicode";
+import { utf8ByteLength } from "../protocol/unicode";
 import { encodeQueryComponent } from "../protocol/query-component";
 import {
-  createProblemResponseContract,
-  getProblemResponseContract,
+  createOperationProblemResponseContract,
   type ProblemResponseContract
 } from "./problem-response";
+import {
+  createNmrApiTopologyHeaderContract,
+  type NmrApiTopologyHeaderContract
+} from "./nmr-api-topology-header";
 import {
   PUBLIC_CONTRACT_SOURCE,
   requirePublicApiOperation,
   requireBoundedPublicStringExclusionContract,
   requirePublicComponentSchemaId,
+  requirePublicOperationAuthorizationActions,
   requirePublicOperationAction,
   readPublicStringSchemaContract,
   type PublicApiOperation,
   type PublicContractSource
 } from "./public-contract-source";
 import { RequestInputError } from "./request-input-error";
-import { isStandardJsonSuccessResponse } from "./standard-json-response";
+import {
+  hasStandardNoStoreHeaders,
+  isStandardJsonSuccessResponse
+} from "./standard-json-response";
 const AUTHENTICATION_VERIFICATION_PATH_TEMPLATE =
   "/v1/authentication/verify";
 const AUTHENTICATION_VERIFICATION_EXTENSIONS = new Set([
   "x-nmr-route-name",
+  "x-nmr-authorization-actions",
   "x-nmr-requires-content-digest",
-  "x-nmr-max-body-bytes",
+  "x-nmr-max-request-body-bytes",
   "x-nmr-max-query-bytes",
   "x-nmr-max-response-bytes"
 ]);
@@ -89,7 +101,6 @@ const JOB_ANALYSIS_RESULT_READ_PATH_TEMPLATE =
   "/v1/jobs/{job_ref}/analysis-results/{analysis_result_ref}";
 const JOB_CREATE_REQUEST_SCHEMA = "JobCreateRequestV1";
 const JOB_SPECIFICATION_SCHEMA = "JobSpecificationV1";
-const JSON_INTEGER_TREE_SCHEMA = "JsonIntegerTreeV1";
 const JOB_CREATE_RESPONSE_SCHEMA = "JobCreateResponseV1";
 const JOB_LIST_RESPONSE_SCHEMA = "JobListResponseV1";
 const JOB_READ_REQUEST_SCHEMA = "JobReadRequestV1";
@@ -125,16 +136,12 @@ const JOB_CREATE_REQUEST_KEYS = [
 export const JOB_CREATE_RESPONSE_SCHEMA_ID = requirePublicComponentSchemaId(
   JOB_CREATE_RESPONSE_SCHEMA
 );
-export const JOB_CREATE_ACTION = requirePublicOperationAction(
-  JOB_CREATE_PATH_TEMPLATE,
-  "post"
-);
+export const JOB_CREATE_AUTHORIZATION_ACTIONS =
+  requirePublicOperationAuthorizationActions(JOB_CREATE_PATH_TEMPLATE, "post");
 export const JOB_CREATE_REQUEST_SCHEMA_ID = requirePublicComponentSchemaId(
   JOB_CREATE_REQUEST_SCHEMA
 );
-export const JOB_SPECIFICATION_SCHEMA_ID = requirePublicComponentSchemaId(
-  JOB_SPECIFICATION_SCHEMA
-);
+export { JOB_SPECIFICATION_SCHEMA_ID } from "./job-specification";
 export const JOB_CREATE_RESPONSE_KEYS = Object.freeze([
   "schema_id",
   "actor_ref",
@@ -165,7 +172,11 @@ export const JOB_LIST_RESPONSE_KEYS = Object.freeze([
 export const JOB_READ_RESPONSE_SCHEMA_ID = requirePublicComponentSchemaId(
   JOB_READ_RESPONSE_SCHEMA
 );
-export const JOB_READ_RESPONSE_KEYS = Object.freeze(["schema_id", "job"] as const);
+export const JOB_READ_RESPONSE_KEYS = Object.freeze([
+  "schema_id",
+  "job",
+  "specification"
+] as const);
 const JOB_READ_REQUEST_SCHEMA_ID = requirePublicComponentSchemaId(
   JOB_READ_REQUEST_SCHEMA
 );
@@ -291,6 +302,12 @@ type ApiOperation<Method extends "GET" | "PATCH" | "POST" | "PUT"> = Readonly<{
   method: Method;
   pathTemplate: string;
   maxResponseBytes: number;
+  problemResponse: ProblemResponseContract;
+}>;
+
+type AdmittedPublicApiOperation = Readonly<{
+  operation: PublicApiOperation;
+  problemResponse: ProblemResponseContract;
 }>;
 
 type AuthenticationVerificationOperation = Readonly<{
@@ -302,6 +319,7 @@ type AuthenticationVerificationOperation = Readonly<{
     cacheControl: "no-store";
     maxResponseBytes: number;
   }>;
+  problemResponse: ProblemResponseContract;
 }>;
 
 export type JobCancellationContract = Readonly<{
@@ -327,19 +345,23 @@ export function createAuthenticationVerificationOperation(
       "API contract authentication-verification operation must remain an exact signed no-content boundary."
     );
   }
+  const problemResponse = createOperationProblemResponseContract(
+    operation,
+    source
+  );
   const maxResponseBytes = operation["x-nmr-max-response-bytes"];
   if (
     operation["x-nmr-route-name"] !== "authentication_verify" ||
     !operationRequiresNmrHttpSignatures(operation, source) ||
     operation["x-nmr-requires-content-digest"] !== false ||
-    operation["x-nmr-max-body-bytes"] !== 0 ||
+    operation["x-nmr-max-request-body-bytes"] !== 0 ||
     operation["x-nmr-max-query-bytes"] !== 0 ||
     !isPositiveInteger(maxResponseBytes) ||
     operation.parameters !== undefined ||
     operation.requestBody !== undefined ||
     !hasAuthenticationVerificationResponses(
       operation,
-      createProblemResponseContract(source)
+      createNmrApiTopologyHeaderContract(source)
     ) ||
     !hasOnlyAuthenticationVerificationExtensions(operation)
   ) {
@@ -355,7 +377,8 @@ export function createAuthenticationVerificationOperation(
       httpStatus: 204,
       cacheControl: "no-store",
       maxResponseBytes
-    })
+    }),
+    problemResponse
   });
 }
 
@@ -370,7 +393,7 @@ export function getJobListOperation(): ApiOperation<"GET"> {
   return jsonApiOperation(
     "GET",
     JOB_LIST_PATH_TEMPLATE,
-    getJobListContractOperation()
+    JOB_LIST_CONTRACT_OPERATION
   );
 }
 
@@ -378,7 +401,7 @@ export function getJobReadOperation(): ApiOperation<"GET"> {
   return jsonApiOperation(
     "GET",
     JOB_READ_PATH_TEMPLATE,
-    getJobReadContractOperation()
+    JOB_READ_CONTRACT_OPERATION
   );
 }
 
@@ -386,7 +409,7 @@ export function getJobDescriptionUpdateOperation(): ApiOperation<"PATCH"> {
   return jsonApiOperation(
     "PATCH",
     JOB_DESCRIPTION_UPDATE_PATH_TEMPLATE,
-    getJobDescriptionUpdateContractOperation()
+    JOB_DESCRIPTION_UPDATE_CONTRACT_OPERATION
   );
 }
 
@@ -398,7 +421,7 @@ export function getJobCreateOperation(): ApiOperation<"POST"> {
   return jsonApiOperation(
     "POST",
     JOB_CREATE_PATH_TEMPLATE,
-    getJobCreateContractOperation()
+    JOB_CREATE_CONTRACT_OPERATION
   );
 }
 
@@ -434,7 +457,7 @@ export function getProjectListOperation(): ApiOperation<"GET"> {
   return jsonApiOperation(
     "GET",
     PROJECT_LIST_PATH_TEMPLATE,
-    getProjectListContractOperation()
+    PROJECT_LIST_CONTRACT_OPERATION
   );
 }
 
@@ -442,7 +465,7 @@ export function getAnalysisKindListOperation(): ApiOperation<"GET"> {
   return jsonApiOperation(
     "GET",
     ANALYSIS_KIND_LIST_PATH_TEMPLATE,
-    getAnalysisKindListContractOperation()
+    ANALYSIS_KIND_LIST_CONTRACT_OPERATION
   );
 }
 
@@ -450,7 +473,7 @@ export function getJobAnalysisResultListOperation(): ApiOperation<"GET"> {
   return jsonApiOperation(
     "GET",
     JOB_ANALYSIS_RESULT_LIST_PATH_TEMPLATE,
-    getJobAnalysisResultListContractOperation()
+    JOB_ANALYSIS_RESULT_LIST_CONTRACT_OPERATION
   );
 }
 
@@ -458,15 +481,16 @@ export function getJobAnalysisResultReadOperation(): ApiOperation<"GET"> {
   return jsonApiOperation(
     "GET",
     JOB_ANALYSIS_RESULT_READ_PATH_TEMPLATE,
-    getJobAnalysisResultReadContractOperation()
+    JOB_ANALYSIS_RESULT_READ_CONTRACT_OPERATION
   );
 }
 
 function jsonApiOperation<Method extends "GET" | "PATCH" | "POST" | "PUT">(
   method: Method,
   pathTemplate: string,
-  operation: PublicApiOperation
+  admitted: AdmittedPublicApiOperation
 ): ApiOperation<Method> {
+  const { operation, problemResponse } = admitted;
   const maxResponseBytes = operation["x-nmr-max-response-bytes"];
   if (!isPositiveInteger(maxResponseBytes)) {
     throw new Error(
@@ -476,11 +500,23 @@ function jsonApiOperation<Method extends "GET" | "PATCH" | "POST" | "PUT">(
   return {
     method,
     pathTemplate,
-    maxResponseBytes
+    maxResponseBytes,
+    problemResponse
   };
 }
 
-function admitProjectListContractOperation(): PublicApiOperation {
+function admitPublicApiOperation(
+  operation: PublicApiOperation,
+  source: PublicContractSource = PUBLIC_CONTRACT_SOURCE
+): AdmittedPublicApiOperation {
+  const problemResponse = createOperationProblemResponseContract(
+    operation,
+    source
+  );
+  return Object.freeze({ operation, problemResponse });
+}
+
+function admitProjectListContractOperation(): AdmittedPublicApiOperation {
   const operation = getContractGetOperation(
     PROJECT_LIST_PATH_TEMPLATE,
     "project-list"
@@ -531,10 +567,10 @@ function admitProjectListContractOperation(): PublicApiOperation {
       "API contract project-list operation and schemas must keep the reviewed shapes."
     );
   }
-  return operation;
+  return admitPublicApiOperation(operation);
 }
 
-function admitAnalysisKindListContractOperation(): PublicApiOperation {
+function admitAnalysisKindListContractOperation(): AdmittedPublicApiOperation {
   const operation = getContractGetOperation(
     ANALYSIS_KIND_LIST_PATH_TEMPLATE,
     "analysis-kind-list"
@@ -607,10 +643,10 @@ function admitAnalysisKindListContractOperation(): PublicApiOperation {
       "API contract analysis-kind-list operation and schemas must keep the reviewed shapes."
     );
   }
-  return operation;
+  return admitPublicApiOperation(operation);
 }
 
-function admitJobAnalysisResultListContractOperation(): PublicApiOperation {
+function admitJobAnalysisResultListContractOperation(): AdmittedPublicApiOperation {
   const operation = getContractGetOperation(
     JOB_ANALYSIS_RESULT_LIST_PATH_TEMPLATE,
     "job-analysis-result-list"
@@ -682,10 +718,10 @@ function admitJobAnalysisResultListContractOperation(): PublicApiOperation {
       "API contract job-analysis-result-list operation and schemas must keep the reviewed shapes."
     );
   }
-  return operation;
+  return admitPublicApiOperation(operation);
 }
 
-function admitJobAnalysisResultReadContractOperation(): PublicApiOperation {
+function admitJobAnalysisResultReadContractOperation(): AdmittedPublicApiOperation {
   const operation = getContractGetOperation(
     JOB_ANALYSIS_RESULT_READ_PATH_TEMPLATE,
     "job-analysis-result-read"
@@ -693,9 +729,8 @@ function admitJobAnalysisResultReadContractOperation(): PublicApiOperation {
   if (
     !operationRequiresNmrHttpSignatures(operation) ||
     operation["x-nmr-requires-content-digest"] !== false ||
-    operation["x-nmr-max-body-bytes"] !== 0 ||
+    operation["x-nmr-max-request-body-bytes"] !== 0 ||
     operation["x-nmr-max-query-bytes"] !== 0 ||
-    !hasReviewedProblemResponseRefs(operation.responses) ||
     !hasRequiredPathParameterSchemaRef(
       operation.parameters,
       "job_ref",
@@ -736,7 +771,7 @@ function admitJobAnalysisResultReadContractOperation(): PublicApiOperation {
       "API contract job-analysis-result-read operation and schema must keep the reviewed shape."
     );
   }
-  return operation;
+  return admitPublicApiOperation(operation);
 }
 
 function getContractGetOperation(
@@ -787,9 +822,8 @@ function assertDiscoveryGetOperation(
   if (
     !operationRequiresNmrHttpSignatures(operation) ||
     operation["x-nmr-requires-content-digest"] !== false ||
-    operation["x-nmr-max-body-bytes"] !== 0 ||
-    !isPositiveInteger(operation["x-nmr-max-query-bytes"]) ||
-    !hasReviewedProblemResponseRefs(operation.responses)
+    operation["x-nmr-max-request-body-bytes"] !== 0 ||
+    !isPositiveInteger(operation["x-nmr-max-query-bytes"])
   ) {
     throw new Error(
       `API contract ${operationName} operation must be signed, bodyless, and query-bounded.`
@@ -797,20 +831,18 @@ function assertDiscoveryGetOperation(
   }
 }
 
-function admitJobCreateContractOperation(): PublicApiOperation {
+function admitJobCreateContractOperation(): AdmittedPublicApiOperation {
   const operation = requirePublicApiOperation(JOB_CREATE_PATH_TEMPLATE, "post");
   if (
     !operationRequiresNmrHttpSignatures(operation) ||
     !hasRequiredContentDigestHeader(operation.parameters) ||
     operation["x-nmr-requires-content-digest"] !== true ||
-    !isPositiveInteger(operation["x-nmr-max-body-bytes"]) ||
-    !isPositiveInteger(operation["x-nmr-max-specification-depth"]) ||
+    !isPositiveInteger(operation["x-nmr-max-request-body-bytes"]) ||
     operation["x-nmr-max-query-bytes"] !== 0 ||
     operation["x-nmr-request-schema-id"] !== JOB_CREATE_REQUEST_SCHEMA_ID ||
     operation["x-nmr-specification-schema-id"] !==
       JOB_SPECIFICATION_SCHEMA_ID ||
-    operation["x-nmr-response-schema-id"] !== JOB_CREATE_RESPONSE_SCHEMA_ID ||
-    !hasReviewedProblemResponseRefs(operation.responses)
+    operation["x-nmr-response-schema-id"] !== JOB_CREATE_RESPONSE_SCHEMA_ID
   ) {
     throw new Error(
       "API contract job-create operation must be signed, content-bearing, and budgeted."
@@ -862,8 +894,6 @@ function admitJobCreateContractOperation(): PublicApiOperation {
       "specification",
       JOB_SPECIFICATION_SCHEMA
     ) ||
-    !hasJobSpecificationSchema() ||
-    !hasJsonIntegerTreeSchema() ||
     !hasSchemaIdConst(
       JOB_CREATE_RESPONSE_SCHEMA,
       JOB_CREATE_RESPONSE_SCHEMA_ID
@@ -911,7 +941,7 @@ function admitJobCreateContractOperation(): PublicApiOperation {
       "API contract job-create schemas must keep the reviewed closed shapes."
     );
   }
-  return operation;
+  return admitPublicApiOperation(operation);
 }
 
 export function createJobCancellationContract(
@@ -926,6 +956,7 @@ export function createJobCancellationContract(
       "API contract Job-cancellation operation must remain an exact signed bodyless mutation."
     );
   }
+  const admitted = admitPublicApiOperation(operation, source);
   const certainty = requireMutationOutcomeCertainty(
     operation,
     "Job-cancellation",
@@ -939,13 +970,9 @@ export function createJobCancellationContract(
     operation["x-nmr-response-schema-id"] !==
       JOB_CANCELLATION_RESPONSE_SCHEMA_ID ||
     operation["x-nmr-requires-content-digest"] !== false ||
-    operation["x-nmr-max-body-bytes"] !== 0 ||
+    operation["x-nmr-max-request-body-bytes"] !== 0 ||
     operation["x-nmr-max-query-bytes"] !== 0 ||
     operation.requestBody !== undefined ||
-    !hasReviewedProblemResponseRefs(
-      operation.responses,
-      createProblemResponseContract(source)
-    ) ||
     !Array.isArray(operation.parameters) ||
     operation.parameters.length !== 1 ||
     !hasRequiredPathParameterSchemaRef(
@@ -953,7 +980,10 @@ export function createJobCancellationContract(
       "job_ref",
       "JobRef"
     ) ||
-    !hasJobCancellationResponses(operation) ||
+    !hasJobCancellationResponses(
+      operation,
+      createNmrApiTopologyHeaderContract(source)
+    ) ||
     !hasClosedObjectSchema(
       JOB_CANCELLATION_REQUEST_SCHEMA,
       JOB_CANCELLATION_REQUEST_KEYS,
@@ -985,7 +1015,7 @@ export function createJobCancellationContract(
   const rejectedStatuses = Object.freeze([...certainty.rejectedStatuses]);
   return Object.freeze({
     operation: Object.freeze(
-      jsonApiOperation("PUT", JOB_CANCELLATION_PATH_TEMPLATE, operation)
+      jsonApiOperation("PUT", JOB_CANCELLATION_PATH_TEMPLATE, admitted)
     ),
     isDefinitiveRejectionStatus: (httpStatus: number) =>
       rejectedStatuses.includes(httpStatus)
@@ -996,7 +1026,7 @@ const JOB_CANCELLATION_CONTRACT = createJobCancellationContract(
   PUBLIC_CONTRACT_SOURCE
 );
 
-function admitJobDescriptionUpdateContractOperation(): PublicApiOperation {
+function admitJobDescriptionUpdateContractOperation(): AdmittedPublicApiOperation {
   const operation = requirePublicApiOperation(
     JOB_DESCRIPTION_UPDATE_PATH_TEMPLATE,
     "patch"
@@ -1005,13 +1035,16 @@ function admitJobDescriptionUpdateContractOperation(): PublicApiOperation {
   if (
     !operationRequiresNmrHttpSignatures(operation) ||
     operation["x-nmr-route-name"] !== "job_description_update" ||
-    operation["x-nmr-action"] !== JOB_DESCRIPTION_UPDATE_ACTION ||
+    requirePublicOperationAction(
+      JOB_DESCRIPTION_UPDATE_PATH_TEMPLATE,
+      "patch"
+    ) !== JOB_DESCRIPTION_UPDATE_ACTION ||
     operation["x-nmr-request-schema-id"] !==
       JOB_DESCRIPTION_UPDATE_REQUEST_SCHEMA_ID ||
     operation["x-nmr-response-schema-id"] !==
       JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID ||
     operation["x-nmr-requires-content-digest"] !== true ||
-    !isPositiveInteger(operation["x-nmr-max-body-bytes"]) ||
+    !isPositiveInteger(operation["x-nmr-max-request-body-bytes"]) ||
     operation["x-nmr-max-query-bytes"] !== 0 ||
     !hasRequiredContentDigestHeader(operation.parameters) ||
     !hasRequiredPathParameterSchemaRef(
@@ -1030,7 +1063,6 @@ function admitJobDescriptionUpdateContractOperation(): PublicApiOperation {
     ) ||
     !isRecord(operation.responses) ||
     !hasOnlySuccessResponseStatuses(operation.responses, ["200"]) ||
-    !hasReviewedProblemResponseRefs(operation.responses) ||
     !hasClosedObjectSchema(
       JOB_DESCRIPTION_UPDATE_REQUEST_SCHEMA,
       JOB_DESCRIPTION_UPDATE_REQUEST_KEYS
@@ -1059,7 +1091,7 @@ function admitJobDescriptionUpdateContractOperation(): PublicApiOperation {
       "API contract Job-description update must remain one exact signed PATCH."
     );
   }
-  return operation;
+  return admitPublicApiOperation(operation);
 }
 
 type MutationOutcomeCertainty = Readonly<{
@@ -1090,7 +1122,7 @@ function requireMutationOutcomeCertainty(
     ) ||
     !hasResponseEntries(
       operation.responses,
-      [...committedStatuses, ...certainty["rejected-statuses"], "default"]
+      [...committedStatuses, ...certainty["rejected-statuses"]]
     )
   ) {
     throw new Error(
@@ -1108,26 +1140,6 @@ function hasResponseEntries(
     isRecord(responses) &&
     statuses.every((status) =>
       Object.prototype.hasOwnProperty.call(responses, String(status))
-    )
-  );
-}
-
-function hasReviewedProblemResponseRefs(
-  responses: unknown,
-  problemContract: ProblemResponseContract = getProblemResponseContract()
-): boolean {
-  if (!isRecord(responses)) return false;
-  const problemResponses = Object.entries(responses).filter(
-    ([status]) => !/^2[0-9]{2}$/.test(status)
-  );
-  return (
-    problemResponses.length > 0 &&
-    problemResponses.every(
-      ([status, response]) =>
-        (status === "default" || /^[45][0-9]{2}$/.test(status)) &&
-        isRecord(response) &&
-        hasExactKeys(response, ["$ref"]) &&
-        response.$ref === problemContract.expectedResponseRef(status)
     )
   );
 }
@@ -1152,14 +1164,13 @@ function isUniqueHttpStatusArray(value: unknown): value is number[] {
   );
 }
 
-function admitJobListContractOperation(): PublicApiOperation {
+function admitJobListContractOperation(): AdmittedPublicApiOperation {
   const operation = getContractGetOperation(JOB_LIST_PATH_TEMPLATE, "job-list");
   if (
     !operationRequiresNmrHttpSignatures(operation) ||
     operation["x-nmr-requires-content-digest"] !== false ||
-    operation["x-nmr-max-body-bytes"] !== 0 ||
-    !isPositiveInteger(operation["x-nmr-max-query-bytes"]) ||
-    !hasReviewedProblemResponseRefs(operation.responses)
+    operation["x-nmr-max-request-body-bytes"] !== 0 ||
+    !isPositiveInteger(operation["x-nmr-max-query-bytes"])
   ) {
     throw new Error(
       "API contract job-list operation must be signed, bodyless, and query-bounded."
@@ -1225,20 +1236,19 @@ function admitJobListContractOperation(): PublicApiOperation {
       "API contract job-list response schemas must keep the reviewed closed shapes."
     );
   }
-  return operation;
+  return admitPublicApiOperation(operation);
 }
 
-function admitJobReadContractOperation(): PublicApiOperation {
+function admitJobReadContractOperation(): AdmittedPublicApiOperation {
   const operation = getContractGetOperation(JOB_READ_PATH_TEMPLATE, "job-read");
   if (
     operation["x-nmr-route-name"] !== "job_read" ||
-    typeof operation["x-nmr-action"] !== "string" ||
-    operation["x-nmr-action"].length === 0 ||
+    requirePublicOperationAction(JOB_READ_PATH_TEMPLATE, "get").length === 0 ||
     operation["x-nmr-request-schema-id"] !== JOB_READ_REQUEST_SCHEMA_ID ||
     operation["x-nmr-response-schema-id"] !== JOB_READ_RESPONSE_SCHEMA_ID ||
     !operationRequiresNmrHttpSignatures(operation) ||
     operation["x-nmr-requires-content-digest"] !== false ||
-    operation["x-nmr-max-body-bytes"] !== 0 ||
+    operation["x-nmr-max-request-body-bytes"] !== 0 ||
     operation["x-nmr-max-query-bytes"] !== 0 ||
     !Array.isArray(operation.parameters) ||
     operation.parameters.length !== 1 ||
@@ -1253,7 +1263,6 @@ function admitJobReadContractOperation(): PublicApiOperation {
       "job_ref",
       "JobRef"
     ) ||
-    !hasReviewedProblemResponseRefs(operation.responses) ||
     !hasStandardJsonSuccessResponse(
       operation,
       "200",
@@ -1269,45 +1278,52 @@ function admitJobReadContractOperation(): PublicApiOperation {
       "job",
       JOB_SNAPSHOT_SCHEMA
     ) ||
+    operation["x-nmr-specification-schema-id"] !==
+      JOB_SPECIFICATION_SCHEMA_ID ||
+    !hasExactPropertySchemaRef(
+      JOB_READ_RESPONSE_SCHEMA,
+      "specification",
+      JOB_SPECIFICATION_SCHEMA
+    ) ||
     !hasJobSnapshotSchema()
   ) {
     throw new Error(
       "API contract job-read operation and schema must keep the reviewed shape."
     );
   }
-  return operation;
+  return admitPublicApiOperation(operation);
 }
 
 function getProjectListContractOperation(): PublicApiOperation {
-  return PROJECT_LIST_CONTRACT_OPERATION;
+  return PROJECT_LIST_CONTRACT_OPERATION.operation;
 }
 
 function getAnalysisKindListContractOperation(): PublicApiOperation {
-  return ANALYSIS_KIND_LIST_CONTRACT_OPERATION;
+  return ANALYSIS_KIND_LIST_CONTRACT_OPERATION.operation;
 }
 
 function getJobAnalysisResultListContractOperation(): PublicApiOperation {
-  return JOB_ANALYSIS_RESULT_LIST_CONTRACT_OPERATION;
+  return JOB_ANALYSIS_RESULT_LIST_CONTRACT_OPERATION.operation;
 }
 
 function getJobAnalysisResultReadContractOperation(): PublicApiOperation {
-  return JOB_ANALYSIS_RESULT_READ_CONTRACT_OPERATION;
+  return JOB_ANALYSIS_RESULT_READ_CONTRACT_OPERATION.operation;
 }
 
 function getJobCreateContractOperation(): PublicApiOperation {
-  return JOB_CREATE_CONTRACT_OPERATION;
+  return JOB_CREATE_CONTRACT_OPERATION.operation;
 }
 
 function getJobDescriptionUpdateContractOperation(): PublicApiOperation {
-  return JOB_DESCRIPTION_UPDATE_CONTRACT_OPERATION;
+  return JOB_DESCRIPTION_UPDATE_CONTRACT_OPERATION.operation;
 }
 
 function getJobListContractOperation(): PublicApiOperation {
-  return JOB_LIST_CONTRACT_OPERATION;
+  return JOB_LIST_CONTRACT_OPERATION.operation;
 }
 
 function getJobReadContractOperation(): PublicApiOperation {
-  return JOB_READ_CONTRACT_OPERATION;
+  return JOB_READ_CONTRACT_OPERATION.operation;
 }
 
 export function buildJobCancellationPath(jobRef: JobRef): `/${string}` {
@@ -1432,7 +1448,7 @@ export function buildJobDescriptionUpdateBody(
   const request: Record<string, JsonIntegerTree> = Object.create(null);
   request.description = body.description;
   const bodyText = serializeJsonIntegerTreeInPropertyOrder(request);
-  const maxBodyBytes = operation["x-nmr-max-body-bytes"];
+  const maxBodyBytes = operation["x-nmr-max-request-body-bytes"];
   if (!isPositiveInteger(maxBodyBytes)) {
     throw new Error(
       "API contract Job-description update must publish a body budget."
@@ -1448,7 +1464,7 @@ export function parseJobDescriptionUpdateBody(
   bodyText: string
 ): JobDescriptionUpdateRequestBody {
   const operation = getJobDescriptionUpdateContractOperation();
-  const maxBodyBytes = operation["x-nmr-max-body-bytes"];
+  const maxBodyBytes = operation["x-nmr-max-request-body-bytes"];
   if (
     !isPositiveInteger(maxBodyBytes) ||
     utf8ByteLength(bodyText) > maxBodyBytes
@@ -1479,46 +1495,12 @@ export type JobCreateRequestBody = {
   projectRef: ProjectRef;
   analysisKindRef: AnalysisKindRef;
   description: JobDescription;
-  specification: JsonIntegerTree;
+  specification: JobSpecification;
 };
 
 export function buildJobCreatePath(): `/${string}` {
   getJobCreateContractOperation();
   return JOB_CREATE_PATH_TEMPLATE as `/${string}`;
-}
-
-export function getJobSpecificationMaxDepth(): number {
-  const maximumDepth = getJobCreateContractOperation()[
-    "x-nmr-max-specification-depth"
-  ];
-  if (!isPositiveInteger(maximumDepth)) {
-    throw new Error(
-      "API contract job-create operation must have a specification depth budget."
-    );
-  }
-  return maximumDepth;
-}
-
-export function parseJobSpecificationJson(value: string): JsonIntegerTree {
-  const maximumDepth = getJobSpecificationMaxDepth();
-  assertJsonContainerDepth(value, maximumDepth);
-  let parsed: unknown;
-  try {
-    parsed = parseJsonWithUniqueObjectNames(value);
-  } catch (error) {
-    if (error instanceof DuplicateJsonObjectNameError) {
-      throw new RequestInputError({
-        code: "job-create-specification-duplicate-names"
-      });
-    }
-    if (error instanceof SyntaxError) {
-      throw new RequestInputError({
-        code: "job-create-specification-invalid-json"
-      });
-    }
-    throw error;
-  }
-  return normalizeJsonIntegerTree(parsed, maximumDepth);
 }
 
 export function buildJobCreateBody(body: JobCreateRequestBody): string {
@@ -1546,10 +1528,7 @@ export function buildJobCreateBody(body: JobCreateRequestBody): string {
       reason: descriptionError
     });
   }
-  const specification = normalizeJsonIntegerTree(
-    body.specification,
-    getJobSpecificationMaxDepth()
-  );
+  const specification = requireJobCreateSpecification(body.specification);
   const request: Record<string, JsonIntegerTree> = Object.create(null);
   request.job_ref = body.jobRef;
   request.operation_ref = body.operationRef;
@@ -1559,15 +1538,12 @@ export function buildJobCreateBody(body: JobCreateRequestBody): string {
   request.specification = specification;
   const bodyText = serializeJsonIntegerTreeInPropertyOrder(request);
   assertJobCreateBodyBudget(operation, bodyText);
-  assertJobSpecificationEnvelopeBudget(specification);
   return bodyText;
 }
 
 export function parseJobCreateBody(bodyText: string): JobCreateRequestBody {
   const operation = getJobCreateContractOperation();
   assertJobCreateBodyBudget(operation, bodyText);
-  const maximumDepth = getJobSpecificationMaxDepth();
-  assertJsonContainerDepth(bodyText, maximumDepth + 1, maximumDepth);
   let value: unknown;
   try {
     value = parseJsonWithUniqueObjectNames(bodyText);
@@ -1589,22 +1565,18 @@ export function parseJobCreateBody(bodyText: string): JobCreateRequestBody {
     !isOperationRef(value.operation_ref) ||
     !isProjectRef(value.project_ref) ||
     !isAnalysisKindRef(value.analysis_kind_ref) ||
-    !isJobDescription(value.description)
+    !isJobDescription(value.description) ||
+    !isJobSpecification(value.specification)
   ) {
     throw new Error("Signed Job-create request body must match JobCreateRequestV1.");
   }
-  const specification = normalizeJsonIntegerTree(
-    value.specification,
-    maximumDepth
-  );
-  assertJobSpecificationEnvelopeBudget(specification);
   return {
     jobRef: value.job_ref,
     operationRef: value.operation_ref,
     projectRef: value.project_ref,
     analysisKindRef: value.analysis_kind_ref,
     description: value.description,
-    specification
+    specification: value.specification
   };
 }
 
@@ -1612,7 +1584,7 @@ function assertJobCreateBodyBudget(
   operation: PublicApiOperation,
   bodyText: string
 ): void {
-  const maxBodyBytes = operation["x-nmr-max-body-bytes"];
+  const maxBodyBytes = operation["x-nmr-max-request-body-bytes"];
   if (!isPositiveInteger(maxBodyBytes)) {
     throw new Error("API contract job-create operation must have a body budget.");
   }
@@ -1621,32 +1593,15 @@ function assertJobCreateBodyBudget(
   }
 }
 
-export function getJobSpecificationMaxCanonicalEnvelopeBytes(): number {
-  const maximum = PUBLIC_CONTRACT_SOURCE.getSchema(JOB_SPECIFICATION_SCHEMA)?.[
-    "x-nmr-max-canonical-envelope-bytes"
-  ];
-  if (!isPositiveInteger(maximum)) {
-    throw new Error(
-      "API contract Job specification must publish a positive canonical envelope byte limit."
-    );
-  }
-  return maximum;
-}
-
-function assertJobSpecificationEnvelopeBudget(
-  specification: JsonIntegerTree
-): void {
-  const canonicalEnvelope: Record<string, JsonIntegerTree> = Object.create(null);
-  canonicalEnvelope.schema_id = JOB_SPECIFICATION_SCHEMA_ID;
-  canonicalEnvelope.specification = specification;
-  const envelope = serializeJsonIntegerTreeInCanonicalOrder(canonicalEnvelope);
-  if (
-    utf8ByteLength(envelope) > getJobSpecificationMaxCanonicalEnvelopeBytes()
-  ) {
+export function requireJobCreateSpecification(value: unknown): JobSpecification {
+  const reason = jobSpecificationErrorKind(value);
+  if (reason !== null) {
     throw new RequestInputError({
-      code: "job-create-specification-too-large"
+      code: "job-create-specification-invalid",
+      reason
     });
   }
+  return value as JobSpecification;
 }
 
 export type JobListQuery = {
@@ -2213,64 +2168,15 @@ function getPropertySchema(
 }
 
 export function getAnalysisResultMaxBytes(): number {
-  const listMaximum = getPropertySchema(
-    ANALYSIS_RESULT_LIST_ITEM_SCHEMA,
-    "result_byte_length"
+  const maximum = PUBLIC_CONTRACT_SOURCE.getSchema(
+    "AnalysisResultByteLength"
   )?.maximum;
-  const readMaximum = getPropertySchema(
-    JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA,
-    "result_byte_length"
-  )?.maximum;
-  if (
-    !isPositiveInteger(listMaximum) ||
-    listMaximum !== readMaximum
-  ) {
+  if (!isPositiveInteger(maximum)) {
     throw new Error(
-      "API contract result schemas must publish one positive result byte limit."
+      "API contract AnalysisResultByteLength must publish a positive maximum."
     );
   }
-  return listMaximum;
-}
-
-function hasJsonIntegerTreeSchema(): boolean {
-  const schema = PUBLIC_CONTRACT_SOURCE.getSchema(JSON_INTEGER_TREE_SCHEMA);
-  if (
-    !schema ||
-    !hasOnlySchemaKeys(schema, ["oneOf"])
-  ) {
-    return false;
-  }
-  const oneOf = schema.oneOf;
-  if (!Array.isArray(oneOf) || oneOf.length !== 6) return false;
-  const recursiveRef = `#/components/schemas/${JSON_INTEGER_TREE_SCHEMA}`;
-  return (
-    ["null", "string", "boolean", "integer"].every((type) =>
-      oneOf.some(
-        (branch) =>
-          isRecord(branch) &&
-          hasExactKeys(branch, ["type"]) &&
-          branch.type === type
-      )
-    ) &&
-    oneOf.some(
-      (branch) =>
-        isRecord(branch) &&
-        hasExactKeys(branch, ["items", "type"]) &&
-        branch.type === "array" &&
-        isRecord(branch.items) &&
-        hasExactKeys(branch.items, ["$ref"]) &&
-        branch.items.$ref === recursiveRef
-    ) &&
-    oneOf.some(
-      (branch) =>
-        isRecord(branch) &&
-        hasExactKeys(branch, ["additionalProperties", "type"]) &&
-        branch.type === "object" &&
-        isRecord(branch.additionalProperties) &&
-        hasExactKeys(branch.additionalProperties, ["$ref"]) &&
-        branch.additionalProperties.$ref === recursiveRef
-    )
-  );
+  return maximum;
 }
 
 function hasExactPropertySchemaRef(
@@ -2313,14 +2219,13 @@ function hasStandardJsonSuccessResponse(
 
 function hasAuthenticationVerificationResponses(
   operation: PublicApiOperation,
-  problemContract: ProblemResponseContract
+  topologyHeader: NmrApiTopologyHeaderContract
 ): boolean {
   const responses = operation.responses;
   if (
     !isRecord(responses) ||
     !hasOnlySuccessResponseStatuses(responses, ["204"]) ||
-    !hasResponseEntries(responses, ["204", "401", "default"]) ||
-    !hasReviewedProblemResponseRefs(responses, problemContract)
+    !hasResponseEntries(responses, ["204", "401"])
   ) {
     return false;
   }
@@ -2332,19 +2237,15 @@ function hasAuthenticationVerificationResponses(
   ) {
     return false;
   }
-  const cacheControl = success.headers["Cache-Control"];
-  if (
-    !isRecord(cacheControl) ||
-    !isRecord(cacheControl.schema) ||
-    cacheControl.schema.const !== "no-store"
-  ) {
+  if (!hasStandardNoStoreHeaders(success.headers, [], topologyHeader)) {
     return false;
   }
   return true;
 }
 
 function hasJobCancellationResponses(
-  operation: PublicApiOperation
+  operation: PublicApiOperation,
+  topologyHeader: NmrApiTopologyHeaderContract
 ): boolean {
   const responses = operation.responses;
   if (
@@ -2354,8 +2255,8 @@ function hasJobCancellationResponses(
     return false;
   }
   return (
-    hasJobCancellationSuccessResponse(responses["200"]) &&
-    hasJobCancellationSuccessResponse(responses["201"])
+    hasJobCancellationSuccessResponse(responses["200"], topologyHeader) &&
+    hasJobCancellationSuccessResponse(responses["201"], topologyHeader)
   );
 }
 
@@ -2372,18 +2273,21 @@ function hasOnlySuccessResponseStatuses(
   );
 }
 
-function hasJobCancellationSuccessResponse(response: unknown): boolean {
+function hasJobCancellationSuccessResponse(
+  response: unknown,
+  topologyHeader: NmrApiTopologyHeaderContract
+): boolean {
   if (!isRecord(response) || !isRecord(response.headers)) {
     return false;
   }
-  const cacheControl = response.headers["Cache-Control"];
   const location = response.headers.Location;
   const jobRefPatternBody = entireStringPatternBody(JOB_REF_PATTERN);
   return (
-    hasExactKeys(response.headers, ["Cache-Control", "Location"]) &&
-    isRecord(cacheControl) &&
-    isRecord(cacheControl.schema) &&
-    cacheControl.schema.const === "no-store" &&
+    hasStandardNoStoreHeaders(
+      response.headers,
+      ["Location"],
+      topologyHeader
+    ) &&
     isRecord(location) &&
     isRecord(location.schema) &&
     jobRefPatternBody !== undefined &&
@@ -2611,44 +2515,6 @@ function hasProviderRefSchemaContract(): boolean {
   return hasStringSchemaContract("ProviderRef", "bounded");
 }
 
-function hasJobSpecificationSchema(): boolean {
-  const schema = PUBLIC_CONTRACT_SOURCE.getSchema(JOB_SPECIFICATION_SCHEMA);
-  return (
-    schema !== undefined &&
-    hasOnlySchemaKeys(schema, [
-      "$ref",
-      "x-nmr-max-canonical-envelope-bytes",
-      "x-nmr-schema-id"
-    ]) &&
-    schema.$ref === `#/components/schemas/${JSON_INTEGER_TREE_SCHEMA}` &&
-    typeof schema["x-nmr-schema-id"] === "string" &&
-    isPositiveInteger(schema["x-nmr-max-canonical-envelope-bytes"])
-  );
-}
-
-const JSON_SCHEMA_ANNOTATION_KEYS = new Set([
-  "$comment",
-  "deprecated",
-  "description",
-  "examples",
-  "readOnly",
-  "title",
-  "writeOnly"
-]);
-
-function hasOnlySchemaKeys(
-  schema: Record<string, unknown>,
-  requiredSemanticKeys: readonly string[]
-): boolean {
-  const semanticKeys = new Set(requiredSemanticKeys);
-  return requiredSemanticKeys.every((name) => name in schema) &&
-    Object.keys(schema).every(
-      (name) => semanticKeys.has(name) ||
-        JSON_SCHEMA_ANNOTATION_KEYS.has(name) ||
-        name.startsWith("x-")
-    );
-}
-
 function hasAnalysisKindRefSchemaContract(): boolean {
   return hasStringSchemaContract("AnalysisKindRef", "bounded");
 }
@@ -2750,18 +2616,17 @@ function hasAnalysisResultItemSchema(): boolean {
     hasPropertySchemaRef(
       ANALYSIS_RESULT_LIST_ITEM_SCHEMA,
       "result_schema_id",
-      "NonEmptyText"
+      "ResultSchemaId"
     ) &&
     hasPropertySchemaRef(
       ANALYSIS_RESULT_LIST_ITEM_SCHEMA,
       "result_fingerprint",
       "Fingerprint"
     ) &&
-    hasIntegerPropertyBounds(
+    hasPropertySchemaRef(
       ANALYSIS_RESULT_LIST_ITEM_SCHEMA,
       "result_byte_length",
-      1,
-      getAnalysisResultMaxBytes()
+      "AnalysisResultByteLength"
     ) &&
     hasPropertySchemaRef(
       ANALYSIS_RESULT_LIST_ITEM_SCHEMA,
@@ -2787,18 +2652,17 @@ function hasAnalysisResultReadResponseSchema(): boolean {
     hasPropertySchemaRef(
       JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA,
       "result_schema_id",
-      "NonEmptyText"
+      "ResultSchemaId"
     ) &&
     hasPropertySchemaRef(
       JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA,
       "result_fingerprint",
       "Fingerprint"
     ) &&
-    hasIntegerPropertyBounds(
+    hasPropertySchemaRef(
       JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA,
       "result_byte_length",
-      1,
-      getAnalysisResultMaxBytes()
+      "AnalysisResultByteLength"
     ) &&
     hasPropertySchemaRef(
       JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA,
@@ -2855,135 +2719,6 @@ function hasSameStringSet(value: unknown, expected: readonly string[]): boolean 
     value.length === expected.length &&
     expected.every((item) => value.includes(item))
   );
-}
-
-function normalizeJsonIntegerTree(
-  value: unknown,
-  maximumDepth: number,
-  depth = 0
-): JsonIntegerTree {
-  if (value === null || typeof value === "boolean") {
-    return value;
-  }
-  if (typeof value === "string") {
-    if (isWellFormedUnicode(value)) return value;
-    throw new RequestInputError({
-      code: "job-create-specification-invalid-string"
-    });
-  }
-  if (typeof value === "number") {
-    // Browser JSON numbers outside Number.isSafeInteger cannot be preserved as
-    // exact integer values, so reject them before signing.
-    if (Number.isSafeInteger(value)) return jsonInteger(value);
-    throw new RequestInputError({
-      code: "job-create-specification-invalid-tree"
-    });
-  }
-  if (Array.isArray(value)) {
-    assertSpecificationContainerDepth(depth, maximumDepth);
-    const items = jsonArrayDataItems(value);
-    if (items === undefined) {
-      throw new RequestInputError({
-        code: "job-create-specification-invalid-tree"
-      });
-    }
-    return items.map((item) =>
-      normalizeJsonIntegerTree(item, maximumDepth, depth + 1)
-    );
-  }
-  if (!isPlainJsonObject(value)) {
-    throw new RequestInputError({
-      code: "job-create-specification-invalid-tree"
-    });
-  }
-  assertSpecificationContainerDepth(depth, maximumDepth);
-  const normalized: Record<string, JsonIntegerTree> = Object.create(null);
-  for (const [key, descriptor] of Object.entries(
-    Object.getOwnPropertyDescriptors(value)
-  )) {
-    if (!descriptor.enumerable) continue;
-    if (!isWellFormedUnicode(key)) {
-      throw new RequestInputError({
-        code: "job-create-specification-invalid-object-name"
-      });
-    }
-    if (!("value" in descriptor)) {
-      throw new RequestInputError({
-        code: "job-create-specification-invalid-tree"
-      });
-    }
-    normalized[key] = normalizeJsonIntegerTree(
-      descriptor.value,
-      maximumDepth,
-      depth + 1
-    );
-  }
-  return normalized;
-}
-
-function assertJsonContainerDepth(
-  value: string,
-  maximumContainerDepth: number,
-  specificationMaximumDepth = maximumContainerDepth
-): void {
-  let depth = 0;
-  let inString = false;
-  let escaped = false;
-  for (const character of value) {
-    if (inString) {
-      if (escaped) {
-        escaped = false;
-      } else if (character === "\\") {
-        escaped = true;
-      } else if (character === '"') {
-        inString = false;
-      }
-      continue;
-    }
-    if (character === '"') {
-      inString = true;
-    } else if (character === "[" || character === "{") {
-      depth += 1;
-      if (depth > maximumContainerDepth) {
-        throw new RequestInputError({
-          code: "job-create-specification-too-deep",
-          maximumDepth: specificationMaximumDepth
-        });
-      }
-    } else if (character === "]" || character === "}") {
-      depth -= 1;
-    }
-  }
-}
-
-function assertSpecificationContainerDepth(
-  depth: number,
-  maximumDepth: number
-): void {
-  if (depth >= maximumDepth) {
-    throw new RequestInputError({
-      code: "job-create-specification-too-deep",
-      maximumDepth
-    });
-  }
-}
-
-function jsonArrayDataItems(value: unknown[]): unknown[] | undefined {
-  const items: unknown[] = [];
-  for (let index = 0; index < value.length; index += 1) {
-    const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
-    if (descriptor === undefined || !("value" in descriptor)) return undefined;
-    items.push(descriptor.value);
-  }
-  return items;
-}
-
-function isPlainJsonObject(
-  value: unknown
-): value is Record<string, JsonIntegerTree> {
-  if (!isRecord(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
 }
 
 function operationRequiresNmrHttpSignatures(

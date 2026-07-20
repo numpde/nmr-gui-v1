@@ -69,8 +69,7 @@ export async function runProjectList(
   const { limit: requestedLimit } = parseProjectListRequestUrl(request.signedRequest.url);
   const result = await executeSignedJsonFetch(
     request,
-    operation.method,
-    operation.maxResponseBytes,
+    operation,
     fetchImpl
   );
   if (result.kind === "response") {

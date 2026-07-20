@@ -6,8 +6,8 @@ import { hasExactKeys, isRecord } from "../protocol/object-shape";
 export type PublicApiContract = {
   openapi: "3.1.1";
   components: {
+    headers: Record<string, unknown>;
     parameters: Record<string, unknown>;
-    responses: Record<string, unknown>;
     schemas: Record<string, unknown>;
     securitySchemes: Record<string, unknown>;
   };
@@ -21,13 +21,12 @@ export type PublicApiOperation = {
   responses?: unknown;
   requestBody?: unknown;
   "x-nmr-route-name"?: unknown;
-  "x-nmr-action"?: unknown;
+  "x-nmr-authorization-actions"?: unknown;
   "x-nmr-request-schema-id"?: unknown;
   "x-nmr-specification-schema-id"?: unknown;
   "x-nmr-response-schema-id"?: unknown;
   "x-nmr-requires-content-digest"?: unknown;
-  "x-nmr-max-body-bytes"?: unknown;
-  "x-nmr-max-specification-depth"?: unknown;
+  "x-nmr-max-request-body-bytes"?: unknown;
   "x-nmr-max-query-bytes"?: unknown;
   "x-nmr-max-response-bytes"?: unknown;
   "x-nmr-outcome-certainty"?: unknown;
@@ -42,9 +41,10 @@ export type PublicContractSource = Readonly<{
     path: string,
     method: PublicApiMethod
   ) => PublicApiOperation | undefined;
+  getOperations: () => readonly PublicApiOperation[];
+  getHeader: (name: string) => Record<string, unknown> | undefined;
   getParameter: (name: string) => Record<string, unknown> | undefined;
   getSchema: (name: string) => Record<string, unknown> | undefined;
-  getResponse: (name: string) => Record<string, unknown> | undefined;
   getSecurityScheme: (name: string) => Record<string, unknown> | undefined;
 }>;
 
@@ -70,9 +70,16 @@ export type PublicStringExclusionContract = Readonly<PublicStringShape & {
   matches: (value: unknown) => value is string;
 }>;
 
-const PUBLIC_API_CONTRACT = readPublicApiContract(apiContract);
+const PUBLIC_API_CONTRACT = readPublicApiContract(
+  freezeJsonTree(structuredClone(apiContract))
+);
 export const PUBLIC_CONTRACT_SOURCE =
   createPublicContractSource(PUBLIC_API_CONTRACT);
+
+/** Clone the checked-in snapshot for isolated admission and drift proofs. */
+export function clonePublicApiContractSnapshot(): Record<string, unknown> {
+  return structuredClone(PUBLIC_API_CONTRACT) as Record<string, unknown>;
+}
 
 /** Admit one immutable snapshot of a public OpenAPI document. */
 export function createPublicContractSource(
@@ -86,12 +93,16 @@ export function createPublicContractSource(
       const operation = getPublicPathItem(contract, path)?.[method];
       return isRecord(operation) ? operation as PublicApiOperation : undefined;
     },
+    getOperations: () => Object.values(contract.paths)
+      .filter(isRecord)
+      .flatMap((pathItem) => ["get", "patch", "post", "put"]
+        .map((method) => pathItem[method])
+        .filter(isRecord) as PublicApiOperation[]),
+    getHeader: (name: string) => getPublicComponent(contract, "headers", name),
     getParameter: (name: string) =>
       getPublicComponent(contract, "parameters", name),
     getSchema: (name: string) =>
       getPublicComponent(contract, "schemas", name),
-    getResponse: (name: string) =>
-      getPublicComponent(contract, "responses", name),
     getSecurityScheme: (name: string) =>
       getPublicComponent(contract, "securitySchemes", name)
   });
@@ -114,13 +125,33 @@ export function requirePublicOperationAction(
   path: string,
   method: PublicApiMethod
 ): string {
-  const action = requirePublicApiOperation(path, method)["x-nmr-action"];
-  if (typeof action !== "string" || action.length === 0) {
+  const actions = requirePublicOperationAuthorizationActions(path, method);
+  if (actions.length !== 1) {
     throw new Error(
-      `Public API contract ${method.toUpperCase()} ${path} must publish its action.`
+      `Public API contract ${method.toUpperCase()} ${path} must publish one authorization action.`
     );
   }
-  return action;
+  return actions[0] as string;
+}
+
+export function requirePublicOperationAuthorizationActions(
+  path: string,
+  method: PublicApiMethod
+): readonly string[] {
+  const actions = requirePublicApiOperation(path, method)[
+    "x-nmr-authorization-actions"
+  ];
+  if (
+    !Array.isArray(actions) ||
+    actions.length === 0 ||
+    !actions.every((action) => typeof action === "string" && action.length > 0) ||
+    new Set(actions).size !== actions.length
+  ) {
+    throw new Error(
+      `Public API contract ${method.toUpperCase()} ${path} must publish authorization actions.`
+    );
+  }
+  return Object.freeze([...actions]);
 }
 
 function getPublicPathItem(
@@ -133,7 +164,7 @@ function getPublicPathItem(
 
 function getPublicComponent(
   contract: PublicApiContract,
-  group: "parameters" | "responses" | "schemas" | "securitySchemes",
+  group: "headers" | "parameters" | "schemas" | "securitySchemes",
   name: string
 ): Record<string, unknown> | undefined {
   const component = contract.components[group][name];
@@ -253,8 +284,8 @@ function readPublicApiContract(value: unknown): PublicApiContract {
     value.openapi !== "3.1.1" ||
     !isRecord(value.paths) ||
     !isRecord(value.components) ||
+    !isRecord(value.components.headers) ||
     !isRecord(value.components.parameters) ||
-    !isRecord(value.components.responses) ||
     !isRecord(value.components.schemas) ||
     !isRecord(value.components.securitySchemes) ||
     !Array.isArray(value.security)

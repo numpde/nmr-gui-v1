@@ -52,8 +52,7 @@ export async function runAuthenticationVerification(
 
   const result = await executeSignedNoContentFetch(
     request,
-    operation.method,
-    operation.success,
+    operation,
     fetchImpl
   );
   if (result.kind === "no-content-response") {

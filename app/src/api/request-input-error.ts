@@ -3,6 +3,10 @@ import {
   JOB_DESCRIPTION_REQUIREMENTS,
   type JobDescriptionErrorKind
 } from "./job-description";
+import {
+  jobSpecificationErrorMessage,
+  type JobSpecificationErrorKind
+} from "./job-specification";
 
 type FixedRequestInputIssueCode =
   | "job-description-update-body-too-large"
@@ -14,12 +18,6 @@ type FixedRequestInputIssueCode =
   | "job-create-job-ref-invalid"
   | "job-create-operation-ref-invalid"
   | "job-create-project-ref-invalid"
-  | "job-create-specification-duplicate-names"
-  | "job-create-specification-invalid-json"
-  | "job-create-specification-invalid-object-name"
-  | "job-create-specification-invalid-string"
-  | "job-create-specification-invalid-tree"
-  | "job-create-specification-too-large"
   | "job-list-project-ref-missing";
 
 export type RequestInputIssue =
@@ -29,8 +27,8 @@ export type RequestInputIssue =
       reason: JobDescriptionErrorKind;
     }>
   | Readonly<{
-      code: "job-create-specification-too-deep";
-      maximumDepth: number;
+      code: "job-create-specification-invalid";
+      reason: JobSpecificationErrorKind;
     }>;
 
 const FIXED_MESSAGES = {
@@ -51,18 +49,6 @@ const FIXED_MESSAGES = {
     "Job-create operation_ref must be public non-empty text.",
   "job-create-project-ref-invalid":
     "Job-create project_ref must be public non-empty text.",
-  "job-create-specification-duplicate-names":
-    "Job-create specification must not contain duplicate object names.",
-  "job-create-specification-invalid-json":
-    "Job-create specification must be valid JSON.",
-  "job-create-specification-invalid-object-name":
-    "Job-create specification object names must be valid Unicode.",
-  "job-create-specification-invalid-string":
-    "Job-create specification strings must be valid Unicode.",
-  "job-create-specification-invalid-tree":
-    "Job-create specification may contain null, text, booleans, whole numbers from -9,007,199,254,740,991 to 9,007,199,254,740,991, arrays, and objects. Fractional and out-of-range numbers are not accepted.",
-  "job-create-specification-too-large":
-    "Job-create specification exceeds the API contract canonical envelope budget.",
   "job-list-project-ref-missing":
     "Project reference is required for the job-list query."
 } as const satisfies Record<FixedRequestInputIssueCode, string>;
@@ -79,11 +65,11 @@ export class RequestInputError extends Error {
 }
 
 function requestInputMessage(issue: RequestInputIssue): string {
-  if (issue.code === "job-create-specification-too-deep") {
-    return `Job-create specification exceeds the API contract nesting-depth limit of ${issue.maximumDepth}.`;
-  }
   if (issue.code === "job-create-description-invalid") {
     return jobDescriptionErrorMessage("Job description", issue.reason);
+  }
+  if (issue.code === "job-create-specification-invalid") {
+    return jobSpecificationErrorMessage("Analysis input", issue.reason);
   }
   return FIXED_MESSAGES[issue.code];
 }

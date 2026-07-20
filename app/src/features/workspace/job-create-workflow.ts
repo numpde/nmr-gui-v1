@@ -1,8 +1,8 @@
 import { parseJobCreateBody } from "../../api/contract";
-import type { JsonIntegerTree } from "../../api/json-integer-tree";
+import type { JobSpecification } from "../../api/job-specification";
 import type { JobCreateResult, JobCreateSuccess } from "../../api/job-create";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
-import { jobCreateFingerprints } from "../../api/job-create-identity";
+import type { JobReadSuccess } from "../../api/job-read";
 import type { JobSnapshot } from "../../api/job-snapshot";
 import type { JobRef } from "../../api/job-ref";
 import type { OperationRef } from "../../api/operation-ref";
@@ -18,19 +18,20 @@ export type JobCreateDraft = Readonly<{
   identity: JobCreateIdentity | null;
   analysisKindRef: AnalysisKindRef | null;
   description: string;
-  specificationJson: string;
+  specification: string;
 }>;
 
 export type JobCreateDraftPatch = Partial<
-  Pick<JobCreateDraft, "analysisKindRef" | "description" | "specificationJson">
+  Pick<JobCreateDraft, "analysisKindRef" | "description" | "specification">
 >;
 
 type PreparedJobCreateDraft = Readonly<Omit<
   JobCreateDraft,
-  "identity" | "analysisKindRef"
+  "identity" | "analysisKindRef" | "specification"
 > & {
   identity: JobCreateIdentity;
   analysisKindRef: AnalysisKindRef;
+  specification: JobSpecification;
 }>;
 
 export type PreparedJobCreateAttempt = Readonly<{
@@ -38,7 +39,6 @@ export type PreparedJobCreateAttempt = Readonly<{
   draft: PreparedJobCreateDraft;
   projectRef: ProjectRef;
   body: string;
-  specification: JsonIntegerTree;
   url: string;
 }>;
 
@@ -533,27 +533,28 @@ export function startDifferentJobCreate(
   };
 }
 
-export async function observeJobCreateFromSnapshot(
+/** Resolve interrupted creation to a compatible current Job, not HTTP causality. */
+export function observeJobCreateFromRead(
   workflow: JobCreateWorkflow,
-  snapshot: JobSnapshot
-): Promise<JobCreateWorkflow> {
+  response: JobReadSuccess
+): JobCreateWorkflow {
   if (workflow.tag !== "unconfirmed" && workflow.tag !== "not-tracked") {
     return workflow;
   }
   const { draft } = workflow.attempt;
+  const { job: snapshot, specification } = response;
   if (
     snapshot.jobRef !== draft.identity.jobRef &&
     snapshot.operationRef !== draft.identity.operationRef
   ) return workflow;
-  const request = parseJobCreateBody(workflow.attempt.body);
-  const fingerprints = await jobCreateFingerprints(request);
+  // Description is editable and request-fingerprint derivation is unpublished;
+  // neither can be used to reconcile the preserved request with a current Job.
   return snapshot.jobRef === draft.identity.jobRef &&
     snapshot.operationRef === draft.identity.operationRef &&
     snapshot.actorRef === workflow.attempt.actorRef &&
     snapshot.projectRef === workflow.attempt.projectRef &&
     snapshot.analysisKindRef === draft.analysisKindRef &&
-    snapshot.requestFingerprint === fingerprints.requestFingerprint &&
-    snapshot.specificationFingerprint === fingerprints.specificationFingerprint
+    specification === draft.specification
     ? { tag: "observed", attempt: workflow.attempt, snapshot }
     : { tag: "collision", attempt: workflow.attempt, snapshot };
 }
@@ -652,9 +653,9 @@ export function jobCreateMessage(workflow: JobCreateWorkflow): string {
     case "committed":
       return `${workflow.response.replayed ? "Already submitted" : "Submitted"} (${workflow.httpStatus}): ${workflow.response.jobRef}`;
     case "observed":
-      return `Submission verified in Jobs: ${workflow.snapshot.jobRef}`;
+      return "The submission response was interrupted, but a matching Job exists.";
     case "collision":
-      return `A different Job occupies ${workflow.snapshot.jobRef}. Exact retry is unsafe; start a different submission.`;
+      return `A different Job uses ${workflow.snapshot.jobRef}. Start a new submission.`;
   }
 }
 
@@ -667,7 +668,7 @@ export function sameJobCreateDraft(
     left.identity?.operationRef === right.identity?.operationRef &&
     left.analysisKindRef === right.analysisKindRef &&
     left.description === right.description &&
-    left.specificationJson === right.specificationJson
+    left.specification === right.specification
   );
 }
 

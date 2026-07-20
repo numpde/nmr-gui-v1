@@ -8,10 +8,6 @@ import type { JobCreateResult } from "../../api/job-create";
 import type { JobDescriptionUpdateResult } from "../../api/job-description-update";
 import type { JobListResult } from "../../api/job-list";
 import type { JobReadResult } from "../../api/job-read";
-import {
-  serializeJsonIntegerTreeInPropertyOrder,
-  type JsonIntegerTree
-} from "../../api/json-integer-tree";
 import type { ProjectListResult } from "../../api/project-list";
 import { redactHeaderPreview, redactText } from "../../diagnostics/redaction";
 import { developerSnapshotUrl } from "../../diagnostics/developer-snapshot-url";
@@ -190,18 +186,14 @@ export function freezeDeveloperSnapshot<Owner extends SignedRequestOwner>(
 export function jobCreateRenderSecrets({
   signingSecrets,
   body,
-  rawSpecificationJson,
   specification,
   attempt
 }: {
   signingSecrets: readonly string[];
   body: string;
-  rawSpecificationJson: string;
-  specification: JsonIntegerTree;
+  specification: string;
   attempt: PreparedJobCreateAttempt;
 }): string[] {
-  const serializedSpecification =
-    serializeJsonIntegerTreeInPropertyOrder(specification);
   // redactText is substring based. Keep full body-bearing values protected, but
   // only redact high-entropy fragments so short values like "id" or "nmr" do
   // not erase useful API problem titles.
@@ -210,12 +202,8 @@ export function jobCreateRenderSecrets({
     ...nonEmptySecrets([
       body,
       attempt.draft.description,
-      rawSpecificationJson,
-      serializedSpecification
+      specification
     ]),
-    ...collectJsonIntegerTreeStringLeaves(specification).filter(
-      isHighSignalTextSecret
-    ),
     ...[
       attempt.draft.identity.jobRef,
       attempt.draft.identity.operationRef,
@@ -475,27 +463,8 @@ function developerResponseOutcome(
   };
 }
 
-function collectJsonIntegerTreeStringLeaves(
-  value: JsonIntegerTree
-): string[] {
-  if (typeof value === "string") {
-    return value === "" ? [] : [value];
-  }
-  if (Array.isArray(value)) {
-    return value.flatMap(collectJsonIntegerTreeStringLeaves);
-  }
-  if (value !== null && typeof value === "object") {
-    return Object.values(value).flatMap(collectJsonIntegerTreeStringLeaves);
-  }
-  return [];
-}
-
 function nonEmptySecrets(values: readonly string[]): string[] {
   return values.filter((value) => value !== "");
-}
-
-function isHighSignalTextSecret(value: string): boolean {
-  return value.length >= 8;
 }
 
 function isHighSignalIdentifierSecret(value: string): boolean {

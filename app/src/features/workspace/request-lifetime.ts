@@ -4,6 +4,7 @@ export const SIGNED_REQUEST_OWNERS = Object.freeze([
   "project-list",
   "analysis-kind-list",
   "job-list",
+  "job-read",
   "job-create-observation",
   "job-description-update",
   "job-cancellation",

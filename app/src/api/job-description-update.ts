@@ -93,8 +93,7 @@ export async function runJobDescriptionUpdate(
   const expected = parseJobDescriptionUpdateBody(request.signedRequest.body);
   const result = await executeSignedJsonFetch(
     request,
-    operation.method,
-    operation.maxResponseBytes,
+    operation,
     fetchImpl
   );
   if (result.kind === "response") {

@@ -50,3 +50,11 @@ export function sameJobRequestScope(
 ): boolean {
   return sameProjectRequestScope(left, right) && left.jobRef === right.jobRef;
 }
+
+export function sameJobSelectionTarget(
+  left: JobSelectionTarget,
+  right: JobSelectionTarget
+): boolean {
+  return left.selection === right.selection &&
+    sameProjectRequestScope(left.scope, right.scope);
+}

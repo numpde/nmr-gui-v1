@@ -6,14 +6,16 @@ import {
   JOB_LIST_RESPONSE_SCHEMA_ID
 } from "../../../src/api/contract";
 import { requireAnalysisKindRef } from "../../../src/api/analysis-kind-ref";
-import { jsonInteger } from "../../../src/api/json-integer-tree";
 import {
   buildJobCreateUrl,
   buildUnsignedJobCreateBody,
   runJobCreate,
   type SignedJobCreateRequest
 } from "../../../src/api/job-create";
-import { jobCreateFingerprints } from "../../../src/api/job-create-identity";
+import {
+  jobSpecificationFingerprint,
+  requireJobSpecification
+} from "../../../src/api/job-specification";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireJobDescription } from "../../../src/api/job-description";
 import { requireOperationRef } from "../../../src/api/operation-ref";
@@ -37,7 +39,7 @@ const apiClient = createApiClient({
 const REQUEST_FINGERPRINT =
   "sha256:0f0eef9320ba899daf5c1d157f443a468915671d7ec180c40924cdaccc2bb4ac";
 const SPECIFICATION_FINGERPRINT =
-  "sha256:a19b141c4642d9bcb1c5a3098763eb120d6e1ae3ea1afa98058dabb0e3448781";
+  "sha256:d773dd039af83cddbc35dd0c73397844143349e0fd8e75b5ffd6e381268d0358";
 const JOB_REF = requireJobRef("test Job reference", "job:one");
 const ANALYSIS_KIND_REF = requireAnalysisKindRef("test analysis kind", "nmr");
 const DESCRIPTION = requireJobDescription(
@@ -58,7 +60,10 @@ const REQUEST_BODY = buildUnsignedJobCreateBody({
   projectRef: PROJECT_REF,
   analysisKindRef: ANALYSIS_KIND_REF,
   description: DESCRIPTION,
-  specification: { basis: "sto-3g", charge: jsonInteger(0) }
+  specification: requireJobSpecification(
+    "test analysis input",
+    "basis=sto-3g; charge=0"
+  )
 });
 const NONCE = requireRequestNonce("AAECAwQFBgcICQoLDA0ODw");
 const TIMESTAMPS = {
@@ -139,16 +144,9 @@ describe("job-create API transport", () => {
     await expect(pending).resolves.toMatchObject({ status: "committed" });
   });
 
-  it("fingerprints one request snapshot across asynchronous digests", async () => {
-    const request = {
-      jobRef: JOB_REF,
-      operationRef: OPERATION_REF,
-      projectRef: PROJECT_REF,
-      analysisKindRef: ANALYSIS_KIND_REF,
-      description: DESCRIPTION,
-      specification: { charge: jsonInteger(0) }
-    };
-    const expected = await jobCreateFingerprints(request);
+  it("fingerprints one exact input snapshot across an asynchronous digest", async () => {
+    const specification = requireJobSpecification("test input", "charge=0");
+    const expected = await jobSpecificationFingerprint(specification);
     let releaseDigest!: () => void;
     let digestStarted!: () => void;
     const digestGate = new Promise<void>((resolve) => {
@@ -168,43 +166,25 @@ describe("job-create API transport", () => {
       });
 
     try {
-      const pending = jobCreateFingerprints(request);
+      const pending = jobSpecificationFingerprint(specification);
       await digestStartedPromise;
-      request.description = requireJobDescription(
-        "mutated description",
-        "Changed after hashing started"
-      );
-      request.specification.charge = jsonInteger(1);
       releaseDigest();
 
-      const fingerprints = await pending;
-      expect(fingerprints).toEqual(expected);
-      expect(Object.isFrozen(fingerprints)).toBe(true);
+      await expect(pending).resolves.toBe(expected);
     } finally {
       releaseDigest();
       digestSpy.mockRestore();
     }
   });
 
-  it("orders Unicode keys by code point like the API canonicalizer", async () => {
-    await expect(
-      jobCreateFingerprints({
-        jobRef: requireJobRef("test Job reference", "job:unicode"),
-        operationRef: requireOperationRef(
-          "test Unicode operation reference",
-          "operation:unicode"
-        ),
-        projectRef: PROJECT_REF,
-        analysisKindRef: ANALYSIS_KIND_REF,
-        description: DESCRIPTION,
-        specification: { "😀": jsonInteger(1), "\uE000": jsonInteger(2) }
-      })
-    ).resolves.toEqual({
-      requestFingerprint:
-        "sha256:1436306ddaa70f2bfed5f712c08426804e971e6a292ac77f4acdb8d5488592d4",
-      specificationFingerprint:
-        "sha256:c5a7dfb42c639188a05d990503ae009c7bdf0fe3870f7868b3e8a72fc615e02d"
-    });
+  it("preserves Unicode normalization and whitespace in the input identity", async () => {
+    const fingerprint = (value: string) => jobSpecificationFingerprint(
+      requireJobSpecification("test Unicode input", value)
+    );
+    const composed = await fingerprint("é");
+    const decomposed = await fingerprint("e\u0301");
+    const spaced = await fingerprint(" é ");
+    expect(new Set([composed, decomposed, spaced]).size).toBe(3);
   });
 
   it("builds the contract-owned POST URL", () => {
@@ -222,8 +202,8 @@ describe("job-create API transport", () => {
       { body: JSON.stringify({ ...JSON.parse(REQUEST_BODY), unexpected: true }) }
     ],
     [
-      "non-integer specification",
-      { body: JSON.stringify({ ...JSON.parse(REQUEST_BODY), specification: { value: 1.5 } }) }
+      "non-string specification",
+      { body: JSON.stringify({ ...JSON.parse(REQUEST_BODY), specification: {} }) }
     ]
   ])("rejects signed request drift before mutation transport: %s", async (_name, override) => {
     const fetchImpl = vi.fn();
@@ -388,11 +368,10 @@ describe("job-create API transport", () => {
     expect(Object.isFrozen(result.response)).toBe(true);
   });
 
-  it.each([
-    ["request", { request_fingerprint: `sha256:${"0".repeat(64)}` }],
-    ["specification", { specification_fingerprint: `sha256:${"0".repeat(64)}` }]
-  ])("keeps success with a mismatched %s fingerprint unconfirmed", async (_name, override) => {
-    const response = new Response(validJobCreateResponse(override), {
+  it("keeps a mismatched specification fingerprint unconfirmed", async () => {
+    const response = new Response(validJobCreateResponse({
+      specification_fingerprint: `sha256:${"0".repeat(64)}`
+    }), {
       status: 201,
       headers: {
         "content-type": "application/json",
@@ -689,7 +668,8 @@ describe("job-create API transport", () => {
           type: "urn:nmr-api:problem:unconfirmed-test",
           requestId: `req-${httpStatus}`
         },
-        problemSource: "problem-json",
+        problemSource: "informative-problem-json",
+        contractIssues: ["body"],
         message:
           "Job-create acceptance is unconfirmed because the API did not return a definitive outcome. Retry the same submission."
       });
@@ -746,8 +726,8 @@ describe("job-create API transport", () => {
       async () =>
         new Response(JSON.stringify({
           status: 401,
-          title: "Invalid signature",
-          type: "urn:nmr-api:problem:invalid-signature",
+          title: "Request authentication failed",
+          type: "urn:nmr-api:problem:authentication-failed",
           instance: "urn:nmr-api:request:req-401",
           request_id: "req-401"
         }), {
@@ -777,7 +757,7 @@ describe("job-create API transport", () => {
     ).resolves.toEqual({
       status: "rejected",
       httpStatus: 401,
-      problem: { status: 401, title: "Invalid signature", type: "urn:nmr-api:problem:invalid-signature", requestId: "req-401" },
+      problem: { status: 401, title: "Request authentication failed", type: "urn:nmr-api:problem:authentication-failed", requestId: "req-401" },
       problemSource: "problem-json"
     });
     await expect(

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isPublicNonEmptyText } from "../../../src/api/api-scalars";
+import { isResultSchemaId } from "../../../src/api/result-schema-id";
 import { createApiClient } from "../../../src/api/client";
 import {
   ANALYSIS_KIND_ITEM_KEYS,
@@ -15,14 +15,14 @@ import {
   JOB_READ_RESPONSE_KEYS,
   JOB_SNAPSHOT_KEYS,
   PROJECT_ITEM_KEYS,
-  PROJECT_LIST_RESPONSE_KEYS
+  PROJECT_LIST_RESPONSE_KEYS,
+  getJobCreateOperation
 } from "../../../src/api/contract";
 import {
-  createProblemResponseContract,
-  decodeProblemResponseEnvelope,
-  type ProblemResponseContract
+  createOperationProblemResponseContract
 } from "../../../src/api/problem-response";
 import {
+  clonePublicApiContractSnapshot,
   createPublicContractSource,
   PUBLIC_CONTRACT_SOURCE,
   readPublicStringExclusionContract
@@ -32,7 +32,8 @@ const decodeProblem = (
   status: number,
   contentType: string | null,
   bodyText: string
-) => decodeProblemResponseEnvelope(status, contentType, bodyText).problem;
+) => getJobCreateOperation().problemResponse
+  .decode(status, contentType, bodyText).problem;
 
 describe("source boundary modules", () => {
   it("keeps exported response vocabularies immutable", () => {
@@ -57,17 +58,15 @@ describe("source boundary modules", () => {
 
   it("exposes the checked-in contract as an immutable source", () => {
     const path = PUBLIC_CONTRACT_SOURCE.getPathItem("/v1/jobs");
-    const schema = PUBLIC_CONTRACT_SOURCE.getSchema("ProblemDetailsV1");
-    const properties = schema?.properties;
+    const schema = PUBLIC_CONTRACT_SOURCE.getSchema("JobSpecificationV1");
 
     expect(Array.isArray(PUBLIC_CONTRACT_SOURCE.security)).toBe(true);
     expect(path).toBeDefined();
     expect(schema).toBeDefined();
-    expect(typeof properties).toBe("object");
+    expect(schema?.type).toBe("string");
     expect(Object.isFrozen(PUBLIC_CONTRACT_SOURCE.security)).toBe(true);
     expect(Object.isFrozen(path)).toBe(true);
     expect(Object.isFrozen(schema)).toBe(true);
-    expect(Object.isFrozen(properties)).toBe(true);
   });
 
   it("rejects a contract version whose schema semantics it does not implement", () => {
@@ -79,7 +78,7 @@ describe("source boundary modules", () => {
       expect(() => createPublicContractSource(document))
         .toThrow("Public API contract snapshot is malformed");
     }
-    for (const group of ["parameters", "responses", "schemas", "securitySchemes"] as const) {
+    for (const group of ["headers", "parameters", "schemas", "securitySchemes"] as const) {
       const document = clonedComponentDocument();
       delete document.components[group];
       expect(() => createPublicContractSource(document))
@@ -87,22 +86,24 @@ describe("source boundary modules", () => {
     }
   });
 
-  it("derives exclusion-based public text constraints from the API contract", () => {
-    expect(isPublicNonEmptyText("visible text")).toBe(true);
-    for (const value of ["", " leading", "trailing ", "zero\u200bwidth", 42]) {
-      expect(isPublicNonEmptyText(value)).toBe(false);
+  it("derives result-schema identifier constraints from the API contract", () => {
+    for (const value of ["provider.result.v1", " leading", "trailing "]) {
+      expect(isResultSchemaId(value)).toBe(true);
+    }
+    for (const value of ["", "nul\0value", "x".repeat(1025), 42]) {
+      expect(isResultSchemaId(value)).toBe(false);
     }
 
     const document = clonedComponentDocument();
-    const schema = componentSchema(document, "NonEmptyText");
+    const schema = componentSchema(document, "ResultSchemaId");
     const exclusion = schema?.not as Record<string, unknown> | undefined;
     if (schema === undefined || exclusion === undefined) {
-      throw new Error("Missing NonEmptyText exclusion test fixture.");
+      throw new Error("Missing ResultSchemaId exclusion test fixture.");
     }
     exclusion.pattern = "forbidden";
     const contract = readPublicStringExclusionContract(
       schema,
-      "API contract NonEmptyText"
+      "API contract ResultSchemaId"
     );
     expect(contract.excludes("allowed")).toBe(false);
     expect(contract.excludes("contains forbidden text")).toBe(true);
@@ -113,7 +114,7 @@ describe("source boundary modules", () => {
 
     schema.pattern = "^allowed";
     expect(() =>
-      readPublicStringExclusionContract(schema, "API contract NonEmptyText")
+      readPublicStringExclusionContract(schema, "API contract ResultSchemaId")
     ).toThrow("one valid excluded string pattern");
   });
 
@@ -134,16 +135,16 @@ describe("source boundary modules", () => {
         "application/problem+json",
         JSON.stringify({
           status: 401,
-          title: "Invalid signature",
-          type: "https://api.example.test/problems/invalid-signature",
+          title: "Request authentication failed",
+          type: "urn:nmr-api:problem:authentication-failed",
           instance: "urn:nmr-api:request:request-01HZX",
           request_id: "request:01HZX"
         })
       )
     ).toEqual({
       status: 401,
-      title: "Invalid signature",
-      type: "https://api.example.test/problems/invalid-signature",
+      title: "Request authentication failed",
+      type: "urn:nmr-api:problem:authentication-failed",
       requestId: "request:01HZX"
     });
   });
@@ -151,11 +152,11 @@ describe("source boundary modules", () => {
   it("admits input Problems authoritatively only for their status class", () => {
     const inputProblem = {
       status: 400,
-      title: "Invalid request input",
-      type: "urn:nmr-api:problem:invalid-input",
+      title: "Bad request",
+      type: "urn:nmr-api:problem:bad-request",
       instance: "urn:nmr-api:request:req-400",
       request_id: "req-400",
-      code: "invalid_project_ref",
+      code: "job_create_request_invalid",
       detail: "project_ref must identify a visible Project."
     };
     expect(
@@ -166,25 +167,25 @@ describe("source boundary modules", () => {
       )
     ).toEqual({
       status: 400,
-      title: "Invalid request input",
-      type: "urn:nmr-api:problem:invalid-input",
+      title: "Bad request",
+      type: "urn:nmr-api:problem:bad-request",
       requestId: "req-400",
-      code: "invalid_project_ref",
+      code: "job_create_request_invalid",
       detail: "project_ref must identify a visible Project."
     });
-    const wrongStatusClass = decodeProblemResponseEnvelope(
+    const wrongStatusClass = getJobCreateOperation().problemResponse.decode(
       403,
       "application/problem+json",
       JSON.stringify({ ...inputProblem, status: 403 })
     );
     expect(wrongStatusClass).toMatchObject({
-      source: "fallback",
+      source: "informative-problem-json",
       problem: {
         status: 403,
-        title: "HTTP 403"
+        title: "Bad request"
       }
     });
-    const contractInvalidDetail = decodeProblemResponseEnvelope(
+    const contractInvalidDetail = getJobCreateOperation().problemResponse.decode(
       400,
       "application/problem+json",
       JSON.stringify({
@@ -196,7 +197,7 @@ describe("source boundary modules", () => {
       source: "fallback",
       problem: { status: 400, title: "HTTP 400" }
     });
-    expect(decodeProblemResponseEnvelope(
+    expect(getJobCreateOperation().problemResponse.decode(
       503,
       "application/problem+json",
       JSON.stringify({
@@ -205,11 +206,33 @@ describe("source boundary modules", () => {
         type: "urn:nmr-edge:problem:unavailable",
         extra: "not admitted"
       })
-    ).source).toBe("fallback");
+    ).source).toBe("informative-problem-json");
+  });
+
+  it.each([
+    "job_list_request_invalid",
+    "request_path_too_large"
+  ])("does not authorize the foreign Problem code %s", (code) => {
+    const decoded = getJobCreateOperation().problemResponse.decode(
+      400,
+      "application/problem+json",
+      JSON.stringify({
+        status: 400,
+        title: "Bad request",
+        type: "urn:nmr-api:problem:bad-request",
+        instance: "urn:nmr-api:request:req-400",
+        request_id: "req-400",
+        code,
+        detail: "The request could not be accepted."
+      })
+    );
+
+    expect(decoded.source).toBe("informative-problem-json");
+    expect(decoded.problem).not.toHaveProperty("code");
   });
 
   it("preserves admitted Problem text exactly as received", () => {
-    expect(decodeProblemResponseEnvelope(
+    expect(getJobCreateOperation().problemResponse.decode(
       502,
       "application/problem+json",
       JSON.stringify({
@@ -226,142 +249,60 @@ describe("source boundary modules", () => {
     });
   });
 
-  it("derives the input-Problem status partition from the public contract", () => {
-    const document = clonedComponentDocument();
-    const standardStatus = problemSchemaProperty(
-      document,
-      "ProblemDetailsV1",
-      "status"
-    );
-    const inputStatus = problemSchemaProperty(
-      document,
-      "InputProblemDetailsV1",
-      "status"
-    );
-    const excluded = standardStatus.not as { enum: number[] };
-    const inputStatuses = inputStatus.enum as number[];
-    excluded.enum.push(422);
-    inputStatuses.push(422);
-    const contract = createProblemResponseContract(
-      createPublicContractSource(document)
-    );
-    expect(
-      decodeProblemWith(
-        contract,
-        422,
-        "application/problem+json",
-        JSON.stringify({
-          status: 422,
-          title: "Invalid request input",
-          type: "urn:nmr-api:problem:invalid-input",
-          instance: "urn:nmr-api:request:req-422",
-          request_id: "req-422",
-          code: "invalid_specification",
-          detail: "The specification could not be interpreted."
-        })
-      )
-    ).toMatchObject({
-      status: 422,
-      code: "invalid_specification"
-    });
-  });
-
-  it("derives shared Problem field bounds from the public contract", () => {
-    const document = clonedComponentDocument();
-    const standardTitle = problemSchemaProperty(
-      document,
-      "ProblemDetailsV1",
-      "title"
-    );
-    const inputTitle = problemSchemaProperty(
-      document,
-      "InputProblemDetailsV1",
-      "title"
-    );
-    standardTitle.maxLength = 4;
-    inputTitle.maxLength = 4;
-    const contract = createProblemResponseContract(
-      createPublicContractSource(document)
-    );
-    expect(
-      contract.decode(
-        403,
-        "application/problem+json",
-        JSON.stringify({
-          status: 403,
-          title: "Denied",
-          type: "urn:nmr-api:problem:denied",
-          instance: "urn:nmr-api:request:req-403",
-          request_id: "req-403"
-        })
-      )
-    ).toMatchObject({
-      source: "fallback",
-      problem: { status: 403, title: "HTTP 403" }
-    });
-  });
-
-  it("admits an immutable Problem projection from its component source", () => {
+  it("admits an immutable Problem projection from inline route responses", () => {
     const document = clonedComponentDocument();
     const source = createPublicContractSource(document);
-    const inputTitle = problemSchemaProperty(
-      document,
-      "InputProblemDetailsV1",
-      "title"
-    );
-    const inputStatus = problemSchemaProperty(
-      document,
-      "InputProblemDetailsV1",
-      "status"
-    );
-    const contract = createProblemResponseContract(source);
-    expect(Object.isFrozen(source.getSchema("InputProblemDetailsV1"))).toBe(true);
-
-    expect(() => {
-      inputTitle.maxLength = 1;
-    }).not.toThrow();
-    (inputStatus.enum as number[]).push(422);
-
-    expect(contract.expectedResponseRef("400")).toBe(
-      "#/components/responses/InputProblemResponse"
-    );
-    expect(contract.expectedResponseRef("422")).toBe(
-      "#/components/responses/ProblemResponse"
-    );
+    const operation = source.getOperation("/v1/jobs", "post");
+    if (operation === undefined) throw new Error("Missing Job-create operation.");
+    const contract = createOperationProblemResponseContract(operation, source);
+    expect(Object.isFrozen(contract)).toBe(true);
+    expect(Object.isFrozen(source.getOperation("/v1/jobs", "post"))).toBe(true);
     const decoded = contract.decode(
         400,
         "application/problem+json",
         JSON.stringify({
           status: 400,
-          title: "Invalid request input",
-          type: "urn:nmr-api:problem:invalid-input",
+          title: "Bad request",
+          type: "urn:nmr-api:problem:bad-request",
           instance: "urn:nmr-api:request:req-400",
           request_id: "req-400",
-          code: "invalid_project_ref",
+          code: "job_create_request_invalid",
           detail: "project_ref is invalid."
         })
       );
     expect(decoded).toMatchObject({
       source: "problem-json",
-      problem: { title: "Invalid request input" }
+      problem: { title: "Bad request" }
     });
     expect(Object.isFrozen(decoded)).toBe(true);
     expect(Object.isFrozen(decoded.problem)).toBe(true);
   });
 
-  it("fails closed when the injected Problem components are incomplete", () => {
+  it("fails closed when an injected inline Problem response is incomplete", () => {
     const document = clonedComponentDocument();
-    const response = componentResponse(document, "ProblemResponse");
-    if (response === undefined) {
-      throw new Error("Missing ProblemResponse test fixture.");
-    }
+    const response = operationResponse(document, "/v1/jobs", "post", "500");
     delete response.headers;
 
-    expect(() => createProblemResponseContract(
-      createPublicContractSource(document)
-    )).toThrow(
+    const source = createPublicContractSource(document);
+    const operation = source.getOperation("/v1/jobs", "post");
+    if (operation === undefined) throw new Error("Missing Job-create operation.");
+    expect(() => createOperationProblemResponseContract(operation, source)).toThrow(
       "API contract Problem responses must keep their reviewed status-partitioned shapes."
     );
+  });
+
+  it("resolves shared response headers against the injected contract source", () => {
+    const document = clonedComponentDocument();
+    const header = document.components.headers.NmrApiTopology as {
+      schema: { enum: unknown[] };
+    };
+    header.schema.enum = [];
+
+    const source = createPublicContractSource(document);
+    const operation = source.getOperation("/v1/jobs", "post");
+    if (operation === undefined) throw new Error("Missing Job-create operation.");
+    expect(() => createOperationProblemResponseContract(operation, source))
+      .toThrow("NmrApiTopology header must publish a required string enum");
   });
 
   it("accepts only bounded visible-ASCII Problem request identifiers", () => {
@@ -371,8 +312,8 @@ describe("source boundary modules", () => {
         "application/problem+json",
         JSON.stringify({
           status: 500,
-          title: "Failed",
-          type: "urn:nmr-api:problem:failed",
+          title: "Internal server error",
+          type: "urn:nmr-api:problem:internal-error",
           instance: "urn:nmr-api:request:failed",
           request_id: requestId
         })
@@ -450,7 +391,7 @@ describe("source boundary modules", () => {
       request_id: "req-403"
     };
     expect(
-      decodeProblemResponseEnvelope(
+      getJobCreateOperation().problemResponse.decode(
         403,
         "application/problem+json",
         JSON.stringify(complete)
@@ -464,7 +405,7 @@ describe("source boundary modules", () => {
       { ...complete, code: "unexpected_code" }
     ]) {
       expect(
-        decodeProblemResponseEnvelope(
+        getJobCreateOperation().problemResponse.decode(
           403,
           "application/problem+json",
           JSON.stringify(drift)
@@ -474,28 +415,14 @@ describe("source boundary modules", () => {
   });
 });
 
-function problemSchemaProperty(
-  document: ComponentDocument,
-  schemaName: string,
-  propertyName: string
-): Record<string, unknown> {
-  const schema = componentSchema(document, schemaName);
-  const properties = schema?.properties as Record<string, unknown> | undefined;
-  const property = properties?.[propertyName];
-  if (typeof property !== "object" || property === null) {
-    throw new Error(`Missing ${schemaName}.${propertyName} test fixture.`);
-  }
-  return property as Record<string, unknown>;
-}
-
 type ComponentDocument = {
   openapi: "3.1.1";
   paths: Record<string, unknown>;
   security: readonly unknown[];
   components: {
+    headers: Record<string, unknown>;
     parameters: Record<string, unknown>;
     schemas: Record<string, unknown>;
-    responses: Record<string, unknown>;
     securitySchemes: Record<string, unknown>;
   };
 };
@@ -510,48 +437,22 @@ function componentSchema(
     : undefined;
 }
 
-function componentResponse(
+function operationResponse(
   document: ComponentDocument,
-  name: string
-): Record<string, unknown> | undefined {
-  const value = document.components.responses[name];
-  return typeof value === "object" && value !== null
-    ? value as Record<string, unknown>
-    : undefined;
+  path: string,
+  method: "get" | "patch" | "post" | "put",
+  status: string
+): Record<string, unknown> {
+  const pathItem = document.paths[path] as Record<string, unknown>;
+  const operation = pathItem[method] as Record<string, unknown>;
+  const responses = operation.responses as Record<string, unknown>;
+  const response = responses[status];
+  if (typeof response !== "object" || response === null) {
+    throw new Error(`Missing ${method.toUpperCase()} ${path} ${status} fixture.`);
+  }
+  return response as Record<string, unknown>;
 }
 
 function clonedComponentDocument(): ComponentDocument {
-  const schemaNames = [
-    "InputProblemDetailsV1",
-    "NonEmptyText",
-    "ProblemDetailsV1"
-  ];
-  const responseNames = ["InputProblemResponse", "ProblemResponse"];
-  const schemas = Object.fromEntries(
-    schemaNames.map((name) => [
-      name,
-      structuredClone(PUBLIC_CONTRACT_SOURCE.getSchema(name))
-    ])
-  );
-  const responses = Object.fromEntries(
-    responseNames.map((name) => [
-      name,
-      structuredClone(PUBLIC_CONTRACT_SOURCE.getResponse(name))
-    ])
-  );
-  return {
-    openapi: "3.1.1",
-    paths: {},
-    security: [],
-    components: { parameters: {}, schemas, responses, securitySchemes: {} }
-  };
-}
-
-function decodeProblemWith(
-  contract: ProblemResponseContract,
-  status: number,
-  contentType: string | null,
-  bodyText: string
-) {
-  return contract.decode(status, contentType, bodyText).problem;
+  return clonePublicApiContractSnapshot() as ComponentDocument;
 }

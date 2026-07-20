@@ -10,7 +10,7 @@ import { testProjectListCursor } from "../helpers/list-cursor-token";
 
 describe("project-list API contract helper", () => {
   it("selects the reviewed signed bodyless operation and closed response", () => {
-    expect(getProjectListOperation()).toEqual({
+    expect(getProjectListOperation()).toMatchObject({
       method: "GET",
       pathTemplate: "/v1/projects",
       maxResponseBytes: 262_144

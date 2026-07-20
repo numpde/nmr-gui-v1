@@ -91,7 +91,7 @@ describe("Job-description update", () => {
   });
 
   it("derives one content-bearing PATCH from the public contract", () => {
-    expect(getJobDescriptionUpdateOperation()).toEqual({
+    expect(getJobDescriptionUpdateOperation()).toMatchObject({
       method: "PATCH",
       pathTemplate: "/v1/jobs/{job_ref}",
       maxResponseBytes: 65_536

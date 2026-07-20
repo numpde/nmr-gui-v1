@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 import { requireAnalysisKindRef } from "../../../src/api/analysis-kind-ref";
 import {
   JOB_CREATE_RESPONSE_SCHEMA_ID,
+  JOB_READ_RESPONSE_SCHEMA_ID,
   parseJobCreateBody
 } from "../../../src/api/contract";
-import { jobCreateFingerprints } from "../../../src/api/job-create-identity";
 import { requireJobDescription } from "../../../src/api/job-description";
+import {
+  jobSpecificationFingerprint,
+  requireJobSpecification
+} from "../../../src/api/job-specification";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireOperationRef } from "../../../src/api/operation-ref";
 import { requirePrincipalRef } from "../../../src/api/principal-ref";
@@ -22,7 +26,7 @@ import {
   jobCreateLocksCredential,
   jobCreateRetryDecision,
   markJobCreateAwaitingConfirmation,
-  observeJobCreateFromSnapshot,
+  observeJobCreateFromRead,
   recordJobCreatePreHandoffFailure,
   recordJobCreateResult,
   retryJobCreateUnchanged,
@@ -77,12 +81,18 @@ const DRAFT = {
   },
   analysisKindRef: ANALYSIS_KIND_REF,
   description: DESCRIPTION,
-  specificationJson: "{}"
+  specification: "1H NMR: δ 7.45 (m, 5H)"
 } satisfies JobCreateDraft;
 
 const ATTEMPT: PreparedJobCreateAttempt = {
   actorRef: testPrincipalRef("principal:one"),
-  draft: DRAFT,
+  draft: {
+    ...DRAFT,
+    specification: requireJobSpecification(
+      "test analysis input",
+      DRAFT.specification
+    )
+  },
   projectRef: testProjectRef("project:alpha"),
   body: JSON.stringify({
     job_ref: DRAFT.identity.jobRef,
@@ -90,11 +100,19 @@ const ATTEMPT: PreparedJobCreateAttempt = {
     project_ref: "project:alpha",
     analysis_kind_ref: DRAFT.analysisKindRef,
     description: DRAFT.description,
-    specification: {}
+    specification: DRAFT.specification
   }),
-  specification: {},
   url: "https://api.example.test/v1/jobs"
 };
+
+const jobRead = (
+  job: Parameters<typeof observeJobCreateFromRead>[1]["job"],
+  specification = DRAFT.specification
+): Parameters<typeof observeJobCreateFromRead>[1] => ({
+  schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
+  job,
+  specification: requireJobSpecification("test analysis input", specification)
+});
 
 const RETRY_CONTEXT = {
   apiOrigin: "https://api.example.test",
@@ -237,8 +255,8 @@ describe("Job-create workflow", () => {
     const unconfirmed = stopWaitingForJobCreate(markJobCreateAwaitingConfirmation(
       beginJobCreateSigning(createJobCreateWorkflow(DRAFT), ATTEMPT)
     ));
-    const fingerprints = await jobCreateFingerprints(
-      parseJobCreateBody(ATTEMPT.body)
+    const specificationFingerprint = await jobSpecificationFingerprint(
+      parseJobCreateBody(ATTEMPT.body).specification
     );
     const snapshot = {
       actorRef: testPrincipalRef("principal:one"),
@@ -247,31 +265,28 @@ describe("Job-create workflow", () => {
       jobRef: DRAFT.identity.jobRef,
       operationRef: DRAFT.identity.operationRef,
       projectRef: ATTEMPT.projectRef,
-      ...fingerprints,
+      requestFingerprint: testFingerprint(`sha256:${"a".repeat(64)}`),
+      specificationFingerprint,
       description: DESCRIPTION,
       state: "submitted" as const
     };
 
-    const observed = await observeJobCreateFromSnapshot(
+    const observed = observeJobCreateFromRead(
       unconfirmed,
-      snapshot
+      jobRead(snapshot)
     );
     expect(observed).toMatchObject({ tag: "observed", attempt: ATTEMPT, snapshot });
-    expect(await observeJobCreateFromSnapshot(
+    expect(observeJobCreateFromRead(
       unconfirmed,
-      { ...snapshot, actorRef: testPrincipalRef("principal:different") }
+      jobRead({ ...snapshot, actorRef: testPrincipalRef("principal:different") })
     )).toMatchObject({ tag: "collision", attempt: ATTEMPT });
-    expect(await observeJobCreateFromSnapshot(
+    expect(observeJobCreateFromRead(
       unconfirmed,
-      { ...snapshot, operationRef: testOperationRef("operation:different") }
+      jobRead({ ...snapshot, operationRef: testOperationRef("operation:different") })
     )).toMatchObject({ tag: "collision", attempt: ATTEMPT });
-    expect(await observeJobCreateFromSnapshot(
+    expect(observeJobCreateFromRead(
       unconfirmed,
-      { ...snapshot, jobRef: testJobRef("job:different") }
-    )).toMatchObject({ tag: "collision", attempt: ATTEMPT });
-    expect(await observeJobCreateFromSnapshot(
-      unconfirmed,
-      { ...snapshot, requestFingerprint: testFingerprint(`sha256:${"c".repeat(64)}`) }
+      jobRead({ ...snapshot, jobRef: testJobRef("job:different") })
     )).toMatchObject({ tag: "collision", attempt: ATTEMPT });
   });
 
@@ -306,8 +321,8 @@ describe("Job-create workflow", () => {
     expect(runtime.evidence?.latest.snapshot.outcome).toBe("stopped");
     expect(runtime.evidence?.unresolved?.snapshot.outcome).toBe("stopped");
 
-    const fingerprints = await jobCreateFingerprints(
-      parseJobCreateBody(ATTEMPT.body)
+    const specificationFingerprint = await jobSpecificationFingerprint(
+      parseJobCreateBody(ATTEMPT.body).specification
     );
     const snapshot = {
       actorRef: testPrincipalRef(ATTEMPT.actorRef),
@@ -316,11 +331,12 @@ describe("Job-create workflow", () => {
       jobRef: DRAFT.identity.jobRef,
       operationRef: DRAFT.identity.operationRef,
       projectRef: ATTEMPT.projectRef,
-      ...fingerprints,
+      requestFingerprint: testFingerprint(`sha256:${"a".repeat(64)}`),
+      specificationFingerprint,
       description: DESCRIPTION,
       state: "submitted" as const
     };
-    const observed = await observeJobCreateFromSnapshot(unconfirmed, snapshot);
+    const observed = observeJobCreateFromRead(unconfirmed, jobRead(snapshot));
     runtime = reconcileJobCreateObservation(runtime, ATTEMPT, observed);
 
     expect(runtime.workflow).toMatchObject({ tag: "observed", snapshot });
@@ -363,20 +379,21 @@ describe("Job-create workflow", () => {
     const unconfirmed = runtime.workflow;
     expect(unconfirmed.tag).toBe("unconfirmed");
     if (unconfirmed.tag !== "unconfirmed") return;
-    const fingerprints = await jobCreateFingerprints(
-      parseJobCreateBody(ATTEMPT.body)
+    const specificationFingerprint = await jobSpecificationFingerprint(
+      parseJobCreateBody(ATTEMPT.body).specification
     );
-    const collision = await observeJobCreateFromSnapshot(unconfirmed, {
+    const collision = observeJobCreateFromRead(unconfirmed, jobRead({
       actorRef: testPrincipalRef(ATTEMPT.actorRef),
       analysisKindRef: DRAFT.analysisKindRef,
       createdAt: "2026-07-15T00:00:00Z",
       jobRef: DRAFT.identity.jobRef,
       operationRef: testOperationRef("operation:different"),
       projectRef: ATTEMPT.projectRef,
-      ...fingerprints,
+      requestFingerprint: testFingerprint(`sha256:${"a".repeat(64)}`),
+      specificationFingerprint,
       description: DESCRIPTION,
       state: "submitted" as const
-    });
+    }));
 
     const reconciled = reconcileJobCreateObservation(
       runtime,
@@ -501,7 +518,13 @@ describe("Job-create workflow", () => {
     };
     const otherSigning = beginJobCreateSigning(
       createJobCreateWorkflow(otherDraft),
-      { ...ATTEMPT, draft: otherDraft }
+      {
+        ...ATTEMPT,
+        draft: {
+          ...otherDraft,
+          specification: ATTEMPT.draft.specification
+        }
+      }
     );
 
     expect(startJobCreateSigningRuntime(runtime, otherSigning)).toBe(runtime);
@@ -519,7 +542,7 @@ describe("Job-create workflow", () => {
     );
 
     expect(editing).toMatchObject({ tag: "editing", draft: DRAFT });
-    expect(jobCreateDraft(editing)).toBe(DRAFT);
+    expect(jobCreateDraft(editing)).toStrictEqual(DRAFT);
     expect(jobCreateLocksCredential(editing)).toBe(false);
   });
 
@@ -587,7 +610,7 @@ describe("Job-create workflow", () => {
     );
 
     expect(preserved).toBe(unconfirmed);
-    expect(jobCreateDraft(preserved)).toBe(DRAFT);
+    expect(jobCreateDraft(preserved)).toStrictEqual(DRAFT);
     expect(jobCreateLocksCredential(preserved)).toBe(false);
   });
 
@@ -650,7 +673,7 @@ describe("Job-create workflow", () => {
     let identityCalls = 0;
     const edited = editJobCreateDraft(
       rejected,
-      { specificationJson: "{\"charge\":1}" },
+      { specification: "{\"charge\":1}" },
       () => {
         identityCalls += 1;
         return { jobRef: testJobRef("job:two"), operationRef: testOperationRef("operation:two") };
@@ -658,7 +681,7 @@ describe("Job-create workflow", () => {
     );
     const editedAgain = editJobCreateDraft(
       edited,
-      { specificationJson: "{\"charge\":2}" },
+      { specification: "{\"charge\":2}" },
       () => {
         identityCalls += 1;
         return { jobRef: testJobRef("job:three"), operationRef: testOperationRef("operation:three") };
@@ -670,7 +693,7 @@ describe("Job-create workflow", () => {
         jobRef: testJobRef("job:two"),
         operationRef: testOperationRef("operation:two")
       },
-      specificationJson: "{\"charge\":2}"
+      specification: "{\"charge\":2}"
     });
     expect(identityCalls).toBe(1);
   });
@@ -683,7 +706,7 @@ describe("Job-create workflow", () => {
     );
 
     expect(() =>
-      editJobCreateDraft(unconfirmed, { specificationJson: "{}" }, () => ({
+      editJobCreateDraft(unconfirmed, { specification: "{}" }, () => ({
         jobRef: testJobRef("job:two"),
         operationRef: testOperationRef("operation:two")
       }))

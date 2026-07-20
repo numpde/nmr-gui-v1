@@ -13,6 +13,11 @@ import {
 import { parseJobSnapshot, type JobSnapshot } from "./job-snapshot";
 import type { JobRef } from "./job-ref";
 import {
+  jobSpecificationFingerprint,
+  isJobSpecification,
+  type JobSpecification
+} from "./job-specification";
+import {
   executeSignedJsonFetch,
   type SignedGetRequest
 } from "./signed-fetch-transport";
@@ -30,6 +35,7 @@ export type SignedJobReadRequest = SignedGetRequest;
 export type JobReadSuccess = Readonly<{
   schemaId: typeof JOB_READ_RESPONSE_SCHEMA_ID;
   job: JobSnapshot;
+  specification: JobSpecification;
 }>;
 
 export type JobReadResult =
@@ -55,21 +61,20 @@ export async function runJobRead(
   const { jobRef } = parseJobReadRequestUrl(request.signedRequest.url);
   const result = await executeSignedJsonFetch(
     request,
-    operation.method,
-    operation.maxResponseBytes,
+    operation,
     fetchImpl
   );
   if (result.kind !== "response") {
     return mapSignedReadFailure(result, FAILURE_MESSAGES);
   }
-  return decodeJobReadSuccess(result.httpStatus, result.bodyText, jobRef);
+  return await decodeJobReadSuccess(result.httpStatus, result.bodyText, jobRef);
 }
 
-function decodeJobReadSuccess(
+async function decodeJobReadSuccess(
   httpStatus: number,
   bodyText: string,
   expectedJobRef: JobRef
-): JobReadResult {
+): Promise<JobReadResult> {
   if (httpStatus !== 200) return malformedSuccess(httpStatus);
   const parsed = tryParseJsonWithUniqueObjectNames(bodyText);
   if (!parsed.ok) return malformedSuccess(httpStatus);
@@ -82,13 +87,23 @@ function decodeJobReadSuccess(
     return malformedSuccess(httpStatus);
   }
   const job = parseJobSnapshot(value.job);
-  if (job === undefined || job.jobRef !== expectedJobRef) {
+  if (
+    job === undefined ||
+    job.jobRef !== expectedJobRef ||
+    !isJobSpecification(value.specification) ||
+    await jobSpecificationFingerprint(value.specification) !==
+      job.specificationFingerprint
+  ) {
     return malformedSuccess(httpStatus);
   }
   return Object.freeze({
     status: "success",
     httpStatus,
-    response: Object.freeze({ schemaId: JOB_READ_RESPONSE_SCHEMA_ID, job })
+    response: Object.freeze({
+      schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
+      job,
+      specification: value.specification
+    })
   });
 }
 

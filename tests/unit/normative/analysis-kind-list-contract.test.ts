@@ -15,7 +15,7 @@ import { testAnalysisKindListCursor } from "../helpers/list-cursor-token";
 describe("analysis-kind-list API contract helper", () => {
   const projectRef = requireProjectRef("test project", "project:alpha");
   it("selects the reviewed signed bodyless operation and closed response", () => {
-    expect(getAnalysisKindListOperation()).toEqual({
+    expect(getAnalysisKindListOperation()).toMatchObject({
       method: "GET",
       pathTemplate: "/v1/analysis-kinds",
       maxResponseBytes: 262_144

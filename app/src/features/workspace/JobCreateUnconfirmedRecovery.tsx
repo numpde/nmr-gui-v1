@@ -13,7 +13,6 @@ export function JobCreateUnconfirmedRecovery({
   observationStatus,
   retryAllowed,
   retryButtonRef,
-  onCheck,
   onRetry,
   onStopTracking
 }: {
@@ -24,11 +23,15 @@ export function JobCreateUnconfirmedRecovery({
   observationStatus: string;
   retryAllowed: boolean;
   retryButtonRef: Ref<HTMLButtonElement>;
-  onCheck: () => void;
   onRetry: () => void;
   onStopTracking: () => void;
 }) {
   const checking = observation.status === "running";
+  const checkPending =
+    observation.status === "idle" && observationDecision.status === "ready";
+  const canRetrySubmission =
+    (observation.status === "not-visible" || observation.status === "failure") &&
+    retryAllowed;
   const observationDescribed = observationStatus !== "";
   return (
     <section
@@ -38,33 +41,25 @@ export function JobCreateUnconfirmedRecovery({
       <p
         className="message-warning"
         role="status"
-        ref={retryAllowed ? undefined : statusRef}
-        tabIndex={retryAllowed ? undefined : -1}
+        ref={statusRef}
+        tabIndex={-1}
       >
         {statusMessage}
       </p>
       <div className="workflow-actions">
-        <button
-          type="button"
-          className="primary-button"
-          onClick={onCheck}
-          aria-describedby={
-            observationDescribed ? "job-create-observation-status" : undefined
-          }
-          disabled={checking || observationDecision.status !== "ready"}
-          aria-busy={checking}
-        >
-          {checking ? "Checking Job reference" : "Check Job reference"}
-        </button>
-        <button
-          type="button"
-          className="secondary-button"
-          ref={retryAllowed ? retryButtonRef : undefined}
-          onClick={onRetry}
-          disabled={!retryAllowed}
-        >
-          Retry same submission
-        </button>
+        {checking || checkPending ? (
+          <p role="status">Checking whether the Job was created.</p>
+        ) : null}
+        {canRetrySubmission ? (
+          <button
+            type="button"
+            className="secondary-button"
+            ref={retryButtonRef}
+            onClick={onRetry}
+          >
+            Retry same submission
+          </button>
+        ) : null}
       </div>
       {observationDescribed ? (
         <p
@@ -75,22 +70,24 @@ export function JobCreateUnconfirmedRecovery({
           {observationStatus}
         </p>
       ) : null}
-      <p className="message-warning">
-        The Job may already exist. Check its reference before retrying or
-        abandoning recovery.
-      </p>
+      {canRetrySubmission ? (
+        <p className="message-hint">
+          This reuses the same Job and operation identifiers and the exact
+          request, so it cannot create a duplicate Job.
+        </p>
+      ) : null}
       <details className="message-hint">
-        <summary>Stop recovery</summary>
+        <summary>Stop checking automatically</summary>
         <p>
-          Stopping recovery discards the exact retry controls for this
-          submission.
+          The exact request remains in this tab so you can resume it or start
+          a different submission later.
         </p>
         <button
           type="button"
           className="secondary-button"
           onClick={onStopTracking}
         >
-          Stop tracking submission
+          Stop automatic recovery
         </button>
       </details>
     </section>

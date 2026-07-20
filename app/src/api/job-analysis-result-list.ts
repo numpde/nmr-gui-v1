@@ -2,9 +2,9 @@ import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
 import {
-  isPublicNonEmptyText,
   isSafeIntegerInRange
 } from "./api-scalars";
+import { isResultSchemaId, type ResultSchemaId } from "./result-schema-id";
 import {
   isAnalysisResultListCursorTokenOrNull,
   type AnalysisResultListCursorToken
@@ -53,7 +53,7 @@ export type SignedJobAnalysisResultListRequest = SignedGetRequest;
 export type AnalysisResultListItem = Readonly<{
   analysisResultRef: AnalysisResultRef;
   providerRef: ProviderRef;
-  resultSchemaId: string;
+  resultSchemaId: ResultSchemaId;
   resultFingerprint: Sha256Fingerprint;
   resultByteLength: number;
   createdAt: string;
@@ -97,8 +97,7 @@ export async function runJobAnalysisResultList(
   const scope = parseJobAnalysisResultListRequestUrl(request.signedRequest.url);
   const result = await executeSignedJsonFetch(
     request,
-    operation.method,
-    operation.maxResponseBytes,
+    operation,
     fetchImpl
   );
   if (result.kind === "response") {
@@ -156,7 +155,7 @@ function parseItem(
     !hasExactKeys(value, ANALYSIS_RESULT_LIST_ITEM_KEYS) ||
     !isAnalysisResultRef(value.analysis_result_ref) ||
     !isProviderRef(value.provider_ref) ||
-    !isPublicNonEmptyText(value.result_schema_id) ||
+    !isResultSchemaId(value.result_schema_id) ||
     !isSha256Fingerprint(value.result_fingerprint) ||
     !isSafeIntegerInRange(value.result_byte_length, 1, maxResultBytes) ||
     !isPublicDateTimeString(value.created_at)

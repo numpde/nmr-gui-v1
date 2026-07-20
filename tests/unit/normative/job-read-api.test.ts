@@ -14,6 +14,7 @@ const API_CLIENT = createApiClient({ nmrApiOrigin: "https://api.example.test" })
 const JOB_REF = requireJobRef("test Job reference", "job:one");
 const DEFAULT_REQUEST_URL = buildJobReadUrl(API_CLIENT, { jobRef: JOB_REF });
 const defaultRequest = await signedTestGet(DEFAULT_REQUEST_URL);
+const SPECIFICATION = "submitted input";
 const JOB = {
   actor_ref: "principal:one",
   analysis_kind_ref: "nmr",
@@ -23,7 +24,8 @@ const JOB = {
   operation_ref: "operation:one",
   project_ref: "project:one",
   request_fingerprint: `sha256:${"a".repeat(64)}`,
-  specification_fingerprint: `sha256:${"b".repeat(64)}`,
+  specification_fingerprint:
+    "sha256:19247567662bdea803c337f6ac55c5ffd8c78de75e4181470532edea823a56dd",
   state: "submitted"
 };
 
@@ -48,7 +50,8 @@ describe("Job-read API", () => {
       vi.fn(async () =>
         jsonResponse({
           schema_id: JOB_READ_RESPONSE_SCHEMA_ID,
-          job: JOB
+          job: JOB,
+          specification: SPECIFICATION
         })
       )
     );
@@ -67,9 +70,11 @@ describe("Job-read API", () => {
           operationRef: "operation:one",
           projectRef: "project:one",
           requestFingerprint: `sha256:${"a".repeat(64)}`,
-          specificationFingerprint: `sha256:${"b".repeat(64)}`,
+          specificationFingerprint:
+            "sha256:19247567662bdea803c337f6ac55c5ffd8c78de75e4181470532edea823a56dd",
           state: "submitted"
-        }
+        },
+        specification: SPECIFICATION
       }
     });
     if (result.status !== "success") throw new Error("Expected Job read.");
@@ -78,11 +83,30 @@ describe("Job-read API", () => {
   });
 
   it.each([
-    { schema_id: "wrong", job: JOB },
-    { schema_id: JOB_READ_RESPONSE_SCHEMA_ID, job: { ...JOB, description: "" } },
-    { schema_id: JOB_READ_RESPONSE_SCHEMA_ID, job: { ...JOB, job_ref: "job:other" } },
-    { schema_id: JOB_READ_RESPONSE_SCHEMA_ID, job: { ...JOB, extra: true } },
-    { schema_id: JOB_READ_RESPONSE_SCHEMA_ID, job: JOB, extra: true }
+    { schema_id: "wrong", job: JOB, specification: SPECIFICATION },
+    {
+      schema_id: JOB_READ_RESPONSE_SCHEMA_ID,
+      job: { ...JOB, description: "" },
+      specification: SPECIFICATION
+    },
+    {
+      schema_id: JOB_READ_RESPONSE_SCHEMA_ID,
+      job: { ...JOB, job_ref: "job:other" },
+      specification: SPECIFICATION
+    },
+    {
+      schema_id: JOB_READ_RESPONSE_SCHEMA_ID,
+      job: { ...JOB, extra: true },
+      specification: SPECIFICATION
+    },
+    { schema_id: JOB_READ_RESPONSE_SCHEMA_ID, job: JOB, extra: true },
+    { schema_id: JOB_READ_RESPONSE_SCHEMA_ID, job: JOB },
+    { schema_id: JOB_READ_RESPONSE_SCHEMA_ID, job: JOB, specification: {} },
+    {
+      schema_id: JOB_READ_RESPONSE_SCHEMA_ID,
+      job: JOB,
+      specification: `${SPECIFICATION} changed`
+    }
   ])("rejects response drift", async (body) => {
     await expect(
       runJobRead(request(), vi.fn(async () => jsonResponse(body)))
@@ -91,7 +115,7 @@ describe("Job-read API", () => {
 
   it("rejects duplicate response members", async () => {
     const response = new Response(
-      `{"schema_id":${JSON.stringify(JOB_READ_RESPONSE_SCHEMA_ID)},"job":${JSON.stringify(JOB)},"job":${JSON.stringify(JOB)}}`,
+      `{"schema_id":${JSON.stringify(JOB_READ_RESPONSE_SCHEMA_ID)},"job":${JSON.stringify(JOB)},"job":${JSON.stringify(JOB)},"specification":"submitted input"}`,
       {
         status: 200,
         headers: {
