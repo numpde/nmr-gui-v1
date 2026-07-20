@@ -93,11 +93,11 @@ import {
   importClientSigningJson as importClientSigningJsonImpl,
   type ImportedSigningCredential
 } from "../../../src/auth/client-signing-credential";
-import { requireCredentialRef } from "../../../src/auth/user-signing-import-contract";
 import {
   CLIENT_SIGNING_CREDENTIAL_ID as CREDENTIAL_ID,
   CLIENT_SIGNING_JSON as CREDENTIAL_JSON,
-  CLIENT_SIGNING_PRIVATE_KEY_PEM as PRIVATE_KEY_PEM
+  CLIENT_SIGNING_PRIVATE_KEY_PEM as PRIVATE_KEY_PEM,
+  clientSigningJson
 } from "../helpers/client-signing-credential";
 import {
   testAnalysisKindListCursor,
@@ -5926,19 +5926,13 @@ describe("NMR workspace credential and signed workflows", () => {
     const user = userEvent.setup();
     let importCount = 0;
     const importClientSigningJson = vi.fn(async (jsonText: string) => {
-      const imported = await importClientSigningJsonImpl(jsonText);
       importCount += 1;
-      return importCount === 2
-        ? {
-            ...imported,
-            credentialId: requireCredentialRef(
-              "Test credential reference",
-              "credential:user:run-user:initial"
-            ),
-            principalRef: testPrincipalRef("principal:user:run-user"),
-            publicKeyFingerprint: `sha256:${"f".repeat(64)}`
-          }
-        : imported;
+      return importClientSigningJsonImpl(importCount === 2
+        ? clientSigningJson({
+            credential_ref: "credential:user:run-user:initial",
+            principal_ref: "principal:user:run-user"
+          })
+        : jsonText);
     });
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",

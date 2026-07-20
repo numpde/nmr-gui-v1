@@ -856,7 +856,7 @@ writes generated API contract snapshots from `../nmr-api-v1`. Once contract
 drift becomes an observed integration risk, add the read-only companion
 `make api-contract/check-from-api-repo`.
 
-Consequence: The GUI keeps the public OpenAPI and project-owner credential
+Consequence: The GUI keeps the public OpenAPI and user signing credential
 schema as generated contract snapshots under `api-contract/`. Updating those
 files is an intentional write operation. The check lane compares both snapshots
 with immutable bytes read from sibling
@@ -1238,6 +1238,9 @@ credential document facts remain behind the credential import boundary.
 
 Decision 104: API-generated signing credential import
 
+Status: Superseded by Decision 106 for credential identity, schema projection,
+draft retention, and optional browser retention.
+
 Choice: Supersede the signing-credential persistence clause of Decision 29 and
 the credential behavior in Decisions 30, 31, 32, 36, 39, 85, and 86 with
 direct import of the API's `client-signing.json` artifact. The operator selects
@@ -1272,3 +1275,21 @@ buttons do not justify either package. Keep the existing small global
 stylesheet while the app remains one operational surface; introduce CSS modules
 when a real component boundary needs scoped ownership rather than adding them
 ceremonially.
+
+Decision 106: user signing credential ownership and retention
+
+Choice: Import only the signing fields consumed by the GUI from the API's
+versioned user private-signing document. Require the API-published user
+principal and initial-credential relationship, canonical Ed25519 key encodings,
+a matching key pair, and a non-extractable native signing key. Report but ignore
+unconsumed document fields rather than treating deployment metadata as GUI
+policy.
+
+Consequence: The API-owned public OpenAPI and user private-signing schema remain
+the two generated snapshots refreshed by `make api-contract/update-from-api-repo`.
+Successful import or Cancel clears the JSON/PEM draft; an invalid draft remains
+visible for correction. Credentials are session-only by default. An explicit
+Remember choice stores only the non-extractable `CryptoKey`, API origin, user
+identity, and derived public-key fingerprint in IndexedDB. The source JSON and
+private-key encoding are never retained, and Forget must remove durable
+authority before the GUI claims that the credential is gone.

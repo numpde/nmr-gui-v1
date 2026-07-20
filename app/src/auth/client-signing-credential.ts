@@ -3,7 +3,8 @@ import {
   decodePrivateKeyPem,
   importEd25519KeyPair,
   isCredentialRejectionError,
-  type Ed25519CredentialSubtleCrypto
+  type Ed25519CredentialSubtleCrypto,
+  type Ed25519PublicKeyFingerprint
 } from "./ed25519-key";
 import {
   DuplicateJsonObjectNameError,
@@ -54,7 +55,7 @@ export type ImportedSigningCredential = Readonly<{
   ignoredDocumentKeys: readonly string[];
   principalRef: string;
   signingKey: CryptoKey;
-  publicKeyFingerprint: string;
+  publicKeyFingerprint: Ed25519PublicKeyFingerprint;
 }>;
 
 export type ClientSigningSubtleCrypto = Ed25519CredentialSubtleCrypto;

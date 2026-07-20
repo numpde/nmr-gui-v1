@@ -446,12 +446,13 @@ describe("client signing credential import adversarial behavior", () => {
   });
 
   it("rejects imported keys that do not satisfy the public invariant", async () => {
-    const privateKey = {
-      type: "private",
-      extractable: false,
-      algorithm: { name: "Ed25519" },
-      usages: ["sign"]
-    } as unknown as CryptoKey;
+    const privateKey = await globalThis.crypto.subtle.importKey(
+      "pkcs8",
+      decodePrivateKeyPem(PRIVATE_KEY_PEM),
+      { name: "Ed25519" },
+      false,
+      ["sign"]
+    );
     const publicKey = {
       type: "public",
       extractable: true,

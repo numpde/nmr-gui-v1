@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { base64UrlDecode } from "../../../src/auth/encoding";
-import { signEd25519Bytes } from "../../../src/auth/ed25519-key";
+import {
+  isEd25519PublicKeyFingerprint,
+  isNonExtractableEd25519SigningKey,
+  signEd25519Bytes
+} from "../../../src/auth/ed25519-key";
 import { createRequestNonce } from "../../../src/auth/nonce";
 import { createSignatureTimestamps } from "../../../src/auth/timestamp";
 
@@ -16,6 +20,33 @@ describe("auth core", () => {
     expect(nonce).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(nonce).not.toContain("=");
     expect(base64UrlDecode(nonce)).toHaveLength(16);
+  });
+
+  it("admits native signing keys and canonical public-key fingerprints only", async () => {
+    const keyPair = await globalThis.crypto.subtle.generateKey(
+      "Ed25519",
+      false,
+      ["sign", "verify"]
+    );
+    const signingKeyLookalike = {
+      algorithm: { name: "Ed25519" },
+      extractable: false,
+      type: "private",
+      usages: ["sign"]
+    };
+
+    expect(isNonExtractableEd25519SigningKey(keyPair.privateKey)).toBe(true);
+    expect(isNonExtractableEd25519SigningKey(signingKeyLookalike)).toBe(false);
+    expect(isEd25519PublicKeyFingerprint("A".repeat(43))).toBe(true);
+    for (const malformed of [
+      "",
+      "A".repeat(42),
+      "A".repeat(44),
+      `${"A".repeat(42)}=`,
+      `${"A".repeat(42)}+`
+    ]) {
+      expect(isEd25519PublicKeyFingerprint(malformed)).toBe(false);
+    }
   });
 
   it("creates browser-clock timestamps with the decided 60-second lifetime", () => {

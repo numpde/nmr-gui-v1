@@ -562,14 +562,17 @@ Checklist:
       AnalysisKinds, Jobs, cancellation, and AnalysisResults.
 - [x] Historical: add separate key ID and raw-seed inputs with reveal and
       remember controls. Decision 104 removed all four controls.
-- [x] Historical: persist key ID metadata but never the raw seed. Current
-      credentials and metadata are entirely session-only.
+- [x] Historical: persist key ID metadata but never the raw seed. Decision 106
+      now permits explicit browser retention of a non-extractable signing key
+      and its public identity metadata.
 - [x] Keep only the app-scoped verbose-preference storage key.
 - [x] Add a clear Forget action.
-- [x] Test that credential JSON, PEM, Credential ID, and `CryptoKey` state are
-      never persisted.
-- [x] Test that transient credential JSON is cleared after every import attempt
-      and never reaches previews, developer output, logs, or request inspectors.
+- [x] Test that credential JSON and PEM never enter durable storage or
+      diagnostics; remembered mode persists only the non-extractable
+      `CryptoKey` and public identity metadata in IndexedDB.
+- [x] Test that successful import and Cancel clear transient credential JSON,
+      while rejected input remains editable and never reaches previews,
+      developer output, logs, or request inspectors.
 - [x] Show local signing preview:
       - [x] unchanged imported Credential ID
       - [x] verified public-key fingerprint
