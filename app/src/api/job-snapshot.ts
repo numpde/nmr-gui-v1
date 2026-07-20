@@ -83,13 +83,34 @@ export function sameJobSnapshotIdentity(
     left.specificationFingerprint === right.specificationFingerprint;
 }
 
-/** Reconcile a fresh observation without permitting identity or lifecycle drift. */
+type JobSnapshotObservation = "current" | "identity-conflict" | "stale";
+
+function classifyJobSnapshotObservation(
+  known: JobSnapshot,
+  observed: JobSnapshot
+): JobSnapshotObservation {
+  if (!sameJobSnapshotIdentity(known, observed)) return "identity-conflict";
+  return known.state === "cancelled" && observed.state === "submitted"
+    ? "stale"
+    : "current";
+}
+
+/** Admit a mutation receipt only when it proves a current Job snapshot. */
+export function admitCurrentJobSnapshot(
+  known: JobSnapshot,
+  observed: JobSnapshot
+): JobSnapshot | undefined {
+  return classifyJobSnapshotObservation(known, observed) === "current"
+    ? observed
+    : undefined;
+}
+
+/** Reconcile collection observations while preserving known terminal state. */
 export function reconcileJobSnapshot(
   known: JobSnapshot,
   observed: JobSnapshot
 ): JobSnapshot | undefined {
-  if (!sameJobSnapshotIdentity(known, observed)) return undefined;
-  return known.state === "cancelled" || observed.state === "cancelled"
-    ? cancelledJobSnapshot(observed)
-    : observed;
+  const relation = classifyJobSnapshotObservation(known, observed);
+  if (relation === "identity-conflict") return undefined;
+  return relation === "stale" ? cancelledJobSnapshot(observed) : observed;
 }

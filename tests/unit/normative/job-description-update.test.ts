@@ -28,13 +28,15 @@ const BODY = buildUnsignedJobDescriptionUpdateBody({
   description: DESCRIPTION
 });
 
-async function request(): Promise<Parameters<typeof runJobDescriptionUpdate>[0]> {
+async function request(
+  expected: ReturnType<typeof expectedJob> = expectedJob()
+): Promise<Parameters<typeof runJobDescriptionUpdate>[0]> {
   return {
     ...(await signedTestPatch(
       buildJobDescriptionUpdateUrl(API_CLIENT, { jobRef: JOB_REF }),
       BODY
     )),
-    expectedJob: expectedJob()
+    expectedJob: expected
   };
 }
 
@@ -57,8 +59,10 @@ function responseJob(
   };
 }
 
-function expectedJob() {
-  const parsed = parseJobSnapshot(responseJob("Original description"));
+function expectedJob(overrides: Record<string, unknown> = {}) {
+  const parsed = parseJobSnapshot(
+    responseJob("Original description", overrides)
+  );
   if (parsed === undefined) throw new Error("Invalid expected Job fixture.");
   return parsed;
 }
@@ -190,6 +194,30 @@ describe("Job-description update", () => {
       vi.fn(async () => jsonResponse({
         schema_id: JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID,
         job: responseJob(DESCRIPTION, { actor_ref: "principal:other" })
+      }))
+    )).resolves.toMatchObject({
+      status: "unconfirmed",
+      cause: "malformed-success"
+    });
+  });
+
+  it("admits description receipts through current Job snapshot authority", async () => {
+    await expect(runJobDescriptionUpdate(
+      await request(),
+      vi.fn(async () => jsonResponse({
+        schema_id: JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID,
+        job: responseJob(DESCRIPTION, { state: "cancelled" })
+      }))
+    )).resolves.toMatchObject({
+      status: "success",
+      response: { job: { state: "cancelled" } }
+    });
+
+    await expect(runJobDescriptionUpdate(
+      await request(expectedJob({ state: "cancelled" })),
+      vi.fn(async () => jsonResponse({
+        schema_id: JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID,
+        job: responseJob(DESCRIPTION, { state: "submitted" })
       }))
     )).resolves.toMatchObject({
       status: "unconfirmed",

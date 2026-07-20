@@ -15,8 +15,8 @@ import {
   type JobDescriptionUpdateRequestBody
 } from "./contract";
 import {
+  admitCurrentJobSnapshot,
   parseJobSnapshot,
-  sameJobSnapshotIdentity,
   type JobSnapshot
 } from "./job-snapshot";
 import {
@@ -159,10 +159,12 @@ function decodeSuccess(
   ) {
     return malformedSuccess(httpStatus);
   }
-  const job = parseJobSnapshot(value.job);
+  const observedJob = parseJobSnapshot(value.job);
+  const job = observedJob === undefined
+    ? undefined
+    : admitCurrentJobSnapshot(expectedJob, observedJob);
   if (
     job === undefined ||
-    !sameJobSnapshotIdentity(job, expectedJob) ||
     job.description !== expectedDescription
   ) {
     return malformedSuccess(httpStatus);
