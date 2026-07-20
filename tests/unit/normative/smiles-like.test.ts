@@ -56,15 +56,15 @@ describe("SMILES-like result postprocessing", () => {
       .toEqual(["CCCCCCCCCCC"]);
   });
 
-  it("deduplicates candidates in first-seen order", () => {
+  it("preserves every candidate occurrence in source order", () => {
     expect(findSmilesLikeCandidates("C1CCCCC1 then N#CCCC and C1CCCCC1").values)
-      .toEqual(["C1CCCCC1", "N#CCCC"]);
+      .toEqual(["C1CCCCC1", "N#CCCC", "C1CCCCC1"]);
   });
 
-  it("bounds unique candidates without claiming the remainder was inspected", () => {
+  it("bounds occurrences without claiming the remainder was inspected", () => {
     const candidates = Array.from(
       { length: MAX_LISTED_SMILES_CANDIDATES + 1 },
-      (_, index) => `C${index}CCCC`
+      () => "C1CCCCC1"
     ).join(" ");
 
     const result = findSmilesLikeCandidates(candidates);

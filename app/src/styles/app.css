@@ -725,14 +725,40 @@ h1 {
 }
 
 .result-postprocessing > :is(h5, p),
+.smiles-candidate-pane > :is(h6, p),
 .molecule-depiction > :is(h6, p) {
   margin: 0;
 }
 
+.smiles-postprocessing-layout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
+  align-items: stretch;
+  gap: 12px;
+  min-width: 0;
+}
+
+.smiles-candidate-pane,
+.molecule-depiction {
+  min-width: 0;
+  height: clamp(18rem, 34vw, 24rem);
+  padding: 10px;
+  border: 1px solid #d8dfe3;
+  border-radius: 4px;
+  background: #ffffff;
+}
+
+.smiles-candidate-pane {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
 .smiles-candidate-list {
   display: grid;
+  align-content: start;
   gap: 6px;
-  max-height: 14rem;
+  min-height: 0;
   margin: 0;
   overflow: auto;
   padding: 0;
@@ -740,6 +766,10 @@ h1 {
 }
 
 .smiles-candidate-list button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
   width: 100%;
   border: 1px solid #aeb9c0;
   border-radius: 4px;
@@ -770,17 +800,54 @@ h1 {
   unicode-bidi: isolate;
 }
 
+.smiles-candidate-number {
+  font-variant-numeric: tabular-nums;
+}
+
+.smiles-candidate-relations {
+  display: grid;
+  justify-items: end;
+  min-width: 0;
+  color: #47565f;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.smiles-candidate-unclassified {
+  color: #687780;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.smiles-candidate-notes {
+  display: grid;
+  gap: 4px;
+}
+
+.smiles-candidate-notes > p {
+  margin: 0;
+}
+
+.smiles-comparison-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  color: #47565f;
+  font-size: 0.82rem;
+}
+
 .molecule-depiction {
   display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   gap: 8px;
-  min-width: 0;
-  padding-top: 4px;
 }
 
 .molecule-depiction svg {
   width: 100%;
-  height: min(22rem, 55vw);
-  min-height: 12rem;
+  height: 100%;
+  min-height: 0;
   border: 1px solid #d8dfe3;
   border-radius: 4px;
   background: #ffffff;
@@ -788,6 +855,20 @@ h1 {
 
 .molecule-depiction svg[aria-hidden="true"] {
   display: none;
+}
+
+.molecule-depiction > p {
+  align-self: center;
+  text-align: center;
+}
+
+.molecule-depiction-placeholder {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.molecule-depiction-placeholder > p {
+  place-self: center;
+  text-align: center;
 }
 
 .developer-panel {
