@@ -40,6 +40,7 @@ const fingerprint = (hex: string) =>
   requireSha256Fingerprint("test fingerprint", `sha256:${hex}`);
 const RESULT_REF = resultRef("a".repeat(64));
 const JOB_REF = requireJobRef("test Job reference", "job:one");
+const UNPARSED_SMILES = "C(C)(C)(C";
 const JOB_SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 3,
@@ -69,14 +70,14 @@ beforeEach(() => {
   compareSmiles.mockReset();
   compareSmiles.mockImplementation(async (candidates: readonly string[]) =>
     candidates.map((smiles) => (
-      smiles === "C1CCC" || smiles.length > 256
+      smiles === UNPARSED_SMILES || smiles.length > 256
     )
       ? undefined
       : { withStereo: smiles, withoutStereo: smiles }));
   depictSmiles.mockReset();
   depictSmiles.mockImplementation((smiles: string, target: SVGSVGElement) => {
     if (smiles.length > 1_024) return "too-large";
-    if (smiles === "C1CCC") throw new Error("invalid test candidate");
+    if (smiles === UNPARSED_SMILES) return "parser-rejected";
     target.appendChild(
       document.createElementNS("http://www.w3.org/2000/svg", "path")
     );
@@ -670,7 +671,9 @@ describe("AnalysisResultsPanel", () => {
         readState={{
           status: "success",
           ...JOB_SCOPE,
-          response: readSuccess(new TextEncoder().encode("Candidate C1CCC"))
+          response: readSuccess(new TextEncoder().encode(
+            `Candidate ${UNPARSED_SMILES}`
+          ))
         }}
         disabled={false}
         {...handlers}
@@ -678,13 +681,51 @@ describe("AnalysisResultsPanel", () => {
     );
 
     await user.click(await screen.findByRole("button", {
-      name: "1. C1CCC Not compared"
+      name: `1. ${UNPARSED_SMILES} Not compared`
     }));
 
     expect(await screen.findByText(
-      "The structure preview could not interpret this candidate."
+      "The browser parser could not interpret this candidate."
     )).toBeTruthy();
     expect(screen.queryByRole("img", { name: "Structure preview" })).toBeNull();
+  });
+
+  it("reports depiction machinery failures without blaming the candidate", async () => {
+    const user = userEvent.setup();
+    depictSmiles.mockImplementation((_smiles: string, target: SVGSVGElement) => {
+      target.appendChild(
+        document.createElementNS("http://www.w3.org/2000/svg", "path")
+      );
+      throw new Error("test renderer failure");
+    });
+    render(
+      <AnalysisResultsPanel
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
+        readState={{
+          status: "success",
+          ...JOB_SCOPE,
+          response: readSuccess(new TextEncoder().encode("Candidate C1CCCCC1"))
+        }}
+        disabled={false}
+        {...handlers}
+      />
+    );
+
+    await user.click(await screen.findByRole("button", {
+      name: "1. C1CCCCC1"
+    }));
+
+    expect(await screen.findByText(
+      "The structure preview could not be loaded."
+    )).toBeTruthy();
+    expect(screen.queryByText(
+      "The browser parser could not interpret this candidate."
+    )).toBeNull();
+    const image = screen.queryByRole("img", { name: "Structure preview" });
+    expect(image).toBeNull();
+    expect(document.querySelector(".molecule-depiction svg")?.childElementCount)
+      .toBe(0);
   });
 
   it("refuses a candidate that is too large for safe browser depiction", async () => {
