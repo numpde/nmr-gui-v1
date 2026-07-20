@@ -2,7 +2,7 @@ services:
   web:
     image: ${WEB_IMAGE:?missing_WEB_IMAGE}
     build:
-      context: ../..
+      context: ${WEB_BUILD_CONTEXT:?missing_WEB_BUILD_CONTEXT}
       dockerfile: docker/containers/web/Dockerfile
       network: none
       args:

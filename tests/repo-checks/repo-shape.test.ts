@@ -735,6 +735,7 @@ describe("repository shape", () => {
       "npm-deps-build-inputs.txt",
       "prune-unused-admitted-web-images.sh",
       "prune-unused-npm-deps-images.sh",
+      "publish-admitted-web-image.sh",
       "remove-unused-admitted-web-image.sh",
       "supervise-compose-service.py",
       "update-api-contract.mjs",
@@ -1122,7 +1123,7 @@ describe("repository shape", () => {
     );
     expect(makefile.match(/\bbuild web\b/g)).toHaveLength(1);
     expect(sharedWebBuild).toContain(
-      "$(call BUILD_WEB_IMAGE,$(WEB_UNADMITTED_REVISION))"
+      "$(call BUILD_WEB_IMAGE,$(CURDIR),$(WEB_IMAGE),$(WEB_UNADMITTED_REVISION),$(WEB_IMAGE),$(NPM_DEPS_IMAGE))"
     );
     for (const target of ["web/image/build-from-source", "web/test/runtime", "_web/run"]) {
       expect(makeRecipeLinesForTarget(makefile, target).join("\n")).toContain(
@@ -1184,13 +1185,32 @@ describe("repository shape", () => {
     expect(publicWebBuild).not.toContain("BUILD_WEB_IMAGE");
     expect(integrationWebUp).toContain("WEB_ADMITTED_IMAGE_PREFIX");
     expect(integrationWebUp).toContain('WEB_IMAGE="$$admitted_image"');
+    expect(integrationWebUp).toContain(
+      'docker image ls --no-trunc --quiet "$$admitted_image"'
+    );
     expect(integrationWebUp).not.toContain("$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) up");
     expect(admittedWebBuild).toContain(
-      "$(call BUILD_WEB_IMAGE,$$admitted_revision)"
+      "$(call BUILD_WEB_IMAGE,$$snapshot_root,$$candidate_image,$$admitted_revision,$$admitted_image,$(NPM_DEPS_IMAGE))"
     );
-    expect(
-      admittedWebBuild.match(/git status --porcelain --untracked-files=all/g)
-    ).toHaveLength(2);
+    expect(admittedWebBuild).toContain(
+      'git archive --format=tar --output="$$work_dir/source.tar"'
+    );
+    expect(admittedWebBuild).toContain(
+      'candidate_image="$(WEB_CANDIDATE_IMAGE_PREFIX)$${work_dir##*.}"'
+    );
+    expect(admittedWebBuild).toContain(
+      "docker/operations/publish-admitted-web-image.sh"
+    );
+    expect(admittedWebBuild.indexOf("git archive")).toBeLessThan(
+      admittedWebBuild.indexOf("$(call BUILD_WEB_IMAGE,")
+    );
+    expect(admittedWebBuild.indexOf("$(call BUILD_WEB_IMAGE,")).toBeLessThan(
+      admittedWebBuild.indexOf("docker/operations/publish-admitted-web-image.sh")
+    );
+    expect(admittedWebBuild).not.toContain('docker image tag "$$candidate_id"');
+    expect(admittedWebBuild).not.toContain(
+      "$(call BUILD_WEB_IMAGE,$(CURDIR)"
+    );
     expect(integrationWebUp).not.toContain(
       "git status --porcelain --untracked-files=all"
     );
@@ -1225,6 +1245,11 @@ describe("repository shape", () => {
       /CHECK_INTEGRATION_STATUS,[^\n]*\$\(WEB_ADMITTED_REVISION_LABEL\),\$\$\(git rev-parse --verify HEAD\)/
     );
     expect(makefile.match(/\$\(call BUILD_WEB_IMAGE,/g)).toHaveLength(2);
+    const webBuildImplementation = makeDefineBody(makefile, "BUILD_WEB_IMAGE");
+    expect(webBuildImplementation).toContain('WEB_BUILD_CONTEXT="$(1)"');
+    expect(webBuildImplementation).toContain(
+      '-f "$(1)/docker/compose/web.build-from-source.yml" build web'
+    );
     const integrationTargets = Array.from(
       makefile.matchAll(/^(integration\/[^:\s]+):/gm),
       (match) => match[1]
@@ -1322,6 +1347,7 @@ describe("repository shape", () => {
     );
     expect(admittedPruner).toContain('case "$reference" in');
     expect(admittedPruner).toContain('"$prefix"*');
+    expect(admittedPruner).toContain('"$candidate_prefix"*');
     expect(admittedPruner).toContain("remove-unused-admitted-web-image.sh");
     expect(makeVariableWords(makefile, "FINAL_IMAGE_ENV")).toEqual([
       "NPM_DEPS_IMAGE=$(NPM_DEPS_IMAGE)",
@@ -2364,6 +2390,9 @@ describe("repository shape", () => {
       "none"
     );
     expect(webBuildCompose).toContain("image: ${WEB_IMAGE:?missing_WEB_IMAGE}");
+    expect(webBuildCompose).toContain(
+      "context: ${WEB_BUILD_CONTEXT:?missing_WEB_BUILD_CONTEXT}"
+    );
     expect(webBuildCompose).toContain(
       "NPM_DEPS_IMAGE: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}"
     );
