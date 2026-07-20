@@ -658,26 +658,40 @@ h1 {
   min-width: 0;
 }
 
-.result-preview-format {
+.result-preview-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
+  gap: 3px;
+  border-bottom: 1px solid #aeb9c0;
+}
+
+.result-preview-tabs button {
+  min-height: 38px;
+  margin-bottom: -1px;
   border: 0;
-}
-
-.result-preview-format legend {
-  width: 100%;
-  margin-bottom: 6px;
+  border-bottom: 3px solid transparent;
+  border-radius: 4px 4px 0 0;
+  padding: 7px 12px;
+  background: transparent;
+  color: #26323a;
+  font: inherit;
   font-weight: 700;
+  cursor: pointer;
 }
 
-.result-preview-format label {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  cursor: pointer;
+.result-preview-tabs button[aria-selected="true"] {
+  border-bottom-color: #1f5f8f;
+  color: #184b73;
+}
+
+.result-preview-tabs button:hover {
+  background: #eef2f3;
+}
+
+.result-preview-tabs button:focus-visible {
+  position: relative;
+  outline: 3px solid #f4b942;
+  outline-offset: 1px;
 }
 
 .result-preview pre {

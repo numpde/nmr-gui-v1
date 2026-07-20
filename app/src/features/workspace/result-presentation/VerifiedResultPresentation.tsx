@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import type { RefObject } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
+import type { KeyboardEvent, RefObject } from "react";
 
 import type { JobAnalysisResultReadSuccess } from "../../../api/job-analysis-result-read";
 import {
@@ -107,6 +107,7 @@ function ResultPreview({
   chosenKind: ResultPreviewKind | undefined;
   onChoose: (kind: ResultPreviewKind) => void;
 }) {
+  const tabsId = useId();
   if (preview.kind === "non-text") {
     return (
       <section className="result-preview" aria-label="Result preview">
@@ -122,30 +123,39 @@ function ResultPreview({
   const formatted = preview.kind === "json" && chosenKind === "formatted-json";
   const selected = formatted ? preview.formattedJson : preview.originalText;
   const previewLabel = formatted ? "Formatted JSON preview" : "Text preview";
+  const activeTabId = `${tabsId}-${formatted ? "json" : "text"}-tab`;
+  const panelId = `${tabsId}-panel`;
   return (
     <section className="result-preview" aria-label="Result preview">
       {preview.kind === "json" ? (
-        <fieldset className="result-preview-format">
-          <legend>Preview format</legend>
-          <label>
-            <input
-              type="radio"
-              name="verified-result-preview-format"
-              checked={formatted}
-              onChange={() => onChoose("formatted-json")}
-            />
+        <div className="result-preview-tabs" role="tablist" aria-label="Result view">
+          <button
+            type="button"
+            role="tab"
+            id={`${tabsId}-json-tab`}
+            aria-controls={panelId}
+            aria-selected={formatted}
+            tabIndex={formatted ? 0 : -1}
+            data-preview-kind="formatted-json"
+            onClick={() => onChoose("formatted-json")}
+            onKeyDown={(event) => handlePreviewTabKeyDown(event, onChoose)}
+          >
             Formatted JSON
-          </label>
-          <label>
-            <input
-              type="radio"
-              name="verified-result-preview-format"
-              checked={!formatted}
-              onChange={() => onChoose("original-text")}
-            />
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id={`${tabsId}-text-tab`}
+            aria-controls={panelId}
+            aria-selected={!formatted}
+            tabIndex={formatted ? -1 : 0}
+            data-preview-kind="original-text"
+            onClick={() => onChoose("original-text")}
+            onKeyDown={(event) => handlePreviewTabKeyDown(event, onChoose)}
+          >
             Text
-          </label>
-        </fieldset>
+          </button>
+        </div>
       ) : null}
       <p>
         {formatted
@@ -154,12 +164,43 @@ function ResultPreview({
         Potentially misleading controls are shown as visible escapes; tabs and
         Unicode joiners are preserved.
       </p>
-      <pre tabIndex={0} aria-label={previewLabel}>{selected.text}</pre>
+      <pre
+        tabIndex={0}
+        {...(preview.kind === "json"
+          ? {
+              id: panelId,
+              role: "tabpanel",
+              "aria-labelledby": activeTabId
+            }
+          : { "aria-label": previewLabel })}
+      >
+        {selected.text}
+      </pre>
       {selected.truncated ? (
         <p>Preview truncated; download the exact result to inspect all verified bytes.</p>
       ) : null}
     </section>
   );
+}
+
+function handlePreviewTabKeyDown(
+  event: KeyboardEvent<HTMLButtonElement>,
+  onChoose: (kind: ResultPreviewKind) => void
+): void {
+  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+  event.preventDefault();
+  const currentKind = event.currentTarget.dataset.previewKind;
+  const kind = event.key === "Home"
+    ? "formatted-json"
+    : event.key === "End"
+      ? "original-text"
+      : currentKind === "formatted-json"
+        ? "original-text"
+        : "formatted-json";
+  onChoose(kind);
+  event.currentTarget.parentElement
+    ?.querySelector<HTMLButtonElement>(`[data-preview-kind="${kind}"]`)
+    ?.focus();
 }
 
 function selectedPreviewKind(

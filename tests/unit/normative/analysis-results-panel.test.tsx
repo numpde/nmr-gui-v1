@@ -445,10 +445,11 @@ describe("AnalysisResultsPanel", () => {
     );
     expect(screen.getByText("Integrity verified. SHA-256 and byte length match.")).toBeTruthy();
     expect(screen.getByRole("region", { name: "Verified result" })).toBeTruthy();
-    const formattedChoice = screen.getByRole("radio", { name: "Formatted JSON" });
-    const originalChoice = screen.getByRole("radio", { name: "Text" });
-    expect((formattedChoice as HTMLInputElement).checked).toBe(true);
-    expect(screen.getByLabelText("Formatted JSON preview").textContent).toBe(
+    expect(screen.queryByText("Preview format")).toBeNull();
+    const formattedChoice = screen.getByRole("tab", { name: "Formatted JSON" });
+    const originalChoice = screen.getByRole("tab", { name: "Text" });
+    expect(formattedChoice.getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tabpanel", { name: "Formatted JSON" }).textContent).toBe(
       '{\n  "spectrum": [\n    1.00,\n    2e0\n  ]\n}'
     );
     const download = screen.getByRole("link", { name: "Download exact result" });
@@ -456,12 +457,16 @@ describe("AnalysisResultsPanel", () => {
     expect(download.getAttribute("download")).toMatch(/\.bin$/);
 
     await user.click(originalChoice);
-    expect((originalChoice as HTMLInputElement).checked).toBe(true);
-    expect(screen.getByLabelText("Text preview").textContent).toBe(canonicalText);
+    expect(originalChoice.getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tabpanel", { name: "Text" }).textContent).toBe(canonicalText);
     expect(download.getAttribute("href")).toBe(downloadHref);
 
     await user.click(formattedChoice);
-    expect(screen.getByLabelText("Formatted JSON preview")).toBeTruthy();
+    expect(screen.getByRole("tabpanel", { name: "Formatted JSON" })).toBeTruthy();
+    formattedChoice.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(originalChoice);
+    expect(originalChoice.getAttribute("aria-selected")).toBe("true");
   });
 
   it("downloads exact verified binary bytes with a deterministic safe filename", async () => {
@@ -476,7 +481,7 @@ describe("AnalysisResultsPanel", () => {
     );
     expect(screen.getByText("Preview unavailable")).toBeTruthy();
     expect(screen.getByText(/not valid UTF-8 text/)).toBeTruthy();
-    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("tab")).toBeNull();
     expect(screen.queryByLabelText("Text preview")).toBeNull();
     expect(screen.queryByLabelText("Formatted JSON preview")).toBeNull();
     const download = screen.getByRole("link", { name: "Download exact result" }) as HTMLAnchorElement;
@@ -514,8 +519,8 @@ describe("AnalysisResultsPanel", () => {
         readState={{ status: "success", ...JOB_SCOPE, response: readSuccess(firstBytes) }}
       />
     );
-    await userEvent.setup().click(screen.getByRole("radio", { name: "Text" }));
-    expect((screen.getByRole("radio", { name: "Text" }) as HTMLInputElement).checked).toBe(true);
+    await userEvent.setup().click(screen.getByRole("tab", { name: "Text" }));
+    expect(screen.getByRole("tab", { name: "Text" }).getAttribute("aria-selected")).toBe("true");
     const firstLink = screen.getByRole("link", {
       name: "Download exact result"
     });
@@ -527,7 +532,7 @@ describe("AnalysisResultsPanel", () => {
         readState={{ status: "success", ...JOB_SCOPE, response: readSuccess(firstBytes) }}
       />
     );
-    expect((screen.getByRole("radio", { name: "Text" }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole("tab", { name: "Text" }).getAttribute("aria-selected")).toBe("true");
 
     rerender(
       <AnalysisResultsPanel
@@ -549,7 +554,7 @@ describe("AnalysisResultsPanel", () => {
     expect(secondLink).not.toBe(firstLink);
     expect(secondLink.getAttribute("href")).toBe("blob:verified-result-2");
     expect(revokeObjectUrl).toHaveBeenCalledWith("blob:verified-result-1");
-    expect((screen.getByRole("radio", { name: "Formatted JSON" }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole("tab", { name: "Formatted JSON" }).getAttribute("aria-selected")).toBe("true");
   });
 
   it("states when verified-result downloads are unsupported", () => {
