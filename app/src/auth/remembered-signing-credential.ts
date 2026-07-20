@@ -15,7 +15,6 @@ const DATABASE_VERSION = 2;
 const STORE_NAME = "remembered-credentials";
 const RECORD_KEY = "client-signing";
 const RECORD_VERSION = 2;
-const LEGACY_RECORD_VERSION = 1;
 const ENVELOPE_KEYS = Object.freeze([
   "key",
   "version",
@@ -28,11 +27,6 @@ const STORED_CREDENTIAL_KEYS = Object.freeze([
   "principalRef",
   "publicKeyFingerprint",
   "signingKey"
-]);
-const LEGACY_RECORD_KEYS = Object.freeze([
-  "key",
-  "version",
-  ...STORED_CREDENTIAL_KEYS
 ]);
 
 type StoredSigningCredential = Readonly<{
@@ -48,11 +42,6 @@ type RememberedCredentialEnvelope = Readonly<{
   version: typeof RECORD_VERSION;
   revision: number;
   remembered: StoredSigningCredential | null;
-}>;
-
-type LegacyRememberedCredentialRecord = StoredSigningCredential & Readonly<{
-  key: typeof RECORD_KEY;
-  version: typeof LEGACY_RECORD_VERSION;
 }>;
 
 export type RememberedSigningCredential = Readonly<{
@@ -280,29 +269,6 @@ function requireStoredCredential(value: unknown): StoredSigningCredential {
   });
 }
 
-function requireLegacyRecord(value: unknown): LegacyRememberedCredentialRecord {
-  if (
-    !isRecord(value) ||
-    !hasExactKeys(value, LEGACY_RECORD_KEYS) ||
-    value.key !== RECORD_KEY ||
-    value.version !== LEGACY_RECORD_VERSION
-  ) {
-    throw new Error("The previous remembered signing credential is invalid.");
-  }
-  const stored = requireStoredCredential({
-    apiOrigin: value.apiOrigin,
-    credentialId: value.credentialId,
-    principalRef: value.principalRef,
-    publicKeyFingerprint: value.publicKeyFingerprint,
-    signingKey: value.signingKey
-  });
-  return Object.freeze({
-    key: RECORD_KEY,
-    version: LEGACY_RECORD_VERSION,
-    ...stored
-  });
-}
-
 function requireRevision(name: string, value: unknown): number {
   if (!Number.isSafeInteger(value) || (value as number) < 0) {
     throw new Error(`${name} must be a non-negative safe integer.`);
@@ -324,36 +290,13 @@ async function openDatabase(): Promise<IDBDatabase | null> {
   const request = globalThis.indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
   request.onupgradeneeded = () => {
     const database = request.result;
-    const transaction = request.transaction;
-    if (transaction === null) {
-      throw new Error("Remembered credential database upgrade has no transaction.");
+    // Signing capabilities are re-importable; upgrades replace unknown prior
+    // shapes instead of retaining another durable credential parser.
+    if (database.objectStoreNames.contains(STORE_NAME)) {
+      database.deleteObjectStore(STORE_NAME);
     }
-    if (!database.objectStoreNames.contains(STORE_NAME)) {
-      database.createObjectStore(STORE_NAME, { keyPath: "key" })
-        .put(emptyEnvelope());
-      return;
-    }
-    const store = transaction.objectStore(STORE_NAME);
-    const legacyRequest = store.get(RECORD_KEY);
-    legacyRequest.onsuccess = () => {
-      if (legacyRequest.result === undefined) {
-        store.put(emptyEnvelope());
-        return;
-      }
-      const legacy = requireLegacyRecord(legacyRequest.result);
-      store.put({
-        key: RECORD_KEY,
-        version: RECORD_VERSION,
-        revision: 0,
-        remembered: Object.freeze({
-          apiOrigin: legacy.apiOrigin,
-          credentialId: legacy.credentialId,
-          principalRef: legacy.principalRef,
-          publicKeyFingerprint: legacy.publicKeyFingerprint,
-          signingKey: legacy.signingKey
-        })
-      } satisfies RememberedCredentialEnvelope);
-    };
+    database.createObjectStore(STORE_NAME, { keyPath: "key" })
+      .put(emptyEnvelope());
   };
   return new Promise((resolve, reject) => {
     let settled = false;
