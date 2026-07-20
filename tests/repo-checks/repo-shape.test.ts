@@ -228,13 +228,65 @@ function yamlScalarValueText(content: string, key: string): string | undefined {
   return value === undefined ? undefined : stripWholeScalarQuotes(value);
 }
 
-function composeVolumeSource(volume: string): string {
-  const shortSyntaxVolume = stripWholeScalarQuotes(volume.trim());
-  const parameterExpansionSource = shortSyntaxVolume.match(/^(\$\{[^}]+\})(?=:)/)?.[1];
-  if (parameterExpansionSource !== undefined) {
-    return parameterExpansionSource;
+type ComposeBindMount = Readonly<{
+  source: string;
+  target: string;
+  readOnly: boolean;
+  createHostPath: string | undefined;
+}>;
+
+function composeBindMounts(service: string): ComposeBindMount[] {
+  const volumes = yamlBlock(service, "volumes");
+  if (volumes === "") return [];
+  const lines = activeYamlLines(volumes);
+  const volumesLine = lines[0];
+  if (volumesLine === undefined) return [];
+  const itemIndent = (volumesLine.match(/^(\s*)/)?.[1]?.length ?? 0) + 2;
+  const mounts: ComposeBindMount[] = [];
+
+  for (let index = 1; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (
+      line === undefined ||
+      line.match(new RegExp(`^\\s{${itemIndent}}- type: bind\\s*$`)) === null
+    ) {
+      continue;
+    }
+    const item = [line.replace("- type: bind", "type: bind")];
+    for (let childIndex = index + 1; childIndex < lines.length; childIndex += 1) {
+      const child = lines[childIndex];
+      if (child === undefined) continue;
+      const childIndent = child.match(/^(\s*)/)?.[1]?.length ?? 0;
+      if (childIndent <= itemIndent) break;
+      item.push(child);
+    }
+    const itemBlock = item.join("\n");
+    const source = yamlScalarValueText(itemBlock, "source");
+    const target = yamlScalarValueText(itemBlock, "target");
+    if (source === undefined || target === undefined) {
+      throw new Error("Long-form bind mount must publish source and target.");
+    }
+    mounts.push({
+      source,
+      target,
+      readOnly: yamlScalarValueText(itemBlock, "read_only") === "true",
+      createHostPath: yamlScalarValueText(itemBlock, "create_host_path")
+    });
   }
-  return shortSyntaxVolume.split(":")[0] ?? "";
+  return mounts;
+}
+
+function expectReadOnlyComposeBind(
+  service: string,
+  source: string,
+  target: string
+): void {
+  expect(composeBindMounts(service)).toContainEqual({
+    source,
+    target,
+    readOnly: true,
+    createHostPath: "false"
+  });
 }
 
 function stripWholeScalarQuotes(value: string): string {
@@ -685,6 +737,7 @@ describe("repository shape", () => {
       "prune-unused-npm-deps-images.sh",
       "remove-unused-admitted-web-image.sh",
       "supervise-compose-service.py",
+      "update-api-contract.mjs",
       "with-local-docker-lock.py"
     ]);
   });
@@ -1369,11 +1422,15 @@ describe("repository shape", () => {
     expect(unitTsconfig).toContain('"tests/unit/**/*.tsx"');
     expect(repoChecksTsconfig).toContain('"tests/repo-checks/**/*.ts"');
     expect(repoChecksTsconfig).not.toContain('"tests/unit/**/*.ts"');
-    expect(unitCompose).toContain(
-      "../../app/tsconfig.unit.json:/app/tsconfig.unit.json:ro"
+    expectReadOnlyComposeBind(
+      composeServiceBlock(unitCompose, "unit-tests"),
+      "../../app/tsconfig.unit.json",
+      "/app/tsconfig.unit.json"
     );
-    expect(repoChecksCompose).toContain(
-      "../../app/tsconfig.repo-checks.json:/app/tsconfig.repo-checks.json:ro"
+    expectReadOnlyComposeBind(
+      composeServiceBlock(repoChecksCompose, "repo-checks"),
+      "../../app/tsconfig.repo-checks.json",
+      "/app/tsconfig.repo-checks.json"
     );
   });
 
@@ -1492,6 +1549,8 @@ describe("repository shape", () => {
   it("keeps repo-checks on explicit read-only project mounts", () => {
     const makefile = readRepoFile("Makefile");
     const repoChecksCompose = readRepoFile("docker/compose/tests.repo-checks.yml");
+    const repoChecksService = composeServiceBlock(repoChecksCompose, "repo-checks");
+    const mounts = composeBindMounts(repoChecksService);
     const topLevelEntries = reviewedTopLevelEntries();
     expect(makefile).toContain("guard-reviewed-top-level:");
     expect(makefile).toContain("must be reviewed before it is added at repo root.");
@@ -1499,12 +1558,30 @@ describe("repository shape", () => {
     expect(repoChecksCompose).not.toContain("../..:/repo:ro");
 
     for (const entry of topLevelEntries) {
-      const mount = `../../${entry}:/repo/${entry}:ro`;
-      expect(repoChecksCompose).toContain(mount);
+      expect(mounts).toContainEqual({
+        source: `../../${entry}`,
+        target: `/repo/${entry}`,
+        readOnly: true,
+        createHostPath: "false"
+      });
     }
   });
 
   it("keeps compose files inside the reviewed lane inventory", () => {
+    const allowedWritableBindByCompose = new Map([
+      [
+        "docker/compose/npm-deps.update-package-lock.yml",
+        "${NPM_DEPS_OUTPUT_DIR:?missing_NPM_DEPS_OUTPUT_DIR}:/out"
+      ],
+      [
+        "docker/compose/npm-deps.build-from-package-lock.yml",
+        "${NPM_DEPS_BUILD_CONTEXT:?missing_NPM_DEPS_BUILD_CONTEXT}:/out"
+      ],
+      [
+        "docker/compose/api-contract.update-from-api-repo.yml",
+        "${API_CONTRACT_OUTPUT_DIR:?missing_API_CONTRACT_OUTPUT_DIR}:/out"
+      ]
+    ]);
     expect(listDir("docker/compose")).toEqual([
       "api-contract.update-from-api-repo.yml",
       "dev-local.up.yml",
@@ -1540,6 +1617,7 @@ describe("repository shape", () => {
         activeYamlLines(compose).some((line) => line.includes("/var/run/docker.sock"))
       ).toBe(false);
 
+      const writableBinds: string[] = [];
       for (const serviceName of composeServiceNames(compose)) {
         const service = composeServiceBlock(compose, serviceName);
         const networkMode = yamlDirectScalarValue(service, "network_mode");
@@ -1554,37 +1632,24 @@ describe("repository shape", () => {
             `${relativePath} ${serviceName} command services must be read-only`
           ).toBe("true");
         }
-      }
-
-      for (const volume of yamlListItems(compose, "volumes")) {
-        const source = composeVolumeSource(volume);
-        const isWorkspaceSource =
-          source.startsWith("../") || source.startsWith("${NPM_DEPS_INPUT_DIR");
-        if (isWorkspaceSource) {
-          expect(volume, `${relativePath} source mounts must be read-only`).toMatch(
-            /:ro(?:\s|$)/
-          );
-        }
-        if (volume.includes(":rw")) {
-          const allowedWritableVolumeByCompose = new Map([
-            [
-              "docker/compose/npm-deps.update-package-lock.yml",
-              "${NPM_DEPS_OUTPUT_DIR:?missing_NPM_DEPS_OUTPUT_DIR}:/out:rw"
-            ],
-            [
-              "docker/compose/npm-deps.build-from-package-lock.yml",
-              "${NPM_DEPS_BUILD_CONTEXT:?missing_NPM_DEPS_BUILD_CONTEXT}:/out:rw"
-            ],
-            [
-              "docker/compose/api-contract.update-from-api-repo.yml",
-              "${API_CONTRACT_OUTPUT_DIR:?missing_API_CONTRACT_OUTPUT_DIR}:/out:rw"
-            ]
-          ]);
-          expect(volume, `${relativePath} writable mounts must be explicit`).toBe(
-            allowedWritableVolumeByCompose.get(relativePath)
-          );
+        const volumeItems = yamlListItems(service, "volumes");
+        expect(
+          volumeItems.every((item) => item.startsWith("type: ")),
+          `${relativePath} ${serviceName} volumes must use long syntax`
+        ).toBe(true);
+        for (const mount of composeBindMounts(service)) {
+          const identity = `${mount.source}:${mount.target}`;
+          expect(
+            mount.createHostPath,
+            `${relativePath} ${serviceName} ${identity}`
+          ).toBe("false");
+          if (mount.readOnly) continue;
+          writableBinds.push(identity);
         }
       }
+      const expectedWritableBind = allowedWritableBindByCompose.get(relativePath);
+      expect(writableBinds, `${relativePath} writable mounts must be explicit`)
+        .toEqual(expectedWritableBind === undefined ? [] : [expectedWritableBind]);
 
       for (const port of yamlListItems(compose, "ports")) {
         expect(port, `${relativePath} ports must bind loopback`).toMatch(
@@ -1880,6 +1945,7 @@ describe("repository shape", () => {
     ]);
     expect(yamlListItems(egressProxyService, "cap_drop")).toEqual(["ALL"]);
     expect(yamlScalarValue(egressProxyService, "pids_limit")).toBe("64");
+    expect(yamlScalarValue(egressProxyService, "cpus")).toBe("0.5");
     expect(yamlScalarValue(egressProxyService, "mem_limit")).toBe("128m");
     expect(yamlListItems(egressProxyService, "tmpfs")).toEqual([
       "/tmp:rw,nosuid,nodev,noexec,size=16m"
@@ -1898,8 +1964,16 @@ describe("repository shape", () => {
     ]);
     // This service is an extends-only policy template. Keep package execution,
     // mounts, and outputs in concrete lanes, and make direct runs read-only.
+    expect(yamlScalarValueText(sharedEgressClientService, "init")).toBe("true");
     expect(yamlScalarValueText(sharedEgressClientService, "user")).toBe("65532:65532");
     expect(yamlScalarValueText(sharedEgressClientService, "read_only")).toBe("true");
+    expect(yamlListItems(sharedEgressClientService, "security_opt")).toEqual([
+      "no-new-privileges:true"
+    ]);
+    expect(yamlListItems(sharedEgressClientService, "cap_drop")).toEqual(["ALL"]);
+    expect(yamlScalarValueText(sharedEgressClientService, "pids_limit")).toBe("128");
+    expect(yamlScalarValueText(sharedEgressClientService, "cpus")).toBe("1.0");
+    expect(yamlScalarValueText(sharedEgressClientService, "mem_limit")).toBe("512m");
     expect(yamlBlock(sharedEgressClientService, "command")).toBe("");
     expect(yamlBlock(sharedEgressClientService, "entrypoint")).toBe("");
     expect(yamlBlock(sharedEgressClientService, "volumes")).toBe("");
@@ -1932,13 +2006,33 @@ describe("repository shape", () => {
     expect(lockfileUpdateCompose).not.toContain("npm-deps-egress-proxy:");
     expect(dependencyBuildCompose).not.toContain("npm_deps_egress");
     expect(lockfileUpdateCompose).not.toContain("npm_deps_egress");
-    expect(yamlListItems(stageNodeModulesService, "volumes")).toEqual([
-      "${NPM_DEPS_INPUT_DIR:?missing_NPM_DEPS_INPUT_DIR}:/input:ro",
-      "${NPM_DEPS_BUILD_CONTEXT:?missing_NPM_DEPS_BUILD_CONTEXT}:/out:rw"
+    expect(composeBindMounts(stageNodeModulesService)).toEqual([
+      {
+        source: "${NPM_DEPS_INPUT_DIR:?missing_NPM_DEPS_INPUT_DIR}",
+        target: "/input",
+        readOnly: true,
+        createHostPath: "false"
+      },
+      {
+        source: "${NPM_DEPS_BUILD_CONTEXT:?missing_NPM_DEPS_BUILD_CONTEXT}",
+        target: "/out",
+        readOnly: false,
+        createHostPath: "false"
+      }
     ]);
-    expect(yamlListItems(updatePackageLockService, "volumes")).toEqual([
-      "${NPM_DEPS_INPUT_DIR:?missing_NPM_DEPS_INPUT_DIR}:/input:ro",
-      "${NPM_DEPS_OUTPUT_DIR:?missing_NPM_DEPS_OUTPUT_DIR}:/out:rw"
+    expect(composeBindMounts(updatePackageLockService)).toEqual([
+      {
+        source: "${NPM_DEPS_INPUT_DIR:?missing_NPM_DEPS_INPUT_DIR}",
+        target: "/input",
+        readOnly: true,
+        createHostPath: "false"
+      },
+      {
+        source: "${NPM_DEPS_OUTPUT_DIR:?missing_NPM_DEPS_OUTPUT_DIR}",
+        target: "/out",
+        readOnly: false,
+        createHostPath: "false"
+      }
     ]);
     const wholeCheckoutMountSource =
       /^(?:\.\/?$|\.\.\/\.\.(?:\/|$)|app(?:\/|$)|\/repo(?:\/|$)|\/home\/ra\/repos\/nmr-gui-v1(?:\/|$))/;
@@ -1946,9 +2040,8 @@ describe("repository shape", () => {
       ["npm-deps-stage-node-modules", stageNodeModulesService],
       ["npm-deps-update-package-lock", updatePackageLockService]
     ] as const) {
-      for (const volume of yamlListItems(service, "volumes")) {
-        const source = composeVolumeSource(volume);
-        expect(source, `${serviceName} must not mount the checkout`).not.toMatch(
+      for (const mount of composeBindMounts(service)) {
+        expect(mount.source, `${serviceName} must not mount the checkout`).not.toMatch(
           wholeCheckoutMountSource
         );
       }
@@ -2141,9 +2234,14 @@ describe("repository shape", () => {
     expect(proxy).not.toContain("HTTPS_EGRESS_PROXY_ALLOWED_HOSTS");
     expect(proxy).not.toMatch(/\brequests\b|\burllib\.request\b/);
 
-    const repoChecksCompose = readRepoFile("docker/compose/tests.repo-checks.yml");
-    expect(repoChecksCompose).toContain(
-      "../../docker/containers/https-egress-proxy:/repo/docker/containers/https-egress-proxy:ro"
+    const repoChecksService = composeServiceBlock(
+      readRepoFile("docker/compose/tests.repo-checks.yml"),
+      "python-policy-tests"
+    );
+    expectReadOnlyComposeBind(
+      repoChecksService,
+      "../../docker/containers/https-egress-proxy",
+      "/repo/docker/containers/https-egress-proxy"
     );
   });
 
@@ -2200,11 +2298,16 @@ describe("repository shape", () => {
     expect(devBaseCompose).toContain(
       "/runtime/write-runtime-config.sh /app/public/runtime-config.js"
     );
-    expect(devBaseCompose).toContain(
-      "../containers/shared/validate-runtime-origin.sh:/runtime/validate-runtime-origin.sh:ro"
+    const devBaseService = composeServiceBlock(devBaseCompose, "dev");
+    expectReadOnlyComposeBind(
+      devBaseService,
+      "../containers/shared/validate-runtime-origin.sh",
+      "/runtime/validate-runtime-origin.sh"
     );
-    expect(devBaseCompose).toContain(
-      "../containers/shared/write-runtime-config.sh:/runtime/write-runtime-config.sh:ro"
+    expectReadOnlyComposeBind(
+      devBaseService,
+      "../containers/shared/write-runtime-config.sh",
+      "/runtime/write-runtime-config.sh"
     );
     expect(devBaseCompose).not.toContain("write-runtime-config.mjs");
     expect(devBaseCompose).toContain("--port 5177 --strictPort");
@@ -2263,8 +2366,10 @@ describe("repository shape", () => {
   it("wires the shared GUI health admission into every runtime kind", () => {
     const probePath = "docker/containers/shared/check-gui-health.sh";
     expect(statSync(repoPath(probePath)).mode & 0o111).not.toBe(0);
-    expect(readRepoFile("docker/compose/dev.base.yml")).toContain(
-      "../containers/shared/check-gui-health.sh:/runtime/check-gui-health.sh:ro"
+    expectReadOnlyComposeBind(
+      composeServiceBlock(readRepoFile("docker/compose/dev.base.yml"), "dev"),
+      "../containers/shared/check-gui-health.sh",
+      "/runtime/check-gui-health.sh"
     );
     expect(readRepoFile("docker/containers/web/Dockerfile")).toContain(
       `COPY ${probePath} /runtime/check-gui-health.sh`
@@ -2507,9 +2612,21 @@ describe("repository shape", () => {
     const repoChecksCompose = readRepoFile("docker/compose/tests.repo-checks.yml");
     const webDockerfile = readRepoFile("docker/containers/web/Dockerfile");
 
-    expect(devCompose).toContain("../../api-contract:/api-contract:ro");
-    expect(unitCompose).toContain("../../api-contract:/api-contract:ro");
-    expect(repoChecksCompose).toContain("../../api-contract:/api-contract:ro");
+    expectReadOnlyComposeBind(
+      composeServiceBlock(devCompose, "dev"),
+      "../../api-contract",
+      "/api-contract"
+    );
+    expectReadOnlyComposeBind(
+      composeServiceBlock(unitCompose, "unit-tests"),
+      "../../api-contract",
+      "/api-contract"
+    );
+    expectReadOnlyComposeBind(
+      composeServiceBlock(repoChecksCompose, "repo-checks"),
+      "../../api-contract",
+      "/api-contract"
+    );
     expect(webDockerfile).toContain("COPY api-contract /api-contract");
   });
 
@@ -2535,8 +2652,10 @@ describe("repository shape", () => {
     }
 
     const devCompose = readRepoFile("docker/compose/dev.base.yml");
-    expect(devCompose).toContain(
-      `../../${admissionTest}:/app/${admissionTest}:ro`
+    expectReadOnlyComposeBind(
+      composeServiceBlock(devCompose, "dev"),
+      `../../${admissionTest}`,
+      `/app/${admissionTest}`
     );
     expect(devCompose).not.toContain("../../tests:/app/tests");
 
@@ -2749,11 +2868,40 @@ describe("repository shape", () => {
     expect(apiContractUpdateRecipe).toContain(
       "chmod 0644 \"$$public_snapshot_tmp\" \"$$credential_snapshot_tmp\""
     );
-    expect(
-      readRepoFile("docker/compose/api-contract.update-from-api-repo.yml")
-    ).toContain(
-      "${API_CONTRACT_INPUT_DIR:?missing_API_CONTRACT_INPUT_DIR}:/input:ro"
+    const apiContractUpdateCompose = readRepoFile(
+      "docker/compose/api-contract.update-from-api-repo.yml"
     );
+    const apiContractUpdateService = composeServiceBlock(
+      apiContractUpdateCompose,
+      "api-contract-update"
+    );
+    expect(yamlListItems(apiContractUpdateService, "command")).toEqual([
+      "node",
+      "/runtime/update-api-contract.mjs",
+      "/input",
+      "/out"
+    ]);
+    expect(apiContractUpdateCompose).not.toContain("node -e");
+    expect(composeBindMounts(apiContractUpdateService)).toEqual([
+      {
+        source: "../operations/update-api-contract.mjs",
+        target: "/runtime/update-api-contract.mjs",
+        readOnly: true,
+        createHostPath: "false"
+      },
+      {
+        source: "${API_CONTRACT_INPUT_DIR:?missing_API_CONTRACT_INPUT_DIR}",
+        target: "/input",
+        readOnly: true,
+        createHostPath: "false"
+      },
+      {
+        source: "${API_CONTRACT_OUTPUT_DIR:?missing_API_CONTRACT_OUTPUT_DIR}",
+        target: "/out",
+        readOnly: false,
+        createHostPath: "false"
+      }
+    ]);
   });
 
   it("keeps npm dependency Node staging services from pulling at compose runtime", () => {

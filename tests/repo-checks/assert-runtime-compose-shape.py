@@ -128,6 +128,12 @@ def assert_web_edge(config: dict[str, Any]) -> None:
     web = config["services"]["web"]
     if web.get("restart") != "unless-stopped":
         raise AssertionError("web/up must restart unless explicitly stopped")
+    expected_logging = {
+        "driver": "json-file",
+        "options": {"max-file": "5", "max-size": "10m"},
+    }
+    if web.get("logging") != expected_logging:
+        raise AssertionError(f"web/up logging posture drifted: {web.get('logging')!r}")
     if "ports" in web:
         raise AssertionError("web/up must not publish host ports")
     networks = web.get("networks", {})
