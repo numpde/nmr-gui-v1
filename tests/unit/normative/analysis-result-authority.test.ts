@@ -28,6 +28,7 @@ import {
 } from "../../../src/features/workspace/job-request-scope";
 import type { ProjectRequestScope } from "../../../src/features/workspace/project-request-scope";
 import { testAnalysisResultListCursor } from "../helpers/list-cursor-token";
+import { testResultSchemaId } from "../helpers/result-schema-id";
 
 const PROJECT_SCOPE = {
   apiOrigin: "https://api.example.test",
@@ -44,7 +45,7 @@ const ITEM = {
     `analysis_result:sha256:${"a".repeat(64)}`
   ),
   providerRef: requireProviderRef("test provider", "provider:one"),
-  resultSchemaId: "nmr.result.v1",
+  resultSchemaId: testResultSchemaId("nmr.result.v1"),
   resultFingerprint: requireSha256Fingerprint(
     "test result fingerprint",
     `sha256:${"b".repeat(64)}`

@@ -41,7 +41,6 @@ export type PublicContractSource = Readonly<{
     path: string,
     method: PublicApiMethod
   ) => PublicApiOperation | undefined;
-  getOperations: () => readonly PublicApiOperation[];
   getHeader: (name: string) => Record<string, unknown> | undefined;
   getParameter: (name: string) => Record<string, unknown> | undefined;
   getSchema: (name: string) => Record<string, unknown> | undefined;
@@ -93,11 +92,6 @@ export function createPublicContractSource(
       const operation = getPublicPathItem(contract, path)?.[method];
       return isRecord(operation) ? operation as PublicApiOperation : undefined;
     },
-    getOperations: () => Object.values(contract.paths)
-      .filter(isRecord)
-      .flatMap((pathItem) => ["get", "patch", "post", "put"]
-        .map((method) => pathItem[method])
-        .filter(isRecord) as PublicApiOperation[]),
     getHeader: (name: string) => getPublicComponent(contract, "headers", name),
     getParameter: (name: string) =>
       getPublicComponent(contract, "parameters", name),

@@ -374,6 +374,7 @@ import {
 } from "./mutation-evidence-ledger";
 import {
   developerSnapshotFromJobCancellationResult,
+  developerSnapshotFromJobCreateResult,
   developerSnapshotFromJobDescriptionUpdateResult,
   developerSnapshotFromReadFailure,
   developerSnapshotFromReadUpdate,
@@ -3180,15 +3181,17 @@ export function NmrWorkspace({
 
     const nextJobCreate = recordJobCreateResult(
       awaiting,
-      result,
-      (value) => redactText(value, signedJobCreate.renderSecrets)
+      result
     );
     const recorded = recordJobCreateSettledAndDetails(
       awaiting,
       nextJobCreate,
       {
         ...requestSnapshot,
-        ...developerSnapshotFromResult(result, signedJobCreate.renderSecrets)
+        ...developerSnapshotFromJobCreateResult(
+          result,
+          signedJobCreate.renderSecrets
+        )
       },
       request
     );
@@ -6067,8 +6070,6 @@ async function buildSignedJobCreateContext({
     signedRequest: signed.signedRequest,
     renderSecrets: jobCreateRenderSecrets({
       signingSecrets: signed.renderSecrets,
-      body: signed.signedRequest.body,
-      specification: prepared.draft.specification,
       attempt: prepared
     })
   };

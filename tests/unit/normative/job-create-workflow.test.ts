@@ -468,7 +468,7 @@ describe("Job-create workflow", () => {
       {
         tag: "rejected",
         attempt: ATTEMPT,
-        rejection: { httpStatus: 403, title: "Different principal" }
+        rejection: { httpStatus: 403, title: "Authorization denied" }
       },
       2,
       { outcome: "must-not-replace-evidence" }
@@ -489,10 +489,9 @@ describe("Job-create workflow", () => {
       {
         status: "rejected",
         httpStatus: 403,
-        problem: { status: 403, title: "Different principal" },
+        problem: { status: 403, title: "Authorization denied" },
         problemSource: "problem-json"
-      },
-      String
+      }
     );
     expect(rejected.tag).toBe("unconfirmed");
     if (rejected.tag !== "unconfirmed") return;
@@ -581,20 +580,56 @@ describe("Job-create workflow", () => {
       {
         status: "rejected",
         httpStatus: 403,
-        problem: { status: 403, title: "Different principal" },
+        problem: { status: 403, title: "Authorization denied" },
         problemSource: "problem-json"
-      },
-      String
+      }
     );
 
     expect(preserved).toMatchObject({
       tag: "unconfirmed",
       attempt: ATTEMPT,
       uncertainty: { cause: "stopped-waiting" },
-      retryIssue: "The retry was not accepted (403): Different principal"
+      retryIssue: "The retry was not accepted (403): Authorization denied"
     });
     expect(jobCreateLocksCredential(preserved)).toBe(false);
     expect(jobCreateCanChangeScope(preserved)).toBe(false);
+  });
+
+  it("keeps non-definitive Problem feedback without erasing earlier uncertainty", () => {
+    const result = {
+      status: "unconfirmed",
+      cause: "unconfirmed-response",
+      httpStatus: 503,
+      message: "Acceptance is unconfirmed. Retry the same submission.",
+      problem: {
+        status: 503,
+        title: "Provider unavailable",
+        detail: "Model service is restarting"
+      },
+      problemSource: "informative-problem-json"
+    } as const;
+    const firstAwaiting = markJobCreateAwaitingConfirmation(
+      beginJobCreateSigning(createJobCreateWorkflow(DRAFT), ATTEMPT)
+    );
+    expect(recordJobCreateResult(firstAwaiting, result)).toMatchObject({
+      tag: "unconfirmed",
+      uncertainty: {
+        cause: "unconfirmed-response",
+        message:
+          "Provider unavailable: Model service is restarting — Acceptance is unconfirmed. Retry the same submission."
+      }
+    });
+
+    const earlier = stopWaitingForJobCreate(firstAwaiting);
+    const retry = markJobCreateAwaitingConfirmation(
+      retryJobCreateUnchanged(earlier)
+    );
+    expect(recordJobCreateResult(retry, result)).toMatchObject({
+      tag: "unconfirmed",
+      uncertainty: { cause: "stopped-waiting" },
+      retryIssue:
+        "Provider unavailable: Model service is restarting — Acceptance is unconfirmed. Retry the same submission."
+    });
   });
 
   it("preserves an unconfirmed attempt across credential replacement", () => {
@@ -634,8 +669,7 @@ describe("Job-create workflow", () => {
     expect(
       recordJobCreateResult(
         awaiting,
-        { status: "committed", httpStatus: 201, response },
-        String
+        { status: "committed", httpStatus: 201, response }
       )
     ).toMatchObject({ tag: "committed", attempt: ATTEMPT, response });
     expect(
@@ -646,8 +680,7 @@ describe("Job-create workflow", () => {
           httpStatus: 409,
           problem: { status: 409, title: "Operation conflict" },
           problemSource: "problem-json"
-        },
-        String
+        }
       )
     ).toMatchObject({
       tag: "rejected",
@@ -667,8 +700,7 @@ describe("Job-create workflow", () => {
         httpStatus: 409,
         problem: { status: 409, title: "Operation conflict" },
         problemSource: "problem-json"
-      },
-      String
+      }
     );
     let identityCalls = 0;
     const edited = editJobCreateDraft(
@@ -763,8 +795,7 @@ describe("Job-create workflow", () => {
         httpStatus: 409,
         problem: { status: 409, title: "Operation conflict" },
         problemSource: "problem-json"
-      },
-      String
+      }
     );
 
     expect(
@@ -820,8 +851,7 @@ describe("Job-create workflow", () => {
         httpStatus: 409,
         problem: { status: 409, title: "Operation conflict" },
         problemSource: "problem-json"
-      },
-      String
+      }
     );
 
     expect(

@@ -7,6 +7,7 @@ import type { JobListResult } from "../../../src/api/job-list";
 import {
   developerSnapshotFromReadFailure,
   developerSnapshotFromReadUpdate,
+  developerSnapshotFromJobCreateResult,
   developerSnapshotFromResult,
   developerSnapshotHeading,
   developerSnapshotText,
@@ -72,6 +73,77 @@ describe("developer request evidence", () => {
         requestId: "request:[redacted]",
         code: "authorization_denied",
         problemSource: "problem-json"
+      }
+    });
+  });
+
+  it("retains only contract-owned Job-create Problem metadata", () => {
+    expect(developerSnapshotFromJobCreateResult({
+      status: "rejected",
+      httpStatus: 400,
+      problem: {
+        status: 400,
+        title: "Bad request",
+        detail: "Could not parse secret-peak-list",
+        requestId: "request:one",
+        code: "job_create_request_invalid"
+      },
+      problemSource: "problem-json"
+    }, ["secret-peak-list"])).toEqual({
+      outcome: {
+        kind: "response",
+        status: 400,
+        summary: "Bad request",
+        requestId: "request:one",
+        code: "job_create_request_invalid",
+        problemSource: "problem-json"
+      }
+    });
+
+    expect(developerSnapshotFromJobCreateResult({
+      status: "unconfirmed",
+      cause: "unconfirmed-response",
+      httpStatus: 502,
+      message: "Acceptance is unconfirmed.",
+      problem: {
+        status: 502,
+        title: "Upstream echoed secret-peak-list"
+      },
+      problemSource: "informative-problem-json"
+    }, ["secret-peak-list"])).toEqual({
+      outcome: {
+        kind: "response",
+        status: 502,
+        summary: "HTTP 502",
+        problemSource: "informative-problem-json"
+      }
+    });
+  });
+
+  it("derives retained Job-create failure text from finite causes", () => {
+    expect(developerSnapshotFromJobCreateResult({
+      status: "unconfirmed",
+      cause: "network-error",
+      message: "Network failure echoed secret-peak-list"
+    }, ["secret-peak-list"])).toEqual({
+      outcome: {
+        kind: "transport",
+        cause: "network-error",
+        message: "The Job-create network request failed."
+      }
+    });
+
+    expect(developerSnapshotFromJobCreateResult({
+      status: "unconfirmed",
+      cause: "response-processing-failure",
+      httpStatus: 201,
+      message: "Processing failure echoed secret-peak-list"
+    }, ["secret-peak-list"])).toEqual({
+      outcome: {
+        kind: "client",
+        cause: "response-processing-failure",
+        responseStatus: 201,
+        message: "The Job-create response could not be processed."
       }
     });
   });

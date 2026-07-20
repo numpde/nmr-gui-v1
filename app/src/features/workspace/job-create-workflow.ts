@@ -420,8 +420,7 @@ export function markJobCreateAwaitingConfirmation(
 
 export function recordJobCreateResult(
   workflow: JobCreateWorkflow,
-  result: JobCreateResult,
-  redact: (value: string) => string
+  result: JobCreateResult
 ): JobCreateSettledWorkflow {
   if (workflow.tag !== "awaiting-confirmation") {
     throw new Error(`Cannot record Job-create result while ${workflow.tag}.`);
@@ -437,7 +436,7 @@ export function recordJobCreateResult(
   if (result.status === "rejected") {
     const rejection = {
       httpStatus: result.httpStatus,
-      title: redact(problemSummary(result.problem))
+      title: problemSummary(result.problem)
     };
     if (workflow.resume.tag === "unconfirmed") {
       return preservePriorUncertainty(
@@ -451,13 +450,19 @@ export function recordJobCreateResult(
       rejection
     };
   }
+  const message = result.cause === "unconfirmed-response"
+    ? `${problemSummary(result.problem)} — ${result.message}`
+    : result.message;
+  if (workflow.resume.tag === "unconfirmed") {
+    return preservePriorUncertainty(workflow, message);
+  }
   return {
     tag: "unconfirmed",
     attempt: workflow.attempt,
     uncertainty: {
       cause: result.cause,
       ...("httpStatus" in result ? { httpStatus: result.httpStatus } : {}),
-      message: redact(result.message)
+      message
     }
   };
 }

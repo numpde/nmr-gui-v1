@@ -12,6 +12,7 @@ import { requireAnalysisResultRef } from "../../../src/api/analysis-result-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import { requireProjectRef } from "../../../src/api/project-ref";
 import { testAnalysisResultListCursor } from "../helpers/list-cursor-token";
+import { testResultSchemaId } from "../helpers/result-schema-id";
 import {
   AnalysisResultsPanel
 } from "../../../src/features/workspace/AnalysisResultsPanel";
@@ -37,7 +38,7 @@ const JOB_SCOPE = {
 const item: AnalysisResultListItem = {
   analysisResultRef: RESULT_REF,
   providerRef: requireProviderRef("test provider reference", "provider:one"),
-  resultSchemaId: "nmr.result.v1",
+  resultSchemaId: testResultSchemaId("nmr.result.v1"),
   resultFingerprint: fingerprint("b".repeat(64)),
   resultByteLength: 7,
   createdAt: "2026-07-13T10:00:00Z"
@@ -610,7 +611,7 @@ function readSuccess(
     schemaId: JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
     jobRef: JOB_REF,
     analysisResultRef: RESULT_REF,
-    resultSchemaId: "nmr.result.v1",
+    resultSchemaId: testResultSchemaId("nmr.result.v1"),
     resultFingerprint: item.resultFingerprint,
     resultByteLength: bytes.byteLength,
     createdAt: item.createdAt,

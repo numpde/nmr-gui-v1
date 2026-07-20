@@ -5,7 +5,10 @@ import {
 
 const CONTRACT = requireBoundedPublicStringExclusionContract("ResultSchemaId");
 
-export type ResultSchemaId = string;
+declare const resultSchemaIdBrand: unique symbol;
+export type ResultSchemaId = string & {
+  readonly [resultSchemaIdBrand]: true;
+};
 
 export function isResultSchemaId(value: unknown): value is ResultSchemaId {
   return CONTRACT.matches(value);

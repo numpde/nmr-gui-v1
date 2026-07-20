@@ -185,25 +185,13 @@ export function freezeDeveloperSnapshot<Owner extends SignedRequestOwner>(
 
 export function jobCreateRenderSecrets({
   signingSecrets,
-  body,
-  specification,
   attempt
 }: {
   signingSecrets: readonly string[];
-  body: string;
-  specification: string;
   attempt: PreparedJobCreateAttempt;
 }): string[] {
-  // redactText is substring based. Keep full body-bearing values protected, but
-  // only redact high-entropy fragments so short values like "id" or "nmr" do
-  // not erase useful API problem titles.
   return [
     ...signingSecrets,
-    ...nonEmptySecrets([
-      body,
-      attempt.draft.description,
-      specification
-    ]),
     ...[
       attempt.draft.identity.jobRef,
       attempt.draft.identity.operationRef,
@@ -251,7 +239,6 @@ export function developerSnapshotFromResult(
     | AnalysisKindListResult
     | JobListResult
     | JobReadResult
-    | JobCreateResult
     | JobAnalysisResultListResult
     | JobAnalysisResultReadResult,
   secrets: readonly string[] = []
@@ -264,9 +251,6 @@ export function developerSnapshotFromResult(
         message: redactText(result.message, secrets)
       }
     };
-  }
-  if (result.status === "unconfirmed") {
-    return developerSnapshotFromUnconfirmedJobCreateResult(result, secrets);
   }
   if (result.status === "response-processing-failure") {
     return {
@@ -308,12 +292,26 @@ export function developerSnapshotFromResult(
       }
     };
   }
-  if (result.status === "success" || result.status === "committed") {
+  if (result.status === "success") {
     return {
       outcome: { kind: "response", status: result.httpStatus }
     };
   }
   return developerResponseOutcome(result.httpStatus, result, secrets);
+}
+
+/** Keep submitted input out of retained evidence; the workflow owns provider feedback. */
+export function developerSnapshotFromJobCreateResult(
+  result: JobCreateResult,
+  secrets: readonly string[]
+): Pick<DeveloperSnapshot, "outcome"> {
+  if (result.status === "committed") {
+    return { outcome: { kind: "response", status: result.httpStatus } };
+  }
+  if (result.status === "rejected") {
+    return developerJobCreateResponseOutcome(result, secrets);
+  }
+  return developerSnapshotFromUnconfirmedJobCreateResult(result, secrets);
 }
 
 export function developerSnapshotFromReadUpdate(
@@ -410,15 +408,13 @@ function developerSnapshotFromUnconfirmedJobCreateResult(
         outcome: {
           kind: "transport",
           cause: result.cause,
-          message: redactText(result.message, secrets)
+          message: result.cause === "timeout"
+            ? "The Job-create response timed out."
+            : "The Job-create network request failed."
         }
       };
     case "unconfirmed-response":
-      return developerResponseOutcome(
-        result.httpStatus,
-        result,
-        secrets
-      );
+      return developerJobCreateResponseOutcome(result, secrets);
     case "response-too-large":
     case "malformed-success":
     case "response-processing-failure":
@@ -432,10 +428,41 @@ function developerSnapshotFromUnconfirmedJobCreateResult(
                 ? "malformed-response"
                 : "response-processing-failure",
           responseStatus: result.httpStatus,
-          message: redactText(result.message, secrets)
+          message: result.cause === "response-too-large"
+            ? "The Job-create response exceeded the client limit."
+            : result.cause === "malformed-success"
+              ? "The Job-create success response did not match the API contract."
+              : "The Job-create response could not be processed."
         }
       };
   }
+}
+
+function developerJobCreateResponseOutcome(
+  response: Extract<
+    JobCreateResult,
+    { status: "rejected" } | { cause: "unconfirmed-response" }
+  >,
+  secrets: readonly string[]
+): Pick<DeveloperSnapshot, "outcome"> {
+  const { problem } = response;
+  return {
+    outcome: {
+      kind: "response",
+      status: response.httpStatus,
+      summary: response.problemSource === "problem-json"
+        ? problem.title
+        : `HTTP ${response.httpStatus}`,
+      problemSource: response.problemSource,
+      ...(problem.requestId === undefined
+        ? {}
+        : { requestId: redactText(problem.requestId, secrets) }),
+      ...(problem.code === undefined ? {} : { code: problem.code }),
+      ...(response.contractIssues === undefined
+        ? {}
+        : { contractIssues: response.contractIssues })
+    }
+  };
 }
 
 function developerResponseOutcome(
@@ -461,10 +488,6 @@ function developerResponseOutcome(
         : { contractIssues: response.contractIssues })
     }
   };
-}
-
-function nonEmptySecrets(values: readonly string[]): string[] {
-  return values.filter((value) => value !== "");
 }
 
 function isHighSignalIdentifierSecret(value: string): boolean {

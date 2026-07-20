@@ -12,6 +12,7 @@ import { requireJobRef } from "../../../src/api/job-ref";
 import { requireAnalysisResultRef } from "../../../src/api/analysis-result-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import { signedTestGet } from "../helpers/signed-request";
+import { testResultSchemaId } from "../helpers/result-schema-id";
 
 const apiClient = createApiClient({ nmrApiOrigin: "https://api.example.test" });
 const RESULT_REF = requireAnalysisResultRef(
@@ -29,7 +30,7 @@ const defaultRequest = await signedTestGet(DEFAULT_REQUEST_URL);
 const expected: ExpectedAnalysisResultRead = {
   jobRef: JOB_REF,
   analysisResultRef: RESULT_REF,
-  resultSchemaId: "nmr.result.v1",
+  resultSchemaId: testResultSchemaId("nmr.result.v1"),
   resultFingerprint: HELLO_FINGERPRINT,
   resultByteLength: 5,
   createdAt: "2026-07-12T10:00:00Z"
@@ -66,7 +67,7 @@ describe("Job AnalysisResult read API boundary", () => {
       selected,
       vi.fn(() => new Promise<Response>((resolve) => { release = resolve; }))
     );
-    selected.resultSchemaId = "replacement";
+    selected.resultSchemaId = testResultSchemaId("replacement");
     release(new Response(body(), {
       status: 200,
       headers: { "content-type": "application/json", "cache-control": "no-store" }
