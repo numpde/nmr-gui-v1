@@ -2,6 +2,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 const guiTopology = process.env.NMR_GUI_TOPOLOGY;
+const apiOrigin = process.env.NMR_API_ORIGIN;
 if (
   guiTopology !== undefined &&
   guiTopology !== "dev-local" &&
@@ -16,6 +17,9 @@ export default defineConfig({
   cacheDir: "/tmp/vite-cache",
   plugins: [react()],
   server: {
+    ...(apiOrigin !== undefined
+      ? { allowedHosts: [new URL(apiOrigin).hostname] }
+      : {}),
     fs: {
       allow: ["/app", "/repo"]
     },
