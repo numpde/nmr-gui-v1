@@ -766,9 +766,8 @@ h1 {
 }
 
 .smiles-candidate-list button {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
+  display: flex;
+  align-items: baseline;
   gap: 8px;
   width: 100%;
   border: 1px solid #aeb9c0;
@@ -800,13 +799,17 @@ h1 {
   unicode-bidi: isolate;
 }
 
+.smiles-candidate-list code {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .smiles-candidate-number {
   font-variant-numeric: tabular-nums;
 }
 
 .smiles-candidate-relations {
-  display: grid;
-  justify-items: end;
+  margin-left: auto;
   min-width: 0;
   color: #47565f;
   font-size: 0.86rem;
@@ -815,7 +818,12 @@ h1 {
   text-align: right;
 }
 
+.smiles-candidate-relations > span {
+  display: block;
+}
+
 .smiles-candidate-unclassified {
+  margin-left: auto;
   color: #687780;
   font-size: 0.82rem;
   white-space: nowrap;
