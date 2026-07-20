@@ -11,36 +11,27 @@ services:
     cap_drop:
       - ALL
     command:
-      - sh
-      - -eu
-      - -c
-      - |
-        node -e '
-          const fs = require("node:fs");
-          const raw = fs.readFileSync("/input/openapi.v1.json", "utf8");
-          const parsed = JSON.parse(raw);
-          if (parsed.openapi !== "3.1.1") {
-            throw new Error("expected public OpenAPI 3.1.1 contract");
-          }
-          const credentialSchemaRaw = fs.readFileSync(
-            "/input/project_owner_private_signing.v1.schema.json",
-            "utf8"
-          );
-          const credentialSchema = JSON.parse(credentialSchemaRaw);
-          if (
-            credentialSchema.$$id !== "nmr.authority_bootstrap.client_signing.v1" ||
-            credentialSchema.$$schema !== "https://json-schema.org/draft/2020-12/schema"
-          ) {
-            throw new Error("expected project-owner private-signing v1 schema");
-          }
-          fs.writeFileSync("/out/nmr_api_public.v1.json", raw);
-          fs.writeFileSync(
-            "/out/project_owner_private_signing.v1.schema.json",
-            credentialSchemaRaw
-          );
-        '
+      - node
+      - /runtime/update-api-contract.mjs
+      - /input
+      - /out
     volumes:
-      - ${API_CONTRACT_INPUT_DIR:?missing_API_CONTRACT_INPUT_DIR}:/input:ro
-      - ${API_CONTRACT_OUTPUT_DIR:?missing_API_CONTRACT_OUTPUT_DIR}:/out:rw
+      - type: bind
+        source: ../operations/update-api-contract.mjs
+        target: /runtime/update-api-contract.mjs
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${API_CONTRACT_INPUT_DIR:?missing_API_CONTRACT_INPUT_DIR}"
+        target: /input
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${API_CONTRACT_OUTPUT_DIR:?missing_API_CONTRACT_OUTPUT_DIR}"
+        target: /out
+        bind:
+          create_host_path: false
     tmpfs:
       - /tmp

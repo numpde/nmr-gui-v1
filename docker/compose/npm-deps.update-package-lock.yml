@@ -21,7 +21,16 @@ services:
         npm install --package-lock-only --ignore-scripts
         cp package-lock.json /out/package-lock.json
     volumes:
-      - ${NPM_DEPS_INPUT_DIR:?missing_NPM_DEPS_INPUT_DIR}:/input:ro
-      - ${NPM_DEPS_OUTPUT_DIR:?missing_NPM_DEPS_OUTPUT_DIR}:/out:rw
+      - type: bind
+        source: "${NPM_DEPS_INPUT_DIR:?missing_NPM_DEPS_INPUT_DIR}"
+        target: /input
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${NPM_DEPS_OUTPUT_DIR:?missing_NPM_DEPS_OUTPUT_DIR}"
+        target: /out
+        bind:
+          create_host_path: false
     tmpfs:
       - /tmp

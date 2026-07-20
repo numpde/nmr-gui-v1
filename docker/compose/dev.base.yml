@@ -20,17 +20,72 @@ services:
         /runtime/write-runtime-config.sh /app/public/runtime-config.js
         npm run dev -- --host 0.0.0.0 --port 5177 --strictPort
     volumes:
-      - ../../app/index.html:/app/index.html:ro
-      - ../../app/package.json:/app/package.json:ro
-      - ../../app/package-lock.json:/app/package-lock.json:ro
-      - ../../app/src:/app/src:ro
-      - ../../app/tsconfig.json:/app/tsconfig.json:ro
-      - ../../app/vite.config.ts:/app/vite.config.ts:ro
-      - ../../api-contract:/api-contract:ro
-      - ../../tests/unit/normative/api-contract-admission.test.ts:/app/tests/unit/normative/api-contract-admission.test.ts:ro
-      - ../containers/shared/validate-runtime-origin.sh:/runtime/validate-runtime-origin.sh:ro
-      - ../containers/shared/write-runtime-config.sh:/runtime/write-runtime-config.sh:ro
-      - ../containers/shared/check-gui-health.sh:/runtime/check-gui-health.sh:ro
+      - type: bind
+        source: ../../app/index.html
+        target: /app/index.html
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app/package.json
+        target: /app/package.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app/package-lock.json
+        target: /app/package-lock.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app/src
+        target: /app/src
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app/tsconfig.json
+        target: /app/tsconfig.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app/vite.config.ts
+        target: /app/vite.config.ts
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../api-contract
+        target: /api-contract
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../tests/unit/normative/api-contract-admission.test.ts
+        target: /app/tests/unit/normative/api-contract-admission.test.ts
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../containers/shared/validate-runtime-origin.sh
+        target: /runtime/validate-runtime-origin.sh
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../containers/shared/write-runtime-config.sh
+        target: /runtime/write-runtime-config.sh
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../containers/shared/check-gui-health.sh
+        target: /runtime/check-gui-health.sh
+        read_only: true
+        bind:
+          create_host_path: false
     tmpfs:
       - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
       - /app/node_modules/.vite-temp:size=64m,uid=65532,gid=65532,mode=0700,noexec,nosuid,nodev

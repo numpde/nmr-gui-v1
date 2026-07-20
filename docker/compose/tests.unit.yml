@@ -14,15 +14,60 @@ services:
       HOME: /tmp/npm-home
     command: ["npm", "run", "test:unit"]
     volumes:
-      - ../../app/index.html:/app/index.html:ro
-      - ../../app/package.json:/app/package.json:ro
-      - ../../app/package-lock.json:/app/package-lock.json:ro
-      - ../../app/src:/app/src:ro
-      - ../../app/tsconfig.json:/app/tsconfig.json:ro
-      - ../../app/tsconfig.unit.json:/app/tsconfig.unit.json:ro
-      - ../../app/vite.config.ts:/app/vite.config.ts:ro
-      - ../../api-contract:/api-contract:ro
-      - ../../tests:/app/tests:ro
+      - type: bind
+        source: ../../app/index.html
+        target: /app/index.html
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app/package.json
+        target: /app/package.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app/package-lock.json
+        target: /app/package-lock.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app/src
+        target: /app/src
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app/tsconfig.json
+        target: /app/tsconfig.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app/tsconfig.unit.json
+        target: /app/tsconfig.unit.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app/vite.config.ts
+        target: /app/vite.config.ts
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../api-contract
+        target: /api-contract
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../tests
+        target: /app/tests
+        read_only: true
+        bind:
+          create_host_path: false
     tmpfs:
       - /tmp
       - /app/node_modules/.vite-temp

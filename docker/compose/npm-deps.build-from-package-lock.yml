@@ -19,8 +19,17 @@ services:
         npm ci --ignore-scripts
         cp -a package.json package-lock.json node_modules /out/
     volumes:
-      - ${NPM_DEPS_INPUT_DIR:?missing_NPM_DEPS_INPUT_DIR}:/input:ro
-      - ${NPM_DEPS_BUILD_CONTEXT:?missing_NPM_DEPS_BUILD_CONTEXT}:/out:rw
+      - type: bind
+        source: "${NPM_DEPS_INPUT_DIR:?missing_NPM_DEPS_INPUT_DIR}"
+        target: /input
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${NPM_DEPS_BUILD_CONTEXT:?missing_NPM_DEPS_BUILD_CONTEXT}"
+        target: /out
+        bind:
+          create_host_path: false
     tmpfs:
       - /tmp
 

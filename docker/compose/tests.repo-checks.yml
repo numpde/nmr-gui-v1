@@ -14,25 +14,120 @@ services:
       HOME: /tmp/npm-home
     command: ["npm", "run", "test:repo-checks"]
     volumes:
-      - ../../.github:/repo/.github:ro
-      - ../../.dockerignore:/repo/.dockerignore:ro
-      - ../../.gitignore:/repo/.gitignore:ro
-      - ../../Makefile:/repo/Makefile:ro
-      - ../../api-contract:/repo/api-contract:ro
-      - ../../app:/repo/app:ro
-      - ../../config:/repo/config:ro
-      - ../../docker:/repo/docker:ro
-      - ../../integration:/repo/integration:ro
-      - ../../notes:/repo/notes:ro
-      - ../../tests:/repo/tests:ro
-      - ../../app/package.json:/app/package.json:ro
-      - ../../app/package-lock.json:/app/package-lock.json:ro
-      - ../../app/src:/app/src:ro
-      - ../../app/tsconfig.json:/app/tsconfig.json:ro
-      - ../../app/tsconfig.repo-checks.json:/app/tsconfig.repo-checks.json:ro
-      - ../../app/vite.config.ts:/app/vite.config.ts:ro
-      - ../../api-contract:/api-contract:ro
-      - ../../tests:/app/tests:ro
+      - type: bind
+        source: ../../.github
+        target: /repo/.github
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../.dockerignore
+        target: /repo/.dockerignore
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../.gitignore
+        target: /repo/.gitignore
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../Makefile
+        target: /repo/Makefile
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../api-contract
+        target: /repo/api-contract
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app
+        target: /repo/app
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../config
+        target: /repo/config
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../docker
+        target: /repo/docker
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../integration
+        target: /repo/integration
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../notes
+        target: /repo/notes
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../tests
+        target: /repo/tests
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app/package.json
+        target: /app/package.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app/package-lock.json
+        target: /app/package-lock.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app/src
+        target: /app/src
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app/tsconfig.json
+        target: /app/tsconfig.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app/tsconfig.repo-checks.json
+        target: /app/tsconfig.repo-checks.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app/vite.config.ts
+        target: /app/vite.config.ts
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../api-contract
+        target: /api-contract
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../tests
+        target: /app/tests
+        read_only: true
+        bind:
+          create_host_path: false
     tmpfs:
       - /tmp
       - /app/node_modules/.vite-temp
@@ -52,8 +147,23 @@ services:
       PYTHONDONTWRITEBYTECODE: "1"
     command: ["python3", "-m", "unittest", "discover", "-s", "tests/integration", "-v"]
     volumes:
-      - ../../docker/containers/https-egress-proxy:/repo/docker/containers/https-egress-proxy:ro
-      - ../../docker/operations:/repo/docker/operations:ro
-      - ../../tests/integration:/repo/tests/integration:ro
+      - type: bind
+        source: ../../docker/containers/https-egress-proxy
+        target: /repo/docker/containers/https-egress-proxy
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../docker/operations
+        target: /repo/docker/operations
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../tests/integration
+        target: /repo/tests/integration
+        read_only: true
+        bind:
+          create_host_path: false
     tmpfs:
       - /tmp:size=8m,mode=1777,noexec,nosuid,nodev
