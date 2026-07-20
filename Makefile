@@ -1274,8 +1274,21 @@ api-contract/update-from-api-repo: guard-non-root-host-writes guard-docker-base-
 
 _api-contract/update-from-api-repo:
 	@$(MAKE) --no-print-directory guard-api-contract-update-worktree; \
-	public_before="$$(git hash-object $(GUI_PUBLIC_CONTRACT_SNAPSHOT))"; \
-	credential_before="$$(git hash-object $(GUI_SIGNING_CONTRACT_SNAPSHOT))"; \
+	snapshot_state() { \
+		path="$$1"; \
+		if [ -L "$$path" ]; then \
+			printf '%s\n' "API contract snapshot must be absent or a regular nonsymlink file: $$path." >&2; \
+			return 2; \
+		fi; \
+		if [ -f "$$path" ]; then git hash-object -- "$$path"; return; fi; \
+		if [ -e "$$path" ]; then \
+			printf '%s\n' "API contract snapshot must be absent or a regular nonsymlink file: $$path." >&2; \
+			return 2; \
+		fi; \
+		printf '%s\n' missing; \
+	}; \
+	public_before="$$(snapshot_state "$(GUI_PUBLIC_CONTRACT_SNAPSHOT)")"; \
+	credential_before="$$(snapshot_state "$(GUI_SIGNING_CONTRACT_SNAPSHOT)")"; \
 	input_dir="$$(mktemp -d)"; \
 	output_dir="$$(mktemp -d)"; \
 	public_snapshot_tmp="$$(mktemp $(dir $(GUI_PUBLIC_CONTRACT_SNAPSHOT)).$(notdir $(GUI_PUBLIC_CONTRACT_SNAPSHOT)).XXXXXX)"; \
@@ -1304,13 +1317,15 @@ _api-contract/update-from-api-repo:
 	cp "$$output_dir/nmr_api_public.v1.json" "$$public_snapshot_tmp"; \
 	cp "$$output_dir/user_private_signing.v1.schema.json" "$$credential_snapshot_tmp"; \
 	chmod 0644 "$$public_snapshot_tmp" "$$credential_snapshot_tmp"; \
-	if [ "$$(git hash-object $(GUI_PUBLIC_CONTRACT_SNAPSHOT))" != "$$public_before" ] || \
-		[ "$$(git hash-object $(GUI_SIGNING_CONTRACT_SNAPSHOT))" != "$$credential_before" ]; then \
+	public_current="$$(snapshot_state "$(GUI_PUBLIC_CONTRACT_SNAPSHOT)")"; \
+	credential_current="$$(snapshot_state "$(GUI_SIGNING_CONTRACT_SNAPSHOT)")"; \
+	if [ "$$public_current" != "$$public_before" ] || \
+		[ "$$credential_current" != "$$credential_before" ]; then \
 		printf '%s\n' 'API contract snapshots changed while refresh was running; refusing to overwrite them.' >&2; \
 		exit 2; \
 	fi; \
-	mv "$$public_snapshot_tmp" $(GUI_PUBLIC_CONTRACT_SNAPSHOT); \
-	mv "$$credential_snapshot_tmp" $(GUI_SIGNING_CONTRACT_SNAPSHOT)
+	mv -T -- "$$public_snapshot_tmp" $(GUI_PUBLIC_CONTRACT_SNAPSHOT); \
+	mv -T -- "$$credential_snapshot_tmp" $(GUI_SIGNING_CONTRACT_SNAPSHOT)
 
 api-contract/check-from-api-repo:
 	@source_head="$$(git -C $(NMR_API_REPO) rev-parse --verify HEAD)"; \

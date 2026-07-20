@@ -2866,14 +2866,16 @@ describe("repository shape", () => {
       makefile,
       "_api-contract/update-from-api-repo"
     ).join("\n");
+    expect(apiContractUpdateRecipe).toContain("snapshot_state() {");
+    expect(apiContractUpdateRecipe).toContain('if [ -L "$$path" ]');
     expect(apiContractUpdateRecipe.match(/\$\$source_head:/g)).toHaveLength(2);
     expect(apiContractCheckRecipe.match(/\$\$source_head:/g)).toHaveLength(2);
     expect(apiContractUpdateRecipe).toContain("git -C $(NMR_API_REPO) show");
     expect(apiContractUpdateRecipe).toContain(
-      "mv \"$$public_snapshot_tmp\" $(GUI_PUBLIC_CONTRACT_SNAPSHOT)"
+      "mv -T -- \"$$public_snapshot_tmp\" $(GUI_PUBLIC_CONTRACT_SNAPSHOT)"
     );
     expect(apiContractUpdateRecipe).toContain(
-      "mv \"$$credential_snapshot_tmp\" $(GUI_SIGNING_CONTRACT_SNAPSHOT)"
+      "mv -T -- \"$$credential_snapshot_tmp\" $(GUI_SIGNING_CONTRACT_SNAPSHOT)"
     );
     expect(apiContractUpdateRecipe).toContain(
       "chmod 0644 \"$$public_snapshot_tmp\" \"$$credential_snapshot_tmp\""
