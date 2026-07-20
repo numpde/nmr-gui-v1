@@ -15,6 +15,7 @@ dev_project="nmr-gui-rehearsal-dev-$suffix"
 web_project="nmr-gui-rehearsal-web-$suffix"
 solo_project="nmr-gui-rehearsal-solo-$suffix"
 origin="https://api.example.test"
+api_repo=""
 foreign_container=""
 foreign_volume=""
 foreign_admitted_tag=""
@@ -36,6 +37,7 @@ run_make() {
     NMR_GUI_EDGE_NETWORK="$network" \
     NMR_GUI_DEV_HOST_PORT=0 \
     make --no-print-directory \
+      NMR_API_REPO="$api_repo" \
       DEV_COMPOSE_PROJECT="$dev_project" \
       DEV_LOCAL_COMPOSE_PROJECT="$dev_local_project" \
       DEV_SOLO_COMPOSE_PROJECT="$solo_project" \
@@ -119,6 +121,10 @@ cleanup() {
   if DOCKER_CONTEXT="$context" docker network inspect "$network" >/dev/null 2>&1; then
     cleanup_status=1
   fi
+  if [ -n "$api_repo" ]; then
+    rm -rf "$api_repo" || cleanup_status=1
+  fi
+  api_repo=""
   if [ "$cleanup_status" -ne 0 ]; then
     printf '%s\n' 'Runtime rehearsal cleanup failed.' >&2
     if [ "$body_status" -eq 0 ]; then
@@ -132,6 +138,25 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+# Runtime lifecycle is a GUI-local concern. Admission still receives an
+# immutable Git source, but cross-repository drift remains the responsibility
+# of the explicit contract check and the coordinator that supplies the real API
+# checkout.
+api_repo="$(mktemp -d)"
+mkdir -p \
+  "$api_repo/nmr_api/public/openapi" \
+  "$api_repo/nmr_api/security/project_owner_private_signing_schema"
+cp api-contract/nmr_api_public.v1.json \
+  "$api_repo/nmr_api/public/openapi/openapi.v1.json"
+cp api-contract/project_owner_private_signing.v1.schema.json \
+  "$api_repo/nmr_api/security/project_owner_private_signing_schema/project_owner_private_signing.v1.schema.json"
+git -C "$api_repo" init --quiet --initial-branch=main
+git -C "$api_repo" add -- nmr_api
+git -C "$api_repo" \
+  -c user.name=nmr-gui-runtime-rehearsal \
+  -c user.email=nmr-gui-runtime-rehearsal@example.invalid \
+  commit --quiet -m 'Provide API contract fixture'
 
 # Inspection failure is not project absence: teardown must never claim success
 # when it cannot establish what the selected daemon owns.
