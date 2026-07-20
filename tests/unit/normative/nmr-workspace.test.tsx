@@ -4223,7 +4223,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(runJobDescriptionUpdate).not.toHaveBeenCalled();
   });
 
-  it("reports refresh convergence as observation rather than commit proof", async () => {
+  it("resolves an unconfirmed description only after observing its value", async () => {
     const user = userEvent.setup();
     const initial = jobItem("job:first");
     const desired = requireJobDescription(
@@ -4232,6 +4232,11 @@ describe("NMR workspace credential and signed workflows", () => {
     );
     const runJobList = vi
       .fn<() => Promise<JobListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [initial])
+      })
       .mockResolvedValueOnce({
         status: "success",
         httpStatus: 200,
@@ -4266,10 +4271,28 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await user.click(screen.getByRole("button", { name: "List jobs" }));
 
+    await waitFor(() => expect(JSON.parse((screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement).value)).toMatchObject({
+      owner: "job-list",
+      outcome: { kind: "response", status: 200 }
+    }));
+    expect(await screen.findByText("The description outcome is unknown."))
+      .toBeTruthy();
+    expect(screen.getByRole("button", {
+      name: "Retry same description"
+    })).toBeTruthy();
+    expect(screen.getByLabelText("Unresolved Job description evidence"))
+      .toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+
     expect(await screen.findByText(
       "Refresh observed the requested description as the current value."
     )).toBeTruthy();
     expect(screen.queryByText("Description saved.")).toBeNull();
+    expect(screen.queryByLabelText("Unresolved Job description evidence"))
+      .toBeNull();
   });
 
   it("appends and deduplicates Job pages while preserving selection", async () => {
@@ -4566,6 +4589,9 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("rejects a detached description command after Job evidence becomes retained", async () => {
     const user = userEvent.setup();
+    const buildSigningMaterial = vi.fn<typeof buildRfc9421SigningMaterial>(
+      buildRfc9421SigningMaterial
+    );
     let resolveRefresh!: (result: JobListResult) => void;
     const runJobList = vi
       .fn<() => Promise<JobListResult>>()
@@ -4579,6 +4605,7 @@ describe("NMR workspace credential and signed workflows", () => {
       }));
     const runJobDescriptionUpdate = vi.fn();
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      buildSigningMaterial,
       runJobList,
       runJobDescriptionUpdate
     }} />);
@@ -4593,9 +4620,12 @@ describe("NMR workspace credential and signed workflows", () => {
     expect((detachedSave as HTMLButtonElement).disabled).toBe(false);
 
     await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
+    buildSigningMaterial.mockClear();
     (detachedSave as HTMLButtonElement).disabled = false;
     fireEvent.click(detachedSave);
 
+    expect(buildSigningMaterial).not.toHaveBeenCalled();
     expect(runJobDescriptionUpdate).not.toHaveBeenCalled();
     resolveRefresh({ status: "network-error", message: "Refresh failed." });
     await screen.findByText("Network error: Refresh failed.");
@@ -4603,6 +4633,9 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("rejects a detached description command while credential replacement is open", async () => {
     const user = userEvent.setup();
+    const buildSigningMaterial = vi.fn<typeof buildRfc9421SigningMaterial>(
+      buildRfc9421SigningMaterial
+    );
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
       httpStatus: 200,
@@ -4610,6 +4643,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }));
     const runJobDescriptionUpdate = vi.fn();
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      buildSigningMaterial,
       runJobList,
       runJobDescriptionUpdate
     }} />);
@@ -4624,9 +4658,11 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await user.click(screen.getByRole("button", { name: "Replace" }));
     expect((detachedSave as HTMLButtonElement).disabled).toBe(true);
+    buildSigningMaterial.mockClear();
     (detachedSave as HTMLButtonElement).disabled = false;
     fireEvent.click(detachedSave);
 
+    expect(buildSigningMaterial).not.toHaveBeenCalled();
     expect(runJobDescriptionUpdate).not.toHaveBeenCalled();
   });
 

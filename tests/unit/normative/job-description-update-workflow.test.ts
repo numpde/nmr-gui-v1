@@ -61,6 +61,26 @@ describe("Job-description update workflow", () => {
       message:
         "Refresh observed the requested description as the current value."
     });
+
+    const otherDescription = requireJobDescription(
+      "Other description",
+      "Another current value"
+    );
+    expect(observeJobDescriptionUpdate(
+      retry,
+      ATTEMPT.jobRef,
+      otherDescription
+    )).toBe(retry);
+    expect(observeJobDescriptionUpdate({
+      status: "saved",
+      jobRef: ATTEMPT.jobRef,
+      description: ATTEMPT.description
+    }, ATTEMPT.jobRef, otherDescription)).toEqual({
+      status: "observed",
+      jobRef: ATTEMPT.jobRef,
+      message:
+        "Refresh verified a different current description. You can edit that value now."
+    });
   });
 
   it("does not manufacture uncertainty before request handoff", () => {

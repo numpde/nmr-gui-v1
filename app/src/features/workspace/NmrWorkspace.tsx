@@ -2062,11 +2062,17 @@ export function NmrWorkspace({
               (job) => job.jobRef === descriptionUpdate.jobRef
             );
             if (freshJob !== undefined) {
-              publishJobDescriptionUpdate(observeJobDescriptionUpdate(
+              const observedUpdate = observeJobDescriptionUpdate(
                 descriptionUpdate,
                 freshJob.jobRef,
                 freshJob.description
-              ));
+              );
+              publishJobDescriptionUpdate(observedUpdate);
+              if (observedUpdate.status === "observed") {
+                publishJobDescriptionEvidence(
+                  unpinMutationRecord(readJobDescriptionEvidence())
+                );
+              }
             }
           }
           reviseJobCancellationRuntime((current) => {

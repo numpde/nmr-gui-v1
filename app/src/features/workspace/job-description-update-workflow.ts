@@ -146,15 +146,23 @@ export function observeJobDescriptionUpdate(
 ): JobDescriptionUpdateState {
   if (
     (state.status !== "unconfirmed" && state.status !== "saved") ||
-    state.jobRef !== jobRef ||
-    (state.status === "saved" && state.description === description)
+    state.jobRef !== jobRef
   ) return state;
+  if (state.status === "unconfirmed") {
+    if (state.description !== description) return state;
+    return {
+      status: "observed",
+      jobRef,
+      message:
+        "Refresh observed the requested description as the current value."
+    };
+  }
+  if (state.description === description) return state;
   return {
     status: "observed",
     jobRef,
-    message: state.description === description
-      ? "Refresh observed the requested description as the current value."
-      : "Refresh verified a different current description. You can edit that value now."
+    message:
+      "Refresh verified a different current description. You can edit that value now."
   };
 }
 
