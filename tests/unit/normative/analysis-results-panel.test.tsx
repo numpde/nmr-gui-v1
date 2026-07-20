@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -21,6 +21,12 @@ import {
   type AnalysisResultReadState
 } from "../../../src/features/workspace/analysis-result-state";
 import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
+
+const depictSmiles = vi.hoisted(() => vi.fn());
+vi.mock(
+  "../../../src/features/workspace/result-presentation/smiles-depiction-runtime",
+  () => ({ depictSmiles })
+);
 
 const resultRef = (hex: string) =>
   requireAnalysisResultRef("test AnalysisResult reference", `analysis_result:sha256:${hex}`);
@@ -54,6 +60,15 @@ let createdBlob: Blob | undefined;
 const revokeObjectUrl = vi.fn();
 
 beforeEach(() => {
+  depictSmiles.mockReset();
+  depictSmiles.mockImplementation((smiles: string, target: SVGSVGElement) => {
+    if (smiles.length > 1_024) return "too-large";
+    if (smiles === "C1CCC") throw new Error("invalid test candidate");
+    target.appendChild(
+      document.createElementNS("http://www.w3.org/2000/svg", "path")
+    );
+    return "drawn";
+  });
   createdBlob = undefined;
   revokeObjectUrl.mockClear();
   Object.defineProperty(URL, "createObjectURL", {
@@ -467,6 +482,88 @@ describe("AnalysisResultsPanel", () => {
     await user.keyboard("{ArrowRight}");
     expect(document.activeElement).toBe(originalChoice);
     expect(originalChoice.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("lists SMILES-like result text and depicts the selected candidate", async () => {
+    const user = userEvent.setup();
+    const canonicalText =
+      '{"primary":"C1=CC=CC=C1","alternate":"N#CCCC","repeat":"C1=CC=CC=C1"}';
+    render(
+      <AnalysisResultsPanel
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
+        readState={{
+          status: "success",
+          ...JOB_SCOPE,
+          response: readSuccess(new TextEncoder().encode(canonicalText))
+        }}
+        disabled={false}
+        {...handlers}
+      />
+    );
+
+    const postprocessing = screen.getByRole("region", { name: "Postprocessing" });
+    const candidates = screen.getAllByRole("button", { name: /C1=CC=CC=C1|N#CCCC/ });
+    expect(candidates).toHaveLength(2);
+    expect(postprocessing.textContent).toContain("Select a candidate to depict it.");
+
+    await user.click(screen.getByRole("button", { name: "C1=CC=CC=C1" }));
+
+    await waitFor(() => expect(depictSmiles).toHaveBeenCalledOnce());
+    expect(depictSmiles).toHaveBeenCalledWith(
+      "C1=CC=CC=C1",
+      expect.any(SVGSVGElement)
+    );
+    expect(screen.getByRole("img", { name: "Molecular structure" })).toBeTruthy();
+  });
+
+  it("keeps malformed SMILES-like candidates and explains depiction failure", async () => {
+    const user = userEvent.setup();
+    render(
+      <AnalysisResultsPanel
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
+        readState={{
+          status: "success",
+          ...JOB_SCOPE,
+          response: readSuccess(new TextEncoder().encode("Candidate C1CCC"))
+        }}
+        disabled={false}
+        {...handlers}
+      />
+    );
+
+    await user.click(screen.getByRole("button", { name: "C1CCC" }));
+
+    expect(await screen.findByText(
+      "The molecule renderer could not interpret this candidate."
+    )).toBeTruthy();
+    expect(screen.queryByRole("img", { name: "Molecular structure" })).toBeNull();
+  });
+
+  it("refuses a candidate that is too large for safe browser depiction", async () => {
+    const user = userEvent.setup();
+    const oversized = "C".repeat(1_025);
+    render(
+      <AnalysisResultsPanel
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
+        readState={{
+          status: "success",
+          ...JOB_SCOPE,
+          response: readSuccess(new TextEncoder().encode(oversized))
+        }}
+        disabled={false}
+        {...handlers}
+      />
+    );
+
+    await user.click(screen.getByRole("button", { name: oversized }));
+
+    expect(await screen.findByText(
+      "This candidate is too large to depict safely in the browser."
+    )).toBeTruthy();
+    expect(screen.queryByRole("img", { name: "Molecular structure" })).toBeNull();
   });
 
   it("downloads exact verified binary bytes with a deterministic safe filename", async () => {

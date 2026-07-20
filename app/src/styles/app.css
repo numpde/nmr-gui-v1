@@ -714,6 +714,82 @@ h1 {
   outline-offset: 2px;
 }
 
+.result-postprocessing {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #d8dfe3;
+  border-radius: 6px;
+  background: #f7f9fa;
+}
+
+.result-postprocessing > :is(h5, p),
+.molecule-depiction > :is(h6, p) {
+  margin: 0;
+}
+
+.smiles-candidate-list {
+  display: grid;
+  gap: 6px;
+  max-height: 14rem;
+  margin: 0;
+  overflow: auto;
+  padding: 0;
+  list-style: none;
+}
+
+.smiles-candidate-list button {
+  width: 100%;
+  border: 1px solid #aeb9c0;
+  border-radius: 4px;
+  padding: 8px 10px;
+  background: #ffffff;
+  color: #26323a;
+  text-align: left;
+  cursor: pointer;
+}
+
+.smiles-candidate-list button:hover {
+  background: #eef2f3;
+}
+
+.smiles-candidate-list button[aria-pressed="true"] {
+  border-color: #1f5f8f;
+  background: #e8f2f8;
+}
+
+.smiles-candidate-list button:focus-visible {
+  outline: 3px solid #f4b942;
+  outline-offset: 1px;
+}
+
+.smiles-candidate-list code,
+.molecule-depiction > code {
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+}
+
+.molecule-depiction {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 4px;
+}
+
+.molecule-depiction svg {
+  width: 100%;
+  height: min(22rem, 55vw);
+  min-height: 12rem;
+  border: 1px solid #d8dfe3;
+  border-radius: 4px;
+  background: #ffffff;
+}
+
+.molecule-depiction svg[aria-hidden="true"] {
+  display: none;
+}
+
 .developer-panel {
   display: grid;
   gap: 10px;
