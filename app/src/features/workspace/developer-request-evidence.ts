@@ -316,8 +316,10 @@ export function developerSnapshotFromJobCreateResult(
 
 export function developerSnapshotFromReadUpdate(
   result:
+    | ProjectListResult
     | AnalysisKindListResult
     | JobListResult
+    | JobReadResult
     | JobAnalysisResultListResult
     | JobAnalysisResultReadResult,
   rejection: ReadRejection | null,

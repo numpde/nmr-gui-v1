@@ -2265,6 +2265,17 @@ describe("NMR workspace credential and signed workflows", () => {
     })).toBeNull();
     expect(screen.getByRole("button", { name: "Start different submission" }))
       .toBeTruthy();
+    const developerDetailsText = (screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement).value;
+    const developerDetails = JSON.parse(developerDetailsText);
+    expect(developerDetails.outcome).toEqual({
+      kind: "client",
+      cause: "aggregation-conflict",
+      responseStatus: 200,
+      message: "A different Job uses [redacted]. Start a new submission."
+    });
+    expect(developerDetailsText).not.toContain(jobRef);
   });
 
   it("offers exact retry when the interrupted Job is not yet visible", async () => {
@@ -3579,6 +3590,65 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(within(details).getByRole("button", {
       name: "Try loading analysis input again"
     })).toBeTruthy();
+    const developerDetails = JSON.parse((screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement).value);
+    expect(developerDetails.outcome).toEqual({
+      kind: "client",
+      cause: "malformed-response",
+      responseStatus: 200,
+      message: "Job details did not match the selected project."
+    });
+  });
+
+  it("records Job detail that conflicts with the selected identity", async () => {
+    const user = userEvent.setup();
+    const specification = requireJobSpecification(
+      "fixture analysis input",
+      "13 C atoms; 1H NMR peaks at 7.4 and 3.2 ppm"
+    );
+    const item = await jobItemWithSpecification("job:first", specification);
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [item])
+    }));
+    const runJobRead = vi.fn(async (): Promise<JobReadResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
+        job: {
+          ...item,
+          operationRef: testOperationRef("operation:conflicting")
+        },
+        specification
+      }
+    }));
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobRead
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+
+    const details = await screen.findByRole("region", {
+      name: "Selected Job details"
+    });
+    expect(await within(details).findByText(/conflicting identity details/))
+      .toBeTruthy();
+    expect(within(details).queryByLabelText("Selected Job analysis input"))
+      .toBeNull();
+    const developerDetails = JSON.parse((screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement).value);
+    expect(developerDetails.outcome).toEqual({
+      kind: "client",
+      cause: "aggregation-conflict",
+      responseStatus: 200,
+      message: "The selected Job was returned with conflicting identity details."
+    });
   });
 
   it("does not publish analysis input returned for an earlier selection", async () => {
@@ -6821,12 +6891,12 @@ describe("NMR workspace credential and signed workflows", () => {
     })).toBeNull();
   });
 
-  it("retains and retries an exact failed Project page", async () => {
+  it("retains and retries a Project page that repeats its cursor", async () => {
     const user = userEvent.setup();
     const runProjectList = vi
       .fn<() => Promise<ProjectListResult>>()
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID, projects: [{ projectRef: testProjectRef("project:alpha") }], nextCursor: testProjectListCursor("page_two") } })
-      .mockResolvedValueOnce({ status: "network-error", message: "Project page failed." })
+      .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID, projects: [], nextCursor: testProjectListCursor("page_two") } })
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: { schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID, projects: [{ projectRef: testProjectRef("project:next") }], nextCursor: null } });
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runProjectList }} />);
     await enterReadyCredential(user);
@@ -6834,8 +6904,19 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => expect(screen.getByLabelText("Project")).toBeTruthy());
     await user.selectOptions(projectScopeSelect(), "project:alpha");
     await user.click(screen.getByRole("button", { name: "Load more projects" }));
-    await waitFor(() => expect(screen.getByText("Project page failed.")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(
+      /Project-list response repeated an already consumed cursor/
+    )).toBeTruthy());
     expect(projectScopeSelect().value).toBe("project:alpha");
+    const developerDetails = JSON.parse((screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement).value);
+    expect(developerDetails.outcome).toEqual({
+      kind: "client",
+      cause: "malformed-response",
+      responseStatus: 200,
+      message: "Project-list response repeated an already consumed cursor."
+    });
     await user.click(screen.getByRole("button", { name: "Retry project page" }));
     await waitFor(() => expect(screen.getByRole("option", { name: "project:next" })).toBeTruthy());
     expect(projectScopeSelect().value).toBe("project:alpha");

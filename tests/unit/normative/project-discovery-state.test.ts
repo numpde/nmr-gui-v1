@@ -6,7 +6,7 @@ import {
   admitProjectSelection,
   projectItemsForScope,
   projectDiscoveryRefreshRunning,
-  projectDiscoveryStateFromResult,
+  projectDiscoveryUpdateFromResult,
   projectPageTarget,
   projectSelectionTarget,
   runningProjectDiscovery,
@@ -80,7 +80,7 @@ describe("Project discovery authority", () => {
   });
 
   it("owns page aggregation and retained failure state", () => {
-    expect(projectDiscoveryStateFromResult({
+    expect(projectDiscoveryUpdateFromResult({
       status: "success",
       httpStatus: 200,
       response: {
@@ -92,24 +92,30 @@ describe("Project discovery authority", () => {
         nextCursor: null
       }
     }, SCOPE, state().projects, [], CURSOR)).toMatchObject({
-      status: "success",
-      projects: [
-        { projectRef: PROJECT_REF },
-        { projectRef: "project:next" }
-      ]
+      state: {
+        status: "success",
+        projects: [
+          { projectRef: PROJECT_REF },
+          { projectRef: "project:next" }
+        ]
+      },
+      rejection: null
     });
-    expect(projectDiscoveryStateFromResult({
+    expect(projectDiscoveryUpdateFromResult({
       status: "network-error",
       message: "Safe failure."
     }, SCOPE, state().projects, [], CURSOR)).toMatchObject({
-      status: "network-error",
-      projects: state().projects,
-      retryCursor: CURSOR
+      state: {
+        status: "network-error",
+        projects: state().projects,
+        retryCursor: CURSOR
+      },
+      rejection: null
     });
   });
 
   it("rejects a continuation cursor cycle", () => {
-    expect(projectDiscoveryStateFromResult({
+    expect(projectDiscoveryUpdateFromResult({
       status: "success",
       httpStatus: 200,
       response: {
@@ -118,9 +124,15 @@ describe("Project discovery authority", () => {
         nextCursor: CURSOR
       }
     }, SCOPE, state().projects, [], CURSOR)).toMatchObject({
-      status: "malformed-success",
-      cursorHistory: [],
-      retryCursor: CURSOR
+      state: {
+        status: "malformed-success",
+        cursorHistory: [],
+        retryCursor: CURSOR
+      },
+      rejection: {
+        cause: "malformed-response",
+        responseStatus: 200
+      }
     });
   });
 });

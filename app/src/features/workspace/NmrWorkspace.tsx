@@ -343,7 +343,7 @@ import {
 } from "./credential-request-scope";
 import {
   admitProjectSelection,
-  projectDiscoveryStateFromResult,
+  projectDiscoveryUpdateFromResult,
   projectDiscoveryRefreshRunning,
   projectItemsForScope,
   projectPageTarget,
@@ -403,6 +403,9 @@ function soleItemWhenComplete<T>(
 ): T | undefined {
   return complete && items.length === 1 ? items[0] : undefined;
 }
+
+const SELECTED_JOB_IDENTITY_CONFLICT_MESSAGE =
+  "The selected Job was returned with conflicting identity details.";
 
 const DEFAULT_WORKSPACE_PORTS = {
   importClientSigningJson,
@@ -872,7 +875,6 @@ export function NmrWorkspace({
     invoke,
     sensitiveQueryNames = [],
     accept,
-    afterAccept,
     ownsRequest,
     fail
   }: {
@@ -887,10 +889,6 @@ export function NmrWorkspace({
       result: Result,
       signed: SignedBodylessContext<"GET">
     ) => Pick<DeveloperSnapshot, "outcome">;
-    afterAccept?: (
-      result: Result,
-      signed: SignedBodylessContext<"GET">
-    ) => Promise<void>;
     ownsRequest?: () => boolean;
     fail: (phase: SignedReadFailurePhase, error: unknown) => void;
   }): Promise<void> {
@@ -920,16 +918,6 @@ export function NmrWorkspace({
         { ...requestSnapshot, ...outcome },
         request
       );
-      if (afterAccept !== undefined) {
-        try {
-          await afterAccept(result, signed);
-          if (!requestIsCurrent()) return;
-        } catch (error) {
-          if (!requestIsCurrent()) return;
-          fail("response-processing", error);
-          return;
-        }
-      }
       verboseLog({
         enabled: readCurrentVerboseLogging(),
         label: lease.owner,
@@ -1783,7 +1771,7 @@ export function NmrWorkspace({
         signal
       }),
       accept: (result, signed) => {
-        const nextDiscovery = projectDiscoveryStateFromResult(
+        const update = projectDiscoveryUpdateFromResult(
           result.status === "success"
             ? result
             : discoveryFailureFromResult(result, signed.renderSecrets),
@@ -1792,6 +1780,7 @@ export function NmrWorkspace({
           cursorHistory,
           cursor
         );
+        const nextDiscovery = update.state;
         publishProjectDiscovery(nextDiscovery);
         const currentProjectSelection = readProjectSelection();
         const soleProject = nextDiscovery.status === "success"
@@ -1827,11 +1816,15 @@ export function NmrWorkspace({
         ) {
           applyProjectSelection({ scope, selection: null });
         }
-        return developerSnapshotFromResult(result, signed.renderSecrets);
+        return developerSnapshotFromReadUpdate(
+          result,
+          update.rejection,
+          signed.renderSecrets
+        );
       },
       fail: (phase) => {
         publishProjectDiscovery(
-          projectDiscoveryStateFromResult(
+          projectDiscoveryUpdateFromResult(
             {
               status: "invalid",
               message: phase === "preparation"
@@ -1842,7 +1835,7 @@ export function NmrWorkspace({
             previousProjects,
             cursorHistory,
             cursor
-          )
+          ).state
         );
       }
     });
@@ -2054,8 +2047,7 @@ export function NmrWorkspace({
             update = jobListUpdateFromResult({
               status: "aggregation-conflict",
               httpStatus: result.status === "success" ? result.httpStatus : 200,
-              title:
-                "The selected Job was returned with conflicting identity details."
+              title: SELECTED_JOB_IDENTITY_CONFLICT_MESSAGE
             }, scope, previousResponse, cursorHistory, cursor);
             nextJobList = update.state;
           }
@@ -2501,23 +2493,38 @@ export function NmrWorkspace({
             target: candidate.target,
             message: redactedReadFailureMessage(result, signed.renderSecrets)
           });
+          return developerSnapshotFromResult(result, signed.renderSecrets);
         }
-        return developerSnapshotFromResult(result, signed.renderSecrets);
-      },
-      afterAccept: async (result) => {
-        if (result.status !== "success" || !ownsRequest()) return;
         const admitted = selectJobRead(candidate.target.scope, result.response);
-        const selected = readSelectedJobState();
-        if (admitted === undefined || selected === undefined) {
+        if (admitted === undefined) {
+          const message = "Job details did not match the selected project.";
           publishSelectedJobRead({
             status: "error",
             target: candidate.target,
-            message: "Job details did not match the selected project."
+            message
           });
-          return;
+          return developerSnapshotFromReadUpdate(result, {
+            cause: "malformed-response",
+            responseStatus: result.httpStatus,
+            message
+          }, signed.renderSecrets);
         }
-        publishSelectedJobState(reselectJobSnapshot(selected, admitted));
+        const selected = readSelectedJobState();
+        if (selected === undefined) {
+          throw new Error(
+            "Selected Job state was missing during admitted Job-read settlement."
+          );
+        }
+        const reconciled = reselectJobSnapshot(selected, admitted);
+        publishSelectedJobState(reconciled);
         publishSelectedJobRead({ status: "idle" });
+        return reconciled?.observation === "conflicted"
+          ? developerSnapshotFromReadUpdate(result, {
+              cause: "aggregation-conflict",
+              responseStatus: result.httpStatus,
+              message: SELECTED_JOB_IDENTITY_CONFLICT_MESSAGE
+            }, signed.renderSecrets)
+          : developerSnapshotFromResult(result, signed.renderSecrets);
       },
       fail: (phase, error) => {
         publishSelectedJobRead({
@@ -3308,16 +3315,12 @@ export function NmrWorkspace({
               message: redactedReadFailureMessage(result, signed.renderSecrets)
             })
           );
+          return developerSnapshotFromResult(result, signed.renderSecrets);
         }
-        return developerSnapshotFromResult(result, signed.renderSecrets);
-      },
-      afterAccept: async (result) => {
-        if (result.status !== "success") return;
         const observed = observeJobCreateFromRead(
           readJobCreate(),
           result.response
         );
-        if (!ownsRequest()) return;
         reviseJobCreateRuntime((current) =>
           reconcileJobCreateObservation(current, attempt, observed)
         );
@@ -3328,6 +3331,13 @@ export function NmrWorkspace({
           }
         }
         publishJobCreateObservation({ status: "idle" });
+        return observed.tag === "collision"
+          ? developerSnapshotFromReadUpdate(result, {
+              cause: "aggregation-conflict",
+              responseStatus: result.httpStatus,
+              message: jobCreateMessage(observed)
+            }, signed.renderSecrets)
+          : developerSnapshotFromResult(result, signed.renderSecrets);
       },
       fail: (phase, error) => {
         publishJobCreateObservation(

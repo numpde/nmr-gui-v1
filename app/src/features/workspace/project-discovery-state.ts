@@ -23,6 +23,7 @@ import {
   sameCredentialRequestScope,
   type CredentialRequestScope
 } from "./credential-request-scope";
+import type { ReadUpdate } from "./read-update";
 
 type ProjectDiscoveryFailure = CredentialRequestScope & DiscoveryFailure & {
   projects: readonly ProjectListItem[];
@@ -158,13 +159,13 @@ export function admitProjectSelection(
   );
 }
 
-export function projectDiscoveryStateFromResult(
+export function projectDiscoveryUpdateFromResult(
   result: ProjectDiscoveryResult,
   scope: CredentialRequestScope,
   previousProjects: readonly ProjectListItem[],
   cursorHistory: readonly ProjectListCursorToken[],
   retryCursor?: ProjectListCursorToken
-): ProjectDiscoveryState {
+): ReadUpdate<ProjectDiscoveryState> {
   if (result.status === "success") {
     const advancedHistory = advanceCursorHistory(
       cursorHistory,
@@ -172,33 +173,47 @@ export function projectDiscoveryStateFromResult(
       result.response.nextCursor
     );
     if (advancedHistory === undefined) {
+      const rejection = {
+        cause: "malformed-response" as const,
+        responseStatus: result.httpStatus,
+        message: "Project-list response repeated an already consumed cursor."
+      };
       return {
-        status: "malformed-success",
-        ...scope,
-        httpStatus: result.httpStatus,
-        title: "Project-list response repeated an already consumed cursor.",
-        projects: previousProjects,
-        cursorHistory,
-        ...(retryCursor === undefined ? {} : { retryCursor })
+        state: {
+          status: "malformed-success",
+          ...scope,
+          httpStatus: result.httpStatus,
+          title: rejection.message,
+          projects: previousProjects,
+          cursorHistory,
+          ...(retryCursor === undefined ? {} : { retryCursor })
+        },
+        rejection
       };
     }
     return {
-      status: "success",
-      ...scope,
-      httpStatus: result.httpStatus,
-      projects: retryCursor === undefined
-        ? result.response.projects
-        : appendUniqueProjects(previousProjects, result.response.projects),
-      cursorHistory: advancedHistory,
-      nextCursor: result.response.nextCursor
+      state: {
+        status: "success",
+        ...scope,
+        httpStatus: result.httpStatus,
+        projects: retryCursor === undefined
+          ? result.response.projects
+          : appendUniqueProjects(previousProjects, result.response.projects),
+        cursorHistory: advancedHistory,
+        nextCursor: result.response.nextCursor
+      },
+      rejection: null
     };
   }
   return {
-    ...result,
-    ...scope,
-    projects: previousProjects,
-    cursorHistory,
-    ...(retryCursor === undefined ? {} : { retryCursor })
+    state: {
+      ...result,
+      ...scope,
+      projects: previousProjects,
+      cursorHistory,
+      ...(retryCursor === undefined ? {} : { retryCursor })
+    },
+    rejection: null
   };
 }
 
