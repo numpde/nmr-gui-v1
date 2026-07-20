@@ -97,6 +97,8 @@ def assert_healthcheck(service: dict[str, Any], expected_test: list[str], lane: 
 def assert_vite_edge(config: dict[str, Any], topology: str) -> None:
     dev = config["services"]["dev"]
     assert_dev_hardening(dev)
+    if "restart" in dev:
+        raise AssertionError(f"{topology} must remain operator-started")
     if "ports" in dev:
         raise AssertionError(f"{topology} must not publish host ports")
     networks = dev.get("networks", {})
@@ -124,6 +126,8 @@ def assert_vite_edge(config: dict[str, Any], topology: str) -> None:
 
 def assert_web_edge(config: dict[str, Any]) -> None:
     web = config["services"]["web"]
+    if web.get("restart") != "unless-stopped":
+        raise AssertionError("web/up must restart unless explicitly stopped")
     if "ports" in web:
         raise AssertionError("web/up must not publish host ports")
     networks = web.get("networks", {})
