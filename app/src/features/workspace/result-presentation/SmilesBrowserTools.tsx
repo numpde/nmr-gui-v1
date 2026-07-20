@@ -269,7 +269,7 @@ type DepictionState =
   | Readonly<{ status: "loading" }>
   | Readonly<{ status: "visible" }>
   | Readonly<{ status: "too-large" }>
-  | Readonly<{ status: "candidate-error" }>
+  | Readonly<{ status: "parser-rejected" }>
   | Readonly<{ status: "renderer-error" }>;
 
 function MoleculeStructure({ smiles }: { smiles: string }) {
@@ -294,11 +294,11 @@ function MoleculeStructure({ smiles }: { smiles: string }) {
       try {
         const outcome = depiction.depictSmiles(smiles, target);
         if (active) {
-          setState({ status: outcome === "drawn" ? "visible" : "too-large" });
+          setState({ status: outcome === "drawn" ? "visible" : outcome });
         }
       } catch {
         target.replaceChildren();
-        if (active) setState({ status: "candidate-error" });
+        if (active) setState({ status: "renderer-error" });
       }
     }
 
@@ -325,9 +325,9 @@ function MoleculeStructure({ smiles }: { smiles: string }) {
         <p className="message-warning" role="status">
           This candidate is too large to depict safely in the browser.
         </p>
-      ) : state.status === "candidate-error" ? (
+      ) : state.status === "parser-rejected" ? (
         <p className="message-warning" role="status">
-          The structure preview could not interpret this candidate.
+          The browser parser could not interpret this candidate.
         </p>
       ) : state.status === "renderer-error" ? (
         <p className="message-error" role="alert">

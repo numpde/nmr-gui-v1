@@ -14,12 +14,17 @@ if (typeof window !== "undefined") {
 export function depictSmiles(
   smiles: string,
   target: SVGSVGElement
-): "drawn" | "too-large" {
+): "drawn" | "too-large" | "parser-rejected" {
   if (smiles.length > MAX_DEPICTABLE_SMILES_CODE_UNITS) {
     return "too-large";
   }
 
-  const graph = SmilesDrawer.Parser.parse(smiles);
+  let graph;
+  try {
+    graph = SmilesDrawer.Parser.parse(smiles);
+  } catch {
+    return "parser-rejected";
+  }
   const drawer = new SmilesDrawer.SvgDrawer({
     width: 480,
     height: 300

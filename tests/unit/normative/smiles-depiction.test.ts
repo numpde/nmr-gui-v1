@@ -1,9 +1,14 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import SmilesDrawer from "smiles-drawer";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { depictSmiles } from "../../../src/features/workspace/result-presentation/smiles-depiction-runtime";
 
 describe("SMILES depiction adapter", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("does not retain the package's compatibility globals", () => {
     expect("SmilesDrawer" in window).toBe(false);
     expect("SmiDrawer" in window).toBe(false);
@@ -24,5 +29,23 @@ describe("SMILES depiction adapter", () => {
 
     expect(depictSmiles("C".repeat(1_025), target)).toBe("too-large");
     expect(target.childElementCount).toBe(0);
+  });
+
+  it("reports a candidate rejected by the parser without rendering it", () => {
+    const target = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+
+    expect(depictSmiles("C(C)(C)(C", target)).toBe("parser-rejected");
+    expect(target.childElementCount).toBe(0);
+  });
+
+  it("does not misclassify drawing failures as parser rejection", () => {
+    const target = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    vi.spyOn(SmilesDrawer.SvgDrawer.prototype, "draw")
+      .mockImplementation(() => {
+        throw new Error("test drawing failure");
+      });
+
+    expect(() => depictSmiles("C1=CC=CC=C1", target))
+      .toThrow("test drawing failure");
   });
 });
