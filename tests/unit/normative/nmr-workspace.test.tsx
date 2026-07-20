@@ -2020,6 +2020,13 @@ describe("NMR workspace credential and signed workflows", () => {
       description: "invalid\u0000description",
       specification: "{}"
     });
+    expect(screen.getByPlaceholderText(
+      "Describe this Job for people who will find it later"
+    )).toBeTruthy();
+    expect(screen.getByPlaceholderText(
+      "Freeform provider input. Sent exactly as shown"
+    )).toBeTruthy();
+    expect(screen.queryByText(/null and invalid Unicode characters/)).toBeNull();
     signSigningMaterial.mockClear();
     await user.click(screen.getByRole("button", { name: "Create job" }));
 

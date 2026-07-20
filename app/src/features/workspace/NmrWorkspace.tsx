@@ -126,7 +126,6 @@ import {
   type JobRef
 } from "../../api/job-ref";
 import {
-  JOB_DESCRIPTION_REQUIREMENTS,
   JobDescriptionError,
   type JobDescription,
   requireJobDescription
@@ -4395,31 +4394,24 @@ function WorkspacePanel({
           <textarea
             value={jobCreateDraft.description}
             readOnly={jobCreateDraftLocked}
-            aria-describedby="job-create-description-guidance"
+            placeholder="Describe this Job for people who will find it later"
             onChange={(event) =>
               onJobCreateDescriptionChange(event.currentTarget.value)
             }
           />
         </label>
-        <p id="job-create-description-guidance" className="message-hint">
-          Describe this Job for people who will find it later. {JOB_DESCRIPTION_REQUIREMENTS}
-        </p>
         <label className="preview-block">
           <span>Analysis input</span>
           <textarea
             ref={jobCreateEditingRef}
             value={jobCreateDraft.specification}
             readOnly={jobCreateDraftLocked}
-            aria-describedby="job-create-input-guidance"
+            placeholder="Freeform provider input. Sent exactly as shown"
             onChange={(event) =>
               onJobCreateSpecificationChange(event.currentTarget.value)
             }
           />
         </label>
-        <p id="job-create-input-guidance" className="message-hint">
-          Freeform provider input. Sent exactly as shown; spacing and line
-          breaks matter. The provider validates its meaning.
-        </p>
         <div className="workflow-actions" ref={jobCreateActionGroupRef}>
           {jobCreate.tag === "unconfirmed" ? (
             <JobCreateUnconfirmedRecovery
@@ -5980,7 +5972,7 @@ function SelectedJobDetails({
             </label>
             <p id="job-description-guidance">
               A current human-facing label for this Job; changing it does not
-              change the analysis. {JOB_DESCRIPTION_REQUIREMENTS}
+              change the analysis.
             </p>
             {changedRemotely ? (
               <p role="alert">
