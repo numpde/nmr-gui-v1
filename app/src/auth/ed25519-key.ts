@@ -3,7 +3,7 @@ import {
   parseCanonicalBase64
 } from "../protocol/canonical-base64";
 import { isRecord } from "../protocol/object-shape";
-import { base64UrlEncode } from "./encoding";
+import { base64UrlDecode, base64UrlEncode } from "./encoding";
 
 const ED25519_PKCS8_PREFIX = Uint8Array.from([
   0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04,
@@ -17,6 +17,8 @@ const ED25519_SPKI_PREFIX = Uint8Array.from([
 const ED25519_KEY_BYTES = 32;
 const ED25519_PKCS8_LENGTH = ED25519_PKCS8_PREFIX.length + ED25519_KEY_BYTES;
 const ED25519_SPKI_LENGTH = ED25519_SPKI_PREFIX.length + ED25519_KEY_BYTES;
+const SHA256_DIGEST_BYTES = 32;
+const SHA256_BASE64URL_LENGTH = 43;
 const ED25519_ALGORITHM = { name: "Ed25519" } as const;
 const IMPORT_PROOF_CHALLENGE = new TextEncoder().encode(
   "nmr-gui-client-signing-import-v1"
@@ -35,8 +37,14 @@ export type Ed25519CredentialSubtleCrypto = Pick<
 
 type ImportedEd25519KeyPair = Readonly<{
   signingKey: CryptoKey;
-  publicKeyFingerprint: string;
+  publicKeyFingerprint: Ed25519PublicKeyFingerprint;
 }>;
+
+declare const ED25519_PUBLIC_KEY_FINGERPRINT_TYPE: unique symbol;
+
+export type Ed25519PublicKeyFingerprint = string & {
+  readonly [ED25519_PUBLIC_KEY_FINGERPRINT_TYPE]: true;
+};
 
 class InvalidEd25519CredentialError extends Error {
   constructor(message: string) {
@@ -148,6 +156,8 @@ export function isNonExtractableEd25519SigningKey(
   value: unknown
 ): value is CryptoKey {
   return (
+    typeof globalThis.CryptoKey === "function" &&
+    value instanceof globalThis.CryptoKey &&
     isRecord(value) &&
     value.type === "private" &&
     value.extractable === false &&
@@ -159,11 +169,42 @@ export function isNonExtractableEd25519SigningKey(
   );
 }
 
+export function isEd25519PublicKeyFingerprint(
+  value: unknown
+): value is Ed25519PublicKeyFingerprint {
+  if (
+    typeof value !== "string" ||
+    value.length !== SHA256_BASE64URL_LENGTH
+  ) return false;
+  try {
+    const digest = base64UrlDecode(value);
+    return digest.byteLength === SHA256_DIGEST_BYTES &&
+      base64UrlEncode(digest) === value;
+  } catch {
+    return false;
+  }
+}
+
+function requireEd25519PublicKeyFingerprint(
+  name: string,
+  value: unknown
+): Ed25519PublicKeyFingerprint {
+  if (!isEd25519PublicKeyFingerprint(value)) {
+    throw new Error(
+      `${name} must be a canonical base64url-encoded SHA-256 digest.`
+    );
+  }
+  return value;
+}
+
 async function spkiSha256Fingerprint(
   spkiDer: Uint8Array,
   subtle: Pick<SubtleCrypto, "digest">
-): Promise<string> {
-  return base64UrlEncode(await sha256(spkiDer, subtle));
+): Promise<Ed25519PublicKeyFingerprint> {
+  return requireEd25519PublicKeyFingerprint(
+    "Computed Ed25519 public-key fingerprint",
+    base64UrlEncode(await sha256(spkiDer, subtle))
+  );
 }
 
 export function isCredentialRejectionError(error: unknown): boolean {

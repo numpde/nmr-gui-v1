@@ -4,6 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   browserRememberedSigningCredentialStore
 } from "../../../src/auth/remembered-signing-credential";
+import {
+  importClientSigningJson
+} from "../../../src/auth/client-signing-credential";
+import {
+  CLIENT_SIGNING_JSON
+} from "../helpers/client-signing-credential";
 
 const indexedDbDescriptor = Object.getOwnPropertyDescriptor(
   globalThis,
@@ -20,7 +26,12 @@ afterEach(() => {
 
 describe("remembered signing credential storage", () => {
   it("replaces the retired version-2 credential store during upgrade", async () => {
-    const database = versionTwoDatabase();
+    const database = databaseFixture({
+      key: "client-signing",
+      version: 2,
+      revision: 4,
+      remembered: { retired: "version-2 credential" }
+    }, true);
     Object.defineProperty(globalThis, "indexedDB", {
       configurable: true,
       value: { open: database.open }
@@ -43,15 +54,87 @@ describe("remembered signing credential storage", () => {
       remembered: null
     });
   });
+
+  it("rejects forged key capabilities and malformed identity metadata", async () => {
+    const imported = await importClientSigningJson(CLIENT_SIGNING_JSON);
+    const stored = {
+      apiOrigin: "https://api.example.test",
+      credentialId: imported.credentialId,
+      principalRef: imported.principalRef,
+      publicKeyFingerprint: imported.publicKeyFingerprint,
+      signingKey: imported.signingKey
+    };
+    const malformedRecords = [
+      {
+        ...stored,
+        signingKey: {
+          algorithm: { name: "Ed25519" },
+          extractable: false,
+          type: "private",
+          usages: ["sign"]
+        }
+      },
+      { ...stored, publicKeyFingerprint: "not-a-key-fingerprint" }
+    ];
+
+    for (const remembered of malformedRecords) {
+      const database = databaseFixture({
+        key: "client-signing",
+        version: 3,
+        revision: 1,
+        remembered
+      });
+      Object.defineProperty(globalThis, "indexedDB", {
+        configurable: true,
+        value: { open: database.open }
+      });
+
+      await expect(browserRememberedSigningCredentialStore.read()).rejects
+        .toThrow(
+          "Only an HTTPS-scoped non-extractable Ed25519 signing credential can be remembered."
+        );
+    }
+  });
+
+  it("restores a structured-cloned native signing key", async () => {
+    const imported = await importClientSigningJson(CLIENT_SIGNING_JSON);
+    const restoredSigningKey = structuredClone(imported.signingKey);
+    const database = databaseFixture({
+      key: "client-signing",
+      version: 3,
+      revision: 1,
+      remembered: {
+        apiOrigin: "https://api.example.test",
+        credentialId: imported.credentialId,
+        principalRef: imported.principalRef,
+        publicKeyFingerprint: imported.publicKeyFingerprint,
+        signingKey: restoredSigningKey
+      }
+    });
+    Object.defineProperty(globalThis, "indexedDB", {
+      configurable: true,
+      value: { open: database.open }
+    });
+
+    expect(restoredSigningKey).not.toBe(imported.signingKey);
+    await expect(browserRememberedSigningCredentialStore.read()).resolves
+      .toMatchObject({
+        revision: 1,
+        remembered: {
+          apiOrigin: "https://api.example.test",
+          credential: {
+            credentialId: imported.credentialId,
+            principalRef: imported.principalRef,
+            publicKeyFingerprint: imported.publicKeyFingerprint,
+            signingKey: restoredSigningKey
+          }
+        }
+      });
+  });
 });
 
-function versionTwoDatabase() {
-  let stored: unknown = {
-    key: "client-signing",
-    version: 2,
-    revision: 4,
-    remembered: { retired: "version-2 credential" }
-  };
+function databaseFixture(initial: unknown, upgrade = false) {
+  let stored: unknown = initial;
   const put = vi.fn((value: unknown) => {
     stored = value;
   });
@@ -102,7 +185,7 @@ function versionTwoDatabase() {
       result: database
     };
     queueMicrotask(() => {
-      request.onupgradeneeded?.();
+      if (upgrade) request.onupgradeneeded?.();
       request.onsuccess?.();
     });
     return request;

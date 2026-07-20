@@ -7,7 +7,11 @@
  * document durable.
  */
 import type { ImportedSigningCredential } from "./client-signing-credential";
-import { isNonExtractableEd25519SigningKey } from "./ed25519-key";
+import {
+  isEd25519PublicKeyFingerprint,
+  isNonExtractableEd25519SigningKey,
+  type Ed25519PublicKeyFingerprint
+} from "./ed25519-key";
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import {
   matchesUserSigningIdentity,
@@ -37,7 +41,7 @@ type StoredSigningCredential = Readonly<{
   apiOrigin: string;
   credentialId: CredentialRef;
   principalRef: string;
-  publicKeyFingerprint: string;
+  publicKeyFingerprint: Ed25519PublicKeyFingerprint;
   signingKey: CryptoKey;
 }>;
 
@@ -252,8 +256,7 @@ function requireStoredCredential(value: unknown): StoredSigningCredential {
     !hasExactKeys(value, STORED_CREDENTIAL_KEYS) ||
     typeof value.apiOrigin !== "string" ||
     !isHttpsOrigin(value.apiOrigin) ||
-    typeof value.publicKeyFingerprint !== "string" ||
-    value.publicKeyFingerprint === "" ||
+    !isEd25519PublicKeyFingerprint(value.publicKeyFingerprint) ||
     !isNonExtractableEd25519SigningKey(value.signingKey)
   ) {
     throw invalidStoredCredential();

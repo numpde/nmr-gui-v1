@@ -6,6 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   AuthenticationVerificationResult
 } from "../../../src/api/authentication-verification";
+import type {
+  ImportedSigningCredential
+} from "../../../src/auth/client-signing-credential";
 import {
   readVerboseLogging,
   writeVerboseLogging
@@ -148,10 +151,7 @@ describe("NMR workspace credential storage", () => {
 
     await store.externalReplace(store.snapshot().revision, {
       apiOrigin: durable.apiOrigin,
-      credential: {
-        ...durable.credential,
-        credentialId: OTHER_CREDENTIAL_ID
-      }
+      credential: otherUserCredential(durable.credential)
     });
     fireEvent.focus(window);
     await screen.findByText(
@@ -237,10 +237,7 @@ describe("NMR workspace credential storage", () => {
       }
       await store.externalReplace(revision, {
         apiOrigin: durable.apiOrigin,
-        credential: {
-          ...durable.credential,
-          credentialId: OTHER_CREDENTIAL_ID
-        }
+        credential: otherUserCredential(durable.credential)
       });
       return replaceImmediately(revision, requested);
     });
@@ -645,5 +642,15 @@ function memoryCredentialStore() {
     current: () => snapshot.remembered,
     snapshot: () => snapshot,
     externalReplace: replace
+  };
+}
+
+function otherUserCredential(
+  credential: ImportedSigningCredential
+): ImportedSigningCredential {
+  return {
+    ...credential,
+    credentialId: OTHER_CREDENTIAL_ID,
+    principalRef: "principal:user:other-user"
   };
 }
