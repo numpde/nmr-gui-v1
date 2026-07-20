@@ -19,6 +19,7 @@ api_repo=""
 foreign_container=""
 foreign_volume=""
 foreign_admitted_tag=""
+candidate_admitted_tag=""
 publication_fixture_container=""
 stale_admitted_image=""
 malformed_admitted_image=""
@@ -85,6 +86,9 @@ cleanup() {
   fi
   if [ -n "$foreign_admitted_tag" ]; then
     DOCKER_CONTEXT="$context" docker image rm "$foreign_admitted_tag" >/dev/null 2>&1 || cleanup_status=1
+  fi
+  if [ -n "$candidate_admitted_tag" ]; then
+    DOCKER_CONTEXT="$context" docker image rm "$candidate_admitted_tag" >/dev/null 2>&1 || cleanup_status=1
   fi
   if [ -n "$publication_fixture_container" ]; then
     DOCKER_CONTEXT="$context" docker rm --force "$publication_fixture_container" >/dev/null 2>&1 || cleanup_status=1
@@ -293,6 +297,25 @@ DOCKER_CONTEXT="$context" \
   WEB_ADMITTED_REVISION="$admitted_web_revision" \
   WEB_ADMITTED_IMAGE_ID="$admitted_web_image_id" \
   docker/operations/remove-unused-admitted-web-image.sh
+DOCKER_CONTEXT="$context" docker image inspect "$admitted_web_image" >/dev/null
+case "$admitted_web_prefix" in
+  nmr-gui/web:admitted-*)
+    candidate_web_prefix="nmr-gui/web:candidate-${admitted_web_prefix#nmr-gui/web:admitted-}"
+    ;;
+  *)
+    printf '%s\n' 'Admitted web image does not use the checkout-owned namespace.' >&2
+    exit 1
+    ;;
+esac
+candidate_admitted_tag="${candidate_web_prefix}rehearsal-$suffix"
+DOCKER_CONTEXT="$context" docker image tag \
+  "$admitted_web_image" "$candidate_admitted_tag"
+run_make web/deployment-images/prune
+if DOCKER_CONTEXT="$context" docker image inspect "$candidate_admitted_tag" >/dev/null 2>&1; then
+  printf '%s\n' 'Candidate pruning retained an alias of an active admitted image.' >&2
+  exit 1
+fi
+candidate_admitted_tag=""
 DOCKER_CONTEXT="$context" docker image inspect "$admitted_web_image" >/dev/null
 foreign_admitted_tag="nmr-gui/web:admitted-foreign-$suffix"
 DOCKER_CONTEXT="$context" docker image tag "$admitted_web_image" "$foreign_admitted_tag"

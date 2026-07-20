@@ -23,6 +23,7 @@ WEB_IMAGE = nmr-gui/web:built-from-source
 WEB_INTEGRATION_PUBLICATION_ID := $(shell pwd -P | sha256sum | cut -d' ' -f1)
 WEB_ADMITTED_IMAGE_NAMESPACE = nmr-gui/web:admitted-
 WEB_ADMITTED_IMAGE_PREFIX = $(WEB_ADMITTED_IMAGE_NAMESPACE)$(WEB_INTEGRATION_PUBLICATION_ID)-
+WEB_CANDIDATE_IMAGE_PREFIX = nmr-gui/web:candidate-$(WEB_INTEGRATION_PUBLICATION_ID)-
 WEB_INTEGRATION_IMAGE = $(WEB_ADMITTED_IMAGE_PREFIX)$(shell git rev-parse --verify HEAD)
 override WEB_UNADMITTED_REVISION := unadmitted
 override WEB_ADMITTED_REVISION_LABEL := io.github.numpde.nmr-gui.web-admitted-revision
@@ -107,9 +108,6 @@ DEV_SOLO_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(DEV_SOLO_COMPOSE_PROJECT) \
 	-f docker/compose/dev.base.yml \
 	-f docker/compose/dev.solo.up.yml
-WEB_BUILD_COMPOSE := $(DOCKER_COMPOSE) \
-	-p $(WEB_BUILD_PROJECT) \
-	-f docker/compose/web.build-from-source.yml
 WEB_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(WEB_COMPOSE_PROJECT) \
 	-f docker/compose/shared-edge.yml \
@@ -729,18 +727,23 @@ define ASSERT_WEB_IMAGE_RECEIPT
 		printf '%s\n' 'Built web image does not carry the expected revision receipt.' >&2; \
 		exit 2; \
 	fi; \
-	if [ "$$built_publication" != "$(3)" ]; then \
+	if [ "$$built_publication" != "$(4)" ]; then \
 		printf '%s\n' 'Built web image does not carry the expected publication receipt.' >&2; \
 		exit 2; \
 	fi
 endef
 
 define BUILD_WEB_IMAGE
+	WEB_BUILD_CONTEXT="$(1)" \
 	WEB_ADMITTED_REVISION_LABEL="$(WEB_ADMITTED_REVISION_LABEL)" \
-	WEB_ADMITTED_REVISION="$(1)" \
+	WEB_ADMITTED_REVISION="$(3)" \
 	WEB_PUBLICATION_LABEL="$(WEB_PUBLICATION_LABEL)" \
-	WEB_PUBLICATION="$(WEB_IMAGE)" \
-	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(WEB_BUILD_COMPOSE) build web
+	WEB_PUBLICATION="$(4)" \
+	$(DOCKER_BASE_IMAGE_ENV) \
+	NPM_DEPS_IMAGE="$(5)" \
+	WEB_IMAGE="$(2)" \
+	$(DOCKER_COMPOSE) -p $(WEB_BUILD_PROJECT) \
+		-f "$(1)/docker/compose/web.build-from-source.yml" build web
 endef
 
 define REMOVE_UNUSED_ADMITTED_WEB_IMAGE
@@ -757,6 +760,7 @@ define PRUNE_UNUSED_ADMITTED_WEB_IMAGES
 	$(1) WEB_ADMITTED_REVISION_LABEL="$(WEB_ADMITTED_REVISION_LABEL)" \
 		WEB_PUBLICATION_LABEL="$(WEB_PUBLICATION_LABEL)" \
 		WEB_ADMITTED_IMAGE_PREFIX="$(WEB_ADMITTED_IMAGE_PREFIX)" \
+		WEB_CANDIDATE_IMAGE_PREFIX="$(WEB_CANDIDATE_IMAGE_PREFIX)" \
 		$(ADMITTED_WEB_IMAGE_PRUNER)
 endef
 
@@ -1006,8 +1010,16 @@ _integration/web/up-with-image-lock:
 
 _integration/web/up:
 	@$(MAKE) --no-print-directory integration/web/check; \
+	admitted_revision="$$(git rev-parse --verify HEAD)"; \
+	admitted_image="$(WEB_ADMITTED_IMAGE_PREFIX)$$admitted_revision"; \
+	admitted_image_id=""; \
 	cleanup() { \
 		status="$$?"; cleanup_status=0; \
+		if [ -z "$$admitted_image_id" ]; then \
+			admitted_image_id="$$(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+				docker image ls --no-trunc --quiet "$$admitted_image")" || \
+				cleanup_status="$$?"; \
+		fi; \
 		if [ -n "$$admitted_image_id" ]; then \
 			$(call REMOVE_UNUSED_ADMITTED_WEB_IMAGE,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",$$admitted_image,$$admitted_revision,$$admitted_image_id) || cleanup_status="$$?"; \
 		fi; \
@@ -1016,9 +1028,6 @@ _integration/web/up:
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
-	admitted_image_id=""; \
-	admitted_revision="$$(git rev-parse --verify HEAD)"; \
-	admitted_image="$(WEB_ADMITTED_IMAGE_PREFIX)$$admitted_revision"; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
 		$(MAKE) --no-print-directory \
 			WEB_IMAGE="$$admitted_image" \
@@ -1027,7 +1036,7 @@ _integration/web/up:
 	admitted_image_id="$$(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" docker image inspect \
 		--format '{{.Id}}' "$$admitted_image")"; \
 	$(MAKE) --no-print-directory guard-integration-docker-context; \
-	$(call ASSERT_WEB_IMAGE_RECEIPT,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",$$admitted_revision,$$admitted_image); \
+	$(call ASSERT_WEB_IMAGE_RECEIPT,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",$$admitted_revision,$$admitted_image,$$admitted_image); \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
 		$(MAKE) --no-print-directory guard-nmr-gui-edge-network-present; \
 	DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
@@ -1140,33 +1149,90 @@ _web/image/build-from-source: guard-docker-base-images/web-present guard-npm-dep
 
 __web/image/build-from-source:
 	@$(ENSURE_NPM_DEPS_IMAGE); \
-	$(call BUILD_WEB_IMAGE,$(WEB_UNADMITTED_REVISION))
+	$(call BUILD_WEB_IMAGE,$(CURDIR),$(WEB_IMAGE),$(WEB_UNADMITTED_REVISION),$(WEB_IMAGE),$(NPM_DEPS_IMAGE))
 
 _integration/web/image/build-from-source: guard-docker-base-images/web-present guard-npm-deps-build-fingerprint-valid
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,__integration/web/image/build-from-source)
 
 __integration/web/image/build-from-source:
+	@$(ENSURE_NPM_DEPS_IMAGE)
 	@admitted_revision="$(INTEGRATION_WEB_ADMITTED_REVISION)"; \
+	admitted_image="$(WEB_IMAGE)"; \
+	work_dir=; \
+	snapshot_root=; \
+	candidate_image=; \
+	candidate_id=; \
+	cleanup() { \
+		status="$$?"; cleanup_status=0; \
+		trap - EXIT INT TERM; \
+		if [ -n "$$candidate_id" ]; then \
+			current_candidate_id="$$(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
+				docker image ls --quiet --no-trunc "$$candidate_image")" || \
+				cleanup_status="$$?"; \
+			if [ "$$current_candidate_id" = "$$candidate_id" ]; then \
+				DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" docker image rm \
+					"$$candidate_image" >/dev/null || cleanup_status="$$?"; \
+			fi; \
+		fi; \
+		if [ -n "$$work_dir" ]; then \
+			rm -rf "$$work_dir" || cleanup_status="$$?"; \
+		fi; \
+		if [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then \
+			status="$$cleanup_status"; \
+		fi; \
+		exit "$$status"; \
+	}; \
+	trap cleanup EXIT; \
+	trap 'exit 130' INT; \
+	trap 'exit 143' TERM; \
 	if [ -z "$$admitted_revision" ] || \
 		[ "$$(git rev-parse --verify HEAD)" != "$$admitted_revision" ] || \
 		[ -n "$$(git status --porcelain --untracked-files=all)" ]; then \
 		printf '%s\n' 'Integration web image build requires the clean current HEAD.' >&2; \
 		exit 2; \
 	fi; \
+	work_dir="$$(mktemp -d)"; \
+	chmod 0700 "$$work_dir"; \
+	snapshot_root="$$work_dir/source"; \
+	mkdir "$$snapshot_root"; \
+	git archive --format=tar --output="$$work_dir/source.tar" \
+		"$$admitted_revision"; \
+	tar -xf "$$work_dir/source.tar" -C "$$snapshot_root"; \
+	rm -f "$$work_dir/source.tar"; \
+	snapshot_fingerprint="$$( \
+		"$$snapshot_root/$(NPM_DEPS_BUILD_FINGERPRINTER)" fingerprint \
+			"$$snapshot_root" "$(DOCKER_BASE_IMAGE_NODE)" \
+	)"; \
+	if [ "$$snapshot_fingerprint" != "$(NPM_DEPS_BUILD_FINGERPRINT)" ]; then \
+		printf '%s\n' 'Captured web source does not match the admitted dependency inputs.' >&2; \
+		exit 2; \
+	fi; \
 	export DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}"; \
-	$(ENSURE_NPM_DEPS_IMAGE); \
-	$(call BUILD_WEB_IMAGE,$$admitted_revision); \
+	dependency_fingerprint="$$(docker image inspect \
+		--format '{{index .Config.Labels "$(NPM_DEPS_BUILD_FINGERPRINT_LABEL)"}}' \
+		"$(NPM_DEPS_IMAGE)")"; \
+	if [ "$$dependency_fingerprint" != "$$snapshot_fingerprint" ]; then \
+		printf '%s\n' 'Dependency image does not match the captured web source.' >&2; \
+		exit 2; \
+	fi; \
+	candidate_image="$(WEB_CANDIDATE_IMAGE_PREFIX)$${work_dir##*.}"; \
+	$(call BUILD_WEB_IMAGE,$$snapshot_root,$$candidate_image,$$admitted_revision,$$admitted_image,$(NPM_DEPS_IMAGE)); \
+	candidate_id="$$(docker image inspect --format '{{.Id}}' "$$candidate_image")"; \
 	if [ "$$(git rev-parse --verify HEAD)" != "$$admitted_revision" ] || \
 		[ -n "$$(git status --porcelain --untracked-files=all)" ]; then \
 		printf '%s\n' 'Checkout changed while building the admitted web image.' >&2; \
 		exit 2; \
-	fi
+	fi; \
+	export WEB_ADMITTED_REVISION_LABEL="$(WEB_ADMITTED_REVISION_LABEL)"; \
+	export WEB_PUBLICATION_LABEL="$(WEB_PUBLICATION_LABEL)"; \
+	exec "$$snapshot_root/docker/operations/publish-admitted-web-image.sh" \
+		"$$candidate_image" "$$admitted_image" "$$admitted_revision" "$$work_dir"
 
 web/test/runtime:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_web/test/runtime)
 
 _web/test/runtime: guard-docker-base-images/npm-deps-present _web/image/build-from-source
-	@$(call ASSERT_WEB_IMAGE_RECEIPT,,$(WEB_UNADMITTED_REVISION),$(WEB_IMAGE))
+	@$(call ASSERT_WEB_IMAGE_RECEIPT,,$(WEB_UNADMITTED_REVISION),$(WEB_IMAGE),$(WEB_IMAGE))
 	! docker run --rm \
 		-e NMR_API_ORIGIN=http://api.example.test:8080 \
 		$(WEB_IMAGE) \
