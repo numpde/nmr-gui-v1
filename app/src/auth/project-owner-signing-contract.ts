@@ -1,6 +1,6 @@
 import projectOwnerSigningSchema from "../../../api-contract/project_owner_private_signing.v1.schema.json";
 import { CANONICAL_BASE64_PATTERN } from "../protocol/canonical-base64";
-import { isRecord } from "../protocol/object-shape";
+import { hasExactKeys, isRecord } from "../protocol/object-shape";
 
 const SUPPORTED_SCHEMA_ID = "nmr.authority_bootstrap.client_signing.v1";
 const SUPPORTED_ALGORITHM = "ed25519";
@@ -17,9 +17,22 @@ const DOCUMENT_FIELDS = [
 
 type ProjectOwnerSigningContract = Readonly<{
   algorithm: string;
+  credentialRef: CredentialRefContract;
   documentKeys: readonly string[];
   schemaId: string;
 }>;
+
+type CredentialRefContract = Readonly<{
+  maxLength: number;
+  pattern: string;
+  matches: (value: unknown) => value is CredentialRef;
+}>;
+
+declare const CREDENTIAL_REF_TYPE: unique symbol;
+
+export type CredentialRef = string & {
+  readonly [CREDENTIAL_REF_TYPE]: true;
+};
 
 export const PROJECT_OWNER_SIGNING_CONTRACT =
   readProjectOwnerSigningContract(projectOwnerSigningSchema);
@@ -54,8 +67,11 @@ export function readProjectOwnerSigningContract(
   ) {
     throw incompatibleContract();
   }
+  const credentialRef = readCredentialRefContract(
+    value.properties.credential_ref
+  );
   if (
-    !hasPlainStringSchema(value.properties.credential_ref) ||
+    credentialRef === undefined ||
     !hasPlainStringSchema(value.properties.principal_ref) ||
     !hasNonEmptyStringSchema(value.properties.private_key_pkcs8_pem) ||
     !hasCanonicalBase64Schema(value.properties.public_key_spki_der_b64)
@@ -64,8 +80,55 @@ export function readProjectOwnerSigningContract(
   }
   return Object.freeze({
     algorithm,
+    credentialRef,
     documentKeys: Object.freeze([...DOCUMENT_FIELDS]),
     schemaId
+  });
+}
+
+export function isCredentialRef(value: unknown): value is CredentialRef {
+  return PROJECT_OWNER_SIGNING_CONTRACT.credentialRef.matches(value);
+}
+
+export function requireCredentialRef(
+  description: string,
+  value: unknown
+): CredentialRef {
+  if (!isCredentialRef(value)) {
+    throw new Error(
+      `${description} must match the project-owner signing credential schema.`
+    );
+  }
+  return value;
+}
+
+function readCredentialRefContract(
+  value: unknown
+): CredentialRefContract | undefined {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, ["maxLength", "pattern", "type"]) ||
+    value.type !== "string" ||
+    !Number.isSafeInteger(value.maxLength) ||
+    (value.maxLength as number) < 1 ||
+    typeof value.pattern !== "string"
+  ) {
+    return undefined;
+  }
+  let regexp: RegExp;
+  try {
+    regexp = new RegExp(value.pattern, "u");
+  } catch {
+    return undefined;
+  }
+  const maxLength = value.maxLength as number;
+  return Object.freeze({
+    maxLength,
+    pattern: value.pattern,
+    matches: (candidate: unknown): candidate is CredentialRef =>
+      typeof candidate === "string" &&
+      [...candidate].length <= maxLength &&
+      regexp.test(candidate)
   });
 }
 

@@ -5,6 +5,7 @@ import {
   importClientSigningJson,
   type ClientSigningSubtleCrypto
 } from "../../../src/auth/client-signing-credential";
+import { PROJECT_OWNER_SIGNING_CONTRACT } from "../../../src/auth/project-owner-signing-contract";
 import {
   decodeBase64Der,
   decodePrivateKeyPem,
@@ -185,6 +186,19 @@ describe("client signing credential import adversarial behavior", () => {
     );
     await expectImportError(
       documentWith({ credential_ref: 42 }),
+      "invalid-document"
+    );
+    await expectImportError(
+      documentWith({ credential_ref: "not-a-credential-reference" }),
+      "invalid-document"
+    );
+    await expectImportError(
+      documentWith({
+        credential_ref:
+          "credential:" + "a".repeat(
+            PROJECT_OWNER_SIGNING_CONTRACT.credentialRef.maxLength
+          )
+      }),
       "invalid-document"
     );
     await expectImportError(

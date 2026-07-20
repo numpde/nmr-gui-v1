@@ -9,6 +9,10 @@
 import type { ImportedSigningCredential } from "./client-signing-credential";
 import { isNonExtractableEd25519SigningKey } from "./ed25519-key";
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
+import {
+  isCredentialRef,
+  type CredentialRef
+} from "./project-owner-signing-contract";
 
 const DATABASE_NAME = "nmr-gui-v1";
 const DATABASE_VERSION = 2;
@@ -31,7 +35,7 @@ const STORED_CREDENTIAL_KEYS = Object.freeze([
 
 type StoredSigningCredential = Readonly<{
   apiOrigin: string;
-  credentialId: string;
+  credentialId: CredentialRef;
   principalRef: string;
   publicKeyFingerprint: string;
   signingKey: CryptoKey;
@@ -248,8 +252,7 @@ function requireStoredCredential(value: unknown): StoredSigningCredential {
     !hasExactKeys(value, STORED_CREDENTIAL_KEYS) ||
     typeof value.apiOrigin !== "string" ||
     !isHttpsOrigin(value.apiOrigin) ||
-    typeof value.credentialId !== "string" ||
-    value.credentialId === "" ||
+    !isCredentialRef(value.credentialId) ||
     typeof value.principalRef !== "string" ||
     value.principalRef === "" ||
     typeof value.publicKeyFingerprint !== "string" ||

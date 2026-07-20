@@ -93,6 +93,7 @@ import {
   importClientSigningJson as importClientSigningJsonImpl,
   type ImportedSigningCredential
 } from "../../../src/auth/client-signing-credential";
+import { requireCredentialRef } from "../../../src/auth/project-owner-signing-contract";
 import {
   CLIENT_SIGNING_CREDENTIAL_ID as CREDENTIAL_ID,
   CLIENT_SIGNING_JSON as CREDENTIAL_JSON,
@@ -5813,7 +5814,10 @@ describe("NMR workspace credential and signed workflows", () => {
       return importCount === 2
         ? {
             ...imported,
-            credentialId: "credential:nmr-run-ed25519",
+            credentialId: requireCredentialRef(
+              "Test credential reference",
+              "credential:nmr-run-ed25519"
+            ),
             principalRef: testPrincipalRef("principal:nmr-run"),
             publicKeyFingerprint: `sha256:${"f".repeat(64)}`
           }

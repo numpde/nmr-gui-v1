@@ -11,7 +11,11 @@ import {
 } from "../protocol/strict-json";
 import { isRecord } from "../protocol/object-shape";
 import { utf8ByteLength } from "../protocol/unicode";
-import { PROJECT_OWNER_SIGNING_CONTRACT } from "./project-owner-signing-contract";
+import {
+  isCredentialRef,
+  PROJECT_OWNER_SIGNING_CONTRACT,
+  type CredentialRef
+} from "./project-owner-signing-contract";
 
 export const CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES = 64 * 1024;
 
@@ -45,7 +49,7 @@ export class ClientSigningImportError extends Error {
 }
 
 export type ImportedSigningCredential = Readonly<{
-  credentialId: string;
+  credentialId: CredentialRef;
   ignoredDocumentKeys: readonly string[];
   principalRef: string;
   signingKey: CryptoKey;
@@ -106,7 +110,7 @@ export function clientSigningDocumentFitsByteLimit(value: string): boolean {
 }
 
 type ClientSigningDocument = {
-  credentialId: string;
+  credentialId: CredentialRef;
   principalRef: string;
   privateKeyPem: string;
   publicKeyBase64: string;
@@ -150,8 +154,7 @@ function validateClientSigningDocument(
   if (
     typeof document.principal_ref !== "string" ||
     document.principal_ref.length === 0 ||
-    typeof document.credential_ref !== "string" ||
-    document.credential_ref.length === 0
+    !isCredentialRef(document.credential_ref)
   ) {
     throw new ClientSigningImportError("invalid-document");
   }

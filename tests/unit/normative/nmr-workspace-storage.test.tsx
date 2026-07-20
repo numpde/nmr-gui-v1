@@ -13,6 +13,7 @@ import {
 import type {
   RememberedSigningCredentialStore
 } from "../../../src/auth/remembered-signing-credential";
+import { requireCredentialRef } from "../../../src/auth/project-owner-signing-contract";
 import { NmrWorkspace } from "../../../src/features/workspace/NmrWorkspace";
 import {
   CLIENT_SIGNING_CREDENTIAL_ID as CREDENTIAL_ID,
@@ -24,6 +25,10 @@ const RUNTIME_CONFIG = {
   nmrApiOrigin: "https://api.example.test"
 };
 const VERBOSE_LOGGING_KEY = "nmr-gui-v1.auth.verbose-logging";
+const OTHER_CREDENTIAL_ID = requireCredentialRef(
+  "Test credential reference",
+  "credential:other-ed25519"
+);
 
 describe("NMR workspace credential storage", () => {
   beforeEach(() => {
@@ -145,7 +150,7 @@ describe("NMR workspace credential storage", () => {
       apiOrigin: durable.apiOrigin,
       credential: {
         ...durable.credential,
-        credentialId: "credential:other-ed25519"
+        credentialId: OTHER_CREDENTIAL_ID
       }
     });
     fireEvent.focus(window);
@@ -234,7 +239,7 @@ describe("NMR workspace credential storage", () => {
         apiOrigin: durable.apiOrigin,
         credential: {
           ...durable.credential,
-          credentialId: "credential:other-ed25519"
+          credentialId: OTHER_CREDENTIAL_ID
         }
       });
       return replaceImmediately(revision, requested);
@@ -246,7 +251,7 @@ describe("NMR workspace credential storage", () => {
     );
     expect(screen.queryByLabelText("Credential JSON")).toBeNull();
     expect(store.current()?.credential.credentialId)
-      .toBe("credential:other-ed25519");
+      .toBe(OTHER_CREDENTIAL_ID);
 
     await user.click(screen.getByRole("button", { name: "Forget" }));
     await screen.findByLabelText("Credential JSON");
