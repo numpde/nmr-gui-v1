@@ -19,11 +19,29 @@ body {
   margin: 0;
 }
 
+:where(h1, h2, h3, h4, h5, p, dl, ul, ol) {
+  margin: 0;
+}
+
 button,
 input,
 textarea,
 select {
   font: inherit;
+}
+
+:where(
+  .credential-form input[type="file"],
+  .field input,
+  .scope-controls select,
+  .preview-block textarea,
+  .developer-panel textarea
+) {
+  width: 100%;
+  border: 1px solid #aeb9c0;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #172026;
 }
 
 .app-shell {
@@ -56,7 +74,6 @@ select {
 }
 
 h1 {
-  margin: 0;
   font-size: 2.25rem;
   line-height: 1.1;
 }
@@ -74,18 +91,12 @@ h1 {
 }
 
 .credential-status {
-  margin: 0;
   color: #57616a;
 }
 
 .credential-form input[type="file"] {
-  width: 100%;
   min-height: 42px;
-  border: 1px solid #aeb9c0;
-  border-radius: 6px;
   padding: 8px;
-  background: #ffffff;
-  color: #172026;
 }
 
 .credential-summary,
@@ -99,7 +110,6 @@ h1 {
 }
 
 .credential-import-message {
-  margin: 0;
   white-space: pre-line;
 }
 
@@ -125,13 +135,8 @@ h1 {
 }
 
 .field input {
-  width: 100%;
   min-height: 42px;
-  border: 1px solid #aeb9c0;
-  border-radius: 6px;
   padding: 8px 10px;
-  background: #ffffff;
-  color: #172026;
 }
 
 .credential-actions {
@@ -153,26 +158,25 @@ h1 {
   margin: 0;
 }
 
-.secondary-button {
+:is(.primary-button, .secondary-button) {
   min-height: 42px;
-  border: 1px solid #95a2aa;
+  border: 1px solid;
   border-radius: 6px;
   padding: 8px 12px;
-  background: #ffffff;
-  color: #26323a;
   font-weight: 700;
   cursor: pointer;
 }
 
 .primary-button {
-  min-height: 42px;
-  border: 1px solid #184b73;
-  border-radius: 6px;
-  padding: 8px 12px;
+  border-color: #184b73;
   background: #1f5f8f;
   color: #ffffff;
-  font-weight: 700;
-  cursor: pointer;
+}
+
+.secondary-button {
+  border-color: #95a2aa;
+  background: #ffffff;
+  color: #26323a;
 }
 
 .primary-button:not(:disabled):not([aria-disabled="true"]):hover {
@@ -202,7 +206,6 @@ h1 {
   gap: 8px;
   min-width: 0;
   padding: 0;
-  margin: 0;
   list-style: none;
 }
 
@@ -239,18 +242,11 @@ h1 {
 
 .diagnostic-panel > .message-warning {
   grid-column: 1 / -1;
-  margin: 0;
 }
 
 .preview-panel h2 {
-  margin: 0;
   font-size: 1.25rem;
   line-height: 1.2;
-}
-
-.preview-panel p {
-  margin: 0;
-  color: #57616a;
 }
 
 .preview-panel > .preview-facts {
@@ -268,7 +264,6 @@ h1 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
-  margin: 0;
 }
 
 .preview-facts div,
@@ -286,7 +281,6 @@ h1 {
 
 .preview-facts dd {
   min-width: 0;
-  margin: 0;
   overflow-wrap: anywhere;
   color: #26323a;
   font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -295,13 +289,8 @@ h1 {
 
 .preview-block textarea {
   min-height: 140px;
-  width: 100%;
   resize: vertical;
-  border: 1px solid #aeb9c0;
-  border-radius: 6px;
   padding: 10px;
-  background: #ffffff;
-  color: #172026;
   font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   font-size: 0.8125rem;
 }
@@ -322,12 +311,15 @@ h1 {
 
 .workflow-actions > p {
   flex-basis: 100%;
-  margin: 0;
+}
+
+.message-warning,
+.message-error {
+  font-weight: 700;
 }
 
 .message-warning {
   color: #7a3e00;
-  font-weight: 700;
 }
 
 .message-hint {
@@ -336,18 +328,12 @@ h1 {
 
 .message-error {
   color: #a12a2a;
-  font-weight: 700;
 }
 
 .unconfirmed-recovery {
   flex: 1 1 100%;
   display: grid;
   gap: 12px;
-}
-
-.unconfirmed-recovery > p,
-.unconfirmed-recovery details p {
-  margin: 0;
 }
 
 .unconfirmed-recovery details[open] {
@@ -365,12 +351,18 @@ h1 {
   overflow-wrap: anywhere;
 }
 
-.scope-panel {
+.scope-panel,
+.job-create-panel,
+.job-list-panel,
+.analysis-results-panel {
   display: grid;
   gap: 12px;
   padding: 14px;
   border: 1px solid #d7dfe4;
   border-radius: 8px;
+}
+
+.scope-panel {
   background: #f8fafb;
 }
 
@@ -380,7 +372,6 @@ h1 {
 .job-cancellation-panel h3,
 .analysis-results-panel h3,
 .job-cancellation-panel h4 {
-  margin: 0;
   line-height: 1.25;
 }
 
@@ -393,24 +384,13 @@ h1 {
   justify-content: space-between;
 }
 
-.scope-heading h3,
-.scope-heading p,
-.scope-controls p {
-  margin: 0;
-}
-
 .scope-controls .field {
   flex: 1 1 320px;
 }
 
 .scope-controls select {
-  width: 100%;
   min-height: 40px;
-  border: 1px solid #aeb9c0;
-  border-radius: 6px;
   padding: 8px 10px;
-  background: #fff;
-  color: #172026;
 }
 
 .selected-scope-facts {
@@ -420,11 +400,6 @@ h1 {
 .job-create-panel,
 .job-list-panel,
 .analysis-results-panel {
-  display: grid;
-  gap: 12px;
-  padding: 14px;
-  border: 1px solid #d7dfe4;
-  border-radius: 8px;
   background: #ffffff;
 }
 
@@ -473,7 +448,6 @@ h1 {
   max-height: 320px;
   overflow: auto;
   padding: 0;
-  margin: 0;
   list-style: none;
 }
 
@@ -561,10 +535,6 @@ h1 {
   font-size: 0.9375rem;
 }
 
-.job-description-editor > p {
-  margin: 0;
-}
-
 .job-cancellation-panel > .secondary-button,
 .job-cancellation-panel > .primary-button {
   justify-self: start;
@@ -581,7 +551,6 @@ h1 {
 .analysis-result-list {
   display: grid;
   gap: 10px;
-  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -601,7 +570,6 @@ h1 {
   display: grid;
   gap: 6px;
   min-width: 0;
-  margin: 0;
 }
 
 .analysis-result-summary dl {
@@ -696,7 +664,6 @@ h1 {
 
 .result-preview pre {
   max-height: 24rem;
-  margin: 0;
   overflow: auto;
   padding: 12px;
   border: 1px solid #d8dfe3;
@@ -722,12 +689,6 @@ h1 {
   border: 1px solid #d8dfe3;
   border-radius: 6px;
   background: #f7f9fa;
-}
-
-.result-postprocessing > :is(h4, p),
-.smiles-candidate-pane > :is(h5, p),
-.molecule-depiction > :is(h5, p) {
-  margin: 0;
 }
 
 .smiles-postprocessing-layout {
@@ -759,7 +720,6 @@ h1 {
   align-content: start;
   gap: 6px;
   min-height: 0;
-  margin: 0;
   overflow: auto;
   padding: 0;
   list-style: none;
@@ -834,10 +794,6 @@ h1 {
   gap: 4px;
 }
 
-.smiles-candidate-notes > p {
-  margin: 0;
-}
-
 .smiles-comparison-legend {
   display: flex;
   flex-wrap: wrap;
@@ -904,11 +860,6 @@ h1 {
   color: #46535b;
 }
 
-.developer-panel-explanation p,
-.developer-logging-explanation {
-  margin: 0;
-}
-
 .developer-logging-explanation {
   color: #57616a;
   font-size: 0.875rem;
@@ -927,7 +878,6 @@ h1 {
 }
 
 .developer-request-heading h3 {
-  margin: 0;
   font-size: 1rem;
 }
 
@@ -947,20 +897,14 @@ h1 {
 }
 
 .developer-history-empty {
-  margin: 0;
   color: #66727a;
   font-size: 0.875rem;
 }
 
 .developer-panel textarea {
   min-height: 130px;
-  width: 100%;
   resize: vertical;
-  border: 1px solid #aeb9c0;
-  border-radius: 6px;
   padding: 10px;
-  background: #ffffff;
-  color: #172026;
   font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   font-size: 0.8125rem;
 }
