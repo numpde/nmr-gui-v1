@@ -16,6 +16,11 @@
 !app/src/
 !app/src/**
 
+!tests/
+!tests/unit/
+!tests/unit/normative/
+!tests/unit/normative/api-contract-admission.test.ts
+
 !docker/
 !docker/containers/
 !docker/containers/shared/

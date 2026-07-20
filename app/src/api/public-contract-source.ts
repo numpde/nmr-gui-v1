@@ -5,14 +5,9 @@ import { hasExactKeys, isRecord } from "../protocol/object-shape";
 
 export type PublicApiContract = {
   openapi: "3.1.1";
-  components: {
-    headers: Record<string, unknown>;
-    parameters: Record<string, unknown>;
-    schemas: Record<string, unknown>;
-    securitySchemes: Record<string, unknown>;
-  };
-  paths: Record<string, unknown>;
-  security: readonly unknown[];
+  components?: Record<string, unknown>;
+  paths?: Record<string, unknown>;
+  security?: readonly unknown[];
 };
 
 export type PublicApiOperation = {
@@ -135,7 +130,7 @@ function getPublicPathItem(
   contract: PublicApiContract,
   path: string
 ): Record<string, unknown> | undefined {
-  const pathItem = contract.paths[path];
+  const pathItem = contract.paths?.[path];
   return isRecord(pathItem) ? pathItem : undefined;
 }
 
@@ -144,7 +139,9 @@ function getPublicComponent(
   group: "headers" | "parameters" | "schemas" | "securitySchemes",
   name: string
 ): Record<string, unknown> | undefined {
-  const component = contract.components[group][name];
+  const componentGroup = contract.components?.[group];
+  if (!isRecord(componentGroup)) return undefined;
+  const component = componentGroup[name];
   return isRecord(component) ? component : undefined;
 }
 
@@ -259,15 +256,26 @@ function readPublicApiContract(value: unknown): PublicApiContract {
   if (
     !isRecord(value) ||
     value.openapi !== "3.1.1" ||
-    !isRecord(value.paths) ||
-    !isRecord(value.components) ||
-    !isRecord(value.components.headers) ||
-    !isRecord(value.components.parameters) ||
-    !isRecord(value.components.schemas) ||
-    !isRecord(value.components.securitySchemes) ||
-    !Array.isArray(value.security)
+    (value.paths !== undefined && !isRecord(value.paths)) ||
+    (value.components !== undefined && !isRecord(value.components)) ||
+    (value.security !== undefined && !Array.isArray(value.security))
   ) {
     throw new Error("Public API contract snapshot is malformed.");
+  }
+  if (isRecord(value.components)) {
+    for (const group of [
+      "headers",
+      "parameters",
+      "schemas",
+      "securitySchemes"
+    ] as const) {
+      if (
+        value.components[group] !== undefined &&
+        !isRecord(value.components[group])
+      ) {
+        throw new Error("Public API contract snapshot is malformed.");
+      }
+    }
   }
   return value as PublicApiContract;
 }

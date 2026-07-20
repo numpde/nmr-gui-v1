@@ -27,6 +27,7 @@ services:
       - ../../app/tsconfig.json:/app/tsconfig.json:ro
       - ../../app/vite.config.ts:/app/vite.config.ts:ro
       - ../../api-contract:/api-contract:ro
+      - ../../tests/unit/normative/api-contract-admission.test.ts:/app/tests/unit/normative/api-contract-admission.test.ts:ro
       - ../containers/shared/validate-runtime-origin.sh:/runtime/validate-runtime-origin.sh:ro
       - ../containers/shared/write-runtime-config.sh:/runtime/write-runtime-config.sh:ro
       - ../containers/shared/check-gui-health.sh:/runtime/check-gui-health.sh:ro

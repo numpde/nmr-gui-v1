@@ -16,12 +16,14 @@ import {
   JOB_SNAPSHOT_KEYS,
   PROJECT_ITEM_KEYS,
   PROJECT_LIST_RESPONSE_KEYS,
+  createAuthenticationVerificationOperation,
   createJobCancellationContract,
   getJobCreateOperation
 } from "../../../src/api/contract";
 import {
   createOperationProblemResponseContract
 } from "../../../src/api/problem-response";
+import { createNmrApiTopologyHeaderContract } from "../../../src/api/nmr-api-topology-header";
 import {
   clonePublicApiContractSnapshot,
   createPublicContractSource,
@@ -109,20 +111,94 @@ describe("source boundary modules", () => {
     ).operation).toMatchObject({ method: "PUT" });
   });
 
-  it("rejects a contract version whose schema semantics it does not implement", () => {
+  it("rejects unsupported versions and malformed lookup containers", () => {
     expect(() => createPublicContractSource({ openapi: "3.0.3", paths: {} }))
       .toThrow("Public API contract snapshot is malformed");
-    for (const field of ["paths", "security", "components"] as const) {
+    for (const [field, malformed] of [
+      ["paths", []],
+      ["components", []],
+      ["security", {}]
+    ] as const) {
       const document = clonedComponentDocument() as Record<string, unknown>;
-      delete document[field];
+      document[field] = malformed;
       expect(() => createPublicContractSource(document))
         .toThrow("Public API contract snapshot is malformed");
     }
     for (const group of ["headers", "parameters", "schemas", "securitySchemes"] as const) {
       const document = clonedComponentDocument();
-      delete document.components[group];
+      (document.components as Record<string, unknown>)[group] = [];
       expect(() => createPublicContractSource(document))
         .toThrow("Public API contract snapshot is malformed");
+    }
+  });
+
+  it("keeps optional OpenAPI containers outside generic lookup policy", () => {
+    const withoutPaths = clonedComponentDocument() as Record<string, unknown>;
+    delete withoutPaths.paths;
+    const pathlessSource = createPublicContractSource(withoutPaths);
+    expect(pathlessSource.getPathItem("/v1/jobs")).toBeUndefined();
+    expect(pathlessSource.getSchema("JobRef")).toBeDefined();
+
+    const withoutComponents = clonedComponentDocument() as Record<string, unknown>;
+    delete withoutComponents.components;
+    const componentlessSource = createPublicContractSource(withoutComponents);
+    expect(componentlessSource.getHeader("NmrApiTopology")).toBeUndefined();
+    expect(componentlessSource.getParameter("ContentDigestHeader")).toBeUndefined();
+    expect(componentlessSource.getSchema("JobRef")).toBeUndefined();
+    expect(componentlessSource.getSecurityScheme("NmrSignature"))
+      .toBeUndefined();
+
+    const withoutSecurity = clonedComponentDocument() as Record<string, unknown>;
+    delete withoutSecurity.security;
+    expect(createPublicContractSource(withoutSecurity).security).toBeUndefined();
+
+    for (const group of ["headers", "parameters", "schemas", "securitySchemes"] as const) {
+      const document = clonedComponentDocument();
+      delete document.components[group];
+      const source = createPublicContractSource(document);
+      expect(source.getPathItem("/v1/jobs")).toBeDefined();
+      expect({
+        headers: source.getHeader("NmrApiTopology"),
+        parameters: source.getParameter("ContentDigestHeader"),
+        schemas: source.getSchema("JobRef"),
+        securitySchemes: source.getSecurityScheme("NmrSignature")
+      }[group]).toBeUndefined();
+    }
+  });
+
+  it("preserves unknown additions without making them GUI policy", () => {
+    const document = clonedComponentDocument() as Record<string, unknown>;
+    document["x-future-root"] = { enabled: true };
+    const components = document.components as Record<string, unknown>;
+    components.callbacks = { FutureCallback: { value: "ignored" } };
+
+    const source = createPublicContractSource(document);
+    expect(source.getPathItem("/v1/jobs")).toBeDefined();
+    expect(source.getSchema("JobRef")).toBeDefined();
+  });
+
+  it("leaves missing named component requirements with their feature readers", () => {
+    const document = clonedComponentDocument();
+    delete (document.components as Record<string, unknown>).headers;
+    const source = createPublicContractSource(document);
+
+    expect(() => createNmrApiTopologyHeaderContract(source)).toThrow(
+      "API contract NmrApiTopology header must publish a required string enum."
+    );
+
+    for (const missing of ["security", "securitySchemes"] as const) {
+      const securityDocument = clonedComponentDocument();
+      if (missing === "security") {
+        delete (securityDocument as Partial<ComponentDocument>).security;
+      } else {
+        delete (securityDocument.components as Record<string, unknown>)
+          .securitySchemes;
+      }
+      const securitySource = createPublicContractSource(securityDocument);
+      expect(() => createAuthenticationVerificationOperation(securitySource))
+        .toThrow(
+          "API contract authentication-verification operation must remain an exact signed no-content boundary."
+        );
     }
   });
 

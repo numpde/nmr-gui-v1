@@ -1790,6 +1790,10 @@ describe("repository shape", () => {
       "!app/vite.config.ts",
       "!app/src/",
       "!app/src/**",
+      "!tests/",
+      "!tests/unit/",
+      "!tests/unit/normative/",
+      "!tests/unit/normative/api-contract-admission.test.ts",
       "!docker/",
       "!docker/containers/",
       "!docker/containers/shared/",
@@ -2506,6 +2510,53 @@ describe("repository shape", () => {
     expect(unitCompose).toContain("../../api-contract:/api-contract:ro");
     expect(repoChecksCompose).toContain("../../api-contract:/api-contract:ro");
     expect(webDockerfile).toContain("COPY api-contract /api-contract");
+  });
+
+  it("runs one application-graph contract admission before dev and web compilation", () => {
+    const packageJson = JSON.parse(readRepoFile("app/package.json")) as {
+      scripts: Record<string, string>;
+    };
+    const admissionCommand = "npm run check:api-contract-admission";
+    const admissionTest =
+      "tests/unit/normative/api-contract-admission.test.ts";
+    expect(packageJson.scripts["check:api-contract-admission"]).toBe(
+      `vitest run --config vite.config.ts ${admissionTest}`
+    );
+    for (const scriptName of ["dev", "build"] as const) {
+      const commands = packageJson.scripts[scriptName]
+        ?.split("&&")
+        .map((command) => command.trim());
+      expect(commands?.filter((command) => command === admissionCommand))
+        .toHaveLength(1);
+      expect(commands?.indexOf(admissionCommand)).toBeLessThan(
+        commands?.findIndex((command) => /^vite(?:\s|$)/.test(command)) ?? -1
+      );
+    }
+
+    const devCompose = readRepoFile("docker/compose/dev.base.yml");
+    expect(devCompose).toContain(
+      `../../${admissionTest}:/app/${admissionTest}:ro`
+    );
+    expect(devCompose).not.toContain("../../tests:/app/tests");
+
+    const dockerignoreTestEntries = readRepoFile(".dockerignore")
+      .split("\n")
+      .filter((line) => line.startsWith("!tests"));
+    expect(dockerignoreTestEntries).toEqual([
+      "!tests/",
+      "!tests/unit/",
+      "!tests/unit/normative/",
+      `!${admissionTest}`
+    ]);
+
+    const webDockerfile = readRepoFile("docker/containers/web/Dockerfile");
+    const admissionCopy =
+      `COPY ${admissionTest} ./tests/unit/normative/api-contract-admission.test.ts`;
+    expect(webDockerfile).toContain(admissionCopy);
+    expect(webDockerfile.indexOf(admissionCopy)).toBeLessThan(
+      webDockerfile.indexOf("RUN npm run build")
+    );
+    expect(webDockerfile).not.toContain("COPY tests ./tests");
   });
 
   it("keeps container consumers on explicit identities and hardening", () => {
