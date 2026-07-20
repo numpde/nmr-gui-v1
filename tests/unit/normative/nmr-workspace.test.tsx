@@ -93,7 +93,7 @@ import {
   importClientSigningJson as importClientSigningJsonImpl,
   type ImportedSigningCredential
 } from "../../../src/auth/client-signing-credential";
-import { requireCredentialRef } from "../../../src/auth/project-owner-signing-contract";
+import { requireCredentialRef } from "../../../src/auth/user-signing-import-contract";
 import {
   CLIENT_SIGNING_CREDENTIAL_ID as CREDENTIAL_ID,
   CLIENT_SIGNING_JSON as CREDENTIAL_JSON,
@@ -216,7 +216,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
 
-    expect(screen.getAllByText("principal:nmr-dev").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("principal:user:test-user").length).toBeGreaterThan(0);
     expect(screen.getByText("oFCDfYUHBYLM9zlLCYiEfMMSy4glm4lImfbyOc8XkaU")).toBeTruthy();
     expect(buildSigningMaterial).not.toHaveBeenCalled();
     expect(
@@ -305,8 +305,8 @@ describe("NMR workspace credential and signed workflows", () => {
   it("imports a credential from a selected JSON file and resets the file input", async () => {
     const user = userEvent.setup();
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
-    const fileInput = screen.getByLabelText("API client-signing JSON") as HTMLInputElement;
-    const file = new File([CREDENTIAL_JSON], "api-client-signing.json", {
+    const fileInput = screen.getByLabelText("API user signing credential JSON") as HTMLInputElement;
+    const file = new File([CREDENTIAL_JSON], "signing.private.json", {
       type: "application/json"
     });
 
@@ -345,7 +345,7 @@ describe("NMR workspace credential and signed workflows", () => {
     fireEvent.change(credentialJson, { target: { value: "unrelated paste" } });
 
     await user.upload(
-      screen.getByLabelText("API client-signing JSON"),
+      screen.getByLabelText("API user signing credential JSON"),
       new File([CREDENTIAL_JSON], "unreadable.json")
     );
 
@@ -369,7 +369,7 @@ describe("NMR workspace credential and signed workflows", () => {
       />
     );
 
-    expect(screen.getByLabelText("API client-signing JSON")).toBeTruthy();
+    expect(screen.getByLabelText("API user signing credential JSON")).toBeTruthy();
     const credentialJson = screen.getByLabelText("Credential JSON");
     await waitFor(() => expect(document.activeElement).toBe(credentialJson));
 
@@ -478,7 +478,7 @@ describe("NMR workspace credential and signed workflows", () => {
     );
 
     const fileInput = screen.getByLabelText(
-      "API client-signing JSON"
+      "API user signing credential JSON"
     ) as HTMLInputElement;
     await user.upload(
       fileInput,
@@ -521,7 +521,7 @@ describe("NMR workspace credential and signed workflows", () => {
     vi.stubGlobal("FileReader", PendingFileReader);
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
     const fileInput = screen.getByLabelText(
-      "API client-signing JSON"
+      "API user signing credential JSON"
     ) as HTMLInputElement;
     const first = new File([CREDENTIAL_JSON], "first.json", {
       type: "application/json"
@@ -574,7 +574,7 @@ describe("NMR workspace credential and signed workflows", () => {
     );
 
     const fileInput = screen.getByLabelText(
-      "API client-signing JSON"
+      "API user signing credential JSON"
     ) as HTMLInputElement;
     fireEvent.change(fileInput, {
       target: {
@@ -605,7 +605,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByRole("alert").textContent).toContain("import failed");
     expect((screen.getByLabelText("Credential JSON") as HTMLTextAreaElement).value)
       .toBe("not-json");
-    expect(screen.getAllByText("principal:nmr-dev").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("principal:user:test-user").length).toBeGreaterThan(0);
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByLabelText("Credential JSON")).toBeNull();
@@ -634,7 +634,7 @@ describe("NMR workspace credential and signed workflows", () => {
     });
 
     expect(screen.getByRole("alert").textContent).toBe(
-      "Client-signing credential import failed.\nThe document exceeds the 64 KiB limit."
+      "User signing credential import failed.\nThe document exceeds the 64 KiB limit."
     );
     expect(textarea.value).toBe("");
     const importButton = screen.getByRole("button", {
@@ -668,7 +668,7 @@ describe("NMR workspace credential and signed workflows", () => {
     );
 
     const fileInput = screen.getByLabelText(
-      "API client-signing JSON"
+      "API user signing credential JSON"
     ) as HTMLInputElement;
     await user.upload(
       fileInput,
@@ -691,7 +691,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await waitFor(() => {
       expect(screen.getByRole("alert").textContent).toBe(
-        "Client-signing credential import failed.\nThe document exceeds the 64 KiB limit."
+        "User signing credential import failed.\nThe document exceeds the 64 KiB limit."
       );
     });
     expect(screen.queryByText("Credential loaded.")).toBeNull();
@@ -801,7 +801,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(
         screen.getByText(
-          "Client-signing credential import failed. The document could not be imported."
+          "User signing credential import failed. The document could not be imported."
         )
       ).toBeTruthy();
     });
@@ -832,7 +832,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(screen.queryByText("Credential loaded.")).toBeNull();
     });
-    expect(screen.getByLabelText("API client-signing JSON")).toBeTruthy();
+    expect(screen.getByLabelText("API user signing credential JSON")).toBeTruthy();
   });
 
   it("ignores a pending import completion after unmount", async () => {
@@ -1865,7 +1865,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(createSigningInput).toMatchObject({
       method: "POST",
       url: "https://api.example.test/v1/jobs",
-      credentialId: "credential:nmr-dev-ed25519",
+      credentialId: "credential:user:test-user:initial",
       contentType: "application/json",
       body: JSON.stringify({
         job_ref: generatedJobRef,
@@ -1910,7 +1910,7 @@ describe("NMR workspace credential and signed workflows", () => {
           })
         }),
         expectedApiOrigin: "https://api.example.test",
-        expectedActorRef: "principal:nmr-dev",
+        expectedActorRef: "principal:user:test-user",
         signal: expect.any(AbortSignal)
       }
     );
@@ -2207,7 +2207,7 @@ describe("NMR workspace credential and signed workflows", () => {
     );
     observedJob = {
       ...jobItem(jobRef),
-      actorRef: testPrincipalRef("principal:nmr-dev"),
+      actorRef: testPrincipalRef("principal:user:test-user"),
       operationRef: testOperationRef("operation:one"),
       specificationFingerprint
     };
@@ -2267,7 +2267,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const jobRef = (screen.getByLabelText("job_ref") as HTMLInputElement).value;
     observedJob = {
       ...jobItem(jobRef),
-      actorRef: testPrincipalRef("principal:nmr-dev"),
+      actorRef: testPrincipalRef("principal:user:test-user"),
       specificationFingerprint: await jobSpecificationFingerprint(
         testJobSpecification(specification)
       )
@@ -3803,6 +3803,95 @@ describe("NMR workspace credential and signed workflows", () => {
     ) as HTMLTextAreaElement).value).toBe("second Job analysis input");
   });
 
+  it("does not let older Job details replace a newer list observation", async () => {
+    const user = userEvent.setup();
+    const specification = testJobSpecification("current analysis input");
+    const older = await jobItemWithSpecification("job:first", specification);
+    const newer = {
+      ...older,
+      description: requireJobDescription(
+        "newer Job description",
+        "Newer list description"
+      )
+    };
+    const other = jobItem("job:other");
+    let firstSignal: AbortSignal | undefined;
+    let resolveFirst!: (result: JobReadResult) => void;
+    let resolveSecond!: (result: JobReadResult) => void;
+    const runJobList = vi
+      .fn<() => Promise<JobListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [older, other])
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [newer, other])
+      });
+    const runJobRead = vi
+      .fn<(request: SignedJobReadRequest) => Promise<JobReadResult>>()
+      .mockImplementationOnce((request) => {
+        firstSignal = request.signal;
+        return new Promise((resolve) => { resolveFirst = resolve; });
+      })
+      .mockImplementationOnce(() => {
+        return new Promise((resolve) => { resolveSecond = resolve; });
+      });
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobRead
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await screen.findByLabelText(/job:first/));
+    await waitFor(() => expect(runJobRead).toHaveBeenCalledOnce());
+
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+
+    await waitFor(() => expect(runJobRead).toHaveBeenCalledTimes(2));
+    expect(firstSignal?.aborted).toBe(true);
+    expect(screen.getByText("Loading analysis input.")).toBeTruthy();
+    expect((screen.getByLabelText(
+      "Human description"
+    ) as HTMLTextAreaElement).value).toBe("Newer list description");
+
+    await act(async () => {
+      resolveFirst({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
+          job: older,
+          specification
+        }
+      });
+    });
+    expect(screen.getByText("Loading analysis input.")).toBeTruthy();
+    expect((screen.getByLabelText(
+      "Human description"
+    ) as HTMLTextAreaElement).value).toBe("Newer list description");
+
+    await act(async () => {
+      resolveSecond({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
+          job: newer,
+          specification
+        }
+      });
+    });
+    expect((screen.getByLabelText(
+      "Selected Job analysis input"
+    ) as HTMLTextAreaElement).value).toBe("current analysis input");
+    expect((screen.getByLabelText(
+      "Human description"
+    ) as HTMLTextAreaElement).value).toBe("Newer list description");
+  });
+
   it("signs an exact description PATCH and publishes the returned current Job", async () => {
     const user = userEvent.setup();
     const initial = jobItem("job:first");
@@ -3850,11 +3939,10 @@ describe("NMR workspace credential and signed workflows", () => {
     expect((editor as HTMLTextAreaElement).value).toBe(description);
     expect(screen.getByLabelText(/job:first/).closest("label")?.textContent)
       .toContain(description);
-    const developerDetails = screen.getByLabelText(
-      "Request and response details"
-    ) as HTMLTextAreaElement;
-    expect(developerDetails.value).toContain('"owner": "job-description-update"');
-    expect(developerDetails.value).not.toContain(description);
+    const developerDetails = JSON.stringify(
+      developerRequestSnapshot("job-description-update")
+    );
+    expect(developerDetails).not.toContain(description);
   });
 
   it("keeps an invalid description edit visible without signing it", async () => {
@@ -4332,9 +4420,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await user.click(screen.getByRole("button", { name: "List jobs" }));
 
-    await waitFor(() => expect(JSON.parse((screen.getByLabelText(
-      "Request and response details"
-    ) as HTMLTextAreaElement).value)).toMatchObject({
+    await waitFor(() => expect(developerRequestSnapshot("job-list")).toMatchObject({
       owner: "job-list",
       outcome: { kind: "response", status: 200 }
     }));
@@ -4798,7 +4884,7 @@ describe("NMR workspace credential and signed workflows", () => {
         })
       }),
       expectedApiOrigin: "https://api.example.test",
-      expectedActorRef: "principal:nmr-dev",
+      expectedActorRef: "principal:user:test-user",
       signal: expect.any(AbortSignal)
     });
     expect((screen.getByLabelText(/job:first/) as HTMLInputElement).checked).toBe(true);
@@ -5847,9 +5933,9 @@ describe("NMR workspace credential and signed workflows", () => {
             ...imported,
             credentialId: requireCredentialRef(
               "Test credential reference",
-              "credential:nmr-run-ed25519"
+              "credential:user:run-user:initial"
             ),
-            principalRef: testPrincipalRef("principal:nmr-run"),
+            principalRef: testPrincipalRef("principal:user:run-user"),
             publicKeyFingerprint: `sha256:${"f".repeat(64)}`
           }
         : imported;
@@ -5896,7 +5982,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }) as HTMLButtonElement;
     expect(blockedRetry.disabled).toBe(true);
     expect(screen.getByText(/signed as/).textContent).toContain(
-      "principal:nmr-dev"
+      "principal:user:test-user"
     );
     await user.click(blockedRetry);
     expect(runJobCancellation).toHaveBeenCalledOnce();
@@ -5909,7 +5995,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => expect(runJobCancellation).toHaveBeenCalledTimes(2));
     expect(runJobCancellation.mock.calls.map(([request]) =>
       request.expectedActorRef
-    )).toEqual(["principal:nmr-dev", "principal:nmr-dev"]);
+    )).toEqual(["principal:user:test-user", "principal:user:test-user"]);
   });
 
   it("does not let a rejected retry erase an earlier unconfirmed cancellation", async () => {
@@ -6066,11 +6152,9 @@ describe("NMR workspace credential and signed workflows", () => {
       "Latest Job cancellation attempt details"
     ) as HTMLTextAreaElement;
     expect(latestRetry.value).toContain('"cause": "stopped-waiting"');
-    const current = screen.getByLabelText(
-      "Request and response details"
-    ) as HTMLTextAreaElement;
-    expect(current.value).toContain("/v1/jobs?");
-    expect(current.value).not.toContain('"cause": "stopped-waiting"');
+    const jobListDetails = JSON.stringify(developerRequestSnapshot("job-list"));
+    expect(jobListDetails).toContain("/v1/jobs?");
+    expect(jobListDetails).not.toContain('"cause":"stopped-waiting"');
   });
 
   it("can cancel local cancellation preparation without inventing uncertainty", async () => {
@@ -7338,6 +7422,16 @@ function developerRequestSnapshots() {
     screen.getByLabelText("Request and response details"),
     ...screen.getAllByLabelText(/Earlier request and response details/)
   ].map((field) => JSON.parse((field as HTMLTextAreaElement).value));
+}
+
+function developerRequestSnapshot(owner: string) {
+  const snapshot = developerRequestSnapshots().find(
+    (candidate) => candidate.owner === owner
+  );
+  if (snapshot === undefined) {
+    throw new Error(`No retained developer request belongs to ${owner}.`);
+  }
+  return snapshot;
 }
 
 function expectDeveloperAggregationConflict(owner: string, message: string) {

@@ -72,9 +72,9 @@ RUNTIME_OWNER_ENV = NMR_GUI_RUNTIME_WORKING_DIR=$(RUNTIME_WORKING_DIR)
 API_CONTRACT_UPDATE_PROJECT = nmr-gui-api-contract-update
 NMR_API_REPO = ../nmr-api-v1
 NMR_API_PUBLIC_CONTRACT_ARTIFACT = nmr_api/public/openapi/openapi.v1.json
-NMR_API_SIGNING_CONTRACT_ARTIFACT = nmr_api/security/project_owner_private_signing_schema/project_owner_private_signing.v1.schema.json
+NMR_API_SIGNING_CONTRACT_ARTIFACT = nmr_api/security/user_private_signing_schema/user_private_signing.v1.schema.json
 GUI_PUBLIC_CONTRACT_SNAPSHOT = api-contract/nmr_api_public.v1.json
-GUI_SIGNING_CONTRACT_SNAPSHOT = api-contract/project_owner_private_signing.v1.schema.json
+GUI_SIGNING_CONTRACT_SNAPSHOT = api-contract/user_private_signing.v1.schema.json
 COMPOSE_HOST_IDENTITY := LOCAL_UID=$(LOCAL_UID) LOCAL_GID=$(LOCAL_GID)
 LOCAL_DOCKER_LOCK = docker/operations/with-local-docker-lock.py
 COMPOSE_SERVICE_SUPERVISOR = docker/operations/supervise-compose-service.py
@@ -1293,16 +1293,16 @@ _api-contract/update-from-api-repo:
 		>"$$input_dir/openapi.v1.json"; \
 	git -C $(NMR_API_REPO) show \
 		"$$source_head:$(NMR_API_SIGNING_CONTRACT_ARTIFACT)" \
-		>"$$input_dir/project_owner_private_signing.v1.schema.json"; \
+		>"$$input_dir/user_private_signing.v1.schema.json"; \
 	$(COMPOSE_HOST_IDENTITY) \
 	DOCKER_BASE_IMAGE_NODE=$(DOCKER_BASE_IMAGE_NODE) \
 	API_CONTRACT_INPUT_DIR="$$input_dir" \
 	API_CONTRACT_OUTPUT_DIR="$$output_dir" \
 		$(API_CONTRACT_UPDATE_COMPOSE) run --rm --no-deps api-contract-update; \
 	test -f "$$output_dir/nmr_api_public.v1.json"; \
-	test -f "$$output_dir/project_owner_private_signing.v1.schema.json"; \
+	test -f "$$output_dir/user_private_signing.v1.schema.json"; \
 	cp "$$output_dir/nmr_api_public.v1.json" "$$public_snapshot_tmp"; \
-	cp "$$output_dir/project_owner_private_signing.v1.schema.json" "$$credential_snapshot_tmp"; \
+	cp "$$output_dir/user_private_signing.v1.schema.json" "$$credential_snapshot_tmp"; \
 	chmod 0644 "$$public_snapshot_tmp" "$$credential_snapshot_tmp"; \
 	if [ "$$(git hash-object $(GUI_PUBLIC_CONTRACT_SNAPSHOT))" != "$$public_before" ] || \
 		[ "$$(git hash-object $(GUI_SIGNING_CONTRACT_SNAPSHOT))" != "$$credential_before" ]; then \

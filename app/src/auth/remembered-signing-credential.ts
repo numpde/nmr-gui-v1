@@ -10,15 +10,15 @@ import type { ImportedSigningCredential } from "./client-signing-credential";
 import { isNonExtractableEd25519SigningKey } from "./ed25519-key";
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import {
-  isCredentialRef,
+  matchesUserSigningIdentity,
   type CredentialRef
-} from "./project-owner-signing-contract";
+} from "./user-signing-import-contract";
 
 const DATABASE_NAME = "nmr-gui-v1";
-const DATABASE_VERSION = 2;
+const DATABASE_VERSION = 3;
 const STORE_NAME = "remembered-credentials";
 const RECORD_KEY = "client-signing";
-const RECORD_VERSION = 2;
+const RECORD_VERSION = 3;
 const ENVELOPE_KEYS = Object.freeze([
   "key",
   "version",
@@ -252,24 +252,32 @@ function requireStoredCredential(value: unknown): StoredSigningCredential {
     !hasExactKeys(value, STORED_CREDENTIAL_KEYS) ||
     typeof value.apiOrigin !== "string" ||
     !isHttpsOrigin(value.apiOrigin) ||
-    !isCredentialRef(value.credentialId) ||
-    typeof value.principalRef !== "string" ||
-    value.principalRef === "" ||
     typeof value.publicKeyFingerprint !== "string" ||
     value.publicKeyFingerprint === "" ||
     !isNonExtractableEd25519SigningKey(value.signingKey)
   ) {
-    throw new Error(
-      "Only an HTTPS-scoped non-extractable Ed25519 signing credential can be remembered."
-    );
+    throw invalidStoredCredential();
+  }
+  const identity = {
+    credentialRef: value.credentialId,
+    principalRef: value.principalRef
+  };
+  if (!matchesUserSigningIdentity(identity)) {
+    throw invalidStoredCredential();
   }
   return Object.freeze({
     apiOrigin: value.apiOrigin,
-    credentialId: value.credentialId,
-    principalRef: value.principalRef,
+    credentialId: identity.credentialRef,
+    principalRef: identity.principalRef,
     publicKeyFingerprint: value.publicKeyFingerprint,
     signingKey: value.signingKey
   });
+}
+
+function invalidStoredCredential(): Error {
+  return new Error(
+    "Only an HTTPS-scoped non-extractable Ed25519 signing credential can be remembered."
+  );
 }
 
 function requireRevision(name: string, value: unknown): number {

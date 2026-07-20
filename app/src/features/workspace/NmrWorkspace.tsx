@@ -2065,7 +2065,7 @@ export function NmrWorkspace({
             freshJobs,
             cursor === undefined
           );
-          publishSelectedJobState(reconciliation.state);
+          convergeSelectedJobObservation(reconciliation.state);
           if (reconciliation.conflict) {
             update = jobListUpdateFromResult({
               status: "aggregation-conflict",
@@ -2331,8 +2331,11 @@ export function NmrWorkspace({
       ) return;
       publishSignedRequestSnapshot(settledSnapshot, request);
       if (result.status === "success") {
-        reviseSelectedJobState((current) =>
-          replaceSelectedJobSnapshot(current, result.response.job)
+        convergeSelectedJobObservation(
+          replaceSelectedJobSnapshot(
+            readSelectedJobState(),
+            result.response.job
+          )
         );
         reviseJobList((current) =>
           mergeRetainedJobSnapshot(current, result.response.job) ?? {
@@ -2457,7 +2460,7 @@ export function NmrWorkspace({
       current.target.selection === next.target.selection &&
       sameProjectRequestScope(current.target.scope, next.target.scope)
     ) {
-      publishSelectedJobState(reselectJobSnapshot(current, next));
+      convergeSelectedJobObservation(reselectJobSnapshot(current, next));
       return false;
     }
     signedRequestLifetimes.cancelMany([
@@ -2481,6 +2484,22 @@ export function NmrWorkspace({
         snapshot.owner === "result-read"
     );
     return true;
+  }
+
+  /** Supersede stale detail work and refill detail absent from a newer snapshot. */
+  function convergeSelectedJobObservation(next: SelectedJobState) {
+    const current = readSelectedJobState();
+    if (next === current) return;
+    signedRequestLifetimes.cancel("job-read");
+    publishSelectedJobRead({ status: "idle" });
+    publishSelectedJobState(next);
+    if (
+      next !== undefined &&
+      next.observation !== "conflicted" &&
+      next.specification === undefined
+    ) {
+      void readSelectedJobDetails(next);
+    }
   }
 
   function selectJobAndLoadDetails(next: SelectedJobState) {
@@ -2538,6 +2557,7 @@ export function NmrWorkspace({
       const selected = readSelectedJobState();
       return selected !== undefined &&
         selected.specification === undefined &&
+        selected.snapshot === candidate.snapshot &&
         sameJobSelectionTarget(selected.target, candidate.target);
     };
     await executeSignedRead({
@@ -2799,8 +2819,11 @@ export function NmrWorkspace({
             preparing.jobRef
           ));
         }
-        reviseSelectedJobState((current) =>
-          markSelectedJobCancelled(current, preparing.jobRef)
+        convergeSelectedJobObservation(
+          markSelectedJobCancelled(
+            readSelectedJobState(),
+            preparing.jobRef
+          )
         );
       }
       verboseLog({
@@ -3626,7 +3649,7 @@ export function NmrWorkspace({
             {credential === null || credentialImportOpen ? (
               <>
                 <label className="field" htmlFor="credential-file">
-                  <span>API client-signing JSON</span>
+                  <span>API user signing credential JSON</span>
                   <input
                     id="credential-file"
                     ref={fileInputRef}
@@ -6339,7 +6362,7 @@ function safeCredentialImportError(error: unknown): string {
   if (error instanceof ClientSigningImportError) {
     return error.message;
   }
-  return "Client-signing credential import failed. The document could not be imported.";
+  return "User signing credential import failed. The document could not be imported.";
 }
 
 function credentialDocumentTooLargeMessage(): string {

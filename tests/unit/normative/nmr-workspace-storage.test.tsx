@@ -13,7 +13,7 @@ import {
 import type {
   RememberedSigningCredentialStore
 } from "../../../src/auth/remembered-signing-credential";
-import { requireCredentialRef } from "../../../src/auth/project-owner-signing-contract";
+import { requireCredentialRef } from "../../../src/auth/user-signing-import-contract";
 import { NmrWorkspace } from "../../../src/features/workspace/NmrWorkspace";
 import {
   CLIENT_SIGNING_CREDENTIAL_ID as CREDENTIAL_ID,
@@ -27,7 +27,7 @@ const RUNTIME_CONFIG = {
 const VERBOSE_LOGGING_KEY = "nmr-gui-v1.auth.verbose-logging";
 const OTHER_CREDENTIAL_ID = requireCredentialRef(
   "Test credential reference",
-  "credential:other-ed25519"
+  "credential:user:other-user:initial"
 );
 
 describe("NMR workspace credential storage", () => {

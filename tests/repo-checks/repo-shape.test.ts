@@ -802,13 +802,23 @@ describe("repository shape", () => {
     }
   });
 
-  it("keeps browser persistence at the reviewed diagnostics boundary", () => {
+  it("keeps direct Web Storage access at the reviewed diagnostics boundary", () => {
     const storageOwners = sourceFiles().filter((relativePath) =>
       /\b(?:localStorage|sessionStorage)\b/.test(readRepoFile(relativePath))
     );
 
     expect(storageOwners).toEqual([
       "app/src/diagnostics/verbose-preference-storage.ts"
+    ]);
+  });
+
+  it("keeps direct IndexedDB access at the remembered-credential boundary", () => {
+    const storageOwners = sourceFiles().filter((relativePath) =>
+      /\bindexedDB\b/.test(readRepoFile(relativePath))
+    );
+
+    expect(storageOwners).toEqual([
+      "app/src/auth/remembered-signing-credential.ts"
     ]);
   });
 
@@ -1522,7 +1532,7 @@ describe("repository shape", () => {
     const allowedHttpLiterals = new Map([
       ["app/src/features/workspace/NmrWorkspace.tsx", ['startsWith("http://")']],
       [
-        "app/src/auth/project-owner-signing-contract.ts",
+        "app/src/auth/user-signing-import-contract.ts",
         ['"https://json-schema.org/draft/2020-12/schema"']
       ]
     ]);
@@ -1848,7 +1858,7 @@ describe("repository shape", () => {
       "*",
       "!api-contract/",
       "!api-contract/nmr_api_public.v1.json",
-      "!api-contract/project_owner_private_signing.v1.schema.json",
+      "!api-contract/user_private_signing.v1.schema.json",
       "!app/",
       "!app/index.html",
       "!app/package.json",
@@ -2595,7 +2605,7 @@ describe("repository shape", () => {
   it("does not copy API contract snapshots under app", () => {
     expect(listDir("api-contract")).toEqual([
       "nmr_api_public.v1.json",
-      "project_owner_private_signing.v1.schema.json"
+      "user_private_signing.v1.schema.json"
     ]);
     for (const relativePath of walk("app")) {
       expect(relativePath).not.toMatch(/nmr_api_public\.v1\.json$/);
@@ -2833,10 +2843,10 @@ describe("repository shape", () => {
     expect(
       makeSimpleVariables(makefile).get("NMR_API_SIGNING_CONTRACT_ARTIFACT")
     ).toBe(
-      "nmr_api/security/project_owner_private_signing_schema/project_owner_private_signing.v1.schema.json"
+      "nmr_api/security/user_private_signing_schema/user_private_signing.v1.schema.json"
     );
     expect(makeSimpleVariables(makefile).get("GUI_SIGNING_CONTRACT_SNAPSHOT")).toBe(
-      "api-contract/project_owner_private_signing.v1.schema.json"
+      "api-contract/user_private_signing.v1.schema.json"
     );
     expect(apiContractCheckRecipe).toContain("git -C $(NMR_API_REPO) show");
     expect(apiContractCheckRecipe).toContain(
