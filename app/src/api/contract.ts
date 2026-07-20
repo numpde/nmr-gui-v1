@@ -36,10 +36,6 @@ import {
   type JobDescription
 } from "./job-description";
 import {
-  serializeJsonIntegerTreeInPropertyOrder,
-  type JsonIntegerTree
-} from "./json-integer-tree";
-import {
   JOB_SPECIFICATION_SCHEMA_ID,
   jobSpecificationErrorKind,
   isJobSpecification,
@@ -313,7 +309,6 @@ type AuthenticationVerificationOperation = Readonly<{
 
 export type JobCancellationContract = Readonly<{
   operation: ApiOperation<"PUT">;
-  fingerprintAction: string;
   isDefinitiveRejectionStatus: (httpStatus: number) => boolean;
 }>;
 
@@ -405,10 +400,6 @@ export function getJobDescriptionUpdateOperation(): ApiOperation<"PATCH"> {
 
 export function getJobCancellationOperation(): ApiOperation<"PUT"> {
   return JOB_CANCELLATION_CONTRACT.operation;
-}
-
-export function getJobCancellationFingerprintAction(): string {
-  return JOB_CANCELLATION_CONTRACT.fingerprintAction;
 }
 
 export function getJobCreateOperation(): ApiOperation<"POST"> {
@@ -960,16 +951,10 @@ export function createJobCancellationContract(
       "API contract Job-cancellation operation must remain an exact signed bodyless mutation."
     );
   }
-  const authorizationActions = readPublicOperationAuthorizationActions(
+  readPublicOperationAuthorizationActions(
     operation,
     "API contract Job-cancellation operation"
   );
-  const [fingerprintAction] = authorizationActions;
-  if (authorizationActions.length !== 1 || fingerprintAction === undefined) {
-    throw new Error(
-      "API contract Job-cancellation operation must publish exactly one authorization action for request fingerprinting."
-    );
-  }
   const admitted = admitPublicApiOperation(operation, source);
   const certainty = requireMutationOutcomeCertainty(
     operation,
@@ -1031,7 +1016,6 @@ export function createJobCancellationContract(
     operation: Object.freeze(
       jsonApiOperation("PUT", JOB_CANCELLATION_PATH_TEMPLATE, admitted)
     ),
-    fingerprintAction,
     isDefinitiveRejectionStatus: (httpStatus: number) =>
       rejectedStatuses.includes(httpStatus)
   });
@@ -1459,9 +1443,7 @@ export function buildJobDescriptionUpdateBody(
   if (!isJobDescription(body.description)) {
     throw new RequestInputError({ code: "job-description-update-invalid" });
   }
-  const request: Record<string, JsonIntegerTree> = Object.create(null);
-  request.description = body.description;
-  const bodyText = serializeJsonIntegerTreeInPropertyOrder(request);
+  const bodyText = JSON.stringify({ description: body.description });
   const maxBodyBytes = operation["x-nmr-max-request-body-bytes"];
   if (!isPositiveInteger(maxBodyBytes)) {
     throw new Error(
@@ -1543,14 +1525,14 @@ export function buildJobCreateBody(body: JobCreateRequestBody): string {
     });
   }
   const specification = requireJobCreateSpecification(body.specification);
-  const request: Record<string, JsonIntegerTree> = Object.create(null);
-  request.job_ref = body.jobRef;
-  request.operation_ref = body.operationRef;
-  request.project_ref = body.projectRef;
-  request.analysis_kind_ref = body.analysisKindRef;
-  request.description = body.description;
-  request.specification = specification;
-  const bodyText = serializeJsonIntegerTreeInPropertyOrder(request);
+  const bodyText = JSON.stringify({
+    job_ref: body.jobRef,
+    operation_ref: body.operationRef,
+    project_ref: body.projectRef,
+    analysis_kind_ref: body.analysisKindRef,
+    description: body.description,
+    specification
+  });
   assertJobCreateBodyBudget(operation, bodyText);
   return bodyText;
 }

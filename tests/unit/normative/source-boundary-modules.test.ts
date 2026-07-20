@@ -91,7 +91,7 @@ describe("source boundary modules", () => {
     }
   });
 
-  it("correlates the cancellation fingerprint action to its source", () => {
+  it("admits the cancellation authorization inventory from its source", () => {
     const document = clonedComponentDocument();
     const operation = contractOperation(
       document,
@@ -101,14 +101,12 @@ describe("source boundary modules", () => {
     operation["x-nmr-authorization-actions"] = ["test.job.cancel"];
     expect(createJobCancellationContract(
       createPublicContractSource(document)
-    ).fingerprintAction).toBe("test.job.cancel");
+    ).operation).toMatchObject({ method: "PUT" });
 
     operation["x-nmr-authorization-actions"] = ["first", "second"];
-    expect(() => createJobCancellationContract(
+    expect(createJobCancellationContract(
       createPublicContractSource(document)
-    )).toThrow(
-      "API contract Job-cancellation operation must publish exactly one authorization action for request fingerprinting."
-    );
+    ).operation).toMatchObject({ method: "PUT" });
   });
 
   it("rejects a contract version whose schema semantics it does not implement", () => {

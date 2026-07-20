@@ -7,10 +7,8 @@ import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 import type { ApiClient } from "./client";
 import {
   buildJobCancellationPath,
-  getJobCancellationFingerprintAction,
   getJobCancellationOperation,
   isDefinitiveJobCancellationRejectionStatus,
-  JOB_CANCELLATION_REQUEST_SCHEMA_ID,
   JOB_CANCELLATION_RESPONSE_KEYS,
   JOB_CANCELLATION_RESPONSE_SCHEMA_ID,
   parseJobCancellationRequestUrl
@@ -22,15 +20,12 @@ import {
 import { isPrincipalRef, type PrincipalRef } from "./principal-ref";
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import { isPublicDateTimeString } from "./public-date-time";
-import { serializeJsonIntegerTreeInCanonicalOrder } from "./json-integer-tree";
 import {
   executeSignedJsonFetch,
   type SignedPutRequest
 } from "./signed-fetch-transport";
 import {
   isSha256Fingerprint,
-  sha256Fingerprint,
-  Sha256FingerprintUnavailableError,
   type Sha256Fingerprint
 } from "./sha256-fingerprint";
 import { isJobRef, type JobRef } from "./job-ref";
@@ -75,8 +70,7 @@ export type JobCancellationResult =
       status: "unconfirmed";
       cause:
         | "response-too-large"
-        | "malformed-success"
-        | "response-processing-failure";
+        | "malformed-success";
       httpStatus: number;
       message: string;
     }
@@ -106,7 +100,7 @@ export async function runJobCancellation(
     fetchImpl
   );
   if (result.kind === "response") {
-    return await decodeJobCancellationSuccess(
+    return decodeJobCancellationSuccess(
       result.httpStatus,
       result.bodyText,
       result.responseHeaders,
@@ -190,12 +184,12 @@ function expectedCancellationFromSignedRequest(
   return { jobRef, location, actorRef: request.expectedActorRef };
 }
 
-async function decodeJobCancellationSuccess(
+function decodeJobCancellationSuccess(
   httpStatus: number,
   bodyText: string,
   responseHeaders: { location: string | null },
   expected: { jobRef: JobRef; location: string; actorRef: string }
-): Promise<JobCancellationResult> {
+): JobCancellationResult {
   if (httpStatus !== 200 && httpStatus !== 201) {
     return malformedSuccess(httpStatus);
   }
@@ -213,24 +207,7 @@ async function decodeJobCancellationSuccess(
   ) {
     return malformedSuccess(httpStatus);
   }
-  let requestFingerprint: Sha256Fingerprint;
-  try {
-    requestFingerprint = await sha256Fingerprint(
-      serializeJsonIntegerTreeInCanonicalOrder({
-        action: getJobCancellationFingerprintAction(),
-        job_ref: expected.jobRef,
-        schema_id: JOB_CANCELLATION_REQUEST_SCHEMA_ID
-      })
-    );
-  } catch (error) {
-    if (error instanceof Sha256FingerprintUnavailableError) {
-      return responseProcessingFailure(httpStatus);
-    }
-    throw error;
-  }
-  return response.requestFingerprint === requestFingerprint
-    ? Object.freeze({ status: "committed", httpStatus, response })
-    : malformedSuccess(httpStatus);
+  return Object.freeze({ status: "committed", httpStatus, response });
 }
 
 function parseJobCancellationResponse(
@@ -272,17 +249,5 @@ function malformedSuccess(httpStatus: number): JobCancellationResult {
     cause: "malformed-success",
     httpStatus,
     message: "Job cancellation returned a response that did not match its contract."
-  };
-}
-
-function responseProcessingFailure(
-  httpStatus: number
-): JobCancellationResult {
-  return {
-    status: "unconfirmed",
-    cause: "response-processing-failure",
-    httpStatus,
-    message:
-      "This client could not verify the Job-cancellation receipt, so cancellation is unconfirmed. Retry the same cancellation."
   };
 }

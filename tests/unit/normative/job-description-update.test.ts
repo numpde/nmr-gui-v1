@@ -98,7 +98,9 @@ describe("Job-description update", () => {
     });
     expect(buildJobDescriptionUpdateUrl(API_CLIENT, { jobRef: JOB_REF }))
       .toBe("https://api.example.test/v1/jobs/job:one");
-    expect(BODY).toBe(JSON.stringify({ description: DESCRIPTION }));
+    expect(BODY).toBe(
+      '{"description":"Updated proton reference calculation"}'
+    );
     expect(() =>
       buildUnsignedJobDescriptionUpdateBody({ description: "" as never })
     ).toThrow("Job description is invalid. Enter at least one Unicode character; null and invalid Unicode characters are not allowed.");

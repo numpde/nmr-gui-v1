@@ -175,12 +175,12 @@ describe("Job cancellation API", () => {
         })
     },
     {
-      name: "request fingerprint binding",
+      name: "request fingerprint shape",
       response: () =>
         cancellationResponse({
           httpStatus: 201,
           replayed: false,
-          requestFingerprint: `sha256:${"b".repeat(64)}`
+          requestFingerprint: "sha256:not-a-fingerprint"
         })
     }
   ])("keeps malformed committed response unconfirmed: $name", async ({ response }) => {
@@ -216,61 +216,19 @@ describe("Job cancellation API", () => {
     });
   });
 
-  it("treats fingerprint verification failure as post-response uncertainty", async () => {
-    const fetchImpl = vi.fn(async () =>
-      cancellationResponse({ httpStatus: 201, replayed: false })
-    );
-    const digestSpy = vi
-      .spyOn(globalThis.crypto.subtle, "digest")
-      .mockRejectedValueOnce(new DOMException("digest unavailable", "OperationError"));
-    try {
-      await expect(runJobCancellation(REQUEST, fetchImpl)).resolves.toMatchObject({
-        status: "unconfirmed",
-        cause: "response-processing-failure",
+  it("retains the API-owned request fingerprint as opaque receipt evidence", async () => {
+    const requestFingerprint = `sha256:${"b".repeat(64)}`;
+    await expect(runJobCancellation(
+      REQUEST,
+      vi.fn(async () => cancellationResponse({
         httpStatus: 201,
-        message:
-          "This client could not verify the Job-cancellation receipt, so cancellation is unconfirmed. Retry the same cancellation."
-      });
-      expect(fetchImpl).toHaveBeenCalledOnce();
-    } finally {
-      digestSpy.mockRestore();
-    }
-  });
-
-  it("does not launder an unexpected fingerprint defect as uncertainty", async () => {
-    const defect = new Error("fingerprint invariant failed");
-    const digestSpy = vi.spyOn(globalThis.crypto.subtle, "digest").mockRejectedValueOnce(defect);
-    try {
-      await expect(runJobCancellation(
-        REQUEST,
-        vi.fn(async () => cancellationResponse({ httpStatus: 201, replayed: false }))
-      )).rejects.toBe(defect);
-    } finally {
-      digestSpy.mockRestore();
-    }
-  });
-
-  it("rejects a malformed candidate before local fingerprint verification", async () => {
-    const digestSpy = vi
-      .spyOn(globalThis.crypto.subtle, "digest")
-      .mockRejectedValue(new Error("digest unavailable"));
-    try {
-      await expect(runJobCancellation(
-        REQUEST,
-        vi.fn(async () => cancellationResponse({
-          httpStatus: 201,
-          replayed: false,
-          actorRef: "principal:other"
-        }))
-      )).resolves.toMatchObject({
-        status: "unconfirmed",
-        cause: "malformed-success",
-        httpStatus: 201
-      });
-      expect(digestSpy).not.toHaveBeenCalled();
-    } finally {
-      digestSpy.mockRestore();
-    }
+        replayed: false,
+        requestFingerprint
+      }))
+    )).resolves.toMatchObject({
+      status: "committed",
+      response: { requestFingerprint }
+    });
   });
 
   it.each([
@@ -321,7 +279,7 @@ function cancellationBody({
   actorRef = "principal:nmr-dev",
   jobRef = JOB_REF,
   requestFingerprint =
-    "sha256:2ce52f739c3929230e92985dbea707aef6f3e477b595e660fcd43f8a6c5f1e99"
+    `sha256:${"a".repeat(64)}`
 }: {
   replayed: boolean;
   actorRef?: string;

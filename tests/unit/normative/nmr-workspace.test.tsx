@@ -6889,9 +6889,14 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => expect(screen.getByLabelText("Project")).toBeTruthy());
     await user.selectOptions(projectScopeSelect(), "project:alpha");
     await user.click(screen.getByRole("button", { name: "Load more projects" }));
-    await waitFor(() => expect(screen.getByText(
-      /Project-list response repeated an already consumed cursor/
-    )).toBeTruthy());
+    const retryProjectPage = await screen.findByRole("button", {
+      name: "Retry project page"
+    });
+    expect(screen.getAllByRole("alert").some(
+      (alert) => alert.textContent?.includes(
+        "Project-list response repeated an already consumed cursor."
+      )
+    )).toBe(true);
     expect(projectScopeSelect().value).toBe("project:alpha");
     const developerDetails = JSON.parse((screen.getByLabelText(
       "Request and response details"
@@ -6902,7 +6907,7 @@ describe("NMR workspace credential and signed workflows", () => {
       responseStatus: 200,
       message: "Project-list response repeated an already consumed cursor."
     });
-    await user.click(screen.getByRole("button", { name: "Retry project page" }));
+    await user.click(retryProjectPage);
     await waitFor(() => expect(screen.getByRole("option", { name: "project:next" })).toBeTruthy());
     expect(projectScopeSelect().value).toBe("project:alpha");
   });

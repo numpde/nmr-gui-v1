@@ -58,6 +58,12 @@ describe("job-create API contract helper", () => {
     );
     const body = buildJobCreateBody(request(specification));
 
+    expect(body).toBe(
+      '{"job_ref":"job:one","operation_ref":"operation:one",' +
+      '"project_ref":"project:alpha","analysis_kind_ref":"nmr",' +
+      `"description":"${DESCRIPTION}",` +
+      '"specification":"  1H NMR\\nδ 7.45 (m, 5H)\\n"}'
+    );
     expect(JSON.parse(body)).toEqual({
       job_ref: "job:one",
       operation_ref: "operation:one",
