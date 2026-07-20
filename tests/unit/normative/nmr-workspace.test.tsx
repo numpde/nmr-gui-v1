@@ -4058,6 +4058,58 @@ describe("NMR workspace credential and signed workflows", () => {
     }) as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it("rejects a detached description discard after tracking resumes", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobDescriptionUpdate = vi.fn(
+      async (): Promise<JobDescriptionUpdateResult> => ({
+        status: "unconfirmed",
+        cause: "network-error",
+        message: "The description outcome is unknown."
+      })
+    );
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobDescriptionUpdate
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await screen.findByLabelText(/job:first/));
+    const editor = screen.getByLabelText("Human description");
+    await user.clear(editor);
+    await user.type(editor, "Unconfirmed edit");
+    await user.click(screen.getByRole("button", { name: "Save description" }));
+    await screen.findByRole("button", { name: "Retry same description" });
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
+    await screen.findByLabelText("Unresolved Job description evidence");
+    await user.click(screen.getByRole("button", {
+      name: "Stop tracking description update"
+    }));
+    const detachedDiscard = screen.getByRole("button", {
+      name: "Discard description recovery"
+    });
+
+    await user.click(screen.getByRole("button", {
+      name: "Resume tracking description update"
+    }));
+    expect(screen.getByRole("button", {
+      name: "Retry same description"
+    })).toBeTruthy();
+    fireEvent.click(detachedDiscard);
+
+    expect(screen.getByRole("button", {
+      name: "Retry same description"
+    })).toBeTruthy();
+    expect((screen.getByLabelText(
+      "Unresolved Job description evidence"
+    ) as HTMLTextAreaElement).value).toContain('"cause": "network-error"');
+  });
+
   it("preserves description uncertainty across an API-origin change", async () => {
     const user = userEvent.setup();
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({

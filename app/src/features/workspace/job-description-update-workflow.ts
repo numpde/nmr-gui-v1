@@ -35,6 +35,22 @@ export type JobDescriptionUpdateAuthority = Readonly<{
 
 type Preparing = Extract<JobDescriptionUpdateState, { status: "preparing" }>;
 type Running = Extract<JobDescriptionUpdateState, { status: "running" }>;
+type Idle = Extract<JobDescriptionUpdateState, { status: "idle" }>;
+type Saved = Extract<JobDescriptionUpdateState, { status: "saved" }>;
+type Invalid = Extract<JobDescriptionUpdateState, { status: "invalid" }>;
+type Unconfirmed = Extract<
+  JobDescriptionUpdateState,
+  { status: "unconfirmed" }
+>;
+type NotTracked = Extract<
+  JobDescriptionUpdateState,
+  { status: "not-tracked" }
+>;
+type Observable = Extract<
+  JobDescriptionUpdateState,
+  { status: "saved" | "unconfirmed" }
+>;
+type Observed = Extract<JobDescriptionUpdateState, { status: "observed" }>;
 
 export function prepareJobDescriptionUpdate(
   attempt: JobDescriptionUpdateAttempt,
@@ -81,7 +97,7 @@ export function handOffJobDescriptionUpdate(candidate: Preparing): Running {
 export function failJobDescriptionUpdateBeforeHandoff(
   candidate: Preparing,
   message: string
-): JobDescriptionUpdateState {
+): Invalid | Unconfirmed {
   return candidate.retryAnchorMessage === undefined
     ? { status: "invalid", jobRef: candidate.jobRef, message }
     : {
@@ -98,7 +114,7 @@ export function failJobDescriptionUpdateBeforeHandoff(
 export function recordJobDescriptionUpdateSuccess(
   running: Running,
   description: JobDescription
-): JobDescriptionUpdateState {
+): Saved {
   return { status: "saved", jobRef: running.jobRef, description };
 }
 
@@ -106,7 +122,7 @@ export function recordJobDescriptionUpdateRejection(
   running: Running,
   httpStatus: number,
   summary: string
-): JobDescriptionUpdateState {
+): Invalid | Unconfirmed {
   return running.retryAnchorMessage === undefined
     ? {
         status: "invalid",
@@ -127,7 +143,7 @@ export function recordJobDescriptionUpdateRejection(
 export function recordUnconfirmedJobDescriptionUpdate(
   running: Running,
   message: string
-): JobDescriptionUpdateState {
+): Unconfirmed {
   return {
     status: "unconfirmed",
     apiOrigin: running.apiOrigin,
@@ -140,14 +156,11 @@ export function recordUnconfirmedJobDescriptionUpdate(
 }
 
 export function observeJobDescriptionUpdate(
-  state: JobDescriptionUpdateState,
+  state: Observable,
   jobRef: JobRef,
   description: JobDescription
-): JobDescriptionUpdateState {
-  if (
-    (state.status !== "unconfirmed" && state.status !== "saved") ||
-    state.jobRef !== jobRef
-  ) return state;
+): Observable | Observed {
+  if (state.jobRef !== jobRef) return state;
   if (state.status === "unconfirmed") {
     if (state.description !== description) return state;
     return {
@@ -227,30 +240,27 @@ export function cancelJobDescriptionUpdatePreparation(
 }
 
 export function discardJobDescriptionUpdateRecovery(
-  state: JobDescriptionUpdateState
-): JobDescriptionUpdateState {
-  return state.status === "not-tracked" ? { status: "idle" } : state;
+  _state: NotTracked
+): Idle {
+  return { status: "idle" };
 }
 
 export function stopTrackingJobDescriptionUpdate(
-  state: JobDescriptionUpdateState
-): JobDescriptionUpdateState {
-  return state.status !== "unconfirmed"
-    ? state
-    : {
-        ...state,
-        status: "not-tracked",
-        message:
-          "This description update is no longer tracked. Its original outcome remains unknown."
-      };
+  state: Unconfirmed
+): NotTracked {
+  return {
+    ...state,
+    status: "not-tracked",
+    message:
+      "This description update is no longer tracked. Its original outcome remains unknown."
+  };
 }
 
 export function resumeTrackingJobDescriptionUpdate(
-  state: JobDescriptionUpdateState,
+  state: NotTracked,
   authority: JobDescriptionUpdateAuthority
-): JobDescriptionUpdateState {
-  return state.status === "not-tracked" &&
-      jobDescriptionUpdateAuthorityMatches(state, authority)
+): Unconfirmed | NotTracked {
+  return jobDescriptionUpdateAuthorityMatches(state, authority)
     ? {
         ...state,
         status: "unconfirmed",
@@ -268,4 +278,15 @@ export function jobDescriptionUpdateAuthorityMatches(
     attempt.actorRef === authority.actorRef &&
     attempt.projectRef === authority.projectRef &&
     attempt.jobRef === authority.jobRef;
+}
+
+export function sameJobDescriptionUpdateAttempt(
+  left: JobDescriptionUpdateAttempt,
+  right: JobDescriptionUpdateAttempt
+): boolean {
+  return left.apiOrigin === right.apiOrigin &&
+    left.actorRef === right.actorRef &&
+    left.projectRef === right.projectRef &&
+    left.jobRef === right.jobRef &&
+    left.description === right.description;
 }

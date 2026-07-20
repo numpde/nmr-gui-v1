@@ -13,11 +13,21 @@ import {
   observeJobDescriptionUpdate,
   prepareJobDescriptionUpdate,
   recordJobDescriptionUpdateRejection,
+  recordJobDescriptionUpdateSuccess,
+  recordUnconfirmedJobDescriptionUpdate,
   resetJobDescriptionUpdateForContextChange,
   resumeTrackingJobDescriptionUpdate,
   stopTrackingJobDescriptionUpdate,
   type JobDescriptionUpdateAttempt
 } from "../../../src/features/workspace/job-description-update-workflow";
+import {
+  createJobDescriptionUpdateRuntime,
+  discardJobDescriptionUpdateRecoveryRuntime,
+  recordJobDescriptionUpdateHandoff,
+  recordJobDescriptionUpdateSettled,
+  resetJobDescriptionUpdateRuntimeForContext,
+  transitionJobDescriptionUpdateRuntime
+} from "../../../src/features/workspace/job-description-update-runtime";
 
 const ATTEMPT: JobDescriptionUpdateAttempt = {
   apiOrigin: "https://api.example.test",
@@ -26,6 +36,22 @@ const ATTEMPT: JobDescriptionUpdateAttempt = {
   jobRef: requireJobRef("Test Job", "job:first"),
   description: requireJobDescription("Test description", "Updated description")
 };
+
+function initialHandoff<Snapshot>(snapshot: Snapshot, mutationRunId = 1) {
+  const preparing = prepareJobDescriptionUpdate(ATTEMPT, null);
+  const running = handOffJobDescriptionUpdate(preparing);
+  const runtime = recordJobDescriptionUpdateHandoff(
+    transitionJobDescriptionUpdateRuntime(
+      createJobDescriptionUpdateRuntime<Snapshot>(),
+      preparing
+    ),
+    preparing,
+    running,
+    snapshot,
+    mutationRunId
+  );
+  return { preparing, running, runtime };
+}
 
 describe("Job-description update workflow", () => {
   it("owns retry rejection and observation resolution", () => {
@@ -151,5 +177,109 @@ describe("Job-description update workflow", () => {
       projectRef: ATTEMPT.projectRef,
       jobRef: ATTEMPT.jobRef
     })).toBe(stopped);
+  });
+
+  it("atomically rejects a stale recovery discard after tracking resumes", () => {
+    const { running, runtime: handedOff } = initialHandoff("pending request");
+    let runtime = handedOff;
+    expect(() => transitionJobDescriptionUpdateRuntime(
+      runtime,
+      { status: "idle" }
+    )).toThrow("An active Job-description handoff must settle or reset");
+    const unconfirmed = recordUnconfirmedJobDescriptionUpdate(
+      running,
+      "Unknown outcome."
+    );
+    runtime = recordJobDescriptionUpdateSettled(
+      runtime,
+      running,
+      unconfirmed,
+      "failed request",
+      1
+    );
+    const unresolvedEvidence = runtime.evidence;
+    const retryPreparing = prepareJobDescriptionUpdate(ATTEMPT, unconfirmed);
+    const resetRetry = resetJobDescriptionUpdateRuntimeForContext(
+      transitionJobDescriptionUpdateRuntime(runtime, retryPreparing),
+      "credential-change"
+    );
+    expect(resetRetry.workflow).toMatchObject({
+      status: "unconfirmed",
+      ...ATTEMPT
+    });
+    expect(resetRetry.evidence).toBe(unresolvedEvidence);
+    const stopped = stopTrackingJobDescriptionUpdate(unconfirmed);
+    if (stopped.status !== "not-tracked") {
+      throw new Error("Expected stopped description tracking.");
+    }
+    runtime = transitionJobDescriptionUpdateRuntime(runtime, stopped);
+    const resetStopped = resetJobDescriptionUpdateRuntimeForContext(
+      runtime,
+      "origin-change"
+    );
+    expect(resetStopped.workflow).toBe(stopped);
+    expect(resetStopped.evidence).toBe(unresolvedEvidence);
+    const resumed = resumeTrackingJobDescriptionUpdate(stopped, {
+      apiOrigin: ATTEMPT.apiOrigin,
+      actorRef: ATTEMPT.actorRef,
+      projectRef: ATTEMPT.projectRef,
+      jobRef: ATTEMPT.jobRef
+    });
+    if (resumed.status !== "unconfirmed") {
+      throw new Error("Expected resumed description tracking.");
+    }
+    runtime = transitionJobDescriptionUpdateRuntime(runtime, resumed);
+
+    const staleDiscard = discardJobDescriptionUpdateRecoveryRuntime(
+      runtime,
+      stopped
+    );
+    expect(staleDiscard).toBe(runtime);
+    expect(staleDiscard.evidence?.unresolved?.snapshot).toBe("failed request");
+
+    const currentStopped = stopTrackingJobDescriptionUpdate(resumed);
+    runtime = transitionJobDescriptionUpdateRuntime(runtime, currentStopped);
+    const discarded = discardJobDescriptionUpdateRecoveryRuntime(
+      runtime,
+      currentStopped
+    );
+    expect(discarded.workflow).toEqual({ status: "idle" });
+    expect(discarded.evidence?.unresolved).toBeUndefined();
+    expect(discarded.evidence?.latest.snapshot).toBe("failed request");
+  });
+
+  it("resolves evidence for definitive initial outcomes", () => {
+    const success = initialHandoff("pending success", 10);
+    const saved = recordJobDescriptionUpdateSuccess(
+      success.running,
+      ATTEMPT.description
+    );
+    const savedRuntime = recordJobDescriptionUpdateSettled(
+      success.runtime,
+      success.running,
+      saved,
+      "saved response",
+      10
+    );
+    expect(savedRuntime.workflow).toBe(saved);
+    expect(savedRuntime.evidence?.latest.snapshot).toBe("saved response");
+    expect(savedRuntime.evidence?.unresolved).toBeUndefined();
+
+    const rejection = initialHandoff("pending rejection", 20);
+    const invalid = recordJobDescriptionUpdateRejection(
+      rejection.running,
+      403,
+      "Authorization denied"
+    );
+    const rejectedRuntime = recordJobDescriptionUpdateSettled(
+      rejection.runtime,
+      rejection.running,
+      invalid,
+      "rejected response",
+      20
+    );
+    expect(rejectedRuntime.workflow).toBe(invalid);
+    expect(rejectedRuntime.evidence?.latest.snapshot).toBe("rejected response");
+    expect(rejectedRuntime.evidence?.unresolved).toBeUndefined();
   });
 });
