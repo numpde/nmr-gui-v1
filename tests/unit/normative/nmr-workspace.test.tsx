@@ -4838,6 +4838,12 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("locks Project scope and rejects duplicate cancellation confirmation commands", async () => {
     const user = userEvent.setup();
+    const buildSigningMaterial = vi.fn<typeof buildRfc9421SigningMaterial>(
+      buildRfc9421SigningMaterial
+    );
+    const signSigningMaterial = vi.fn<typeof signRfc9421SigningMaterial>(
+      signRfc9421SigningMaterial
+    );
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
       httpStatus: 200,
@@ -4847,8 +4853,10 @@ describe("NMR workspace credential and signed workflows", () => {
       () => new Promise<JobCancellationResult>(() => {})
     );
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      buildSigningMaterial,
       runJobList,
-      runJobCancellation
+      runJobCancellation,
+      signSigningMaterial
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
@@ -4858,9 +4866,24 @@ describe("NMR workspace credential and signed workflows", () => {
     const confirm = screen.getByRole("button", {
       name: /Confirm cancellation for job:first/
     });
+    signSigningMaterial.mockImplementation(async (credential, material) => {
+      if (material.method !== "PUT") {
+        return signRfc9421SigningMaterial(credential, material);
+      }
+      return new Promise<never>(() => {});
+    });
     await user.click(confirm);
+    await screen.findByText("Preparing cancellation for job:first.");
+    await waitFor(() => expect(
+      buildSigningMaterial.mock.calls.some(([input]) => input.method === "PUT")
+    ).toBe(true));
+    buildSigningMaterial.mockClear();
     fireEvent.click(confirm);
-    await waitFor(() => expect(runJobCancellation).toHaveBeenCalledOnce());
+    expect(buildSigningMaterial).not.toHaveBeenCalled();
+    expect(runJobCancellation).not.toHaveBeenCalled();
+    expect(signSigningMaterial.mock.calls.filter(
+      ([, material]) => material.method === "PUT"
+    )).toHaveLength(1);
   });
 
   it("guards recovery before handing off a Job-cancellation request", async () => {
