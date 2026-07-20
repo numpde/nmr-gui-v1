@@ -104,7 +104,7 @@ function validJobCreateResponse(
   overrides: Record<string, unknown> = {}
 ): string {
   return JSON.stringify({
-    actor_ref: "principal:nmr-dev",
+    actor_ref: "principal:user:test-user",
     created_at: "2026-07-09T12:00:00Z",
     analysis_kind_ref: "nmr",
     job_ref: "job:one",
@@ -247,7 +247,7 @@ describe("job-create API transport", () => {
     const material = await buildRfc9421SigningMaterial({
       method: "POST",
       url: "https://api.example.test/v1/jobs",
-      credentialId: "credential:nmr-dev-ed25519",
+      credentialId: "credential:user:test-user:initial",
       body: REQUEST_BODY,
       contentType: "application/json",
       nonce: NONCE,
@@ -351,7 +351,7 @@ describe("job-create API transport", () => {
       httpStatus: status,
       response: {
         schemaId: JOB_CREATE_RESPONSE_SCHEMA_ID,
-        actorRef: "principal:nmr-dev",
+        actorRef: "principal:user:test-user",
         analysisKindRef: "nmr",
         createdAt: "2026-07-09T12:00:00Z",
         jobRef: JOB_REF,
@@ -524,7 +524,7 @@ describe("job-create API transport", () => {
     ["bad actor ref", validJobCreateResponse({ actor_ref: "principal:\u200Bone" })],
     [
       "wrong actor",
-      validJobCreateResponse({ actor_ref: "principal:nmr-run" })
+      validJobCreateResponse({ actor_ref: "principal:user:run-user" })
     ],
     [
       "bad request fingerprint",

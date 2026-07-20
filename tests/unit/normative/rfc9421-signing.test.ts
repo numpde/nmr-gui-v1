@@ -34,14 +34,14 @@ describe("RFC 9421 signing", () => {
     const material = await buildRfc9421SigningMaterial({
       method: "PUT",
       url: "https://API.EXAMPLE.TEST:443/v1/jobs/018f-test?project_id=project%3Atest",
-      credentialId: "credential:nmr-dev-ed25519",
+      credentialId: "credential:user:test-user:initial",
       body: BODY,
       contentType: "application/json",
       nonce: NONCE,
       timestamps: TIMESTAMPS
     });
 
-    expect(material.credentialId).toBe("credential:nmr-dev-ed25519");
+    expect(material.credentialId).toBe("credential:user:test-user:initial");
     expect(material.coveredComponents).toEqual([
       "@method",
       "@authority",
@@ -55,7 +55,7 @@ describe("RFC 9421 signing", () => {
       "Content-Digest": "sha-256=:F39tfKI/h3heYHS6ygjG6eaeOGgteIuhfz+PVYXvGJY=:"
     });
     expect(material.signatureInputHeader).toBe(
-      'sig-abc=("@method" "@authority" "@path" "@query" "content-type" "content-digest");created=1782360000;expires=1782360060;nonce="AAECAwQFBgcICQoLDA0ODw";keyid="credential:nmr-dev-ed25519";tag="nmr-api-v1"'
+      'sig-abc=("@method" "@authority" "@path" "@query" "content-type" "content-digest");created=1782360000;expires=1782360060;nonce="AAECAwQFBgcICQoLDA0ODw";keyid="credential:user:test-user:initial";tag="nmr-api-v1"'
     );
     expect(material.signatureBase).toBe(
       [
@@ -65,7 +65,7 @@ describe("RFC 9421 signing", () => {
         '"@query": ?project_id=project%3Atest',
         '"content-type": application/json',
         '"content-digest": sha-256=:F39tfKI/h3heYHS6ygjG6eaeOGgteIuhfz+PVYXvGJY=:',
-        '"@signature-params": ("@method" "@authority" "@path" "@query" "content-type" "content-digest");created=1782360000;expires=1782360060;nonce="AAECAwQFBgcICQoLDA0ODw";keyid="credential:nmr-dev-ed25519";tag="nmr-api-v1"'
+        '"@signature-params": ("@method" "@authority" "@path" "@query" "content-type" "content-digest");created=1782360000;expires=1782360060;nonce="AAECAwQFBgcICQoLDA0ODw";keyid="credential:user:test-user:initial";tag="nmr-api-v1"'
       ].join("\n")
     );
 
@@ -74,7 +74,7 @@ describe("RFC 9421 signing", () => {
       material
     );
     expect(signed.headers.Signature).toBe(
-      "sig-abc=:8a3pbEq6hEyDED0qxYoWcIlwTf+2NBJcT2JD25AZMDpvmX63qI0j2u2aSfzewSTHWFMsNfQhDQXDbX8kAzxuBQ==:"
+      "sig-abc=:FF5oRkCT2tXiUMnA/HJo4U3oVyYONlt14JoAK1pIpmN2E9NeMSlzQn/fjwUO7VoZR/Z2XeGFqDuS8Myfsl1XBw==:"
     );
     expect(signed.body).toBe(BODY);
     expect("signatureBase" in signed).toBe(false);
@@ -85,7 +85,7 @@ describe("RFC 9421 signing", () => {
     const input = {
       method: "GET" as const,
       url: "https://api.example.test/v1/jobs/job:preview",
-      credentialId: "credential:nmr-dev-ed25519",
+      credentialId: "credential:user:test-user:initial",
       nonce: NONCE,
       timestamps: TIMESTAMPS
     };
@@ -109,7 +109,7 @@ describe("RFC 9421 signing", () => {
     const material = await buildRfc9421SigningMaterial({
       method: "POST",
       url: "https://api.example.test/v1/jobs",
-      credentialId: "credential:nmr-dev-ed25519",
+      credentialId: "credential:user:test-user:initial",
       body: BODY,
       contentType: "application/json",
       nonce: NONCE,
@@ -130,7 +130,7 @@ describe("RFC 9421 signing", () => {
     const material = await buildRfc9421SigningMaterial({
       method: "GET",
       url: "https://api.example.test/v1/jobs/job:opaque",
-      credentialId: "credential:nmr-dev-ed25519",
+      credentialId: "credential:user:test-user:initial",
       nonce: NONCE,
       timestamps: TIMESTAMPS
     });
@@ -166,7 +166,7 @@ describe("RFC 9421 signing", () => {
     const built = await buildRfc9421SigningMaterial({
       method: "GET",
       url: "https://api.example.test/v1/jobs/job:constructor",
-      credentialId: "credential:nmr-dev-ed25519",
+      credentialId: "credential:user:test-user:initial",
       nonce: NONCE,
       timestamps: TIMESTAMPS
     });
@@ -183,7 +183,7 @@ describe("RFC 9421 signing", () => {
     const built = await buildRfc9421SigningMaterial({
       method: "GET",
       url: "https://api.example.test/v1/jobs/job:handcrafted",
-      credentialId: "credential:nmr-dev-ed25519",
+      credentialId: "credential:user:test-user:initial",
       nonce: NONCE,
       timestamps: TIMESTAMPS
     });
@@ -223,7 +223,7 @@ describe("RFC 9421 signing", () => {
     const input = {
       method: "PUT" as const,
       url: "https://api.example.test/v1/jobs/job:snapshot",
-      credentialId: "credential:nmr-dev-ed25519",
+      credentialId: "credential:user:test-user:initial",
       body,
       contentType: "application/json",
       nonce: NONCE,
@@ -279,7 +279,7 @@ describe("RFC 9421 signing", () => {
       const materialPromise = buildRfc9421SigningMaterial({
         method: "POST",
         url: "https://api.example.test/v1/jobs",
-        credentialId: "credential:nmr-dev-ed25519",
+        credentialId: "credential:user:test-user:initial",
         body: BODY,
         contentType: "application/json",
         nonce: NONCE
@@ -302,7 +302,7 @@ describe("RFC 9421 signing", () => {
     const material = await buildRfc9421SigningMaterial({
       method: "PUT",
       url: "https://api.example.test/v1/jobs/job:immutable",
-      credentialId: "credential:nmr-dev-ed25519",
+      credentialId: "credential:user:test-user:initial",
       body: BODY,
       contentType: "application/json",
       nonce: NONCE,
@@ -344,7 +344,7 @@ describe("RFC 9421 signing", () => {
     const material = await buildRfc9421SigningMaterial({
       method: "GET",
       url: "https://api.example.test/v1/jobs/job:invalid-key",
-      credentialId: "credential:nmr-dev-ed25519",
+      credentialId: "credential:user:test-user:initial",
       nonce: NONCE,
       timestamps: TIMESTAMPS
     });
@@ -369,7 +369,7 @@ describe("RFC 9421 signing", () => {
     const material = await buildRfc9421SigningMaterial({
       method: "GET",
       url: "https://api.example.test/v1/jobs/job:mismatched-credential",
-      credentialId: "credential:other-ed25519",
+      credentialId: "credential:user:other-user:initial",
       nonce: NONCE,
       timestamps: TIMESTAMPS
     });
@@ -385,7 +385,7 @@ describe("RFC 9421 signing", () => {
     const material = await buildRfc9421SigningMaterial({
       method: "GET",
       url: "https://api.example.test/v1/jobs/job:abc",
-      credentialId: "credential:nmr-dev-ed25519",
+      credentialId: "credential:user:test-user:initial",
       nonce: NONCE,
       timestamps: TIMESTAMPS
     });
@@ -424,7 +424,7 @@ describe("RFC 9421 signing", () => {
       buildRfc9421SigningMaterial({
         method: "GET",
         url: "http://api.example.test/v1/jobs/job:abc",
-        credentialId: "credential:nmr-dev-ed25519",
+        credentialId: "credential:user:test-user:initial",
         nonce: NONCE,
         timestamps: TIMESTAMPS
       })
@@ -434,7 +434,7 @@ describe("RFC 9421 signing", () => {
       buildRfc9421SigningMaterial({
         method: "PUT",
         url: "https://api.example.test/v1/jobs/job%3Aabc",
-        credentialId: "credential:nmr-dev-ed25519",
+        credentialId: "credential:user:test-user:initial",
         body: BODY,
         contentType: "application/json",
         nonce: NONCE,
@@ -446,7 +446,7 @@ describe("RFC 9421 signing", () => {
       buildRfc9421SigningMaterial({
         method: "GET",
         url: "https://api.example.test/v1/jobs/../job:abc",
-        credentialId: "credential:nmr-dev-ed25519",
+        credentialId: "credential:user:test-user:initial",
         nonce: NONCE,
         timestamps: TIMESTAMPS
       })
@@ -456,7 +456,7 @@ describe("RFC 9421 signing", () => {
       buildRfc9421SigningMaterial({
         method: "GET",
         url: "https://api.example.test/v1/jobs/%2e%2e/job:abc",
-        credentialId: "credential:nmr-dev-ed25519",
+        credentialId: "credential:user:test-user:initial",
         nonce: NONCE,
         timestamps: TIMESTAMPS
       })
@@ -466,7 +466,7 @@ describe("RFC 9421 signing", () => {
       buildRfc9421SigningMaterial({
         method: "GET",
         url: "https://api.example.test/v1\\..\\secret",
-        credentialId: "credential:nmr-dev-ed25519",
+        credentialId: "credential:user:test-user:initial",
         nonce: NONCE,
         timestamps: TIMESTAMPS
       })
@@ -476,7 +476,7 @@ describe("RFC 9421 signing", () => {
       buildRfc9421SigningMaterial({
         method: "GET",
         url: "https://api.example.test\\v1\\..\\secret",
-        credentialId: "credential:nmr-dev-ed25519",
+        credentialId: "credential:user:test-user:initial",
         nonce: NONCE,
         timestamps: TIMESTAMPS
       })
@@ -486,7 +486,7 @@ describe("RFC 9421 signing", () => {
       buildRfc9421SigningMaterial({
         method: "GET",
         url: "https://api.example.test/v1/jobs/job:abc#frag",
-        credentialId: "credential:nmr-dev-ed25519",
+        credentialId: "credential:user:test-user:initial",
         nonce: NONCE,
         timestamps: TIMESTAMPS
       })
@@ -500,7 +500,7 @@ describe("RFC 9421 signing", () => {
       buildRfc9421SigningMaterial({
         method: "get" as never,
         url: "https://api.example.test/v1/jobs/job:abc",
-        credentialId: "credential:nmr-dev-ed25519",
+        credentialId: "credential:user:test-user:initial",
         nonce: NONCE,
         timestamps: TIMESTAMPS
       })
@@ -522,7 +522,7 @@ describe("RFC 9421 signing", () => {
       buildRfc9421SigningMaterial({
         method: "GET",
         url: "https://api.example.test/v1/jobs/job:abc",
-        credentialId: "credential:nmr-dev-ed25519",
+        credentialId: "credential:user:test-user:initial",
         nonce: "A" as typeof NONCE,
         timestamps: TIMESTAMPS
       })
@@ -534,7 +534,7 @@ describe("RFC 9421 signing", () => {
       buildRfc9421SigningMaterial({
         method: "GET",
         url: "https://api.example.test/v1/jobs/job:abc",
-        credentialId: "credential:nmr-dev-ed25519",
+        credentialId: "credential:user:test-user:initial",
         nonce: NONCE,
         timestamps: {
           created: 10,

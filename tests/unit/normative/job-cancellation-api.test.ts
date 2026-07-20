@@ -17,7 +17,7 @@ const PATH = `/v1/jobs/${JOB_REF}/cancellation`;
 const REQUEST_URL = `https://api.example.test${PATH}`;
 const REQUEST = {
   ...(await signedTestPut(REQUEST_URL)),
-  expectedActorRef: "principal:nmr-dev",
+  expectedActorRef: "principal:user:test-user",
 };
 
 describe("Job cancellation API", () => {
@@ -154,7 +154,7 @@ describe("Job cancellation API", () => {
         cancellationResponse({
           httpStatus: 201,
           replayed: false,
-          actorRef: "principal:nmr-run"
+          actorRef: "principal:user:run-user"
         })
     },
     {
@@ -290,7 +290,7 @@ describe("Job cancellation API", () => {
 
 function cancellationBody({
   replayed,
-  actorRef = "principal:nmr-dev",
+  actorRef = "principal:user:test-user",
   jobRef = JOB_REF,
   requestFingerprint =
     `sha256:${"a".repeat(64)}`

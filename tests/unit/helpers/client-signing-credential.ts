@@ -4,14 +4,14 @@ MC4CAQAwBQYDK2VwBCIEIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f
 `;
 export const CLIENT_SIGNING_PUBLIC_KEY_SPKI_BASE64 =
   "MCowBQYDK2VwAyEAA6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=";
-export const CLIENT_SIGNING_CREDENTIAL_ID = "credential:nmr-dev-ed25519";
-export const CLIENT_SIGNING_PRINCIPAL_REF = "principal:nmr-dev";
+export const CLIENT_SIGNING_CREDENTIAL_ID = "credential:user:test-user:initial";
+export const CLIENT_SIGNING_PRINCIPAL_REF = "principal:user:test-user";
 
 export function clientSigningJson(
   overrides: Record<string, unknown> = {}
 ): string {
   return JSON.stringify({
-    schema_id: "nmr.authority_bootstrap.client_signing.v1",
+    schema_id: "nmr.user.private_signing_credential.v1",
     profile: "dev",
     principal_ref: CLIENT_SIGNING_PRINCIPAL_REF,
     credential_ref: CLIENT_SIGNING_CREDENTIAL_ID,
@@ -23,4 +23,3 @@ export function clientSigningJson(
 }
 
 export const CLIENT_SIGNING_JSON = clientSigningJson();
-

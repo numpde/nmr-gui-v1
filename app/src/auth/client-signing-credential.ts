@@ -12,37 +12,38 @@ import {
 import { isRecord } from "../protocol/object-shape";
 import { utf8ByteLength } from "../protocol/unicode";
 import {
-  isCredentialRef,
-  PROJECT_OWNER_SIGNING_CONTRACT,
+  matchesUserSigningIdentity,
+  USER_SIGNING_IMPORT_CONTRACT,
   type CredentialRef
-} from "./project-owner-signing-contract";
+} from "./user-signing-import-contract";
 
 export const CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES = 64 * 1024;
 
-const ERROR_MESSAGES = {
+const IMPORT_ERROR_PREFIX = "User signing credential import failed.";
+const ERROR_REASONS = {
   "document-too-large":
-    "Client-signing credential import failed.\nThe document exceeds the 64 KiB limit.",
+    "The document exceeds the 64 KiB limit.",
   "invalid-json":
-    "Client-signing credential import failed.\nThe input is not valid JSON.",
+    "The input is not valid JSON.",
   "invalid-document":
-    "Client-signing credential import failed.\nThe document does not match the required API schema.",
+    "The required user signing credential fields are missing or invalid.",
   "malformed-pem":
-    "Client-signing credential import failed.\nThe private signing key PEM is malformed.",
+    "The private signing key PEM is malformed.",
   "unsupported-algorithm":
-    "Client-signing credential import failed.\nThe document declares an unsupported signing algorithm.",
+    "The document declares an unsupported signing algorithm.",
   "unsupported-browser":
-    "Client-signing credential import failed.\nThis browser does not support Ed25519 Web Crypto.",
+    "This browser does not support Ed25519 Web Crypto.",
   "unusable-key":
-    "Client-signing credential import failed.\nThe supplied Ed25519 key material is unusable."
+    "The supplied Ed25519 key material is unusable."
 } as const;
 
-type ClientSigningImportErrorKind = keyof typeof ERROR_MESSAGES;
+type ClientSigningImportErrorKind = keyof typeof ERROR_REASONS;
 
 export class ClientSigningImportError extends Error {
   readonly kind: ClientSigningImportErrorKind;
 
   constructor(kind: ClientSigningImportErrorKind) {
-    super(ERROR_MESSAGES[kind]);
+    super(`${IMPORT_ERROR_PREFIX}\n${ERROR_REASONS[kind]}`);
     this.name = "ClientSigningImportError";
     this.kind = kind;
   }
@@ -82,7 +83,8 @@ export async function importClientSigningJson(
       credentialId: validated.credentialId,
       ignoredDocumentKeys: Object.freeze(
         Object.keys(document).filter(
-          (key) => !PROJECT_OWNER_SIGNING_CONTRACT.documentKeys.includes(key)
+          (key) =>
+            !USER_SIGNING_IMPORT_CONTRACT.consumedDocumentKeys.includes(key)
         )
       ),
       principalRef: validated.principalRef,
@@ -140,22 +142,24 @@ function validateClientSigningDocument(
   document: Record<string, unknown>
 ): ClientSigningDocument {
   if (
-    !PROJECT_OWNER_SIGNING_CONTRACT.documentKeys.every((key) => key in document) ||
-    document.schema_id !== PROJECT_OWNER_SIGNING_CONTRACT.schemaId
+    !USER_SIGNING_IMPORT_CONTRACT.consumedDocumentKeys.every(
+      (key) => key in document
+    ) ||
+    document.schema_id !== USER_SIGNING_IMPORT_CONTRACT.schemaId
   ) {
     throw new ClientSigningImportError("invalid-document");
   }
   if (typeof document.algorithm !== "string") {
     throw new ClientSigningImportError("invalid-document");
   }
-  if (document.algorithm !== PROJECT_OWNER_SIGNING_CONTRACT.algorithm) {
+  if (document.algorithm !== USER_SIGNING_IMPORT_CONTRACT.algorithm) {
     throw new ClientSigningImportError("unsupported-algorithm");
   }
-  if (
-    typeof document.principal_ref !== "string" ||
-    document.principal_ref.length === 0 ||
-    !isCredentialRef(document.credential_ref)
-  ) {
+  const identity = {
+    credentialRef: document.credential_ref,
+    principalRef: document.principal_ref
+  };
+  if (!matchesUserSigningIdentity(identity)) {
     throw new ClientSigningImportError("invalid-document");
   }
   if (
@@ -172,8 +176,8 @@ function validateClientSigningDocument(
   }
 
   return {
-    credentialId: document.credential_ref,
-    principalRef: document.principal_ref,
+    credentialId: identity.credentialRef,
+    principalRef: identity.principalRef,
     privateKeyPem: document.private_key_pkcs8_pem,
     publicKeyBase64: document.public_key_spki_der_b64
   };

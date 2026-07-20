@@ -12,7 +12,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 const updater = "/repo/docker/operations/update-api-contract.mjs";
-const signingSchemaName = "project_owner_private_signing.v1.schema.json";
+const signingSchemaName = "user_private_signing.v1.schema.json";
 const temporaryRoots: string[] = [];
 
 function directories(): { input: string; output: string } {
@@ -32,7 +32,7 @@ function writeValidInput(input: string): {
   const publicContract = '{\n  "openapi": "3.1.1",\n  "info": {}\n}\n';
   const signingSchema = [
     "{",
-    '  "$id": "nmr.authority_bootstrap.client_signing.v1",',
+    '  "$id": "nmr.user.private_signing_credential.v1",',
     '  "$schema": "https://json-schema.org/draft/2020-12/schema"',
     "}",
     ""
@@ -76,7 +76,7 @@ describe("API contract updater", () => {
       replace(input: string) {
         writeFileSync(path.join(input, signingSchemaName), '{"$id":"wrong"}');
       },
-      message: "Project-owner signing schema must publish the expected v1 identity and dialect."
+      message: "User signing schema must publish the expected v1 identity and dialect."
     }
   ])("rejects an invalid $artifact before writing output", ({ replace, message }) => {
     const { input, output } = directories();

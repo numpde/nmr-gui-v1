@@ -146,11 +146,11 @@ trap 'exit 143' TERM
 api_repo="$(mktemp -d)"
 mkdir -p \
   "$api_repo/nmr_api/public/openapi" \
-  "$api_repo/nmr_api/security/project_owner_private_signing_schema"
+  "$api_repo/nmr_api/security/user_private_signing_schema"
 cp api-contract/nmr_api_public.v1.json \
   "$api_repo/nmr_api/public/openapi/openapi.v1.json"
-cp api-contract/project_owner_private_signing.v1.schema.json \
-  "$api_repo/nmr_api/security/project_owner_private_signing_schema/project_owner_private_signing.v1.schema.json"
+cp api-contract/user_private_signing.v1.schema.json \
+  "$api_repo/nmr_api/security/user_private_signing_schema/user_private_signing.v1.schema.json"
 git -C "$api_repo" init --quiet --initial-branch=main
 git -C "$api_repo" add -- nmr_api
 git -C "$api_repo" \

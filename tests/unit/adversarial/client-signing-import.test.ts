@@ -5,7 +5,7 @@ import {
   importClientSigningJson,
   type ClientSigningSubtleCrypto
 } from "../../../src/auth/client-signing-credential";
-import { PROJECT_OWNER_SIGNING_CONTRACT } from "../../../src/auth/project-owner-signing-contract";
+import { USER_SIGNING_IMPORT_CONTRACT } from "../../../src/auth/user-signing-import-contract";
 import {
   decodeBase64Der,
   decodePrivateKeyPem,
@@ -24,10 +24,10 @@ const SECRET_CANDIDATE = "SUPER-SECRET-PEM-CANDIDATE";
 const INJECTED_EXCEPTION_TEXT = "secret underlying crypto exception";
 
 const BASE_DOCUMENT = {
-  schema_id: "nmr.authority_bootstrap.client_signing.v1",
+  schema_id: "nmr.user.private_signing_credential.v1",
   profile: "dev",
-  principal_ref: "principal:nmr-dev",
-  credential_ref: "credential:nmr-dev-ed25519",
+  principal_ref: "principal:user:test-user",
+  credential_ref: "credential:user:test-user:initial",
   algorithm: "ed25519",
   private_key_pkcs8_pem: PRIVATE_KEY_PEM,
   public_key_spki_der_b64: PUBLIC_KEY_SPKI_BASE64
@@ -189,17 +189,24 @@ describe("client signing credential import adversarial behavior", () => {
       "invalid-document"
     );
     await expectImportError(
+      documentWith({ principal_ref: "principal:user:other-user" }),
+      "invalid-document",
+      null
+    );
+    await expectImportError(
       documentWith({ credential_ref: "not-a-credential-reference" }),
-      "invalid-document"
+      "invalid-document",
+      null
     );
     await expectImportError(
       documentWith({
         credential_ref:
           "credential:" + "a".repeat(
-            PROJECT_OWNER_SIGNING_CONTRACT.credentialRef.maxLength
+            USER_SIGNING_IMPORT_CONTRACT.credentialRef.maxLength
           )
       }),
-      "invalid-document"
+      "invalid-document",
+      null
     );
     await expectImportError(
       documentWith({ principal_ref: 42 }),

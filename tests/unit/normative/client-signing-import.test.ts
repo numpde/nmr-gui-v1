@@ -36,7 +36,7 @@ describe("client signing credential import", () => {
 
     expect(clientSigningDocumentFitsByteLimit(atLimit)).toBe(true);
     await expect(importClientSigningJson(atLimit)).resolves.toMatchObject({
-      credentialId: "credential:nmr-dev-ed25519"
+      credentialId: "credential:user:test-user:initial"
     });
 
     const overLimit = `${atLimit}x`;
@@ -58,9 +58,9 @@ describe("client signing credential import", () => {
     const imported = await importClientSigningJson(clientSigningJson());
 
     expect(imported).toMatchObject({
-      credentialId: "credential:nmr-dev-ed25519",
+      credentialId: "credential:user:test-user:initial",
       ignoredDocumentKeys: ["profile"],
-      principalRef: "principal:nmr-dev",
+      principalRef: "principal:user:test-user",
       publicKeyFingerprint: EXPECTED_FINGERPRINT
     });
     expect(imported.signingKey).toMatchObject({
@@ -73,11 +73,11 @@ describe("client signing credential import", () => {
   });
 
   it("preserves the API credential reference and supports actual signing", async () => {
-    const credentialRef = "credential:nmr-run-ed25519";
+    const credentialRef = "credential:user:run-user:initial";
     const credential: ImportedSigningCredential = await importClientSigningJson(
       clientSigningJson({
         profile: "run",
-        principal_ref: "principal:nmr-run",
+        principal_ref: "principal:user:run-user",
         credential_ref: credentialRef
       })
     );
@@ -98,7 +98,7 @@ describe("client signing credential import", () => {
     );
 
     expect(credential.credentialId).toBe(credentialRef);
-    expect(credential.principalRef).toBe("principal:nmr-run");
+    expect(credential.principalRef).toBe("principal:user:run-user");
     expect(signature).toHaveLength(64);
     await expect(
       globalThis.crypto.subtle.verify(
@@ -113,15 +113,15 @@ describe("client signing credential import", () => {
   it("imports consumed fields without owning deployment metadata", async () => {
     const imported = await importClientSigningJson(clientSigningJson({
       profile: "dev-local",
-      principal_ref: "principal:nmr-dev-local",
-      credential_ref: "credential:nmr-dev-local-ed25519",
+      principal_ref: "principal:user:local-user",
+      credential_ref: "credential:user:local-user:initial",
       issued_for: "local edge"
     }));
 
     expect(imported).toMatchObject({
-      credentialId: "credential:nmr-dev-local-ed25519",
+      credentialId: "credential:user:local-user:initial",
       ignoredDocumentKeys: ["profile", "issued_for"],
-      principalRef: "principal:nmr-dev-local"
+      principalRef: "principal:user:local-user"
     });
   });
 

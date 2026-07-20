@@ -6,7 +6,7 @@
 
 !api-contract/
 !api-contract/nmr_api_public.v1.json
-!api-contract/project_owner_private_signing.v1.schema.json
+!api-contract/user_private_signing.v1.schema.json
 
 !app/
 !app/index.html

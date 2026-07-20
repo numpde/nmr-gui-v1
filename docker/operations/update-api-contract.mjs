@@ -3,7 +3,7 @@ import path from "node:path";
 
 const PUBLIC_SOURCE = "openapi.v1.json";
 const PUBLIC_SNAPSHOT = "nmr_api_public.v1.json";
-const SIGNING_SCHEMA = "project_owner_private_signing.v1.schema.json";
+const SIGNING_SCHEMA = "user_private_signing.v1.schema.json";
 
 function readJson(directory, filename, label) {
   const sourcePath = path.join(directory, filename);
@@ -33,16 +33,16 @@ function updateApiContract(inputDirectory, outputDirectory) {
   const signingContract = readJson(
     inputDirectory,
     SIGNING_SCHEMA,
-    "Project-owner signing schema"
+    "User signing schema"
   );
   if (
     signingContract.value.$id !==
-      "nmr.authority_bootstrap.client_signing.v1" ||
+      "nmr.user.private_signing_credential.v1" ||
     signingContract.value.$schema !==
       "https://json-schema.org/draft/2020-12/schema"
   ) {
     throw new Error(
-      "Project-owner signing schema must publish the expected v1 identity and dialect."
+      "User signing schema must publish the expected v1 identity and dialect."
     );
   }
 
