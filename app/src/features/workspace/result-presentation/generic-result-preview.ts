@@ -21,15 +21,11 @@ export type PreparedResultPreview =
       formattedJson: BoundedResultText;
     }>;
 
-/** Prepare bounded syntax views without assigning meaning to provider bytes. */
-export function prepareResultPreview(bytes: Uint8Array): PreparedResultPreview {
-  let decoded: string;
-  try {
-    // Preserve an initial BOM as text evidence instead of silently removing it.
-    decoded = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
-      bytes
-    );
-  } catch {
+/** Prepare bounded syntax views without assigning meaning to provider text. */
+export function prepareResultPreview(
+  decoded: string | undefined
+): PreparedResultPreview {
+  if (decoded === undefined) {
     return Object.freeze({ kind: "non-text" });
   }
 

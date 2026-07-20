@@ -4,14 +4,17 @@ import {
   prepareResultPreview,
   RESULT_PREVIEW_CODE_UNIT_BUDGET
 } from "../../../src/features/workspace/result-presentation/generic-result-preview";
+import { decodeUtf8ResultText } from "../../../src/features/workspace/result-presentation/result-text";
 
 const bytes = (value: string) => new TextEncoder().encode(value);
+const resultPreview = (value: Uint8Array) =>
+  prepareResultPreview(decodeUtf8ResultText(value));
 
 describe("generic result preview", () => {
   it("offers original and lexeme-preserving formatted views for strict JSON", () => {
     const source =
       '{ "large": 9007199254740993, "number": -0.20e+03, "escape": "\\u0061" }\n';
-    const preview = prepareResultPreview(bytes(source));
+    const preview = resultPreview(bytes(source));
 
     expect(preview.kind).toBe("json");
     if (preview.kind !== "json") throw new Error("Expected JSON preview.");
@@ -24,7 +27,7 @@ describe("generic result preview", () => {
   it.each(["null", '"value"', "42", "false", "[]", "{}"]) (
     "offers both views for strict JSON scalar or container %s",
     (source) => {
-      expect(prepareResultPreview(bytes(source)).kind).toBe("json");
+      expect(resultPreview(bytes(source)).kind).toBe("json");
     }
   );
 
@@ -32,7 +35,7 @@ describe("generic result preview", () => {
     '{"same":1,"same":2}',
     '{"unfinished":true'
   ])("keeps non-strict JSON-shaped UTF-8 as original text", (source) => {
-    const preview = prepareResultPreview(bytes(source));
+    const preview = resultPreview(bytes(source));
 
     expect(preview.kind).toBe("text");
     if (preview.kind !== "text") throw new Error("Expected text preview.");
@@ -40,7 +43,7 @@ describe("generic result preview", () => {
   });
 
   it("keeps a UTF-8 BOM out of JSON admission and makes it visible", () => {
-    const preview = prepareResultPreview(bytes("\uFEFF{\"value\":1}"));
+    const preview = resultPreview(bytes("\uFEFF{\"value\":1}"));
 
     expect(preview.kind).toBe("text");
     if (preview.kind !== "text") throw new Error("Expected text preview.");
@@ -48,14 +51,14 @@ describe("generic result preview", () => {
   });
 
   it("does not present invalid UTF-8 as text", () => {
-    expect(prepareResultPreview(new Uint8Array([0xff, 0x00, 0x61]))).toEqual({
+    expect(resultPreview(new Uint8Array([0xff, 0x00, 0x61]))).toEqual({
       kind: "non-text"
     });
   });
 
   it("preserves Unicode while exposing non-printing direction controls", () => {
     const source = "left\tright\u202Ehidden\r\nnext 🧪";
-    const preview = prepareResultPreview(bytes(source));
+    const preview = resultPreview(bytes(source));
 
     expect(preview.kind).toBe("text");
     if (preview.kind !== "text") throw new Error("Expected text preview.");
@@ -65,10 +68,10 @@ describe("generic result preview", () => {
   });
 
   it("bounds original text without splitting a supplementary character", () => {
-    const exact = prepareResultPreview(
+    const exact = resultPreview(
       bytes("a".repeat(RESULT_PREVIEW_CODE_UNIT_BUDGET))
     );
-    const splitBoundary = prepareResultPreview(
+    const splitBoundary = resultPreview(
       bytes("a".repeat(RESULT_PREVIEW_CODE_UNIT_BUDGET - 1) + "🧪")
     );
 
@@ -90,7 +93,7 @@ describe("generic result preview", () => {
 
   it("bounds formatted output while admitting the complete strict JSON input", () => {
     const depth = 1_000;
-    const preview = prepareResultPreview(
+    const preview = resultPreview(
       bytes("[".repeat(depth) + "0" + "]".repeat(depth))
     );
 

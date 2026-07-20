@@ -772,6 +772,7 @@ describe("repository shape", () => {
   it("keeps app source ownership under reviewed top-level folders", () => {
     const allowedSourceRoots = [
       "api",
+      "assets",
       "auth",
       "config",
       "diagnostics",

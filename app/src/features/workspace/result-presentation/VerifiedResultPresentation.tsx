@@ -12,6 +12,8 @@ import {
   type ResultPreviewKind
 } from "./generic-result-preview";
 import { formatByteCount } from "../../../ui/format-byte-count";
+import { decodeUtf8ResultText } from "./result-text";
+import { SmilesPostprocessing } from "./SmilesPostprocessing";
 
 export function VerifiedResultPresentation({
   response,
@@ -27,7 +29,8 @@ export function VerifiedResultPresentation({
     }
     return canonicalBase64Bytes(canonical);
   }, [response.canonicalResultBase64, response.resultByteLength]);
-  const preview = useMemo(() => prepareResultPreview(bytes), [bytes]);
+  const resultText = useMemo(() => decodeUtf8ResultText(bytes), [bytes]);
+  const preview = useMemo(() => prepareResultPreview(resultText), [resultText]);
   const sourceKey = `${response.analysisResultRef}:${response.resultFingerprint}`;
   const [choice, setChoice] = useState<Readonly<{
     sourceKey: string;
@@ -94,6 +97,7 @@ export function VerifiedResultPresentation({
           Download exact result
         </a>
       )}
+      <SmilesPostprocessing key={sourceKey} text={resultText} />
     </div>
   );
 }
