@@ -13,6 +13,7 @@ import { requireAnalysisResultRef } from "../../../src/api/analysis-result-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import { signedTestGet } from "../helpers/signed-request";
 import { testResultSchemaId } from "../helpers/result-schema-id";
+import { testCanonicalBase64 } from "../helpers/canonical-base64";
 
 const apiClient = createApiClient({ nmrApiOrigin: "https://api.example.test" });
 const RESULT_REF = requireAnalysisResultRef(
@@ -85,12 +86,13 @@ describe("Job AnalysisResult read API boundary", () => {
       response: {
         schemaId: JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
         ...expected,
-        canonicalResultBase64: "aGVsbG8="
+        canonicalResultBase64: testCanonicalBase64("aGVsbG8=")
       }
     });
     if (result.status !== "success") throw new Error("Expected result read.");
     expect(Object.isFrozen(result)).toBe(true);
     expect(Object.isFrozen(result.response)).toBe(true);
+    expect(Object.isFrozen(result.response.canonicalResultBase64)).toBe(true);
   });
 
   it.each([

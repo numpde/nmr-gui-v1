@@ -107,6 +107,7 @@ import {
 } from "../helpers/list-cursor-token";
 import { testResultSchemaId } from "../helpers/result-schema-id";
 import { testJobSpecification } from "../helpers/job-specification";
+import { testCanonicalBase64 } from "../helpers/canonical-base64";
 import type { JobListCursorToken } from "../../../src/api/list-cursor-token";
 import { requireProjectRef } from "../../../src/api/project-ref";
 import { RequestInputError } from "../../../src/api/request-input-error";
@@ -6422,7 +6423,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.queryByLabelText(/job:second/)).toBeNull();
   });
 
-  it("signs result list/read requests and exposes only verified content", async () => {
+  it("exposes result content only after the byte check succeeds", async () => {
     const user = userEvent.setup();
     const specification = testJobSpecification("13 C atoms; proton spectrum");
     const listed = await jobItemWithSpecification("job:first", specification);
@@ -6470,7 +6471,7 @@ describe("NMR workspace credential and signed workflows", () => {
         resultFingerprint: resultItem.resultFingerprint,
         resultByteLength: 7,
         createdAt: resultItem.createdAt,
-        canonicalResultBase64: "eyJ4IjoxfQ=="
+        canonicalResultBase64: testCanonicalBase64("eyJ4IjoxfQ==")
       }
     }));
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
@@ -6824,7 +6825,7 @@ describe("NMR workspace credential and signed workflows", () => {
         resultFingerprint: listedResult.resultFingerprint,
         resultByteLength: listedResult.resultByteLength,
         createdAt: listedResult.createdAt,
-        canonicalResultBase64: "eyJ4IjoxfQ=="
+        canonicalResultBase64: testCanonicalBase64("eyJ4IjoxfQ==")
       }
     };
     let finishPage!: (result: JobAnalysisResultListResult) => void;
@@ -6907,7 +6908,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await screen.findByText("Refresh failed.");
   });
 
-  it("retains verified result metadata when a full refresh fails", async () => {
+  it("retains result metadata when a full refresh fails", async () => {
     const user = userEvent.setup();
     const resultRef = testAnalysisResultRef("d".repeat(64));
     const listedResult = { analysisResultRef: resultRef, providerRef: testProviderRef("provider:one"), resultSchemaId: testResultSchemaId("nmr.result.v1"), resultFingerprint: FINGERPRINT, resultByteLength: 7, createdAt: "2026-07-13T10:00:00Z" };
