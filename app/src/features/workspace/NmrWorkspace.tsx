@@ -3005,8 +3005,8 @@ export function NmrWorkspace({
       },
       fail: (phase, error) => {
         const message = phase === "preparation"
-          ? safeSignedActionError(error, "Accepted results could not be requested.")
-          : "Accepted results could not be requested.";
+          ? safeSignedActionError(error, "Results could not be requested.")
+          : "Results could not be requested.";
         publishAnalysisResults(
           analysisResultListUpdateFromResult(
             { status: "error", message },
@@ -5414,7 +5414,7 @@ function JobCancellationPanel({
           <p id="job-cancellation-confirmation-description">
             Cancel <strong>{state.intent.jobRef}</strong>? Cancellation is permanent.
             It prevents new productive provider work but does not stop a provider
-            process already running or remove accepted results.
+            process already running or remove existing results.
           </p>
           <button
             type="button"
@@ -5709,13 +5709,13 @@ function JobListResultView({
         {jobList.status === "running" && jobList.loadingCursor !== undefined
           ? `Loading more Jobs; ${response?.jobs.length ?? 0} shown.`
           : jobList.status === "running"
-            ? `Refreshing Jobs; ${response?.jobs.length ?? 0} previously verified shown.`
+            ? `Refreshing Jobs; ${response?.jobs.length ?? 0} already shown.`
             : failureMessage !== null &&
                 response !== null &&
                 pageTarget?.kind === "continuation"
               ? `${response.jobs.length} Job${response.jobs.length === 1 ? "" : "s"} shown; the next page has not loaded.`
               : failureMessage !== null && response !== null
-              ? `Refresh failed; ${response.jobs.length} previously verified Job${response.jobs.length === 1 ? "" : "s"} shown.`
+              ? `Refresh failed; ${response.jobs.length} previously loaded Job${response.jobs.length === 1 ? "" : "s"} shown.`
               : `${response?.jobs.length ?? 0} Job${response?.jobs.length === 1 ? "" : "s"} shown.`}
       </p>
       {response !== null && response.jobs.length > 0 ? (

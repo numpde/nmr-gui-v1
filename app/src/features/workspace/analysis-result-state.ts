@@ -253,7 +253,7 @@ export function analysisResultListUpdateFromResult(
         cause: "aggregation-conflict" as const,
         responseStatus: result.httpStatus,
         message:
-          "Conflicting metadata was returned for a previously verified AnalysisResult."
+          "The API returned different metadata for an AnalysisResult already shown. Refresh the Job before opening results again."
       };
       return {
         state: {

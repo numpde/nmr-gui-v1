@@ -22,7 +22,7 @@ import {
   type AnalysisResultReadTarget,
   type AnalysisResultReadState
 } from "./analysis-result-state";
-import { VerifiedResultPresentation } from "./result-presentation/VerifiedResultPresentation";
+import { ResultPresentation } from "./result-presentation/ResultPresentation";
 
 export function AnalysisResultsPanel({
   currentJobScope,
@@ -114,10 +114,10 @@ export function AnalysisResultsPanel({
     <section className="analysis-results-panel" aria-label="Analysis results">
       <div className="analysis-results-heading">
         <div>
-          <h3>Accepted results</h3>
+          <h3>Available results</h3>
           <p id="analysis-results-scope-status">
             {selectedJobRef === null
-              ? "Select a Job to inspect accepted results."
+              ? "Select a Job to inspect its results."
               : disabled
                 ? "Wait for the Jobs refresh to finish before checking results."
               : <>Selected Job: <strong>{selectedJobRef}</strong></>}
@@ -170,18 +170,18 @@ export function AnalysisResultsPanel({
       {visibleListState.status === "idle" ? (
         <p role="status">Results have not been checked.</p>
       ) : visibleListState.status === "running" && results.length === 0 ? (
-        <p role="status">Checking for accepted results.</p>
+        <p role="status">Checking for results.</p>
       ) : visibleListState.status === "success" && results.length === 0 ? (
-        <p role="status">No accepted results yet.</p>
+        <p role="status">No results yet.</p>
       ) : visibleListState.status === "error" && results.length === 0 ? null : (
         <>
           <p role="status">
             {visibleListState.status === "running" &&
             visibleListState.loadingCursor !== undefined
-              ? `Loading more accepted results; ${results.length} shown.`
+              ? `Loading more results; ${results.length} shown.`
               : visibleListState.status === "running"
-                ? `Refreshing accepted results; ${results.length} previously verified shown.`
-              : `${results.length} accepted result${results.length === 1 ? "" : "s"} shown.`}
+                ? `Refreshing results; ${results.length} already shown.`
+              : `${results.length} result${results.length === 1 ? "" : "s"} shown.`}
           </p>
           <ul className="analysis-result-list">
             {results.map((result) => (
@@ -190,13 +190,13 @@ export function AnalysisResultsPanel({
                   <dl>
                     <div><dt>Created</dt><dd><RelativeTime timestamp={result.createdAt} /></dd></div>
                     <div><dt>Provider</dt><dd>{result.providerRef}</dd></div>
-                    <div><dt>Schema</dt><dd>{result.resultSchemaId}</dd></div>
+                    <div><dt>Schema ID</dt><dd>{result.resultSchemaId}</dd></div>
                     <div><dt>Size</dt><dd>{formatByteCount(result.resultByteLength)}</dd></div>
                   </dl>
                   <button
                     type="button"
                     className="secondary-button"
-                    aria-label={`Open result ${result.analysisResultRef} from ${result.providerRef}`}
+                    aria-label={`View result ${result.analysisResultRef} from ${result.providerRef}`}
                     disabled={
                       disabled ||
                       visibleReadState.status === "running" ||
@@ -210,11 +210,11 @@ export function AnalysisResultsPanel({
                       onOpen(target);
                     }}
                   >
-                    Open result
+                    View result
                   </button>
                 </div>
                 <details>
-                  <summary>Result identity and fingerprint</summary>
+                  <summary>Result reference and checksum</summary>
                   <dl>
                     <div>
                       <dt>Result reference</dt>
@@ -301,7 +301,7 @@ function ResultReadView({
 }) {
   if (state.status === "idle") return null;
   if (state.status === "running") {
-    return <p role="status">Reading and verifying selected result.</p>;
+    return <p role="status">Loading result and checking its bytes.</p>;
   }
   if (state.status === "error") {
     return (
@@ -326,6 +326,6 @@ function ResultReadView({
     );
   }
   return (
-    <VerifiedResultPresentation response={state.response} statusRef={statusRef} />
+    <ResultPresentation response={state.response} statusRef={statusRef} />
   );
 }

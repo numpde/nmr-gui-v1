@@ -25,11 +25,11 @@ type ComparisonState =
     }>;
 
 const SAME_STRUCTURE_DESCRIPTION =
-  "Same structure, including specified stereochemistry";
+  "Browser parser match, including specified stereochemistry";
 const SAME_WITHOUT_STEREO_DESCRIPTION =
-  "Same structure when stereochemistry is ignored";
+  "Browser parser match when stereochemistry is ignored";
 
-export function SmilesPostprocessing({
+export function SmilesBrowserTools({
   text
 }: {
   text: string | undefined;
@@ -97,23 +97,24 @@ export function SmilesPostprocessing({
 
   return (
     <section className="result-postprocessing" aria-labelledby={headingId}>
-      <h5 id={headingId}>Postprocessing</h5>
+      <h4 id={headingId}>Browser tools</h4>
       {candidates === undefined ? (
-        <p>SMILES-like strings can only be detected in UTF-8 text results.</p>
+        <p>SMILES-like text can only be detected in UTF-8 text results.</p>
       ) : candidates.values.length === 0 ? (
-        <p>No SMILES-like strings detected.</p>
+        <p>No SMILES-like text detected.</p>
       ) : (
         <>
           <p>
-            Possible SMILES found in the result. Detection, comparison, and
-            depiction are browser aids, not chemical validation.
+            SMILES-like text detected. These comparisons and drawings are
+            generated in this browser; they do not validate the chemistry or
+            the result.
           </p>
           <div className="smiles-postprocessing-layout">
             <section
               className="smiles-candidate-pane"
               aria-labelledby={candidateHeadingId}
             >
-              <h6 id={candidateHeadingId}>Possible SMILES</h6>
+              <h5 id={candidateHeadingId}>SMILES-like text</h5>
               <ol
                 className="smiles-candidate-list"
                 aria-labelledby={candidateHeadingId}
@@ -152,7 +153,7 @@ export function SmilesPostprocessing({
                 {currentComparison === undefined ||
                 currentComparison.status === "loading" ? (
                   <p className="message-hint" role="status">
-                    Comparing candidate structures.
+                    Comparing parsed structures.
                   </p>
                 ) : currentComparison.status === "unavailable" ? (
                   <p className="message-warning" role="status">
@@ -173,8 +174,8 @@ export function SmilesPostprocessing({
                 className="molecule-depiction molecule-depiction-placeholder"
                 aria-labelledby={emptyDepictionHeadingId}
               >
-                <h6 id={emptyDepictionHeadingId}>Molecular structure</h6>
-                <p className="message-hint">Select a candidate to depict it.</p>
+                <h5 id={emptyDepictionHeadingId}>Structure preview</h5>
+                <p className="message-hint">Select a candidate to draw it.</p>
               </section>
             ) : (
               <MoleculeStructure
@@ -245,14 +246,14 @@ function candidateLabel(
   }
   if (compared.relations.sameStructure.length > 0) {
     parts.push(
-      `Browser comparison: ${SAME_STRUCTURE_DESCRIPTION}: ${formatOrdinalReferences(
+      `${SAME_STRUCTURE_DESCRIPTION}: ${formatOrdinalReferences(
         compared.relations.sameStructure
       )}`
     );
   }
   if (compared.relations.sameWithoutStereo.length > 0) {
     parts.push(
-      `Browser comparison: ${SAME_WITHOUT_STEREO_DESCRIPTION}: ${formatOrdinalReferences(
+      `${SAME_WITHOUT_STEREO_DESCRIPTION}: ${formatOrdinalReferences(
         compared.relations.sameWithoutStereo
       )}`
     );
@@ -309,7 +310,7 @@ function MoleculeStructure({ smiles }: { smiles: string }) {
 
   return (
     <section className="molecule-depiction" aria-labelledby={labelId}>
-      <h6 id={labelId}>Molecular structure</h6>
+      <h5 id={labelId}>Structure preview</h5>
       <code>{smiles}</code>
       <svg
         ref={svgRef}
@@ -326,11 +327,11 @@ function MoleculeStructure({ smiles }: { smiles: string }) {
         </p>
       ) : state.status === "candidate-error" ? (
         <p className="message-warning" role="status">
-          The molecule renderer could not interpret this candidate.
+          The structure preview could not interpret this candidate.
         </p>
       ) : state.status === "renderer-error" ? (
         <p className="message-error" role="alert">
-          The molecule renderer could not be loaded.
+          The structure preview could not be loaded.
         </p>
       ) : null}
     </section>
