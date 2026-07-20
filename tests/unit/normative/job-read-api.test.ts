@@ -129,6 +129,26 @@ describe("Job-read API", () => {
     ).resolves.toMatchObject({ status: "malformed-success", httpStatus: 200 });
   });
 
+  it("rejects a non-200 success status before fingerprint processing", async () => {
+    const digestSpy = vi.spyOn(globalThis.crypto.subtle, "digest");
+    try {
+      await expect(runJobRead(
+        request(),
+        vi.fn(async () => jsonResponse({
+          schema_id: JOB_READ_RESPONSE_SCHEMA_ID,
+          job: JOB,
+          specification: SPECIFICATION
+        }, 206))
+      )).resolves.toMatchObject({
+        status: "malformed-success",
+        httpStatus: 206
+      });
+      expect(digestSpy).not.toHaveBeenCalled();
+    } finally {
+      digestSpy.mockRestore();
+    }
+  });
+
   it("reports local fingerprint verification failure without blaming the API", async () => {
     const digestSpy = vi
       .spyOn(globalThis.crypto.subtle, "digest")

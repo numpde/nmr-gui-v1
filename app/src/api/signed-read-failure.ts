@@ -14,6 +14,12 @@ export type SignedReadFailure =
   | { status: "response-too-large"; httpStatus: number; message: string }
   | { status: "network-error"; message: string };
 
+export type SignedReadResponseProcessingFailure = Readonly<{
+  status: "response-processing-failure";
+  httpStatus: 200;
+  message: string;
+}>;
+
 export type SignedReadFailureMessages = Readonly<{
   malformedResponseTitle: string;
   timeout: string;
@@ -62,6 +68,16 @@ export function malformedSignedReadFailure(
     status: "malformed-success",
     httpStatus,
     problem: Object.freeze({ status: httpStatus, title })
+  });
+}
+
+export function signedReadResponseProcessingFailure(
+  message: string
+): SignedReadResponseProcessingFailure {
+  return Object.freeze({
+    status: "response-processing-failure",
+    httpStatus: 200,
+    message
   });
 }
 

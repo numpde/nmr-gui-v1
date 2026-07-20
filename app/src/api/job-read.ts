@@ -25,7 +25,9 @@ import {
 import {
   malformedSignedReadFailure,
   mapSignedReadFailure,
+  signedReadResponseProcessingFailure,
   type SignedReadFailure,
+  type SignedReadResponseProcessingFailure,
   type SignedReadFailureMessages
 } from "./signed-read-failure";
 
@@ -41,11 +43,7 @@ export type JobReadSuccess = Readonly<{
 
 export type JobReadResult =
   | { status: "success"; httpStatus: 200; response: JobReadSuccess }
-  | {
-      status: "response-processing-failure";
-      httpStatus: number;
-      message: string;
-    }
+  | SignedReadResponseProcessingFailure
   | SignedReadFailure;
 
 const FAILURE_MESSAGES = {
@@ -107,7 +105,9 @@ async function decodeJobReadSuccess(
     );
   } catch (error) {
     if (error instanceof Sha256FingerprintUnavailableError) {
-      return responseProcessingFailure(httpStatus);
+      return signedReadResponseProcessingFailure(
+        "This client could not verify the selected Job's analysis-input fingerprint. Try loading the analysis input again."
+      );
     }
     throw error;
   }
@@ -130,13 +130,4 @@ function malformedSuccess(httpStatus: number): JobReadResult {
     httpStatus,
     FAILURE_MESSAGES.malformedResponseTitle
   );
-}
-
-function responseProcessingFailure(httpStatus: number): JobReadResult {
-  return {
-    status: "response-processing-failure",
-    httpStatus,
-    message:
-      "This client could not verify the selected Job's analysis-input fingerprint. Try loading the analysis input again."
-  };
 }

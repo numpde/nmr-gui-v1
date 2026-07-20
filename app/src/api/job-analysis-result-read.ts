@@ -31,7 +31,9 @@ import {
 import {
   malformedSignedReadFailure,
   mapSignedReadFailure,
+  signedReadResponseProcessingFailure,
   type SignedReadFailure,
+  type SignedReadResponseProcessingFailure,
   type SignedReadFailureMessages
 } from "./signed-read-failure";
 import {
@@ -66,11 +68,7 @@ export type JobAnalysisResultReadResult =
       httpStatus: 200;
       response: JobAnalysisResultReadSuccess;
     }
-  | {
-      status: "response-processing-failure";
-      httpStatus: number;
-      message: string;
-    }
+  | SignedReadResponseProcessingFailure
   | SignedReadFailure;
 
 const FAILURE_MESSAGES = {
@@ -157,7 +155,9 @@ async function decodeSuccess(
     fingerprint = await sha256Fingerprint(canonicalResultBytes);
   } catch (error) {
     if (error instanceof Sha256FingerprintUnavailableError) {
-      return responseProcessingFailure(httpStatus);
+      return signedReadResponseProcessingFailure(
+        "This client could not verify the selected result fingerprint. Retry the result read."
+      );
     }
     throw error;
   }
@@ -182,15 +182,4 @@ async function decodeSuccess(
 
 function malformedSuccess(httpStatus: number): JobAnalysisResultReadResult {
   return malformedSignedReadFailure(httpStatus, FAILURE_MESSAGES.malformedResponseTitle);
-}
-
-function responseProcessingFailure(
-  httpStatus: number
-): JobAnalysisResultReadResult {
-  return {
-    status: "response-processing-failure",
-    httpStatus,
-    message:
-      "This client could not verify the selected result fingerprint. Retry the result read."
-  };
 }

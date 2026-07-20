@@ -123,6 +123,29 @@ describe("Job AnalysisResult read API boundary", () => {
     )).resolves.toMatchObject({ status: "malformed-success", httpStatus: 200 });
   });
 
+  it("rejects a non-200 success status before fingerprint processing", async () => {
+    const digestSpy = vi.spyOn(globalThis.crypto.subtle, "digest");
+    try {
+      await expect(runJobAnalysisResultRead(
+        request(),
+        expected,
+        vi.fn(async () => new Response(body(), {
+          status: 206,
+          headers: {
+            "content-type": "application/json",
+            "cache-control": "no-store"
+          }
+        }))
+      )).resolves.toMatchObject({
+        status: "malformed-success",
+        httpStatus: 206
+      });
+      expect(digestSpy).not.toHaveBeenCalled();
+    } finally {
+      digestSpy.mockRestore();
+    }
+  });
+
   it("rejects signed path or selected-metadata mismatch before fetch", async () => {
     const fetchImpl = vi.fn();
     await expect((async () => runJobAnalysisResultRead(
