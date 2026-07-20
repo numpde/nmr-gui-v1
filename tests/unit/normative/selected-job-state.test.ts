@@ -5,8 +5,7 @@ import { JOB_READ_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import { requireJobDescription } from "../../../src/api/job-description";
 import { requireJobRef } from "../../../src/api/job-ref";
 import {
-  jobSpecificationFingerprint,
-  requireJobSpecification
+  jobSpecificationFingerprint
 } from "../../../src/api/job-specification";
 import { requireOperationRef } from "../../../src/api/operation-ref";
 import { requireProjectRef } from "../../../src/api/project-ref";
@@ -19,6 +18,7 @@ import {
   selectJobRead,
   selectJobSnapshot
 } from "../../../src/features/workspace/selected-job-state";
+import { testJobSpecification } from "../helpers/job-specification";
 
 const scope = {
   apiOrigin: "https://api.example.test",
@@ -52,8 +52,7 @@ describe("selected Job state", () => {
   });
 
   it("retains validated Job-read detail across matching list refreshes", async () => {
-    const specification = requireJobSpecification(
-      "test analysis input",
+    const specification = testJobSpecification(
       "13 C atoms; 1H NMR peaks at 7.4 and 3.2 ppm"
     );
     const readJob = job({

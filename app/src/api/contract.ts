@@ -136,8 +136,6 @@ const JOB_CREATE_REQUEST_KEYS = [
 export const JOB_CREATE_RESPONSE_SCHEMA_ID = requirePublicComponentSchemaId(
   JOB_CREATE_RESPONSE_SCHEMA
 );
-export const JOB_CREATE_AUTHORIZATION_ACTIONS =
-  requirePublicOperationAuthorizationActions(JOB_CREATE_PATH_TEMPLATE, "post");
 export const JOB_CREATE_REQUEST_SCHEMA_ID = requirePublicComponentSchemaId(
   JOB_CREATE_REQUEST_SCHEMA
 );
@@ -833,6 +831,7 @@ function assertDiscoveryGetOperation(
 
 function admitJobCreateContractOperation(): AdmittedPublicApiOperation {
   const operation = requirePublicApiOperation(JOB_CREATE_PATH_TEMPLATE, "post");
+  requirePublicOperationAuthorizationActions(JOB_CREATE_PATH_TEMPLATE, "post");
   if (
     !operationRequiresNmrHttpSignatures(operation) ||
     !hasRequiredContentDigestHeader(operation.parameters) ||

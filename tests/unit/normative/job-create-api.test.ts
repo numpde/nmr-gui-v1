@@ -13,8 +13,7 @@ import {
   type SignedJobCreateRequest
 } from "../../../src/api/job-create";
 import {
-  jobSpecificationFingerprint,
-  requireJobSpecification
+  jobSpecificationFingerprint
 } from "../../../src/api/job-specification";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireJobDescription } from "../../../src/api/job-description";
@@ -30,6 +29,7 @@ import {
 } from "../../../src/auth/rfc9421-signing";
 import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
 import { signedTestPost } from "../helpers/signed-request";
+import { testJobSpecification } from "../helpers/job-specification";
 import { requireRequestNonce } from "../../../src/auth/nonce";
 
 const apiClient = createApiClient({
@@ -60,8 +60,7 @@ const REQUEST_BODY = buildUnsignedJobCreateBody({
   projectRef: PROJECT_REF,
   analysisKindRef: ANALYSIS_KIND_REF,
   description: DESCRIPTION,
-  specification: requireJobSpecification(
-    "test analysis input",
+  specification: testJobSpecification(
     "basis=sto-3g; charge=0"
   )
 });
@@ -145,7 +144,7 @@ describe("job-create API transport", () => {
   });
 
   it("fingerprints one exact input snapshot across an asynchronous digest", async () => {
-    const specification = requireJobSpecification("test input", "charge=0");
+    const specification = testJobSpecification("charge=0");
     const expected = await jobSpecificationFingerprint(specification);
     let releaseDigest!: () => void;
     let digestStarted!: () => void;
@@ -179,7 +178,7 @@ describe("job-create API transport", () => {
 
   it("preserves Unicode normalization and whitespace in the input identity", async () => {
     const fingerprint = (value: string) => jobSpecificationFingerprint(
-      requireJobSpecification("test Unicode input", value)
+      testJobSpecification(value)
     );
     const composed = await fingerprint("é");
     const decomposed = await fingerprint("e\u0301");

@@ -38,8 +38,7 @@ import type {
 } from "../../../src/api/job-cancellation";
 import { createJobCreateOperationRef } from "../../../src/api/job-create-operation-ref";
 import {
-  jobSpecificationFingerprint,
-  requireJobSpecification
+  jobSpecificationFingerprint
 } from "../../../src/api/job-specification";
 import {
   requireJobDescription
@@ -101,6 +100,7 @@ import {
   testProjectListCursor
 } from "../helpers/list-cursor-token";
 import { testResultSchemaId } from "../helpers/result-schema-id";
+import { testJobSpecification } from "../helpers/job-specification";
 import type { JobListCursorToken } from "../../../src/api/list-cursor-token";
 import { requireProjectRef } from "../../../src/api/project-ref";
 import { RequestInputError } from "../../../src/api/request-input-error";
@@ -2163,10 +2163,7 @@ describe("NMR workspace credential and signed workflows", () => {
       response: {
         schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
         job: observedJob!,
-        specification: requireJobSpecification(
-          "observed analysis input",
-          specification
-        )
+        specification: testJobSpecification(specification)
       }
     }));
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
@@ -2177,10 +2174,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterJobCreateForm(user, specification);
     const jobRef = (screen.getByLabelText("job_ref") as HTMLInputElement).value;
     const specificationFingerprint = await jobSpecificationFingerprint(
-      requireJobSpecification(
-        "test analysis input",
-        specification
-      )
+      testJobSpecification(specification)
     );
     observedJob = {
       ...jobItem(jobRef),
@@ -2232,10 +2226,7 @@ describe("NMR workspace credential and signed workflows", () => {
       response: {
         schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
         job: observedJob!,
-        specification: requireJobSpecification(
-          "observed analysis input",
-          specification
-        )
+        specification: testJobSpecification(specification)
       }
     }));
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
@@ -2249,7 +2240,7 @@ describe("NMR workspace credential and signed workflows", () => {
       ...jobItem(jobRef),
       actorRef: testPrincipalRef("principal:nmr-dev"),
       specificationFingerprint: await jobSpecificationFingerprint(
-        requireJobSpecification("test analysis input", specification)
+        testJobSpecification(specification)
       )
     };
     await user.click(screen.getByRole("button", { name: "Create job" }));
@@ -3441,8 +3432,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("shows every admitted Job detail when a Job is selected", async () => {
     const user = userEvent.setup();
-    const specification = requireJobSpecification(
-      "fixture analysis input",
+    const specification = testJobSpecification(
       "13 C atoms; 1H NMR peaks at 7.4 and 3.2 ppm"
     );
     const item = await jobItemWithSpecification("job:first", specification);
@@ -3500,8 +3490,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("keeps selected Job facts visible while analysis input is retried", async () => {
     const user = userEvent.setup();
-    const specification = requireJobSpecification(
-      "fixture analysis input",
+    const specification = testJobSpecification(
       "13 C atoms; 1H NMR peaks at 7.4 and 3.2 ppm"
     );
     const item = await jobItemWithSpecification("job:first", specification);
@@ -3551,8 +3540,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("rejects Job detail returned for another Project", async () => {
     const user = userEvent.setup();
-    const specification = requireJobSpecification(
-      "fixture analysis input",
+    const specification = testJobSpecification(
       "13 C atoms; 1H NMR peaks at 7.4 and 3.2 ppm"
     );
     const item = await jobItemWithSpecification("job:first", specification);
@@ -3603,8 +3591,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("records Job detail that conflicts with the selected identity", async () => {
     const user = userEvent.setup();
-    const specification = requireJobSpecification(
-      "fixture analysis input",
+    const specification = testJobSpecification(
       "13 C atoms; 1H NMR peaks at 7.4 and 3.2 ppm"
     );
     const item = await jobItemWithSpecification("job:first", specification);
@@ -3653,12 +3640,10 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("does not publish analysis input returned for an earlier selection", async () => {
     const user = userEvent.setup();
-    const firstSpecification = requireJobSpecification(
-      "first analysis input",
+    const firstSpecification = testJobSpecification(
       "first Job analysis input"
     );
-    const secondSpecification = requireJobSpecification(
-      "second analysis input",
+    const secondSpecification = testJobSpecification(
       "second Job analysis input"
     );
     const first = await jobItemWithSpecification(
@@ -7289,7 +7274,7 @@ function jobItem(jobRef: string): JobListItem {
 
 async function jobItemWithSpecification(
   jobRef: string,
-  specification: ReturnType<typeof requireJobSpecification>
+  specification: ReturnType<typeof testJobSpecification>
 ): Promise<JobListItem> {
   return {
     ...jobItem(jobRef),

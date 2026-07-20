@@ -7,8 +7,7 @@ import {
 } from "../../../src/api/contract";
 import { requireJobDescription } from "../../../src/api/job-description";
 import {
-  jobSpecificationFingerprint,
-  requireJobSpecification
+  jobSpecificationFingerprint
 } from "../../../src/api/job-specification";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireOperationRef } from "../../../src/api/operation-ref";
@@ -58,6 +57,7 @@ import {
   startJobCreateSigningRuntime,
   stopWaitingForJobCreateRuntime
 } from "../../../src/features/workspace/job-create-runtime";
+import { testJobSpecification } from "../helpers/job-specification";
 
 const testJobRef = (value: string) => requireJobRef("test Job reference", value);
 const testFingerprint = (value: string) =>
@@ -88,10 +88,7 @@ const ATTEMPT: PreparedJobCreateAttempt = {
   actorRef: testPrincipalRef("principal:one"),
   draft: {
     ...DRAFT,
-    specification: requireJobSpecification(
-      "test analysis input",
-      DRAFT.specification
-    )
+    specification: testJobSpecification(DRAFT.specification)
   },
   projectRef: testProjectRef("project:alpha"),
   body: JSON.stringify({
@@ -111,7 +108,7 @@ const jobRead = (
 ): Parameters<typeof observeJobCreateFromRead>[1] => ({
   schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
   job,
-  specification: requireJobSpecification("test analysis input", specification)
+  specification: testJobSpecification(specification)
 });
 
 const RETRY_CONTEXT = {

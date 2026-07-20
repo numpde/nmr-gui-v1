@@ -25,11 +25,11 @@ if (
   );
 }
 
-export const JOB_SPECIFICATION_MAX_UNICODE_SCALARS = CONTRACT.maxLength;
-export const JOB_SPECIFICATION_MAX_UTF8_BYTES = maxUtf8Bytes as number;
+const JOB_SPECIFICATION_MAX_UNICODE_SCALARS = CONTRACT.maxLength;
+const JOB_SPECIFICATION_MAX_UTF8_BYTES = maxUtf8Bytes as number;
 export const JOB_SPECIFICATION_SCHEMA_ID =
   requirePublicComponentSchemaId(SCHEMA_NAME);
-export const JOB_SPECIFICATION_REQUIREMENTS =
+const JOB_SPECIFICATION_REQUIREMENTS =
   `Enter at least one Unicode character and no more than ` +
   `${JOB_SPECIFICATION_MAX_UTF8_BYTES.toLocaleString("en-US")} UTF-8 bytes; ` +
   "invalid Unicode characters are not allowed.";
@@ -43,16 +43,6 @@ export type JobSpecificationErrorKind =
   | "invalid-text"
   | "too-many-scalars"
   | "too-many-bytes";
-
-export class JobSpecificationError extends Error {
-  readonly kind: JobSpecificationErrorKind;
-
-  constructor(description: string, kind: JobSpecificationErrorKind) {
-    super(jobSpecificationErrorMessage(description, kind));
-    this.name = "JobSpecificationError";
-    this.kind = kind;
-  }
-}
 
 export function jobSpecificationErrorMessage(
   description: string,
@@ -84,15 +74,6 @@ export function isJobSpecification(
   value: unknown
 ): value is JobSpecification {
   return jobSpecificationErrorKind(value) === null;
-}
-
-export function requireJobSpecification(
-  description: string,
-  value: unknown
-): JobSpecification {
-  const kind = jobSpecificationErrorKind(value);
-  if (kind !== null) throw new JobSpecificationError(description, kind);
-  return value as JobSpecification;
 }
 
 /** Fingerprint the exact UTF-8 provider input owned by JobSpecificationV1. */

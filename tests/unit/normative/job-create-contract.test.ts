@@ -7,14 +7,10 @@ import {
   getJobCreateOperation,
   isDefinitiveJobCreateRejectionStatus,
   parseJobCreateBody,
+  requireJobCreateSpecification,
   type JobCreateRequestBody
 } from "../../../src/api/contract";
-import {
-  JOB_SPECIFICATION_MAX_UNICODE_SCALARS,
-  JOB_SPECIFICATION_MAX_UTF8_BYTES,
-  isJobSpecification,
-  requireJobSpecification
-} from "../../../src/api/job-specification";
+import { isJobSpecification } from "../../../src/api/job-specification";
 import { requireJobRef } from "../../../src/api/job-ref";
 import {
   JOB_DESCRIPTION_INPUT_MAX_LENGTH,
@@ -57,8 +53,7 @@ describe("job-create API contract helper", () => {
   });
 
   it("builds the closed request with exact freeform provider input", () => {
-    const specification = requireJobSpecification(
-      "test analysis input",
+    const specification = requireJobCreateSpecification(
       "  1H NMR\nδ 7.45 (m, 5H)\n"
     );
     const body = buildJobCreateBody(request(specification));
@@ -83,15 +78,13 @@ describe("job-create API contract helper", () => {
     "e\u0301",
     "😀"
   ])("preserves admitted text exactly: %#", (value) => {
-    const specification = requireJobSpecification("test input", value);
+    const specification = requireJobCreateSpecification(value);
     expect(parseJobCreateBody(
       buildJobCreateBody(request(specification))
     ).specification).toBe(value);
   });
 
-  it("derives both scalar and UTF-8 limits from JobSpecificationV1", () => {
-    expect(JOB_SPECIFICATION_MAX_UNICODE_SCALARS).toBe(65_536);
-    expect(JOB_SPECIFICATION_MAX_UTF8_BYTES).toBe(65_536);
+  it("enforces both scalar and UTF-8 limits from JobSpecificationV1", () => {
     expect(isJobSpecification("a".repeat(65_536))).toBe(true);
     expect(isJobSpecification("é".repeat(32_768))).toBe(true);
     expect(isJobSpecification("é".repeat(32_769))).toBe(false);
@@ -105,14 +98,14 @@ describe("job-create API contract helper", () => {
     ["too many UTF-8 bytes", "😀".repeat(16_385)]
   ])("rejects %s analysis input before signing", (_name, value) => {
     expect(() => buildJobCreateBody({
-      ...request(requireJobSpecification("valid", "valid")),
+      ...request(requireJobCreateSpecification("valid")),
       specification: value
     } as unknown as JobCreateRequestBody)).toThrow(/Analysis input/u);
   });
 
   it("rejects a non-string specification in an external signed body", () => {
     const body = buildJobCreateBody(request(
-      requireJobSpecification("valid", "valid")
+      requireJobCreateSpecification("valid")
     ));
     expect(() => parseJobCreateBody(
       body.replace('"specification":"valid"', '"specification":{}')
@@ -130,7 +123,7 @@ describe("job-create API contract helper", () => {
   it("keeps the GUI-owned description ceiling independent", () => {
     expect(JOB_DESCRIPTION_INPUT_MAX_LENGTH).toBe(65_536);
     expect(() => buildJobCreateBody({
-      ...request(requireJobSpecification("valid", "valid")),
+      ...request(requireJobCreateSpecification("valid")),
       description: "x".repeat(JOB_DESCRIPTION_INPUT_MAX_LENGTH + 1) as never
     })).toThrow(
       "Job description exceeds the GUI safety limit of 65,536 Unicode characters."
