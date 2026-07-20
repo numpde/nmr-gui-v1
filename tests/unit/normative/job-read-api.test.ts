@@ -129,6 +129,50 @@ describe("Job-read API", () => {
     ).resolves.toMatchObject({ status: "malformed-success", httpStatus: 200 });
   });
 
+  it("reports local fingerprint verification failure without blaming the API", async () => {
+    const digestSpy = vi
+      .spyOn(globalThis.crypto.subtle, "digest")
+      .mockRejectedValueOnce(
+        new DOMException("digest unavailable", "OperationError")
+      );
+    try {
+      await expect(runJobRead(
+        request(),
+        vi.fn(async () => jsonResponse({
+          schema_id: JOB_READ_RESPONSE_SCHEMA_ID,
+          job: JOB,
+          specification: SPECIFICATION
+        }))
+      )).resolves.toEqual({
+        status: "response-processing-failure",
+        httpStatus: 200,
+        message:
+          "This client could not verify the selected Job's analysis-input fingerprint. Try loading the analysis input again."
+      });
+    } finally {
+      digestSpy.mockRestore();
+    }
+  });
+
+  it("does not launder an unexpected fingerprint defect as a read outcome", async () => {
+    const defect = new Error("fingerprint invariant failed");
+    const digestSpy = vi
+      .spyOn(globalThis.crypto.subtle, "digest")
+      .mockRejectedValueOnce(defect);
+    try {
+      await expect(runJobRead(
+        request(),
+        vi.fn(async () => jsonResponse({
+          schema_id: JOB_READ_RESPONSE_SCHEMA_ID,
+          job: JOB,
+          specification: SPECIFICATION
+        }))
+      )).rejects.toBe(defect);
+    } finally {
+      digestSpy.mockRestore();
+    }
+  });
+
   it("preserves signed-read authentication failure classification", async () => {
     const response = new Response(
       JSON.stringify({
