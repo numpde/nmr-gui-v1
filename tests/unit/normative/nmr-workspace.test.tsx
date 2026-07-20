@@ -76,7 +76,10 @@ import {
   PROJECT_LIST_RESPONSE_SCHEMA_ID
 } from "../../../src/api/contract";
 import type { AnalysisKindListResult } from "../../../src/api/analysis-kind-list";
-import type { JobAnalysisResultListResult } from "../../../src/api/job-analysis-result-list";
+import type {
+  JobAnalysisResultListResult,
+  SignedJobAnalysisResultListRequest
+} from "../../../src/api/job-analysis-result-list";
 import type { JobAnalysisResultReadResult } from "../../../src/api/job-analysis-result-read";
 import {
   buildRfc9421SigningMaterial,
@@ -3664,9 +3667,9 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(within(details).getByRole("button", {
       name: "Try loading analysis input again"
     })).toBeTruthy();
-    const developerDetails = JSON.parse((screen.getByLabelText(
-      "Request and response details"
-    ) as HTMLTextAreaElement).value);
+    const developerDetails = developerRequestSnapshots().find(
+      (snapshot) => snapshot.owner === "job-read"
+    );
     expect(developerDetails.outcome).toEqual({
       kind: "client",
       cause: "malformed-response",
@@ -3712,9 +3715,9 @@ describe("NMR workspace credential and signed workflows", () => {
       .toBeTruthy();
     expect(within(details).queryByLabelText("Selected Job analysis input"))
       .toBeNull();
-    const developerDetails = JSON.parse((screen.getByLabelText(
-      "Request and response details"
-    ) as HTMLTextAreaElement).value);
+    const developerDetails = developerRequestSnapshots().find(
+      (snapshot) => snapshot.owner === "job-read"
+    );
     expect(developerDetails.outcome).toEqual({
       kind: "client",
       cause: "aggregation-conflict",
@@ -6300,7 +6303,8 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("signs result list/read requests and exposes only verified content", async () => {
     const user = userEvent.setup();
-    const listed = jobItem("job:first");
+    const specification = testJobSpecification("13 C atoms; proton spectrum");
+    const listed = await jobItemWithSpecification("job:first", specification);
     const resultRef = testAnalysisResultRef("a".repeat(64));
     const resultItem = {
       analysisResultRef: resultRef,
@@ -6314,6 +6318,15 @@ describe("NMR workspace credential and signed workflows", () => {
       status: "success",
       httpStatus: 200,
       response: validJobListResponse("project:alpha", [listed])
+    }));
+    const runJobRead = vi.fn(async (): Promise<JobReadResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
+        job: listed,
+        specification
+      }
     }));
     const runJobAnalysisResultList = vi.fn(async (): Promise<JobAnalysisResultListResult> => ({
       status: "success",
@@ -6341,14 +6354,18 @@ describe("NMR workspace credential and signed workflows", () => {
     }));
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
+      runJobRead,
       runJobAnalysisResultList,
       runJobAnalysisResultRead
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await screen.findByLabelText(/job:first/));
-    await user.click(screen.getByRole("button", { name: "Refresh results" }));
     await waitFor(() => expect(screen.getByText("provider:one")).toBeTruthy());
+    await waitFor(() => {
+      expect(runJobRead).toHaveBeenCalledOnce();
+      expect(runJobAnalysisResultList).toHaveBeenCalledOnce();
+    });
     await user.click(screen.getByRole("button", { name: new RegExp(`Open result ${resultRef} from provider:one`) }));
     await waitFor(() => expect(screen.getByText(/Integrity verified/)).toBeTruthy());
     expect(runJobAnalysisResultList).toHaveBeenCalledWith(expect.objectContaining({
@@ -6371,22 +6388,23 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("aborts and suppresses stale result discovery after selecting another Job", async () => {
     const user = userEvent.setup();
-    let resolveResults!: (result: JobAnalysisResultListResult) => void;
-    let resultSignal: AbortSignal | undefined;
+    const resultResolvers: Array<(
+      result: JobAnalysisResultListResult
+    ) => void> = [];
+    const resultSignals: AbortSignal[] = [];
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
       httpStatus: 200,
       response: validJobListResponse("project:alpha", [jobItem("job:first"), jobItem("job:second")])
     }));
     const runJobAnalysisResultList = vi.fn(async (request: { signal: AbortSignal }): Promise<JobAnalysisResultListResult> => {
-      resultSignal = request.signal;
-      return new Promise((resolve) => { resolveResults = resolve; });
+      resultSignals.push(request.signal);
+      return new Promise((resolve) => { resultResolvers.push(resolve); });
     });
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await screen.findByLabelText(/job:first/));
-    await user.click(screen.getByRole("button", { name: "Refresh results" }));
     await waitFor(() => expect(runJobAnalysisResultList).toHaveBeenCalledOnce());
     const pendingDetails = screen.getByLabelText(
       "Request and response details"
@@ -6396,9 +6414,9 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(pendingSnapshot).not.toHaveProperty("outcome");
     expect(pendingDetails.value).not.toContain("job:first");
     await user.click(screen.getByLabelText(/job:second/));
-    expect(resultSignal?.aborted).toBe(true);
-    expect(pendingDetails.value).not.toContain('"owner": "result-list"');
-    resolveResults({
+    await waitFor(() => expect(runJobAnalysisResultList).toHaveBeenCalledTimes(2));
+    expect(resultSignals[0]?.aborted).toBe(true);
+    resultResolvers[0]?.({
       status: "success",
       httpStatus: 200,
       response: {
@@ -6417,11 +6435,24 @@ describe("NMR workspace credential and signed workflows", () => {
     });
     await Promise.resolve();
     expect(screen.queryByText("provider:stale")).toBeNull();
-    expect(screen.getByText("Results have not been checked.")).toBeTruthy();
+    resultResolvers[1]?.({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
+        jobRef: requireJobRef("second Job", "job:second"),
+        results: [],
+        nextCursor: null
+      }
+    });
+    await screen.findByText("No accepted results yet.");
   });
 
   it("rejects detached result commands after Job authority changes", async () => {
     const user = userEvent.setup();
+    const buildSigningMaterial = vi.fn<typeof buildRfc9421SigningMaterial>(
+      buildRfc9421SigningMaterial
+    );
     const resultRef = testAnalysisResultRef("d".repeat(64));
     const listedResult = {
       analysisResultRef: resultRef,
@@ -6440,7 +6471,9 @@ describe("NMR workspace credential and signed workflows", () => {
       ])
     }));
     const runJobAnalysisResultList = vi.fn(
-      async (): Promise<JobAnalysisResultListResult> => ({
+      async (
+        _request: SignedJobAnalysisResultListRequest
+      ): Promise<JobAnalysisResultListResult> => ({
         status: "success",
         httpStatus: 200,
         response: {
@@ -6458,6 +6491,7 @@ describe("NMR workspace credential and signed workflows", () => {
       })
     );
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      buildSigningMaterial,
       runJobList,
       runJobAnalysisResultList,
       runJobAnalysisResultRead
@@ -6465,20 +6499,27 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await screen.findByLabelText(/job:first/));
-    await user.click(screen.getByRole("button", { name: "Refresh results" }));
 
     const loadMore = await screen.findByRole("button", {
       name: "Load more results"
     });
     const open = screen.getByRole("button", { name: /Open result/ });
     const secondJob = screen.getByLabelText(/job:second/);
+    act(() => secondJob.click());
+    await waitFor(() => {
+      expect(runJobAnalysisResultList).toHaveBeenCalledTimes(2);
+    });
+    expect(runJobAnalysisResultList.mock.calls[1]?.[0].signedRequest.url).toBe(
+      "https://api.example.test/v1/jobs/job:second/analysis-results?limit=100"
+    );
+
+    buildSigningMaterial.mockClear();
     act(() => {
-      secondJob.click();
       loadMore.click();
       open.click();
     });
-
-    expect(runJobAnalysisResultList).toHaveBeenCalledOnce();
+    expect(buildSigningMaterial).not.toHaveBeenCalled();
+    expect(runJobAnalysisResultList).toHaveBeenCalledTimes(2);
     expect(runJobAnalysisResultRead).not.toHaveBeenCalled();
   });
 
@@ -6524,7 +6565,6 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await screen.findByLabelText(/job:first/));
-    await user.click(screen.getByRole("button", { name: "Refresh results" }));
     const openResult = await screen.findByRole("button", { name: /Open result/ });
     fireEvent.click(openResult);
     fireEvent.click(openResult);
@@ -6561,7 +6601,6 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await screen.findByLabelText(/job:first/));
-    await user.click(screen.getByRole("button", { name: "Refresh results" }));
     await waitFor(() => expect(
       screen.getByText("Job-analysis-result-list response exceeded the client limit.")
     ).toBeTruthy());
@@ -6620,7 +6659,6 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await screen.findByLabelText(/job:first/));
-    await user.click(screen.getByRole("button", { name: "Refresh results" }));
     const open = await screen.findByRole("button", { name: /Open result/ }) as HTMLButtonElement;
 
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
@@ -6705,7 +6743,6 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await screen.findByLabelText(/job:first/));
-    await user.click(screen.getByRole("button", { name: "Refresh results" }));
     await user.click(await screen.findByRole("button", { name: /Open result/ }));
     await waitFor(() => expect(runJobAnalysisResultRead).toHaveBeenCalledOnce());
 
@@ -6756,7 +6793,6 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await screen.findByLabelText(/job:first/));
-    await user.click(screen.getByRole("button", { name: "Refresh results" }));
     await waitFor(() => expect(screen.getByText("provider:one")).toBeTruthy());
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
     await waitFor(() => expect(screen.getByText("Refresh failed.")).toBeTruthy());
@@ -6777,7 +6813,6 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await screen.findByLabelText(/job:first/));
-    await user.click(screen.getByRole("button", { name: "Refresh results" }));
     await waitFor(() => expect(screen.getByText("provider:one")).toBeTruthy());
 
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
@@ -6806,7 +6841,6 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await screen.findByLabelText(/job:first/));
-    await user.click(screen.getByRole("button", { name: "Refresh results" }));
     await user.click(await screen.findByRole("button", { name: "Load more results" }));
     await within(screen.getByRole("region", { name: "Analysis results" }))
       .findByText("Conflicting metadata was returned for a previously verified AnalysisResult.");
@@ -6832,7 +6866,6 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await screen.findByLabelText(/job:first/));
-    await user.click(screen.getByRole("button", { name: "Refresh results" }));
     await user.click(await screen.findByRole("button", { name: /Open result/ }));
     const resultPanel = screen.getByRole("region", { name: "Analysis results" });
     await waitFor(() => expect(within(resultPanel).getByRole("alert").textContent)

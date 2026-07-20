@@ -2373,12 +2373,12 @@ export function NmrWorkspace({
     );
   }
 
-  function applyJobSelection(next: SelectedJobState) {
+  function applyJobSelection(next: SelectedJobState): boolean {
     if (jobDescriptionUpdateLocksContext(readJobDescriptionUpdate())) {
-      return;
+      return false;
     }
     const current = readSelectedJobState();
-    if (current === undefined && next === undefined) return;
+    if (current === undefined && next === undefined) return false;
     if (
       current !== undefined &&
       next !== undefined &&
@@ -2386,7 +2386,7 @@ export function NmrWorkspace({
       sameProjectRequestScope(current.target.scope, next.target.scope)
     ) {
       publishSelectedJobState(reselectJobSnapshot(current, next));
-      return;
+      return false;
     }
     signedRequestLifetimes.cancelMany([
       "job-read",
@@ -2408,12 +2408,17 @@ export function NmrWorkspace({
         snapshot.owner === "result-list" ||
         snapshot.owner === "result-read"
     );
+    return true;
   }
 
   function selectJobAndLoadDetails(next: SelectedJobState) {
-    applyJobSelection(next);
-    if (next !== undefined && next.specification === undefined) {
+    if (!applyJobSelection(next) || next === undefined) return;
+    if (next.specification === undefined) {
       void readSelectedJobDetails(next);
+    }
+    const scope = readCurrentJobScope();
+    if (scope !== undefined) {
+      void runAnalysisResultListForSelectedJob(refreshTarget(scope));
     }
   }
 
