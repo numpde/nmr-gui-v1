@@ -736,6 +736,7 @@ describe("repository shape", () => {
       "prune-unused-admitted-web-images.sh",
       "prune-unused-npm-deps-images.sh",
       "publish-admitted-web-image.sh",
+      "publish-npm-deps-image.sh",
       "remove-unused-admitted-web-image.sh",
       "supervise-compose-service.py",
       "update-api-contract.mjs",
@@ -972,6 +973,7 @@ describe("repository shape", () => {
   it("keeps Make operator entrypoints Docker-backed", () => {
     const makefile = readRepoFile("Makefile");
     const fingerprintCommand = "docker/operations/npm-deps-build-fingerprint.sh";
+    const npmDepsPublisher = "docker/operations/publish-npm-deps-image.sh";
     const explicitBuildEntry = makeRecipeLinesForTarget(
       makefile,
       "npm-deps/image/build-from-package-lock"
@@ -1311,8 +1313,12 @@ describe("repository shape", () => {
       "override NPM_DEPS_IMAGE_PREFIX := nmr-gui/npm-deps:inputs-"
     );
     expect(statSync(repoPath(fingerprintCommand)).mode & 0o111).not.toBe(0);
+    expect(statSync(repoPath(npmDepsPublisher)).mode & 0o111).not.toBe(0);
     expect(makefile).toContain(
       `override NPM_DEPS_BUILD_FINGERPRINTER := ${fingerprintCommand}`
+    );
+    expect(makefile).toContain(
+      `override NPM_DEPS_IMAGE_PUBLISHER := ${npmDepsPublisher}`
     );
     expect(makefile).toContain(
       "override NPM_DEPS_BUILD_FINGERPRINT := $(shell $(NPM_DEPS_BUILD_FINGERPRINTER) fingerprint . '$(DOCKER_BASE_IMAGE_NODE)')"
@@ -1396,6 +1402,13 @@ describe("repository shape", () => {
     expect(explicitBuildRecipe.join("\n")).toContain(
       "$(NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE)"
     );
+    const npmDepsBuild = makeDefineBody(
+      makefile,
+      "NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE"
+    );
+    expect(npmDepsBuild).toContain('cp "$(NPM_DEPS_IMAGE_PUBLISHER)"');
+    expect(npmDepsBuild).toContain('"$$snapshot_root/$(NPM_DEPS_IMAGE_PUBLISHER)"');
+    expect(npmDepsBuild).not.toContain('docker image tag "$$candidate_id"');
     expect(ensureRecipe.join("\n")).toContain("$(ENSURE_NPM_DEPS_IMAGE)");
     const ensureText = makeDefineBody(makefile, "ENSURE_NPM_DEPS_IMAGE");
     expect(ensureText).toContain("docker image inspect");
@@ -2510,7 +2523,9 @@ describe("repository shape", () => {
     );
     const healthProbe = readRepoFile("docker/containers/shared/check-gui-health.sh");
     const liveSmoke = readRepoFile("tests/repo-checks/live-web-smoke.py");
-    expect(healthProbe).toContain('/runtime/write-runtime-config.sh "$expected_path"');
+    expect(healthProbe).toContain(
+      '"$script_dir/write-runtime-config.sh" "$expected_path"'
+    );
     expect(healthProbe).not.toContain("window.__NMR_GUI_RUNTIME_CONFIG__");
     expect(liveSmoke).toContain('["/probe/write-runtime-config.sh", rendered.name]');
     expect(liveSmoke).not.toContain("window.__NMR_GUI_RUNTIME_CONFIG__");

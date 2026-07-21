@@ -13,6 +13,7 @@ DOCKER_BASE_IMAGE_PYTHON_PROXY = docker.io/library/python:3.13-alpine@sha256:420
 DOCKER_BASE_IMAGE_NGINX = docker.io/nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
 override NPM_DEPS_BUILD_FINGERPRINT_LABEL := io.github.numpde.nmr-gui.npm-deps-build-fingerprint
 override NPM_DEPS_BUILD_FINGERPRINTER := docker/operations/npm-deps-build-fingerprint.sh
+override NPM_DEPS_IMAGE_PUBLISHER := docker/operations/publish-npm-deps-image.sh
 # The fingerprint command owns artifact-producing inputs and npm staging policy.
 # CONNECT proxy implementation/Python are excluded: registry bytes remain
 # TLS-and-lockfile owned, and reuse performs no fetch.
@@ -557,23 +558,41 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 	input_dir=; \
 	build_context=; \
 	candidate_image=; \
+	candidate_id=; \
 	admitted_fingerprint=; \
+	commit_marker=; \
 	cleanup() { \
 		status="$$?"; \
 		cleanup_status=0; \
-		if [ -n "$$candidate_image" ] && docker image inspect "$$candidate_image" >/dev/null 2>&1; then \
-			docker image rm "$$candidate_image" >/dev/null || cleanup_status="$$?"; \
+		publication_committed=0; \
+		if [ -n "$$commit_marker" ] && [ -f "$$commit_marker" ]; then \
+			publication_committed=1; \
+		fi; \
+		if [ -n "$$candidate_id" ]; then \
+			current_candidate_id="$$(docker image ls --quiet --no-trunc "$$candidate_image")" || \
+				cleanup_status="$$?"; \
+			if [ "$$current_candidate_id" = "$$candidate_id" ]; then \
+				docker image rm "$$candidate_image" >/dev/null || cleanup_status="$$?"; \
+			fi; \
 		fi; \
 		if [ -d "$$snapshot_root" ] && [ -d "$$input_dir" ] && [ -d "$$build_context" ]; then \
 			$(NPM_DEPS_BUILD_COMPOSE_ENV) \
 				$(NPM_DEPS_SNAPSHOT_COMPOSE) down --remove-orphans >/dev/null 2>&1 || cleanup_status="$$?"; \
 		fi; \
-		if [ -n "$$work_dir" ]; then rm -rf "$$work_dir"; fi; \
-		if [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then status="$$cleanup_status"; fi; \
+		if [ -n "$$work_dir" ] && ! rm -rf "$$work_dir"; then cleanup_status=2; fi; \
+		if [ "$$publication_committed" -eq 1 ]; then \
+			if [ "$$cleanup_status" -ne 0 ]; then \
+				printf '%s\n' 'Dependency image was published, but build cleanup was incomplete.' >&2; \
+			fi; \
+			case "$$status" in 130|143) status=0 ;; esac; \
+		elif [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then \
+			status="$$cleanup_status"; \
+		fi; \
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
 	work_dir="$$(mktemp -d)"; \
+	commit_marker="$$work_dir/npm-deps-publication-committed"; \
 	snapshot_root="$$work_dir/source"; \
 	input_dir="$$snapshot_root/app"; \
 	build_context="$$work_dir/build_context"; \
@@ -581,6 +600,9 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 		"$$build_context" \
 		"$$snapshot_root/docker/containers/https-egress-proxy"; \
 	$(NPM_DEPS_BUILD_FINGERPRINTER) capture . "$$snapshot_root"; \
+	cp "$(NPM_DEPS_IMAGE_PUBLISHER)" \
+		"$$snapshot_root/$(NPM_DEPS_IMAGE_PUBLISHER)"; \
+	chmod +x "$$snapshot_root/$(NPM_DEPS_IMAGE_PUBLISHER)"; \
 	cp -a docker/containers/https-egress-proxy/. \
 		"$$snapshot_root/docker/containers/https-egress-proxy"/; \
 	admitted_fingerprint="$$( \
@@ -598,47 +620,11 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 	$(NPM_DEPS_BUILD_COMPOSE_ENV) \
 		$(NPM_DEPS_SNAPSHOT_COMPOSE) build npm-deps; \
 	candidate_id="$$(docker image inspect --format '{{.Id}}' "$$candidate_image")"; \
-	candidate_fingerprint="$$(docker image inspect \
-		--format '{{index .Config.Labels "$(NPM_DEPS_BUILD_FINGERPRINT_LABEL)"}}' \
-		"$$candidate_image")"; \
-	current_fingerprint="$$( \
-		$(NPM_DEPS_BUILD_FINGERPRINTER) fingerprint . "$(DOCKER_BASE_IMAGE_NODE)" \
-	)"; \
-	if [ "$$candidate_fingerprint" != "$$admitted_fingerprint" ]; then \
-		printf '%s\n' 'Built dependency image does not carry its captured input fingerprint.' >&2; \
-		exit 2; \
-	fi; \
-	if [ "$$current_fingerprint" != "$$admitted_fingerprint" ]; then \
-		printf '%s\n' 'Dependency image inputs changed while building; refusing publication.' >&2; \
-		exit 2; \
-	fi; \
-	prior_published_id=; \
-	if docker image inspect "$$published_image" >/dev/null 2>&1; then \
-		prior_published_id="$$(docker image inspect --format '{{.Id}}' "$$published_image")"; \
-	fi; \
-	docker image tag "$$candidate_id" "$$published_image"; \
-	if [ "$$(docker image inspect --format '{{.Id}}' "$$published_image")" != "$$candidate_id" ]; then \
-		printf '%s\n' 'Published dependency image does not identify the admitted candidate.' >&2; \
-		exit 2; \
-	fi; \
-	current_fingerprint="$$( \
-		$(NPM_DEPS_BUILD_FINGERPRINTER) fingerprint . "$(DOCKER_BASE_IMAGE_NODE)" \
-	)"; \
-	if [ "$$current_fingerprint" != "$$admitted_fingerprint" ]; then \
-		printf '%s\n' 'Dependency image inputs changed during publication; rolling back the stale publication.' >&2; \
-		published_id_now=; \
-		if docker image inspect "$$published_image" >/dev/null 2>&1; then \
-			published_id_now="$$(docker image inspect --format '{{.Id}}' "$$published_image")"; \
-		fi; \
-		if [ "$$published_id_now" = "$$candidate_id" ]; then \
-			if [ -n "$$prior_published_id" ]; then \
-				docker image tag "$$prior_published_id" "$$published_image"; \
-			else \
-				docker image rm "$$published_image" >/dev/null; \
-			fi; \
-		fi; \
-		exit 2; \
-	fi
+	NPM_DEPS_BUILD_FINGERPRINT_LABEL="$(NPM_DEPS_BUILD_FINGERPRINT_LABEL)" \
+		"$$snapshot_root/$(NPM_DEPS_IMAGE_PUBLISHER)" \
+		"$$candidate_image" "$$published_image" "$$admitted_fingerprint" \
+		"$(CURDIR)" "$(DOCKER_BASE_IMAGE_NODE)" \
+		"$$snapshot_root/$(NPM_DEPS_BUILD_FINGERPRINTER)" "$$commit_marker"
 endef
 
 # Argument 4 carries optional inner-Make command-line assignments. Environment
