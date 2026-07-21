@@ -51,9 +51,7 @@ select {
 
 .diagnostic-panel {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(240px, 360px);
   gap: 32px;
-  align-items: start;
   width: 100%;
   max-width: 1040px;
   margin: 0 auto;
@@ -81,8 +79,6 @@ h1 {
 .credential-form {
   display: grid;
   gap: 16px;
-  width: 100%;
-  max-width: 560px;
 }
 
 .credential-import-group {
@@ -103,10 +99,6 @@ h1 {
 .paste-import {
   display: grid;
   gap: 16px;
-}
-
-.credential-summary .preview-facts {
-  grid-template-columns: 1fr;
 }
 
 .credential-import-message {
@@ -144,7 +136,6 @@ h1 {
   flex-wrap: wrap;
   gap: 12px;
   align-items: center;
-  justify-content: space-between;
 }
 
 .checkbox-field {
@@ -201,38 +192,7 @@ h1 {
   cursor: wait;
 }
 
-.state-list {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.state-list li {
-  display: grid;
-  gap: 2px;
-  border: 1px solid #c8d0d5;
-  border-radius: 6px;
-  padding: 12px 14px;
-  background: #ffffff;
-  color: #26323a;
-  font-weight: 700;
-}
-
-.state-list span {
-  color: #57616a;
-  font-size: 0.875rem;
-}
-
-.state-list strong {
-  font-size: 1rem;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
 .preview-panel {
-  grid-column: 1 / -1;
   display: grid;
   gap: 16px;
   max-width: 1040px;
@@ -240,17 +200,9 @@ h1 {
   padding-top: 24px;
 }
 
-.diagnostic-panel > .message-warning {
-  grid-column: 1 / -1;
-}
-
 .preview-panel h2 {
   font-size: 1.25rem;
   line-height: 1.2;
-}
-
-.preview-panel > .preview-facts {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .preview-panel > .workflow-actions {
@@ -960,12 +912,7 @@ h1 {
     padding: 20px;
   }
 
-  .diagnostic-panel {
-    grid-template-columns: 1fr;
-  }
-
-  .preview-facts,
-  .preview-panel > .preview-facts {
+  .preview-facts {
     grid-template-columns: 1fr;
   }
 

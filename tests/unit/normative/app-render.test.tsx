@@ -9,8 +9,7 @@ describe("App skeleton", () => {
     render(<App runtimeConfig={{ nmrApiOrigin: "http://127.0.0.1:8000" }} />);
 
     expect(screen.getByRole("heading", { name: "NMR workspace" })).toBeTruthy();
-    expect(screen.getByText("Credential")).toBeTruthy();
-    expect(screen.getByText("Request signing")).toBeTruthy();
-    expect(screen.getByText("http://127.0.0.1:8000")).toBeTruthy();
+    expect(screen.getByRole("form", { name: "Credential" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Credential JSON" })).toBeTruthy();
   });
 });

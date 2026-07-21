@@ -71,7 +71,7 @@ describe("NMR workspace credential storage", () => {
     await user.click(
       screen.getByRole("button", { name: "Verify API authentication" })
     );
-    await screen.findAllByText("API authenticated the signed request (204)");
+    await screen.findByText("API authenticated the signed request (204)");
 
     expect(runAuthenticationVerification).toHaveBeenCalledTimes(1);
     expectNoCredentialMaterialInLocalStorage();
@@ -611,7 +611,7 @@ async function enterReadyCredential(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByLabelText("Credential JSON"));
   await user.paste(CREDENTIAL_JSON);
   await waitFor(() => {
-    expect(screen.getByText("Ready")).toBeTruthy();
+    expect(screen.getByText("Credential loaded.")).toBeTruthy();
   });
 }
 

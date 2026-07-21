@@ -216,7 +216,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
 
-    expect(screen.getAllByText("principal:user:test-user").length).toBeGreaterThan(0);
+    expect(screen.getByText("principal:user:test-user")).toBeTruthy();
     expect(screen.getByText("oFCDfYUHBYLM9zlLCYiEfMMSy4glm4lImfbyOc8XkaU")).toBeTruthy();
     expect(buildSigningMaterial).not.toHaveBeenCalled();
     expect(
@@ -605,7 +605,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByRole("alert").textContent).toContain("import failed");
     expect((screen.getByLabelText("Credential JSON") as HTMLTextAreaElement).value)
       .toBe("not-json");
-    expect(screen.getAllByText("principal:user:test-user").length).toBeGreaterThan(0);
+    expect(screen.getByText("principal:user:test-user")).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByLabelText("Credential JSON")).toBeNull();
@@ -882,9 +882,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
 
     await waitFor(() => {
-      expect(
-        screen.getAllByText("API authenticated the signed request (204)").length
-      ).toBeGreaterThan(0);
+      expect(screen.getByText("API authenticated the signed request (204)")).toBeTruthy();
     });
     expect(runAuthenticationVerification).toHaveBeenCalledWith({
       signedRequest: expect.objectContaining({
@@ -952,11 +950,9 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(
-        screen.getAllByText(
-          "Authentication-verification response did not match the API contract. (204)"
-        ).length
-      ).toBeGreaterThan(0);
+      expect(screen.getByText(
+        "Authentication-verification response did not match the API contract. (204)"
+      )).toBeTruthy();
     });
 
     const details = screen.getByLabelText(
@@ -983,7 +979,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getAllByText("API authenticated the signed request (204)").length).toBeGreaterThan(0);
+      expect(screen.getByText("API authenticated the signed request (204)")).toBeTruthy();
     });
 
     await replaceCredential(user);
@@ -993,16 +989,7 @@ describe("NMR workspace credential and signed workflows", () => {
         "The current action has not produced signed request details."
       )).toBeTruthy();
     });
-    expect(
-      within(screen.getByText("API authentication").closest("li")!).getByText(
-        "Not run"
-      )
-    ).toBeTruthy();
-    expect(
-      within(screen.getByText("API origin").closest("li")!).getByText(
-        RUNTIME_CONFIG.nmrApiOrigin
-      )
-    ).toBeTruthy();
+    expect(screen.getByText("Not run")).toBeTruthy();
     expect(screen.queryByText("API authenticated the signed request (204)")).toBeNull();
   });
 
@@ -1039,11 +1026,7 @@ describe("NMR workspace credential and signed workflows", () => {
         "The current action has not produced signed request details."
       )).toBeTruthy();
     });
-    expect(
-      within(screen.getByText("API authentication").closest("li")!).getByText(
-        "Not run"
-      )
-    ).toBeTruthy();
+    expect(screen.getByText("Not run")).toBeTruthy();
     expect(screen.queryByText("API authenticated the signed request (204)")).toBeNull();
   });
 
@@ -1088,11 +1071,7 @@ describe("NMR workspace credential and signed workflows", () => {
       '"owner": "authentication-verification"'
     );
     expect(stoppedRequest.value).toContain('"cause": "stopped-waiting"');
-    expect(
-      within(screen.getByText("API authentication").closest("li")!).getByText(
-        "Not run"
-      )
-    ).toBeTruthy();
+    expect(screen.getByText("Not run")).toBeTruthy();
     expect(screen.queryByText("stale verification failed")).toBeNull();
   });
 
@@ -1117,7 +1096,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getAllByText("API authenticated the signed request (204)").length).toBeGreaterThan(0);
+      expect(screen.getByText("API authenticated the signed request (204)")).toBeTruthy();
     });
     const details = screen.getByLabelText(
       "Request and response details"
@@ -1128,7 +1107,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await selectProjectScope(user);
 
     await waitFor(() => {
-      expect(screen.getAllByText("API authenticated the signed request (204)").length).toBeGreaterThan(0);
+      expect(screen.getByText("API authenticated the signed request (204)")).toBeTruthy();
     });
     const snapshots = developerRequestSnapshots();
     expect(snapshots.find(
@@ -1174,7 +1153,7 @@ describe("NMR workspace credential and signed workflows", () => {
     });
 
     await waitFor(() => {
-      expect(screen.getAllByText("API authenticated the signed request (204)").length).toBeGreaterThan(0);
+      expect(screen.getByText("API authenticated the signed request (204)")).toBeTruthy();
     });
     const snapshots = developerRequestSnapshots();
     expect(snapshots.find(
@@ -1227,7 +1206,7 @@ describe("NMR workspace credential and signed workflows", () => {
     });
 
     await waitFor(() => {
-      expect(screen.getAllByText("API authenticated the signed request (204)").length).toBeGreaterThan(0);
+      expect(screen.getByText("API authenticated the signed request (204)")).toBeTruthy();
     });
     expect(details.value).toContain('"owner": "job-list"');
     expect(details.value).toContain("project_ref=%5Bredacted%5D");
@@ -1262,7 +1241,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getAllByText("API authenticated the signed request (204)").length).toBeGreaterThan(0);
+      expect(screen.getByText("API authenticated the signed request (204)")).toBeTruthy();
     });
     const details = screen.getByLabelText(
       "Request and response details"
@@ -1314,7 +1293,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await selectProjectScope(user);
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getAllByText("API authenticated the signed request (204)").length).toBeGreaterThan(0);
+      expect(screen.getByText("API authenticated the signed request (204)")).toBeTruthy();
     });
     expect(
       (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
@@ -1445,23 +1424,19 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(
-        screen.getAllByText("Problem (403): Authorization denied").length
-      ).toBeGreaterThan(
-        0
-      );
+      expect(screen.getByText("Problem (403): Authorization denied")).toBeTruthy();
     });
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(
-        screen.getAllByText("Authentication failed (401): Invalid signature").length
-      ).toBeGreaterThan(0);
+      expect(screen.getByText(
+        "Authentication failed (401): Invalid signature"
+      )).toBeTruthy();
     });
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(
-        screen.getAllByText("Authentication failed (401): Signature expired").length
-      ).toBeGreaterThan(0);
+      expect(screen.getByText(
+        "Authentication failed (401): Signature expired"
+      )).toBeTruthy();
     });
   });
 
@@ -1494,10 +1469,10 @@ describe("NMR workspace credential and signed workflows", () => {
     }));
 
     await waitFor(() => {
-      expect(screen.getAllByText(
+      expect(screen.getByText(
         "Problem (502): Gateway could not reach the NMR API: " +
           "The API is unavailable or is not connected to the edge network."
-      ).length).toBeGreaterThan(0);
+      )).toBeTruthy();
     });
   });
 
@@ -1518,7 +1493,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getAllByText("API authenticated the signed request (204)").length).toBeGreaterThan(0);
+      expect(screen.getByText("API authenticated the signed request (204)")).toBeTruthy();
     });
     expect(log).not.toHaveBeenCalled();
 
@@ -1568,7 +1543,7 @@ describe("NMR workspace credential and signed workflows", () => {
     });
 
     await waitFor(() => {
-      expect(screen.getAllByText("API authenticated the signed request (204)").length).toBeGreaterThan(0);
+      expect(screen.getByText("API authenticated the signed request (204)")).toBeTruthy();
     });
     expect(log).not.toHaveBeenCalled();
   });
@@ -4365,7 +4340,7 @@ describe("NMR workspace credential and signed workflows", () => {
       />
     );
 
-    await screen.findByText("Ready");
+    await screen.findByText("Credential loaded.");
     expect(screen.queryByRole("region", {
       name: "Description update recovery"
     })).toBeNull();
@@ -5898,7 +5873,7 @@ describe("NMR workspace credential and signed workflows", () => {
         workspacePorts={{ runJobList, runJobCancellation }}
       />
     );
-    await screen.findByText("Ready");
+    await screen.findByText("Credential loaded.");
     await selectProjectScope(user);
     await screen.findByRole("button", { name: "List jobs" });
     expect(screen.getByText(/Status: Cancelled/)).toBeTruthy();
@@ -5912,7 +5887,7 @@ describe("NMR workspace credential and signed workflows", () => {
         runJobCancellation
       }} />
     );
-    await screen.findByText("Ready");
+    await screen.findByText("Credential loaded.");
     expect(screen.getByRole("button", {
       name: "Retry same cancellation"
     })).toBeTruthy();
@@ -7523,7 +7498,7 @@ async function selectAnalysisKind(
 async function enterReadyCredential(user: ReturnType<typeof userEvent.setup>) {
   await enterCredential(user);
   await waitFor(() => {
-    expect(screen.getByText("Ready")).toBeTruthy();
+    expect(screen.getByText("Credential loaded.")).toBeTruthy();
   });
 }
 
@@ -7543,7 +7518,7 @@ async function replaceCredential(
   await user.paste(CREDENTIAL_JSON);
   if (waitForReady) {
     await waitFor(() => {
-      expect(screen.getByText("Ready")).toBeTruthy();
+      expect(screen.getByText("Credential loaded.")).toBeTruthy();
     });
   }
 }
