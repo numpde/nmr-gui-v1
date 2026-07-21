@@ -273,6 +273,7 @@ import {
 import { admitReadTarget, refreshTarget } from "./page-target";
 import {
   admittedJobRequestScope,
+  jobSelectionTarget,
   sameJobRequestScope,
   sameJobSelectionTarget,
   type JobRequestScope,
@@ -2225,8 +2226,7 @@ export function NmrWorkspace({
     if (
       current !== undefined &&
       next !== undefined &&
-      current.target.selection === next.target.selection &&
-      sameProjectRequestScope(current.target.scope, next.target.scope)
+      sameJobSelectionTarget(current.target, next.target)
     ) {
       convergeSelectedJobObservation(reselectJobSnapshot(current, next));
       return false;
@@ -2351,9 +2351,9 @@ export function NmrWorkspace({
           });
           return developerSnapshotFromResult(result, signed.renderSecrets);
         }
-        const admitted = selectJobRead(candidate.target.scope, result.response);
+        const admitted = selectJobRead(candidate.target, result.response);
         if (admitted === undefined) {
-          const message = "Job details did not match the selected project.";
+          const message = "The API returned details for a different Job.";
           publishSelectedJobRead({
             status: "error",
             target: candidate.target,
@@ -3169,7 +3169,10 @@ export function NmrWorkspace({
         if (observed.tag === "observed") {
           const scope = readCurrentProjectScope();
           if (scope?.projectRef === observed.snapshot.projectRef) {
-            selectJobAndLoadDetails(selectJobRead(scope, result.response));
+            selectJobAndLoadDetails(selectJobRead(
+              jobSelectionTarget(scope, attempt.draft.identity.jobRef),
+              result.response
+            ));
           }
         }
         publishJobCreateObservation({ status: "idle" });
