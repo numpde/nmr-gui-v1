@@ -990,6 +990,7 @@ describe("repository shape", () => {
     const makefile = readRepoFile("Makefile");
     const fingerprintCommand = "docker/operations/npm-deps-build-fingerprint.sh";
     const npmDepsPublisher = "docker/operations/publish-npm-deps-image.sh";
+    const composeSupervisor = "docker/operations/supervise-compose-service.py";
     const explicitBuildEntry = makeRecipeLinesForTarget(
       makefile,
       "npm-deps/image/build-from-package-lock"
@@ -1176,6 +1177,42 @@ describe("repository shape", () => {
         `$(call RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK,${invocation})`
       );
     }
+    const stopRuntime = makeDefineBody(makefile, "STOP_RUNTIME");
+    expect(stopRuntime).toContain("--request-stop");
+    expect(stopRuntime).toContain("$(LOCAL_DOCKER_LOCK)");
+    expect(stopRuntime).toContain("--accept-published");
+    expect(stopRuntime.indexOf("--request-stop")).toBeLessThan(
+      stopRuntime.indexOf("$(LOCAL_DOCKER_LOCK)")
+    );
+    expect(stopRuntime.indexOf("$(LOCAL_DOCKER_LOCK)")).toBeLessThan(
+      stopRuntime.indexOf("--accept-published")
+    );
+    for (const [target, invocation] of new Map([
+      ["_dev/down", "dev,$(DEV_STOP_REQUEST_DIR),dev-runtime,_dev/down-final"],
+      [
+        "_dev/solo/down",
+        "dev-solo,$(DEV_SOLO_STOP_REQUEST_DIR),dev-solo-runtime,_dev/solo/down-final"
+      ],
+      ["_web/down", "web,$(WEB_STOP_REQUEST_DIR),web-runtime,_web/down-final"]
+    ])) {
+      expect(makeRecipeLinesForTarget(makefile, target).join("\n")).toContain(
+        `$(call STOP_RUNTIME,${invocation})`
+      );
+    }
+    for (const [lane, directory] of new Map([
+      ["dev-local", "$(DEV_LOCAL_STOP_REQUEST_DIR)"],
+      ["dev", "$(DEV_STOP_REQUEST_DIR)"],
+      ["web", "$(WEB_STOP_REQUEST_DIR)"]
+    ])) {
+      const completion = makeRecipeLinesForTarget(
+        makefile,
+        `_integration/${lane}/down`
+      ).join("\n");
+      expect(completion).toContain(
+        `--complete-teardown "${directory}" --`
+      );
+      expect(completion).toContain(`_integration/${lane}/down-project`);
+    }
     for (const topology of ["dev-local", "dev", "web"]) {
       expect(
         makeRecipeLinesForTarget(makefile, `integration/${topology}/down`).join("\n")
@@ -1233,7 +1270,7 @@ describe("repository shape", () => {
       "git status --porcelain --untracked-files=all"
     );
     expect(integrationDevLocalUp).toContain(
-      "$(call CONVERGE_INTEGRATION_VITE,dev-local,$(DEV_LOCAL_COMPOSE))"
+      "$(call CONVERGE_INTEGRATION_VITE,dev-local,$(DEV_LOCAL_COMPOSE),$(DEV_LOCAL_STOP_REQUEST_DIR))"
     );
     expect(integrationDevUp).toContain(
       "$(call CONVERGE_INTEGRATION_VITE,dev,$(DEV_COMPOSE),$(DEV_STOP_REQUEST_DIR))"
@@ -1330,6 +1367,7 @@ describe("repository shape", () => {
     );
     expect(statSync(repoPath(fingerprintCommand)).mode & 0o111).not.toBe(0);
     expect(statSync(repoPath(npmDepsPublisher)).mode & 0o111).not.toBe(0);
+    expect(statSync(repoPath(composeSupervisor)).mode & 0o111).not.toBe(0);
     expect(makefile).toContain(
       `override NPM_DEPS_BUILD_FINGERPRINTER := ${fingerprintCommand}`
     );
