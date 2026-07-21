@@ -1,7 +1,7 @@
+import { projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it } from "vitest";
 
 import { PROJECT_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
-import { requireProjectRef } from "../../../src/api/project-ref";
 import {
   admitProjectSelection,
   projectItemsForScope,
@@ -20,7 +20,7 @@ const SCOPE = {
   credentialRevision: 1,
   principalRef: "principal:owner"
 } satisfies CredentialRequestScope;
-const PROJECT_REF = requireProjectRef("test Project", "project:alpha");
+const PROJECT_REF = projectRef("project:alpha");
 const CURSOR = testProjectListCursor("page_two");
 
 function state(): Extract<ProjectDiscoveryState, { status: "success" }> {
@@ -64,7 +64,7 @@ describe("Project discovery authority", () => {
     expect(projectItemsForScope(state(), SCOPE)).toEqual(state().projects);
     expect(projectSelectionTarget(
       state(),
-      requireProjectRef("missing Project", "project:missing")
+      projectRef("project:missing")
     )).toBeUndefined();
     expect(admitProjectSelection(state(), {
       ...SCOPE,
@@ -87,7 +87,7 @@ describe("Project discovery authority", () => {
         schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
         projects: [
           { projectRef: PROJECT_REF },
-          { projectRef: requireProjectRef("next Project", "project:next") }
+          { projectRef: projectRef("project:next") }
         ],
         nextCursor: null
       }

@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
 import {
+  analysisKindRef,
+  analysisResultRef,
+  jobCancellationOperationRef,
+  projectRef,
+  providerRef
+} from "../helpers/public-api-refs";
+import {
   startTransition,
   useLayoutEffect,
   useState
@@ -16,10 +23,6 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  requireAnalysisKindRef
-} from "../../../src/api/analysis-kind-ref";
-import { requireAnalysisResultRef } from "../../../src/api/analysis-result-ref";
 import type {
   AuthenticationVerificationResult,
   SignedAuthenticationVerificationRequest
@@ -46,10 +49,6 @@ import {
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireOperationRef } from "../../../src/api/operation-ref";
 import { requirePrincipalRef } from "../../../src/api/principal-ref";
-import {
-  requireJobCancellationOperationRef
-} from "../../../src/api/job-cancellation-operation-ref";
-import { requireProviderRef } from "../../../src/api/provider-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import type {
   JobListItem,
@@ -107,26 +106,22 @@ import { testResultSchemaId } from "../helpers/result-schema-id";
 import { testJobSpecification } from "../helpers/job-specification";
 import { testCanonicalBase64 } from "../helpers/canonical-base64";
 import type { JobListCursorToken } from "../../../src/api/list-cursor-token";
-import { requireProjectRef } from "../../../src/api/project-ref";
 
 const testProjectRef = (value: string) =>
-  requireProjectRef("test project", value);
+  projectRef(value);
 const testOperationRef = (value: string) =>
   requireOperationRef("test operation", value);
 const testPrincipalRef = (value: string) =>
   requirePrincipalRef("test principal", value);
 const testJobCancellationOperationRef = (value: string) =>
-  requireJobCancellationOperationRef("test cancellation operation", value);
+  jobCancellationOperationRef(value);
 
 const testAnalysisKindRef = (value: string) =>
-  requireAnalysisKindRef("test analysis kind", value);
+  analysisKindRef(value);
 const testProviderRef = (value: string) =>
-  requireProviderRef("test provider reference", value);
+  providerRef(value);
 const testAnalysisResultRef = (hex: string) =>
-  requireAnalysisResultRef(
-    "test AnalysisResult reference",
-    `analysis_result:sha256:${hex}`
-  );
+  analysisResultRef(`analysis_result:sha256:${hex}`);
 const testFingerprint = (hex: string) =>
   requireSha256Fingerprint("test fingerprint", `sha256:${hex}`);
 
@@ -167,9 +162,7 @@ vi.mock("../../../src/api/analysis-kind-list", async (importOriginal) => {
       httpStatus: 200,
       response: {
         schemaId: ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
-        projectRef: requireProjectRef(
-          "mock AnalysisKind project",
-          new URL(request.signedRequest.url).searchParams.get("project_ref")
+        projectRef: projectRef(new URL(request.signedRequest.url).searchParams.get("project_ref")
         ),
         analysisKinds: [
           { analysisKindRef: testAnalysisKindRef("nmr"), name: "NMR" },

@@ -1,3 +1,4 @@
+import { projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it } from "vitest";
 
 import type { JobListItem } from "../../../src/api/job-list";
@@ -8,7 +9,6 @@ import {
   jobSpecificationFingerprint
 } from "../../../src/api/job-specification";
 import { requireOperationRef } from "../../../src/api/operation-ref";
-import { requireProjectRef } from "../../../src/api/project-ref";
 import {
   markSelectedJobCancelled,
   reconcileSelectedJob,
@@ -24,7 +24,7 @@ const scope = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
   principalRef: "principal:owner",
-  projectRef: requireProjectRef("test Project", "project:one")
+  projectRef: projectRef("project:one")
 } as const;
 
 function job(overrides: Partial<JobListItem> = {}): JobListItem {
@@ -93,7 +93,7 @@ describe("selected Job state", () => {
     );
     expect(reconcileSelectedJob(selected, {
       ...scope,
-      projectRef: requireProjectRef("test Project", "project:other")
+      projectRef: projectRef("project:other")
     }, [observed]).state).toBe(selected);
   });
 

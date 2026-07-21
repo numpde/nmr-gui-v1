@@ -137,22 +137,6 @@ export function readUserSigningImportContract(
   });
 }
 
-export function isCredentialRef(value: unknown): value is CredentialRef {
-  return USER_SIGNING_IMPORT_CONTRACT.credentialRef.matches(value);
-}
-
-export function requireCredentialRef(
-  description: string,
-  value: unknown
-): CredentialRef {
-  if (!isCredentialRef(value)) {
-    throw new Error(
-      `${description} must match the user signing credential schema.`
-    );
-  }
-  return value;
-}
-
 export function matchesUserSigningIdentity(
   candidate: UserSigningIdentityCandidate
 ): candidate is UserSigningIdentity {

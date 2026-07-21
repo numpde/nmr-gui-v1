@@ -2,7 +2,6 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 
 import {
   isProjectRef,
-  requireProjectRef,
   type ProjectRef
 } from "../../../src/api/project-ref";
 import {
@@ -17,14 +16,13 @@ import {
 } from "../../../src/api/principal-ref";
 import {
   isJobCancellationOperationRef,
-  requireJobCancellationOperationRef,
   type JobCancellationOperationRef
 } from "../../../src/api/job-cancellation-operation-ref";
 
 describe("ProjectRef", () => {
   it("admits the published Project identity grammar", () => {
     for (const value of ["project:alpha", "project:alpha_1.-"]) {
-      expect(requireProjectRef("test Project", value)).toBe(value);
+      expect(isProjectRef(value)).toBe(true);
     }
     for (const value of [
       undefined,
@@ -75,8 +73,7 @@ describe("PrincipalRef", () => {
 describe("JobCancellationOperationRef", () => {
   it("admits only the server-owned cancellation operation namespace", () => {
     const value = `job_cancellation:sha256:${"a".repeat(64)}`;
-    expect(requireJobCancellationOperationRef("test cancellation", value))
-      .toBe(value);
+    expect(isJobCancellationOperationRef(value)).toBe(true);
     for (const invalid of ["operation:one", `${value}0`, value.toUpperCase()]) {
       expect(isJobCancellationOperationRef(invalid)).toBe(false);
     }

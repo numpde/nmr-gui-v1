@@ -1,6 +1,6 @@
+import { analysisKindRef, projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it } from "vitest";
 
-import { requireAnalysisKindRef } from "../../../src/api/analysis-kind-ref";
 import {
   buildJobCreateBody,
   buildJobCreatePath,
@@ -17,10 +17,9 @@ import {
   requireJobDescription
 } from "../../../src/api/job-description";
 import { requireOperationRef } from "../../../src/api/operation-ref";
-import { requireProjectRef } from "../../../src/api/project-ref";
 
 const JOB_REF = requireJobRef("test Job reference", "job:one");
-const ANALYSIS_KIND_REF = requireAnalysisKindRef("test analysis kind", "nmr");
+const ANALYSIS_KIND_REF = analysisKindRef("nmr");
 const DESCRIPTION = requireJobDescription(
   "test Job description",
   "Proton reference calculation"
@@ -29,10 +28,7 @@ const OPERATION_REF = requireOperationRef(
   "test operation reference",
   "operation:one"
 );
-const PROJECT_REF = requireProjectRef(
-  "test Project reference",
-  "project:alpha"
-);
+const PROJECT_REF = projectRef("project:alpha");
 
 describe("job-create API contract helper", () => {
   it("exposes the validated execution operation", () => {

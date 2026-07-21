@@ -1,11 +1,10 @@
+import { analysisKindRef, projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it } from "vitest";
 
-import { requireAnalysisKindRef } from "../../../src/api/analysis-kind-ref";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireJobDescription } from "../../../src/api/job-description";
 import { requireOperationRef } from "../../../src/api/operation-ref";
 import { requirePrincipalRef } from "../../../src/api/principal-ref";
-import { requireProjectRef } from "../../../src/api/project-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import {
   admitPreparedJobCancellation,
@@ -33,7 +32,7 @@ const SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
   principalRef: "principal:owner",
-  projectRef: requireProjectRef("test Project", "project:alpha")
+  projectRef: projectRef("project:alpha")
 } satisfies ProjectRequestScope;
 const FINGERPRINT = requireSha256Fingerprint(
   "test fingerprint",
@@ -47,7 +46,7 @@ function selectedJob(
 ): SelectedJobState {
   return selectJobSnapshot(scope, {
         actorRef: requirePrincipalRef("test principal", SCOPE.principalRef),
-        analysisKindRef: requireAnalysisKindRef("test AnalysisKind", "nmr"),
+        analysisKindRef: analysisKindRef("nmr"),
         createdAt: "2026-07-16T00:00:00Z",
         description: requireJobDescription(
           "test Job description",
@@ -235,9 +234,7 @@ describe("Job-cancellation admission", () => {
     }))).toBe("api-origin");
     expect(currentJobCancellationRetryBlock(authority({
       cancellation,
-      scope: { ...SCOPE, projectRef: requireProjectRef(
-        "other Project",
-        "project:other"
+      scope: { ...SCOPE, projectRef: projectRef("project:other"
       ) }
     }))).toBe("project");
     expect(currentJobCancellationRetryBlock(authority({

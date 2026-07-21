@@ -12,10 +12,3 @@ export type ProviderRef = string & {
 export function isProviderRef(value: unknown): value is ProviderRef {
   return PROVIDER_REF_CONTRACT.matches(value);
 }
-
-export function requireProviderRef(name: string, value: unknown): ProviderRef {
-  if (!isProviderRef(value)) {
-    throw new Error(`${name} must match the API ProviderRef contract.`);
-  }
-  return value;
-}

@@ -1,8 +1,8 @@
+import { projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it } from "vitest";
 
 import { requireJobDescription } from "../../../src/api/job-description";
 import { requireJobRef } from "../../../src/api/job-ref";
-import { requireProjectRef } from "../../../src/api/project-ref";
 import {
   cancelJobDescriptionUpdatePreparation,
   discardJobDescriptionUpdateRecovery,
@@ -32,7 +32,7 @@ import {
 const ATTEMPT: JobDescriptionUpdateAttempt = {
   apiOrigin: "https://api.example.test",
   actorRef: "principal:one",
-  projectRef: requireProjectRef("Test project", "project:alpha"),
+  projectRef: projectRef("project:alpha"),
   jobRef: requireJobRef("Test Job", "job:first"),
   description: requireJobDescription("Test description", "Updated description")
 };

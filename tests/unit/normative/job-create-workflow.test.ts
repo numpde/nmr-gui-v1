@@ -1,5 +1,5 @@
+import { analysisKindRef, projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it } from "vitest";
-import { requireAnalysisKindRef } from "../../../src/api/analysis-kind-ref";
 import {
   JOB_CREATE_RESPONSE_SCHEMA_ID,
   JOB_READ_RESPONSE_SCHEMA_ID,
@@ -12,7 +12,6 @@ import {
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireOperationRef } from "../../../src/api/operation-ref";
 import { requirePrincipalRef } from "../../../src/api/principal-ref";
-import { requireProjectRef } from "../../../src/api/project-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 
 import {
@@ -67,8 +66,8 @@ const testOperationRef = (value: string) =>
 const testPrincipalRef = (value: string) =>
   requirePrincipalRef("test principal reference", value);
 const testProjectRef = (value: string) =>
-  requireProjectRef("test Project reference", value);
-const ANALYSIS_KIND_REF = requireAnalysisKindRef("test analysis kind", "nmr");
+  projectRef(value);
+const ANALYSIS_KIND_REF = analysisKindRef("nmr");
 const DESCRIPTION = requireJobDescription(
   "test Job description",
   "Proton reference calculation"

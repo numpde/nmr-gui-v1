@@ -1,5 +1,5 @@
+import { projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it } from "vitest";
-import { requireProjectRef } from "../../../src/api/project-ref";
 import type { ProblemResponseContractIssue } from "../../../src/api/problem-response";
 
 import { JOB_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
@@ -154,7 +154,7 @@ describe("developer request evidence", () => {
       httpStatus: 200,
       response: {
         schemaId: JOB_LIST_RESPONSE_SCHEMA_ID,
-        projectRef: requireProjectRef("test Project", "project:alpha"),
+        projectRef: projectRef("project:alpha"),
         jobs: [],
         nextCursor: null
       }

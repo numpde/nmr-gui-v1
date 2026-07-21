@@ -13,10 +13,3 @@ export type ProjectRef = string & {
 export function isProjectRef(value: unknown): value is ProjectRef {
   return PROJECT_REF_CONTRACT.matches(value);
 }
-
-export function requireProjectRef(label: string, value: unknown): ProjectRef {
-  if (!isProjectRef(value)) {
-    throw new Error(`${label} must be a ProjectRef.`);
-  }
-  return value;
-}

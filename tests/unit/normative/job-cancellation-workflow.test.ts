@@ -1,11 +1,8 @@
+import { jobCancellationOperationRef, projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it } from "vitest";
 import { JOB_CANCELLATION_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import { requireJobRef } from "../../../src/api/job-ref";
-import {
-  requireJobCancellationOperationRef
-} from "../../../src/api/job-cancellation-operation-ref";
 import { requirePrincipalRef } from "../../../src/api/principal-ref";
-import { requireProjectRef } from "../../../src/api/project-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 
 import {
@@ -47,7 +44,7 @@ const ATTEMPT: JobCancellationAttempt = {
   jobRef: requireJobRef("test Job reference", "job:one"),
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
-  projectRef: requireProjectRef("test Project", "project:alpha")
+  projectRef: projectRef("project:alpha")
 };
 const INTENT = {
   scope: {
@@ -305,9 +302,7 @@ describe("Job-cancellation workflow", () => {
         actorRef: requirePrincipalRef("test principal", "principal:one"),
         cancelledAt: "2026-07-15T00:00:00Z",
         jobRef: ATTEMPT.jobRef,
-        operationRef: requireJobCancellationOperationRef(
-          "test cancellation operation reference",
-          `job_cancellation:sha256:${"c".repeat(64)}`
+        operationRef: jobCancellationOperationRef(`job_cancellation:sha256:${"c".repeat(64)}`
         ),
         replayed: true,
         requestFingerprint: requireSha256Fingerprint(

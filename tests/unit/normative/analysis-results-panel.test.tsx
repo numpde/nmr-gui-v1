@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { analysisResultRef, projectRef, providerRef } from "../helpers/public-api-refs";
 import {
   cleanup,
   fireEvent,
@@ -13,10 +14,7 @@ import { JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID } from "../../../src/api/co
 import type { AnalysisResultListItem } from "../../../src/api/job-analysis-result-list";
 import type { JobAnalysisResultReadSuccess } from "../../../src/api/job-analysis-result-read";
 import { requireJobRef } from "../../../src/api/job-ref";
-import { requireProviderRef } from "../../../src/api/provider-ref";
-import { requireAnalysisResultRef } from "../../../src/api/analysis-result-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
-import { requireProjectRef } from "../../../src/api/project-ref";
 import { testAnalysisResultListCursor } from "../helpers/list-cursor-token";
 import { testResultSchemaId } from "../helpers/result-schema-id";
 import { testCanonicalBase64 } from "../helpers/canonical-base64";
@@ -41,7 +39,7 @@ vi.mock(
 );
 
 const resultRef = (hex: string) =>
-  requireAnalysisResultRef("test AnalysisResult reference", `analysis_result:sha256:${hex}`);
+  analysisResultRef(`analysis_result:sha256:${hex}`);
 const fingerprint = (hex: string) =>
   requireSha256Fingerprint("test fingerprint", `sha256:${hex}`);
 const RESULT_REF = resultRef("a".repeat(64));
@@ -51,12 +49,12 @@ const JOB_SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 3,
   principalRef: "principal:owner",
-  projectRef: requireProjectRef("test Project reference", "project:alpha"),
+  projectRef: projectRef("project:alpha"),
   jobRef: JOB_REF
 } satisfies JobRequestScope;
 const item: AnalysisResultListItem = {
   analysisResultRef: RESULT_REF,
-  providerRef: requireProviderRef("test provider reference", "provider:one"),
+  providerRef: providerRef("provider:one"),
   resultSchemaId: testResultSchemaId("nmr.result.v1"),
   resultFingerprint: fingerprint("b".repeat(64)),
   resultByteLength: 7,

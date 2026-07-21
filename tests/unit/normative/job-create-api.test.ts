@@ -1,3 +1,4 @@
+import { analysisKindRef, projectRef } from "../helpers/public-api-refs";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
@@ -5,7 +6,6 @@ import {
   JOB_CREATE_RESPONSE_SCHEMA_ID,
   JOB_LIST_RESPONSE_SCHEMA_ID
 } from "../../../src/api/contract";
-import { requireAnalysisKindRef } from "../../../src/api/analysis-kind-ref";
 import {
   buildJobCreateUrl,
   buildUnsignedJobCreateBody,
@@ -18,7 +18,6 @@ import {
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireJobDescription } from "../../../src/api/job-description";
 import { requireOperationRef } from "../../../src/api/operation-ref";
-import { requireProjectRef } from "../../../src/api/project-ref";
 import {
   importClientSigningJson,
   type ImportedSigningCredential
@@ -41,7 +40,7 @@ const REQUEST_FINGERPRINT =
 const SPECIFICATION_FINGERPRINT =
   "sha256:d773dd039af83cddbc35dd0c73397844143349e0fd8e75b5ffd6e381268d0358";
 const JOB_REF = requireJobRef("test Job reference", "job:one");
-const ANALYSIS_KIND_REF = requireAnalysisKindRef("test analysis kind", "nmr");
+const ANALYSIS_KIND_REF = analysisKindRef("nmr");
 const DESCRIPTION = requireJobDescription(
   "test Job description",
   "Proton reference calculation"
@@ -50,10 +49,7 @@ const OPERATION_REF = requireOperationRef(
   "test operation reference",
   "operation:one"
 );
-const PROJECT_REF = requireProjectRef(
-  "test Project reference",
-  "project:alpha"
-);
+const PROJECT_REF = projectRef("project:alpha");
 const REQUEST_BODY = buildUnsignedJobCreateBody({
   jobRef: JOB_REF,
   operationRef: OPERATION_REF,

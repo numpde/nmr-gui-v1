@@ -35,3 +35,14 @@ This keeps the diagnostic vocabulary literal and removes a second presentation
 of preparation state. Mutation workflows still retain their generation guards:
 once a signed mutation is handed off, aborting the browser wait cannot undo a
 server-side effect.
+
+2026-07-21: Test fixtures do not define the production scalar API
+------------------------------------------------------------------
+
+Production scalar modules expose the branded type and the predicate used by
+runtime decoders. They expose a throwing constructor only when production code
+needs one. Tests manufacture other valid branded values through test-owned
+fixture helpers backed by those same predicates.
+
+This keeps the OpenAPI-derived matcher authoritative without retaining public
+functions, labels, and error messages solely to support test setup.

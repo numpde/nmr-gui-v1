@@ -1,3 +1,4 @@
+import { projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -6,10 +7,8 @@ import {
   parseJobListRequestUrl,
 } from "../../../src/api/contract";
 import type { JobListCursorToken } from "../../../src/api/list-cursor-token";
-import { requireProjectRef, type ProjectRef } from "../../../src/api/project-ref";
+import { type ProjectRef } from "../../../src/api/project-ref";
 import { testJobListCursor } from "../helpers/list-cursor-token";
-
-const projectRef = (value: string) => requireProjectRef("Test project", value);
 
 describe("job-list API contract helper", () => {
   it("selects the contract-owned signed bodyless Job-list operation", () => {

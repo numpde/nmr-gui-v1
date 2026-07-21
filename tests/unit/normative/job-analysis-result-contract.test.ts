@@ -1,3 +1,4 @@
+import { analysisResultRef } from "../helpers/public-api-refs";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -10,16 +11,12 @@ import {
 } from "../../../src/api/contract";
 import { requireJobRef, type JobRef } from "../../../src/api/job-ref";
 import {
-  requireAnalysisResultRef,
   type AnalysisResultRef
 } from "../../../src/api/analysis-result-ref";
 import type { AnalysisResultListCursorToken } from "../../../src/api/list-cursor-token";
 import { testAnalysisResultListCursor } from "../helpers/list-cursor-token";
 
-const RESULT_REF = requireAnalysisResultRef(
-  "test AnalysisResult reference",
-  `analysis_result:sha256:${"a".repeat(64)}`
-);
+const RESULT_REF = analysisResultRef(`analysis_result:sha256:${"a".repeat(64)}`);
 const JOB_REF = requireJobRef("test Job reference", "job:one");
 
 describe("Job AnalysisResult API contract helpers", () => {
