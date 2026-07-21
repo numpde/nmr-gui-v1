@@ -148,6 +148,12 @@ services:
     command: ["python3", "-m", "unittest", "discover", "-s", "tests/integration", "-v"]
     volumes:
       - type: bind
+        source: ../../docker/containers/shared
+        target: /repo/docker/containers/shared
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
         source: ../../docker/containers/https-egress-proxy
         target: /repo/docker/containers/https-egress-proxy
         read_only: true
