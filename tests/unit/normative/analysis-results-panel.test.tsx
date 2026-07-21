@@ -218,9 +218,10 @@ describe("AnalysisResultsPanel", () => {
         onOpen={onOpen}
       />
     );
-    const loading = screen.getByRole("button", { name: "Loading more results" });
+    const loading = screen.getByRole("button", { name: "Load more results" });
     expect(loading).toBe(loadMore);
     expect((loading as HTMLButtonElement).disabled).toBe(true);
+    expect(loading.getAttribute("aria-busy")).toBe("true");
     expect(document.activeElement).toBe(loading);
     const open = screen.getByRole("button", { name: /View result/ }) as HTMLButtonElement;
     expect(open.disabled).toBe(false);
@@ -241,7 +242,9 @@ describe("AnalysisResultsPanel", () => {
         onOpen={onOpen}
       />
     );
-    expect(screen.getByRole("button", { name: "Refreshing results" })).toBeTruthy();
+    const refresh = screen.getByRole("button", { name: "Refresh results" });
+    expect((refresh as HTMLButtonElement).disabled).toBe(true);
+    expect(refresh.getAttribute("aria-busy")).toBe("true");
     expect(
       screen.getByText("Refreshing results; 1 already shown.")
     ).toBeTruthy();

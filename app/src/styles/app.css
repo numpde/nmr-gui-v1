@@ -189,9 +189,28 @@ h1 {
 
 :is(.primary-button, .secondary-button)[aria-busy="true"] {
   border-color: #9eb0bc;
-  background: #dfe9ef;
+  background-image: linear-gradient(
+    110deg,
+    #dfe9ef 25%,
+    #eef4f7 40%,
+    #dfe9ef 55%
+  );
+  background-position: 100% 0;
+  background-size: 250% 100%;
   color: #3f5969;
-  cursor: wait;
+  cursor: progress;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.primary-button, .secondary-button)[aria-busy="true"] {
+    animation: button-busy-sheen 1.6s linear infinite;
+  }
+}
+
+@keyframes button-busy-sheen {
+  to {
+    background-position: -100% 0;
+  }
 }
 
 .preview-panel {
