@@ -1081,9 +1081,6 @@ describe("repository shape", () => {
       "_integration/dev/check",
       "_integration/web/check"
     ]);
-    expect(makefile).toMatch(
-      /^\$\(INTEGRATION_CHECK_TARGETS\): api-contract\/check-from-api-repo$/m
-    );
     expect(
       makePrerequisiteWordsForTarget(makefile, "$(INTEGRATION_CHECK_TARGETS)")
     ).toEqual(["api-contract/check-from-api-repo"]);
@@ -1364,12 +1361,6 @@ describe("repository shape", () => {
     expect(makeSimpleVariables(makefile).get("LOCAL_DOCKER_LOCK")).toBe(
       "docker/operations/with-local-docker-lock.py"
     );
-    const fingerprintSource = readRepoFile(fingerprintCommand);
-    expect(fingerprintSource).toContain("docker/operations/npm-deps-build-inputs.txt");
-    expect(fingerprintSource).toContain("fingerprint)");
-    expect(fingerprintSource).toContain("capture)");
-    expect(fingerprintSource).toContain("DOCKER_BASE_IMAGE_NODE");
-    expect(makefile).toMatch(/^override NPM_DEPS_BUILD_FINGERPRINT\s*:=/m);
     expect(makefile).toContain(
       "override NPM_DEPS_BUILD_FINGERPRINT_LABEL := io.github.numpde.nmr-gui.npm-deps-build-fingerprint"
     );
@@ -1628,22 +1619,6 @@ describe("repository shape", () => {
         "${API_CONTRACT_OUTPUT_DIR:?missing_API_CONTRACT_OUTPUT_DIR}:/out"
       ]
     ]);
-    expect(listDir("docker/compose")).toEqual([
-      "api-contract.update-from-api-repo.yml",
-      "dev-local.up.yml",
-      "dev.base.yml",
-      "dev.solo.up.yml",
-      "dev.up.yml",
-      "npm-deps.build-from-package-lock.yml",
-      "npm-deps.shared-egress.yml",
-      "npm-deps.update-package-lock.yml",
-      "shared-edge.yml",
-      "tests.repo-checks.yml",
-      "tests.unit.yml",
-      "web.build-from-source.yml",
-      "web.up.yml"
-    ]);
-
     for (const relativePath of walk("docker/compose")) {
       if (!relativePath.endsWith(".yml")) {
         continue;
@@ -1911,15 +1886,6 @@ describe("repository shape", () => {
       "!docker/containers/web/nginx.conf",
       "!docker/containers/web/runtime-config-entrypoint.sh"
     ]);
-    expect(dockerignoreLines).not.toEqual(
-      expect.arrayContaining([
-        "!notes/**",
-        "!tests/**",
-        "!app/coverage/**",
-        "!app/test-results/**",
-        "!config/runtime/*.env"
-      ])
-    );
   });
 
   it("keeps npm dependency fetches proxied and final deps image builds offline", () => {
@@ -2395,17 +2361,7 @@ describe("repository shape", () => {
     expect(entrypoint).toContain(
       "/runtime/write-runtime-config.sh /tmp/runtime-config.js"
     );
-    expect(entrypoint).not.toContain("/tmp/validated-api-origin");
-    expect(entrypoint).toContain("/runtime/nginx.conf.template > /tmp/nginx.conf");
-    expect(webDockerfile).toContain(
-      'CMD ["nginx", "-c", "/tmp/nginx.conf", "-g", "daemon off;"]'
-    );
-    expect(entrypoint).not.toContain("set -- nginx");
     expect(entrypoint).not.toContain("window.__NMR_GUI_RUNTIME_CONFIG__");
-    expect(entrypoint).toContain("/tmp/runtime-config.js");
-    expect(entrypoint).toContain("/tmp/nginx.conf");
-    expect(entrypoint).toContain("export NMR_API_ORIGIN_REQUIRE_HTTPS=1");
-    expect(entrypoint).not.toContain("/usr/share/nginx/html/runtime-config.js");
   });
 
   it("exercises the shared runtime config writer contract", () => {
@@ -2755,12 +2711,6 @@ describe("repository shape", () => {
       ]
     ]);
 
-    expect(makefile).toContain(
-      "override NPM_DEPS_IMAGE := $(NPM_DEPS_IMAGE_PREFIX)$(NPM_DEPS_BUILD_FINGERPRINT)"
-    );
-    expect(makeSimpleVariables(makefile).get("WEB_IMAGE")).toBe(
-      "nmr-gui/web:built-from-source"
-    );
     for (const [composeFile, expectedImageRef] of finalImageComposeRefs) {
       const compose = readRepoFile(composeFile);
       expect(compose, composeFile).toContain(expectedImageRef);

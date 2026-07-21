@@ -3,12 +3,12 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
-import signal
 import shutil
 import subprocess
 import tempfile
-import time
 import unittest
+
+from publication_signal import terminate_after_publication_event
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -151,38 +151,23 @@ class AdmittedWebImagePublicationTests(unittest.TestCase):
         self.assert_candidate_removed()
         self.assertFalse(work_dir.exists())
 
-    def test_tag_failure_preserves_the_prior_state(self) -> None:
-        for prior in (False, True):
-            with self.subTest(prior=prior):
-                self.write_state(fault="fail-tag-before-mutation", prior=prior)
-                result = self.run_publisher()
+    def test_preserves_or_restores_the_prior_publication_across_failures(self) -> None:
+        for fault in (
+            "fail-tag-before-mutation",
+            "mutate-then-fail-tag",
+            "wrong-final-receipt",
+        ):
+            for prior in (False, True):
+                with self.subTest(fault=fault, prior=prior):
+                    self.write_state(fault=fault, prior=prior)
+                    result = self.run_publisher()
 
-                self.assertEqual(result.returncode, 2)
-                expected = PRIOR_ID if prior else None
-                self.assertEqual(self.read_state()["references"].get(FINAL), expected)
-                self.assert_candidate_removed()
-
-    def test_rolls_back_a_tag_command_that_mutates_then_fails(self) -> None:
-        for prior in (False, True):
-            with self.subTest(prior=prior):
-                self.write_state(fault="mutate-then-fail-tag", prior=prior)
-                result = self.run_publisher()
-
-                self.assertEqual(result.returncode, 2)
-                expected = PRIOR_ID if prior else None
-                self.assertEqual(self.read_state()["references"].get(FINAL), expected)
-                self.assert_candidate_removed()
-
-    def test_rolls_back_failed_final_receipt_verification(self) -> None:
-        for prior in (False, True):
-            with self.subTest(prior=prior):
-                self.write_state(fault="wrong-final-receipt", prior=prior)
-                result = self.run_publisher()
-
-                self.assertEqual(result.returncode, 2)
-                expected = PRIOR_ID if prior else None
-                self.assertEqual(self.read_state()["references"].get(FINAL), expected)
-                self.assert_candidate_removed()
+                    self.assertEqual(result.returncode, 2)
+                    expected = PRIOR_ID if prior else None
+                    self.assertEqual(
+                        self.read_state()["references"].get(FINAL), expected
+                    )
+                    self.assert_candidate_removed()
 
     def test_does_not_overwrite_an_interfering_final_tag(self) -> None:
         self.write_state(fault="interfere-on-final-lookup", prior=True)
@@ -206,33 +191,14 @@ class AdmittedWebImagePublicationTests(unittest.TestCase):
     def test_sigterm_after_tagging_rolls_back_and_preserves_signal_status(self) -> None:
         self.write_state(fault="block-after-tag", prior=True)
         publisher, work_dir = self.snapshot_publisher()
-        process = subprocess.Popen(
+        returncode, stderr = terminate_after_publication_event(
             ["/bin/sh", str(publisher), CANDIDATE, FINAL, REVISION, str(work_dir)],
-            env=self.environment,
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            start_new_session=True,
+            self.environment,
+            self.state_path,
+            "tagged",
         )
-        try:
-            deadline = time.monotonic() + 5
-            while time.monotonic() < deadline:
-                state = self.read_state()
-                if "tagged" in state["events"]:
-                    break
-                if process.poll() is not None:
-                    self.fail("Publisher exited before the fake tag operation blocked.")
-                time.sleep(0.01)
-            else:
-                self.fail("Publisher did not reach the post-tag signal window.")
-            os.killpg(process.pid, signal.SIGTERM)
-            _, stderr = process.communicate(timeout=5)
-        finally:
-            if process.poll() is None:
-                os.killpg(process.pid, signal.SIGKILL)
-                process.wait(timeout=5)
 
-        self.assertEqual(process.returncode, 143, stderr)
+        self.assertEqual(returncode, 143, stderr)
         self.assertEqual(self.read_state()["references"].get(FINAL), PRIOR_ID)
         self.assert_candidate_removed()
         self.assertFalse(work_dir.exists())
@@ -240,33 +206,14 @@ class AdmittedWebImagePublicationTests(unittest.TestCase):
     def test_sigterm_after_commit_preserves_the_committed_effect(self) -> None:
         self.write_state(fault="block-candidate-removal", prior=True)
         publisher, work_dir = self.snapshot_publisher()
-        process = subprocess.Popen(
+        returncode, stderr = terminate_after_publication_event(
             ["/bin/sh", str(publisher), CANDIDATE, FINAL, REVISION, str(work_dir)],
-            env=self.environment,
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            start_new_session=True,
+            self.environment,
+            self.state_path,
+            "candidate-removal",
         )
-        try:
-            deadline = time.monotonic() + 5
-            while time.monotonic() < deadline:
-                state = self.read_state()
-                if "candidate-removal" in state["events"]:
-                    break
-                if process.poll() is not None:
-                    self.fail("Publisher exited before committed cleanup blocked.")
-                time.sleep(0.01)
-            else:
-                self.fail("Publisher did not reach committed cleanup.")
-            os.killpg(process.pid, signal.SIGTERM)
-            _, stderr = process.communicate(timeout=5)
-        finally:
-            if process.poll() is None:
-                os.killpg(process.pid, signal.SIGKILL)
-                process.wait(timeout=5)
 
-        self.assertEqual(process.returncode, 0, stderr)
+        self.assertEqual(returncode, 0, stderr)
         references = self.read_state()["references"]
         self.assertEqual(references.get(FINAL), CANDIDATE_ID)
         self.assertEqual(references.get(CANDIDATE), CANDIDATE_ID)
