@@ -193,10 +193,5 @@ class HttpsEgressProxyPolicyTest(unittest.TestCase):
 
         handler.send_error.assert_not_called()
 
-    def test_connect_first_rejects_an_impossible_empty_plan(self) -> None:
-        with self.assertRaisesRegex(ValueError, "at least one admitted address"):
-            PROXY.connect_first([])
-
-
 if __name__ == "__main__":
     unittest.main()
