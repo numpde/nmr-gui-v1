@@ -3,11 +3,27 @@ set -eu
 
 topology="${1:?check-gui-health requires dev-local, dev, or web}"
 max_text_bytes=65536
+script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 expected_path="$(mktemp)"
-cleanup() { rm -f "$expected_path"; }
+download_path="$(mktemp)"
+cleanup() { rm -f "$expected_path" "$download_path"; }
 trap cleanup EXIT INT TERM
-/runtime/write-runtime-config.sh "$expected_path"
+"$script_dir/write-runtime-config.sh" "$expected_path"
 expected_config="$(cat "$expected_path")"
+
+download_bounded() {
+  url="$1"
+  max_bytes="$2"
+  if ! wget -q -O "$download_path" "$url"; then
+    printf '%s\n' "GUI web health check failed: could not read $url." >&2
+    exit 1
+  fi
+  byte_count="$(wc -c < "$download_path")"
+  if [ "$byte_count" -gt "$max_bytes" ]; then
+    printf '%s\n' "GUI web health check failed: $url exceeded $max_bytes bytes." >&2
+    exit 1
+  fi
+}
 
 case "$topology" in
   dev-local|dev)
@@ -85,10 +101,10 @@ case "$topology" in
         'GUI web health check failed: / must expose X-Nmr-Gui-Topology: web.' >&2
       exit 1
     fi
-    index="$(wget -q -O - "$origin/" | head -c "$((max_text_bytes + 1))")"
-    [ "$(printf '%s' "$index" | wc -c)" -le "$max_text_bytes" ]
-    config="$(wget -q -O - "$origin/runtime-config.js" | head -c 4097)"
-    [ "$(printf '%s' "$config" | wc -c)" -le 4096 ]
+    download_bounded "$origin/" "$max_text_bytes"
+    index="$(cat "$download_path")"
+    download_bounded "$origin/runtime-config.js" 4096
+    config="$(cat "$download_path")"
     [ "$(printf '%s' "$config" | tr -d '\r\n')" = "$expected_config" ]
     printf '%s\n' "$index" | grep -F '<div id="root"></div>' >/dev/null
     printf '%s\n' "$index" | grep -F 'src="/runtime-config.js"' >/dev/null
