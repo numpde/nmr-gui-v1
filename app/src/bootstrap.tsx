@@ -8,8 +8,11 @@ function applicationContent() {
   let runtimeConfig: RuntimeConfig;
   try {
     runtimeConfig = readRuntimeConfig();
-  } catch {
-    console.error("NMR GUI runtime configuration is missing or invalid.");
+  } catch (error) {
+    console.error(
+      "NMR GUI runtime configuration is missing or invalid:",
+      error instanceof Error ? error.message : "validation threw a non-Error value"
+    );
 
     return (
       <div className="app-page">

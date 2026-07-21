@@ -64,7 +64,10 @@ describe("application bootstrap", () => {
     );
     expect(container.textContent).not.toContain("https://api.example.test/v1");
     expect(consoleError).toHaveBeenCalledWith(
-      "NMR GUI runtime configuration is missing or invalid."
+      "NMR GUI runtime configuration is missing or invalid:",
+      runtimeConfig === undefined
+        ? "Missing runtime config."
+        : expect.stringContaining("nmrApiOrigin")
     );
   });
 });
