@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from contextlib import contextmanager
+import hashlib
 import os
 from pathlib import Path
 import signal
@@ -8,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from typing import Iterator
 import unittest
 
 
@@ -62,6 +65,44 @@ class LocalDockerLockTests(unittest.TestCase):
             check=False,
         )
 
+    @contextmanager
+    def hold_lock(self, family: str, *, cwd: Path | None = None) -> Iterator[None]:
+        nonce = time.monotonic_ns()
+        ready = self.root / f"{family}-{nonce}-ready"
+        release = self.root / f"{family}-{nonce}-release"
+        holder = subprocess.Popen(
+            [
+                sys.executable,
+                str(LOCKER),
+                family,
+                "--",
+                sys.executable,
+                "-c",
+                (
+                    "from pathlib import Path; import sys, time; "
+                    "ready=Path(sys.argv[1]); release=Path(sys.argv[2]); "
+                    "ready.touch(); "
+                    "\nwhile not release.exists(): time.sleep(0.01)"
+                ),
+                str(ready),
+                str(release),
+            ],
+            env=self.environment,
+            cwd=cwd,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        try:
+            deadline = time.monotonic() + 3
+            while not ready.exists() and holder.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertTrue(ready.exists())
+            yield
+        finally:
+            release.touch()
+            holder.wait(timeout=3)
+            self.assertEqual(holder.returncode, 0)
+
     def test_executes_while_holding_the_kernel_lock(self) -> None:
         for family in (
             "api-contract-update",
@@ -104,40 +145,30 @@ class LocalDockerLockTests(unittest.TestCase):
         self.assertEqual(failed.returncode, 7)
         self.assertEqual(signalled.returncode, -signal.SIGTERM)
 
-    def test_lock_families_coordinate_across_working_directories(self) -> None:
-        ready = self.root / "ready"
-        release = self.root / "release"
-        checkout_a = self.root / "checkout-a"
-        checkout_b = self.root / "checkout-b"
-        checkout_a.mkdir()
-        checkout_b.mkdir()
-        holder = subprocess.Popen(
-            [
-                sys.executable,
-                str(LOCKER),
-                "web-image",
+    def test_admits_the_endpoint_without_waiting_for_its_runtime_lock(self) -> None:
+        with self.hold_lock("dev-runtime"):
+            admitted = self.run_locker(
+                "--admit-endpoint",
                 "--",
                 sys.executable,
                 "-c",
                 (
-                    "from pathlib import Path; import sys, time; "
-                    "ready=Path(sys.argv[1]); release=Path(sys.argv[2]); "
-                    "ready.touch(); "
-                    "\nwhile not release.exists(): time.sleep(0.01)"
+                    "import os; print(os.environ['DOCKER_CONTEXT']); "
+                    "print(os.environ['NMR_GUI_DOCKER_ENDPOINT_ID'])"
                 ),
-                str(ready),
-                str(release),
-            ],
-            env=self.environment,
-            cwd=checkout_a,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        try:
-            deadline = time.monotonic() + 3
-            while not ready.exists() and holder.poll() is None and time.monotonic() < deadline:
-                time.sleep(0.01)
-            self.assertTrue(ready.exists())
+            )
+            expected_endpoint_id = hashlib.sha256(
+                os.fsencode(str(self.socket_path.resolve(strict=True)))
+            ).hexdigest()
+            self.assertEqual(admitted.returncode, 0, admitted.stderr)
+            self.assertEqual(admitted.stdout, f"default\n{expected_endpoint_id}\n")
+
+    def test_lock_families_coordinate_across_working_directories(self) -> None:
+        checkout_a = self.root / "checkout-a"
+        checkout_b = self.root / "checkout-b"
+        checkout_a.mkdir()
+        checkout_b.mkdir()
+        with self.hold_lock("web-image", cwd=checkout_a):
             contender = self.run_locker(
                 "web-image",
                 "--timeout",
@@ -186,68 +217,40 @@ class LocalDockerLockTests(unittest.TestCase):
                 self.assertEqual(other_endpoint.returncode, 0, other_endpoint.stderr)
             finally:
                 other_socket.close()
-        finally:
-            release.touch()
-            holder.wait(timeout=3)
-        self.assertEqual(holder.returncode, 0)
         reacquired = self.run_locker(
             "web-image", "--timeout", "0.1", "--", "true", cwd=checkout_b
         )
         self.assertEqual(reacquired.returncode, 0, reacquired.stderr)
 
     def test_waiting_can_be_cancelled_without_a_traceback(self) -> None:
-        ready = self.root / "cancel-ready"
-        release = self.root / "cancel-release"
-        holder = subprocess.Popen(
-            [
-                sys.executable,
-                str(LOCKER),
-                "dev-runtime",
-                "--",
-                sys.executable,
-                "-c",
-                (
-                    "from pathlib import Path; import sys, time; "
-                    "ready=Path(sys.argv[1]); release=Path(sys.argv[2]); "
-                    "ready.touch(); "
-                    "\nwhile not release.exists(): time.sleep(0.01)"
-                ),
-                str(ready),
-                str(release),
-            ],
-            env=self.environment,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
         waiter: subprocess.Popen[str] | None = None
-        try:
-            deadline = time.monotonic() + 3
-            while not ready.exists() and holder.poll() is None and time.monotonic() < deadline:
-                time.sleep(0.01)
-            self.assertTrue(ready.exists())
-            inspected = self.root / "waiter-inspected"
-            waiter = subprocess.Popen(
-                [sys.executable, str(LOCKER), "dev-runtime", "--", "true"],
-                env={**self.environment, "FAKE_DOCKER_INSPECTED": str(inspected)},
-                text=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-            )
-            deadline = time.monotonic() + 3
-            while not inspected.exists() and waiter.poll() is None and time.monotonic() < deadline:
-                time.sleep(0.01)
-            self.assertTrue(inspected.exists())
-            waiter.send_signal(signal.SIGINT)
-            _, stderr = waiter.communicate(timeout=3)
-            self.assertEqual(waiter.returncode, 130)
-            self.assertIn("was cancelled", stderr)
-            self.assertNotIn("Traceback", stderr)
-        finally:
-            if waiter is not None and waiter.poll() is None:
-                waiter.kill()
-                waiter.wait(timeout=3)
-            release.touch()
-            holder.wait(timeout=3)
+        with self.hold_lock("dev-runtime"):
+            try:
+                inspected = self.root / "waiter-inspected"
+                waiter = subprocess.Popen(
+                    [sys.executable, str(LOCKER), "dev-runtime", "--", "true"],
+                    env={**self.environment, "FAKE_DOCKER_INSPECTED": str(inspected)},
+                    text=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                )
+                deadline = time.monotonic() + 3
+                while (
+                    not inspected.exists()
+                    and waiter.poll() is None
+                    and time.monotonic() < deadline
+                ):
+                    time.sleep(0.01)
+                self.assertTrue(inspected.exists())
+                waiter.send_signal(signal.SIGINT)
+                _, stderr = waiter.communicate(timeout=3)
+                self.assertEqual(waiter.returncode, 130)
+                self.assertIn("was cancelled", stderr)
+                self.assertNotIn("Traceback", stderr)
+            finally:
+                if waiter is not None and waiter.poll() is None:
+                    waiter.kill()
+                    waiter.wait(timeout=3)
 
     def test_rejects_endpoint_redirects_and_non_local_contexts(self) -> None:
         for name in (
@@ -271,8 +274,16 @@ class LocalDockerLockTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("local Unix socket", result.stderr)
 
+        mismatched = dict(self.environment, NMR_GUI_DOCKER_ENDPOINT_ID="0" * 64)
+        result = self.run_locker(
+            "--admit-endpoint", "--", "true", environment=mismatched
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("endpoint changed", result.stderr)
+
     def test_rejects_unknown_family_bad_timeout_and_missing_command(self) -> None:
         cases = [
+            ("--admit-endpoint", "--"),
             ("unknown", "--", "true"),
             ("npm-deps", "--timeout", "0", "--", "true"),
             ("npm-deps", "--timeout", "3601", "--", "true"),
