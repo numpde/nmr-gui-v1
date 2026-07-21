@@ -1,14 +1,20 @@
+/**
+ * Owns validation of deployment-owned values before the application mounts.
+ * API request construction deliberately receives only this projection.
+ */
 export type ApiRuntimeConfig = Readonly<{
   nmrApiOrigin: string;
 }>;
 
 export type RuntimeConfig = ApiRuntimeConfig &
   Readonly<{
+    /** Exact admitted build commit, or null when no immutable revision was proven. */
     sourceCommit: string | null;
   }>;
 
 const INVALID_ORIGIN_MESSAGE =
   "Runtime config nmrApiOrigin must use a canonical HTTP(S) origin with lowercase DNS, IPv4, or [::1].";
+const FULL_GIT_OBJECT_ID_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 declare global {
   interface Window {
@@ -21,7 +27,7 @@ declare global {
 
 function validateSourceCommit(value: unknown): string | null {
   if (value === null) return null;
-  if (typeof value === "string" && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(value)) {
+  if (typeof value === "string" && FULL_GIT_OBJECT_ID_RE.test(value)) {
     return value;
   }
 
@@ -88,6 +94,7 @@ function isCanonicalSupportedHost(hostname: string): boolean {
   );
 }
 
+/** Validate and freeze the config generated before the application bundle loads. */
 export function readRuntimeConfig(): RuntimeConfig {
   const rawConfig = window.__NMR_GUI_RUNTIME_CONFIG__;
   if (rawConfig === undefined) {

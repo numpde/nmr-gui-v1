@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 
+# Serialize admission evidence rather than inferring provenance from a checkout.
+# Web images supply their build receipt; Vite explicitly supplies "unadmitted".
 output_path="${1:?write-runtime-config requires an output path.}"
 origin="${NMR_API_ORIGIN:?missing_NMR_API_ORIGIN}"
 revision="${NMR_GUI_ADMITTED_REVISION:-}"
@@ -21,6 +23,7 @@ case "$revision" in
     invalid_revision
     ;;
   *)
+    # Full IDs cover Git's SHA-1 and SHA-256 object formats without ambiguity.
     if [ "${#revision}" -ne 40 ] && [ "${#revision}" -ne 64 ]; then
       invalid_revision
     fi
