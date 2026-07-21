@@ -1,17 +1,9 @@
 import {
   discardJobDescriptionUpdateRecovery,
-  jobDescriptionUpdateHasTabLocalRecovery,
   resetJobDescriptionUpdateForContextChange,
   sameJobDescriptionUpdateAttempt,
   type JobDescriptionUpdateState
 } from "./job-description-update-workflow";
-import {
-  publishMutationRecord,
-  reviseMutationRecord,
-  unpinMutationRecord,
-  type MutationEvidenceRecord
-} from "./mutation-evidence-ledger";
-
 type Preparing = Extract<JobDescriptionUpdateState, { status: "preparing" }>;
 type Running = Extract<JobDescriptionUpdateState, { status: "running" }>;
 type NotTracked = Extract<JobDescriptionUpdateState, { status: "not-tracked" }>;
@@ -30,46 +22,40 @@ type Observable = Extract<
 type Observed = Extract<JobDescriptionUpdateState, { status: "observed" }>;
 type Inactive = Exclude<JobDescriptionUpdateState, Running>;
 
-export type JobDescriptionUpdateRuntimeState<Snapshot> = Readonly<
+export type JobDescriptionUpdateRuntimeState = Readonly<
   | {
       workflow: Running;
-      evidence: MutationEvidenceRecord<Snapshot>;
       activeHandoffRunId: number;
     }
   | {
       workflow: Inactive;
-      evidence?: MutationEvidenceRecord<Snapshot>;
       activeHandoffRunId?: never;
     }
 >;
 
-export function createJobDescriptionUpdateRuntime<Snapshot>():
-  JobDescriptionUpdateRuntimeState<Snapshot> {
+export function createJobDescriptionUpdateRuntime():
+  JobDescriptionUpdateRuntimeState {
   return { workflow: { status: "idle" } };
 }
 
-export function transitionJobDescriptionUpdateRuntime<Snapshot>(
-  state: JobDescriptionUpdateRuntimeState<Snapshot>,
+export function transitionJobDescriptionUpdateRuntime(
+  state: JobDescriptionUpdateRuntimeState,
   workflow: JobDescriptionUpdateState
-): JobDescriptionUpdateRuntimeState<Snapshot> {
+): JobDescriptionUpdateRuntimeState {
   if (workflow === state.workflow) return state;
   if (state.workflow.status === "running") {
     throw new Error(
       "An active Job-description handoff must settle or reset through its admitted runtime transition."
     );
   }
-  const inactive = requireInactiveWorkflow(workflow);
-  return {
-    workflow: inactive,
-    ...(state.evidence === undefined ? {} : { evidence: state.evidence })
-  };
+  return { workflow: requireInactiveWorkflow(workflow) };
 }
 
-export function endJobDescriptionUpdateBeforeHandoff<Snapshot>(
-  state: JobDescriptionUpdateRuntimeState<Snapshot>,
+export function endJobDescriptionUpdateBeforeHandoff(
+  state: JobDescriptionUpdateRuntimeState,
   preparing: Preparing,
   outcome: BeforeHandoffOutcome
-): JobDescriptionUpdateRuntimeState<Snapshot> {
+): JobDescriptionUpdateRuntimeState {
   if (
     state.workflow !== preparing ||
     !outcomeMatchesPreparingAttempt(preparing, outcome)
@@ -77,13 +63,12 @@ export function endJobDescriptionUpdateBeforeHandoff<Snapshot>(
   return transitionJobDescriptionUpdateRuntime(state, outcome);
 }
 
-export function recordJobDescriptionUpdateHandoff<Snapshot>(
-  state: JobDescriptionUpdateRuntimeState<Snapshot>,
+export function recordJobDescriptionUpdateHandoff(
+  state: JobDescriptionUpdateRuntimeState,
   preparing: Preparing,
   running: Running,
-  snapshot: Snapshot,
   mutationRunId: number
-): JobDescriptionUpdateRuntimeState<Snapshot> {
+): JobDescriptionUpdateRuntimeState {
   if (
     state.workflow !== preparing ||
     !sameJobDescriptionUpdateAttempt(preparing, running) ||
@@ -91,100 +76,55 @@ export function recordJobDescriptionUpdateHandoff<Snapshot>(
   ) return state;
   return {
     workflow: running,
-    evidence: publishMutationRecord(
-      state.evidence,
-      snapshot,
-      mutationRunId,
-      preparing.retryAnchorMessage === undefined ? "initial" : "retry"
-    ),
     activeHandoffRunId: mutationRunId
   };
 }
 
-export function recordJobDescriptionUpdateSettled<Snapshot>(
-  state: JobDescriptionUpdateRuntimeState<Snapshot>,
+export function recordJobDescriptionUpdateSettled(
+  state: JobDescriptionUpdateRuntimeState,
   running: Running,
   outcome: Settled,
-  snapshot: Snapshot,
   mutationRunId: number
-): JobDescriptionUpdateRuntimeState<Snapshot> {
+): JobDescriptionUpdateRuntimeState {
   if (
     state.workflow !== running ||
     state.activeHandoffRunId !== mutationRunId ||
     !outcomeMatchesRunningAttempt(running, outcome)
   ) return state;
-  const inactive = requireInactiveWorkflow(outcome);
-  const publication = outcome.status === "saved" ||
-      (outcome.status === "invalid" && running.retryAnchorMessage === undefined)
-    ? "resolved"
-    : running.retryAnchorMessage === undefined ? "initial" : "retry";
-  return {
-    workflow: inactive,
-    evidence: publishMutationRecord(
-      state.evidence,
-      snapshot,
-      mutationRunId,
-      publication
-    )
-  };
+  return { workflow: requireInactiveWorkflow(outcome) };
 }
 
-export function reviseJobDescriptionUpdateEvidence<Snapshot>(
-  state: JobDescriptionUpdateRuntimeState<Snapshot>,
-  mutationRunId: number,
-  revise: (snapshot: Snapshot) => Snapshot
-): JobDescriptionUpdateRuntimeState<Snapshot> {
-  const evidence = reviseMutationRecord(
-    state.evidence,
-    mutationRunId,
-    revise
-  );
-  return evidence === undefined || evidence === state.evidence
-    ? state
-    : { ...state, evidence };
-}
-
-export function resetJobDescriptionUpdateRuntimeForContext<Snapshot>(
-  state: JobDescriptionUpdateRuntimeState<Snapshot>,
+export function resetJobDescriptionUpdateRuntimeForContext(
+  state: JobDescriptionUpdateRuntimeState,
   reason: "credential-change" | "origin-change"
-): JobDescriptionUpdateRuntimeState<Snapshot> {
+): JobDescriptionUpdateRuntimeState {
   const workflow = requireInactiveWorkflow(
     resetJobDescriptionUpdateForContextChange(state.workflow, reason)
   );
-  return jobDescriptionUpdateHasTabLocalRecovery(workflow)
-    ? state.evidence === undefined
-      ? { workflow }
-      : { workflow, evidence: state.evidence }
-    : { workflow };
+  return { workflow };
 }
 
-export function reconcileJobDescriptionUpdateObservation<Snapshot>(
-  state: JobDescriptionUpdateRuntimeState<Snapshot>,
+export function reconcileJobDescriptionUpdateObservation(
+  state: JobDescriptionUpdateRuntimeState,
   candidate: Observable,
   observed: Observable | Observed
-): JobDescriptionUpdateRuntimeState<Snapshot> {
+): JobDescriptionUpdateRuntimeState {
   if (state.workflow !== candidate || observed === candidate) return state;
   if (observed.status !== "observed" || observed.jobRef !== candidate.jobRef) {
     return state;
   }
-  const evidence = unpinMutationRecord(state.evidence);
-  return evidence === undefined
-    ? { workflow: observed }
-    : { workflow: observed, evidence };
+  return { workflow: observed };
 }
 
-export function discardJobDescriptionUpdateRecoveryRuntime<Snapshot>(
-  state: JobDescriptionUpdateRuntimeState<Snapshot>,
+export function discardJobDescriptionUpdateRecoveryRuntime(
+  state: JobDescriptionUpdateRuntimeState,
   candidate: NotTracked
-): JobDescriptionUpdateRuntimeState<Snapshot> {
+): JobDescriptionUpdateRuntimeState {
   if (state.workflow !== candidate) return state;
-  const evidence = unpinMutationRecord(state.evidence);
   const workflow = requireInactiveWorkflow(
     discardJobDescriptionUpdateRecovery(candidate)
   );
-  return evidence === undefined
-    ? { workflow }
-    : { workflow, evidence };
+  return { workflow };
 }
 
 function outcomeMatchesRunningAttempt(

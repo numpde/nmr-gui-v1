@@ -444,7 +444,7 @@ export function jobCancellationRetryBlock(
   return context.credentialReady ? null : "credential-not-ready";
 }
 
-export function hasUnresolvedJobCancellationEvidence(
+export function jobCancellationHasTabLocalRecovery(
   state: JobCancellationState
 ): boolean {
   return (

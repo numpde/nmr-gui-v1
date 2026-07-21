@@ -188,7 +188,9 @@ export function jobDescriptionUpdateNeedsResolution(
 export function jobDescriptionUpdateHasTabLocalRecovery(
   state: JobDescriptionUpdateState
 ): boolean {
-  return jobDescriptionUpdateNeedsResolution(state) || state.status === "not-tracked";
+  return jobDescriptionUpdateNeedsResolution(state) ||
+    state.status === "not-tracked" ||
+    (state.status === "preparing" && state.retryAnchorMessage !== undefined);
 }
 
 export function jobDescriptionUpdateLocksContext(
