@@ -170,14 +170,5 @@ export function admitPreparedJobCancellation(
       jobCancellationProjectScope(candidate)
     )
   ) return undefined;
-  if (candidate.resume === "unconfirmed") return candidate;
-  const target = submittedJobTarget(authority);
-  return target !== undefined &&
-      target.jobRef === candidate.jobRef &&
-      sameProjectRequestScope(
-        target.scope,
-        jobCancellationProjectScope(candidate)
-      )
-    ? candidate
-    : undefined;
+  return candidate;
 }
