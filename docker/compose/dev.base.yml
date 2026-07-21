@@ -20,7 +20,7 @@ services:
       - -c
       - |
         /runtime/write-runtime-config.sh /app/public/runtime-config.js
-        npm run dev -- --host 0.0.0.0 --port 5177 --strictPort
+        exec npm run dev -- --host 0.0.0.0 --port 5177 --strictPort
     volumes:
       - type: bind
         source: ../../app/index.html

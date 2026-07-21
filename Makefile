@@ -812,17 +812,16 @@ define STOP_RUNTIME
 		printf '%s\n' 'Runtime stop requester identity is unavailable.' >&2; \
 		exit 2; \
 	fi; \
-	request_path="$(5)/request-$$requester_pid-$$requester_started-$$requester_boot_id"; \
+	request_path="$(4)/request-$$requester_pid-$$requester_started-$$requester_boot_id"; \
 	trap 'rm -f "$$request_path"' EXIT; \
-	$(LOCAL_DOCKER_LOCK) $(1) -- \
-		$(MAKE) --no-print-directory \
-			RUNTIME_STOP_REQUESTER_PID="$$requester_pid" \
-			RUNTIME_STOP_REQUESTER_STARTED="$$requester_started" \
-			RUNTIME_STOP_REQUESTER_BOOT_ID="$$requester_boot_id" \
-			RUNTIME_STOP_REQUEST_PATH="$$request_path" $(2); \
+	$(MAKE) --no-print-directory \
+		RUNTIME_STOP_REQUESTER_PID="$$requester_pid" \
+		RUNTIME_STOP_REQUESTER_STARTED="$$requester_started" \
+		RUNTIME_STOP_REQUESTER_BOOT_ID="$$requester_boot_id" \
+		RUNTIME_STOP_REQUEST_PATH="$$request_path" $(1); \
 	status=0; \
-	$(LOCAL_DOCKER_LOCK) $(3) --timeout "$(RUNTIME_STOP_WAIT_SECONDS)" -- \
-		$(MAKE) --no-print-directory $(4) || status="$$?"; \
+	$(LOCAL_DOCKER_LOCK) $(2) --timeout "$(RUNTIME_STOP_WAIT_SECONDS)" -- \
+		$(MAKE) --no-print-directory $(3) || status="$$?"; \
 	rm -f "$$request_path"; \
 	trap - EXIT; \
 	exit "$$status"
@@ -1105,7 +1104,7 @@ _dev/start:
 	$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) up --detach --no-build --pull never --remove-orphans dev
 
 dev/down:
-	$(call STOP_RUNTIME,npm-deps,_dev/request-stop,dev-runtime,_dev/down-final,$(DEV_STOP_REQUEST_DIR))
+	$(call STOP_RUNTIME,_dev/request-stop,dev-runtime,_dev/down-final,$(DEV_STOP_REQUEST_DIR))
 
 _dev/request-stop:
 	$(call PUBLISH_RUNTIME_STOP_REQUEST,dev,$(DEV_COMPOSE),dev)
@@ -1127,7 +1126,7 @@ _dev/solo/start:
 	$(RUNTIME_OWNER_ENV) $(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) up --detach --no-build --pull never --remove-orphans dev
 
 dev/solo/down:
-	$(call STOP_RUNTIME,npm-deps,_dev/solo/request-stop,dev-solo-runtime,_dev/solo/down-final,$(DEV_SOLO_STOP_REQUEST_DIR))
+	$(call STOP_RUNTIME,_dev/solo/request-stop,dev-solo-runtime,_dev/solo/down-final,$(DEV_SOLO_STOP_REQUEST_DIR))
 
 _dev/solo/request-stop:
 	$(call PUBLISH_RUNTIME_STOP_REQUEST,dev-solo,$(DEV_SOLO_COMPOSE),dev)
@@ -1324,7 +1323,7 @@ _web/start: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
 	$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) up --detach --no-build --pull never --remove-orphans web
 
 web/down:
-	$(call STOP_RUNTIME,web-image,_web/request-stop,web-runtime,_web/down-with-image-lock,$(WEB_STOP_REQUEST_DIR))
+	$(call STOP_RUNTIME,_web/request-stop,web-runtime,_web/down-with-image-lock,$(WEB_STOP_REQUEST_DIR))
 
 _web/request-stop:
 	$(call PUBLISH_RUNTIME_STOP_REQUEST,web,$(WEB_COMPOSE),web)

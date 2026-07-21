@@ -32,6 +32,14 @@ def assert_dev_hardening(dev: dict[str, Any]) -> None:
             "dev security_opt must be exactly [no-new-privileges:true]: "
             f"{dev.get('security_opt')!r}"
         )
+    command = dev.get("command")
+    if (
+        not isinstance(command, list)
+        or not command
+        or not isinstance(command[-1], str)
+        or "exec npm run dev --" not in command[-1]
+    ):
+        raise AssertionError("dev must replace its shell with Vite")
     expected_tmpfs = [
         "/tmp:size=64m,mode=1777,noexec,nosuid,nodev",
         "/app/node_modules/.vite-temp:size=64m,uid=65532,gid=65532,"
