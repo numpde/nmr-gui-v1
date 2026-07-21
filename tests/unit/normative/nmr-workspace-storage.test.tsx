@@ -398,6 +398,10 @@ describe("NMR workspace credential storage", () => {
 
     await enterReadyCredential(user);
 
+    expect(button("Remember in this browser").getAttribute("aria-busy"))
+      .toBe("true");
+    expect(screen.getByText("Remembering credential in this browser."))
+      .toBeTruthy();
     expect(button("Replace").disabled).toBe(true);
     expect(button("Forget").disabled).toBe(true);
     rerender(<NmrWorkspace
@@ -610,9 +614,7 @@ function button(name: string): HTMLButtonElement {
 async function enterReadyCredential(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByLabelText("Credential JSON"));
   await user.paste(CREDENTIAL_JSON);
-  await waitFor(() => {
-    expect(screen.getByText("Credential loaded.")).toBeTruthy();
-  });
+  await screen.findAllByText(CREDENTIAL_ID);
 }
 
 function memoryCredentialStore() {

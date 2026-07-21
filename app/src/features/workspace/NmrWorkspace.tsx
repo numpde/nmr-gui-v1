@@ -3683,10 +3683,11 @@ export function NmrWorkspace({
                           disabled={
                             credentialChangeLocked || credentialPersistenceBusy
                           }
+                          aria-busy={
+                            credentialPersistence.state.status === "saving"
+                          }
                         >
-                          {credentialPersistence.state.status === "saving"
-                            ? "Remembering credential"
-                            : "Remember in this browser"}
+                          Remember in this browser
                         </button>
                       ) : null}
                       <button
@@ -3707,6 +3708,9 @@ export function NmrWorkspace({
                         onClick={() => void forgetCredential()}
                         disabled={
                           credentialChangeLocked || credentialPersistenceBusy
+                        }
+                        aria-busy={
+                          credentialPersistence.state.status === "forgetting"
                         }
                         aria-describedby={
                           credentialChangeLocked ? "credential-change-lock" : undefined
@@ -3780,12 +3784,14 @@ export function NmrWorkspace({
                       className="primary-button"
                       onClick={importCredentialJsonDraft}
                       disabled={
+                        importing ||
                         credentialChangeLocked ||
                         credentialImportDraftForSubmission(credentialImport) ===
                           undefined
                       }
+                      aria-busy={importing}
                     >
-                      {importing ? "Importing credential" : "Import typed JSON"}
+                      Import typed JSON
                     </button>
                     {credential !== null || importing ? (
                       <button
@@ -4274,6 +4280,10 @@ function WorkspacePanel({
     jobList,
     update: jobDescriptionUpdate
   });
+  const jobCreateBusyCommand =
+    jobCreate.tag === "signing" || jobCreate.tag === "awaiting-confirmation"
+      ? jobCreateCommandLabel(jobCreate)
+      : null;
 
   return (
     <section className="preview-panel" aria-label="NMR workspace">
@@ -4286,9 +4296,7 @@ function WorkspacePanel({
           disabled={authenticationVerification.status === "running"}
           aria-busy={authenticationVerification.status === "running"}
         >
-          {authenticationVerification.status === "running"
-            ? "Verifying authentication"
-            : "Verify API authentication"}
+          Verify API authentication
         </button>
         <span>Optional; each operation authenticates its own signed request.</span>
         <span role="status">
@@ -4318,10 +4326,7 @@ function WorkspacePanel({
                 projectDiscovery.loadingCursor === undefined
               }
             >
-              {projectDiscovery.status === "running" &&
-              projectDiscovery.loadingCursor === undefined
-                ? "Loading projects"
-                : "Load projects"}
+              Load projects
             </button>
           ) : null}
         </div>
@@ -4436,9 +4441,7 @@ function WorkspacePanel({
                 }
                 aria-busy={jobCreateObservation.status === "running"}
               >
-                {jobCreateObservation.status === "running"
-                  ? "Checking whether the Job was created"
-                  : "Check again"}
+                Check again
               </button>
               {jobCreateObservationStatus === "" ? null : (
                 <span id="job-create-observation-status" role="status">
@@ -4516,9 +4519,7 @@ function WorkspacePanel({
                 disabled
                 aria-busy="true"
               >
-                {jobCreate.resume.tag === "editing"
-                  ? "Preparing secure submission"
-                  : "Preparing a safe retry"}
+                {jobCreateBusyCommand}
               </button>
               <button
                 type="button"
@@ -4539,7 +4540,7 @@ function WorkspacePanel({
                 disabled
                 aria-busy="true"
               >
-                Waiting for API confirmation
+                {jobCreateBusyCommand}
               </button>
               <button
                 type="button"
@@ -4607,10 +4608,7 @@ function WorkspacePanel({
               jobList.loadingCursor === undefined
             }
           >
-            {jobList.status === "running" &&
-            jobList.loadingCursor === undefined
-              ? "Listing jobs"
-              : "List jobs"}
+            List jobs
           </AdmittedButton>
         </div>
         <JobListResultView
@@ -4947,7 +4945,7 @@ function ProjectDiscoveryView({
           disabled={pageActionDisabled}
           aria-busy={state.status === "running"}
         >
-          {state.status === "running" ? "Loading more projects" : "Load more projects"}
+          Load more projects
         </button>
       ) : null}
     </div>
@@ -5089,7 +5087,7 @@ function AnalysisKindDiscoveryView({
           disabled={pageActionDisabled}
           aria-busy={state.status === "running"}
         >
-          {state.status === "running" ? "Loading more analysis kinds" : "Load more analysis kinds"}
+          Load more analysis kinds
         </button>
       ) : null}
     </div>
@@ -5101,6 +5099,19 @@ function credentialCanSign(
   apiOrigin: string
 ): credential is ImportedSigningCredential {
   return credential !== null && !apiOrigin.startsWith("http://");
+}
+
+function jobCreateCommandLabel(
+  workflow: JobCreateSigningWorkflow | JobCreateAwaitingWorkflow
+): string {
+  switch (workflow.resume.tag) {
+    case "editing":
+      return "Create job";
+    case "rejected":
+      return "Try same submission again";
+    case "unconfirmed":
+      return "Retry same submission";
+  }
 }
 
 function jobDescriptionUpdateAuthority(
@@ -5775,7 +5786,7 @@ function JobListResultView({
           disabled={pageActionDisabled}
           aria-busy={jobList.status === "running"}
         >
-          {jobList.status === "running" ? "Loading more jobs" : "Load more jobs"}
+          Load more jobs
         </button>
       ) : null}
     </div>
@@ -6021,13 +6032,9 @@ function SelectedJobDetails({
                   onUpdate(draft);
                 }}
               >
-                {preparing !== null
-                  ? "Preparing description update"
-                  : running
-                    ? "Saving description"
-                  : retryingSameDescription
-                    ? "Retry same description"
-                    : "Save description"}
+                {retryingSameDescription
+                  ? "Retry same description"
+                  : "Save description"}
               </button>
               {draftChanged && !busy ? (
                 <button
@@ -6380,6 +6387,12 @@ function credentialImportStatus(
   }
   if (workflow.status === "importing") {
     return "Importing credential.";
+  }
+  if (persistence.status === "saving") {
+    return "Remembering credential in this browser.";
+  }
+  if (persistence.status === "forgetting") {
+    return "Removing the remembered credential from this browser.";
   }
   if (workflow.status === "editing" && workflow.error !== undefined) {
     return "Credential import failed.";

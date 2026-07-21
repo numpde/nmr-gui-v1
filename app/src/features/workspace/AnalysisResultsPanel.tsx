@@ -133,10 +133,7 @@ export function AnalysisResultsPanel({
           aria-describedby="analysis-results-scope-status"
           onClick={onRefresh}
         >
-          {visibleListState.status === "running" &&
-          visibleListState.loadingCursor === undefined
-            ? "Refreshing results"
-            : "Refresh results"}
+          Refresh results
         </AdmittedButton>
       </div>
 
@@ -257,9 +254,7 @@ export function AnalysisResultsPanel({
                 }
               }}
             >
-              {visibleListState.status === "running"
-                ? "Loading more results"
-                : "Load more results"}
+              Load more results
             </button>
           ) : null}
         </>

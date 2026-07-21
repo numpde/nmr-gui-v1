@@ -427,6 +427,10 @@ describe("NMR workspace credential and signed workflows", () => {
     });
 
     await waitFor(() => expect(importClientSigningJson).toHaveBeenCalledOnce());
+    expect(importButton.textContent).toBe("Import typed JSON");
+    expect((importButton as HTMLButtonElement).disabled).toBe(true);
+    expect(importButton.getAttribute("aria-busy")).toBe("true");
+    expect(screen.getByText("Importing credential.")).toBeTruthy();
   });
 
   it("retains invalid pasted JSON for inspection and correction", async () => {
@@ -1012,7 +1016,12 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getAllByText("Verifying authentication").length).toBeGreaterThan(0);
+      expect(screen.getByText("Verifying authentication")).toBeTruthy();
+      const verify = screen.getByRole("button", {
+        name: "Verify API authentication"
+      });
+      expect((verify as HTMLButtonElement).disabled).toBe(true);
+      expect(verify.getAttribute("aria-busy")).toBe("true");
     });
 
     await replaceCredential(user);
@@ -1052,7 +1061,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getAllByText("Verifying authentication").length).toBeGreaterThan(0);
+      expect(screen.getByText("Verifying authentication")).toBeTruthy();
     });
 
     await replaceCredential(user);
@@ -1143,7 +1152,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getAllByText("Verifying authentication").length).toBeGreaterThan(0);
+      expect(screen.getByText("Verifying authentication")).toBeTruthy();
     });
 
     await selectProjectScope(user);
@@ -1533,7 +1542,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await toggleVerboseLogging(user);
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getAllByText("Verifying authentication").length).toBeGreaterThan(0);
+      expect(screen.getByText("Verifying authentication")).toBeTruthy();
     });
 
     await toggleVerboseLogging(user);
@@ -1662,7 +1671,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(runJobList).toHaveBeenCalledTimes(2);
     });
-    expect(screen.getByRole("button", { name: "Listing jobs" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "List jobs" })).toBeTruthy();
     expect(screen.queryByLabelText(/job:old/)).toBeNull();
     await replaceCredential(user);
     await waitFor(() => {
@@ -1725,7 +1734,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(runJobList).toHaveBeenCalledTimes(2);
     });
-    expect(screen.getByRole("button", { name: "Listing jobs" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "List jobs" })).toBeTruthy();
     expect(screen.queryByText("stale job-list failed")).toBeNull();
     expect(log).not.toHaveBeenCalledWith(
       "[nmr-gui] job-list",
@@ -2055,9 +2064,9 @@ describe("NMR workspace credential and signed workflows", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Create job" }));
-    expect(
-      screen.getByRole("button", { name: "Preparing secure submission" })
-    ).toBeTruthy();
+    const create = screen.getByRole("button", { name: "Create job" });
+    expect((create as HTMLButtonElement).disabled).toBe(true);
+    expect(create.getAttribute("aria-busy")).toBe("true");
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "Cancel preparation" })
     );
@@ -2803,8 +2812,8 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterJobCreateForm(user);
     await user.click(screen.getByRole("button", { name: "Load more projects" }));
     await waitFor(() => expect(runProjectList).toHaveBeenCalledTimes(2));
-    expect(screen.getByRole("button", { name: "Loading more projects" }))
-      .toBeTruthy();
+    expect(screen.getByRole("button", { name: "Load more projects" })
+      .getAttribute("aria-busy")).toBe("true");
 
     const create = screen.getByRole("button", { name: "Create job" });
     expect(create.getAttribute("aria-disabled")).toBeNull();
@@ -3334,9 +3343,10 @@ describe("NMR workspace credential and signed workflows", () => {
     });
     const loadMore = screen.getByRole("button", { name: "Load more projects" });
     await user.click(loadMore);
-    const loading = screen.getByRole("button", { name: "Loading more projects" });
+    const loading = screen.getByRole("button", { name: "Load more projects" });
     expect(loading).toBe(loadMore);
     expect((loading as HTMLButtonElement).disabled).toBe(true);
+    expect(loading.getAttribute("aria-busy")).toBe("true");
     expect(document.activeElement).toBe(loading);
     resolveSecondPage({
       status: "success",
@@ -4023,6 +4033,9 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.type(editor, "Pending edit");
     await user.click(screen.getByRole("button", { name: "Save description" }));
     await screen.findByText("Saving description.");
+    const save = screen.getByRole("button", { name: "Save description" });
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+    expect(save.getAttribute("aria-busy")).toBe("true");
 
     expect(handoffWasGuarded).toBe(true);
     expect((screen.getByLabelText(/job:second/) as HTMLInputElement).disabled)
@@ -4462,9 +4475,10 @@ describe("NMR workspace credential and signed workflows", () => {
     fireEvent.click(loadMore);
     fireEvent.click(loadMore);
     await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
-    const loading = screen.getByRole("button", { name: "Loading more jobs" });
+    const loading = screen.getByRole("button", { name: "Load more jobs" });
     expect(loading).toBe(loadMore);
     expect((loading as HTMLButtonElement).disabled).toBe(true);
+    expect(loading.getAttribute("aria-busy")).toBe("true");
     expect(document.activeElement).toBe(loading);
     const refreshJobs = screen.getByRole("button", { name: "List jobs" });
     const refreshReason = screen.getByText(
@@ -4508,7 +4522,8 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    const refresh = screen.getByRole("button", { name: "Listing jobs" });
+    const refresh = screen.getByRole("button", { name: "List jobs" });
+    expect(refresh.getAttribute("aria-busy")).toBe("true");
 
     fireEvent.click(refresh);
     fireEvent.click(refresh);
