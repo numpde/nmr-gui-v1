@@ -3626,16 +3626,10 @@ export function NmrWorkspace({
             aria-label="Credential import"
             aria-describedby={
               importError === null
-                ? "credential-trust credential-import-status"
-                : "credential-trust credential-import-status credential-import-error"
+                ? "credential-import-status"
+                : "credential-import-status credential-import-error"
             }
           >
-            <p id="credential-trust" className="credential-trust-statement">
-              Paste credential JSON to import it immediately, or choose a file.
-              By default the private key stays only in this page's memory. If
-              you choose to remember it, this browser stores the non-extractable
-              signing key; the JSON and PEM are never stored or sent to the API.
-            </p>
             <p
               id="credential-import-status"
               className="credential-status"
