@@ -273,10 +273,12 @@ describe("Job-create workflow", () => {
       jobRead(snapshot)
     );
     expect(observed).toMatchObject({ tag: "observed", attempt: ATTEMPT, snapshot });
-    expect(observeJobCreateFromRead(
+    const collision = observeJobCreateFromRead(
       unconfirmed,
       jobRead({ ...snapshot, actorRef: testPrincipalRef("principal:different") })
-    )).toMatchObject({ tag: "collision", attempt: ATTEMPT });
+    );
+    expect(collision).toMatchObject({ tag: "collision", attempt: ATTEMPT });
+    expect(jobCreateHasTabLocalRecovery(collision)).toBe(false);
     expect(observeJobCreateFromRead(
       unconfirmed,
       jobRead({ ...snapshot, operationRef: testOperationRef("operation:different") })
