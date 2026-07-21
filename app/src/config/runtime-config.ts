@@ -1,6 +1,11 @@
-export type RuntimeConfig = Readonly<{
+export type ApiRuntimeConfig = Readonly<{
   nmrApiOrigin: string;
 }>;
+
+export type RuntimeConfig = ApiRuntimeConfig &
+  Readonly<{
+    sourceCommit: string | null;
+  }>;
 
 const INVALID_ORIGIN_MESSAGE =
   "Runtime config nmrApiOrigin must use a canonical HTTP(S) origin with lowercase DNS, IPv4, or [::1].";
@@ -9,8 +14,20 @@ declare global {
   interface Window {
     __NMR_GUI_RUNTIME_CONFIG__?: {
       nmrApiOrigin?: unknown;
+      sourceCommit?: unknown;
     };
   }
+}
+
+function validateSourceCommit(value: unknown): string | null {
+  if (value === null) return null;
+  if (typeof value === "string" && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(value)) {
+    return value;
+  }
+
+  throw new Error(
+    "Runtime config sourceCommit must be null or a full lowercase hexadecimal Git object ID."
+  );
 }
 
 function validateHttpOrigin(value: unknown): string {
@@ -78,6 +95,7 @@ export function readRuntimeConfig(): RuntimeConfig {
   }
 
   return Object.freeze({
-    nmrApiOrigin: validateHttpOrigin(rawConfig.nmrApiOrigin)
+    nmrApiOrigin: validateHttpOrigin(rawConfig.nmrApiOrigin),
+    sourceCommit: validateSourceCommit(rawConfig.sourceCommit)
   });
 }

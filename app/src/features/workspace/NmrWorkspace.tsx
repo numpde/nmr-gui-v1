@@ -171,7 +171,7 @@ import {
   runJobAnalysisResultRead,
   type JobAnalysisResultReadResult
 } from "../../api/job-analysis-result-read";
-import type { RuntimeConfig } from "../../config/runtime-config";
+import type { ApiRuntimeConfig } from "../../config/runtime-config";
 import {
   DEVELOPER_REQUEST_HISTORY_LIMIT,
   useDeveloperRequestLedger,
@@ -454,7 +454,7 @@ type WorkspacePorts = Omit<
 };
 
 type NmrWorkspaceProps = {
-  runtimeConfig: RuntimeConfig;
+  runtimeConfig: ApiRuntimeConfig;
   workspacePorts?: Partial<WorkspacePorts>;
 };
 

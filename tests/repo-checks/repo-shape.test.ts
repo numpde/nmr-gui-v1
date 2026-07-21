@@ -2518,6 +2518,10 @@ describe("repository shape", () => {
 
   it("exercises the shared runtime config writer contract", () => {
     const scriptPath = repoPath("docker/containers/shared/write-runtime-config.sh");
+    const runtimeWriterEnv = {
+      ...process.env,
+      NMR_GUI_ADMITTED_REVISION: "unadmitted"
+    };
     const validOrigins = [
       "https://api.example.test",
       "https://api.example.test:8443",
@@ -2549,10 +2553,10 @@ describe("repository shape", () => {
       const outputPath = path.join(tempDir, "runtime-config.js");
       try {
         execFileSync(scriptPath, [outputPath], {
-          env: { ...process.env, NMR_API_ORIGIN: origin }
+          env: { ...runtimeWriterEnv, NMR_API_ORIGIN: origin }
         });
         expect(readFileSync(outputPath, "utf8")).toBe(
-          `window.__NMR_GUI_RUNTIME_CONFIG__ = {"nmrApiOrigin":"${origin}"};\n`
+          `window.__NMR_GUI_RUNTIME_CONFIG__ = {"nmrApiOrigin":"${origin}","sourceCommit":null};\n`
         );
         expect(new URL(origin).origin).toBe(origin);
       } finally {
@@ -2564,10 +2568,10 @@ describe("repository shape", () => {
     try {
       const outputPath = path.join(devHttpTempDir, "runtime-config.js");
       execFileSync(scriptPath, [outputPath], {
-        env: { ...process.env, NMR_API_ORIGIN: "http://127.0.0.1:8000" }
+        env: { ...runtimeWriterEnv, NMR_API_ORIGIN: "http://127.0.0.1:8000" }
       });
       expect(readFileSync(outputPath, "utf8")).toBe(
-        'window.__NMR_GUI_RUNTIME_CONFIG__ = {"nmrApiOrigin":"http://127.0.0.1:8000"};\n'
+        'window.__NMR_GUI_RUNTIME_CONFIG__ = {"nmrApiOrigin":"http://127.0.0.1:8000","sourceCommit":null};\n'
       );
     } finally {
       rmSync(devHttpTempDir, { recursive: true, force: true });
@@ -2578,7 +2582,7 @@ describe("repository shape", () => {
       const outputPath = path.join(prodHttpTempDir, "runtime-config.js");
       const result = spawnSync(scriptPath, [outputPath], {
         env: {
-          ...process.env,
+          ...runtimeWriterEnv,
           NMR_API_ORIGIN: "http://127.0.0.1:8000",
           NMR_API_ORIGIN_REQUIRE_HTTPS: "1"
         },
@@ -2600,7 +2604,7 @@ describe("repository shape", () => {
       const outputPath = path.join(prodNonCanonicalTempDir, "runtime-config.js");
       const result = spawnSync(scriptPath, [outputPath], {
         env: {
-          ...process.env,
+          ...runtimeWriterEnv,
           NMR_API_ORIGIN: "HTTPS://api.example.test",
           NMR_API_ORIGIN_REQUIRE_HTTPS: "1"
         },
@@ -2621,10 +2625,56 @@ describe("repository shape", () => {
       try {
         expect(() =>
           execFileSync(scriptPath, [outputPath], {
-            env: { ...process.env, NMR_API_ORIGIN: origin },
+            env: { ...runtimeWriterEnv, NMR_API_ORIGIN: origin },
             stdio: "pipe"
           })
         ).toThrow();
+        expect(existsSync(outputPath)).toBe(false);
+      } finally {
+        rmSync(tempDir, { recursive: true, force: true });
+      }
+    }
+
+    for (const sourceCommit of [
+      "0123456789abcdef0123456789abcdef01234567",
+      "0123456789abcdef".repeat(4)
+    ]) {
+      const tempDir = mkdtempSync(path.join(os.tmpdir(), "nmr-runtime-config-"));
+      const outputPath = path.join(tempDir, "runtime-config.js");
+      try {
+        execFileSync(scriptPath, [outputPath], {
+          env: {
+            ...runtimeWriterEnv,
+            NMR_API_ORIGIN: "https://api.example.test",
+            NMR_GUI_ADMITTED_REVISION: sourceCommit
+          }
+        });
+        expect(readFileSync(outputPath, "utf8")).toBe(
+          `window.__NMR_GUI_RUNTIME_CONFIG__ = {"nmrApiOrigin":"https://api.example.test","sourceCommit":"${sourceCommit}"};\n`
+        );
+      } finally {
+        rmSync(tempDir, { recursive: true, force: true });
+      }
+    }
+
+    for (const revision of [
+      "",
+      "0123456",
+      "0123456789ABCDEF0123456789ABCDEF01234567"
+    ]) {
+      const tempDir = mkdtempSync(path.join(os.tmpdir(), "nmr-runtime-config-"));
+      const outputPath = path.join(tempDir, "runtime-config.js");
+      try {
+        const result = spawnSync(scriptPath, [outputPath], {
+          env: {
+            ...runtimeWriterEnv,
+            NMR_API_ORIGIN: "https://api.example.test",
+            NMR_GUI_ADMITTED_REVISION: revision
+          },
+          encoding: "utf8"
+        });
+        expect(result.status).toBe(2);
+        expect(result.stderr).toContain("Cannot write GUI runtime config");
         expect(existsSync(outputPath)).toBe(false);
       } finally {
         rmSync(tempDir, { recursive: true, force: true });

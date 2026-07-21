@@ -12,12 +12,14 @@ function applicationContent() {
     console.error("NMR GUI runtime configuration is missing or invalid.");
 
     return (
-      <main className="app-shell">
-        <h1>NMR workspace unavailable</h1>
-        <p role="alert">
-          Runtime configuration is missing or invalid. Contact the application operator.
-        </p>
-      </main>
+      <div className="app-page">
+        <main className="app-shell">
+          <h1>NMR workspace unavailable</h1>
+          <p role="alert">
+            Runtime configuration is missing or invalid. Contact the application operator.
+          </p>
+        </main>
+      </div>
     );
   }
 

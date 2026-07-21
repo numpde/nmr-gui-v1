@@ -23,6 +23,8 @@ def assert_dev_hardening(dev: dict[str, Any]) -> None:
     env = dev.get("environment", {})
     if env.get("HOME") != "/tmp/npm-home":
         raise AssertionError(f"dev HOME must be /tmp/npm-home: {env.get('HOME')!r}")
+    if env.get("NMR_GUI_ADMITTED_REVISION") != "unadmitted":
+        raise AssertionError("Vite must not claim an admitted source revision")
     if dev.get("cap_drop") != ["ALL"]:
         raise AssertionError(f"dev cap_drop must be exactly [ALL]: {dev.get('cap_drop')!r}")
     if dev.get("security_opt") != ["no-new-privileges:true"]:

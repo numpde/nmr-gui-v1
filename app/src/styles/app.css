@@ -48,9 +48,30 @@ select {
   color: #172026;
 }
 
-.app-shell {
+.app-page {
+  display: flex;
+  flex-direction: column;
   min-height: 100vh;
+}
+
+.app-shell {
+  flex: 1;
   padding: 32px;
+}
+
+.app-footer {
+  width: 100%;
+  max-width: 1104px;
+  margin: 0 auto;
+  padding: 0 32px 32px;
+  color: #66727a;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.app-footer code {
+  font-size: inherit;
 }
 
 .diagnostic-panel {
@@ -933,6 +954,10 @@ h1 {
 @media (max-width: 760px) {
   .app-shell {
     padding: 20px;
+  }
+
+  .app-footer {
+    padding: 0 20px 20px;
   }
 
   .preview-facts {

@@ -31,7 +31,8 @@ describe("application bootstrap", () => {
 
   it("mounts the application with valid runtime config", async () => {
     window.__NMR_GUI_RUNTIME_CONFIG__ = {
-      nmrApiOrigin: "https://api.example.test"
+      nmrApiOrigin: "https://api.example.test",
+      sourceCommit: null
     };
 
     const container = await mount();
@@ -41,7 +42,10 @@ describe("application bootstrap", () => {
 
   it.each([
     ["missing", undefined],
-    ["malformed", { nmrApiOrigin: "https://api.example.test/v1" }]
+    [
+      "malformed",
+      { nmrApiOrigin: "https://api.example.test/v1", sourceCommit: null }
+    ]
   ])("renders a safe fatal state for %s runtime config", async (_case, runtimeConfig) => {
     if (runtimeConfig === undefined) {
       delete window.__NMR_GUI_RUNTIME_CONFIG__;
