@@ -85,7 +85,7 @@ beforeEach(() => {
           withoutStereo: smiles
         }));
   depictSmiles.mockReset();
-  depictSmiles.mockImplementation((smiles: string, _target: HTMLCanvasElement) => {
+  depictSmiles.mockImplementation((smiles: string, _target: SVGSVGElement) => {
     if (smiles.length > 1_024) return "too-large";
     if (smiles === UNPARSED_SMILES) return "parser-rejected";
     return "drawn";
@@ -547,13 +547,13 @@ describe("AnalysisResultsPanel", () => {
       name: "Drawing structure"
     });
     expect(drawing.textContent).toBe("⌛︎");
-    expect(drawing.closest(".molecule-depiction-canvas")).toBeTruthy();
+    expect(drawing.closest(".molecule-depiction-graphic")).toBeTruthy();
     expect(screen.queryByText("Drawing structure.")).toBeNull();
 
     await waitFor(() => expect(depictSmiles).toHaveBeenCalledOnce());
     expect(depictSmiles).toHaveBeenCalledWith(
       "c1ccccc1",
-      expect.any(HTMLCanvasElement)
+      expect.any(SVGSVGElement)
     );
     expect(screen.getByText("c1ccccc1")).toBeTruthy();
     expect(screen.getByRole("img", { name: "Structure preview" })).toBeTruthy();
@@ -629,7 +629,7 @@ describe("AnalysisResultsPanel", () => {
     }).getAttribute("aria-pressed")).toBe("false");
     await waitFor(() => expect(depictSmiles).toHaveBeenCalledWith(
       "c1ccccc1",
-      expect.any(HTMLCanvasElement)
+      expect.any(SVGSVGElement)
     ));
   });
 
@@ -725,7 +725,7 @@ describe("AnalysisResultsPanel", () => {
 
   it("reports depiction machinery failures without blaming the candidate", async () => {
     const user = userEvent.setup();
-    depictSmiles.mockImplementation((_smiles: string, _target: HTMLCanvasElement) => {
+    depictSmiles.mockImplementation((_smiles: string, _target: SVGSVGElement) => {
       throw new Error("test renderer failure");
     });
     render(
@@ -754,7 +754,7 @@ describe("AnalysisResultsPanel", () => {
     )).toBeNull();
     const image = screen.queryByRole("img", { name: "Structure preview" });
     expect(image).toBeNull();
-    expect(document.querySelector(".molecule-depiction canvas")).toBeNull();
+    expect(document.querySelector(".molecule-depiction svg")).toBeNull();
   });
 
   it("refuses a candidate that is too large for safe browser depiction", async () => {
