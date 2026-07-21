@@ -189,6 +189,7 @@ describe("Job-description update workflow", () => {
       projectRef: ATTEMPT.projectRef,
       jobRef: ATTEMPT.jobRef
     })).toBe(stopped);
+    expect(resumeTrackingJobDescriptionUpdate(stopped, null)).toBe(stopped);
   });
 
   it("atomically rejects a stale recovery discard after tracking resumes", () => {
