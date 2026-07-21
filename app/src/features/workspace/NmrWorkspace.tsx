@@ -283,7 +283,7 @@ import {
   cancelJobDescriptionUpdatePreparation,
   failJobDescriptionUpdateBeforeHandoff,
   handOffJobDescriptionUpdate,
-  jobDescriptionUpdateAuthorityMatches,
+  jobDescriptionUpdateMatchesTarget,
   jobDescriptionUpdateHasTabLocalRecovery,
   jobDescriptionUpdateLocksContext,
   observeJobDescriptionUpdate,
@@ -294,8 +294,8 @@ import {
   resumeTrackingJobDescriptionUpdate,
   stopTrackingJobDescriptionUpdate,
   type JobDescriptionRecovery,
-  type JobDescriptionUpdateAuthority,
-  type JobDescriptionUpdateState
+  type JobDescriptionUpdateState,
+  type JobDescriptionUpdateTarget
 } from "./job-description-update-workflow";
 import {
   createJobDescriptionUpdateRuntime,
@@ -611,12 +611,8 @@ export function NmrWorkspace({
       readSelectedJobState()?.target
     );
   }
-  function readJobDescriptionUpdateAuthority(): JobDescriptionUpdateAuthority {
-    return jobDescriptionUpdateAuthority(
-      apiClientRef.current.origin,
-      readCredentialContext().credential,
-      readCurrentJobScope()
-    );
+  function readJobDescriptionUpdateTarget(): JobDescriptionUpdateTarget | null {
+    return jobDescriptionUpdateTarget(readCurrentJobScope());
   }
   const {
     state: jobCancellationRuntime,
@@ -1956,9 +1952,9 @@ export function NmrWorkspace({
       : null;
     if (
       retryAnchor !== null &&
-      (!jobDescriptionUpdateAuthorityMatches(
+      (!jobDescriptionUpdateMatchesTarget(
           retryAnchor,
-          readJobDescriptionUpdateAuthority()
+          readJobDescriptionUpdateTarget()
         ) ||
         retryAnchor.description !== rawDescription)
     ) {
@@ -2200,12 +2196,12 @@ export function NmrWorkspace({
   function resumeTrackingDescriptionUpdate(
     candidate: JobDescriptionNotTracked
   ) {
-    const authority = readJobDescriptionUpdateAuthority();
+    const target = readJobDescriptionUpdateTarget();
     reviseJobDescriptionUpdateRuntime((current) =>
       current.workflow === candidate
         ? transitionJobDescriptionUpdateRuntime(
             current,
-            resumeTrackingJobDescriptionUpdate(candidate, authority)
+            resumeTrackingJobDescriptionUpdate(candidate, target)
           )
         : current
     );
@@ -3948,11 +3944,7 @@ function WorkspacePanel({
     projectRef === null
       ? jobCreate.attempt.projectRef
       : null;
-  const descriptionAuthority = jobDescriptionUpdateAuthority(
-    apiOrigin,
-    signingCredential,
-    currentJobScope
-  );
+  const descriptionTarget = jobDescriptionUpdateTarget(currentJobScope);
   const descriptionRecovery =
     jobDescriptionUpdate.status === "unconfirmed" ||
       jobDescriptionUpdate.status === "not-tracked"
@@ -3961,9 +3953,9 @@ function WorkspacePanel({
   const selectedDescriptionRecovery =
     descriptionRecovery !== null &&
     selectedJobState !== undefined &&
-    jobDescriptionUpdateAuthorityMatches(
+    jobDescriptionUpdateMatchesTarget(
       descriptionRecovery,
-      descriptionAuthority
+      descriptionTarget
     )
       ? descriptionRecovery
       : null;
@@ -4811,17 +4803,17 @@ function jobCreateCommandLabel(
   }
 }
 
-function jobDescriptionUpdateAuthority(
-  apiOrigin: string,
-  credential: ImportedSigningCredential | null,
+function jobDescriptionUpdateTarget(
   scope: JobRequestScope | undefined
-): JobDescriptionUpdateAuthority {
-  return Object.freeze({
-    apiOrigin,
-    actorRef: credential?.principalRef ?? null,
-    projectRef: scope?.projectRef ?? null,
-    jobRef: scope?.jobRef ?? null
-  });
+): JobDescriptionUpdateTarget | null {
+  return scope === undefined
+    ? null
+    : Object.freeze({
+        apiOrigin: scope.apiOrigin,
+        actorRef: scope.principalRef,
+        projectRef: scope.projectRef,
+        jobRef: scope.jobRef
+      });
 }
 
 function jobCancellationAuthority({

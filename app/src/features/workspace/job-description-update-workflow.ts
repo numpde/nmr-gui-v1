@@ -30,13 +30,6 @@ export type JobDescriptionUpdateState =
   | ({ status: "unconfirmed"; message: string } & JobDescriptionUpdateAttempt)
   | ({ status: "not-tracked"; message: string } & JobDescriptionUpdateAttempt);
 
-export type JobDescriptionUpdateAuthority = Readonly<{
-  apiOrigin: string;
-  actorRef: string | null;
-  projectRef: ProjectRef | null;
-  jobRef: JobRef | null;
-}>;
-
 type Preparing = Extract<JobDescriptionUpdateState, { status: "preparing" }>;
 type Running = Extract<JobDescriptionUpdateState, { status: "running" }>;
 type Idle = Extract<JobDescriptionUpdateState, { status: "idle" }>;
@@ -66,11 +59,7 @@ export function prepareJobDescriptionUpdate(
 ): Preparing {
   if (
     retryAnchor !== null &&
-    (retryAnchor.apiOrigin !== attempt.apiOrigin ||
-      retryAnchor.actorRef !== attempt.actorRef ||
-      retryAnchor.projectRef !== attempt.projectRef ||
-      retryAnchor.jobRef !== attempt.jobRef ||
-      retryAnchor.description !== attempt.description)
+    !sameJobDescriptionUpdateAttempt(retryAnchor, attempt)
   ) {
     throw new Error(
       "Job-description retry preparation must preserve the exact attempt."
@@ -168,7 +157,7 @@ export function observeJobDescriptionUpdate(
   const jobRef = target.jobRef;
   if (state.jobRef !== jobRef) return state;
   if (state.status === "unconfirmed") {
-    if (!jobDescriptionUpdateAuthorityMatches(state, target)) return state;
+    if (!jobDescriptionUpdateMatchesTarget(state, target)) return state;
     if (state.description !== description) return state;
     return {
       status: "observed",
@@ -268,9 +257,9 @@ export function stopTrackingJobDescriptionUpdate(
 
 export function resumeTrackingJobDescriptionUpdate(
   state: NotTracked,
-  authority: JobDescriptionUpdateAuthority
+  target: JobDescriptionUpdateTarget | null
 ): Unconfirmed | NotTracked {
-  return jobDescriptionUpdateAuthorityMatches(state, authority)
+  return jobDescriptionUpdateMatchesTarget(state, target)
     ? {
         ...state,
         status: "unconfirmed",
@@ -280,14 +269,15 @@ export function resumeTrackingJobDescriptionUpdate(
     : state;
 }
 
-export function jobDescriptionUpdateAuthorityMatches(
+export function jobDescriptionUpdateMatchesTarget(
   attempt: JobDescriptionUpdateAttempt,
-  authority: JobDescriptionUpdateAuthority
+  target: JobDescriptionUpdateTarget | null
 ): boolean {
-  return attempt.apiOrigin === authority.apiOrigin &&
-    attempt.actorRef === authority.actorRef &&
-    attempt.projectRef === authority.projectRef &&
-    attempt.jobRef === authority.jobRef;
+  return target !== null &&
+    attempt.apiOrigin === target.apiOrigin &&
+    attempt.actorRef === target.actorRef &&
+    attempt.projectRef === target.projectRef &&
+    attempt.jobRef === target.jobRef;
 }
 
 export function sameJobDescriptionUpdateAttempt(
