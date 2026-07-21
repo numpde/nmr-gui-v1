@@ -3718,24 +3718,24 @@ export function NmrWorkspace({
                       >
                         Forget
                       </button>
+                      {canKeepCredentialSessionOnly ? (
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          onClick={() => void credentialPersistence.keepSessionOnly(
+                            credential
+                          )}
+                          disabled={credentialChangeLocked}
+                        >
+                          Keep session-only
+                        </button>
+                      ) : null}
                     </div>
                     {credentialChangeLocked ? (
                       <p id="credential-change-lock" className="credential-status">
                         Finish or resolve the current signed mutation before
                         replacing this credential.
                       </p>
-                    ) : null}
-                    {canKeepCredentialSessionOnly ? (
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        onClick={() => void credentialPersistence.keepSessionOnly(
-                          credential
-                        )}
-                        disabled={credentialChangeLocked}
-                      >
-                        Keep session-only
-                      </button>
                     ) : null}
                   </>
                 ) : null}
