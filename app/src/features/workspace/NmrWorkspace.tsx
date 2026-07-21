@@ -3647,6 +3647,105 @@ export function NmrWorkspace({
                 credentialPersistence.state
               )}
             </p>
+            {credential !== null ? (
+              <fieldset className="credential-summary">
+                <legend>Loaded credential</legend>
+                <dl className="preview-facts">
+                  <div>
+                    <dt>Signing principal</dt>
+                    <dd>{credential.principalRef}</dd>
+                  </div>
+                  <div>
+                    <dt>Signing</dt>
+                    <dd>{credentialPersistenceLabel(
+                      credentialPersistence.state
+                    )}</dd>
+                  </div>
+                </dl>
+                <details>
+                  <summary>Signing details</summary>
+                  <dl className="preview-facts">
+                    <div>
+                      <dt>Credential ID</dt>
+                      <dd>{credential.credentialId}</dd>
+                    </div>
+                    <div>
+                      <dt>Public key fingerprint</dt>
+                      <dd>{credential.publicKeyFingerprint}</dd>
+                    </div>
+                    {credential.ignoredDocumentKeys.length > 0 ? (
+                      <div>
+                        <dt>Ignored credential fields</dt>
+                        <dd>{credential.ignoredDocumentKeys.join(", ")}</dd>
+                      </div>
+                    ) : null}
+                  </dl>
+                </details>
+                {!credentialImportOpen ? (
+                  <>
+                    <div className="credential-actions">
+                      {!credentialRemembered ? (
+                        <button
+                          type="button"
+                          className="primary-button"
+                          onClick={rememberCurrentCredential}
+                          disabled={
+                            credentialChangeLocked || credentialPersistenceBusy
+                          }
+                        >
+                          {credentialPersistence.state.status === "saving"
+                            ? "Remembering credential"
+                            : "Remember in this browser"}
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        ref={replaceButtonRef}
+                        onClick={beginCredentialImport}
+                        disabled={credentialChangeLocked}
+                        aria-describedby={
+                          credentialChangeLocked ? "credential-change-lock" : undefined
+                        }
+                      >
+                        Replace
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => void forgetCredential()}
+                        disabled={
+                          credentialChangeLocked || credentialPersistenceBusy
+                        }
+                        aria-describedby={
+                          credentialChangeLocked ? "credential-change-lock" : undefined
+                        }
+                      >
+                        Forget
+                      </button>
+                    </div>
+                    {credentialChangeLocked ? (
+                      <p id="credential-change-lock" className="credential-status">
+                        Finish or resolve the current signed mutation before
+                        replacing this credential.
+                      </p>
+                    ) : null}
+                    {canKeepCredentialSessionOnly ? (
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => void credentialPersistence.keepSessionOnly(
+                          credential
+                        )}
+                        disabled={credentialChangeLocked}
+                      >
+                        Keep session-only
+                      </button>
+                    ) : null}
+                  </>
+                ) : null}
+              </fieldset>
+            ) : null}
             {credential === null || credentialImportOpen ? (
               <>
                 <label className="field" htmlFor="credential-file">
@@ -3710,101 +3809,7 @@ export function NmrWorkspace({
                   </div>
                 </div>
               </>
-            ) : (
-              <fieldset className="credential-summary">
-                <legend>Loaded credential</legend>
-                <dl className="preview-facts">
-                  <div>
-                    <dt>Signing principal</dt>
-                    <dd>{credential.principalRef}</dd>
-                  </div>
-                  <div>
-                    <dt>Signing</dt>
-                    <dd>{credentialPersistenceLabel(
-                      credentialPersistence.state
-                    )}</dd>
-                  </div>
-                </dl>
-                <details>
-                  <summary>Signing details</summary>
-                  <dl className="preview-facts">
-                    <div>
-                      <dt>Credential ID</dt>
-                      <dd>{credential.credentialId}</dd>
-                    </div>
-                    <div>
-                      <dt>Public key fingerprint</dt>
-                      <dd>{credential.publicKeyFingerprint}</dd>
-                    </div>
-                    {credential.ignoredDocumentKeys.length > 0 ? (
-                      <div>
-                        <dt>Ignored credential fields</dt>
-                        <dd>{credential.ignoredDocumentKeys.join(", ")}</dd>
-                      </div>
-                    ) : null}
-                  </dl>
-                </details>
-                <div className="credential-actions">
-                  {!credentialRemembered ? (
-                    <button
-                      type="button"
-                      className="primary-button"
-                      onClick={rememberCurrentCredential}
-                      disabled={
-                        credentialChangeLocked || credentialPersistenceBusy
-                      }
-                    >
-                      {credentialPersistence.state.status === "saving"
-                        ? "Remembering credential"
-                        : "Remember in this browser"}
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    ref={replaceButtonRef}
-                    onClick={beginCredentialImport}
-                    disabled={credentialChangeLocked}
-                    aria-describedby={
-                      credentialChangeLocked ? "credential-change-lock" : undefined
-                    }
-                  >
-                    Replace
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    onClick={() => void forgetCredential()}
-                    disabled={
-                      credentialChangeLocked || credentialPersistenceBusy
-                    }
-                    aria-describedby={
-                      credentialChangeLocked ? "credential-change-lock" : undefined
-                    }
-                  >
-                    Forget
-                  </button>
-                </div>
-                {credentialChangeLocked ? (
-                  <p id="credential-change-lock" className="credential-status">
-                    Finish or resolve the current signed mutation before
-                    replacing this credential.
-                  </p>
-                ) : null}
-                {canKeepCredentialSessionOnly ? (
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    onClick={() => void credentialPersistence.keepSessionOnly(
-                      credential
-                    )}
-                    disabled={credentialChangeLocked}
-                  >
-                    Keep session-only
-                  </button>
-                ) : null}
-              </fieldset>
-            )}
+            ) : null}
             {credentialPersistence.state.status === "error" ? (
               <p className="message-error" role="alert">
                 {credentialPersistence.state.message}
@@ -3823,26 +3828,6 @@ export function NmrWorkspace({
           </div>
         </form>
       </div>
-      <ul className="state-list" aria-label="Workflow state">
-        <li>
-          <span>Credential</span>
-          <strong>{credential === null ? "Not loaded" : "Loaded"}</strong>
-        </li>
-        <li>
-          <span>Request signing</span>
-          <strong role="status">
-            {signingReadiness === "ready" ? "Ready" : "Unavailable"}
-          </strong>
-        </li>
-        <li>
-          <span>API origin</span>
-          <strong>{apiClient.origin}</strong>
-        </li>
-        <li>
-          <span>API authentication</span>
-          <strong>{authenticationVerificationMessage(authenticationVerification)}</strong>
-        </li>
-      </ul>
       {tabLocalMutationRecovery ? (
         <p className="message-warning" role="alert">
           Exact retry details exist only in this tab. Reloading or closing it
@@ -4302,12 +4287,6 @@ function WorkspacePanel({
   return (
     <section className="preview-panel" aria-label="NMR workspace">
       <h2>Workspace</h2>
-      <dl className="preview-facts">
-        <div>
-          <dt>Signing principal</dt>
-          <dd>{currentPrincipalRef}</dd>
-        </div>
-      </dl>
       <div className="workflow-actions">
         <button
           type="button"
