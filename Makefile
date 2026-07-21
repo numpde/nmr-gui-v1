@@ -408,9 +408,7 @@ guard-integration-npm-deps-inputs:
 		printf '%s\n' 'Missing app/package-lock.json; cannot build the GUI dependency image.' >&2; \
 		exit 2; \
 	}; \
-	label="$$(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" docker image inspect \
-		--format '{{index .Config.Labels "$(NPM_DEPS_BUILD_FINGERPRINT_LABEL)"}}' \
-		"$(NPM_DEPS_IMAGE)" 2>/dev/null || true)"; \
+	$(call READ_NPM_DEPS_IMAGE_LABEL,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}") \
 	if [ "$$label" != "$(NPM_DEPS_BUILD_FINGERPRINT)" ]; then \
 		DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" \
 			$(MAKE) --no-print-directory guard-docker-base-images/npm-deps-present; \
@@ -492,8 +490,8 @@ __npm-deps/update-package-lock:
 			NPM_DEPS_INPUT_DIR="$$input_dir" \
 			NPM_DEPS_OUTPUT_DIR="$$output_dir" \
 			$(NPM_DEPS_UPDATE_COMPOSE) down --remove-orphans >/dev/null 2>&1 || cleanup_status="$$?"; \
-		if [ -n "$$publish_tmp" ]; then rm -f "$$publish_tmp"; fi; \
-		rm -rf "$$input_dir" "$$output_dir"; \
+		if [ -n "$$publish_tmp" ] && ! rm -f "$$publish_tmp"; then cleanup_status=2; fi; \
+		if ! rm -rf "$$input_dir" "$$output_dir"; then cleanup_status=2; fi; \
 		if [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then status="$$cleanup_status"; fi; \
 		exit "$$status"; \
 	}; \
@@ -772,8 +770,24 @@ define RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK
 		$(MAKE) --no-print-directory $(2)
 endef
 
+define READ_NPM_DEPS_IMAGE_LABEL
+	image_id="$$( $(1) docker image ls --quiet --no-trunc "$(NPM_DEPS_IMAGE)")" || { \
+		printf '%s\n' 'Dependency image state could not be read from Docker.' >&2; \
+		exit 2; \
+	}; \
+	label=; \
+	if [ -n "$$image_id" ]; then \
+		label="$$( $(1) docker image inspect \
+			--format '{{index .Config.Labels "$(NPM_DEPS_BUILD_FINGERPRINT_LABEL)"}}' \
+			"$$image_id")" || { \
+			printf '%s\n' 'Dependency image receipt could not be read from Docker.' >&2; \
+			exit 2; \
+		}; \
+	fi;
+endef
+
 define ENSURE_NPM_DEPS_IMAGE
-	label="$$(docker image inspect --format '{{index .Config.Labels "$(NPM_DEPS_BUILD_FINGERPRINT_LABEL)"}}' "$(NPM_DEPS_IMAGE)" 2>/dev/null || true)"; \
+	$(call READ_NPM_DEPS_IMAGE_LABEL,) \
 	if [ "$$label" != "$(NPM_DEPS_BUILD_FINGERPRINT)" ]; then \
 		printf '%s\n' 'npm-deps image missing or stale; rebuilding.'; \
 		$(MAKE) guard-docker-base-images/npm-deps-present guard-non-root-host-writes; \

@@ -122,9 +122,6 @@ def connect_first(
 ) -> socket.socket:
     """Try an admitted address plan within one total connection deadline."""
 
-    if not addresses:
-        raise ValueError("connect_first requires at least one admitted address")
-
     deadline = time.monotonic() + CONNECT_TIMEOUT_SECONDS
     last_error: OSError | None = None
     for family, socktype, proto, sockaddr in addresses:
