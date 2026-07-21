@@ -5436,13 +5436,31 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await user.click(screen.getByLabelText(/job:second/));
     expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
-    expect(screen.getByRole("button", {
+    const lifecycle = screen.getByRole("region", {
+      name: "Selected Job actions"
+    });
+    const activity = screen.getByRole("region", {
+      name: "Cancellation attempt"
+    });
+    expect(lifecycle.textContent).toContain(
+      "Resolve the cancellation for job:first below before cancelling this Job."
+    );
+    expect(within(lifecycle).queryByRole("button", {
+      name: "Resume same cancellation"
+    })).toBeNull();
+    expect(within(activity).getByRole("heading", {
+      name: "Cancellation for job:first"
+    })).toBeTruthy();
+    expect(within(activity).getByRole("button", {
       name: "Resume same cancellation"
     })).toBeTruthy();
-    await user.click(screen.getByRole("button", {
+    await user.click(within(activity).getByRole("button", {
       name: "Discard cancellation recovery"
     }));
-    expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
+    const cancelSelectedJob = within(lifecycle).getByRole("button", {
+      name: "Cancel Job"
+    });
+    expect(document.activeElement).toBe(cancelSelectedJob);
     expect(screen.queryByLabelText(
       "Unresolved Job cancellation evidence"
     )).toBeNull();
@@ -5587,7 +5605,9 @@ describe("NMR workspace credential and signed workflows", () => {
       />
     );
 
-    const lifecycle = await screen.findByRole("region", { name: "Job lifecycle" });
+    const lifecycle = await screen.findByRole("region", {
+      name: "Selected Job actions"
+    });
     expect(within(lifecycle).getByText(/Choose a Job/)).toBeTruthy();
     expect(screen.queryByText(/Job cancelled/)).toBeNull();
     expect(oldReceipt?.isConnected).toBe(false);
@@ -5805,21 +5825,29 @@ describe("NMR workspace credential and signed workflows", () => {
     });
 
     await user.click(await screen.findByLabelText(/job:second/));
-    expect(await screen.findByText(
-      /Jobs confirms this Job is cancelled/
+    const lifecycle = screen.getByRole("region", {
+      name: "Selected Job actions"
+    });
+    const activity = screen.getByRole("region", {
+      name: "Cancellation attempt"
+    });
+    expect(lifecycle.textContent).toContain(
+      "Resolve the cancellation for job:first below before cancelling this Job."
+    );
+    expect(await within(activity).findByText(
+      /no valid cancellation receipt is available/
     )).toBeTruthy();
-    expect(screen.getByRole("button", {
+    expect(within(activity).getByRole("button", {
       name: "Retry to recover receipt"
     })).toBeTruthy();
     expect(screen.getByLabelText(
       "Unresolved Job cancellation evidence"
     )).toBeTruthy();
-    expect(screen.getByText(
-      /clears the retained unresolved request evidence/
+    expect(within(activity).getByText(
+      /clears the retained attempt; the Job remains cancelled/
     )).toBeTruthy();
-    const lifecycle = screen.getByRole("region", { name: "Job lifecycle" });
-    await user.click(screen.getByRole("button", {
-      name: "Accept cancelled state without receipt"
+    await user.click(within(activity).getByRole("button", {
+      name: "Discard receipt recovery"
     }));
     await waitFor(() => {
       expect(screen.queryByLabelText(
@@ -5875,7 +5903,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await screen.findByRole("button", { name: "List jobs" });
     expect(screen.getByText(/Status: Cancelled/)).toBeTruthy();
     expect(screen.queryByRole("button", {
-      name: "Accept cancelled state without receipt"
+      name: "Discard receipt recovery"
     })).toBeNull();
 
     rerender(
@@ -6265,7 +6293,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.queryByRole("button", { name: "Stop waiting" })).toBeNull();
   });
 
-  it("does not hand off cancellation after Job authority becomes retained", async () => {
+  it("hands off captured cancellation while navigation and refresh continue", async () => {
     const user = userEvent.setup();
     let releaseCancellationSigning!: () => void;
     const signSigningMaterial = vi.fn(
@@ -6286,10 +6314,15 @@ describe("NMR workspace credential and signed workflows", () => {
       .mockResolvedValueOnce({
         status: "success",
         httpStatus: 200,
-        response: validJobListResponse("project:alpha", [jobItem("job:first")])
+        response: validJobListResponse("project:alpha", [
+          jobItem("job:first"),
+          jobItem("job:second")
+        ])
       })
       .mockImplementationOnce(() => new Promise(() => {}));
-    const runJobCancellation = vi.fn();
+    const runJobCancellation = vi.fn(
+      () => new Promise<JobCancellationResult>(() => {})
+    );
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       signSigningMaterial,
       runJobList,
@@ -6304,17 +6337,20 @@ describe("NMR workspace credential and signed workflows", () => {
     }));
     await screen.findByRole("button", { name: "Cancel preparation" });
 
+    await user.click(screen.getByLabelText(/job:second/));
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await act(async () => {
       releaseCancellationSigning();
       await Promise.resolve();
     });
 
-    expect(runJobCancellation).not.toHaveBeenCalled();
-    expect(await screen.findByText(
-      /Cancellation authority changed before request handoff/
-    )).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Stop waiting" })).toBeNull();
+    await waitFor(() => expect(runJobCancellation).toHaveBeenCalledOnce());
+    expect(runJobCancellation).toHaveBeenCalledWith(expect.objectContaining({
+      signedRequest: expect.objectContaining({
+        url: "https://api.example.test/v1/jobs/job:first/cancellation"
+      })
+    }));
+    expect(screen.getByRole("button", { name: "Stop waiting" })).toBeTruthy();
   });
 
   it("stops waiting locally without claiming the cancellation stopped", async () => {
@@ -6444,6 +6480,24 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => expect(screen.getByText(/Job cancelled/)).toBeTruthy());
     expect(document.activeElement).toBe(secondSelection);
     expect((screen.getByLabelText(/job:second/) as HTMLInputElement).checked).toBe(true);
+    const lifecycle = screen.getByRole("region", {
+      name: "Selected Job actions"
+    });
+    const activity = screen.getByRole("region", {
+      name: "Cancellation attempt"
+    });
+    expect(within(lifecycle).queryByText(/job:first/)).toBeNull();
+    expect(within(lifecycle).getByRole("button", { name: "Cancel Job" })).toBeTruthy();
+    expect(within(activity).getByRole("heading", {
+      name: "Cancellation for job:first"
+    })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Replace" }));
+    expect(within(lifecycle).getByText(
+      "Finish or cancel credential replacement before cancelling this Job."
+    )).toBeTruthy();
+    expect(lifecycle.textContent).not.toContain(
+      "Resolve the cancellation for job:first"
+    );
     const firstRow = screen.getByLabelText(/job:first/).closest("label");
     expect(firstRow?.textContent).toContain("Status: Cancelled");
   });

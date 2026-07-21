@@ -520,6 +520,11 @@ h1 {
   border-top: 1px solid #d7dfe4;
 }
 
+.job-lifecycle-group {
+  display: grid;
+  gap: 10px;
+}
+
 .job-description-editor {
   display: grid;
   gap: 8px;

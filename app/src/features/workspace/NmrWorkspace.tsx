@@ -55,6 +55,7 @@ import {
   dismissJobCancellationConfirmation,
   hasUnresolvedJobCancellationEvidence,
   jobCancellationAttempt,
+  jobCancellationCanBeginConfirmation,
   jobCancellationProjectScope,
   jobCancellationActorMatches,
   jobCancellationIsRetry,
@@ -3927,7 +3928,7 @@ export function NmrWorkspace({
         onStopTrackingJobCancellation={() => {
           stopTrackingJobCancellation(jobCancellation);
         }}
-        onAcceptCancelledJobWithoutReceipt={() => {
+        onDiscardJobCancellationReceiptRecovery={() => {
           acceptCancelledJobWithoutReceipt(jobCancellation);
         }}
         onResumeTrackingJobCancellation={() => {
@@ -4034,7 +4035,7 @@ function WorkspacePanel({
   onCancelJobCancellationPreparation,
   onStopWaitingForJobCancellation,
   onStopTrackingJobCancellation,
-  onAcceptCancelledJobWithoutReceipt,
+  onDiscardJobCancellationReceiptRecovery,
   onResumeTrackingJobCancellation,
   onDiscardJobCancellationRecovery,
   onRefreshResults,
@@ -4114,7 +4115,7 @@ function WorkspacePanel({
   onCancelJobCancellationPreparation: () => void;
   onStopWaitingForJobCancellation: () => void;
   onStopTrackingJobCancellation: () => void;
-  onAcceptCancelledJobWithoutReceipt: () => void;
+  onDiscardJobCancellationReceiptRecovery: () => void;
   onResumeTrackingJobCancellation: () => void;
   onDiscardJobCancellationRecovery: () => void;
   onRefreshResults: () => void;
@@ -4687,7 +4688,7 @@ function WorkspacePanel({
             onRead={onReadSelectedJob}
           />
         )}
-        <JobCancellationPanel
+        <JobLifecyclePanels
           selectedJob={selectedJobState}
           state={jobCancellation}
           beginTarget={jobCancellationTarget}
@@ -4704,7 +4705,7 @@ function WorkspacePanel({
           onCancelPreparation={onCancelJobCancellationPreparation}
           onStopWaiting={onStopWaitingForJobCancellation}
           onStopTracking={onStopTrackingJobCancellation}
-          onAcceptCancelledWithoutReceipt={onAcceptCancelledJobWithoutReceipt}
+          onDiscardReceiptRecovery={onDiscardJobCancellationReceiptRecovery}
           onResumeTracking={onResumeTrackingJobCancellation}
           onDiscardRecovery={onDiscardJobCancellationRecovery}
         />
@@ -5307,7 +5308,7 @@ function jobListRefreshAdmission(
   return { status: "ready", scope };
 }
 
-function JobCancellationPanel({
+function JobLifecyclePanels({
   selectedJob,
   state,
   beginTarget,
@@ -5324,7 +5325,7 @@ function JobCancellationPanel({
   onCancelPreparation,
   onStopWaiting,
   onStopTracking,
-  onAcceptCancelledWithoutReceipt,
+  onDiscardReceiptRecovery,
   onResumeTracking,
   onDiscardRecovery
 }: {
@@ -5344,14 +5345,15 @@ function JobCancellationPanel({
   onCancelPreparation: () => void;
   onStopWaiting: () => void;
   onStopTracking: () => void;
-  onAcceptCancelledWithoutReceipt: () => void;
+  onDiscardReceiptRecovery: () => void;
   onResumeTracking: () => void;
   onDiscardRecovery: () => void;
 }) {
   const selectedJobSnapshot = selectedJob?.snapshot ?? null;
   const selectedJobObservation = selectedJob?.observation ?? null;
-  const panelRef = useRef<HTMLElement>(null);
-  const focusOwned = useFocusOwnership(panelRef);
+  const panelGroupRef = useRef<HTMLDivElement>(null);
+  const lifecyclePanelRef = useRef<HTMLElement>(null);
+  const focusOwned = useFocusOwnership(panelGroupRef);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
   const nextActionRef = useRef<HTMLButtonElement>(null);
@@ -5386,267 +5388,296 @@ function JobCancellationPanel({
     currentPrincipalRef
   );
   const stateAttempt = jobCancellationAttempt(state);
+  const cancellationBlocksNewAttempt =
+    !jobCancellationCanBeginConfirmation(state);
+  const cancellationTargetsSelectedJob =
+    stateAttempt !== undefined &&
+    selectedJob !== undefined &&
+    stateAttempt.apiOrigin === selectedJob.target.scope.apiOrigin &&
+    stateAttempt.projectRef === selectedJob.target.scope.projectRef &&
+    stateAttempt.jobRef === selectedJob.target.selection;
   return (
-    <section
-      ref={panelRef}
-      className="job-cancellation-panel"
-      aria-label="Job lifecycle"
-      tabIndex={-1}
-    >
-      <h3>Job lifecycle</h3>
-      {selectedJobSnapshot === null ? (
-        <p role="status">
-          Choose a Job to inspect its lifecycle actions.
-        </p>
-      ) : null}
-      {selectedJobObservation === "conflicted" ? (
-        <p role="alert">
-          This Job reference was returned with conflicting identity details.
-          Lifecycle actions remain unavailable; select another Job or refresh
-          after the API data is corrected.
-        </p>
-      ) : null}
+    <div ref={panelGroupRef} className="job-lifecycle-group">
+      <section
+        ref={lifecyclePanelRef}
+        className="job-cancellation-panel"
+        aria-label="Selected Job actions"
+        tabIndex={-1}
+      >
+        <h3>
+          {selectedJobSnapshot === null
+            ? "Selected Job actions"
+            : `Actions for ${selectedJobSnapshot.jobRef}`}
+        </h3>
+        {selectedJobSnapshot === null ? (
+          <p role="status">
+            Choose a Job to inspect its lifecycle actions.
+          </p>
+        ) : null}
+        {selectedJobObservation === "conflicted" ? (
+          <p role="alert">
+            This Job reference was returned with conflicting identity details.
+            Lifecycle actions remain unavailable; select another Job or refresh
+            after the API data is corrected.
+          </p>
+        ) : null}
+        {beginTarget !== undefined ? (
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => onBegin(beginTarget)}
+            ref={cancelButtonRef}
+          >
+            Cancel Job
+          </button>
+        ) : selectedJobSnapshot?.state === "cancelled" ? (
+          <p role="status">This Job is cancelled.</p>
+        ) : selectedJobSnapshot?.state === "submitted" &&
+            selectedJobObservation !== "current" ? (
+          <p role="status">
+            {selectedJobObservation === "conflicted"
+              ? "Cancellation is unavailable while Job identity details conflict."
+              : "Refresh Jobs successfully before starting a cancellation from retained data."}
+          </p>
+        ) : selectedJobSnapshot?.state === "submitted" &&
+            stateAttempt !== undefined &&
+            cancellationBlocksNewAttempt ? (
+          <p role="status">
+            {cancellationTargetsSelectedJob
+              ? "Cancellation controls for this Job are below."
+              : <>
+                  Resolve the cancellation for <strong>{stateAttempt.jobRef}</strong>
+                  {" "}below before cancelling this Job.
+                </>}
+          </p>
+        ) : selectedJobSnapshot?.state === "submitted" &&
+            credentialImportOpen ? (
+          <p role="status">
+            Finish or cancel credential replacement before cancelling this Job.
+          </p>
+        ) : null}
+      </section>
 
       {state.status !== "idle" ? (
-        <h4
-          id={
-            state.status === "confirming"
-              ? "job-cancellation-confirmation-title"
-              : undefined
-          }
+        <section
+          className="job-cancellation-panel"
+          aria-label="Cancellation attempt"
         >
-          Cancellation for {stateAttempt?.jobRef}
-        </h4>
-      ) : null}
+          <h3 id="job-cancellation-activity-title">
+            Cancellation for {stateAttempt?.jobRef}
+          </h3>
 
-      {state.status === "confirming" ? (
-        <div
-          className="workflow-actions"
-          role="group"
-          aria-labelledby="job-cancellation-confirmation-title"
-          aria-describedby="job-cancellation-confirmation-description"
-        >
-          <p id="job-cancellation-confirmation-description">
-            Cancel <strong>{state.intent.jobRef}</strong>? Cancellation is permanent.
-            It prevents new productive provider work but does not stop a provider
-            process already running or remove existing results.
-          </p>
-          <button
-            type="button"
-            className="primary-button"
-            onClick={onConfirm}
-            ref={confirmButtonRef}
-            aria-label={`Confirm cancellation for ${state.intent.jobRef}`}
-            disabled={!confirmationAllowed}
-          >
-            Confirm cancellation
-          </button>
-          {!confirmationAllowed ? (
-            <p role="status">
-              Confirm only while the current credential is ready and this
-              submitted Job remains selected in a fresh Job list.
-            </p>
+          {state.status === "confirming" ? (
+            <div
+              className="workflow-actions"
+              role="group"
+              aria-labelledby="job-cancellation-activity-title"
+              aria-describedby="job-cancellation-confirmation-description"
+            >
+              <p id="job-cancellation-confirmation-description">
+                Cancellation is permanent. It prevents new productive provider
+                work but does not stop a provider process already running or
+                remove existing results.
+              </p>
+              <button
+                type="button"
+                className="primary-button"
+                onClick={onConfirm}
+                ref={confirmButtonRef}
+                aria-label={`Confirm cancellation for ${state.intent.jobRef}`}
+                disabled={!confirmationAllowed}
+              >
+                Confirm cancellation
+              </button>
+              {!confirmationAllowed ? (
+                <p role="status">
+                  Confirm only while the current credential is ready and this
+                  submitted Job remains selected in a fresh Job list.
+                </p>
+              ) : null}
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => {
+                  restoreCancelFocus.current = true;
+                  onKeep();
+                }}
+              >
+                Keep Job
+              </button>
+            </div>
+          ) : state.status === "preparing" ? (
+            <div className="workflow-actions">
+              <p role="status">
+                {jobCancellationIsRetry(state)
+                  ? `Preparing a safe retry for ${state.jobRef}.`
+                  : `Preparing cancellation for ${state.jobRef}.`}
+              </p>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => {
+                  restoreCancelFocus.current = true;
+                  onCancelPreparation();
+                }}
+                ref={nextActionRef}
+              >
+                {jobCancellationIsRetry(state)
+                  ? "Cancel retry preparation"
+                  : "Cancel preparation"}
+              </button>
+            </div>
+          ) : state.status === "running" ? (
+            <div className="workflow-actions">
+              <p role="status">Waiting for the cancellation response.</p>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={onStopWaiting}
+                ref={nextActionRef}
+              >
+                Stop waiting
+              </button>
+            </div>
+          ) : state.status === "unconfirmed" ? (
+            <div className="workflow-actions">
+              <p role="alert">
+                {cancellationLifecycleCancelled
+                  ? "The API reports this Job as cancelled, but no valid cancellation receipt is available. Retry the same cancellation to recover a receipt, or discard receipt recovery."
+                  : state.message}
+              </p>
+              <button
+                type="button"
+                className="primary-button"
+                onClick={onRetry}
+                ref={retryBlock === null ? nextActionRef : undefined}
+                disabled={retryBlock !== null}
+              >
+                {cancellationLifecycleCancelled
+                  ? "Retry to recover receipt"
+                  : "Retry same cancellation"}
+              </button>
+              {retryBlock === "api-origin" ? (
+                <p role="status">
+                  Restore API origin <strong>{state.apiOrigin}</strong> before
+                  retrying this request.
+                </p>
+              ) : null}
+              {retryBlock === "actor" ? (
+                <p role="status">
+                  This cancellation was signed as <strong>{state.actorRef}</strong>.
+                  Import a credential for that principal to retry it.
+                </p>
+              ) : null}
+              {retryBlock === "project" ? (
+                <p role="status">
+                  Restore Project <strong>{state.projectRef}</strong> before
+                  retrying this cancellation.
+                </p>
+              ) : null}
+              {retryBlock === "credential-import" ? (
+                <p role="status">
+                  Finish or cancel credential replacement before retrying.
+                </p>
+              ) : null}
+              {retryBlock === "credential-not-ready" ? (
+                <p role="status">
+                  Import the required signing credential under an HTTPS API
+                  origin before retrying.
+                </p>
+              ) : null}
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => {
+                  if (cancellationLifecycleCancelled) {
+                    lifecyclePanelRef.current?.focus();
+                    onDiscardReceiptRecovery();
+                  } else {
+                    onStopTracking();
+                  }
+                }}
+                ref={retryBlock === null ? undefined : nextActionRef}
+              >
+                {cancellationLifecycleCancelled
+                  ? "Discard receipt recovery"
+                  : "Stop tracking cancellation"}
+              </button>
+              {cancellationLifecycleCancelled ? (
+                <p role="status">
+                  Discarding recovery clears the retained attempt; the Job
+                  remains cancelled.
+                </p>
+              ) : null}
+            </div>
+          ) : state.status === "committed" ? (
+            <div ref={outcomeRef} tabIndex={-1}>
+              <p role="status">
+                {state.response.replayed
+                  ? "Cancellation already recorded."
+                  : "Job cancelled."}{" "}
+                The API will not admit new productive provider work for this Job.
+              </p>
+              <p>
+                Cancelled <RelativeTime timestamp={state.response.cancelledAt} />
+              </p>
+              <details>
+                <summary>Cancellation receipt</summary>
+                <dl className="preview-facts">
+                  <div><dt>Actor</dt><dd>{state.response.actorRef}</dd></div>
+                  <div><dt>Operation</dt><dd>{state.response.operationRef}</dd></div>
+                  <div><dt>Request fingerprint</dt><dd>{state.response.requestFingerprint}</dd></div>
+                  <div><dt>HTTP status</dt><dd>{state.httpStatus}</dd></div>
+                </dl>
+              </details>
+            </div>
+          ) : state.status === "not-tracked" ? (
+            <div ref={outcomeRef} tabIndex={-1}>
+              <p role="alert">{state.message}</p>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={onResumeTracking}
+                disabled={
+                  state.apiOrigin !== currentApiOrigin ||
+                  !actorMatches ||
+                  credentialImportOpen
+                }
+              >
+                Resume same cancellation
+              </button>
+              {state.apiOrigin !== currentApiOrigin ? (
+                <p role="status">
+                  Restore API origin <strong>{state.apiOrigin}</strong> to resume
+                  this cancellation.
+                </p>
+              ) : null}
+              {!actorMatches ? (
+                <p role="status">
+                  This cancellation was signed as <strong>{state.actorRef}</strong>.
+                  Import a credential for that principal to resume it.
+                </p>
+              ) : null}
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => {
+                  restoreCancelFocus.current = true;
+                  lifecyclePanelRef.current?.focus();
+                  onDiscardRecovery();
+                }}
+              >
+                Discard cancellation recovery
+              </button>
+            </div>
+          ) : state.status === "rejected" || state.status === "invalid" ? (
+            <div ref={outcomeRef} tabIndex={-1}>
+              <p role="alert">{state.message}</p>
+            </div>
           ) : null}
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={() => {
-              restoreCancelFocus.current = true;
-              onKeep();
-            }}
-          >
-            Keep Job
-          </button>
-        </div>
-      ) : state.status === "preparing" ? (
-        <div className="workflow-actions">
-          <p role="status">
-            {jobCancellationIsRetry(state)
-              ? `Preparing a safe retry for ${state.jobRef}.`
-              : `Preparing cancellation for ${state.jobRef}.`}
-          </p>
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={() => {
-              restoreCancelFocus.current = true;
-              onCancelPreparation();
-            }}
-            ref={nextActionRef}
-          >
-            {jobCancellationIsRetry(state)
-              ? "Cancel retry preparation"
-              : "Cancel preparation"}
-          </button>
-        </div>
-      ) : state.status === "running" ? (
-        <div className="workflow-actions">
-          <p role="status">Cancelling {state.jobRef}.</p>
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={onStopWaiting}
-            ref={nextActionRef}
-          >
-            Stop waiting
-          </button>
-        </div>
-      ) : state.status === "unconfirmed" ? (
-        <div className="workflow-actions">
-          <p role="alert">
-            Cancellation for <strong>{state.jobRef}</strong>: {cancellationLifecycleCancelled
-              ? "Jobs confirms this Job is cancelled, but its exact cancellation receipt remains unverified. Retry the same cancellation to attempt receipt recovery, or continue without a receipt."
-              : state.message}
-          </p>
-          <button
-            type="button"
-            className="primary-button"
-            onClick={onRetry}
-            ref={retryBlock === null ? nextActionRef : undefined}
-            disabled={retryBlock !== null}
-          >
-            {cancellationLifecycleCancelled
-              ? "Retry to recover receipt"
-              : "Retry same cancellation"}
-          </button>
-          {retryBlock === "api-origin" ? (
-            <p role="status">
-              Restore API origin <strong>{state.apiOrigin}</strong> before
-              retrying this request.
-            </p>
-          ) : null}
-          {retryBlock === "actor" ? (
-            <p role="status">
-              This cancellation was signed as <strong>{state.actorRef}</strong>.
-              Import a credential for that principal to retry it.
-            </p>
-          ) : null}
-          {retryBlock === "project" ? (
-            <p role="status">
-              Restore Project <strong>{state.projectRef}</strong> before
-              retrying this cancellation.
-            </p>
-          ) : null}
-          {retryBlock === "credential-import" ? (
-            <p role="status">
-              Finish or cancel credential replacement before retrying.
-            </p>
-          ) : null}
-          {retryBlock === "credential-not-ready" ? (
-            <p role="status">
-              Import the required signing credential under an HTTPS API origin
-              before retrying.
-            </p>
-          ) : null}
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={() => {
-              if (cancellationLifecycleCancelled) {
-                panelRef.current?.focus();
-                onAcceptCancelledWithoutReceipt();
-              } else {
-                onStopTracking();
-              }
-            }}
-            ref={retryBlock === null ? undefined : nextActionRef}
-          >
-            {cancellationLifecycleCancelled
-              ? "Accept cancelled state without receipt"
-              : "Stop tracking cancellation"}
-          </button>
-          {cancellationLifecycleCancelled ? (
-            <p role="status">
-              Accepting the cancelled state stops receipt recovery and clears
-              the retained unresolved request evidence.
-            </p>
-          ) : null}
-        </div>
-      ) : state.status === "committed" ? (
-        <div ref={outcomeRef} tabIndex={-1}>
-          <p role="status">
-            {state.response.replayed
-              ? "Cancellation already recorded for"
-              : "Job cancelled:"}{" "}
-            <strong>{state.jobRef}</strong>. The API will not admit new productive
-            provider work for this Job.
-          </p>
-          <p>Cancelled <RelativeTime timestamp={state.response.cancelledAt} /></p>
-          <details>
-            <summary>Cancellation receipt</summary>
-            <dl className="preview-facts">
-              <div><dt>Actor</dt><dd>{state.response.actorRef}</dd></div>
-              <div><dt>Operation</dt><dd>{state.response.operationRef}</dd></div>
-              <div><dt>Request fingerprint</dt><dd>{state.response.requestFingerprint}</dd></div>
-              <div><dt>HTTP status</dt><dd>{state.httpStatus}</dd></div>
-            </dl>
-          </details>
-        </div>
-      ) : state.status === "not-tracked" ? (
-        <div ref={outcomeRef} tabIndex={-1}>
-          <p role="alert">
-            Cancellation for <strong>{state.jobRef}</strong>: {state.message}
-          </p>
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={onResumeTracking}
-            disabled={
-              state.apiOrigin !== currentApiOrigin ||
-              !actorMatches ||
-              credentialImportOpen
-            }
-          >
-            Resume same cancellation
-          </button>
-          {state.apiOrigin !== currentApiOrigin ? (
-            <p role="status">
-              Restore API origin <strong>{state.apiOrigin}</strong> to resume
-              this cancellation.
-            </p>
-          ) : null}
-          {!actorMatches ? (
-            <p role="status">
-              This cancellation was signed as <strong>{state.actorRef}</strong>.
-              Import a credential for that principal to resume it.
-            </p>
-          ) : null}
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={onDiscardRecovery}
-          >
-            Discard cancellation recovery
-          </button>
-        </div>
-      ) : state.status === "rejected" || state.status === "invalid" ? (
-        <div ref={outcomeRef} tabIndex={-1}>
-          <p role="alert">
-            Cancellation for <strong>{state.jobRef}</strong>: {state.message}
-          </p>
-        </div>
+        </section>
       ) : null}
-
-      {beginTarget !== undefined ? (
-        <button
-          type="button"
-          className="secondary-button"
-          onClick={() => onBegin(beginTarget)}
-          ref={cancelButtonRef}
-        >
-          Cancel Job
-        </button>
-      ) : selectedJobSnapshot?.state === "cancelled" && state.status === "idle" ? (
-        <p role="status">This Job is cancelled.</p>
-      ) : selectedJobSnapshot?.state === "submitted" &&
-          selectedJobObservation !== "current" ? (
-        <p role="status">
-          {selectedJobObservation === "conflicted"
-            ? "Cancellation is unavailable while Job identity details conflict."
-            : "Refresh Jobs successfully before starting a cancellation from retained data."}
-        </p>
-      ) : null}
-    </section>
+    </div>
   );
 }
 

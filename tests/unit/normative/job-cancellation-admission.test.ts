@@ -155,7 +155,7 @@ describe("Job-cancellation admission", () => {
     }))).toBeUndefined();
   });
 
-  it("re-admits preparation only while selected Job authority remains current", () => {
+  it("re-admits captured preparation independently of later navigation", () => {
     const initialAuthority = authority();
     const confirming = beginAdmittedJobCancellation(
       initialAuthority,
@@ -174,11 +174,21 @@ describe("Job-cancellation admission", () => {
         ...selectedJob()!,
         observation: "retained" as const
       })
-    }), preparing)).toBeUndefined();
+    }), preparing)).toBe(preparing);
     expect(admitPreparedJobCancellation(authority({
       cancellation: preparing,
       selectedJob: selectedJob("cancelled")
-    }), preparing)).toBeUndefined();
+    }), preparing)).toBe(preparing);
+    for (const overrides of [
+      { scope: { ...SCOPE, credentialRevision: 2 } },
+      { credentialReady: false },
+      { credentialImportOpen: true }
+    ] satisfies ReadonlyArray<Partial<JobCancellationAuthority>>) {
+      expect(admitPreparedJobCancellation(authority({
+        cancellation: preparing,
+        ...overrides
+      }), preparing)).toBeUndefined();
+    }
     expect(admitPreparedJobCancellation(authority(), preparing))
       .toBeUndefined();
 
