@@ -18,6 +18,7 @@ import {
   selectJobRead,
   selectJobSnapshot
 } from "../../../src/features/workspace/selected-job-state";
+import { jobSelectionTarget } from "../../../src/features/workspace/job-request-scope";
 import { testJobSpecification } from "../helpers/job-specification";
 
 const scope = {
@@ -51,6 +52,23 @@ describe("selected Job state", () => {
     expect(selected?.target.scope).toBe(scope);
   });
 
+  it("admits Job-read detail only for the exact selected Job", () => {
+    const selected = selectJobSnapshot(scope, job())!;
+    const specification = testJobSpecification("same-Project wrong-Job detail");
+    const response = {
+      schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
+      job: job({
+        jobRef: requireJobRef(
+          "test Job",
+          "job:22222222222222222222222222222222"
+        )
+      }),
+      specification
+    } as const;
+
+    expect(selectJobRead(selected.target, response)).toBeUndefined();
+  });
+
   it("retains validated Job-read detail across matching list refreshes", async () => {
     const specification = testJobSpecification(
       "13 C atoms; 1H NMR peaks at 7.4 and 3.2 ppm"
@@ -58,7 +76,7 @@ describe("selected Job state", () => {
     const readJob = job({
       specificationFingerprint: await jobSpecificationFingerprint(specification)
     });
-    const selected = selectJobRead(scope, {
+    const selected = selectJobRead(jobSelectionTarget(scope, readJob.jobRef), {
       schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
       job: readJob,
       specification

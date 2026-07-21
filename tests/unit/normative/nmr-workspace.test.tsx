@@ -3481,7 +3481,25 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(runJobRead).toHaveBeenCalledTimes(2);
   });
 
-  it("rejects Job detail returned for another Project", async () => {
+  it.each([
+    {
+      mismatch: "another Project",
+      revise: (item: JobListItem) => ({
+        ...item,
+        projectRef: testProjectRef("project:other")
+      })
+    },
+    {
+      mismatch: "another Job in the same Project",
+      revise: (item: JobListItem) => ({
+        ...item,
+        jobRef: requireJobRef(
+          "test Job",
+          "job:22222222222222222222222222222222"
+        )
+      })
+    }
+  ])("rejects Job detail returned for $mismatch", async ({ revise }) => {
     const user = userEvent.setup();
     const specification = testJobSpecification(
       "13 C atoms; 1H NMR peaks at 7.4 and 3.2 ppm"
@@ -3497,7 +3515,7 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: {
         schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
-        job: { ...item, projectRef: testProjectRef("project:other") },
+        job: revise(item),
         specification
       }
     }));
@@ -3512,7 +3530,7 @@ describe("NMR workspace credential and signed workflows", () => {
       name: "Selected Job details"
     });
     expect(await within(details).findByText(
-      "Job details did not match the selected project."
+      "The API returned details for a different Job."
     )).toBeTruthy();
     expect(within(details).getByText("job:first")).toBeTruthy();
     expect(within(details).queryByLabelText("Selected Job analysis input"))
@@ -3527,7 +3545,7 @@ describe("NMR workspace credential and signed workflows", () => {
       kind: "client",
       cause: "malformed-response",
       responseStatus: 200,
-      message: "Job details did not match the selected project."
+      message: "The API returned details for a different Job."
     });
   });
 

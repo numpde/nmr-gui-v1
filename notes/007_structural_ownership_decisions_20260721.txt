@@ -112,3 +112,18 @@ The runtime lock capability remains inherited by `docker stop` and exact
 project-teardown descendants, so killing their Python coordinator cannot admit
 an overlapping mutation while an orphaned child still runs. Log followers and
 read-only probes do not inherit that capability.
+
+2026-07-22: A Job read is admitted by its originating selection target
+------------------------------------------------------------------------
+
+Every successful Job read is interpreted against the immutable Project scope
+and Job reference that originated the request. The read response may supply
+detail for that target, but it cannot choose a different Job or move selection
+to another Project. Reads used to resolve an interrupted creation use the
+preallocated Job reference from that creation attempt as their target.
+
+The selected-Job state owner performs this admission once and preserves the
+originating target in the resulting state. Callers use the same target-equality
+predicate when deciding whether observations belong to one selection. Scope
+changes continue to clear selected state through the Workspace transition; the
+view key therefore remains the Job reference and does not mirror scope identity.

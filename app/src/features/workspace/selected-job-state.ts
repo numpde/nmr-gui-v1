@@ -7,6 +7,7 @@ import {
 } from "../../api/job-snapshot";
 import {
   jobSelectionTarget,
+  sameJobSelectionTarget,
   type JobSelectionTarget
 } from "./job-request-scope";
 import {
@@ -41,15 +42,20 @@ export function selectJobSnapshot(
   });
 }
 
-/** Admit exact detail from a Job-read result already validated by `runJobRead`. */
+/** Admit detail only for the exact target that originated the Job read. */
 export function selectJobRead(
-  scope: ProjectRequestScope,
+  target: JobSelectionTarget,
   response: JobReadSuccess
 ): SelectedJobState {
-  const selected = selectJobSnapshot(scope, response.job);
-  return selected === undefined
+  const selected = selectJobSnapshot(target.scope, response.job);
+  return selected === undefined ||
+      !sameJobSelectionTarget(selected.target, target)
     ? undefined
-    : Object.freeze({ ...selected, specification: response.specification });
+    : Object.freeze({
+        ...selected,
+        target,
+        specification: response.specification
+      });
 }
 
 export function reconcileSelectedJob(
@@ -110,8 +116,7 @@ export function reselectJobSnapshot(
   if (
     current === undefined ||
     candidate === undefined ||
-    current.target.selection !== candidate.target.selection ||
-    !sameProjectRequestScope(current.target.scope, candidate.target.scope)
+    !sameJobSelectionTarget(current.target, candidate.target)
   ) {
     return candidate;
   }
