@@ -75,13 +75,10 @@ export type DeveloperSnapshot<
   readonly [developerSnapshotBrand]: true;
 }>;
 
-export const MUTATION_DEVELOPER_OWNERS = Object.freeze([
-  "job-create",
-  "job-description-update",
-  "job-cancellation"
-] as const);
-export type MutationDeveloperOwner =
-  (typeof MUTATION_DEVELOPER_OWNERS)[number];
+type MutationDeveloperOwner =
+  | "job-create"
+  | "job-description-update"
+  | "job-cancellation";
 export type ReadDeveloperOwner = Exclude<
   SignedRequestOwner,
   MutationDeveloperOwner
@@ -92,11 +89,6 @@ export type JobCancellationDeveloperSnapshot =
   DeveloperSnapshot<"job-cancellation">;
 export type JobDescriptionUpdateDeveloperSnapshot =
   DeveloperSnapshot<"job-description-update">;
-export type MutationDeveloperSnapshot =
-  | JobCreateDeveloperSnapshot
-  | JobCancellationDeveloperSnapshot
-  | JobDescriptionUpdateDeveloperSnapshot;
-
 export type ReadFailureContext = Readonly<{
   snapshot: ReadDeveloperSnapshot;
   phase: "port" | "response-processing";
@@ -162,7 +154,7 @@ export function developerRequestSnapshot<Owner extends SignedRequestOwner>({
   } as DeveloperSnapshot<Owner>);
 }
 
-/** Snapshot nested evidence before request history or mutation recovery retains it. */
+/** Snapshot nested evidence before request history retains it. */
 export function freezeDeveloperSnapshot<Owner extends SignedRequestOwner>(
   snapshot: DeveloperSnapshot<Owner>
 ): DeveloperSnapshot<Owner> {

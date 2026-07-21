@@ -747,9 +747,6 @@ describe("NMR workspace credential and signed workflows", () => {
     expect((
       screen.getByLabelText("Request and response details") as HTMLTextAreaElement
     ).value).toBe("The current action has not produced signed request details.");
-    expect((screen.getByLabelText(
-      "Unresolved Job submission evidence"
-    ) as HTMLTextAreaElement).value).toContain('"cause": "stopped-waiting"');
 
     await act(async () => {
       finishCreate({
@@ -2141,9 +2138,6 @@ describe("NMR workspace credential and signed workflows", () => {
     expect((screen.getByLabelText(
       "Selected Job analysis input"
     ) as HTMLTextAreaElement).value).toBe(specification);
-    expect(screen.queryByLabelText(
-      "Unresolved Job submission evidence"
-    )).toBeNull();
     expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
     expect(screen.queryByRole("button", {
       name: "Retry same submission"
@@ -2187,8 +2181,6 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(await screen.findByText(
       `A different Job uses ${jobRef}. Start a new submission.`
     )).toBeTruthy();
-    expect(screen.getByLabelText("Unresolved Job submission evidence"))
-      .toBeTruthy();
     expect(screen.queryByLabelText("Selected Job analysis input")).toBeNull();
     expect(screen.queryByRole("button", {
       name: "Retry same submission"
@@ -2514,14 +2506,19 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getAllByText(
       "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
     ).length).toBeGreaterThan(0);
-    const details = screen.getByLabelText(
-      "Latest Job submission attempt details"
-    ) as HTMLTextAreaElement;
-    expect(details.value).toContain('"owner": "job-create"');
-    expect(details.value).toContain('"Content-Type": "application/json"');
-    expect(details.value).toContain('"Content-Digest": "[redacted]"');
-    expect(details.value).not.toContain("specification");
-    expect(details.value).not.toContain("charge");
+    const snapshot = developerRequestSnapshot("job-create");
+    expect(snapshot).toMatchObject({
+      owner: "job-create",
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Digest": "[redacted]"
+      },
+      outcome: { kind: "response", status: 201 }
+    });
+    const details = JSON.stringify(snapshot);
+    expect(details).not.toContain("specification");
+    expect(details).not.toContain("charge");
   });
 
   it("invalidates an older Job list before selecting a newly created Job", async () => {
@@ -4018,9 +4015,6 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByRole("button", {
       name: "Retry same description"
     })).toBeTruthy();
-    expect((screen.getByLabelText(
-      "Unresolved Job description evidence"
-    ) as HTMLTextAreaElement).value).toContain('"cause": "network-error"');
     await user.click(screen.getByRole("button", {
       name: "Stop tracking description update"
     }));
@@ -4030,9 +4024,6 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", {
       name: "Discard description recovery"
     }));
-    expect(screen.queryByLabelText(
-      "Unresolved Job description evidence"
-    )).toBeNull();
     expect((screen.getByRole("button", {
       name: "Save description"
     }) as HTMLButtonElement).disabled).toBe(false);
@@ -4066,7 +4057,6 @@ describe("NMR workspace credential and signed workflows", () => {
     await screen.findByRole("button", { name: "Retry same description" });
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
-    await screen.findByLabelText("Unresolved Job description evidence");
     await user.click(screen.getByRole("button", {
       name: "Stop tracking description update"
     }));
@@ -4085,9 +4075,6 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByRole("button", {
       name: "Retry same description"
     })).toBeTruthy();
-    expect((screen.getByLabelText(
-      "Unresolved Job description evidence"
-    ) as HTMLTextAreaElement).value).toContain('"cause": "network-error"');
   });
 
   it("preserves description uncertainty across an API-origin change", async () => {
@@ -4146,7 +4133,7 @@ describe("NMR workspace credential and signed workflows", () => {
     )).toBeTruthy();
   });
 
-  it("settles pinned description evidence when an origin change aborts handoff", async () => {
+  it("records stopped waiting when an origin change aborts a description handoff", async () => {
     const user = userEvent.setup();
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
@@ -4190,9 +4177,8 @@ describe("NMR workspace credential and signed workflows", () => {
     }));
     await waitFor(() => expect(runAuthenticationVerification).toHaveBeenCalledOnce());
 
-    expect((await screen.findByLabelText(
-      "Unresolved Job description evidence"
-    ) as HTMLTextAreaElement).value).toContain('"cause": "stopped-waiting"');
+    expect(developerRequestSnapshot("job-description-update").outcome)
+      .toMatchObject({ cause: "stopped-waiting" });
   });
 
   it("does not invent description uncertainty when origin changes during signing", async () => {
@@ -4312,8 +4298,6 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByRole("button", {
       name: "Retry same description"
     })).toBeTruthy();
-    expect(screen.getByLabelText("Unresolved Job description evidence"))
-      .toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "List jobs" }));
 
@@ -4321,8 +4305,6 @@ describe("NMR workspace credential and signed workflows", () => {
       "Refresh observed the requested description as the current value."
     )).toBeTruthy();
     expect(screen.queryByText("Description saved.")).toBeNull();
-    expect(screen.queryByLabelText("Unresolved Job description evidence"))
-      .toBeNull();
   });
 
   it("appends and deduplicates Job pages while preserving selection", async () => {
@@ -5161,9 +5143,6 @@ describe("NMR workspace credential and signed workflows", () => {
       .signedRequest.headers["Signature-Input"];
     expect(firstSignatureInput).not.toBe(secondSignatureInput);
     expect(screen.getByText(/Cancellation already recorded/)).toBeTruthy();
-    expect(
-      screen.queryByLabelText("Unresolved Job cancellation evidence")
-    ).toBeNull();
   });
 
   it("preserves earlier uncertainty when retry preparation fails", async () => {
@@ -5247,9 +5226,6 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Stop tracking cancellation" }));
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
-    expect(
-      screen.queryByLabelText("Unresolved Job cancellation evidence")
-    ).toBeNull();
     await user.click(screen.getByLabelText(/job:second/));
     expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
   });
@@ -5311,9 +5287,6 @@ describe("NMR workspace credential and signed workflows", () => {
       name: "Cancel Job"
     });
     expect(document.activeElement).toBe(cancelSelectedJob);
-    expect(screen.queryByLabelText(
-      "Unresolved Job cancellation evidence"
-    )).toBeNull();
   });
 
   it("preserves a stopped cancellation when origin change dismisses another confirmation", async () => {
@@ -5364,12 +5337,9 @@ describe("NMR workspace credential and signed workflows", () => {
       /No longer retrying this cancellation/
     ).closest('[tabindex="-1"]');
     expect(restoredOutcome).not.toBeNull();
-    expect((screen.getByLabelText(
-      "Unresolved Job cancellation evidence"
-    ) as HTMLTextAreaElement).value).toContain('"cause": "network-error"');
   });
 
-  it("settles pinned cancellation evidence when an origin change aborts handoff", async () => {
+  it("records stopped waiting when an origin change aborts a cancellation handoff", async () => {
     const user = userEvent.setup();
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
@@ -5413,9 +5383,8 @@ describe("NMR workspace credential and signed workflows", () => {
     }));
     await waitFor(() => expect(runAuthenticationVerification).toHaveBeenCalledOnce());
 
-    expect((await screen.findByLabelText(
-      "Unresolved Job cancellation evidence"
-    ) as HTMLTextAreaElement).value).toContain('"cause": "stopped-waiting"');
+    expect(developerRequestSnapshot("job-cancellation").outcome)
+      .toMatchObject({ cause: "stopped-waiting" });
   });
 
   it("clears a resolved cancellation when API authority changes", async () => {
@@ -5513,9 +5482,6 @@ describe("NMR workspace credential and signed workflows", () => {
       name: "Resume same cancellation"
     })).toBeTruthy();
     expect(screen.getByText(/No longer retrying this cancellation/)).toBeTruthy();
-    expect(screen.getByLabelText(
-      "Unresolved Job cancellation evidence"
-    )).toBeTruthy();
     expect(document.activeElement).toBe(document.body);
   });
 
@@ -5566,15 +5532,12 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.queryByRole("button", {
       name: "Resume same cancellation"
     })).toBeNull();
-    expect(screen.queryByLabelText(
-      "Unresolved Job cancellation evidence"
-    )).toBeNull();
     expect(
       (screen.getByLabelText("Request and response details") as HTMLTextAreaElement).value
     ).not.toContain('"cause": "network-error"');
   });
 
-  it("resolves evidence when tracking stops during a pending Job refresh", async () => {
+  it("resolves recovery when tracking stops during a pending Job refresh", async () => {
     const user = userEvent.setup();
     let resolveRefresh!: (result: JobListResult) => void;
     const runJobList = vi
@@ -5617,14 +5580,9 @@ describe("NMR workspace credential and signed workflows", () => {
       ])
     });
 
-    await waitFor(() => {
-      expect(
-        screen.queryByLabelText("Unresolved Job cancellation evidence")
-      ).toBeNull();
-    });
-    expect(screen.queryByRole("button", {
+    await waitFor(() => expect(screen.queryByRole("button", {
       name: "Resume same cancellation"
-    })).toBeNull();
+    })).toBeNull());
   });
 
   it("distinguishes lifecycle confirmation from receipt recovery", async () => {
@@ -5690,20 +5648,15 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(within(activity).getByRole("button", {
       name: "Retry to recover receipt"
     })).toBeTruthy();
-    expect(screen.getByLabelText(
-      "Unresolved Job cancellation evidence"
-    )).toBeTruthy();
     expect(within(activity).getByText(
       /clears the retained attempt; the Job remains cancelled/
     )).toBeTruthy();
     await user.click(within(activity).getByRole("button", {
       name: "Discard receipt recovery"
     }));
-    await waitFor(() => {
-      expect(screen.queryByLabelText(
-        "Unresolved Job cancellation evidence"
-      )).toBeNull();
-    });
+    await waitFor(() => expect(screen.queryByRole("button", {
+      name: "Retry to recover receipt"
+    })).toBeNull());
     expect(document.activeElement).toBe(lifecycle);
   });
 
@@ -5766,9 +5719,6 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByRole("button", {
       name: "Retry same cancellation"
     })).toBeTruthy();
-    expect(screen.getByLabelText(
-      "Unresolved Job cancellation evidence"
-    )).toBeTruthy();
   });
 
   it("retains signed request evidence when the cancellation port throws", async () => {
@@ -5909,10 +5859,10 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByRole("button", { name: "Retry same cancellation" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
     expect(screen.queryByText(/signing credential was not accepted/)).toBeNull();
-    const retained = screen.getByLabelText(
-      "Unresolved Job cancellation evidence"
-    ) as HTMLTextAreaElement;
-    expect(retained.value).toContain('"cause": "network-error"');
+    expect(developerRequestSnapshots()).toContainEqual(expect.objectContaining({
+      owner: "job-cancellation",
+      outcome: expect.objectContaining({ cause: "network-error" })
+    }));
     const latest = screen.getByLabelText(
       "Request and response details"
     ) as HTMLTextAreaElement;
@@ -5972,12 +5922,16 @@ describe("NMR workspace credential and signed workflows", () => {
     }));
     await waitFor(() => expect(runAuthenticationVerification).toHaveBeenCalledOnce());
 
-    expect((await screen.findByLabelText(
-      "Unresolved Job cancellation evidence"
-    ) as HTMLTextAreaElement).value).toContain('"cause": "network-error"');
-    expect((screen.getByLabelText(
-      "Latest Job cancellation attempt details"
-    ) as HTMLTextAreaElement).value).toContain('"cause": "stopped-waiting"');
+    expect(developerRequestSnapshots()).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        owner: "job-cancellation",
+        outcome: expect.objectContaining({ cause: "network-error" })
+      }),
+      expect.objectContaining({
+        owner: "job-cancellation",
+        outcome: expect.objectContaining({ cause: "stopped-waiting" })
+      })
+    ]));
   });
 
   it("keeps both cancellation attempts when a read takes developer focus", async () => {
@@ -6015,15 +5969,16 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
     await user.click(screen.getByRole("button", { name: "Stop waiting" }));
 
-    const retained = screen.getByLabelText(
-      "Unresolved Job cancellation evidence"
-    ) as HTMLTextAreaElement;
-    expect(retained.value).toContain('"cause": "network-error"');
-    expect(retained.value).not.toContain('"cause": "stopped-waiting"');
-    const latestRetry = screen.getByLabelText(
-      "Latest Job cancellation attempt details"
-    ) as HTMLTextAreaElement;
-    expect(latestRetry.value).toContain('"cause": "stopped-waiting"');
+    expect(developerRequestSnapshots()).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        owner: "job-cancellation",
+        outcome: expect.objectContaining({ cause: "network-error" })
+      }),
+      expect.objectContaining({
+        owner: "job-cancellation",
+        outcome: expect.objectContaining({ cause: "stopped-waiting" })
+      })
+    ]));
     const jobListDetails = JSON.stringify(developerRequestSnapshot("job-list"));
     expect(jobListDetails).toContain("/v1/jobs?");
     expect(jobListDetails).not.toContain('"cause":"stopped-waiting"');

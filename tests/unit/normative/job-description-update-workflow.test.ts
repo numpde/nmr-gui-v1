@@ -37,17 +37,16 @@ const ATTEMPT: JobDescriptionUpdateAttempt = {
   description: requireJobDescription("Test description", "Updated description")
 };
 
-function initialHandoff<Snapshot>(snapshot: Snapshot, mutationRunId = 1) {
+function initialHandoff(mutationRunId = 1) {
   const preparing = prepareJobDescriptionUpdate(ATTEMPT, null);
   const running = handOffJobDescriptionUpdate(preparing);
   const runtime = recordJobDescriptionUpdateHandoff(
     transitionJobDescriptionUpdateRuntime(
-      createJobDescriptionUpdateRuntime<Snapshot>(),
+      createJobDescriptionUpdateRuntime(),
       preparing
     ),
     preparing,
     running,
-    snapshot,
     mutationRunId
   );
   return { preparing, running, runtime };
@@ -120,11 +119,13 @@ describe("Job-description update workflow", () => {
   });
 
   it("restores an earlier uncertainty when retry preparation is cancelled", () => {
-    expect(cancelJobDescriptionUpdatePreparation({
+    const preparing = {
       status: "preparing",
       ...ATTEMPT,
       retryAnchorMessage: "Earlier outcome unknown."
-    })).toEqual({
+    } as const;
+    expect(jobDescriptionUpdateHasTabLocalRecovery(preparing)).toBe(true);
+    expect(cancelJobDescriptionUpdatePreparation(preparing)).toEqual({
       status: "unconfirmed",
       ...ATTEMPT,
       message: "Earlier outcome unknown."
@@ -180,7 +181,7 @@ describe("Job-description update workflow", () => {
   });
 
   it("atomically rejects a stale recovery discard after tracking resumes", () => {
-    const { running, runtime: handedOff } = initialHandoff("pending request");
+    const { running, runtime: handedOff } = initialHandoff();
     let runtime = handedOff;
     expect(() => transitionJobDescriptionUpdateRuntime(
       runtime,
@@ -194,10 +195,8 @@ describe("Job-description update workflow", () => {
       runtime,
       running,
       unconfirmed,
-      "failed request",
       1
     );
-    const unresolvedEvidence = runtime.evidence;
     const retryPreparing = prepareJobDescriptionUpdate(ATTEMPT, unconfirmed);
     const resetRetry = resetJobDescriptionUpdateRuntimeForContext(
       transitionJobDescriptionUpdateRuntime(runtime, retryPreparing),
@@ -207,7 +206,6 @@ describe("Job-description update workflow", () => {
       status: "unconfirmed",
       ...ATTEMPT
     });
-    expect(resetRetry.evidence).toBe(unresolvedEvidence);
     const stopped = stopTrackingJobDescriptionUpdate(unconfirmed);
     if (stopped.status !== "not-tracked") {
       throw new Error("Expected stopped description tracking.");
@@ -218,7 +216,6 @@ describe("Job-description update workflow", () => {
       "origin-change"
     );
     expect(resetStopped.workflow).toBe(stopped);
-    expect(resetStopped.evidence).toBe(unresolvedEvidence);
     const resumed = resumeTrackingJobDescriptionUpdate(stopped, {
       apiOrigin: ATTEMPT.apiOrigin,
       actorRef: ATTEMPT.actorRef,
@@ -235,7 +232,6 @@ describe("Job-description update workflow", () => {
       stopped
     );
     expect(staleDiscard).toBe(runtime);
-    expect(staleDiscard.evidence?.unresolved?.snapshot).toBe("failed request");
 
     const currentStopped = stopTrackingJobDescriptionUpdate(resumed);
     runtime = transitionJobDescriptionUpdateRuntime(runtime, currentStopped);
@@ -244,28 +240,29 @@ describe("Job-description update workflow", () => {
       currentStopped
     );
     expect(discarded.workflow).toEqual({ status: "idle" });
-    expect(discarded.evidence?.unresolved).toBeUndefined();
-    expect(discarded.evidence?.latest.snapshot).toBe("failed request");
   });
 
-  it("resolves evidence for definitive initial outcomes", () => {
-    const success = initialHandoff("pending success", 10);
+  it("settles definitive initial outcomes for the admitted run only", () => {
+    const success = initialHandoff(10);
     const saved = recordJobDescriptionUpdateSuccess(
       success.running,
       ATTEMPT.description
     );
+    expect(recordJobDescriptionUpdateSettled(
+      success.runtime,
+      success.running,
+      saved,
+      11
+    )).toBe(success.runtime);
     const savedRuntime = recordJobDescriptionUpdateSettled(
       success.runtime,
       success.running,
       saved,
-      "saved response",
       10
     );
     expect(savedRuntime.workflow).toBe(saved);
-    expect(savedRuntime.evidence?.latest.snapshot).toBe("saved response");
-    expect(savedRuntime.evidence?.unresolved).toBeUndefined();
 
-    const rejection = initialHandoff("pending rejection", 20);
+    const rejection = initialHandoff(20);
     const invalid = recordJobDescriptionUpdateRejection(
       rejection.running,
       403,
@@ -275,11 +272,8 @@ describe("Job-description update workflow", () => {
       rejection.runtime,
       rejection.running,
       invalid,
-      "rejected response",
       20
     );
     expect(rejectedRuntime.workflow).toBe(invalid);
-    expect(rejectedRuntime.evidence?.latest.snapshot).toBe("rejected response");
-    expect(rejectedRuntime.evidence?.unresolved).toBeUndefined();
   });
 });

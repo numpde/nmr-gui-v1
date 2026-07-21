@@ -46,3 +46,17 @@ fixture helpers backed by those same predicates.
 
 This keeps the OpenAPI-derived matcher authoritative without retaining public
 functions, labels, and error messages solely to support test setup.
+
+2026-07-21: Mutation recovery is not a diagnostics store
+---------------------------------------------------------
+
+Each mutation workflow owns the facts required to retry, reconcile, or discard
+an uncertain operation. Runtime wrappers retain only the active signed-request
+run identifier needed to reject stale settlement. They do not retain another
+copy of request or response details.
+
+The bounded developer request ledger is the sole owner of redacted HTTP
+diagnostics. It keeps at most twenty handed-off requests and may evict an old
+mutation record while that mutation's workflow still requires resolution. The
+GUI does not pin records across those two lifecycles or imply that diagnostics
+are durable recovery data.

@@ -1,5 +1,4 @@
 import {
-  hasUnresolvedJobCancellationEvidence,
   resetJobCancellationForContextChange,
   sameJobCancellationAttempt,
   type JobCancellationPreparing,
@@ -7,12 +6,6 @@ import {
   type JobCancellationSettled,
   type JobCancellationState
 } from "./job-cancellation-workflow";
-import {
-  publishMutationRecord,
-  reviseMutationRecord,
-  unpinMutationRecord,
-  type MutationEvidenceRecord
-} from "./mutation-evidence-ledger";
 
 type UnconfirmedWorkflow = Extract<
   JobCancellationState,
@@ -20,53 +13,35 @@ type UnconfirmedWorkflow = Extract<
 >;
 type InactiveWorkflow = Exclude<JobCancellationState, JobCancellationRunning>;
 
-export type JobCancellationRuntimeState<Snapshot> = Readonly<
+export type JobCancellationRuntimeState = Readonly<
   | {
       workflow: JobCancellationRunning;
-      evidence: MutationEvidenceRecord<Snapshot>;
       activeHandoffRunId: number;
     }
   | {
       workflow: InactiveWorkflow;
-      evidence?: MutationEvidenceRecord<Snapshot>;
       activeHandoffRunId?: never;
     }
 >;
 
-export function createJobCancellationRuntime<Snapshot>(): JobCancellationRuntimeState<Snapshot> {
+export function createJobCancellationRuntime(): JobCancellationRuntimeState {
   return { workflow: { status: "idle" } };
 }
 
-export function transitionJobCancellationRuntime<Snapshot>(
-  state: JobCancellationRuntimeState<Snapshot>,
+export function transitionJobCancellationRuntime(
+  state: JobCancellationRuntimeState,
   workflow: JobCancellationState
-): JobCancellationRuntimeState<Snapshot> {
+): JobCancellationRuntimeState {
   if (workflow === state.workflow) return state;
-  const inactive = requireInactiveWorkflow(workflow);
-  return {
-    workflow: inactive,
-    ...(state.evidence === undefined ? {} : { evidence: state.evidence })
-  };
+  return { workflow: requireInactiveWorkflow(workflow) };
 }
 
-export function discardJobCancellationEvidence<Snapshot>(
-  state: JobCancellationRuntimeState<Snapshot>
-): JobCancellationRuntimeState<Snapshot> {
-  if (state.workflow.status === "running") {
-    throw new Error("Cannot discard evidence for a running Job cancellation.");
-  }
-  return state.evidence === undefined && state.activeHandoffRunId === undefined
-    ? state
-    : { workflow: state.workflow };
-}
-
-export function recordJobCancellationHandoff<Snapshot>(
-  state: JobCancellationRuntimeState<Snapshot>,
+export function recordJobCancellationHandoff(
+  state: JobCancellationRuntimeState,
   preparing: JobCancellationPreparing,
   running: JobCancellationRunning,
-  snapshot: Snapshot,
   mutationRunId: number
-): JobCancellationRuntimeState<Snapshot> {
+): JobCancellationRuntimeState {
   if (
     state.workflow !== preparing ||
     !sameJobCancellationAttempt(preparing, running) ||
@@ -74,99 +49,46 @@ export function recordJobCancellationHandoff<Snapshot>(
   ) return state;
   return {
     workflow: running,
-    evidence: publishMutationRecord(
-      state.evidence,
-      snapshot,
-      mutationRunId,
-      preparing.resume === "unconfirmed" ? "retry" : "initial"
-    ),
     activeHandoffRunId: mutationRunId
   };
 }
 
-export function recordJobCancellationSettled<Snapshot>(
-  state: JobCancellationRuntimeState<Snapshot>,
+export function recordJobCancellationSettled(
+  state: JobCancellationRuntimeState,
   running: JobCancellationRunning,
   outcome: JobCancellationSettled,
-  snapshot: Snapshot,
   mutationRunId: number
-): JobCancellationRuntimeState<Snapshot> {
+): JobCancellationRuntimeState {
   if (
     state.workflow !== running ||
     state.activeHandoffRunId !== mutationRunId ||
     !sameJobCancellationAttempt(running, outcome)
   ) return state;
-  const publication = outcome.status === "unconfirmed"
-    ? running.resume === "unconfirmed" ? "retry" : "initial"
-    : "resolved";
-  return {
-    workflow: outcome,
-    evidence: publishMutationRecord(
-      state.evidence,
-      snapshot,
-      mutationRunId,
-      publication
-    )
-  };
+  return { workflow: outcome };
 }
 
-export function stopWaitingForJobCancellationRuntime<Snapshot>(
-  state: JobCancellationRuntimeState<Snapshot>,
+export function stopWaitingForJobCancellationRuntime(
+  state: JobCancellationRuntimeState,
   running: JobCancellationRunning,
-  stopped: UnconfirmedWorkflow,
-  revise: (snapshot: Snapshot) => Snapshot
-): JobCancellationRuntimeState<Snapshot> {
+  stopped: UnconfirmedWorkflow
+): JobCancellationRuntimeState {
   const mutationRunId = state.activeHandoffRunId;
   if (
     state.workflow !== running ||
     mutationRunId === undefined ||
     !sameJobCancellationAttempt(running, stopped)
   ) return state;
-  const evidence = reviseMutationRecord(state.evidence, mutationRunId, revise);
-  if (evidence === undefined) {
-    throw new Error("Stopped Job-cancellation handoff has no evidence record.");
-  }
-  return { workflow: stopped, evidence };
+  return { workflow: stopped };
 }
 
-export function reviseJobCancellationEvidence<Snapshot>(
-  state: JobCancellationRuntimeState<Snapshot>,
-  mutationRunId: number,
-  revise: (snapshot: Snapshot) => Snapshot
-): JobCancellationRuntimeState<Snapshot> {
-  const evidence = reviseMutationRecord(
-    state.evidence,
-    mutationRunId,
-    revise
-  );
-  return evidence === undefined || evidence === state.evidence
-    ? state
-    : { ...state, evidence };
-}
-
-export function unpinJobCancellationEvidence<Snapshot>(
-  state: JobCancellationRuntimeState<Snapshot>,
-  workflow: JobCancellationState = state.workflow
-): JobCancellationRuntimeState<Snapshot> {
-  const inactive = requireInactiveWorkflow(workflow);
-  const evidence = unpinMutationRecord(state.evidence);
-  if (workflow === state.workflow && evidence === state.evidence) return state;
-  return evidence === undefined
-    ? { workflow: inactive }
-    : { workflow: inactive, evidence };
-}
-
-export function resetJobCancellationRuntimeForContext<Snapshot>(
-  state: JobCancellationRuntimeState<Snapshot>,
+export function resetJobCancellationRuntimeForContext(
+  state: JobCancellationRuntimeState,
   reason: "credential-change" | "origin-change"
-): JobCancellationRuntimeState<Snapshot> {
-  const preserveEvidence = hasUnresolvedJobCancellationEvidence(state.workflow);
+): JobCancellationRuntimeState {
   const workflow = requireInactiveWorkflow(
     resetJobCancellationForContextChange(state.workflow, reason)
   );
-  return preserveEvidence
-    ? transitionJobCancellationRuntime(state, workflow)
-    : { workflow };
+  return { workflow };
 }
 
 function requireInactiveWorkflow(
