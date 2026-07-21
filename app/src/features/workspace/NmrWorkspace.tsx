@@ -90,7 +90,6 @@ import {
 import {
   cancelCredentialImportWorkflow,
   completeCredentialImport,
-  createCredentialImportWorkflow,
   credentialImportIsOpen,
   editCredentialImportDraft,
   failCredentialImport,
@@ -417,27 +416,15 @@ const DEFAULT_WORKSPACE_PORTS = {
   rememberedSigningCredentialStore: browserRememberedSigningCredentialStore,
   buildSigningMaterial: buildRfc9421SigningMaterial,
   signSigningMaterial: signRfc9421SigningMaterial,
-  buildAuthenticationVerificationUrl,
   runAuthenticationVerification,
-  buildJobCreateUrl,
-  buildUnsignedJobCreateBody,
   runJobCreate,
-  buildJobDescriptionUpdateUrl,
-  buildUnsignedJobDescriptionUpdateBody,
   runJobDescriptionUpdate,
-  buildJobCancellationUrl,
   runJobCancellation,
-  buildJobListUrl,
   runJobList,
-  buildJobReadUrl,
   runJobRead,
-  buildProjectListUrl,
   runProjectList,
-  buildAnalysisKindListUrl,
   runAnalysisKindList,
-  buildJobAnalysisResultListUrl,
   runJobAnalysisResultList,
-  buildJobAnalysisResultReadUrl,
   runJobAnalysisResultRead
 };
 type WorkspacePorts = Omit<
@@ -606,7 +593,7 @@ export function NmrWorkspace({
     read: readCredentialImport,
     publish: publishCredentialImport
   } = usePublishedState<CredentialImportWorkflow>(
-    createCredentialImportWorkflow
+    openCredentialImport
   );
   const credentialImportOpen = credentialImportIsOpen(credentialImport);
   const importing = credentialImport.status === "importing";
@@ -1719,7 +1706,7 @@ export function NmrWorkspace({
       request,
       prepare: () => buildSignedBodylessContext<"GET">({
         credential,
-        url: ports.buildAuthenticationVerificationUrl(currentApiClient),
+        url: buildAuthenticationVerificationUrl(currentApiClient),
         expectedApiOrigin: currentApiClient.origin,
         ports
       }),
@@ -1781,7 +1768,7 @@ export function NmrWorkspace({
     await executeSignedRead({
       request,
       prepare: () => {
-        const url = ports.buildProjectListUrl(apiClientRef.current, {
+        const url = buildProjectListUrl(apiClientRef.current, {
           limit: PROJECT_LIST_MAX_ITEMS,
           ...(cursor === undefined ? {} : { cursor })
         });
@@ -1896,7 +1883,7 @@ export function NmrWorkspace({
     await executeSignedRead({
       request,
       prepare: () => {
-        const url = ports.buildAnalysisKindListUrl(apiClientRef.current, {
+        const url = buildAnalysisKindListUrl(apiClientRef.current, {
           projectRef: scope.projectRef,
           limit: ANALYSIS_KIND_LIST_MAX_ITEMS,
           ...(cursor === undefined ? {} : { cursor })
@@ -2023,7 +2010,7 @@ export function NmrWorkspace({
     await executeSignedRead({
       request,
       prepare: () => {
-        const url = ports.buildJobListUrl(apiClientRef.current, {
+        const url = buildJobListUrl(apiClientRef.current, {
           projectRef: scope.projectRef,
           limit: JOB_LIST_MAX_ITEMS,
           ...(cursor === undefined ? {} : { cursor })
@@ -2227,10 +2214,10 @@ export function NmrWorkspace({
     }> | null = null;
     let renderSecrets: string[] = [scope.jobRef, description];
     try {
-      const url = ports.buildJobDescriptionUpdateUrl(apiClientRef.current, {
+      const url = buildJobDescriptionUpdateUrl(apiClientRef.current, {
         jobRef: scope.jobRef
       });
-      const body = ports.buildUnsignedJobDescriptionUpdateBody({ description });
+      const body = buildUnsignedJobDescriptionUpdateBody({ description });
       const signed = await buildSignedJsonBodyContext({
         method: "PATCH",
         credential,
@@ -2565,7 +2552,7 @@ export function NmrWorkspace({
       request,
       ownsRequest,
       prepare: () => {
-        const url = ports.buildJobReadUrl(apiClientRef.current, {
+        const url = buildJobReadUrl(apiClientRef.current, {
           jobRef: candidate.target.selection
         });
         return buildSignedBodylessContext<"GET">({
@@ -2731,7 +2718,7 @@ export function NmrWorkspace({
       snapshot: JobCancellationDeveloperSnapshot;
     }> | null = null;
     try {
-      const url = ports.buildJobCancellationUrl(currentApiClient, preparing.jobRef);
+      const url = buildJobCancellationUrl(currentApiClient, preparing.jobRef);
       const signed = await buildSignedBodylessContext<"PUT">({
         method: "PUT",
         credential: credentialForRequest,
@@ -2984,7 +2971,7 @@ export function NmrWorkspace({
     await executeSignedRead({
       request,
       prepare: () => {
-        const url = ports.buildJobAnalysisResultListUrl(currentApiClient, {
+        const url = buildJobAnalysisResultListUrl(currentApiClient, {
           jobRef: scope.jobRef,
           limit: JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS,
           ...(cursor === undefined ? {} : { cursor })
@@ -3074,7 +3061,7 @@ export function NmrWorkspace({
     await executeSignedRead({
       request,
       prepare: () => {
-        const url = ports.buildJobAnalysisResultReadUrl(currentApiClient, {
+        const url = buildJobAnalysisResultReadUrl(currentApiClient, {
           jobRef,
           analysisResultRef: item.analysisResultRef
         });
@@ -3147,8 +3134,7 @@ export function NmrWorkspace({
         actorRef: admission.credential.principalRef,
         apiClient: currentApiClient,
         draft: admission.workflow.draft,
-        projectRef: admission.scope.projectRef,
-        ports
+        projectRef: admission.scope.projectRef
       });
     } catch (error) {
       replaceJobCreateAndDiscardEvidence((current) =>
@@ -3382,7 +3368,7 @@ export function NmrWorkspace({
       request,
       ownsRequest,
       prepare: () => {
-        const url = ports.buildJobReadUrl(currentApiClient, {
+        const url = buildJobReadUrl(currentApiClient, {
           jobRef: attempt.draft.identity.jobRef
         });
         return buildSignedBodylessContext<"GET">({
@@ -4808,7 +4794,7 @@ function JobCreateResultView({ jobCreate }: { jobCreate: JobCreateWorkflow }) {
         <dl className="preview-facts">
           <div><dt>project_ref</dt><dd>{jobCreate.snapshot.projectRef}</dd></div>
           <div><dt>analysis_kind_ref</dt><dd>{jobCreate.snapshot.analysisKindRef}</dd></div>
-          <div><dt>Job state</dt><dd>{jobStateLabel(jobCreate.snapshot.state)}</dd></div>
+          <div><dt>Job lifecycle</dt><dd>{jobStateLabel(jobCreate.snapshot.state)}</dd></div>
         </dl>
       </div>
     );
@@ -5766,7 +5752,7 @@ function JobListResultView({
                 <strong className="job-description">{job.description}</strong>
                 <span>{job.jobRef}</span>
                 <span>
-                  Created <RelativeTime timestamp={job.createdAt} />; {job.analysisKindRef}; Status: {jobStateLabel(job.state)}
+                  Created <RelativeTime timestamp={job.createdAt} />; {job.analysisKindRef}; Job lifecycle: {jobStateLabel(job.state)}
                 </span>
               </label>
             </li>
@@ -6074,7 +6060,7 @@ function SelectedJobDetails({
       </div>
       <dl className="preview-facts">
             <div><dt>Job reference</dt><dd>{snapshot.jobRef}</dd></div>
-            <div><dt>Status</dt><dd>{jobStateLabel(snapshot.state)}</dd></div>
+            <div><dt>Job lifecycle</dt><dd>{jobStateLabel(snapshot.state)}</dd></div>
             <div>
               <dt>Created</dt>
               <dd>
@@ -6114,7 +6100,7 @@ async function buildSignedBodylessContext<Method extends "GET" | "PUT">({
     method,
     credentialId: credential.credentialId,
     url,
-    ports
+        ports
   });
   const signedRequest = requireSignedRequestCorrelation(
     await ports.signSigningMaterial(
@@ -6137,14 +6123,12 @@ function prepareJobCreateContext({
   actorRef,
   apiClient,
   draft,
-  projectRef,
-  ports
+  projectRef
 }: {
   actorRef: string;
   apiClient: ReturnType<typeof createApiClient>;
   draft: JobCreateDraft;
   projectRef: ProjectRef;
-  ports: WorkspacePorts;
 }): PreparedJobCreateAttempt {
   const specification = requireJobCreateSpecification(draft.specification);
   if (draft.identity === null) {
@@ -6166,7 +6150,7 @@ function prepareJobCreateContext({
       reason: error.kind
     });
   }
-  const body = ports.buildUnsignedJobCreateBody({
+  const body = buildUnsignedJobCreateBody({
     jobRef,
     operationRef,
     projectRef,
@@ -6174,7 +6158,7 @@ function prepareJobCreateContext({
     description,
     specification
   });
-  const url = ports.buildJobCreateUrl(apiClient);
+  const url = buildJobCreateUrl(apiClient);
   return {
     actorRef,
     draft: {

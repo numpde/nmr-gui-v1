@@ -63,7 +63,6 @@ import type {
 } from "../../../src/api/job-read";
 import type { ProjectListResult } from "../../../src/api/project-list";
 import {
-  ANALYSIS_KIND_LIST_MAX_ITEMS,
   ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
   JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
   JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
@@ -71,7 +70,6 @@ import {
   JOB_CREATE_RESPONSE_SCHEMA_ID,
   JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID,
   JOB_LIST_RESPONSE_SCHEMA_ID,
-  JOB_LIST_MAX_ITEMS,
   JOB_READ_RESPONSE_SCHEMA_ID,
   PROJECT_LIST_RESPONSE_SCHEMA_ID
 } from "../../../src/api/contract";
@@ -110,7 +108,6 @@ import { testJobSpecification } from "../helpers/job-specification";
 import { testCanonicalBase64 } from "../helpers/canonical-base64";
 import type { JobListCursorToken } from "../../../src/api/list-cursor-token";
 import { requireProjectRef } from "../../../src/api/project-ref";
-import { RequestInputError } from "../../../src/api/request-input-error";
 
 const testProjectRef = (value: string) =>
   requireProjectRef("test project", value);
@@ -1270,62 +1267,6 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(details.value).toContain("/v1/authentication/verify");
   });
 
-  it("exposes only typed input failures before signed request details exist", async () => {
-    const user = userEvent.setup();
-    const runAuthenticationVerification = vi.fn(async (): Promise<AuthenticationVerificationResult> => ({
-      status: "success",
-      httpStatus: 204
-    }));
-    const buildJobListUrl = vi.fn()
-      .mockImplementationOnce(() => {
-        return "https://api.example.test/v1/jobs?project_ref=project%3Aalpha";
-      })
-      .mockImplementationOnce(() => {
-        throw new RequestInputError({
-          code: "job-list-project-ref-missing"
-        });
-      })
-      .mockImplementationOnce(() => {
-        throw new Error("Project reference is required for the job-list query.");
-      });
-    render(
-      <NmrWorkspace
-        runtimeConfig={RUNTIME_CONFIG}
-        workspacePorts={{
-          runAuthenticationVerification,
-          buildJobListUrl
-        }}
-      />
-    );
-
-    await enterReadyCredential(user);
-    await selectProjectScope(user);
-    await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
-    await waitFor(() => {
-      expect(screen.getByText("API authenticated the signed request (204)")).toBeTruthy();
-    });
-    expect(
-      (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
-        .value
-    ).toContain('"owner": "authentication-verification"');
-
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
-    await waitFor(() => {
-      expect(
-        screen.getByText("Project reference is required for the job-list query.")
-      ).toBeTruthy();
-    });
-    expect(
-      (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
-        .value
-    ).toBe("The current action has not produced signed request details.");
-
-    await user.click(screen.getByRole("button", { name: "List jobs" }));
-    await waitFor(() => {
-      expect(screen.getByText("Job list could not be signed.")).toBeTruthy();
-    });
-  });
-
   it("retains signed request evidence when the job-list port throws", async () => {
     const user = userEvent.setup();
     const privateFailure = "private job-list adapter failure";
@@ -1559,10 +1500,6 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("signs and runs a job list request for the entered project_ref", async () => {
     const user = userEvent.setup();
-    const buildJobListUrl = vi.fn(
-      (_apiClient, query: { projectRef: string }) =>
-        `https://api.example.test/v1/jobs?project_ref=${encodeURIComponent(query.projectRef)}`
-    );
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
       httpStatus: 200,
@@ -1571,7 +1508,7 @@ describe("NMR workspace credential and signed workflows", () => {
     render(
       <NmrWorkspace
         runtimeConfig={RUNTIME_CONFIG}
-        workspacePorts={{ buildJobListUrl, runJobList }}
+        workspacePorts={{ runJobList }}
       />
     );
 
@@ -1581,15 +1518,11 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(runJobList).toHaveBeenCalledTimes(1);
     });
-    expect(buildJobListUrl).toHaveBeenCalledWith(expect.anything(), {
-      projectRef: testProjectRef("project:alpha"),
-      limit: 100
-    });
     expect(runJobList).toHaveBeenCalledWith(
       {
         signedRequest: expect.objectContaining({
           method: "GET",
-          url: "https://api.example.test/v1/jobs?project_ref=project%3Aalpha",
+          url: "https://api.example.test/v1/jobs?project_ref=project%3Aalpha&limit=100",
           headers: expect.objectContaining({
             "Signature-Input": expect.stringContaining("sig-abc="),
             Signature: expect.stringContaining("sig-abc=:")
@@ -1639,7 +1572,7 @@ describe("NMR workspace credential and signed workflows", () => {
     });
     expect(screen.getByText("job:one")).toBeTruthy();
     expect(screen.getByTitle("2026-07-09T10:11:12Z")).toBeTruthy();
-    expect(screen.getByText(/Status: Submitted/)).toBeTruthy();
+    expect(screen.getByText(/Job lifecycle: Submitted/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Load more jobs" })).toBeTruthy();
     expect(screen.queryByText("Next cursor: page_two")).toBeNull();
   });
@@ -3206,20 +3139,10 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: validJobListResponse("project:next", [])
     }));
-    const buildAnalysisKindListUrl = vi.fn(
-      (_apiClient, query: { projectRef: string }) =>
-        `https://api.example.test/v1/analysis-kinds?project_ref=${encodeURIComponent(query.projectRef)}`
-    );
-    const buildJobListUrl = vi.fn(
-      (_apiClient, query: { projectRef: string }) =>
-        `https://api.example.test/v1/jobs?project_ref=${encodeURIComponent(query.projectRef)}`
-    );
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runProjectList,
       runAnalysisKindList,
-      runJobList,
-      buildAnalysisKindListUrl,
-      buildJobListUrl
+      runJobList
     }} />);
     await enterReadyCredential(user);
 
@@ -3233,14 +3156,6 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(runAnalysisKindList).toHaveBeenCalledOnce();
       expect(runJobList).toHaveBeenCalledOnce();
-    });
-    expect(buildAnalysisKindListUrl).toHaveBeenCalledWith(expect.anything(), {
-      projectRef: testProjectRef("project:next"),
-      limit: ANALYSIS_KIND_LIST_MAX_ITEMS
-    });
-    expect(buildJobListUrl).toHaveBeenCalledWith(expect.anything(), {
-      projectRef: testProjectRef("project:next"),
-      limit: JOB_LIST_MAX_ITEMS
     });
     expect(screen.getByText("0 Jobs shown.")).toBeTruthy();
   });
@@ -3321,16 +3236,10 @@ describe("NMR workspace credential and signed workflows", () => {
       .mockImplementationOnce(
         () => new Promise((resolve) => { resolveSecondPage = resolve; })
       );
-    const buildProjectListUrl = vi.fn((_client, query) => {
-      const search = new URLSearchParams();
-      search.set("limit", String(query.limit));
-      if (query.cursor !== undefined) search.set("cursor", query.cursor);
-      return `https://api.example.test/v1/projects?${search}`;
-    });
     render(
       <NmrWorkspace
         runtimeConfig={RUNTIME_CONFIG}
-        workspacePorts={{ runProjectList, buildProjectListUrl }}
+        workspacePorts={{ runProjectList }}
       />
     );
     await enterReadyCredential(user);
@@ -3338,9 +3247,6 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Load projects" }));
     await waitFor(() => expect(screen.getByLabelText("Project")).toBeTruthy());
     expect(screen.getByText("1 project visible.").getAttribute("role")).toBe("status");
-    expect(buildProjectListUrl).toHaveBeenNthCalledWith(1, expect.anything(), {
-      limit: 100
-    });
     const loadMore = screen.getByRole("button", { name: "Load more projects" });
     await user.click(loadMore);
     const loading = screen.getByRole("button", { name: "Load more projects" });
@@ -3363,10 +3269,6 @@ describe("NMR workspace credential and signed workflows", () => {
       expect(values).toEqual(["", "project:first", "project:second"]);
     });
     expect(screen.getByText("2 projects visible.")).toBeTruthy();
-    expect(buildProjectListUrl).toHaveBeenNthCalledWith(2, expect.anything(), {
-      limit: 100,
-      cursor: "page_two"
-    });
   });
 
   it("admits only one live Project refresh and rejects an obsolete page", async () => {
@@ -4449,15 +4351,9 @@ describe("NMR workspace credential and signed workflows", () => {
       .mockImplementationOnce(
         () => new Promise((resolve) => { resolveSecondPage = resolve; })
       );
-    const buildJobListUrl = vi.fn((_client, query) => {
-      const search = new URLSearchParams({ project_ref: query.projectRef, limit: String(query.limit) });
-      if (query.cursor !== undefined) search.set("cursor", query.cursor);
-      return `https://api.example.test/v1/jobs?${search}`;
-    });
     const runJobDescriptionUpdate = vi.fn();
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
-      buildJobListUrl,
       runJobDescriptionUpdate
     }} />);
     await enterReadyCredential(user);
@@ -4506,11 +4402,6 @@ describe("NMR workspace credential and signed workflows", () => {
     ) as HTMLTextAreaElement;
     expect(developerDetails.value).toContain("cursor=%5Bredacted%5D");
     expect(developerDetails.value).not.toContain("page_two");
-    expect(buildJobListUrl).toHaveBeenNthCalledWith(2, expect.anything(), {
-      projectRef: testProjectRef("project:alpha"),
-      limit: 100,
-      cursor: "page_two"
-    });
   });
 
   it("admits only one same-tick Job refresh", async () => {
@@ -4662,12 +4553,7 @@ describe("NMR workspace credential and signed workflows", () => {
         problemSource: "problem-json"
       })
       .mockResolvedValueOnce({ status: "success", httpStatus: 200, response: validJobListResponse("project:alpha", [jobItem("job:second")], null) });
-    const buildJobListUrl = vi.fn((_client, query) => {
-      const search = new URLSearchParams({ project_ref: query.projectRef, limit: String(query.limit) });
-      if (query.cursor !== undefined) search.set("cursor", query.cursor);
-      return `https://api.example.test/v1/jobs?${search}`;
-    });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, buildJobListUrl }} />);
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await screen.findByRole("button", { name: "Load more jobs" }));
@@ -4688,11 +4574,6 @@ describe("NMR workspace credential and signed workflows", () => {
       name: "Retry loading more jobs"
     }));
     await waitFor(() => expect(screen.getByText("2 Jobs shown.")).toBeTruthy());
-    expect(buildJobListUrl).toHaveBeenNthCalledWith(3, expect.anything(), {
-      projectRef: testProjectRef("project:alpha"),
-      limit: 100,
-      cursor: "page_two"
-    });
   });
 
   it("retains verified Jobs and selection when a full refresh fails", async () => {
@@ -4878,7 +4759,7 @@ describe("NMR workspace credential and signed workflows", () => {
       signal: expect.any(AbortSignal)
     });
     expect((screen.getByLabelText(/job:first/) as HTMLInputElement).checked).toBe(true);
-    expect(screen.getByText(/Status: Cancelled/)).toBeTruthy();
+    expect(screen.getByText(/Job lifecycle: Cancelled/)).toBeTruthy();
     expect(
       (screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement)
         .disabled
@@ -4886,7 +4767,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await user.click(screen.getByRole("button", { name: "List jobs" }));
     await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
-    expect(screen.getByText(/Status: Cancelled/)).toBeTruthy();
+    expect(screen.getByText(/Job lifecycle: Cancelled/)).toBeTruthy();
   });
 
   it("rejects a detached Cancel command after lifecycle evidence changes", async () => {
@@ -5100,7 +4981,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await waitFor(() => expect(screen.getByText(/Job cancelled/)).toBeTruthy());
     expect(screen.queryByText(/Refreshing Jobs/)).toBeNull();
-    expect(screen.getByText(/Status: Cancelled/)).toBeTruthy();
+    expect(screen.getByText(/Job lifecycle: Cancelled/)).toBeTruthy();
     expect(screen.getByText(/Job refresh was interrupted/)).toBeTruthy();
     expect(document.activeElement).toBe(document.body);
     await user.click(screen.getByLabelText(/job:second/));
@@ -5112,7 +4993,7 @@ describe("NMR workspace credential and signed workflows", () => {
       response: validJobListResponse("project:alpha", [listed, other])
     });
     await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
-    expect(screen.getByText(/Status: Cancelled/)).toBeTruthy();
+    expect(screen.getByText(/Job lifecycle: Cancelled/)).toBeTruthy();
   });
 
   it("preserves an interrupted Job-page retry after cancellation commits", async () => {
@@ -5150,18 +5031,9 @@ describe("NMR workspace credential and signed workflows", () => {
         resolveCancellation = resolve;
       })
     );
-    const buildJobListUrl = vi.fn((_client, query) => {
-      const search = new URLSearchParams({
-        project_ref: query.projectRef,
-        limit: String(query.limit)
-      });
-      if (query.cursor !== undefined) search.set("cursor", query.cursor);
-      return `https://api.example.test/v1/jobs?${search}`;
-    });
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
-      runJobCancellation,
-      buildJobListUrl
+      runJobCancellation
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
@@ -5180,7 +5052,7 @@ describe("NMR workspace credential and signed workflows", () => {
       response: validJobCancellationResponse("job:first")
     });
 
-    await waitFor(() => expect(screen.getByText(/Status: Cancelled/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Job lifecycle: Cancelled/)).toBeTruthy());
     expect(continuationSignal?.aborted).toBe(true);
     expect(screen.getByText(
       /Loading more Jobs was interrupted after cancellation committed/
@@ -5198,19 +5070,14 @@ describe("NMR workspace credential and signed workflows", () => {
         )
       });
     });
-    expect(screen.getByText(/Status: Cancelled/)).toBeTruthy();
+    expect(screen.getByText(/Job lifecycle: Cancelled/)).toBeTruthy();
     expect(screen.queryByLabelText(/job:stale/)).toBeNull();
 
     await user.click(screen.getByRole("button", {
       name: "Retry loading more jobs"
     }));
     await waitFor(() => expect(screen.getByText("2 Jobs shown.")).toBeTruthy());
-    expect(screen.getByText(/Status: Cancelled/)).toBeTruthy();
-    expect(buildJobListUrl).toHaveBeenNthCalledWith(3, expect.anything(), {
-      projectRef: testProjectRef("project:alpha"),
-      limit: 100,
-      cursor: "page_two"
-    });
+    expect(screen.getByText(/Job lifecycle: Cancelled/)).toBeTruthy();
   });
 
   it("blocks cancellation retry throughout credential replacement", async () => {
@@ -5891,7 +5758,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await screen.findByText("Credential loaded.");
     await selectProjectScope(user);
     await screen.findByRole("button", { name: "List jobs" });
-    expect(screen.getByText(/Status: Cancelled/)).toBeTruthy();
+    expect(screen.getByText(/Job lifecycle: Cancelled/)).toBeTruthy();
     expect(screen.queryByRole("button", {
       name: "Discard receipt recovery"
     })).toBeNull();
@@ -6489,7 +6356,7 @@ describe("NMR workspace credential and signed workflows", () => {
       "Resolve the cancellation for job:first"
     );
     const firstRow = screen.getByLabelText(/job:first/).closest("label");
-    expect(firstRow?.textContent).toContain("Status: Cancelled");
+    expect(firstRow?.textContent).toContain("Job lifecycle: Cancelled");
   });
 
   it("rejects conflicting Job metadata across pages", async () => {
@@ -7163,26 +7030,6 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Create job" }));
     await waitFor(() => expect(screen.getByText("Job create could not be signed.")).toBeTruthy());
     expect(runJobCreate).not.toHaveBeenCalled();
-  });
-
-  it("rejects a wrong-origin Job-create builder before handoff", async () => {
-    const user = userEvent.setup();
-    const runJobCreate = vi.fn();
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      buildJobCreateUrl: () => "https://other.example.test/v1/jobs",
-      runJobCreate
-    }} />);
-    await enterReadyCredential(user);
-    await enterJobCreateForm(user);
-    await user.click(screen.getByRole("button", { name: "Create job" }));
-
-    await waitFor(() => expect(screen.getByText(
-      "Job create could not be signed."
-    )).toBeTruthy());
-    expect(runJobCreate).not.toHaveBeenCalled();
-    expect(screen.queryByRole("button", {
-      name: "Retry same submission"
-    })).toBeNull();
   });
 
   it("retains and retries a Project page that repeats its cursor", async () => {
