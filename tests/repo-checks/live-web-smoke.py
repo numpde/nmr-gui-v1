@@ -17,6 +17,7 @@ PORT = 8080
 READINESS_SECONDS = 5.0
 RESPONSE_LIMIT_BYTES = 8 * 1024 * 1024
 EXPECTED_ORIGIN = os.environ["EXPECTED_NMR_API_ORIGIN"]
+EXPECTED_REVISION = os.environ["EXPECTED_NMR_GUI_ADMITTED_REVISION"]
 EXPECTED_CSP = (
     "default-src 'self'; "
     f"connect-src 'self' {EXPECTED_ORIGIN}; "
@@ -43,7 +44,11 @@ def expected_runtime_config() -> bytes:
         subprocess.run(
             ["/probe/write-runtime-config.sh", rendered.name],
             check=True,
-            env={**os.environ, "NMR_API_ORIGIN": EXPECTED_ORIGIN},
+            env={
+                **os.environ,
+                "NMR_API_ORIGIN": EXPECTED_ORIGIN,
+                "NMR_GUI_ADMITTED_REVISION": EXPECTED_REVISION,
+            },
         )
         rendered.seek(0)
         return rendered.read()

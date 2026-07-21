@@ -15,11 +15,12 @@ describe("runtime config", () => {
     "https://[::1]",
     "https://[::1]:8443"
   ])("accepts canonical API origin %s without normalization", (nmrApiOrigin) => {
-    window.__NMR_GUI_RUNTIME_CONFIG__ = { nmrApiOrigin };
+    window.__NMR_GUI_RUNTIME_CONFIG__ = { nmrApiOrigin, sourceCommit: null };
 
     const config = readRuntimeConfig();
     expect(config).toEqual({
-      nmrApiOrigin
+      nmrApiOrigin,
+      sourceCommit: null
     });
     expect(Object.isFrozen(config)).toBe(true);
   });
@@ -48,10 +49,47 @@ describe("runtime config", () => {
     ["not a url"],
     [42]
   ])("rejects invalid API origin %j", (nmrApiOrigin) => {
-    window.__NMR_GUI_RUNTIME_CONFIG__ = { nmrApiOrigin };
+    window.__NMR_GUI_RUNTIME_CONFIG__ = { nmrApiOrigin, sourceCommit: null };
 
     expect(() => readRuntimeConfig()).toThrow(
       "Runtime config nmrApiOrigin must use a canonical HTTP(S) origin with lowercase DNS, IPv4, or [::1]."
+    );
+  });
+
+  it("accepts an exact lowercase Git commit", () => {
+    const sourceCommit = "0123456789abcdef0123456789abcdef01234567";
+    window.__NMR_GUI_RUNTIME_CONFIG__ = {
+      nmrApiOrigin: "https://api.example.test",
+      sourceCommit
+    };
+
+    expect(readRuntimeConfig().sourceCommit).toBe(sourceCommit);
+  });
+
+  it("accepts a full SHA-256 Git commit", () => {
+    const sourceCommit = "0123456789abcdef".repeat(4);
+    window.__NMR_GUI_RUNTIME_CONFIG__ = {
+      nmrApiOrigin: "https://api.example.test",
+      sourceCommit
+    };
+
+    expect(readRuntimeConfig().sourceCommit).toBe(sourceCommit);
+  });
+
+  it.each([
+    undefined,
+    "",
+    "0123456",
+    "0123456789ABCDEF0123456789ABCDEF01234567",
+    "g123456789abcdef0123456789abcdef01234567"
+  ])("rejects invalid source commit %j", (sourceCommit) => {
+    window.__NMR_GUI_RUNTIME_CONFIG__ = {
+      nmrApiOrigin: "https://api.example.test",
+      sourceCommit
+    };
+
+    expect(() => readRuntimeConfig()).toThrow(
+      "Runtime config sourceCommit must be null or a full lowercase hexadecimal Git object ID."
     );
   });
 });

@@ -1302,6 +1302,7 @@ _web/test/runtime: guard-docker-base-images/npm-deps-present _web/image/build-fr
 		--user 65532:65532 \
 		-e PYTHONDONTWRITEBYTECODE=1 \
 		-e EXPECTED_NMR_API_ORIGIN=https://api.example.test:8443 \
+		-e EXPECTED_NMR_GUI_ADMITTED_REVISION=$(WEB_UNADMITTED_REVISION) \
 		-v "$(CURDIR)/tests/repo-checks/live-web-smoke.py:/probe/live-web-smoke.py:ro" \
 		-v "$(CURDIR)/docker/containers/shared/validate-runtime-origin.sh:/probe/validate-runtime-origin.sh:ro" \
 		-v "$(CURDIR)/docker/containers/shared/write-runtime-config.sh:/probe/write-runtime-config.sh:ro" \

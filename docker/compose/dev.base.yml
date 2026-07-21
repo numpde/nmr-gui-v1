@@ -11,6 +11,7 @@ services:
       - ALL
     environment:
       NMR_API_ORIGIN: "${NMR_API_ORIGIN:-}"
+      NMR_GUI_ADMITTED_REVISION: "unadmitted"
       HOME: /tmp/npm-home
     command:
       - sh

@@ -9,8 +9,19 @@ type AppProps = {
 
 export function App({ runtimeConfig }: AppProps) {
   return (
-    <main className="app-shell">
-      <NmrWorkspace runtimeConfig={runtimeConfig} />
-    </main>
+    <div className="app-page">
+      <main className="app-shell">
+        <NmrWorkspace runtimeConfig={runtimeConfig} />
+      </main>
+      <footer className="app-footer" aria-label="Build information">
+        {runtimeConfig.sourceCommit === null ? (
+          "Development build"
+        ) : (
+          <>
+            Commit <code>{runtimeConfig.sourceCommit}</code>
+          </>
+        )}
+      </footer>
+    </div>
   );
 }
