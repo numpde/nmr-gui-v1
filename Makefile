@@ -82,6 +82,7 @@ LOCAL_DOCKER_LOCK = docker/operations/with-local-docker-lock.py
 COMPOSE_SERVICE_SUPERVISOR = docker/operations/supervise-compose-service.py
 RUNTIME_STOP_WAIT_SECONDS = 30
 RUNTIME_STOP_ROOT = $(CURDIR)/.make/runtime-stops
+DEV_LOCAL_STOP_REQUEST_DIR = $(RUNTIME_STOP_ROOT)/dev-local
 DEV_STOP_REQUEST_DIR = $(RUNTIME_STOP_ROOT)/dev
 DEV_SOLO_STOP_REQUEST_DIR = $(RUNTIME_STOP_ROOT)/dev-solo
 WEB_STOP_REQUEST_DIR = $(RUNTIME_STOP_ROOT)/web
@@ -148,10 +149,10 @@ INTEGRATION_CHECK_TARGETS := \
 .PHONY: integration/dev/check integration/dev/up integration/dev/status integration/dev/down
 .PHONY: integration/web/check integration/web/up integration/web/status integration/web/down
 .PHONY: $(INTEGRATION_CHECK_TARGETS)
-.PHONY: _integration/dev-local/status _integration/dev-local/up _integration/dev-local/down-with-runtime-lock _integration/dev-local/down
-.PHONY: _integration/dev/status _integration/dev/up _integration/dev/down-with-runtime-lock _integration/dev/down
+.PHONY: _integration/dev-local/status _integration/dev-local/up _integration/dev-local/down-with-runtime-lock _integration/dev-local/down _integration/dev-local/down-project
+.PHONY: _integration/dev/status _integration/dev/up _integration/dev/down-with-runtime-lock _integration/dev/down _integration/dev/down-project
 .PHONY: _integration/web/up-with-image-lock _integration/web/up _integration/web/status
-.PHONY: _integration/web/down-with-runtime-lock _integration/web/down-with-image-lock _integration/web/down
+.PHONY: _integration/web/down-with-runtime-lock _integration/web/down-with-image-lock _integration/web/down _integration/web/down-project
 .PHONY: _integration/web/image/build-from-source
 .PHONY: api-contract/update-from-api-repo api-contract/check-from-api-repo
 .PHONY: _npm-deps/update-package-lock __npm-deps/update-package-lock _npm-deps/image/build-from-package-lock
@@ -159,10 +160,10 @@ INTEGRATION_CHECK_TARGETS := \
 .PHONY: _tests/unit _tests/repo-checks
 .PHONY: _integration/dev-local/up-with-npm-lock _integration/dev-local/up
 .PHONY: _integration/dev/up-with-npm-lock _integration/dev/up
-.PHONY: _dev/run _dev/start _dev/down _dev/request-stop _dev/down-final
-.PHONY: _dev/solo/run _dev/solo/start _dev/solo/down _dev/solo/request-stop _dev/solo/down-final
+.PHONY: _dev/run _dev/start _dev/down _dev/down-final
+.PHONY: _dev/solo/run _dev/solo/start _dev/solo/down _dev/solo/down-final
 .PHONY: __web/image/build-from-source __integration/web/image/build-from-source
-.PHONY: _web/run _web/start _web/down _web/request-stop _web/down-final
+.PHONY: _web/run _web/start _web/down _web/down-final
 .PHONY: _api-contract/update-from-api-repo
 
 help:
@@ -814,52 +815,11 @@ define RUN_WITH_LOCAL_DOCKER_ENDPOINT
 endef
 
 define STOP_RUNTIME
-	@requester_identity="$$( $(COMPOSE_SERVICE_SUPERVISOR) --process-identity "$${PPID}" )"; \
-	read -r requester_pid requester_started requester_boot_id extra <<< "$$requester_identity"; \
-	if [ -n "$${extra:-}" ] || [[ ! "$$requester_pid" =~ ^[1-9][0-9]*$$ ]] || [[ ! "$$requester_started" =~ ^[1-9][0-9]*$$ ]] || [[ ! "$$requester_boot_id" =~ ^[0-9a-f-]{36}$$ ]]; then \
-		printf '%s\n' 'Runtime stop requester identity is unavailable.' >&2; \
-		exit 2; \
-	fi; \
-	request_path="$(4)/request-$$requester_pid-$$requester_started-$$requester_boot_id"; \
-	trap 'rm -f "$$request_path"' EXIT; \
-	$(MAKE) --no-print-directory \
-		RUNTIME_STOP_REQUESTER_PID="$$requester_pid" \
-		RUNTIME_STOP_REQUESTER_STARTED="$$requester_started" \
-		RUNTIME_STOP_REQUESTER_BOOT_ID="$$requester_boot_id" \
-		RUNTIME_STOP_REQUEST_PATH="$$request_path" $(1); \
-	status=0; \
-	$(LOCAL_DOCKER_LOCK) $(2) --timeout "$(RUNTIME_STOP_WAIT_SECONDS)" -- \
-		$(MAKE) --no-print-directory $(3) || status="$$?"; \
-	rm -f "$$request_path"; \
-	trap - EXIT; \
-	exit "$$status"
-endef
-
-define PUBLISH_RUNTIME_STOP_REQUEST
 	@$(MAKE) --no-print-directory guard-project-ownership/$(1); \
-	container_id="$$( $(DOWN_COMPOSE_ENV) $(2) ps --all --quiet $(3) )"; \
-	if [ -n "$$container_id" ] && [[ ! "$$container_id" =~ ^[0-9a-f]{64}$$ ]]; then \
-		printf '%s\n' 'Owned runtime did not resolve to at most one Docker container.' >&2; \
-		exit 2; \
-	fi; \
-	mkdir -p "$(dir $(RUNTIME_STOP_REQUEST_PATH))"; \
-	requester_pid="$(RUNTIME_STOP_REQUESTER_PID)"; \
-	requester_started="$(RUNTIME_STOP_REQUESTER_STARTED)"; \
-	requester_boot_id="$(RUNTIME_STOP_REQUESTER_BOOT_ID)"; \
-	endpoint_id="$${NMR_GUI_DOCKER_ENDPOINT_ID:-}"; \
-	if [[ ! "$$requester_pid" =~ ^[1-9][0-9]*$$ ]] || [[ ! "$$requester_started" =~ ^[1-9][0-9]*$$ ]] || [[ ! "$$requester_boot_id" =~ ^[0-9a-f-]{36}$$ ]]; then \
-		printf '%s\n' 'Runtime stop requester identity is unavailable.' >&2; \
-		exit 2; \
-	fi; \
-	if [[ ! "$$endpoint_id" =~ ^[0-9a-f]{64}$$ ]]; then \
-		printf '%s\n' 'Admitted Docker endpoint identity is unavailable.' >&2; \
-		exit 2; \
-	fi; \
-	request_tmp="$$(mktemp "$(dir $(RUNTIME_STOP_REQUEST_PATH)).request.XXXXXX")"; \
-	trap 'rm -f "$$request_tmp"' EXIT; \
-	printf '%s %s %s %s %s\n' "$$requester_pid" "$$requester_started" "$$requester_boot_id" "$$endpoint_id" "$${container_id:-pending}" > "$$request_tmp"; \
-	mv -f "$$request_tmp" "$(RUNTIME_STOP_REQUEST_PATH)"; \
-	trap - EXIT
+	$(COMPOSE_SERVICE_SUPERVISOR) --request-stop "$(2)" -- \
+		$(LOCAL_DOCKER_LOCK) $(3) --timeout "$(RUNTIME_STOP_WAIT_SECONDS)" -- \
+		$(COMPOSE_SERVICE_SUPERVISOR) --accept-published -- \
+		$(MAKE) --no-print-directory $(4)
 endef
 
 define SUPERVISE_RUNNING_SERVICE
@@ -1008,7 +968,7 @@ _integration/dev/up-with-npm-lock:
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_integration/dev/up)
 
 _integration/dev-local/up:
-	$(call CONVERGE_INTEGRATION_VITE,dev-local,$(DEV_LOCAL_COMPOSE))
+	$(call CONVERGE_INTEGRATION_VITE,dev-local,$(DEV_LOCAL_COMPOSE),$(DEV_LOCAL_STOP_REQUEST_DIR))
 
 _integration/dev/up:
 	$(call CONVERGE_INTEGRATION_VITE,dev,$(DEV_COMPOSE),$(DEV_STOP_REQUEST_DIR))
@@ -1060,9 +1020,17 @@ _integration/web/up:
 	$(MAKE) --no-print-directory WEB_IMAGE="$$admitted_image" integration/web/status
 
 _integration/dev-local/down: guard-integration-docker-context
+	@$(COMPOSE_SERVICE_SUPERVISOR) --complete-teardown "$(DEV_LOCAL_STOP_REQUEST_DIR)" -- \
+		$(MAKE) --no-print-directory _integration/dev-local/down-project
+
+_integration/dev-local/down-project:
 	$(call DOWN_OWNED_PROJECT,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",dev-local,$(DEV_LOCAL_COMPOSE_PROJECT),$(DEV_LOCAL_COMPOSE))
 
 _integration/dev/down: guard-integration-docker-context
+	@$(COMPOSE_SERVICE_SUPERVISOR) --complete-teardown "$(DEV_STOP_REQUEST_DIR)" -- \
+		$(MAKE) --no-print-directory _integration/dev/down-project
+
+_integration/dev/down-project:
 	$(call DOWN_OWNED_PROJECT,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",dev,$(DEV_COMPOSE_PROJECT),$(DEV_COMPOSE))
 
 _integration/web/down: guard-integration-docker-context
@@ -1093,7 +1061,8 @@ _integration/web/down: guard-integration-docker-context
 			fi; \
 		done; \
 	fi; \
-	$(call DOWN_OWNED_PROJECT_AFTER_READ,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",web,$(WEB_COMPOSE_PROJECT),$(WEB_COMPOSE)); \
+	$(COMPOSE_SERVICE_SUPERVISOR) --complete-teardown "$(WEB_STOP_REQUEST_DIR)" -- \
+		$(MAKE) --no-print-directory _integration/web/down-project; \
 	for index in "$${!images[@]}"; do \
 		$(call REMOVE_UNUSED_ADMITTED_WEB_IMAGE,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",$${publications[$$index]},$${revisions[$$index]},$${image_ids[$$index]}) || image_cleanup_error=1; \
 	done; \
@@ -1101,6 +1070,9 @@ _integration/web/down: guard-integration-docker-context
 		printf '%s\n' 'Web container teardown completed; admitted image reclamation was skipped or failed.' >&2; \
 		exit 2; \
 	fi
+
+_integration/web/down-project:
+	$(call DOWN_OWNED_PROJECT,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",web,$(WEB_COMPOSE_PROJECT),$(WEB_COMPOSE))
 
 dev/up: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
 	$(call RUN_WITH_RUNTIME_LOCK,dev-runtime,_dev/run)
@@ -1119,10 +1091,7 @@ dev/down:
 	$(call RUN_WITH_LOCAL_DOCKER_ENDPOINT,_dev/down)
 
 _dev/down:
-	$(call STOP_RUNTIME,_dev/request-stop,dev-runtime,_dev/down-final,$(DEV_STOP_REQUEST_DIR))
-
-_dev/request-stop:
-	$(call PUBLISH_RUNTIME_STOP_REQUEST,dev,$(DEV_COMPOSE),dev)
+	$(call STOP_RUNTIME,dev,$(DEV_STOP_REQUEST_DIR),dev-runtime,_dev/down-final)
 
 _dev/down-final:
 	$(call DOWN_OWNED_PROJECT,,dev,$(DEV_COMPOSE_PROJECT),$(DEV_COMPOSE))
@@ -1144,10 +1113,7 @@ dev/solo/down:
 	$(call RUN_WITH_LOCAL_DOCKER_ENDPOINT,_dev/solo/down)
 
 _dev/solo/down:
-	$(call STOP_RUNTIME,_dev/solo/request-stop,dev-solo-runtime,_dev/solo/down-final,$(DEV_SOLO_STOP_REQUEST_DIR))
-
-_dev/solo/request-stop:
-	$(call PUBLISH_RUNTIME_STOP_REQUEST,dev-solo,$(DEV_SOLO_COMPOSE),dev)
+	$(call STOP_RUNTIME,dev-solo,$(DEV_SOLO_STOP_REQUEST_DIR),dev-solo-runtime,_dev/solo/down-final)
 
 _dev/solo/down-final:
 	$(call DOWN_OWNED_PROJECT,,dev-solo,$(DEV_SOLO_COMPOSE_PROJECT),$(DEV_SOLO_COMPOSE))
@@ -1344,10 +1310,7 @@ web/down:
 	$(call RUN_WITH_LOCAL_DOCKER_ENDPOINT,_web/down)
 
 _web/down:
-	$(call STOP_RUNTIME,_web/request-stop,web-runtime,_web/down-final,$(WEB_STOP_REQUEST_DIR))
-
-_web/request-stop:
-	$(call PUBLISH_RUNTIME_STOP_REQUEST,web,$(WEB_COMPOSE),web)
+	$(call STOP_RUNTIME,web,$(WEB_STOP_REQUEST_DIR),web-runtime,_web/down-final)
 
 _web/down-final:
 	$(call DOWN_OWNED_PROJECT,,web,$(WEB_COMPOSE_PROJECT),$(WEB_COMPOSE))

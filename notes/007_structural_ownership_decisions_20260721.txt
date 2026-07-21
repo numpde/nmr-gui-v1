@@ -88,3 +88,27 @@ credential store, deterministic discovery fixtures and identities, and
 unavailable defaults for every other effect. Individual behavior tests replace
 only the ports whose outcomes they exercise. The test-only partial adapter is
 ergonomic test setup, not a production fallback.
+
+2026-07-22: Stop liveness and incomplete teardown have separate owners
+----------------------------------------------------------------------
+
+Each runtime stop caller publishes and locks one endpoint-only request inode.
+The retained open file description is the sole caller-liveness authority; PID,
+process-start, boot, and container identifiers are not copied into the protocol.
+An unlocked request is abandoned and safe to reap. Every locked request remains
+a start barrier until its caller finishes or dies.
+
+Before the first stop or down mutation, the attached supervisor or any
+serialized teardown path creates one empty `incomplete-<endpoint>` lane marker
+without replacement. It survives caller failure and blocks a new start
+independently of any request inode. Only the serialized command that completes
+project teardown may remove it; auxiliary image reclamation does not extend its
+lifetime. Concurrent stop callers retain their own immutable requests and
+serialize idempotent teardown rather than adding per-caller completion state.
+This separates transient caller liveness from durable teardown state without
+sampling processes or container generations.
+
+The runtime lock capability remains inherited by `docker stop` and exact
+project-teardown descendants, so killing their Python coordinator cannot admit
+an overlapping mutation while an orphaned child still runs. Log followers and
+read-only probes do not inherit that capability.
