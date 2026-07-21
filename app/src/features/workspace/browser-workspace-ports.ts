@@ -1,0 +1,42 @@
+import { runAnalysisKindList } from "../../api/analysis-kind-list";
+import { runAuthenticationVerification } from "../../api/authentication-verification";
+import { runJobAnalysisResultList } from "../../api/job-analysis-result-list";
+import { runJobAnalysisResultRead } from "../../api/job-analysis-result-read";
+import { runJobCancellation } from "../../api/job-cancellation";
+import { runJobCreate } from "../../api/job-create";
+import { createJobCreateOperationRef } from "../../api/job-create-operation-ref";
+import { runJobDescriptionUpdate } from "../../api/job-description-update";
+import { runJobList } from "../../api/job-list";
+import { runJobRead } from "../../api/job-read";
+import { createJobRef } from "../../api/job-ref";
+import { runProjectList } from "../../api/project-list";
+import { importClientSigningJson } from "../../auth/client-signing-credential";
+import {
+  browserRememberedSigningCredentialStore
+} from "../../auth/remembered-signing-credential";
+import {
+  buildRfc9421SigningMaterial,
+  signRfc9421SigningMaterial
+} from "../../auth/rfc9421-signing";
+import type { WorkspacePorts } from "./workspace-ports";
+
+export const BROWSER_WORKSPACE_PORTS = Object.freeze({
+  importClientSigningJson,
+  rememberedSigningCredentialStore: browserRememberedSigningCredentialStore,
+  buildSigningMaterial: buildRfc9421SigningMaterial,
+  signSigningMaterial: signRfc9421SigningMaterial,
+  createJobSubmissionIdentity: () => ({
+    jobRef: createJobRef(),
+    operationRef: createJobCreateOperationRef()
+  }),
+  runAuthenticationVerification,
+  runJobCreate,
+  runJobDescriptionUpdate,
+  runJobCancellation,
+  runJobList,
+  runJobRead,
+  runProjectList,
+  runAnalysisKindList,
+  runJobAnalysisResultList,
+  runJobAnalysisResultRead
+} satisfies WorkspacePorts);

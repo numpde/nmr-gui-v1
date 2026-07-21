@@ -71,3 +71,20 @@ maintain a separate diagnostic focus or blank retained history.
 
 If a future view needs diagnostics for a particular scope, it must derive and
 label that scope explicitly. It must not add another mutable recency pointer.
+
+2026-07-21: The browser entrypoint grants Workspace services
+-------------------------------------------------------------
+
+The Workspace consumes one complete service-port contract and has no production
+defaults. `main.tsx` is the sole owner of the browser composition that grants
+API transport, remembered-credential storage, signing, and Job-identity
+generation. App and bootstrap only pass that complete capability set inward.
+
+View-owned browser concerns such as preference storage and page lifecycle stay
+in the Workspace. They are not part of this service composition boundary.
+
+Tests use a separate complete composition: pure signing code, an in-memory
+credential store, deterministic discovery fixtures and identities, and
+unavailable defaults for every other effect. Individual behavior tests replace
+only the ports whose outcomes they exercise. The test-only partial adapter is
+ergonomic test setup, not a production fallback.

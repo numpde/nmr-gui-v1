@@ -16,13 +16,15 @@ import {
 import type {
   RememberedSigningCredentialStore
 } from "../../../src/auth/remembered-signing-credential";
-import { NmrWorkspace } from "../../../src/features/workspace/NmrWorkspace";
 import {
   CLIENT_SIGNING_CREDENTIAL_ID as CREDENTIAL_ID,
   CLIENT_SIGNING_JSON as CREDENTIAL_JSON,
   CLIENT_SIGNING_PRIVATE_KEY_PEM as PRIVATE_KEY_PEM,
   credentialRef
 } from "../helpers/client-signing-credential";
+import {
+  NmrWorkspace
+} from "../helpers/workspace-ports";
 
 const RUNTIME_CONFIG = {
   nmrApiOrigin: "https://api.example.test"
@@ -36,9 +38,7 @@ describe("NMR workspace credential storage", () => {
     vi.restoreAllMocks();
   });
 
-  afterEach(() => {
-    cleanup();
-  });
+  afterEach(cleanup);
 
   it("keeps imported credential material out of localStorage", async () => {
     const user = userEvent.setup();

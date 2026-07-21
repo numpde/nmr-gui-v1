@@ -1,0 +1,56 @@
+import type { runAnalysisKindList } from "../../api/analysis-kind-list";
+import type { runAuthenticationVerification } from "../../api/authentication-verification";
+import type { runJobAnalysisResultList } from "../../api/job-analysis-result-list";
+import type { runJobAnalysisResultRead } from "../../api/job-analysis-result-read";
+import type { runJobCancellation } from "../../api/job-cancellation";
+import type { runJobCreate } from "../../api/job-create";
+import type { runJobDescriptionUpdate } from "../../api/job-description-update";
+import type { runJobList } from "../../api/job-list";
+import type { runJobRead } from "../../api/job-read";
+import type { runProjectList } from "../../api/project-list";
+import type { importClientSigningJson } from "../../auth/client-signing-credential";
+import type { RememberedSigningCredentialStore } from "../../auth/remembered-signing-credential";
+import type {
+  buildRfc9421SigningMaterial,
+  signRfc9421SigningMaterial
+} from "../../auth/rfc9421-signing";
+import type { JobCreateIdentity } from "./job-create-workflow";
+
+type WorkspaceRunner<Runner> = Runner extends (
+  ...arguments_: infer Arguments
+) => infer Result
+  ? (request: Arguments[0]) => Result
+  : never;
+
+type WorkspaceBinaryRunner<Runner> = Runner extends (
+  ...arguments_: infer Arguments
+) => infer Result
+  ? (request: Arguments[0], expected: Arguments[1]) => Result
+  : never;
+
+export type WorkspacePorts = Readonly<{
+  importClientSigningJson: typeof importClientSigningJson;
+  rememberedSigningCredentialStore: RememberedSigningCredentialStore;
+  buildSigningMaterial: (
+    input: Parameters<typeof buildRfc9421SigningMaterial>[0]
+  ) => ReturnType<typeof buildRfc9421SigningMaterial>;
+  signSigningMaterial: (
+    credential: Parameters<typeof signRfc9421SigningMaterial>[0],
+    material: Parameters<typeof signRfc9421SigningMaterial>[1]
+  ) => ReturnType<typeof signRfc9421SigningMaterial>;
+  createJobSubmissionIdentity: () => JobCreateIdentity;
+  runAuthenticationVerification: WorkspaceRunner<
+    typeof runAuthenticationVerification
+  >;
+  runJobCreate: WorkspaceRunner<typeof runJobCreate>;
+  runJobDescriptionUpdate: WorkspaceRunner<typeof runJobDescriptionUpdate>;
+  runJobCancellation: WorkspaceRunner<typeof runJobCancellation>;
+  runJobList: WorkspaceRunner<typeof runJobList>;
+  runJobRead: WorkspaceRunner<typeof runJobRead>;
+  runProjectList: WorkspaceRunner<typeof runProjectList>;
+  runAnalysisKindList: WorkspaceRunner<typeof runAnalysisKindList>;
+  runJobAnalysisResultList: WorkspaceRunner<typeof runJobAnalysisResultList>;
+  runJobAnalysisResultRead: WorkspaceBinaryRunner<
+    typeof runJobAnalysisResultRead
+  >;
+}>;

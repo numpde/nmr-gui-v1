@@ -925,6 +925,22 @@ describe("repository shape", () => {
     expect(observedApiAuthEdges).toEqual(admittedApiAuthEdges);
   });
 
+  it("imports the browser Workspace service composition only at the entrypoint", () => {
+    const browserComposition =
+      "app/src/features/workspace/browser-workspace-ports";
+    const codeFiles = [
+      ...sourceFiles(),
+      ...walk("tests").filter((relativePath) => /\.(?:ts|tsx)$/.test(relativePath))
+    ];
+    const browserCompositionConsumers = codeFiles.filter((relativePath) =>
+      importSpecifiers(readRepoFile(relativePath)).some((specifier) =>
+        resolvedSourceImport(relativePath, specifier) === browserComposition
+      )
+    );
+
+    expect(browserCompositionConsumers).toEqual(["app/src/main.tsx"]);
+  });
+
   it("publishes Make commands without fixing their explanatory prose", () => {
     const makefile = readRepoFile("Makefile");
     const documentedTargets = [
