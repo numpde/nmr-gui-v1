@@ -21,7 +21,7 @@ services:
     healthcheck:
       test: ["CMD", "/runtime/check-gui-health.sh", "web"]
       interval: 2s
-      timeout: 2s
+      timeout: 10s
       retries: 30
       start_period: 2s
     tmpfs:

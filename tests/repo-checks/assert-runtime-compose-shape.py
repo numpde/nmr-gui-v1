@@ -85,7 +85,7 @@ def assert_healthcheck(service: dict[str, Any], expected_test: list[str], lane: 
         raise AssertionError(f"{lane} health probe drifted: {healthcheck.get('test')!r}")
     expected_timing = {
         "interval": "2s",
-        "timeout": "2s",
+        "timeout": "10s",
         "retries": 30,
         "start_period": "2s",
     }
