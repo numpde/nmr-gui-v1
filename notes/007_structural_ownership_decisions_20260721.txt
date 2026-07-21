@@ -60,3 +60,14 @@ diagnostics. It keeps at most twenty handed-off requests and may evict an old
 mutation record while that mutation's workflow still requires resolution. The
 GUI does not pin records across those two lifecycles or imply that diagnostics
 are durable recovery data.
+
+2026-07-21: Request order owns diagnostic presentation
+--------------------------------------------------------
+
+The developer request ledger stores one bounded, newest-first history. Its first
+entry is the latest request shown by the GUI; the remaining entries are earlier
+requests. Credential, origin, Project, Job, and mutation state changes do not
+maintain a separate diagnostic focus or blank retained history.
+
+If a future view needs diagnostics for a particular scope, it must derive and
+label that scope explicitly. It must not add another mutable recency pointer.
