@@ -9,6 +9,10 @@ export type JobDescriptionUpdateAttempt = Readonly<{
   jobRef: JobRef;
   description: JobDescription;
 }>;
+export type JobDescriptionUpdateTarget = Omit<
+  JobDescriptionUpdateAttempt,
+  "description"
+>;
 
 export type JobDescriptionUpdateState =
   | { status: "idle" }
@@ -46,6 +50,7 @@ type NotTracked = Extract<
   JobDescriptionUpdateState,
   { status: "not-tracked" }
 >;
+export type JobDescriptionRecovery = Unconfirmed | NotTracked;
 type Observable = Extract<
   JobDescriptionUpdateState,
   { status: "saved" | "unconfirmed" }
@@ -157,11 +162,13 @@ export function recordUnconfirmedJobDescriptionUpdate(
 
 export function observeJobDescriptionUpdate(
   state: Observable,
-  jobRef: JobRef,
+  target: JobDescriptionUpdateTarget,
   description: JobDescription
 ): Observable | Observed {
+  const jobRef = target.jobRef;
   if (state.jobRef !== jobRef) return state;
   if (state.status === "unconfirmed") {
+    if (!jobDescriptionUpdateAuthorityMatches(state, target)) return state;
     if (state.description !== description) return state;
     return {
       status: "observed",
@@ -170,6 +177,7 @@ export function observeJobDescriptionUpdate(
         "Refresh observed the requested description as the current value."
     };
   }
+  // Saved feedback is context-local and is cleared before authority can change.
   if (state.description === description) return state;
   return {
     status: "observed",
