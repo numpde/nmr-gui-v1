@@ -2118,6 +2118,7 @@ describe("repository shape", () => {
         "cp -a /input/. /tmp/app-work/",
         "cd /tmp/app-work",
         "npm ci --ignore-scripts",
+        "node dependency-patches/smiles-drawer-canvas-csp.mjs",
         "cp -a package.json package-lock.json node_modules /out/"
       ]
     );
