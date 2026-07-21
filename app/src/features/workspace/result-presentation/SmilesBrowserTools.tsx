@@ -196,10 +196,8 @@ export function SmilesBrowserTools({
                 tone="warning"
               />
             ) : (
-              <MoleculePreviewMessage
+              <MoleculePreviewLoading
                 headingId={emptyDepictionHeadingId}
-                message="Preparing structure."
-                status
               />
             )}
           </div>
@@ -291,15 +289,37 @@ type DepictionState =
   | Readonly<{ status: "parser-rejected" }>
   | Readonly<{ status: "renderer-error" }>;
 
+function MoleculeLoadingIndicator({ label }: { label: string }) {
+  return (
+    <div
+      className="molecule-loading-indicator"
+      role="status"
+      aria-label={label}
+    >
+      <span aria-hidden="true">⌛︎</span>
+    </div>
+  );
+}
+
+function MoleculePreviewLoading({ headingId }: { headingId: string }) {
+  return (
+    <section
+      className="molecule-depiction molecule-depiction-placeholder"
+      aria-labelledby={headingId}
+    >
+      <h5 id={headingId}>Structure preview</h5>
+      <MoleculeLoadingIndicator label="Preparing structure" />
+    </section>
+  );
+}
+
 function MoleculePreviewMessage({
   headingId,
   message,
-  status = false,
   tone = "hint"
 }: {
   headingId: string;
   message: string;
-  status?: boolean;
   tone?: "hint" | "warning";
 }) {
   return (
@@ -308,9 +328,7 @@ function MoleculePreviewMessage({
       aria-labelledby={headingId}
     >
       <h5 id={headingId}>Structure preview</h5>
-      <p className={`message-${tone}`} role={status ? "status" : undefined}>
-        {message}
-      </p>
+      <p className={`message-${tone}`}>{message}</p>
     </section>
   );
 }
@@ -356,16 +374,19 @@ function MoleculeStructure({ smiles }: { smiles: string }) {
       <h5 id={labelId}>Structure preview</h5>
       <code>{smiles}</code>
       {state.status === "loading" || state.status === "visible" ? (
-        <svg
-          ref={svgRef}
-          role="img"
-          aria-labelledby={labelId}
-          aria-busy={state.status === "loading"}
-        />
+        <div className="molecule-depiction-canvas">
+          <svg
+            ref={svgRef}
+            role="img"
+            aria-labelledby={labelId}
+            aria-busy={state.status === "loading"}
+          />
+          {state.status === "loading" ? (
+            <MoleculeLoadingIndicator label="Drawing structure" />
+          ) : null}
+        </div>
       ) : null}
-      {state.status === "loading" ? (
-        <p role="status">Drawing structure.</p>
-      ) : state.status === "too-large" ? (
+      {state.status === "too-large" ? (
         <p className="message-warning" role="status">
           This candidate is too large to depict safely in the browser.
         </p>
