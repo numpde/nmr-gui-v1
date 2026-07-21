@@ -4298,7 +4298,6 @@ function WorkspacePanel({
         >
           Verify API authentication
         </button>
-        <span>Optional; each operation authenticates its own signed request.</span>
         <span role="status">
           {authenticationVerificationMessage(authenticationVerification)}
         </span>
