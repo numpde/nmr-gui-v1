@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Run one command under a lock shared by host entrypoints in one network namespace.
+"""Admit one local Docker endpoint and optionally serialize an operation on it.
 
 Docker context definitions are external configuration and must remain stable for
-the admitted command's lifetime; the selected context name is pinned across exec.
+the admitted command's lifetime. Every command receives the pinned context and
+endpoint identity; lock families additionally coordinate conflicting operations.
 """
 
 from __future__ import annotations
@@ -48,12 +49,18 @@ def main(argv: list[str]) -> int:
         family, timeout, command = parse_arguments(argv)
         context, endpoint_identity = require_local_docker_socket()
         endpoint_id = hashlib.sha256(os.fsencode(endpoint_identity)).hexdigest()
-        lock_socket = acquire_lock(
-            timeout,
-            family,
-            endpoint_id if family in ENDPOINT_LOCK_FAMILIES else None,
-        )
-        os.set_inheritable(lock_socket.fileno(), True)
+        inherited_endpoint_id = os.environ.get("NMR_GUI_DOCKER_ENDPOINT_ID")
+        if inherited_endpoint_id not in (None, endpoint_id):
+            raise AdmissionError(
+                "Selected local Docker endpoint changed during the admitted operation."
+            )
+        if family is not None:
+            lock_socket = acquire_lock(
+                timeout,
+                family,
+                endpoint_id if family in ENDPOINT_LOCK_FAMILIES else None,
+            )
+            os.set_inheritable(lock_socket.fileno(), True)
         os.environ["DOCKER_CONTEXT"] = context
         os.environ["NMR_GUI_DOCKER_ENDPOINT_ID"] = endpoint_id
         os.execvp(command[0], command)
@@ -69,7 +76,13 @@ def main(argv: list[str]) -> int:
     return 2
 
 
-def parse_arguments(argv: list[str]) -> tuple[str, float | None, list[str]]:
+def parse_arguments(argv: list[str]) -> tuple[str | None, float | None, list[str]]:
+    if argv and argv[0] == "--admit-endpoint":
+        if len(argv) < 3 or argv[1] != "--":
+            raise AdmissionError(
+                "Docker endpoint admission command must follow '--'."
+            )
+        return None, None, argv[2:]
     if not argv or argv[0] not in LOCK_FAMILIES:
         supported = ", ".join(sorted(LOCK_FAMILIES))
         raise AdmissionError(f"Docker lock family must be one of: {supported}.")

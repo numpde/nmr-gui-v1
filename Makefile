@@ -159,10 +159,10 @@ INTEGRATION_CHECK_TARGETS := \
 .PHONY: _tests/unit _tests/repo-checks
 .PHONY: _integration/dev-local/up-with-npm-lock _integration/dev-local/up
 .PHONY: _integration/dev/up-with-npm-lock _integration/dev/up
-.PHONY: _dev/run _dev/start _dev/request-stop _dev/down-final
-.PHONY: _dev/solo/run _dev/solo/start _dev/solo/request-stop _dev/solo/down-final
+.PHONY: _dev/run _dev/start _dev/down _dev/request-stop _dev/down-final
+.PHONY: _dev/solo/run _dev/solo/start _dev/solo/down _dev/solo/request-stop _dev/solo/down-final
 .PHONY: __web/image/build-from-source __integration/web/image/build-from-source
-.PHONY: _web/run _web/start _web/request-stop _web/down-with-image-lock _web/down-final
+.PHONY: _web/run _web/start _web/down _web/request-stop _web/down-with-image-lock _web/down-final
 .PHONY: _api-contract/update-from-api-repo
 
 help:
@@ -808,6 +808,11 @@ define RUN_WITH_RUNTIME_LOCK
 		$(MAKE) --no-print-directory $(2)
 endef
 
+define RUN_WITH_LOCAL_DOCKER_ENDPOINT
+	@$(LOCAL_DOCKER_LOCK) --admit-endpoint -- \
+		$(MAKE) --no-print-directory $(1)
+endef
+
 define STOP_RUNTIME
 	@requester_identity="$$( $(COMPOSE_SERVICE_SUPERVISOR) --process-identity "$${PPID}" )"; \
 	read -r requester_pid requester_started requester_boot_id extra <<< "$$requester_identity"; \
@@ -842,8 +847,12 @@ define PUBLISH_RUNTIME_STOP_REQUEST
 	requester_started="$(RUNTIME_STOP_REQUESTER_STARTED)"; \
 	requester_boot_id="$(RUNTIME_STOP_REQUESTER_BOOT_ID)"; \
 	endpoint_id="$${NMR_GUI_DOCKER_ENDPOINT_ID:-}"; \
-	if [[ ! "$$requester_pid" =~ ^[1-9][0-9]*$$ ]] || [[ ! "$$requester_started" =~ ^[1-9][0-9]*$$ ]] || [[ ! "$$requester_boot_id" =~ ^[0-9a-f-]{36}$$ ]] || [[ ! "$$endpoint_id" =~ ^[0-9a-f]{64}$$ ]]; then \
+	if [[ ! "$$requester_pid" =~ ^[1-9][0-9]*$$ ]] || [[ ! "$$requester_started" =~ ^[1-9][0-9]*$$ ]] || [[ ! "$$requester_boot_id" =~ ^[0-9a-f-]{36}$$ ]]; then \
 		printf '%s\n' 'Runtime stop requester identity is unavailable.' >&2; \
+		exit 2; \
+	fi; \
+	if [[ ! "$$endpoint_id" =~ ^[0-9a-f]{64}$$ ]]; then \
+		printf '%s\n' 'Admitted Docker endpoint identity is unavailable.' >&2; \
 		exit 2; \
 	fi; \
 	request_tmp="$$(mktemp "$(dir $(RUNTIME_STOP_REQUEST_PATH)).request.XXXXXX")"; \
@@ -1107,6 +1116,9 @@ _dev/start:
 	$(FINAL_IMAGE_ENV) $(DEV_COMPOSE) up --detach --no-build --pull never --remove-orphans dev
 
 dev/down:
+	$(call RUN_WITH_LOCAL_DOCKER_ENDPOINT,_dev/down)
+
+_dev/down:
 	$(call STOP_RUNTIME,_dev/request-stop,dev-runtime,_dev/down-final,$(DEV_STOP_REQUEST_DIR))
 
 _dev/request-stop:
@@ -1129,6 +1141,9 @@ _dev/solo/start:
 	$(RUNTIME_OWNER_ENV) $(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) up --detach --no-build --pull never --remove-orphans dev
 
 dev/solo/down:
+	$(call RUN_WITH_LOCAL_DOCKER_ENDPOINT,_dev/solo/down)
+
+_dev/solo/down:
 	$(call STOP_RUNTIME,_dev/solo/request-stop,dev-solo-runtime,_dev/solo/down-final,$(DEV_SOLO_STOP_REQUEST_DIR))
 
 _dev/solo/request-stop:
@@ -1326,6 +1341,9 @@ _web/start: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
 	$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) up --detach --no-build --pull never --remove-orphans web
 
 web/down:
+	$(call RUN_WITH_LOCAL_DOCKER_ENDPOINT,_web/down)
+
+_web/down:
 	$(call STOP_RUNTIME,_web/request-stop,web-runtime,_web/down-with-image-lock,$(WEB_STOP_REQUEST_DIR))
 
 _web/request-stop:
