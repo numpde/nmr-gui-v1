@@ -129,6 +129,18 @@ def main() -> int:
     if 'src="/runtime-config.js"' not in index_text:
         raise SmokeFailure("/index.html: missing runtime-config.js script")
 
+    missing_path = "/assets/missing.js"
+    missing_status, missing_headers, _ = fetch(missing_path)
+    if missing_status != 404:
+        raise SmokeFailure(f"{missing_path}: expected status 404, got {missing_status}")
+    require_security_headers(missing_path, missing_headers)
+    require_header(
+        missing_path,
+        missing_headers,
+        "Cache-Control",
+        "public, max-age=31536000, immutable",
+    )
+
     runtime_path = "/runtime-config.js"
     runtime_status, runtime_headers, runtime_body = fetch(runtime_path)
     require_status(runtime_path, runtime_status)
