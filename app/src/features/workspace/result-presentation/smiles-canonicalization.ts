@@ -1,17 +1,19 @@
 import { CanonizerUtil, Molecule } from "openchemlib";
 
-export type CanonicalSmilesIdentity = Readonly<{
+export type CanonicalizedSmiles = Readonly<{
+  smiles: string;
   withStereo: string;
   withoutStereo: string;
 }>;
 
-/** Derive toolkit-local identity keys without exposing them beyond this feature. */
+/** Parse once and derive the canonical depiction text and comparison keys. */
 export function canonicalizeSmiles(
   smiles: string
-): CanonicalSmilesIdentity | undefined {
+): CanonicalizedSmiles | undefined {
   try {
     const molecule = Molecule.fromSmiles(smiles);
     return Object.freeze({
+      smiles: molecule.toIsomericSmiles(),
       withStereo: CanonizerUtil.getIDCode(molecule, CanonizerUtil.NORMAL),
       withoutStereo: CanonizerUtil.getIDCode(molecule, CanonizerUtil.NOSTEREO)
     });

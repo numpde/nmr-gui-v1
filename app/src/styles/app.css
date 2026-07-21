@@ -817,10 +817,6 @@ h1 {
   background: #ffffff;
 }
 
-.molecule-depiction svg[aria-hidden="true"] {
-  display: none;
-}
-
 .molecule-depiction > p {
   align-self: center;
   text-align: center;

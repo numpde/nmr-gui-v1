@@ -4,24 +4,24 @@ import {
   relateEarlierSmiles,
   type EarlierSmilesRelations
 } from "./smiles-comparison";
-import type { CanonicalSmilesIdentity } from "./smiles-canonicalization";
+import type { CanonicalizedSmiles } from "./smiles-canonicalization";
 import {
   findSmilesLikeCandidates,
   type SmilesLikeCandidates
 } from "./smiles-like";
 
-type ComparedSmilesOccurrence = Readonly<{
-  identity: CanonicalSmilesIdentity | undefined;
+type PreparedSmilesOccurrence = Readonly<{
+  canonicalized: CanonicalizedSmiles | undefined;
   relations: EarlierSmilesRelations;
 }>;
 
-type ComparisonState =
+type PreparationState =
   | Readonly<{ source: SmilesLikeCandidates; status: "loading" }>
   | Readonly<{ source: SmilesLikeCandidates; status: "unavailable" }>
   | Readonly<{
       source: SmilesLikeCandidates;
       status: "ready";
-      occurrences: readonly ComparedSmilesOccurrence[];
+      occurrences: readonly PreparedSmilesOccurrence[];
     }>;
 
 const SAME_STRUCTURE_DESCRIPTION =
@@ -45,15 +45,19 @@ export function SmilesBrowserTools({
     source: NonNullable<typeof candidates>;
     index: number;
   }>>();
-  const [comparison, setComparison] = useState<ComparisonState>();
+  const [preparation, setPreparation] = useState<PreparationState>();
   const selectedIndex = selection !== undefined && selection.source === candidates
     ? selection.index
     : undefined;
   const selected = selectedIndex === undefined
     ? undefined
     : candidates?.values[selectedIndex];
-  const currentComparison = comparison?.source === candidates
-    ? comparison
+  const currentPreparation = preparation?.source === candidates
+    ? preparation
+    : undefined;
+  const selectedCanonicalized = selectedIndex !== undefined &&
+    currentPreparation?.status === "ready"
+    ? currentPreparation.occurrences[selectedIndex]?.canonicalized
     : undefined;
 
   useEffect(() => {
@@ -62,33 +66,33 @@ export function SmilesBrowserTools({
     const candidateValues = source.values;
     let active = true;
     const controller = new AbortController();
-    setComparison({ source, status: "loading" });
+    setPreparation({ source, status: "loading" });
 
-    async function compare(): Promise<void> {
+    async function prepare(): Promise<void> {
       try {
-        const runtime = await import("./smiles-comparison-runtime");
-        const identities = await runtime.compareSmiles(
+        const runtime = await import("./smiles-preparation-runtime");
+        const canonicalized = await runtime.prepareSmiles(
           candidateValues,
           controller.signal
         );
         if (!active) return;
-        const occurrences = relateEarlierSmiles(identities).map(
+        const occurrences = relateEarlierSmiles(canonicalized).map(
           (relations, index) => Object.freeze({
-            identity: identities[index],
+            canonicalized: canonicalized[index],
             relations
           })
         );
-        setComparison({
+        setPreparation({
           source,
           status: "ready",
           occurrences: Object.freeze(occurrences)
         });
       } catch {
-        if (active) setComparison({ source, status: "unavailable" });
+        if (active) setPreparation({ source, status: "unavailable" });
       }
     }
 
-    void compare();
+    void prepare();
     return () => {
       active = false;
       controller.abort();
@@ -120,8 +124,8 @@ export function SmilesBrowserTools({
                 aria-labelledby={candidateHeadingId}
               >
                 {candidates.values.map((smiles, index) => {
-                  const compared = currentComparison?.status === "ready"
-                    ? currentComparison.occurrences[index]
+                  const compared = currentPreparation?.status === "ready"
+                    ? currentPreparation.occurrences[index]
                     : undefined;
                   return <li key={`${index}:${smiles}`}>
                     <button
@@ -136,7 +140,7 @@ export function SmilesBrowserTools({
                       <code>{smiles}</code>
                       {compared !== undefined ? (
                         <SmilesRelations
-                          identity={compared.identity}
+                          canonicalized={compared.canonicalized}
                           relations={compared.relations}
                         />
                       ) : null}
@@ -150,16 +154,16 @@ export function SmilesBrowserTools({
                     More candidates were detected but are not listed.
                   </p>
                 ) : null}
-                {currentComparison === undefined ||
-                currentComparison.status === "loading" ? (
+                {currentPreparation === undefined ||
+                currentPreparation.status === "loading" ? (
                   <p className="message-hint" role="status">
                     Comparing parsed structures.
                   </p>
-                ) : currentComparison.status === "unavailable" ? (
+                ) : currentPreparation.status === "unavailable" ? (
                   <p className="message-warning" role="status">
-                    Structure comparison is unavailable.
+                    Browser chemistry tools are unavailable.
                   </p>
-                ) : currentComparison.occurrences.some(
+                ) : currentPreparation.occurrences.some(
                   ({ relations }) => hasEarlierRelation(relations)
                 ) ? (
                   <p className="smiles-comparison-legend">
@@ -170,17 +174,32 @@ export function SmilesBrowserTools({
               </div>
             </section>
             {selected === undefined ? (
-              <section
-                className="molecule-depiction molecule-depiction-placeholder"
-                aria-labelledby={emptyDepictionHeadingId}
-              >
-                <h5 id={emptyDepictionHeadingId}>Structure preview</h5>
-                <p className="message-hint">Select a candidate to draw it.</p>
-              </section>
-            ) : (
+              <MoleculePreviewMessage
+                headingId={emptyDepictionHeadingId}
+                message="Select a candidate to draw it."
+              />
+            ) : selectedCanonicalized !== undefined ? (
               <MoleculeStructure
                 key={`${selectedIndex}:${selected}`}
-                smiles={selected}
+                smiles={selectedCanonicalized.smiles}
+              />
+            ) : currentPreparation?.status === "ready" ? (
+              <MoleculePreviewMessage
+                headingId={emptyDepictionHeadingId}
+                message="This candidate could not be prepared for drawing."
+                tone="warning"
+              />
+            ) : currentPreparation?.status === "unavailable" ? (
+              <MoleculePreviewMessage
+                headingId={emptyDepictionHeadingId}
+                message="The browser chemistry tools are unavailable."
+                tone="warning"
+              />
+            ) : (
+              <MoleculePreviewMessage
+                headingId={emptyDepictionHeadingId}
+                message="Preparing structure."
+                status
               />
             )}
           </div>
@@ -196,13 +215,13 @@ function hasEarlierRelation(relations: EarlierSmilesRelations): boolean {
 }
 
 function SmilesRelations({
-  identity,
+  canonicalized,
   relations
 }: {
-  identity: CanonicalSmilesIdentity | undefined;
+  canonicalized: CanonicalizedSmiles | undefined;
   relations: EarlierSmilesRelations;
 }) {
-  if (identity === undefined) {
+  if (canonicalized === undefined) {
     return <span className="smiles-candidate-unclassified">Not compared</span>;
   }
   if (!hasEarlierRelation(relations)) return null;
@@ -237,10 +256,10 @@ function RelationReferences({
 function candidateLabel(
   ordinal: number,
   smiles: string,
-  compared: ComparedSmilesOccurrence | undefined
+  compared: PreparedSmilesOccurrence | undefined
 ): string {
   const parts = [`${ordinal}.`, smiles];
-  if (compared?.identity === undefined) {
+  if (compared?.canonicalized === undefined) {
     if (compared !== undefined) parts.push("Not compared");
     return parts.join(" ");
   }
@@ -271,6 +290,30 @@ type DepictionState =
   | Readonly<{ status: "too-large" }>
   | Readonly<{ status: "parser-rejected" }>
   | Readonly<{ status: "renderer-error" }>;
+
+function MoleculePreviewMessage({
+  headingId,
+  message,
+  status = false,
+  tone = "hint"
+}: {
+  headingId: string;
+  message: string;
+  status?: boolean;
+  tone?: "hint" | "warning";
+}) {
+  return (
+    <section
+      className="molecule-depiction molecule-depiction-placeholder"
+      aria-labelledby={headingId}
+    >
+      <h5 id={headingId}>Structure preview</h5>
+      <p className={`message-${tone}`} role={status ? "status" : undefined}>
+        {message}
+      </p>
+    </section>
+  );
+}
 
 function MoleculeStructure({ smiles }: { smiles: string }) {
   const svgRef = useRef<SVGSVGElement>(null);
@@ -312,13 +355,14 @@ function MoleculeStructure({ smiles }: { smiles: string }) {
     <section className="molecule-depiction" aria-labelledby={labelId}>
       <h5 id={labelId}>Structure preview</h5>
       <code>{smiles}</code>
-      <svg
-        ref={svgRef}
-        role="img"
-        aria-labelledby={labelId}
-        aria-busy={state.status === "loading"}
-        aria-hidden={state.status !== "visible"}
-      />
+      {state.status === "loading" || state.status === "visible" ? (
+        <svg
+          ref={svgRef}
+          role="img"
+          aria-labelledby={labelId}
+          aria-busy={state.status === "loading"}
+        />
+      ) : null}
       {state.status === "loading" ? (
         <p role="status">Drawing structure.</p>
       ) : state.status === "too-large" ? (

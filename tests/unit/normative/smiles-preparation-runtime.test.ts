@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  compareSmiles
-} from "../../../src/features/workspace/result-presentation/smiles-comparison-runtime";
+  prepareSmiles
+} from "../../../src/features/workspace/result-presentation/smiles-preparation-runtime";
 
 class FakeWorker {
   static latest: FakeWorker;
@@ -31,15 +31,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("SMILES comparison Worker lifecycle", () => {
-  it("returns validated identities and terminates the Worker", async () => {
-    const result = compareSmiles(["CCO"], new AbortController().signal);
+describe("SMILES preparation Worker lifecycle", () => {
+  it("returns validated canonical structures and terminates the Worker", async () => {
+    const result = prepareSmiles(["CCO"], new AbortController().signal);
     FakeWorker.latest.respond({
-      identities: [{ withStereo: "stereo", withoutStereo: "plain" }]
+      canonicalized: [{
+        smiles: "CCO",
+        withStereo: "stereo",
+        withoutStereo: "plain"
+      }]
     });
 
     await expect(result).resolves.toEqual([
-      { withStereo: "stereo", withoutStereo: "plain" }
+      { smiles: "CCO", withStereo: "stereo", withoutStereo: "plain" }
     ]);
     expect(FakeWorker.latest.postMessage).toHaveBeenCalledWith({
       candidates: ["CCO"]
@@ -47,9 +51,9 @@ describe("SMILES comparison Worker lifecycle", () => {
     expect(FakeWorker.latest.terminate).toHaveBeenCalledOnce();
   });
 
-  it("terminates and rejects comparison when its caller cancels", async () => {
+  it("terminates and rejects preparation when its caller cancels", async () => {
     const controller = new AbortController();
-    const result = compareSmiles(["CCO"], controller.signal);
+    const result = prepareSmiles(["CCO"], controller.signal);
 
     controller.abort();
 
@@ -57,19 +61,19 @@ describe("SMILES comparison Worker lifecycle", () => {
     expect(FakeWorker.latest.terminate).toHaveBeenCalledOnce();
   });
 
-  it("rejects an empty identity without leaving the Worker running", async () => {
-    const result = compareSmiles(["CCO"], new AbortController().signal);
+  it("rejects an empty canonical value without leaving the Worker running", async () => {
+    const result = prepareSmiles(["CCO"], new AbortController().signal);
     FakeWorker.latest.respond({
-      identities: [{ withStereo: "", withoutStereo: "plain" }]
+      canonicalized: [{ smiles: "", withStereo: "stereo", withoutStereo: "plain" }]
     });
 
     await expect(result).rejects.toThrow("returned invalid data");
     expect(FakeWorker.latest.terminate).toHaveBeenCalledOnce();
   });
 
-  it("terminates comparison at its finite deadline", async () => {
+  it("terminates preparation at its finite deadline", async () => {
     vi.useFakeTimers();
-    const result = compareSmiles(["CCO"], new AbortController().signal);
+    const result = prepareSmiles(["CCO"], new AbortController().signal);
     const rejection = expect(result).rejects.toThrow("browser time limit");
 
     await vi.advanceTimersByTimeAsync(5_000);

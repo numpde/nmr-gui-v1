@@ -7,8 +7,8 @@ import {
   relateEarlierSmiles
 } from "../../../src/features/workspace/result-presentation/smiles-comparison";
 import {
-  admitSmilesForComparison
-} from "../../../src/features/workspace/result-presentation/smiles-comparison-runtime";
+  admitSmilesForPreparation
+} from "../../../src/features/workspace/result-presentation/smiles-preparation-runtime";
 
 describe("SMILES browser canonicalization", () => {
   it("identifies alternate SMILES for the same encoded structure", () => {
@@ -18,6 +18,7 @@ describe("SMILES browser canonicalization", () => {
     expect(first).toBeDefined();
     expect(alternate).toBeDefined();
     expect(first).toEqual(alternate);
+    expect(first?.smiles).toBe("CCO");
   });
 
   it("distinguishes opposite encoded stereo while retaining a stereoless key", () => {
@@ -26,6 +27,9 @@ describe("SMILES browser canonicalization", () => {
 
     expect(clockwise).toBeDefined();
     expect(anticlockwise).toBeDefined();
+    expect(clockwise?.smiles).not.toBe(anticlockwise?.smiles);
+    expect(clockwise?.smiles).toMatch(/@@/);
+    expect(anticlockwise?.smiles).toMatch(/@/);
     expect(clockwise?.withStereo).not.toBe(anticlockwise?.withStereo);
     expect(clockwise?.withoutStereo).toBe(anticlockwise?.withoutStereo);
   });
@@ -33,11 +37,24 @@ describe("SMILES browser canonicalization", () => {
   it("leaves malformed candidates unclassified", () => {
     expect(canonicalizeSmiles("C1CCC")).toBeUndefined();
   });
+
+  it("rewrites a layout-sensitive input before depiction", () => {
+    const input =
+      "B1(OC(C(O1)(C)C)(C)C)c1ccccc1NC(c1c2ccccc2ccc1)=O";
+    const canonicalized = canonicalizeSmiles(input);
+
+    expect(canonicalized?.smiles).toBe(
+      "CC1(C)OB(c2ccccc2NC(c2c(cccc3)c3ccc2)=O)OC1(C)C"
+    );
+    expect(canonicalizeSmiles(canonicalized?.smiles ?? "")).toEqual(
+      canonicalized
+    );
+  });
 });
 
-describe("SMILES comparison admission", () => {
+describe("SMILES preparation admission", () => {
   it("skips per-candidate and aggregate excess without changing positions", () => {
-    const admitted = admitSmilesForComparison([
+    const admitted = admitSmilesForPreparation([
       "C".repeat(257),
       ...Array.from(
         { length: 33 },
@@ -53,13 +70,13 @@ describe("SMILES comparison admission", () => {
 
   it("charges repeated raw candidates only once", () => {
     const repeated = "C".repeat(256);
-    expect(admitSmilesForComparison(
+    expect(admitSmilesForPreparation(
       Array.from({ length: 100 }, () => repeated)
     ).every((value) => value === repeated)).toBe(true);
   });
 
   it("rejects callers that exceed the occurrence boundary", () => {
-    expect(() => admitSmilesForComparison(
+    expect(() => admitSmilesForPreparation(
       Array.from({ length: 101 }, () => "C1CCCCC1")
     )).toThrow("at most 100 candidates");
   });
@@ -67,10 +84,10 @@ describe("SMILES comparison admission", () => {
 
 describe("earlier SMILES relationships", () => {
   it("partitions strict and stereoless references without double-reporting", () => {
-    const first = { withStereo: "a", withoutStereo: "x" } as const;
-    const second = { withStereo: "b", withoutStereo: "y" } as const;
-    const sameAsFirst = { withStereo: "a", withoutStereo: "x" } as const;
-    const stereoPeerOfSecond = { withStereo: "c", withoutStereo: "y" } as const;
+    const first = { smiles: "first", withStereo: "a", withoutStereo: "x" } as const;
+    const second = { smiles: "second", withStereo: "b", withoutStereo: "y" } as const;
+    const sameAsFirst = { smiles: "same", withStereo: "a", withoutStereo: "x" } as const;
+    const stereoPeerOfSecond = { smiles: "peer", withStereo: "c", withoutStereo: "y" } as const;
 
     expect(relateEarlierSmiles([
       first,
