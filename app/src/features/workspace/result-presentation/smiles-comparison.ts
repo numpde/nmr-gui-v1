@@ -1,4 +1,4 @@
-import type { CanonicalSmilesIdentity } from "./smiles-canonicalization";
+import type { CanonicalizedSmiles } from "./smiles-canonicalization";
 
 export type EarlierSmilesRelations = Readonly<{
   sameStructure: readonly number[];
@@ -7,7 +7,7 @@ export type EarlierSmilesRelations = Readonly<{
 
 /** Relate each identity only to earlier numbered occurrences. */
 export function relateEarlierSmiles(
-  identities: readonly (CanonicalSmilesIdentity | undefined)[]
+  identities: readonly (CanonicalizedSmiles | undefined)[]
 ): readonly EarlierSmilesRelations[] {
   return Object.freeze(identities.map((identity, index) => {
     const sameStructure: number[] = [];

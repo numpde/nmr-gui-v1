@@ -24,14 +24,14 @@ import {
 import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
 
 const depictSmiles = vi.hoisted(() => vi.fn());
-const compareSmiles = vi.hoisted(() => vi.fn());
+const prepareSmiles = vi.hoisted(() => vi.fn());
 vi.mock(
   "../../../src/features/workspace/result-presentation/smiles-depiction-runtime",
   () => ({ depictSmiles })
 );
 vi.mock(
-  "../../../src/features/workspace/result-presentation/smiles-comparison-runtime",
-  () => ({ compareSmiles })
+  "../../../src/features/workspace/result-presentation/smiles-preparation-runtime",
+  () => ({ prepareSmiles })
 );
 
 const resultRef = (hex: string) =>
@@ -67,13 +67,17 @@ let createdBlob: Blob | undefined;
 const revokeObjectUrl = vi.fn();
 
 beforeEach(() => {
-  compareSmiles.mockReset();
-  compareSmiles.mockImplementation(async (candidates: readonly string[]) =>
+  prepareSmiles.mockReset();
+  prepareSmiles.mockImplementation(async (candidates: readonly string[]) =>
     candidates.map((smiles) => (
       smiles === UNPARSED_SMILES || smiles.length > 256
     )
       ? undefined
-      : { withStereo: smiles, withoutStereo: smiles }));
+      : {
+          smiles: smiles === "C1=CC=CC=C1" ? "c1ccccc1" : smiles,
+          withStereo: smiles,
+          withoutStereo: smiles
+        }));
   depictSmiles.mockReset();
   depictSmiles.mockImplementation((smiles: string, target: SVGSVGElement) => {
     if (smiles.length > 1_024) return "too-large";
@@ -500,6 +504,15 @@ describe("AnalysisResultsPanel", () => {
 
   it("lists SMILES-like result text and depicts the selected candidate", async () => {
     const user = userEvent.setup();
+    depictSmiles.mockImplementationOnce((smiles, target) => {
+      expect(smiles).toBe("c1ccccc1");
+      expect(target.isConnected).toBe(true);
+      expect(target.hasAttribute("aria-hidden")).toBe(false);
+      target.appendChild(
+        document.createElementNS("http://www.w3.org/2000/svg", "path")
+      );
+      return "drawn";
+    });
     const canonicalText =
       '{"primary":"C1=CC=CC=C1","alternate":"N#CCCC","repeat":"C1=CC=CC=C1"}';
     render(
@@ -530,25 +543,38 @@ describe("AnalysisResultsPanel", () => {
 
     await waitFor(() => expect(depictSmiles).toHaveBeenCalledOnce());
     expect(depictSmiles).toHaveBeenCalledWith(
-      "C1=CC=CC=C1",
+      "c1ccccc1",
       expect.any(SVGSVGElement)
     );
+    expect(screen.getByText("c1ccccc1")).toBeTruthy();
     expect(screen.getByRole("img", { name: "Structure preview" })).toBeTruthy();
   });
 
   it("numbers occurrences and distinguishes stereo-aware from stereoless matches", async () => {
-    compareSmiles.mockImplementation(async (candidates: readonly string[]) =>
+    prepareSmiles.mockImplementation(async (candidates: readonly string[]) =>
       candidates.map((smiles) => {
         if (smiles === "c1ccccc1" || smiles === "C1=CC=CC=C1") {
-          return { withStereo: "ring", withoutStereo: "ring" };
+          return {
+            smiles: "c1ccccc1",
+            withStereo: "ring",
+            withoutStereo: "ring"
+          };
         }
         if (smiles === "C[C@H](O)C(=O)O") {
-          return { withStereo: "clockwise", withoutStereo: "lactic" };
+          return {
+            smiles,
+            withStereo: "clockwise",
+            withoutStereo: "lactic"
+          };
         }
         if (smiles === "C[C@@H](O)C(=O)O") {
-          return { withStereo: "anticlockwise", withoutStereo: "lactic" };
+          return {
+            smiles,
+            withStereo: "anticlockwise",
+            withoutStereo: "lactic"
+          };
         }
-        return { withStereo: smiles, withoutStereo: smiles };
+        return { smiles, withStereo: smiles, withoutStereo: smiles };
       }));
     const user = userEvent.setup();
     const resultText = [
@@ -593,7 +619,7 @@ describe("AnalysisResultsPanel", () => {
       name: "1. c1ccccc1"
     }).getAttribute("aria-pressed")).toBe("false");
     await waitFor(() => expect(depictSmiles).toHaveBeenCalledWith(
-      "C1=CC=CC=C1",
+      "c1ccccc1",
       expect.any(SVGSVGElement)
     ));
   });
@@ -638,7 +664,7 @@ describe("AnalysisResultsPanel", () => {
   });
 
   it("keeps numbered candidates usable when structure comparison fails", async () => {
-    compareSmiles.mockRejectedValue(new Error("test Worker failure"));
+    prepareSmiles.mockRejectedValue(new Error("test Worker failure"));
     render(
       <AnalysisResultsPanel
         currentJobScope={JOB_SCOPE}
@@ -654,7 +680,7 @@ describe("AnalysisResultsPanel", () => {
     );
 
     expect(await screen.findByText(
-      "Structure comparison is unavailable."
+      "Browser chemistry tools are unavailable."
     )).toBeTruthy();
     expect(screen.getByRole("button", { name: "1. C1CCCCC1" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "2. N#CCCC" })).toBeTruthy();
@@ -683,7 +709,7 @@ describe("AnalysisResultsPanel", () => {
     }));
 
     expect(await screen.findByText(
-      "The browser parser could not interpret this candidate."
+      "This candidate could not be prepared for drawing."
     )).toBeTruthy();
     expect(screen.queryByRole("img", { name: "Structure preview" })).toBeNull();
   });
@@ -718,12 +744,11 @@ describe("AnalysisResultsPanel", () => {
       "The structure preview could not be loaded."
     )).toBeTruthy();
     expect(screen.queryByText(
-      "The browser parser could not interpret this candidate."
+      "This candidate could not be prepared for drawing."
     )).toBeNull();
     const image = screen.queryByRole("img", { name: "Structure preview" });
     expect(image).toBeNull();
-    expect(document.querySelector(".molecule-depiction svg")?.childElementCount)
-      .toBe(0);
+    expect(document.querySelector(".molecule-depiction svg")).toBeNull();
   });
 
   it("refuses a candidate that is too large for safe browser depiction", async () => {
@@ -748,7 +773,7 @@ describe("AnalysisResultsPanel", () => {
     }));
 
     expect(await screen.findByText(
-      "This candidate is too large to depict safely in the browser."
+      "This candidate could not be prepared for drawing."
     )).toBeTruthy();
     expect(screen.queryByRole("img", { name: "Structure preview" })).toBeNull();
   });
