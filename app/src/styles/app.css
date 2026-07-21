@@ -30,6 +30,10 @@ select {
   font: inherit;
 }
 
+:where(button, .primary-button, .secondary-button):not(:disabled):not([aria-disabled="true"]):active {
+  transform: translateY(1px);
+}
+
 :where(
   .credential-form input[type="file"],
   .field input,
@@ -159,23 +163,29 @@ h1 {
 }
 
 .primary-button {
+  --button-hover-background: #184b73;
+  --button-active-background: #123f5e;
+
   border-color: #184b73;
   background: #1f5f8f;
   color: #ffffff;
 }
 
 .secondary-button {
+  --button-hover-background: #eef2f3;
+  --button-active-background: #dfe6e9;
+
   border-color: #95a2aa;
   background: #ffffff;
   color: #26323a;
 }
 
-.primary-button:not(:disabled):not([aria-disabled="true"]):hover {
-  background: #184b73;
+:is(.primary-button, .secondary-button):not(:disabled):not([aria-disabled="true"]):hover {
+  background: var(--button-hover-background);
 }
 
-.secondary-button:not(:disabled):not([aria-disabled="true"]):hover {
-  background: #eef2f3;
+:is(.primary-button, .secondary-button):not(:disabled):not([aria-disabled="true"]):active {
+  background: var(--button-active-background);
 }
 
 :is(.primary-button, .secondary-button):is(:disabled, [aria-disabled="true"]) {
