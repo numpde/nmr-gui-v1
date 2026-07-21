@@ -25,6 +25,8 @@ ARG WEB_PUBLICATION_LABEL
 ARG WEB_PUBLICATION
 LABEL ${WEB_ADMITTED_REVISION_LABEL}="${WEB_ADMITTED_REVISION}"
 LABEL ${WEB_PUBLICATION_LABEL}="${WEB_PUBLICATION}"
+# Reuse the admission receipt so the image label and browser cannot identify
+# different revisions.
 ENV NMR_GUI_ADMITTED_REVISION="${WEB_ADMITTED_REVISION}"
 
 # The runtime health contract relies only on a capability of this pinned image.
