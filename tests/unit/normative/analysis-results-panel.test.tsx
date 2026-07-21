@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -503,7 +509,6 @@ describe("AnalysisResultsPanel", () => {
   });
 
   it("lists SMILES-like result text and depicts the selected candidate", async () => {
-    const user = userEvent.setup();
     depictSmiles.mockImplementationOnce((smiles, target) => {
       expect(smiles).toBe("c1ccccc1");
       expect(target.isConnected).toBe(true);
@@ -539,7 +544,14 @@ describe("AnalysisResultsPanel", () => {
       name: /3\. C1=CC=CC=C1 Browser parser match, including specified stereochemistry: #1/
     })).toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: "1. C1=CC=CC=C1" }));
+    fireEvent.click(screen.getByRole("button", { name: "1. C1=CC=CC=C1" }));
+
+    const drawing = screen.getByRole("status", {
+      name: "Drawing structure"
+    });
+    expect(drawing.textContent).toBe("⌛︎");
+    expect(drawing.closest(".molecule-depiction-canvas")).toBeTruthy();
+    expect(screen.queryByText("Drawing structure.")).toBeNull();
 
     await waitFor(() => expect(depictSmiles).toHaveBeenCalledOnce());
     expect(depictSmiles).toHaveBeenCalledWith(

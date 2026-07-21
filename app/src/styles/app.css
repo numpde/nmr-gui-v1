@@ -809,17 +809,62 @@ h1 {
 
 .molecule-depiction {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr);
   gap: 8px;
 }
 
-.molecule-depiction svg {
+.molecule-depiction-canvas {
+  position: relative;
+  min-height: 0;
+}
+
+.molecule-depiction-canvas > svg {
   width: 100%;
   height: 100%;
   min-height: 0;
   border: 1px solid #d8dfe3;
   border-radius: 4px;
   background: #ffffff;
+}
+
+.molecule-loading-indicator {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  color: #65747d;
+  visibility: hidden;
+  opacity: 0;
+  animation: molecule-loading-reveal 0s linear 100ms forwards;
+}
+
+.molecule-depiction-canvas > .molecule-loading-indicator {
+  position: absolute;
+  inset: 0;
+}
+
+.molecule-loading-indicator > span {
+  font-size: 1.5rem;
+  line-height: 1;
+  animation: molecule-hourglass-pulse 900ms ease-in-out infinite alternate;
+}
+
+@keyframes molecule-hourglass-pulse {
+  from { opacity: 0.35; }
+  to { opacity: 0.85; }
+}
+
+@keyframes molecule-loading-reveal {
+  to {
+    visibility: visible;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .molecule-loading-indicator > span {
+    animation: none;
+    opacity: 0.65;
+  }
 }
 
 .molecule-depiction > p {
