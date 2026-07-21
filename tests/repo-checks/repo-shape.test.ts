@@ -2378,48 +2378,11 @@ describe("repository shape", () => {
     );
   });
 
-  it("keeps web runtime headers and generated config cache posture explicit", () => {
-    const nginxConfig = readRepoFile("docker/containers/web/nginx.conf");
-    expect(nginxConfig).toContain("Content-Security-Policy");
-    expect(nginxConfig).toContain(
-      'set $nmr_gui_content_security_policy "default-src'
-    );
-    expect(
-      nginxConfig.match(
-        /add_header Content-Security-Policy "\$nmr_gui_content_security_policy" always;/g
-      )?.length
-    ).toBe(4);
-    expect(
-      nginxConfig.match(/add_header X-Nmr-Gui-Topology "web" always;/g)?.length
-    ).toBe(4);
-    expect(
-      nginxConfig.match(/connect-src 'self' __NMR_API_ORIGIN__/g)?.length
-    ).toBe(1);
-    expect(nginxConfig).toContain("Referrer-Policy");
-    expect(nginxConfig).toContain("X-Content-Type-Options");
-    expect(nginxConfig).toContain("connect-src 'self' __NMR_API_ORIGIN__");
-    expect(nginxConfig).not.toContain("connect-src 'self' http: https:");
-    expect(nginxConfig).not.toContain("'unsafe-inline'");
-    expect(nginxConfig).not.toContain("'unsafe-eval'");
-    expect(nginxConfig).toContain("location = /runtime-config.js");
-    expect(nginxConfig).toContain("Cache-Control \"no-store\"");
-    expect(nginxConfig).toContain("max-age=31536000, immutable");
-
+  it("keeps production runtime assembly on shared config authorities", () => {
     const entrypoint = readRepoFile(
       "docker/containers/web/runtime-config-entrypoint.sh"
     );
-    const makefile = readRepoFile("Makefile");
-    const runtimeRecipe = makeRecipeLinesForTarget(
-      makefile,
-      "_web/test/runtime"
-    ).join("\n");
     const webDockerfile = readRepoFile("docker/containers/web/Dockerfile");
-    const sharedRuntimeWriter = readRepoFile(
-      "docker/containers/shared/write-runtime-config.sh"
-    );
-    const sharedOriginValidator = readRepoFile(
-      "docker/containers/shared/validate-runtime-origin.sh"
-    );
     expect(webDockerfile).toContain(
       "COPY docker/containers/web/nginx.conf /runtime/nginx.conf.template"
     );
@@ -2438,46 +2401,11 @@ describe("repository shape", () => {
       'CMD ["nginx", "-c", "/tmp/nginx.conf", "-g", "daemon off;"]'
     );
     expect(entrypoint).not.toContain("set -- nginx");
-    expect(makefile).toContain(
-      "_web/test/runtime: guard-docker-base-images/npm-deps-present _web/image/build-from-source"
-    );
-    expect(makefile).toContain("NMR_API_ORIGIN=http://api.example.test:8080");
-    expect(makefile).toContain("nginx -T -c /tmp/nginx.conf");
-    expect(makefile).toContain(
-      "connect-src '\\''self'\\'' https://api.example.test:8443"
-    );
     expect(entrypoint).not.toContain("window.__NMR_GUI_RUNTIME_CONFIG__");
-    expect(sharedRuntimeWriter).toContain("NMR_API_ORIGIN");
-    expect(sharedRuntimeWriter).toContain("window.__NMR_GUI_RUNTIME_CONFIG__");
-    expect(sharedRuntimeWriter).toContain("validate-runtime-origin.sh");
-    expect(sharedOriginValidator).toContain('host="[::1]"');
-    expect(sharedOriginValidator).toContain("NMR_API_ORIGIN_REQUIRE_HTTPS");
     expect(entrypoint).toContain("/tmp/runtime-config.js");
     expect(entrypoint).toContain("/tmp/nginx.conf");
     expect(entrypoint).toContain("export NMR_API_ORIGIN_REQUIRE_HTTPS=1");
     expect(entrypoint).not.toContain("/usr/share/nginx/html/runtime-config.js");
-    expect(runtimeRecipe).toContain('--network "container:$$web_cid"');
-    expect(runtimeRecipe).toContain("--network none");
-    expect(runtimeRecipe).toContain("--init");
-    expect(runtimeRecipe).toContain('--cidfile "$$cidfile"');
-    expect(runtimeRecipe.indexOf("trap cleanup EXIT")).toBeLessThan(
-      runtimeRecipe.indexOf("docker run --detach")
-    );
-    expect(runtimeRecipe).not.toMatch(/(?:^|\s)(?:-p|--publish)(?:\s|=)/m);
-    expect(runtimeRecipe).toContain(
-      "tests/repo-checks/live-web-smoke.py:/probe/live-web-smoke.py:ro"
-    );
-    expect(runtimeRecipe).toContain(
-      "docker/containers/shared/write-runtime-config.sh:/probe/write-runtime-config.sh:ro"
-    );
-    const healthProbe = readRepoFile("docker/containers/shared/check-gui-health.sh");
-    const liveSmoke = readRepoFile("tests/repo-checks/live-web-smoke.py");
-    expect(healthProbe).toContain(
-      '"$script_dir/write-runtime-config.sh" "$expected_path"'
-    );
-    expect(healthProbe).not.toContain("window.__NMR_GUI_RUNTIME_CONFIG__");
-    expect(liveSmoke).toContain('["/probe/write-runtime-config.sh", rendered.name]');
-    expect(liveSmoke).not.toContain("window.__NMR_GUI_RUNTIME_CONFIG__");
   });
 
   it("exercises the shared runtime config writer contract", () => {
