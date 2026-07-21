@@ -1,6 +1,5 @@
 app/package.json
 app/package-lock.json
-app/dependency-patches/smiles-drawer-canvas-csp.mjs
 docker/operations/npm-deps-build-inputs.txt
 docker/operations/npm-deps-build-fingerprint.sh
 docker/containers/npm-deps/Dockerfile
