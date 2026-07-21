@@ -41,6 +41,7 @@ class AdmittedWebImagePublicationTests(unittest.TestCase):
             "FAKE_CANDIDATE_IMAGE": CANDIDATE,
             "FAKE_FINAL_IMAGE": FINAL,
             "FAKE_FOREIGN_ID": FOREIGN_ID,
+            "FAKE_RECEIPT_LABEL": PUBLICATION_LABEL,
             "WEB_ADMITTED_REVISION_LABEL": REVISION_LABEL,
             "WEB_PUBLICATION_LABEL": PUBLICATION_LABEL,
         }
@@ -175,7 +176,7 @@ class AdmittedWebImagePublicationTests(unittest.TestCase):
     def test_rolls_back_failed_final_receipt_verification(self) -> None:
         for prior in (False, True):
             with self.subTest(prior=prior):
-                self.write_state(fault="wrong-final-publication", prior=prior)
+                self.write_state(fault="wrong-final-receipt", prior=prior)
                 result = self.run_publisher()
 
                 self.assertEqual(result.returncode, 2)

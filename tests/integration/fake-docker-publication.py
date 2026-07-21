@@ -7,7 +7,13 @@ import sys
 import time
 
 
+arguments = sys.argv[1:]
+if arguments[:1] == ["fingerprint"]:
+    print(os.environ["FAKE_CURRENT_FINGERPRINT"])
+    raise SystemExit(0)
+
 state_path = Path(os.environ["FAKE_DOCKER_STATE"])
+receipt_label = os.environ["FAKE_RECEIPT_LABEL"]
 
 
 def load():
@@ -26,7 +32,6 @@ def resolve(state, reference):
     return state["references"].get(reference, "")
 
 
-arguments = sys.argv[1:]
 state = load()
 
 if arguments[:4] == ["image", "ls", "--no-trunc", "--quiet"]:
@@ -59,10 +64,10 @@ if arguments[:3] == ["image", "inspect", "--format"]:
     if (
         reference == os.environ["FAKE_FINAL_IMAGE"]
         and state.get("tagged")
-        and state.get("fault") == "wrong-final-publication"
-        and label == os.environ["WEB_PUBLICATION_LABEL"]
+        and state.get("fault") == "wrong-final-receipt"
+        and label == receipt_label
     ):
-        print("nmr-gui/web:wrong-publication")
+        print("wrong-receipt")
     else:
         print(state["images"][image_id]["labels"].get(label, ""))
     raise SystemExit(0)
