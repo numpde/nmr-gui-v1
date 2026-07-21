@@ -162,7 +162,7 @@ INTEGRATION_CHECK_TARGETS := \
 .PHONY: _dev/run _dev/start _dev/down _dev/request-stop _dev/down-final
 .PHONY: _dev/solo/run _dev/solo/start _dev/solo/down _dev/solo/request-stop _dev/solo/down-final
 .PHONY: __web/image/build-from-source __integration/web/image/build-from-source
-.PHONY: _web/run _web/start _web/down _web/request-stop _web/down-with-image-lock _web/down-final
+.PHONY: _web/run _web/start _web/down _web/request-stop _web/down-final
 .PHONY: _api-contract/update-from-api-repo
 
 help:
@@ -1332,7 +1332,7 @@ web/up:
 
 _web/run:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_web/start)
-	$(call SUPERVISE_RUNNING_SERVICE,$(FINAL_IMAGE_ENV) $(WEB_COMPOSE),web,$(WEB_STOP_REQUEST_DIR),_web/down-with-image-lock)
+	$(call SUPERVISE_RUNNING_SERVICE,$(FINAL_IMAGE_ENV) $(WEB_COMPOSE),web,$(WEB_STOP_REQUEST_DIR),_web/down-final)
 
 _web/start: guard-nmr-gui-edge-network-present guard-nmr-api-origin-https
 	@$(MAKE) --no-print-directory guard-project-ownership/web
@@ -1344,13 +1344,10 @@ web/down:
 	$(call RUN_WITH_LOCAL_DOCKER_ENDPOINT,_web/down)
 
 _web/down:
-	$(call STOP_RUNTIME,_web/request-stop,web-runtime,_web/down-with-image-lock,$(WEB_STOP_REQUEST_DIR))
+	$(call STOP_RUNTIME,_web/request-stop,web-runtime,_web/down-final,$(WEB_STOP_REQUEST_DIR))
 
 _web/request-stop:
 	$(call PUBLISH_RUNTIME_STOP_REQUEST,web,$(WEB_COMPOSE),web)
-
-_web/down-with-image-lock:
-	$(call RUN_WITH_WEB_IMAGE_LOCK,_web/down-final)
 
 _web/down-final:
 	$(call DOWN_OWNED_PROJECT,,web,$(WEB_COMPOSE_PROJECT),$(WEB_COMPOSE))
