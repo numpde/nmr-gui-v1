@@ -787,12 +787,12 @@ h1 {
   gap: 8px;
 }
 
-.molecule-depiction-canvas {
+.molecule-depiction-graphic {
   position: relative;
   min-height: 0;
 }
 
-.molecule-depiction-canvas > canvas {
+.molecule-depiction-graphic > svg {
   display: block;
   width: 100%;
   height: 100%;
@@ -812,7 +812,7 @@ h1 {
   animation: molecule-loading-reveal 0s linear 100ms forwards;
 }
 
-.molecule-depiction-canvas > .molecule-loading-indicator {
+.molecule-depiction-graphic > .molecule-loading-indicator {
   position: absolute;
   inset: 0;
 }

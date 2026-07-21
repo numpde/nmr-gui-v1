@@ -14,36 +14,64 @@ describe("SMILES depiction adapter", () => {
     expect("SmiDrawer" in window).toBe(false);
   });
 
-  it("draws a parsed molecule onto the supplied Canvas", () => {
-    const drawCanvas = vi.spyOn(SmilesDrawer.Drawer.prototype, "draw")
-      .mockImplementation(() => undefined);
-    const target = document.createElement("canvas");
+  it("accepts package output with CSP-safe label attributes", () => {
+    const rendered = cspSafeDepiction();
+    const drawSvg = vi.spyOn(SmilesDrawer.SvgDrawer.prototype, "draw")
+      .mockReturnValue(rendered);
+    const target = svgElement("svg");
 
     expect(depictSmiles("C1=CC=CC=C1", target)).toBe("drawn");
 
-    expect(drawCanvas).toHaveBeenCalledWith(expect.anything(), target, "light");
-    expect(target.hasAttribute("style")).toBe(false);
+    expect(drawSvg).toHaveBeenCalledWith(expect.anything(), null, "light");
+    expect(target.getAttribute("viewBox")).toBe("0 0 480 300");
+    expect(target.getAttribute("preserveAspectRatio")).toBe("xMidYMid meet");
+    expect(target.querySelector("style, [style]")).toBeNull();
+    expect(target.querySelector(".element")?.getAttribute("font-family"))
+      .toBe("Arial, Helvetica, sans-serif");
+    expect(target.querySelector(".element")?.getAttribute("font-size"))
+      .toBe("11pt");
+    expect(target.querySelector(".sub")?.getAttribute("font-size"))
+      .toBe("3pt");
+    expect(target.querySelector("g")?.getAttribute("transform"))
+      .toBe("translate(-12.5 4.2e-7)");
+  });
+
+  it("admits the pinned renderer output for the production regression molecule", () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    const target = svgElement("svg");
+
+    expect(depictSmiles(
+      "CC1(C)OB(c2ccc3c2cccc3)OC1(C)C(Nc1ccccc1C=O)=O",
+      target
+    )).toBe("drawn");
+
+    expect(target.querySelectorAll(".element").length).toBeGreaterThan(0);
+    expect(target.querySelector("style, [style]")).toBeNull();
+    for (const label of target.querySelectorAll(".element")) {
+      expect(label.getAttribute("font-family"))
+        .toBe("Arial, Helvetica, sans-serif");
+      expect(label.getAttribute("font-size")).toBe("11pt");
+      expect(label.parentElement?.getAttribute("transform")).toMatch(/^translate\(/);
+    }
   });
 
   it("bounds depiction work before invoking the third-party parser", () => {
-    const target = document.createElement("canvas");
+    const target = svgElement("svg");
 
     expect(depictSmiles("C".repeat(1_025), target)).toBe("too-large");
-    expect(target.width).toBe(300);
-    expect(target.height).toBe(150);
+    expect(target.childNodes).toHaveLength(0);
   });
 
   it("reports a candidate rejected by the parser without rendering it", () => {
-    const target = document.createElement("canvas");
+    const target = svgElement("svg");
 
     expect(depictSmiles("C(C)(C)(C", target)).toBe("parser-rejected");
-    expect(target.width).toBe(300);
-    expect(target.height).toBe(150);
+    expect(target.childNodes).toHaveLength(0);
   });
 
   it("does not misclassify drawing failures as parser rejection", () => {
-    const target = document.createElement("canvas");
-    vi.spyOn(SmilesDrawer.Drawer.prototype, "draw")
+    const target = svgElement("svg");
+    vi.spyOn(SmilesDrawer.SvgDrawer.prototype, "draw")
       .mockImplementation(() => {
         throw new Error("test drawing failure");
       });
@@ -51,4 +79,54 @@ describe("SMILES depiction adapter", () => {
     expect(() => depictSmiles("C1=CC=CC=C1", target))
       .toThrow("test drawing failure");
   });
+
+  it("rejects new third-party inline styles before touching the live SVG", () => {
+    const rendered = cspSafeDepiction();
+    rendered.querySelector("g")?.setAttribute("style", "filter: blur(2px)");
+    vi.spyOn(SmilesDrawer.SvgDrawer.prototype, "draw")
+      .mockReturnValue(rendered);
+    const target = svgElement("svg");
+
+    expect(() => depictSmiles("C1=CC=CC=C1", target))
+      .toThrow("SmilesDrawer returned a depiction with inline styles.");
+    expect(target.childNodes).toHaveLength(0);
+  });
+
+  it("rejects labels that lost their build-owned presentation attributes", () => {
+    const rendered = cspSafeDepiction();
+    rendered.querySelector(".element")?.removeAttribute("font-size");
+    vi.spyOn(SmilesDrawer.SvgDrawer.prototype, "draw")
+      .mockReturnValue(rendered);
+    const target = svgElement("svg");
+
+    expect(() => depictSmiles("C1=CC=CC=C1", target))
+      .toThrow("SmilesDrawer returned an unpositioned atom label.");
+    expect(target.childNodes).toHaveLength(0);
+  });
 });
+
+function cspSafeDepiction(): SVGSVGElement {
+  const svg = svgElement("svg");
+  svg.setAttribute("viewBox", "0 0 480 300");
+
+  const group = svgElement("g");
+  group.setAttribute("transform", "translate(-12.5 4.2e-7)");
+  const label = svgElement("text");
+  label.setAttribute("class", "element");
+  label.setAttribute("font-family", "Arial, Helvetica, sans-serif");
+  label.setAttribute("font-size", "11pt");
+  const subscript = svgElement("tspan");
+  subscript.setAttribute("class", "sub");
+  subscript.setAttribute("font-family", "Arial, Helvetica, sans-serif");
+  subscript.setAttribute("font-size", "3pt");
+  label.appendChild(subscript);
+  group.appendChild(label);
+  svg.append(group);
+  return svg;
+}
+
+function svgElement<K extends keyof SVGElementTagNameMap>(
+  name: K
+): SVGElementTagNameMap[K] {
+  return document.createElementNS("http://www.w3.org/2000/svg", name);
+}
