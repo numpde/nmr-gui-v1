@@ -1,0 +1,23 @@
+Structural ownership decisions
+==============================
+
+Status: append-only
+Date opened: 2026-07-21
+
+This note records durable decisions made while removing duplicated authority
+and lifecycle machinery. New decisions are appended; earlier entries are not
+rewritten into current policy.
+
+2026-07-21: Operator web teardown does not own image lifecycle
+----------------------------------------------------------------
+
+The `web-image` lock protects image construction and publication,
+identity-sensitive handoff, and exact reclamation of an admitted integration
+image. Ordinary operator teardown owns only the running Compose project. It
+stops and removes that project under the `web-runtime` lock without acquiring
+`web-image`.
+
+The integration web down lane remains different: it captures the immutable
+publication used by the container, removes the Compose project, and reclaims
+that exact image. Its bounded image lock is therefore part of the integration
+publication transaction, not a general teardown prerequisite.

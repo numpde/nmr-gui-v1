@@ -1181,6 +1181,10 @@ describe("repository shape", () => {
     expect(
       makeRecipeLinesForTarget(makefile, "_integration/web/down-with-image-lock").join("\n")
     ).toContain("$(call RUN_WITH_BOUNDED_WEB_IMAGE_LOCK,_integration/web/down)");
+    for (const target of ["_web/run", "_web/down"]) {
+      const recipe = makeRecipeLinesForTarget(makefile, target).join("\n");
+      expect(recipe).toContain("_web/down-final");
+    }
     expect(publicWebBuild).not.toContain("BUILD_WEB_IMAGE");
     expect(integrationWebUp).toContain("WEB_ADMITTED_IMAGE_PREFIX");
     expect(integrationWebUp).toContain('WEB_IMAGE="$$admitted_image"');
