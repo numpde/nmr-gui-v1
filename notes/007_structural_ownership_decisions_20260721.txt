@@ -21,3 +21,17 @@ The integration web down lane remains different: it captures the immutable
 publication used by the container, removes the Compose project, and reclaims
 that exact image. Its bounded image lock is therefore part of the integration
 publication transaction, not a general teardown prerequisite.
+
+2026-07-21: Request diagnostics begin at signed handoff
+--------------------------------------------------------
+
+Workflow state owns request preparation. The developer request ledger allocates
+a run identifier before signing for concurrency correlation, but it timestamps
+and publishes history only when a signed request is handed to the API client. A
+signing failure, post-sign authority rejection, or cancelled preparation
+therefore creates no request-history entry.
+
+This keeps the diagnostic vocabulary literal and removes a second presentation
+of preparation state. Mutation workflows still retain their generation guards:
+once a signed mutation is handed off, aborting the browser wait cannot undo a
+server-side effect.

@@ -6,15 +6,11 @@ export const DEVELOPER_REQUEST_HISTORY_LIMIT = 20;
 
 export type DeveloperRequestRun<Owner extends string = string> = Readonly<{
   requestRunId: number;
-  startedAt: string;
   owner: Owner;
 }>;
 
 export type DeveloperRequestHistoryEntry<Snapshot extends OwnedSnapshot> =
-  DeveloperRequestRun & (
-    | Readonly<{ phase: "pending"; owner: Snapshot["owner"] }>
-    | Readonly<{ phase: "detailed"; snapshot: Snapshot }>
-  );
+  DeveloperRequestRun & Readonly<{ startedAt: string; snapshot: Snapshot }>;
 
 type OwnedSnapshot = {
   owner: string;
@@ -23,7 +19,8 @@ type OwnedSnapshot = {
 export function retainDeveloperRequest<Snapshot extends OwnedSnapshot>(
   history: readonly DeveloperRequestHistoryEntry<Snapshot>[],
   run: DeveloperRequestRun,
-  snapshot: Snapshot
+  snapshot: Snapshot,
+  now: () => string = currentTimestamp
 ): readonly DeveloperRequestHistoryEntry<Snapshot>[] {
   if (snapshot.owner !== run.owner) {
     throw new Error(
@@ -32,13 +29,12 @@ export function retainDeveloperRequest<Snapshot extends OwnedSnapshot>(
   }
   const retainedStart = history.find(
     (entry) => entry.requestRunId === run.requestRunId
-  )?.startedAt ?? run.startedAt;
+  )?.startedAt ?? now();
   return Object.freeze([
     Object.freeze({
       requestRunId: run.requestRunId,
       startedAt: retainedStart,
       owner: run.owner,
-      phase: "detailed" as const,
       snapshot: freezeSnapshot(snapshot)
     }),
     ...history.filter((entry) => entry.requestRunId !== run.requestRunId)
@@ -84,68 +80,16 @@ export function useDeveloperRequestLedger<Snapshot extends OwnedSnapshot>(
   ): DeveloperRequestRun<Owner> {
     nextRequestRunId.current += 1;
     const requestRunId = nextRequestRunId.current;
-    const run = Object.freeze({ requestRunId, startedAt: now(), owner });
-    reviseHistory((current) => Object.freeze([
-      Object.freeze({ ...run, phase: "pending" as const }),
-      ...current
-    ].slice(0, DEVELOPER_REQUEST_HISTORY_LIMIT)));
-    focus(requestRunId);
-    return run;
+    return Object.freeze({ requestRunId, owner });
   }
 
   function publish(snapshot: Snapshot, run: DeveloperRequestRun) {
     reviseHistory((current) =>
-      retainDeveloperRequest(current, run, snapshot)
+      retainDeveloperRequest(current, run, snapshot, now)
     );
-    if (nextRequestRunId.current === run.requestRunId) {
+    const focusedRunId = readFocusedRequestRunId();
+    if (focusedRunId === null || run.requestRunId > focusedRunId) {
       focus(run.requestRunId);
-    }
-  }
-
-  function publishOrClear(
-    snapshot: Snapshot | null,
-    run: DeveloperRequestRun
-  ) {
-    if (snapshot === null) {
-      let nextHistory: readonly DeveloperRequestHistoryEntry<Snapshot>[] = [];
-      reviseHistory((current) => {
-        nextHistory = Object.freeze(current.filter(
-          (entry) => entry.requestRunId !== run.requestRunId
-        ));
-        return nextHistory;
-      });
-      if (readFocusedRequestRunId() === run.requestRunId) {
-        focus(nextHistory.find(
-          (entry) => entry.phase === "pending"
-        )?.requestRunId ?? null);
-      }
-    } else {
-      publish(snapshot, run);
-    }
-  }
-
-  function discardPending(run: DeveloperRequestRun) {
-    let discarded = false;
-    let nextHistory: readonly DeveloperRequestHistoryEntry<Snapshot>[] = [];
-    reviseHistory((current) => {
-      const entry = current.find(
-        (candidate) => candidate.requestRunId === run.requestRunId
-      );
-      if (
-        entry === undefined ||
-        entry.phase !== "pending" ||
-        entry.owner !== run.owner
-      ) return current;
-      discarded = true;
-      nextHistory = Object.freeze(current.filter(
-        (candidate) => candidate.requestRunId !== run.requestRunId
-      ));
-      return nextHistory;
-    });
-    if (discarded && readFocusedRequestRunId() === run.requestRunId) {
-      focus(nextHistory.find(
-        (entry) => entry.phase === "pending"
-      )?.requestRunId ?? null);
     }
   }
 
@@ -156,7 +100,6 @@ export function useDeveloperRequestLedger<Snapshot extends OwnedSnapshot>(
   ) {
     reviseHistory((current) => Object.freeze(current.map((entry) =>
       entry.requestRunId === requestRunId &&
-        entry.phase === "detailed" &&
         entry.snapshot.owner === owner
         ? Object.freeze({
             ...entry,
@@ -170,7 +113,6 @@ export function useDeveloperRequestLedger<Snapshot extends OwnedSnapshot>(
     const focused = readFocusedRequest();
     if (
       focused === undefined ||
-      focused.phase === "pending" ||
       predicate(focused.snapshot)
     ) focus(null);
   }
@@ -184,8 +126,6 @@ export function useDeveloperRequestLedger<Snapshot extends OwnedSnapshot>(
     focusedRequest,
     begin,
     publish,
-    publishOrClear,
-    discardPending,
     revise,
     readFocusedRequest,
     clearFocus: () => focus(null),

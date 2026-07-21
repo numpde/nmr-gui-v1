@@ -162,7 +162,7 @@ export function developerRequestSnapshot<Owner extends SignedRequestOwner>({
   } as DeveloperSnapshot<Owner>);
 }
 
-/** Snapshot nested evidence before it enters either diagnostics ledger. */
+/** Snapshot nested evidence before request history or mutation recovery retains it. */
 export function freezeDeveloperSnapshot<Owner extends SignedRequestOwner>(
   snapshot: DeveloperSnapshot<Owner>
 ): DeveloperSnapshot<Owner> {

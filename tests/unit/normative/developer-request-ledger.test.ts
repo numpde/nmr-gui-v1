@@ -12,20 +12,21 @@ describe("developer request ledger", () => {
   it("updates one request in place without mistaking lifecycle updates for requests", () => {
     const started = retainDeveloperRequest(
       [],
-      { requestRunId: 1, startedAt: "2026-07-16T16:00:00Z", owner: "read" },
-      { owner: "read", status: "awaiting outcome" }
+      { requestRunId: 1, owner: "read" },
+      { owner: "read", status: "awaiting outcome" },
+      () => "2026-07-16T16:00:00Z"
     );
     const settled = retainDeveloperRequest(
       started,
-      { requestRunId: 1, startedAt: "2026-07-16T16:00:30Z", owner: "read" },
-      { owner: "read", status: "response 204" }
+      { requestRunId: 1, owner: "read" },
+      { owner: "read", status: "response 204" },
+      () => "2026-07-16T16:00:30Z"
     );
 
     expect(settled).toEqual([
       {
         requestRunId: 1,
         startedAt: "2026-07-16T16:00:00Z",
-        phase: "detailed",
         owner: "read",
         snapshot: { owner: "read", status: "response 204" }
       }
@@ -38,13 +39,15 @@ describe("developer request ledger", () => {
     const startedAt = "2026-07-16T16:00:00Z";
     let history = retainDeveloperRequest(
       [],
-      { requestRunId: 2, startedAt, owner: "second" },
-      { owner: "second" }
+      { requestRunId: 2, owner: "second" },
+      { owner: "second" },
+      () => startedAt
     );
     history = retainDeveloperRequest(
       history,
-      { requestRunId: 1, startedAt, owner: "first" },
-      { owner: "first" }
+      { requestRunId: 1, owner: "first" },
+      { owner: "first" },
+      () => startedAt
     );
     for (
       let requestRunId = 3;
@@ -53,8 +56,9 @@ describe("developer request ledger", () => {
     ) {
       history = retainDeveloperRequest(
         history,
-        { requestRunId, startedAt, owner: `request ${requestRunId}` },
-        { owner: `request ${requestRunId}` }
+        { requestRunId, owner: `request ${requestRunId}` },
+        { owner: `request ${requestRunId}` },
+        () => startedAt
       );
     }
 
@@ -79,15 +83,34 @@ describe("developer request ledger", () => {
       result.current.publish({ owner: "first", status: "settled" }, first);
     });
 
-    expect(result.current.focusedRequest?.phase).toBe("detailed");
-    expect(result.current.focusedRequest?.phase === "detailed" &&
-      result.current.focusedRequest.snapshot.owner).toBe("second");
+    expect(result.current.focusedRequest?.snapshot.owner).toBe("second");
     expect(result.current.history.find(
-      (entry) => entry.phase === "detailed" && entry.snapshot.owner === "first"
+      (entry) => entry.snapshot.owner === "first"
     )).toMatchObject({ snapshot: { status: "settled" } });
   });
 
-  it("timestamps a request when its run begins, not when details arrive", () => {
+  it("focuses the latest published evidence, not the latest allocation", () => {
+    const { result } = renderHook(() =>
+      useDeveloperRequestLedger<{ owner: string }>(() => "2026-07-16T16:00:00Z")
+    );
+    let first!: ReturnType<typeof result.current.begin>;
+    let second!: ReturnType<typeof result.current.begin>;
+
+    act(() => {
+      first = result.current.begin("first");
+      result.current.publish({ owner: "first" }, first);
+    });
+    expect(result.current.focusedRequest?.snapshot.owner).toBe("first");
+
+    act(() => {
+      second = result.current.begin("second");
+      result.current.begin("third");
+      result.current.publish({ owner: "second" }, second);
+    });
+    expect(result.current.focusedRequest?.snapshot.owner).toBe("second");
+  });
+
+  it("timestamps a request when its signed handoff is published", () => {
     const timestamps = [
       "2026-07-16T16:00:00Z",
       "2026-07-16T16:00:30Z"
@@ -107,6 +130,19 @@ describe("developer request ledger", () => {
     expect(timestamps).toEqual(["2026-07-16T16:00:30Z"]);
   });
 
+  it("does not treat an allocated run as request evidence", () => {
+    const { result } = renderHook(() =>
+      useDeveloperRequestLedger<{ owner: string }>()
+    );
+
+    act(() => {
+      result.current.begin("signing");
+    });
+
+    expect(result.current.history).toEqual([]);
+    expect(result.current.focusedRequest).toBeUndefined();
+  });
+
   it("rejects details published for a different request owner", () => {
     const { result } = renderHook(() =>
       useDeveloperRequestLedger<{ owner: string }>()
@@ -120,70 +156,4 @@ describe("developer request ledger", () => {
     );
   });
 
-  it("retains and focuses a run before request details are available", () => {
-    type Snapshot = { owner: string; status: string };
-    const { result } = renderHook(() =>
-      useDeveloperRequestLedger<Snapshot>(() => "2026-07-16T16:00:00Z")
-    );
-
-    act(() => {
-      result.current.begin("signing");
-    });
-
-    expect(result.current.focusedRequest).toMatchObject({
-      phase: "pending",
-      owner: "signing"
-    });
-    expect(result.current.history).toHaveLength(1);
-  });
-
-  it("restores the prior request when a newer run ends before details exist", () => {
-    type Snapshot = { owner: string; status: string };
-    const { result } = renderHook(() =>
-      useDeveloperRequestLedger<Snapshot>(() => "2026-07-16T16:00:00Z")
-    );
-    let first!: ReturnType<typeof result.current.begin>;
-    let second!: ReturnType<typeof result.current.begin>;
-
-    act(() => {
-      first = result.current.begin("first");
-      second = result.current.begin("second");
-      result.current.publishOrClear(null, second);
-      result.current.publish({ owner: "first", status: "settled" }, first);
-    });
-
-    expect(result.current.history).toHaveLength(1);
-    expect(result.current.history.find(
-      (entry) => entry.requestRunId === first.requestRunId
-    )).toMatchObject({ snapshot: { status: "settled" } });
-    expect(result.current.focusedRequest?.requestRunId).toBe(
-      first.requestRunId
-    );
-  });
-
-  it("discards only an unpublished run", () => {
-    type Snapshot = { owner: string; status: string };
-    const { result } = renderHook(() =>
-      useDeveloperRequestLedger<Snapshot>(() => "2026-07-16T16:00:00Z")
-    );
-    let first!: ReturnType<typeof result.current.begin>;
-    let pending!: ReturnType<typeof result.current.begin>;
-
-    act(() => {
-      first = result.current.begin("first");
-      result.current.publish({ owner: "first", status: "sent" }, first);
-      pending = result.current.begin("second");
-      result.current.discardPending(pending);
-      result.current.discardPending(first);
-    });
-
-    expect(result.current.history).toEqual([
-      expect.objectContaining({
-        requestRunId: first.requestRunId,
-        phase: "detailed",
-        snapshot: { owner: "first", status: "sent" }
-      })
-    ]);
-    expect(result.current.focusedRequest).toBeUndefined();
-  });
 });
