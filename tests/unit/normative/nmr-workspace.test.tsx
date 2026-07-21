@@ -39,7 +39,6 @@ import type {
   JobCancellationResult,
   SignedJobCancellationRequest
 } from "../../../src/api/job-cancellation";
-import { createJobCreateOperationRef } from "../../../src/api/job-create-operation-ref";
 import {
   jobSpecificationFingerprint
 } from "../../../src/api/job-specification";
@@ -85,7 +84,6 @@ import {
 } from "../../../src/auth/rfc9421-signing";
 import { readVerboseLogging } from "../../../src/diagnostics/verbose-preference-storage";
 import { DEVELOPER_REQUEST_HISTORY_LIMIT } from "../../../src/diagnostics/developer-request-ledger";
-import { NmrWorkspace } from "../../../src/features/workspace/NmrWorkspace";
 import {
   importClientSigningJson as importClientSigningJsonImpl,
   type ImportedSigningCredential
@@ -106,11 +104,18 @@ import { testResultSchemaId } from "../helpers/result-schema-id";
 import { testJobSpecification } from "../helpers/job-specification";
 import { testCanonicalBase64 } from "../helpers/canonical-base64";
 import type { JobListCursorToken } from "../../../src/api/list-cursor-token";
+import {
+  NmrWorkspace
+} from "../helpers/workspace-ports";
 
 const testProjectRef = (value: string) =>
   projectRef(value);
 const testOperationRef = (value: string) =>
   requireOperationRef("test operation", value);
+const testJobCreateIdentity = (digit: string, operationRef: string) => ({
+  jobRef: requireJobRef("test Job reference", `job:${digit.repeat(32)}`),
+  operationRef: testOperationRef(operationRef)
+});
 const testPrincipalRef = (value: string) =>
   requirePrincipalRef("test principal", value);
 const testJobCancellationOperationRef = (value: string) =>
@@ -130,50 +135,6 @@ const TEST_JOB_REFS = {
   one: requireJobRef("test Job reference", "job:one")
 };
 
-vi.mock("../../../src/api/job-create-operation-ref", () => ({
-  createJobCreateOperationRef: vi.fn()
-}));
-
-vi.mock("../../../src/api/project-list", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../../src/api/project-list")>();
-  return {
-    ...actual,
-    runProjectList: vi.fn(async (): Promise<ProjectListResult> => ({
-      status: "success",
-      httpStatus: 200,
-      response: {
-        schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
-        projects: [
-          { projectRef: testProjectRef("project:alpha") },
-          { projectRef: testProjectRef("project:next") },
-        ],
-        nextCursor: null
-      }
-    }))
-  };
-});
-
-vi.mock("../../../src/api/analysis-kind-list", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../../src/api/analysis-kind-list")>();
-  return {
-    ...actual,
-    runAnalysisKindList: vi.fn(async (request): Promise<AnalysisKindListResult> => ({
-      status: "success",
-      httpStatus: 200,
-      response: {
-        schemaId: ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
-        projectRef: projectRef(new URL(request.signedRequest.url).searchParams.get("project_ref")
-        ),
-        analysisKinds: [
-          { analysisKindRef: testAnalysisKindRef("nmr"), name: "NMR" },
-          { analysisKindRef: testAnalysisKindRef("nmr_short"), name: "NMR short" }
-        ],
-        nextCursor: null
-      }
-    }))
-  };
-});
-
 const RUNTIME_CONFIG = {
   nmrApiOrigin: "https://api.example.test"
 };
@@ -183,10 +144,6 @@ describe("NMR workspace credential and signed workflows", () => {
   beforeEach(() => {
     window.localStorage.clear();
     vi.restoreAllMocks();
-    vi.mocked(createJobCreateOperationRef).mockReset();
-    vi.mocked(createJobCreateOperationRef).mockReturnValue(
-      testOperationRef("operation:one")
-    );
   });
 
   afterEach(() => {
@@ -231,10 +188,19 @@ describe("NMR workspace credential and signed workflows", () => {
   it("does not create a signature until the user verifies authentication", async () => {
     const user = userEvent.setup();
     const signSigningMaterial = vi.fn<typeof signRfc9421SigningMaterial>(signRfc9421SigningMaterial);
+    const runAuthenticationVerification = vi.fn(
+      async (): Promise<AuthenticationVerificationResult> => ({
+        status: "success",
+        httpStatus: 204
+      })
+    );
     render(
       <NmrWorkspace
         runtimeConfig={RUNTIME_CONFIG}
-        workspacePorts={{ signSigningMaterial }}
+        workspacePorts={{
+          signSigningMaterial,
+          runAuthenticationVerification
+        }}
       />
     );
 
@@ -1752,6 +1718,9 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
     const generatedJobRef = (screen.getByLabelText("job_ref") as HTMLInputElement).value;
+    const generatedOperationRef = (
+      screen.getByLabelText("operation_ref") as HTMLInputElement
+    ).value;
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     await waitFor(() => {
@@ -1767,7 +1736,7 @@ describe("NMR workspace credential and signed workflows", () => {
       contentType: "application/json",
       body: JSON.stringify({
         job_ref: generatedJobRef,
-        operation_ref: "operation:one",
+        operation_ref: generatedOperationRef,
         project_ref: "project:alpha",
         analysis_kind_ref: "nmr",
         description: "Proton reference calculation",
@@ -1800,7 +1769,7 @@ describe("NMR workspace credential and signed workflows", () => {
           }),
           body: JSON.stringify({
             job_ref: generatedJobRef,
-            operation_ref: "operation:one",
+            operation_ref: generatedOperationRef,
             project_ref: "project:alpha",
             analysis_kind_ref: "nmr",
             description: "Proton reference calculation",
@@ -2001,9 +1970,9 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("rotates operation identity before editing a completed problem attempt", async () => {
     const user = userEvent.setup();
-    vi.mocked(createJobCreateOperationRef)
-      .mockReturnValueOnce(testOperationRef("operation:one"))
-      .mockReturnValueOnce(testOperationRef("operation:two"));
+    const createJobSubmissionIdentity = vi.fn()
+      .mockReturnValueOnce(testJobCreateIdentity("1", "operation:one"))
+      .mockReturnValueOnce(testJobCreateIdentity("2", "operation:two"));
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
       status: "rejected",
       httpStatus: 409,
@@ -2013,7 +1982,7 @@ describe("NMR workspace credential and signed workflows", () => {
     render(
       <NmrWorkspace
         runtimeConfig={RUNTIME_CONFIG}
-        workspacePorts={{ runJobCreate }}
+        workspacePorts={{ createJobSubmissionIdentity, runJobCreate }}
       />
     );
 
@@ -2042,9 +2011,9 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("rotates a rejected identity when the signing credential changes", async () => {
     const user = userEvent.setup();
-    vi.mocked(createJobCreateOperationRef)
-      .mockReturnValueOnce(testOperationRef("operation:one"))
-      .mockReturnValueOnce(testOperationRef("operation:two"));
+    const createJobSubmissionIdentity = vi.fn()
+      .mockReturnValueOnce(testJobCreateIdentity("1", "operation:one"))
+      .mockReturnValueOnce(testJobCreateIdentity("2", "operation:two"));
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
       status: "rejected",
       httpStatus: 409,
@@ -2054,7 +2023,7 @@ describe("NMR workspace credential and signed workflows", () => {
     render(
       <NmrWorkspace
         runtimeConfig={RUNTIME_CONFIG}
-        workspacePorts={{ runJobCreate }}
+        workspacePorts={{ createJobSubmissionIdentity, runJobCreate }}
       />
     );
 
@@ -2100,13 +2069,16 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await enterJobCreateForm(user, specification);
     const jobRef = (screen.getByLabelText("job_ref") as HTMLInputElement).value;
+    const operationRef = (
+      screen.getByLabelText("operation_ref") as HTMLInputElement
+    ).value;
     const specificationFingerprint = await jobSpecificationFingerprint(
       testJobSpecification(specification)
     );
     observedJob = {
       ...jobItem(jobRef),
       actorRef: testPrincipalRef("principal:user:test-user"),
-      operationRef: testOperationRef("operation:one"),
+      operationRef: testOperationRef(operationRef),
       specificationFingerprint
     };
     await user.click(screen.getByRole("button", { name: "Create job" }));
@@ -2374,9 +2346,9 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("rotates rejected submission identity when refresh removes its project", async () => {
     const user = userEvent.setup();
-    vi.mocked(createJobCreateOperationRef)
-      .mockReturnValueOnce(testOperationRef("operation:one"))
-      .mockReturnValueOnce(testOperationRef("operation:two"));
+    const createJobSubmissionIdentity = vi.fn()
+      .mockReturnValueOnce(testJobCreateIdentity("1", "operation:one"))
+      .mockReturnValueOnce(testJobCreateIdentity("2", "operation:two"));
     let resolveRefresh: ((result: ProjectListResult) => void) | undefined;
     const runProjectList = vi
       .fn<() => Promise<ProjectListResult>>()
@@ -2404,7 +2376,11 @@ describe("NMR workspace credential and signed workflows", () => {
     render(
       <NmrWorkspace
         runtimeConfig={RUNTIME_CONFIG}
-        workspacePorts={{ runProjectList, runJobCreate }}
+        workspacePorts={{
+          createJobSubmissionIdentity,
+          runProjectList,
+          runJobCreate
+        }}
       />
     );
 

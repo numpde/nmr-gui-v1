@@ -13,22 +13,15 @@ import {
   CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES,
   ClientSigningImportError,
   clientSigningDocumentFitsByteLimit,
-  importClientSigningJson,
   type ImportedSigningCredential
 } from "../../auth/client-signing-credential";
-import {
-  browserRememberedSigningCredentialStore
-} from "../../auth/remembered-signing-credential";
 import { redactText } from "../../diagnostics/redaction";
 import {
-  buildRfc9421SigningMaterial,
   requireRfc9421SignedRequest,
-  type Rfc9421SignedRequest,
-  signRfc9421SigningMaterial
+  type Rfc9421SignedRequest
 } from "../../auth/rfc9421-signing";
 import {
   buildAuthenticationVerificationUrl,
-  runAuthenticationVerification,
   type AuthenticationVerificationResult
 } from "../../api/authentication-verification";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
@@ -45,10 +38,7 @@ import {
   PROJECT_LIST_MAX_ITEMS,
   requireJobCreateSpecification
 } from "../../api/contract";
-import {
-  buildJobCancellationUrl,
-  runJobCancellation
-} from "../../api/job-cancellation";
+import { buildJobCancellationUrl } from "../../api/job-cancellation";
 import {
   acceptCancelledJobWithoutReceipt as acceptCancelledJobWithoutReceiptState,
   cancelJobCancellationPreparation as cancelJobCancellationPreparationState,
@@ -114,14 +104,9 @@ import {
 import {
   buildJobCreateUrl,
   buildUnsignedJobCreateBody,
-  runJobCreate,
   type JobCreateResult
 } from "../../api/job-create";
-import { createJobCreateOperationRef } from "../../api/job-create-operation-ref";
-import {
-  createJobRef,
-  type JobRef
-} from "../../api/job-ref";
+import type { JobRef } from "../../api/job-ref";
 import {
   JobDescriptionError,
   type JobDescription,
@@ -130,41 +115,28 @@ import {
 import {
   buildJobDescriptionUpdateUrl,
   buildUnsignedJobDescriptionUpdateBody,
-  runJobDescriptionUpdate,
   type JobDescriptionUpdateResult
 } from "../../api/job-description-update";
 import type { ProjectRef } from "../../api/project-ref";
 import { RequestInputError } from "../../api/request-input-error";
 import {
   buildJobListUrl,
-  runJobList,
   type JobListItem,
   type JobListResult,
   type JobListSuccess
 } from "../../api/job-list";
-import {
-  buildJobReadUrl,
-  runJobRead,
-  type JobReadResult
-} from "../../api/job-read";
-import {
-  buildProjectListUrl,
-  runProjectList,
-  type ProjectListResult
-} from "../../api/project-list";
+import { buildJobReadUrl, type JobReadResult } from "../../api/job-read";
+import { buildProjectListUrl, type ProjectListResult } from "../../api/project-list";
 import {
   buildAnalysisKindListUrl,
-  runAnalysisKindList,
   type AnalysisKindListResult
 } from "../../api/analysis-kind-list";
 import {
   buildJobAnalysisResultListUrl,
-  runJobAnalysisResultList,
   type JobAnalysisResultListResult
 } from "../../api/job-analysis-result-list";
 import {
   buildJobAnalysisResultReadUrl,
-  runJobAnalysisResultRead,
   type JobAnalysisResultReadResult
 } from "../../api/job-analysis-result-read";
 import type { ApiRuntimeConfig } from "../../config/runtime-config";
@@ -227,7 +199,6 @@ import {
   type JobCreateAwaitingWorkflow,
   type JobCreateDraft,
   type JobCreateEditingWorkflow,
-  type JobCreateIdentity,
   type JobCreateRetryDecision,
   type JobCreateSettledWorkflow,
   type JobCreateSigningWorkflow,
@@ -388,6 +359,7 @@ import {
   type ReadDeveloperOwner,
   type ReadFailureContext
 } from "./developer-request-evidence";
+import type { WorkspacePorts } from "./workspace-ports";
 
 function soleItemWhenComplete<T>(
   items: readonly T[],
@@ -399,38 +371,9 @@ function soleItemWhenComplete<T>(
 const SELECTED_JOB_IDENTITY_CONFLICT_MESSAGE =
   "The selected Job was returned with conflicting identity details.";
 
-const DEFAULT_WORKSPACE_PORTS = {
-  importClientSigningJson,
-  rememberedSigningCredentialStore: browserRememberedSigningCredentialStore,
-  buildSigningMaterial: buildRfc9421SigningMaterial,
-  signSigningMaterial: signRfc9421SigningMaterial,
-  runAuthenticationVerification,
-  runJobCreate,
-  runJobDescriptionUpdate,
-  runJobCancellation,
-  runJobList,
-  runJobRead,
-  runProjectList,
-  runAnalysisKindList,
-  runJobAnalysisResultList,
-  runJobAnalysisResultRead
-};
-type WorkspacePorts = Omit<
-  typeof DEFAULT_WORKSPACE_PORTS,
-  "buildSigningMaterial" | "signSigningMaterial"
-> & {
-  buildSigningMaterial: (
-    input: Parameters<typeof buildRfc9421SigningMaterial>[0]
-  ) => ReturnType<typeof buildRfc9421SigningMaterial>;
-  signSigningMaterial: (
-    credential: Parameters<typeof signRfc9421SigningMaterial>[0],
-    material: Parameters<typeof signRfc9421SigningMaterial>[1]
-  ) => ReturnType<typeof signRfc9421SigningMaterial>;
-};
-
 type NmrWorkspaceProps = {
   runtimeConfig: ApiRuntimeConfig;
-  workspacePorts?: Partial<WorkspacePorts>;
+  workspacePorts: WorkspacePorts;
 };
 
 type SigningReadiness = "credential-required" | "https-required" | "ready";
@@ -517,13 +460,6 @@ function credentialImportDraftForSubmission(
   return workflow.draft;
 }
 
-function createJobSubmissionIdentity(): JobCreateIdentity {
-  return {
-    jobRef: createJobRef(),
-    operationRef: createJobCreateOperationRef()
-  };
-}
-
 type ApiSigningCredential = Readonly<
   Omit<ImportedSigningCredential, "principalRef"> & {
     principalRef: PrincipalRef;
@@ -547,7 +483,7 @@ type SignedJsonBodyContext<Method extends "PATCH" | "POST"> = {
 type SignedJobCreateContext = SignedJsonBodyContext<"POST">;
 
 type SigningMaterialContext = {
-  material: Awaited<ReturnType<typeof buildRfc9421SigningMaterial>>;
+  material: Awaited<ReturnType<WorkspacePorts["buildSigningMaterial"]>>;
   renderSecrets: string[];
 };
 
@@ -1088,12 +1024,7 @@ export function NmrWorkspace({
     );
   }
 
-  const ports = useMemo<WorkspacePorts>(
-    () => workspacePorts === undefined
-      ? DEFAULT_WORKSPACE_PORTS
-      : { ...DEFAULT_WORKSPACE_PORTS, ...workspacePorts },
-    [workspacePorts]
-  );
+  const ports = workspacePorts;
 
   function installCredential(imported: ImportedSigningCredential) {
     const credential = admitApiSigningCredential(imported);
@@ -1103,7 +1034,7 @@ export function NmrWorkspace({
       revision: current.revision + 1
     }));
     reviseJobCreateRuntime((current) =>
-      ensureJobCreateRuntimeIdentity(current, createJobSubmissionIdentity)
+      ensureJobCreateRuntimeIdentity(current, ports.createJobSubmissionIdentity)
     );
     return credential;
   }
@@ -1142,7 +1073,7 @@ export function NmrWorkspace({
       resetJobCreateRuntimeForContext(
         current,
         reason,
-        createJobSubmissionIdentity
+        ports.createJobSubmissionIdentity
       )
     );
   }
@@ -1222,7 +1153,7 @@ export function NmrWorkspace({
       editJobCreateDraft(
         current,
         { analysisKindRef: null },
-        createJobSubmissionIdentity
+        ports.createJobSubmissionIdentity
       )
     );
     if (nextProjectRef !== null) {
@@ -1254,7 +1185,7 @@ export function NmrWorkspace({
       editJobCreateDraft(
         current,
         { analysisKindRef: nextAnalysisKindRef },
-        createJobSubmissionIdentity
+        ports.createJobSubmissionIdentity
       )
     );
   }
@@ -1279,7 +1210,7 @@ export function NmrWorkspace({
       editJobCreateDraft(
         current,
         { specification },
-        createJobSubmissionIdentity
+        ports.createJobSubmissionIdentity
       )
     );
   }
@@ -1293,7 +1224,7 @@ export function NmrWorkspace({
       editJobCreateDraft(
         current,
         { description },
-        createJobSubmissionIdentity
+        ports.createJobSubmissionIdentity
       )
     );
   }
@@ -1306,7 +1237,7 @@ export function NmrWorkspace({
     signedRequestLifetimes.cancel("job-create");
     cancelJobCreateObservation();
     replaceJobCreate(
-      startNewJobCreate(candidate, createJobSubmissionIdentity())
+      startNewJobCreate(candidate, ports.createJobSubmissionIdentity())
     );
   }
 
@@ -3323,7 +3254,7 @@ export function NmrWorkspace({
       (candidate.tag !== "not-tracked" && candidate.tag !== "collision") ||
       readJobCreate() !== candidate
     ) return;
-    const nextIdentity = createJobSubmissionIdentity();
+    const nextIdentity = ports.createJobSubmissionIdentity();
     signedRequestLifetimes.cancel("job-create");
     cancelJobCreateObservation();
     replaceJobCreate(

@@ -1,0 +1,150 @@
+import { useMemo, useState } from "react";
+
+import {
+  ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
+  JOB_LIST_RESPONSE_SCHEMA_ID,
+  PROJECT_LIST_RESPONSE_SCHEMA_ID
+} from "../../../src/api/contract";
+import { requireJobRef } from "../../../src/api/job-ref";
+import { requireOperationRef } from "../../../src/api/operation-ref";
+import { importClientSigningJson } from "../../../src/auth/client-signing-credential";
+import type { RememberedSigningCredentialStore } from "../../../src/auth/remembered-signing-credential";
+import {
+  buildRfc9421SigningMaterial,
+  signRfc9421SigningMaterial
+} from "../../../src/auth/rfc9421-signing";
+import type { ApiRuntimeConfig } from "../../../src/config/runtime-config";
+import {
+  NmrWorkspace as RuntimeNmrWorkspace
+} from "../../../src/features/workspace/NmrWorkspace";
+import type { JobCreateIdentity } from "../../../src/features/workspace/job-create-workflow";
+import type { WorkspacePorts } from "../../../src/features/workspace/workspace-ports";
+import { analysisKindRef, projectRef } from "./public-api-refs";
+
+function unavailablePort(name: keyof WorkspacePorts): never {
+  throw new Error(`Test Workspace port is not configured: ${name}`);
+}
+
+function deterministicJobSubmissionIdentity(): () => JobCreateIdentity {
+  let sequence = 0;
+  return () => {
+    sequence += 1;
+    return {
+      jobRef: requireJobRef(
+        "test Job reference",
+        `job:${sequence.toString(16).padStart(32, "0")}`
+      ),
+      operationRef: requireOperationRef(
+        "test operation reference",
+        `operation:${sequence}`
+      )
+    };
+  };
+}
+
+function inertCredentialStore(): RememberedSigningCredentialStore {
+  let snapshot: Awaited<ReturnType<RememberedSigningCredentialStore["read"]>> = {
+    revision: 0,
+    remembered: null
+  };
+  return {
+    read: async () => snapshot,
+    replace: async (expectedRevision, remembered) => {
+      if (expectedRevision !== snapshot.revision) {
+        return { kind: "conflict", snapshot };
+      }
+      snapshot = {
+        revision: snapshot.revision + 1,
+        remembered
+      };
+      return {
+        kind: "replaced",
+        snapshot
+      };
+    }
+  };
+}
+
+function baseTestWorkspacePorts(): WorkspacePorts {
+  return {
+    importClientSigningJson,
+    rememberedSigningCredentialStore: inertCredentialStore(),
+    buildSigningMaterial: buildRfc9421SigningMaterial,
+    signSigningMaterial: signRfc9421SigningMaterial,
+    createJobSubmissionIdentity: deterministicJobSubmissionIdentity(),
+    runProjectList: async () => ({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: PROJECT_LIST_RESPONSE_SCHEMA_ID,
+        projects: [
+          { projectRef: projectRef("project:alpha") },
+          { projectRef: projectRef("project:next") }
+        ],
+        nextCursor: null
+      }
+    }),
+    runAnalysisKindList: async (request) => ({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
+        projectRef: projectRef(
+          new URL(request.signedRequest.url).searchParams.get("project_ref")
+        ),
+        analysisKinds: [
+          { analysisKindRef: analysisKindRef("nmr"), name: "NMR" },
+          { analysisKindRef: analysisKindRef("nmr_short"), name: "NMR short" }
+        ],
+        nextCursor: null
+      }
+    }),
+    runAuthenticationVerification: async () =>
+      unavailablePort("runAuthenticationVerification"),
+    runJobCreate: async () => unavailablePort("runJobCreate"),
+    runJobDescriptionUpdate: async () =>
+      unavailablePort("runJobDescriptionUpdate"),
+    runJobCancellation: async () => unavailablePort("runJobCancellation"),
+    runJobList: async (request) => ({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: JOB_LIST_RESPONSE_SCHEMA_ID,
+        projectRef: projectRef(
+          new URL(request.signedRequest.url).searchParams.get("project_ref")
+        ),
+        jobs: [],
+        nextCursor: null
+      }
+    }),
+    runJobRead: async () => unavailablePort("runJobRead"),
+    runJobAnalysisResultList: async () =>
+      unavailablePort("runJobAnalysisResultList"),
+    runJobAnalysisResultRead: async () =>
+      unavailablePort("runJobAnalysisResultRead")
+  };
+}
+
+export function testWorkspacePorts(): WorkspacePorts {
+  return Object.freeze(baseTestWorkspacePorts());
+}
+
+export function NmrWorkspace({
+  runtimeConfig,
+  workspacePorts = {}
+}: {
+  runtimeConfig: ApiRuntimeConfig;
+  workspacePorts?: Partial<WorkspacePorts>;
+}) {
+  const [basePorts] = useState(testWorkspacePorts);
+  const ports = useMemo(
+    () => Object.freeze({ ...basePorts, ...workspacePorts }),
+    [basePorts, workspacePorts]
+  );
+  return (
+    <RuntimeNmrWorkspace
+      runtimeConfig={runtimeConfig}
+      workspacePorts={ports}
+    />
+  );
+}

@@ -5,6 +5,7 @@ import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { mountApplication } from "../../../src/bootstrap";
+import { testWorkspacePorts } from "../helpers/workspace-ports";
 
 const mountedRoots: Array<{ container: HTMLElement; root: Root }> = [];
 
@@ -14,7 +15,7 @@ async function mount(): Promise<HTMLElement> {
 
   let root: Root;
   await act(async () => {
-    root = mountApplication(container);
+    root = mountApplication(container, testWorkspacePorts());
   });
   mountedRoots.push({ container, root: root! });
   return container;

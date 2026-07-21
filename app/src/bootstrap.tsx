@@ -3,8 +3,9 @@ import { createRoot, type Root } from "react-dom/client";
 
 import { App } from "./App";
 import { readRuntimeConfig, type RuntimeConfig } from "./config/runtime-config";
+import type { WorkspacePorts } from "./features/workspace/workspace-ports";
 
-function applicationContent() {
+function applicationContent(workspacePorts: WorkspacePorts) {
   let runtimeConfig: RuntimeConfig;
   try {
     runtimeConfig = readRuntimeConfig();
@@ -28,13 +29,16 @@ function applicationContent() {
 
   return (
     <StrictMode>
-      <App runtimeConfig={runtimeConfig} />
+      <App runtimeConfig={runtimeConfig} workspacePorts={workspacePorts} />
     </StrictMode>
   );
 }
 
-export function mountApplication(rootElement: HTMLElement): Root {
+export function mountApplication(
+  rootElement: HTMLElement,
+  workspacePorts: WorkspacePorts
+): Root {
   const root = createRoot(rootElement);
-  root.render(applicationContent());
+  root.render(applicationContent(workspacePorts));
   return root;
 }
