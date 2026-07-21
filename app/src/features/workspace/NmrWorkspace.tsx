@@ -3610,10 +3610,7 @@ export function NmrWorkspace({
   return (
     <section className="diagnostic-panel" aria-labelledby="app-title">
       <div className="diagnostic-main">
-        <div>
-          <p className="eyebrow">NMR API v1</p>
-          <h1 id="app-title">NMR workspace</h1>
-        </div>
+        <h1 id="app-title">NMR workspace</h1>
         <form
           className="credential-form"
           aria-label="Credential"

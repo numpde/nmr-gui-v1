@@ -67,14 +67,6 @@ select {
   min-width: 0;
 }
 
-.eyebrow {
-  margin: 0 0 8px;
-  color: #57616a;
-  font-size: 0.875rem;
-  font-weight: 700;
-  text-transform: uppercase;
-}
-
 h1 {
   font-size: 2.25rem;
   line-height: 1.1;
