@@ -59,21 +59,8 @@ export function useDeveloperRequestLedger<Snapshot extends OwnedSnapshot>(
   const nextRequestRunId = useRef(0);
   const {
     state: history,
-    read: readHistory,
     revise: reviseHistory
   } = usePublishedState<readonly DeveloperRequestHistoryEntry<Snapshot>[]>([]);
-  const {
-    state: focusedRequestRunId,
-    read: readFocusedRequestRunId,
-    publish: focus
-  } = usePublishedState<number | null>(null);
-
-  function readFocusedRequest() {
-    const requestRunId = readFocusedRequestRunId();
-    return requestRunId === null
-      ? undefined
-      : readHistory().find((entry) => entry.requestRunId === requestRunId);
-  }
 
   function begin<Owner extends Snapshot["owner"]>(
     owner: Owner
@@ -87,10 +74,6 @@ export function useDeveloperRequestLedger<Snapshot extends OwnedSnapshot>(
     reviseHistory((current) =>
       retainDeveloperRequest(current, run, snapshot, now)
     );
-    const focusedRunId = readFocusedRequestRunId();
-    if (focusedRunId === null || run.requestRunId > focusedRunId) {
-      focus(run.requestRunId);
-    }
   }
 
   function revise(
@@ -109,26 +92,10 @@ export function useDeveloperRequestLedger<Snapshot extends OwnedSnapshot>(
     )));
   }
 
-  function clearFocusWhen(predicate: (snapshot: Snapshot) => boolean) {
-    const focused = readFocusedRequest();
-    if (
-      focused === undefined ||
-      predicate(focused.snapshot)
-    ) focus(null);
-  }
-
-  const focusedRequest = focusedRequestRunId === null
-    ? undefined
-    : history.find((entry) => entry.requestRunId === focusedRequestRunId);
-
   return {
     history,
-    focusedRequest,
     begin,
     publish,
-    revise,
-    readFocusedRequest,
-    clearFocus: () => focus(null),
-    clearFocusWhen
+    revise
   };
 }

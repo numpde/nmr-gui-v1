@@ -755,13 +755,9 @@ export function NmrWorkspace({
   const [signedRequestLifetimes] = useState(createRequestLifetimeRegistry);
   const {
     history: developerRequestHistory,
-    focusedRequest: focusedDeveloperRequest,
     begin: beginDeveloperRequestRun,
     publish: publishDeveloperSnapshot,
-    revise: revisePublishedDeveloperSnapshot,
-    readFocusedRequest: readFocusedDeveloperRequest,
-    clearFocus: clearDeveloperRequestFocus,
-    clearFocusWhen: clearDeveloperRequestFocusWhen
+    revise: revisePublishedDeveloperSnapshot
   } = useDeveloperRequestLedger<DeveloperSnapshot>();
   function beginSignedRequest<Owner extends SignedRequestOwner>(
     owner: Owner
@@ -962,23 +958,6 @@ export function NmrWorkspace({
     return true;
   }
 
-  function publishCancellationAndClearDetails(workflow?: JobCancellationState) {
-    reviseJobCancellationRuntime((current) =>
-      workflow === undefined
-        ? current
-        : transitionJobCancellationRuntime(current, workflow)
-    );
-    clearDeveloperRequestFocusWhen(
-      (snapshot) => snapshot.owner === "job-cancellation"
-    );
-  }
-
-  function publishCancellationObservation(workflow: JobCancellationState) {
-    reviseJobCancellationRuntime((current) =>
-      transitionJobCancellationRuntime(current, workflow)
-    );
-  }
-
   type JobCreateReplacement =
     | JobCreateEditingWorkflow
     | ((workflow: JobCreateWorkflow) => JobCreateEditingWorkflow);
@@ -1014,16 +993,13 @@ export function NmrWorkspace({
     );
   }
 
-  function replaceJobCreateAndClearDetails(
+  function replaceJobCreate(
     replacement: JobCreateReplacement
   ) {
     reviseJobCreateRuntime((current) =>
       replaceJobCreateRuntime(
         resolveJobCreateReplacement(current.workflow, replacement)
       )
-    );
-    clearDeveloperRequestFocusWhen(
-      (snapshot) => snapshot.owner === "job-create"
     );
   }
 
@@ -1153,36 +1129,22 @@ export function NmrWorkspace({
     publishJobList({ status: "idle" });
     publishSelectedJobState(undefined);
     publishSelectedJobRead({ status: "idle" });
-    const nextDescriptionRuntime = reviseJobDescriptionUpdateRuntime((current) =>
+    reviseJobDescriptionUpdateRuntime((current) =>
       resetJobDescriptionUpdateRuntimeForContext(current, reason)
     );
     publishAnalysisResults({ status: "idle" });
     publishAnalysisResultRead({ status: "idle" });
-    const nextCancellationRuntime = reviseJobCancellationRuntime((current) =>
+    reviseJobCancellationRuntime((current) =>
       resetJobCancellationRuntimeForContext(current, reason)
     );
     publishJobCreateObservation({ status: "idle" });
-    const nextJobCreateRuntime = reviseJobCreateRuntime((current) =>
+    reviseJobCreateRuntime((current) =>
       resetJobCreateRuntimeForContext(
         current,
         reason,
         createJobSubmissionIdentity
       )
     );
-    const focused = readFocusedDeveloperRequest();
-    if (
-      focused === undefined ||
-      !(
-        (focused.snapshot.owner === "job-cancellation" &&
-          jobCancellationHasTabLocalRecovery(nextCancellationRuntime.workflow)) ||
-        (focused.snapshot.owner === "job-create" &&
-          jobCreateHasTabLocalRecovery(nextJobCreateRuntime.workflow)) ||
-        (focused.snapshot.owner === "job-description-update" &&
-          jobDescriptionUpdateHasTabLocalRecovery(nextDescriptionRuntime.workflow))
-      )
-    ) {
-      clearDeveloperRequestFocus();
-    }
   }
 
   useEffect(() => {
@@ -1201,7 +1163,7 @@ export function NmrWorkspace({
       observation
     );
     if (reconciled === jobCancellation) return;
-    publishCancellationObservation(reconciled);
+    publishJobCancellation(reconciled);
   }, [apiClient.origin, credential, credentialRevision, jobCancellation, jobList, projectRef]);
 
   useLayoutEffect(() => {
@@ -1255,18 +1217,8 @@ export function NmrWorkspace({
       dismissJobCancellationConfirmation(readJobCancellation())
     );
     publishAnalysisKindDiscovery({ status: "idle" });
-    clearDeveloperRequestFocusWhen(
-      (snapshot) => [
-        "analysis-kind-list",
-        "job-list",
-        "job-read",
-        "job-description-update",
-        "result-list",
-        "result-read"
-      ].includes(snapshot.owner)
-    );
     publishProjectSelection(target);
-    replaceJobCreateAndClearDetails((current) =>
+    replaceJobCreate((current) =>
       editJobCreateDraft(
         current,
         { analysisKindRef: null },
@@ -1298,7 +1250,7 @@ export function NmrWorkspace({
       return;
     }
     signedRequestLifetimes.cancel("job-create");
-    replaceJobCreateAndClearDetails((current) =>
+    replaceJobCreate((current) =>
       editJobCreateDraft(
         current,
         { analysisKindRef: nextAnalysisKindRef },
@@ -1323,7 +1275,7 @@ export function NmrWorkspace({
       return;
     }
     signedRequestLifetimes.cancel("job-create");
-    replaceJobCreateAndClearDetails((current) =>
+    replaceJobCreate((current) =>
       editJobCreateDraft(
         current,
         { specification },
@@ -1337,7 +1289,7 @@ export function NmrWorkspace({
       return;
     }
     signedRequestLifetimes.cancel("job-create");
-    replaceJobCreateAndClearDetails((current) =>
+    replaceJobCreate((current) =>
       editJobCreateDraft(
         current,
         { description },
@@ -1353,7 +1305,7 @@ export function NmrWorkspace({
     ) return;
     signedRequestLifetimes.cancel("job-create");
     cancelJobCreateObservation();
-    replaceJobCreateAndClearDetails(
+    replaceJobCreate(
       startNewJobCreate(candidate, createJobSubmissionIdentity())
     );
   }
@@ -1600,9 +1552,6 @@ export function NmrWorkspace({
         message: "Enter a valid HTTPS signing credential before verifying authentication."
       });
       signedRequestLifetimes.cancel("authentication-verification");
-      clearDeveloperRequestFocusWhen(
-        (snapshot) => snapshot.owner === "authentication-verification"
-      );
       return;
     }
 
@@ -2365,12 +2314,6 @@ export function NmrWorkspace({
     );
     publishAnalysisResults({ status: "idle" });
     publishAnalysisResultRead({ status: "idle" });
-    clearDeveloperRequestFocusWhen(
-      (snapshot) =>
-        snapshot.owner === "job-description-update" ||
-        snapshot.owner === "result-list" ||
-        snapshot.owner === "result-read"
-    );
     return true;
   }
 
@@ -2524,7 +2467,7 @@ export function NmrWorkspace({
     const authority = readJobCancellationAuthority();
     const next = beginAdmittedJobCancellation(authority, target);
     if (next === undefined) return;
-    publishCancellationAndClearDetails(next);
+    publishJobCancellation(next);
   }
 
   function keepSelectedJob(candidate: JobCancellationState) {
@@ -2562,8 +2505,6 @@ export function NmrWorkspace({
       credentialForRequest,
       currentApiClient.origin
     );
-    const retrying = jobCancellationIsRetry(preparing);
-    if (!retrying) publishCancellationAndClearDetails();
     const failPreparation = (initialMessage: string, retryMessage: string) => {
       publishJobCancellation(recordJobCancellationPreparationFailure(
         preparing,
@@ -2744,9 +2685,6 @@ export function NmrWorkspace({
           "The earlier cancellation remains unconfirmed; its retry could not be prepared."
         );
       }
-      if (!retrying && handoff === null) {
-        publishCancellationAndClearDetails();
-      }
     } finally {
       releaseSignedRequest(request);
     }
@@ -2757,14 +2695,9 @@ export function NmrWorkspace({
       candidate.status !== "preparing" ||
       readJobCancellation() !== candidate
     ) return;
-    const retrying = jobCancellationIsRetry(candidate);
     signedRequestLifetimes.cancel("job-cancellation");
     const cancelled = cancelJobCancellationPreparationState(candidate);
-    if (!retrying) {
-      publishCancellationAndClearDetails(cancelled);
-    } else {
-      publishJobCancellation(cancelled);
-    }
+    publishJobCancellation(cancelled);
   }
 
   function stopWaitingForJobCancellation(candidate: JobCancellationState) {
@@ -2815,7 +2748,7 @@ export function NmrWorkspace({
       candidate,
       observation
     );
-    publishCancellationObservation(accepted);
+    publishJobCancellation(accepted);
   }
 
   function resumeTrackingJobCancellation(candidate: JobCancellationState) {
@@ -3036,7 +2969,7 @@ export function NmrWorkspace({
         projectRef: admission.scope.projectRef
       });
     } catch (error) {
-      replaceJobCreateAndClearDetails((current) =>
+      replaceJobCreate((current) =>
         recordJobCreatePreparationFailure(
           current,
           safeJobCreateActionError(error)
@@ -3234,9 +3167,6 @@ export function NmrWorkspace({
   function cancelJobCreateObservation() {
     signedRequestLifetimes.cancel("job-create-observation");
     publishJobCreateObservation({ status: "idle" });
-    clearDeveloperRequestFocusWhen(
-      (snapshot) => snapshot.owner === "job-create-observation"
-    );
   }
 
   async function checkJobCreateReference(
@@ -3396,7 +3326,7 @@ export function NmrWorkspace({
     const nextIdentity = createJobSubmissionIdentity();
     signedRequestLifetimes.cancel("job-create");
     cancelJobCreateObservation();
-    replaceJobCreateAndClearDetails(
+    replaceJobCreate(
       startDifferentJobCreate(candidate, nextIdentity)
     );
   }
@@ -3743,7 +3673,6 @@ export function NmrWorkspace({
         credentialImportOpen={credentialImportOpen}
         verboseLogging={verboseLogging}
         developerRequestHistory={developerRequestHistory}
-        focusedDeveloperRequest={focusedDeveloperRequest}
         onVerifyAuthentication={() => void verifyAuthentication()}
         onProjectRefChange={selectDiscoveredProject}
         onAnalysisKindRefChange={selectAnalysisKind}
@@ -3803,7 +3732,7 @@ export function NmrWorkspace({
             jobCancellation.status === "not-tracked" &&
             readJobCancellation() === jobCancellation
           ) {
-            publishCancellationAndClearDetails({ status: "idle" });
+            publishJobCancellation({ status: "idle" });
           }
         }}
         onRefreshResults={() => {
@@ -3874,7 +3803,6 @@ function WorkspacePanel({
   credentialImportOpen,
   verboseLogging,
   developerRequestHistory,
-  focusedDeveloperRequest,
   onVerifyAuthentication,
   onProjectRefChange,
   onAnalysisKindRefChange,
@@ -3945,7 +3873,6 @@ function WorkspacePanel({
   credentialImportOpen: boolean;
   verboseLogging: boolean;
   developerRequestHistory: readonly DeveloperRequestHistoryEntry<DeveloperSnapshot>[];
-  focusedDeveloperRequest: DeveloperRequestHistoryEntry<DeveloperSnapshot> | undefined;
   onVerifyAuthentication: () => void;
   onProjectRefChange: (target: ProjectSelectionTarget) => void;
   onAnalysisKindRefChange: (target: AnalysisKindSelectionTarget) => void;
@@ -3996,10 +3923,8 @@ function WorkspacePanel({
   onRunJobCreate: () => void;
   onVerboseLoggingChange: (enabled: boolean) => void;
 }) {
-  const currentDeveloperRequestRunId = focusedDeveloperRequest?.requestRunId;
-  const earlierDeveloperRequests = developerRequestHistory.filter(
-    (entry) => entry.requestRunId !== currentDeveloperRequestRunId
-  );
+  const latestDeveloperRequest = developerRequestHistory[0];
+  const earlierDeveloperRequests = developerRequestHistory.slice(1);
   const jobCreateNotTrackedOriginMatches =
     jobCreate.tag !== "not-tracked" ||
     new URL(jobCreate.attempt.url).origin === apiOrigin;
@@ -4576,14 +4501,14 @@ function WorkspacePanel({
           <label className="preview-block">
             <span>
               Latest request and response details
-              {focusedDeveloperRequest === undefined ? null : (
-                <> · <RelativeTime timestamp={focusedDeveloperRequest.startedAt} /></>
+              {latestDeveloperRequest === undefined ? null : (
+                <> · <RelativeTime timestamp={latestDeveloperRequest.startedAt} /></>
               )}
             </span>
             <textarea
               readOnly
               aria-label="Request and response details"
-              value={developerSnapshotText(focusedDeveloperRequest?.snapshot ?? null)}
+              value={developerSnapshotText(latestDeveloperRequest?.snapshot ?? null)}
             />
           </label>
           <section

@@ -376,7 +376,7 @@ export function developerSnapshotText(
   snapshot: DeveloperSnapshot | null
 ): string {
   if (snapshot === null) {
-    return "The current action has not produced signed request details.";
+    return "No signed request details are retained in this tab.";
   }
   return JSON.stringify(snapshot, null, 2);
 }

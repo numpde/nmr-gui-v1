@@ -212,7 +212,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(
       (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
         .value
-    ).toBe("The current action has not produced signed request details.");
+    ).toBe("No signed request details are retained in this tab.");
 
     const nonInputText = Array.from(container.querySelectorAll("*"))
       .filter((element) => element.tagName !== "INPUT")
@@ -744,9 +744,10 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(signalAbortedAtParentLayout).toBe(true);
     expect(screen.queryByRole("button", { name: "Stop waiting" })).toBeNull();
     expect(screen.getByText("Submission being recovered")).toBeTruthy();
-    expect((
-      screen.getByLabelText("Request and response details") as HTMLTextAreaElement
-    ).value).toBe("The current action has not produced signed request details.");
+    expect(developerRequestSnapshots()[0]).toMatchObject({
+      owner: "job-list",
+      outcome: { kind: "response", status: 200 }
+    });
 
     await act(async () => {
       finishCreate({
@@ -954,7 +955,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(details.value).toContain('"responseStatus": 204');
   });
 
-  it("clears stale verification results when credential inputs change", async () => {
+  it("clears verification state while retaining request diagnostics", async () => {
     const user = userEvent.setup();
     const runAuthenticationVerification = vi.fn(async (): Promise<AuthenticationVerificationResult> => ({
       status: "success",
@@ -975,11 +976,8 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await replaceCredential(user);
 
-    await waitFor(() => {
-      expect(screen.getByText(
-        "The current action has not produced signed request details."
-      )).toBeTruthy();
-    });
+    expect(developerRequestSnapshot("authentication-verification").outcome)
+      .toMatchObject({ kind: "response", status: 204 });
     expect(screen.getByText("Not run")).toBeTruthy();
     expect(screen.queryByText("API authenticated the signed request (204)")).toBeNull();
   });
@@ -1017,11 +1015,9 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 204
     });
 
-    await waitFor(() => {
-      expect(screen.getByText(
-        "The current action has not produced signed request details."
-      )).toBeTruthy();
-    });
+    await waitFor(() => expect(
+      developerRequestSnapshot("authentication-verification").outcome
+    ).toMatchObject({ kind: "client", cause: "stopped-waiting" }));
     expect(screen.getByText("Not run")).toBeTruthy();
     expect(screen.queryByText("API authenticated the signed request (204)")).toBeNull();
   });
@@ -1055,13 +1051,8 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(verificationSignal?.aborted).toBe(true);
     rejectVerification?.(new Error("stale verification failed"));
 
-    await waitFor(() => {
-      expect(screen.getByText(
-        "The current action has not produced signed request details."
-      )).toBeTruthy();
-    });
     const stoppedRequest = screen.getByLabelText(
-      "Earlier request and response details 1"
+      "Request and response details"
     ) as HTMLTextAreaElement;
     expect(stoppedRequest.value).toContain(
       '"owner": "authentication-verification"'
@@ -7251,7 +7242,7 @@ function getCreateJobSection() {
 function developerRequestSnapshots() {
   return [
     screen.getByLabelText("Request and response details"),
-    ...screen.getAllByLabelText(/Earlier request and response details/)
+    ...screen.queryAllByLabelText(/Earlier request and response details/)
   ].map((field) => JSON.parse((field as HTMLTextAreaElement).value));
 }
 

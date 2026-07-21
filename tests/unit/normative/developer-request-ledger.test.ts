@@ -69,7 +69,7 @@ describe("developer request ledger", () => {
     expect(history.at(-1)).toMatchObject({ requestRunId: 3 });
   });
 
-  it("keeps focus on the latest run while an older run settles", () => {
+  it("keeps the latest run first while an older run settles", () => {
     type Snapshot = { owner: string; status: string };
     const { result } = renderHook(() =>
       useDeveloperRequestLedger<Snapshot>(() => "2026-07-16T16:00:00Z")
@@ -83,13 +83,13 @@ describe("developer request ledger", () => {
       result.current.publish({ owner: "first", status: "settled" }, first);
     });
 
-    expect(result.current.focusedRequest?.snapshot.owner).toBe("second");
+    expect(result.current.history[0]?.snapshot.owner).toBe("second");
     expect(result.current.history.find(
       (entry) => entry.snapshot.owner === "first"
     )).toMatchObject({ snapshot: { status: "settled" } });
   });
 
-  it("focuses the latest published evidence, not the latest allocation", () => {
+  it("orders published requests without treating allocation as publication", () => {
     const { result } = renderHook(() =>
       useDeveloperRequestLedger<{ owner: string }>(() => "2026-07-16T16:00:00Z")
     );
@@ -100,14 +100,14 @@ describe("developer request ledger", () => {
       first = result.current.begin("first");
       result.current.publish({ owner: "first" }, first);
     });
-    expect(result.current.focusedRequest?.snapshot.owner).toBe("first");
+    expect(result.current.history[0]?.snapshot.owner).toBe("first");
 
     act(() => {
       second = result.current.begin("second");
       result.current.begin("third");
       result.current.publish({ owner: "second" }, second);
     });
-    expect(result.current.focusedRequest?.snapshot.owner).toBe("second");
+    expect(result.current.history[0]?.snapshot.owner).toBe("second");
   });
 
   it("timestamps a request when its signed handoff is published", () => {
@@ -140,7 +140,6 @@ describe("developer request ledger", () => {
     });
 
     expect(result.current.history).toEqual([]);
-    expect(result.current.focusedRequest).toBeUndefined();
   });
 
   it("rejects details published for a different request owner", () => {
