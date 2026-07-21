@@ -5,7 +5,7 @@ import {
   selectionTarget
 } from "../../../src/features/workspace/selection-target";
 import {
-  projectRequestScope,
+  admittedProjectRequestScope,
   sameProjectRequestScope,
   type ProjectRequestScope
 } from "../../../src/features/workspace/project-request-scope";
@@ -32,12 +32,10 @@ describe("selection-target authority", () => {
       SCOPE.credentialRevision,
       SCOPE.principalRef
     );
-    const projectScope = projectRequestScope(
-      SCOPE.apiOrigin,
-      SCOPE.credentialRevision,
-      SCOPE.principalRef,
-      SCOPE.projectRef
-    );
+    const projectScope = admittedProjectRequestScope(credentialScope, {
+      scope: credentialScope!,
+      selection: SCOPE.projectRef
+    });
     const jobScope = jobRequestScope(
       projectScope!,
       requireJobRef("test Job", "job:one")

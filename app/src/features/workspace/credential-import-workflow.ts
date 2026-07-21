@@ -10,10 +10,6 @@ export type CredentialImportWorkflow =
       draft: string;
     }>;
 
-export function createCredentialImportWorkflow(): CredentialImportWorkflow {
-  return { status: "editing", draft: "" };
-}
-
 export function openCredentialImport(): CredentialImportWorkflow {
   return { status: "editing", draft: "" };
 }
