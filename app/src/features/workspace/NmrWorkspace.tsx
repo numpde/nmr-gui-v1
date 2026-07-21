@@ -293,6 +293,7 @@ import {
   recordUnconfirmedJobDescriptionUpdate,
   resumeTrackingJobDescriptionUpdate,
   stopTrackingJobDescriptionUpdate,
+  type JobDescriptionRecovery,
   type JobDescriptionUpdateAuthority,
   type JobDescriptionUpdateState
 } from "./job-description-update-workflow";
@@ -430,10 +431,6 @@ type JobDescriptionNotTracked = Extract<
   JobDescriptionUpdateState,
   { status: "not-tracked" }
 >;
-type JobDescriptionRecovery =
-  | JobDescriptionUnconfirmed
-  | JobDescriptionNotTracked;
-
 type AuthenticationVerificationState =
   | { status: "idle" }
   | { status: "running" }
@@ -1866,7 +1863,12 @@ export function NmrWorkspace({
             if (freshJob !== undefined) {
               const observedUpdate = observeJobDescriptionUpdate(
                 descriptionUpdate,
-                freshJob.jobRef,
+                {
+                  apiOrigin: scope.apiOrigin,
+                  actorRef: scope.principalRef,
+                  projectRef: scope.projectRef,
+                  jobRef: freshJob.jobRef
+                },
                 freshJob.description
               );
               reviseJobDescriptionUpdateRuntime((current) =>
@@ -3956,12 +3958,26 @@ function WorkspacePanel({
       jobDescriptionUpdate.status === "not-tracked"
       ? jobDescriptionUpdate
       : null;
-  const canResumeDescriptionTracking =
-    descriptionRecovery?.status === "not-tracked" &&
+  const selectedDescriptionRecovery =
+    descriptionRecovery !== null &&
+    selectedJobState !== undefined &&
     jobDescriptionUpdateAuthorityMatches(
       descriptionRecovery,
       descriptionAuthority
-    );
+    )
+      ? descriptionRecovery
+      : null;
+  const selectedNonRecoveryDescriptionUpdate =
+    selectedJobState !== undefined &&
+    descriptionRecovery === null &&
+    jobDescriptionUpdate.status !== "idle" &&
+    jobDescriptionUpdate.jobRef === selectedJobState.target.selection
+      ? jobDescriptionUpdate
+      : null;
+  const selectedDescriptionUpdate =
+    selectedDescriptionRecovery ?? selectedNonRecoveryDescriptionUpdate;
+  const canResumeDescriptionTracking =
+    selectedDescriptionRecovery?.status === "not-tracked";
   const jobListRefresh = jobListRefreshAdmission(
     jobList,
     jobDescriptionUpdate,
@@ -4338,7 +4354,7 @@ function WorkspacePanel({
           onRetry={onRunJobList}
         />
         {descriptionRecovery !== null &&
-        descriptionRecovery.jobRef !== selectedJobRef ? (
+        selectedDescriptionRecovery === null ? (
           <JobDescriptionRecoveryPanel
             state={descriptionRecovery}
             canResume={canResumeDescriptionTracking}
@@ -4361,7 +4377,7 @@ function WorkspacePanel({
             key={selectedJobState.target.selection}
             selectedJob={selectedJobState}
             readState={selectedJobRead}
-            updateState={jobDescriptionUpdate}
+            updateState={selectedDescriptionUpdate}
             updateDisabled={descriptionUpdateStart.status === "blocked"}
             onUpdate={onUpdateJobDescription}
             onCancelPreparation={onCancelJobDescriptionPreparation}
@@ -5567,7 +5583,10 @@ function SelectedJobDetails({
 }: {
   selectedJob: SelectedJob;
   readState: SelectedJobReadState;
-  updateState: JobDescriptionUpdateState;
+  updateState: Exclude<
+    JobDescriptionUpdateState,
+    { status: "idle" }
+  > | null;
   updateDisabled: boolean;
   onUpdate: (description: string) => void;
   onCancelPreparation: (
@@ -5579,7 +5598,6 @@ function SelectedJobDetails({
   onDiscardRecovery: (candidate: JobDescriptionNotTracked) => void;
   onRead: () => void;
 }) {
-  const selectedJobRef = selectedJob.target.selection;
   const snapshot = selectedJob.snapshot;
   const relevantRead = readState.status !== "idle" &&
       sameJobSelectionTarget(readState.target, selectedJob.target)
@@ -5602,10 +5620,7 @@ function SelectedJobDetails({
     baselineRef.current = currentDescription;
   }, [currentDescription]);
 
-  const relevantUpdate = updateState.status !== "idle" &&
-      updateState.jobRef === selectedJobRef
-    ? updateState
-    : null;
+  const relevantUpdate = updateState;
   const unconfirmed = relevantUpdate?.status === "unconfirmed"
     ? relevantUpdate
     : null;

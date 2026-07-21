@@ -4118,6 +4118,71 @@ describe("NMR workspace credential and signed workflows", () => {
     )).toBeTruthy();
   });
 
+  it("keeps stopped description recovery separate from another authority's Job", async () => {
+    const user = userEvent.setup();
+    const sameJobRef = "job:same";
+    const runJobList = vi.fn(async (request: SignedJobListRequest):
+      Promise<JobListResult> => {
+      const requestedProject = new URL(request.signedRequest.url)
+        .searchParams.get("project_ref") ?? "";
+      const project = testProjectRef(requestedProject);
+      return {
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse(requestedProject, [{
+          ...jobItem(sameJobRef),
+          projectRef: project,
+          description: requireJobDescription(
+            "authority-specific description",
+            requestedProject === "project:alpha"
+              ? "Alpha description"
+              : "Next description"
+          )
+        }])
+      };
+    });
+    const runJobDescriptionUpdate = vi.fn(
+      async (): Promise<JobDescriptionUpdateResult> => ({
+        status: "unconfirmed",
+        cause: "network-error",
+        message: "The description outcome is unknown."
+      })
+    );
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobDescriptionUpdate
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await screen.findByLabelText(/job:same/));
+    const editor = screen.getByLabelText("Human description");
+    await user.clear(editor);
+    await user.type(editor, "Unconfirmed edit");
+    await user.click(screen.getByRole("button", { name: "Save description" }));
+    await user.click(await screen.findByRole("button", {
+      name: "Stop tracking description update"
+    }));
+
+    await user.selectOptions(projectScopeSelect(), "project:next");
+    await user.click(await screen.findByLabelText(/job:same/));
+
+    const details = screen.getByRole("region", { name: "Selected Job details" });
+    expect(within(details).getByDisplayValue("Next description")).toBeTruthy();
+    expect(within(details).queryByText(
+      "This description update is no longer tracked. Its original outcome remains unknown."
+    )).toBeNull();
+    const recovery = screen.getByRole("region", {
+      name: "Description update recovery"
+    });
+    expect(within(recovery).getByText("project:alpha")).toBeTruthy();
+    expect(within(recovery).getByText(
+      "This description update is no longer tracked. Its original outcome remains unknown."
+    )).toBeTruthy();
+    expect((within(recovery).getByRole("button", {
+      name: "Resume tracking description update"
+    }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("records stopped waiting when an origin change aborts a description handoff", async () => {
     const user = userEvent.setup();
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({

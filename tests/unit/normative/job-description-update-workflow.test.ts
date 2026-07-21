@@ -18,7 +18,8 @@ import {
   resetJobDescriptionUpdateForContextChange,
   resumeTrackingJobDescriptionUpdate,
   stopTrackingJobDescriptionUpdate,
-  type JobDescriptionUpdateAttempt
+  type JobDescriptionUpdateAttempt,
+  type JobDescriptionUpdateTarget
 } from "../../../src/features/workspace/job-description-update-workflow";
 import {
   createJobDescriptionUpdateRuntime,
@@ -28,13 +29,18 @@ import {
   resetJobDescriptionUpdateRuntimeForContext,
   transitionJobDescriptionUpdateRuntime
 } from "../../../src/features/workspace/job-description-update-runtime";
-
 const ATTEMPT: JobDescriptionUpdateAttempt = {
   apiOrigin: "https://api.example.test",
   actorRef: "principal:one",
   projectRef: projectRef("project:alpha"),
   jobRef: requireJobRef("Test Job", "job:first"),
   description: requireJobDescription("Test description", "Updated description")
+};
+const TARGET: JobDescriptionUpdateTarget = {
+  apiOrigin: ATTEMPT.apiOrigin,
+  actorRef: ATTEMPT.actorRef,
+  projectRef: ATTEMPT.projectRef,
+  jobRef: ATTEMPT.jobRef
 };
 
 function initialHandoff(mutationRunId = 1) {
@@ -78,7 +84,7 @@ describe("Job-description update workflow", () => {
     });
     expect(observeJobDescriptionUpdate(
       retry,
-      ATTEMPT.jobRef,
+      TARGET,
       ATTEMPT.description
     )).toEqual({
       status: "observed",
@@ -93,19 +99,24 @@ describe("Job-description update workflow", () => {
     );
     expect(observeJobDescriptionUpdate(
       retry,
-      ATTEMPT.jobRef,
+      TARGET,
       otherDescription
     )).toBe(retry);
     expect(observeJobDescriptionUpdate({
       status: "saved",
       jobRef: ATTEMPT.jobRef,
       description: ATTEMPT.description
-    }, ATTEMPT.jobRef, otherDescription)).toEqual({
+    }, TARGET, otherDescription)).toEqual({
       status: "observed",
       jobRef: ATTEMPT.jobRef,
       message:
         "Refresh verified a different current description. You can edit that value now."
     });
+    expect(observeJobDescriptionUpdate(
+      retry,
+      { ...TARGET, projectRef: projectRef("project:other") },
+      ATTEMPT.description
+    )).toBe(retry);
   });
 
   it("does not manufacture uncertainty before request handoff", () => {

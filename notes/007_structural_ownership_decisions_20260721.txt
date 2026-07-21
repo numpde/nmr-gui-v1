@@ -127,3 +127,17 @@ originating target in the resulting state. Callers use the same target-equality
 predicate when deciding whether observations belong to one selection. Scope
 changes continue to clear selected state through the Workspace transition; the
 view key therefore remains the Job reference and does not mirror scope identity.
+
+2026-07-22: Description recovery remains attached to mutation authority
+------------------------------------------------------------------------
+
+An unconfirmed or stopped description update belongs to the API origin,
+principal, Project, and Job that admitted its request. The Workspace compares
+that retained authority with the current selected-Job authority once. Matching
+recovery may appear with the selected Job; non-matching recovery remains a
+separate panel that names its original scope and cannot be resumed there.
+
+A Jobs response may resolve unconfirmed recovery only when its captured request
+target has the same authority. Resolved feedback remains intentionally local to
+the current selection and is cleared before any selection or authority change;
+it does not retain another copy of mutation scope.
