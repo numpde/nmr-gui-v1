@@ -774,8 +774,6 @@ export function NmrWorkspace({
     focusedRequest: focusedDeveloperRequest,
     begin: beginDeveloperRequestRun,
     publish: publishDeveloperSnapshot,
-    publishOrClear: publishDeveloperSnapshotOrClear,
-    discardPending: discardPendingDeveloperRequest,
     revise: revisePublishedDeveloperSnapshot,
     readFocusedRequest: readFocusedDeveloperRequest,
     clearFocus: clearDeveloperRequestFocus,
@@ -788,17 +786,11 @@ export function NmrWorkspace({
       ...beginDeveloperRequestRun(owner),
       lease: signedRequestLifetimes.begin(owner)
     });
-    request.lease.signal.addEventListener(
-      "abort",
-      () => discardPendingDeveloperRequest(request),
-      { once: true }
-    );
     return request;
   }
   function releaseSignedRequest(
     request: SignedRequestRun<SignedRequestOwner>
   ) {
-    discardPendingDeveloperRequest(request);
     signedRequestLifetimes.releaseController(request.lease);
   }
   function settleDeveloperRequestWhenAborted<
@@ -859,7 +851,7 @@ export function NmrWorkspace({
       );
     }
   }
-  function publishPendingDeveloperSnapshot<Owner extends SignedRequestOwner>(
+  function publishRequestHandoff<Owner extends SignedRequestOwner>(
     snapshot: DeveloperSnapshot<Owner>,
     request: SignedRequestRun<Owner>
   ) {
@@ -872,18 +864,6 @@ export function NmrWorkspace({
   ) {
     publishDeveloperSnapshot(freezeDeveloperSnapshot(snapshot), request);
   }
-  function publishSignedRequestSnapshotOrClear<
-    Owner extends SignedRequestOwner
-  >(
-    snapshot: DeveloperSnapshot<Owner> | null,
-    request: SignedRequestRun<Owner>
-  ) {
-    publishDeveloperSnapshotOrClear(
-      snapshot === null ? null : freezeDeveloperSnapshot(snapshot),
-      request
-    );
-  }
-
   async function executeSignedRead<
     Owner extends ReadDeveloperOwner,
     Result extends { status: string }
@@ -923,7 +903,7 @@ export function NmrWorkspace({
         signed,
         sensitiveQueryNames
       );
-      publishPendingDeveloperSnapshot(requestSnapshot, request);
+      publishRequestHandoff(requestSnapshot, request);
       failureContext = { snapshot: requestSnapshot, phase: "port" };
       const result = await invoke(signed, lease.signal);
       failureContext = {
@@ -945,12 +925,12 @@ export function NmrWorkspace({
     } catch (error) {
       if (!requestIsCurrent()) return;
       fail(failureContext?.phase ?? "preparation", error);
-      publishSignedRequestSnapshotOrClear(
-        failureContext === null
-          ? null
-          : developerSnapshotFromReadFailure(failureContext),
-        request
-      );
+      if (failureContext !== null) {
+        publishSignedRequestSnapshot(
+          developerSnapshotFromReadFailure(failureContext),
+          request
+        );
+      }
     } finally {
       releaseSignedRequest(request);
     }
@@ -991,7 +971,7 @@ export function NmrWorkspace({
   const importGeneration = useRef(0);
   const previousApiOrigin = useRef(apiClient.origin);
   // Keep generation guards because abort cannot roll back a mutation accepted by the server.
-  // The latest clicked signed action owns the shared developer details panel;
+  // The latest handed-off action by allocation order owns the shared developer details panel;
   // individual result states are still guarded by their own generations.
   function recordCancellationHandoff(
     preparing: JobCancellationPreparing,
@@ -1264,13 +1244,10 @@ export function NmrWorkspace({
     if (
       focused === undefined ||
       !(
-        (focused.phase === "detailed" &&
-          focused.snapshot.owner === "job-cancellation" &&
+        (focused.snapshot.owner === "job-cancellation" &&
           preserveCancellationEvidence) ||
-        (focused.phase === "detailed" &&
-          focused.snapshot.owner === "job-create" && preserveJobCreateEvidence) ||
-        (focused.phase === "detailed" &&
-          focused.snapshot.owner === "job-description-update" &&
+        (focused.snapshot.owner === "job-create" && preserveJobCreateEvidence) ||
+        (focused.snapshot.owner === "job-description-update" &&
           preserveDescriptionEvidence)
       )
     ) {
@@ -2275,7 +2252,7 @@ export function NmrWorkspace({
         handedOff.activeHandoffRunId !== request.requestRunId
       ) return;
       handoff = { workflow: running, snapshot: requestSnapshot };
-      publishPendingDeveloperSnapshot(requestSnapshot, request);
+      publishRequestHandoff(requestSnapshot, request);
       armUnloadRecovery();
       const result: JobDescriptionUpdateResult =
         await ports.runJobDescriptionUpdate({
@@ -2352,7 +2329,6 @@ export function NmrWorkspace({
             failJobDescriptionUpdateBeforeHandoff(preparing, message)
           )
         );
-        publishSignedRequestSnapshotOrClear(null, request);
       } else {
         const message =
           "The description request was handed off, but its outcome is unconfirmed. Retry the same value.";
@@ -3228,7 +3204,6 @@ export function NmrWorkspace({
       requestSnapshot,
       request
     )) {
-      publishSignedRequestSnapshotOrClear(null, request);
       releaseSignedRequest(request);
       return;
     }
@@ -4677,9 +4652,9 @@ function WorkspacePanel({
         <div className="developer-panel-body">
           <div className="developer-panel-explanation">
             <p>
-              This panel keeps redacted diagnostics for at most {DEVELOPER_REQUEST_HISTORY_LIMIT} request
-              preparations and signed attempts in this tab, newest first. An entry appears when
-              preparation starts; its redacted HTTP details appear after signing succeeds.
+              This panel keeps redacted diagnostics for at most {DEVELOPER_REQUEST_HISTORY_LIMIT} signed
+              requests in this tab, newest first. An entry appears when a signed request is handed to
+              the API client.
             </p>
             <p>
               Each JSON record identifies the GUI workflow, HTTP method, URL, and request headers.
@@ -4715,13 +4690,7 @@ function WorkspacePanel({
             <textarea
               readOnly
               aria-label="Request and response details"
-              value={focusedDeveloperRequest?.phase === "pending"
-                ? `${focusedDeveloperRequest.owner} · preparing request`
-                : developerSnapshotText(
-                    focusedDeveloperRequest?.phase === "detailed"
-                      ? focusedDeveloperRequest.snapshot
-                      : null
-                  )}
+              value={developerSnapshotText(focusedDeveloperRequest?.snapshot ?? null)}
             />
           </label>
           <section
@@ -4744,17 +4713,13 @@ function WorkspacePanel({
               ) : earlierDeveloperRequests.map((entry, index) => (
                 <label className="preview-block" key={entry.requestRunId}>
                   <span>
-                    {entry.phase === "pending"
-                      ? `${entry.owner} · preparing request`
-                      : developerSnapshotHeading(entry.snapshot)} ·{" "}
+                    {developerSnapshotHeading(entry.snapshot)} ·{" "}
                     <RelativeTime timestamp={entry.startedAt} />
                   </span>
                   <textarea
                     readOnly
                     aria-label={`Earlier request and response details ${index + 1}`}
-                    value={entry.phase === "pending"
-                      ? "Request details are not available until signing completes."
-                      : developerSnapshotText(entry.snapshot)}
+                    value={developerSnapshotText(entry.snapshot)}
                   />
                 </label>
               ))}

@@ -906,7 +906,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(details.value).toContain('"Signature-Input": "[redacted]"');
     expect(details.value).toContain('"Signature": "[redacted]"');
     expect(details.value).not.toContain(CREDENTIAL_ID);
-    expect(screen.getByText(/at most 20 request preparations and signed attempts/)).toBeTruthy();
+    expect(screen.getByText(/at most 20 signed requests/)).toBeTruthy();
     expect(screen.getByText(/request and response bodies are never included/)).toBeTruthy();
     expect(screen.getByText("1 / 20 retained")).toBeTruthy();
 
@@ -5231,7 +5231,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(runJobCancellation).toHaveBeenCalledOnce();
     expect(
       (screen.getByLabelText(
-        "Unresolved Job cancellation evidence"
+        "Request and response details"
       ) as HTMLTextAreaElement).value
     ).toContain('"cause": "network-error"');
     expect((screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement).disabled)
@@ -6080,8 +6080,6 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.queryByText(/unconfirmed/)).toBeNull();
     expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
     await user.click(screen.getByText("Developer details"));
-    expect(screen.queryByText("job-cancellation · preparing request"))
-      .toBeNull();
     await act(async () => {
       releaseCancellationSigning();
       await Promise.resolve();
