@@ -571,6 +571,9 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 				cleanup_status="$$?"; \
 			if [ "$$current_candidate_id" = "$$candidate_id" ]; then \
 				docker image rm "$$candidate_image" >/dev/null || cleanup_status="$$?"; \
+			elif [ -n "$$current_candidate_id" ]; then \
+				printf '%s\n' 'Dependency image candidate tag changed; refusing to remove its replacement.' >&2; \
+				cleanup_status=2; \
 			fi; \
 		fi; \
 		if [ -d "$$snapshot_root" ] && [ -d "$$input_dir" ] && [ -d "$$build_context" ]; then \
