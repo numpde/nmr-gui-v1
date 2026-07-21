@@ -14,33 +14,43 @@ describe("SMILES depiction adapter", () => {
     expect("SmiDrawer" in window).toBe(false);
   });
 
-  it("renders a parsed molecule into the supplied SVG", () => {
-    const target = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    document.body.appendChild(target);
+  it("uses the CSP-safe Canvas renderer for a parsed molecule", () => {
+    const drawSvg = vi.spyOn(SmilesDrawer.SvgDrawer.prototype, "draw")
+      .mockImplementation(() => document.createElementNS(
+        "http://www.w3.org/2000/svg",
+        "svg"
+      ));
+    const target = document.createElement("canvas");
+    vi.spyOn(target, "getContext").mockReturnValue(canvasContext(target));
+    vi.spyOn(window, "devicePixelRatio", "get").mockReturnValue(2);
 
     expect(depictSmiles("C1=CC=CC=C1", target)).toBe("drawn");
 
-    expect(target.getAttribute("viewBox")).toMatch(/\S+ \S+ \S+ \S+/);
-    expect(target.querySelectorAll("line, path, polygon").length).toBeGreaterThan(0);
+    expect(drawSvg).not.toHaveBeenCalled();
+    expect(target.hasAttribute("style")).toBe(false);
+    expect(target.width).toBe(960);
+    expect(target.height).toBe(600);
   });
 
   it("bounds depiction work before invoking the third-party parser", () => {
-    const target = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const target = document.createElement("canvas");
 
     expect(depictSmiles("C".repeat(1_025), target)).toBe("too-large");
-    expect(target.childElementCount).toBe(0);
+    expect(target.width).toBe(300);
+    expect(target.height).toBe(150);
   });
 
   it("reports a candidate rejected by the parser without rendering it", () => {
-    const target = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const target = document.createElement("canvas");
 
     expect(depictSmiles("C(C)(C)(C", target)).toBe("parser-rejected");
-    expect(target.childElementCount).toBe(0);
+    expect(target.width).toBe(300);
+    expect(target.height).toBe(150);
   });
 
   it("does not misclassify drawing failures as parser rejection", () => {
-    const target = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    vi.spyOn(SmilesDrawer.SvgDrawer.prototype, "draw")
+    const target = document.createElement("canvas");
+    vi.spyOn(SmilesDrawer.Drawer.prototype, "draw")
       .mockImplementation(() => {
         throw new Error("test drawing failure");
       });
@@ -49,3 +59,26 @@ describe("SMILES depiction adapter", () => {
       .toThrow("test drawing failure");
   });
 });
+
+function canvasContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
+  const methods = new Map<PropertyKey, ReturnType<typeof vi.fn>>();
+  const context = {
+    canvas,
+    createLinearGradient: () => ({ addColorStop: vi.fn() }),
+    createRadialGradient: () => ({ addColorStop: vi.fn() }),
+    measureText: (text: string) => ({ width: text.length * 8 })
+  };
+  return new Proxy(context, {
+    get(target, property) {
+      if (property in target) {
+        return Reflect.get(target, property);
+      }
+      const method = methods.get(property) ?? vi.fn();
+      methods.set(property, method);
+      return method;
+    },
+    set(target, property, value) {
+      return Reflect.set(target, property, value);
+    }
+  }) as unknown as CanvasRenderingContext2D;
+}

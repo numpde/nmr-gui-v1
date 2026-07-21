@@ -85,12 +85,9 @@ beforeEach(() => {
           withoutStereo: smiles
         }));
   depictSmiles.mockReset();
-  depictSmiles.mockImplementation((smiles: string, target: SVGSVGElement) => {
+  depictSmiles.mockImplementation((smiles: string, _target: HTMLCanvasElement) => {
     if (smiles.length > 1_024) return "too-large";
     if (smiles === UNPARSED_SMILES) return "parser-rejected";
-    target.appendChild(
-      document.createElementNS("http://www.w3.org/2000/svg", "path")
-    );
     return "drawn";
   });
   createdBlob = undefined;
@@ -516,9 +513,6 @@ describe("AnalysisResultsPanel", () => {
       expect(smiles).toBe("c1ccccc1");
       expect(target.isConnected).toBe(true);
       expect(target.hasAttribute("aria-hidden")).toBe(false);
-      target.appendChild(
-        document.createElementNS("http://www.w3.org/2000/svg", "path")
-      );
       return "drawn";
     });
     const canonicalText =
@@ -559,7 +553,7 @@ describe("AnalysisResultsPanel", () => {
     await waitFor(() => expect(depictSmiles).toHaveBeenCalledOnce());
     expect(depictSmiles).toHaveBeenCalledWith(
       "c1ccccc1",
-      expect.any(SVGSVGElement)
+      expect.any(HTMLCanvasElement)
     );
     expect(screen.getByText("c1ccccc1")).toBeTruthy();
     expect(screen.getByRole("img", { name: "Structure preview" })).toBeTruthy();
@@ -635,7 +629,7 @@ describe("AnalysisResultsPanel", () => {
     }).getAttribute("aria-pressed")).toBe("false");
     await waitFor(() => expect(depictSmiles).toHaveBeenCalledWith(
       "c1ccccc1",
-      expect.any(SVGSVGElement)
+      expect.any(HTMLCanvasElement)
     ));
   });
 
@@ -731,10 +725,7 @@ describe("AnalysisResultsPanel", () => {
 
   it("reports depiction machinery failures without blaming the candidate", async () => {
     const user = userEvent.setup();
-    depictSmiles.mockImplementation((_smiles: string, target: SVGSVGElement) => {
-      target.appendChild(
-        document.createElementNS("http://www.w3.org/2000/svg", "path")
-      );
+    depictSmiles.mockImplementation((_smiles: string, _target: HTMLCanvasElement) => {
       throw new Error("test renderer failure");
     });
     render(
@@ -763,7 +754,7 @@ describe("AnalysisResultsPanel", () => {
     )).toBeNull();
     const image = screen.queryByRole("img", { name: "Structure preview" });
     expect(image).toBeNull();
-    expect(document.querySelector(".molecule-depiction svg")).toBeNull();
+    expect(document.querySelector(".molecule-depiction canvas")).toBeNull();
   });
 
   it("refuses a candidate that is too large for safe browser depiction", async () => {

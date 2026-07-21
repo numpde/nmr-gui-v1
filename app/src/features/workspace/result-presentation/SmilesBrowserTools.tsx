@@ -334,16 +334,16 @@ function MoleculePreviewMessage({
 }
 
 function MoleculeStructure({ smiles }: { smiles: string }) {
-  const svgRef = useRef<SVGSVGElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const labelId = useId();
   const [state, setState] = useState<DepictionState>({ status: "loading" });
 
   useEffect(() => {
-    const target = svgRef.current;
+    const target = canvasRef.current;
     if (target === null) return;
     let active = true;
 
-    async function render(target: SVGSVGElement): Promise<void> {
+    async function render(target: HTMLCanvasElement): Promise<void> {
       let depiction: typeof import("./smiles-depiction-runtime");
       try {
         depiction = await import("./smiles-depiction-runtime");
@@ -375,8 +375,8 @@ function MoleculeStructure({ smiles }: { smiles: string }) {
       <code>{smiles}</code>
       {state.status === "loading" || state.status === "visible" ? (
         <div className="molecule-depiction-canvas">
-          <svg
-            ref={svgRef}
+          <canvas
+            ref={canvasRef}
             role="img"
             aria-labelledby={labelId}
             aria-busy={state.status === "loading"}

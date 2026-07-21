@@ -13,7 +13,7 @@ if (typeof window !== "undefined") {
 /** Render one candidate without invoking SmilesDrawer's DOM-scanning helpers. */
 export function depictSmiles(
   smiles: string,
-  target: SVGSVGElement
+  target: HTMLCanvasElement
 ): "drawn" | "too-large" | "parser-rejected" {
   if (smiles.length > MAX_DEPICTABLE_SMILES_CODE_UNITS) {
     return "too-large";
@@ -25,7 +25,7 @@ export function depictSmiles(
   } catch {
     return "parser-rejected";
   }
-  const drawer = new SmilesDrawer.SvgDrawer({
+  const drawer = new SmilesDrawer.Drawer({
     width: 480,
     height: 300
   });
