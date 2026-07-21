@@ -591,7 +591,6 @@ export function jobCreateHasTabLocalRecovery(
     workflow.tag === "awaiting-confirmation" ||
     workflow.tag === "unconfirmed" ||
     workflow.tag === "not-tracked" ||
-    workflow.tag === "collision" ||
     (workflow.tag === "signing" && workflow.resume.tag === "unconfirmed")
   );
 }
