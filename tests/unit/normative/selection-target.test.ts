@@ -1,3 +1,4 @@
+import { projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -12,13 +13,12 @@ import {
 import { credentialRequestScope } from "../../../src/features/workspace/credential-request-scope";
 import { jobRequestScope } from "../../../src/features/workspace/job-request-scope";
 import { requireJobRef } from "../../../src/api/job-ref";
-import { requireProjectRef } from "../../../src/api/project-ref";
 
 const SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
   principalRef: "principal:owner",
-  projectRef: requireProjectRef("test Project", "project:alpha")
+  projectRef: projectRef("project:alpha")
 } satisfies ProjectRequestScope;
 
 describe("selection-target authority", () => {

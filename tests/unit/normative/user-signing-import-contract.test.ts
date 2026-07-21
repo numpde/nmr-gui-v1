@@ -2,10 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import userSigningSchema from "../../../../api-contract/user_private_signing.v1.schema.json";
 import {
-  isCredentialRef,
   matchesUserSigningIdentity,
   readUserSigningImportContract,
-  requireCredentialRef,
   USER_SIGNING_IMPORT_CONTRACT
 } from "../../../src/auth/user-signing-import-contract";
 
@@ -23,8 +21,12 @@ describe("user signing credential import contract", () => {
       },
       schemaId: "nmr.user.private_signing_credential.v1"
     });
-    expect(isCredentialRef("credential:user:alice-smith:initial")).toBe(true);
-    expect(isCredentialRef("credential:user:alice-smith:other")).toBe(false);
+    expect(USER_SIGNING_IMPORT_CONTRACT.credentialRef.matches(
+      "credential:user:alice-smith:initial"
+    )).toBe(true);
+    expect(USER_SIGNING_IMPORT_CONTRACT.credentialRef.matches(
+      "credential:user:alice-smith:other"
+    )).toBe(false);
     expect(matchesUserSigningIdentity({
       credentialRef: "credential:user:alice-smith:initial",
       principalRef: "principal:user:alice-smith"
@@ -33,10 +35,6 @@ describe("user signing credential import contract", () => {
       credentialRef: "credential:user:alice-smith:initial",
       principalRef: "principal:user:other-user"
     })).toBe(false);
-    expect(requireCredentialRef(
-      "Test credential reference",
-      "credential:user:alice-smith:initial"
-    )).toBe("credential:user:alice-smith:initial");
     expect(USER_SIGNING_IMPORT_CONTRACT.consumedDocumentKeys)
       .not.toContain("profile");
     expect(Object.isFrozen(USER_SIGNING_IMPORT_CONTRACT)).toBe(true);

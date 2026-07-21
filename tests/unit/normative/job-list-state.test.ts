@@ -1,13 +1,12 @@
+import { analysisKindRef, projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it } from "vitest";
 
 import { JOB_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import type { JobListSuccess } from "../../../src/api/job-list";
-import { requireAnalysisKindRef } from "../../../src/api/analysis-kind-ref";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireJobDescription } from "../../../src/api/job-description";
 import { requireOperationRef } from "../../../src/api/operation-ref";
 import { requirePrincipalRef } from "../../../src/api/principal-ref";
-import { requireProjectRef } from "../../../src/api/project-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import {
   isCurrentJobList,
@@ -28,7 +27,7 @@ import type { ProjectRequestScope } from "../../../src/features/workspace/projec
 import { testJobListCursor } from "../helpers/list-cursor-token";
 
 const API_ORIGIN = "https://api.example.test";
-const PROJECT_REF = requireProjectRef("test Project reference", "project:alpha");
+const PROJECT_REF = projectRef("project:alpha");
 const CURSOR = testJobListCursor("page_two");
 const SCOPE = {
   apiOrigin: API_ORIGIN,
@@ -132,7 +131,7 @@ describe("Job-list state authority", () => {
       httpStatus: 200,
       response: {
         ...response(),
-        projectRef: requireProjectRef("other Project", "project:other")
+        projectRef: projectRef("project:other")
       },
       cursorHistory: []
     } satisfies JobListState;
@@ -166,7 +165,7 @@ describe("Job-list state authority", () => {
   it("issues and live-admits only retained Job membership", () => {
     const knownJob = {
       actorRef: requirePrincipalRef("test principal", "principal:owner"),
-      analysisKindRef: requireAnalysisKindRef("test AnalysisKind", "known"),
+      analysisKindRef: analysisKindRef("known"),
       createdAt: "2026-07-16T00:00:00Z",
       description: requireJobDescription(
         "test Job description",
@@ -211,7 +210,7 @@ describe("Job-list state authority", () => {
         ...state.response,
         jobs: [{
           ...knownJob,
-          projectRef: requireProjectRef("other Project", "project:other")
+          projectRef: projectRef("project:other")
         }]
       }
     })).toBeUndefined();

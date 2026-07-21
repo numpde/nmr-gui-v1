@@ -16,22 +16,19 @@ import {
 import type {
   RememberedSigningCredentialStore
 } from "../../../src/auth/remembered-signing-credential";
-import { requireCredentialRef } from "../../../src/auth/user-signing-import-contract";
 import { NmrWorkspace } from "../../../src/features/workspace/NmrWorkspace";
 import {
   CLIENT_SIGNING_CREDENTIAL_ID as CREDENTIAL_ID,
   CLIENT_SIGNING_JSON as CREDENTIAL_JSON,
-  CLIENT_SIGNING_PRIVATE_KEY_PEM as PRIVATE_KEY_PEM
+  CLIENT_SIGNING_PRIVATE_KEY_PEM as PRIVATE_KEY_PEM,
+  credentialRef
 } from "../helpers/client-signing-credential";
 
 const RUNTIME_CONFIG = {
   nmrApiOrigin: "https://api.example.test"
 };
 const VERBOSE_LOGGING_KEY = "nmr-gui-v1.auth.verbose-logging";
-const OTHER_CREDENTIAL_ID = requireCredentialRef(
-  "Test credential reference",
-  "credential:user:other-user:initial"
-);
+const OTHER_CREDENTIAL_ID = credentialRef("credential:user:other-user:initial");
 
 describe("NMR workspace credential storage", () => {
   beforeEach(() => {

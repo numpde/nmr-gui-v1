@@ -14,13 +14,3 @@ export function isAnalysisResultRef(
 ): value is AnalysisResultRef {
   return ANALYSIS_RESULT_REF_CONTRACT.matches(value);
 }
-
-export function requireAnalysisResultRef(
-  name: string,
-  value: unknown
-): AnalysisResultRef {
-  if (!isAnalysisResultRef(value)) {
-    throw new Error(`${name} must match the API AnalysisResultRef contract.`);
-  }
-  return value;
-}

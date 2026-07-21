@@ -1,8 +1,7 @@
+import { analysisKindRef, projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it } from "vitest";
 
-import { requireAnalysisKindRef } from "../../../src/api/analysis-kind-ref";
 import { ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
-import { requireProjectRef } from "../../../src/api/project-ref";
 import {
   admitAnalysisKindSelection,
   analysisKindDiscoveryUpdateFromResult,
@@ -17,10 +16,8 @@ const SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
   principalRef: "principal:owner",
-  projectRef: requireProjectRef("test Project", "project:alpha")
+  projectRef: projectRef("project:alpha")
 } satisfies ProjectRequestScope;
-const analysisKindRef = (value: string) =>
-  requireAnalysisKindRef("test AnalysisKindRef", value);
 const KNOWN = analysisKindRef("known");
 
 type AnalysisKindSuccessState = Extract<
@@ -67,7 +64,7 @@ describe("AnalysisKind selection authority", () => {
     }, SCOPE, target)).toBeUndefined();
     expect(analysisKindItemsForScope(state(), {
       ...SCOPE,
-      projectRef: requireProjectRef("other Project", "project:other")
+      projectRef: projectRef("project:other")
     })).toEqual([]);
   });
 

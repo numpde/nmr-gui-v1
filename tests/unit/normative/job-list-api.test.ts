@@ -1,3 +1,4 @@
+import { projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
@@ -11,7 +12,6 @@ import {
   type SignedJobListRequest
 } from "../../../src/api/job-list";
 import { testJobListCursor } from "../helpers/list-cursor-token";
-import { requireProjectRef } from "../../../src/api/project-ref";
 import { signedTestGet } from "../helpers/signed-request";
 
 const apiClient = createApiClient({
@@ -68,7 +68,7 @@ describe("job-list API transport", () => {
   it("builds the contract-owned bodyless GET request URL", () => {
     expect(
       buildJobListUrl(apiClient, {
-        projectRef: requireProjectRef("Test project", "project:alpha"),
+        projectRef: projectRef("project:alpha"),
         limit: 25,
         cursor: testJobListCursor("bmV4dA")
       })

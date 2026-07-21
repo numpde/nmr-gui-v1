@@ -12,13 +12,3 @@ export type AnalysisKindRef = string & {
 export function isAnalysisKindRef(value: unknown): value is AnalysisKindRef {
   return ANALYSIS_KIND_REF_CONTRACT.matches(value);
 }
-
-export function requireAnalysisKindRef(
-  name: string,
-  value: unknown
-): AnalysisKindRef {
-  if (!isAnalysisKindRef(value)) {
-    throw new Error(`${name} must match the API AnalysisKindRef contract.`);
-  }
-  return value;
-}

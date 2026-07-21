@@ -1,3 +1,4 @@
+import { analysisResultRef, projectRef, providerRef } from "../helpers/public-api-refs";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -5,10 +6,7 @@ import {
   JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID
 } from "../../../src/api/contract";
 import type { AnalysisResultListItem } from "../../../src/api/job-analysis-result-list";
-import { requireAnalysisResultRef } from "../../../src/api/analysis-result-ref";
 import { requireJobRef } from "../../../src/api/job-ref";
-import { requireProviderRef } from "../../../src/api/provider-ref";
-import { requireProjectRef } from "../../../src/api/project-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import {
   admitAnalysisResultRead,
@@ -35,17 +33,15 @@ const PROJECT_SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 3,
   principalRef: "principal:owner",
-  projectRef: requireProjectRef("test Project", "project:alpha")
+  projectRef: projectRef("project:alpha")
 } satisfies ProjectRequestScope;
 const JOB_REF = requireJobRef("test Job", "job:one");
 const JOB_SCOPE = jobRequestScope(PROJECT_SCOPE, JOB_REF);
 const CURSOR = testAnalysisResultListCursor("page_two");
 const ITEM = {
-  analysisResultRef: requireAnalysisResultRef(
-    "test result",
-    `analysis_result:sha256:${"a".repeat(64)}`
+  analysisResultRef: analysisResultRef(`analysis_result:sha256:${"a".repeat(64)}`
   ),
-  providerRef: requireProviderRef("test provider", "provider:one"),
+  providerRef: providerRef("provider:one"),
   resultSchemaId: testResultSchemaId("nmr.result.v1"),
   resultFingerprint: requireSha256Fingerprint(
     "test result fingerprint",
@@ -119,7 +115,7 @@ describe("AnalysisResult Job authority", () => {
     )).toEqual(target);
     expect(admitAnalysisResultRead(state(), {
       ...JOB_SCOPE,
-      projectRef: requireProjectRef("other Project", "project:other")
+      projectRef: projectRef("project:other")
     }, { status: "idle" }, target)).toBeUndefined();
     expect(admitAnalysisResultRead(state(), JOB_SCOPE, { status: "idle" }, {
       scope: JOB_SCOPE,

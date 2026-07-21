@@ -1,3 +1,4 @@
+import { projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it, vi } from "vitest";
 
 import { ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
@@ -7,7 +8,6 @@ import {
   type SignedAnalysisKindListRequest
 } from "../../../src/api/analysis-kind-list";
 import { createApiClient } from "../../../src/api/client";
-import { requireProjectRef } from "../../../src/api/project-ref";
 import { testAnalysisKindListCursor } from "../helpers/list-cursor-token";
 import { signedTestGet } from "../helpers/signed-request";
 
@@ -33,7 +33,7 @@ function body(overrides: Record<string, unknown> = {}): string {
 describe("analysis-kind-list API boundary", () => {
   it("builds the scoped URL and decodes the correlated exact response", async () => {
     const url = buildAnalysisKindListUrl(apiClient, {
-      projectRef: requireProjectRef("test project", "project:alpha"),
+      projectRef: projectRef("project:alpha"),
       limit: 10,
       cursor: testAnalysisKindListCursor("next")
     });
