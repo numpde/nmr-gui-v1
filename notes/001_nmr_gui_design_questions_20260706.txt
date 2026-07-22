@@ -386,6 +386,9 @@ details when needed. The developer panel must not display signing key material.
 
 Decision 34: Verbose browser logging
 
+Revision, 2026-07-22: Superseded by the ledger-only diagnostics decision in
+`007_structural_ownership_decisions_20260721.txt`.
+
 Choice: Provide an explicit verbose `console.log` mode.
 
 Consequence: Console logging should be off by default and enabled only through
@@ -394,6 +397,8 @@ sensitive values. Tests or repo-checks should guard against accidental
 unconditional logging in normal mode.
 
 Decision 35: Verbose logging control
+
+Revision, 2026-07-22: Superseded with Decision 34.
 
 Choice: Enable verbose logging through a UI toggle persisted in localStorage.
 
@@ -995,6 +1000,8 @@ re-entering it, while the default display masks the value. Reveal state should
 be local UI state, not persisted.
 
 Decision 87: verbose logging toggle placement
+
+Revision, 2026-07-22: Superseded with Decision 34.
 
 Choice: Put the verbose `console.log` toggle in the developer panel only.
 
