@@ -381,8 +381,20 @@ A production depiction gate must load the built web image through this nginx
 configuration, render the regression molecule, and reject CSP violations or
 mispositioned visible geometry.
 
-A smaller cross-browser probe answers the prerequisite CSP question. Chromium,
-Firefox, and WebKit enforce a style attribute while its SVG is still detached;
-a detached style element remains inert until attachment, and native SVG emits
-no violation. Output cleanup is therefore too late for attributes. The probe
-uses the ordinary web image and nginx policy but does not prove depiction.
+A smaller cross-browser probe answers the prerequisite CSP question against the
+built web image and its production nginx policy. In Chromium, Firefox, and
+WebKit, calling `setAttribute("style", ...)` on an element inside a detached SVG
+produces an enforcing `style-src-attr` violation. The violation occurs when the
+attribute is set, before SmilesDrawer returns its SVG, so inspecting or removing
+the attribute afterward cannot undo it. SmilesDrawer therefore must not create
+style attributes on the admitted depiction path; the dependency build rewrites
+that code to native SVG presentation attributes before it can execute.
+
+The controls delimit that conclusion. An attached SVG containing a style
+element and a style attribute produces enforcing style violations, while the
+equivalent native `fill` and `stroke` attributes remain effective. A detached
+style element does not produce `style-src-elem` until attachment, and a native
+SVG produces no style violation. The runtime still rejects both style elements
+and style attributes before insertion, but that guard is admission evidence,
+not a repair for a style-attribute violation that already occurred. This probe
+does not prove molecular geometry or visual accuracy.
