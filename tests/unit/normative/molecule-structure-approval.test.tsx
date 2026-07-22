@@ -10,7 +10,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MoleculeStructure } from "../../../src/features/workspace/result-presentation/MoleculeStructure";
 import { SMILES_DEPICTION_FONT } from "../../../src/features/workspace/result-presentation/smiles-depiction-font";
 import { SMILES_DEPICTION_VIEWPORT } from "../../../src/features/workspace/result-presentation/smiles-depiction-viewport";
-import { normalizedRmse } from "../helpers/image-difference";
+import {
+  normalizedMeanAbsoluteError,
+  normalizedRmse
+} from "../helpers/image-difference";
 
 vi.mock(
   "../../../src/features/workspace/result-presentation/smiles-depiction-font",
@@ -29,7 +32,18 @@ const REFERENCE_FONT = path.resolve(
   `.${SMILES_DEPICTION_FONT.browserUrl}`
 );
 const UPDATE_FIXTURES = process.env.UPDATE_MOLECULE_FIXTURES === "1";
-const MAXIMUM_NORMALIZED_RMSE = 0.01;
+const IMAGE_DIFFERENCE_LIMITS = [
+  {
+    maximum: 0.008,
+    measure: normalizedMeanAbsoluteError,
+    name: "normalized mean absolute error"
+  },
+  {
+    maximum: 0.01,
+    measure: normalizedRmse,
+    name: "normalized RMSE"
+  }
+] as const;
 const REFERENCE_SCALES = [0.5, 1, 2] as const;
 
 const CASES: readonly Readonly<{
@@ -93,10 +107,13 @@ describe("MoleculeStructure approved no-browser depictions", () => {
         for (const label of withoutLabels.querySelectorAll(".element")) {
           label.remove();
         }
-        expect(normalizedRmse(
-          image.pixels,
-          renderReference(withoutLabels).pixels
-        )).toBeGreaterThan(MAXIMUM_NORMALIZED_RMSE);
+        const withoutLabelPixels = renderReference(withoutLabels).pixels;
+        expect(
+          IMAGE_DIFFERENCE_LIMITS.some((limit) =>
+            limit.measure(image.pixels, withoutLabelPixels) > limit.maximum
+          ),
+          `${fixture.id} at ${referenceWidth}px: removing labels must fail image comparison`
+        ).toBe(true);
         const fixturePath = path.join(
           FIXTURE_ROOT,
           fixture.id,
@@ -112,10 +129,12 @@ describe("MoleculeStructure approved no-browser depictions", () => {
           image.width,
           image.height
         ]);
-        expect(
-          normalizedRmse(expected.data, image.pixels),
-          `${fixture.id} at ${referenceWidth}px: normalized RMSE`
-        ).toBeLessThanOrEqual(MAXIMUM_NORMALIZED_RMSE);
+        for (const limit of IMAGE_DIFFERENCE_LIMITS) {
+          expect(
+            limit.measure(expected.data, image.pixels),
+            `${fixture.id} at ${referenceWidth}px: ${limit.name}`
+          ).toBeLessThanOrEqual(limit.maximum);
+        }
       });
     }
   }
