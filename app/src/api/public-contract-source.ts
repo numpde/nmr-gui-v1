@@ -198,7 +198,7 @@ export function requireBoundedPublicStringExclusionContract(
   name: string
 ): PublicStringExclusionContract & { minLength: number; maxLength: number } {
   return requireStringLengthBounds(
-    name,
+    `API contract ${name}`,
     requirePublicStringExclusionContract(name)
   );
 }
@@ -235,15 +235,28 @@ export function readPublicStringExclusionContract(
 export function requireBoundedPublicStringSchemaContract(
   name: string
 ): PublicStringSchemaContract & { minLength: number; maxLength: number } {
-  return requireStringLengthBounds(name, requirePublicStringSchemaContract(name));
+  return readBoundedPublicStringSchemaContract(
+    PUBLIC_CONTRACT_SOURCE.getSchema(name),
+    `API contract ${name}`
+  );
+}
+
+export function readBoundedPublicStringSchemaContract(
+  schema: unknown,
+  description: string
+): PublicStringSchemaContract & { minLength: number; maxLength: number } {
+  return requireStringLengthBounds(
+    description,
+    readPublicStringSchemaContract(schema, description)
+  );
 }
 
 function requireStringLengthBounds<Contract extends PublicStringShape>(
-  name: string,
+  description: string,
   contract: Contract
 ): Contract & { minLength: number; maxLength: number } {
   if (contract.minLength === undefined || contract.maxLength === undefined) {
-    throw new Error(`API contract ${name} must publish string length bounds.`);
+    throw new Error(`${description} must publish string length bounds.`);
   }
   return Object.freeze({
     ...contract,

@@ -114,6 +114,38 @@ describe("source boundary modules", () => {
     ).operation).toMatchObject({ method: "PUT" });
   });
 
+  it("derives cancellation Location from the source JobRef contract", () => {
+    const document = clonedComponentDocument();
+    const jobRef = componentSchema(document, "JobRef");
+    if (jobRef === undefined) throw new Error("Missing JobRef fixture.");
+    jobRef.pattern = "^job:test-\\$&[A-Z]+(?![\\s\\S])";
+    const locationPattern =
+      "^/v1/jobs/job:test-\\$&[A-Z]+/cancellation(?![\\s\\S])";
+    for (const status of ["200", "201"]) {
+      const response = operationResponse(
+        document,
+        "/v1/jobs/{job_ref}/cancellation",
+        "put",
+        status
+      );
+      const headers = response.headers as Record<string, unknown>;
+      const location = headers.Location as { schema: { pattern: string } };
+      location.schema.pattern = locationPattern;
+    }
+
+    expect(createJobCancellationContract(
+      createPublicContractSource(document)
+    ).operation).toMatchObject({ method: "PUT" });
+
+    const drifted = clonedComponentDocument();
+    const driftedJobRef = componentSchema(drifted, "JobRef");
+    if (driftedJobRef === undefined) throw new Error("Missing JobRef fixture.");
+    driftedJobRef.pattern = "^job:test-\\$&[A-Z]+(?![\\s\\S])";
+    expect(() => createJobCancellationContract(
+      createPublicContractSource(drifted)
+    )).toThrow("exact signed bodyless mutation");
+  });
+
   it("rejects unsupported versions and malformed lookup containers", () => {
     expect(() => createPublicContractSource({ openapi: "3.0.3", paths: {} }))
       .toThrow("Public API contract snapshot is malformed");

@@ -26,7 +26,6 @@ import {
 } from "./analysis-result-ref";
 import {
   isJobRef,
-  JOB_REF_PATTERN,
   requireJobRef,
   type JobRef
 } from "./job-ref";
@@ -62,6 +61,7 @@ import {
   requirePublicApiOperation,
   requireBoundedPublicStringExclusionContract,
   requirePublicComponentSchemaId,
+  readBoundedPublicStringSchemaContract,
   readPublicOperationAuthorizationActions,
   readPublicStringSchemaContract,
   type PublicApiOperation,
@@ -969,6 +969,22 @@ export function createJobCancellationContract(
     "Job-cancellation",
     [200, 201]
   );
+  const jobRefPatternBody = entireStringPatternBody(
+    readBoundedPublicStringSchemaContract(
+      source.getSchema("JobRef"),
+      "API contract JobRef"
+    ).pattern
+  );
+  if (jobRefPatternBody === undefined) {
+    throw new Error(
+      "API contract Job-cancellation operation must remain an exact signed bodyless mutation."
+    );
+  }
+  const cancellationLocationPattern =
+    `^${JOB_CANCELLATION_PATH_TEMPLATE.replace(
+      "{job_ref}",
+      () => jobRefPatternBody
+    )}(?![\\s\\S])`;
   if (
     !operationRequiresNmrHttpSignatures(operation, source) ||
     operation["x-nmr-route-name"] !== "job_cancellation" ||
@@ -987,7 +1003,7 @@ export function createJobCancellationContract(
       "job_ref",
       "JobRef"
     ) ||
-    !hasJobCancellationResponses(operation) ||
+    !hasJobCancellationResponses(operation, cancellationLocationPattern) ||
     !hasClosedObjectSchema(
       JOB_CANCELLATION_REQUEST_SCHEMA,
       JOB_CANCELLATION_REQUEST_KEYS,
@@ -1009,8 +1025,7 @@ export function createJobCancellationContract(
       JOB_CANCELLATION_RESPONSE_KEYS,
       source
     ) ||
-    !hasJobCancellationResponseSchema(source) ||
-    !hasJobRefSchemaContract(source)
+    !hasJobCancellationResponseSchema(source)
   ) {
     throw new Error(
       "API contract Job-cancellation operation must remain an exact signed bodyless mutation."
@@ -2244,7 +2259,8 @@ function hasAuthenticationVerificationResponses(
 }
 
 function hasJobCancellationResponses(
-  operation: PublicApiOperation
+  operation: PublicApiOperation,
+  locationPattern: string
 ): boolean {
   const responses = operation.responses;
   if (
@@ -2254,8 +2270,8 @@ function hasJobCancellationResponses(
     return false;
   }
   return (
-    hasJobCancellationSuccessResponse(responses["200"]) &&
-    hasJobCancellationSuccessResponse(responses["201"])
+    hasJobCancellationSuccessResponse(responses["200"], locationPattern) &&
+    hasJobCancellationSuccessResponse(responses["201"], locationPattern)
   );
 }
 
@@ -2273,13 +2289,13 @@ function hasOnlySuccessResponseStatuses(
 }
 
 function hasJobCancellationSuccessResponse(
-  response: unknown
+  response: unknown,
+  locationPattern: string
 ): boolean {
   if (!isRecord(response) || !isRecord(response.headers)) {
     return false;
   }
   const location = response.headers.Location;
-  const jobRefPatternBody = entireStringPatternBody(JOB_REF_PATTERN);
   return (
     hasStandardNoStoreHeaders(
       response.headers,
@@ -2287,9 +2303,7 @@ function hasJobCancellationSuccessResponse(
     ) &&
     isRecord(location) &&
     isRecord(location.schema) &&
-    jobRefPatternBody !== undefined &&
-    location.schema.pattern ===
-      `^/v1/jobs/${jobRefPatternBody}/cancellation(?![\\s\\S])` &&
+    location.schema.pattern === locationPattern &&
     getJsonContentSchemaRef(response) ===
       `#/components/schemas/${JOB_CANCELLATION_RESPONSE_SCHEMA}`
   );

@@ -313,3 +313,13 @@ lockfile replacement because those mutations still live directly in Make and
 lack behavioral proof. Those order assertions are explicit proof debt and
 should disappear when their orchestration moves behind tested executables;
 other recipe internals are not encoded as a second Makefile.
+
+2026-07-22: Source-injected contract readers remain source-closed
+------------------------------------------------------------------
+
+A contract factory given an explicit public-contract source derives every
+cross-field invariant from that source. Job-cancellation admission reads the
+bounded JobRef pattern once, embeds it into the route-owned Location pattern,
+and checks both success responses without consulting the default contract
+module. A coherent alternate source can therefore be admitted and incoherent
+schema/response drift fails at the factory boundary.
