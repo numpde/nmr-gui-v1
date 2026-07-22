@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 
+import { loadSmilesDepictionFont } from "./smiles-depiction-font";
+
 type DepictionState =
   | Readonly<{ status: "loading" }>
   | Readonly<{ status: "visible" }>
@@ -36,7 +38,10 @@ function RenderedMoleculeStructure({ smiles }: { smiles: string }) {
     async function render(target: SVGSVGElement): Promise<void> {
       let depiction: typeof import("./smiles-depiction-runtime");
       try {
-        depiction = await import("./smiles-depiction-runtime");
+        [depiction] = await Promise.all([
+          import("./smiles-depiction-runtime"),
+          loadSmilesDepictionFont()
+        ]);
       } catch {
         if (active) setState({ status: "renderer-error" });
         return;

@@ -27,7 +27,12 @@ import {
 import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
 
 const depictSmiles = vi.hoisted(() => vi.fn());
+const loadSmilesDepictionFont = vi.hoisted(() => vi.fn());
 const prepareSmiles = vi.hoisted(() => vi.fn());
+vi.mock(
+  "../../../src/features/workspace/result-presentation/smiles-depiction-font",
+  () => ({ loadSmilesDepictionFont })
+);
 vi.mock(
   "../../../src/features/workspace/result-presentation/smiles-depiction-runtime",
   () => ({ depictSmiles })
@@ -70,6 +75,8 @@ let createdBlob: Blob | undefined;
 const revokeObjectUrl = vi.fn();
 
 beforeEach(() => {
+  loadSmilesDepictionFont.mockReset();
+  loadSmilesDepictionFont.mockResolvedValue(undefined);
   prepareSmiles.mockReset();
   prepareSmiles.mockImplementation(async (candidates: readonly string[]) =>
     candidates.map((smiles) => (

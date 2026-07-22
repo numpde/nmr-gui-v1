@@ -3,6 +3,7 @@ import SmilesDrawer from "smiles-drawer";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { depictSmiles } from "../../../src/features/workspace/result-presentation/smiles-depiction-runtime";
+import { SMILES_DEPICTION_FONT } from "../../../src/features/workspace/result-presentation/smiles-depiction-font";
 
 describe("SMILES depiction adapter", () => {
   afterEach(() => {
@@ -27,7 +28,7 @@ describe("SMILES depiction adapter", () => {
     expect(target.getAttribute("preserveAspectRatio")).toBe("xMidYMid meet");
     expect(target.querySelector("style, [style]")).toBeNull();
     expect(target.querySelector(".element")?.getAttribute("font-family"))
-      .toBe("Arial, Helvetica, sans-serif");
+      .toBe(SMILES_DEPICTION_FONT.family);
     expect(target.querySelector(".element")?.getAttribute("font-size"))
       .toBe("11pt");
     expect(target.querySelector(".sub")?.getAttribute("font-size"))
@@ -49,7 +50,7 @@ describe("SMILES depiction adapter", () => {
     expect(target.querySelector("style, [style]")).toBeNull();
     for (const label of target.querySelectorAll(".element")) {
       expect(label.getAttribute("font-family"))
-        .toBe("Arial, Helvetica, sans-serif");
+        .toBe(SMILES_DEPICTION_FONT.family);
       expect(label.getAttribute("font-size")).toBe("11pt");
       expect(label.parentElement?.getAttribute("transform")).toMatch(/^translate\(/);
     }
@@ -113,11 +114,11 @@ function cspSafeDepiction(): SVGSVGElement {
   group.setAttribute("transform", "translate(-12.5 4.2e-7)");
   const label = svgElement("text");
   label.setAttribute("class", "element");
-  label.setAttribute("font-family", "Arial, Helvetica, sans-serif");
+  label.setAttribute("font-family", SMILES_DEPICTION_FONT.family);
   label.setAttribute("font-size", "11pt");
   const subscript = svgElement("tspan");
   subscript.setAttribute("class", "sub");
-  subscript.setAttribute("font-family", "Arial, Helvetica, sans-serif");
+  subscript.setAttribute("font-family", SMILES_DEPICTION_FONT.family);
   subscript.setAttribute("font-size", "3pt");
   label.appendChild(subscript);
   group.appendChild(label);
