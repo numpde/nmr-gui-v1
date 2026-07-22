@@ -1,3 +1,7 @@
+/**
+ * Isolate third-party SMILES parsing and admit only bounded, CSP-safe SVG into
+ * the live structure preview.
+ */
 import SmilesDrawer from "smiles-drawer";
 
 const MAX_DEPICTABLE_SMILES_CODE_UNITS = 1_024;
@@ -18,7 +22,13 @@ if (typeof window !== "undefined") {
   delete packageGlobals.SmiDrawer;
 }
 
-/** Render one candidate without invoking SmilesDrawer's DOM-scanning helpers. */
+/**
+ * Render one bounded candidate without SmilesDrawer's DOM-scanning helpers.
+ *
+ * Size and parser rejection are expected outcomes. Renderer failures and
+ * output that violates the build-owned SVG contract throw before `target` is
+ * changed.
+ */
 export function depictSmiles(
   smiles: string,
   target: SVGSVGElement
@@ -55,8 +65,10 @@ export function depictSmiles(
   return "drawn";
 }
 
-// The dependency build projects SmilesDrawer's molecule-label CSS into SVG
-// attributes. Recheck that build-time contract before exposing its DOM output.
+/**
+ * Recheck the dependency build's CSS-to-attribute projection before exposing
+ * renderer-authored DOM.
+ */
 function requireCspSafeDepiction(svg: SVGSVGElement): void {
   if (svg.querySelector("style, [style]") !== null || svg.hasAttribute("style")) {
     throw new Error("SmilesDrawer returned a depiction with inline styles.");

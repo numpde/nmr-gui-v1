@@ -411,6 +411,8 @@ guard-integration-web-deployment-inputs: guard-integration-npm-deps-inputs
 	fi; \
 	$(MAKE) --no-print-directory guard-docker-base-images/web-present
 
+# Make owns lane-specific environment and Compose merging; the Python test owns
+# assertions over the normalized models that Compose renders.
 runtime/compose/check:
 	@rendered_configs="$$(mktemp -d)"; \
 	cleanup() { rm -rf "$$rendered_configs"; }; \

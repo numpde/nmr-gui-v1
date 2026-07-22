@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Test rendered runtime Compose contracts that source checks cannot prove."""
+"""Admit normalized runtime Compose models prepared by Make.
+
+Make owns each lane's environment and Compose merge. This module gives every
+rendered lane an independent test identity and checks cross-file facts only
+trustworthy after Compose merging and normalization.
+"""
 
 from __future__ import annotations
 
@@ -11,6 +16,8 @@ from typing import Any
 
 
 def load_config(path: Path) -> dict[str, Any]:
+    """Load one rendered Compose object, rejecting other JSON roots."""
+
     with path.open(encoding="utf-8") as handle:
         loaded = json.load(handle)
     if not isinstance(loaded, dict):
@@ -166,6 +173,8 @@ def assert_web_edge(config: dict[str, Any]) -> None:
 
 
 def assert_prod_shaped(config: dict[str, Any]) -> None:
+    """Require an isolated, read-only browser/web pair with no capabilities."""
+
     web = config["services"]["web"]
     browser = config["services"]["browser-tests"]
     if web.get("network_mode") != "none":
@@ -186,6 +195,8 @@ def assert_prod_shaped(config: dict[str, Any]) -> None:
 
 
 class RuntimeComposeShapeTests(unittest.TestCase):
+    """Report drift against the runtime lane that produced it."""
+
     @classmethod
     def setUpClass(cls) -> None:
         fixture_dir = os.environ.get("NMR_GUI_RENDERED_COMPOSE_DIR")

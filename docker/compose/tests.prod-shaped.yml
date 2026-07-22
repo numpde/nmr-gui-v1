@@ -13,6 +13,8 @@ services:
         PLAYWRIGHT_IMAGE: ${DOCKER_BASE_IMAGE_PLAYWRIGHT:?missing_DOCKER_BASE_IMAGE_PLAYWRIGHT}
     init: true
     working_dir: /work
+    # Namespace sharing exposes nginx on loopback while web's `none` mode keeps
+    # both services off external networks and host ports.
     network_mode: service:web
     read_only: true
     security_opt:
