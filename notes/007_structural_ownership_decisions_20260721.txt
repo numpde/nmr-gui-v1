@@ -261,6 +261,31 @@ This test approves deterministic no-browser fallback geometry. It does not
 establish browser layout, CSP-clean renderer execution, or scientific
 correctness.
 
+2026-07-22: Depiction fixtures are references, not approvals
+-------------------------------------------------------------
+
+The fixture-update lane writes candidate reference images into the working
+tree. A passing update run means the component rendered, its structural guards
+held, and each candidate file was written. It does not compare the candidate
+with the previous reference or confer human approval.
+
+Ordinary validation compares renderer output with the checked-in references.
+Git retains the previous images while candidates are reviewed; accepting new
+references remains an explicit human decision followed by a normal commit.
+
+2026-07-22: Depiction aspect belongs to the renderer viewBox
+------------------------------------------------------------
+
+SmilesDrawer's padded molecular bounds own each depiction's natural aspect.
+Reference widths remain fixed review resolutions, while each image height is
+derived from that viewBox. The former 480-by-300 value was not a live GUI
+viewport and is removed rather than retained as a second geometry authority.
+
+Positive renderer scale preserves the natural bounds but ordinarily writes
+inline dimensions. The dependency build removes those writes before execution;
+CSS continues to size the live SVG, and the runtime continues to reject any
+renderer output containing inline style.
+
 2026-07-22: Conflicting Job identity has no result-request authority
 --------------------------------------------------------------------
 

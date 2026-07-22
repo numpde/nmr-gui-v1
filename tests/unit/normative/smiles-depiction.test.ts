@@ -48,6 +48,11 @@ describe("SMILES depiction adapter", () => {
 
     expect(target.querySelectorAll(".element").length).toBeGreaterThan(0);
     expect(target.querySelector("style, [style]")).toBeNull();
+    const [, , viewBoxWidth, viewBoxHeight] = target
+      .getAttribute("viewBox")!
+      .split(/\s+/)
+      .map(Number);
+    expect(viewBoxWidth).toBeGreaterThan(viewBoxHeight!);
     for (const label of target.querySelectorAll(".element")) {
       expect(label.getAttribute("font-family"))
         .toBe(SMILES_DEPICTION_FONT.family);

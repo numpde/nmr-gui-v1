@@ -12,7 +12,7 @@ services:
       - run
       - --config
       - vite.config.ts
-      - tests/unit/normative/molecule-structure-approval.test.tsx
+      - tests/unit/normative/molecule-structure-reference.test.tsx
     volumes:
       - type: bind
         source: ../../tests/unit/fixtures/molecule-structure

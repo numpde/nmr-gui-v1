@@ -9,7 +9,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MoleculeStructure } from "../../../src/features/workspace/result-presentation/MoleculeStructure";
 import { SMILES_DEPICTION_FONT } from "../../../src/features/workspace/result-presentation/smiles-depiction-font";
-import { SMILES_DEPICTION_VIEWPORT } from "../../../src/features/workspace/result-presentation/smiles-depiction-viewport";
 import {
   normalizedMeanAbsoluteError,
   normalizedRmse
@@ -32,6 +31,15 @@ const REFERENCE_FONT = path.resolve(
   `.${SMILES_DEPICTION_FONT.browserUrl}`
 );
 const UPDATE_FIXTURES = process.env.UPDATE_MOLECULE_FIXTURES === "1";
+const REFERENCE_OPERATION = UPDATE_FIXTURES
+  ? {
+      suite: "MoleculeStructure candidate fixture generation",
+      verb: "writes candidate"
+    }
+  : {
+      suite: "MoleculeStructure checked-in fixture comparison",
+      verb: "matches checked-in"
+    };
 const IMAGE_DIFFERENCE_LIMITS = [
   {
     maximum: 0.008,
@@ -44,7 +52,7 @@ const IMAGE_DIFFERENCE_LIMITS = [
     name: "normalized RMSE"
   }
 ] as const;
-const REFERENCE_SCALES = [0.5, 1, 2] as const;
+const REFERENCE_WIDTHS = [30, 60, 120, 240, 480, 960] as const;
 
 const CASES: readonly Readonly<{
   id: string;
@@ -68,18 +76,17 @@ const CASES: readonly Readonly<{
 ];
 
 beforeEach(() => {
-  // jsdom has no text-measurement canvas; approve the renderer's fallback geometry.
+  // jsdom has no text-measurement canvas, so references capture the renderer's
+  // deterministic fallback geometry.
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
 });
 
 afterEach(cleanup);
 
-describe("MoleculeStructure approved no-browser depictions", () => {
+describe(REFERENCE_OPERATION.suite, () => {
   for (const fixture of CASES) {
-    for (const scale of REFERENCE_SCALES) {
-      const referenceWidth = SMILES_DEPICTION_VIEWPORT.width * scale;
-      const referenceHeight = SMILES_DEPICTION_VIEWPORT.height * scale;
-      it(`${fixture.id} at ${referenceWidth}px`, async () => {
+    for (const referenceWidth of REFERENCE_WIDTHS) {
+      it(`${REFERENCE_OPERATION.verb} ${fixture.id} at ${referenceWidth}px`, async () => {
         const { container } = render(
           <MoleculeStructure smiles={fixture.smiles} />
         );
@@ -95,6 +102,14 @@ describe("MoleculeStructure approved no-browser depictions", () => {
           expect(depiction?.textContent).toContain(fixture.requiredSvgText);
         }
 
+        const [, , viewBoxWidth, viewBoxHeight] = depiction!
+          .getAttribute("viewBox")!
+          .trim()
+          .split(/\s+/)
+          .map(Number);
+        const referenceHeight = Math.round(
+          referenceWidth * viewBoxHeight! / viewBoxWidth!
+        );
         const standalone = depiction!.cloneNode(true) as SVGSVGElement;
         standalone.setAttribute("width", String(referenceWidth));
         standalone.setAttribute("height", String(referenceHeight));

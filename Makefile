@@ -207,7 +207,7 @@ help:
 		'Validation:' \
 		'  make tests                                   Run unit and repository checks.' \
 		'  make tests/unit                              Typecheck the app and run unit tests.' \
-		'  make tests/depiction-fixtures/update         Regenerate approved molecule images.' \
+		'  make tests/depiction-fixtures/update         Regenerate candidate molecule images for review.' \
 		'  make tests/repo-checks                       Run repository posture checks.' \
 		'  make tests/browser                           Exercise production CSP in Chromium, Firefox, and WebKit.' \
 		'  make tests/integration-runtime               Rehearse all edge-wizard lanes on Docker.' \
@@ -857,7 +857,9 @@ _tests/depiction-fixtures/update:
 	@$(ENSURE_NPM_DEPS_IMAGE); \
 	$(COMPOSE_HOST_IDENTITY) API_CONTRACT_SOURCE_DIR="$(CURDIR)/api-contract" \
 		$(FINAL_IMAGE_ENV) $(TESTS_DEPICTION_FIXTURES_COMPOSE) \
-			run --rm --no-deps unit-tests
+			run --rm --no-deps unit-tests; \
+	printf '%s\n' \
+		'Candidate molecule fixtures written. Review the Git image changes before accepting them.'
 
 tests/repo-checks: guard-reviewed-top-level runtime/compose/check guard-npm-deps-build-fingerprint-valid
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/repo-checks)
