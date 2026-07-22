@@ -519,3 +519,24 @@ owns the metric formulas, the browser runner owns the thresholds, and unit
 tests verify formula bounds and scale behavior. The separate production-nginx
 CSP probe continues to prove policy enforcement; the visual test does not
 duplicate that protocol proof.
+
+2026-07-22: CSP enforcement and depiction pixels remain separate proofs
+------------------------------------------------------------------------
+
+This decision corrects the earlier requirement that the production depiction
+gate must itself reject CSP violations. An absence-of-violation assertion is
+not decisive unless the same observation path includes a positive control
+known to emit a violation.
+
+`tests/e2e/csp-svg-presentation.test.mjs` therefore owns browser CSP
+enforcement evidence. Behind production nginx, its prohibited-style controls
+must emit enforcing violations and its native SVG control must not.
+`tests/e2e/molecule-structure-visual.test.mts` owns the separate question of
+whether the production component produces approved, readable pixels and
+matches the Vite rendering in each exercised engine; it does not interpret CSP
+events.
+
+The exact dependency patch and runtime SVG admission guard connect those
+proofs. They prevent or reject the prohibited constructs whose browser behavior
+the controlled CSP probe establishes, while the visual lane proves that the
+admitted output remains usable. Neither test claims the other test's result.
