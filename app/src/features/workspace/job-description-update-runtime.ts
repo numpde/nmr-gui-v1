@@ -22,109 +22,83 @@ type Observable = Extract<
 type Observed = Extract<JobDescriptionUpdateState, { status: "observed" }>;
 type Inactive = Exclude<JobDescriptionUpdateState, Running>;
 
-export type JobDescriptionUpdateRuntimeState = Readonly<
-  | {
-      workflow: Running;
-      activeHandoffRunId: number;
-    }
-  | {
-      workflow: Inactive;
-      activeHandoffRunId?: never;
-    }
->;
-
-export function createJobDescriptionUpdateRuntime():
-  JobDescriptionUpdateRuntimeState {
-  return { workflow: { status: "idle" } };
-}
-
 export function transitionJobDescriptionUpdateRuntime(
-  state: JobDescriptionUpdateRuntimeState,
+  state: JobDescriptionUpdateState,
   workflow: JobDescriptionUpdateState
-): JobDescriptionUpdateRuntimeState {
-  if (workflow === state.workflow) return state;
-  if (state.workflow.status === "running") {
+): JobDescriptionUpdateState {
+  if (workflow === state) return state;
+  if (state.status === "running") {
     throw new Error(
       "An active Job-description handoff must settle or reset through its admitted runtime transition."
     );
   }
-  return { workflow: requireInactiveWorkflow(workflow) };
+  return requireInactiveWorkflow(workflow);
 }
 
 export function endJobDescriptionUpdateBeforeHandoff(
-  state: JobDescriptionUpdateRuntimeState,
+  state: JobDescriptionUpdateState,
   preparing: Preparing,
   outcome: BeforeHandoffOutcome
-): JobDescriptionUpdateRuntimeState {
+): JobDescriptionUpdateState {
   if (
-    state.workflow !== preparing ||
+    state !== preparing ||
     !outcomeMatchesPreparingAttempt(preparing, outcome)
   ) return state;
   return transitionJobDescriptionUpdateRuntime(state, outcome);
 }
 
 export function recordJobDescriptionUpdateHandoff(
-  state: JobDescriptionUpdateRuntimeState,
+  state: JobDescriptionUpdateState,
   preparing: Preparing,
-  running: Running,
-  mutationRunId: number
-): JobDescriptionUpdateRuntimeState {
+  running: Running
+): JobDescriptionUpdateState {
   if (
-    state.workflow !== preparing ||
+    state !== preparing ||
     !sameJobDescriptionUpdateAttempt(preparing, running) ||
     preparing.retryAnchorMessage !== running.retryAnchorMessage
   ) return state;
-  return {
-    workflow: running,
-    activeHandoffRunId: mutationRunId
-  };
+  return running;
 }
 
 export function recordJobDescriptionUpdateSettled(
-  state: JobDescriptionUpdateRuntimeState,
+  state: JobDescriptionUpdateState,
   running: Running,
-  outcome: Settled,
-  mutationRunId: number
-): JobDescriptionUpdateRuntimeState {
+  outcome: Settled
+): JobDescriptionUpdateState {
   if (
-    state.workflow !== running ||
-    state.activeHandoffRunId !== mutationRunId ||
+    state !== running ||
     !outcomeMatchesRunningAttempt(running, outcome)
   ) return state;
-  return { workflow: requireInactiveWorkflow(outcome) };
+  return requireInactiveWorkflow(outcome);
 }
 
 export function resetJobDescriptionUpdateRuntimeForContext(
-  state: JobDescriptionUpdateRuntimeState,
+  state: JobDescriptionUpdateState,
   reason: "credential-change" | "origin-change"
-): JobDescriptionUpdateRuntimeState {
-  const workflow = requireInactiveWorkflow(
-    resetJobDescriptionUpdateForContextChange(state.workflow, reason)
+): JobDescriptionUpdateState {
+  return requireInactiveWorkflow(
+    resetJobDescriptionUpdateForContextChange(state, reason)
   );
-  return { workflow };
 }
 
 export function reconcileJobDescriptionUpdateObservation(
-  state: JobDescriptionUpdateRuntimeState,
+  state: JobDescriptionUpdateState,
   candidate: Observable,
   observed: Observable | Observed
-): JobDescriptionUpdateRuntimeState {
-  if (state.workflow !== candidate || observed === candidate) return state;
+): JobDescriptionUpdateState {
+  if (state !== candidate || observed === candidate) return state;
   if (observed.status !== "observed" || observed.jobRef !== candidate.jobRef) {
     return state;
   }
-  return { workflow: observed };
+  return observed;
 }
 
 export function discardJobDescriptionUpdateRecoveryRuntime(
-  state: JobDescriptionUpdateRuntimeState,
+  state: JobDescriptionUpdateState,
   candidate: NotTracked
-): JobDescriptionUpdateRuntimeState {
-  if (state.workflow !== candidate) return state;
-  const workflow = requireInactiveWorkflow(
-    discardJobDescriptionUpdateRecovery(candidate)
-  );
-  return { workflow };
+): JobDescriptionUpdateState {
+  if (state !== candidate) return state;
+  return requireInactiveWorkflow(discardJobDescriptionUpdateRecovery(candidate));
 }
 
 function outcomeMatchesRunningAttempt(

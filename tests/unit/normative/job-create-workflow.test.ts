@@ -47,7 +47,6 @@ import {
   runningJobCreateObservation
 } from "../../../src/features/workspace/job-create-observation";
 import {
-  createJobCreateRuntime,
   endJobCreateBeforeHandoff,
   reconcileJobCreateObservation,
   recordJobCreateHandoff,
@@ -297,14 +296,12 @@ describe("Job-create workflow", () => {
     const awaiting = markJobCreateAwaitingConfirmation(signing);
     let runtime = recordJobCreateHandoff(
       startJobCreateSigningRuntime(
-        createJobCreateRuntime(createJobCreateWorkflow(DRAFT)),
+        createJobCreateWorkflow(DRAFT),
         signing
       ),
       signing,
-      awaiting,
-      7
+      awaiting
     );
-    expect(runtime.activeHandoffRunId).toBe(7);
 
     const unconfirmed = stopWaitingForJobCreate(awaiting);
     runtime = stopWaitingForJobCreateRuntime(
@@ -312,8 +309,7 @@ describe("Job-create workflow", () => {
       awaiting,
       unconfirmed
     );
-    expect(runtime.workflow).toBe(unconfirmed);
-    expect(runtime.activeHandoffRunId).toBeUndefined();
+    expect(runtime).toBe(unconfirmed);
 
     const specificationFingerprint = await jobSpecificationFingerprint(
       parseJobCreateBody(ATTEMPT.body).specification
@@ -333,15 +329,14 @@ describe("Job-create workflow", () => {
     const observed = observeJobCreateFromRead(unconfirmed, jobRead(snapshot));
     runtime = reconcileJobCreateObservation(runtime, ATTEMPT, observed);
 
-    expect(runtime.workflow).toMatchObject({ tag: "observed", snapshot });
+    expect(runtime).toMatchObject({ tag: "observed", snapshot });
 
     const reset = resetJobCreateRuntimeForContext(
       runtime,
       "credential-change",
       () => ({ jobRef: testJobRef("job:next"), operationRef: testOperationRef("operation:next") })
     );
-    expect(reset.workflow.tag).toBe("editing");
-    expect(reset.activeHandoffRunId).toBeUndefined();
+    expect(reset.tag).toBe("editing");
   });
 
   it("retains an observed identity collision across an origin change", async () => {
@@ -352,20 +347,18 @@ describe("Job-create workflow", () => {
     const awaiting = markJobCreateAwaitingConfirmation(signing);
     const handedOff = recordJobCreateHandoff(
       startJobCreateSigningRuntime(
-        createJobCreateRuntime(createJobCreateWorkflow(DRAFT)),
+        createJobCreateWorkflow(DRAFT),
         signing
       ),
       signing,
-      awaiting,
-      9
+      awaiting
     );
     const runtime = recordJobCreatePortFailureRuntime(
       handedOff,
       awaiting,
-      recordJobCreatePortFailure(awaiting, "The response was lost."),
-      9
+      recordJobCreatePortFailure(awaiting, "The response was lost.")
     );
-    const unconfirmed = runtime.workflow;
+    const unconfirmed = runtime;
     expect(unconfirmed.tag).toBe("unconfirmed");
     if (unconfirmed.tag !== "unconfirmed") return;
     const specificationFingerprint = await jobSpecificationFingerprint(
@@ -389,15 +382,14 @@ describe("Job-create workflow", () => {
       ATTEMPT,
       collision
     );
-    expect(reconciled.workflow.tag).toBe("collision");
+    expect(reconciled.tag).toBe("collision");
 
     const reset = resetJobCreateRuntimeForContext(
       reconciled,
       "origin-change",
       () => ({ jobRef: testJobRef("job:unused"), operationRef: testOperationRef("operation:unused") })
     );
-    expect(reset.workflow).toBe(reconciled.workflow);
-    expect(reset.activeHandoffRunId).toBeUndefined();
+    expect(reset).toBe(reconciled);
   });
 
   it("admits only the exact retry handoff and current settlement", () => {
@@ -408,23 +400,21 @@ describe("Job-create workflow", () => {
     const awaiting = markJobCreateAwaitingConfirmation(signing);
     let runtime = recordJobCreateHandoff(
       startJobCreateSigningRuntime(
-        createJobCreateRuntime(createJobCreateWorkflow(DRAFT)),
+        createJobCreateWorkflow(DRAFT),
         signing
       ),
       signing,
-      awaiting,
-      1
+      awaiting
     );
     runtime = recordJobCreatePortFailureRuntime(
       runtime,
       awaiting,
-      recordJobCreatePortFailure(awaiting, "The first response was lost."),
-      1
+      recordJobCreatePortFailure(awaiting, "The first response was lost.")
     );
-    expect(runtime.workflow.tag).toBe("unconfirmed");
-    if (runtime.workflow.tag !== "unconfirmed") return;
+    expect(runtime.tag).toBe("unconfirmed");
+    if (runtime.tag !== "unconfirmed") return;
 
-    const retrySigning = retryJobCreateUnchanged(runtime.workflow);
+    const retrySigning = retryJobCreateUnchanged(runtime);
     runtime = startJobCreateSigningRuntime(runtime, retrySigning);
     const failedBeforeHandoff = endJobCreateBeforeHandoff(
       runtime,
@@ -434,7 +424,7 @@ describe("Job-create workflow", () => {
         "Retry could not be signed."
       )
     );
-    expect(failedBeforeHandoff.workflow).toMatchObject({
+    expect(failedBeforeHandoff).toMatchObject({
       tag: "unconfirmed",
       attempt: ATTEMPT,
       retryIssue: "Retry could not be signed."
@@ -446,22 +436,18 @@ describe("Job-create workflow", () => {
       {
         ...retryAwaiting,
         attempt: { ...ATTEMPT, body: `${ATTEMPT.body} ` }
-      },
-      2
+      }
     )).toBe(runtime);
     runtime = recordJobCreateHandoff(
       runtime,
       retrySigning,
-      retryAwaiting,
-      2
+      retryAwaiting
     );
-    expect(runtime.workflow).toBe(retryAwaiting);
-    expect(runtime.activeHandoffRunId).toBe(2);
+    expect(runtime).toBe(retryAwaiting);
     expect(recordJobCreatePortFailureRuntime(
       runtime,
-      retryAwaiting,
-      recordJobCreatePortFailure(retryAwaiting, "A stale request failed."),
-      1
+      awaiting,
+      recordJobCreatePortFailure(awaiting, "A stale request failed.")
     )).toBe(runtime);
 
     const impossibleRejectedRetry = recordJobCreateSettled(
@@ -471,8 +457,7 @@ describe("Job-create workflow", () => {
         tag: "rejected",
         attempt: ATTEMPT,
         rejection: { httpStatus: 403, title: "Authorization denied" }
-      },
-      2
+      }
     );
     expect(impossibleRejectedRetry).toBe(runtime);
 
@@ -494,24 +479,21 @@ describe("Job-create workflow", () => {
 
     expect(recordJobCreateSettled(
       runtime,
-      retryAwaiting,
-      rejected,
-      1
+      awaiting,
+      rejected
     )).toBe(runtime);
 
     runtime = recordJobCreateSettled(
       runtime,
       retryAwaiting,
-      rejected,
-      2
+      rejected
     );
 
-    expect(runtime.workflow).toBe(rejected);
-    expect(runtime.activeHandoffRunId).toBeUndefined();
+    expect(runtime).toBe(rejected);
   });
 
   it("rejects a signing workflow prepared for another editable draft", () => {
-    const runtime = createJobCreateRuntime(createJobCreateWorkflow(DRAFT));
+    const runtime = createJobCreateWorkflow(DRAFT);
     const otherDraft = {
       ...DRAFT,
       identity: { ...DRAFT.identity, jobRef: testJobRef("job:other") }

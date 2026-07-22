@@ -13,86 +13,60 @@ type UnconfirmedWorkflow = Extract<
 >;
 type InactiveWorkflow = Exclude<JobCancellationState, JobCancellationRunning>;
 
-export type JobCancellationRuntimeState = Readonly<
-  | {
-      workflow: JobCancellationRunning;
-      activeHandoffRunId: number;
-    }
-  | {
-      workflow: InactiveWorkflow;
-      activeHandoffRunId?: never;
-    }
->;
-
-export function createJobCancellationRuntime(): JobCancellationRuntimeState {
-  return { workflow: { status: "idle" } };
-}
-
 export function transitionJobCancellationRuntime(
-  state: JobCancellationRuntimeState,
+  state: JobCancellationState,
   workflow: JobCancellationState
-): JobCancellationRuntimeState {
-  if (workflow === state.workflow) return state;
-  if (state.workflow.status === "running") {
+): JobCancellationState {
+  if (workflow === state) return state;
+  if (state.status === "running") {
     throw new Error(
       "An active Job-cancellation handoff must settle or reset through its admitted runtime transition."
     );
   }
-  return { workflow: requireInactiveWorkflow(workflow) };
+  return requireInactiveWorkflow(workflow);
 }
 
 export function recordJobCancellationHandoff(
-  state: JobCancellationRuntimeState,
+  state: JobCancellationState,
   preparing: JobCancellationPreparing,
-  running: JobCancellationRunning,
-  mutationRunId: number
-): JobCancellationRuntimeState {
+  running: JobCancellationRunning
+): JobCancellationState {
   if (
-    state.workflow !== preparing ||
+    state !== preparing ||
     !sameJobCancellationAttempt(preparing, running) ||
     preparing.resume !== running.resume
   ) return state;
-  return {
-    workflow: running,
-    activeHandoffRunId: mutationRunId
-  };
+  return running;
 }
 
 export function recordJobCancellationSettled(
-  state: JobCancellationRuntimeState,
+  state: JobCancellationState,
   running: JobCancellationRunning,
-  outcome: JobCancellationSettled,
-  mutationRunId: number
-): JobCancellationRuntimeState {
+  outcome: JobCancellationSettled
+): JobCancellationState {
   if (
-    state.workflow !== running ||
-    state.activeHandoffRunId !== mutationRunId ||
+    state !== running ||
     !sameJobCancellationAttempt(running, outcome)
   ) return state;
-  return { workflow: outcome };
+  return outcome;
 }
 
 export function stopWaitingForJobCancellationRuntime(
-  state: JobCancellationRuntimeState,
+  state: JobCancellationState,
   running: JobCancellationRunning,
   stopped: UnconfirmedWorkflow
-): JobCancellationRuntimeState {
-  const mutationRunId = state.activeHandoffRunId;
+): JobCancellationState {
   if (
-    state.workflow !== running ||
-    mutationRunId === undefined ||
+    state !== running ||
     !sameJobCancellationAttempt(running, stopped)
   ) return state;
-  return { workflow: stopped };
+  return stopped;
 }
 
 export function resetJobCancellationRuntimeForContext(
-  state: JobCancellationRuntimeState
-): JobCancellationRuntimeState {
-  const workflow = requireInactiveWorkflow(
-    resetJobCancellationForContextChange(state.workflow)
-  );
-  return { workflow };
+  state: JobCancellationState
+): JobCancellationState {
+  return requireInactiveWorkflow(resetJobCancellationForContextChange(state));
 }
 
 function requireInactiveWorkflow(

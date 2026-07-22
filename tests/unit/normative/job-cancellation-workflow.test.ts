@@ -31,7 +31,6 @@ import {
   type JobCancellationState
 } from "../../../src/features/workspace/job-cancellation-workflow";
 import {
-  createJobCancellationRuntime,
   recordJobCancellationHandoff,
   recordJobCancellationSettled,
   resetJobCancellationRuntimeForContext,
@@ -72,20 +71,16 @@ describe("Job-cancellation workflow", () => {
     const preparing = prepareJobCancellation(confirming());
     const running = markJobCancellationRunning(preparing);
     let runtime = transitionJobCancellationRuntime(
-      createJobCancellationRuntime(),
+      { status: "idle" },
       preparing
     );
 
     runtime = recordJobCancellationHandoff(
       runtime,
       preparing,
-      running,
-      7
+      running
     );
-    expect(runtime).toEqual({
-      workflow: running,
-      activeHandoffRunId: 7
-    });
+    expect(runtime).toBe(running);
 
     const stopped = stopWaitingForJobCancellation(running);
     runtime = stopWaitingForJobCancellationRuntime(
@@ -93,14 +88,14 @@ describe("Job-cancellation workflow", () => {
       running,
       stopped
     );
-    expect(runtime).toEqual({ workflow: stopped });
+    expect(runtime).toBe(stopped);
   });
 
   it("admits running state only through a request handoff", () => {
     const preparing = prepareJobCancellation(confirming());
     const running = markJobCancellationRunning(preparing);
     const runtime = transitionJobCancellationRuntime(
-      createJobCancellationRuntime(),
+      { status: "idle" },
       preparing
     );
 
@@ -111,8 +106,7 @@ describe("Job-cancellation workflow", () => {
     const active = recordJobCancellationHandoff(
       runtime,
       preparing,
-      running,
-      1
+      running
     );
     expect(() => transitionJobCancellationRuntime(
       active,
@@ -125,12 +119,11 @@ describe("Job-cancellation workflow", () => {
     const firstRunning = markJobCancellationRunning(firstPreparing);
     let runtime = recordJobCancellationHandoff(
       transitionJobCancellationRuntime(
-        createJobCancellationRuntime(),
+        { status: "idle" },
         firstPreparing
       ),
       firstPreparing,
-      firstRunning,
-      1
+      firstRunning
     );
     const firstStopped = stopWaitingForJobCancellation(firstRunning);
     runtime = stopWaitingForJobCancellationRuntime(
@@ -144,8 +137,7 @@ describe("Job-cancellation workflow", () => {
     runtime = recordJobCancellationHandoff(
       transitionJobCancellationRuntime(runtime, retryPreparing),
       retryPreparing,
-      retryRunning,
-      2
+      retryRunning
     );
     const firstFailed = recordJobCancellationPortFailure(firstRunning);
     const retryFailed = recordJobCancellationPortFailure(retryRunning);
@@ -153,21 +145,13 @@ describe("Job-cancellation workflow", () => {
     expect(recordJobCancellationSettled(
       runtime,
       firstRunning,
-      firstFailed,
-      1
+      firstFailed
     )).toBe(runtime);
     expect(recordJobCancellationSettled(
       runtime,
       retryRunning,
-      retryFailed,
-      1
-    )).toBe(runtime);
-    expect(recordJobCancellationSettled(
-      runtime,
-      retryRunning,
-      retryFailed,
-      2
-    )).toEqual({ workflow: retryFailed });
+      retryFailed
+    )).toBe(retryFailed);
   });
 
   it("retains cancellation recovery while context reset ends the active run", () => {
@@ -175,17 +159,15 @@ describe("Job-cancellation workflow", () => {
     const running = markJobCancellationRunning(preparing);
     const runtime = recordJobCancellationHandoff(
       transitionJobCancellationRuntime(
-        createJobCancellationRuntime(),
+        { status: "idle" },
         preparing
       ),
       preparing,
-      running,
-      4
+      running
     );
 
     const reset = resetJobCancellationRuntimeForContext(runtime);
-    expect(reset.workflow).toMatchObject({ status: "unconfirmed", ...ATTEMPT });
-    expect("activeHandoffRunId" in reset).toBe(false);
+    expect(reset).toMatchObject({ status: "unconfirmed", ...ATTEMPT });
   });
 
   it("owns exact retry admission for the retained cancellation attempt", () => {

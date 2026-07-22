@@ -22,7 +22,6 @@ import {
   type JobDescriptionUpdateTarget
 } from "../../../src/features/workspace/job-description-update-workflow";
 import {
-  createJobDescriptionUpdateRuntime,
   discardJobDescriptionUpdateRecoveryRuntime,
   recordJobDescriptionUpdateHandoff,
   recordJobDescriptionUpdateSettled,
@@ -43,17 +42,16 @@ const TARGET: JobDescriptionUpdateTarget = {
   jobRef: ATTEMPT.jobRef
 };
 
-function initialHandoff(mutationRunId = 1) {
+function initialHandoff() {
   const preparing = prepareJobDescriptionUpdate(ATTEMPT, null);
   const running = handOffJobDescriptionUpdate(preparing);
   const runtime = recordJobDescriptionUpdateHandoff(
     transitionJobDescriptionUpdateRuntime(
-      createJobDescriptionUpdateRuntime(),
+      { status: "idle" },
       preparing
     ),
     preparing,
-    running,
-    mutationRunId
+    running
   );
   return { preparing, running, runtime };
 }
@@ -206,15 +204,14 @@ describe("Job-description update workflow", () => {
     runtime = recordJobDescriptionUpdateSettled(
       runtime,
       running,
-      unconfirmed,
-      1
+      unconfirmed
     );
     const retryPreparing = prepareJobDescriptionUpdate(ATTEMPT, unconfirmed);
     const resetRetry = resetJobDescriptionUpdateRuntimeForContext(
       transitionJobDescriptionUpdateRuntime(runtime, retryPreparing),
       "credential-change"
     );
-    expect(resetRetry.workflow).toMatchObject({
+    expect(resetRetry).toMatchObject({
       status: "unconfirmed",
       ...ATTEMPT
     });
@@ -227,7 +224,7 @@ describe("Job-description update workflow", () => {
       runtime,
       "origin-change"
     );
-    expect(resetStopped.workflow).toBe(stopped);
+    expect(resetStopped).toBe(stopped);
     const resumed = resumeTrackingJobDescriptionUpdate(stopped, {
       apiOrigin: ATTEMPT.apiOrigin,
       actorRef: ATTEMPT.actorRef,
@@ -251,30 +248,29 @@ describe("Job-description update workflow", () => {
       runtime,
       currentStopped
     );
-    expect(discarded.workflow).toEqual({ status: "idle" });
+    expect(discarded).toEqual({ status: "idle" });
   });
 
   it("settles definitive initial outcomes for the admitted run only", () => {
-    const success = initialHandoff(10);
+    const success = initialHandoff();
+    const stale = initialHandoff();
     const saved = recordJobDescriptionUpdateSuccess(
       success.running,
       ATTEMPT.description
     );
     expect(recordJobDescriptionUpdateSettled(
       success.runtime,
-      success.running,
-      saved,
-      11
+      stale.running,
+      saved
     )).toBe(success.runtime);
     const savedRuntime = recordJobDescriptionUpdateSettled(
       success.runtime,
       success.running,
-      saved,
-      10
+      saved
     );
-    expect(savedRuntime.workflow).toBe(saved);
+    expect(savedRuntime).toBe(saved);
 
-    const rejection = initialHandoff(20);
+    const rejection = initialHandoff();
     const invalid = recordJobDescriptionUpdateRejection(
       rejection.running,
       403,
@@ -283,9 +279,8 @@ describe("Job-description update workflow", () => {
     const rejectedRuntime = recordJobDescriptionUpdateSettled(
       rejection.runtime,
       rejection.running,
-      invalid,
-      20
+      invalid
     );
-    expect(rejectedRuntime.workflow).toBe(invalid);
+    expect(rejectedRuntime).toBe(invalid);
   });
 });

@@ -276,3 +276,14 @@ Integration lanes pass `NMR_DOCKER_CONTEXT` only to that boundary. Their Make
 recipes do not re-resolve or re-inject the context name, so an admitted
 operation cannot follow a later context retarget to another socket while
 retaining the original socket-path lock.
+
+2026-07-22: Mutation settlement follows workflow identity
+-----------------------------------------------------------
+
+Job creation, cancellation, and description updates store their workflow
+union directly. Their transition modules admit handoff and settlement against
+the exact workflow object, while the request-lifetime registry owns
+cancellation and stale asynchronous work. The developer request ledger alone
+owns request run identifiers and its handoff listener records stopped waiting.
+Mutation state does not mirror that diagnostic identity or wrap its workflow
+in a second state object.
