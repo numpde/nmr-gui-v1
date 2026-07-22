@@ -57,7 +57,7 @@ services:
         bind:
           create_host_path: false
       - type: bind
-        source: ../../api-contract
+        source: "${API_CONTRACT_SOURCE_DIR:?missing_API_CONTRACT_SOURCE_DIR}"
         target: /api-contract
         read_only: true
         bind:

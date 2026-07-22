@@ -71,7 +71,6 @@ WEB_COMPOSE_PROJECT = nmr-gui-web
 RUNTIME_COMPOSE_WORKING_DIR = $(CURDIR)/docker/compose
 RUNTIME_WORKING_DIR = $(realpath $(RUNTIME_COMPOSE_WORKING_DIR))
 RUNTIME_OWNER_ENV = NMR_GUI_RUNTIME_WORKING_DIR=$(RUNTIME_WORKING_DIR)
-API_CONTRACT_UPDATE_PROJECT = nmr-gui-api-contract-update
 NMR_API_REPO = ../nmr-api-v1
 NMR_API_PUBLIC_CONTRACT_ARTIFACT = nmr_api/public/openapi/openapi.v1.json
 NMR_API_SIGNING_CONTRACT_ARTIFACT = nmr_api/security/user_private_signing_schema/user_private_signing.v1.schema.json
@@ -114,9 +113,6 @@ WEB_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(WEB_COMPOSE_PROJECT) \
 	-f docker/compose/shared-edge.yml \
 	-f docker/compose/web.up.yml
-API_CONTRACT_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
-	-p $(API_CONTRACT_UPDATE_PROJECT) \
-	-f docker/compose/api-contract.update-from-api-repo.yml
 INTEGRATION_CHECK_TARGETS := \
 	_integration/dev-local/check \
 	_integration/dev/check \
@@ -164,7 +160,7 @@ INTEGRATION_CHECK_TARGETS := \
 .PHONY: _dev/solo/run _dev/solo/start _dev/solo/down _dev/solo/down-final
 .PHONY: __web/image/build-from-source __integration/web/image/build-from-source
 .PHONY: _web/run _web/start _web/down _web/down-final
-.PHONY: _api-contract/update-from-api-repo
+.PHONY: _api-contract/update-from-api-repo __api-contract/update-from-api-repo
 
 help:
 	@printf '%s\n' \
@@ -865,7 +861,8 @@ tests/unit: guard-npm-deps-build-fingerprint-valid
 
 _tests/unit:
 	@$(ENSURE_NPM_DEPS_IMAGE); \
-	$(FINAL_IMAGE_ENV) $(TESTS_UNIT_COMPOSE) run --rm --no-deps unit-tests
+	API_CONTRACT_SOURCE_DIR="$(CURDIR)/api-contract" \
+		$(FINAL_IMAGE_ENV) $(TESTS_UNIT_COMPOSE) run --rm --no-deps unit-tests
 
 tests/repo-checks: guard-reviewed-top-level runtime/compose/check guard-npm-deps-build-fingerprint-valid
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/repo-checks)
@@ -1315,12 +1312,16 @@ _web/down:
 _web/down-final:
 	$(call DOWN_OWNED_PROJECT,,web,$(WEB_COMPOSE_PROJECT),$(WEB_COMPOSE))
 
-api-contract/update-from-api-repo: guard-non-root-host-writes guard-docker-base-images/node-present guard-api-contract-update-worktree
+api-contract/update-from-api-repo: guard-non-root-host-writes guard-npm-deps-build-fingerprint-valid
 	@$(LOCAL_DOCKER_LOCK) api-contract-update -- \
 		$(MAKE) --no-print-directory _api-contract/update-from-api-repo
 
 _api-contract/update-from-api-repo:
-	@$(MAKE) --no-print-directory guard-api-contract-update-worktree; \
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,__api-contract/update-from-api-repo)
+
+__api-contract/update-from-api-repo:
+	@$(ENSURE_NPM_DEPS_IMAGE); \
+	$(MAKE) --no-print-directory guard-api-contract-update-worktree; \
 	snapshot_state() { \
 		path="$$1"; \
 		if [ -L "$$path" ]; then \
@@ -1336,34 +1337,40 @@ _api-contract/update-from-api-repo:
 	}; \
 	public_before="$$(snapshot_state "$(GUI_PUBLIC_CONTRACT_SNAPSHOT)")"; \
 	credential_before="$$(snapshot_state "$(GUI_SIGNING_CONTRACT_SNAPSHOT)")"; \
-	input_dir="$$(mktemp -d)"; \
-	output_dir="$$(mktemp -d)"; \
-	public_snapshot_tmp="$$(mktemp $(dir $(GUI_PUBLIC_CONTRACT_SNAPSHOT)).$(notdir $(GUI_PUBLIC_CONTRACT_SNAPSHOT)).XXXXXX)"; \
-	credential_snapshot_tmp="$$(mktemp $(dir $(GUI_SIGNING_CONTRACT_SNAPSHOT)).$(notdir $(GUI_SIGNING_CONTRACT_SNAPSHOT)).XXXXXX)"; \
+	candidate_root=.make/api-contract-update; \
+	mkdir -p "$$candidate_root"; \
+	find "$$candidate_root" -mindepth 1 -maxdepth 1 -type d \
+		-name 'candidate.*' -exec rm -rf -- {} +; \
+	candidate_dir="$$(mktemp -d "$$candidate_root/candidate.XXXXXX")"; \
+	public_snapshot_tmp="$$candidate_dir/$(notdir $(GUI_PUBLIC_CONTRACT_SNAPSHOT))"; \
+	credential_snapshot_tmp="$$candidate_dir/$(notdir $(GUI_SIGNING_CONTRACT_SNAPSHOT))"; \
 	cleanup() { \
 		status="$$?"; \
-		rm -rf "$$input_dir" "$$output_dir"; \
-		rm -f "$$public_snapshot_tmp" "$$credential_snapshot_tmp"; \
+		rm -rf "$$candidate_dir"; \
 		exit "$$status"; \
 	}; \
 	trap cleanup EXIT; \
-	source_head="$$(git -C $(NMR_API_REPO) rev-parse --verify HEAD)"; \
-	git -C $(NMR_API_REPO) show \
+	if [ "$$(stat -c %d "$$candidate_dir")" != "$$(stat -c %d api-contract)" ]; then \
+		printf '%s\n' 'Contract candidates and snapshots must share a filesystem for atomic publication.' >&2; \
+		exit 2; \
+	fi; \
+	source_head="$$(git -C "$(NMR_API_REPO)" rev-parse --verify 'HEAD^{commit}')"; \
+	git -C "$(NMR_API_REPO)" show \
 		"$$source_head:$(NMR_API_PUBLIC_CONTRACT_ARTIFACT)" \
-		>"$$input_dir/openapi.v1.json"; \
-	git -C $(NMR_API_REPO) show \
+		>"$$public_snapshot_tmp"; \
+	git -C "$(NMR_API_REPO)" show \
 		"$$source_head:$(NMR_API_SIGNING_CONTRACT_ARTIFACT)" \
-		>"$$input_dir/user_private_signing.v1.schema.json"; \
-	$(COMPOSE_HOST_IDENTITY) \
-	DOCKER_BASE_IMAGE_NODE=$(DOCKER_BASE_IMAGE_NODE) \
-	API_CONTRACT_INPUT_DIR="$$input_dir" \
-	API_CONTRACT_OUTPUT_DIR="$$output_dir" \
-		$(API_CONTRACT_UPDATE_COMPOSE) run --rm --no-deps api-contract-update; \
-	test -f "$$output_dir/nmr_api_public.v1.json"; \
-	test -f "$$output_dir/user_private_signing.v1.schema.json"; \
-	cp "$$output_dir/nmr_api_public.v1.json" "$$public_snapshot_tmp"; \
-	cp "$$output_dir/user_private_signing.v1.schema.json" "$$credential_snapshot_tmp"; \
+		>"$$credential_snapshot_tmp"; \
+	chmod 0755 "$$candidate_dir"; \
 	chmod 0644 "$$public_snapshot_tmp" "$$credential_snapshot_tmp"; \
+	API_CONTRACT_SOURCE_DIR="$(CURDIR)/$$candidate_dir" \
+		$(FINAL_IMAGE_ENV) $(TESTS_UNIT_COMPOSE) run --rm --no-deps \
+		unit-tests npm run check:api-contract-admission; \
+	current_source_head="$$(git -C "$(NMR_API_REPO)" rev-parse --verify 'HEAD^{commit}')"; \
+	if [ "$$current_source_head" != "$$source_head" ]; then \
+		printf '%s\n' 'nmr-api-v1 HEAD changed while contract refresh was running; refusing to publish stale snapshots.' >&2; \
+		exit 2; \
+	fi; \
 	public_current="$$(snapshot_state "$(GUI_PUBLIC_CONTRACT_SNAPSHOT)")"; \
 	credential_current="$$(snapshot_state "$(GUI_SIGNING_CONTRACT_SNAPSHOT)")"; \
 	if [ "$$public_current" != "$$public_before" ] || \
@@ -1372,14 +1379,15 @@ _api-contract/update-from-api-repo:
 		exit 2; \
 	fi; \
 	mv -T -- "$$public_snapshot_tmp" $(GUI_PUBLIC_CONTRACT_SNAPSHOT); \
-	mv -T -- "$$credential_snapshot_tmp" $(GUI_SIGNING_CONTRACT_SNAPSHOT)
+	mv -T -- "$$credential_snapshot_tmp" $(GUI_SIGNING_CONTRACT_SNAPSHOT); \
+	printf '%s\n' "API contract snapshots refreshed from nmr-api-v1 $$source_head."
 
 api-contract/check-from-api-repo:
-	@source_head="$$(git -C $(NMR_API_REPO) rev-parse --verify HEAD)"; \
-	if ! git -C $(NMR_API_REPO) show \
+	@source_head="$$(git -C "$(NMR_API_REPO)" rev-parse --verify 'HEAD^{commit}')"; \
+	if ! git -C "$(NMR_API_REPO)" show \
 		"$$source_head:$(NMR_API_PUBLIC_CONTRACT_ARTIFACT)" \
 		| cmp -s - $(GUI_PUBLIC_CONTRACT_SNAPSHOT) || \
-		! git -C $(NMR_API_REPO) show \
+		! git -C "$(NMR_API_REPO)" show \
 		"$$source_head:$(NMR_API_SIGNING_CONTRACT_ARTIFACT)" \
 		| cmp -s - $(GUI_SIGNING_CONTRACT_SNAPSHOT); then \
 		printf '%s\n' 'API contract snapshots differ from $(NMR_API_REPO) HEAD; run make api-contract/update-from-api-repo.' >&2; \

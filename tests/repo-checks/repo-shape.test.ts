@@ -702,7 +702,6 @@ describe("repository shape", () => {
   it("keeps Docker implementation under the decided roots", () => {
     expect(listDir("docker")).toEqual(["compose", "containers", "operations"]);
     expect(listDir("docker/compose")).toEqual([
-      "api-contract.update-from-api-repo.yml",
       "dev-local.up.yml",
       "dev.base.yml",
       "dev.solo.up.yml",
@@ -739,7 +738,6 @@ describe("repository shape", () => {
       "publish-npm-deps-image.sh",
       "remove-unused-admitted-web-image.sh",
       "supervise-compose-service.py",
-      "update-api-contract.mjs",
       "with-local-docker-lock.py"
     ]);
   });
@@ -1041,8 +1039,7 @@ describe("repository shape", () => {
       makePrerequisiteWordsForTarget(makefile, "api-contract/update-from-api-repo")
     ).toEqual([
       "guard-non-root-host-writes",
-      "guard-docker-base-images/node-present",
-      "guard-api-contract-update-worktree"
+      "guard-npm-deps-build-fingerprint-valid"
     ]);
     const soloStart = makeRecipeLinesForTarget(makefile, "_dev/solo/start").join("\n");
     expect(soloStart.indexOf("guard-project-ownership/dev-solo")).toBeLessThan(
@@ -1672,10 +1669,6 @@ describe("repository shape", () => {
         "docker/compose/npm-deps.build-from-package-lock.yml",
         "${NPM_DEPS_BUILD_CONTEXT:?missing_NPM_DEPS_BUILD_CONTEXT}:/out"
       ],
-      [
-        "docker/compose/api-contract.update-from-api-repo.yml",
-        "${API_CONTRACT_OUTPUT_DIR:?missing_API_CONTRACT_OUTPUT_DIR}:/out"
-      ]
     ]);
     for (const relativePath of walk("docker/compose")) {
       if (!relativePath.endsWith(".yml")) {
@@ -2615,7 +2608,7 @@ describe("repository shape", () => {
     );
     expectReadOnlyComposeBind(
       composeServiceBlock(unitCompose, "unit-tests"),
-      "../../api-contract",
+      "${API_CONTRACT_SOURCE_DIR:?missing_API_CONTRACT_SOURCE_DIR}",
       "/api-contract"
     );
     expectReadOnlyComposeBind(
@@ -2688,11 +2681,6 @@ describe("repository shape", () => {
         serviceName: "repo-checks",
         user: "65532:65532",
         home: "/tmp/npm-home"
-      },
-      {
-        composeFile: "docker/compose/api-contract.update-from-api-repo.yml",
-        serviceName: "api-contract-update",
-        user: "${LOCAL_UID:?missing_LOCAL_UID}:${LOCAL_GID:?missing_LOCAL_GID}"
       }
     ] as const;
     for (const entry of expected) {
@@ -2717,7 +2705,6 @@ describe("repository shape", () => {
       "docker/compose/dev.base.yml",
       "docker/compose/dev.up.yml",
       "docker/compose/dev.solo.up.yml",
-      "docker/compose/api-contract.update-from-api-repo.yml",
       "docker/compose/tests.unit.yml",
       "docker/compose/tests.repo-checks.yml",
       "docker/compose/web.up.yml"
@@ -2779,12 +2766,6 @@ describe("repository shape", () => {
         "image: nmr-gui/web:built-from-source"
       );
     }
-    expect(
-      readRepoFile("docker/compose/api-contract.update-from-api-repo.yml")
-    ).toContain(
-      "image: ${DOCKER_BASE_IMAGE_NODE:?missing_DOCKER_BASE_IMAGE_NODE}"
-    );
-
     expect(webDockerfile).toContain("ARG NPM_DEPS_IMAGE");
     expect(webDockerfile).toContain("FROM ${NPM_DEPS_IMAGE} AS npm_deps");
     expect(webDockerfile).toContain("COPY --from=npm_deps /app/node_modules ./node_modules");
@@ -2795,16 +2776,22 @@ describe("repository shape", () => {
     expect(makefile).toContain("$(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE)");
     expect(makefile).toContain("$(FINAL_IMAGE_ENV) $(DEV_SOLO_COMPOSE) up");
     expect(makefile).toContain("$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) up");
-    expect(
-      makeRecipeLinesForTarget(makefile, "_api-contract/update-from-api-repo").join("\n")
-    ).toContain(
-      "DOCKER_BASE_IMAGE_NODE=$(DOCKER_BASE_IMAGE_NODE) \\\n\tAPI_CONTRACT_INPUT_DIR=\"$$input_dir\" \\\n\tAPI_CONTRACT_OUTPUT_DIR=\"$$output_dir\" \\\n\t\t$(API_CONTRACT_UPDATE_COMPOSE)"
-    );
-    const apiContractRecipe = makeRecipeLinesForTarget(
+  });
+
+  it("stages and admits one API contract pair before publishing it", () => {
+    const makefile = readRepoFile("Makefile");
+    const publicUpdateRecipe = makeRecipeLinesForTarget(
+      makefile,
+      "api-contract/update-from-api-repo"
+    ).join("\n");
+    const updateLockRecipe = makeRecipeLinesForTarget(
       makefile,
       "_api-contract/update-from-api-repo"
     ).join("\n");
-    expect(apiContractRecipe.match(/\$\(COMPOSE_HOST_IDENTITY\)/g)).toHaveLength(1);
+    const apiContractRecipe = makeRecipeLinesForTarget(
+      makefile,
+      "__api-contract/update-from-api-repo"
+    ).join("\n");
     const apiContractCheckRecipe = makeRecipeLinesForTarget(
       makefile,
       "api-contract/check-from-api-repo"
@@ -2828,7 +2815,7 @@ describe("repository shape", () => {
     expect(makeSimpleVariables(makefile).get("GUI_SIGNING_CONTRACT_SNAPSHOT")).toBe(
       "api-contract/user_private_signing.v1.schema.json"
     );
-    expect(apiContractCheckRecipe).toContain("git -C $(NMR_API_REPO) show");
+    expect(apiContractCheckRecipe).toContain('git -C "$(NMR_API_REPO)" show');
     expect(apiContractCheckRecipe).toContain(
       "$$source_head:$(NMR_API_PUBLIC_CONTRACT_ARTIFACT)"
     );
@@ -2842,58 +2829,41 @@ describe("repository shape", () => {
       "cmp -s - $(GUI_SIGNING_CONTRACT_SNAPSHOT)"
     );
     expect(apiContractCheckRecipe).not.toMatch(/\b(?:cp|mv|install|mkdir|docker)\b/);
-    const apiContractUpdateRecipe = makeRecipeLinesForTarget(
-      makefile,
-      "_api-contract/update-from-api-repo"
-    ).join("\n");
-    expect(apiContractUpdateRecipe).toContain("snapshot_state() {");
-    expect(apiContractUpdateRecipe).toContain('if [ -L "$$path" ]');
-    expect(apiContractUpdateRecipe.match(/\$\$source_head:/g)).toHaveLength(2);
+    expect(publicUpdateRecipe).toContain(
+      "$(LOCAL_DOCKER_LOCK) api-contract-update"
+    );
+    expect(updateLockRecipe).toContain("RUN_WITH_NPM_DEPS_IMAGE_LOCK");
+    expect(apiContractRecipe).toContain("$(ENSURE_NPM_DEPS_IMAGE)");
+    expect(
+      makeRecipeLinesForTarget(makefile, "_tests/unit").join("\n")
+    ).toContain('API_CONTRACT_SOURCE_DIR="$(CURDIR)/api-contract"');
+    expect(apiContractRecipe).toContain("snapshot_state() {");
+    expect(apiContractRecipe).toContain('if [ -L "$$path" ]');
+    expect(apiContractRecipe.match(/\$\$source_head:/g)).toHaveLength(2);
     expect(apiContractCheckRecipe.match(/\$\$source_head:/g)).toHaveLength(2);
-    expect(apiContractUpdateRecipe).toContain("git -C $(NMR_API_REPO) show");
-    expect(apiContractUpdateRecipe).toContain(
+    expect(apiContractRecipe).toContain('git -C "$(NMR_API_REPO)" show');
+    const admission = "npm run check:api-contract-admission";
+    expect(apiContractRecipe).toContain(
+      'API_CONTRACT_SOURCE_DIR="$(CURDIR)/$$candidate_dir"'
+    );
+    expect(apiContractRecipe).toContain(admission);
+    for (const publication of [
+      "mv -T -- \"$$public_snapshot_tmp\" $(GUI_PUBLIC_CONTRACT_SNAPSHOT)",
+      "mv -T -- \"$$credential_snapshot_tmp\" $(GUI_SIGNING_CONTRACT_SNAPSHOT)"
+    ]) {
+      expect(apiContractRecipe.indexOf(admission)).toBeLessThan(
+        apiContractRecipe.indexOf(publication)
+      );
+    }
+    expect(apiContractRecipe).toContain(
       "mv -T -- \"$$public_snapshot_tmp\" $(GUI_PUBLIC_CONTRACT_SNAPSHOT)"
     );
-    expect(apiContractUpdateRecipe).toContain(
+    expect(apiContractRecipe).toContain(
       "mv -T -- \"$$credential_snapshot_tmp\" $(GUI_SIGNING_CONTRACT_SNAPSHOT)"
     );
-    expect(apiContractUpdateRecipe).toContain(
+    expect(apiContractRecipe).toContain(
       "chmod 0644 \"$$public_snapshot_tmp\" \"$$credential_snapshot_tmp\""
     );
-    const apiContractUpdateCompose = readRepoFile(
-      "docker/compose/api-contract.update-from-api-repo.yml"
-    );
-    const apiContractUpdateService = composeServiceBlock(
-      apiContractUpdateCompose,
-      "api-contract-update"
-    );
-    expect(yamlListItems(apiContractUpdateService, "command")).toEqual([
-      "node",
-      "/runtime/update-api-contract.mjs",
-      "/input",
-      "/out"
-    ]);
-    expect(apiContractUpdateCompose).not.toContain("node -e");
-    expect(composeBindMounts(apiContractUpdateService)).toEqual([
-      {
-        source: "../operations/update-api-contract.mjs",
-        target: "/runtime/update-api-contract.mjs",
-        readOnly: true,
-        createHostPath: "false"
-      },
-      {
-        source: "${API_CONTRACT_INPUT_DIR:?missing_API_CONTRACT_INPUT_DIR}",
-        target: "/input",
-        readOnly: true,
-        createHostPath: "false"
-      },
-      {
-        source: "${API_CONTRACT_OUTPUT_DIR:?missing_API_CONTRACT_OUTPUT_DIR}",
-        target: "/out",
-        readOnly: false,
-        createHostPath: "false"
-      }
-    ]);
   });
 
   it("keeps npm dependency Node staging services from pulling at compose runtime", () => {

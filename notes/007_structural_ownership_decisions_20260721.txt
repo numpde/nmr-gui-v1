@@ -141,3 +141,19 @@ A Jobs response may resolve unconfirmed recovery only when its captured request
 target has the same authority. Resolved feedback remains intentionally local to
 the current selection and is cleared before any selection or authority change;
 it does not retain another copy of mutation scope.
+
+2026-07-22: Contract refresh admits source bytes through the consumer
+---------------------------------------------------------------------
+
+The refresh reads both API-owned artifacts from one pinned sibling commit and
+stages those exact bytes under their final filenames. Before publishing either
+snapshot, it runs the GUI's existing application-graph admission test against
+the staged pair. The refresh does not own a second, partial OpenAPI or credential
+schema validator.
+
+After admission, the refresh verifies that neither destination changed during
+the run and replaces each file atomically. Git remains the durable authority for
+the two-file snapshot pair; a process failure between the two renames can leave
+a transient mixed pair, which the application-graph admission and drift lanes
+will reject. The read-only drift lane remains a direct byte comparison with one
+pinned sibling commit and does not invoke Docker or application validation.
