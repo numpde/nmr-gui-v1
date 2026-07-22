@@ -1354,6 +1354,9 @@ describe("repository shape", () => {
     expect(makefile).toContain(
       "override NPM_DEPS_IMAGE_PREFIX := nmr-gui/npm-deps:inputs-"
     );
+    expect(makefile).toContain(
+      "override NPM_DEPS_CANDIDATE_IMAGE_PREFIX := nmr-gui/npm-deps:building-"
+    );
     expect(statSync(repoPath(fingerprintCommand)).mode & 0o111).not.toBe(0);
     expect(statSync(repoPath(npmDepsPublisher)).mode & 0o111).not.toBe(0);
     expect(statSync(repoPath(composeSupervisor)).mode & 0o111).not.toBe(0);
@@ -1443,6 +1446,10 @@ describe("repository shape", () => {
       makefile,
       "NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE"
     );
+    expect(npmDepsBuild).toContain(
+      'candidate_image="$(NPM_DEPS_CANDIDATE_IMAGE_PREFIX)'
+    );
+    expect(npmDepsBuild).not.toContain("nmr-gui/npm-deps:building-");
     expect(npmDepsBuild).toContain('cp "$(NPM_DEPS_IMAGE_PUBLISHER)"');
     expect(npmDepsBuild).toContain('"$$snapshot_root/$(NPM_DEPS_IMAGE_PUBLISHER)"');
     expect(makefile).toContain(

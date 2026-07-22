@@ -2,8 +2,16 @@
 set -eu
 
 prefix="${NPM_DEPS_IMAGE_PREFIX:?missing_NPM_DEPS_IMAGE_PREFIX}"
+candidate_prefix="${NPM_DEPS_CANDIDATE_IMAGE_PREFIX:?missing_NPM_DEPS_CANDIDATE_IMAGE_PREFIX}"
 current="${NPM_DEPS_CURRENT_IMAGE:?missing_NPM_DEPS_CURRENT_IMAGE}"
 label="${NPM_DEPS_BUILD_FINGERPRINT_LABEL:?missing_NPM_DEPS_BUILD_FINGERPRINT_LABEL}"
+
+case "$candidate_prefix" in "$prefix"*) prefixes_overlap=1 ;; *) prefixes_overlap=0 ;; esac
+case "$prefix" in "$candidate_prefix"*) prefixes_overlap=1 ;; esac
+if [ "$prefixes_overlap" -eq 1 ]; then
+  printf '%s\n' 'Refusing dependency image pruning: publication and candidate namespaces overlap.' >&2
+  exit 2
+fi
 
 case "$current" in
   "$prefix"????????????????????????????????????????????????????????????????) ;;
@@ -25,6 +33,7 @@ unsorted_inventory="$(mktemp)"
 admitted="$(mktemp)"
 trap 'rm -f "$inventory" "$unsorted_inventory" "$admitted"' EXIT
 docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=${prefix}*" >"$unsorted_inventory"
+docker image ls --format '{{.Repository}}:{{.Tag}}' --filter "reference=${candidate_prefix}*" >>"$unsorted_inventory"
 LC_ALL=C sort "$unsorted_inventory" >"$inventory"
 
 # Admit the whole namespace before deleting anything so malformed ownership
@@ -32,30 +41,44 @@ LC_ALL=C sort "$unsorted_inventory" >"$inventory"
 while IFS= read -r reference; do
   [ -n "$reference" ] || continue
   case "$reference" in
-    "$prefix"*) ;;
+    "$candidate_prefix"*)
+      kind=candidate
+      suffix="${reference#"$candidate_prefix"}"
+      fingerprint="${suffix%%-*}"
+      transaction="${suffix#*-}"
+      case "$transaction" in
+        "$suffix"|''|*[!0-9]*)
+          printf '%s\n' "Refusing dependency image pruning: '$reference' is not a canonical build candidate." >&2
+          exit 2
+          ;;
+      esac
+      ;;
+    "$prefix"*)
+      kind=publication
+      fingerprint="${reference#"$prefix"}"
+      ;;
     *)
       printf '%s\n' "Refusing dependency image pruning: Docker returned out-of-namespace reference '$reference'." >&2
       exit 2
       ;;
   esac
-  suffix="${reference#"$prefix"}"
-  if [ "${#suffix}" -ne 64 ]; then
-    printf '%s\n' "Refusing dependency image pruning: '$reference' is not a canonical fingerprint publication." >&2
+  if [ "${#fingerprint}" -ne 64 ]; then
+    printf '%s\n' "Refusing dependency image pruning: '$reference' has no canonical fingerprint identity." >&2
     exit 2
   fi
-  case "$suffix" in
+  case "$fingerprint" in
     *[!0-9a-f]*)
-      printf '%s\n' "Refusing dependency image pruning: '$reference' is not a canonical fingerprint publication." >&2
+      printf '%s\n' "Refusing dependency image pruning: '$reference' has no canonical fingerprint identity." >&2
       exit 2
       ;;
   esac
   image_id="$(docker image inspect --format '{{.Id}}' "$reference")"
   receipt="$(docker image inspect --format "{{index .Config.Labels \"$label\"}}" "$reference")"
-  if [ -z "$image_id" ] || [ "$receipt" != "$suffix" ]; then
+  if [ -z "$image_id" ] || [ "$receipt" != "$fingerprint" ]; then
     printf '%s\n' "Refusing dependency image pruning: '$reference' has no coherent fingerprint receipt." >&2
     exit 2
   fi
-  printf '%s\t%s\t%s\n' "$reference" "$image_id" "$receipt" >>"$admitted"
+  printf '%s\t%s\t%s\t%s\n' "$kind" "$reference" "$image_id" "$receipt" >>"$admitted"
 done <"$inventory"
 
 removed_count=0
@@ -64,13 +87,15 @@ stop_after_mutation() {
   exit 2
 }
 
-while IFS="$(printf '\t')" read -r reference admitted_id admitted_receipt; do
+while IFS="$(printf '\t')" read -r kind reference admitted_id admitted_receipt; do
   [ -n "$reference" ] || continue
-  [ "$reference" != "$current" ] || continue
-  if ! users="$(docker container ls --all --quiet --filter "ancestor=$admitted_id")"; then
-    stop_after_mutation "could not inspect container use for '$reference'."
+  if [ "$kind" = publication ] && [ "$reference" = "$current" ]; then continue; fi
+  if [ "$kind" = publication ]; then
+    if ! users="$(docker container ls --all --quiet --filter "ancestor=$admitted_id")"; then
+      stop_after_mutation "could not inspect container use for '$reference'."
+    fi
+    [ -z "$users" ] || continue
   fi
-  [ -z "$users" ] || continue
   if ! current_id="$(docker image inspect --format '{{.Id}}' "$reference")"; then
     stop_after_mutation "could not re-inspect '$reference'."
   fi

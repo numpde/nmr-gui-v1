@@ -20,6 +20,7 @@ override IMAGE_TAG_PUBLICATION_LIBRARY := docker/operations/image-tag-publicatio
 # TLS-and-lockfile owned, and reuse performs no fetch.
 override NPM_DEPS_BUILD_FINGERPRINT := $(shell $(NPM_DEPS_BUILD_FINGERPRINTER) fingerprint . '$(DOCKER_BASE_IMAGE_NODE)')
 override NPM_DEPS_IMAGE_PREFIX := nmr-gui/npm-deps:inputs-
+override NPM_DEPS_CANDIDATE_IMAGE_PREFIX := nmr-gui/npm-deps:building-
 override NPM_DEPS_IMAGE := $(NPM_DEPS_IMAGE_PREFIX)$(NPM_DEPS_BUILD_FINGERPRINT)
 WEB_IMAGE = nmr-gui/web:built-from-source
 WEB_INTEGRATION_PUBLICATION_ID := $(shell pwd -P | sha256sum | cut -d' ' -f1)
@@ -611,7 +612,7 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 		printf '%s\n' 'Dependency image inputs changed before capture; retry the operation.' >&2; \
 		exit 2; \
 	fi; \
-	candidate_image="nmr-gui/npm-deps:building-$$admitted_fingerprint-$$$$"; \
+	candidate_image="$(NPM_DEPS_CANDIDATE_IMAGE_PREFIX)$$admitted_fingerprint-$$$$"; \
 	published_image="$(NPM_DEPS_IMAGE_PREFIX)$$admitted_fingerprint"; \
 	$(NPM_DEPS_BUILD_COMPOSE_ENV) \
 		$(NPM_DEPS_SNAPSHOT_COMPOSE) run --build --rm npm-deps-stage-node-modules; \
@@ -851,6 +852,7 @@ _npm-deps/images/prune:
 		exit 2; \
 	fi; \
 	NPM_DEPS_IMAGE_PREFIX='$(NPM_DEPS_IMAGE_PREFIX)' \
+	NPM_DEPS_CANDIDATE_IMAGE_PREFIX='$(NPM_DEPS_CANDIDATE_IMAGE_PREFIX)' \
 	NPM_DEPS_CURRENT_IMAGE='$(NPM_DEPS_IMAGE_PREFIX)'"$$current_fingerprint" \
 	NPM_DEPS_BUILD_FINGERPRINT_LABEL='$(NPM_DEPS_BUILD_FINGERPRINT_LABEL)' \
 		$(NPM_DEPS_IMAGE_PRUNER)
