@@ -11,6 +11,7 @@ LOCAL_GID = $(shell id -g)
 DOCKER_BASE_IMAGE_NODE = docker.io/library/node:24.4.1-alpine3.22@sha256:820e86612c21d0636580206d802a726f2595366e1b867e564cbc652024151e8a
 DOCKER_BASE_IMAGE_PYTHON_PROXY = docker.io/library/python:3.13-alpine@sha256:420cd0bf0f3998275875e02ecd5808168cf0843cbb4d3c536432f729247b2acc
 DOCKER_BASE_IMAGE_NGINX = docker.io/nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+DOCKER_BASE_IMAGE_PLAYWRIGHT = mcr.microsoft.com/playwright:v1.61.1-noble@sha256:5b8f294aff9041b7191c34a4bab3ac270157a28774d4b0660e9743297b697e48
 override NPM_DEPS_BUILD_FINGERPRINT_LABEL := io.github.numpde.nmr-gui.npm-deps-build-fingerprint
 override NPM_DEPS_BUILD_FINGERPRINTER := docker/operations/npm-deps-build-fingerprint.sh
 override NPM_DEPS_IMAGE_PUBLISHER := docker/operations/publish-npm-deps-image.sh
@@ -46,11 +47,13 @@ DOCKER_BASE_IMAGES_NPM_DEPS = \
 DOCKER_BASE_IMAGES_WEB = \
 	$(DOCKER_BASE_IMAGE_NODE) \
 	$(DOCKER_BASE_IMAGE_NGINX)
-DOCKER_BASE_IMAGES = $(sort $(DOCKER_BASE_IMAGES_NPM_DEPS) $(DOCKER_BASE_IMAGES_WEB))
+DOCKER_BASE_IMAGES_BROWSER = $(DOCKER_BASE_IMAGE_PLAYWRIGHT)
+DOCKER_BASE_IMAGES = $(sort $(DOCKER_BASE_IMAGES_NPM_DEPS) $(DOCKER_BASE_IMAGES_WEB) $(DOCKER_BASE_IMAGES_BROWSER))
 DOCKER_BASE_IMAGE_ENV := \
 	DOCKER_BASE_IMAGE_NODE=$(DOCKER_BASE_IMAGE_NODE) \
 	DOCKER_BASE_IMAGE_PYTHON_PROXY=$(DOCKER_BASE_IMAGE_PYTHON_PROXY) \
-	DOCKER_BASE_IMAGE_NGINX=$(DOCKER_BASE_IMAGE_NGINX)
+	DOCKER_BASE_IMAGE_NGINX=$(DOCKER_BASE_IMAGE_NGINX) \
+	DOCKER_BASE_IMAGE_PLAYWRIGHT=$(DOCKER_BASE_IMAGE_PLAYWRIGHT)
 FINAL_IMAGE_ENV := \
 	NPM_DEPS_IMAGE=$(NPM_DEPS_IMAGE) \
 	WEB_IMAGE=$(WEB_IMAGE)
@@ -65,6 +68,7 @@ NPM_DEPS_BUILD_PROJECT = nmr-gui-npm-deps-build
 NPM_DEPS_UPDATE_PROJECT = nmr-gui-npm-deps-update
 TESTS_UNIT_PROJECT = nmr-gui-tests-unit
 TESTS_REPO_CHECKS_PROJECT = nmr-gui-tests-repo-checks
+TESTS_PROD_SHAPED_PROJECT = nmr-gui-tests-prod-shaped
 DEV_COMPOSE_PROJECT = nmr-gui-dev
 DEV_LOCAL_COMPOSE_PROJECT = nmr-gui-dev-local
 DEV_SOLO_COMPOSE_PROJECT = nmr-gui-dev-solo
@@ -97,6 +101,15 @@ TESTS_UNIT_COMPOSE := $(DOCKER_COMPOSE) \
 TESTS_REPO_CHECKS_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(TESTS_REPO_CHECKS_PROJECT) \
 	-f docker/compose/tests.repo-checks.yml
+TESTS_PROD_SHAPED_COMPOSE := $(DOCKER_COMPOSE) \
+	-p $(TESTS_PROD_SHAPED_PROJECT) \
+	-f docker/compose/web.base.yml \
+	-f docker/compose/tests.prod-shaped.yml
+TESTS_PROD_SHAPED_ENV := \
+	DOCKER_BASE_IMAGE_PLAYWRIGHT=$(DOCKER_BASE_IMAGE_PLAYWRIGHT) \
+	NPM_DEPS_IMAGE=$(NPM_DEPS_IMAGE) \
+	WEB_IMAGE=$(WEB_IMAGE) \
+	NMR_API_ORIGIN=https://api.example.test:8443
 DEV_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(DEV_COMPOSE_PROJECT) \
 	-f docker/compose/dev.base.yml \
@@ -113,6 +126,7 @@ DEV_SOLO_COMPOSE := $(DOCKER_COMPOSE) \
 	-f docker/compose/dev.solo.up.yml
 WEB_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(WEB_COMPOSE_PROJECT) \
+	-f docker/compose/web.base.yml \
 	-f docker/compose/shared-edge.yml \
 	-f docker/compose/web.up.yml
 INTEGRATION_CHECK_TARGETS := \
@@ -127,21 +141,21 @@ INTEGRATION_CHECK_TARGETS := \
 .PHONY: guard-nmr-api-origin-https guard-nmr-gui-edge-network-present
 .PHONY: guard-nmr-gui-edge-network-handoff
 .PHONY: guard-integration-topology/dev-local guard-integration-topology/dev guard-integration-topology/web
-.PHONY: guard-project-ownership/dev-local guard-project-ownership/dev guard-project-ownership/dev-solo guard-project-ownership/web
+.PHONY: guard-project-ownership/dev-local guard-project-ownership/dev guard-project-ownership/dev-solo guard-project-ownership/web guard-project-ownership/prod-shaped
 .PHONY: guard-integration-npm-deps-inputs guard-integration-web-deployment-inputs
 .PHONY: runtime/compose/check
 .PHONY: guard-docker-base-images/npm-deps-present
-.PHONY: guard-docker-base-images/web-present
+.PHONY: guard-docker-base-images/web-present guard-docker-base-images/browser-present
 .PHONY: guard-reviewed-top-level
 .PHONY: guard-api-contract-update-worktree
 .PHONY: npm-deps/image/build-from-package-lock npm-deps/image/ensure-built-from-package-lock npm-deps/images/prune npm-deps/update-package-lock
 # Keep public aggregate targets folder-shaped. `make tests` means the tests/
 # inventory; deploy-image checks stay explicit so operators can see when a
 # target builds or runs production-like containers.
-.PHONY: tests tests/unit tests/repo-checks tests/integration-runtime
+.PHONY: tests tests/unit tests/repo-checks tests/browser tests/integration-runtime
 .PHONY: dev/up dev/down dev/solo/up dev/solo/down
 .PHONY: web/image/build-from-source web/deployment-images/prune web/test/runtime web/up web/down
-.PHONY: _web/image/build-from-source _web/admitted-images/prune _web/test/runtime
+.PHONY: _web/image/build-from-source _web/admitted-images/prune _web/test/runtime _tests/browser
 .PHONY: integration/dev-local/check integration/dev-local/up integration/dev-local/status integration/dev-local/down
 .PHONY: integration/dev/check integration/dev/up integration/dev/status integration/dev/down
 .PHONY: integration/web/check integration/web/up integration/web/status integration/web/down
@@ -192,6 +206,7 @@ help:
 		'  make tests                                   Run unit and repository checks.' \
 		'  make tests/unit                              Typecheck the app and run unit tests.' \
 		'  make tests/repo-checks                       Run repository posture checks.' \
+		'  make tests/browser                           Exercise production CSP in Chromium, Firefox, and WebKit.' \
 		'  make tests/integration-runtime               Rehearse all edge-wizard lanes on Docker.' \
 		'  make api-contract/check-from-api-repo        Check the API snapshot against ../nmr-api-v1 HEAD.' \
 		'  make runtime/compose/check                    Check rendered runtime Compose lanes.' \
@@ -225,7 +240,8 @@ guard-non-root-host-writes:
 
 guard-docker-base-images/npm-deps-present: DOCKER_BASE_IMAGES_REQUIRED = $(DOCKER_BASE_IMAGES_NPM_DEPS)
 guard-docker-base-images/web-present: DOCKER_BASE_IMAGES_REQUIRED = $(DOCKER_BASE_IMAGES_WEB)
-guard-docker-base-images/npm-deps-present guard-docker-base-images/web-present:
+guard-docker-base-images/browser-present: DOCKER_BASE_IMAGES_REQUIRED = $(DOCKER_BASE_IMAGES_BROWSER)
+guard-docker-base-images/npm-deps-present guard-docker-base-images/web-present guard-docker-base-images/browser-present:
 	@# Keep image guards lane-scoped; only this shared recipe owns the probe.
 	@missing=0; \
 	for image in $(DOCKER_BASE_IMAGES_REQUIRED); do \
@@ -356,7 +372,8 @@ guard-project-ownership/dev-local: OWNED_COMPOSE_PROJECT = $(DEV_LOCAL_COMPOSE_P
 guard-project-ownership/dev: OWNED_COMPOSE_PROJECT = $(DEV_COMPOSE_PROJECT)
 guard-project-ownership/dev-solo: OWNED_COMPOSE_PROJECT = $(DEV_SOLO_COMPOSE_PROJECT)
 guard-project-ownership/web: OWNED_COMPOSE_PROJECT = $(WEB_COMPOSE_PROJECT)
-guard-project-ownership/dev-local guard-project-ownership/dev guard-project-ownership/dev-solo guard-project-ownership/web:
+guard-project-ownership/prod-shaped: OWNED_COMPOSE_PROJECT = $(TESTS_PROD_SHAPED_PROJECT)
+guard-project-ownership/dev-local guard-project-ownership/dev guard-project-ownership/dev-solo guard-project-ownership/web guard-project-ownership/prod-shaped:
 	@$(call ASSERT_PROJECT_OWNERSHIP,$(OWNED_COMPOSE_PROJECT))
 
 guard-integration-topology/dev-local: REQUIRED_INTEGRATION_TOPOLOGY = dev-local
@@ -837,6 +854,39 @@ _tests/repo-checks:
 	@$(ENSURE_NPM_DEPS_IMAGE); \
 	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks; \
 	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps python-policy-tests
+
+tests/browser:
+	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/browser)
+
+_tests/browser: guard-docker-base-images/browser-present _web/image/build-from-source
+	@$(call ASSERT_WEB_IMAGE_RECEIPT,,$(WEB_UNADMITTED_REVISION),$(WEB_IMAGE),$(WEB_IMAGE))
+	$(TESTS_PROD_SHAPED_ENV) $(TESTS_PROD_SHAPED_COMPOSE) build browser-tests
+	@$(MAKE) --no-print-directory guard-project-ownership/prod-shaped
+	@status=0; \
+	cleanup() { \
+		cleanup_status=0; \
+		trap - EXIT INT TERM; \
+		if [ "$$status" -ne 0 ]; then \
+			$(TESTS_PROD_SHAPED_ENV) $(TESTS_PROD_SHAPED_COMPOSE) logs web >&2 || true; \
+		fi; \
+		$(TESTS_PROD_SHAPED_ENV) $(TESTS_PROD_SHAPED_COMPOSE) \
+			down --remove-orphans >/dev/null 2>&1 || cleanup_status="$$?"; \
+		if [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then status="$$cleanup_status"; fi; \
+		exit "$$status"; \
+	}; \
+	trap cleanup EXIT; \
+	trap 'status=130; exit 130' INT; \
+	trap 'status=143; exit 143' TERM; \
+	$(TESTS_PROD_SHAPED_ENV) $(TESTS_PROD_SHAPED_COMPOSE) \
+		down --remove-orphans >/dev/null || status="$$?"; \
+	if [ "$$status" -eq 0 ]; then \
+		$(TESTS_PROD_SHAPED_ENV) $(TESTS_PROD_SHAPED_COMPOSE) \
+			up --detach --no-build --pull never --wait --wait-timeout 20 web || status="$$?"; \
+	fi; \
+	if [ "$$status" -eq 0 ]; then \
+		$(TESTS_PROD_SHAPED_ENV) $(TESTS_PROD_SHAPED_COMPOSE) \
+			run --rm --no-deps browser-tests || status="$$?"; \
+	fi
 
 tests/integration-runtime:
 	tests/integration/rehearse-runtime.sh

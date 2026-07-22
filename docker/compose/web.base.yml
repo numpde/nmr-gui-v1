@@ -1,0 +1,24 @@
+# Deployment and production-shaped tests share this web process and hardening.
+# Lane files add only their distinct network, lifecycle, and observability.
+services:
+  web:
+    image: ${WEB_IMAGE:?missing_WEB_IMAGE}
+    pull_policy: never
+    read_only: true
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 128
+    mem_limit: 256m
+    environment:
+      NMR_API_ORIGIN: "${NMR_API_ORIGIN:-}"
+    healthcheck:
+      test: ["CMD", "/runtime/check-gui-health.sh", "web"]
+      interval: 2s
+      timeout: 10s
+      retries: 30
+      start_period: 2s
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777
