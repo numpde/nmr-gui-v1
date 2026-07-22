@@ -1,19 +1,12 @@
 services:
   dev:
-    image: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}
-    pull_policy: never
-    user: "65532:65532"
-    working_dir: /app
-    read_only: true
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
+    extends:
+      file: vite.shared.yml
+      service: vite
     environment:
       NMR_API_ORIGIN: "${NMR_API_ORIGIN:-}"
       # Mounted working-tree bytes cannot make an immutable commit claim.
       NMR_GUI_ADMITTED_REVISION: "unadmitted"
-      HOME: /tmp/npm-home
     command:
       - sh
       - -eu
@@ -25,36 +18,6 @@ services:
       - type: bind
         source: ../../app/index.html
         target: /app/index.html
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ../../app/package.json
-        target: /app/package.json
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ../../app/package-lock.json
-        target: /app/package-lock.json
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ../../app/src
-        target: /app/src
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ../../app/tsconfig.json
-        target: /app/tsconfig.json
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ../../app/vite.config.ts
-        target: /app/vite.config.ts
         read_only: true
         bind:
           create_host_path: false
@@ -89,7 +52,5 @@ services:
         bind:
           create_host_path: false
     tmpfs:
-      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
-      - /app/node_modules/.vite-temp:size=64m,uid=65532,gid=65532,mode=0700,noexec,nosuid,nodev
       # Vite serves the generated runtime config from this otherwise ephemeral tree.
       - /app/public:size=1m,uid=65532,gid=65532,mode=0700,noexec,nosuid,nodev

@@ -172,7 +172,7 @@ def assert_web_edge(config: dict[str, Any]) -> None:
     )
 
 
-def assert_prod_shaped(config: dict[str, Any]) -> None:
+def assert_csp_browser(config: dict[str, Any]) -> None:
     """Require an isolated, read-only browser/web pair with no capabilities."""
 
     web = config["services"]["web"]
@@ -192,6 +192,95 @@ def assert_prod_shaped(config: dict[str, Any]) -> None:
             raise AssertionError(
                 f"production-shaped {name} must prevent privilege escalation"
             )
+
+
+def assert_depiction_browsers(config: dict[str, Any], update: bool) -> None:
+    """Require isolated fixture servers and narrowly read-only browser clients."""
+
+    services = config["services"]
+    expected_services = {"dev", "web", "browser-visual"}
+    if update:
+        expected_services.add("browser-reference-update")
+    if set(services) != expected_services:
+        raise AssertionError(f"depiction services drifted: {set(services)!r}")
+    web = services["web"]
+    dev = services["dev"]
+    if web.get("network_mode") != "none":
+        raise AssertionError("depiction web must have no external network")
+    if dev.get("network_mode") != "service:web":
+        raise AssertionError("depiction dev must share only the web namespace")
+    for name, server in (("dev", dev), ("web", web)):
+        if server.get("read_only") is not True or "ports" in server:
+            raise AssertionError(f"depiction {name} must be read-only and unpublished")
+    if dev.get("environment", {}).get("NMR_GUI_TOPOLOGY") != "dev":
+        raise AssertionError("depiction dev must expose its exact topology marker")
+
+    command = ["tests/e2e/molecule-structure-visual.test.mts"]
+    browser = services["browser-visual"]
+    if browser.get("network_mode") != "service:web":
+        raise AssertionError("visual browser must share only the web namespace")
+    if browser.get("command") != command:
+        raise AssertionError("visual browser command drifted")
+    browser_environment = browser.get("environment", {})
+    expected_endpoints = {
+        "DEPICTION_DEV_URL": "http://127.0.0.1:5177/",
+        "DEPICTION_WEB_URL": "http://127.0.0.1:8080/",
+    }
+    actual_endpoints = {
+        name: browser_environment.get(name) for name in expected_endpoints
+    }
+    if actual_endpoints != expected_endpoints:
+        raise AssertionError(f"visual browser endpoints drifted: {actual_endpoints!r}")
+    if "UPDATE_MOLECULE_BROWSER_REFERENCES" in browser_environment:
+        raise AssertionError("ordinary visual browser must not enable update mode")
+    if browser.get("read_only") is not True:
+        raise AssertionError("visual browser root must be read-only")
+    if browser.get("user") != "pwuser":
+        raise AssertionError("visual browser must run as pwuser")
+    if browser.get("cap_drop") != ["ALL"]:
+        raise AssertionError("visual browser must drop all capabilities")
+    if browser.get("security_opt") != ["no-new-privileges:true"]:
+        raise AssertionError("visual browser must prevent privilege escalation")
+    if any(
+        volume.get("type") == "bind" and volume.get("read_only") is not True
+        for volume in browser.get("volumes", [])
+    ):
+        raise AssertionError("visual browser must have no writable bind")
+
+    if not update:
+        return
+
+    writer = services["browser-reference-update"]
+    if writer.get("network_mode") != "service:web":
+        raise AssertionError("reference writer must share only the web namespace")
+    if writer.get("command") != command:
+        raise AssertionError("reference writer visual command drifted")
+    if writer.get("environment", {}).get("DEPICTION_WEB_URL") != (
+        "http://127.0.0.1:8080/"
+    ):
+        raise AssertionError("reference writer web endpoint drifted")
+    expected_user = f"{os.getuid()}:{os.getgid()}"
+    if writer.get("user") != expected_user:
+        raise AssertionError(f"reference writer user drifted: {writer.get('user')!r}")
+    if writer.get("read_only") is not True:
+        raise AssertionError("reference writer root must be read-only")
+    if writer.get("cap_drop") != ["ALL"]:
+        raise AssertionError("reference writer must drop all capabilities")
+    if writer.get("security_opt") != ["no-new-privileges:true"]:
+        raise AssertionError("reference writer must prevent privilege escalation")
+    if writer.get("environment", {}).get(
+        "UPDATE_MOLECULE_BROWSER_REFERENCES"
+    ) != "1":
+        raise AssertionError("reference writer must enable browser update mode")
+    writable_binds = [
+        volume
+        for volume in writer.get("volumes", [])
+        if volume.get("type") == "bind" and volume.get("read_only") is not True
+    ]
+    if len(writable_binds) != 1 or writable_binds[0].get("target") != (
+        "/work/tests/e2e/fixtures/molecule-structure/references"
+    ):
+        raise AssertionError(f"reference writer authority drifted: {writable_binds!r}")
 
 
 class RuntimeComposeShapeTests(unittest.TestCase):
@@ -224,8 +313,14 @@ class RuntimeComposeShapeTests(unittest.TestCase):
     def test_web(self) -> None:
         assert_web_edge(self.config("web"))
 
-    def test_production_shaped_browser_lane(self) -> None:
-        assert_prod_shaped(self.config("prod-shaped"))
+    def test_csp_browser_lane(self) -> None:
+        assert_csp_browser(self.config("csp"))
+
+    def test_depiction_browser_lanes(self) -> None:
+        assert_depiction_browsers(self.config("depiction"), update=False)
+
+    def test_depiction_reference_update_lane(self) -> None:
+        assert_depiction_browsers(self.config("depiction-update"), update=True)
 
 
 if __name__ == "__main__":

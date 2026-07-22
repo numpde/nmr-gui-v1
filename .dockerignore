@@ -9,6 +9,8 @@
 !api-contract/user_private_signing.v1.schema.json
 
 !app/
+!app/depiction-fixture/
+!app/depiction-fixture/**
 !app/index.html
 !app/package.json
 !app/tsconfig.json
@@ -23,6 +25,8 @@
 
 !docker/
 !docker/containers/
+!docker/containers/depiction-web/
+!docker/containers/depiction-web/Dockerfile
 !docker/containers/shared/
 !docker/containers/shared/check-gui-health.sh
 !docker/containers/shared/validate-runtime-origin.sh

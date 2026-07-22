@@ -24,6 +24,8 @@ override NPM_DEPS_IMAGE_PREFIX := nmr-gui/npm-deps:inputs-
 override NPM_DEPS_CANDIDATE_IMAGE_PREFIX := nmr-gui/npm-deps:building-
 override NPM_DEPS_IMAGE := $(NPM_DEPS_IMAGE_PREFIX)$(NPM_DEPS_BUILD_FINGERPRINT)
 WEB_IMAGE = nmr-gui/web:built-from-source
+BROWSER_TESTS_IMAGE = nmr-gui/browser-tests:built-for-tests
+DEPICTION_WEB_IMAGE = nmr-gui/depiction-web:built-for-tests
 WEB_INTEGRATION_PUBLICATION_ID := $(shell pwd -P | sha256sum | cut -d' ' -f1)
 WEB_ADMITTED_IMAGE_NAMESPACE = nmr-gui/web:admitted-
 WEB_ADMITTED_IMAGE_PREFIX = $(WEB_ADMITTED_IMAGE_NAMESPACE)$(WEB_INTEGRATION_PUBLICATION_ID)-
@@ -68,7 +70,7 @@ NPM_DEPS_BUILD_PROJECT = nmr-gui-npm-deps-build
 NPM_DEPS_UPDATE_PROJECT = nmr-gui-npm-deps-update
 TESTS_UNIT_PROJECT = nmr-gui-tests-unit
 TESTS_REPO_CHECKS_PROJECT = nmr-gui-tests-repo-checks
-TESTS_PROD_SHAPED_PROJECT = nmr-gui-tests-prod-shaped
+TESTS_BROWSER_PROJECT = nmr-gui-tests-browser
 DEV_COMPOSE_PROJECT = nmr-gui-dev
 DEV_LOCAL_COMPOSE_PROJECT = nmr-gui-dev-local
 DEV_SOLO_COMPOSE_PROJECT = nmr-gui-dev-solo
@@ -98,20 +100,25 @@ NPM_DEPS_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 TESTS_UNIT_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(TESTS_UNIT_PROJECT) \
 	-f docker/compose/tests.unit.yml
-TESTS_DEPICTION_FIXTURES_COMPOSE := $(TESTS_UNIT_COMPOSE) \
-	-f docker/compose/tests.depiction-fixtures-update.yml
 TESTS_REPO_CHECKS_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(TESTS_REPO_CHECKS_PROJECT) \
 	-f docker/compose/tests.repo-checks.yml
-TESTS_PROD_SHAPED_COMPOSE := $(DOCKER_COMPOSE) \
-	-p $(TESTS_PROD_SHAPED_PROJECT) \
+TESTS_CSP_COMPOSE := $(DOCKER_COMPOSE) \
+	-p $(TESTS_BROWSER_PROJECT) \
 	-f docker/compose/web.base.yml \
 	-f docker/compose/tests.prod-shaped.yml
-TESTS_PROD_SHAPED_ENV := \
+TESTS_DEPICTION_COMPOSE := $(DOCKER_COMPOSE) \
+	-p $(TESTS_BROWSER_PROJECT) \
+	-f docker/compose/tests.depiction.yml
+TESTS_DEPICTION_UPDATE_COMPOSE := $(TESTS_DEPICTION_COMPOSE) \
+	-f docker/compose/tests.depiction-reference-update.yml
+TESTS_BROWSER_ENV := \
 	DOCKER_BASE_IMAGE_PLAYWRIGHT=$(DOCKER_BASE_IMAGE_PLAYWRIGHT) \
-	NPM_DEPS_IMAGE=$(NPM_DEPS_IMAGE) \
-	WEB_IMAGE=$(WEB_IMAGE) \
+	BROWSER_TESTS_IMAGE=$(BROWSER_TESTS_IMAGE) \
+	$(FINAL_IMAGE_ENV) \
 	NMR_API_ORIGIN=https://api.example.test:8443
+TESTS_DEPICTION_ENV := $(TESTS_BROWSER_ENV) \
+	DEPICTION_WEB_IMAGE=$(DEPICTION_WEB_IMAGE)
 DEV_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(DEV_COMPOSE_PROJECT) \
 	-f docker/compose/dev.base.yml \
@@ -143,7 +150,7 @@ INTEGRATION_CHECK_TARGETS := \
 .PHONY: guard-nmr-api-origin-https guard-nmr-gui-edge-network-present
 .PHONY: guard-nmr-gui-edge-network-handoff
 .PHONY: guard-integration-topology/dev-local guard-integration-topology/dev guard-integration-topology/web
-.PHONY: guard-project-ownership/dev-local guard-project-ownership/dev guard-project-ownership/dev-solo guard-project-ownership/web guard-project-ownership/prod-shaped
+.PHONY: guard-project-ownership/dev-local guard-project-ownership/dev guard-project-ownership/dev-solo guard-project-ownership/web guard-project-ownership/browser
 .PHONY: guard-integration-npm-deps-inputs guard-integration-web-deployment-inputs
 .PHONY: runtime/compose/check
 .PHONY: guard-docker-base-images/npm-deps-present
@@ -154,10 +161,10 @@ INTEGRATION_CHECK_TARGETS := \
 # Keep public aggregate targets folder-shaped. `make tests` means the tests/
 # inventory; deploy-image checks stay explicit so operators can see when a
 # target builds or runs production-like containers.
-.PHONY: tests tests/unit tests/depiction-fixtures/update tests/repo-checks tests/browser tests/integration-runtime
+.PHONY: tests tests/unit tests/repo-checks tests/browser tests/depiction-references/update tests/integration-runtime
 .PHONY: dev/up dev/down dev/solo/up dev/solo/down
 .PHONY: web/image/build-from-source web/deployment-images/prune web/test/runtime web/up web/down
-.PHONY: _web/image/build-from-source _web/admitted-images/prune _web/test/runtime _tests/browser
+.PHONY: _web/image/build-from-source _web/admitted-images/prune _web/test/runtime _tests/browser _tests/depiction-references/update
 .PHONY: integration/dev-local/check integration/dev-local/up integration/dev-local/status integration/dev-local/down
 .PHONY: integration/dev/check integration/dev/up integration/dev/status integration/dev/down
 .PHONY: integration/web/check integration/web/up integration/web/status integration/web/down
@@ -170,7 +177,7 @@ INTEGRATION_CHECK_TARGETS := \
 .PHONY: api-contract/update-from-api-repo api-contract/check-from-api-repo
 .PHONY: _npm-deps/update-package-lock __npm-deps/update-package-lock _npm-deps/image/build-from-package-lock
 .PHONY: _npm-deps/image/ensure-built-from-package-lock _npm-deps/images/prune
-.PHONY: _tests/unit _tests/depiction-fixtures/update _tests/repo-checks
+.PHONY: _tests/unit _tests/repo-checks
 .PHONY: _integration/dev-local/up-with-npm-lock _integration/dev-local/up
 .PHONY: _integration/dev/up-with-npm-lock _integration/dev/up
 .PHONY: _dev/run _dev/start _dev/down _dev/down-final
@@ -207,9 +214,9 @@ help:
 		'Validation:' \
 		'  make tests                                   Run unit and repository checks.' \
 		'  make tests/unit                              Typecheck the app and run unit tests.' \
-		'  make tests/depiction-fixtures/update         Regenerate candidate molecule images for review.' \
 		'  make tests/repo-checks                       Run repository posture checks.' \
-		'  make tests/browser                           Exercise production CSP in Chromium, Firefox, and WebKit.' \
+		'  make tests/browser                           Exercise production CSP and dev/web molecule rendering in three browsers.' \
+		'  make tests/depiction-references/update       Regenerate browser-rendered molecule images for review.' \
 		'  make tests/integration-runtime               Rehearse all edge-wizard lanes on Docker.' \
 		'  make api-contract/check-from-api-repo        Check the API snapshot against ../nmr-api-v1 HEAD.' \
 		'  make runtime/compose/check                    Check rendered runtime Compose lanes.' \
@@ -375,8 +382,8 @@ guard-project-ownership/dev-local: OWNED_COMPOSE_PROJECT = $(DEV_LOCAL_COMPOSE_P
 guard-project-ownership/dev: OWNED_COMPOSE_PROJECT = $(DEV_COMPOSE_PROJECT)
 guard-project-ownership/dev-solo: OWNED_COMPOSE_PROJECT = $(DEV_SOLO_COMPOSE_PROJECT)
 guard-project-ownership/web: OWNED_COMPOSE_PROJECT = $(WEB_COMPOSE_PROJECT)
-guard-project-ownership/prod-shaped: OWNED_COMPOSE_PROJECT = $(TESTS_PROD_SHAPED_PROJECT)
-guard-project-ownership/dev-local guard-project-ownership/dev guard-project-ownership/dev-solo guard-project-ownership/web guard-project-ownership/prod-shaped:
+guard-project-ownership/browser: OWNED_COMPOSE_PROJECT = $(TESTS_BROWSER_PROJECT)
+guard-project-ownership/dev-local guard-project-ownership/dev guard-project-ownership/dev-solo guard-project-ownership/web guard-project-ownership/browser:
 	@$(call ASSERT_PROJECT_OWNERSHIP,$(OWNED_COMPOSE_PROJECT))
 
 guard-integration-topology/dev-local: REQUIRED_INTEGRATION_TOPOLOGY = dev-local
@@ -443,8 +450,12 @@ runtime/compose/check:
 	NMR_GUI_EDGE_NETWORK=nmr_gui_edge_probe \
 	NMR_API_ORIGIN=https://api.example.test \
 		$(FINAL_IMAGE_ENV) $(WEB_COMPOSE) config --format json >"$$rendered_configs/web.json"; \
-	$(TESTS_PROD_SHAPED_ENV) $(TESTS_PROD_SHAPED_COMPOSE) \
-		config --format json >"$$rendered_configs/prod-shaped.json"; \
+	$(TESTS_BROWSER_ENV) $(TESTS_CSP_COMPOSE) \
+		config --format json >"$$rendered_configs/csp.json"; \
+	$(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_COMPOSE) \
+		config --format json >"$$rendered_configs/depiction.json"; \
+	$(COMPOSE_HOST_IDENTITY) $(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_UPDATE_COMPOSE) \
+		config --format json >"$$rendered_configs/depiction-update.json"; \
 	NMR_GUI_RENDERED_COMPOSE_DIR="$$rendered_configs" \
 		python3 tests/repo-checks/test_runtime_compose_shape.py -v
 
@@ -735,9 +746,9 @@ define PRUNE_UNUSED_ADMITTED_WEB_IMAGES
 		$(ADMITTED_WEB_IMAGE_PRUNER)
 endef
 
-# The web build, its mutable local tag, and every consumer form one operation.
-# Holding this lock across that whole operation prevents another lane from
-# replacing the image between admission and use.
+# The web build, its mutable local tag, derivative browser-proof tags, and every
+# consumer form one operation. Holding this lock prevents another lane from
+# replacing any of those images between admission and use.
 define RUN_WITH_WEB_IMAGE_LOCK
 	@$(LOCAL_DOCKER_LOCK) web-image -- \
 		$(MAKE) --no-print-directory $(1)
@@ -850,17 +861,6 @@ _tests/unit:
 	API_CONTRACT_SOURCE_DIR="$(CURDIR)/api-contract" \
 		$(FINAL_IMAGE_ENV) $(TESTS_UNIT_COMPOSE) run --rm --no-deps unit-tests
 
-tests/depiction-fixtures/update: guard-npm-deps-build-fingerprint-valid guard-non-root-host-writes
-	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/depiction-fixtures/update)
-
-_tests/depiction-fixtures/update:
-	@$(ENSURE_NPM_DEPS_IMAGE); \
-	$(COMPOSE_HOST_IDENTITY) API_CONTRACT_SOURCE_DIR="$(CURDIR)/api-contract" \
-		$(FINAL_IMAGE_ENV) $(TESTS_DEPICTION_FIXTURES_COMPOSE) \
-			run --rm --no-deps unit-tests; \
-	printf '%s\n' \
-		'Candidate molecule fixtures written. Review the Git image changes before accepting them.'
-
 tests/repo-checks: guard-reviewed-top-level runtime/compose/check guard-npm-deps-build-fingerprint-valid
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/repo-checks)
 
@@ -874,16 +874,17 @@ tests/browser:
 
 _tests/browser: guard-docker-base-images/browser-present _web/image/build-from-source
 	@$(call ASSERT_WEB_IMAGE_RECEIPT,,$(WEB_UNADMITTED_REVISION),$(WEB_IMAGE),$(WEB_IMAGE))
-	$(TESTS_PROD_SHAPED_ENV) $(TESTS_PROD_SHAPED_COMPOSE) build browser-tests
-	@$(MAKE) --no-print-directory guard-project-ownership/prod-shaped
+	$(TESTS_BROWSER_ENV) $(TESTS_CSP_COMPOSE) build browser-tests
+	$(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_COMPOSE) build web
+	@$(MAKE) --no-print-directory guard-project-ownership/browser
 	@status=0; \
 	cleanup() { \
 		cleanup_status=0; \
 		trap - EXIT INT TERM; \
 		if [ "$$status" -ne 0 ]; then \
-			$(TESTS_PROD_SHAPED_ENV) $(TESTS_PROD_SHAPED_COMPOSE) logs web >&2 || true; \
+			$(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_COMPOSE) logs dev web >&2 || true; \
 		fi; \
-		$(TESTS_PROD_SHAPED_ENV) $(TESTS_PROD_SHAPED_COMPOSE) \
+		$(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_COMPOSE) \
 			down --remove-orphans >/dev/null 2>&1 || cleanup_status="$$?"; \
 		if [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then status="$$cleanup_status"; fi; \
 		exit "$$status"; \
@@ -891,16 +892,64 @@ _tests/browser: guard-docker-base-images/browser-present _web/image/build-from-s
 	trap cleanup EXIT; \
 	trap 'status=130; exit 130' INT; \
 	trap 'status=143; exit 143' TERM; \
-	$(TESTS_PROD_SHAPED_ENV) $(TESTS_PROD_SHAPED_COMPOSE) \
+	$(TESTS_BROWSER_ENV) $(TESTS_CSP_COMPOSE) \
 		down --remove-orphans >/dev/null || status="$$?"; \
 	if [ "$$status" -eq 0 ]; then \
-		$(TESTS_PROD_SHAPED_ENV) $(TESTS_PROD_SHAPED_COMPOSE) \
+		$(TESTS_BROWSER_ENV) $(TESTS_CSP_COMPOSE) \
 			up --detach --no-build --pull never --wait --wait-timeout 20 web || status="$$?"; \
 	fi; \
 	if [ "$$status" -eq 0 ]; then \
-		$(TESTS_PROD_SHAPED_ENV) $(TESTS_PROD_SHAPED_COMPOSE) \
+		$(TESTS_BROWSER_ENV) $(TESTS_CSP_COMPOSE) \
 			run --rm --no-deps browser-tests || status="$$?"; \
+	fi; \
+	if [ "$$status" -eq 0 ]; then \
+		$(TESTS_BROWSER_ENV) $(TESTS_CSP_COMPOSE) \
+			down --remove-orphans >/dev/null || status="$$?"; \
+	fi; \
+	if [ "$$status" -eq 0 ]; then \
+		$(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_COMPOSE) \
+			up --detach --no-build --pull never --wait --wait-timeout 20 dev web || status="$$?"; \
+	fi; \
+	if [ "$$status" -eq 0 ]; then \
+		$(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_COMPOSE) \
+			run --rm --no-deps browser-visual || status="$$?"; \
 	fi
+
+tests/depiction-references/update: guard-non-root-host-writes
+	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/depiction-references/update)
+
+_tests/depiction-references/update: guard-docker-base-images/browser-present _web/image/build-from-source
+	@$(call ASSERT_WEB_IMAGE_RECEIPT,,$(WEB_UNADMITTED_REVISION),$(WEB_IMAGE),$(WEB_IMAGE))
+	$(COMPOSE_HOST_IDENTITY) $(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_UPDATE_COMPOSE) \
+		build web browser-reference-update
+	@$(MAKE) --no-print-directory guard-project-ownership/browser
+	@status=0; \
+	cleanup() { \
+		cleanup_status=0; \
+		trap - EXIT INT TERM; \
+		if [ "$$status" -ne 0 ]; then \
+			$(COMPOSE_HOST_IDENTITY) $(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_UPDATE_COMPOSE) logs web >&2 || true; \
+		fi; \
+		$(COMPOSE_HOST_IDENTITY) $(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_UPDATE_COMPOSE) \
+			down --remove-orphans >/dev/null 2>&1 || cleanup_status="$$?"; \
+		if [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then status="$$cleanup_status"; fi; \
+		exit "$$status"; \
+	}; \
+	trap cleanup EXIT; \
+	trap 'status=130; exit 130' INT; \
+	trap 'status=143; exit 143' TERM; \
+	$(COMPOSE_HOST_IDENTITY) $(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_UPDATE_COMPOSE) \
+		down --remove-orphans >/dev/null || status="$$?"; \
+	if [ "$$status" -eq 0 ]; then \
+		$(COMPOSE_HOST_IDENTITY) $(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_UPDATE_COMPOSE) \
+			up --detach --no-build --pull never --wait --wait-timeout 20 web || status="$$?"; \
+	fi; \
+	if [ "$$status" -eq 0 ]; then \
+		$(COMPOSE_HOST_IDENTITY) $(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_UPDATE_COMPOSE) \
+			run --rm --no-deps browser-reference-update || status="$$?"; \
+	fi
+	@printf '%s\n' \
+		'Candidate molecule references written. Review the Git image changes before accepting them.'
 
 tests/integration-runtime:
 	tests/integration/rehearse-runtime.sh

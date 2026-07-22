@@ -4,39 +4,11 @@ services:
     cpus: 0.5
 
   browser-tests:
-    build:
-      context: ../containers/browser-tests
-      dockerfile: Dockerfile
-      network: none
-      args:
-        NPM_DEPS_IMAGE: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}
-        PLAYWRIGHT_IMAGE: ${DOCKER_BASE_IMAGE_PLAYWRIGHT:?missing_DOCKER_BASE_IMAGE_PLAYWRIGHT}
-    init: true
-    working_dir: /work
+    extends:
+      file: browser.shared.yml
+      service: browser
     # Namespace sharing exposes nginx on loopback while web's `none` mode keeps
     # both services off external networks and host ports.
     network_mode: service:web
-    read_only: true
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-    pids_limit: 512
-    cpus: 2.0
-    mem_limit: 2g
-    shm_size: 256m
-    environment:
-      HOME: /tmp/home
-      XDG_CACHE_HOME: /tmp/cache
-      XDG_CONFIG_HOME: /tmp/config
     command:
       - tests/e2e/csp-svg-presentation.test.mjs
-    volumes:
-      - type: bind
-        source: ../../tests/e2e
-        target: /work/tests/e2e
-        read_only: true
-        bind:
-          create_host_path: false
-    tmpfs:
-      - /tmp:rw,nosuid,nodev,size=512m,mode=1777

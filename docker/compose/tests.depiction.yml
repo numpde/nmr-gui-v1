@@ -1,0 +1,71 @@
+services:
+  dev:
+    extends:
+      file: vite.shared.yml
+      service: vite
+    network_mode: service:web
+    environment:
+      NMR_GUI_TOPOLOGY: dev
+    command:
+      - npm
+      - exec
+      - --
+      - vite
+      - depiction-fixture
+      - --config
+      - vite.config.ts
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5177"
+      - --strictPort
+    volumes:
+      - type: bind
+        source: ../../app/depiction-fixture
+        target: /app/depiction-fixture
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "--quiet", "http://127.0.0.1:5177/"]
+      interval: 1s
+      timeout: 2s
+      retries: 20
+      start_period: 1s
+
+  web:
+    extends:
+      file: web.base.yml
+      service: web
+    image: ${DEPICTION_WEB_IMAGE:?missing_DEPICTION_WEB_IMAGE}
+    pull_policy: never
+    network_mode: none
+    environment:
+      NMR_API_ORIGIN: https://api.example.test:8443
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "--quiet", "http://127.0.0.1:8080/"]
+    build:
+      context: ../..
+      dockerfile: docker/containers/depiction-web/Dockerfile
+      network: none
+      args:
+        NPM_DEPS_IMAGE: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}
+        WEB_IMAGE: ${WEB_IMAGE:?missing_WEB_IMAGE}
+
+  browser-visual:
+    extends:
+      file: browser.shared.yml
+      service: browser
+    network_mode: service:web
+    environment:
+      DEPICTION_DEV_URL: http://127.0.0.1:5177/
+      DEPICTION_WEB_URL: http://127.0.0.1:8080/
+    command:
+      - tests/e2e/molecule-structure-visual.test.mts
+    volumes:
+      - type: bind
+        source: ../../tests/image-difference.ts
+        target: /work/tests/image-difference.ts
+        read_only: true
+        bind:
+          create_host_path: false

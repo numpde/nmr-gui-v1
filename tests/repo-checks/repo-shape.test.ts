@@ -409,7 +409,9 @@ function makePhonyTargets(makefile: string): Set<string> {
 function makeSimpleVariables(makefile: string): Map<string, string> {
   const variables = new Map<string, string>();
   for (const line of makefile.split("\n")) {
-    const match = line.match(/^([A-Z0-9_]+)\s*(?::=|=)\s*(\S.*?)\s*$/);
+    const match = line.match(
+      /^(?:override\s+)?([A-Z0-9_]+)\s*(?::=|=)\s*(\S.*?)\s*$/
+    );
     if (match?.[1] !== undefined && match[2] !== undefined) {
       variables.set(match[1], match[2]);
     }
@@ -710,6 +712,7 @@ describe("repository shape", () => {
   it("keeps Docker implementation under the decided roots", () => {
     expect(listDir("docker")).toEqual(["compose", "containers", "operations"]);
     expect(listDir("docker/compose")).toEqual([
+      "browser.shared.yml",
       "dev-local.up.yml",
       "dev.base.yml",
       "dev.solo.up.yml",
@@ -718,22 +721,26 @@ describe("repository shape", () => {
       "npm-deps.shared-egress.yml",
       "npm-deps.update-package-lock.yml",
       "shared-edge.yml",
-      "tests.depiction-fixtures-update.yml",
+      "tests.depiction-reference-update.yml",
+      "tests.depiction.yml",
       "tests.prod-shaped.yml",
       "tests.repo-checks.yml",
       "tests.unit.yml",
+      "vite.shared.yml",
       "web.base.yml",
       "web.build-from-source.yml",
       "web.up.yml"
     ]);
     expect(listDir("docker/containers")).toEqual([
       "browser-tests",
+      "depiction-web",
       "https-egress-proxy",
       "npm-deps",
       "shared",
       "web"
     ]);
     expect(listDir("docker/containers/browser-tests")).toEqual(["Dockerfile"]);
+    expect(listDir("docker/containers/depiction-web")).toEqual(["Dockerfile"]);
     expect(listDir("docker/containers/https-egress-proxy")).toEqual([
       ".dockerignore",
       "Dockerfile",
@@ -770,17 +777,25 @@ describe("repository shape", () => {
   });
 
   it("keeps the test taxonomy materialized only by real tests", () => {
-    expect(listDir("tests")).toEqual(["e2e", "integration", "repo-checks", "unit"]);
+    expect(listDir("tests")).toEqual([
+      "e2e",
+      "image-difference.ts",
+      "integration",
+      "repo-checks",
+      "unit"
+    ]);
     expect(listDir("tests/unit")).toContain("normative");
     expectMissing("tests/helpers");
 
     const allowedTestDirectories = [
       "tests/e2e",
+      "tests/e2e/fixtures",
+      "tests/e2e/fixtures/molecule-structure",
+      "tests/e2e/fixtures/molecule-structure/references",
       "tests/integration",
       "tests/repo-checks",
       "tests/unit",
       "tests/unit/adversarial",
-      "tests/unit/fixtures",
       "tests/unit/helpers",
       "tests/unit/known_risks",
       "tests/unit/normative"
@@ -790,7 +805,9 @@ describe("repository shape", () => {
       if (statSync(repoPath(relativePath)).isDirectory()) {
         expect(
           allowedTestDirectories.includes(relativePath) ||
-            relativePath.startsWith("tests/unit/fixtures/"),
+            relativePath.startsWith(
+              "tests/e2e/fixtures/molecule-structure/references/"
+            ),
           `${relativePath} must be an allowed materialized test directory`
         ).toBe(true);
         expect(
@@ -960,9 +977,9 @@ describe("repository shape", () => {
       "api-contract/check-from-api-repo",
       "tests",
       "tests/unit",
-      "tests/depiction-fixtures/update",
       "tests/repo-checks",
       "tests/browser",
+      "tests/depiction-references/update",
       "tests/integration-runtime",
       "runtime/compose/check",
       "dev/solo/up",
@@ -1133,6 +1150,10 @@ describe("repository shape", () => {
       ["web/deployment-images/prune", "$(call RUN_WITH_WEB_IMAGE_LOCK,_web/admitted-images/prune)"],
       ["web/test/runtime", "$(call RUN_WITH_WEB_IMAGE_LOCK,_web/test/runtime)"],
       ["tests/browser", "$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/browser)"],
+      [
+        "tests/depiction-references/update",
+        "$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/depiction-references/update)"
+      ],
       ["web/up", "$(call RUN_WITH_RUNTIME_LOCK,web-runtime,_web/run)"],
       ["web/down", "$(call RUN_WITH_LOCAL_DOCKER_ENDPOINT,_web/down)"]
     ]);
@@ -1180,7 +1201,6 @@ describe("repository shape", () => {
 
     expect(makefile.match(/^define BUILD_WEB_IMAGE$/gm)).toHaveLength(1);
     expect(makefile.match(/\$\(call BUILD_WEB_IMAGE,/g)).toHaveLength(2);
-    expect(makefile.match(/\bbuild web\b/g)).toHaveLength(1);
     const buildImplementation = makeDefineBody(makefile, "BUILD_WEB_IMAGE");
     expect(buildImplementation).toContain('WEB_BUILD_CONTEXT="$(1)"');
     expect(buildImplementation).toContain(
@@ -1466,8 +1486,8 @@ describe("repository shape", () => {
         "${NPM_DEPS_BUILD_CONTEXT:?missing_NPM_DEPS_BUILD_CONTEXT}:/out"
       ],
       [
-        "docker/compose/tests.depiction-fixtures-update.yml",
-        "../../tests/unit/fixtures/molecule-structure:/app/tests/unit/fixtures/molecule-structure"
+        "docker/compose/tests.depiction-reference-update.yml",
+        "../../tests/e2e/fixtures/molecule-structure/references:/work/tests/e2e/fixtures/molecule-structure/references"
       ]
     ]);
     for (const relativePath of walk("docker/compose")) {
@@ -1499,8 +1519,21 @@ describe("repository shape", () => {
           );
         }
         if (hasDirectYamlKey(service, "command")) {
+          const extension = yamlBlock(service, "extends");
+          const extendedFile = yamlScalarValueText(extension, "file");
+          const extendedServiceName = yamlScalarValueText(extension, "service");
+          const inheritedReadOnly =
+            extendedFile === undefined || extendedServiceName === undefined
+              ? undefined
+              : yamlDirectScalarValue(
+                  composeServiceBlock(
+                    readRepoFile(path.join(path.dirname(relativePath), extendedFile)),
+                    extendedServiceName
+                  ),
+                  "read_only"
+                );
           expect(
-            yamlDirectScalarValue(service, "read_only"),
+            yamlDirectScalarValue(service, "read_only") ?? inheritedReadOnly,
             `${relativePath} ${serviceName} command services must be read-only`
           ).toBe("true");
         }
@@ -1625,6 +1658,19 @@ describe("repository shape", () => {
         ]
       ],
       [
+        "docker/containers/depiction-web/Dockerfile",
+        [
+          {
+            composeArgName: "NPM_DEPS_IMAGE",
+            makeVariableName: "NPM_DEPS_IMAGE"
+          },
+          {
+            composeArgName: "WEB_IMAGE",
+            makeVariableName: "WEB_IMAGE"
+          }
+        ]
+      ],
+      [
         "docker/containers/https-egress-proxy/Dockerfile",
         [
           {
@@ -1726,6 +1772,8 @@ describe("repository shape", () => {
       "!api-contract/nmr_api_public.v1.json",
       "!api-contract/user_private_signing.v1.schema.json",
       "!app/",
+      "!app/depiction-fixture/",
+      "!app/depiction-fixture/**",
       "!app/index.html",
       "!app/package.json",
       "!app/tsconfig.json",
@@ -1738,6 +1786,8 @@ describe("repository shape", () => {
       "!tests/unit/normative/api-contract-admission.test.ts",
       "!docker/",
       "!docker/containers/",
+      "!docker/containers/depiction-web/",
+      "!docker/containers/depiction-web/Dockerfile",
       "!docker/containers/shared/",
       "!docker/containers/shared/check-gui-health.sh",
       "!docker/containers/shared/validate-runtime-origin.sh",
@@ -2169,6 +2219,64 @@ describe("repository shape", () => {
     expect(devSoloCompose).toContain("NMR_GUI_RUNTIME_WORKING_DIR");
   });
 
+  it("keeps dev and depiction on one Vite source boundary", () => {
+    const sharedService = composeServiceBlock(
+      readRepoFile("docker/compose/vite.shared.yml"),
+      "vite"
+    );
+    expect(composeBindMounts(sharedService)).toEqual([
+      {
+        source: "../../app/package.json",
+        target: "/app/package.json",
+        readOnly: true,
+        createHostPath: "false"
+      },
+      {
+        source: "../../app/package-lock.json",
+        target: "/app/package-lock.json",
+        readOnly: true,
+        createHostPath: "false"
+      },
+      {
+        source: "../../app/src",
+        target: "/app/src",
+        readOnly: true,
+        createHostPath: "false"
+      },
+      {
+        source: "../../app/tsconfig.json",
+        target: "/app/tsconfig.json",
+        readOnly: true,
+        createHostPath: "false"
+      },
+      {
+        source: "../../app/vite.config.ts",
+        target: "/app/vite.config.ts",
+        readOnly: true,
+        createHostPath: "false"
+      }
+    ]);
+    expect(yamlListItems(sharedService, "tmpfs")).toEqual([
+      "/tmp:size=64m,mode=1777,noexec,nosuid,nodev",
+      "/app/node_modules/.vite-temp:size=64m,uid=65532,gid=65532,mode=0700,noexec,nosuid,nodev"
+    ]);
+    expect(sharedService).not.toContain("NMR_API_ORIGIN");
+    expect(sharedService).not.toContain("/api-contract");
+    expect(sharedService).not.toContain("/runtime/");
+
+    for (const composeFile of ["dev.base.yml", "tests.depiction.yml"]) {
+      const service = composeServiceBlock(
+        readRepoFile(`docker/compose/${composeFile}`),
+        "dev"
+      );
+      const extension = yamlBlock(service, "extends");
+      expect(yamlScalarValueText(extension, "file"), composeFile)
+        .toBe("vite.shared.yml");
+      expect(yamlScalarValueText(extension, "service"), composeFile)
+        .toBe("vite");
+    }
+  });
+
   it("keeps web runtime config explicit and edge-routed", () => {
     const webCompose = readRepoFile("docker/compose/web.base.yml");
     expect(webCompose).toContain(
@@ -2481,6 +2589,18 @@ describe("repository shape", () => {
   it("keeps container consumers on explicit identities and hardening", () => {
     const expected = [
       {
+        composeFile: "docker/compose/browser.shared.yml",
+        serviceName: "browser",
+        user: "pwuser",
+        home: "/tmp/home"
+      },
+      {
+        composeFile: "docker/compose/vite.shared.yml",
+        serviceName: "vite",
+        user: "65532:65532",
+        home: "/tmp/npm-home"
+      },
+      {
         composeFile: "docker/compose/tests.unit.yml",
         serviceName: "unit-tests",
         user: "65532:65532",
@@ -2496,6 +2616,7 @@ describe("repository shape", () => {
     for (const entry of expected) {
       const { composeFile, serviceName, user } = entry;
       const service = composeServiceBlock(readRepoFile(composeFile), serviceName);
+      expect(yamlScalarValueText(service, "read_only"), composeFile).toBe("true");
       expect(yamlScalarValueText(service, "user"), composeFile).toBe(user);
       expect(yamlListItems(service, "security_opt"), composeFile).toEqual([
         "no-new-privileges:true"
@@ -2510,17 +2631,14 @@ describe("repository shape", () => {
     }
   });
 
-  it("runs the browser probe against the production-shaped web boundary", () => {
+  it("keeps browser proof entrypoints reachable and pinned", () => {
     const makefile = readRepoFile("Makefile");
-    const compose = readRepoFile("docker/compose/tests.prod-shaped.yml");
-    const isolatedWeb = composeServiceBlock(compose, "web");
-    const browsers = composeServiceBlock(compose, "browser-tests");
-    expect(makeVariableWords(makefile, "WEB_COMPOSE"))
-      .toContain("docker/compose/web.base.yml");
-    expect(makeVariableWords(makefile, "TESTS_PROD_SHAPED_COMPOSE"))
-      .toContain("docker/compose/web.base.yml");
-    expect(yamlScalarValueText(isolatedWeb, "network_mode")).toBe("none");
-    expect(yamlScalarValueText(browsers, "network_mode")).toBe("service:web");
+    expect(makeLogicalRecipeForTarget(makefile, "_tests/browser"))
+      .toContain("run --rm --no-deps browser-visual");
+    expect(makeLogicalRecipeForTarget(
+      makefile,
+      "_tests/depiction-references/update"
+    )).toContain("run --rm --no-deps browser-reference-update");
     const packageJson = JSON.parse(readRepoFile("app/package.json")) as {
       devDependencies: Record<string, string>;
     };
@@ -2540,6 +2658,9 @@ describe("repository shape", () => {
       "docker/compose/tests.unit.yml",
       "docker/compose/tests.repo-checks.yml",
       "docker/compose/tests.prod-shaped.yml",
+      "docker/compose/browser.shared.yml",
+      "docker/compose/tests.depiction.yml",
+      "docker/compose/vite.shared.yml",
       "docker/compose/web.base.yml",
       "docker/compose/web.up.yml"
     ];
@@ -2550,7 +2671,9 @@ describe("repository shape", () => {
         const service = composeServiceBlock(compose, serviceName);
         if (
           service.includes("image: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}") ||
-          service.includes("image: ${WEB_IMAGE:?missing_WEB_IMAGE}")
+          service.includes("image: ${WEB_IMAGE:?missing_WEB_IMAGE}") ||
+          service.includes("image: ${BROWSER_TESTS_IMAGE:?missing_BROWSER_TESTS_IMAGE}") ||
+          service.includes("image: ${DEPICTION_WEB_IMAGE:?missing_DEPICTION_WEB_IMAGE}")
         ) {
           expect(service, `${composeFile} ${serviceName}`).toContain(
             "pull_policy: never"
@@ -2565,6 +2688,14 @@ describe("repository shape", () => {
     const webDockerfile = readRepoFile("docker/containers/web/Dockerfile");
     const finalImageComposeRefs = new Map([
       [
+        "docker/compose/browser.shared.yml",
+        "image: ${BROWSER_TESTS_IMAGE:?missing_BROWSER_TESTS_IMAGE}"
+      ],
+      [
+        "docker/compose/tests.depiction.yml",
+        "image: ${DEPICTION_WEB_IMAGE:?missing_DEPICTION_WEB_IMAGE}"
+      ],
+      [
         "docker/compose/npm-deps.build-from-package-lock.yml",
         "image: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}"
       ],
@@ -2577,7 +2708,7 @@ describe("repository shape", () => {
         "image: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}"
       ],
       [
-        "docker/compose/dev.base.yml",
+        "docker/compose/vite.shared.yml",
         "image: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}"
       ],
       [
