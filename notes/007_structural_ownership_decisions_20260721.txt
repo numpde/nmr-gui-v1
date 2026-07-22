@@ -247,3 +247,16 @@ its target only for explanation and recovery; it publishes no Job request
 scope. Selection convergence cancels and clears result list/read work at that
 transition, regardless of whether the conflict came from a collection or
 detail response.
+
+2026-07-22: Dependency-image pruning owns abandoned build candidates
+---------------------------------------------------------------------
+
+Dependency-image publication and build-candidate tags have distinct namespaces
+and share the captured dependency fingerprint receipt. The locked prune
+operation admits both complete namespaces before mutation, preserves the
+current publication and obsolete publications used by containers, and removes
+coherent candidate tags left by interrupted or incomplete build cleanup.
+Candidate tags grant no supported runtime ownership, so container use does not
+make them durable; exact-tag removal either succeeds without disturbing a
+container-pinned image object or fails visibly. No separate candidate journal
+or cleanup lane mirrors Docker state.
