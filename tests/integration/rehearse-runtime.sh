@@ -336,7 +336,6 @@ rm -f "$foreign_error"
 foreign_error=""
 DOCKER_CONTEXT="$context" docker image rm "$foreign_admitted_tag" >/dev/null
 foreign_admitted_tag=""
-run_make _integration/web/down-project
 run_make integration/web/down
 run_make integration/web/down
 if ! DOCKER_CONTEXT="$context" docker image inspect "$admitted_web_image" >/dev/null 2>&1; then
@@ -348,7 +347,8 @@ if DOCKER_CONTEXT="$context" docker image inspect "$admitted_web_image" >/dev/nu
   printf '%s\n' 'Explicit admitted-image pruning left an unused publication behind.' >&2
   exit 1
 fi
-stale_revision="stale-$suffix"
+stale_revision_line="$(printf '%s' "stale-web-$repo_root-$suffix" | sha256sum)"
+stale_revision="${stale_revision_line%% *}"
 stale_admitted_image="$admitted_web_prefix$stale_revision"
 publication_fixture_container="$(DOCKER_CONTEXT="$context" docker create "$fixture_image")"
 DOCKER_CONTEXT="$context" docker commit \
@@ -357,13 +357,14 @@ DOCKER_CONTEXT="$context" docker commit \
   "$publication_fixture_container" "$stale_admitted_image" >/dev/null
 DOCKER_CONTEXT="$context" docker rm "$publication_fixture_container" >/dev/null
 publication_fixture_container=""
-malformed_admitted_image="$admitted_web_prefix"malformed-"$suffix"
-DOCKER_CONTEXT="$context" docker image tag "$stale_admitted_image" "$malformed_admitted_image"
+malformed_admitted_image="${candidate_web_prefix}malformed-$suffix"
+DOCKER_CONTEXT="$context" docker image tag "$fixture_image" "$malformed_admitted_image"
 if run_make web/deployment-images/prune >/dev/null 2>&1; then
   printf '%s\n' 'Admitted image pruning accepted an incoherent publication alias.' >&2
   exit 1
 fi
 DOCKER_CONTEXT="$context" docker image inspect "$malformed_admitted_image" >/dev/null
+DOCKER_CONTEXT="$context" docker image inspect "$stale_admitted_image" >/dev/null
 DOCKER_CONTEXT="$context" docker image rm "$malformed_admitted_image" >/dev/null
 malformed_admitted_image=""
 run_make web/deployment-images/prune
