@@ -148,7 +148,7 @@ INTEGRATION_CHECK_TARGETS := \
 .PHONY: _integration/dev-local/status _integration/dev-local/up _integration/dev-local/down-with-runtime-lock _integration/dev-local/down _integration/dev-local/down-project
 .PHONY: _integration/dev/status _integration/dev/up _integration/dev/down-with-runtime-lock _integration/dev/down _integration/dev/down-project
 .PHONY: _integration/web/up-with-image-lock _integration/web/up _integration/web/status
-.PHONY: _integration/web/down-with-runtime-lock _integration/web/down-with-image-lock _integration/web/down _integration/web/down-project
+.PHONY: _integration/web/down-with-runtime-lock _integration/web/down _integration/web/down-project
 .PHONY: _integration/web/image/build-from-source
 .PHONY: api-contract/update-from-api-repo api-contract/check-from-api-repo
 .PHONY: _npm-deps/update-package-lock __npm-deps/update-package-lock _npm-deps/image/build-from-package-lock
@@ -909,10 +909,7 @@ _integration/dev/down-with-runtime-lock:
 	$(call RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK,dev-runtime,_integration/dev/down)
 
 _integration/web/down-with-runtime-lock:
-	$(call RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK,web-runtime,_integration/web/down-with-image-lock)
-
-_integration/web/down-with-image-lock:
-	$(call RUN_WITH_BOUNDED_WEB_IMAGE_LOCK,_integration/web/down)
+	$(call RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK,web-runtime,_integration/web/down)
 
 $(INTEGRATION_CHECK_TARGETS): api-contract/check-from-api-repo
 
@@ -1031,42 +1028,8 @@ _integration/dev/down-project:
 	$(call DOWN_OWNED_PROJECT,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",dev,$(DEV_COMPOSE_PROJECT),$(DEV_COMPOSE))
 
 _integration/web/down: guard-integration-docker-context
-	@$(call READ_PROJECT_RESOURCE_IDS,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",$(WEB_COMPOSE_PROJECT)); \
-	images=(); \
-	revisions=(); \
-	publications=(); \
-	image_ids=(); \
-	cleanup_receipt_error=0; \
-	image_cleanup_error=0; \
-	if [ "$${#container_ids[@]}" -gt 0 ]; then \
-		for container_id in "$${container_ids[@]}"; do \
-			image="$$(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" docker inspect --format '{{.Config.Image}}' "$$container_id")"; \
-			revision="$$(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" docker inspect \
-				--format '{{index .Config.Labels "$(WEB_ADMITTED_REVISION_LABEL)"}}' "$$container_id")"; \
-			publication="$$(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" docker inspect \
-				--format '{{index .Config.Labels "$(WEB_PUBLICATION_LABEL)"}}' "$$container_id")"; \
-			service="$$(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" docker inspect \
-				--format '{{index .Config.Labels "com.docker.compose.service"}}' "$$container_id")"; \
-			if [ "$$service" = web ] && { [ -z "$$revision" ] || [ "$$image" != "$$publication" ] || [[ "$$image" != "$(WEB_ADMITTED_IMAGE_PREFIX)"* ]]; }; then \
-				printf '%s\n' "Web container $$container_id has no coherent checkout-owned image publication receipt; teardown will continue without reclaiming $$image." >&2; \
-				cleanup_receipt_error=1; \
-			elif [ "$$service" = web ]; then \
-				images+=("$$image"); \
-				revisions+=("$$revision"); \
-				publications+=("$$publication"); \
-				image_ids+=("$$(DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}" docker inspect --format '{{.Image}}' "$$container_id")"); \
-			fi; \
-		done; \
-	fi; \
-	$(COMPOSE_SERVICE_SUPERVISOR) --complete-teardown "$(WEB_STOP_REQUEST_DIR)" -- \
-		$(MAKE) --no-print-directory _integration/web/down-project; \
-	for index in "$${!images[@]}"; do \
-		$(call REMOVE_UNUSED_ADMITTED_WEB_IMAGE,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",$${publications[$$index]},$${revisions[$$index]},$${image_ids[$$index]}) || image_cleanup_error=1; \
-	done; \
-	if [ "$$cleanup_receipt_error" -ne 0 ] || [ "$$image_cleanup_error" -ne 0 ]; then \
-		printf '%s\n' 'Web container teardown completed; admitted image reclamation was skipped or failed.' >&2; \
-		exit 2; \
-	fi
+	@$(COMPOSE_SERVICE_SUPERVISOR) --complete-teardown "$(WEB_STOP_REQUEST_DIR)" -- \
+		$(MAKE) --no-print-directory _integration/web/down-project
 
 _integration/web/down-project:
 	$(call DOWN_OWNED_PROJECT,DOCKER_CONTEXT="$${NMR_DOCKER_CONTEXT}",web,$(WEB_COMPOSE_PROJECT),$(WEB_COMPOSE))
