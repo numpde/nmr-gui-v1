@@ -32,18 +32,21 @@ const PROJECT_REF = projectRef("project:alpha");
 
 describe("job-create API contract helper", () => {
   it("exposes the validated execution operation", () => {
-    expect(getJobCreateOperation()).toMatchObject({
+    const operation = getJobCreateOperation();
+    expect(operation).toMatchObject({
       method: "POST",
       pathTemplate: "/v1/jobs",
       maxResponseBytes: 65_536
     });
+    expect(Object.isFrozen(operation)).toBe(true);
+    expect(getJobCreateOperation()).toBe(operation);
   });
 
   it("derives definitive rejection statuses from the API contract", () => {
-    for (const status of [400, 401, 403, 409, 413, 431]) {
+    for (const status of [400, 414]) {
       expect(isDefinitiveJobCreateRejectionStatus(status)).toBe(true);
     }
-    for (const status of [404, 422, 500, 503]) {
+    for (const status of [200, 201, 422, 503]) {
       expect(isDefinitiveJobCreateRejectionStatus(status)).toBe(false);
     }
   });

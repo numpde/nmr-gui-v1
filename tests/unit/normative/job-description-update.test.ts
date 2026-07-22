@@ -96,11 +96,14 @@ describe("Job-description update", () => {
   });
 
   it("derives one content-bearing PATCH from the public contract", () => {
-    expect(getJobDescriptionUpdateOperation()).toMatchObject({
+    const operation = getJobDescriptionUpdateOperation();
+    expect(operation).toMatchObject({
       method: "PATCH",
       pathTemplate: "/v1/jobs/{job_ref}",
       maxResponseBytes: 65_536
     });
+    expect(Object.isFrozen(operation)).toBe(true);
+    expect(getJobDescriptionUpdateOperation()).toBe(operation);
     expect(buildJobDescriptionUpdateUrl(API_CLIENT, { jobRef: JOB_REF }))
       .toBe("https://api.example.test/v1/jobs/job:one");
     expect(BODY).toBe(
@@ -109,10 +112,10 @@ describe("Job-description update", () => {
     expect(() =>
       buildUnsignedJobDescriptionUpdateBody({ description: "" as never })
     ).toThrow("Job description is invalid. Enter at least one Unicode character; null and invalid Unicode characters are not allowed.");
-    for (const status of [400, 401, 403, 413, 431]) {
+    for (const status of [400, 414]) {
       expect(isDefinitiveJobDescriptionUpdateRejectionStatus(status)).toBe(true);
     }
-    for (const status of [200, 404, 409, 500, 502, 503]) {
+    for (const status of [200, 409, 503]) {
       expect(isDefinitiveJobDescriptionUpdateRejectionStatus(status)).toBe(false);
     }
   });

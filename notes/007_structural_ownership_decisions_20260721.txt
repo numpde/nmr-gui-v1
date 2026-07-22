@@ -323,3 +323,12 @@ bounded JobRef pattern once, embeds it into the route-owned Location pattern,
 and checks both success responses without consulting the default contract
 module. A coherent alternate source can therefore be admitted and incoherent
 schema/response drift fails at the factory boundary.
+
+2026-07-22: Mutation certainty is admitted once
+------------------------------------------------
+
+Each signed mutation admits its outcome-certainty declaration together with
+its raw OpenAPI operation, then publishes one frozen execution projection and
+one rejection predicate. Request builders may still read body budgets from the
+admitted raw operation, while response handling cannot independently re-parse
+or reinterpret mutation certainty. Read operations remain outside this shape.
