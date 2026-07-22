@@ -1,6 +1,6 @@
 import type { CanonicalizedSmiles } from "./smiles-canonicalization";
+import { SMILES_CANDIDATE_OCCURRENCE_LIMIT } from "./smiles-like";
 
-const MAX_PREPARATION_CANDIDATES = 100;
 const MAX_PREPARABLE_SMILES_CODE_UNITS = 256;
 const MAX_TOTAL_PREPARATION_CODE_UNITS = 8_192;
 const PREPARATION_TIMEOUT_MS = 5_000;
@@ -13,9 +13,9 @@ type PreparationResponse = Readonly<{
 export function admitSmilesForPreparation(
   candidates: readonly string[]
 ): readonly (string | null)[] {
-  if (candidates.length > MAX_PREPARATION_CANDIDATES) {
+  if (candidates.length > SMILES_CANDIDATE_OCCURRENCE_LIMIT) {
     throw new RangeError(
-      `SMILES preparation accepts at most ${MAX_PREPARATION_CANDIDATES} candidates.`
+      `SMILES preparation accepts at most ${SMILES_CANDIDATE_OCCURRENCE_LIMIT} candidates.`
     );
   }
   let remainingCodeUnits = MAX_TOTAL_PREPARATION_CODE_UNITS;

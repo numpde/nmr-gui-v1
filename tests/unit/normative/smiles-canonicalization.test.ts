@@ -9,6 +9,9 @@ import {
 import {
   admitSmilesForPreparation
 } from "../../../src/features/workspace/result-presentation/smiles-preparation-runtime";
+import {
+  SMILES_CANDIDATE_OCCURRENCE_LIMIT
+} from "../../../src/features/workspace/result-presentation/smiles-like";
 
 describe("SMILES browser canonicalization", () => {
   it("identifies alternate SMILES for the same encoded structure", () => {
@@ -71,14 +74,19 @@ describe("SMILES preparation admission", () => {
   it("charges repeated raw candidates only once", () => {
     const repeated = "C".repeat(256);
     expect(admitSmilesForPreparation(
-      Array.from({ length: 100 }, () => repeated)
+      Array.from({ length: SMILES_CANDIDATE_OCCURRENCE_LIMIT }, () => repeated)
     ).every((value) => value === repeated)).toBe(true);
   });
 
   it("rejects callers that exceed the occurrence boundary", () => {
     expect(() => admitSmilesForPreparation(
-      Array.from({ length: 101 }, () => "C1CCCCC1")
-    )).toThrow("at most 100 candidates");
+      Array.from(
+        { length: SMILES_CANDIDATE_OCCURRENCE_LIMIT + 1 },
+        () => "C1CCCCC1"
+      )
+    )).toThrow(
+      `at most ${SMILES_CANDIDATE_OCCURRENCE_LIMIT} candidates`
+    );
   });
 });
 
