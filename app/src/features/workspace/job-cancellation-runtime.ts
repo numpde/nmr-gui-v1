@@ -33,6 +33,11 @@ export function transitionJobCancellationRuntime(
   workflow: JobCancellationState
 ): JobCancellationRuntimeState {
   if (workflow === state.workflow) return state;
+  if (state.workflow.status === "running") {
+    throw new Error(
+      "An active Job-cancellation handoff must settle or reset through its admitted runtime transition."
+    );
+  }
   return { workflow: requireInactiveWorkflow(workflow) };
 }
 
@@ -82,11 +87,10 @@ export function stopWaitingForJobCancellationRuntime(
 }
 
 export function resetJobCancellationRuntimeForContext(
-  state: JobCancellationRuntimeState,
-  reason: "credential-change" | "origin-change"
+  state: JobCancellationRuntimeState
 ): JobCancellationRuntimeState {
   const workflow = requireInactiveWorkflow(
-    resetJobCancellationForContextChange(state.workflow, reason)
+    resetJobCancellationForContextChange(state.workflow)
   );
   return { workflow };
 }

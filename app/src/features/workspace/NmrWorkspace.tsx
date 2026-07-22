@@ -57,6 +57,7 @@ import {
   recordJobCancellationPreparationFailure,
   recordJobCancellationResult,
   reconcileStoppedJobCancellation,
+  clearJobCancellationFeedbackOutsideScope,
   resumeTrackingJobCancellation as resumeTrackingJobCancellationState,
   stopTrackingJobCancellation as stopTrackingJobCancellationState,
   stopWaitingForJobCancellation as stopWaitingForJobCancellationState,
@@ -1060,7 +1061,7 @@ export function NmrWorkspace({
     publishAnalysisResults({ status: "idle" });
     publishAnalysisResultRead({ status: "idle" });
     reviseJobCancellationRuntime((current) =>
-      resetJobCancellationRuntimeForContext(current, reason)
+      resetJobCancellationRuntimeForContext(current)
     );
     publishJobCreateObservation({ status: "idle" });
     reviseJobCreateRuntime((current) =>
@@ -1139,7 +1140,7 @@ export function NmrWorkspace({
     publishAnalysisResults({ status: "idle" });
     publishAnalysisResultRead({ status: "idle" });
     publishJobCancellation(
-      dismissJobCancellationConfirmation(readJobCancellation())
+      clearJobCancellationFeedbackOutsideScope(readJobCancellation(), undefined)
     );
     publishAnalysisKindDiscovery({ status: "idle" });
     publishProjectSelection(target);
@@ -2238,9 +2239,10 @@ export function NmrWorkspace({
     publishSelectedJobState(next);
     publishSelectedJobRead({ status: "idle" });
     clearResolvedJobDescriptionUpdate();
-    publishJobCancellation(
-      dismissJobCancellationConfirmation(readJobCancellation())
-    );
+    publishJobCancellation(clearJobCancellationFeedbackOutsideScope(
+      readJobCancellation(),
+      readCurrentJobScope()
+    ));
     publishAnalysisResults({ status: "idle" });
     publishAnalysisResultRead({ status: "idle" });
     return true;

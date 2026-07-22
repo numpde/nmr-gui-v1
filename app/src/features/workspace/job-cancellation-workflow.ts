@@ -4,7 +4,11 @@ import type {
 } from "../../api/job-cancellation";
 import type { JobSnapshot } from "../../api/job-snapshot";
 import type { JobRef } from "../../api/job-ref";
-import type { ProjectRequestScope } from "./project-request-scope";
+import type { JobRequestScope } from "./job-request-scope";
+import {
+  sameProjectRequestScope,
+  type ProjectRequestScope
+} from "./project-request-scope";
 
 export type JobCancellationAttempt = Readonly<{
   actorRef: string;
@@ -122,6 +126,25 @@ export function dismissJobCancellationConfirmation(
   state: JobCancellationState
 ): JobCancellationState {
   return state.status === "confirming" ? { status: "idle" } : state;
+}
+
+export function clearJobCancellationFeedbackOutsideScope(
+  state: JobCancellationState,
+  scope: JobRequestScope | undefined
+): JobCancellationState {
+  if (
+    state.status !== "confirming" &&
+    state.status !== "committed" &&
+    state.status !== "rejected" &&
+    state.status !== "invalid"
+  ) return state;
+  const attempt = jobCancellationAttempt(state);
+  return attempt !== undefined &&
+      scope !== undefined &&
+      attempt.jobRef === scope.jobRef &&
+      sameProjectRequestScope(jobCancellationProjectScope(attempt), scope)
+    ? state
+    : { status: "idle" };
 }
 
 export function prepareJobCancellation(
@@ -385,20 +408,10 @@ export function jobCancellationLifecycleIsCancelled(
 }
 
 export function resetJobCancellationForContextChange(
-  state: JobCancellationState,
-  reason: "credential-change" | "origin-change"
+  state: JobCancellationState
 ): JobCancellationState {
-  if (
-    reason === "origin-change" &&
-    (state.status === "committed" ||
-      state.status === "rejected" ||
-      state.status === "invalid")
-  ) {
-    return { status: "idle" };
-  }
-  if (state.status === "confirming") {
-    return dismissJobCancellationConfirmation(state);
-  }
+  const retained = clearJobCancellationFeedbackOutsideScope(state, undefined);
+  if (retained !== state) return retained;
   if (state.status === "preparing") {
     return state.resume === "unconfirmed"
       ? {
