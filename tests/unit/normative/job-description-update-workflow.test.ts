@@ -6,6 +6,7 @@ import { requireJobRef } from "../../../src/api/job-ref";
 import {
   cancelJobDescriptionUpdatePreparation,
   discardJobDescriptionUpdateRecovery,
+  failJobDescriptionUpdateBeforeHandoff,
   handOffJobDescriptionUpdate,
   jobDescriptionUpdateHasTabLocalRecovery,
   jobDescriptionUpdateLocksContext,
@@ -23,6 +24,7 @@ import {
 } from "../../../src/features/workspace/job-description-update-workflow";
 import {
   discardJobDescriptionUpdateRecoveryRuntime,
+  endJobDescriptionUpdateBeforeHandoff,
   recordJobDescriptionUpdateHandoff,
   recordJobDescriptionUpdateSettled,
   resetJobDescriptionUpdateRuntimeForContext,
@@ -125,6 +127,32 @@ describe("Job-description update workflow", () => {
       preparing,
       "origin-change"
     )).toEqual({ status: "idle" });
+  });
+
+  it("correlates a pre-handoff failure with the exact attempted value", () => {
+    const preparing = prepareJobDescriptionUpdate(ATTEMPT, null);
+    const runtime = transitionJobDescriptionUpdateRuntime(
+      { status: "idle" },
+      preparing
+    );
+    const invalid = failJobDescriptionUpdateBeforeHandoff(
+      preparing,
+      "No request was sent."
+    );
+    if (invalid.status !== "invalid") {
+      throw new Error("Expected an initial pre-handoff failure.");
+    }
+    expect(invalid.attemptedDescription).toBe(ATTEMPT.description);
+    expect(endJobDescriptionUpdateBeforeHandoff(
+      runtime,
+      preparing,
+      { ...invalid, attemptedDescription: "Another value" }
+    )).toBe(runtime);
+    expect(endJobDescriptionUpdateBeforeHandoff(
+      runtime,
+      preparing,
+      invalid
+    )).toBe(invalid);
   });
 
   it("restores an earlier uncertainty when retry preparation is cancelled", () => {
@@ -276,6 +304,15 @@ describe("Job-description update workflow", () => {
       403,
       "Authorization denied"
     );
+    if (invalid.status !== "invalid") {
+      throw new Error("Expected an initial definitive rejection.");
+    }
+    expect(invalid.attemptedDescription).toBe(ATTEMPT.description);
+    expect(recordJobDescriptionUpdateSettled(
+      rejection.runtime,
+      rejection.running,
+      { ...invalid, attemptedDescription: "Another value" }
+    )).toBe(rejection.runtime);
     const rejectedRuntime = recordJobDescriptionUpdateSettled(
       rejection.runtime,
       rejection.running,

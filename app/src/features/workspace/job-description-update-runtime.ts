@@ -111,7 +111,8 @@ function outcomeMatchesRunningAttempt(
   }
   if (outcome.status === "invalid") {
     return running.retryAnchorMessage === undefined &&
-      outcome.jobRef === running.jobRef;
+      outcome.jobRef === running.jobRef &&
+      outcome.attemptedDescription === running.description;
   }
   return outcome.status === "unconfirmed" &&
     sameJobDescriptionUpdateAttempt(running, outcome);
@@ -123,7 +124,8 @@ function outcomeMatchesPreparingAttempt(
 ): boolean {
   if (outcome.status === "invalid") {
     return preparing.retryAnchorMessage === undefined &&
-      outcome.jobRef === preparing.jobRef;
+      outcome.jobRef === preparing.jobRef &&
+      outcome.attemptedDescription === preparing.description;
   }
   return preparing.retryAnchorMessage !== undefined &&
     sameJobDescriptionUpdateAttempt(preparing, outcome);

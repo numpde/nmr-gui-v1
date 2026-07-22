@@ -26,7 +26,12 @@ export type JobDescriptionUpdateState =
     } & JobDescriptionUpdateAttempt)
   | { status: "saved"; jobRef: JobRef; description: JobDescription }
   | { status: "observed"; jobRef: JobRef; message: string }
-  | { status: "invalid"; jobRef: JobRef; message: string }
+  | {
+      status: "invalid";
+      jobRef: JobRef;
+      attemptedDescription: string;
+      message: string;
+    }
   | ({ status: "unconfirmed"; message: string } & JobDescriptionUpdateAttempt)
   | ({ status: "not-tracked"; message: string } & JobDescriptionUpdateAttempt);
 
@@ -93,7 +98,12 @@ export function failJobDescriptionUpdateBeforeHandoff(
   message: string
 ): Invalid | Unconfirmed {
   return candidate.retryAnchorMessage === undefined
-    ? { status: "invalid", jobRef: candidate.jobRef, message }
+    ? {
+        status: "invalid",
+        jobRef: candidate.jobRef,
+        attemptedDescription: candidate.description,
+        message
+      }
     : {
         status: "unconfirmed",
         apiOrigin: candidate.apiOrigin,
@@ -121,6 +131,7 @@ export function recordJobDescriptionUpdateRejection(
     ? {
         status: "invalid",
         jobRef: running.jobRef,
+        attemptedDescription: running.description,
         message: `Description was not changed (${httpStatus}): ${summary}`
       }
     : {

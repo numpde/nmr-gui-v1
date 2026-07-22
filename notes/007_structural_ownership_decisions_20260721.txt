@@ -332,3 +332,12 @@ its raw OpenAPI operation, then publishes one frozen execution projection and
 one rejection predicate. Request builders may still read body budgets from the
 admitted raw operation, while response handling cannot independently re-parse
 or reinterpret mutation certainty. Read operations remain outside this shape.
+
+2026-07-22: Description feedback follows the attempted value
+-------------------------------------------------------------
+
+An invalid description-update outcome retains the exact attempted value in the
+workflow, including input rejected before signing. The editor therefore does
+not mirror request identity. Unsaved editing remains local as a draft plus the
+remote value where editing began; remote-conflict feedback is derived, and a
+clean editor follows newly loaded Job descriptions.

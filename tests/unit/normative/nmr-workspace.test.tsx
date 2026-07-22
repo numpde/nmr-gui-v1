@@ -3757,6 +3757,73 @@ describe("NMR workspace credential and signed workflows", () => {
     )).toBeTruthy();
     expect(signSigningMaterial).not.toHaveBeenCalled();
     expect(runJobDescriptionUpdate).not.toHaveBeenCalled();
+
+    fireEvent.change(editor, { target: { value: "Corrected description" } });
+    expect(screen.queryByText(
+      "Job description is invalid. Enter at least one Unicode character; null and invalid Unicode characters are not allowed."
+    )).toBeNull();
+  });
+
+  it("preserves a local description draft without retaining a stale conflict", async () => {
+    const user = userEvent.setup();
+    const initial = jobItem("job:first");
+    const remoteDescription = requireJobDescription(
+      "remotely updated Job description",
+      "Description loaded from the API"
+    );
+    const remotelyUpdated = { ...initial, description: remoteDescription };
+    const laterRemoteDescription = requireJobDescription(
+      "later remotely updated Job description",
+      "Latest description loaded from the API"
+    );
+    const laterRemotelyUpdated = {
+      ...initial,
+      description: laterRemoteDescription
+    };
+    const runJobList = vi
+      .fn<() => Promise<JobListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [initial])
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [remotelyUpdated])
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [laterRemotelyUpdated])
+      });
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await screen.findByLabelText(/job:first/));
+    const editor = screen.getByLabelText("Human description");
+
+    fireEvent.change(editor, { target: { value: "Local draft" } });
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+
+    await screen.findByText(
+      "The current description changed while you were editing. Your draft is preserved; reset it to use the newly loaded value."
+    );
+    expect((editor as HTMLTextAreaElement).value).toBe("Local draft");
+
+    fireEvent.change(editor, { target: { value: initial.description } });
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(3));
+    expect((editor as HTMLTextAreaElement).value).toBe(initial.description);
+    expect(screen.getByText(/current description changed while/u)).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Reset draft" }));
+    expect((editor as HTMLTextAreaElement).value).toBe(laterRemoteDescription);
+    expect(screen.queryByText(/current description changed while/u)).toBeNull();
+    fireEvent.change(editor, { target: { value: "A new local draft" } });
+    expect(screen.queryByText(/current description changed while/u)).toBeNull();
   });
 
   it("keeps editing available after a definitive description rejection", async () => {
