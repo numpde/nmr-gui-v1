@@ -6,11 +6,16 @@ import {
 
 class FakeWorker {
   static latest: FakeWorker;
+  static postMessageError: unknown;
 
   onerror: ((event: ErrorEvent) => unknown) | null = null;
   onmessage: ((event: MessageEvent<unknown>) => unknown) | null = null;
   onmessageerror: ((event: MessageEvent<unknown>) => unknown) | null = null;
-  readonly postMessage = vi.fn();
+  readonly postMessage = vi.fn(() => {
+    if (FakeWorker.postMessageError !== undefined) {
+      throw FakeWorker.postMessageError;
+    }
+  });
   readonly terminate = vi.fn();
 
   constructor() {
@@ -23,6 +28,7 @@ class FakeWorker {
 }
 
 beforeEach(() => {
+  FakeWorker.postMessageError = undefined;
   vi.stubGlobal("Worker", FakeWorker);
 });
 
@@ -80,5 +86,25 @@ describe("SMILES preparation Worker lifecycle", () => {
 
     await rejection;
     expect(FakeWorker.latest.terminate).toHaveBeenCalledOnce();
+  });
+
+  it("cleans up immediately when the Worker rejects its input", async () => {
+    vi.useFakeTimers();
+    const controller = new AbortController();
+    const removeAbortListener = vi.spyOn(controller.signal, "removeEventListener");
+    FakeWorker.postMessageError = new DOMException(
+      "The message could not be cloned.",
+      "DataCloneError"
+    );
+
+    const result = prepareSmiles(["CCO"], controller.signal);
+
+    await expect(result).rejects.toMatchObject({ name: "DataCloneError" });
+    expect(FakeWorker.latest.terminate).toHaveBeenCalledOnce();
+    expect(removeAbortListener).toHaveBeenCalledWith(
+      "abort",
+      expect.any(Function)
+    );
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
