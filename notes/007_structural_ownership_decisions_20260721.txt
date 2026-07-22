@@ -239,6 +239,28 @@ the artifact fingerprint; the clean-HEAD web archive captures both together.
 The shared transaction does not install traps or own labels, work directories,
 candidate cleanup, or lane-specific recovery.
 
+2026-07-22: Molecule approval separates depiction from browser behavior
+-------------------------------------------------------------------------
+
+The application owns the depiction viewport and one local font face. The
+production component waits for that font and the pinned renderer before drawing.
+The no-browser approval test renders that exact component, rasterizes its SVG
+with the same viewport and font bytes, and compares human-approved references at
+half, native, and double resolution. Boron, stereochemistry, and positive-charge
+cases cover distinct visible obligations; defining SVG text is checked where a
+plausible image could otherwise omit it silently.
+
+Normalized mean absolute error and normalized root-mean-square error enforce
+separate limits on every reference. Deterministic small channel errors verify
+both normalized formulas and show that repeating the same error distribution
+does not change their scores. Fixture regeneration is an explicit host-user
+maintenance command with only the molecule-fixture tree exposed as writable
+repository storage; it is not part of ordinary validation or CI.
+
+This test approves deterministic no-browser fallback geometry. It does not
+establish browser layout, CSP-clean renderer execution, or scientific
+correctness.
+
 2026-07-22: Conflicting Job identity has no result-request authority
 --------------------------------------------------------------------
 
