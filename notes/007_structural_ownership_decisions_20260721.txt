@@ -298,3 +298,18 @@ without valid topology evidence is malformed; a declared Problem retains its
 useful evidence and reports the topology defect. An undeclared edge response
 does not inherit an API-route requirement it never promised. The GUI keeps no
 parallel list of deployment topology names.
+
+2026-07-22: Make structure tests protect authority edges, not recipes
+---------------------------------------------------------------------
+
+Fast structural tests own the public target inventory, container-only validation
+closure, mutation admission prerequisites, one-hop lifecycle adapters, contract
+drift edge, and admitted-versus-ordinary web-build authority. They do not mirror
+private macro choreography, shell token order, fixed internal project names, or
+facts already proved by the state, lock, supervisor, publication, rendered
+Compose, and runtime-rehearsal lanes. Static checks retain clean-source web
+publication, dependency-image build-before-publish, and race-safe atomic
+lockfile replacement because those mutations still live directly in Make and
+lack behavioral proof. Those order assertions are explicit proof debt and
+should disappear when their orchestration moves behind tested executables;
+other recipe internals are not encoded as a second Makefile.
