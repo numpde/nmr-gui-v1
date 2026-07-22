@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""Assert rendered runtime Compose contracts that source checks cannot prove."""
+"""Test rendered runtime Compose contracts that source checks cannot prove."""
 
 from __future__ import annotations
 
 import json
-import sys
+import os
+import unittest
 from pathlib import Path
 from typing import Any
 
 
-def load_config(path: str) -> dict[str, Any]:
-    with Path(path).open(encoding="utf-8") as handle:
+def load_config(path: Path) -> dict[str, Any]:
+    with path.open(encoding="utf-8") as handle:
         loaded = json.load(handle)
     if not isinstance(loaded, dict):
         raise AssertionError(f"{path} did not render as a Compose object")
@@ -164,21 +165,57 @@ def assert_web_edge(config: dict[str, Any]) -> None:
     )
 
 
-def main() -> int:
-    if len(sys.argv) != 6:
-        print(
-            "usage: assert-runtime-compose-shape.py "
-            "SOLO_DEFAULT_JSON SOLO_OVERRIDE_JSON DEV_LOCAL_JSON DEV_JSON WEB_JSON",
-            file=sys.stderr,
-        )
-        return 2
-    assert_dev_solo(load_config(sys.argv[1]), "5177")
-    assert_dev_solo(load_config(sys.argv[2]), "55177")
-    assert_vite_edge(load_config(sys.argv[3]), "dev-local")
-    assert_vite_edge(load_config(sys.argv[4]), "dev")
-    assert_web_edge(load_config(sys.argv[5]))
-    return 0
+def assert_prod_shaped(config: dict[str, Any]) -> None:
+    web = config["services"]["web"]
+    browser = config["services"]["browser-tests"]
+    if web.get("network_mode") != "none":
+        raise AssertionError("production-shaped web must have no external network")
+    if browser.get("network_mode") != "service:web":
+        raise AssertionError("browser probe must share only the web network namespace")
+    for name, service in (("web", web), ("browser probe", browser)):
+        if "ports" in service:
+            raise AssertionError(f"production-shaped {name} must not publish host ports")
+        if service.get("read_only") is not True:
+            raise AssertionError(f"production-shaped {name} must be read-only")
+        if service.get("cap_drop") != ["ALL"]:
+            raise AssertionError(f"production-shaped {name} must drop all capabilities")
+        if service.get("security_opt") != ["no-new-privileges:true"]:
+            raise AssertionError(
+                f"production-shaped {name} must prevent privilege escalation"
+            )
+
+
+class RuntimeComposeShapeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        fixture_dir = os.environ.get("NMR_GUI_RENDERED_COMPOSE_DIR")
+        if fixture_dir is None:
+            raise RuntimeError(
+                "runtime/compose/check must set NMR_GUI_RENDERED_COMPOSE_DIR"
+            )
+        cls.fixture_dir = Path(fixture_dir)
+
+    def config(self, name: str) -> dict[str, Any]:
+        return load_config(self.fixture_dir / f"{name}.json")
+
+    def test_dev_solo_default(self) -> None:
+        assert_dev_solo(self.config("dev-solo-default"), "5177")
+
+    def test_dev_solo_override(self) -> None:
+        assert_dev_solo(self.config("dev-solo-override"), "55177")
+
+    def test_dev_local(self) -> None:
+        assert_vite_edge(self.config("dev-local"), "dev-local")
+
+    def test_dev(self) -> None:
+        assert_vite_edge(self.config("dev"), "dev")
+
+    def test_web(self) -> None:
+        assert_web_edge(self.config("web"))
+
+    def test_production_shaped_browser_lane(self) -> None:
+        assert_prod_shaped(self.config("prod-shaped"))
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    unittest.main()
