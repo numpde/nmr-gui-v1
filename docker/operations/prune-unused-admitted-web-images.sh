@@ -7,8 +7,8 @@ prefix="${WEB_ADMITTED_IMAGE_PREFIX:?missing_WEB_ADMITTED_IMAGE_PREFIX}"
 candidate_prefix="${WEB_CANDIDATE_IMAGE_PREFIX:?missing_WEB_CANDIDATE_IMAGE_PREFIX}"
 cleaner="$(dirname "$0")/remove-unused-admitted-web-image.sh"
 
-is_git_object_id() {
-  case "${#1}" in 40|64) ;; *) return 1 ;; esac
+is_admitted_revision() {
+  [ "${#1}" -eq 40 ] || return 1
   case "$1" in *[!0-9a-f]*) return 1 ;; esac
 }
 
@@ -40,7 +40,7 @@ while IFS= read -r reference; do
   revision="$(docker image inspect --format "{{index .Config.Labels \"$revision_label\"}}" "$reference")"
   publication="$(docker image inspect --format "{{index .Config.Labels \"$publication_label\"}}" "$reference")"
   image_id="$(docker image inspect --format '{{.Id}}' "$reference")"
-  if ! is_git_object_id "$revision" || ! is_image_id "$image_id" || \
+  if ! is_admitted_revision "$revision" || ! is_image_id "$image_id" || \
     [ "$publication" != "$prefix$revision" ] || \
     { [ "$kind" = publication ] && [ "$reference" != "$publication" ]; }; then
     printf '%s\n' "Refusing admitted web image pruning: '$reference' has no coherent publication receipt." >&2
