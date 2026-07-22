@@ -15,6 +15,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 PUBLISHER = (
     REPO_ROOT / "docker" / "operations" / "publish-admitted-web-image.sh"
 )
+PUBLICATION_LIBRARY = (
+    REPO_ROOT / "docker" / "operations" / "image-tag-publication.sh"
+)
 FAKE_DOCKER = REPO_ROOT / "tests" / "integration" / "fake-docker-publication.py"
 REVISION_LABEL = "io.github.numpde.nmr-gui.web-admitted-revision"
 PUBLICATION_LABEL = "io.github.numpde.nmr-gui.web-publication"
@@ -105,6 +108,9 @@ class AdmittedWebImagePublicationTests(unittest.TestCase):
         )
         publisher.parent.mkdir(parents=True)
         shutil.copy2(PUBLISHER, publisher)
+        shutil.copy2(
+            PUBLICATION_LIBRARY, publisher.parent / PUBLICATION_LIBRARY.name
+        )
         return publisher, work_dir
 
     def assert_candidate_removed(self) -> None:

@@ -14,6 +14,7 @@ DOCKER_BASE_IMAGE_NGINX = docker.io/nginxinc/nginx-unprivileged:1.29-alpine@sha2
 override NPM_DEPS_BUILD_FINGERPRINT_LABEL := io.github.numpde.nmr-gui.npm-deps-build-fingerprint
 override NPM_DEPS_BUILD_FINGERPRINTER := docker/operations/npm-deps-build-fingerprint.sh
 override NPM_DEPS_IMAGE_PUBLISHER := docker/operations/publish-npm-deps-image.sh
+override IMAGE_TAG_PUBLICATION_LIBRARY := docker/operations/image-tag-publication.sh
 # The fingerprint command owns artifact-producing inputs and npm staging policy.
 # CONNECT proxy implementation/Python are excluded: registry bytes remain
 # TLS-and-lockfile owned, and reuse performs no fetch.
@@ -598,6 +599,8 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 	$(NPM_DEPS_BUILD_FINGERPRINTER) capture . "$$snapshot_root"; \
 	cp "$(NPM_DEPS_IMAGE_PUBLISHER)" \
 		"$$snapshot_root/$(NPM_DEPS_IMAGE_PUBLISHER)"; \
+	cp "$(IMAGE_TAG_PUBLICATION_LIBRARY)" \
+		"$$snapshot_root/$(IMAGE_TAG_PUBLICATION_LIBRARY)"; \
 	chmod +x "$$snapshot_root/$(NPM_DEPS_IMAGE_PUBLISHER)"; \
 	cp -a docker/containers/https-egress-proxy/. \
 		"$$snapshot_root/docker/containers/https-egress-proxy"/; \

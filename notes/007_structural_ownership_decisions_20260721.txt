@@ -222,3 +222,18 @@ and their own published request targets and lifecycles. A concurrent Jobs-list
 refresh does not disable those actions while pending: it retains the selected
 Job and owns a separate signed read. Presentation does not add a broader global
 busy policy that the result command boundary neither knows nor enforces.
+
+2026-07-22: Docker image tag mutation has one transaction owner
+----------------------------------------------------------------
+
+Dependency and admitted-web images keep separate admission receipts, commit
+conditions, and cleanup policy. They share one mode-free tag transaction that
+reads canonical Docker image identities, publishes and verifies the final tag,
+and restores only a final tag that still names its candidate after failure. It
+refuses to overwrite a foreign replacement.
+
+Captured operations carry that transaction beside their policy script. The
+dependency snapshot copies both explicitly without adding publication code to
+the artifact fingerprint; the clean-HEAD web archive captures both together.
+The shared transaction does not install traps or own labels, work directories,
+candidate cleanup, or lane-specific recovery.
