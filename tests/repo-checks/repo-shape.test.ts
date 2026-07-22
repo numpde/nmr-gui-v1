@@ -729,6 +729,7 @@ describe("repository shape", () => {
     expect(readRepoFile("docker/containers/https-egress-proxy/.dockerignore"))
       .toContain("__pycache__/\n*.py[cod]\n");
     expect(listDir("docker/operations")).toEqual([
+      "image-tag-publication.sh",
       "integration_state.py",
       "npm-deps-build-fingerprint.sh",
       "npm-deps-build-inputs.txt",
@@ -740,6 +741,19 @@ describe("repository shape", () => {
       "supervise-compose-service.py",
       "with-local-docker-lock.py"
     ]);
+
+    const tagPublication = readRepoFile(
+      "docker/operations/image-tag-publication.sh"
+    );
+    expect(tagPublication).toContain("docker image tag");
+    for (const publisher of [
+      "docker/operations/publish-admitted-web-image.sh",
+      "docker/operations/publish-npm-deps-image.sh"
+    ]) {
+      const source = readRepoFile(publisher);
+      expect(source).toContain("image-tag-publication.sh");
+      expect(source).not.toContain("docker image tag");
+    }
   });
 
   it("keeps the test taxonomy materialized only by real tests", () => {
@@ -968,6 +982,7 @@ describe("repository shape", () => {
     const makefile = readRepoFile("Makefile");
     const fingerprintCommand = "docker/operations/npm-deps-build-fingerprint.sh";
     const npmDepsPublisher = "docker/operations/publish-npm-deps-image.sh";
+    const imageTagPublication = "docker/operations/image-tag-publication.sh";
     const composeSupervisor = "docker/operations/supervise-compose-service.py";
     const explicitBuildEntry = makeRecipeLinesForTarget(
       makefile,
@@ -1430,6 +1445,13 @@ describe("repository shape", () => {
     );
     expect(npmDepsBuild).toContain('cp "$(NPM_DEPS_IMAGE_PUBLISHER)"');
     expect(npmDepsBuild).toContain('"$$snapshot_root/$(NPM_DEPS_IMAGE_PUBLISHER)"');
+    expect(makefile).toContain(
+      `override IMAGE_TAG_PUBLICATION_LIBRARY := ${imageTagPublication}`
+    );
+    expect(npmDepsBuild).toContain('cp "$(IMAGE_TAG_PUBLICATION_LIBRARY)"');
+    expect(npmDepsBuild).toContain(
+      '"$$snapshot_root/$(IMAGE_TAG_PUBLICATION_LIBRARY)"'
+    );
     expect(ensureRecipe.join("\n")).toContain("$(ENSURE_NPM_DEPS_IMAGE)");
     const ensureText = makeDefineBody(makefile, "ENSURE_NPM_DEPS_IMAGE");
     const receiptReader = makeDefineBody(makefile, "READ_NPM_DEPS_IMAGE_LABEL");
