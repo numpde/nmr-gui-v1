@@ -1,3 +1,10 @@
+/**
+ * Project SmilesDrawer 2.4.1's admitted depiction path onto CSP-safe SVG.
+ *
+ * Exact source matching makes dependency drift a build failure instead of
+ * silently publishing unaudited DOM. Remove this patch only when the selected
+ * renderer emits no style elements or attributes on the admitted path.
+ */
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -102,6 +109,7 @@ for (const bundle of [
   await replaceExactly(bundle, publishedTranslation, publishedCspSafeTranslation);
 }
 
+/** Replace one audited sequence in place; reject missing or repeated matches. */
 async function replaceExactly(relativePath, before, after) {
   const target = path.join(packageRoot, relativePath);
   const source = await readFile(target, "utf8");
