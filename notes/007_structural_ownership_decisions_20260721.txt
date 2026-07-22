@@ -157,3 +157,18 @@ the two-file snapshot pair; a process failure between the two renames can leave
 a transient mixed pair, which the application-graph admission and drift lanes
 will reject. The read-only drift lane remains a direct byte comparison with one
 pinned sibling commit and does not invoke Docker or application validation.
+
+2026-07-22: Cancellation feedback is scoped; active work is temporal
+--------------------------------------------------------------------
+
+Confirmation and definitive cancellation feedback belong to the exact Job
+scope in which they were produced. A later Project, Job, credential, or API
+authority transition clears that disposable feedback; the request ledger owns
+historical diagnostics.
+
+Preparing, handed-off, unconfirmed, and deliberately untracked cancellation
+work retains its captured authority across Job navigation. If active work
+finishes after the user navigates, its new outcome is shown once and applied to
+the captured Job. A subsequent scope transition clears that settled feedback.
+Only admitted settlement, stop-waiting, or authority-reset transitions may
+release an active handoff.

@@ -22,6 +22,7 @@ import {
   recordJobCancellationPreparationFailure,
   recordJobCancellationResult,
   reconcileStoppedJobCancellation,
+  clearJobCancellationFeedbackOutsideScope,
   resetJobCancellationForContextChange,
   resumeTrackingJobCancellation,
   stopTrackingJobCancellation,
@@ -106,6 +107,17 @@ describe("Job-cancellation workflow", () => {
     expect(() => transitionJobCancellationRuntime(runtime, running)).toThrow(
       "requires an admitted request handoff"
     );
+
+    const active = recordJobCancellationHandoff(
+      runtime,
+      preparing,
+      running,
+      1
+    );
+    expect(() => transitionJobCancellationRuntime(
+      active,
+      { status: "idle" }
+    )).toThrow();
   });
 
   it("ignores stale settlements and settles only the active run", () => {
@@ -171,10 +183,7 @@ describe("Job-cancellation workflow", () => {
       4
     );
 
-    const reset = resetJobCancellationRuntimeForContext(
-      runtime,
-      "origin-change"
-    );
+    const reset = resetJobCancellationRuntimeForContext(runtime);
     expect(reset.workflow).toMatchObject({ status: "unconfirmed", ...ATTEMPT });
     expect("activeHandoffRunId" in reset).toBe(false);
   });
@@ -285,7 +294,8 @@ describe("Job-cancellation workflow", () => {
         actorRef: requirePrincipalRef("test principal", "principal:one"),
         cancelledAt: "2026-07-15T00:00:00Z",
         jobRef: ATTEMPT.jobRef,
-        operationRef: jobCancellationOperationRef(`job_cancellation:sha256:${"c".repeat(64)}`
+        operationRef: jobCancellationOperationRef(
+          `job_cancellation:sha256:${"c".repeat(64)}`
         ),
         replayed: true,
         requestFingerprint: requireSha256Fingerprint(
@@ -389,21 +399,15 @@ describe("Job-cancellation workflow", () => {
   it("owns context interruption for every in-flight phase", () => {
     const initialPreparing = prepareJobCancellation(confirming());
     const retryPreparing = prepareJobCancellation(unconfirmed(), RETRY_SCOPE);
+    expect(resetJobCancellationForContextChange(initialPreparing))
+      .toEqual({ status: "idle" });
+    expect(resetJobCancellationForContextChange(retryPreparing))
+      .toMatchObject({ ...ATTEMPT, status: "unconfirmed" });
     expect(resetJobCancellationForContextChange(
-      initialPreparing,
-      "origin-change"
-    )).toEqual({ status: "idle" });
-    expect(resetJobCancellationForContextChange(
-      retryPreparing,
-      "origin-change"
+      markJobCancellationRunning(initialPreparing)
     )).toMatchObject({ ...ATTEMPT, status: "unconfirmed" });
     expect(resetJobCancellationForContextChange(
-      markJobCancellationRunning(initialPreparing),
-      "origin-change"
-    )).toMatchObject({ ...ATTEMPT, status: "unconfirmed" });
-    expect(resetJobCancellationForContextChange(
-      markJobCancellationRunning(retryPreparing),
-      "origin-change"
+      markJobCancellationRunning(retryPreparing)
     )).toMatchObject({
       ...ATTEMPT,
       status: "unconfirmed",
@@ -411,10 +415,33 @@ describe("Job-cancellation workflow", () => {
     });
 
     const stopped = stopTrackingJobCancellation(unconfirmed());
-    expect(resetJobCancellationForContextChange(
-      stopped,
-      "origin-change"
-    )).toBe(stopped);
+    expect(resetJobCancellationForContextChange(stopped)).toBe(stopped);
+  });
+
+  it("keeps only current feedback while preserving active work and recovery", () => {
+    const exactScope = { ...RETRY_SCOPE, jobRef: ATTEMPT.jobRef };
+    const preparing = prepareJobCancellation(confirming());
+    const rejected = {
+      ...ATTEMPT,
+      status: "rejected" as const,
+      httpStatus: 403,
+      message: "Denied."
+    };
+    expect(clearJobCancellationFeedbackOutsideScope(rejected, exactScope))
+      .toBe(rejected);
+    expect(clearJobCancellationFeedbackOutsideScope(rejected, {
+      ...exactScope,
+      jobRef: requireJobRef("other Job", "job:other")
+    })).toEqual({ status: "idle" });
+    expect(clearJobCancellationFeedbackOutsideScope(confirming(), undefined))
+      .toEqual({ status: "idle" });
+    expect(clearJobCancellationFeedbackOutsideScope(preparing, undefined))
+      .toBe(preparing);
+    const recovery = unconfirmed();
+    expect(clearJobCancellationFeedbackOutsideScope(recovery, undefined))
+      .toBe(recovery);
+    expect(resetJobCancellationForContextChange(rejected))
+      .toEqual({ status: "idle" });
   });
 
   it("rejects impossible transition sources", () => {

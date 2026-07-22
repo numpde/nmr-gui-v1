@@ -6264,7 +6264,10 @@ describe("NMR workspace credential and signed workflows", () => {
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
       httpStatus: 200,
-      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+      response: validJobListResponse("project:alpha", [
+        jobItem("job:first"),
+        jobItem("job:second")
+      ])
     }));
     const runJobCancellation = vi.fn(async (): Promise<JobCancellationResult> => ({
       status: "rejected",
@@ -6294,6 +6297,11 @@ describe("NMR workspace credential and signed workflows", () => {
       (screen.getByLabelText("Request and response details") as HTMLTextAreaElement)
         .value
     ).toContain('"contractIssues": [\n      "cache-control"');
+
+    await user.click(screen.getByLabelText(/job:second/));
+    expect(screen.queryByRole("region", {
+      name: "Cancellation attempt"
+    })).toBeNull();
   });
 
   it("commits cancellation to its captured Job when selection changes in flight", async () => {
