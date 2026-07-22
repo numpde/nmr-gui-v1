@@ -362,3 +362,21 @@ could narrow values without changing the GUI decoder. Referenced schema nodes
 inside JSON content use the same rule without imposing a new media-envelope
 policy. This keeps OpenAPI documentation free to improve without letting
 contract validation and runtime interpretation diverge.
+
+2026-07-22: Production CSP owns the presentation boundary
+----------------------------------------------------------
+
+The web runtime deliberately omits `style-src`, so inline style elements and
+attributes remain forbidden through the `default-src` fallback. Third-party
+renderers must emit CSP-compatible markup; accommodating one dependency does
+not justify weakening the policy for the credential-bearing application.
+Because every nginx location declares its own cache policy, it also repeats the
+shared security headers rather than relying on `add_header` inheritance that
+the location-level declaration disables.
+
+Depiction proof crosses both nginx and a real browser. Unit tests can admit the
+SVG shape and the existing web-image smoke can admit the CSP header, but neither
+proves that a browser applies that header while rendering the built dependency.
+A production depiction gate must load the built web image through this nginx
+configuration, render the regression molecule, and reject CSP violations or
+mispositioned visible geometry.
