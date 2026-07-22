@@ -718,17 +718,21 @@ describe("repository shape", () => {
       "npm-deps.shared-egress.yml",
       "npm-deps.update-package-lock.yml",
       "shared-edge.yml",
+      "tests.prod-shaped.yml",
       "tests.repo-checks.yml",
       "tests.unit.yml",
+      "web.base.yml",
       "web.build-from-source.yml",
       "web.up.yml"
     ]);
     expect(listDir("docker/containers")).toEqual([
+      "browser-tests",
       "https-egress-proxy",
       "npm-deps",
       "shared",
       "web"
     ]);
+    expect(listDir("docker/containers/browser-tests")).toEqual(["Dockerfile"]);
     expect(listDir("docker/containers/https-egress-proxy")).toEqual([
       ".dockerignore",
       "Dockerfile",
@@ -765,12 +769,12 @@ describe("repository shape", () => {
   });
 
   it("keeps the test taxonomy materialized only by real tests", () => {
-    expect(listDir("tests")).toEqual(["integration", "repo-checks", "unit"]);
+    expect(listDir("tests")).toEqual(["e2e", "integration", "repo-checks", "unit"]);
     expect(listDir("tests/unit")).toContain("normative");
     expectMissing("tests/helpers");
-    expectMissing("tests/e2e");
 
     const allowedTestDirectories = [
+      "tests/e2e",
       "tests/integration",
       "tests/repo-checks",
       "tests/unit",
@@ -954,6 +958,7 @@ describe("repository shape", () => {
       "tests",
       "tests/unit",
       "tests/repo-checks",
+      "tests/browser",
       "tests/integration-runtime",
       "runtime/compose/check",
       "dev/solo/up",
@@ -1123,6 +1128,7 @@ describe("repository shape", () => {
       ["web/image/build-from-source", "$(call RUN_WITH_WEB_IMAGE_LOCK,_web/image/build-from-source)"],
       ["web/deployment-images/prune", "$(call RUN_WITH_WEB_IMAGE_LOCK,_web/admitted-images/prune)"],
       ["web/test/runtime", "$(call RUN_WITH_WEB_IMAGE_LOCK,_web/test/runtime)"],
+      ["tests/browser", "$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/browser)"],
       ["web/up", "$(call RUN_WITH_RUNTIME_LOCK,web-runtime,_web/run)"],
       ["web/down", "$(call RUN_WITH_LOCAL_DOCKER_ENDPOINT,_web/down)"]
     ]);
@@ -1343,6 +1349,7 @@ describe("repository shape", () => {
       "        run: make docker/base-images/pull",
       "        run: make tests",
       "        run: make web/test/runtime",
+      "        run: make tests/browser",
       "        run: make tests/integration-runtime"
     ]);
     expect(workflow).not.toContain("actions/setup-node");
@@ -1521,7 +1528,8 @@ describe("repository shape", () => {
     const baseImageVariableNames = [
       "DOCKER_BASE_IMAGE_NGINX",
       "DOCKER_BASE_IMAGE_NODE",
-      "DOCKER_BASE_IMAGE_PYTHON_PROXY"
+      "DOCKER_BASE_IMAGE_PYTHON_PROXY",
+      "DOCKER_BASE_IMAGE_PLAYWRIGHT"
     ];
 
     for (const variableName of baseImageVariableNames) {
@@ -1599,6 +1607,15 @@ describe("repository shape", () => {
   it("keeps Dockerfiles on Make-owned base image args", () => {
     const makeVariables = makeSimpleVariables(readRepoFile("Makefile"));
     const expectedArgsByDockerfile = new Map<string, BaseImageArgMapping[]>([
+      [
+        "docker/containers/browser-tests/Dockerfile",
+        [
+          {
+            composeArgName: "PLAYWRIGHT_IMAGE",
+            makeVariableName: "DOCKER_BASE_IMAGE_PLAYWRIGHT"
+          }
+        ]
+      ],
       [
         "docker/containers/https-egress-proxy/Dockerfile",
         [
@@ -2145,7 +2162,7 @@ describe("repository shape", () => {
   });
 
   it("keeps web runtime config explicit and edge-routed", () => {
-    const webCompose = readRepoFile("docker/compose/web.up.yml");
+    const webCompose = readRepoFile("docker/compose/web.base.yml");
     expect(webCompose).toContain(
       'NMR_API_ORIGIN: "${NMR_API_ORIGIN:-}"'
     );
@@ -2485,6 +2502,28 @@ describe("repository shape", () => {
     }
   });
 
+  it("runs the browser probe against the production-shaped web boundary", () => {
+    const makefile = readRepoFile("Makefile");
+    const compose = readRepoFile("docker/compose/tests.prod-shaped.yml");
+    const isolatedWeb = composeServiceBlock(compose, "web");
+    const browsers = composeServiceBlock(compose, "browser-tests");
+    expect(makeVariableWords(makefile, "WEB_COMPOSE"))
+      .toContain("docker/compose/web.base.yml");
+    expect(makeVariableWords(makefile, "TESTS_PROD_SHAPED_COMPOSE"))
+      .toContain("docker/compose/web.base.yml");
+    expect(yamlScalarValueText(isolatedWeb, "network_mode")).toBe("none");
+    expect(yamlScalarValueText(browsers, "network_mode")).toBe("service:web");
+    const packageJson = JSON.parse(readRepoFile("app/package.json")) as {
+      devDependencies: Record<string, string>;
+    };
+    const playwrightImage = makeSimpleVariables(makefile).get(
+      "DOCKER_BASE_IMAGE_PLAYWRIGHT"
+    );
+    expect(playwrightImage).toContain(
+      `playwright:v${packageJson.devDependencies.playwright}-noble@sha256:`
+    );
+  });
+
   it("keeps local service-image consumers from pulling at compose runtime", () => {
     const composeFiles = [
       "docker/compose/dev.base.yml",
@@ -2492,6 +2531,8 @@ describe("repository shape", () => {
       "docker/compose/dev.solo.up.yml",
       "docker/compose/tests.unit.yml",
       "docker/compose/tests.repo-checks.yml",
+      "docker/compose/tests.prod-shaped.yml",
+      "docker/compose/web.base.yml",
       "docker/compose/web.up.yml"
     ];
 
@@ -2532,11 +2573,11 @@ describe("repository shape", () => {
         "image: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}"
       ],
       [
-        "docker/compose/web.build-from-source.yml",
+        "docker/compose/web.base.yml",
         "image: ${WEB_IMAGE:?missing_WEB_IMAGE}"
       ],
       [
-        "docker/compose/web.up.yml",
+        "docker/compose/web.build-from-source.yml",
         "image: ${WEB_IMAGE:?missing_WEB_IMAGE}"
       ]
     ]);

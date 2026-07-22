@@ -380,3 +380,9 @@ proves that a browser applies that header while rendering the built dependency.
 A production depiction gate must load the built web image through this nginx
 configuration, render the regression molecule, and reject CSP violations or
 mispositioned visible geometry.
+
+A smaller cross-browser probe answers the prerequisite CSP question. Chromium,
+Firefox, and WebKit enforce a style attribute while its SVG is still detached;
+a detached style element remains inert until attachment, and native SVG emits
+no violation. Output cleanup is therefore too late for attributes. The probe
+uses the ordinary web image and nginx policy but does not prove depiction.

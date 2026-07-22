@@ -33,5 +33,8 @@ jobs:
       - name: Verify production runtime image
         run: make web/test/runtime
 
+      - name: Verify production browser policy
+        run: make tests/browser
+
       - name: Rehearse coordinated runtime lifecycle
         run: make tests/integration-runtime
