@@ -48,11 +48,12 @@ The coordinator supplies:
     NMR_GUI_EDGE_NETWORK
 
 The receipt-backed check and status require `NMR_TOPOLOGY` to equal their
-selected lane; up reaches both checks. Every target requires a valid
-`NMR_DOCKER_CONTEXT`, rejects `DOCKER_HOST`, and rejects a different ambient
-`DOCKER_CONTEXT`. The selected context must resolve to a local Unix-socket
-daemon. All delegated Docker commands use that context. Remote deployment needs
-a globally meaningful ownership identity; a local checkout pathname is not one.
+selected lane; up reaches both checks. `NMR_DOCKER_CONTEXT` selects a local
+Unix-socket endpoint only when the outer operation begins. That boundary pins
+the canonical socket in `DOCKER_HOST`; descendants remove `DOCKER_CONTEXT` and
+reject context or TLS redirects instead of resolving mutable context state
+again. Remote deployment needs a globally meaningful ownership identity; a
+local checkout pathname is not one.
 
 `check`, `up`, and `status` require all four values. `down` requires only the
 Docker context so invalid or lost edge configuration cannot prevent cleanup.

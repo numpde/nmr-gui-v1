@@ -1084,6 +1084,21 @@ describe("repository shape", () => {
       makefile,
       "CHECK_INTEGRATION_ADMISSION"
     );
+    const boundedIntegration = makeDefineBody(
+      makefile,
+      "RUN_BOUNDED_INTEGRATION"
+    );
+    const boundedIntegrationRuntimeLock = makeDefineBody(
+      makefile,
+      "RUN_WITH_BOUNDED_INTEGRATION_RUNTIME_LOCK"
+    );
+    for (const boundary of [boundedIntegration, boundedIntegrationRuntimeLock]) {
+      expect(boundary).toContain(
+        '$(LOCAL_DOCKER_LOCK) --context "$${NMR_DOCKER_CONTEXT:-}"'
+      );
+    }
+    expect(boundedIntegration).toContain("--admit-endpoint --");
+    expect(makefile).not.toMatch(/\bDOCKER_CONTEXT\b/);
     expect(integrationAdmission).not.toContain("api-contract/check-from-api-repo");
     expect(makeVariableWords(makefile, "INTEGRATION_CHECK_TARGETS")).toEqual([
       "_integration/dev-local/check",

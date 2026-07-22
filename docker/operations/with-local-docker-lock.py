@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Admit one local Docker endpoint and optionally serialize an operation on it.
+"""Pin one local Docker endpoint and optionally serialize an operation on it.
 
-Docker context definitions are external configuration and must remain stable for
-the admitted command's lifetime. Every command receives the pinned context and
-endpoint identity; lock families additionally coordinate conflicting operations.
+A Docker context selects the endpoint only at the outer boundary. Descendants
+receive its canonical Unix socket through ``DOCKER_HOST`` so later context edits
+cannot move an admitted operation to a daemon whose lock it does not hold.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ import os
 from pathlib import Path
 import socket
 import stat
+import string
 import subprocess
 import sys
 import time
@@ -32,8 +33,8 @@ ENDPOINT_LOCK_FAMILIES = frozenset({
 HOST_LOCK_FAMILIES = frozenset({"api-contract-update", "npm-deps-worktree"})
 LOCK_FAMILIES = ENDPOINT_LOCK_FAMILIES | HOST_LOCK_FAMILIES
 MAX_TIMEOUT_SECONDS = 3600.0
-REDIRECT_ENVIRONMENT = (
-    "DOCKER_HOST",
+CONTEXT_NAME_CHARACTERS = frozenset(string.ascii_letters + string.digits + "_.-")
+TLS_ENVIRONMENT = (
     "DOCKER_TLS",
     "DOCKER_TLS_VERIFY",
     "DOCKER_CERT_PATH",
@@ -46,8 +47,8 @@ class AdmissionError(Exception):
 
 def main(argv: list[str]) -> int:
     try:
-        family, timeout, command = parse_arguments(argv)
-        context, endpoint_identity = require_local_docker_socket()
+        context, family, timeout, command = parse_arguments(argv)
+        endpoint_identity = require_local_docker_socket(context)
         endpoint_id = hashlib.sha256(os.fsencode(endpoint_identity)).hexdigest()
         inherited_endpoint_id = os.environ.get("NMR_GUI_DOCKER_ENDPOINT_ID")
         if inherited_endpoint_id not in (None, endpoint_id):
@@ -61,7 +62,10 @@ def main(argv: list[str]) -> int:
                 endpoint_id if family in ENDPOINT_LOCK_FAMILIES else None,
             )
             os.set_inheritable(lock_socket.fileno(), True)
-        os.environ["DOCKER_CONTEXT"] = context
+        os.environ.pop("DOCKER_CONTEXT", None)
+        for name in TLS_ENVIRONMENT:
+            os.environ.pop(name, None)
+        os.environ["DOCKER_HOST"] = f"unix://{endpoint_identity}"
         os.environ["NMR_GUI_DOCKER_ENDPOINT_ID"] = endpoint_id
         os.execvp(command[0], command)
     except AdmissionError as error:
@@ -76,13 +80,23 @@ def main(argv: list[str]) -> int:
     return 2
 
 
-def parse_arguments(argv: list[str]) -> tuple[str | None, float | None, list[str]]:
+def parse_arguments(
+    argv: list[str],
+) -> tuple[str | None, str | None, float | None, list[str]]:
+    context: str | None = None
+    if argv and argv[0] == "--context":
+        if len(argv) < 2 or not is_simple_context_name(argv[1]):
+            raise AdmissionError(
+                "Docker context selector must be a nonempty simple context name."
+            )
+        context = argv[1]
+        argv = argv[2:]
     if argv and argv[0] == "--admit-endpoint":
         if len(argv) < 3 or argv[1] != "--":
             raise AdmissionError(
                 "Docker endpoint admission command must follow '--'."
             )
-        return None, None, argv[2:]
+        return context, None, None, argv[2:]
     if not argv or argv[0] not in LOCK_FAMILIES:
         supported = ", ".join(sorted(LOCK_FAMILIES))
         raise AdmissionError(f"Docker lock family must be one of: {supported}.")
@@ -107,18 +121,52 @@ def parse_arguments(argv: list[str]) -> tuple[str | None, float | None, list[str
         index += 2
     if index >= len(argv) or argv[index] != "--" or index + 1 >= len(argv):
         raise AdmissionError("Docker lock command must follow '--'.")
-    return family, timeout, argv[index + 1 :]
+    return context, family, timeout, argv[index + 1 :]
 
 
-def require_local_docker_socket() -> tuple[str, str]:
-    redirected = [name for name in REDIRECT_ENVIRONMENT if os.environ.get(name)]
+def is_simple_context_name(value: str) -> bool:
+    return (
+        bool(value)
+        and value[0] in string.ascii_letters + string.digits
+        and all(character in CONTEXT_NAME_CHARACTERS for character in value)
+    )
+
+
+def require_local_docker_socket(context: str | None) -> str:
+    inherited_endpoint_id = os.environ.get("NMR_GUI_DOCKER_ENDPOINT_ID")
+    if inherited_endpoint_id is not None:
+        # A nested --context repeats coordinator input; it cannot supersede the
+        # socket already admitted by the outer boundary.
+        redirected = [
+            name
+            for name in ("DOCKER_CONTEXT", *TLS_ENVIRONMENT)
+            if os.environ.get(name)
+        ]
+        if redirected:
+            raise AdmissionError(
+                "Pinned Docker endpoint rejects context or TLS redirects: "
+                + ", ".join(redirected)
+                + "."
+            )
+        endpoint = os.environ.get("DOCKER_HOST", "")
+        if endpoint == "":
+            raise AdmissionError("Pinned Docker endpoint is missing DOCKER_HOST.")
+        return canonical_local_docker_socket(endpoint, "Pinned Docker endpoint")
+
+    redirected = [
+        name for name in ("DOCKER_HOST", *TLS_ENVIRONMENT) if os.environ.get(name)
+    ]
     if redirected:
         raise AdmissionError(
             "Local Docker locking rejects endpoint or TLS environment redirects: "
             + ", ".join(redirected)
             + "."
         )
-    context = run_docker_context_command(["context", "show"])
+    ambient_context = os.environ.get("DOCKER_CONTEXT")
+    if context is not None and ambient_context not in (None, "", context):
+        raise AdmissionError("DOCKER_CONTEXT conflicts with the selected Docker context.")
+    if context is None:
+        context = run_docker_context_command(["context", "show"])
     if context == "":
         raise AdmissionError("Docker did not identify one selected context.")
     endpoint = run_docker_context_command([
@@ -128,6 +176,10 @@ def require_local_docker_socket() -> tuple[str, str]:
         "--format",
         '{{(index .Endpoints "docker").Host}}',
     ])
+    return canonical_local_docker_socket(endpoint, f"Docker context '{context}'")
+
+
+def canonical_local_docker_socket(endpoint: str, source: str) -> str:
     parsed = urlsplit(endpoint)
     if (
         parsed.scheme != "unix"
@@ -137,7 +189,7 @@ def require_local_docker_socket() -> tuple[str, str]:
         or parsed.fragment != ""
     ):
         raise AdmissionError(
-            f"Docker context '{context}' must use one local Unix socket endpoint."
+            f"{source} must use one local Unix socket endpoint."
         )
     socket_path = Path(parsed.path)
     try:
@@ -145,13 +197,13 @@ def require_local_docker_socket() -> tuple[str, str]:
         socket_stat = canonical_socket_path.stat()
     except OSError as error:
         raise AdmissionError(
-            f"Docker context '{context}' Unix socket is unavailable: {socket_path}."
+            f"{source} Unix socket is unavailable: {socket_path}."
         ) from error
     if not stat.S_ISSOCK(socket_stat.st_mode):
         raise AdmissionError(
-            f"Docker context '{context}' endpoint is not a Unix socket: {socket_path}."
+            f"{source} endpoint is not a Unix socket: {socket_path}."
         )
-    return context, str(canonical_socket_path)
+    return str(canonical_socket_path)
 
 
 def run_docker_context_command(arguments: list[str]) -> str:
