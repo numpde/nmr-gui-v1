@@ -260,3 +260,18 @@ Candidate tags grant no supported runtime ownership, so container use does not
 make them durable; exact-tag removal either succeeds without disturbing a
 container-pinned image object or fails visibly. No separate candidate journal
 or cleanup lane mirrors Docker state.
+
+2026-07-22: Docker contexts select; canonical sockets execute
+--------------------------------------------------------------
+
+A Docker context is mutable operator configuration and may select an endpoint
+only when an outer operation enters the local-Docker boundary. The boundary
+resolves and verifies one local Unix socket, derives lock identity from its
+canonical path, removes the context selector, and gives every descendant that
+exact socket through `DOCKER_HOST`. Nested locks re-admit the inherited socket
+against the same identity without consulting context configuration again.
+
+Integration lanes pass `NMR_DOCKER_CONTEXT` only to that boundary. Their Make
+recipes do not re-resolve or re-inject the context name, so an admitted
+operation cannot follow a later context retarget to another socket while
+retaining the original socket-path lock.

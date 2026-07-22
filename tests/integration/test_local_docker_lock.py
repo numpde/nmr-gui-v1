@@ -38,6 +38,7 @@ class LocalDockerLockTests(unittest.TestCase):
             "FAKE_DOCKER_ENDPOINT": f"unix://{self.socket_path}",
         }
         for name in (
+            "DOCKER_CONTEXT",
             "DOCKER_HOST",
             "DOCKER_TLS",
             "DOCKER_TLS_VERIFY",
@@ -120,11 +121,18 @@ class LocalDockerLockTests(unittest.TestCase):
                     "--",
                     sys.executable,
                     "-c",
-                    "import os; print('entered', os.environ['DOCKER_CONTEXT'])",
+                    (
+                        "import os; "
+                        "print('entered', os.environ['DOCKER_HOST']); "
+                        "print('DOCKER_CONTEXT' in os.environ)"
+                    ),
                 )
 
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stdout, "entered default\n")
+                self.assertEqual(
+                    result.stdout,
+                    f"entered unix://{self.socket_path}\nFalse\n",
+                )
 
     def test_preserves_command_exit_and_signal_status(self) -> None:
         failed = self.run_locker(
@@ -153,7 +161,8 @@ class LocalDockerLockTests(unittest.TestCase):
                 sys.executable,
                 "-c",
                 (
-                    "import os; print(os.environ['DOCKER_CONTEXT']); "
+                    "import os; print(os.environ['DOCKER_HOST']); "
+                    "print('DOCKER_CONTEXT' in os.environ); "
                     "print(os.environ['NMR_GUI_DOCKER_ENDPOINT_ID'])"
                 ),
             )
@@ -161,7 +170,56 @@ class LocalDockerLockTests(unittest.TestCase):
                 os.fsencode(str(self.socket_path.resolve(strict=True)))
             ).hexdigest()
             self.assertEqual(admitted.returncode, 0, admitted.stderr)
-            self.assertEqual(admitted.stdout, f"default\n{expected_endpoint_id}\n")
+            self.assertEqual(
+                admitted.stdout,
+                f"unix://{self.socket_path}\nFalse\n{expected_endpoint_id}\n",
+            )
+
+    def test_pins_descendants_when_the_selected_context_is_retargeted(self) -> None:
+        other_socket = socket.socket(socket.AF_UNIX)
+        other_socket_path = self.root / "other-docker.sock"
+        other_socket.bind(str(other_socket_path))
+        endpoint_file = self.root / "context-endpoint"
+        endpoint_file.write_text(f"unix://{self.socket_path}\n", encoding="utf-8")
+        try:
+            result = self.run_locker(
+                "--context",
+                "edge",
+                "--admit-endpoint",
+                "--",
+                sys.executable,
+                "-c",
+                (
+                    "from pathlib import Path; import os, subprocess, sys; "
+                    "endpoint=Path(sys.argv[1]); "
+                    "read=lambda: subprocess.check_output(['docker', 'endpoint'], text=True).strip(); "
+                    "print(os.environ['DOCKER_HOST']); "
+                    "print('DOCKER_CONTEXT' in os.environ); "
+                    "print(read()); "
+                    "endpoint.write_text(sys.argv[2] + '\\n', encoding='utf-8'); "
+                    "print(read()); "
+                    "nested=subprocess.run([sys.executable, sys.argv[3], '--admit-endpoint', '--', 'docker', 'endpoint'], text=True, capture_output=True); "
+                    "print(nested.returncode); print(nested.stdout.strip()); "
+                    "print(nested.stderr, end='', file=sys.stderr)"
+                ),
+                str(endpoint_file),
+                f"unix://{other_socket_path}",
+                str(LOCKER),
+                environment={
+                    **self.environment,
+                    "FAKE_DOCKER_ENDPOINT_FILE": str(endpoint_file),
+                    "FAKE_DOCKER_EXPECTED_CONTEXT": "edge",
+                },
+            )
+        finally:
+            other_socket.close()
+
+        pinned = f"unix://{self.socket_path}"
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout,
+            f"{pinned}\nFalse\n{pinned}\n{pinned}\n0\n{pinned}\n",
+        )
 
     def test_lock_families_coordinate_across_working_directories(self) -> None:
         checkout_a = self.root / "checkout-a"
@@ -274,7 +332,11 @@ class LocalDockerLockTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("local Unix socket", result.stderr)
 
-        mismatched = dict(self.environment, NMR_GUI_DOCKER_ENDPOINT_ID="0" * 64)
+        mismatched = dict(
+            self.environment,
+            DOCKER_HOST=f"unix://{self.socket_path}",
+            NMR_GUI_DOCKER_ENDPOINT_ID="0" * 64,
+        )
         result = self.run_locker(
             "--admit-endpoint", "--", "true", environment=mismatched
         )
@@ -284,6 +346,8 @@ class LocalDockerLockTests(unittest.TestCase):
     def test_rejects_unknown_family_bad_timeout_and_missing_command(self) -> None:
         cases = [
             ("--admit-endpoint", "--"),
+            ("--context", "", "--admit-endpoint", "--", "true"),
+            ("--context", "bad/context", "--admit-endpoint", "--", "true"),
             ("unknown", "--", "true"),
             ("npm-deps", "--timeout", "0", "--", "true"),
             ("npm-deps", "--timeout", "3601", "--", "true"),
