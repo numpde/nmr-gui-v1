@@ -398,3 +398,32 @@ SVG produces no style violation. The runtime still rejects both style elements
 and style attributes before insertion, but that guard is admission evidence,
 not a repair for a style-attribute violation that already occurred. This probe
 does not prove molecular geometry or visual accuracy.
+
+The evidence is executable and path-specific:
+
+- `docker/containers/web/nginx.conf` owns the production policy. It deliberately
+  omits `style-src`, `style-src-elem`, and `style-src-attr`, leaving inline CSS
+  forbidden by the `default-src` fallback.
+- `tests/e2e/csp-svg-presentation.test.mjs` loads that policy from the built web
+  image in Chromium, Firefox, and WebKit. Its attached positive control requires
+  enforcing `style-src-elem` and `style-src-attr` events. Its native-attribute
+  control requires no style violation. Its detached control sets a style
+  attribute without attaching the SVG, then requires enforcing
+  `style-src-attr` and the absence of `style-src-elem`.
+- `app/dependency-patches/smiles-drawer-svg-csp.mjs` identifies the exact
+  SmilesDrawer 2.4.1 source and bundle sequences. It removes the style element,
+  projects label fonts onto native SVG attributes, and replaces the inline CSS
+  translation with the native SVG `transform` attribute. The dependency build
+  fails unless each audited sequence occurs exactly once.
+- `app/src/features/workspace/result-presentation/smiles-depiction-runtime.ts`
+  calls `requireCspSafeDepiction` before copying renderer-authored nodes into the
+  live preview. That guard rejects `<style>` and `[style]` output and verifies
+  the build-owned label attributes, but deliberately does not claim to repair a
+  violation caused before SmilesDrawer returned.
+
+The standards references are W3C Content Security Policy Level 3 section 6.8.3,
+"Get fetch directive fallback list"
+(https://www.w3.org/TR/CSP3/#directive-fallback-list), which defines both style
+directives' fallback through `style-src` to `default-src`, and section 5.5,
+"Report a violation" (https://www.w3.org/TR/CSP3/#report-violation), which
+queues the violation event after the JavaScript task responsible for it.
