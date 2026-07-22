@@ -7,26 +7,82 @@ prefix="${WEB_ADMITTED_IMAGE_PREFIX:?missing_WEB_ADMITTED_IMAGE_PREFIX}"
 candidate_prefix="${WEB_CANDIDATE_IMAGE_PREFIX:?missing_WEB_CANDIDATE_IMAGE_PREFIX}"
 cleaner="$(dirname "$0")/remove-unused-admitted-web-image.sh"
 
-references="$(docker image ls --filter "label=$publication_label" --format '{{.Repository}}:{{.Tag}}')"
+is_git_object_id() {
+  case "${#1}" in 40|64) ;; *) return 1 ;; esac
+  case "$1" in *[!0-9a-f]*) return 1 ;; esac
+}
+
+is_image_id() {
+  [ "${#1}" -eq 71 ] || return 1
+  case "$1" in sha256:*) ;; *) return 1 ;; esac
+  case "${1#sha256:}" in *[!0-9a-f]*) return 1 ;; esac
+}
+
+inventory="$(mktemp)"
+admitted="$(mktemp)"
+trap 'rm -f "$inventory" "$admitted"' EXIT
+docker image ls --filter "reference=${prefix}*" --format '{{.Repository}}:{{.Tag}}' >"$inventory"
+docker image ls --filter "reference=${candidate_prefix}*" --format '{{.Repository}}:{{.Tag}}' >>"$inventory"
+
+# Image tags and labels jointly prove checkout ownership. Admit the complete
+# namespace before mutation so one malformed publication cannot cause a
+# partially successful cleanup.
 while IFS= read -r reference; do
   [ -n "$reference" ] || continue
   case "$reference" in
-    "$candidate_prefix"*)
-      docker image rm "$reference" >/dev/null
-      continue
+    "$candidate_prefix"*) kind=candidate ;;
+    "$prefix"*) kind=publication ;;
+    *)
+      printf '%s\n' "Refusing admitted web image pruning: Docker returned out-of-namespace reference '$reference'." >&2
+      exit 2
       ;;
-    "$prefix"*) ;;
-    *) continue ;;
   esac
   revision="$(docker image inspect --format "{{index .Config.Labels \"$revision_label\"}}" "$reference")"
+  publication="$(docker image inspect --format "{{index .Config.Labels \"$publication_label\"}}" "$reference")"
   image_id="$(docker image inspect --format '{{.Id}}' "$reference")"
+  if ! is_git_object_id "$revision" || ! is_image_id "$image_id" || \
+    [ "$publication" != "$prefix$revision" ] || \
+    { [ "$kind" = publication ] && [ "$reference" != "$publication" ]; }; then
+    printf '%s\n' "Refusing admitted web image pruning: '$reference' has no coherent publication receipt." >&2
+    exit 2
+  fi
+  printf '%s\t%s\t%s\n' "$reference" "$image_id" "$revision" >>"$admitted"
+done <"$inventory"
+
+stop_after_mutation() {
+  printf '%s\n' "Admitted web image pruning stopped during mutation: $1" >&2
+  exit 2
+}
+
+while IFS="$(printf '\t')" read -r reference image_id revision; do
+  [ -n "$reference" ] || continue
+  case "$reference" in
+    "$candidate_prefix"*) kind=candidate ;;
+    "$prefix"*) kind=publication ;;
+    *) stop_after_mutation "admitted inventory contains out-of-namespace reference '$reference'." ;;
+  esac
+  publication="$prefix$revision"
+  if [ "$kind" = candidate ]; then
+    current_id="$(docker image inspect --format '{{.Id}}' "$reference")" || \
+      stop_after_mutation "could not re-inspect '$reference'."
+    current_revision="$(docker image inspect --format "{{index .Config.Labels \"$revision_label\"}}" "$reference")" || \
+      stop_after_mutation "could not re-inspect the revision receipt for '$reference'."
+    current_publication="$(docker image inspect --format "{{index .Config.Labels \"$publication_label\"}}" "$reference")" || \
+      stop_after_mutation "could not re-inspect the publication receipt for '$reference'."
+    if [ "$current_id" != "$image_id" ] || \
+      [ "$current_revision" != "$revision" ] || \
+      [ "$current_publication" != "$publication" ]; then
+      stop_after_mutation "'$reference' changed after admission."
+    fi
+    docker image rm "$reference" >/dev/null || \
+      stop_after_mutation "Docker could not remove '$reference'."
+    continue
+  fi
   WEB_ADMITTED_REVISION_LABEL="$revision_label" \
     WEB_PUBLICATION_LABEL="$publication_label" \
     WEB_ADMITTED_IMAGE_PREFIX="$prefix" \
     WEB_ADMITTED_IMAGE="$reference" \
     WEB_ADMITTED_REVISION="$revision" \
     WEB_ADMITTED_IMAGE_ID="$image_id" \
-    "$cleaner"
-done <<EOF
-$references
-EOF
+    "$cleaner" || stop_after_mutation "exact cleanup failed for '$reference'."
+done <"$admitted"

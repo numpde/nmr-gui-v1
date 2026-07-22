@@ -189,3 +189,14 @@ holds. Cleanup after a successful deployment belongs to the explicit
 publication namespaces and admits each removal through the exact cleaner. This
 keeps runtime teardown resumable after interruption and keeps image garbage
 collection an explicit operator action.
+
+2026-07-22: Image pruning admits its complete ownership namespace first
+------------------------------------------------------------------------
+
+Each image-pruning operation inventories and validates every reference in its
+checkout-owned namespace before deleting any reference. A malformed ownership
+receipt therefore refuses the operation without first removing unrelated valid
+publications. Mutation rechecks each admitted identity and receipt immediately
+before acting. Docker tag deletion is not an atomic multi-reference operation,
+so a later daemon race or removal failure reports that mutation had begun
+without claiming which earlier references still exist.
