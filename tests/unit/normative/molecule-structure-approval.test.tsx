@@ -29,7 +29,7 @@ const REFERENCE_FONT = path.resolve(
   `.${SMILES_DEPICTION_FONT.browserUrl}`
 );
 const UPDATE_FIXTURES = process.env.UPDATE_MOLECULE_FIXTURES === "1";
-const REFERENCE_WIDTH = SMILES_DEPICTION_VIEWPORT.width;
+const REFERENCE_SCALES = [0.5, 1, 2] as const;
 
 const CASES: readonly Readonly<{
   id: string;
@@ -52,61 +52,59 @@ afterEach(cleanup);
 
 describe("MoleculeStructure approved no-browser depictions", () => {
   for (const fixture of CASES) {
-    it(`${fixture.id} at ${REFERENCE_WIDTH}px`, async () => {
-      const { container } = render(
-        <MoleculeStructure smiles={fixture.smiles} />
-      );
-      const depiction = container.querySelector("svg[role=img]");
-      expect(depiction).toBeInstanceOf(SVGSVGElement);
-      await waitFor(() => {
-        expect(depiction?.getAttribute("aria-busy")).toBe("false");
+    for (const scale of REFERENCE_SCALES) {
+      const referenceWidth = SMILES_DEPICTION_VIEWPORT.width * scale;
+      const referenceHeight = SMILES_DEPICTION_VIEWPORT.height * scale;
+      it(`${fixture.id} at ${referenceWidth}px`, async () => {
+        const { container } = render(
+          <MoleculeStructure smiles={fixture.smiles} />
+        );
+        const depiction = container.querySelector("svg[role=img]");
+        expect(depiction).toBeInstanceOf(SVGSVGElement);
+        await waitFor(() => {
+          expect(depiction?.getAttribute("aria-busy")).toBe("false");
+        });
+        expect(depiction?.childElementCount).toBeGreaterThan(0);
+        expect(depiction?.querySelector(".element")?.textContent?.length)
+          .toBeGreaterThan(0);
+
+        const standalone = depiction!.cloneNode(true) as SVGSVGElement;
+        standalone.setAttribute("width", String(referenceWidth));
+        standalone.setAttribute("height", String(referenceHeight));
+        const image = renderReference(standalone);
+        expect([image.width, image.height]).toEqual([
+          referenceWidth,
+          referenceHeight
+        ]);
+        const withoutLabels = standalone.cloneNode(true) as SVGSVGElement;
+        for (const label of withoutLabels.querySelectorAll(".element")) {
+          label.remove();
+        }
+        expect(normalizedRmse(
+          image.pixels,
+          renderReference(withoutLabels).pixels
+        )).toBeGreaterThan(fixture.maximumNormalizedRmse);
+        const fixturePath = path.join(
+          FIXTURE_ROOT,
+          fixture.id,
+          `${referenceWidth}.png`
+        );
+        if (UPDATE_FIXTURES) {
+          writeFileSync(fixturePath, image.asPng());
+          return;
+        }
+
+        const expected = PNG.sync.read(readFileSync(fixturePath));
+        expect([expected.width, expected.height]).toEqual([
+          image.width,
+          image.height
+        ]);
+        expect(
+          normalizedRmse(expected.data, image.pixels),
+          `${fixture.id} at ${referenceWidth}px: normalized RMSE`
+        ).toBeLessThanOrEqual(fixture.maximumNormalizedRmse);
       });
-      expect(depiction?.childElementCount).toBeGreaterThan(0);
-      expect(depiction?.querySelector(".element")?.textContent?.length)
-        .toBeGreaterThan(0);
-
-      const standalone = depiction!.cloneNode(true) as SVGSVGElement;
-      standalone.setAttribute(
-        "width",
-        String(SMILES_DEPICTION_VIEWPORT.width)
-      );
-      standalone.setAttribute(
-        "height",
-        String(SMILES_DEPICTION_VIEWPORT.height)
-      );
-      const image = renderReference(standalone);
-      expect([image.width, image.height]).toEqual([
-        SMILES_DEPICTION_VIEWPORT.width,
-        SMILES_DEPICTION_VIEWPORT.height
-      ]);
-      const withoutLabels = standalone.cloneNode(true) as SVGSVGElement;
-      for (const label of withoutLabels.querySelectorAll(".element")) {
-        label.remove();
-      }
-      expect(normalizedRmse(
-        image.pixels,
-        renderReference(withoutLabels).pixels
-      )).toBeGreaterThan(fixture.maximumNormalizedRmse);
-      const fixturePath = path.join(
-        FIXTURE_ROOT,
-        fixture.id,
-        `${REFERENCE_WIDTH}.png`
-      );
-      if (UPDATE_FIXTURES) {
-        writeFileSync(fixturePath, image.asPng());
-        return;
-      }
-
-      const expected = PNG.sync.read(readFileSync(fixturePath));
-      expect([expected.width, expected.height]).toEqual([
-        image.width,
-        image.height
-      ]);
-      expect(
-        normalizedRmse(expected.data, image.pixels),
-        `${fixture.id} at ${REFERENCE_WIDTH}px: normalized RMSE`
-      ).toBeLessThanOrEqual(fixture.maximumNormalizedRmse);
-    });
+    }
   }
 });
 
