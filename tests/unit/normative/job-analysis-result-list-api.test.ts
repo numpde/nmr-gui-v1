@@ -9,6 +9,7 @@ import {
 } from "../../../src/api/job-analysis-result-list";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { testAnalysisResultListCursor } from "../helpers/list-cursor-token";
+import { publicApiResponse } from "../helpers/public-api-response";
 import { signedTestGet } from "../helpers/signed-request";
 
 const apiClient = createApiClient({ nmrApiOrigin: "https://api.example.test" });
@@ -46,7 +47,7 @@ function body(overrides: Record<string, unknown> = {}): string {
 }
 
 function problem(status: number, title: string): Response {
-  return new Response(
+  return publicApiResponse(
     JSON.stringify({
       status,
       title,
@@ -71,7 +72,7 @@ describe("Job AnalysisResult list API boundary", () => {
     );
     const signedRequest = request();
     const fetchImpl = vi.fn(async () =>
-      new Response(body(), {
+      publicApiResponse(body(), {
         status: 200,
         headers: { "content-type": "application/json", "cache-control": "no-store" }
       })
@@ -97,7 +98,7 @@ describe("Job AnalysisResult list API boundary", () => {
     const result = await runJobAnalysisResultList(
         request(),
         vi.fn(async () =>
-          new Response(body(), {
+          publicApiResponse(body(), {
             status: 200,
             headers: { "content-type": "application/json", "cache-control": "no-store" }
           })
@@ -149,7 +150,7 @@ describe("Job AnalysisResult list API boundary", () => {
       runJobAnalysisResultList(
         await signedTestGet("https://api.example.test/v1/jobs/job:one/analysis-results?limit=1"),
         vi.fn(async () =>
-          new Response(responseBody, {
+          publicApiResponse(responseBody, {
             status: 200,
             headers: { "content-type": "application/json", "cache-control": "no-store" }
           })
@@ -159,7 +160,7 @@ describe("Job AnalysisResult list API boundary", () => {
   });
 
   it("accepts the published maximum result byte length", async () => {
-    const fetchImpl = vi.fn(async () => new Response(
+    const fetchImpl = vi.fn(async () => publicApiResponse(
       body({ results: [item({ result_byte_length: 786_432 })] }),
       { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store" } }
     ));
@@ -190,7 +191,7 @@ describe("Job AnalysisResult list API boundary", () => {
     await expect(runJobAnalysisResultList(request(), vi.fn(async () => problem(403, "Authorization denied")))).resolves.toMatchObject({ status: "problem" });
     await expect(runJobAnalysisResultList(request(), vi.fn(async () => problem(503, "Unavailable")))).resolves.toMatchObject({ status: "problem" });
     await expect(runJobAnalysisResultList(request(), vi.fn(async () => { throw new TypeError("secret"); }))).resolves.toEqual({ status: "network-error", message: "Job-analysis-result-list request failed." });
-    await expect(runJobAnalysisResultList(request(), vi.fn(async () => new Response("x", { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store", "content-length": "2097153" } })))).resolves.toMatchObject({ status: "response-too-large", httpStatus: 200 });
+    await expect(runJobAnalysisResultList(request(), vi.fn(async () => publicApiResponse("x", { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store", "content-length": "2097153" } })))).resolves.toMatchObject({ status: "response-too-large", httpStatus: 200 });
   });
 
   it("maps the shared transport deadline", async () => {

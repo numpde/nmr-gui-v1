@@ -54,8 +54,8 @@ import {
   type ProblemResponseContract
 } from "./problem-response";
 import {
-  createNmrApiTopologyHeaderContract,
-  type NmrApiTopologyHeaderContract
+  createNmrApiTopologyResponseContract,
+  type NmrApiTopologyResponseContract
 } from "./nmr-api-topology-header";
 import {
   PUBLIC_CONTRACT_SOURCE,
@@ -287,11 +287,13 @@ type ApiOperation<Method extends "GET" | "PATCH" | "POST" | "PUT"> = Readonly<{
   method: Method;
   pathTemplate: string;
   maxResponseBytes: number;
+  topologyResponse: NmrApiTopologyResponseContract;
   problemResponse: ProblemResponseContract;
 }>;
 
 type AdmittedPublicApiOperation = Readonly<{
   operation: PublicApiOperation;
+  topologyResponse: NmrApiTopologyResponseContract;
   problemResponse: ProblemResponseContract;
 }>;
 
@@ -304,6 +306,7 @@ type AuthenticationVerificationOperation = Readonly<{
     cacheControl: "no-store";
     maxResponseBytes: number;
   }>;
+  topologyResponse: NmrApiTopologyResponseContract;
   problemResponse: ProblemResponseContract;
 }>;
 
@@ -330,9 +333,12 @@ export function createAuthenticationVerificationOperation(
       "API contract authentication-verification operation must remain an exact signed no-content boundary."
     );
   }
-  const problemResponse = createOperationProblemResponseContract(
+  const topologyResponse = createNmrApiTopologyResponseContract(
     operation,
     source
+  );
+  const problemResponse = createOperationProblemResponseContract(
+    operation
   );
   const maxResponseBytes = operation["x-nmr-max-response-bytes"];
   if (
@@ -344,10 +350,7 @@ export function createAuthenticationVerificationOperation(
     !isPositiveInteger(maxResponseBytes) ||
     operation.parameters !== undefined ||
     operation.requestBody !== undefined ||
-    !hasAuthenticationVerificationResponses(
-      operation,
-      createNmrApiTopologyHeaderContract(source)
-    ) ||
+    !hasAuthenticationVerificationResponses(operation) ||
     !hasOnlyAuthenticationVerificationExtensions(operation)
   ) {
     throw new Error(
@@ -363,6 +366,7 @@ export function createAuthenticationVerificationOperation(
       cacheControl: "no-store",
       maxResponseBytes
     }),
+    topologyResponse,
     problemResponse
   });
 }
@@ -475,7 +479,7 @@ function jsonApiOperation<Method extends "GET" | "PATCH" | "POST" | "PUT">(
   pathTemplate: string,
   admitted: AdmittedPublicApiOperation
 ): ApiOperation<Method> {
-  const { operation, problemResponse } = admitted;
+  const { operation, topologyResponse, problemResponse } = admitted;
   const maxResponseBytes = operation["x-nmr-max-response-bytes"];
   if (!isPositiveInteger(maxResponseBytes)) {
     throw new Error(
@@ -486,6 +490,7 @@ function jsonApiOperation<Method extends "GET" | "PATCH" | "POST" | "PUT">(
     method,
     pathTemplate,
     maxResponseBytes,
+    topologyResponse,
     problemResponse
   };
 }
@@ -494,11 +499,14 @@ function admitPublicApiOperation(
   operation: PublicApiOperation,
   source: PublicContractSource = PUBLIC_CONTRACT_SOURCE
 ): AdmittedPublicApiOperation {
-  const problemResponse = createOperationProblemResponseContract(
+  const topologyResponse = createNmrApiTopologyResponseContract(
     operation,
     source
   );
-  return Object.freeze({ operation, problemResponse });
+  const problemResponse = createOperationProblemResponseContract(
+    operation
+  );
+  return Object.freeze({ operation, topologyResponse, problemResponse });
 }
 
 function admitProjectListContractOperation(): AdmittedPublicApiOperation {
@@ -979,10 +987,7 @@ export function createJobCancellationContract(
       "job_ref",
       "JobRef"
     ) ||
-    !hasJobCancellationResponses(
-      operation,
-      createNmrApiTopologyHeaderContract(source)
-    ) ||
+    !hasJobCancellationResponses(operation) ||
     !hasClosedObjectSchema(
       JOB_CANCELLATION_REQUEST_SCHEMA,
       JOB_CANCELLATION_REQUEST_KEYS,
@@ -2214,8 +2219,7 @@ function hasStandardJsonSuccessResponse(
 }
 
 function hasAuthenticationVerificationResponses(
-  operation: PublicApiOperation,
-  topologyHeader: NmrApiTopologyHeaderContract
+  operation: PublicApiOperation
 ): boolean {
   const responses = operation.responses;
   if (
@@ -2233,15 +2237,14 @@ function hasAuthenticationVerificationResponses(
   ) {
     return false;
   }
-  if (!hasStandardNoStoreHeaders(success.headers, [], topologyHeader)) {
+  if (!hasStandardNoStoreHeaders(success.headers)) {
     return false;
   }
   return true;
 }
 
 function hasJobCancellationResponses(
-  operation: PublicApiOperation,
-  topologyHeader: NmrApiTopologyHeaderContract
+  operation: PublicApiOperation
 ): boolean {
   const responses = operation.responses;
   if (
@@ -2251,8 +2254,8 @@ function hasJobCancellationResponses(
     return false;
   }
   return (
-    hasJobCancellationSuccessResponse(responses["200"], topologyHeader) &&
-    hasJobCancellationSuccessResponse(responses["201"], topologyHeader)
+    hasJobCancellationSuccessResponse(responses["200"]) &&
+    hasJobCancellationSuccessResponse(responses["201"])
   );
 }
 
@@ -2270,8 +2273,7 @@ function hasOnlySuccessResponseStatuses(
 }
 
 function hasJobCancellationSuccessResponse(
-  response: unknown,
-  topologyHeader: NmrApiTopologyHeaderContract
+  response: unknown
 ): boolean {
   if (!isRecord(response) || !isRecord(response.headers)) {
     return false;
@@ -2281,8 +2283,7 @@ function hasJobCancellationSuccessResponse(
   return (
     hasStandardNoStoreHeaders(
       response.headers,
-      ["Location"],
-      topologyHeader
+      ["Location"]
     ) &&
     isRecord(location) &&
     isRecord(location.schema) &&

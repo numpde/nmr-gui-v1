@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { publicApiResponse } from "../helpers/public-api-response";
 
 import {
   executeSignedJsonFetch as executeSignedJsonFetchWithMethod,
@@ -172,7 +173,7 @@ describe("signed fetch transport", () => {
     const signal = new AbortController().signal;
     const fetchImpl = vi.fn(
       async (_input: string | URL | Request, _init?: RequestInit) =>
-        new Response("ok", {
+        publicApiResponse("ok", {
           status: 200,
           headers: { "content-type": "application/json", "cache-control": "no-store" }
         })
@@ -200,7 +201,7 @@ describe("signed fetch transport", () => {
 
   it("decodes a contract-conforming non-2xx problem", async () => {
     const fetchImpl = vi.fn(async () =>
-      new Response(JSON.stringify({
+      publicApiResponse(JSON.stringify({
         status: 422,
         title: "Invalid job",
         type: "urn:nmr-api:problem:invalid-job",
@@ -224,7 +225,7 @@ describe("signed fetch transport", () => {
   });
 
   it("preserves actionable detail only for an input Problem status", async () => {
-    const response = new Response(JSON.stringify({
+    const response = publicApiResponse(JSON.stringify({
       status: 400,
       title: "Bad request",
       type: "urn:nmr-api:problem:bad-request",
@@ -255,7 +256,7 @@ describe("signed fetch transport", () => {
   });
 
   it("keeps a definitive Problem while reporting cache-policy drift", async () => {
-    const response = new Response(JSON.stringify({
+    const response = publicApiResponse(JSON.stringify({
       status: 403,
       title: "Authorization denied",
       type: "urn:nmr-api:problem:authorization-denied",
@@ -282,6 +283,32 @@ describe("signed fetch transport", () => {
         requestId: "req-403"
       },
       contractIssues: ["cache-control"]
+    });
+  });
+
+  it("keeps a declared Problem while reporting topology drift", async () => {
+    const response = new Response(JSON.stringify({
+      status: 403,
+      title: "Authorization denied",
+      type: "urn:nmr-api:problem:authorization-denied",
+      instance: "urn:nmr-api:request:req-403",
+      request_id: "req-403"
+    }), {
+      status: 403,
+      headers: {
+        "content-type": "application/problem+json",
+        "cache-control": "no-store",
+        "x-request-id": "req-403"
+      }
+    });
+
+    await expect(
+      executeSignedJsonFetch(request(), vi.fn(async () => response))
+    ).resolves.toMatchObject({
+      kind: "problem",
+      httpStatus: 403,
+      problemSource: "problem-json",
+      contractIssues: ["nmr-api-topology"]
     });
   });
 
@@ -325,7 +352,7 @@ describe("signed fetch transport", () => {
   ])(
     "reports missing, invalid, or conflicting response correlation: header=%s body=%s",
     async (headerRequestId, bodyRequestId) => {
-      const response = new Response(JSON.stringify({
+      const response = publicApiResponse(JSON.stringify({
         status: 403,
         title: "Authorization denied",
         type: "urn:nmr-api:problem:authorization-denied",
@@ -356,7 +383,7 @@ describe("signed fetch transport", () => {
     { code: "unexpected_code" },
     { extra: true }
   ])("reports an undeclared Problem field: %j", async (field) => {
-    const response = new Response(JSON.stringify({
+    const response = publicApiResponse(JSON.stringify({
       status: 403,
       title: "Authorization denied",
       type: "urn:nmr-api:problem:authorization-denied",
@@ -378,7 +405,7 @@ describe("signed fetch transport", () => {
   });
 
   it("rejects ambiguous duplicate Problem members without losing correlation", async () => {
-    const response = new Response(
+    const response = publicApiResponse(
       '{"status":403,"title":"Denied","type":"urn:nmr-api:problem:denied","instance":"urn:nmr-api:request:req-403","request_id":"other","request_id":"req-403"}',
       {
         status: 403,
@@ -409,7 +436,7 @@ describe("signed fetch transport", () => {
 
   it("accepts a parameterized case-insensitive JSON success media type", async () => {
     const fetchImpl = vi.fn(async () =>
-      new Response("{}", {
+      publicApiResponse("{}", {
         status: 200,
         headers: {
           "content-type": "Application/JSON; Charset=UTF-8",
@@ -426,10 +453,34 @@ describe("signed fetch transport", () => {
     });
   });
 
+  it.each([undefined, "DEV"])(
+    "rejects a JSON success with topology %s",
+    async (topology) => {
+      const response = new Response("{}", {
+        status: 200,
+        headers: {
+          "content-type": "application/json",
+          "cache-control": "no-store",
+          ...(topology === undefined
+            ? {}
+            : { "nmr-api-topology": topology })
+        }
+      });
+
+      await expect(
+        executeSignedJsonFetch(request(), vi.fn(async () => response))
+      ).resolves.toEqual({
+        kind: "malformed-response",
+        httpStatus: 200,
+        reason: "nmr-api-topology"
+      });
+    }
+  );
+
   it("sends a signed bodyless PUT without inventing request content", async () => {
     const fetchImpl = vi.fn(
       async (_input: string | URL | Request, _init?: RequestInit) =>
-        new Response("{}", {
+        publicApiResponse("{}", {
           status: 200,
           headers: { "content-type": "application/json", "cache-control": "no-store" }
         })
@@ -448,7 +499,7 @@ describe("signed fetch transport", () => {
   });
 
   it("rejects a JSON success without the contract cache policy", async () => {
-    const response = new Response("{}", {
+    const response = publicApiResponse("{}", {
       status: 200,
       headers: { "content-type": "application/json" }
     });
@@ -463,7 +514,7 @@ describe("signed fetch transport", () => {
   });
 
   it("accepts only the exact no-content success contract", async () => {
-    const response = new Response(null, {
+    const response = publicApiResponse(null, {
       status: 204,
       headers: { "cache-control": "no-store" }
     });
@@ -480,11 +531,36 @@ describe("signed fetch transport", () => {
     });
   });
 
+  it.each([undefined, "DEV"])(
+    "rejects a no-content success with topology %s",
+    async (topology) => {
+      const response = new Response(null, {
+        status: 204,
+        headers: {
+          "cache-control": "no-store",
+          ...(topology === undefined
+            ? {}
+            : { "nmr-api-topology": topology })
+        }
+      });
+
+      await expect(executeSignedNoContentFetch(
+        request(),
+        NO_CONTENT_SUCCESS,
+        vi.fn(async () => response)
+      )).resolves.toEqual({
+        kind: "malformed-response",
+        httpStatus: 204,
+        reason: "nmr-api-topology"
+      });
+    }
+  );
+
   it.each([
     {
       name: "status",
       response: () =>
-        new Response(null, {
+        publicApiResponse(null, {
           status: 200,
           headers: { "cache-control": "no-store" }
         }),
@@ -493,7 +569,7 @@ describe("signed fetch transport", () => {
     {
       name: "content type",
       response: () =>
-        new Response(null, {
+        publicApiResponse(null, {
           status: 204,
           headers: {
             "cache-control": "no-store",
@@ -504,7 +580,7 @@ describe("signed fetch transport", () => {
     },
     {
       name: "cache policy",
-      response: () => new Response(null, { status: 204 }),
+      response: () => publicApiResponse(null, { status: 204 }),
       reason: "cache-control"
     }
   ])("rejects no-content success with the wrong $name", async ({ response, reason }) => {
@@ -522,7 +598,7 @@ describe("signed fetch transport", () => {
   });
 
   it("preserves non-success Problems in the no-content lane", async () => {
-    const response = new Response(
+    const response = publicApiResponse(
       JSON.stringify({
         status: 401,
         title: "Request authentication failed",
@@ -556,7 +632,7 @@ describe("signed fetch transport", () => {
 
   it("bounds non-success Problems by the no-content route budget", async () => {
     const cancel = vi.fn();
-    const response = new Response(new ReadableStream({ cancel }), {
+    const response = publicApiResponse(new ReadableStream({ cancel }), {
       status: 401,
       headers: {
         "content-type": "application/problem+json",
@@ -605,7 +681,7 @@ describe("signed fetch transport", () => {
     "rejects a successful response with non-JSON media type: %s",
     async (contentType) => {
       const cancel = vi.fn();
-      const response = new Response(new ReadableStream({ cancel }), {
+      const response = publicApiResponse(new ReadableStream({ cancel }), {
         status: 200,
         ...(contentType === null
           ? {}
@@ -624,7 +700,7 @@ describe("signed fetch transport", () => {
   );
 
   it("rejects malformed UTF-8 across streamed chunks", async () => {
-    const response = new Response(new ReadableStream({
+    const response = publicApiResponse(new ReadableStream({
       start(controller) {
         controller.enqueue(new Uint8Array([0x7b, 0x22, 0x78, 0x22, 0x3a, 0xc3]));
         controller.enqueue(new Uint8Array([0x28, 0x7d]));
@@ -645,7 +721,7 @@ describe("signed fetch transport", () => {
   });
 
   it("uses a fallback problem for malformed UTF-8 in a non-success response", async () => {
-    const response = new Response(new Uint8Array([0x7b, 0xff, 0x7d]), {
+    const response = publicApiResponse(new Uint8Array([0x7b, 0xff, 0x7d]), {
       status: 403,
       headers: {
         "content-type": "application/problem+json",
@@ -668,7 +744,7 @@ describe("signed fetch transport", () => {
   it.each([" ", "request id", "request\tid", "request\u0001id", "request\u007fid", "requête"])(
     "does not promote an invalid response request ID into fallback evidence: %j",
     async (requestId) => {
-      const response = new Response("not-json", {
+      const response = publicApiResponse("not-json", {
         status: 403,
         headers: {
           "content-type": "application/problem+json",
@@ -690,7 +766,7 @@ describe("signed fetch transport", () => {
   );
 
   it("uses a fallback problem when a non-success response body fails", async () => {
-    const response = new Response(new ReadableStream({
+    const response = publicApiResponse(new ReadableStream({
       start(controller) {
         controller.error(new Error("body read failed"));
       }
@@ -718,7 +794,7 @@ describe("signed fetch transport", () => {
     "keeps received non-success status %s authoritative across the body deadline",
     async (httpStatus) => {
       vi.useFakeTimers();
-      const response = new Response(new ReadableStream(), {
+      const response = publicApiResponse(new ReadableStream(), {
         status: httpStatus,
         headers: {
           "content-type": "application/problem+json",
@@ -748,7 +824,7 @@ describe("signed fetch transport", () => {
     vi.useFakeTimers();
     const controller = new AbortController();
     const abort = new DOMException("Cancelled by caller.", "AbortError");
-    const response = new Response(new ReadableStream(), {
+    const response = publicApiResponse(new ReadableStream(), {
       status: 503,
       headers: { "content-type": "application/problem+json" }
     });
@@ -785,7 +861,7 @@ describe("signed fetch transport", () => {
   });
 
   it("normalizes a success-body stream failure as network I/O", async () => {
-    const response = new Response(new ReadableStream({
+    const response = publicApiResponse(new ReadableStream({
       start(controller) {
         controller.error(new Error("body stream failed"));
       }
@@ -962,7 +1038,7 @@ describe("signed fetch transport", () => {
     vi.useFakeTimers();
     const fetchImpl = vi.fn(
       async (_input: string | URL | Request, init?: RequestInit) =>
-        new Response(
+        publicApiResponse(
           new ReadableStream({
             start(controller) {
               init?.signal?.addEventListener(
@@ -988,7 +1064,7 @@ describe("signed fetch transport", () => {
     await expect(
       executeSignedJsonFetch(
         request(),
-        vi.fn(async () => new Response("ok", {
+        vi.fn(async () => publicApiResponse("ok", {
           status: 200,
           headers: { "content-type": "application/json", "cache-control": "no-store" }
         }))
@@ -1007,7 +1083,7 @@ describe("signed fetch transport", () => {
       throw new Error("cancel failed");
     });
     const body = new ReadableStream({ cancel });
-    const response = new Response(body, {
+    const response = publicApiResponse(body, {
       status: 200,
       headers: {
         "content-type": "application/json",
@@ -1026,7 +1102,7 @@ describe("signed fetch transport", () => {
     const body = new Uint8Array(TEST_MAX_RESPONSE_BYTES + 1);
     body.fill(0x20);
     const routeLimit = body.byteLength;
-    const response = new Response(
+    const response = publicApiResponse(
       new ReadableStream({
         start(controller) {
           controller.enqueue(body);
@@ -1072,7 +1148,7 @@ describe("signed fetch transport", () => {
     const cancel = vi.fn(async () => {
       throw new Error("cancel failed");
     });
-    const response = new Response(
+    const response = publicApiResponse(
       new ReadableStream({
         start(controller) {
           controller.enqueue(oversized);
@@ -1092,7 +1168,7 @@ describe("signed fetch transport", () => {
   });
 
   it("uses a fallback problem for an oversized non-success response", async () => {
-    const response = new Response(new ReadableStream(), {
+    const response = publicApiResponse(new ReadableStream(), {
       status: 503,
       headers: {
         "content-type": "application/problem+json",

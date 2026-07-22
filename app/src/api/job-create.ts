@@ -266,13 +266,19 @@ function malformedSuccess(httpStatus: number): JobCreateResult {
 
 function malformedTransportSuccess(
   httpStatus: number,
-  reason: "content-type" | "invalid-utf8" | "cache-control"
+  reason:
+    | "content-type"
+    | "invalid-utf8"
+    | "cache-control"
+    | "nmr-api-topology"
 ): JobCreateResult {
   const detail = reason === "content-type"
     ? "the receipt was not labelled as JSON"
     : reason === "invalid-utf8"
       ? "the receipt body was not valid UTF-8"
-      : "the receipt did not declare Cache-Control: no-store";
+      : reason === "cache-control"
+        ? "the receipt did not declare Cache-Control: no-store"
+        : "the receipt did not identify a valid routed API topology";
   return {
     status: "unconfirmed",
     cause: "malformed-success",

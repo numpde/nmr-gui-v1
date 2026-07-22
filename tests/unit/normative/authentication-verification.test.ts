@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { publicApiResponse } from "../helpers/public-api-response";
 
 import {
   buildAuthenticationVerificationUrl,
@@ -41,7 +42,14 @@ describe("authentication verification", () => {
   it("rejects a new success meaning", () => {
     const document = clonedAuthenticationContractDocument();
     const responses = authenticationResponses(document);
-    responses["200"] = { description: "Unexpected success" };
+    responses["200"] = {
+      description: "Unexpected success",
+      headers: {
+        "Nmr-Api-Topology": {
+          $ref: "#/components/headers/NmrApiTopology"
+        }
+      }
+    };
     expect(() => createAuthenticationVerificationOperation(
       createPublicContractSource(document)
     )).toThrow("exact signed no-content boundary");
@@ -105,19 +113,18 @@ describe("authentication verification", () => {
     const document = clonedAuthenticationContractDocument();
     const responses = authenticationResponses(document);
     const original400 = responses["400"];
-    responses["400"] = {
-      $ref: "#/components/responses/ProblemResponse"
-    };
+    if (typeof original400 !== "object" || original400 === null) {
+      throw new Error("Missing authentication Problem response fixture.");
+    }
+    responses["400"] = { ...original400, content: {} };
     expect(() => createAuthenticationVerificationOperation(
       createPublicContractSource(document)
     )).toThrow("API contract Problem responses");
     responses["400"] = original400;
-    responses["not-a-status"] = {
-      $ref: "#/components/responses/ProblemResponse"
-    };
+    responses["not-a-status"] = original400;
     expect(() => createAuthenticationVerificationOperation(
       createPublicContractSource(document)
-    )).toThrow("API contract Problem responses");
+    )).toThrow("must use concrete HTTP status codes");
   });
 
   it("builds the verification URL from the reviewed operation", () => {
@@ -132,7 +139,7 @@ describe("authentication verification", () => {
 
   it("accepts only an exact empty 204 with the reviewed cache policy", async () => {
     const fetchImpl = vi.fn(async () =>
-      new Response(null, {
+      publicApiResponse(null, {
         status: 204,
         headers: { "cache-control": "no-store" }
       })
@@ -181,7 +188,7 @@ describe("authentication verification", () => {
   });
 
   it("reports a malformed successful response without inventing a Problem", async () => {
-    const response = new Response(null, {
+    const response = publicApiResponse(null, {
       status: 204,
       headers: { "cache-control": "private" }
     });
@@ -224,7 +231,7 @@ function authenticationResponses(
 }
 
 function problemResponse(httpStatus: number, title: string): Response {
-  return new Response(
+  return publicApiResponse(
     JSON.stringify({
       status: httpStatus,
       title,
