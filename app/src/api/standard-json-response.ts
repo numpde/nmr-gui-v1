@@ -1,6 +1,7 @@
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 
 import { NMR_API_TOPOLOGY_HEADER_NAME } from "./nmr-api-topology-header";
+import { hasJsonContentSchemaReferenceTo } from "./public-contract-source";
 
 export function isStandardJsonSuccessResponse(
   response: unknown,
@@ -10,16 +11,13 @@ export function isStandardJsonSuccessResponse(
   const headers = response.headers;
   const content = response.content;
   const jsonContent = isRecord(content) ? content["application/json"] : undefined;
-  const schema = isRecord(jsonContent) ? jsonContent.schema : undefined;
   return (
     hasStandardNoStoreHeaders(headers) &&
     isRecord(content) &&
     hasExactKeys(content, ["application/json"]) &&
     isRecord(jsonContent) &&
     hasExactKeys(jsonContent, ["schema"]) &&
-    isRecord(schema) &&
-    hasExactKeys(schema, ["$ref"]) &&
-    schema.$ref === `#/components/schemas/${schemaName}`
+    hasJsonContentSchemaReferenceTo(response, schemaName)
   );
 }
 

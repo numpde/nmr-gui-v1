@@ -57,6 +57,8 @@ import {
   type NmrApiTopologyResponseContract
 } from "./nmr-api-topology-header";
 import {
+  hasJsonContentSchemaReferenceTo,
+  isPublicSchemaReferenceTo,
   PUBLIC_CONTRACT_SOURCE,
   requirePublicApiOperation,
   requireBoundedPublicStringExclusionContract,
@@ -880,7 +882,7 @@ function admitJobCreateContractOperation(): MutationApiContract<"POST"> {
       "description",
       "JobDescription"
     ) ||
-    !hasExactPropertySchemaRef(
+    !hasPropertySchemaRef(
       JOB_CREATE_REQUEST_SCHEMA,
       "specification",
       JOB_SPECIFICATION_SCHEMA
@@ -1297,7 +1299,7 @@ function admitJobReadContractOperation(): AdmittedPublicApiOperation {
       "JobRef"
     ) ||
     !hasClosedObjectSchema(JOB_READ_REQUEST_SCHEMA, JOB_READ_REQUEST_KEYS) ||
-    !hasExactPropertySchemaRef(
+    !hasPropertySchemaRef(
       JOB_READ_REQUEST_SCHEMA,
       "job_ref",
       "JobRef"
@@ -1312,14 +1314,14 @@ function admitJobReadContractOperation(): AdmittedPublicApiOperation {
       JOB_READ_RESPONSE_SCHEMA_ID
     ) ||
     !hasClosedObjectSchema(JOB_READ_RESPONSE_SCHEMA, JOB_READ_RESPONSE_KEYS) ||
-    !hasExactPropertySchemaRef(
+    !hasPropertySchemaRef(
       JOB_READ_RESPONSE_SCHEMA,
       "job",
       JOB_SNAPSHOT_SCHEMA
     ) ||
     operation["x-nmr-specification-schema-id"] !==
       JOB_SPECIFICATION_SCHEMA_ID ||
-    !hasExactPropertySchemaRef(
+    !hasPropertySchemaRef(
       JOB_READ_RESPONSE_SCHEMA,
       "specification",
       JOB_SPECIFICATION_SCHEMA
@@ -2071,9 +2073,9 @@ function hasQueryParameterSchemaRef(
   name: string,
   schemaName: string
 ): boolean {
-  return (
-    getQueryParameterSchema(parameters, name)?.["$ref"] ===
-    `#/components/schemas/${schemaName}`
+  return isPublicSchemaReferenceTo(
+    getQueryParameterSchema(parameters, name),
+    schemaName
   );
 }
 
@@ -2091,8 +2093,7 @@ function hasRequiredPathParameterSchemaRef(
       parameter.name === name &&
       parameter.in === "path" &&
       parameter.required === true &&
-      isRecord(parameter.schema) &&
-      parameter.schema.$ref === `#/components/schemas/${schemaName}`
+      isPublicSchemaReferenceTo(parameter.schema, schemaName)
   );
 }
 
@@ -2169,8 +2170,10 @@ function hasCursorTokenQuerySchemaRef(
   parameters: unknown,
   schemaName: string
 ): boolean {
-  const schema = getQueryParameterSchema(parameters, "cursor");
-  return schema?.["$ref"] === `#/components/schemas/${schemaName}`;
+  return isPublicSchemaReferenceTo(
+    getQueryParameterSchema(parameters, "cursor"),
+    schemaName
+  );
 }
 
 function hasRequiredContentDigestHeader(parameters: unknown): boolean {
@@ -2216,21 +2219,6 @@ export function getAnalysisResultMaxBytes(): number {
   return maximum;
 }
 
-function hasExactPropertySchemaRef(
-  schemaName: string,
-  propertyName: string,
-  referencedSchemaName: string
-): boolean {
-  const schema = PUBLIC_CONTRACT_SOURCE.getSchema(schemaName);
-  const properties = schema?.properties;
-  const property = isRecord(properties) ? properties[propertyName] : undefined;
-  return (
-    isRecord(property) &&
-    hasExactKeys(property, ["$ref"]) &&
-    property.$ref === `#/components/schemas/${referencedSchemaName}`
-  );
-}
-
 function hasJsonRequestBodySchema(
   operation: Record<string, unknown>,
   schemaName: string
@@ -2239,7 +2227,7 @@ function hasJsonRequestBodySchema(
   if (!isRecord(requestBody) || requestBody.required !== true) {
     return false;
   }
-  return getJsonContentSchemaRef(requestBody) === `#/components/schemas/${schemaName}`;
+  return hasJsonContentSchemaReferenceTo(requestBody, schemaName);
 }
 
 function hasStandardJsonSuccessResponse(
@@ -2325,8 +2313,10 @@ function hasJobCancellationSuccessResponse(
     isRecord(location) &&
     isRecord(location.schema) &&
     location.schema.pattern === locationPattern &&
-    getJsonContentSchemaRef(response) ===
-      `#/components/schemas/${JOB_CANCELLATION_RESPONSE_SCHEMA}`
+    hasJsonContentSchemaReferenceTo(
+      response,
+      JOB_CANCELLATION_RESPONSE_SCHEMA
+    )
   );
 }
 
@@ -2397,18 +2387,6 @@ function hasOnlyAuthenticationVerificationExtensions(
     .every((name) => AUTHENTICATION_VERIFICATION_EXTENSIONS.has(name));
 }
 
-function getJsonContentSchemaRef(value: Record<string, unknown>): unknown {
-  const content = value.content;
-  if (!isRecord(content)) {
-    return undefined;
-  }
-  const jsonContent = content["application/json"];
-  if (!isRecord(jsonContent) || !isRecord(jsonContent.schema)) {
-    return undefined;
-  }
-  return jsonContent.schema.$ref;
-}
-
 function hasClosedObjectSchema(
   name: string,
   requiredKeys: readonly string[],
@@ -2448,8 +2426,7 @@ function hasJobListResponseJobsSchema(): boolean {
   return (
     isRecord(jobs) &&
     jobs.type === "array" &&
-    isRecord(jobs.items) &&
-    jobs.items.$ref === `#/components/schemas/${JOB_SNAPSHOT_SCHEMA}`
+    isPublicSchemaReferenceTo(jobs.items, JOB_SNAPSHOT_SCHEMA)
   );
 }
 
@@ -2587,8 +2564,7 @@ function hasArrayItemSchema(
     value !== undefined &&
     value.type === "array" &&
     value.maxItems === maxItems &&
-    isRecord(value.items) &&
-    value.items.$ref === `#/components/schemas/${itemSchemaName}`
+    isPublicSchemaReferenceTo(value.items, itemSchemaName)
   );
 }
 
@@ -2600,10 +2576,7 @@ function hasPropertySchemaRef(
 ): boolean {
   const properties = source.getSchema(schemaName)?.properties;
   const property = isRecord(properties) ? properties[propertyName] : undefined;
-  return (
-    isRecord(property) &&
-    property.$ref === `#/components/schemas/${propertySchemaName}`
-  );
+  return isPublicSchemaReferenceTo(property, propertySchemaName);
 }
 
 function hasNullablePropertySchemaRef(
@@ -2615,11 +2588,10 @@ function hasNullablePropertySchemaRef(
   if (property === undefined || !Array.isArray(property.oneOf)) {
     return false;
   }
-  const expectedRef = `#/components/schemas/${propertySchemaName}`;
   return (
     property.oneOf.length === 2 &&
     property.oneOf.some(
-      (candidate) => isRecord(candidate) && candidate.$ref === expectedRef
+      (candidate) => isPublicSchemaReferenceTo(candidate, propertySchemaName)
     ) &&
     property.oneOf.some(
       (candidate) => isRecord(candidate) && candidate.type === "null"

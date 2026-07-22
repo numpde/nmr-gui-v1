@@ -110,6 +110,40 @@ export function requirePublicApiOperation(
   return operation;
 }
 
+const PUBLIC_SCHEMA_PROSE_KEYS = new Set([
+  "$comment",
+  "description",
+  "title"
+]);
+
+/** Admit a schema reference plus inert prose that cannot narrow its values. */
+export function isPublicSchemaReferenceTo(
+  value: unknown,
+  schemaName: string
+): boolean {
+  return (
+    isRecord(value) &&
+    value.$ref === `#/components/schemas/${schemaName}` &&
+    Object.entries(value).every(
+      ([name, candidate]) =>
+        name === "$ref" ||
+        (PUBLIC_SCHEMA_PROSE_KEYS.has(name) &&
+          typeof candidate === "string")
+    )
+  );
+}
+
+/** Check the JSON projection without claiming policy over other media types. */
+export function hasJsonContentSchemaReferenceTo(
+  value: unknown,
+  schemaName: string
+): boolean {
+  if (!isRecord(value) || !isRecord(value.content)) return false;
+  const jsonContent = value.content["application/json"];
+  return isRecord(jsonContent) &&
+    isPublicSchemaReferenceTo(jsonContent.schema, schemaName);
+}
+
 export function readPublicOperationAuthorizationActions(
   operation: PublicApiOperation,
   description: string
