@@ -6,7 +6,8 @@ import {
   normalizedRmse
 } from "../helpers/image-difference";
 
-const SMALL_GAUSSIAN_NOISE = [
+// Rounded mid-quantiles of N(0, 2²) across sixteen equal-probability bins.
+const ROUNDED_GAUSSIAN_QUANTILES = [
   -4, -3, -2, -2, -1, -1, 0, 0,
   0, 0, 1, 1, 2, 2, 3, 4
 ];
@@ -15,17 +16,17 @@ const channelsWithNoise = (noise: readonly number[]) =>
   Uint8Array.from(noise, (difference) => 128 + difference);
 
 const METRICS: readonly Readonly<{
-  expectedGaussianNoiseScore: number;
+  expectedRoundedGaussianScore: number;
   measure: ImageDifferenceMetric;
   name: string;
 }>[] = [
   {
-    expectedGaussianNoiseScore: Math.sqrt(70 / 16) / 255,
+    expectedRoundedGaussianScore: Math.sqrt(70 / 16) / 255,
     measure: normalizedRmse,
     name: "normalized RMSE"
   },
   {
-    expectedGaussianNoiseScore: 26 / 16 / 255,
+    expectedRoundedGaussianScore: 26 / 16 / 255,
     measure: normalizedMeanAbsoluteError,
     name: "normalized mean absolute error"
   }
@@ -47,26 +48,28 @@ describe("image difference metrics", () => {
         )).toBe(1);
       });
 
-      it("scores small Gaussian noise at its normalized channel deviation", () => {
-        const expected = new Uint8Array(SMALL_GAUSSIAN_NOISE.length).fill(128);
+      it("scores rounded Gaussian quantiles at their normalized channel deviation", () => {
+        const expected = new Uint8Array(
+          ROUNDED_GAUSSIAN_QUANTILES.length
+        ).fill(128);
 
         expect(metric.measure(
           expected,
-          channelsWithNoise(SMALL_GAUSSIAN_NOISE)
-        )).toBeCloseTo(metric.expectedGaussianNoiseScore);
+          channelsWithNoise(ROUNDED_GAUSSIAN_QUANTILES)
+        )).toBeCloseTo(metric.expectedRoundedGaussianScore);
       });
 
-      it("does not amplify the same Gaussian noise in a larger image", () => {
+      it("does not amplify the same rounded-quantile sample in a larger image", () => {
         const repeatedNoise = [
-          ...SMALL_GAUSSIAN_NOISE,
-          ...SMALL_GAUSSIAN_NOISE
+          ...ROUNDED_GAUSSIAN_QUANTILES,
+          ...ROUNDED_GAUSSIAN_QUANTILES
         ];
         const expected = new Uint8Array(repeatedNoise.length).fill(128);
 
         expect(metric.measure(expected, channelsWithNoise(repeatedNoise)))
           .toBeCloseTo(metric.measure(
-            expected.subarray(0, SMALL_GAUSSIAN_NOISE.length),
-            channelsWithNoise(SMALL_GAUSSIAN_NOISE)
+            expected.subarray(0, ROUNDED_GAUSSIAN_QUANTILES.length),
+            channelsWithNoise(ROUNDED_GAUSSIAN_QUANTILES)
           ));
       });
     });
