@@ -310,10 +310,17 @@ type AuthenticationVerificationOperation = Readonly<{
   problemResponse: ProblemResponseContract;
 }>;
 
-export type JobCancellationContract = Readonly<{
-  operation: ApiOperation<"PUT">;
+type MutationExecutionContract<Method extends "PATCH" | "POST" | "PUT"> = Readonly<{
+  operation: ApiOperation<Method>;
   isDefinitiveRejectionStatus: (httpStatus: number) => boolean;
 }>;
+
+type MutationApiContract<Method extends "PATCH" | "POST" | "PUT"> =
+  MutationExecutionContract<Method> & Readonly<{
+    contractOperation: PublicApiOperation;
+  }>;
+
+export type JobCancellationContract = MutationExecutionContract<"PUT">;
 
 export function createAuthenticationVerificationOperation(
   source: PublicContractSource
@@ -395,11 +402,7 @@ export function getJobReadOperation(): ApiOperation<"GET"> {
 }
 
 export function getJobDescriptionUpdateOperation(): ApiOperation<"PATCH"> {
-  return jsonApiOperation(
-    "PATCH",
-    JOB_DESCRIPTION_UPDATE_PATH_TEMPLATE,
-    JOB_DESCRIPTION_UPDATE_CONTRACT_OPERATION
-  );
+  return JOB_DESCRIPTION_UPDATE_CONTRACT.operation;
 }
 
 export function getJobCancellationOperation(): ApiOperation<"PUT"> {
@@ -407,22 +410,13 @@ export function getJobCancellationOperation(): ApiOperation<"PUT"> {
 }
 
 export function getJobCreateOperation(): ApiOperation<"POST"> {
-  return jsonApiOperation(
-    "POST",
-    JOB_CREATE_PATH_TEMPLATE,
-    JOB_CREATE_CONTRACT_OPERATION
-  );
+  return JOB_CREATE_CONTRACT.operation;
 }
 
 export function isDefinitiveJobCreateRejectionStatus(
   httpStatus: number
 ): boolean {
-  const certainty = requireMutationOutcomeCertainty(
-    getJobCreateContractOperation(),
-    "Job-create",
-    [200, 201]
-  );
-  return certainty.rejectedStatuses.includes(httpStatus);
+  return JOB_CREATE_CONTRACT.isDefinitiveRejectionStatus(httpStatus);
 }
 
 export function isDefinitiveJobCancellationRejectionStatus(
@@ -434,12 +428,7 @@ export function isDefinitiveJobCancellationRejectionStatus(
 export function isDefinitiveJobDescriptionUpdateRejectionStatus(
   httpStatus: number
 ): boolean {
-  const certainty = requireMutationOutcomeCertainty(
-    getJobDescriptionUpdateContractOperation(),
-    "Job-description update",
-    [200]
-  );
-  return certainty.rejectedStatuses.includes(httpStatus);
+  return JOB_DESCRIPTION_UPDATE_CONTRACT.isDefinitiveRejectionStatus(httpStatus);
 }
 
 export function getProjectListOperation(): ApiOperation<"GET"> {
@@ -830,7 +819,7 @@ function assertDiscoveryGetOperation(
   }
 }
 
-function admitJobCreateContractOperation(): AdmittedPublicApiOperation {
+function admitJobCreateContractOperation(): MutationApiContract<"POST"> {
   const operation = requirePublicApiOperation(JOB_CREATE_PATH_TEMPLATE, "post");
   readPublicOperationAuthorizationActions(
     operation,
@@ -851,7 +840,6 @@ function admitJobCreateContractOperation(): AdmittedPublicApiOperation {
       "API contract job-create operation must be signed, content-bearing, and budgeted."
     );
   }
-  requireMutationOutcomeCertainty(operation, "Job-create", [200, 201]);
   if (
     !hasJsonRequestBodySchema(operation, JOB_CREATE_REQUEST_SCHEMA) ||
     !hasStandardJsonSuccessResponse(
@@ -944,7 +932,17 @@ function admitJobCreateContractOperation(): AdmittedPublicApiOperation {
       "API contract job-create schemas must keep the reviewed closed shapes."
     );
   }
-  return admitPublicApiOperation(operation);
+  const admitted = admitPublicApiOperation(operation);
+  return Object.freeze({
+    contractOperation: admitted.operation,
+    ...createMutationExecutionContract(
+      "POST",
+      JOB_CREATE_PATH_TEMPLATE,
+      admitted,
+      "Job-create",
+      [200, 201]
+    )
+  });
 }
 
 export function createJobCancellationContract(
@@ -964,11 +962,6 @@ export function createJobCancellationContract(
     "API contract Job-cancellation operation"
   );
   const admitted = admitPublicApiOperation(operation, source);
-  const certainty = requireMutationOutcomeCertainty(
-    operation,
-    "Job-cancellation",
-    [200, 201]
-  );
   const jobRefPatternBody = entireStringPatternBody(
     readBoundedPublicStringSchemaContract(
       source.getSchema("JobRef"),
@@ -1031,21 +1024,20 @@ export function createJobCancellationContract(
       "API contract Job-cancellation operation must remain an exact signed bodyless mutation."
     );
   }
-  const rejectedStatuses = Object.freeze([...certainty.rejectedStatuses]);
-  return Object.freeze({
-    operation: Object.freeze(
-      jsonApiOperation("PUT", JOB_CANCELLATION_PATH_TEMPLATE, admitted)
-    ),
-    isDefinitiveRejectionStatus: (httpStatus: number) =>
-      rejectedStatuses.includes(httpStatus)
-  });
+  return createMutationExecutionContract(
+    "PUT",
+    JOB_CANCELLATION_PATH_TEMPLATE,
+    admitted,
+    "Job-cancellation",
+    [200, 201]
+  );
 }
 
 const JOB_CANCELLATION_CONTRACT = createJobCancellationContract(
   PUBLIC_CONTRACT_SOURCE
 );
 
-function admitJobDescriptionUpdateContractOperation(): AdmittedPublicApiOperation {
+function admitJobDescriptionUpdateContractOperation(): MutationApiContract<"PATCH"> {
   const operation = requirePublicApiOperation(
     JOB_DESCRIPTION_UPDATE_PATH_TEMPLATE,
     "patch"
@@ -1054,7 +1046,6 @@ function admitJobDescriptionUpdateContractOperation(): AdmittedPublicApiOperatio
     operation,
     "API contract Job-description update operation"
   );
-  requireMutationOutcomeCertainty(operation, "Job-description update", [200]);
   if (
     !operationRequiresNmrHttpSignatures(operation) ||
     operation["x-nmr-route-name"] !== "job_description_update" ||
@@ -1110,12 +1101,42 @@ function admitJobDescriptionUpdateContractOperation(): AdmittedPublicApiOperatio
       "API contract Job-description update must remain one exact signed PATCH."
     );
   }
-  return admitPublicApiOperation(operation);
+  const admitted = admitPublicApiOperation(operation);
+  return Object.freeze({
+    contractOperation: admitted.operation,
+    ...createMutationExecutionContract(
+      "PATCH",
+      JOB_DESCRIPTION_UPDATE_PATH_TEMPLATE,
+      admitted,
+      "Job-description update",
+      [200]
+    )
+  });
 }
 
 type MutationOutcomeCertainty = Readonly<{
   rejectedStatuses: readonly number[];
 }>;
+
+function createMutationExecutionContract<Method extends "PATCH" | "POST" | "PUT">(
+  method: Method,
+  pathTemplate: string,
+  admitted: AdmittedPublicApiOperation,
+  operationName: string,
+  committedStatuses: readonly number[]
+): MutationExecutionContract<Method> {
+  const certainty = requireMutationOutcomeCertainty(
+    admitted.operation,
+    operationName,
+    committedStatuses
+  );
+  const rejectedStatuses = Object.freeze([...certainty.rejectedStatuses]);
+  return Object.freeze({
+    operation: Object.freeze(jsonApiOperation(method, pathTemplate, admitted)),
+    isDefinitiveRejectionStatus: (httpStatus: number) =>
+      rejectedStatuses.includes(httpStatus)
+  });
+}
 
 function requireMutationOutcomeCertainty(
   operation: PublicApiOperation,
@@ -1329,11 +1350,11 @@ function getJobAnalysisResultReadContractOperation(): PublicApiOperation {
 }
 
 function getJobCreateContractOperation(): PublicApiOperation {
-  return JOB_CREATE_CONTRACT_OPERATION.operation;
+  return JOB_CREATE_CONTRACT.contractOperation;
 }
 
 function getJobDescriptionUpdateContractOperation(): PublicApiOperation {
-  return JOB_DESCRIPTION_UPDATE_CONTRACT_OPERATION.operation;
+  return JOB_DESCRIPTION_UPDATE_CONTRACT.contractOperation;
 }
 
 function getJobListContractOperation(): PublicApiOperation {
@@ -2784,8 +2805,8 @@ const JOB_ANALYSIS_RESULT_LIST_CONTRACT_OPERATION =
   admitJobAnalysisResultListContractOperation();
 const JOB_ANALYSIS_RESULT_READ_CONTRACT_OPERATION =
   admitJobAnalysisResultReadContractOperation();
-const JOB_CREATE_CONTRACT_OPERATION = admitJobCreateContractOperation();
-const JOB_DESCRIPTION_UPDATE_CONTRACT_OPERATION =
+const JOB_CREATE_CONTRACT = admitJobCreateContractOperation();
+const JOB_DESCRIPTION_UPDATE_CONTRACT =
   admitJobDescriptionUpdateContractOperation();
 const JOB_LIST_CONTRACT_OPERATION = admitJobListContractOperation();
 const JOB_READ_CONTRACT_OPERATION = admitJobReadContractOperation();

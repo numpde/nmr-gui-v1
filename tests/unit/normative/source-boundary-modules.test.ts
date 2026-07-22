@@ -114,6 +114,31 @@ describe("source boundary modules", () => {
     ).operation).toMatchObject({ method: "PUT" });
   });
 
+  it("captures cancellation certainty from the admitted source", () => {
+    const document = clonedComponentDocument();
+    const operation = contractOperation(
+      document,
+      "/v1/jobs/{job_ref}/cancellation",
+      "put"
+    );
+    const certainty = operation["x-nmr-outcome-certainty"] as Record<
+      string,
+      unknown
+    >;
+    certainty["rejected-statuses"] = [401];
+
+    const contract = createJobCancellationContract(
+      createPublicContractSource(document)
+    );
+
+    expect(Object.keys(contract).sort()).toEqual([
+      "isDefinitiveRejectionStatus",
+      "operation"
+    ]);
+    expect(contract.isDefinitiveRejectionStatus(401)).toBe(true);
+    expect(contract.isDefinitiveRejectionStatus(400)).toBe(false);
+  });
+
   it("derives cancellation Location from the source JobRef contract", () => {
     const document = clonedComponentDocument();
     const jobRef = componentSchema(document, "JobRef");

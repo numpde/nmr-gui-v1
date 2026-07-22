@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
 import {
+  getJobCancellationOperation,
   isDefinitiveJobCancellationRejectionStatus,
   JOB_CANCELLATION_RESPONSE_SCHEMA_ID
 } from "../../../src/api/contract";
@@ -22,11 +23,17 @@ const REQUEST = {
 };
 
 describe("Job cancellation API", () => {
+  it("exposes one frozen execution operation", () => {
+    const operation = getJobCancellationOperation();
+    expect(Object.isFrozen(operation)).toBe(true);
+    expect(getJobCancellationOperation()).toBe(operation);
+  });
+
   it("derives definitive rejection statuses from the API contract", () => {
-    for (const status of [400, 401, 403, 431]) {
+    for (const status of [400, 414]) {
       expect(isDefinitiveJobCancellationRejectionStatus(status)).toBe(true);
     }
-    for (const status of [404, 409, 422, 500, 503]) {
+    for (const status of [200, 201, 409, 503]) {
       expect(isDefinitiveJobCancellationRejectionStatus(status)).toBe(false);
     }
   });
