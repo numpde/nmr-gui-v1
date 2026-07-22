@@ -94,13 +94,11 @@ import {
   type CredentialPersistenceState
 } from "./credential-persistence";
 import {
-  createJobCancellationRuntime,
   recordJobCancellationHandoff,
   recordJobCancellationSettled,
   resetJobCancellationRuntimeForContext,
   stopWaitingForJobCancellationRuntime,
-  transitionJobCancellationRuntime,
-  type JobCancellationRuntimeState
+  transitionJobCancellationRuntime
 } from "./job-cancellation-runtime";
 import {
   buildJobCreateUrl,
@@ -201,7 +199,6 @@ import {
   type JobCreateRetryDecision,
   type JobCreateSettledWorkflow,
   type JobCreateSigningWorkflow,
-  type JobCreateUnconfirmedWorkflow,
   type JobCreateWorkflow,
   type PreparedJobCreateAttempt
 } from "./job-create-workflow";
@@ -218,18 +215,15 @@ import {
 import { JobCreateUnconfirmedRecovery } from "./JobCreateUnconfirmedRecovery";
 import {
   changeJobCreateTrackingRuntime,
-  createJobCreateRuntime,
   endJobCreateBeforeHandoff,
   ensureJobCreateRuntimeIdentity,
   reconcileJobCreateObservation,
   recordJobCreateHandoff,
   recordJobCreatePortFailureRuntime,
   recordJobCreateSettled,
-  replaceJobCreateRuntime,
   resetJobCreateRuntimeForContext,
   startJobCreateSigningRuntime,
-  stopWaitingForJobCreateRuntime,
-  type JobCreateRuntimeState
+  stopWaitingForJobCreateRuntime
 } from "./job-create-runtime";
 import {
   admitAnalysisKindSelection,
@@ -298,15 +292,13 @@ import {
   type JobDescriptionUpdateTarget
 } from "./job-description-update-workflow";
 import {
-  createJobDescriptionUpdateRuntime,
   discardJobDescriptionUpdateRecoveryRuntime,
   endJobDescriptionUpdateBeforeHandoff,
   reconcileJobDescriptionUpdateObservation,
   recordJobDescriptionUpdateHandoff,
   recordJobDescriptionUpdateSettled,
   resetJobDescriptionUpdateRuntimeForContext,
-  transitionJobDescriptionUpdateRuntime,
-  type JobDescriptionUpdateRuntimeState
+  transitionJobDescriptionUpdateRuntime
 } from "./job-description-update-runtime";
 import {
   admittedProjectRequestScope,
@@ -585,18 +577,12 @@ export function NmrWorkspace({
   } = usePublishedState<SelectedJobReadState>({ status: "idle" });
   const jobSelection = selectedJobRequestTarget(selectedJobState);
   const {
-    state: jobDescriptionUpdateRuntime,
-    read: readJobDescriptionUpdateRuntime,
-    revise: reviseJobDescriptionUpdateRuntime
-  } = usePublishedState<
-    JobDescriptionUpdateRuntimeState
-  >(createJobDescriptionUpdateRuntime);
-  const jobDescriptionUpdate = jobDescriptionUpdateRuntime.workflow;
-  function readJobDescriptionUpdate() {
-    return readJobDescriptionUpdateRuntime().workflow;
-  }
+    state: jobDescriptionUpdate,
+    read: readJobDescriptionUpdate,
+    revise: reviseJobDescriptionUpdate
+  } = usePublishedState<JobDescriptionUpdateState>({ status: "idle" });
   function transitionJobDescriptionUpdate(workflow: JobDescriptionUpdateState) {
-    reviseJobDescriptionUpdateRuntime((current) =>
+    reviseJobDescriptionUpdate((current) =>
       transitionJobDescriptionUpdateRuntime(current, workflow)
     );
   }
@@ -615,18 +601,12 @@ export function NmrWorkspace({
     return jobDescriptionUpdateTarget(readCurrentJobScope());
   }
   const {
-    state: jobCancellationRuntime,
-    read: readJobCancellationRuntime,
-    revise: reviseJobCancellationRuntime
-  } = usePublishedState<
-    JobCancellationRuntimeState
-  >(createJobCancellationRuntime);
-  const jobCancellation = jobCancellationRuntime.workflow;
-  function readJobCancellation() {
-    return readJobCancellationRuntime().workflow;
-  }
+    state: jobCancellation,
+    read: readJobCancellation,
+    revise: reviseJobCancellation
+  } = usePublishedState<JobCancellationState>({ status: "idle" });
   function publishJobCancellation(workflow: JobCancellationState) {
-    reviseJobCancellationRuntime((current) =>
+    reviseJobCancellation((current) =>
       transitionJobCancellationRuntime(current, workflow)
     );
   }
@@ -653,21 +633,17 @@ export function NmrWorkspace({
     publish: publishAnalysisResultRead
   } = usePublishedState<AnalysisResultReadState>({ status: "idle" });
   const {
-    state: jobCreateRuntime,
-    read: readJobCreateRuntime,
-    revise: reviseJobCreateRuntime
-  } = usePublishedState<JobCreateRuntimeState>(
-    () => createJobCreateRuntime(createJobCreateWorkflow({
+    state: jobCreate,
+    read: readJobCreate,
+    revise: reviseJobCreate
+  } = usePublishedState<JobCreateWorkflow>(
+    () => createJobCreateWorkflow({
       identity: null,
       analysisKindRef: null,
       description: "",
       specification: ""
-    }))
+    })
   );
-  const jobCreate = jobCreateRuntime.workflow;
-  function readJobCreate() {
-    return readJobCreateRuntime().workflow;
-  }
   function readSelectedAnalysisKindRef() {
     return jobCreateDraft(readJobCreate()).analysisKindRef;
   }
@@ -840,18 +816,14 @@ export function NmrWorkspace({
     snapshot: JobCancellationDeveloperSnapshot,
     request: SignedRequestRun<"job-cancellation">
   ): boolean {
-    const next = reviseJobCancellationRuntime((current) =>
+    const next = reviseJobCancellation((current) =>
       recordJobCancellationHandoff(
         current,
         preparing,
-        running,
-        request.requestRunId
+        running
       )
     );
-    if (
-      next.workflow !== running ||
-      next.activeHandoffRunId !== request.requestRunId
-    ) return false;
+    if (next !== running) return false;
     publishRequestHandoff(snapshot, request);
     return true;
   }
@@ -862,16 +834,15 @@ export function NmrWorkspace({
     snapshot: JobCancellationDeveloperSnapshot,
     request: SignedRequestRun<"job-cancellation">
   ): boolean {
-    const next = reviseJobCancellationRuntime((current) =>
+    const next = reviseJobCancellation((current) =>
       recordJobCancellationSettled(
         current,
         running,
-        outcome,
-        request.requestRunId
+        outcome
       )
     );
     if (
-      next.workflow !== outcome
+      next !== outcome
     ) return false;
     publishSignedRequestSnapshot(snapshot, request);
     return true;
@@ -891,23 +862,23 @@ export function NmrWorkspace({
   }
 
   function startJobCreateSigning(signing: JobCreateSigningWorkflow): boolean {
-    const next = reviseJobCreateRuntime((current) =>
+    const next = reviseJobCreate((current) =>
       startJobCreateSigningRuntime(current, signing)
     );
-    return next.workflow === signing;
+    return next === signing;
   }
 
   function endJobCreateSigningBeforeHandoff(
     signing: JobCreateSigningWorkflow,
     outcome: JobCreateWorkflow
   ) {
-    reviseJobCreateRuntime((current) =>
+    reviseJobCreate((current) =>
       endJobCreateBeforeHandoff(current, signing, outcome)
     );
   }
 
   function changeJobCreateTracking(outcome: JobCreateWorkflow) {
-    reviseJobCreateRuntime((current) =>
+    reviseJobCreate((current) =>
       changeJobCreateTrackingRuntime(current, outcome)
     );
   }
@@ -915,10 +886,8 @@ export function NmrWorkspace({
   function replaceJobCreate(
     replacement: JobCreateReplacement
   ) {
-    reviseJobCreateRuntime((current) =>
-      replaceJobCreateRuntime(
-        resolveJobCreateReplacement(current.workflow, replacement)
-      )
+    reviseJobCreate((current) =>
+      resolveJobCreateReplacement(current, replacement)
     );
   }
 
@@ -928,18 +897,14 @@ export function NmrWorkspace({
     snapshot: JobCreateDeveloperSnapshot,
     request: SignedRequestRun<"job-create">
   ): boolean {
-    const next = reviseJobCreateRuntime((current) =>
+    const next = reviseJobCreate((current) =>
       recordJobCreateHandoff(
         current,
         signing,
-        awaiting,
-        request.requestRunId
+        awaiting
       )
     );
-    if (
-      next.workflow !== awaiting ||
-      next.activeHandoffRunId !== request.requestRunId
-    ) return false;
+    if (next !== awaiting) return false;
     publishRequestHandoff(snapshot, request);
     return true;
   }
@@ -951,15 +916,14 @@ export function NmrWorkspace({
     message: string
   ): void {
     const outcome = recordJobCreatePortFailure(awaiting, message);
-    const next = reviseJobCreateRuntime((current) =>
+    const next = reviseJobCreate((current) =>
       recordJobCreatePortFailureRuntime(
         current,
         awaiting,
-        outcome,
-        request.requestRunId
+        outcome
       )
     );
-    if (next.workflow !== outcome) return;
+    if (next !== outcome) return;
     publishSignedRequestSnapshot(snapshot, request);
   }
 
@@ -969,41 +933,18 @@ export function NmrWorkspace({
     snapshot: JobCreateDeveloperSnapshot,
     request: SignedRequestRun<"job-create">
   ): boolean {
-    const next = reviseJobCreateRuntime((current) =>
+    const next = reviseJobCreate((current) =>
       recordJobCreateSettled(
         current,
         awaiting,
-        outcome,
-        request.requestRunId
+        outcome
       )
     );
     if (
-      next.workflow !== outcome
+      next !== outcome
     ) return false;
     publishSignedRequestSnapshot(snapshot, request);
     return true;
-  }
-
-  function stopWaitingForJobCreateAndReviseDetails(
-    awaiting: JobCreateAwaitingWorkflow,
-    stopped: JobCreateUnconfirmedWorkflow,
-    revise: (snapshot: JobCreateDeveloperSnapshot) => JobCreateDeveloperSnapshot
-  ) {
-    const runtime = readJobCreateRuntime();
-    if (
-      runtime.workflow.tag !== "awaiting-confirmation" ||
-      runtime.workflow !== awaiting
-    ) return;
-    const runId = runtime.activeHandoffRunId;
-    if (runId === undefined) return;
-    reviseJobCreateRuntime((current) =>
-      stopWaitingForJobCreateRuntime(current, awaiting, stopped)
-    );
-    revisePublishedDeveloperSnapshot(
-      runId,
-      "job-create",
-      (snapshot) => revise({ ...snapshot, owner: "job-create" })
-    );
   }
 
   const ports = workspacePorts;
@@ -1015,7 +956,7 @@ export function NmrWorkspace({
       credential,
       revision: current.revision + 1
     }));
-    reviseJobCreateRuntime((current) =>
+    reviseJobCreate((current) =>
       ensureJobCreateRuntimeIdentity(current, ports.createJobSubmissionIdentity)
     );
     return credential;
@@ -1042,16 +983,16 @@ export function NmrWorkspace({
     publishJobList({ status: "idle" });
     publishSelectedJobState(undefined);
     publishSelectedJobRead({ status: "idle" });
-    reviseJobDescriptionUpdateRuntime((current) =>
+    reviseJobDescriptionUpdate((current) =>
       resetJobDescriptionUpdateRuntimeForContext(current, reason)
     );
     publishAnalysisResults({ status: "idle" });
     publishAnalysisResultRead({ status: "idle" });
-    reviseJobCancellationRuntime((current) =>
+    reviseJobCancellation((current) =>
       resetJobCancellationRuntimeForContext(current)
     );
     publishJobCreateObservation({ status: "idle" });
-    reviseJobCreateRuntime((current) =>
+    reviseJobCreate((current) =>
       resetJobCreateRuntimeForContext(
         current,
         reason,
@@ -1851,7 +1792,7 @@ export function NmrWorkspace({
                 },
                 freshJob.description
               );
-              reviseJobDescriptionUpdateRuntime((current) =>
+              reviseJobDescriptionUpdate((current) =>
                 reconcileJobDescriptionUpdateObservation(
                   current,
                   descriptionUpdate,
@@ -1860,22 +1801,21 @@ export function NmrWorkspace({
               );
             }
           }
-          reviseJobCancellationRuntime((current) => {
-            const workflow = current.workflow;
-            const next = workflow.status === "confirming" &&
+          reviseJobCancellation((current) => {
+            const next = current.status === "confirming" &&
                   (freshJobs.some(
                     (job) =>
-                      job.jobRef === workflow.intent.jobRef &&
+                      job.jobRef === current.intent.jobRef &&
                       job.state !== "submitted"
                   ) ||
                     (cursor === undefined &&
                       result.status === "success" &&
                       result.response.nextCursor === null &&
                       !freshJobs.some(
-                        (job) => job.jobRef === workflow.intent.jobRef
+                        (job) => job.jobRef === current.intent.jobRef
                       )))
-                ? dismissJobCancellationConfirmation(workflow)
-                : workflow;
+                ? dismissJobCancellationConfirmation(current)
+                : current;
             return transitionJobCancellationRuntime(current, next);
           });
           const currentSelectedJobRef = readCurrentJobScope()?.jobRef ?? null;
@@ -2009,7 +1949,7 @@ export function NmrWorkspace({
         !sameJobRequestScope(handoffScope, scope) ||
         !credentialCanSign(handoffCredential.credential, scope.apiOrigin)
       ) {
-        reviseJobDescriptionUpdateRuntime((current) =>
+        reviseJobDescriptionUpdate((current) =>
           endJobDescriptionUpdateBeforeHandoff(
             current,
             preparing,
@@ -2031,18 +1971,14 @@ export function NmrWorkspace({
         headers: signed.signedRequest.headers,
         secrets: signed.renderSecrets
       });
-      const handedOff = reviseJobDescriptionUpdateRuntime((current) =>
+      const handedOff = reviseJobDescriptionUpdate((current) =>
         recordJobDescriptionUpdateHandoff(
           current,
           preparing,
-          running,
-          request.requestRunId
+          running
         )
       );
-      if (
-        handedOff.workflow !== running ||
-        handedOff.activeHandoffRunId !== request.requestRunId
-      ) return;
+      if (handedOff !== running) return;
       handoff = { workflow: running, snapshot: requestSnapshot };
       publishRequestHandoff(requestSnapshot, request);
       armUnloadRecovery();
@@ -2073,15 +2009,14 @@ export function NmrWorkspace({
               redactText(problemSummary(result.problem), signed.renderSecrets)
             )
           : recordUnconfirmedJobDescriptionUpdate(running, result.message);
-      const settled = reviseJobDescriptionUpdateRuntime((current) =>
+      const settled = reviseJobDescriptionUpdate((current) =>
         recordJobDescriptionUpdateSettled(
           current,
           running,
-          outcome,
-          request.requestRunId
+          outcome
         )
       );
-      if (settled.workflow !== outcome) return;
+      if (settled !== outcome) return;
       publishSignedRequestSnapshot(settledSnapshot, request);
       if (result.status === "success") {
         convergeSelectedJobObservation(
@@ -2104,7 +2039,7 @@ export function NmrWorkspace({
           error,
           "Description update could not be prepared. No request was sent."
         );
-        reviseJobDescriptionUpdateRuntime((current) =>
+        reviseJobDescriptionUpdate((current) =>
           endJobDescriptionUpdateBeforeHandoff(
             current,
             preparing,
@@ -2126,15 +2061,14 @@ export function NmrWorkspace({
           currentHandoff.workflow,
           message
         );
-        const settled = reviseJobDescriptionUpdateRuntime((current) =>
+        const settled = reviseJobDescriptionUpdate((current) =>
           recordJobDescriptionUpdateSettled(
             current,
             currentHandoff.workflow,
-            outcome,
-            request.requestRunId
+            outcome
           )
         );
-        if (settled.workflow === outcome) {
+        if (settled === outcome) {
           publishSignedRequestSnapshot(failedSnapshot, request);
         }
       }
@@ -2146,8 +2080,8 @@ export function NmrWorkspace({
   function stopTrackingDescriptionUpdate(
     candidate: JobDescriptionUnconfirmed
   ) {
-    reviseJobDescriptionUpdateRuntime((current) =>
-      current.workflow === candidate
+    reviseJobDescriptionUpdate((current) =>
+      current === candidate
         ? transitionJobDescriptionUpdateRuntime(
             current,
             stopTrackingJobDescriptionUpdate(candidate)
@@ -2161,8 +2095,8 @@ export function NmrWorkspace({
   ) {
     if (readJobDescriptionUpdate() !== candidate) return;
     signedRequestLifetimes.cancel("job-description-update");
-    reviseJobDescriptionUpdateRuntime((current) =>
-      current.workflow === candidate
+    reviseJobDescriptionUpdate((current) =>
+      current === candidate
         ? transitionJobDescriptionUpdateRuntime(
             current,
             cancelJobDescriptionUpdatePreparation(candidate)
@@ -2175,8 +2109,8 @@ export function NmrWorkspace({
     candidate: JobDescriptionNotTracked
   ) {
     const target = readJobDescriptionUpdateTarget();
-    reviseJobDescriptionUpdateRuntime((current) =>
-      current.workflow === candidate
+    reviseJobDescriptionUpdate((current) =>
+      current === candidate
         ? transitionJobDescriptionUpdateRuntime(
             current,
             resumeTrackingJobDescriptionUpdate(candidate, target)
@@ -2188,7 +2122,7 @@ export function NmrWorkspace({
   function discardDescriptionUpdateRecovery(
     candidate: JobDescriptionNotTracked
   ) {
-    reviseJobDescriptionUpdateRuntime((current) =>
+    reviseJobDescriptionUpdate((current) =>
       discardJobDescriptionUpdateRecoveryRuntime(current, candidate)
     );
   }
@@ -2611,31 +2545,14 @@ export function NmrWorkspace({
   }
 
   function stopWaitingForJobCancellation(candidate: JobCancellationState) {
-    const runtime = readJobCancellationRuntime();
-    if (candidate.status !== "running" || runtime.workflow !== candidate) return;
+    const runtime = readJobCancellation();
+    if (candidate.status !== "running" || runtime !== candidate) return;
     signedRequestLifetimes.cancel("job-cancellation");
     const stopped = stopWaitingForJobCancellationState(candidate);
-    const revise = (snapshot: JobCancellationDeveloperSnapshot) => ({
-      ...snapshot,
-      outcome: {
-        kind: "client" as const,
-        cause: "stopped-waiting" as const,
-        message: "Stopped waiting for the Job-cancellation response."
-      }
-    });
-    const requestRunId = runtime.activeHandoffRunId;
-    const next = reviseJobCancellationRuntime((current) =>
+    const next = reviseJobCancellation((current) =>
       stopWaitingForJobCancellationRuntime(current, candidate, stopped)
     );
-    if (
-      next.workflow !== stopped ||
-      requestRunId === undefined
-    ) return;
-    revisePublishedDeveloperSnapshot(
-      requestRunId,
-      "job-cancellation",
-      (snapshot) => revise({ ...snapshot, owner: "job-cancellation" })
-    );
+    if (next !== stopped) return;
   }
 
   function stopTrackingJobCancellation(candidate: JobCancellationState) {
@@ -3128,7 +3045,7 @@ export function NmrWorkspace({
           readJobCreate(),
           result.response
         );
-        reviseJobCreateRuntime((current) =>
+        reviseJobCreate((current) =>
           reconcileJobCreateObservation(current, attempt, observed)
         );
         if (observed.tag === "observed") {
@@ -3183,15 +3100,9 @@ export function NmrWorkspace({
     ) return;
     signedRequestLifetimes.cancel("job-create");
     const stopped = stopWaitingForJobCreate(candidate);
-    const revise = (snapshot: JobCreateDeveloperSnapshot) => ({
-      ...snapshot,
-      outcome: {
-        kind: "client" as const,
-        cause: "stopped-waiting" as const,
-        message: jobCreateMessage(stopped)
-      }
-    });
-    stopWaitingForJobCreateAndReviseDetails(candidate, stopped, revise);
+    reviseJobCreate((current) =>
+      stopWaitingForJobCreateRuntime(current, candidate, stopped)
+    );
   }
 
   function stopTrackingJobSubmission(candidate: JobCreateWorkflow) {

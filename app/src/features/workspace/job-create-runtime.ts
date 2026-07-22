@@ -4,7 +4,6 @@ import {
 } from "./job-create-observation";
 import type {
   JobCreateAwaitingWorkflow,
-  JobCreateEditingWorkflow,
   JobCreateIdentity,
   JobCreateSettledWorkflow,
   JobCreateSigningWorkflow,
@@ -20,42 +19,19 @@ import {
 } from "./job-create-workflow";
 type InactiveWorkflow = Exclude<JobCreateWorkflow, JobCreateAwaitingWorkflow>;
 
-export type JobCreateRuntimeState = Readonly<
-  | {
-      workflow: JobCreateAwaitingWorkflow;
-      activeHandoffRunId: number;
-    }
-  | {
-      workflow: InactiveWorkflow;
-      activeHandoffRunId?: never;
-    }
->;
-
-export function createJobCreateRuntime(
-  workflow: JobCreateEditingWorkflow
-): JobCreateRuntimeState {
-  return { workflow };
-}
-
 function transitionJobCreate(
-  state: JobCreateRuntimeState,
+  state: JobCreateWorkflow,
   workflow: JobCreateWorkflow
-): JobCreateRuntimeState {
-  if (workflow === state.workflow) return state;
-  return { workflow: requireInactiveWorkflow(workflow) };
-}
-
-export function replaceJobCreateRuntime(
-  workflow: JobCreateEditingWorkflow
-): JobCreateRuntimeState {
-  return { workflow };
+): JobCreateWorkflow {
+  if (workflow === state) return state;
+  return requireInactiveWorkflow(workflow);
 }
 
 export function startJobCreateSigningRuntime(
-  state: JobCreateRuntimeState,
+  state: JobCreateWorkflow,
   signing: JobCreateSigningWorkflow
-): JobCreateRuntimeState {
-  const current = state.workflow;
+): JobCreateWorkflow {
+  const current = state;
   const admitted =
     (signing.resume.tag === "editing" &&
       current.tag === "editing" &&
@@ -72,21 +48,21 @@ export function startJobCreateSigningRuntime(
 }
 
 export function ensureJobCreateRuntimeIdentity(
-  state: JobCreateRuntimeState,
+  state: JobCreateWorkflow,
   createIdentity: () => JobCreateIdentity
-): JobCreateRuntimeState {
-  const workflow = ensureJobCreateIdentity(state.workflow, createIdentity);
-  return workflow === state.workflow
+): JobCreateWorkflow {
+  const workflow = ensureJobCreateIdentity(state, createIdentity);
+  return workflow === state
     ? state
-    : { workflow: requireInactiveWorkflow(workflow) };
+    : requireInactiveWorkflow(workflow);
 }
 
 export function endJobCreateBeforeHandoff(
-  state: JobCreateRuntimeState,
+  state: JobCreateWorkflow,
   signing: JobCreateSigningWorkflow,
   outcome: JobCreateWorkflow
-): JobCreateRuntimeState {
-  if (state.workflow !== signing) return state;
+): JobCreateWorkflow {
+  if (state !== signing) return state;
   const admitted =
     (signing.resume.tag === "editing" && outcome.tag === "editing") ||
     (signing.resume.tag === "rejected" && outcome.tag === "rejected") ||
@@ -96,14 +72,14 @@ export function endJobCreateBeforeHandoff(
     ((outcome.tag === "rejected" || outcome.tag === "unconfirmed") &&
       !samePreparedJobCreateAttempt(signing.attempt, outcome.attempt))
   ) return state;
-  return { workflow: outcome };
+  return outcome;
 }
 
 export function changeJobCreateTrackingRuntime(
-  state: JobCreateRuntimeState,
+  state: JobCreateWorkflow,
   outcome: JobCreateWorkflow
-): JobCreateRuntimeState {
-  const current = state.workflow;
+): JobCreateWorkflow {
+  const current = state;
   const admitted =
     ((current.tag === "unconfirmed" && outcome.tag === "not-tracked") ||
       (current.tag === "not-tracked" && outcome.tag === "unconfirmed")) &&
@@ -114,87 +90,77 @@ export function changeJobCreateTrackingRuntime(
 }
 
 export function recordJobCreateHandoff(
-  state: JobCreateRuntimeState,
+  state: JobCreateWorkflow,
   signing: JobCreateSigningWorkflow,
-  awaiting: JobCreateAwaitingWorkflow,
-  mutationRunId: number
-): JobCreateRuntimeState {
+  awaiting: JobCreateAwaitingWorkflow
+): JobCreateWorkflow {
   if (
-    state.workflow !== signing ||
+    state !== signing ||
     !samePreparedJobCreateAttempt(signing.attempt, awaiting.attempt) ||
     signing.resume !== awaiting.resume
   ) return state;
-  return {
-    workflow: awaiting,
-    activeHandoffRunId: mutationRunId
-  };
+  return awaiting;
 }
 
 export function recordJobCreatePortFailureRuntime(
-  state: JobCreateRuntimeState,
+  state: JobCreateWorkflow,
   awaiting: JobCreateAwaitingWorkflow,
-  outcome: JobCreateUnconfirmedWorkflow,
-  mutationRunId: number
-): JobCreateRuntimeState {
+  outcome: JobCreateUnconfirmedWorkflow
+): JobCreateWorkflow {
   if (
-    state.workflow !== awaiting ||
-    state.activeHandoffRunId !== mutationRunId ||
+    state !== awaiting ||
     !samePreparedJobCreateAttempt(awaiting.attempt, outcome.attempt)
   ) return state;
-  return { workflow: outcome };
+  return outcome;
 }
 
 export function recordJobCreateSettled(
-  state: JobCreateRuntimeState,
+  state: JobCreateWorkflow,
   awaiting: JobCreateAwaitingWorkflow,
-  outcome: JobCreateSettledWorkflow,
-  mutationRunId: number
-): JobCreateRuntimeState {
+  outcome: JobCreateSettledWorkflow
+): JobCreateWorkflow {
   if (
-    state.workflow !== awaiting ||
-    state.activeHandoffRunId !== mutationRunId ||
+    state !== awaiting ||
     !samePreparedJobCreateAttempt(awaiting.attempt, outcome.attempt) ||
     (awaiting.resume.tag === "unconfirmed" && outcome.tag === "rejected")
   ) return state;
-  return { workflow: outcome };
+  return outcome;
 }
 
 export function stopWaitingForJobCreateRuntime(
-  state: JobCreateRuntimeState,
+  state: JobCreateWorkflow,
   awaiting: JobCreateAwaitingWorkflow,
   stopped: JobCreateUnconfirmedWorkflow
-): JobCreateRuntimeState {
-  const mutationRunId = state.activeHandoffRunId;
+): JobCreateWorkflow {
   if (
-    state.workflow !== awaiting ||
-    mutationRunId === undefined ||
+    state !== awaiting ||
     !samePreparedJobCreateAttempt(awaiting.attempt, stopped.attempt)
   ) return state;
-  return { workflow: stopped };
+  return stopped;
 }
 
 export function resetJobCreateRuntimeForContext(
-  state: JobCreateRuntimeState,
+  state: JobCreateWorkflow,
   reason: "credential-change" | "origin-change",
   createIdentity: () => JobCreateIdentity
-): JobCreateRuntimeState {
+): JobCreateWorkflow {
   const workflow = reason === "credential-change"
-    ? resetJobCreateForCredentialChange(state.workflow, createIdentity)
-    : resetJobCreateForOriginChange(state.workflow, createIdentity);
-  return { workflow: requireInactiveWorkflow(workflow) };
+    ? resetJobCreateForCredentialChange(state, createIdentity)
+    : resetJobCreateForOriginChange(state, createIdentity);
+  return requireInactiveWorkflow(workflow);
 }
 
 export function reconcileJobCreateObservation(
-  state: JobCreateRuntimeState,
+  state: JobCreateWorkflow,
   attempt: PreparedJobCreateAttempt,
   outcome: JobCreateWorkflow
-): JobCreateRuntimeState {
+): JobCreateWorkflow {
   if (
     (outcome.tag !== "observed" && outcome.tag !== "collision") ||
-    !jobCreateOwnsRecoveryAttempt(state.workflow, attempt) ||
+    !jobCreateOwnsRecoveryAttempt(state, attempt) ||
     !samePreparedJobCreateAttempt(outcome.attempt, attempt)
   ) return state;
-  return { workflow: outcome };
+  return outcome;
 }
 
 function requireInactiveWorkflow(
