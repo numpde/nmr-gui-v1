@@ -150,7 +150,10 @@ import {
 import {
   problemSummary
 } from "../../api/problem-response";
-import { AnalysisResultsPanel } from "./AnalysisResultsPanel";
+import {
+  AnalysisResultsPanel,
+  type AnalysisResultsSelection
+} from "./AnalysisResultsPanel";
 import { RelativeTime } from "../RelativeTime";
 import {
   admitAnalysisResultRead,
@@ -262,6 +265,7 @@ import {
   replaceSelectedJobSnapshot,
   retainSelectedJobObservation,
   selectJobRead,
+  selectedJobRequestTarget,
   selectJobSnapshot,
   type SelectedJob,
   type SelectedJobState
@@ -579,7 +583,7 @@ export function NmrWorkspace({
     read: readSelectedJobRead,
     publish: publishSelectedJobRead
   } = usePublishedState<SelectedJobReadState>({ status: "idle" });
-  const jobSelection = selectedJobState?.target;
+  const jobSelection = selectedJobRequestTarget(selectedJobState);
   const {
     state: jobDescriptionUpdateRuntime,
     read: readJobDescriptionUpdateRuntime,
@@ -604,7 +608,7 @@ export function NmrWorkspace({
   function readCurrentJobScope() {
     return admittedJobRequestScope(
       readCurrentProjectScope(),
-      readSelectedJobState()?.target
+      selectedJobRequestTarget(readSelectedJobState())
     );
   }
   function readJobDescriptionUpdateTarget(): JobDescriptionUpdateTarget | null {
@@ -2221,13 +2225,22 @@ export function NmrWorkspace({
     return true;
   }
 
+  function publishSelectedJobObservation(next: SelectedJobState) {
+    publishSelectedJobRead({ status: "idle" });
+    publishSelectedJobState(next);
+    if (next?.observation === "conflicted") {
+      signedRequestLifetimes.cancelMany(["result-list", "result-read"]);
+      publishAnalysisResults({ status: "idle" });
+      publishAnalysisResultRead({ status: "idle" });
+    }
+  }
+
   /** Supersede stale detail work and refill detail absent from a newer snapshot. */
   function convergeSelectedJobObservation(next: SelectedJobState) {
     const current = readSelectedJobState();
     if (next === current) return;
     signedRequestLifetimes.cancel("job-read");
-    publishSelectedJobRead({ status: "idle" });
-    publishSelectedJobState(next);
+    publishSelectedJobObservation(next);
     if (
       next !== undefined &&
       next.observation !== "conflicted" &&
@@ -2345,8 +2358,7 @@ export function NmrWorkspace({
           );
         }
         const reconciled = reselectJobSnapshot(selected, admitted);
-        publishSelectedJobState(reconciled);
-        publishSelectedJobRead({ status: "idle" });
+        publishSelectedJobObservation(reconciled);
         return reconciled?.observation === "conflicted"
           ? developerSnapshotFromReadUpdate(result, {
               cause: "aggregation-conflict",
@@ -3889,6 +3901,12 @@ function WorkspacePanel({
       ? jobCreate.attempt.projectRef
       : null;
   const descriptionTarget = jobDescriptionUpdateTarget(currentJobScope);
+  const analysisResultsSelection: AnalysisResultsSelection =
+    selectedJobState?.observation === "conflicted"
+      ? { identityConflictJobRef: selectedJobState.target.selection }
+      : currentJobScope === undefined
+        ? {}
+        : { currentJobScope };
   const descriptionRecovery =
     jobDescriptionUpdate.status === "unconfirmed" ||
       jobDescriptionUpdate.status === "not-tracked"
@@ -4347,7 +4365,7 @@ function WorkspacePanel({
         />
       </section>
       <AnalysisResultsPanel
-        currentJobScope={currentJobScope}
+        {...analysisResultsSelection}
         listState={analysisResults}
         readState={analysisResultRead}
         onRefresh={onRefreshResults}
