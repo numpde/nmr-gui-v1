@@ -28,7 +28,6 @@ export function AnalysisResultsPanel({
   currentJobScope,
   listState,
   readState,
-  disabled,
   onRefresh,
   onLoadMore,
   onOpen
@@ -36,7 +35,6 @@ export function AnalysisResultsPanel({
   currentJobScope: JobRequestScope | undefined;
   listState: AnalysisResultListState;
   readState: AnalysisResultReadState;
-  disabled: boolean;
   onRefresh: () => void;
   onLoadMore: (target: AnalysisResultPageTarget) => void;
   onOpen: (target: AnalysisResultReadTarget) => void;
@@ -98,7 +96,7 @@ export function AnalysisResultsPanel({
         : null;
   const publishedPageTarget = analysisResultPageTarget(listState);
   const currentPageTarget = listCurrent ? publishedPageTarget : undefined;
-  const pageActionDisabled = disabled || currentPageTarget === undefined;
+  const pageActionDisabled = currentPageTarget === undefined;
   function currentResultReadTarget(
     item: AnalysisResultListItem
   ): AnalysisResultReadTarget | undefined {
@@ -108,7 +106,7 @@ export function AnalysisResultsPanel({
   }
   const publishedRetryTarget = analysisResultReadRetryTarget(listState, readState);
   const retryTarget = listCurrent ? publishedRetryTarget : undefined;
-  const refreshBlocked = disabled || selectedJobRef === null;
+  const refreshBlocked = selectedJobRef === null;
 
   return (
     <section className="analysis-results-panel" aria-label="Analysis results">
@@ -118,8 +116,6 @@ export function AnalysisResultsPanel({
           <p id="analysis-results-scope-status">
             {selectedJobRef === null
               ? "Select a Job to inspect its results."
-              : disabled
-                ? "Wait for the Jobs refresh to finish before checking results."
               : <>Selected Job: <strong>{selectedJobRef}</strong></>}
           </p>
         </div>
@@ -145,10 +141,7 @@ export function AnalysisResultsPanel({
           <button
             type="button"
             className="secondary-button"
-            disabled={
-              disabled ||
-              !listCurrent
-            }
+            disabled={!listCurrent}
             onClick={() => {
               if (!listCurrent) return;
               if (visibleListState.retryCursor === undefined) {
@@ -195,7 +188,6 @@ export function AnalysisResultsPanel({
                     className="secondary-button"
                     aria-label={`View result ${result.analysisResultRef} from ${result.providerRef}`}
                     disabled={
-                      disabled ||
                       visibleReadState.status === "running" ||
                       currentResultReadTarget(result) === undefined
                     }
@@ -245,8 +237,7 @@ export function AnalysisResultsPanel({
               onClick={() => {
                 if (
                   listCurrent &&
-                  visibleListState.status !== "running" &&
-                  !disabled
+                  visibleListState.status !== "running"
                 ) {
                   if (currentPageTarget !== undefined) {
                     onLoadMore(currentPageTarget);
@@ -264,10 +255,6 @@ export function AnalysisResultsPanel({
         state={visibleReadState}
         statusRef={readStatusRef}
         retryTarget={retryTarget}
-        disabled={
-          disabled ||
-          (visibleReadState.status === "error" && retryTarget === undefined)
-        }
         onRetry={(read, initiator) => {
           readInitiatorRef.current = initiator;
           readFocusOwned.current = true;
@@ -282,13 +269,11 @@ function ResultReadView({
   state,
   statusRef,
   retryTarget,
-  disabled,
   onRetry
 }: {
   state: AnalysisResultReadState;
   statusRef: RefObject<HTMLDivElement>;
   retryTarget: AnalysisResultReadTarget | undefined;
-  disabled: boolean;
   onRetry: (
     read: AnalysisResultReadTarget,
     initiator: HTMLButtonElement
@@ -310,7 +295,7 @@ function ResultReadView({
         <button
           type="button"
           className="secondary-button"
-          disabled={disabled || retryTarget === undefined}
+          disabled={retryTarget === undefined}
           onClick={(event) => {
             if (retryTarget !== undefined) onRetry(retryTarget, event.currentTarget);
           }}
