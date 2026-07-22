@@ -1267,7 +1267,7 @@ __api-contract/update-from-api-repo:
 	}; \
 	trap cleanup EXIT; \
 	if [ "$$(stat -c %d "$$candidate_dir")" != "$$(stat -c %d api-contract)" ]; then \
-		printf '%s\n' 'Contract candidates and snapshots must share a filesystem for atomic publication.' >&2; \
+		printf '%s\n' 'Contract candidates and snapshots must share a filesystem for atomic file replacement.' >&2; \
 		exit 2; \
 	fi; \
 	source_head="$$(git -C "$(NMR_API_REPO)" rev-parse --verify 'HEAD^{commit}')"; \
