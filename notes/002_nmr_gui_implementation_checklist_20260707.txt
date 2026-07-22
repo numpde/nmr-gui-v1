@@ -565,7 +565,8 @@ Checklist:
 - [x] Historical: persist key ID metadata but never the raw seed. Decision 106
       now permits explicit browser retention of a non-extractable signing key
       and its public identity metadata.
-- [x] Keep only the app-scoped verbose-preference storage key.
+- [x] Historical: keep only the app-scoped verbose-preference storage key.
+      The 2026-07-22 ledger-only diagnostics decision removed this preference.
 - [x] Add a clear Forget action.
 - [x] Test that credential JSON and PEM never enter durable storage or
       diagnostics; remembered mode persists only the non-extractable
@@ -584,12 +585,13 @@ Checklist:
       inferring private authentication causes from problem prose.
 - [x] Show an unsupported-browser state when native Web Crypto Ed25519 is not
       available.
-- [x] Add developer panel with request/response details and verbose
-      `console.log` toggle.
-- [x] Persist the verbose logging toggle in localStorage.
-- [x] Keep verbose logging off by default and redacted when enabled.
-- [x] Add tests or repo-checks that reject unconditional `console.log` calls in
-      normal app code.
+- [x] Historical: add developer panel with request/response details and verbose
+      `console.log` toggle. The developer panel remains; the 2026-07-22
+      ledger-only diagnostics decision removed the duplicate console sink.
+- [x] Historical: persist the verbose logging toggle in localStorage.
+- [x] Historical: keep verbose logging off by default and redacted when enabled.
+- [x] Reject direct console sinks in app code except the reviewed fatal
+      pre-Workspace configuration diagnostic.
 - [x] Do not introduce third-party scripts, analytics, remote fonts, or remote
       image assets for the UI.
 - [x] Use app-owned CSS and native accessible controls; do not add Radix or

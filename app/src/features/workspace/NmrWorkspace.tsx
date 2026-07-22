@@ -147,11 +147,6 @@ import {
   type DeveloperRequestHistoryEntry,
   type DeveloperRequestRun
 } from "../../diagnostics/developer-request-ledger";
-import { verboseLog } from "../../diagnostics/verbose-log";
-import {
-  readVerboseLogging as readStoredVerboseLogging,
-  writeVerboseLogging
-} from "../../diagnostics/verbose-preference-storage";
 import {
   problemSummary
 } from "../../api/problem-response";
@@ -800,12 +795,6 @@ export function NmrWorkspace({
         { ...requestSnapshot, ...outcome },
         request
       );
-      verboseLog({
-        enabled: readCurrentVerboseLogging(),
-        label: lease.owner,
-        headers: signed.signedRequest.headers,
-        status: signedReadResultStatus(result)
-      });
     } catch (error) {
       if (!requestIsCurrent()) return;
       fail(failureContext?.phase ?? "preparation", error);
@@ -819,11 +808,6 @@ export function NmrWorkspace({
       releaseSignedRequest(request);
     }
   }
-  const {
-    state: verboseLogging,
-    read: readCurrentVerboseLogging,
-    publish: setVerboseLogging
-  } = usePublishedState(readStoredVerboseLogging());
   const unloadRecoveryListenerAttachedRef = useRef(false);
   const preventRecoveryLoss = useCallback((event: BeforeUnloadEvent) => {
     event.preventDefault();
@@ -961,7 +945,7 @@ export function NmrWorkspace({
     snapshot: JobCreateDeveloperSnapshot,
     request: SignedRequestRun<"job-create">,
     message: string
-  ): boolean {
+  ): void {
     const outcome = recordJobCreatePortFailure(awaiting, message);
     const next = reviseJobCreateRuntime((current) =>
       recordJobCreatePortFailureRuntime(
@@ -971,9 +955,8 @@ export function NmrWorkspace({
         request.requestRunId
       )
     );
-    if (next.workflow !== outcome) return false;
+    if (next.workflow !== outcome) return;
     publishSignedRequestSnapshot(snapshot, request);
-    return true;
   }
 
   function recordJobCreateSettledAndDetails(
@@ -1072,10 +1055,6 @@ export function NmrWorkspace({
       )
     );
   }
-
-  useEffect(() => {
-    writeVerboseLogging(verboseLogging);
-  }, [verboseLogging]);
 
   useEffect(() => {
     const observation = currentJobCancellationObservation(
@@ -2113,12 +2092,6 @@ export function NmrWorkspace({
           }
         );
       }
-      verboseLog({
-        enabled: readCurrentVerboseLogging(),
-        label: request.lease.owner,
-        headers: signed.signedRequest.headers,
-        status: "httpStatus" in result ? result.httpStatus : result.status
-      });
     } catch (error) {
       if (!signedRequestLifetimes.isCurrent(request.lease)) return;
       const currentHandoff = handoff;
@@ -2585,12 +2558,6 @@ export function NmrWorkspace({
           )
         );
       }
-      verboseLog({
-        enabled: readCurrentVerboseLogging(),
-        label: request.lease.owner,
-        headers: signed.signedRequest.headers,
-        status: "httpStatus" in result ? result.httpStatus : result.status
-      });
     } catch (error) {
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
       if (handoff !== null) {
@@ -3016,20 +2983,12 @@ export function NmrWorkspace({
             "The Job-create request was handed off, but the client port did not return an outcome."
         }
       };
-      const recorded = recordJobCreatePortFailureAndDetails(
+      recordJobCreatePortFailureAndDetails(
         awaiting,
         failureSnapshot,
         request,
         failureMessage
       );
-      if (recorded) {
-        verboseLog({
-          enabled: readCurrentVerboseLogging(),
-          label: request.lease.owner,
-          headers: signedJobCreate.signedRequest.headers,
-          status: "unconfirmed"
-        });
-      }
       return;
     } finally {
       releaseSignedRequest(request);
@@ -3066,12 +3025,6 @@ export function NmrWorkspace({
         selectJobAndLoadDetails(selectJobSnapshot(scope, snapshot));
       }
     }
-    verboseLog({
-      enabled: readCurrentVerboseLogging(),
-      label: request.lease.owner,
-      headers: signedJobCreate.signedRequest.headers,
-      status: "httpStatus" in result ? result.httpStatus : result.status
-    });
   }
 
   function currentJobCreateObservationDecision(): JobCreateObservationDecision {
@@ -3227,11 +3180,6 @@ export function NmrWorkspace({
       }
     });
     stopWaitingForJobCreateAndReviseDetails(candidate, stopped, revise);
-    verboseLog({
-      enabled: readCurrentVerboseLogging(),
-      label: "job-create",
-      status: "stopped-waiting"
-    });
   }
 
   function stopTrackingJobSubmission(candidate: JobCreateWorkflow) {
@@ -3605,7 +3553,6 @@ export function NmrWorkspace({
         jobCreateObservation={admittedJobCreateObservation}
         jobCreateObservationDecision={jobCreateObservationAdmission}
         credentialImportOpen={credentialImportOpen}
-        verboseLogging={verboseLogging}
         developerRequestHistory={developerRequestHistory}
         onVerifyAuthentication={() => void verifyAuthentication()}
         onProjectRefChange={selectDiscoveredProject}
@@ -3689,7 +3636,6 @@ export function NmrWorkspace({
         onStartDifferentJobSubmission={() => startDifferentJobSubmission(jobCreate)}
         onStartNewJobSubmission={() => startNewJobSubmission(jobCreate)}
         onRunJobCreate={() => submitJobCreate(jobCreate)}
-        onVerboseLoggingChange={setVerboseLogging}
       />
     </section>
   );
@@ -3735,7 +3681,6 @@ function WorkspacePanel({
   jobCreateObservation,
   jobCreateObservationDecision,
   credentialImportOpen,
-  verboseLogging,
   developerRequestHistory,
   onVerifyAuthentication,
   onProjectRefChange,
@@ -3777,7 +3722,6 @@ function WorkspacePanel({
   onStartDifferentJobSubmission,
   onStartNewJobSubmission,
   onRunJobCreate,
-  onVerboseLoggingChange
 }: {
   signingReadiness: SigningReadiness;
   signingCredential: ApiSigningCredential | null;
@@ -3805,7 +3749,6 @@ function WorkspacePanel({
   jobCreateObservation: JobCreateObservationState;
   jobCreateObservationDecision: JobCreateObservationDecision;
   credentialImportOpen: boolean;
-  verboseLogging: boolean;
   developerRequestHistory: readonly DeveloperRequestHistoryEntry<DeveloperSnapshot>[];
   onVerifyAuthentication: () => void;
   onProjectRefChange: (target: ProjectSelectionTarget) => void;
@@ -3855,7 +3798,6 @@ function WorkspacePanel({
   onStartDifferentJobSubmission: () => void;
   onStartNewJobSubmission: () => void;
   onRunJobCreate: () => void;
-  onVerboseLoggingChange: (enabled: boolean) => void;
 }) {
   const latestDeveloperRequest = developerRequestHistory[0];
   const earlierDeveloperRequests = developerRequestHistory.slice(1);
@@ -4430,18 +4372,6 @@ function WorkspacePanel({
               its exact start time. Reloading discards the history.
             </p>
           </div>
-          <label className="checkbox-field">
-            <input
-              type="checkbox"
-              checked={verboseLogging}
-              onChange={(event) => onVerboseLoggingChange(event.currentTarget.checked)}
-            />
-            <span>Verbose console logging</span>
-          </label>
-          <p className="developer-logging-explanation">
-            Verbose logging writes a smaller redacted workflow, header, and status record to the
-            browser console for future requests.
-          </p>
           <label className="preview-block">
             <span>
               Latest request and response details
@@ -6116,12 +6046,6 @@ function credentialPersistenceLabel(
 
 function safeSignedActionError(error: unknown, fallback: string): string {
   return error instanceof RequestInputError ? error.message : fallback;
-}
-
-function signedReadResultStatus(result: { status: string }): string | number {
-  return "httpStatus" in result && typeof result.httpStatus === "number"
-    ? result.httpStatus
-    : result.status;
 }
 
 function safeJobCreateActionError(error: unknown): string {

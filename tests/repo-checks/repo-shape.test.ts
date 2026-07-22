@@ -780,36 +780,16 @@ describe("repository shape", () => {
     }
   });
 
-  it("rejects unconditional console logging in app source", () => {
-    const allowedConsoleLogCallers = ["app/src/diagnostics/verbose-log.ts"];
-
-    for (const relativePath of sourceFiles()) {
-      const source = readRepoFile(relativePath);
-      if (allowedConsoleLogCallers.includes(relativePath)) {
-        expect(source, `${relativePath} must keep console.log behind verbose mode`).toMatch(
-          /if \(!event\.enabled\)/
-        );
-        expect(
-          source.match(/\bconsole\.log\s*\(/g) ?? [],
-          `${relativePath} must keep exactly one reviewed console.log call`
-        ).toHaveLength(1);
-        continue;
-      }
-      expect(
-        source,
-        `${relativePath} must use diagnostics/verbose-log instead of console.log`
-      ).not.toMatch(/\bconsole\.log\s*\(/);
-    }
-  });
-
-  it("keeps direct Web Storage access at the reviewed diagnostics boundary", () => {
-    const storageOwners = sourceFiles().filter((relativePath) =>
-      /\b(?:localStorage|sessionStorage)\b/.test(readRepoFile(relativePath))
+  it("keeps request diagnostics out of the browser console", () => {
+    const consoleCallers = sourceFiles().filter((relativePath) =>
+      /\bconsole\.(?:debug|error|info|log|warn)\s*\(/.test(
+        readRepoFile(relativePath)
+      )
     );
-
-    expect(storageOwners).toEqual([
-      "app/src/diagnostics/verbose-preference-storage.ts"
-    ]);
+    expect(consoleCallers).toEqual(["app/src/bootstrap.tsx"]);
+    expect(readRepoFile("app/src/bootstrap.tsx").match(
+      /\bconsole\.(?:debug|error|info|log|warn)\s*\(/g
+    )).toEqual(["console.error("]);
   });
 
   it("keeps direct IndexedDB access at the remembered-credential boundary", () => {

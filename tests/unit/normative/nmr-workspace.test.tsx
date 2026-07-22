@@ -82,7 +82,6 @@ import {
   type Rfc9421SignedRequest,
   signRfc9421SigningMaterial
 } from "../../../src/auth/rfc9421-signing";
-import { readVerboseLogging } from "../../../src/diagnostics/verbose-preference-storage";
 import { DEVELOPER_REQUEST_HISTORY_LIMIT } from "../../../src/diagnostics/developer-request-ledger";
 import {
   importClientSigningJson as importClientSigningJsonImpl,
@@ -138,7 +137,6 @@ const TEST_JOB_REFS = {
 const RUNTIME_CONFIG = {
   nmrApiOrigin: "https://api.example.test"
 };
-const SPECIFICATION_SECRET = "specification-secret-value";
 
 describe("NMR workspace credential and signed workflows", () => {
   beforeEach(() => {
@@ -1373,78 +1371,6 @@ describe("NMR workspace credential and signed workflows", () => {
     });
   });
 
-  it("persists opt-in verbose logging and redacts verification facts", async () => {
-    const user = userEvent.setup();
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    const runAuthenticationVerification = vi.fn(async (): Promise<AuthenticationVerificationResult> => ({
-      status: "success",
-      httpStatus: 204
-    }));
-    render(
-      <NmrWorkspace
-        runtimeConfig={RUNTIME_CONFIG}
-        workspacePorts={{ runAuthenticationVerification }}
-      />
-    );
-
-    await enterReadyCredential(user);
-    await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
-    await waitFor(() => {
-      expect(screen.getByText("API authenticated the signed request (204)")).toBeTruthy();
-    });
-    expect(log).not.toHaveBeenCalled();
-
-    await toggleVerboseLogging(user);
-    expect(readVerboseLogging()).toBe(true);
-    await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
-
-    await waitFor(() => {
-      expect(log).toHaveBeenCalledWith("[nmr-gui] authentication-verification", {
-        headers: {
-          "Signature-Input": "[redacted]",
-          Signature: "[redacted]"
-        },
-        status: 204
-      });
-    });
-  });
-
-  it("honors verbose logging opt-out before verification completes", async () => {
-    const user = userEvent.setup();
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    let resolveVerification: ((result: AuthenticationVerificationResult) => void) | undefined;
-    const runAuthenticationVerification = vi.fn(
-      async (): Promise<AuthenticationVerificationResult> =>
-        new Promise((resolve) => {
-          resolveVerification = resolve;
-        })
-    );
-    render(
-      <NmrWorkspace
-        runtimeConfig={RUNTIME_CONFIG}
-        workspacePorts={{ runAuthenticationVerification }}
-      />
-    );
-
-    await enterReadyCredential(user);
-    await toggleVerboseLogging(user);
-    await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
-    await waitFor(() => {
-      expect(screen.getByText("Verifying authentication")).toBeTruthy();
-    });
-
-    await toggleVerboseLogging(user);
-    resolveVerification?.({
-      status: "success",
-      httpStatus: 204
-    });
-
-    await waitFor(() => {
-      expect(screen.getByText("API authenticated the signed request (204)")).toBeTruthy();
-    });
-    expect(log).not.toHaveBeenCalled();
-  });
-
   it("signs and runs a job list request for the entered project_ref", async () => {
     const user = userEvent.setup();
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
@@ -1577,9 +1503,8 @@ describe("NMR workspace credential and signed workflows", () => {
       .getAttribute("aria-disabled")).toBe("true");
   });
 
-  it("aborts job-list synchronously on project_ref edits and suppresses stale errors and logs", async () => {
+  it("aborts job-list synchronously on project_ref edits and suppresses stale errors", async () => {
     const user = userEvent.setup();
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const requests: Array<{
       signal: AbortSignal;
       reject: (error: Error) => void;
@@ -1600,7 +1525,6 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await toggleVerboseLogging(user);
     await waitFor(() => {
       expect(runJobList).toHaveBeenCalledTimes(1);
     });
@@ -1616,10 +1540,6 @@ describe("NMR workspace credential and signed workflows", () => {
     });
     expect(screen.getByRole("button", { name: "List jobs" })).toBeTruthy();
     expect(screen.queryByText("stale job-list failed")).toBeNull();
-    expect(log).not.toHaveBeenCalledWith(
-      "[nmr-gui] job-list",
-      expect.anything()
-    );
   });
 
   it("keeps job list developer details free of credential and signature leaks", async () => {
@@ -1663,36 +1583,6 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(details.value).not.toContain("project:alpha");
     expect(details.value).not.toContain("project%3Aalpha");
     expect(details.value).not.toContain("sig-abc=:secret:");
-  });
-
-  it("logs redacted job-list verbose facts with label and status", async () => {
-    const user = userEvent.setup();
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
-      status: "success",
-      httpStatus: 200,
-      response: validJobListResponse("project:alpha", [])
-    }));
-    render(
-      <NmrWorkspace
-        runtimeConfig={RUNTIME_CONFIG}
-        workspacePorts={{ runJobList }}
-      />
-    );
-
-    await enterReadyCredential(user);
-    await toggleVerboseLogging(user);
-    await selectProjectScope(user);
-
-    await waitFor(() => {
-      expect(log).toHaveBeenCalledWith("[nmr-gui] job-list", {
-        headers: {
-          "Signature-Input": "[redacted]",
-          Signature: "[redacted]"
-        },
-        status: 200
-      });
-    });
   });
 
   it("signs and runs a job-create request with body-bearing signing material", async () => {
@@ -2711,42 +2601,6 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => expect(runJobCreate).toHaveBeenCalledOnce());
   });
 
-  it("logs redacted job-create verbose facts without the request body", async () => {
-    const user = userEvent.setup();
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
-      status: "committed",
-      httpStatus: 201,
-      response: validJobCreateResponse()
-    }));
-    render(
-      <NmrWorkspace
-        runtimeConfig={RUNTIME_CONFIG}
-        workspacePorts={{ runJobCreate }}
-      />
-    );
-
-    await enterReadyCredential(user);
-    await toggleVerboseLogging(user);
-    await enterJobCreateForm(user, JSON.stringify({ secret: SPECIFICATION_SECRET }));
-    await user.click(screen.getByRole("button", { name: "Create job" }));
-
-    await waitFor(() => {
-      expect(log).toHaveBeenCalledWith("[nmr-gui] job-create", {
-        headers: {
-          "Content-Type": "application/json",
-          "Content-Digest": "[redacted]",
-          "Signature-Input": "[redacted]",
-          Signature: "[redacted]"
-        },
-        status: 201
-      });
-    });
-    const loggedPayload = JSON.stringify(log.mock.calls);
-    expect(loggedPayload).not.toContain(SPECIFICATION_SECRET);
-    expect(loggedPayload).not.toContain("specification");
-  });
-
   it("shows provider feedback without retaining echoed job-create input in diagnostics", async () => {
     const user = userEvent.setup();
     let generatedJobRef = "";
@@ -2940,17 +2794,13 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(runJobCreate).not.toHaveBeenCalled();
   });
 
-  it("aborts a pending job-create and suppresses its completion after unmount", async () => {
+  it("aborts a pending job-create after unmount", async () => {
     const user = userEvent.setup();
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    let resolveJobCreate: ((result: JobCreateResult) => void) | undefined;
     let jobCreateSignal: AbortSignal | undefined;
     const runJobCreate = vi.fn(
       async (request: { signal: AbortSignal }): Promise<JobCreateResult> => {
         jobCreateSignal = request.signal;
-        return new Promise((resolve) => {
-          resolveJobCreate = resolve;
-        });
+        return new Promise(() => undefined);
       }
     );
     const { unmount } = render(
@@ -2962,7 +2812,6 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
-    await toggleVerboseLogging(user);
     await user.click(screen.getByRole("button", { name: "Create job" }));
     await waitFor(() => {
       expect(runJobCreate).toHaveBeenCalledTimes(1);
@@ -2970,13 +2819,6 @@ describe("NMR workspace credential and signed workflows", () => {
 
     unmount();
     expect(jobCreateSignal?.aborted).toBe(true);
-    resolveJobCreate?.({
-      status: "committed",
-      httpStatus: 201,
-      response: validJobCreateResponse()
-    });
-    await Promise.resolve();
-    expect(log).not.toHaveBeenCalled();
   });
 
   it("uses one selected project for create and list", async () => {
@@ -7387,17 +7229,6 @@ async function replaceCredential(
       expect(screen.getByText("Credential loaded.")).toBeTruthy();
     });
   }
-}
-
-async function toggleVerboseLogging(
-  user: ReturnType<typeof userEvent.setup>
-) {
-  const summary = screen.getByText("Developer details");
-  const disclosure = summary.closest("details");
-  if (disclosure?.open !== true) {
-    await user.click(summary);
-  }
-  await user.click(screen.getByLabelText("Verbose console logging"));
 }
 
 async function enterJobCreateForm(

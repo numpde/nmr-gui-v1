@@ -200,3 +200,14 @@ publications. Mutation rechecks each admitted identity and receipt immediately
 before acting. Docker tag deletion is not an atomic multi-reference operation,
 so a later daemon race or removal failure reports that mutation had begun
 without claiming which earlier references still exist.
+
+2026-07-22: The request ledger is the only in-app diagnostics presentation
+-------------------------------------------------------------------------
+
+Developer details renders the bounded redacted request ledger. The former
+opt-in console logger emitted a smaller second record from individual workflow
+settlement paths, missed some failures, and persisted a separate browser
+preference. It is removed rather than kept as another diagnostics lifecycle.
+Reusable redaction remains independently tested. Fatal configuration failure
+before the Workspace exists may still use `console.error`; request workflows do
+not write diagnostic records to the browser console.

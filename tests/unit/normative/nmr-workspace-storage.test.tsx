@@ -9,10 +9,6 @@ import type {
 import type {
   ImportedSigningCredential
 } from "../../../src/auth/client-signing-credential";
-import {
-  readVerboseLogging,
-  writeVerboseLogging
-} from "../../../src/diagnostics/verbose-preference-storage";
 import type {
   RememberedSigningCredentialStore
 } from "../../../src/auth/remembered-signing-credential";
@@ -29,7 +25,6 @@ import {
 const RUNTIME_CONFIG = {
   nmrApiOrigin: "https://api.example.test"
 };
-const VERBOSE_LOGGING_KEY = "nmr-gui-v1.auth.verbose-logging";
 const OTHER_CREDENTIAL_ID = credentialRef("credential:user:other-user:initial");
 
 describe("NMR workspace credential storage", () => {
@@ -551,53 +546,10 @@ describe("NMR workspace credential storage", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Replace" }));
   });
 
-  it("still imports in a session when localStorage operations throw", async () => {
-    const user = userEvent.setup();
-    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
-      throw new DOMException("blocked", "SecurityError");
-    });
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new DOMException("blocked", "SecurityError");
-    });
-    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
-      throw new DOMException("blocked", "SecurityError");
-    });
-
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
-    await enterReadyCredential(user);
-
-    expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
-  });
-
-  it("keeps verbose logging separate from credentials", () => {
-    writeVerboseLogging(true);
-
-    expect(readVerboseLogging()).toBe(true);
-    expect(window.localStorage.getItem(VERBOSE_LOGGING_KEY)).toBe("true");
-    expectNoCredentialMaterialInLocalStorage([VERBOSE_LOGGING_KEY]);
-
-    writeVerboseLogging(false);
-    expect(readVerboseLogging()).toBe(false);
-    expect(window.localStorage.getItem(VERBOSE_LOGGING_KEY)).toBeNull();
-  });
-
-  it("treats verbose logging as off when localStorage throws", () => {
-    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
-      throw new DOMException("blocked", "SecurityError");
-    });
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new DOMException("blocked", "SecurityError");
-    });
-
-    expect(readVerboseLogging()).toBe(false);
-    expect(() => writeVerboseLogging(true)).not.toThrow();
-  });
 });
 
-function expectNoCredentialMaterialInLocalStorage(
-  allowedKeys: readonly string[] = []
-): void {
-  expect(Object.keys(window.localStorage).sort()).toEqual([...allowedKeys].sort());
+function expectNoCredentialMaterialInLocalStorage(): void {
+  expect(Object.keys(window.localStorage)).toEqual([]);
   const stored = JSON.stringify(window.localStorage);
   expect(stored).not.toContain(CREDENTIAL_ID);
   expect(stored).not.toContain(PRIVATE_KEY_PEM);
