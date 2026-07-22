@@ -128,7 +128,6 @@ INTEGRATION_CHECK_TARGETS := \
 .PHONY: guard-project-ownership/dev-local guard-project-ownership/dev guard-project-ownership/dev-solo guard-project-ownership/web
 .PHONY: guard-integration-npm-deps-inputs guard-integration-web-deployment-inputs
 .PHONY: runtime/compose/check
-.PHONY: guard-docker-base-images/node-present
 .PHONY: guard-docker-base-images/npm-deps-present
 .PHONY: guard-docker-base-images/web-present
 .PHONY: guard-reviewed-top-level
@@ -222,10 +221,9 @@ guard-non-root-host-writes:
 		exit 2; \
 	esac
 
-guard-docker-base-images/node-present: DOCKER_BASE_IMAGES_REQUIRED = $(DOCKER_BASE_IMAGE_NODE)
 guard-docker-base-images/npm-deps-present: DOCKER_BASE_IMAGES_REQUIRED = $(DOCKER_BASE_IMAGES_NPM_DEPS)
 guard-docker-base-images/web-present: DOCKER_BASE_IMAGES_REQUIRED = $(DOCKER_BASE_IMAGES_WEB)
-guard-docker-base-images/node-present guard-docker-base-images/npm-deps-present guard-docker-base-images/web-present:
+guard-docker-base-images/npm-deps-present guard-docker-base-images/web-present:
 	@# Keep image guards lane-scoped; only this shared recipe owns the probe.
 	@missing=0; \
 	for image in $(DOCKER_BASE_IMAGES_REQUIRED); do \
