@@ -351,3 +351,14 @@ cut back to a definite non-SMILES separator so partial tokens cannot become
 candidates.
 Discovery and Worker preparation share one occurrence ceiling; preparation's
 per-candidate, aggregate, timeout, and depiction limits remain separate costs.
+
+2026-07-22: Executable schema references admit one semantic shape
+------------------------------------------------------------------
+
+Every Schema Object reference interpreted by the GUI passes through one
+admission rule. The reference may carry inert string prose (`title`,
+`description`, or `$comment`), but any other sibling is rejected because it
+could narrow values without changing the GUI decoder. Referenced schema nodes
+inside JSON content use the same rule without imposing a new media-envelope
+policy. This keeps OpenAPI documentation free to improve without letting
+contract validation and runtime interpretation diverge.

@@ -80,6 +80,18 @@ describe("reviewed JSON success response shape", () => {
       isStandardJsonSuccessResponse(candidate, "ProjectListResponseV1")
     ).toBe(false);
   });
+
+  it("rejects assertions beside the response schema reference", () => {
+    const candidate = response("get", "/v1/projects", "200");
+    const content = candidate.content as JsonObject;
+    const jsonContent = content["application/json"] as JsonObject;
+    const schema = jsonContent.schema as JsonObject;
+    schema.const = null;
+
+    expect(
+      isStandardJsonSuccessResponse(candidate, "ProjectListResponseV1")
+    ).toBe(false);
+  });
 });
 
 function response(

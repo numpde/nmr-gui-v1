@@ -30,6 +30,7 @@ import {
 import {
   clonePublicApiContractSnapshot,
   createPublicContractSource,
+  isPublicSchemaReferenceTo,
   PUBLIC_CONTRACT_SOURCE,
   readPublicOperationAuthorizationActions,
   readPublicStringExclusionContract
@@ -74,6 +75,26 @@ describe("source boundary modules", () => {
     expect(Object.isFrozen(PUBLIC_CONTRACT_SOURCE.security)).toBe(true);
     expect(Object.isFrozen(path)).toBe(true);
     expect(Object.isFrozen(schema)).toBe(true);
+  });
+
+  it("admits only non-evaluative prose beside public schema references", () => {
+    const ref = "#/components/schemas/JobRef";
+    expect(isPublicSchemaReferenceTo({ $ref: ref }, "JobRef")).toBe(true);
+    expect(isPublicSchemaReferenceTo({
+      $ref: ref,
+      $comment: "Internal note.",
+      description: "A Job reference.",
+      title: "Job reference"
+    }, "JobRef")).toBe(true);
+
+    for (const candidate of [
+      { $ref: "#/components/schemas/ProjectRef" },
+      { $ref: ref, description: 42 },
+      { $ref: ref, const: "job:other" },
+      { $ref: ref, "x-client-policy": true }
+    ]) {
+      expect(isPublicSchemaReferenceTo(candidate, "JobRef")).toBe(false);
+    }
   });
 
   it("admits authorization inventories without mirroring action policy", () => {
@@ -168,6 +189,49 @@ describe("source boundary modules", () => {
     driftedJobRef.pattern = "^job:test-\\$&[A-Z]+(?![\\s\\S])";
     expect(() => createJobCancellationContract(
       createPublicContractSource(drifted)
+    )).toThrow("exact signed bodyless mutation");
+  });
+
+  it("allows cancellation schema-reference prose that cannot change values", () => {
+    const document = clonedComponentDocument();
+    const request = componentSchema(document, "JobCancellationRequestV1");
+    const properties = request?.properties as Record<string, unknown>;
+    (properties.job_ref as Record<string, unknown>).description =
+      "The Job selected for cancellation.";
+
+    expect(createJobCancellationContract(
+      createPublicContractSource(document)
+    ).operation).toMatchObject({ method: "PUT" });
+  });
+
+  it.each([
+    ["a path-schema reference sibling", (document: ComponentDocument) => {
+      const operation = contractOperation(
+        document,
+        "/v1/jobs/{job_ref}/cancellation",
+        "put"
+      );
+      const parameter = (operation.parameters as Record<string, unknown>[])[0];
+      if (parameter === undefined) throw new Error("Missing path parameter fixture.");
+      (parameter.schema as Record<string, unknown>).const = "job:other";
+    }],
+    ["a response-content reference sibling", (document: ComponentDocument) => {
+      const response = operationResponse(
+        document,
+        "/v1/jobs/{job_ref}/cancellation",
+        "put",
+        "201"
+      );
+      const content = response.content as Record<string, unknown>;
+      const jsonContent = content["application/json"] as Record<string, unknown>;
+      (jsonContent.schema as Record<string, unknown>).const = null;
+    }]
+  ])("rejects cancellation contracts with %s", (_description, mutate) => {
+    const document = clonedComponentDocument();
+    mutate(document);
+
+    expect(() => createJobCancellationContract(
+      createPublicContractSource(document)
     )).toThrow("exact signed bodyless mutation");
   });
 
