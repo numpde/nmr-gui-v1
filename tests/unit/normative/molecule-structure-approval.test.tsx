@@ -29,17 +29,27 @@ const REFERENCE_FONT = path.resolve(
   `.${SMILES_DEPICTION_FONT.browserUrl}`
 );
 const UPDATE_FIXTURES = process.env.UPDATE_MOLECULE_FIXTURES === "1";
+const MAXIMUM_NORMALIZED_RMSE = 0.01;
 const REFERENCE_SCALES = [0.5, 1, 2] as const;
 
 const CASES: readonly Readonly<{
   id: string;
+  requiredSvgText?: string;
   smiles: string;
-  maximumNormalizedRmse: number;
 }>[] = [
   {
     id: "boron-regression",
-    smiles: "CC1(C)OB(c2ccc3c2cccc3)OC1(C)C(Nc1ccccc1C=O)=O",
-    maximumNormalizedRmse: 0.01
+    requiredSvgText: "B",
+    smiles: "CC1(C)OB(c2ccc3c2cccc3)OC1(C)C(Nc1ccccc1C=O)=O"
+  },
+  {
+    id: "stereochemical-center",
+    smiles: "N[C@@H](C)C(=O)O"
+  },
+  {
+    id: "positive-formal-charge",
+    requiredSvgText: "⁺",
+    smiles: "C[N+](C)(C)C"
   }
 ];
 
@@ -67,6 +77,9 @@ describe("MoleculeStructure approved no-browser depictions", () => {
         expect(depiction?.childElementCount).toBeGreaterThan(0);
         expect(depiction?.querySelector(".element")?.textContent?.length)
           .toBeGreaterThan(0);
+        if (fixture.requiredSvgText !== undefined) {
+          expect(depiction?.textContent).toContain(fixture.requiredSvgText);
+        }
 
         const standalone = depiction!.cloneNode(true) as SVGSVGElement;
         standalone.setAttribute("width", String(referenceWidth));
@@ -83,7 +96,7 @@ describe("MoleculeStructure approved no-browser depictions", () => {
         expect(normalizedRmse(
           image.pixels,
           renderReference(withoutLabels).pixels
-        )).toBeGreaterThan(fixture.maximumNormalizedRmse);
+        )).toBeGreaterThan(MAXIMUM_NORMALIZED_RMSE);
         const fixturePath = path.join(
           FIXTURE_ROOT,
           fixture.id,
@@ -102,7 +115,7 @@ describe("MoleculeStructure approved no-browser depictions", () => {
         expect(
           normalizedRmse(expected.data, image.pixels),
           `${fixture.id} at ${referenceWidth}px: normalized RMSE`
-        ).toBeLessThanOrEqual(fixture.maximumNormalizedRmse);
+        ).toBeLessThanOrEqual(MAXIMUM_NORMALIZED_RMSE);
       });
     }
   }
