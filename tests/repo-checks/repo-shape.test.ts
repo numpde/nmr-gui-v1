@@ -1446,7 +1446,7 @@ describe("repository shape", () => {
 
     const baseImageGuardRecipe = makeRecipeLinesForTarget(
       makefile,
-      "guard-docker-base-images/node-present"
+      "guard-docker-base-images/npm-deps-present"
     ).join("\n");
     expect(baseImageGuardRecipe).toContain("docker image inspect \"$$image\"");
     expect(baseImageGuardRecipe).toContain("$(DOCKER_BASE_IMAGES_REQUIRED)");
