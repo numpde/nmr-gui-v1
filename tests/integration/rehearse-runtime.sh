@@ -336,10 +336,16 @@ rm -f "$foreign_error"
 foreign_error=""
 DOCKER_CONTEXT="$context" docker image rm "$foreign_admitted_tag" >/dev/null
 foreign_admitted_tag=""
+run_make _integration/web/down-project
 run_make integration/web/down
 run_make integration/web/down
+if ! DOCKER_CONTEXT="$context" docker image inspect "$admitted_web_image" >/dev/null 2>&1; then
+  printf '%s\n' 'Integration web teardown removed a deployment image.' >&2
+  exit 1
+fi
+run_make web/deployment-images/prune
 if DOCKER_CONTEXT="$context" docker image inspect "$admitted_web_image" >/dev/null 2>&1; then
-  printf '%s\n' 'Integration web teardown left its admitted image publication behind.' >&2
+  printf '%s\n' 'Explicit admitted-image pruning left an unused publication behind.' >&2
   exit 1
 fi
 stale_revision="stale-$suffix"

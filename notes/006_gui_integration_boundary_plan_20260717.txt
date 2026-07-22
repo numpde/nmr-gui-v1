@@ -94,22 +94,19 @@ builds from that immutable source and its Compose policy under a unique
 checkout-owned candidate tag. Only a second clean-HEAD check may hand the
 candidate to the single publication transaction. The image publishes its
 revision and intended final tag as immutable labels. Up can therefore reclaim
-only the exact publication it attempted. Down captures the exact publication
-used by its owned container before teardown, verifies that its immutable receipt
-and current checkout namespace agree, and reclaims that publication afterward.
-Neither lifecycle path scans or mutates another checkout's publications. The
-checkout-local image lock covers publication through container handoff and
-teardown capture through exact reclamation. Coordinator lock acquisition is
-bounded. Operator web up holds the same lock while its attached process uses the
-mutable operator tag, but operator teardown does not acquire it.
+only the exact publication it attempted. Down owns runtime resources only; it
+does not turn lifecycle teardown into image maintenance. The checkout-local
+image lock covers publication through container handoff. Coordinator lock
+acquisition is bounded. Operator web up holds the same lock while its attached
+process uses the mutable operator tag, but teardown does not acquire it.
 
 An interrupted build can outlive its shell cleanup. The explicit
 `web/deployment-images/prune` maintenance target removes disposable aliases in
 this checkout's candidate namespace and scans only this checkout's
 path-qualified final-publication namespace. It validates each final revision
 and publication receipt through the exact cleaner and removes only final
-publications unused by running or stopped containers. Normal up/down remain
-exact and never perform broad garbage collection as a side effect.
+publications unused by running or stopped containers. Normal up/down never
+perform broad garbage collection as a side effect.
 
 Revision and build admission
 ----------------------------

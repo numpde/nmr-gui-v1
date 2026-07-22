@@ -172,3 +172,20 @@ finishes after the user navigates, its new outcome is shown once and applied to
 the captured Job. A subsequent scope transition clears that settled feedback.
 Only admitted settlement, stop-waiting, or authority-reset transitions may
 release an active handoff.
+
+2026-07-22: Runtime teardown does not own deployment-image maintenance
+------------------------------------------------------------------------
+
+The integration `down` operations share one contract: remove the owned Compose
+project's containers, networks, and volumes, and succeed when they are already
+absent. Web teardown does not capture or reclaim the image used by a departing
+container. That image identity disappears when a container is removed outside
+the lane, and persisting a second receipt solely for cleanup would duplicate
+Docker's publication facts.
+
+Failed web convergence may reclaim the exact image whose identity it still
+holds. Cleanup after a successful deployment belongs to the explicit
+`web/deployment-images/prune` operation, which inventories only this checkout's
+publication namespaces and admits each removal through the exact cleaner. This
+keeps runtime teardown resumable after interruption and keeps image garbage
+collection an explicit operator action.

@@ -1166,7 +1166,7 @@ describe("repository shape", () => {
       ],
       [
         "_integration/web/down-with-runtime-lock",
-        "web-runtime,_integration/web/down-with-image-lock"
+        "web-runtime,_integration/web/down"
       ]
     ]);
     for (const [target, invocation] of integrationRuntimeLocks) {
@@ -1228,9 +1228,6 @@ describe("repository shape", () => {
         `$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_integration/${topology}/up)`
       );
     }
-    expect(
-      makeRecipeLinesForTarget(makefile, "_integration/web/down-with-image-lock").join("\n")
-    ).toContain("$(call RUN_WITH_BOUNDED_WEB_IMAGE_LOCK,_integration/web/down)");
     for (const target of ["_web/run", "_web/down"]) {
       const recipe = makeRecipeLinesForTarget(makefile, target).join("\n");
       expect(recipe).toContain("_web/down-final");
