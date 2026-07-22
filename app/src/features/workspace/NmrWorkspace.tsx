@@ -1897,6 +1897,7 @@ export function NmrWorkspace({
       transitionJobDescriptionUpdate({
         status: "invalid",
         jobRef: scope.jobRef,
+        attemptedDescription: rawDescription,
         message: error instanceof Error
           ? error.message
           : "Job description is invalid."
@@ -5456,20 +5457,25 @@ function SelectedJobDetails({
     ? readState
     : null;
   const currentDescription = snapshot.description;
-  const [draft, setDraft] = useState<string>(currentDescription);
-  const [submittedDraft, setSubmittedDraft] = useState<string | null>(null);
-  const [changedRemotely, setChangedRemotely] = useState(false);
-  const baselineRef = useRef(currentDescription);
+  const [editor, setEditor] = useState<{
+    draft: string;
+    editBase: string | null;
+  }>(() => ({
+    draft: currentDescription,
+    editBase: null
+  }));
+  const { draft, editBase } = editor;
   useEffect(() => {
-    const previousBaseline = baselineRef.current;
-    const draftWasDirty = draft !== previousBaseline;
-    if (draftWasDirty && currentDescription !== previousBaseline) {
-      setChangedRemotely(currentDescription !== draft);
-    } else if (!draftWasDirty) {
-      setDraft(currentDescription);
-      setChangedRemotely(false);
-    }
-    baselineRef.current = currentDescription;
+    setEditor((current) => {
+      if (current.editBase === null) {
+        return current.draft === currentDescription
+          ? current
+          : { draft: currentDescription, editBase: null };
+      }
+      return current.draft === currentDescription
+        ? { draft: currentDescription, editBase: null }
+        : current;
+    });
   }, [currentDescription]);
 
   const relevantUpdate = updateState;
@@ -5483,6 +5489,9 @@ function SelectedJobDetails({
   const retryingSameDescription =
     unconfirmed !== null && draft === unconfirmed.description;
   const draftChanged = draft !== currentDescription;
+  const remoteChanged = editBase !== null &&
+    currentDescription !== editBase &&
+    draftChanged;
   const preparing = relevantUpdate?.status === "preparing"
     ? relevantUpdate
     : null;
@@ -5503,7 +5512,8 @@ function SelectedJobDetails({
             : relevantUpdate.status === "saved" &&
                 draft === relevantUpdate.description
               ? "Description saved."
-              : relevantUpdate.status === "invalid" && draft === submittedDraft
+              : relevantUpdate.status === "invalid" &&
+                  draft === relevantUpdate.attemptedDescription
                 ? relevantUpdate.message
                 : "";
   return (
@@ -5550,14 +5560,22 @@ function SelectedJobDetails({
                 value={draft}
                 readOnly={busy}
                 aria-describedby="job-description-guidance job-description-status"
-                onChange={(event) => setDraft(event.currentTarget.value)}
+                onChange={(event) => {
+                  const nextDraft = event.currentTarget.value;
+                  setEditor((current) => ({
+                    draft: nextDraft,
+                    editBase: nextDraft === currentDescription
+                      ? null
+                      : current.editBase ?? currentDescription
+                  }));
+                }}
               />
             </label>
             <p id="job-description-guidance">
               A current human-facing label for this Job; changing it does not
               change the analysis.
             </p>
-            {changedRemotely ? (
+            {remoteChanged ? (
               <p role="alert">
                 The current description changed while you were editing. Your
                 draft is preserved; reset it to use the newly loaded value.
@@ -5575,10 +5593,7 @@ function SelectedJobDetails({
                   (unconfirmed !== null && !retryingSameDescription)
                 }
                 aria-busy={busy}
-                onClick={() => {
-                  setSubmittedDraft(draft);
-                  onUpdate(draft);
-                }}
+                onClick={() => onUpdate(draft)}
               >
                 {retryingSameDescription
                   ? "Retry same description"
@@ -5588,10 +5603,10 @@ function SelectedJobDetails({
                 <button
                   type="button"
                   className="secondary-button"
-                  onClick={() => {
-                    setDraft(currentDescription);
-                    setChangedRemotely(false);
-                  }}
+                  onClick={() => setEditor({
+                    draft: currentDescription,
+                    editBase: null
+                  })}
                 >
                   Reset draft
                 </button>
