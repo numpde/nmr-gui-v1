@@ -95,7 +95,16 @@ export function prepareSmiles(
       }
       finish({ kind: "resolve", value: canonicalized });
     };
-    worker.postMessage({ candidates: admitted });
+    try {
+      worker.postMessage({ candidates: admitted });
+    } catch (error) {
+      finish({
+        kind: "reject",
+        reason: error instanceof Error
+          ? error
+          : new Error("The SMILES preparation Worker rejected its input.")
+      });
+    }
   });
 }
 
