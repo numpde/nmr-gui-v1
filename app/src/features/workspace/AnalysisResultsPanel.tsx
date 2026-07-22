@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
 
 import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
+import type { JobRef } from "../../api/job-ref";
 import { useFocusOwnership } from "../focus-ownership";
 import { RelativeTime } from "../RelativeTime";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
@@ -24,22 +25,38 @@ import {
 } from "./analysis-result-state";
 import { ResultPresentation } from "./result-presentation/ResultPresentation";
 
-export function AnalysisResultsPanel({
-  currentJobScope,
-  listState,
-  readState,
-  onRefresh,
-  onLoadMore,
-  onOpen
-}: {
-  currentJobScope: JobRequestScope | undefined;
+export type AnalysisResultsSelection =
+  | {
+      currentJobScope: JobRequestScope;
+      identityConflictJobRef?: never;
+    }
+  | {
+      currentJobScope?: undefined;
+      identityConflictJobRef?: undefined;
+    }
+  | {
+      currentJobScope?: undefined;
+      identityConflictJobRef: JobRef;
+    };
+
+type AnalysisResultsPanelProps = AnalysisResultsSelection & {
   listState: AnalysisResultListState;
   readState: AnalysisResultReadState;
   onRefresh: () => void;
   onLoadMore: (target: AnalysisResultPageTarget) => void;
   onOpen: (target: AnalysisResultReadTarget) => void;
-}) {
-  const selectedJobRef = currentJobScope?.jobRef ?? null;
+};
+
+export function AnalysisResultsPanel({
+  currentJobScope,
+  identityConflictJobRef,
+  listState,
+  readState,
+  onRefresh,
+  onLoadMore,
+  onOpen
+}: AnalysisResultsPanelProps) {
+  const selectedJobRef = currentJobScope?.jobRef ?? identityConflictJobRef ?? null;
   const readStatusRef = useRef<HTMLDivElement>(null);
   const readInitiatorRef = useRef<HTMLButtonElement | null>(null);
   const readFocusOwned = useFocusOwnership(readInitiatorRef, false);
@@ -106,7 +123,7 @@ export function AnalysisResultsPanel({
   }
   const publishedRetryTarget = analysisResultReadRetryTarget(listState, readState);
   const retryTarget = listCurrent ? publishedRetryTarget : undefined;
-  const refreshBlocked = selectedJobRef === null;
+  const refreshBlocked = currentJobScope === undefined;
 
   return (
     <section className="analysis-results-panel" aria-label="Analysis results">
@@ -114,7 +131,12 @@ export function AnalysisResultsPanel({
         <div>
           <h3>Available results</h3>
           <p id="analysis-results-scope-status">
-            {selectedJobRef === null
+            {identityConflictJobRef !== undefined
+              ? <>
+                  Results are unavailable because identity details conflict for
+                  {" "}<strong>{identityConflictJobRef}</strong>.
+                </>
+              : selectedJobRef === null
               ? "Select a Job to inspect its results."
               : <>Selected Job: <strong>{selectedJobRef}</strong></>}
           </p>
@@ -158,7 +180,9 @@ export function AnalysisResultsPanel({
         </div>
       ) : null}
       {visibleListState.status === "idle" ? (
-        <p role="status">Results have not been checked.</p>
+        identityConflictJobRef === undefined
+          ? <p role="status">Results have not been checked.</p>
+          : null
       ) : visibleListState.status === "running" && results.length === 0 ? (
         <p role="status">Checking for results.</p>
       ) : visibleListState.status === "success" && results.length === 0 ? (

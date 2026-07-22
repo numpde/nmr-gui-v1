@@ -29,6 +29,13 @@ export type SelectedJobReconciliation = Readonly<{
   conflict: boolean;
 }>;
 
+/** Retained identity may be read; conflicting identity has no request scope. */
+export function selectedJobRequestTarget(
+  state: SelectedJobState
+): JobSelectionTarget | undefined {
+  return state?.observation === "conflicted" ? undefined : state?.target;
+}
+
 export function selectJobSnapshot(
   scope: ProjectRequestScope,
   snapshot: JobListItem,

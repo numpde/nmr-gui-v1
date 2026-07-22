@@ -237,3 +237,13 @@ dependency snapshot copies both explicitly without adding publication code to
 the artifact fingerprint; the clean-HEAD web archive captures both together.
 The shared transaction does not install traps or own labels, work directories,
 candidate cleanup, or lane-specific recovery.
+
+2026-07-22: Conflicting Job identity has no result-request authority
+--------------------------------------------------------------------
+
+A retained selected Job still identifies the last admitted entity and may be
+used for reads. A selected Job whose immutable identity facts conflict retains
+its target only for explanation and recovery; it publishes no Job request
+scope. Selection convergence cancels and clears result list/read work at that
+transition, regardless of whether the conflict came from a collection or
+detail response.

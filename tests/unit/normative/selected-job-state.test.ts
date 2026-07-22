@@ -16,6 +16,7 @@ import {
   replaceSelectedJobSnapshot,
   retainSelectedJobObservation,
   selectJobRead,
+  selectedJobRequestTarget,
   selectJobSnapshot
 } from "../../../src/features/workspace/selected-job-state";
 import { jobSelectionTarget } from "../../../src/features/workspace/job-request-scope";
@@ -167,6 +168,8 @@ describe("selected Job state", () => {
     const retained = selectJobSnapshot(scope, job(), "retained");
 
     expect(reselectJobSnapshot(conflicted, retained)).toBe(conflicted);
+    expect(selectedJobRequestTarget(retained)).toBe(retained?.target);
+    expect(selectedJobRequestTarget(conflicted)).toBeUndefined();
   });
 
   it("reconciles current re-selection instead of replacing identity", () => {

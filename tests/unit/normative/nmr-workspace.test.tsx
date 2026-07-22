@@ -2423,6 +2423,14 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("reports a conflicting list identity for the selected created Job", async () => {
     const user = userEvent.setup();
+    const listedResult = {
+      analysisResultRef: testAnalysisResultRef("b".repeat(64)),
+      providerRef: testProviderRef("provider:one"),
+      resultSchemaId: testResultSchemaId("nmr.result.v1"),
+      resultFingerprint: FINGERPRINT,
+      resultByteLength: 7,
+      createdAt: "2026-07-13T10:00:00Z"
+    };
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
       status: "committed",
       httpStatus: 201,
@@ -2440,21 +2448,59 @@ describe("NMR workspace credential and signed workflows", () => {
         httpStatus: 200,
         response: validJobListResponse("project:alpha", [jobItem("job:one")])
       });
+    const runJobAnalysisResultList = vi.fn(
+      async (): Promise<JobAnalysisResultListResult> => ({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
+          jobRef: TEST_JOB_REFS.one,
+          results: [listedResult],
+          nextCursor: null
+        }
+      })
+    );
+    let resultReadSignal: AbortSignal | undefined;
+    const runJobAnalysisResultRead = vi.fn(
+      (request: { signal: AbortSignal }) => {
+        resultReadSignal = request.signal;
+        return new Promise<JobAnalysisResultReadResult>((resolve) => {
+          request.signal.addEventListener("abort", () => resolve({
+            status: "network-error",
+            message: "Superseded result read."
+          }), { once: true });
+        });
+      }
+    );
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobCreate,
-      runJobList
+      runJobList,
+      runJobAnalysisResultList,
+      runJobAnalysisResultRead
     }} />);
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
     await user.click(screen.getByRole("button", { name: "Create job" }));
     expect((await screen.findAllByText("Submitted (201): job:one")).length)
       .toBeGreaterThan(0);
+    await user.click(await screen.findByRole("button", { name: /View result/ }));
+    await waitFor(() => expect(runJobAnalysisResultRead).toHaveBeenCalledOnce());
 
     await user.click(screen.getByRole("button", { name: "List jobs" }));
 
     expect((await screen.findAllByText(
       /returned with conflicting identity details/
     )).length).toBeGreaterThan(0);
+    expect(resultReadSignal?.aborted).toBe(true);
+    const results = screen.getByRole("region", { name: "Analysis results" });
+    expect(within(results).getByText(
+      /Results are unavailable because identity details conflict/
+    )).toBeTruthy();
+    expect(within(results).queryByText("Results have not been checked."))
+      .toBeNull();
+    expect(within(results).getByRole("button", {
+      name: "Refresh results"
+    }).getAttribute("aria-disabled")).toBe("true");
     expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
     const details = screen.getByLabelText(
       "Request and response details"
@@ -3402,7 +3448,35 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: validJobListResponse("project:alpha", [item])
     }));
-    const runJobRead = vi.fn(async (): Promise<JobReadResult> => ({
+    let resolveJobRead!: (result: JobReadResult) => void;
+    let jobReadSignal: AbortSignal | undefined;
+    const runJobRead = vi.fn(
+      (request: SignedJobReadRequest) => new Promise<JobReadResult>((resolve) => {
+        jobReadSignal = request.signal;
+        resolveJobRead = resolve;
+      })
+    );
+    let resultListSignal: AbortSignal | undefined;
+    const runJobAnalysisResultList = vi.fn(
+      (request: SignedJobAnalysisResultListRequest) => {
+        resultListSignal = request.signal;
+        return new Promise<JobAnalysisResultListResult>((resolve) => {
+          request.signal.addEventListener("abort", () => resolve({
+            status: "network-error",
+            message: "Superseded result read."
+          }), { once: true });
+        });
+      }
+    );
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobRead,
+      runJobAnalysisResultList
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await waitFor(() => expect(runJobAnalysisResultList).toHaveBeenCalledOnce());
+    resolveJobRead({
       status: "success",
       httpStatus: 200,
       response: {
@@ -3413,13 +3487,7 @@ describe("NMR workspace credential and signed workflows", () => {
         },
         specification
       }
-    }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      runJobList,
-      runJobRead
-    }} />);
-    await enterReadyCredential(user);
-    await selectProjectScope(user);
+    });
 
     const details = await screen.findByRole("region", {
       name: "Selected Job details"
@@ -3428,6 +3496,17 @@ describe("NMR workspace credential and signed workflows", () => {
       .toBeTruthy();
     expect(within(details).queryByLabelText("Selected Job analysis input"))
       .toBeNull();
+    expect(jobReadSignal?.aborted).toBe(false);
+    expect(resultListSignal?.aborted).toBe(true);
+    const results = screen.getByRole("region", { name: "Analysis results" });
+    expect(within(results).getByText(
+      /Results are unavailable because identity details conflict/
+    )).toBeTruthy();
+    expect(within(results).queryByText("Results have not been checked."))
+      .toBeNull();
+    expect(within(results).getByRole("button", {
+      name: "Refresh results"
+    }).getAttribute("aria-disabled")).toBe("true");
     const developerDetails = developerRequestSnapshots().find(
       (snapshot) => snapshot.owner === "job-read"
     );
