@@ -21,11 +21,23 @@ if (packageMetadata.version !== "2.4.1") {
   );
 }
 
-// The GUI admits only molecule SVGs with scale=0, no debug overlay, and no
-// weights. Real browsers report `style-src-attr` as soon as SmilesDrawer sets a
-// style attribute, even while the SVG is detached; sanitizing the returned SVG
-// cannot undo that violation. Rewrite both inline-CSS mechanisms before this
-// dependency executes, using equivalent native SVG presentation attributes.
+// The GUI admits only molecule SVGs with scale=1, no debug overlay, and no
+// weights. Positive scale preserves the molecule's natural aspect ratio but
+// normally writes inline dimensions. Real browsers report `style-src-attr` as
+// soon as SmilesDrawer sets a style attribute, even while the SVG is detached;
+// sanitizing the returned SVG cannot undo that violation. Remove those sizing
+// writes and rewrite the remaining inline CSS before this dependency executes.
+await replaceExactly(
+  "src/SvgWrapper.js",
+  `        else {
+            if (this.svg) {
+                this.svg.style.width = scale * width + 'px';
+                this.svg.style.height = scale * height + 'px';
+            }
+        }
+`,
+  ""
+);
 await replaceExactly(
   "src/SvgWrapper.js",
   `        // Create styles here as text measurement is done before constructSvg
@@ -100,11 +112,14 @@ const publishedTranslation =
   'c.setAttributeNS(null,"style",`transform: translateX(${r}px) translateY(${i}px)`)';
 const publishedCspSafeTranslation =
   'c.setAttributeNS(null,"transform",`translate(${r} ${i})`)';
+const publishedInlineSvgSizing =
+  'else this.svg&&(this.svg.style.width=e*i+"px",this.svg.style.height=e*n+"px");';
 
 for (const bundle of [
   "dist/smiles-drawer.min.js",
   "dist/smiles-drawer.min.mjs"
 ]) {
+  await replaceExactly(bundle, publishedInlineSvgSizing, "");
   await replaceExactly(bundle, publishedStyleConstructor, publishedStyleFreeConstructor);
   await replaceExactly(bundle, publishedSubscriptClass, publishedSubscriptAttributes);
   await replaceExactly(bundle, publishedElementClass, publishedElementAttributes);

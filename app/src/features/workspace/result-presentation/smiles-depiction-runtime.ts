@@ -5,7 +5,6 @@
 import SmilesDrawer from "smiles-drawer";
 
 import { SMILES_DEPICTION_FONT } from "./smiles-depiction-font";
-import { SMILES_DEPICTION_VIEWPORT } from "./smiles-depiction-viewport";
 
 const MAX_DEPICTABLE_SMILES_CODE_UNITS = 1_024;
 const DEPICTION_FONT_SIZE_PT = 11;
@@ -46,9 +45,7 @@ export function depictSmiles(
     return "parser-rejected";
   }
   const drawer = new SmilesDrawer.SvgDrawer({
-    width: SMILES_DEPICTION_VIEWPORT.width,
-    height: SMILES_DEPICTION_VIEWPORT.height,
-    scale: 0,
+    scale: 1,
     debug: false,
     fontFamily: SMILES_DEPICTION_FONT.family,
     fontSizeLarge: DEPICTION_FONT_SIZE_PT,
