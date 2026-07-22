@@ -14,8 +14,10 @@ const TERMINAL = String.raw`(?:${ATOM}|%\d{2}|\d|\))`;
 // Short valid chains such as CO remain intentionally excluded as ambiguous.
 const PLAIN_CHAIN = String.raw`(?=[A-Za-z]{10,}(?![A-Za-z0-9]))(?:Br|Cl|[BCNOPSFI])+`;
 const SMILES_LIKE_SOURCE = String.raw`(?<![A-Za-z0-9_])(?<smiles>(?:(?=(?:${TOKEN})*${STRUCTURAL_SIGNAL})${ATOM}(?=(?:${TOKEN})*${ATOM}(?:${TOKEN})*${ATOM}(?:${TOKEN})*${ATOM})(?:${TOKEN})*${TERMINAL}|${PLAIN_CHAIN}))(?![A-Za-z0-9_])`;
+const DEFINITE_NON_SMILES_SEPARATOR = /[\s,;'"`{}]/u;
 
-export const MAX_LISTED_SMILES_CANDIDATES = 100;
+export const SMILES_DISCOVERY_CODE_UNIT_LIMIT = 65_536;
+export const SMILES_CANDIDATE_OCCURRENCE_LIMIT = 100;
 
 export type SmilesLikeCandidates = Readonly<{
   values: readonly string[];
@@ -24,22 +26,34 @@ export type SmilesLikeCandidates = Readonly<{
 
 /** Find likely SMILES spans without claiming chemical validity. */
 export function findSmilesLikeCandidates(
-  text: string,
-  limit = MAX_LISTED_SMILES_CANDIDATES
+  text: string
 ): SmilesLikeCandidates {
-  if (!Number.isSafeInteger(limit) || limit < 1) {
-    throw new RangeError("SMILES candidate limit must be a positive safe integer.");
-  }
-
   const values: string[] = [];
+  const sourceTruncated = text.length > SMILES_DISCOVERY_CODE_UNIT_LIMIT;
+  const searchable = sourceTruncated
+    ? closedSearchPrefix(text)
+    : text;
   const pattern = new RegExp(SMILES_LIKE_SOURCE, "gu");
-  for (const match of text.matchAll(pattern)) {
+  for (const match of searchable.matchAll(pattern)) {
     const candidate = match.groups?.smiles;
     if (candidate === undefined) continue;
-    if (values.length === limit) {
+    if (values.length === SMILES_CANDIDATE_OCCURRENCE_LIMIT) {
       return Object.freeze({ values: Object.freeze(values), truncated: true });
     }
     values.push(candidate);
   }
-  return Object.freeze({ values: Object.freeze(values), truncated: false });
+  return Object.freeze({
+    values: Object.freeze(values),
+    truncated: sourceTruncated
+  });
+}
+
+function closedSearchPrefix(text: string): string {
+  const prefix = text.slice(0, SMILES_DISCOVERY_CODE_UNIT_LIMIT);
+  for (let index = prefix.length - 1; index >= 0; index -= 1) {
+    if (DEFINITE_NON_SMILES_SEPARATOR.test(prefix[index]!)) {
+      return prefix.slice(0, index + 1);
+    }
+  }
+  return "";
 }

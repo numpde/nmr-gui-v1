@@ -105,7 +105,11 @@ export function SmilesBrowserTools({
       {candidates === undefined ? (
         <p>SMILES-like text can only be detected in UTF-8 text results.</p>
       ) : candidates.values.length === 0 ? (
-        <p>No SMILES-like text detected.</p>
+        <p>
+          {candidates.truncated
+            ? "No SMILES-like text detected in the bounded search."
+            : "No SMILES-like text detected."}
+        </p>
       ) : (
         <>
           <p>
@@ -151,7 +155,8 @@ export function SmilesBrowserTools({
               <div className="smiles-candidate-notes">
                 {candidates.truncated ? (
                   <p className="message-hint">
-                    More candidates were detected but are not listed.
+                    Candidate search was limited; the full result may contain
+                    more SMILES-like text.
                   </p>
                 ) : null}
                 {currentPreparation === undefined ||

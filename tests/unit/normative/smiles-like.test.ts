@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   findSmilesLikeCandidates,
-  MAX_LISTED_SMILES_CANDIDATES
+  SMILES_CANDIDATE_OCCURRENCE_LIMIT,
+  SMILES_DISCOVERY_CODE_UNIT_LIMIT
 } from "../../../src/features/workspace/result-presentation/smiles-like";
 
 describe("SMILES-like result postprocessing", () => {
@@ -63,22 +64,43 @@ describe("SMILES-like result postprocessing", () => {
 
   it("bounds occurrences without claiming the remainder was inspected", () => {
     const candidates = Array.from(
-      { length: MAX_LISTED_SMILES_CANDIDATES + 1 },
+      { length: SMILES_CANDIDATE_OCCURRENCE_LIMIT + 1 },
       () => "C1CCCCC1"
     ).join(" ");
 
     const result = findSmilesLikeCandidates(candidates);
 
-    expect(result.values).toHaveLength(MAX_LISTED_SMILES_CANDIDATES);
+    expect(result.values).toHaveLength(SMILES_CANDIDATE_OCCURRENCE_LIMIT);
     expect(result.truncated).toBe(true);
   });
 
-  it.each([0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1])(
-    "rejects an invalid candidate limit %s",
-    (limit) => {
-      expect(() => findSmilesLikeCandidates("C1CCCCC1", limit)).toThrow(
-        "SMILES candidate limit must be a positive safe integer."
-      );
+  it("bounds source scanning while retaining candidates inside the boundary", () => {
+    const boundaryCandidate = "C1CCCCC1";
+    expect(findSmilesLikeCandidates(
+      " ".repeat(
+        SMILES_DISCOVERY_CODE_UNIT_LIMIT - boundaryCandidate.length
+      ) + boundaryCandidate
+    )).toEqual({ values: [boundaryCandidate], truncated: false });
+
+    const prefix = "Candidate C1CCCCC1 ";
+    const result = findSmilesLikeCandidates(
+      prefix + "x".repeat(SMILES_DISCOVERY_CODE_UNIT_LIMIT) + " N#CCCC"
+    );
+
+    expect(result).toEqual({ values: ["C1CCCCC1"], truncated: true });
+  });
+
+  it.each(["C1CCC-C", "C1CCC%12CC"])(
+    "does not admit a token split by the source boundary: %s",
+    (crossingCandidate) => {
+      const text = " ".repeat(
+        SMILES_DISCOVERY_CODE_UNIT_LIMIT - 5
+      ) + crossingCandidate;
+
+      expect(findSmilesLikeCandidates(text)).toEqual({
+        values: [],
+        truncated: true
+      });
     }
   );
 });

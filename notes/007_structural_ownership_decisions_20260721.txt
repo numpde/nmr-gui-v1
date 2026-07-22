@@ -341,3 +341,13 @@ workflow, including input rejected before signing. The editor therefore does
 not mirror request identity. Unsaved editing remains local as a draft plus the
 remote value where editing began; remote-conflict feedback is derived, and a
 clean editor follows newly loaded Job descriptions.
+
+2026-07-22: Browser SMILES discovery has its own work boundary
+----------------------------------------------------------------
+
+SMILES discovery searches original decoded result text, independently of the
+escaped preview, but only within a fixed source budget. A truncated source is
+cut back to a definite non-SMILES separator so partial tokens cannot become
+candidates.
+Discovery and Worker preparation share one occurrence ceiling; preparation's
+per-candidate, aggregate, timeout, and depiction limits remain separate costs.
