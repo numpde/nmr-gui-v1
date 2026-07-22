@@ -474,3 +474,48 @@ The standards references are W3C Content Security Policy Level 3 section 6.8.3,
 directives' fallback through `style-src` to `default-src`, and section 5.5,
 "Report a violation" (https://www.w3.org/TR/CSP3/#report-violation), which
 queues the violation event after the JavaScript task responsible for it.
+
+2026-07-22: Browser rendering owns molecule visual references
+---------------------------------------------------------------
+
+This decision supersedes the earlier no-browser approval, fixture-update, and
+renderer-viewBox reference decisions. Resvg fallback geometry is no longer a
+visual authority.
+
+`tests/e2e/fixtures/molecule-structure/cases.json` is the sole case-to-SMILES
+catalog. The runner supplies one catalog value through the isolated fixture
+page's query string; the page renders the application component directly and
+does not enumerate or reimplement cases. The checked-in PNGs are the sole
+approved historical visual baseline. Chromium loading the production fixture
+through nginx is the sole source of candidate raster bytes. The
+`tests/depiction-references/update` lane is the sole writer, and it must observe
+`X-Nmr-Gui-Topology: web` before writing under the sibling `references/`
+directory, while the catalog remains read-only. Updating references writes
+candidates; human review and a commit approve them, with Git preserving the
+prior images until then.
+
+The writer captures the depiction SVG's actual production CSS box at device
+scale one and requires it to be at least 960 pixels wide. Browser canvas downsampling
+derives the 960, 480, 240, 120, 60, and 30 pixel comparison pyramid from that
+one render. These are multiple inspection scales of one production layout, not
+six alternate component layouts.
+
+Historical approval and runtime parity are separate proofs. Chromium/web alone
+compares the six-scale rendering pyramid with the approved baseline. In each
+exercised engine, one browser instance renders the same production
+`MoleculeStructure` component from the Vite fixture and the production web
+fixture, verifies their distinct topology headers, and requires their decoded
+pixels to be identical for every catalog case under the fixed test rendering
+conditions. Browser engines may rasterize the same SVG differently, so the
+test neither weakens thresholds for cross-engine comparison nor creates a
+separate reference authority for each engine.
+
+Pixel similarity alone does not prove that required glyphs remain visible. For
+the applicable regression cases, each exercised engine therefore proves that
+the defining boron or charge glyph affects rendered pixels; it proves the same
+for atom labels in every case. Chromium/web also proves that removing the
+labels exceeds the approved reference thresholds. `tests/image-difference.ts`
+owns the metric formulas, the browser runner owns the thresholds, and unit
+tests verify formula bounds and scale behavior. The separate production-nginx
+CSP probe continues to prove policy enforcement; the visual test does not
+duplicate that protocol proof.

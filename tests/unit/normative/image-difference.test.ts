@@ -4,7 +4,7 @@ import {
   type ImageDifferenceMetric,
   normalizedMeanAbsoluteError,
   normalizedRmse
-} from "../helpers/image-difference";
+} from "../../image-difference";
 
 // Rounded mid-quantiles of N(0, 2²) across sixteen equal-probability bins.
 const ROUNDED_GAUSSIAN_QUANTILES = [

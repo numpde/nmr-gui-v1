@@ -1,0 +1,47 @@
+services:
+  vite:
+    image: ${NPM_DEPS_IMAGE:?missing_NPM_DEPS_IMAGE}
+    pull_policy: never
+    user: "65532:65532"
+    working_dir: /app
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      HOME: /tmp/npm-home
+    volumes:
+      - type: bind
+        source: ../../app/package.json
+        target: /app/package.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app/package-lock.json
+        target: /app/package-lock.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app/src
+        target: /app/src
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app/tsconfig.json
+        target: /app/tsconfig.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app/vite.config.ts
+        target: /app/vite.config.ts
+        read_only: true
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+      - /app/node_modules/.vite-temp:size=64m,uid=65532,gid=65532,mode=0700,noexec,nosuid,nodev

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { depictSmiles } from "../../../src/features/workspace/result-presentation/smiles-depiction-runtime";
 import { SMILES_DEPICTION_FONT } from "../../../src/features/workspace/result-presentation/smiles-depiction-font";
+import DEPICTION_CASES from "../../e2e/fixtures/molecule-structure/cases.json";
 
 describe("SMILES depiction adapter", () => {
   afterEach(() => {
@@ -42,7 +43,7 @@ describe("SMILES depiction adapter", () => {
     const target = svgElement("svg");
 
     expect(depictSmiles(
-      "CC1(C)OB(c2ccc3c2cccc3)OC1(C)C(Nc1ccccc1C=O)=O",
+      DEPICTION_CASES["boron-regression"],
       target
     )).toBe("drawn");
 

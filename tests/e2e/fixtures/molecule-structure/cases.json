@@ -1,0 +1,5 @@
+{
+  "boron-regression": "CC1(C)OB(c2ccc3c2cccc3)OC1(C)C(Nc1ccccc1C=O)=O",
+  "stereochemical-center": "N[C@@H](C)C(=O)O",
+  "positive-formal-charge": "C[N+](C)(C)C"
+}
