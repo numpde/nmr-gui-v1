@@ -79,9 +79,13 @@ for (const [name, browserType] of Object.entries({ chromium, firefox, webkit }))
       await page.waitForFunction(() => globalThis.__cspViolations.some(
         (event) => event.effectiveDirective.startsWith("style-src")
       ));
-      assert.ok((await styleViolations(page)).every(
-        (event) => event.disposition === "enforce"
-      ));
+      const attachedViolations = await styleViolations(page);
+      for (const directive of ["style-src-elem", "style-src-attr"]) {
+        assert.ok(attachedViolations.some((event) =>
+          event.disposition === "enforce" &&
+          event.effectiveDirective === directive
+        ));
+      }
       assert.equal(
         await page.evaluate(() => getComputedStyle(globalThis.__attachedProbe).fill),
         "rgb(0, 128, 0)"
@@ -123,6 +127,8 @@ for (const [name, browserType] of Object.entries({ chromium, firefox, webkit }))
       }, SVG_NS);
       await flushCspEvents(page);
       const detachedViolations = await styleViolations(page);
+      // The style attribute was assigned while detached. Requiring an enforcing
+      // attribute violation here proves that post-render cleanup is too late.
       assert.ok(detachedViolations.some((event) =>
         event.disposition === "enforce" &&
         event.effectiveDirective === "style-src-attr"

@@ -67,7 +67,9 @@ export function depictSmiles(
 
 /**
  * Recheck the dependency build's CSS-to-attribute projection before exposing
- * renderer-authored DOM.
+ * renderer-authored DOM. Rejection prevents unsafe markup from entering the
+ * page; it cannot undo a CSP violation caused while the renderer built the
+ * detached SVG, so the dependency patch owns prevention.
  */
 function requireCspSafeDepiction(svg: SVGSVGElement): void {
   if (svg.querySelector("style, [style]") !== null || svg.hasAttribute("style")) {

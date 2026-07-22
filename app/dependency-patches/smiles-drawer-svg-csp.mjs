@@ -22,8 +22,10 @@ if (packageMetadata.version !== "2.4.1") {
 }
 
 // The GUI admits only molecule SVGs with scale=0, no debug overlay, and no
-// weights. Replace the two inline-CSS mechanisms on that path with equivalent
-// SVG presentation attributes so the strict production CSP remains effective.
+// weights. Real browsers report `style-src-attr` as soon as SmilesDrawer sets a
+// style attribute, even while the SVG is detached; sanitizing the returned SVG
+// cannot undo that violation. Rewrite both inline-CSS mechanisms before this
+// dependency executes, using equivalent native SVG presentation attributes.
 await replaceExactly(
   "src/SvgWrapper.js",
   `        // Create styles here as text measurement is done before constructSvg
