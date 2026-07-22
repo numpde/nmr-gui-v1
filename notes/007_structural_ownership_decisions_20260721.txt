@@ -213,3 +213,12 @@ preference. It is removed rather than kept as another diagnostics lifecycle.
 Reusable redaction remains independently tested. Fatal configuration failure
 before the Workspace exists may still use `console.error`; request workflows do
 not write diagnostic records to the browser console.
+
+2026-07-22: Result actions admit only result-owned state
+--------------------------------------------------------
+
+Analysis-result refresh, pagination, and reads depend on the current Job scope
+and their own published request targets and lifecycles. A concurrent Jobs-list
+refresh does not disable those actions while pending: it retains the selected
+Job and owns a separate signed read. Presentation does not add a broader global
+busy policy that the result command boundary neither knows nor enforces.

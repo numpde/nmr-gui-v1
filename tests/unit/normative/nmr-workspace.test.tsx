@@ -6350,6 +6350,87 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByRole("region", { name: "Result content" })).toBeTruthy();
   });
 
+  it("keeps published result reads available during a Jobs refresh", async () => {
+    const user = userEvent.setup();
+    const listedJob = jobItem("job:first");
+    const listedResult = {
+      analysisResultRef: testAnalysisResultRef("a".repeat(64)),
+      providerRef: testProviderRef("provider:one"),
+      resultSchemaId: testResultSchemaId("nmr.result.v1"),
+      resultFingerprint: FINGERPRINT,
+      resultByteLength: 7,
+      createdAt: "2026-07-13T10:00:00Z"
+    };
+    let finishJobRefresh!: (result: JobListResult) => void;
+    const runJobList = vi
+      .fn<() => Promise<JobListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [listedJob])
+      })
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        finishJobRefresh = resolve;
+      }));
+    const runJobAnalysisResultList = vi.fn(
+      async (): Promise<JobAnalysisResultListResult> => ({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
+          jobRef: TEST_JOB_REFS.first,
+          results: [listedResult],
+          nextCursor: null
+        }
+      })
+    );
+    const runJobAnalysisResultRead = vi.fn(
+      async (): Promise<JobAnalysisResultReadResult> => ({
+        status: "network-error",
+        message: "Read attempted."
+      })
+    );
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobAnalysisResultList,
+      runJobAnalysisResultRead
+    }} />);
+
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await screen.findByLabelText(/job:first/));
+    const open = await screen.findByRole("button", { name: /View result/ });
+    const listJobs = screen.getByRole("button", { name: "List jobs" });
+    await user.click(listJobs);
+    await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
+
+    expect(listJobs.getAttribute("aria-busy")).toBe("true");
+    expect((open as HTMLButtonElement).disabled).toBe(false);
+    await user.click(open);
+    await waitFor(() => expect(runJobAnalysisResultRead).toHaveBeenCalledOnce());
+    expect(runJobAnalysisResultRead).toHaveBeenCalledWith(
+      expect.objectContaining({
+        signedRequest: expect.objectContaining({
+          method: "GET",
+          url: `https://api.example.test/v1/jobs/job:first/analysis-results/${listedResult.analysisResultRef}`
+        })
+      }),
+      expect.objectContaining({
+        jobRef: TEST_JOB_REFS.first,
+        analysisResultRef: listedResult.analysisResultRef
+      })
+    );
+
+    finishJobRefresh({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [listedJob])
+    });
+    await waitFor(() => {
+      expect(listJobs.getAttribute("aria-busy")).toBeNull();
+    });
+  });
+
   it("aborts and suppresses stale result discovery after selecting another Job", async () => {
     const user = userEvent.setup();
     const resultResolvers: Array<(

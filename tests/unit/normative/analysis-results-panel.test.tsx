@@ -22,8 +22,7 @@ import {
   AnalysisResultsPanel
 } from "../../../src/features/workspace/AnalysisResultsPanel";
 import {
-  type AnalysisResultListState,
-  type AnalysisResultReadState
+  type AnalysisResultListState
 } from "../../../src/features/workspace/analysis-result-state";
 import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
 
@@ -116,7 +115,6 @@ describe("AnalysisResultsPanel", () => {
         currentJobScope={undefined}
         listState={{ status: "idle" }}
         readState={{ status: "idle" }}
-        disabled={false}
         {...handlers}
         onRefresh={onRefresh}
       />
@@ -137,7 +135,6 @@ describe("AnalysisResultsPanel", () => {
         currentJobScope={JOB_SCOPE}
         listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [], nextCursor: null }}
         readState={{ status: "idle" }}
-        disabled={false}
         {...handlers}
       />
     );
@@ -161,7 +158,6 @@ describe("AnalysisResultsPanel", () => {
           message: "Results page failed."
         }}
         readState={{ status: "idle" }}
-        disabled={false}
         {...handlers}
         onLoadMore={onLoadMore}
       />
@@ -190,7 +186,6 @@ describe("AnalysisResultsPanel", () => {
           nextCursor: testAnalysisResultListCursor("page_two")
         }}
         readState={{ status: "idle" }}
-        disabled={false}
         {...handlers}
         onOpen={onOpen}
       />
@@ -208,7 +203,6 @@ describe("AnalysisResultsPanel", () => {
           loadingCursor: testAnalysisResultListCursor("page_two")
         }}
         readState={{ status: "idle" }}
-        disabled={false}
         {...handlers}
         onOpen={onOpen}
       />
@@ -232,7 +226,6 @@ describe("AnalysisResultsPanel", () => {
         currentJobScope={JOB_SCOPE}
         listState={{ status: "running", ...JOB_SCOPE, cursorHistory: [], results: [item] }}
         readState={{ status: "idle" }}
-        disabled={false}
         {...handlers}
         onOpen={onOpen}
       />
@@ -255,7 +248,6 @@ describe("AnalysisResultsPanel", () => {
         currentJobScope={JOB_SCOPE}
         listState={{ status: "error", cause: "request-failure", ...JOB_SCOPE, cursorHistory: [], results: [], message: "Refresh failed." }}
         readState={{ status: "idle" }}
-        disabled={false}
         {...handlers}
       />
     );
@@ -282,7 +274,6 @@ describe("AnalysisResultsPanel", () => {
           message: "Results page failed."
         }}
         readState={{ status: "idle" }}
-        disabled={false}
         {...handlers}
         onRefresh={onRefresh}
         onLoadMore={onLoadMore}
@@ -305,7 +296,6 @@ describe("AnalysisResultsPanel", () => {
         currentJobScope={JOB_SCOPE}
         listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
         readState={{ status: "error", ...JOB_SCOPE, item, message: "Read failed." }}
-        disabled={false}
         {...handlers}
         onOpen={onOpen}
       />
@@ -334,7 +324,6 @@ describe("AnalysisResultsPanel", () => {
           item,
           message: "Read failed."
         }}
-        disabled={false}
         {...handlers}
         onOpen={onOpen}
       />
@@ -345,51 +334,6 @@ describe("AnalysisResultsPanel", () => {
       screen.queryByRole("button", { name: "Retry selected result" })
     ).toBeNull();
     expect(onOpen).not.toHaveBeenCalled();
-  });
-
-  it("holds failed-read recovery while the selected Job is revalidated", async () => {
-    const user = userEvent.setup();
-    const onOpen = vi.fn();
-    const props = {
-      currentJobScope: JOB_SCOPE,
-      listState: {
-        status: "success",
-        ...JOB_SCOPE,
-        cursorHistory: [],
-        results: [item],
-        nextCursor: null
-      } satisfies AnalysisResultListState,
-      readState: {
-        status: "error",
-        ...JOB_SCOPE,
-        item,
-        message: "Read failed."
-      } satisfies AnalysisResultReadState,
-      ...handlers,
-      onOpen
-    };
-    const { rerender } = render(
-      <AnalysisResultsPanel {...props} disabled />
-    );
-    const retry = screen.getByRole("button", {
-      name: "Retry selected result"
-    }) as HTMLButtonElement;
-    const alert = screen.getByRole("alert");
-    expect(document.activeElement).toBe(alert);
-    expect(retry.disabled).toBe(true);
-    await user.click(retry);
-    expect(onOpen).not.toHaveBeenCalled();
-
-    rerender(<AnalysisResultsPanel {...props} disabled={false} />);
-    const enabledRetry = screen.getByRole("button", {
-      name: "Retry selected result"
-    }) as HTMLButtonElement;
-    expect(enabledRetry).toBe(retry);
-    expect(screen.getByRole("alert")).toBe(alert);
-    expect(document.activeElement).toBe(alert);
-    expect(enabledRetry.disabled).toBe(false);
-    await user.click(enabledRetry);
-    expect(onOpen).toHaveBeenCalledWith({ scope: JOB_SCOPE, item });
   });
 
   it("focuses a completed read when its initiating control still owns focus", async () => {
@@ -404,7 +348,6 @@ describe("AnalysisResultsPanel", () => {
         results: [item],
         nextCursor: null
       } satisfies AnalysisResultListState,
-      disabled: false,
       onOpen,
       onRefresh: handlers.onRefresh,
       onLoadMore: handlers.onLoadMore
@@ -442,7 +385,6 @@ describe("AnalysisResultsPanel", () => {
         results: [item],
         nextCursor: null
       } satisfies AnalysisResultListState,
-      disabled: false,
       ...handlers
     };
     const { rerender } = render(
@@ -476,7 +418,6 @@ describe("AnalysisResultsPanel", () => {
         currentJobScope={JOB_SCOPE}
         listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
         readState={{ status: "success", ...JOB_SCOPE, response }}
-        disabled={false}
         {...handlers}
       />
     );
@@ -524,7 +465,6 @@ describe("AnalysisResultsPanel", () => {
           ...JOB_SCOPE,
           response: readSuccess(new TextEncoder().encode(canonicalText))
         }}
-        disabled={false}
         {...handlers}
       />
     );
@@ -602,7 +542,6 @@ describe("AnalysisResultsPanel", () => {
           ...JOB_SCOPE,
           response: readSuccess(new TextEncoder().encode(resultText))
         }}
-        disabled={false}
         {...handlers}
       />
     );
@@ -646,7 +585,6 @@ describe("AnalysisResultsPanel", () => {
         ...JOB_SCOPE,
         response: readSuccess(new TextEncoder().encode(resultText))
       },
-      disabled: false,
       ...handlers
     });
     const { rerender } = render(
@@ -681,7 +619,6 @@ describe("AnalysisResultsPanel", () => {
           ...JOB_SCOPE,
           response: readSuccess(new TextEncoder().encode("C1CCCCC1 N#CCCC"))
         }}
-        disabled={false}
         {...handlers}
       />
     );
@@ -706,7 +643,6 @@ describe("AnalysisResultsPanel", () => {
             `Candidate ${UNPARSED_SMILES}`
           ))
         }}
-        disabled={false}
         {...handlers}
       />
     );
@@ -735,7 +671,6 @@ describe("AnalysisResultsPanel", () => {
           ...JOB_SCOPE,
           response: readSuccess(new TextEncoder().encode("Candidate C1CCCCC1"))
         }}
-        disabled={false}
         {...handlers}
       />
     );
@@ -767,7 +702,6 @@ describe("AnalysisResultsPanel", () => {
           ...JOB_SCOPE,
           response: readSuccess(new TextEncoder().encode(oversized))
         }}
-        disabled={false}
         {...handlers}
       />
     );
@@ -788,7 +722,6 @@ describe("AnalysisResultsPanel", () => {
         currentJobScope={JOB_SCOPE}
         listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
         readState={{ status: "success", ...JOB_SCOPE, response: readSuccess(new Uint8Array([0xff, 0x00])) }}
-        disabled={false}
         {...handlers}
       />
     );
@@ -823,7 +756,6 @@ describe("AnalysisResultsPanel", () => {
         results: [item],
         nextCursor: null
       } satisfies AnalysisResultListState,
-      disabled: false,
       ...handlers
     };
     const { rerender } = render(
@@ -884,7 +816,6 @@ describe("AnalysisResultsPanel", () => {
           ...JOB_SCOPE,
           response: readSuccess(new Uint8Array([0xff, 0x00]))
         }}
-        disabled={false}
         {...handlers}
       />
     );
@@ -914,7 +845,6 @@ describe("AnalysisResultsPanel", () => {
           ...JOB_SCOPE,
           response: readSuccess(new Uint8Array([0xff, 0x00]))
         }}
-        disabled={false}
         {...handlers}
       />
     );
@@ -938,7 +868,6 @@ describe("AnalysisResultsPanel", () => {
           ...JOB_SCOPE,
           response: readSuccess(new TextEncoder().encode("plain result text"))
         }}
-        disabled={false}
         {...handlers}
       />
     );

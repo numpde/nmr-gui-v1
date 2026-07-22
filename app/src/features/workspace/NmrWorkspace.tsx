@@ -4350,7 +4350,6 @@ function WorkspacePanel({
         currentJobScope={currentJobScope}
         listState={analysisResults}
         readState={analysisResultRead}
-        disabled={jobList.status === "running"}
         onRefresh={onRefreshResults}
         onLoadMore={onLoadMoreResults}
         onOpen={onOpenResult}
