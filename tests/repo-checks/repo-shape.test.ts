@@ -718,6 +718,7 @@ describe("repository shape", () => {
       "npm-deps.shared-egress.yml",
       "npm-deps.update-package-lock.yml",
       "shared-edge.yml",
+      "tests.depiction-fixtures-update.yml",
       "tests.prod-shaped.yml",
       "tests.repo-checks.yml",
       "tests.unit.yml",
@@ -779,6 +780,7 @@ describe("repository shape", () => {
       "tests/repo-checks",
       "tests/unit",
       "tests/unit/adversarial",
+      "tests/unit/fixtures",
       "tests/unit/helpers",
       "tests/unit/known_risks",
       "tests/unit/normative"
@@ -787,9 +789,10 @@ describe("repository shape", () => {
     for (const relativePath of walk("tests")) {
       if (statSync(repoPath(relativePath)).isDirectory()) {
         expect(
-          allowedTestDirectories,
+          allowedTestDirectories.includes(relativePath) ||
+            relativePath.startsWith("tests/unit/fixtures/"),
           `${relativePath} must be an allowed materialized test directory`
-        ).toContain(relativePath);
+        ).toBe(true);
         expect(
           walk(relativePath).some((childPath) =>
             statSync(repoPath(childPath)).isFile()
@@ -957,6 +960,7 @@ describe("repository shape", () => {
       "api-contract/check-from-api-repo",
       "tests",
       "tests/unit",
+      "tests/depiction-fixtures/update",
       "tests/repo-checks",
       "tests/browser",
       "tests/integration-runtime",
@@ -1461,6 +1465,10 @@ describe("repository shape", () => {
         "docker/compose/npm-deps.build-from-package-lock.yml",
         "${NPM_DEPS_BUILD_CONTEXT:?missing_NPM_DEPS_BUILD_CONTEXT}:/out"
       ],
+      [
+        "docker/compose/tests.depiction-fixtures-update.yml",
+        "../../tests/unit/fixtures/molecule-structure:/app/tests/unit/fixtures/molecule-structure"
+      ]
     ]);
     for (const relativePath of walk("docker/compose")) {
       if (!relativePath.endsWith(".yml")) {

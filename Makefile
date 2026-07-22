@@ -98,6 +98,8 @@ NPM_DEPS_UPDATE_COMPOSE := $(DOCKER_COMPOSE) \
 TESTS_UNIT_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(TESTS_UNIT_PROJECT) \
 	-f docker/compose/tests.unit.yml
+TESTS_DEPICTION_FIXTURES_COMPOSE := $(TESTS_UNIT_COMPOSE) \
+	-f docker/compose/tests.depiction-fixtures-update.yml
 TESTS_REPO_CHECKS_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(TESTS_REPO_CHECKS_PROJECT) \
 	-f docker/compose/tests.repo-checks.yml
@@ -152,7 +154,7 @@ INTEGRATION_CHECK_TARGETS := \
 # Keep public aggregate targets folder-shaped. `make tests` means the tests/
 # inventory; deploy-image checks stay explicit so operators can see when a
 # target builds or runs production-like containers.
-.PHONY: tests tests/unit tests/repo-checks tests/browser tests/integration-runtime
+.PHONY: tests tests/unit tests/depiction-fixtures/update tests/repo-checks tests/browser tests/integration-runtime
 .PHONY: dev/up dev/down dev/solo/up dev/solo/down
 .PHONY: web/image/build-from-source web/deployment-images/prune web/test/runtime web/up web/down
 .PHONY: _web/image/build-from-source _web/admitted-images/prune _web/test/runtime _tests/browser
@@ -168,7 +170,7 @@ INTEGRATION_CHECK_TARGETS := \
 .PHONY: api-contract/update-from-api-repo api-contract/check-from-api-repo
 .PHONY: _npm-deps/update-package-lock __npm-deps/update-package-lock _npm-deps/image/build-from-package-lock
 .PHONY: _npm-deps/image/ensure-built-from-package-lock _npm-deps/images/prune
-.PHONY: _tests/unit _tests/repo-checks
+.PHONY: _tests/unit _tests/depiction-fixtures/update _tests/repo-checks
 .PHONY: _integration/dev-local/up-with-npm-lock _integration/dev-local/up
 .PHONY: _integration/dev/up-with-npm-lock _integration/dev/up
 .PHONY: _dev/run _dev/start _dev/down _dev/down-final
@@ -205,6 +207,7 @@ help:
 		'Validation:' \
 		'  make tests                                   Run unit and repository checks.' \
 		'  make tests/unit                              Typecheck the app and run unit tests.' \
+		'  make tests/depiction-fixtures/update         Regenerate approved molecule images.' \
 		'  make tests/repo-checks                       Run repository posture checks.' \
 		'  make tests/browser                           Exercise production CSP in Chromium, Firefox, and WebKit.' \
 		'  make tests/integration-runtime               Rehearse all edge-wizard lanes on Docker.' \
@@ -227,8 +230,8 @@ docker/base-images/pull:
 	done
 
 guard-non-root-host-writes:
-	@# The lockfile update lane writes into the checkout. Keep those writes
-	@# owned by the invoking user so Docker does not leave root-owned repo files.
+	@# Checkout maintenance lanes write as the invoking user so they cannot
+	@# leave root-owned repository files behind.
 	@case "$(LOCAL_UID)" in ''|0|*[!0-9]*) \
 		printf '%s\n' 'LOCAL_UID must be a positive decimal host uid.' >&2; \
 		exit 2; \
@@ -846,6 +849,15 @@ _tests/unit:
 	@$(ENSURE_NPM_DEPS_IMAGE); \
 	API_CONTRACT_SOURCE_DIR="$(CURDIR)/api-contract" \
 		$(FINAL_IMAGE_ENV) $(TESTS_UNIT_COMPOSE) run --rm --no-deps unit-tests
+
+tests/depiction-fixtures/update: guard-npm-deps-build-fingerprint-valid guard-non-root-host-writes
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/depiction-fixtures/update)
+
+_tests/depiction-fixtures/update:
+	@$(ENSURE_NPM_DEPS_IMAGE); \
+	$(COMPOSE_HOST_IDENTITY) API_CONTRACT_SOURCE_DIR="$(CURDIR)/api-contract" \
+		$(FINAL_IMAGE_ENV) $(TESTS_DEPICTION_FIXTURES_COMPOSE) \
+			run --rm --no-deps unit-tests
 
 tests/repo-checks: guard-reviewed-top-level runtime/compose/check guard-npm-deps-build-fingerprint-valid
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/repo-checks)

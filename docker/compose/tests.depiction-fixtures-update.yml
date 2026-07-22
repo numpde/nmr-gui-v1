@@ -1,0 +1,21 @@
+services:
+  unit-tests:
+    read_only: true
+    user: "${LOCAL_UID:?missing_LOCAL_UID}:${LOCAL_GID:?missing_LOCAL_GID}"
+    environment:
+      UPDATE_MOLECULE_FIXTURES: "1"
+    command:
+      - npm
+      - exec
+      - --
+      - vitest
+      - run
+      - --config
+      - vite.config.ts
+      - tests/unit/normative/molecule-structure-approval.test.tsx
+    volumes:
+      - type: bind
+        source: ../../tests/unit/fixtures/molecule-structure
+        target: /app/tests/unit/fixtures/molecule-structure
+        bind:
+          create_host_path: false

@@ -4,8 +4,10 @@
  */
 import SmilesDrawer from "smiles-drawer";
 
+import { SMILES_DEPICTION_FONT } from "./smiles-depiction-font";
+import { SMILES_DEPICTION_VIEWPORT } from "./smiles-depiction-viewport";
+
 const MAX_DEPICTABLE_SMILES_CODE_UNITS = 1_024;
-const DEPICTION_FONT_FAMILY = "Arial, Helvetica, sans-serif";
 const DEPICTION_FONT_SIZE_PT = 11;
 const DEPICTION_SUBSCRIPT_SIZE_PT = 3;
 const SVG_NUMBER = "[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[-+]?\\d+)?";
@@ -44,11 +46,11 @@ export function depictSmiles(
     return "parser-rejected";
   }
   const drawer = new SmilesDrawer.SvgDrawer({
-    width: 480,
-    height: 300,
+    width: SMILES_DEPICTION_VIEWPORT.width,
+    height: SMILES_DEPICTION_VIEWPORT.height,
     scale: 0,
     debug: false,
-    fontFamily: DEPICTION_FONT_FAMILY,
+    fontFamily: SMILES_DEPICTION_FONT.family,
     fontSizeLarge: DEPICTION_FONT_SIZE_PT,
     fontSizeSmall: DEPICTION_SUBSCRIPT_SIZE_PT
   });
@@ -77,7 +79,7 @@ function requireCspSafeDepiction(svg: SVGSVGElement): void {
   }
   for (const label of svg.querySelectorAll(".element")) {
     if (
-      label.getAttribute("font-family") !== DEPICTION_FONT_FAMILY ||
+      label.getAttribute("font-family") !== SMILES_DEPICTION_FONT.family ||
       label.getAttribute("font-size") !== `${DEPICTION_FONT_SIZE_PT}pt` ||
       SVG_TRANSLATION_RE.test(
         label.parentElement?.getAttribute("transform") ?? ""
@@ -88,7 +90,7 @@ function requireCspSafeDepiction(svg: SVGSVGElement): void {
   }
   for (const subscript of svg.querySelectorAll(".sub")) {
     if (
-      subscript.getAttribute("font-family") !== DEPICTION_FONT_FAMILY ||
+      subscript.getAttribute("font-family") !== SMILES_DEPICTION_FONT.family ||
       subscript.getAttribute("font-size") !== `${DEPICTION_SUBSCRIPT_SIZE_PT}pt`
     ) {
       throw new Error("SmilesDrawer returned an unformatted atom subscript.");

@@ -1,0 +1,126 @@
+// @vitest-environment jsdom
+import { readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+import { Resvg } from "@resvg/resvg-js";
+import { cleanup, render, waitFor } from "@testing-library/react";
+import { PNG } from "pngjs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { MoleculeStructure } from "../../../src/features/workspace/result-presentation/MoleculeStructure";
+import { SMILES_DEPICTION_FONT } from "../../../src/features/workspace/result-presentation/smiles-depiction-font";
+import { SMILES_DEPICTION_VIEWPORT } from "../../../src/features/workspace/result-presentation/smiles-depiction-viewport";
+import { normalizedRmse } from "../helpers/image-difference";
+
+vi.mock(
+  "../../../src/features/workspace/result-presentation/smiles-depiction-font",
+  async (importOriginal) => ({
+    ...await importOriginal<typeof import(
+      "../../../src/features/workspace/result-presentation/smiles-depiction-font"
+    )>(),
+    loadSmilesDepictionFont: vi.fn(async () => {})
+  })
+);
+
+const FIXTURE_ROOT = path.resolve(
+  "tests/unit/fixtures/molecule-structure"
+);
+const REFERENCE_FONT = path.resolve(
+  `.${SMILES_DEPICTION_FONT.browserUrl}`
+);
+const UPDATE_FIXTURES = process.env.UPDATE_MOLECULE_FIXTURES === "1";
+const REFERENCE_WIDTH = SMILES_DEPICTION_VIEWPORT.width;
+
+const CASES: readonly Readonly<{
+  id: string;
+  smiles: string;
+  maximumNormalizedRmse: number;
+}>[] = [
+  {
+    id: "boron-regression",
+    smiles: "CC1(C)OB(c2ccc3c2cccc3)OC1(C)C(Nc1ccccc1C=O)=O",
+    maximumNormalizedRmse: 0.01
+  }
+];
+
+beforeEach(() => {
+  // jsdom has no text-measurement canvas; approve the renderer's fallback geometry.
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+});
+
+afterEach(cleanup);
+
+describe("MoleculeStructure approved no-browser depictions", () => {
+  for (const fixture of CASES) {
+    it(`${fixture.id} at ${REFERENCE_WIDTH}px`, async () => {
+      const { container } = render(
+        <MoleculeStructure smiles={fixture.smiles} />
+      );
+      const depiction = container.querySelector("svg[role=img]");
+      expect(depiction).toBeInstanceOf(SVGSVGElement);
+      await waitFor(() => {
+        expect(depiction?.getAttribute("aria-busy")).toBe("false");
+      });
+      expect(depiction?.childElementCount).toBeGreaterThan(0);
+      expect(depiction?.querySelector(".element")?.textContent?.length)
+        .toBeGreaterThan(0);
+
+      const standalone = depiction!.cloneNode(true) as SVGSVGElement;
+      standalone.setAttribute(
+        "width",
+        String(SMILES_DEPICTION_VIEWPORT.width)
+      );
+      standalone.setAttribute(
+        "height",
+        String(SMILES_DEPICTION_VIEWPORT.height)
+      );
+      const image = renderReference(standalone);
+      expect([image.width, image.height]).toEqual([
+        SMILES_DEPICTION_VIEWPORT.width,
+        SMILES_DEPICTION_VIEWPORT.height
+      ]);
+      const withoutLabels = standalone.cloneNode(true) as SVGSVGElement;
+      for (const label of withoutLabels.querySelectorAll(".element")) {
+        label.remove();
+      }
+      expect(normalizedRmse(
+        image.pixels,
+        renderReference(withoutLabels).pixels
+      )).toBeGreaterThan(fixture.maximumNormalizedRmse);
+      const fixturePath = path.join(
+        FIXTURE_ROOT,
+        fixture.id,
+        `${REFERENCE_WIDTH}.png`
+      );
+      if (UPDATE_FIXTURES) {
+        writeFileSync(fixturePath, image.asPng());
+        return;
+      }
+
+      const expected = PNG.sync.read(readFileSync(fixturePath));
+      expect([expected.width, expected.height]).toEqual([
+        image.width,
+        image.height
+      ]);
+      expect(
+        normalizedRmse(expected.data, image.pixels),
+        `${fixture.id} at ${REFERENCE_WIDTH}px: normalized RMSE`
+      ).toBeLessThanOrEqual(fixture.maximumNormalizedRmse);
+    });
+  }
+});
+
+function renderReference(svg: SVGSVGElement) {
+  return new Resvg(
+    new XMLSerializer().serializeToString(svg),
+    {
+      background: "white",
+      font: {
+        defaultFontFamily: "Inter",
+        fontFiles: [REFERENCE_FONT],
+        loadSystemFonts: false,
+        sansSerifFamily: "Inter"
+      }
+    }
+  ).render();
+}
