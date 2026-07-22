@@ -4,17 +4,13 @@ import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 import { isWellFormedUnicode, utf8ByteLength } from "../protocol/unicode";
 
-import {
-  createNmrApiTopologyHeaderContract,
-  type NmrApiTopologyHeaderContract
-} from "./nmr-api-topology-header";
+import { NMR_API_TOPOLOGY_HEADER_NAME } from "./nmr-api-topology-header";
+
 import {
   readPublicStringExclusionContract,
   readPublicStringSchemaContract,
   readPublicStringShape,
-  PUBLIC_CONTRACT_SOURCE,
   type PublicApiOperation,
-  type PublicContractSource,
   type PublicStringExclusionContract,
   type PublicStringSchemaContract
 } from "./public-contract-source";
@@ -69,6 +65,7 @@ export type ProblemResponseContractIssue =
   | "body"
   | "cache-control"
   | "content-type"
+  | "nmr-api-topology"
   | "request-id";
 
 export type ProblemResponseEvidence = Readonly<{
@@ -79,13 +76,9 @@ export type ProblemResponseEvidence = Readonly<{
 
 /** Keep transport decoding scoped to the exact operation being executed. */
 export function createOperationProblemResponseContract(
-  operation: PublicApiOperation,
-  source: PublicContractSource = PUBLIC_CONTRACT_SOURCE
+  operation: PublicApiOperation
 ): ProblemResponseContract {
-  const shape = readAdmittedProblemResponseShape(
-    operation,
-    createNmrApiTopologyHeaderContract(source)
-  );
+  const shape = readAdmittedProblemResponseShape(operation);
   return Object.freeze({
     cacheControl: shape.cacheControl,
     contentType: shape.contentType,
@@ -276,15 +269,14 @@ function problemFromInformativeJson(
 }
 
 function readAdmittedProblemResponseShape(
-  operation: PublicApiOperation,
-  topologyHeader: NmrApiTopologyHeaderContract
+  operation: PublicApiOperation
 ): AdmittedProblemResponseShape {
   const admitted = !isRecord(operation.responses)
     ? [undefined]
     : Object.entries(operation.responses)
       .filter(([status]) => !/^2[0-9]{2}$/.test(status))
       .map(([status, response]) => /^[45][0-9]{2}$/.test(status)
-        ? readInlineProblemResponse(status, response, topologyHeader)
+        ? readInlineProblemResponse(status, response)
         : undefined);
   if (admitted.length === 0 || admitted.some((item) => item === undefined)) {
     throw incompatibleProblemContract();
@@ -334,8 +326,7 @@ type InlineProblemResponse = Readonly<{
 
 function readInlineProblemResponse(
   statusText: string,
-  value: unknown,
-  topologyHeader: NmrApiTopologyHeaderContract
+  value: unknown
 ): InlineProblemResponse | undefined {
   if (!/^[45][0-9]{2}$/.test(statusText) || !isRecord(value)) return undefined;
   const status = Number(statusText);
@@ -347,11 +338,10 @@ function readInlineProblemResponse(
     !isRecord(headers) ||
     !hasExactKeys(headers, [
       "Cache-Control",
-      "Nmr-Api-Topology",
+      NMR_API_TOPOLOGY_HEADER_NAME,
       "X-Request-ID"
     ]) ||
     !isNoStoreHeader(headers["Cache-Control"]) ||
-    !topologyHeader.admitsRef(headers["Nmr-Api-Topology"]) ||
     !isRecord(headers["X-Request-ID"]) ||
     !isRecord(headers["X-Request-ID"].schema) ||
     !isRecord(content) ||

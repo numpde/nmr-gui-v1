@@ -287,3 +287,14 @@ cancellation and stale asynchronous work. The developer request ledger alone
 owns request run identifiers and its handoff listener records stopped waiting.
 Mutation state does not mirror that diagnostic identity or wrap its workflow
 in a second state object.
+
+2026-07-22: Declared responses own routed-topology evidence
+------------------------------------------------------------
+
+Each admitted operation derives both its declared response statuses and valid
+`Nmr-Api-Topology` values from the rendered OpenAPI artifact. The shared signed
+transport enforces that contract on received responses. A declared success
+without valid topology evidence is malformed; a declared Problem retains its
+useful evidence and reports the topology defect. An undeclared edge response
+does not inherit an API-route requirement it never promised. The GUI keeps no
+parallel list of deployment topology names.

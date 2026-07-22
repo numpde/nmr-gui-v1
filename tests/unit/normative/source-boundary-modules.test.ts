@@ -23,7 +23,10 @@ import {
 import {
   createOperationProblemResponseContract
 } from "../../../src/api/problem-response";
-import { createNmrApiTopologyHeaderContract } from "../../../src/api/nmr-api-topology-header";
+import {
+  createNmrApiTopologyHeaderContract,
+  createNmrApiTopologyResponseContract
+} from "../../../src/api/nmr-api-topology-header";
 import {
   clonePublicApiContractSnapshot,
   createPublicContractSource,
@@ -370,7 +373,7 @@ describe("source boundary modules", () => {
     const source = createPublicContractSource(document);
     const operation = source.getOperation("/v1/jobs", "post");
     if (operation === undefined) throw new Error("Missing Job-create operation.");
-    const contract = createOperationProblemResponseContract(operation, source);
+    const contract = createOperationProblemResponseContract(operation);
     expect(Object.isFrozen(contract)).toBe(true);
     expect(Object.isFrozen(source.getOperation("/v1/jobs", "post"))).toBe(true);
     const decoded = contract.decode(
@@ -402,7 +405,7 @@ describe("source boundary modules", () => {
     const source = createPublicContractSource(document);
     const operation = source.getOperation("/v1/jobs", "post");
     if (operation === undefined) throw new Error("Missing Job-create operation.");
-    expect(() => createOperationProblemResponseContract(operation, source)).toThrow(
+    expect(() => createOperationProblemResponseContract(operation)).toThrow(
       "API contract Problem responses must keep their reviewed status-partitioned shapes."
     );
   });
@@ -417,8 +420,59 @@ describe("source boundary modules", () => {
     const source = createPublicContractSource(document);
     const operation = source.getOperation("/v1/jobs", "post");
     if (operation === undefined) throw new Error("Missing Job-create operation.");
-    expect(() => createOperationProblemResponseContract(operation, source))
+    expect(() => createNmrApiTopologyResponseContract(operation, source))
       .toThrow("NmrApiTopology header must publish a required string enum");
+  });
+
+  it("derives topology values and declared response coverage from one operation", () => {
+    const document = clonedComponentDocument();
+    const header = document.components.headers.NmrApiTopology as {
+      schema: { enum: unknown[] };
+    };
+    header.schema.enum = ["Blue"];
+    const source = createPublicContractSource(document);
+    const operation = source.getOperation("/v1/jobs", "post");
+    if (operation === undefined) throw new Error("Missing Job-create operation.");
+
+    const topology = createNmrApiTopologyResponseContract(operation, source);
+    expect(topology.admits(201, "Blue")).toBe(true);
+    expect(topology.admits(201, "blue")).toBe(false);
+    const undeclaredStatus = [200, 201, 202, 204, 400, 401, 403, 404, 409, 422, 431, 500, 502, 503]
+      .find((status) => !Object.hasOwn(operation.responses ?? {}, String(status)));
+    if (undeclaredStatus === undefined) {
+      throw new Error("The topology test needs one undeclared response status.");
+    }
+    expect(topology.admits(undeclaredStatus, null)).toBe(true);
+
+    const response = operationResponse(document, "/v1/jobs", "post", "201");
+    delete (response.headers as Record<string, unknown>)["Nmr-Api-Topology"];
+    const driftedSource = createPublicContractSource(document);
+    const driftedOperation = driftedSource.getOperation("/v1/jobs", "post");
+    if (driftedOperation === undefined) {
+      throw new Error("Missing drifted Job-create operation.");
+    }
+    expect(() => createNmrApiTopologyResponseContract(
+      driftedOperation,
+      driftedSource
+    )).toThrow("publish NmrApiTopology on every declared response");
+
+    const nonConcreteDocument = clonedComponentDocument();
+    const nonConcreteRawOperation = contractOperation(
+      nonConcreteDocument,
+      "/v1/jobs",
+      "post"
+    );
+    const responses = nonConcreteRawOperation.responses as Record<string, unknown>;
+    responses.default = responses["500"];
+    const nonConcreteSource = createPublicContractSource(nonConcreteDocument);
+    const nonConcreteOperation = nonConcreteSource.getOperation("/v1/jobs", "post");
+    if (nonConcreteOperation === undefined) {
+      throw new Error("Missing non-concrete Job-create operation.");
+    }
+    expect(() => createNmrApiTopologyResponseContract(
+      nonConcreteOperation,
+      nonConcreteSource
+    )).toThrow("must use concrete HTTP status codes");
   });
 
   it("accepts only bounded visible-ASCII Problem request identifiers", () => {

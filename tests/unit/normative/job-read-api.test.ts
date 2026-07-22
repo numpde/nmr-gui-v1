@@ -8,6 +8,7 @@ import {
   type SignedJobReadRequest
 } from "../../../src/api/job-read";
 import { requireJobRef } from "../../../src/api/job-ref";
+import { publicApiResponse } from "../helpers/public-api-response";
 import { signedTestGet } from "../helpers/signed-request";
 
 const API_CLIENT = createApiClient({ nmrApiOrigin: "https://api.example.test" });
@@ -34,7 +35,7 @@ function request(): SignedJobReadRequest {
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
+  return publicApiResponse(JSON.stringify(body), {
     status,
     headers: {
       "cache-control": "no-store",
@@ -114,7 +115,7 @@ describe("Job-read API", () => {
   });
 
   it("rejects duplicate response members", async () => {
-    const response = new Response(
+    const response = publicApiResponse(
       `{"schema_id":${JSON.stringify(JOB_READ_RESPONSE_SCHEMA_ID)},"job":${JSON.stringify(JOB)},"job":${JSON.stringify(JOB)},"specification":"submitted input"}`,
       {
         status: 200,
@@ -194,7 +195,7 @@ describe("Job-read API", () => {
   });
 
   it("preserves signed-read authentication failure classification", async () => {
-    const response = new Response(
+    const response = publicApiResponse(
       JSON.stringify({
         type: "urn:nmr-api:problem:authentication-failed",
         title: "Authentication failed",
@@ -218,7 +219,7 @@ describe("Job-read API", () => {
   it.each([403, 404])(
     "preserves HTTP %s as an ordinary Problem result",
     async (status) => {
-      const response = new Response(
+      const response = publicApiResponse(
         JSON.stringify({
           type: "urn:nmr-api:problem:job-unavailable",
           title: "Job unavailable",

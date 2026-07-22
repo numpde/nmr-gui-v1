@@ -1,9 +1,6 @@
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
 
-import {
-  NMR_API_TOPOLOGY_HEADER_CONTRACT,
-  type NmrApiTopologyHeaderContract
-} from "./nmr-api-topology-header";
+import { NMR_API_TOPOLOGY_HEADER_NAME } from "./nmr-api-topology-header";
 
 export function isStandardJsonSuccessResponse(
   response: unknown,
@@ -28,15 +25,13 @@ export function isStandardJsonSuccessResponse(
 
 export function hasStandardNoStoreHeaders(
   value: unknown,
-  additionalNames: readonly string[] = [],
-  topologyHeader: NmrApiTopologyHeaderContract =
-    NMR_API_TOPOLOGY_HEADER_CONTRACT
+  additionalNames: readonly string[] = []
 ): value is Record<string, unknown> {
   if (
     !isRecord(value) ||
     !hasExactKeys(value, [
       "Cache-Control",
-      "Nmr-Api-Topology",
+      NMR_API_TOPOLOGY_HEADER_NAME,
       ...additionalNames
     ])
   ) return false;
@@ -46,6 +41,5 @@ export function hasStandardNoStoreHeaders(
     isRecord(cacheControl.schema) &&
     hasExactKeys(cacheControl.schema, ["const", "type"]) &&
     cacheControl.schema.type === "string" &&
-    cacheControl.schema.const === "no-store" &&
-    topologyHeader.admitsRef(value["Nmr-Api-Topology"]);
+    cacheControl.schema.const === "no-store";
 }

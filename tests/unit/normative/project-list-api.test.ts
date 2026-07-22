@@ -8,6 +8,7 @@ import {
   type SignedProjectListRequest
 } from "../../../src/api/project-list";
 import { testProjectListCursor } from "../helpers/list-cursor-token";
+import { publicApiResponse } from "../helpers/public-api-response";
 import { signedTestGet } from "../helpers/signed-request";
 
 const apiClient = createApiClient({ nmrApiOrigin: "https://api.example.test" });
@@ -35,7 +36,7 @@ describe("project-list API boundary", () => {
     });
     expect(url).toBe("https://api.example.test/v1/projects?limit=10&cursor=next");
     const fetchImpl = vi.fn(async () =>
-      new Response(body(), {
+      publicApiResponse(body(), {
         status: 200,
         headers: { "content-type": "application/json", "cache-control": "no-store" }
       })
@@ -67,7 +68,7 @@ describe("project-list API boundary", () => {
       runProjectList(
         await signedTestGet("https://api.example.test/v1/projects?limit=1"),
         vi.fn(async () =>
-          new Response(responseBody, {
+          publicApiResponse(responseBody, {
             status: 200,
             headers: { "content-type": "application/json", "cache-control": "no-store" }
           })
@@ -117,7 +118,7 @@ describe("project-list API boundary", () => {
   ])("rejects malformed success: %s", async (_name, responseBody) => {
     const fetchImpl = vi.fn(
       async () =>
-        new Response(responseBody, {
+        publicApiResponse(responseBody, {
           status: 200,
           headers: { "content-type": "application/json", "cache-control": "no-store" }
         })
@@ -133,7 +134,7 @@ describe("project-list API boundary", () => {
     const response = (status: number, title: string) =>
       vi.fn(
         async () =>
-          new Response(JSON.stringify({
+          publicApiResponse(JSON.stringify({
             status,
             title,
             type: `urn:nmr-api:problem:test-${status}`,
@@ -177,7 +178,7 @@ describe("project-list API boundary", () => {
     try {
       await expect(runProjectList(
         request(),
-        vi.fn(async () => new Response(responseBody, {
+        vi.fn(async () => publicApiResponse(responseBody, {
           status: 200,
           headers: { "content-type": "application/json", "cache-control": "no-store" }
         }))

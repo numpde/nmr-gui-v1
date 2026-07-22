@@ -1,5 +1,6 @@
 import { analysisKindRef, projectRef } from "../helpers/public-api-refs";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { publicApiResponse } from "../helpers/public-api-response";
 
 import { createApiClient } from "../../../src/api/client";
 import {
@@ -131,7 +132,7 @@ describe("job-create API transport", () => {
       vi.fn(() => new Promise<Response>((resolve) => { release = resolve; }))
     );
     signedRequest.expectedActorRef = "principal:other";
-    release(new Response(validJobCreateResponse(), {
+    release(publicApiResponse(validJobCreateResponse(), {
       status: 201,
       headers: { "content-type": "application/json", "cache-control": "no-store" }
     }));
@@ -212,7 +213,7 @@ describe("job-create API transport", () => {
     const request = await signedJobCreateRequest();
     const fetchImpl = vi.fn(
       async () =>
-        new Response(validJobCreateResponse(), {
+        publicApiResponse(validJobCreateResponse(), {
           status: 201,
           headers: { "content-type": "application/json", "cache-control": "no-store" }
         })
@@ -253,7 +254,7 @@ describe("job-create API transport", () => {
     const signal = new AbortController().signal;
     const fetchImpl = vi.fn(
       async () =>
-        new Response(validJobCreateResponse(), {
+        publicApiResponse(validJobCreateResponse(), {
           status: 201,
           headers: { "content-type": "application/json", "cache-control": "no-store" }
         })
@@ -335,7 +336,7 @@ describe("job-create API transport", () => {
   ])("decodes the public JobCreateResponseV1 shape for %s", async (status, replayed) => {
     const fetchImpl = vi.fn(
       async () =>
-        new Response(validJobCreateResponse({ replayed }), {
+        publicApiResponse(validJobCreateResponse({ replayed }), {
           status,
           headers: { "content-type": "application/json", "cache-control": "no-store" }
         })
@@ -364,7 +365,7 @@ describe("job-create API transport", () => {
   });
 
   it("keeps a mismatched specification fingerprint unconfirmed", async () => {
-    const response = new Response(validJobCreateResponse({
+    const response = publicApiResponse(validJobCreateResponse({
       specification_fingerprint: `sha256:${"0".repeat(64)}`
     }), {
       status: 201,
@@ -388,7 +389,7 @@ describe("job-create API transport", () => {
       '"replayed":false',
       '"replayed":true,"replayed":false'
     );
-    const response = new Response(ambiguous, {
+    const response = publicApiResponse(ambiguous, {
       status: 201,
       headers: {
         "content-type": "application/json",
@@ -414,7 +415,7 @@ describe("job-create API transport", () => {
   }) => {
     const request = await signedJobCreateRequest();
     const fetchImpl = vi.fn(async () =>
-      new Response(validJobCreateResponse({ replayed }), {
+      publicApiResponse(validJobCreateResponse({ replayed }), {
         status: httpStatus,
         headers: {
           "content-type": "application/json",
@@ -448,7 +449,7 @@ describe("job-create API transport", () => {
     try {
       await expect(runJobCreate(
         request,
-        vi.fn(async () => new Response(validJobCreateResponse(), {
+        vi.fn(async () => publicApiResponse(validJobCreateResponse(), {
           status: 201,
           headers: { "content-type": "application/json", "cache-control": "no-store" }
         }))
@@ -466,7 +467,7 @@ describe("job-create API transport", () => {
     try {
       await expect(runJobCreate(
         request,
-        vi.fn(async () => new Response(
+        vi.fn(async () => publicApiResponse(
           validJobCreateResponse({ actor_ref: "principal:other" }),
           {
             status: 201,
@@ -490,7 +491,7 @@ describe("job-create API transport", () => {
   it("accepts API-rendered fractional created_at timestamps", async () => {
     const fetchImpl = vi.fn(
       async () =>
-        new Response(
+        publicApiResponse(
           validJobCreateResponse({ created_at: "2026-07-09T12:00:00.123456Z" }),
           {
             status: 201,
@@ -550,7 +551,7 @@ describe("job-create API transport", () => {
   ])("keeps malformed 2xx JSON retryable as an ambiguous outcome: %s", async (_name, body) => {
     const fetchImpl = vi.fn(
       async () =>
-        new Response(body, {
+        publicApiResponse(body, {
           status: 201,
           headers: { "content-type": "application/json", "cache-control": "no-store" }
         })
@@ -569,7 +570,7 @@ describe("job-create API transport", () => {
   it.each([
     [
       "wrong media type",
-      () => new Response(validJobCreateResponse(), {
+      () => publicApiResponse(validJobCreateResponse(), {
         status: 201,
         headers: { "content-type": "text/html" }
       }),
@@ -577,7 +578,7 @@ describe("job-create API transport", () => {
     ],
     [
       "invalid UTF-8",
-      () => new Response(
+      () => publicApiResponse(
         invalidUtf8Json(validJobCreateResponse({ actor_ref: "principal:~" })),
         {
           status: 201,
@@ -597,8 +598,27 @@ describe("job-create API transport", () => {
     });
   });
 
+  it("keeps a success without routed-topology evidence retryable", async () => {
+    const response = new Response(validJobCreateResponse(), {
+      status: 201,
+      headers: {
+        "content-type": "application/json",
+        "cache-control": "no-store"
+      }
+    });
+
+    await expect(
+      runJobCreate(await signedJobCreateRequest(), vi.fn(async () => response))
+    ).resolves.toEqual({
+      status: "unconfirmed",
+      cause: "malformed-success",
+      httpStatus: 201,
+      message: "The API returned HTTP 201, but the receipt did not identify a valid routed API topology; acceptance is unconfirmed. Retry the same submission."
+    });
+  });
+
   it("keeps a corrupt non-success response definitive", async () => {
-    const response = new Response(
+    const response = publicApiResponse(
       invalidUtf8Json('{"status":401,"title":"Invalid ~ signature"}'),
       {
         status: 401,
@@ -618,7 +638,7 @@ describe("job-create API transport", () => {
   });
 
   it("keeps an oversized server-error response unconfirmed", async () => {
-    const response = new Response(new ReadableStream(), {
+    const response = publicApiResponse(new ReadableStream(), {
       status: 503,
       headers: {
         "content-type": "application/problem+json",
@@ -643,7 +663,7 @@ describe("job-create API transport", () => {
   it.each([404, 422, 500, 503])(
     "keeps unpublished response status %s unconfirmed",
     async (httpStatus) => {
-      const response = new Response(
+      const response = publicApiResponse(
         JSON.stringify({
           status: httpStatus,
           title: "No definitive outcome",
@@ -680,7 +700,7 @@ describe("job-create API transport", () => {
   it.each([202, 204, 206, 299])(
     "keeps unpublished success status %s unconfirmed",
     async (httpStatus) => {
-      const response = new Response(
+      const response = publicApiResponse(
         httpStatus === 204 ? null : validJobCreateResponse(),
         {
           status: httpStatus,
@@ -706,7 +726,7 @@ describe("job-create API transport", () => {
   ])("rejects replay/status mismatches for HTTP %s", async (status, replayed) => {
     const fetchImpl = vi.fn(
       async () =>
-        new Response(validJobCreateResponse({ replayed }), {
+        publicApiResponse(validJobCreateResponse({ replayed }), {
           status,
           headers: { "content-type": "application/json", "cache-control": "no-store" }
         })
@@ -725,7 +745,7 @@ describe("job-create API transport", () => {
   it("preserves authentication failure and authorization denial", async () => {
     const authFailure = vi.fn(
       async () =>
-        new Response(JSON.stringify({
+        publicApiResponse(JSON.stringify({
           status: 401,
           title: "Request authentication failed",
           type: "urn:nmr-api:problem:authentication-failed",
@@ -738,7 +758,7 @@ describe("job-create API transport", () => {
     );
     const authorizationDenied = vi.fn(
       async () =>
-        new Response(
+        publicApiResponse(
           JSON.stringify({
             status: 403,
             title: "Authorization denied",
@@ -779,7 +799,7 @@ describe("job-create API transport", () => {
   it("keeps server errors and network failures unconfirmed without leaking request details", async () => {
     const serverProblem = vi.fn(
       async () =>
-        new Response("<h1>bad gateway</h1>", {
+        publicApiResponse("<h1>bad gateway</h1>", {
           status: 502,
           headers: { "content-type": "text/html" }
         })
@@ -811,7 +831,7 @@ describe("job-create API transport", () => {
   });
 
   it("maps successful response body rejection to the existing network error", async () => {
-    const response = new Response(new ReadableStream({
+    const response = publicApiResponse(new ReadableStream({
       start(controller) {
         controller.error(new Error("body read failed"));
       }
@@ -831,7 +851,7 @@ describe("job-create API transport", () => {
   });
 
   it("treats an oversized success response as an ambiguous submission", async () => {
-    const response = new Response(new ReadableStream(), {
+    const response = publicApiResponse(new ReadableStream(), {
       status: 201,
       headers: {
         "content-type": "application/json",
@@ -880,7 +900,7 @@ describe("job-create API transport", () => {
     const controller = new AbortController();
     const abort = new DOMException("The operation was aborted.", "AbortError");
     const fetchImpl = vi.fn(async (_input: string | URL | Request, init?: RequestInit) =>
-      new Response(new ReadableStream({
+      publicApiResponse(new ReadableStream({
         start(streamController) {
           init?.signal?.addEventListener(
             "abort",

@@ -12,6 +12,7 @@ import {
   type SignedJobListRequest
 } from "../../../src/api/job-list";
 import { testJobListCursor } from "../helpers/list-cursor-token";
+import { publicApiResponse } from "../helpers/public-api-response";
 import { signedTestGet } from "../helpers/signed-request";
 
 const apiClient = createApiClient({
@@ -83,7 +84,7 @@ describe("job-list API transport", () => {
     );
     const fetchImpl = vi.fn(
       async () =>
-        new Response(validJobListResponse(), {
+        publicApiResponse(validJobListResponse(), {
           status: 200,
           headers: { "content-type": "application/json", "cache-control": "no-store" }
         })
@@ -152,7 +153,7 @@ describe("job-list API transport", () => {
   it("decodes the usable public JobListResponseV1 shape for UI use", async () => {
     const fetchImpl = vi.fn(
       async () =>
-        new Response(validJobListResponse({ next_cursor: null }), {
+        publicApiResponse(validJobListResponse({ next_cursor: null }), {
           status: 200,
           headers: { "content-type": "application/json", "cache-control": "no-store" }
         })
@@ -194,7 +195,7 @@ describe("job-list API transport", () => {
   it("derives response correlation from the actual signed URL", async () => {
     const fetchImpl = vi.fn(
       async () =>
-        new Response(
+        publicApiResponse(
           validJobListResponse({
             project_ref: "project:beta",
             jobs: [jobSnapshot(1, "project:beta")]
@@ -270,7 +271,7 @@ describe("job-list API transport", () => {
   ])("rejects a success page exceeding %s", async (_name, query, count) => {
     const fetchImpl = vi.fn(
       async () =>
-        new Response(
+        publicApiResponse(
           validJobListResponse({
             jobs: Array.from({ length: count }, (_, index) =>
               jobSnapshot(index + 1)
@@ -545,7 +546,7 @@ describe("job-list API transport", () => {
   ])("returns an explicit problem for malformed 2xx JSON: %s", async (_name, body) => {
     const fetchImpl = vi.fn(
       async () =>
-        new Response(body, {
+        publicApiResponse(body, {
           status: 200,
           headers: { "content-type": "application/json", "cache-control": "no-store" }
         })
@@ -566,14 +567,14 @@ describe("job-list API transport", () => {
   it.each([
     [
       "wrong media type",
-      () => new Response(validJobListResponse(), {
+      () => publicApiResponse(validJobListResponse(), {
         status: 200,
         headers: { "content-type": "text/html" }
       })
     ],
     [
       "invalid UTF-8",
-      () => new Response(
+      () => publicApiResponse(
         invalidUtf8Json(validJobListResponse({
           jobs: [{ ...jobSnapshot(1), actor_ref: "principal:~" }]
         })),
@@ -596,7 +597,7 @@ describe("job-list API transport", () => {
   it("distinguishes authentication failure from authorization denial", async () => {
     const authFailure = vi.fn(
       async () =>
-        new Response(
+        publicApiResponse(
           JSON.stringify({
             status: 401,
             title: "Request authentication failed",
@@ -612,7 +613,7 @@ describe("job-list API transport", () => {
     );
     const authorizationDenied = vi.fn(
       async () =>
-        new Response(
+        publicApiResponse(
           JSON.stringify({
             status: 403,
             title: "Authorization denied",
@@ -658,7 +659,7 @@ describe("job-list API transport", () => {
   it("classifies generic API problems and network errors without over-classifying", async () => {
     const serverProblem = vi.fn(
       async () =>
-        new Response("<h1>bad gateway</h1>", {
+        publicApiResponse("<h1>bad gateway</h1>", {
           status: 502,
           headers: { "content-type": "text/html" }
         })
@@ -687,7 +688,7 @@ describe("job-list API transport", () => {
   });
 
   it("maps successful response body rejection to the existing network error", async () => {
-    const response = new Response(new ReadableStream({
+    const response = publicApiResponse(new ReadableStream({
       start(controller) {
         controller.error(new Error("body read failed"));
       }
@@ -733,7 +734,7 @@ describe("job-list API transport", () => {
     const controller = new AbortController();
     const abort = new DOMException("The operation was aborted.", "AbortError");
     const fetchImpl = vi.fn(async (_input: string | URL | Request, init?: RequestInit) =>
-      new Response(new ReadableStream({
+      publicApiResponse(new ReadableStream({
         start(streamController) {
           init?.signal?.addEventListener(
             "abort",

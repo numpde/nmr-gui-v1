@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { publicApiResponse } from "../helpers/public-api-response";
 
 import { createApiClient } from "../../../src/api/client";
 import {
@@ -68,7 +69,7 @@ function expectedJob(overrides: Record<string, unknown> = {}) {
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
+  return publicApiResponse(JSON.stringify(body), {
     status,
     headers: {
       "cache-control": "no-store",

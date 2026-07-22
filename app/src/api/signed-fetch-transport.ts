@@ -15,6 +15,10 @@ import {
   type ProblemResponseContract,
   type ProblemResponseContractIssue
 } from "./problem-response";
+import {
+  NMR_API_TOPOLOGY_HEADER_NAME,
+  type NmrApiTopologyResponseContract
+} from "./nmr-api-topology-header";
 
 type SignedFetchRequestBase<Method extends NmrSignedRequestMethod> = Readonly<{
   signedRequest: Rfc9421SignedRequest<
@@ -67,7 +71,11 @@ export type SignedJsonFetchResult =
   | {
       kind: "malformed-response";
       httpStatus: number;
-      reason: "content-type" | "invalid-utf8" | "cache-control";
+      reason:
+        | "content-type"
+        | "invalid-utf8"
+        | "cache-control"
+        | "nmr-api-topology";
     }
   | { kind: "response-too-large"; httpStatus: number }
   | SignedFetchFailure;
@@ -83,6 +91,7 @@ export type SignedJsonFetchOperation<Method extends SignedFetchMethod> =
   Readonly<{
     method: Method;
     maxResponseBytes: number;
+    topologyResponse: NmrApiTopologyResponseContract;
     problemResponse: ProblemResponseContract;
   }>;
 
@@ -90,6 +99,7 @@ export type SignedNoContentFetchOperation<Method extends SignedFetchMethod> =
   Readonly<{
     method: Method;
     success: SignedNoContentSuccess;
+    topologyResponse: NmrApiTopologyResponseContract;
     problemResponse: ProblemResponseContract;
   }>;
 
@@ -98,7 +108,7 @@ export type SignedNoContentFetchResult =
   | {
       kind: "malformed-response";
       httpStatus: number;
-      reason: "status" | "content-type" | "cache-control";
+      reason: "status" | "content-type" | "cache-control" | "nmr-api-topology";
     }
   | SignedFetchFailure;
 
@@ -119,6 +129,7 @@ export async function executeSignedJsonFetch<Method extends SignedFetchMethod>(
     request,
     operation.method,
     { kind: "json", maxResponseBytes: operation.maxResponseBytes },
+    operation.topologyResponse,
     operation.problemResponse,
     fetchImpl
   );
@@ -135,6 +146,7 @@ export async function executeSignedNoContentFetch<Method extends SignedFetchMeth
     request,
     operation.method,
     operation.success,
+    operation.topologyResponse,
     operation.problemResponse,
     fetchImpl
   );
@@ -156,6 +168,7 @@ function executeSignedFetch(
   request: SignedFetchRequestBase<SignedFetchMethod>,
   expectedMethod: SignedFetchMethod,
   success: { kind: "json"; maxResponseBytes: number },
+  topologyResponse: NmrApiTopologyResponseContract,
   problemResponse: ProblemResponseContract,
   fetchImpl: typeof fetch
 ): Promise<SignedJsonFetchResult>;
@@ -163,6 +176,7 @@ function executeSignedFetch(
   request: SignedFetchRequestBase<SignedFetchMethod>,
   expectedMethod: SignedFetchMethod,
   success: SignedNoContentSuccess,
+  topologyResponse: NmrApiTopologyResponseContract,
   problemResponse: ProblemResponseContract,
   fetchImpl: typeof fetch
 ): Promise<SignedNoContentFetchResult>;
@@ -170,6 +184,7 @@ async function executeSignedFetch(
   request: SignedFetchRequestBase<SignedFetchMethod>,
   expectedMethod: SignedFetchMethod,
   success: SignedSuccessExpectation,
+  topologyResponse: NmrApiTopologyResponseContract,
   problemResponse: ProblemResponseContract,
   fetchImpl: typeof fetch
 ): Promise<SignedJsonFetchResult | SignedNoContentFetchResult> {
@@ -234,6 +249,7 @@ async function executeSignedFetch(
     const operation = performSignedFetch(
       admittedRequest,
       success,
+      topologyResponse,
       problemResponse,
       transportController.signal,
       fetchImpl,
@@ -369,6 +385,7 @@ export function assertSignedRequestApiOrigin(
 async function performSignedFetch(
   request: SignedFetchRequestSnapshot,
   success: SignedSuccessExpectation,
+  topologyResponse: NmrApiTopologyResponseContract,
   publicProblemContract: ProblemResponseContract,
   signal: AbortSignal,
   fetchImpl: typeof fetch,
@@ -401,6 +418,13 @@ async function performSignedFetch(
     }
     const problemContract = !response.ok ? publicProblemContract : null;
     const problemContractIssues: ProblemResponseContractIssue[] = [];
+    const admitsTopology = topologyResponse.admits(
+      response.status,
+      response.headers.get(NMR_API_TOPOLOGY_HEADER_NAME)
+    );
+    if (problemContract !== null && !admitsTopology) {
+      problemContractIssues.push("nmr-api-topology");
+    }
     if (
       problemContract !== null &&
       response.headers.get("cache-control") !== problemContract.cacheControl
@@ -457,6 +481,13 @@ async function performSignedFetch(
           reason: "cache-control"
         };
       }
+      if (!admitsTopology) {
+        return {
+          kind: "malformed-response",
+          httpStatus: response.status,
+          reason: "nmr-api-topology"
+        };
+      }
       return { kind: "no-content-response", httpStatus: success.httpStatus };
     }
     if (response.ok && !isJsonContentType(response.headers.get("content-type"))) {
@@ -473,6 +504,14 @@ async function performSignedFetch(
         kind: "malformed-response",
         httpStatus: response.status,
         reason: "cache-control"
+      };
+    }
+    if (response.ok && !admitsTopology) {
+      await response.body?.cancel().catch(() => undefined);
+      return {
+        kind: "malformed-response",
+        httpStatus: response.status,
+        reason: "nmr-api-topology"
       };
     }
     let bodyText: string;

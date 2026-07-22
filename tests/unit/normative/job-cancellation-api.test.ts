@@ -10,6 +10,7 @@ import {
   runJobCancellation
 } from "../../../src/api/job-cancellation";
 import { requireJobRef, type JobRef } from "../../../src/api/job-ref";
+import { publicApiResponse } from "../helpers/public-api-response";
 import { signedTestPost, signedTestPut } from "../helpers/signed-request";
 
 const JOB_REF = requireJobRef("test Job reference", "job:nmr-dev");
@@ -212,7 +213,7 @@ describe("Job cancellation API", () => {
       '"state":"cancelled"',
       '"state":"submitted","state":"cancelled"'
     );
-    const response = new Response(ambiguous, {
+    const response = publicApiResponse(ambiguous, {
       status: 201,
       headers: {
         "content-type": "application/json",
@@ -335,7 +336,7 @@ function cancellationResponse({
     jobRef,
     ...(requestFingerprint === undefined ? {} : { requestFingerprint })
   });
-  return new Response(
+  return publicApiResponse(
     JSON.stringify({
       schema_id: body.schemaId,
       actor_ref: body.actorRef,
@@ -361,7 +362,7 @@ function problemResponse(
   httpStatus: number,
   overrides: Readonly<{ title?: string; type?: string }> = {}
 ): Response {
-  return new Response(
+  return publicApiResponse(
     JSON.stringify({
       status: httpStatus,
       title: overrides.title ?? `Problem ${httpStatus}`,
