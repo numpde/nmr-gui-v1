@@ -5,7 +5,6 @@ const JOB_REF_PREFIX = "job:";
 declare const JOB_REF_TYPE: unique symbol;
 
 const JOB_REF_CONTRACT = requireBoundedPublicStringSchemaContract("JobRef");
-export const JOB_REF_PATTERN = JOB_REF_CONTRACT.pattern;
 
 export type JobRef = string & { readonly [JOB_REF_TYPE]: true };
 
