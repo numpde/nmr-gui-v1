@@ -564,6 +564,12 @@ h1 {
   border-radius: 6px;
 }
 
+.result-display {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
 .analysis-result-summary dl,
 .analysis-result-list details dl {
   display: grid;
@@ -711,7 +717,7 @@ h1 {
 
 .smiles-candidate-pane {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto;
   gap: 8px;
 }
 
@@ -804,7 +810,7 @@ h1 {
 
 .molecule-depiction {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   gap: 8px;
 }
 
@@ -869,12 +875,7 @@ h1 {
 }
 
 .molecule-depiction-placeholder {
-  grid-template-rows: auto minmax(0, 1fr);
-}
-
-.molecule-depiction-placeholder > p {
-  place-self: center;
-  text-align: center;
+  place-items: center;
 }
 
 .developer-panel {

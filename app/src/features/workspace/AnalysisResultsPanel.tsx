@@ -337,6 +337,7 @@ function ResultReadView({
       tabIndex={-1}
       role="group"
       aria-label="Result display"
+      className="result-display"
     >
       <FeatureErrorBoundary label="Result display">
         <ResultPresentation response={response} />
