@@ -3406,6 +3406,25 @@ export function NmrWorkspace({
           </p>
         ) : null}
       </section>
+      <section
+        className="workspace-panel workspace-panel-muted"
+        aria-label="API authentication"
+      >
+        <div className="workflow-actions">
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => void verifyAuthentication()}
+            disabled={authenticationVerification.status === "running"}
+            aria-busy={authenticationVerification.status === "running"}
+          >
+            Verify API authentication
+          </button>
+          <span role="status">
+            {authenticationVerificationMessage(authenticationVerification)}
+          </span>
+        </div>
+      </section>
       {tabLocalMutationRecovery ? (
         <p className="message-warning" role="alert">
           Unfinished mutation state exists only in this tab. Reloading or
@@ -3418,7 +3437,6 @@ export function NmrWorkspace({
         currentPrincipalRef={credential?.principalRef ?? null}
         currentProjectScope={currentProjectScope}
         currentJobScope={currentJobScope}
-        authenticationVerification={authenticationVerification}
         projectDiscovery={projectDiscovery}
         analysisKindDiscovery={analysisKindDiscovery}
         projectRef={projectRef}
@@ -3440,7 +3458,6 @@ export function NmrWorkspace({
         jobCreateObservationDecision={jobCreateObservationAdmission}
         credentialImportOpen={credentialImportOpen}
         developerRequestHistory={developerRequestHistory}
-        onVerifyAuthentication={() => void verifyAuthentication()}
         onProjectRefChange={selectDiscoveredProject}
         onAnalysisKindRefChange={selectAnalysisKind}
         onLoadProjects={() => {
@@ -3546,7 +3563,6 @@ function WorkspaceControls({
   currentPrincipalRef,
   currentProjectScope,
   currentJobScope,
-  authenticationVerification,
   projectDiscovery,
   analysisKindDiscovery,
   projectRef,
@@ -3568,7 +3584,6 @@ function WorkspaceControls({
   jobCreateObservationDecision,
   credentialImportOpen,
   developerRequestHistory,
-  onVerifyAuthentication,
   onProjectRefChange,
   onAnalysisKindRefChange,
   onLoadProjects,
@@ -3614,7 +3629,6 @@ function WorkspaceControls({
   currentPrincipalRef: string | null;
   currentProjectScope: ProjectRequestScope | undefined;
   currentJobScope: JobRequestScope | undefined;
-  authenticationVerification: AuthenticationVerificationState;
   projectDiscovery: ProjectDiscoveryState;
   analysisKindDiscovery: AnalysisKindDiscoveryState;
   projectRef: ProjectRef | null;
@@ -3636,7 +3650,6 @@ function WorkspaceControls({
   jobCreateObservationDecision: JobCreateObservationDecision;
   credentialImportOpen: boolean;
   developerRequestHistory: readonly DeveloperRequestHistoryEntry<DeveloperSnapshot>[];
-  onVerifyAuthentication: () => void;
   onProjectRefChange: (target: ProjectSelectionTarget) => void;
   onAnalysisKindRefChange: (target: AnalysisKindSelectionTarget) => void;
   onLoadProjects: () => void;
@@ -3845,20 +3858,6 @@ function WorkspaceControls({
 
   return (
     <div className="workspace-controls">
-      <div className="workflow-actions">
-        <button
-          type="button"
-          className="secondary-button"
-          onClick={onVerifyAuthentication}
-          disabled={authenticationVerification.status === "running"}
-          aria-busy={authenticationVerification.status === "running"}
-        >
-          Verify API authentication
-        </button>
-        <span role="status">
-          {authenticationVerificationMessage(authenticationVerification)}
-        </span>
-      </div>
       <section
         className="workspace-panel workspace-panel-muted"
         aria-label="Project scope"
