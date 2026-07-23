@@ -3792,7 +3792,6 @@ function WorkspacePanel({
   if (signingReadiness === "https-required") {
     return (
       <section className="preview-panel" aria-label="NMR workspace">
-        <h2>Workspace</h2>
         <p>Signed requests require an HTTPS API origin.</p>
       </section>
     );
@@ -3886,7 +3885,6 @@ function WorkspacePanel({
 
   return (
     <section className="preview-panel" aria-label="NMR workspace">
-      <h2>Workspace</h2>
       <div className="workflow-actions">
         <button
           type="button"
@@ -3904,10 +3902,10 @@ function WorkspacePanel({
       <section className="scope-panel" aria-label="Project scope">
         <div className="scope-heading">
           <div>
-            <h3>Project scope</h3>
+            <h3>Project</h3>
             <p>
               {frozenRecoveryProjectRef === null
-                ? "Choose once; job discovery and submission use the same project."
+                ? "Jobs and submissions use this project."
                 : "The unconfirmed submission keeps its original project while workspace scope is reset."}
             </p>
           </div>
@@ -4235,8 +4233,8 @@ function WorkspacePanel({
             className="selected-job-panel"
             aria-label="Selected Job details"
           >
-            <h3>Selected Job details</h3>
-            <p>Select a Job to inspect and manage it.</p>
+            <h3>Selected job</h3>
+            <p>Select a job.</p>
           </section>
         ) : (
           <SelectedJobDetails
@@ -4289,16 +4287,8 @@ function WorkspacePanel({
         <div className="developer-panel-body">
           <div className="developer-panel-explanation">
             <p>
-              This panel keeps redacted diagnostics for at most {DEVELOPER_REQUEST_HISTORY_LIMIT} signed
-              requests in this tab, newest first. An entry appears when a signed request is handed to
-              the API client.
-            </p>
-            <p>
-              Each JSON record identifies the GUI workflow, HTTP method, URL, and request headers.
-              Known secrets, authorization, and signature values are redacted. When available, the
-              outcome contains only an HTTP status and problem summary or a transport/client failure;
-              request and response bodies are never included. Request ages update live; hover one for
-              its exact start time. Reloading discards the history.
+              Up to {DEVELOPER_REQUEST_HISTORY_LIMIT} redacted signed-request records
+              are retained in this tab; request and response bodies are excluded.
             </p>
           </div>
           <label className="preview-block">
@@ -4935,11 +4925,7 @@ function JobLifecyclePanels({
         aria-label="Selected Job actions"
         tabIndex={-1}
       >
-        <h3>
-          {selectedJobSnapshot === null
-            ? "Selected Job actions"
-            : `Actions for ${selectedJobSnapshot.jobRef}`}
-        </h3>
+        <h3>Actions</h3>
         {selectedJobSnapshot === null ? (
           <p role="status">
             Choose a Job to inspect its lifecycle actions.
@@ -5522,7 +5508,7 @@ function SelectedJobDetails({
       className="selected-job-panel"
       aria-label="Selected Job details"
     >
-      <h3>Selected Job details</h3>
+      <h3>Selected job</h3>
       {selectedJob.observation === "retained" ? (
         <p className="message-warning" role="status">
           These details come from the previous successful Job list. Refresh

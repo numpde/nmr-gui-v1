@@ -115,9 +115,7 @@ export function SmilesBrowserTools({
       ) : (
         <>
           <p>
-            SMILES-like text detected. These comparisons and drawings are
-            generated in this browser; they do not validate the chemistry or
-            the result.
+            Browser-generated comparisons and drawings; not chemical validation.
           </p>
           <div className="smiles-postprocessing-layout">
             <section

@@ -238,13 +238,6 @@ h1 {
   display: grid;
   gap: 16px;
   max-width: 1040px;
-  border-top: 1px solid #c8d0d5;
-  padding-top: 24px;
-}
-
-.preview-panel h2 {
-  font-size: 1.25rem;
-  line-height: 1.2;
 }
 
 .preview-panel > .workflow-actions {
@@ -508,12 +501,6 @@ h1 {
   overflow-wrap: anywhere;
 }
 
-.selected-job-panel,
-.job-cancellation-panel {
-  padding-top: 12px;
-  border-top: 1px solid #d7dfe4;
-}
-
 .job-lifecycle-group {
   display: grid;
   gap: 10px;
@@ -708,10 +695,6 @@ h1 {
 .molecule-depiction {
   min-width: 0;
   height: clamp(18rem, 34vw, 24rem);
-  padding: 10px;
-  border: 1px solid #d8dfe3;
-  border-radius: 4px;
-  background: #ffffff;
   object-fit: contain;
 }
 

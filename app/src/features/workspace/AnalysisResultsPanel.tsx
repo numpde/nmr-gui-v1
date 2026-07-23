@@ -130,7 +130,7 @@ export function AnalysisResultsPanel({
     <section className="analysis-results-panel" aria-label="Analysis results">
       <div className="analysis-results-heading">
         <div>
-          <h3>Available results</h3>
+          <h3>Results</h3>
           <p id="analysis-results-scope-status">
             {identityConflictJobRef !== undefined
               ? <>
