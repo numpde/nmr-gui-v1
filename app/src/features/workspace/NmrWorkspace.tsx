@@ -5473,29 +5473,6 @@ function SelectedJobDetails({
           Jobs to confirm the current state.
         </p>
       ) : null}
-      {selectedJob.observation === "conflicted" ? (
-        <p className="message-error" role="alert">
-          Analysis input is unavailable because this Job was returned with
-          conflicting identity details.
-        </p>
-      ) : selectedJob.specification !== undefined ? (
-        <div className="preview-block">
-          <textarea
-            readOnly
-            aria-label="Selected Job analysis input"
-            value={selectedJob.specification}
-          />
-        </div>
-      ) : relevantRead?.status === "error" ? (
-        <div className="workflow-actions">
-          <p className="message-error" role="alert">{relevantRead.message}</p>
-          <button type="button" className="secondary-button" onClick={onRead}>
-            Try loading analysis input again
-          </button>
-        </div>
-      ) : (
-        <p className="message-hint" role="status">Loading analysis input.</p>
-      )}
       <div className="job-description-editor">
             <div className="preview-block">
               <textarea
@@ -5576,6 +5553,29 @@ function SelectedJobDetails({
               ) : null}
             </div>
       </div>
+      {selectedJob.observation === "conflicted" ? (
+        <p className="message-error" role="alert">
+          Analysis input is unavailable because this Job was returned with
+          conflicting identity details.
+        </p>
+      ) : selectedJob.specification !== undefined ? (
+        <div className="preview-block">
+          <textarea
+            readOnly
+            aria-label="Selected Job analysis input"
+            value={selectedJob.specification}
+          />
+        </div>
+      ) : relevantRead?.status === "error" ? (
+        <div className="workflow-actions">
+          <p className="message-error" role="alert">{relevantRead.message}</p>
+          <button type="button" className="secondary-button" onClick={onRead}>
+            Try loading analysis input again
+          </button>
+        </div>
+      ) : (
+        <p className="message-hint" role="status">Loading analysis input.</p>
+      )}
       <dl className="preview-facts">
             <div><dt>Job reference</dt><dd>{snapshot.jobRef}</dd></div>
             <div><dt>Job lifecycle</dt><dd>{jobStateLabel(snapshot.state)}</dd></div>

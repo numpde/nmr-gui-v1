@@ -3288,12 +3288,23 @@ describe("NMR workspace credential and signed workflows", () => {
     const details = screen.getByRole("region", { name: "Selected Job details" });
     expect(selected.getAttribute("aria-controls")).toBe(details.id);
     expect(within(details).getByText("job:first")).toBeTruthy();
-    expect((within(details).getByLabelText(
+    const selectedDescription = within(details).getByLabelText(
       "Human description"
-    ) as HTMLTextAreaElement).value).toBe("Proton reference calculation");
-    expect((within(details).getByLabelText(
+    ) as HTMLTextAreaElement;
+    const selectedInput = within(details).getByLabelText(
       "Selected Job analysis input"
-    ) as HTMLTextAreaElement).value).toBe(specification);
+    ) as HTMLTextAreaElement;
+    expect(selectedDescription.value).toBe("Proton reference calculation");
+    expect(selectedInput.value).toBe(specification);
+    const createJob = screen.getByRole("region", { name: "Create job" });
+    const createDescription = within(createJob).getByLabelText("Job description");
+    const createInput = within(createJob).getByLabelText("Analysis input");
+    const createOrder = createDescription.compareDocumentPosition(createInput);
+    const selectedOrder = selectedDescription.compareDocumentPosition(
+      selectedInput
+    );
+    expect(selectedOrder).toBe(createOrder);
+    expect(createOrder).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(runJobRead).toHaveBeenCalledWith(expect.objectContaining({
       signedRequest: expect.objectContaining({
         method: "GET",
