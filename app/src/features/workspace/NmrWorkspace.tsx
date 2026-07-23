@@ -3225,6 +3225,11 @@ export function NmrWorkspace({
       credentialPersistence.state.status === "error" &&
       credentialPersistence.state.retry === "keep-session-only"
     );
+  const credentialStatus = credentialImportStatus(
+    credential,
+    credentialImport,
+    credentialPersistence.state
+  );
 
   return (
     <section className="diagnostic-panel" aria-labelledby="app-title">
@@ -3240,23 +3245,13 @@ export function NmrWorkspace({
             className="credential-import-group"
             role="group"
             aria-label="Credential import"
-            aria-describedby={
-              importError === null
-                ? "credential-import-status"
-                : "credential-import-status credential-import-error"
-            }
+            aria-describedby={importError === null ? undefined : "credential-import-error"}
           >
-            <p
-              id="credential-import-status"
-              className="credential-status"
-              role="status"
-            >
-              {credentialImportStatus(
-                credential,
-                credentialImport,
-                credentialPersistence.state
-              )}
-            </p>
+            {credentialStatus === undefined ? null : (
+              <p className="credential-status" role="status">
+                {credentialStatus}
+              </p>
+            )}
             {credential !== null ? (
               <fieldset className="credential-summary">
                 <legend>Loaded credential</legend>
@@ -5928,7 +5923,7 @@ function credentialImportStatus(
   credential: ImportedSigningCredential | null,
   workflow: CredentialImportWorkflow,
   persistence: CredentialPersistenceState
-): string {
+): string | undefined {
   if (credential === null && persistence.status === "checking") {
     return "Checking this browser for a remembered credential.";
   }
@@ -5945,7 +5940,7 @@ function credentialImportStatus(
     return "Credential import failed.";
   }
   if (credential !== null && workflow.status === "closed") {
-    return "Credential loaded.";
+    return undefined;
   }
   return "Choose a JSON file or paste a credential.";
 }
