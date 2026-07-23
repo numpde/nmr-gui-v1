@@ -23,10 +23,17 @@ type KnownCredentialPersistenceState = Readonly<{
   conflict?: string;
 }>;
 
+type CredentialPersistenceBusyState = Readonly<{
+  status: "saving" | "keeping-session-only" | "forgetting";
+  browserValueWasRemembered: boolean;
+  currentWasRemembered: boolean;
+}>;
+
 export type CredentialPersistenceState =
   | {
-      status: "checking" | "saving" | "forgetting";
+      status: "checking";
     }
+  | CredentialPersistenceBusyState
   | KnownCredentialPersistenceState
   | {
       status: "error";
@@ -62,11 +69,13 @@ export function useCredentialPersistence({
     let active = true;
     let refreshScheduled = false;
 
-    const refresh = () => {
+    const refresh = (announce: boolean) => {
       let generation: number | undefined;
-      setState((current) =>
-        persistenceIsBusy(current) ? current : { status: "checking" }
-      );
+      if (announce) {
+        setState((current) =>
+          persistenceIsBusy(current) ? current : { status: "checking" }
+        );
+      }
       void runStoreCommand(async () => {
         generation = generationRef.current + 1;
         generationRef.current = generation;
@@ -93,14 +102,14 @@ export function useCredentialPersistence({
       refreshScheduled = true;
       queueMicrotask(() => {
         refreshScheduled = false;
-        if (active) refresh();
+        if (active) refresh(false);
       });
     };
     const refreshWhenVisible = () => {
       if (document.visibilityState === "visible") scheduleRefresh();
     };
 
-    refresh();
+    refresh(true);
     window.addEventListener("focus", scheduleRefresh);
     document.addEventListener("visibilitychange", refreshWhenVisible);
     return () => {
@@ -159,7 +168,7 @@ export function useCredentialPersistence({
   async function remember(current: ImportedSigningCredential) {
     const generation = generationRef.current + 1;
     generationRef.current = generation;
-    setState({ status: "saving" });
+    setState(busyPersistenceState("saving", stateRef.current));
     try {
       const result = await replaceRememberedCredential(Object.freeze({
         apiOrigin,
@@ -192,7 +201,7 @@ export function useCredentialPersistence({
   async function keepSessionOnly(current: ImportedSigningCredential) {
     const generation = generationRef.current + 1;
     generationRef.current = generation;
-    setState({ status: "forgetting" });
+    setState(busyPersistenceState("keeping-session-only", stateRef.current));
     try {
       const result = await replaceRememberedCredential(null);
       if (!owns(generation, current)) return;
@@ -225,7 +234,7 @@ export function useCredentialPersistence({
     if (current === null || persistenceIsBusy(stateRef.current)) return false;
     const generation = generationRef.current + 1;
     generationRef.current = generation;
-    setState({ status: "forgetting" });
+    setState(busyPersistenceState("forgetting", stateRef.current));
     try {
       const result = await replaceRememberedCredential(null);
       if (!owns(generation, current)) return false;
@@ -310,12 +319,17 @@ function withConflict(
   return { ...state, conflict };
 }
 
-function persistenceIsBusy(state: CredentialPersistenceState): boolean {
-  return state.status === "saving" || state.status === "forgetting";
+function persistenceIsBusy(
+  state: CredentialPersistenceState
+): state is CredentialPersistenceBusyState {
+  return state.status === "saving" ||
+    state.status === "keeping-session-only" ||
+    state.status === "forgetting";
 }
 
 function credentialIsRemembered(state: CredentialPersistenceState): boolean {
-  return state.status === "remembered";
+  return state.status === "remembered" ||
+    (persistenceIsBusy(state) && state.currentWasRemembered);
 }
 
 function browserValueIsRemembered(
@@ -323,7 +337,19 @@ function browserValueIsRemembered(
 ): boolean {
   return state.status === "remembered" ||
     state.status === "remembered-other-origin" ||
-    state.status === "another-credential-remembered";
+    state.status === "another-credential-remembered" ||
+    (persistenceIsBusy(state) && state.browserValueWasRemembered);
+}
+
+function busyPersistenceState(
+  status: "saving" | "keeping-session-only" | "forgetting",
+  current: CredentialPersistenceState
+): CredentialPersistenceState {
+  return {
+    status,
+    browserValueWasRemembered: browserValueIsRemembered(current),
+    currentWasRemembered: credentialIsRemembered(current)
+  };
 }
 
 function sameSigningCredentialIdentity(
