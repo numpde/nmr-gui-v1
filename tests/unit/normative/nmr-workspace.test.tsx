@@ -3091,7 +3091,6 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await user.click(screen.getByRole("button", { name: "Load projects" }));
     await waitFor(() => expect(screen.getByLabelText("Project")).toBeTruthy());
-    expect(screen.getByText("1 project visible.").getAttribute("role")).toBe("status");
     const loadMore = screen.getByRole("button", { name: "Load more projects" });
     await user.click(loadMore);
     const loading = screen.getByRole("button", { name: "Load more projects" });
@@ -3113,7 +3112,6 @@ describe("NMR workspace credential and signed workflows", () => {
       const values = Array.from(projectScopeSelect().options).map((option) => option.value);
       expect(values).toEqual(["", "project:first", "project:second"]);
     });
-    expect(screen.getByText("2 projects visible.")).toBeTruthy();
   });
 
   it("admits only one live Project refresh and rejects an obsolete page", async () => {
@@ -7177,8 +7175,6 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByRole("option", { name: "First (first)" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Retry analysis kinds" }));
     await waitFor(() => expect(screen.getByRole("option", { name: "Second (second)" })).toBeTruthy());
-    expect(screen.getByText("2 enabled analysis kinds visible.").getAttribute("role"))
-      .toBe("status");
   });
 
   it("rejects an AnalysisKind page for a different Project at ingestion", async () => {

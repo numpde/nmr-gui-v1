@@ -4404,14 +4404,7 @@ function ProjectDiscoveryView({
         </>
       ) : null}
       <label className="field" htmlFor="project-scope">
-        <span className="field-heading">
-          <span>Project</span>
-          <span role="status">
-            {state.status === "running" && state.loadingCursor !== undefined
-              ? `Loading more projects; ${projects.length} visible.`
-              : `${projects.length} project${projects.length === 1 ? "" : "s"} visible.`}
-          </span>
-        </span>
+        <span>Project</span>
         <select
           id="project-scope"
           aria-label="Project"
@@ -4541,14 +4534,7 @@ function AnalysisKindDiscoveryView({
         </>
       ) : null}
       <label className="field" htmlFor="analysis-kind-scope">
-        <span className="field-heading">
-          <span>Analysis kind</span>
-          <span role="status">
-            {state.status === "running" && state.loadingCursor !== undefined
-              ? `Loading more analysis kinds; ${kinds.length} visible.`
-              : `${kinds.length} enabled analysis kind${kinds.length === 1 ? "" : "s"} visible.`}
-          </span>
-        </span>
+        <span>Analysis kind</span>
         <select
           id="analysis-kind-scope"
           aria-label="Analysis kind"
