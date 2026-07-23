@@ -3251,26 +3251,21 @@ export function NmrWorkspace({
                   credentialPersistence.state
                 )}</dd>
               </div>
+              <div>
+                <dt>Credential ID</dt>
+                <dd>{credential.credentialId}</dd>
+              </div>
+              <div>
+                <dt>Public key fingerprint</dt>
+                <dd>{credential.publicKeyFingerprint}</dd>
+              </div>
+              {credential.ignoredDocumentKeys.length > 0 ? (
+                <div>
+                  <dt>Ignored credential fields</dt>
+                  <dd>{credential.ignoredDocumentKeys.join(", ")}</dd>
+                </div>
+              ) : null}
             </dl>
-            <details>
-              <summary>Signing details</summary>
-              <dl className="preview-facts">
-                <div>
-                  <dt>Credential ID</dt>
-                  <dd>{credential.credentialId}</dd>
-                </div>
-                <div>
-                  <dt>Public key fingerprint</dt>
-                  <dd>{credential.publicKeyFingerprint}</dd>
-                </div>
-                {credential.ignoredDocumentKeys.length > 0 ? (
-                  <div>
-                    <dt>Ignored credential fields</dt>
-                    <dd>{credential.ignoredDocumentKeys.join(", ")}</dd>
-                  </div>
-                ) : null}
-              </dl>
-            </details>
             {!credentialImportOpen ? (
               <>
                 <div className="credential-actions">
