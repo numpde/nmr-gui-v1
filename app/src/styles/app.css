@@ -93,7 +93,6 @@ h1 {
   color: #e1e5e0;
 }
 
-.credential,
 .paste-import {
   display: grid;
   gap: 16px;
@@ -314,26 +313,21 @@ h1 {
   overflow-wrap: anywhere;
 }
 
-.scope-panel,
-.job-create-panel,
-.job-list-panel,
-.analysis-results-panel {
+.workspace-panel {
   display: grid;
   gap: 12px;
   padding: 14px;
   border: 1px solid #d7dfe4;
   border-radius: 8px;
+  background: #ffffff;
 }
 
-.scope-panel {
+.workspace-panel-muted {
   background: #f8fafb;
 }
 
-.scope-panel h3,
-.job-create-panel h3,
-.job-list-panel h3,
+.workspace-panel h3,
 .job-cancellation-panel h3,
-.analysis-results-panel h3,
 .job-cancellation-panel h4 {
   line-height: 1.25;
 }
@@ -358,12 +352,6 @@ h1 {
 
 .selected-scope-facts {
   grid-column: 1 / -1;
-}
-
-.job-create-panel,
-.job-list-panel,
-.analysis-results-panel {
-  background: #ffffff;
 }
 
 .job-create-result,
