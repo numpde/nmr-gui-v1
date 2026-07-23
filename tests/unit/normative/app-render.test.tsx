@@ -23,7 +23,7 @@ describe("App skeleton", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Molecular debugger" })).toBeTruthy();
-    expect(screen.getByRole("group", { name: "Credential" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Credential" })).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "Credential JSON" })).toBeTruthy();
     expect(
       screen.getByRole("contentinfo", { name: "Build information" }).textContent

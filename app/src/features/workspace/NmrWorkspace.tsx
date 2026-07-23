@@ -3227,9 +3227,8 @@ export function NmrWorkspace({
 
   return (
     <>
-      <div
-        className="credential"
-        role="group"
+      <section
+        className="credential workspace-panel"
         aria-label="Credential"
         aria-busy={importing}
         aria-describedby={importError === null ? undefined : "credential-import-error"}
@@ -3411,7 +3410,7 @@ export function NmrWorkspace({
             {importError}
           </p>
         ) : null}
-      </div>
+      </section>
       {tabLocalMutationRecovery ? (
         <p className="message-warning" role="alert">
           Unfinished mutation state exists only in this tab. Reloading or
@@ -3863,7 +3862,10 @@ function WorkspaceControls({
           {authenticationVerificationMessage(authenticationVerification)}
         </span>
       </div>
-      <section className="scope-panel" aria-label="Project scope">
+      <section
+        className="workspace-panel workspace-panel-muted"
+        aria-label="Project scope"
+      >
         <div className="scope-heading">
           <div>
             <h3>Project</h3>
@@ -3919,7 +3921,7 @@ function WorkspaceControls({
           </dl>
         )}
       </section>
-      <section className="job-create-panel" aria-label="Create job">
+      <section className="workspace-panel" aria-label="Create job">
         <h3>Create job</h3>
         <div className="job-create-controls">
           <details className="operation-ref-control">
@@ -4142,7 +4144,7 @@ function WorkspaceControls({
         </div>
         <JobCreateResultView jobCreate={jobCreate} />
       </section>
-      <section className="job-list-panel" aria-label="Job list">
+      <section className="workspace-panel" aria-label="Job list">
         <div className="job-list-controls">
           <div>
             <h3>Jobs</h3>

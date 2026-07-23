@@ -127,7 +127,7 @@ export function AnalysisResultsPanel({
   const refreshBlocked = currentJobScope === undefined;
 
   return (
-    <section className="analysis-results-panel" aria-label="Analysis results">
+    <section className="workspace-panel" aria-label="Analysis results">
       <div className="analysis-results-heading">
         <div>
           <h3>Results</h3>
