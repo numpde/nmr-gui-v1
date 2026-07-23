@@ -177,8 +177,9 @@ export function SmilesBrowserTools({
               </div>
             </section>
             {selected === undefined ? (
-              <MoleculePreviewMessage
-                message="Select a candidate to draw it."
+              <div
+                className="molecule-depiction molecule-depiction-placeholder"
+                aria-hidden="true"
               />
             ) : selectedCanonicalized !== undefined ? (
               <MoleculeStructure
