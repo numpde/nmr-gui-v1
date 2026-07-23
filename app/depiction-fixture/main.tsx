@@ -14,9 +14,7 @@ createRoot(rootElement).render(
   <StrictMode>
     <div className="app-page">
       <main className="app-shell">
-        <div className="diagnostic-panel">
-          <MoleculeStructure smiles={smiles} />
-        </div>
+        <MoleculeStructure smiles={smiles} />
       </main>
     </div>
   </StrictMode>

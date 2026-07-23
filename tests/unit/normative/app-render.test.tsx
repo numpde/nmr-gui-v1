@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 describe("App skeleton", () => {
-  it("renders the NMR workspace without API access", () => {
+  it("renders the Molecular debugger without API access", () => {
     render(
       <App
         runtimeConfig={{
@@ -22,7 +22,7 @@ describe("App skeleton", () => {
       />
     );
 
-    expect(screen.getByRole("heading", { name: "NMR workspace" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Molecular debugger" })).toBeTruthy();
     expect(screen.getByRole("group", { name: "Credential" })).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "Credential JSON" })).toBeTruthy();
     expect(
@@ -67,7 +67,8 @@ describe("App skeleton", () => {
       />
     );
 
-    expect(screen.getByText("NMR workspace failed.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Molecular debugger" })).toBeTruthy();
+    expect(screen.getByText("Molecular debugger failed.")).toBeTruthy();
     expect(
       screen.getByRole("contentinfo", { name: "Build information" }).textContent
     ).toBe("Commit 0123456789abcdef0123456789abcdef01234567");
