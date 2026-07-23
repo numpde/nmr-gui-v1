@@ -377,7 +377,7 @@ h1 {
   gap: 8px;
   max-height: 320px;
   overflow: auto;
-  padding: 0;
+  padding: 4px;
   list-style: none;
 }
 
