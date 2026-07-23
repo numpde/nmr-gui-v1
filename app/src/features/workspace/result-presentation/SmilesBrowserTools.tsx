@@ -39,8 +39,6 @@ export function SmilesBrowserTools({
   text: string | undefined;
 }) {
   const headingId = useId();
-  const candidateHeadingId = useId();
-  const emptyDepictionHeadingId = useId();
   const candidates = useMemo(
     () => text === undefined ? undefined : findSmilesLikeCandidates(text),
     [text]
@@ -124,13 +122,9 @@ export function SmilesBrowserTools({
           <div className="smiles-postprocessing-layout">
             <section
               className="smiles-candidate-pane"
-              aria-labelledby={candidateHeadingId}
+              aria-label="SMILES-like text"
             >
-              <h5 id={candidateHeadingId}>SMILES-like text</h5>
-              <ol
-                className="smiles-candidate-list"
-                aria-labelledby={candidateHeadingId}
-              >
+              <ol className="smiles-candidate-list">
                 {candidates.values.map((smiles, index) => {
                   const compared = currentPreparation?.status === "ready"
                     ? currentPreparation.occurrences[index]
@@ -184,7 +178,6 @@ export function SmilesBrowserTools({
             </section>
             {selected === undefined ? (
               <MoleculePreviewMessage
-                headingId={emptyDepictionHeadingId}
                 message="Select a candidate to draw it."
               />
             ) : selectedCanonicalized !== undefined ? (
@@ -193,20 +186,16 @@ export function SmilesBrowserTools({
               />
             ) : currentPreparation?.status === "ready" ? (
               <MoleculePreviewMessage
-                headingId={emptyDepictionHeadingId}
                 message="This candidate could not be prepared for drawing."
                 tone="warning"
               />
             ) : currentPreparation?.status === "unavailable" ? (
               <MoleculePreviewMessage
-                headingId={emptyDepictionHeadingId}
                 message="The browser chemistry tools are unavailable."
                 tone="warning"
               />
             ) : (
-              <MoleculePreviewLoading
-                headingId={emptyDepictionHeadingId}
-              />
+              <MoleculePreviewLoading />
             )}
           </div>
         </>
@@ -290,33 +279,29 @@ function formatOrdinalReferences(ordinals: readonly number[]): string {
   return ordinals.map((ordinal) => `#${ordinal}`).join(", ");
 }
 
-function MoleculePreviewLoading({ headingId }: { headingId: string }) {
+function MoleculePreviewLoading() {
   return (
     <section
       className="molecule-depiction molecule-depiction-placeholder"
-      aria-labelledby={headingId}
+      aria-label="Structure preview"
     >
-      <h5 id={headingId}>Structure preview</h5>
       <MoleculeLoadingIndicator label="Preparing structure" />
     </section>
   );
 }
 
 function MoleculePreviewMessage({
-  headingId,
   message,
   tone = "hint"
 }: {
-  headingId: string;
   message: string;
   tone?: "hint" | "warning";
 }) {
   return (
     <section
       className="molecule-depiction molecule-depiction-placeholder"
-      aria-labelledby={headingId}
+      aria-label="Structure preview"
     >
-      <h5 id={headingId}>Structure preview</h5>
       <p className={`message-${tone}`}>{message}</p>
     </section>
   );

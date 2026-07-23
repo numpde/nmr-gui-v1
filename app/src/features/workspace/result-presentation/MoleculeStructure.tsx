@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { loadSmilesDepictionFont } from "./smiles-depiction-font";
 
@@ -27,7 +27,6 @@ export function MoleculeStructure({ smiles }: { smiles: string }) {
 
 function RenderedMoleculeStructure({ smiles }: { smiles: string }) {
   const depictionRef = useRef<SVGSVGElement>(null);
-  const labelId = useId();
   const [state, setState] = useState<DepictionState>({ status: "loading" });
 
   useEffect(() => {
@@ -65,15 +64,14 @@ function RenderedMoleculeStructure({ smiles }: { smiles: string }) {
   }, [smiles]);
 
   return (
-    <section className="molecule-depiction" aria-labelledby={labelId}>
-      <h5 id={labelId}>Structure preview</h5>
+    <section className="molecule-depiction" aria-label="Structure preview">
       <code>{smiles}</code>
       {state.status === "loading" || state.status === "visible" ? (
         <div className="molecule-depiction-graphic">
           <svg
             ref={depictionRef}
             role="img"
-            aria-labelledby={labelId}
+            aria-label="Structure preview"
             aria-busy={state.status === "loading"}
           />
           {state.status === "loading" ? (
