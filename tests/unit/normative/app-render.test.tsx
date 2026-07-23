@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../../../src/App";
 import { testWorkspacePorts } from "../helpers/workspace-ports";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe("App skeleton", () => {
   it("renders the NMR workspace without API access", () => {
@@ -41,5 +44,32 @@ describe("App skeleton", () => {
     expect(
       screen.getByRole("contentinfo", { name: "Build information" }).textContent
     ).toBe("Development build");
+  });
+
+  it("keeps build identity visible when the workspace fails to render", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const workspacePorts = new Proxy(testWorkspacePorts(), {
+      get(target, property, receiver) {
+        if (property === "rememberedSigningCredentialStore") {
+          throw new Error("Workspace render failed");
+        }
+        return Reflect.get(target, property, receiver);
+      }
+    });
+
+    render(
+      <App
+        runtimeConfig={{
+          nmrApiOrigin: "http://127.0.0.1:8000",
+          sourceCommit: "0123456789abcdef0123456789abcdef01234567"
+        }}
+        workspacePorts={workspacePorts}
+      />
+    );
+
+    expect(screen.getByText("NMR workspace failed.")).toBeTruthy();
+    expect(
+      screen.getByRole("contentinfo", { name: "Build information" }).textContent
+    ).toBe("Commit 0123456789abcdef0123456789abcdef01234567");
   });
 });

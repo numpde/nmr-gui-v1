@@ -7,6 +7,7 @@ import { useFocusOwnership } from "../focus-ownership";
 import { RelativeTime } from "../RelativeTime";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { AdmittedButton } from "../../ui/AdmittedButton";
+import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 import { formatByteCount } from "../../ui/format-byte-count";
 import {
   sameJobRequestScope,
@@ -329,7 +330,17 @@ function ResultReadView({
       </div>
     );
   }
+  const { response } = state;
   return (
-    <ResultPresentation response={state.response} statusRef={statusRef} />
+    <div
+      ref={statusRef}
+      tabIndex={-1}
+      role="group"
+      aria-label="Result display"
+    >
+      <FeatureErrorBoundary label="Result display">
+        <ResultPresentation response={response} />
+      </FeatureErrorBoundary>
+    </div>
   );
 }
