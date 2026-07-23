@@ -114,9 +114,6 @@ export function SmilesBrowserTools({
         </p>
       ) : (
         <>
-          <p>
-            Browser-generated comparisons and drawings; not chemical validation.
-          </p>
           <div className="smiles-postprocessing-layout">
             <section
               className="smiles-candidate-pane"
