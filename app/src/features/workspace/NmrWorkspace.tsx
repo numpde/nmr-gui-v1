@@ -3226,7 +3226,7 @@ export function NmrWorkspace({
   );
 
   return (
-    <>
+    <div className="workspace-sections">
       <section
         className="credential workspace-panel"
         aria-label="Credential"
@@ -3540,7 +3540,7 @@ export function NmrWorkspace({
         onStartNewJobSubmission={() => startNewJobSubmission(jobCreate)}
         onRunJobCreate={() => submitJobCreate(jobCreate)}
       />
-    </>
+    </div>
   );
 }
 
@@ -3857,7 +3857,7 @@ function WorkspaceControls({
       : null;
 
   return (
-    <div className="workspace-controls">
+    <>
       <section
         className="workspace-panel"
         aria-label="Project scope"
@@ -4288,7 +4288,7 @@ function WorkspaceControls({
           </section>
         </div>
       </details>
-    </div>
+    </>
   );
 }
 
@@ -5455,14 +5455,13 @@ function SelectedJobDetails({
           conflicting identity details.
         </p>
       ) : selectedJob.specification !== undefined ? (
-        <label className="preview-block">
-          <span>Analysis input</span>
+        <div className="preview-block">
           <textarea
             readOnly
             aria-label="Selected Job analysis input"
             value={selectedJob.specification}
           />
-        </label>
+        </div>
       ) : relevantRead?.status === "error" ? (
         <div className="workflow-actions">
           <p className="message-error" role="alert">{relevantRead.message}</p>
@@ -5474,12 +5473,12 @@ function SelectedJobDetails({
         <p className="message-hint" role="status">Loading analysis input.</p>
       )}
       <div className="job-description-editor">
-            <label className="preview-block">
-              <span>Human description</span>
+            <div className="preview-block">
               <textarea
+                aria-label="Human description"
                 value={draft}
                 readOnly={busy}
-                aria-describedby="job-description-guidance job-description-status"
+                aria-describedby="job-description-status"
                 onChange={(event) => {
                   const nextDraft = event.currentTarget.value;
                   setEditor((current) => ({
@@ -5490,11 +5489,7 @@ function SelectedJobDetails({
                   }));
                 }}
               />
-            </label>
-            <p id="job-description-guidance">
-              A current human-facing label for this Job; changing it does not
-              change the analysis.
-            </p>
+            </div>
             {remoteChanged ? (
               <p role="alert">
                 The current description changed while you were editing. Your
