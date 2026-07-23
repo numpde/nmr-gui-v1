@@ -30,6 +30,10 @@ select {
   font: inherit;
 }
 
+summary {
+  cursor: pointer;
+}
+
 :where(button, .primary-button, .secondary-button):not(:disabled):not([aria-disabled="true"]):active {
   transform: translateY(1px);
 }
@@ -402,10 +406,6 @@ h1 {
   gap: 8px;
   align-items: start;
   min-width: 0;
-}
-
-.operation-ref-control summary {
-  cursor: pointer;
 }
 
 .job-list-controls {
@@ -858,7 +858,6 @@ h1 {
 }
 
 .developer-panel > summary {
-  cursor: pointer;
   font-weight: 700;
 }
 
