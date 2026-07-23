@@ -497,7 +497,6 @@ export function NmrWorkspace({
     revision: 0
   });
   const { credential, revision: credentialRevision } = credentialContext;
-  const [rememberAfterImport, setRememberAfterImport] = useState(false);
   const {
     state: credentialImport,
     read: readCredentialImport,
@@ -1252,11 +1251,7 @@ export function NmrWorkspace({
       ));
       resetFileInput();
       focusAfterImportRef.current = "replace";
-      if (rememberAfterImport) {
-        void credentialPersistence.remember(admitted);
-      } else {
-        void credentialPersistence.keepSessionOnly(admitted);
-      }
+      void credentialPersistence.keepSessionOnly(admitted);
     } catch (error) {
       if (importGeneration.current !== generation) {
         return;
@@ -1372,7 +1367,6 @@ export function NmrWorkspace({
       revision: current.revision + 1
     }));
     publishCredentialImport(openCredentialImport());
-    setRememberAfterImport(false);
     resetFileInput();
     focusAfterImportRef.current = "paste";
   }
@@ -3376,17 +3370,6 @@ export function NmrWorkspace({
                   />
                 </label>
                 <div className="credential-actions">
-                  <label className="checkbox-field">
-                    <input
-                      type="checkbox"
-                      checked={rememberAfterImport}
-                      onChange={(event) =>
-                        setRememberAfterImport(event.currentTarget.checked)
-                      }
-                      disabled={importing || credentialChangeLocked}
-                    />
-                    Remember this credential in this browser
-                  </label>
                   <button
                     type="button"
                     className="primary-button"

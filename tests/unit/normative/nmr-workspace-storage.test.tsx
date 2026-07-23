@@ -76,13 +76,8 @@ describe("NMR workspace credential storage", () => {
       rememberedSigningCredentialStore: store.port
     }} />);
 
-    await user.click(screen.getByLabelText(
-      "Remember this credential in this browser"
-    ));
-    await enterReadyCredential(user);
-    await screen.findByText("Ed25519 ready / remembered in this browser");
-    expect(store.port.replace).toHaveBeenCalledOnce();
-    const remembered = store.port.replace.mock.calls[0]?.[1]?.credential;
+    await enterRememberedCredential(user);
+    const remembered = store.current()?.credential;
     expect(remembered?.signingKey.extractable).toBe(false);
     expect(Object.keys(remembered ?? {}).sort()).toEqual([
       "credentialId",
@@ -108,11 +103,7 @@ describe("NMR workspace credential storage", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       rememberedSigningCredentialStore: store.port
     }} />);
-    await user.click(screen.getByLabelText(
-      "Remember this credential in this browser"
-    ));
-    await enterReadyCredential(user);
-    await screen.findByText("Ed25519 ready / remembered in this browser");
+    await enterRememberedCredential(user);
 
     await user.click(screen.getByRole("button", { name: "Forget" }));
 
@@ -127,11 +118,7 @@ describe("NMR workspace credential storage", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       rememberedSigningCredentialStore: store.port
     }} />);
-    await user.click(screen.getByLabelText(
-      "Remember this credential in this browser"
-    ));
-    await enterReadyCredential(user);
-    await screen.findByText("Ed25519 ready / remembered in this browser");
+    await enterRememberedCredential(user);
 
     const durable = store.current();
     if (durable === null) throw new Error("Missing remembered test credential.");
@@ -165,11 +152,7 @@ describe("NMR workspace credential storage", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       rememberedSigningCredentialStore: store.port
     }} />);
-    await user.click(screen.getByLabelText(
-      "Remember this credential in this browser"
-    ));
-    await enterReadyCredential(user);
-    await screen.findByText("Ed25519 ready / remembered in this browser");
+    await enterRememberedCredential(user);
 
     await store.externalReplace(store.snapshot().revision, null);
     let releaseRead: ((snapshot: ReturnType<typeof store.snapshot>) => void) |
@@ -212,11 +195,7 @@ describe("NMR workspace credential storage", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       rememberedSigningCredentialStore: store.port
     }} />);
-    await user.click(screen.getByLabelText(
-      "Remember this credential in this browser"
-    ));
-    await enterReadyCredential(user);
-    await screen.findByText("Ed25519 ready / remembered in this browser");
+    await enterRememberedCredential(user);
 
     const replaceImmediately = store.port.replace.getMockImplementation();
     const durable = store.current();
@@ -253,11 +232,7 @@ describe("NMR workspace credential storage", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       rememberedSigningCredentialStore: store.port
     }} />);
-    await user.click(screen.getByLabelText(
-      "Remember this credential in this browser"
-    ));
-    await enterReadyCredential(user);
-    await screen.findByText("Ed25519 ready / remembered in this browser");
+    await enterRememberedCredential(user);
 
     const replaceImmediately = store.port.replace.getMockImplementation();
     if (replaceImmediately === undefined) {
@@ -284,11 +259,7 @@ describe("NMR workspace credential storage", () => {
         rememberedSigningCredentialStore: store.port
       }} />
     );
-    await user.click(screen.getByLabelText(
-      "Remember this credential in this browser"
-    ));
-    await enterReadyCredential(user);
-    await screen.findByText("Ed25519 ready / remembered in this browser");
+    await enterRememberedCredential(user);
 
     rerender(<NmrWorkspace
       runtimeConfig={{ nmrApiOrigin: "https://other-api.example.test" }}
@@ -299,9 +270,6 @@ describe("NMR workspace credential storage", () => {
     );
     store.port.replace.mockRejectedValueOnce(new Error("storage denied"));
     await user.click(screen.getByRole("button", { name: "Replace" }));
-    await user.click(screen.getByLabelText(
-      "Remember this credential in this browser"
-    ));
     await user.click(screen.getByLabelText("Credential JSON"));
     await user.paste(CREDENTIAL_JSON);
 
@@ -323,15 +291,12 @@ describe("NMR workspace credential storage", () => {
   it("keeps a failed remember explicit while retaining the session credential", async () => {
     const user = userEvent.setup();
     const store = memoryCredentialStore();
-    store.port.replace.mockRejectedValueOnce(new Error("storage denied"));
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       rememberedSigningCredentialStore: store.port
     }} />);
-    await user.click(screen.getByLabelText(
-      "Remember this credential in this browser"
-    ));
-
     await enterReadyCredential(user);
+    store.port.replace.mockRejectedValueOnce(new Error("storage denied"));
+    await user.click(button("Remember in this browser"));
 
     expect((await screen.findByRole("alert")).textContent).toContain(
       "browser retention could not be confirmed"
@@ -348,11 +313,7 @@ describe("NMR workspace credential storage", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       rememberedSigningCredentialStore: store.port
     }} />);
-    await user.click(screen.getByLabelText(
-      "Remember this credential in this browser"
-    ));
-    await enterReadyCredential(user);
-    await screen.findByText("Ed25519 ready / remembered in this browser");
+    await enterRememberedCredential(user);
     store.port.replace.mockRejectedValueOnce(new Error("storage denied"));
 
     await user.click(screen.getByRole("button", { name: "Forget" }));
@@ -375,20 +336,17 @@ describe("NMR workspace credential storage", () => {
     if (rememberImmediately === undefined) {
       throw new Error("Missing remembered-credential test store implementation.");
     }
-    store.port.replace.mockImplementationOnce(async (revision, remembered) => {
-      await rememberGate;
-      return rememberImmediately(revision, remembered);
-    });
     const { rerender } = render(
       <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
         rememberedSigningCredentialStore: store.port
       }} />
     );
-    await user.click(screen.getByLabelText(
-      "Remember this credential in this browser"
-    ));
-
     await enterReadyCredential(user);
+    store.port.replace.mockImplementationOnce(async (revision, remembered) => {
+      await rememberGate;
+      return rememberImmediately(revision, remembered);
+    });
+    await user.click(button("Remember in this browser"));
 
     expect(button("Remember in this browser").getAttribute("aria-busy"))
       .toBe("true");
@@ -415,16 +373,9 @@ describe("NMR workspace credential storage", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       rememberedSigningCredentialStore: store.port
     }} />);
-    await user.click(screen.getByLabelText(
-      "Remember this credential in this browser"
-    ));
-    await enterReadyCredential(user);
-    await screen.findByText("Ed25519 ready / remembered in this browser");
+    await enterRememberedCredential(user);
 
     await user.click(screen.getByRole("button", { name: "Replace" }));
-    await user.click(screen.getByLabelText(
-      "Remember this credential in this browser"
-    ));
     await user.click(screen.getByLabelText("Credential JSON"));
     await user.paste(CREDENTIAL_JSON);
 
@@ -440,11 +391,7 @@ describe("NMR workspace credential storage", () => {
         rememberedSigningCredentialStore: store.port
       }} />
     );
-    await user.click(screen.getByLabelText(
-      "Remember this credential in this browser"
-    ));
-    await enterReadyCredential(user);
-    await screen.findByText("Ed25519 ready / remembered in this browser");
+    await enterRememberedCredential(user);
 
     rerender(<NmrWorkspace
       runtimeConfig={{ nmrApiOrigin: "https://other-api.example.test" }}
@@ -472,11 +419,7 @@ describe("NMR workspace credential storage", () => {
         rememberedSigningCredentialStore: store.port
       }} />
     );
-    await user.click(screen.getByLabelText(
-      "Remember this credential in this browser"
-    ));
-    await enterReadyCredential(user);
-    await screen.findByText("Ed25519 ready / remembered in this browser");
+    await enterRememberedCredential(user);
 
     rerender(<NmrWorkspace
       runtimeConfig={{ nmrApiOrigin: "https://other-api.example.test" }}
@@ -486,9 +429,6 @@ describe("NMR workspace credential storage", () => {
       "Ed25519 ready / remembered for another API origin"
     );
     await user.click(screen.getByRole("button", { name: "Replace" }));
-    await user.click(screen.getByLabelText(
-      "Remember this credential in this browser"
-    ));
     await user.click(screen.getByLabelText("Credential JSON"));
     await user.paste(CREDENTIAL_JSON);
 
@@ -564,6 +504,12 @@ async function enterReadyCredential(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByLabelText("Credential JSON"));
   await user.paste(CREDENTIAL_JSON);
   await screen.findAllByText(CREDENTIAL_ID);
+}
+
+async function enterRememberedCredential(user: ReturnType<typeof userEvent.setup>) {
+  await enterReadyCredential(user);
+  await user.click(button("Remember in this browser"));
+  await screen.findByText("Ed25519 ready / remembered in this browser");
 }
 
 function memoryCredentialStore() {
