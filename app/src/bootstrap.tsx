@@ -17,8 +17,8 @@ function applicationContent(workspacePorts: WorkspacePorts) {
 
     return (
       <div className="app-page">
-        <main className="app-shell">
-          <h1>NMR workspace unavailable</h1>
+        <main className="app-shell" aria-labelledby="app-title">
+          <h1 id="app-title">Molecular debugger unavailable</h1>
           <p role="alert">
             Runtime configuration is missing or invalid. Contact the application operator.
           </p>

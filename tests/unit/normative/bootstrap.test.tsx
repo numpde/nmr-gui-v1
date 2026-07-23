@@ -38,7 +38,7 @@ describe("application bootstrap", () => {
 
     const container = await mount();
 
-    expect(within(container).getByRole("heading", { name: "NMR workspace" })).toBeTruthy();
+    expect(within(container).getByRole("heading", { name: "Molecular debugger" })).toBeTruthy();
   });
 
   it.each([
@@ -58,7 +58,7 @@ describe("application bootstrap", () => {
     const container = await mount();
 
     expect(
-      within(container).getByRole("heading", { name: "NMR workspace unavailable" })
+      within(container).getByRole("heading", { name: "Molecular debugger unavailable" })
     ).toBeTruthy();
     expect(within(container).getByRole("alert").textContent).toBe(
       "Runtime configuration is missing or invalid. Contact the application operator."

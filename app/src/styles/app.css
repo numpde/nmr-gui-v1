@@ -59,7 +59,13 @@ summary {
 }
 
 .app-shell {
+  display: grid;
+  align-content: start;
+  gap: 32px;
   flex: 1;
+  width: 100%;
+  max-width: 1104px;
+  margin: 0 auto;
   padding: 32px;
 }
 
@@ -78,23 +84,13 @@ summary {
   font-size: inherit;
 }
 
-.diagnostic-panel {
-  display: grid;
-  gap: 32px;
-  width: 100%;
-  max-width: 1040px;
-  margin: 0 auto;
-}
-
-.diagnostic-main {
-  display: grid;
-  gap: 24px;
-  min-width: 0;
-}
-
 h1 {
   font-size: 2.25rem;
   line-height: 1.1;
+}
+
+.app-title {
+  color: #e1e5e0;
 }
 
 .credential,
@@ -216,13 +212,12 @@ h1 {
   }
 }
 
-.preview-panel {
+.workspace-controls {
   display: grid;
   gap: 16px;
-  max-width: 1040px;
 }
 
-.preview-panel > .workflow-actions {
+.workspace-controls > .workflow-actions {
   padding: 12px 14px;
   border: 1px solid #d7dfe4;
   border-radius: 8px;
