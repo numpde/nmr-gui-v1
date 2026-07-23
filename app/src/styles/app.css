@@ -94,7 +94,6 @@ h1 {
 }
 
 .credential,
-.credential-summary,
 .paste-import {
   display: grid;
   gap: 16px;

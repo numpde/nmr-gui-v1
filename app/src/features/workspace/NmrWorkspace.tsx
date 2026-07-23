@@ -3240,7 +3240,7 @@ export function NmrWorkspace({
           </p>
         )}
         {credential !== null ? (
-          <div className="credential-summary">
+          <>
             <dl className="preview-facts">
               <div>
                 <dt>Signing principal</dt>
@@ -3339,7 +3339,7 @@ export function NmrWorkspace({
                 ) : null}
               </>
             ) : null}
-          </div>
+          </>
         ) : null}
         {credential === null || credentialImportOpen ? (
           <>
