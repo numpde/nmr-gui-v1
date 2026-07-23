@@ -343,10 +343,6 @@ h1 {
   padding: 8px 10px;
 }
 
-.selected-scope-facts {
-  grid-column: 1 / -1;
-}
-
 .job-create-result,
 .job-list-result,
 .selected-job-panel,
@@ -356,13 +352,7 @@ h1 {
   min-width: 0;
 }
 
-.job-create-controls {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(220px, 1fr));
-  gap: 12px;
-}
-
-.operation-ref-control {
+.submission-identity {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
@@ -896,10 +886,6 @@ h1 {
   }
 
   .job-list-controls {
-    grid-template-columns: 1fr;
-  }
-
-  .job-create-controls {
     grid-template-columns: 1fr;
   }
 

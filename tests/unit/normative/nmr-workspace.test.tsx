@@ -1607,10 +1607,8 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
-    const generatedJobRef = (screen.getByLabelText("job_ref") as HTMLInputElement).value;
-    const generatedOperationRef = (
-      screen.getByLabelText("operation_ref") as HTMLInputElement
-    ).value;
+    const generatedJobRef = submissionIdentityValue("Job reference");
+    const generatedOperationRef = submissionIdentityValue("Operation reference");
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     await waitFor(() => {
@@ -1797,16 +1795,14 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(runJobCreate).not.toHaveBeenCalled();
   });
 
-  it("keeps the generated Job reference valid and read-only", async () => {
+  it("presents the generated Job reference as a non-editable fact", async () => {
     const user = userEvent.setup();
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
 
     await enterReadyCredential(user);
-    const input = screen.getByLabelText("job_ref") as HTMLInputElement;
-    expect(input.readOnly).toBe(true);
-    expect(input.value).toMatch(/^job:[0-9a-f]{32}$/);
-    fireEvent.change(input, { target: { value: "" } });
-    expect(input.value).toMatch(/^job:[0-9a-f]{32}$/);
+    expect(submissionIdentityValue("Job reference"))
+      .toMatch(/^job:[0-9a-f]{32}$/);
+    expect(screen.queryByRole("textbox", { name: "job_ref" })).toBeNull();
   });
 
   it("cancels preparation before handoff without consuming submission identity", async () => {
@@ -1823,10 +1819,8 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
-    const jobRef = (screen.getByLabelText("job_ref") as HTMLInputElement).value;
-    const operationRef = (
-      screen.getByLabelText("operation_ref") as HTMLInputElement
-    ).value;
+    const jobRef = submissionIdentityValue("Job reference");
+    const operationRef = submissionIdentityValue("Operation reference");
     signSigningMaterial.mockImplementationOnce(
       async (credential, material) =>
         new Promise((resolve) => {
@@ -1850,8 +1844,8 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "Create job" })
     );
-    expect((screen.getByLabelText("job_ref") as HTMLInputElement).value).toBe(jobRef);
-    expect((screen.getByLabelText("operation_ref") as HTMLInputElement).value)
+    expect(submissionIdentityValue("Job reference")).toBe(jobRef);
+    expect(submissionIdentityValue("Operation reference"))
       .toBe(operationRef);
     finishSigning?.();
     await Promise.resolve();
@@ -1878,7 +1872,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
-    const firstJobRef = (screen.getByLabelText("job_ref") as HTMLInputElement).value;
+    const firstJobRef = submissionIdentityValue("Job reference");
     await user.click(screen.getByRole("button", { name: "Create job" }));
     await waitFor(() => {
       expect(
@@ -1893,9 +1887,9 @@ describe("NMR workspace credential and signed workflows", () => {
       target: { value: JSON.stringify({ charge: 1 }) }
     });
 
-    expect((screen.getByLabelText("operation_ref") as HTMLInputElement).value)
+    expect(submissionIdentityValue("Operation reference"))
       .toBe("operation:two");
-    expect((screen.getByLabelText("job_ref") as HTMLInputElement).value).not.toBe(firstJobRef);
+    expect(submissionIdentityValue("Job reference")).not.toBe(firstJobRef);
     expect(screen.getByText("Create not run")).toBeTruthy();
   });
 
@@ -1919,15 +1913,15 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
-    const firstJobRef = (screen.getByLabelText("job_ref") as HTMLInputElement).value;
+    const firstJobRef = submissionIdentityValue("Job reference");
     await user.click(screen.getByRole("button", { name: "Create job" }));
     await screen.findByRole("button", { name: "Try same submission again" });
 
     await replaceCredential(user);
 
-    expect((screen.getByLabelText("operation_ref") as HTMLInputElement).value)
+    expect(submissionIdentityValue("Operation reference"))
       .toBe("operation:two");
-    expect((screen.getByLabelText("job_ref") as HTMLInputElement).value)
+    expect(submissionIdentityValue("Job reference"))
       .not.toBe(firstJobRef);
     expect(screen.queryByRole("button", { name: "Try same submission again" }))
       .toBeNull();
@@ -1958,10 +1952,8 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await enterJobCreateForm(user, specification);
-    const jobRef = (screen.getByLabelText("job_ref") as HTMLInputElement).value;
-    const operationRef = (
-      screen.getByLabelText("operation_ref") as HTMLInputElement
-    ).value;
+    const jobRef = submissionIdentityValue("Job reference");
+    const operationRef = submissionIdentityValue("Operation reference");
     const specificationFingerprint = await jobSpecificationFingerprint(
       testJobSpecification(specification)
     );
@@ -2021,7 +2013,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await enterJobCreateForm(user, specification);
-    const jobRef = (screen.getByLabelText("job_ref") as HTMLInputElement).value;
+    const jobRef = submissionIdentityValue("Job reference");
     observedJob = {
       ...jobItem(jobRef),
       actorRef: testPrincipalRef("principal:user:test-user"),
@@ -2276,8 +2268,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
-    const firstJobRef = (screen.getByLabelText("job_ref") as HTMLInputElement)
-      .value;
+    const firstJobRef = submissionIdentityValue("Job reference");
     await user.click(screen.getByRole("button", { name: "Create job" }));
     await screen.findByRole("button", { name: "Try same submission again" });
     await user.click(screen.getByRole("button", { name: "Load projects" }));
@@ -2297,9 +2288,9 @@ describe("NMR workspace credential and signed workflows", () => {
         .toBeNull();
     });
     expect((screen.getByLabelText("Project") as HTMLSelectElement).value).toBe("");
-    expect((screen.getByLabelText("operation_ref") as HTMLInputElement).value)
+    expect(submissionIdentityValue("Operation reference"))
       .toBe("operation:two");
-    expect((screen.getByLabelText("job_ref") as HTMLInputElement).value)
+    expect(submissionIdentityValue("Job reference"))
       .not.toBe(firstJobRef);
     expect(runJobCreate).toHaveBeenCalledOnce();
   });
@@ -2675,7 +2666,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await enterJobCreateForm(user, specification);
-    generatedJobRef = (screen.getByLabelText("job_ref") as HTMLInputElement).value;
+    generatedJobRef = submissionIdentityValue("Job reference");
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     await waitFor(() => {
@@ -2738,8 +2729,8 @@ describe("NMR workspace credential and signed workflows", () => {
 
     const projectRefInput = screen.getByLabelText("Project") as HTMLSelectElement;
     expect(projectRefInput.disabled).toBe(true);
-    expect((screen.getByLabelText("job_ref") as HTMLInputElement).disabled).toBe(false);
-    expect((screen.getByLabelText("job_ref") as HTMLInputElement).readOnly).toBe(true);
+    expect(submissionIdentityValue("Job reference"))
+      .toMatch(/^job:[0-9a-f]{32}$/);
     expect(
       (screen.getByLabelText("Analysis kind") as HTMLSelectElement).disabled
     ).toBe(true);
@@ -7462,6 +7453,18 @@ async function enterJobCreateForm(
   });
 }
 
+function submissionIdentityValue(
+  label: "Job reference" | "Operation reference"
+): string {
+  const disclosure = screen.getByText("Advanced submission identity")
+    .closest("details");
+  expect(disclosure).not.toBeNull();
+  const term = within(disclosure!).getByText(label, { selector: "dt" });
+  const definition = term.nextElementSibling;
+  expect(definition?.tagName).toBe("DD");
+  return definition?.textContent ?? "";
+}
+
 async function enterJobCreateFormWithValues(
   user: ReturnType<typeof userEvent.setup>,
   values: {
@@ -7471,7 +7474,7 @@ async function enterJobCreateFormWithValues(
     specification: string;
   }
 ) {
-  expect((screen.getByLabelText("job_ref") as HTMLInputElement).value).toMatch(
+  expect(submissionIdentityValue("Job reference")).toMatch(
     /^job:[0-9a-f]{32}$/
   );
   await selectProjectScope(user, values.projectRef);
