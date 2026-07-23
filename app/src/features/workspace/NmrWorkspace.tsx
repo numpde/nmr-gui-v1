@@ -3932,9 +3932,9 @@ function WorkspaceControls({
             <div><dt>Operation reference</dt><dd>{jobCreateDraft.identity?.operationRef ?? "Not assigned"}</dd></div>
           </dl>
         </details>
-        <label className="preview-block">
-          <span>Job description</span>
+        <div className="preview-block">
           <textarea
+            aria-label="Job description"
             value={jobCreateDraft.description}
             readOnly={jobCreateDraftLocked}
             placeholder="Describe this Job for people who will find it later"
@@ -3942,10 +3942,10 @@ function WorkspaceControls({
               onJobCreateDescriptionChange(event.currentTarget.value)
             }
           />
-        </label>
-        <label className="preview-block">
-          <span>Analysis input</span>
+        </div>
+        <div className="preview-block">
           <textarea
+            aria-label="Analysis input"
             ref={jobCreateEditingRef}
             value={jobCreateDraft.specification}
             readOnly={jobCreateDraftLocked}
@@ -3954,7 +3954,7 @@ function WorkspaceControls({
               onJobCreateSpecificationChange(event.currentTarget.value)
             }
           />
-        </label>
+        </div>
         <div className="workflow-actions" ref={jobCreateActionGroupRef}>
           {jobCreate.tag === "unconfirmed" ? (
             <JobCreateUnconfirmedRecovery
@@ -4385,8 +4385,7 @@ function ProjectDiscoveryView({
           )}
         </>
       ) : null}
-      <label className="field" htmlFor="project-scope">
-        <span>Project</span>
+      <div className="field">
         <select
           id="project-scope"
           aria-label="Project"
@@ -4415,7 +4414,7 @@ function ProjectDiscoveryView({
             </option>
           ))}
         </select>
-      </label>
+      </div>
       {pageActionVisible ? (
         <button
           type="button"
@@ -4515,8 +4514,7 @@ function AnalysisKindDiscoveryView({
           </button>
         </>
       ) : null}
-      <label className="field" htmlFor="analysis-kind-scope">
-        <span>Analysis kind</span>
+      <div className="field">
         <select
           id="analysis-kind-scope"
           aria-label="Analysis kind"
@@ -4548,7 +4546,7 @@ function AnalysisKindDiscoveryView({
             </option>
           ))}
         </select>
-      </label>
+      </div>
       {visibleCursor !== null ? (
         <button
           type="button"
