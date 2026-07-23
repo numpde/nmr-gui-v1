@@ -23,8 +23,12 @@ describe("App skeleton", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Molecular debugger" })).toBeTruthy();
-    expect(screen.getByRole("region", { name: "Credential" })).toBeTruthy();
-    expect(screen.getByRole("region", { name: "API authentication" })).toBeTruthy();
+    const credential = screen.getByRole("region", { name: "Credential" });
+    const authentication = screen.getByRole("region", {
+      name: "API authentication"
+    });
+    expect(credential.parentElement).toBe(authentication.parentElement);
+    expect(credential.parentElement?.className).toBe("workspace-sections");
     expect(screen.getByRole("textbox", { name: "Credential JSON" })).toBeTruthy();
     expect(
       screen.getByRole("contentinfo", { name: "Build information" }).textContent

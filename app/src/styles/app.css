@@ -209,7 +209,7 @@ h1 {
   }
 }
 
-.workspace-controls {
+.workspace-sections {
   display: grid;
   gap: 16px;
 }
