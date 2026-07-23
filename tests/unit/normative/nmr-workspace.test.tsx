@@ -7430,7 +7430,7 @@ async function selectAnalysisKind(
 async function enterReadyCredential(user: ReturnType<typeof userEvent.setup>) {
   await enterCredential(user);
   await waitFor(() => {
-    expect(screen.getByRole("group", { name: "Loaded credential" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Replace" })).toBeTruthy();
   });
 }
 
@@ -7450,7 +7450,7 @@ async function replaceCredential(
   await user.paste(CREDENTIAL_JSON);
   if (waitForReady) {
     await waitFor(() => {
-      expect(screen.getByRole("group", { name: "Loaded credential" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Replace" })).toBeTruthy();
     });
   }
 }
