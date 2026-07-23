@@ -3866,11 +3866,12 @@ function WorkspaceControls({
         <div className="scope-heading">
           <div>
             <h3>Project</h3>
-            <p>
-              {frozenRecoveryProjectRef === null
-                ? "Jobs and submissions use this project."
-                : "The unconfirmed submission keeps its original project while workspace scope is reset."}
-            </p>
+            {frozenRecoveryProjectRef === null ? null : (
+              <p>
+                The unconfirmed submission keeps its original project while
+                workspace scope is reset.
+              </p>
+            )}
           </div>
           {frozenRecoveryProjectRef === null ? (
             <button
