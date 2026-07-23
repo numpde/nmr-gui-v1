@@ -543,8 +543,12 @@ describe("AnalysisResultsPanel", () => {
     const candidates = screen.getAllByRole("button", { name: /C1=CC=CC=C1|N#CCCC/ });
     expect(candidates).toHaveLength(3);
     expect(await screen.findByRole("button", {
-      name: /3\. C1=CC=CC=C1 Browser parser match, including specified stereochemistry: #1/
+      name: /3\. C1=CC=CC=C1 Browser-parser match, with stereochemistry: #1/
     })).toBeTruthy();
+    expect(screen.getByText("Browser-parser match, with stereochemistry"))
+      .toBeTruthy();
+    expect(screen.queryByText("Browser-parser match, ignoring stereochemistry"))
+      .toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "1. C1=CC=CC=C1" }));
 
@@ -614,16 +618,20 @@ describe("AnalysisResultsPanel", () => {
     );
 
     const third = await screen.findByRole("button", {
-      name: /3\. C1=CC=CC=C1 Browser parser match, including specified stereochemistry: #1/
+      name: /3\. C1=CC=CC=C1 Browser-parser match, with stereochemistry: #1/
     });
     expect(third.textContent).toContain("≡ #1");
     expect(screen.getByRole("button", {
-      name: /6\. c1ccccc1 Browser parser match, including specified stereochemistry: #1, #3/
+      name: /6\. c1ccccc1 Browser-parser match, with stereochemistry: #1, #3/
     })).toBeTruthy();
     const seventh = screen.getByRole("button", {
-      name: /7\. C\[C@@H\]\(O\)C\(=O\)O Browser parser match when stereochemistry is ignored: #4/
+      name: /7\. C\[C@@H\]\(O\)C\(=O\)O Browser-parser match, ignoring stereochemistry: #4/
     });
     expect(seventh.textContent).toContain("≈ #4");
+    expect(screen.getByText("Browser-parser match, with stereochemistry"))
+      .toBeTruthy();
+    expect(screen.getByText("Browser-parser match, ignoring stereochemistry"))
+      .toBeTruthy();
 
     await user.click(third);
 
@@ -660,7 +668,7 @@ describe("AnalysisResultsPanel", () => {
       )} />
     );
     expect(await screen.findByRole("button", {
-      name: /3\. C1=CC=CC=C1 Browser parser match/
+      name: /3\. C1=CC=CC=C1 Browser-parser match/
     })).toBeTruthy();
 
     rerender(
@@ -668,7 +676,7 @@ describe("AnalysisResultsPanel", () => {
     );
 
     expect(screen.queryByRole("button", {
-      name: /Browser parser match/
+      name: /Browser-parser match/
     })).toBeNull();
     await waitFor(() => expect(
       screen.getAllByRole("button", { name: /^[1-3]\. / })
