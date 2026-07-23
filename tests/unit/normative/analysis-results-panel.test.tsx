@@ -435,7 +435,7 @@ describe("AnalysisResultsPanel", () => {
         {...handlers}
       />
     );
-    expect(screen.getByText(/SHA-256 and size match the API/)).toBeTruthy();
+    expect(screen.queryByText(/SHA-256 and size match the API/)).toBeNull();
     expect(screen.getByRole("region", { name: "Result content" })).toBeTruthy();
     expect(screen.queryByText("Preview format")).toBeNull();
     const formattedChoice = screen.getByRole("tab", { name: "Formatted JSON" });

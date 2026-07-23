@@ -8,7 +8,6 @@ import {
   type PreparedResultPreview,
   type ResultPreviewKind
 } from "./generic-result-preview";
-import { formatByteCount } from "../../../ui/format-byte-count";
 import { FeatureErrorBoundary } from "../../../ui/FeatureErrorBoundary";
 import { decodeUtf8ResultText } from "./result-text";
 import { SmilesBrowserTools } from "./SmilesBrowserTools";
@@ -69,10 +68,6 @@ export function ResultPresentation({
         className="result-read-view"
       >
         <h4>Result content</h4>
-        <p role="status">
-          {formatByteCount(response.resultByteLength)}. SHA-256 and size match
-          the API.
-        </p>
         <ResultPreview
           preview={preview}
           chosenKind={chosenKind}
