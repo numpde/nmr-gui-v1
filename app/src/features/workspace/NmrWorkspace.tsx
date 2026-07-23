@@ -364,6 +364,8 @@ function soleItemWhenComplete<T>(
 
 const SELECTED_JOB_IDENTITY_CONFLICT_MESSAGE =
   "The selected Job was returned with conflicting identity details.";
+const JOB_DESCRIPTION_HINT =
+  "Describe this Job for people who will find it later";
 
 type NmrWorkspaceProps = {
   runtimeConfig: ApiRuntimeConfig;
@@ -3376,6 +3378,7 @@ export function NmrWorkspace({
                   id="credential-json"
                   ref={pasteInputRef}
                   autoComplete="off"
+                  placeholder="Paste credential JSON"
                   value={credentialJsonDraft}
                   onChange={handleCredentialJsonChange}
                   onPaste={handleCredentialJsonPaste}
@@ -3955,7 +3958,7 @@ function WorkspaceControls({
             aria-label="Job description"
             value={jobCreateDraft.description}
             readOnly={jobCreateDraftLocked}
-            placeholder="Describe this Job for people who will find it later"
+            placeholder={JOB_DESCRIPTION_HINT}
             onChange={(event) =>
               onJobCreateDescriptionChange(event.currentTarget.value)
             }
@@ -5499,6 +5502,7 @@ function SelectedJobDetails({
                 aria-label="Human description"
                 value={draft}
                 readOnly={busy}
+                placeholder={JOB_DESCRIPTION_HINT}
                 aria-describedby="job-description-status"
                 onChange={(event) => {
                   const nextDraft = event.currentTarget.value;
