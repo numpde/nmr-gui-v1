@@ -8,7 +8,6 @@ type AdmittedButtonProps = Omit<
   ButtonHTMLAttributes<HTMLButtonElement>,
   "aria-disabled" | "disabled" | "onClick"
 > & {
-  "aria-describedby": string;
   blocked: boolean;
   busy?: boolean;
   onClick: MouseEventHandler<HTMLButtonElement>;

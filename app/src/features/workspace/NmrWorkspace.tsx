@@ -3713,10 +3713,6 @@ function WorkspaceControls({
             jobCreateObservation.status === "failure"
           ? jobCreateObservation.message
           : "";
-  const jobCreateStatusMessage =
-    jobCreateRetry.status === "blocked"
-      ? jobCreateRetryBlockedMessage(jobCreateRetry)
-      : jobCreateMessage(jobCreate);
   const jobCreateNextActionRef = useRef<HTMLButtonElement>(null);
   const jobCreateEditingRef = useRef<HTMLTextAreaElement>(null);
   const jobCreateRecoveryStatusRef = useRef<HTMLParagraphElement>(null);
@@ -3833,6 +3829,12 @@ function WorkspaceControls({
     scope: currentProjectScope,
     analysisKinds: analysisKindDiscovery
   });
+  const jobCreateStatusMessage =
+    jobCreateRetry.status === "blocked"
+      ? jobCreateRetryBlockedMessage(jobCreateRetry)
+      : jobCreate.tag === "editing" && jobCreateStart.status === "blocked"
+        ? jobCreateStartBlockedMessage(jobCreateStart.reason)
+        : jobCreateMessage(jobCreate);
   const descriptionUpdateStart = jobDescriptionUpdateStartAdmission({
     credential: signingCredential,
     credentialImportOpen,
@@ -3958,7 +3960,9 @@ function WorkspaceControls({
         <div className="workflow-actions" ref={jobCreateActionGroupRef}>
           {jobCreate.tag === "unconfirmed" ? (
             <JobCreateUnconfirmedRecovery
-              statusMessage={jobCreateStatusMessage}
+              statusMessage={
+                jobCreateStatusMessage ?? jobCreateMessage(jobCreate)
+              }
               statusRef={jobCreateRecoveryStatusRef}
               observation={jobCreateObservation}
               observationDecision={jobCreateObservationDecision}
@@ -4111,16 +4115,19 @@ function WorkspaceControls({
               ref={jobCreateNextActionRef}
               onClick={onRunJobCreate}
               blocked={jobCreateStart.status === "blocked"}
-              aria-describedby="job-create-admission-status"
+              aria-describedby={
+                jobCreateStatusMessage === undefined
+                  ? undefined
+                  : "job-create-admission-status"
+              }
             >
               Create job
             </AdmittedButton>
           )}
-          {jobCreate.tag === "unconfirmed" ? null : (
+          {jobCreate.tag === "unconfirmed" ||
+          jobCreateStatusMessage === undefined ? null : (
             <span id="job-create-admission-status" role="status">
-              {jobCreate.tag === "editing" && jobCreateStart.status === "blocked"
-                ? jobCreateStartBlockedMessage(jobCreateStart.reason)
-                : jobCreateStatusMessage}
+              {jobCreateStatusMessage}
             </span>
           )}
         </div>
