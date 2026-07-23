@@ -35,7 +35,7 @@ select {
 }
 
 :where(
-  .credential-form input[type="file"],
+  .credential input[type="file"],
   .field input,
   .scope-controls select,
   .preview-block textarea,
@@ -93,12 +93,9 @@ h1 {
   line-height: 1.1;
 }
 
-.credential-form {
-  display: grid;
-  gap: 16px;
-}
-
-.credential-import-group {
+.credential,
+.credential-summary,
+.paste-import {
   display: grid;
   gap: 16px;
 }
@@ -107,22 +104,9 @@ h1 {
   color: #57616a;
 }
 
-.credential-form input[type="file"] {
+.credential input[type="file"] {
   min-height: 42px;
   padding: 8px;
-}
-
-.credential-summary,
-.paste-import {
-  display: grid;
-  gap: 16px;
-}
-
-.credential-summary {
-  min-width: 0;
-  margin: 0;
-  border: 0;
-  padding: 0;
 }
 
 .credential-import-message {

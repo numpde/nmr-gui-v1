@@ -3235,211 +3235,202 @@ export function NmrWorkspace({
     <section className="diagnostic-panel" aria-labelledby="app-title">
       <div className="diagnostic-main">
         <h1 id="app-title">NMR workspace</h1>
-        <form
-          className="credential-form"
+        <div
+          className="credential"
+          role="group"
           aria-label="Credential"
           aria-busy={importing}
-          onSubmit={(event) => event.preventDefault()}
+          aria-describedby={importError === null ? undefined : "credential-import-error"}
         >
-          <div
-            className="credential-import-group"
-            role="group"
-            aria-label="Credential import"
-            aria-describedby={importError === null ? undefined : "credential-import-error"}
-          >
-            {credentialStatus === undefined ? null : (
-              <p className="credential-status" role="status">
-                {credentialStatus}
-              </p>
-            )}
-            {credential !== null ? (
-              <fieldset
-                className="credential-summary"
-                aria-label="Loaded credential"
-              >
+          {credentialStatus === undefined ? null : (
+            <p className="credential-status" role="status">
+              {credentialStatus}
+            </p>
+          )}
+          {credential !== null ? (
+            <div className="credential-summary">
+              <dl className="preview-facts">
+                <div>
+                  <dt>Signing principal</dt>
+                  <dd>{credential.principalRef}</dd>
+                </div>
+                <div>
+                  <dt>Signing</dt>
+                  <dd>{credentialPersistenceLabel(
+                    credentialPersistence.state
+                  )}</dd>
+                </div>
+              </dl>
+              <details>
+                <summary>Signing details</summary>
                 <dl className="preview-facts">
                   <div>
-                    <dt>Signing principal</dt>
-                    <dd>{credential.principalRef}</dd>
+                    <dt>Credential ID</dt>
+                    <dd>{credential.credentialId}</dd>
                   </div>
                   <div>
-                    <dt>Signing</dt>
-                    <dd>{credentialPersistenceLabel(
-                      credentialPersistence.state
-                    )}</dd>
+                    <dt>Public key fingerprint</dt>
+                    <dd>{credential.publicKeyFingerprint}</dd>
                   </div>
+                  {credential.ignoredDocumentKeys.length > 0 ? (
+                    <div>
+                      <dt>Ignored credential fields</dt>
+                      <dd>{credential.ignoredDocumentKeys.join(", ")}</dd>
+                    </div>
+                  ) : null}
                 </dl>
-                <details>
-                  <summary>Signing details</summary>
-                  <dl className="preview-facts">
-                    <div>
-                      <dt>Credential ID</dt>
-                      <dd>{credential.credentialId}</dd>
-                    </div>
-                    <div>
-                      <dt>Public key fingerprint</dt>
-                      <dd>{credential.publicKeyFingerprint}</dd>
-                    </div>
-                    {credential.ignoredDocumentKeys.length > 0 ? (
-                      <div>
-                        <dt>Ignored credential fields</dt>
-                        <dd>{credential.ignoredDocumentKeys.join(", ")}</dd>
-                      </div>
-                    ) : null}
-                  </dl>
-                </details>
-                {!credentialImportOpen ? (
-                  <>
-                    <div className="credential-actions">
-                      {!credentialRemembered ? (
-                        <button
-                          type="button"
-                          className="primary-button"
-                          onClick={rememberCurrentCredential}
-                          disabled={
-                            credentialChangeLocked || credentialPersistenceBusy
-                          }
-                          aria-busy={
-                            credentialPersistence.state.status === "saving"
-                          }
-                        >
-                          Remember in this browser
-                        </button>
-                      ) : null}
+              </details>
+              {!credentialImportOpen ? (
+                <>
+                  <div className="credential-actions">
+                    {!credentialRemembered ? (
                       <button
                         type="button"
-                        className="secondary-button"
-                        ref={replaceButtonRef}
-                        onClick={beginCredentialImport}
-                        disabled={credentialChangeLocked}
-                        aria-describedby={
-                          credentialChangeLocked ? "credential-change-lock" : undefined
-                        }
-                      >
-                        Replace
-                      </button>
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        onClick={() => void forgetCredential()}
+                        className="primary-button"
+                        onClick={rememberCurrentCredential}
                         disabled={
                           credentialChangeLocked || credentialPersistenceBusy
                         }
                         aria-busy={
-                          credentialPersistence.state.status === "forgetting"
-                        }
-                        aria-describedby={
-                          credentialChangeLocked ? "credential-change-lock" : undefined
+                          credentialPersistence.state.status === "saving"
                         }
                       >
-                        Forget
+                        Remember in this browser
                       </button>
-                      {canKeepCredentialSessionOnly ? (
-                        <button
-                          type="button"
-                          className="secondary-button"
-                          onClick={() => void credentialPersistence.keepSessionOnly(
-                            credential
-                          )}
-                          disabled={credentialChangeLocked}
-                        >
-                          Keep session-only
-                        </button>
-                      ) : null}
-                    </div>
-                    {credentialChangeLocked ? (
-                      <p id="credential-change-lock" className="credential-status">
-                        Finish or resolve the current signed mutation before
-                        replacing this credential.
-                      </p>
                     ) : null}
-                  </>
-                ) : null}
-              </fieldset>
-            ) : null}
-            {credential === null || credentialImportOpen ? (
-              <>
-                <label className="field" htmlFor="credential-file">
-                  <span>API user signing credential JSON</span>
-                  <input
-                    id="credential-file"
-                    ref={fileInputRef}
-                    type="file"
-                    accept="application/json,.json"
-                    onChange={(event) => void handleCredentialFileChange(event)}
-                    disabled={importing || credentialChangeLocked}
-                  />
-                </label>
-                <div className="paste-import">
-                  <label className="preview-block" htmlFor="credential-json">
-                    <span>Credential JSON</span>
-                    <textarea
-                      id="credential-json"
-                      ref={pasteInputRef}
-                      autoComplete="off"
-                      value={credentialJsonDraft}
-                      onChange={handleCredentialJsonChange}
-                      onPaste={handleCredentialJsonPaste}
-                      disabled={importing || credentialChangeLocked}
-                    />
-                  </label>
-                  <div className="credential-actions">
-                    <label className="checkbox-field">
-                      <input
-                        type="checkbox"
-                        checked={rememberAfterImport}
-                        onChange={(event) =>
-                          setRememberAfterImport(event.currentTarget.checked)
-                        }
-                        disabled={importing || credentialChangeLocked}
-                      />
-                      Remember this credential in this browser
-                    </label>
                     <button
                       type="button"
-                      className="primary-button"
-                      onClick={importCredentialJsonDraft}
-                      disabled={
-                        importing ||
-                        credentialChangeLocked ||
-                        credentialImportDraftForSubmission(credentialImport) ===
-                          undefined
+                      className="secondary-button"
+                      ref={replaceButtonRef}
+                      onClick={beginCredentialImport}
+                      disabled={credentialChangeLocked}
+                      aria-describedby={
+                        credentialChangeLocked ? "credential-change-lock" : undefined
                       }
-                      aria-busy={importing}
                     >
-                      Import typed JSON
+                      Replace
                     </button>
-                    {credential !== null || importing ? (
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => void forgetCredential()}
+                      disabled={
+                        credentialChangeLocked || credentialPersistenceBusy
+                      }
+                      aria-busy={
+                        credentialPersistence.state.status === "forgetting"
+                      }
+                      aria-describedby={
+                        credentialChangeLocked ? "credential-change-lock" : undefined
+                      }
+                    >
+                      Forget
+                    </button>
+                    {canKeepCredentialSessionOnly ? (
                       <button
                         type="button"
                         className="secondary-button"
-                        onClick={cancelCredentialImport}
+                        onClick={() => void credentialPersistence.keepSessionOnly(
+                          credential
+                        )}
                         disabled={credentialChangeLocked}
                       >
-                        Cancel
+                        Keep session-only
                       </button>
                     ) : null}
                   </div>
+                  {credentialChangeLocked ? (
+                    <p id="credential-change-lock" className="credential-status">
+                      Finish or resolve the current signed mutation before
+                      replacing this credential.
+                    </p>
+                  ) : null}
+                </>
+              ) : null}
+            </div>
+          ) : null}
+          {credential === null || credentialImportOpen ? (
+            <>
+              <label className="field" htmlFor="credential-file">
+                <span>API user signing credential JSON</span>
+                <input
+                  id="credential-file"
+                  ref={fileInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={(event) => void handleCredentialFileChange(event)}
+                  disabled={importing || credentialChangeLocked}
+                />
+              </label>
+              <div className="paste-import">
+                <label className="preview-block" htmlFor="credential-json">
+                  <span>Credential JSON</span>
+                  <textarea
+                    id="credential-json"
+                    ref={pasteInputRef}
+                    autoComplete="off"
+                    value={credentialJsonDraft}
+                    onChange={handleCredentialJsonChange}
+                    onPaste={handleCredentialJsonPaste}
+                    disabled={importing || credentialChangeLocked}
+                  />
+                </label>
+                <div className="credential-actions">
+                  <label className="checkbox-field">
+                    <input
+                      type="checkbox"
+                      checked={rememberAfterImport}
+                      onChange={(event) =>
+                        setRememberAfterImport(event.currentTarget.checked)
+                      }
+                      disabled={importing || credentialChangeLocked}
+                    />
+                    Remember this credential in this browser
+                  </label>
+                  <button
+                    type="button"
+                    className="primary-button"
+                    onClick={importCredentialJsonDraft}
+                    disabled={
+                      importing ||
+                      credentialChangeLocked ||
+                      credentialImportDraftForSubmission(credentialImport) ===
+                        undefined
+                    }
+                    aria-busy={importing}
+                  >
+                    Import typed JSON
+                  </button>
+                  {credential !== null || importing ? (
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={cancelCredentialImport}
+                      disabled={credentialChangeLocked}
+                    >
+                      Cancel
+                    </button>
+                  ) : null}
                 </div>
-              </>
-            ) : null}
-            {credentialPersistence.state.status === "error" ? (
-              <p className="message-error" role="alert">
-                {credentialPersistence.state.message}
-              </p>
-            ) : null}
-            {credentialPersistenceConflict !== undefined ? (
-              <p className="message-warning" role="alert">
-                {credentialPersistenceConflict}
-              </p>
-            ) : null}
-            {importError !== null ? (
-              <p id="credential-import-error" className="message-error credential-import-message" role="alert">
-                {importError}
-              </p>
-            ) : null}
-          </div>
-        </form>
+              </div>
+            </>
+          ) : null}
+          {credentialPersistence.state.status === "error" ? (
+            <p className="message-error" role="alert">
+              {credentialPersistence.state.message}
+            </p>
+          ) : null}
+          {credentialPersistenceConflict !== undefined ? (
+            <p className="message-warning" role="alert">
+              {credentialPersistenceConflict}
+            </p>
+          ) : null}
+          {importError !== null ? (
+            <p id="credential-import-error" className="message-error credential-import-message" role="alert">
+              {importError}
+            </p>
+          ) : null}
+        </div>
       </div>
       {tabLocalMutationRecovery ? (
         <p className="message-warning" role="alert">
