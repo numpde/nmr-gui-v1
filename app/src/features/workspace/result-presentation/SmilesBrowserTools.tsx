@@ -29,9 +29,9 @@ type PreparationState =
     }>;
 
 const SAME_STRUCTURE_DESCRIPTION =
-  "Browser parser match, including specified stereochemistry";
+  "Browser-parser match, with stereochemistry";
 const SAME_WITHOUT_STEREO_DESCRIPTION =
-  "Browser parser match when stereochemistry is ignored";
+  "Browser-parser match, ignoring stereochemistry";
 
 export function SmilesBrowserTools({
   text
@@ -61,6 +61,14 @@ export function SmilesBrowserTools({
     currentPreparation?.status === "ready"
     ? currentPreparation.occurrences[selectedIndex]?.canonicalized
     : undefined;
+  const hasSameStructure = currentPreparation?.status === "ready" &&
+    currentPreparation.occurrences.some(
+      ({ relations }) => relations.sameStructure.length > 0
+    );
+  const hasSameWithoutStereo = currentPreparation?.status === "ready" &&
+    currentPreparation.occurrences.some(
+      ({ relations }) => relations.sameWithoutStereo.length > 0
+    );
 
   useEffect(() => {
     if (candidates === undefined || candidates.values.length === 0) return;
@@ -161,12 +169,14 @@ export function SmilesBrowserTools({
                   <p className="message-warning" role="status">
                     Browser chemistry tools are unavailable.
                   </p>
-                ) : currentPreparation.occurrences.some(
-                  ({ relations }) => hasEarlierRelation(relations)
-                ) ? (
+                ) : hasSameStructure || hasSameWithoutStereo ? (
                   <p className="smiles-comparison-legend">
-                    <span><b>≡</b> {SAME_STRUCTURE_DESCRIPTION}</span>
-                    <span><b>≈</b> {SAME_WITHOUT_STEREO_DESCRIPTION}</span>
+                    {hasSameStructure ? (
+                      <span><b>≡</b> {SAME_STRUCTURE_DESCRIPTION}</span>
+                    ) : null}
+                    {hasSameWithoutStereo ? (
+                      <span><b>≈</b> {SAME_WITHOUT_STEREO_DESCRIPTION}</span>
+                    ) : null}
                   </p>
                 ) : null}
               </div>
