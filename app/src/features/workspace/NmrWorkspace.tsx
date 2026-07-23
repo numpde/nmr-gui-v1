@@ -3407,7 +3407,7 @@ export function NmrWorkspace({
         ) : null}
       </section>
       <section
-        className="workspace-panel workspace-panel-muted"
+        className="workspace-panel"
         aria-label="API authentication"
       >
         <div className="workflow-actions">
@@ -3859,7 +3859,7 @@ function WorkspaceControls({
   return (
     <div className="workspace-controls">
       <section
-        className="workspace-panel workspace-panel-muted"
+        className="workspace-panel"
         aria-label="Project scope"
       >
         <div className="scope-heading">
