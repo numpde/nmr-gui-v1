@@ -3248,7 +3248,7 @@ export function NmrWorkspace({
           <>
             <dl className="preview-facts">
               <div>
-                <dt>Signing principal</dt>
+                <dt>Principal</dt>
                 <dd>{credential.principalRef}</dd>
               </div>
               <div>
@@ -3258,7 +3258,7 @@ export function NmrWorkspace({
                 )}</dd>
               </div>
               <div>
-                <dt>Credential ID</dt>
+                <dt>ID</dt>
                 <dd>{credential.credentialId}</dd>
               </div>
               <div>
@@ -3267,7 +3267,7 @@ export function NmrWorkspace({
               </div>
               {credential.ignoredDocumentKeys.length > 0 ? (
                 <div>
-                  <dt>Ignored credential fields</dt>
+                  <dt>Ignored fields</dt>
                   <dd>{credential.ignoredDocumentKeys.join(", ")}</dd>
                 </div>
               ) : null}
@@ -3955,6 +3955,7 @@ function WorkspaceControls({
         </details>
         <div className="preview-block">
           <textarea
+            className="job-description-input"
             aria-label="Job description"
             value={jobCreateDraft.description}
             readOnly={jobCreateDraftLocked}
@@ -3966,6 +3967,7 @@ function WorkspaceControls({
         </div>
         <div className="preview-block">
           <textarea
+            className="job-analysis-input"
             aria-label="Analysis input"
             ref={jobCreateEditingRef}
             value={jobCreateDraft.specification}
@@ -4321,9 +4323,9 @@ function JobCreateResultView({ jobCreate }: { jobCreate: JobCreateWorkflow }) {
     return (
       <div className="job-create-result">
         <dl className="preview-facts">
-          <div><dt>project_ref</dt><dd>{jobCreate.snapshot.projectRef}</dd></div>
-          <div><dt>analysis_kind_ref</dt><dd>{jobCreate.snapshot.analysisKindRef}</dd></div>
-          <div><dt>Job lifecycle</dt><dd>{jobStateLabel(jobCreate.snapshot.state)}</dd></div>
+          <div><dt>Project</dt><dd>{jobCreate.snapshot.projectRef}</dd></div>
+          <div><dt>Analysis kind</dt><dd>{jobCreate.snapshot.analysisKindRef}</dd></div>
+          <div><dt>Lifecycle</dt><dd>{jobStateLabel(jobCreate.snapshot.state)}</dd></div>
         </dl>
       </div>
     );
@@ -4340,15 +4342,15 @@ function JobCreateResultView({ jobCreate }: { jobCreate: JobCreateWorkflow }) {
       </p>
       <dl className="preview-facts">
         <div>
-          <dt>project_ref</dt>
+          <dt>Project</dt>
           <dd>{jobCreate.response.projectRef}</dd>
         </div>
         <div>
-          <dt>analysis_kind_ref</dt>
+          <dt>Analysis kind</dt>
           <dd>{jobCreate.response.analysisKindRef}</dd>
         </div>
         <div>
-          <dt>specification fingerprint</dt>
+          <dt>Specification fingerprint</dt>
           <dd>{jobCreate.response.specificationFingerprint}</dd>
         </div>
       </dl>
@@ -5305,9 +5307,9 @@ function JobDescriptionRecoveryPanel({
       <h3>Description update recovery</h3>
       <p role="status">{state.message}</p>
       <dl className="preview-facts">
-        <div><dt>Job reference</dt><dd>{state.jobRef}</dd></div>
-        <div><dt>Project reference</dt><dd>{state.projectRef}</dd></div>
-        <div><dt>Signing principal</dt><dd>{state.actorRef}</dd></div>
+        <div><dt>Job</dt><dd>{state.jobRef}</dd></div>
+        <div><dt>Project</dt><dd>{state.projectRef}</dd></div>
+        <div><dt>Principal</dt><dd>{state.actorRef}</dd></div>
         <div><dt>API origin</dt><dd>{state.apiOrigin}</dd></div>
       </dl>
       <div className="workflow-actions">
@@ -5474,84 +5476,85 @@ function SelectedJobDetails({
         </p>
       ) : null}
       <div className="job-description-editor">
-            <div className="preview-block">
-              <textarea
-                aria-label="Human description"
-                value={draft}
-                readOnly={busy}
-                placeholder={JOB_DESCRIPTION_HINT}
-                aria-describedby="job-description-status"
-                onChange={(event) => {
-                  const nextDraft = event.currentTarget.value;
-                  setEditor((current) => ({
-                    draft: nextDraft,
-                    editBase: nextDraft === currentDescription
-                      ? null
-                      : current.editBase ?? currentDescription
-                  }));
-                }}
-              />
-            </div>
-            {remoteChanged ? (
-              <p role="alert">
-                The current description changed while you were editing. Your
-                draft is preserved; reset it to use the newly loaded value.
-              </p>
-            ) : null}
-            <div className="workflow-actions">
-              <button
-                type="button"
-                className="primary-button"
-                disabled={
-                  updateDisabled ||
-                  busy ||
-                  notTracked !== null ||
-                  !draftChanged ||
-                  (unconfirmed !== null && !retryingSameDescription)
-                }
-                aria-busy={busy}
-                onClick={() => onUpdate(draft)}
-              >
-                {retryingSameDescription
-                  ? "Retry same description"
-                  : "Save description"}
-              </button>
-              {draftChanged && !busy ? (
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => setEditor({
-                    draft: currentDescription,
-                    editBase: null
-                  })}
-                >
-                  Reset draft
-                </button>
-              ) : null}
-              {preparing !== null ? (
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => onCancelPreparation(preparing)}
-                >
-                  Cancel description preparation
-                </button>
-              ) : null}
-              <span id="job-description-status" role="status">
-                {unconfirmed !== null && !retryingSameDescription
-                  ? "Retry the unconfirmed value exactly, or refresh Jobs before sending a different edit."
-                  : statusMessage}
-              </span>
-              {recovery !== null ? (
-                <JobDescriptionRecoveryAction
-                  state={recovery}
-                  canResume={canResumeTracking}
-                  onStopTracking={onStopTracking}
-                  onResumeTracking={onResumeTracking}
-                  onDiscardRecovery={onDiscardRecovery}
-                />
-              ) : null}
-            </div>
+        <div className="preview-block">
+          <textarea
+            className="job-description-input"
+            aria-label="Human description"
+            value={draft}
+            readOnly={busy}
+            placeholder={JOB_DESCRIPTION_HINT}
+            aria-describedby="job-description-status"
+            onChange={(event) => {
+              const nextDraft = event.currentTarget.value;
+              setEditor((current) => ({
+                draft: nextDraft,
+                editBase: nextDraft === currentDescription
+                  ? null
+                  : current.editBase ?? currentDescription
+              }));
+            }}
+          />
+        </div>
+        {remoteChanged ? (
+          <p role="alert">
+            The current description changed while you were editing. Your
+            draft is preserved; reset it to use the newly loaded value.
+          </p>
+        ) : null}
+        <div className="workflow-actions">
+          <button
+            type="button"
+            className="primary-button"
+            disabled={
+              updateDisabled ||
+              busy ||
+              notTracked !== null ||
+              !draftChanged ||
+              (unconfirmed !== null && !retryingSameDescription)
+            }
+            aria-busy={busy}
+            onClick={() => onUpdate(draft)}
+          >
+            {retryingSameDescription
+              ? "Retry same description"
+              : "Save description"}
+          </button>
+          {draftChanged && !busy ? (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => setEditor({
+                draft: currentDescription,
+                editBase: null
+              })}
+            >
+              Reset draft
+            </button>
+          ) : null}
+          {preparing !== null ? (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => onCancelPreparation(preparing)}
+            >
+              Cancel description preparation
+            </button>
+          ) : null}
+          <span id="job-description-status" role="status">
+            {unconfirmed !== null && !retryingSameDescription
+              ? "Retry the unconfirmed value exactly, or refresh Jobs before sending a different edit."
+              : statusMessage}
+          </span>
+          {recovery !== null ? (
+            <JobDescriptionRecoveryAction
+              state={recovery}
+              canResume={canResumeTracking}
+              onStopTracking={onStopTracking}
+              onResumeTracking={onResumeTracking}
+              onDiscardRecovery={onDiscardRecovery}
+            />
+          ) : null}
+        </div>
       </div>
       {selectedJob.observation === "conflicted" ? (
         <p className="message-error" role="alert">
@@ -5561,6 +5564,7 @@ function SelectedJobDetails({
       ) : selectedJob.specification !== undefined ? (
         <div className="preview-block">
           <textarea
+            className="job-analysis-input"
             readOnly
             aria-label="Selected Job analysis input"
             value={selectedJob.specification}
@@ -5577,23 +5581,23 @@ function SelectedJobDetails({
         <p className="message-hint" role="status">Loading analysis input.</p>
       )}
       <dl className="preview-facts">
-            <div><dt>Job reference</dt><dd>{snapshot.jobRef}</dd></div>
-            <div><dt>Job lifecycle</dt><dd>{jobStateLabel(snapshot.state)}</dd></div>
-            <div>
-              <dt>Created</dt>
-              <dd>
-                <RelativeTime timestamp={snapshot.createdAt} /> ({snapshot.createdAt})
-              </dd>
-            </div>
-            <div><dt>Project reference</dt><dd>{snapshot.projectRef}</dd></div>
-            <div><dt>Analysis kind</dt><dd>{snapshot.analysisKindRef}</dd></div>
-            <div><dt>Actor</dt><dd>{snapshot.actorRef}</dd></div>
-            <div><dt>Operation reference</dt><dd>{snapshot.operationRef}</dd></div>
-            <div><dt>Request fingerprint</dt><dd>{snapshot.requestFingerprint}</dd></div>
-            <div>
-              <dt>Specification fingerprint</dt>
-              <dd>{snapshot.specificationFingerprint}</dd>
-            </div>
+        <div><dt>Reference</dt><dd>{snapshot.jobRef}</dd></div>
+        <div><dt>Lifecycle</dt><dd>{jobStateLabel(snapshot.state)}</dd></div>
+        <div>
+          <dt>Created</dt>
+          <dd>
+            <RelativeTime timestamp={snapshot.createdAt} /> ({snapshot.createdAt})
+          </dd>
+        </div>
+        <div><dt>Project</dt><dd>{snapshot.projectRef}</dd></div>
+        <div><dt>Analysis kind</dt><dd>{snapshot.analysisKindRef}</dd></div>
+        <div><dt>Actor</dt><dd>{snapshot.actorRef}</dd></div>
+        <div><dt>Operation</dt><dd>{snapshot.operationRef}</dd></div>
+        <div><dt>Request fingerprint</dt><dd>{snapshot.requestFingerprint}</dd></div>
+        <div>
+          <dt>Specification fingerprint</dt>
+          <dd>{snapshot.specificationFingerprint}</dd>
+        </div>
       </dl>
     </section>
   );
@@ -6073,5 +6077,5 @@ function jobListMessage(jobList: Exclude<JobListState, { status: "success" }>): 
 }
 
 function jobStateLabel(state: JobListItem["state"]): string {
-  return state === "submitted" ? "Submitted" : "Cancelled";
+  return state.charAt(0).toUpperCase() + state.slice(1);
 }

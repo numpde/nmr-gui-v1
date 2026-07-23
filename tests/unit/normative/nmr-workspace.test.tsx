@@ -162,6 +162,11 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
 
+    const credential = screen.getByRole("region", { name: "Credential" });
+    expect(within(credential).getByText("Principal")).toBeTruthy();
+    expect(within(credential).getByText("ID")).toBeTruthy();
+    expect(within(credential).queryByText("Signing principal")).toBeNull();
+    expect(within(credential).queryByText("Credential ID")).toBeNull();
     expect(screen.getByText("principal:user:test-user")).toBeTruthy();
     expect(screen.getByText("oFCDfYUHBYLM9zlLCYiEfMMSy4glm4lImfbyOc8XkaU")).toBeTruthy();
     expect(buildSigningMaterial).not.toHaveBeenCalled();
@@ -2352,6 +2357,10 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(screen.getAllByText("Submitted (201): job:one").length).toBeGreaterThan(0);
     });
+    const createJob = screen.getByRole("region", { name: "Create job" });
+    expect(within(createJob).queryByText("project_ref")).toBeNull();
+    expect(within(createJob).queryByText("analysis_kind_ref")).toBeNull();
+    expect(within(createJob).getByText("Specification fingerprint")).toBeTruthy();
     expect(screen.getAllByText(
       "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
     ).length).toBeGreaterThan(0);
@@ -3299,6 +3308,12 @@ describe("NMR workspace credential and signed workflows", () => {
     const createJob = screen.getByRole("region", { name: "Create job" });
     const createDescription = within(createJob).getByLabelText("Job description");
     const createInput = within(createJob).getByLabelText("Analysis input");
+    expect(selectedDescription.className).toBe(createDescription.className);
+    expect(selectedInput.className).toBe(createInput.className);
+    expect(within(details).getByText("Reference")).toBeTruthy();
+    expect(within(details).getByText("Lifecycle")).toBeTruthy();
+    expect(within(details).queryByText("Job reference")).toBeNull();
+    expect(within(details).queryByText("Job lifecycle")).toBeNull();
     const createOrder = createDescription.compareDocumentPosition(createInput);
     const selectedOrder = selectedDescription.compareDocumentPosition(
       selectedInput
