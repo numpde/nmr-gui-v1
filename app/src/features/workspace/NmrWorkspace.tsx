@@ -152,7 +152,10 @@ import {
   AnalysisResultsPanel,
   type AnalysisResultsSelection
 } from "./AnalysisResultsPanel";
-import { RelativeTime } from "../RelativeTime";
+import {
+  formatTimestampForDisplay,
+  RelativeTime
+} from "../RelativeTime";
 import {
   admitAnalysisResultRead,
   analysisResultItemsForScope,
@@ -3235,10 +3238,11 @@ export function NmrWorkspace({
     <div className="workspace-sections">
       <section
         className="credential workspace-panel"
-        aria-label="Credential"
+        aria-label="Signing"
         aria-busy={importing}
         aria-describedby={importError === null ? undefined : "credential-import-error"}
       >
+        <h3>Signing</h3>
         {credentialStatus === undefined ? null : (
           <p className="credential-status" role="status">
             {credentialStatus}
@@ -3252,7 +3256,7 @@ export function NmrWorkspace({
                 <dd>{credential.principalRef}</dd>
               </div>
               <div>
-                <dt>Signing</dt>
+                <dt>Status</dt>
                 <dd>{credentialPersistenceLabel(
                   credentialPersistence.state
                 )}</dd>
@@ -3434,6 +3438,7 @@ export function NmrWorkspace({
         className="workspace-panel"
         aria-label="API authentication"
       >
+        <h3>API authentication</h3>
         <div className="workflow-actions">
           <button
             type="button"
@@ -5586,7 +5591,9 @@ function SelectedJobDetails({
         <div>
           <dt>Created</dt>
           <dd>
-            <RelativeTime timestamp={snapshot.createdAt} /> ({snapshot.createdAt})
+            <RelativeTime timestamp={snapshot.createdAt} /> ({
+              formatTimestampForDisplay(snapshot.createdAt)
+            })
           </dd>
         </div>
         <div><dt>Project</dt><dd>{snapshot.projectRef}</dd></div>

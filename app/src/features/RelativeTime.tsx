@@ -19,16 +19,24 @@ export function RelativeTime({ timestamp }: { timestamp: string }) {
   );
   useLayoutEffect(refreshClock, [timestamp]);
   const relative = formatRelativeTime(timestamp, now);
+  const displayedTimestamp = formatTimestampForDisplay(timestamp);
 
   return (
     <time
       dateTime={timestamp}
-      title={timestamp}
-      aria-label={`${relative}; exact time ${timestamp}`}
+      title={displayedTimestamp}
+      aria-label={`${relative}; time ${displayedTimestamp}`}
     >
       {relative}
     </time>
   );
+}
+
+export function formatTimestampForDisplay(timestamp: string): string {
+  if (!isPublicDateTimeString(timestamp)) {
+    throw new TypeError("Displayed time requires a PublicDateTime value.");
+  }
+  return timestamp.replace(/\.[0-9]{6}Z$/, "Z");
 }
 
 export function formatRelativeTime(timestamp: string, now: number): string {
