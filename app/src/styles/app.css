@@ -495,8 +495,7 @@ h1 {
   min-width: 0;
 }
 
-.analysis-result-summary dl,
-.analysis-result-list details dl {
+.analysis-result-summary dl {
   display: grid;
   gap: 6px;
   min-width: 0;
@@ -506,8 +505,7 @@ h1 {
   flex: 1 1 auto;
 }
 
-.analysis-result-summary dl > div,
-.analysis-result-list details dl > div {
+.analysis-result-summary dl > div {
   display: grid;
   grid-template-columns: minmax(5rem, 0.3fr) minmax(0, 1fr);
   gap: 10px;

@@ -207,6 +207,24 @@ export function AnalysisResultsPanel({
                     <div><dt>Provider</dt><dd>{result.providerRef}</dd></div>
                     <div><dt>Schema ID</dt><dd>{result.resultSchemaId}</dd></div>
                     <div><dt>Size</dt><dd>{formatByteCount(result.resultByteLength)}</dd></div>
+                    <div>
+                      <dt>Result reference</dt>
+                      <dd>
+                        <OpaqueIdentifier
+                          value={result.analysisResultRef}
+                          label="result reference"
+                        />
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>SHA-256</dt>
+                      <dd>
+                        <OpaqueIdentifier
+                          value={result.resultFingerprint}
+                          label="result SHA-256"
+                        />
+                      </dd>
+                    </div>
                   </dl>
                   <button
                     type="button"
@@ -227,29 +245,6 @@ export function AnalysisResultsPanel({
                     View result
                   </button>
                 </div>
-                <details>
-                  <summary>Result reference and checksum</summary>
-                  <dl>
-                    <div>
-                      <dt>Result reference</dt>
-                      <dd>
-                        <OpaqueIdentifier
-                          value={result.analysisResultRef}
-                          label="result reference"
-                        />
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>SHA-256</dt>
-                      <dd>
-                        <OpaqueIdentifier
-                          value={result.resultFingerprint}
-                          label="result SHA-256"
-                        />
-                      </dd>
-                    </div>
-                  </dl>
-                </details>
               </li>
             ))}
           </ul>

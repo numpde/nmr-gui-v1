@@ -172,6 +172,11 @@ describe("AnalysisResultsPanel", () => {
       />
     );
     expect(screen.getByText("provider:one")).toBeTruthy();
+    expect(screen.queryByText("Result reference and checksum")).toBeNull();
+    expect(screen.getByRole("button", { name: "Copy result reference" }))
+      .toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy result SHA-256" }))
+      .toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Retry results" }));
     expect(onLoadMore).toHaveBeenCalledWith({
       kind: "continuation",
