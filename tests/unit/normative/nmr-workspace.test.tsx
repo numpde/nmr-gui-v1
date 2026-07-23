@@ -1890,7 +1890,6 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(submissionIdentityValue("Operation reference"))
       .toBe("operation:two");
     expect(submissionIdentityValue("Job reference")).not.toBe(firstJobRef);
-    expect(screen.getByText("Create not run")).toBeTruthy();
   });
 
   it("rotates a rejected identity when the signing credential changes", async () => {

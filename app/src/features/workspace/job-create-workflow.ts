@@ -633,10 +633,24 @@ export function jobCreateRetryBlockedMessage(
   }
 }
 
-export function jobCreateMessage(workflow: JobCreateWorkflow): string {
+type JobCreateNonEditingWorkflow = Exclude<
+  JobCreateWorkflow,
+  JobCreateEditingWorkflow
+>;
+
+export function jobCreateMessage(
+  workflow: JobCreateEditingWorkflow
+): string | undefined;
+export function jobCreateMessage(workflow: JobCreateNonEditingWorkflow): string;
+export function jobCreateMessage(
+  workflow: JobCreateWorkflow
+): string | undefined;
+export function jobCreateMessage(
+  workflow: JobCreateWorkflow
+): string | undefined {
   switch (workflow.tag) {
     case "editing":
-      return workflow.issue ?? "Create not run";
+      return workflow.issue;
     case "signing":
       return workflow.resume.tag === "editing"
         ? "Preparing secure submission"
