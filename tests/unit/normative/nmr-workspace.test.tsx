@@ -821,7 +821,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(error).not.toHaveBeenCalled();
   });
 
-  it("explains and retains bounded, redacted request diagnostics", async () => {
+  it("retains bounded, redacted request diagnostics without bodies", async () => {
     const user = userEvent.setup();
     const runAuthenticationVerification = vi.fn(async (): Promise<AuthenticationVerificationResult> => ({
       status: "success",
@@ -861,8 +861,8 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(details.value).toContain('"Signature-Input": "[redacted]"');
     expect(details.value).toContain('"Signature": "[redacted]"');
     expect(details.value).not.toContain(CREDENTIAL_ID);
-    expect(screen.getByText(/at most 20 signed requests/)).toBeTruthy();
-    expect(screen.getByText(/request and response bodies are never included/)).toBeTruthy();
+    expect(screen.getByText(/redacted signed-request records/)).toBeTruthy();
+    expect(screen.getByText(/request and response bodies are excluded/)).toBeTruthy();
     expect(screen.getByText("1 / 20 retained")).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Load projects" }));
