@@ -145,6 +145,7 @@ describe("NMR workspace credential and signed workflows", () => {
   });
 
   afterEach(() => {
+    expectEditableTextControlsToHaveHints();
     cleanup();
     vi.unstubAllGlobals();
   });
@@ -7492,6 +7493,23 @@ async function enterJobCreateFormWithValues(
 }
 
 const FINGERPRINT = testFingerprint("a".repeat(64));
+
+function expectEditableTextControlsToHaveHints(): void {
+  const textInputTypes = new Set([
+    "email", "number", "password", "search", "tel", "text", "url"
+  ]);
+  for (const control of document.querySelectorAll<
+    HTMLInputElement | HTMLTextAreaElement
+  >("input, textarea")) {
+    if (control instanceof HTMLInputElement &&
+        !textInputTypes.has(control.type)) continue;
+    if (control.readOnly) continue;
+    expect(
+      control.placeholder.trim(),
+      control.getAttribute("aria-label") ?? control.id
+    ).not.toBe("");
+  }
+}
 
 function jobItem(jobRef: string): JobListItem {
   return {
