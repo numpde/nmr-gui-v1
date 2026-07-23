@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   formatRelativeTime,
+  formatTimestampForDisplay,
   RelativeTime
 } from "../../../src/features/RelativeTime";
 
@@ -26,18 +27,25 @@ describe("relative time", () => {
     expect(formatRelativeTime(timestamp, NOW)).toBe(expected);
   });
 
-  it("preserves the exact API timestamp as time metadata", () => {
+  it("preserves the API timestamp as metadata and presents second precision", () => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
-    render(<RelativeTime timestamp="2026-07-16T12:00:00Z" />);
+    render(<RelativeTime timestamp="2026-07-16T12:00:00.123456Z" />);
 
     const time = screen.getByText("4 hours ago");
     expect(time.tagName).toBe("TIME");
-    expect(time.getAttribute("datetime")).toBe("2026-07-16T12:00:00Z");
+    expect(time.getAttribute("datetime")).toBe("2026-07-16T12:00:00.123456Z");
     expect(time.getAttribute("title")).toBe("2026-07-16T12:00:00Z");
     expect(time.getAttribute("aria-label")).toContain(
-      "exact time 2026-07-16T12:00:00Z"
+      "time 2026-07-16T12:00:00Z"
     );
+  });
+
+  it("removes only API fractional-second precision from displayed times", () => {
+    expect(formatTimestampForDisplay("2026-07-16T12:00:00.123456Z"))
+      .toBe("2026-07-16T12:00:00Z");
+    expect(formatTimestampForDisplay("2026-07-16T12:00:00Z"))
+      .toBe("2026-07-16T12:00:00Z");
   });
 
   it("refreshes mounted relative times through the shared clock", () => {

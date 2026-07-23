@@ -162,7 +162,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
 
-    const credential = screen.getByRole("region", { name: "Credential" });
+    const credential = screen.getByRole("region", { name: "Signing" });
     expect(within(credential).getByText("Principal")).toBeTruthy();
     expect(within(credential).getByText("ID")).toBeTruthy();
     expect(within(credential).queryByText("Signing principal")).toBeNull();
