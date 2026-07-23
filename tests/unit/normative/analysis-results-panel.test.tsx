@@ -22,7 +22,8 @@ import {
   AnalysisResultsPanel
 } from "../../../src/features/workspace/AnalysisResultsPanel";
 import {
-  type AnalysisResultListState
+  type AnalysisResultListState,
+  type AnalysisResultReadState
 } from "../../../src/features/workspace/analysis-result-state";
 import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
 
@@ -111,6 +112,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
 });
 
 describe("AnalysisResultsPanel", () => {
@@ -375,7 +377,7 @@ describe("AnalysisResultsPanel", () => {
     }} />);
 
     expect(document.activeElement).toBe(
-      screen.getByRole("region", { name: "Result content" })
+      screen.getByRole("group", { name: "Result display" })
     );
   });
 
@@ -452,6 +454,60 @@ describe("AnalysisResultsPanel", () => {
     await user.keyboard("{ArrowRight}");
     expect(document.activeElement).toBe(originalChoice);
     expect(originalChoice.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("keeps result navigation and recovers when another read starts", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const resultBytes = new TextEncoder().encode("healthy");
+    const brokenResponse = readSuccess(resultBytes);
+    Object.defineProperty(brokenResponse, "canonicalResultBase64", {
+      get() {
+        throw new Error("Result renderer failed");
+      }
+    });
+    const props = {
+      currentJobScope: JOB_SCOPE,
+      listState: {
+        status: "success",
+        ...JOB_SCOPE,
+        cursorHistory: [],
+        results: [item],
+        nextCursor: null
+      } satisfies AnalysisResultListState,
+      ...handlers
+    };
+    const panel = (readState: AnalysisResultReadState) => (
+      <AnalysisResultsPanel {...props} readState={readState} />
+    );
+    const { rerender } = render(panel({ status: "idle" }));
+
+    fireEvent.click(screen.getByRole("button", { name: /View result/ }));
+    rerender(panel({
+      status: "running",
+      ...JOB_SCOPE,
+      analysisResultRef: item.analysisResultRef
+    }));
+    rerender(panel({ status: "success", ...JOB_SCOPE, response: brokenResponse }));
+
+    expect(screen.getByText("Result display failed.")).toBeTruthy();
+    expect(document.activeElement).toBe(
+      screen.getByRole("group", { name: "Result display" })
+    );
+    const retryButton = screen.getByRole("button", { name: /View result/ });
+    expect(retryButton.hasAttribute("disabled")).toBe(false);
+
+    rerender(panel({
+      status: "running",
+      ...JOB_SCOPE,
+      analysisResultRef: item.analysisResultRef
+    }));
+    rerender(panel({
+      status: "success",
+      ...JOB_SCOPE,
+      response: readSuccess(resultBytes)
+    }));
+
+    expect(screen.getByRole("region", { name: "Result content" })).toBeTruthy();
   });
 
   it("lists SMILES-like result text and depicts the selected candidate", async () => {

@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import type { KeyboardEvent, RefObject } from "react";
+import type { KeyboardEvent } from "react";
 
 import type { JobAnalysisResultReadSuccess } from "../../../api/job-analysis-result-read";
 import { canonicalBase64Bytes } from "../../../protocol/canonical-base64";
@@ -9,15 +9,14 @@ import {
   type ResultPreviewKind
 } from "./generic-result-preview";
 import { formatByteCount } from "../../../ui/format-byte-count";
+import { FeatureErrorBoundary } from "../../../ui/FeatureErrorBoundary";
 import { decodeUtf8ResultText } from "./result-text";
 import { SmilesBrowserTools } from "./SmilesBrowserTools";
 
 export function ResultPresentation({
-  response,
-  statusRef
+  response
 }: {
   response: JobAnalysisResultReadSuccess;
-  statusRef: RefObject<HTMLDivElement>;
 }) {
   const resultEncoding = response.canonicalResultBase64.encoded;
   const bytes = useMemo(
@@ -65,8 +64,6 @@ export function ResultPresentation({
   return (
     <>
       <div
-        ref={statusRef}
-        tabIndex={-1}
         role="region"
         aria-label="Result content"
         className="result-read-view"
@@ -95,7 +92,9 @@ export function ResultPresentation({
           </a>
         )}
       </div>
-      <SmilesBrowserTools key={sourceKey} text={resultText} />
+      <FeatureErrorBoundary label="Browser tools">
+        <SmilesBrowserTools text={resultText} />
+      </FeatureErrorBoundary>
     </>
   );
 }

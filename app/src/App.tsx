@@ -3,6 +3,7 @@ import "./styles/app.css";
 import type { RuntimeConfig } from "./config/runtime-config";
 import { NmrWorkspace } from "./features/workspace/NmrWorkspace";
 import type { WorkspacePorts } from "./features/workspace/workspace-ports";
+import { FeatureErrorBoundary } from "./ui/FeatureErrorBoundary";
 
 type AppProps = {
   runtimeConfig: RuntimeConfig;
@@ -13,10 +14,12 @@ export function App({ runtimeConfig, workspacePorts }: AppProps) {
   return (
     <div className="app-page">
       <main className="app-shell">
-        <NmrWorkspace
-          runtimeConfig={runtimeConfig}
-          workspacePorts={workspacePorts}
-        />
+        <FeatureErrorBoundary label="NMR workspace">
+          <NmrWorkspace
+            runtimeConfig={runtimeConfig}
+            workspacePorts={workspacePorts}
+          />
+        </FeatureErrorBoundary>
       </main>
       <footer className="app-footer" aria-label="Build information">
         {runtimeConfig.sourceCommit === null ? (
