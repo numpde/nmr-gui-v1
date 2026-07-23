@@ -3923,33 +3923,15 @@ function WorkspaceControls({
       </section>
       <section className="workspace-panel" aria-label="Create job">
         <h3>Create job</h3>
-        <div className="job-create-controls">
-          <details className="operation-ref-control">
-            <summary>Advanced submission identity</summary>
-            <label className="field" htmlFor="job-create-job-ref">
-              <span>job_ref</span>
-              <input
-                id="job-create-job-ref"
-                autoComplete="off"
-                readOnly
-                value={jobCreateDraft.identity?.jobRef ?? ""}
-              />
-            </label>
-            <label className="field" htmlFor="job-create-operation-ref">
-              <span>operation_ref</span>
-              <input
-                id="job-create-operation-ref"
-                autoComplete="off"
-                readOnly
-                value={jobCreateDraft.identity?.operationRef ?? ""}
-              />
-            </label>
-          </details>
-          <dl className="preview-facts selected-scope-facts">
+        <details className="submission-identity">
+          <summary>Advanced submission identity</summary>
+          <dl className="preview-facts">
             <div><dt>Project</dt><dd>{jobCreateProjectRef || "Not selected"}</dd></div>
             <div><dt>Analysis kind</dt><dd>{jobCreateDraft.analysisKindRef ?? "Not selected"}</dd></div>
+            <div><dt>Job reference</dt><dd>{jobCreateDraft.identity?.jobRef ?? "Not assigned"}</dd></div>
+            <div><dt>Operation reference</dt><dd>{jobCreateDraft.identity?.operationRef ?? "Not assigned"}</dd></div>
           </dl>
-        </div>
+        </details>
         <label className="preview-block">
           <span>Job description</span>
           <textarea
