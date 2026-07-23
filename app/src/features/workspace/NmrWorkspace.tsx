@@ -646,11 +646,13 @@ export function NmrWorkspace({
   function readSelectedAnalysisKindRef() {
     return jobCreateDraft(readJobCreate()).analysisKindRef;
   }
-  function credentialChangeIsLocked(): boolean {
+  function signedMutationLocksCredential(): boolean {
     return jobCreateLocksCredential(readJobCreate()) ||
       jobCancellationLocksCredential(readJobCancellation()) ||
-      jobDescriptionUpdateLocksContext(readJobDescriptionUpdate()) ||
-      credentialPersistence.busy;
+      jobDescriptionUpdateLocksContext(readJobDescriptionUpdate());
+  }
+  function credentialChangeIsLocked(): boolean {
+    return signedMutationLocksCredential() || credentialPersistence.busy;
   }
   const {
     state: jobCreateObservation,
@@ -1373,11 +1375,7 @@ export function NmrWorkspace({
 
   function rememberCurrentCredential() {
     const current = readCredentialContext().credential;
-    if (
-      current === null ||
-      credentialChangeIsLocked() ||
-      credentialPersistence.busy
-    ) return;
+    if (current === null || credentialChangeIsLocked()) return;
     void credentialPersistence.remember(current);
   }
 
@@ -3181,7 +3179,9 @@ export function NmrWorkspace({
   });
   const cancellationRetryBlock =
     currentJobCancellationRetryBlock(currentCancellationAuthority);
-  const credentialChangeLocked = credentialChangeIsLocked();
+  const credentialLockedBySignedMutation = signedMutationLocksCredential();
+  const credentialChangeLocked = credentialLockedBySignedMutation ||
+    credentialPersistence.busy;
   const tabLocalMutationRecovery =
     jobCreateHasTabLocalRecovery(jobCreate) ||
     jobCancellationHasTabLocalRecovery(jobCancellation) ||
@@ -3208,7 +3208,6 @@ export function NmrWorkspace({
   ]);
   const currentJobCreateDraft = jobCreateDraft(jobCreate);
   const credentialRemembered = credentialPersistence.remembered;
-  const credentialPersistenceBusy = credentialPersistence.busy;
   const credentialPersistenceConflict =
     "conflict" in credentialPersistence.state
       ? credentialPersistence.state.conflict
@@ -3219,9 +3218,14 @@ export function NmrWorkspace({
       credentialPersistence.state.status === "error" &&
       credentialPersistence.state.retry === "keep-session-only"
     );
+  const primaryCredentialRetentionAction = credentialRemembered
+    ? "keep-session-only"
+    : "remember";
+  const showAdditionalKeepSessionOnly =
+    canKeepCredentialSessionOnly &&
+    primaryCredentialRetentionAction !== "keep-session-only";
   const credentialStatus = credentialImportStatus(
     credential,
-    credentialImport,
     credentialPersistence.state
   );
 
@@ -3269,21 +3273,32 @@ export function NmrWorkspace({
             {!credentialImportOpen ? (
               <>
                 <div className="credential-actions">
-                  {!credentialRemembered ? (
-                    <button
-                      type="button"
-                      className="primary-button"
-                      onClick={rememberCurrentCredential}
-                      disabled={
-                        credentialChangeLocked || credentialPersistenceBusy
+                  <button
+                    type="button"
+                    className={
+                      primaryCredentialRetentionAction === "remember"
+                        ? "primary-button"
+                        : "secondary-button"
+                    }
+                    onClick={() => {
+                      if (primaryCredentialRetentionAction === "remember") {
+                        rememberCurrentCredential();
+                        return;
                       }
-                      aria-busy={
-                        credentialPersistence.state.status === "saving"
-                      }
-                    >
-                      Remember in this browser
-                    </button>
-                  ) : null}
+                      void credentialPersistence.keepSessionOnly(credential);
+                    }}
+                    disabled={credentialChangeLocked}
+                    aria-busy={
+                      primaryCredentialRetentionAction === "remember"
+                        ? credentialPersistence.state.status === "saving"
+                        : credentialPersistence.state.status ===
+                          "keeping-session-only"
+                    }
+                  >
+                    {primaryCredentialRetentionAction === "remember"
+                      ? "Remember in this browser"
+                      : "Keep session-only"}
+                  </button>
                   <button
                     type="button"
                     className="secondary-button"
@@ -3291,7 +3306,9 @@ export function NmrWorkspace({
                     onClick={beginCredentialImport}
                     disabled={credentialChangeLocked}
                     aria-describedby={
-                      credentialChangeLocked ? "credential-change-lock" : undefined
+                      credentialLockedBySignedMutation
+                        ? "credential-change-lock"
+                        : undefined
                     }
                   >
                     Replace
@@ -3300,19 +3317,19 @@ export function NmrWorkspace({
                     type="button"
                     className="secondary-button"
                     onClick={() => void forgetCredential()}
-                    disabled={
-                      credentialChangeLocked || credentialPersistenceBusy
-                    }
+                    disabled={credentialChangeLocked}
                     aria-busy={
                       credentialPersistence.state.status === "forgetting"
                     }
                     aria-describedby={
-                      credentialChangeLocked ? "credential-change-lock" : undefined
+                      credentialLockedBySignedMutation
+                        ? "credential-change-lock"
+                        : undefined
                     }
                   >
                     Forget
                   </button>
-                  {canKeepCredentialSessionOnly ? (
+                  {showAdditionalKeepSessionOnly ? (
                     <button
                       type="button"
                       className="secondary-button"
@@ -3320,15 +3337,19 @@ export function NmrWorkspace({
                         credential
                       )}
                       disabled={credentialChangeLocked}
+                      aria-busy={
+                        credentialPersistence.state.status ===
+                          "keeping-session-only"
+                      }
                     >
                       Keep session-only
                     </button>
                   ) : null}
                 </div>
-                {credentialChangeLocked ? (
+                {credentialLockedBySignedMutation ? (
                   <p id="credential-change-lock" className="credential-status">
-                    Finish or resolve the current signed mutation before
-                    replacing this credential.
+                    Finish or resolve the current Job change before replacing
+                    or forgetting its signing credential.
                   </p>
                 ) : null}
               </>
@@ -5855,28 +5876,14 @@ function credentialDocumentTooLargeMessage(): string {
 
 function credentialImportStatus(
   credential: ImportedSigningCredential | null,
-  workflow: CredentialImportWorkflow,
   persistence: CredentialPersistenceState
 ): string | undefined {
   if (credential === null && persistence.status === "checking") {
     return "Checking this browser for a remembered credential.";
   }
-  if (workflow.status === "importing") {
-    return "Importing credential.";
-  }
-  if (persistence.status === "saving") {
-    return "Remembering credential in this browser.";
-  }
-  if (persistence.status === "forgetting") {
-    return "Removing the remembered credential from this browser.";
-  }
-  if (workflow.status === "editing" && workflow.error !== undefined) {
-    return "Credential import failed.";
-  }
-  if (credential !== null && workflow.status === "closed") {
-    return undefined;
-  }
-  return "Choose a JSON file or paste a credential.";
+  return credential === null
+    ? "Choose a JSON file or paste a credential."
+    : undefined;
 }
 
 function credentialPersistenceLabel(
@@ -5887,6 +5894,8 @@ function credentialPersistenceLabel(
       return "Ed25519 ready / checking browser retention";
     case "saving":
       return "Ed25519 ready / remembering in this browser";
+    case "keeping-session-only":
+      return "Ed25519 ready / removing the browser copy";
     case "forgetting":
       return "Ed25519 ready / removing the browser copy";
     case "remembered":

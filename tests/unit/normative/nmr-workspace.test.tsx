@@ -384,7 +384,8 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(importButton.textContent).toBe("Import typed JSON");
     expect((importButton as HTMLButtonElement).disabled).toBe(true);
     expect(importButton.getAttribute("aria-busy")).toBe("true");
-    expect(screen.getByText("Importing credential.")).toBeTruthy();
+    expect(screen.getByText("Choose a JSON file or paste a credential."))
+      .toBeTruthy();
   });
 
   it("retains invalid pasted JSON for inspection and correction", async () => {
@@ -3895,6 +3896,9 @@ describe("NMR workspace credential and signed workflows", () => {
       .toBe(true);
     expect((screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement)
       .disabled).toBe(true);
+    expect(screen.getByText(
+      "Finish or resolve the current Job change before replacing or forgetting its signing credential."
+    )).toBeTruthy();
     expect((screen.getByLabelText("Analysis kind") as HTMLSelectElement).disabled)
       .toBe(false);
     const guardedUnload = new Event("beforeunload", { cancelable: true });
