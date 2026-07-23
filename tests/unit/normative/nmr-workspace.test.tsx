@@ -4272,7 +4272,6 @@ describe("NMR workspace credential and signed workflows", () => {
       />
     );
 
-    await screen.findByText("Credential loaded.");
     expect(screen.queryByRole("region", {
       name: "Description update recovery"
     })).toBeNull();
@@ -5739,7 +5738,6 @@ describe("NMR workspace credential and signed workflows", () => {
         workspacePorts={{ runJobList, runJobCancellation }}
       />
     );
-    await screen.findByText("Credential loaded.");
     await selectProjectScope(user);
     await screen.findByRole("button", { name: "List jobs" });
     expect(screen.getByText(/Job lifecycle: Cancelled/)).toBeTruthy();
@@ -5753,7 +5751,6 @@ describe("NMR workspace credential and signed workflows", () => {
         runJobCancellation
       }} />
     );
-    await screen.findByText("Credential loaded.");
     expect(screen.getByRole("button", {
       name: "Retry same cancellation"
     })).toBeTruthy();
@@ -7433,7 +7430,7 @@ async function selectAnalysisKind(
 async function enterReadyCredential(user: ReturnType<typeof userEvent.setup>) {
   await enterCredential(user);
   await waitFor(() => {
-    expect(screen.getByText("Credential loaded.")).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Loaded credential" })).toBeTruthy();
   });
 }
 
@@ -7453,7 +7450,7 @@ async function replaceCredential(
   await user.paste(CREDENTIAL_JSON);
   if (waitForReady) {
     await waitFor(() => {
-      expect(screen.getByText("Credential loaded.")).toBeTruthy();
+      expect(screen.getByRole("group", { name: "Loaded credential" })).toBeTruthy();
     });
   }
 }
