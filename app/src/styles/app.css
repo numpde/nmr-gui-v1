@@ -52,6 +52,12 @@ summary {
   color: #172026;
 }
 
+:where(input[readonly], textarea[readonly]) {
+  border-color: #c8d0d5;
+  background: #eef1f2;
+  color: #465159;
+}
+
 .app-page {
   display: flex;
   flex-direction: column;
