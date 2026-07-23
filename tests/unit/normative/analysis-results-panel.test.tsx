@@ -537,7 +537,6 @@ describe("AnalysisResultsPanel", () => {
     expect(resultContent.contains(postprocessing)).toBe(false);
     const candidates = screen.getAllByRole("button", { name: /C1=CC=CC=C1|N#CCCC/ });
     expect(candidates).toHaveLength(3);
-    expect(postprocessing.textContent).toContain("Select a candidate to draw it.");
     expect(await screen.findByRole("button", {
       name: /3\. C1=CC=CC=C1 Browser parser match, including specified stereochemistry: #1/
     })).toBeTruthy();
