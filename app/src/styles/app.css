@@ -39,11 +39,9 @@ summary {
 }
 
 :where(
-  .credential input[type="file"],
   .field input,
-  .scope-controls select,
-  .preview-block textarea,
-  .developer-panel textarea
+  .field select,
+  textarea
 ) {
   width: 100%;
   border: 1px solid #aeb9c0;
@@ -108,11 +106,6 @@ h1 {
   color: #57616a;
 }
 
-.credential input[type="file"] {
-  min-height: 42px;
-  padding: 8px;
-}
-
 .credential-import-message {
   white-space: pre-line;
 }
@@ -129,7 +122,7 @@ h1 {
   font-size: 0.875rem;
 }
 
-.field input {
+.field :is(input, select) {
   min-height: 42px;
   padding: 8px 10px;
 }
@@ -249,6 +242,14 @@ h1 {
   font-size: 0.8125rem;
 }
 
+textarea.job-description-input {
+  min-height: 88px;
+}
+
+textarea.job-analysis-input {
+  min-height: 240px;
+}
+
 .workflow-actions {
   display: flex;
   flex-wrap: wrap;
@@ -321,7 +322,8 @@ h1 {
 }
 
 .scope-heading,
-.scope-controls {
+.scope-controls,
+.job-list-controls {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
@@ -331,11 +333,6 @@ h1 {
 
 .scope-controls .field {
   flex: 1 1 320px;
-}
-
-.scope-controls select {
-  min-height: 40px;
-  padding: 8px 10px;
 }
 
 .job-create-result,
@@ -355,15 +352,9 @@ h1 {
   min-width: 0;
 }
 
-.job-list-controls {
-  display: grid;
-  grid-template-columns: minmax(220px, 360px) auto;
-  gap: 12px;
-  align-items: end;
-}
-
 .job-list-controls > div {
   display: grid;
+  flex: 1 1 320px;
   gap: 4px;
 }
 
@@ -451,12 +442,6 @@ h1 {
   border: 1px solid #d7dfe4;
   border-radius: 8px;
   background: #f8fafb;
-}
-
-.job-description-editor textarea {
-  min-height: 88px;
-  font-family: inherit;
-  font-size: 0.9375rem;
 }
 
 .job-cancellation-panel > .secondary-button,
@@ -875,10 +860,6 @@ h1 {
   }
 
   .preview-facts {
-    grid-template-columns: 1fr;
-  }
-
-  .job-list-controls {
     grid-template-columns: 1fr;
   }
 
