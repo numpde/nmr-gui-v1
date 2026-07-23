@@ -158,13 +158,6 @@ function ResultPreview({
           </button>
         </div>
       ) : null}
-      <p>
-        {formatted
-          ? "Whitespace is formatted for reading."
-          : "Decoded as UTF-8."}{" "}
-        Potentially misleading controls are shown as visible escapes; tabs and
-        Unicode joiners are preserved.
-      </p>
       <pre
         tabIndex={0}
         {...(preview.kind === "json"
