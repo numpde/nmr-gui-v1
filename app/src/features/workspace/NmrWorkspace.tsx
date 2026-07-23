@@ -3253,8 +3253,10 @@ export function NmrWorkspace({
               </p>
             )}
             {credential !== null ? (
-              <fieldset className="credential-summary">
-                <legend>Loaded credential</legend>
+              <fieldset
+                className="credential-summary"
+                aria-label="Loaded credential"
+              >
                 <dl className="preview-facts">
                   <div>
                     <dt>Signing principal</dt>
