@@ -117,16 +117,14 @@ h1 {
   white-space: pre-line;
 }
 
-.field,
-.checkbox-field {
+.field {
   display: grid;
   gap: 6px;
   color: #26323a;
   font-weight: 700;
 }
 
-.field span,
-.checkbox-field span {
+.field span {
   color: #57616a;
   font-size: 0.875rem;
 }
@@ -148,17 +146,6 @@ h1 {
   flex-wrap: wrap;
   gap: 12px;
   align-items: center;
-}
-
-.checkbox-field {
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-}
-
-.checkbox-field input {
-  width: 18px;
-  height: 18px;
-  margin: 0;
 }
 
 :is(.primary-button, .secondary-button) {
