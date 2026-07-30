@@ -1564,6 +1564,34 @@ describe("repository shape", () => {
     }
   });
 
+  it("keeps Compose defaults confined to reviewed optional inputs", () => {
+    const defaults: Array<{ path: string; expression: string }> = [];
+    for (const relativePath of walk("docker/compose")) {
+      if (!relativePath.endsWith(".yml")) continue;
+      const source = readRepoFile(relativePath);
+      for (const match of source.matchAll(
+        /\$\{[A-Z][A-Z0-9_]*(?::-|-)[^}]*\}/g
+      )) {
+        defaults.push({ path: relativePath, expression: match[0] });
+      }
+    }
+
+    expect(defaults).toEqual([
+      {
+        path: "docker/compose/dev.base.yml",
+        expression: "${NMR_API_ORIGIN:-}"
+      },
+      {
+        path: "docker/compose/dev.solo.up.yml",
+        expression: "${NMR_GUI_DEV_HOST_PORT:-5177}"
+      },
+      {
+        path: "docker/compose/web.base.yml",
+        expression: "${NMR_API_ORIGIN:-}"
+      }
+    ]);
+  });
+
   it("keeps upstream base image refs digest-pinned in Make", () => {
     const makeVariables = makeSimpleVariables(readRepoFile("Makefile"));
     const baseImageVariableNames = [
