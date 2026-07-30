@@ -99,6 +99,12 @@ function baseTestWorkspacePorts(): WorkspacePorts {
         nextCursor: null
       }
     }),
+    runAnalysisProviderList: async () =>
+      unavailablePort("runAnalysisProviderList"),
+    runJobProviderSelectionRead: async () =>
+      unavailablePort("runJobProviderSelectionRead"),
+    runJobProviderSelectionUpdate: async () =>
+      unavailablePort("runJobProviderSelectionUpdate"),
     runAuthenticationVerification: async () =>
       unavailablePort("runAuthenticationVerification"),
     runJobCreate: async () => unavailablePort("runJobCreate"),

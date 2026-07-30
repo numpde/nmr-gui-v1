@@ -1,4 +1,5 @@
 import type { runAnalysisKindList } from "../../api/analysis-kind-list";
+import type { runAnalysisProviderList } from "../../api/analysis-provider-list";
 import type { runAuthenticationVerification } from "../../api/authentication-verification";
 import type { runJobAnalysisResultList } from "../../api/job-analysis-result-list";
 import type { runJobAnalysisResultRead } from "../../api/job-analysis-result-read";
@@ -7,6 +8,8 @@ import type { runJobCreate } from "../../api/job-create";
 import type { runJobDescriptionUpdate } from "../../api/job-description-update";
 import type { runJobList } from "../../api/job-list";
 import type { runJobRead } from "../../api/job-read";
+import type { runJobProviderSelectionRead } from "../../api/job-provider-selection-read";
+import type { runJobProviderSelectionUpdate } from "../../api/job-provider-selection-update";
 import type { runProjectList } from "../../api/project-list";
 import type { importClientSigningJson } from "../../auth/client-signing-credential";
 import type { RememberedSigningCredentialStore } from "../../auth/remembered-signing-credential";
@@ -49,6 +52,13 @@ export type WorkspacePorts = Readonly<{
   runJobRead: WorkspaceRunner<typeof runJobRead>;
   runProjectList: WorkspaceRunner<typeof runProjectList>;
   runAnalysisKindList: WorkspaceRunner<typeof runAnalysisKindList>;
+  runAnalysisProviderList: WorkspaceRunner<typeof runAnalysisProviderList>;
+  runJobProviderSelectionRead: WorkspaceRunner<
+    typeof runJobProviderSelectionRead
+  >;
+  runJobProviderSelectionUpdate: WorkspaceRunner<
+    typeof runJobProviderSelectionUpdate
+  >;
   runJobAnalysisResultList: WorkspaceRunner<typeof runJobAnalysisResultList>;
   runJobAnalysisResultRead: WorkspaceBinaryRunner<
     typeof runJobAnalysisResultRead
