@@ -343,6 +343,7 @@ const CONTENT_DIGEST_PARAMETER_REF =
 type ApiOperation<Method extends "GET" | "PATCH" | "POST" | "PUT"> = Readonly<{
   method: Method;
   pathTemplate: string;
+  requestBody: "none" | "json";
   maxResponseBytes: number;
   topologyResponse: NmrApiTopologyResponseContract;
   problemResponse: ProblemResponseContract;
@@ -357,6 +358,7 @@ type AdmittedPublicApiOperation = Readonly<{
 type AuthenticationVerificationOperation = Readonly<{
   method: "GET";
   pathTemplate: typeof AUTHENTICATION_VERIFICATION_PATH_TEMPLATE;
+  requestBody: "none";
   success: Readonly<{
     kind: "no-content";
     httpStatus: 204;
@@ -424,6 +426,7 @@ export function createAuthenticationVerificationOperation(
   return Object.freeze({
     method: "GET",
     pathTemplate: AUTHENTICATION_VERIFICATION_PATH_TEMPLATE,
+    requestBody: "none",
     success: Object.freeze({
       kind: "no-content",
       httpStatus: 204,
@@ -563,10 +566,29 @@ function jsonApiOperation<Method extends "GET" | "PATCH" | "POST" | "PUT">(
   return {
     method,
     pathTemplate,
+    requestBody: operationRequestBody(admitted.operation),
     maxResponseBytes,
     topologyResponse,
     problemResponse
   };
+}
+
+function operationRequestBody(operation: PublicApiOperation): "none" | "json" {
+  if (
+    operation["x-nmr-requires-content-digest"] === false &&
+    operation.requestBody === undefined
+  ) {
+    return "none";
+  }
+  if (
+    operation["x-nmr-requires-content-digest"] === true &&
+    isRecord(operation.requestBody)
+  ) {
+    return "json";
+  }
+  throw new Error(
+    "API contract operation must publish one coherent request-body profile."
+  );
 }
 
 function admitPublicApiOperation(

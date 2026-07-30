@@ -7,7 +7,8 @@ import type {
   SignedGetRequest,
   SignedPatchRequest,
   SignedPostRequest,
-  SignedPutRequest
+  SignedBodylessPutRequest,
+  SignedJsonPutRequest
 } from "../../../src/api/signed-fetch-transport";
 
 import { CLIENT_SIGNING_JSON } from "./client-signing-credential";
@@ -50,12 +51,31 @@ export async function signedTestGet(
 export async function signedTestPut(
   url: string,
   context: TestTransportContext = {}
-): Promise<SignedPutRequest> {
+): Promise<SignedBodylessPutRequest> {
   const signingCredential = await credential;
   const material = await buildRfc9421SigningMaterial({
     method: "PUT",
     url,
     credentialId: signingCredential.credentialId
+  });
+  return {
+    signedRequest: await signRfc9421SigningMaterial(signingCredential, material),
+    ...transportContext(context)
+  };
+}
+
+export async function signedTestPutWithBody(
+  url: string,
+  body: string,
+  context: TestBodyRequestContext = {}
+): Promise<SignedJsonPutRequest> {
+  const signingCredential = await credential;
+  const material = await buildRfc9421SigningMaterial({
+    method: "PUT",
+    url,
+    credentialId: signingCredential.credentialId,
+    body,
+    contentType: context.contentType ?? "application/json"
   });
   return {
     signedRequest: await signRfc9421SigningMaterial(signingCredential, material),
