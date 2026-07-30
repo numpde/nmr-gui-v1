@@ -11,6 +11,7 @@ import {
   sameJobRequestScope,
   type JobRequestScope
 } from "./job-request-scope";
+import { PreviewFacts } from "./PreviewFacts";
 
 /**
  * Keeps provider reads and replacements operator-driven: edit, preview, and
@@ -305,10 +306,10 @@ function SelectionComparison({
   intended: readonly ProviderRef[];
 }) {
   return (
-    <dl className="preview-facts">
-      <div><dt>Current</dt><dd>{providerSetText(current)}</dd></div>
-      <div><dt>Intended</dt><dd>{providerSetText(intended)}</dd></div>
-    </dl>
+    <PreviewFacts facts={[
+      { label: "Current", value: providerSetText(current) },
+      { label: "Intended", value: providerSetText(intended) }
+    ]} />
   );
 }
 
@@ -376,11 +377,11 @@ function ProviderSelectionUncertainty({
         </ul>
       )}
       {retained ? (
-        <dl className="preview-facts">
-          <div><dt>API origin</dt><dd>{state.scope.apiOrigin}</dd></div>
-          <div><dt>Project</dt><dd>{state.scope.projectRef}</dd></div>
-          <div><dt>Handoff principal</dt><dd>{state.scope.principalRef}</dd></div>
-        </dl>
+        <PreviewFacts facts={[
+          { label: "API origin", value: state.scope.apiOrigin },
+          { label: "Project", value: state.scope.projectRef },
+          { label: "Handoff principal", value: state.scope.principalRef }
+        ]} />
       ) : null}
       {selected ? (
         <p>

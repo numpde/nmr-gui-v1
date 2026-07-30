@@ -209,17 +209,22 @@ h1 {
 
 .preview-facts {
   display: grid;
+  min-width: 0;
+}
+
+.preview-facts--grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 12px;
 }
 
-.preview-facts div,
+.preview-facts--grid > div,
 .preview-block {
   display: grid;
   gap: 6px;
 }
 
-.preview-facts dt,
+.preview-facts--grid dt,
 .preview-block span {
   color: #57616a;
   font-size: 0.875rem;
@@ -229,6 +234,9 @@ h1 {
 .preview-facts dd {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.preview-facts--grid dd {
   color: #26323a;
   font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   font-size: 0.875rem;
@@ -498,24 +506,16 @@ textarea.job-analysis-input {
   min-width: 0;
 }
 
-.analysis-result-summary dl {
-  display: grid;
+.preview-facts--rows {
   gap: 6px;
-  min-width: 0;
-}
-
-.analysis-result-summary dl {
   flex: 1 1 auto;
 }
 
-.analysis-result-summary dl > div {
+.preview-facts--rows > div {
   display: grid;
   grid-template-columns: minmax(5rem, 0.3fr) minmax(0, 1fr);
+  align-items: start;
   gap: 10px;
-}
-
-.analysis-result-list dd {
-  overflow-wrap: anywhere;
 }
 
 .provider-failure-message {
@@ -882,7 +882,7 @@ textarea.job-analysis-input {
     padding: 0 20px 20px;
   }
 
-  .preview-facts {
+  .preview-facts--grid {
     grid-template-columns: 1fr;
   }
 
