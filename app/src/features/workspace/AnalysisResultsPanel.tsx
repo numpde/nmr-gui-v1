@@ -2,7 +2,6 @@ import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
 
 import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
-import type { JobRef } from "../../api/job-ref";
 import { useFocusOwnership } from "../focus-ownership";
 import { RelativeTime } from "../RelativeTime";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
@@ -10,8 +9,7 @@ import { AdmittedButton } from "../../ui/AdmittedButton";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 import { formatByteCount } from "../../ui/format-byte-count";
 import {
-  sameJobRequestScope,
-  type JobRequestScope
+  sameJobRequestScope
 } from "./job-request-scope";
 import {
   analysisResultPageTarget,
@@ -25,22 +23,9 @@ import {
   type AnalysisResultReadState
 } from "./analysis-result-state";
 import { ResultPresentation } from "./result-presentation/ResultPresentation";
+import type { SelectedJobResourceSelection } from "./selected-job-state";
 
-export type AnalysisResultsSelection =
-  | {
-      currentJobScope: JobRequestScope;
-      identityConflictJobRef?: never;
-    }
-  | {
-      currentJobScope?: undefined;
-      identityConflictJobRef?: undefined;
-    }
-  | {
-      currentJobScope?: undefined;
-      identityConflictJobRef: JobRef;
-    };
-
-type AnalysisResultsPanelProps = AnalysisResultsSelection & {
+type AnalysisResultsPanelProps = SelectedJobResourceSelection & {
   listState: AnalysisResultListState;
   readState: AnalysisResultReadState;
   onRefresh: () => void;

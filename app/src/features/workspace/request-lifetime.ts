@@ -12,6 +12,7 @@ export const SIGNED_REQUEST_OWNERS = Object.freeze([
   "job-description-update",
   "job-cancellation",
   "job-create",
+  "execution-attempt-list",
   "result-list",
   "result-read"
 ] as const);

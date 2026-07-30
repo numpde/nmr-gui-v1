@@ -6,6 +6,7 @@ import type { runJobAnalysisResultRead } from "../../api/job-analysis-result-rea
 import type { runJobCancellation } from "../../api/job-cancellation";
 import type { runJobCreate } from "../../api/job-create";
 import type { runJobDescriptionUpdate } from "../../api/job-description-update";
+import type { runJobExecutionAttemptList } from "../../api/job-execution-attempt-list";
 import type { runJobList } from "../../api/job-list";
 import type { runJobRead } from "../../api/job-read";
 import type { runJobProviderSelectionRead } from "../../api/job-provider-selection-read";
@@ -47,6 +48,9 @@ export type WorkspacePorts = Readonly<{
   >;
   runJobCreate: WorkspaceRunner<typeof runJobCreate>;
   runJobDescriptionUpdate: WorkspaceRunner<typeof runJobDescriptionUpdate>;
+  runJobExecutionAttemptList: WorkspaceRunner<
+    typeof runJobExecutionAttemptList
+  >;
   runJobCancellation: WorkspaceRunner<typeof runJobCancellation>;
   runJobList: WorkspaceRunner<typeof runJobList>;
   runJobRead: WorkspaceRunner<typeof runJobRead>;

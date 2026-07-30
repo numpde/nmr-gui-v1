@@ -1,5 +1,6 @@
 import type { JobListItem } from "../../api/job-list";
 import type { JobReadSuccess } from "../../api/job-read";
+import type { JobRef } from "../../api/job-ref";
 import type { JobSpecification } from "../../api/job-specification";
 import {
   cancelledJobSnapshot,
@@ -8,6 +9,7 @@ import {
 import {
   jobSelectionTarget,
   sameJobSelectionTarget,
+  type JobRequestScope,
   type JobSelectionTarget
 } from "./job-request-scope";
 import {
@@ -23,6 +25,21 @@ export type SelectedJob = Readonly<{
 }>;
 
 export type SelectedJobState = SelectedJob | undefined;
+
+/** One selected-Job authority is shared by every Job-scoped read panel. */
+export type SelectedJobResourceSelection =
+  | {
+      currentJobScope: JobRequestScope;
+      identityConflictJobRef?: never;
+    }
+  | {
+      currentJobScope?: undefined;
+      identityConflictJobRef?: undefined;
+    }
+  | {
+      currentJobScope?: undefined;
+      identityConflictJobRef: JobRef;
+    };
 
 export type SelectedJobReconciliation = Readonly<{
   state: SelectedJobState;
