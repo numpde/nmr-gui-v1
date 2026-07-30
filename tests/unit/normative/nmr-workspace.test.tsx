@@ -62,6 +62,7 @@ import type {
 import type { ProjectListResult } from "../../../src/api/project-list";
 import {
   ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
+  ANALYSIS_PROVIDER_LIST_RESPONSE_SCHEMA_ID,
   JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
   JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
   JOB_CANCELLATION_RESPONSE_SCHEMA_ID,
@@ -72,6 +73,11 @@ import {
   PROJECT_LIST_RESPONSE_SCHEMA_ID
 } from "../../../src/api/contract";
 import type { AnalysisKindListResult } from "../../../src/api/analysis-kind-list";
+import type {
+  AnalysisProviderListItem,
+  AnalysisProviderListResult,
+  SignedAnalysisProviderListRequest
+} from "../../../src/api/analysis-provider-list";
 import type {
   JobAnalysisResultListResult,
   SignedJobAnalysisResultListRequest
@@ -95,6 +101,7 @@ import {
 } from "../helpers/client-signing-credential";
 import {
   testAnalysisKindListCursor,
+  testAnalysisProviderListCursor,
   testAnalysisResultListCursor,
   testJobListCursor,
   testProjectListCursor
@@ -2913,6 +2920,203 @@ describe("NMR workspace credential and signed workflows", () => {
       (screen.getByRole("button", { name: "Create job" }) as HTMLButtonElement)
         .disabled
     ).toBe(false);
+  });
+
+  it("loads provider hello records only after an explicit operator action", async () => {
+    const user = userEvent.setup();
+    const provider = {
+      providerRef: providerRef("provider:alpha"),
+      displayName: "Alpha operator",
+      providerDescription: "Reference calculation service",
+      offeringDescription: "NMR prediction",
+      lastHelloAt: "2026-07-30T09:00:00Z"
+    } as AnalysisProviderListItem;
+    let providerReads = 0;
+    const runAnalysisProviderList = vi.fn(async (
+      request: SignedAnalysisProviderListRequest
+    ): Promise<
+      AnalysisProviderListResult
+    > => {
+      const url = new URL(request.signedRequest.url);
+      expect(url.searchParams.get("project_ref")).toBe("project:alpha");
+      expect(url.searchParams.get("analysis_kind_ref")).toBe("nmr");
+      providerReads += 1;
+      if (providerReads === 2) {
+        return {
+          status: "network-error",
+          message: "Analysis-provider-list request failed."
+        };
+      }
+      return {
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: ANALYSIS_PROVIDER_LIST_RESPONSE_SCHEMA_ID,
+          providers: [provider],
+          nextCursor: null
+        }
+      };
+    });
+    render(
+      <NmrWorkspace
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={{ runAnalysisProviderList }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await selectAnalysisKind(user);
+
+    expect(runAnalysisProviderList).not.toHaveBeenCalled();
+    const directory = screen.getByRole("region", {
+      name: "Analysis provider directory"
+    });
+    expect(within(directory).getByText(/do not establish current health/))
+      .toBeTruthy();
+
+    await user.click(within(directory).getByRole("button", {
+      name: "Load providers"
+    }));
+
+    await waitFor(() => expect(runAnalysisProviderList).toHaveBeenCalledOnce());
+    expect(within(directory).getByText("Alpha operator")).toBeTruthy();
+    expect(within(directory).getByText("provider:alpha")).toBeTruthy();
+    expect(within(directory).getByText("NMR prediction")).toBeTruthy();
+    const developerUrl = new URL(
+      developerRequestSnapshot("analysis-provider-list").url
+    );
+    expect(developerUrl.searchParams.get("project_ref"))
+      .not.toBe("project:alpha");
+    expect(developerUrl.searchParams.get("analysis_kind_ref"))
+      .not.toBe("nmr");
+
+    await user.click(within(directory).getByRole("button", {
+      name: "Refresh providers"
+    }));
+    await waitFor(() => expect(runAnalysisProviderList).toHaveBeenCalledTimes(2));
+    expect((await within(directory).findByRole("alert")).textContent)
+      .toContain("Analysis-provider-list request failed.");
+    expect(within(directory).getByText("Alpha operator")).toBeTruthy();
+  });
+
+  it("loads provider continuation pages from the published cursor", async () => {
+    const user = userEvent.setup();
+    const cursor = testAnalysisProviderListCursor("bmV4dA");
+    const providerItem = (
+      ref: "provider:alpha" | "provider:beta",
+      displayName: string
+    ) => ({
+      providerRef: providerRef(ref),
+      displayName,
+      providerDescription: "Calculation service",
+      offeringDescription: "NMR prediction",
+      lastHelloAt: "2026-07-30T09:00:00Z"
+    }) as AnalysisProviderListItem;
+    const runAnalysisProviderList = vi
+      .fn<(request: SignedAnalysisProviderListRequest) => Promise<
+        AnalysisProviderListResult
+      >>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: ANALYSIS_PROVIDER_LIST_RESPONSE_SCHEMA_ID,
+          providers: [providerItem("provider:alpha", "Alpha operator")],
+          nextCursor: cursor
+        }
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: ANALYSIS_PROVIDER_LIST_RESPONSE_SCHEMA_ID,
+          providers: [providerItem("provider:beta", "Beta operator")],
+          nextCursor: null
+        }
+      });
+    render(
+      <NmrWorkspace
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={{ runAnalysisProviderList }}
+      />
+    );
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await selectAnalysisKind(user);
+    const directory = screen.getByRole("region", {
+      name: "Analysis provider directory"
+    });
+
+    await user.click(within(directory).getByRole("button", {
+      name: "Load providers"
+    }));
+    await user.click(await within(directory).findByRole("button", {
+      name: "Load more providers"
+    }));
+
+    await waitFor(() => expect(runAnalysisProviderList).toHaveBeenCalledTimes(2));
+    expect(new URL(
+      runAnalysisProviderList.mock.calls[1]![0].signedRequest.url
+    ).searchParams.get("cursor")).toBe(cursor);
+    expect(new URL(
+      developerRequestSnapshot("analysis-provider-list").url
+    ).searchParams.get("cursor")).not.toBe(cursor);
+    expect(within(directory).getByText("Alpha operator")).toBeTruthy();
+    expect(await within(directory).findByText("Beta operator")).toBeTruthy();
+  });
+
+  it("aborts and ignores provider discovery after Analysis kind changes", async () => {
+    const user = userEvent.setup();
+    let resolveProviders!: (result: AnalysisProviderListResult) => void;
+    let requestSignal: AbortSignal | undefined;
+    const runAnalysisProviderList = vi.fn((
+      request: SignedAnalysisProviderListRequest
+    ) => {
+      requestSignal = request.signal;
+      return new Promise<AnalysisProviderListResult>((resolve) => {
+        resolveProviders = resolve;
+      });
+    });
+    render(
+      <NmrWorkspace
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={{ runAnalysisProviderList }}
+      />
+    );
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await selectAnalysisKind(user);
+    const directory = screen.getByRole("region", {
+      name: "Analysis provider directory"
+    });
+    await user.click(within(directory).getByRole("button", {
+      name: "Load providers"
+    }));
+    await waitFor(() => expect(runAnalysisProviderList).toHaveBeenCalledOnce());
+
+    await selectAnalysisKind(user, "nmr_short");
+
+    expect(requestSignal?.aborted).toBe(true);
+    expect(within(directory).getByText(
+      "Providers have not been loaded for this scope."
+    )).toBeTruthy();
+    await act(async () => resolveProviders({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: ANALYSIS_PROVIDER_LIST_RESPONSE_SCHEMA_ID,
+        providers: [{
+          providerRef: providerRef("provider:late"),
+          displayName: "Late operator",
+          providerDescription: "Late service",
+          offeringDescription: "Late offering",
+          lastHelloAt: "2026-07-30T09:00:00Z"
+        } as AnalysisProviderListItem],
+        nextCursor: null
+      }
+    }));
+    expect(within(directory).queryByText("Late operator")).toBeNull();
   });
 
   it("rejects a detached AnalysisKind selection after Project scope changes", async () => {
