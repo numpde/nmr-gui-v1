@@ -238,6 +238,9 @@
           "created_at": {
             "$ref": "#/components/schemas/PublicDateTime"
           },
+          "execution_attempt_ref": {
+            "$ref": "#/components/schemas/ExecutionAttemptRef"
+          },
           "provider_ref": {
             "$ref": "#/components/schemas/ProviderRef"
           },
@@ -253,6 +256,7 @@
         },
         "required": [
           "analysis_result_ref",
+          "execution_attempt_ref",
           "provider_ref",
           "result_schema_id",
           "result_fingerprint",
@@ -491,6 +495,9 @@
           "created_at": {
             "$ref": "#/components/schemas/PublicDateTime"
           },
+          "execution_attempt_ref": {
+            "$ref": "#/components/schemas/ExecutionAttemptRef"
+          },
           "job_ref": {
             "$ref": "#/components/schemas/JobRef"
           },
@@ -512,6 +519,7 @@
           "schema_id",
           "job_ref",
           "analysis_result_ref",
+          "execution_attempt_ref",
           "result_schema_id",
           "result_fingerprint",
           "result_byte_length",
@@ -9714,5 +9722,46 @@
       }
     }
   ],
-  "x-nmr-request-body-delivery-timeout-seconds": 30
+  "x-nmr-request-body-delivery-timeout-seconds": 30,
+  "x-nmr-request-signature-profile": {
+    "algorithm": "ed25519",
+    "body_covered_components": [
+      "@method",
+      "@authority",
+      "@path",
+      "@query",
+      "content-type",
+      "content-digest"
+    ],
+    "bodyless_covered_components": [
+      "@method",
+      "@authority",
+      "@path",
+      "@query"
+    ],
+    "content_digest": "sha-256 RFC 9530 binary content digest",
+    "keyid": {
+      "maximum_characters": 128,
+      "pattern": "^credential:[A-Za-z0-9_.-]+(?::[A-Za-z0-9_.-]+)*(?![\\s\\S])"
+    },
+    "maximum_clock_skew_seconds": 30,
+    "maximum_signature_lifetime_seconds": 300,
+    "minimum_nonce_bytes": 16,
+    "nonce_encoding": "base64url-no-padding",
+    "optional_covered_components": [
+      "range"
+    ],
+    "profile_tag": "nmr-api-v1",
+    "required_parameters": [
+      "created",
+      "expires",
+      "keyid",
+      "nonce",
+      "tag"
+    ],
+    "retry_rule": "Every retry requires a fresh signature and fresh nonce.",
+    "signature_label_rule": "Use one arbitrary label shared by Signature-Input and Signature.",
+    "target_rule": "Substitute path parameters verbatim without percent encoding. Raw paths reject percent signs, empty segments, and dot segments. Sign the exact raw path and raw query. @query is '?' plus the raw query and is '?' when the query is empty.",
+    "transport_and_authority_rule": "Use HTTPS. Sign the deployment-supplied canonical authority exactly as @authority: DNS names are lowercase, the default :443 is omitted, and an explicit non-default port is retained. The request Host must canonicalize to that same configured authority."
+  }
 }
