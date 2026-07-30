@@ -9,6 +9,7 @@ import type { JobCreateResult } from "../../api/job-create";
 import type { JobDescriptionUpdateResult } from "../../api/job-description-update";
 import type { JobListResult } from "../../api/job-list";
 import type { JobReadResult } from "../../api/job-read";
+import type { JobProviderSelectionReadResult } from "../../api/job-provider-selection-read";
 import type { ProjectListResult } from "../../api/project-list";
 import { redactHeaderPreview, redactText } from "../../diagnostics/redaction";
 import { developerSnapshotUrl } from "../../diagnostics/developer-snapshot-url";
@@ -233,6 +234,7 @@ export function developerSnapshotFromResult(
     | AnalysisProviderListResult
     | JobListResult
     | JobReadResult
+    | JobProviderSelectionReadResult
     | JobAnalysisResultListResult
     | JobAnalysisResultReadResult,
   secrets: readonly string[] = []
@@ -315,6 +317,7 @@ export function developerSnapshotFromReadUpdate(
     | AnalysisProviderListResult
     | JobListResult
     | JobReadResult
+    | JobProviderSelectionReadResult
     | JobAnalysisResultListResult
     | JobAnalysisResultReadResult,
   rejection: ReadRejection | null,

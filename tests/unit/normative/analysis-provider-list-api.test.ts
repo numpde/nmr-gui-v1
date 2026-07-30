@@ -63,7 +63,6 @@ describe("analysis-provider-list API boundary", () => {
       status: "success",
       httpStatus: 200,
       response: {
-        schemaId: ANALYSIS_PROVIDER_LIST_RESPONSE_SCHEMA_ID,
         providers: [{
           providerRef: "provider:alpha",
           displayName: "Alpha",

@@ -126,6 +126,10 @@ import {
   type JobListSuccess
 } from "../../api/job-list";
 import { buildJobReadUrl, type JobReadResult } from "../../api/job-read";
+import {
+  buildJobProviderSelectionReadUrl,
+  type JobProviderSelectionReadResult
+} from "../../api/job-provider-selection-read";
 import { buildProjectListUrl, type ProjectListResult } from "../../api/project-list";
 import {
   buildAnalysisKindListUrl,
@@ -158,6 +162,7 @@ import {
   type AnalysisResultsSelection
 } from "./AnalysisResultsPanel";
 import { AnalysisProviderDirectoryPanel } from "./AnalysisProviderDirectoryPanel";
+import { JobProviderSelectionPanel } from "./JobProviderSelectionPanel";
 import {
   formatTimestampForDisplay,
   RelativeTime
@@ -310,6 +315,12 @@ import {
   type JobDescriptionUpdateState,
   type JobDescriptionUpdateTarget
 } from "./job-description-update-workflow";
+import {
+  beginJobProviderSelectionRead,
+  clearJobProviderSelectionReadState,
+  recordJobProviderSelectionRead,
+  type JobProviderSelectionWorkflow
+} from "./job-provider-selection-workflow";
 import {
   discardJobDescriptionUpdateRecoveryRuntime,
   endJobDescriptionUpdateBeforeHandoff,
@@ -600,6 +611,12 @@ export function NmrWorkspace({
     read: readSelectedJobRead,
     publish: publishSelectedJobRead
   } = usePublishedState<SelectedJobReadState>({ status: "idle" });
+  const {
+    state: jobProviderSelection,
+    read: readJobProviderSelection,
+    publish: publishJobProviderSelection,
+    revise: reviseJobProviderSelection
+  } = usePublishedState<JobProviderSelectionWorkflow>({ status: "idle" });
   const jobSelection = selectedJobRequestTarget(selectedJobState);
   const {
     state: jobDescriptionUpdate,
@@ -1020,6 +1037,7 @@ export function NmrWorkspace({
     publishJobList({ status: "idle" });
     publishSelectedJobState(undefined);
     publishSelectedJobRead({ status: "idle" });
+    reviseJobProviderSelection(clearJobProviderSelectionReadState);
     reviseJobDescriptionUpdate((current) =>
       resetJobDescriptionUpdateRuntimeForContext(current, reason)
     );
@@ -1088,6 +1106,7 @@ export function NmrWorkspace({
     signedRequestLifetimes.cancelMany([
       "job-list",
       "job-read",
+      "job-provider-selection-read",
       "job-description-update",
       "analysis-kind-list",
       "analysis-provider-list",
@@ -1098,6 +1117,7 @@ export function NmrWorkspace({
     publishJobList({ status: "idle" });
     publishSelectedJobState(undefined);
     publishSelectedJobRead({ status: "idle" });
+    reviseJobProviderSelection(clearJobProviderSelectionReadState);
     clearResolvedJobDescriptionUpdate();
     publishAnalysisResults({ status: "idle" });
     publishAnalysisResultRead({ status: "idle" });
@@ -2261,12 +2281,14 @@ export function NmrWorkspace({
     }
     signedRequestLifetimes.cancelMany([
       "job-read",
+      "job-provider-selection-read",
       "job-description-update",
       "result-list",
       "result-read"
     ]);
     publishSelectedJobState(next);
     publishSelectedJobRead({ status: "idle" });
+    reviseJobProviderSelection(clearJobProviderSelectionReadState);
     clearResolvedJobDescriptionUpdate();
     publishJobCancellation(clearJobCancellationFeedbackOutsideScope(
       readJobCancellation(),
@@ -2427,6 +2449,66 @@ export function NmrWorkspace({
             ? safeSignedActionError(error, "Job details could not be signed.")
             : "Job details could not be loaded."
         });
+      }
+    });
+  }
+
+  async function readSelectedJobProviderSelection() {
+    const currentCredential = readCredentialContext().credential;
+    const scope = readCurrentJobScope();
+    if (
+      scope === undefined ||
+      !credentialCanSign(currentCredential, apiClientRef.current.origin)
+    ) return;
+    const reading = beginJobProviderSelectionRead(
+      readJobProviderSelection(),
+      scope
+    );
+    if (reading === undefined) return;
+    const request = beginSignedRequest("job-provider-selection-read");
+    publishJobProviderSelection(reading);
+    await executeSignedRead({
+      request,
+      ownsRequest: () => readJobProviderSelection() === reading,
+      prepare: () => buildSignedBodylessContext<"GET">({
+        credential: currentCredential,
+        url: buildJobProviderSelectionReadUrl(apiClientRef.current, {
+          jobRef: scope.jobRef
+        }),
+        expectedApiOrigin: scope.apiOrigin,
+        ports,
+        scopeSecrets: [scope.jobRef]
+      }),
+      invoke: (signed, signal) => ports.runJobProviderSelectionRead({
+        signedRequest: signed.signedRequest,
+        expectedApiOrigin: scope.apiOrigin,
+        signal
+      }),
+      accept: (result, signed) => {
+        const next = recordJobProviderSelectionRead(
+          reading,
+          result.status === "success"
+            ? result
+            : {
+                message: redactedReadFailureMessage(
+                  result,
+                  signed.renderSecrets
+                )
+              }
+        );
+        publishJobProviderSelection(next);
+        return developerSnapshotFromResult(result, signed.renderSecrets);
+      },
+      fail: (phase, error) => {
+        const next = recordJobProviderSelectionRead(reading, {
+          message: phase === "preparation"
+            ? safeSignedActionError(
+                error,
+                "Provider selection could not be signed."
+              )
+            : "Provider selection could not be loaded."
+        });
+        publishJobProviderSelection(next);
       }
     });
   }
@@ -3605,6 +3687,7 @@ export function NmrWorkspace({
         jobList={jobList}
         selectedJobState={selectedJobState}
         selectedJobRead={selectedJobRead}
+        jobProviderSelection={jobProviderSelection}
         jobDescriptionUpdate={jobDescriptionUpdate}
         jobCancellation={jobCancellation}
         jobCancellationTarget={cancellationTarget}
@@ -3648,6 +3731,9 @@ export function NmrWorkspace({
         onReadSelectedJob={() => {
           const selected = readSelectedJobState();
           if (selected !== undefined) void readSelectedJobDetails(selected);
+        }}
+        onReadJobProviderSelection={() => {
+          void readSelectedJobProviderSelection();
         }}
         onUpdateJobDescription={(description) => {
           void updateSelectedJobDescription(description);
@@ -3736,6 +3822,7 @@ function WorkspaceControls({
   jobList,
   selectedJobState,
   selectedJobRead,
+  jobProviderSelection,
   jobDescriptionUpdate,
   jobCancellation,
   jobCancellationTarget,
@@ -3761,6 +3848,7 @@ function WorkspaceControls({
   onLoadMoreJobs,
   onSelectJob,
   onReadSelectedJob,
+  onReadJobProviderSelection,
   onUpdateJobDescription,
   onCancelJobDescriptionPreparation,
   onStopTrackingJobDescription,
@@ -3805,6 +3893,7 @@ function WorkspaceControls({
   jobList: JobListState;
   selectedJobState: SelectedJobState;
   selectedJobRead: SelectedJobReadState;
+  jobProviderSelection: JobProviderSelectionWorkflow;
   jobDescriptionUpdate: JobDescriptionUpdateState;
   jobCancellation: JobCancellationState;
   jobCancellationTarget: JobCancellationTarget | undefined;
@@ -3830,6 +3919,7 @@ function WorkspaceControls({
   onLoadMoreJobs: (page: JobListPageTarget) => void;
   onSelectJob: (target: JobSelectionTarget) => void;
   onReadSelectedJob: () => void;
+  onReadJobProviderSelection: () => void;
   onUpdateJobDescription: (description: string) => void;
   onCancelJobDescriptionPreparation: (
     candidate: JobDescriptionPreparing
@@ -4379,6 +4469,11 @@ function WorkspaceControls({
             onRead={onReadSelectedJob}
           />
         )}
+        <JobProviderSelectionPanel
+          state={jobProviderSelection}
+          scope={currentJobScope}
+          onRead={onReadJobProviderSelection}
+        />
         <JobLifecyclePanels
           selectedJob={selectedJobState}
           state={jobCancellation}
@@ -6171,7 +6266,10 @@ function discoveryMessage(state: DiscoveryFailure, fallback: string): string {
 
 function redactedReadFailureMessage(
   result: Exclude<
-    JobReadResult | JobAnalysisResultListResult | JobAnalysisResultReadResult,
+    | JobReadResult
+    | JobProviderSelectionReadResult
+    | JobAnalysisResultListResult
+    | JobAnalysisResultReadResult,
     { status: "success" }
   >,
   secrets: readonly string[]

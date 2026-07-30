@@ -8,6 +8,7 @@ import {
   beginJobProviderSelectionDraft,
   beginJobProviderSelectionRead,
   cancelJobProviderSelectionPreview,
+  clearJobProviderSelectionReadState,
   confirmJobProviderSelectionClear,
   confirmJobProviderSelectionReplacement,
   jobProviderSelectionComparison,
@@ -72,13 +73,9 @@ function unconfirmedResult(): Extract<
 }
 
 describe("Job-provider-selection workflow", () => {
-  it("publishes an ordinary read only through the exact active attempt", () => {
-    const first = beginJobProviderSelectionRead({ status: "idle" }, SCOPE)!;
-    const second = beginJobProviderSelectionRead(first, SCOPE)!;
-    expect(recordJobProviderSelectionRead(second, first, readSuccess([ALPHA])))
-      .toBe(second);
+  it("records an ordinary provider-selection read", () => {
+    const second = beginJobProviderSelectionRead({ status: "idle" }, SCOPE)!;
     expect(recordJobProviderSelectionRead(
-      second,
       second,
       readSuccess([ALPHA, BETA])
     )).toEqual({
@@ -91,6 +88,20 @@ describe("Job-provider-selection workflow", () => {
       ...SCOPE,
       credentialRevision: 2
     })).toBeUndefined();
+  });
+
+  it("retains the last confirmed selection through a failed refresh", () => {
+    const reading = beginJobProviderSelectionRead(ready(), SCOPE)!;
+    expect(recordJobProviderSelectionRead(reading, {
+      message: "Refresh failed."
+    })).toMatchObject({
+      status: "read-failed",
+      currentProviderRefs: [ALPHA],
+      failure: { message: "Refresh failed." }
+    });
+    expect(clearJobProviderSelectionReadState(reading)).toEqual({
+      status: "idle"
+    });
   });
 
   it("keeps replacement and clearing as distinct confirmation paths", () => {
@@ -239,7 +250,6 @@ describe("Job-provider-selection workflow", () => {
     const reading = beginJobProviderSelectionRead(uncertain, SCOPE)!;
     const observed = recordJobProviderSelectionRead(
       reading,
-      reading,
       readSuccess(current)
     );
     expect(observed).toMatchObject({
@@ -260,13 +270,11 @@ describe("Job-provider-selection workflow", () => {
     );
     if (uncertain.status !== "unconfirmed") throw new Error("Expected uncertainty.");
     const reading = beginJobProviderSelectionRead(uncertain, SCOPE)!;
-    expect(recordJobProviderSelectionRead(reading, reading, {
-      status: "invalid",
+    expect(recordJobProviderSelectionRead(reading, {
       message: "Read could not be signed."
     })).toEqual({
       ...uncertain,
       lastReadFailure: {
-        status: "invalid",
         message: "Read could not be signed."
       }
     });

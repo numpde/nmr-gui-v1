@@ -52,7 +52,6 @@ export type AnalysisProviderListItem = Readonly<{
 }>;
 
 type AnalysisProviderListSuccess = Readonly<{
-  schemaId: typeof ANALYSIS_PROVIDER_LIST_RESPONSE_SCHEMA_ID;
   providers: readonly AnalysisProviderListItem[];
   nextCursor: AnalysisProviderListCursorToken | null;
 }>;
@@ -165,7 +164,6 @@ function providerListSuccess(
     status: "success",
     httpStatus: 200,
     response: Object.freeze({
-      schemaId: ANALYSIS_PROVIDER_LIST_RESPONSE_SCHEMA_ID,
       providers: Object.freeze(providers),
       nextCursor
     })
