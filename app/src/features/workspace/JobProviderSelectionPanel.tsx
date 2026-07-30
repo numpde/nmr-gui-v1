@@ -103,7 +103,10 @@ export function JobProviderSelectionPanel({
         reading ||
         identityConflictJobRef !== undefined ||
         (current && state.status === "read-failed") ? null : (
-          <p role="status">The durable provider selection has not been read.</p>
+          <p role="status">
+            Read the current provider selection to see which providers may
+            receive new work.
+          </p>
         )
       ) : providerRefs.length === 0 ? (
         <p role="status">No providers are selected for new work.</p>

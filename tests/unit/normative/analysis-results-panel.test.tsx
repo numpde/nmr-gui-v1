@@ -137,10 +137,13 @@ describe("AnalysisResultsPanel", () => {
         onRefresh={onRefresh}
       />
     );
-    const refresh = screen.getByRole("button", { name: "Refresh results" });
+    const refresh = screen.getByRole("button", { name: "Read results" });
     expect(refresh.getAttribute("aria-disabled")).toBe("true");
     expect(refresh.getAttribute("aria-describedby"))
       .toBe(screen.getByText("Select a Job to inspect its results.").id);
+    expect(screen.queryByText(
+      "Read results to see available outputs for this Job."
+    )).toBeNull();
     refresh.focus();
     expect(document.activeElement).toBe(refresh);
     await user.click(refresh);
@@ -156,7 +159,7 @@ describe("AnalysisResultsPanel", () => {
         {...handlers}
       />
     );
-    expect(screen.getByText("No results yet.")).toBeTruthy();
+    expect(screen.getByText("No results found.")).toBeTruthy();
     expect(screen.queryByText(/complete|running/i)).toBeNull();
   });
 
@@ -279,7 +282,7 @@ describe("AnalysisResultsPanel", () => {
       />
     );
     expect(screen.getByRole("alert").textContent).toContain("Refresh failed.");
-    expect(screen.queryByText("No results yet.")).toBeNull();
+    expect(screen.queryByText("No results found.")).toBeNull();
   });
 
   it("does not render or retry result-list state from another Job scope", () => {
@@ -310,7 +313,9 @@ describe("AnalysisResultsPanel", () => {
     expect(screen.queryByText("Results page failed.")).toBeNull();
     expect(screen.queryByText("provider:one")).toBeNull();
     expect(screen.queryByRole("button", { name: "Retry results" })).toBeNull();
-    expect(screen.getByText("Results have not been checked.")).toBeTruthy();
+    expect(screen.getByText(
+      "Read results to see available outputs for this Job."
+    )).toBeTruthy();
     expect(onRefresh).not.toHaveBeenCalled();
     expect(onLoadMore).not.toHaveBeenCalled();
   });

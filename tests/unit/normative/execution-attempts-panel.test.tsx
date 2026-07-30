@@ -35,7 +35,9 @@ describe("ExecutionAttemptsPanel", () => {
     );
 
     expect(onRefresh).not.toHaveBeenCalled();
-    expect(screen.getByText("Execution attempts have not been read.")).toBeTruthy();
+    expect(screen.getByText(
+      "Read execution attempts to see provider activity for this Job."
+    )).toBeTruthy();
     await userEvent.click(screen.getByRole("button", {
       name: "Read execution attempts"
     }));
@@ -61,6 +63,25 @@ describe("ExecutionAttemptsPanel", () => {
     expect(screen.getByText("temporarily_unavailable")).toBeTruthy();
     expect(screen.getByText(/not a provider health or availability check/i)).toBeTruthy();
     expect(screen.queryByText(/provider is healthy/i)).toBeNull();
+  });
+
+  it("states when no execution attempts were found", () => {
+    render(
+      <ExecutionAttemptsPanel
+        currentJobScope={SCOPE}
+        listState={{
+          status: "success",
+          ...SCOPE,
+          attempts: [],
+          cursorHistory: [],
+          nextCursor: null
+        }}
+        onRefresh={vi.fn()}
+        onLoadMore={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText("No execution attempts found.")).toBeTruthy();
   });
 
   it("preserves an untrusted provider failure as inert plain text", () => {

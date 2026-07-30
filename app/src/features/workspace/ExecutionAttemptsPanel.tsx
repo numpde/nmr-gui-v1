@@ -109,13 +109,15 @@ export function ExecutionAttemptsPanel({
       ) : null}
 
       {visibleState.status === "idle" ? (
-        identityConflictJobRef === undefined
-          ? <p role="status">Execution attempts have not been read.</p>
+        identityConflictJobRef === undefined && currentJobScope !== undefined
+          ? <p role="status">
+              Read execution attempts to see provider activity for this Job.
+            </p>
           : null
       ) : visibleState.status === "running" && attempts.length === 0 ? (
         <p role="status">Reading execution attempts.</p>
       ) : visibleState.status === "success" && attempts.length === 0 ? (
-        <p role="status">No execution attempts were returned.</p>
+        <p role="status">No execution attempts found.</p>
       ) : visibleState.status === "error" && attempts.length === 0 ? null : (
         <>
           <p role="status">

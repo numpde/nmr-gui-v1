@@ -63,7 +63,7 @@ describe("NMR workspace credential storage", () => {
     await user.click(
       screen.getByRole("button", { name: "Verify API authentication" })
     );
-    await screen.findByText("API authenticated the signed request (204)");
+    await screen.findByText("Authentication verified (204).");
 
     expect(runAuthenticationVerification).toHaveBeenCalledTimes(1);
     expectNoCredentialMaterialInLocalStorage();

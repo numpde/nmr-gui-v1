@@ -138,7 +138,9 @@ export function AnalysisResultsPanel({
           aria-describedby="analysis-results-scope-status"
           onClick={onRefresh}
         >
-          Refresh results
+          {visibleListState.status === "idle"
+            ? "Read results"
+            : "Refresh results"}
         </AdmittedButton>
       </div>
 
@@ -167,13 +169,15 @@ export function AnalysisResultsPanel({
         </div>
       ) : null}
       {visibleListState.status === "idle" ? (
-        identityConflictJobRef === undefined
-          ? <p role="status">Results have not been checked.</p>
+        identityConflictJobRef === undefined && currentJobScope !== undefined
+          ? <p role="status">
+              Read results to see available outputs for this Job.
+            </p>
           : null
       ) : visibleListState.status === "running" && results.length === 0 ? (
         <p role="status">Checking for results.</p>
       ) : visibleListState.status === "success" && results.length === 0 ? (
-        <p role="status">No results yet.</p>
+        <p role="status">No results found.</p>
       ) : visibleListState.status === "error" && results.length === 0 ? null : (
         <>
           <p role="status">

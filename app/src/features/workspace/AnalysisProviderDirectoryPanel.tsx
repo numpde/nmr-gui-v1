@@ -75,9 +75,12 @@ export function AnalysisProviderDirectoryPanel({
         : running && providers.length === 0 ? (
         <p role="status">Loading providers.</p>
       ) : state.status === "idle" || !current ? (
-        <p role="status">Providers have not been loaded for this scope.</p>
+        <p role="status">
+          Load providers to see recent hello records for this project and
+          Analysis kind.
+        </p>
       ) : providers.length === 0 ? (
-        <p role="status">No recent provider hello records were returned.</p>
+        <p role="status">No recent provider hello records found.</p>
       ) : (
         <ul className="provider-directory-list">
           {providers.map((provider) => (
