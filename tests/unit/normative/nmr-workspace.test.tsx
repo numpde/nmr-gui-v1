@@ -2800,6 +2800,80 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  it("keeps an in-flight Job creation owned above a workspace view failure", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let resolveJobCreate!: (result: JobCreateResult) => void;
+    let failJobRendering = true;
+    const renderedJob = jobItem("job:render-boundary");
+    // Fail only when WorkspaceControls reads this display field; list admission
+    // can still publish the Job through the real NmrWorkspace owner.
+    Object.defineProperty(renderedJob, "description", {
+      enumerable: true,
+      get() {
+        if (failJobRendering) throw new Error("Job view failed");
+        return requireJobDescription(
+          "fixture Job description",
+          "Recovered Job view"
+        );
+      }
+    });
+    const runJobCreate = vi.fn(
+      (): Promise<JobCreateResult> => new Promise((resolve) => {
+        resolveJobCreate = resolve;
+      })
+    );
+    const runJobList = vi
+      .fn<() => Promise<JobListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [])
+      })
+      .mockResolvedValue({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [renderedJob])
+      });
+
+    render(
+      <NmrWorkspace
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={{ runJobCreate, runJobList }}
+      />
+    );
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    await waitFor(() => expect(runJobList).toHaveBeenCalledOnce());
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+    await waitFor(() => expect(runJobCreate).toHaveBeenCalledOnce());
+
+    await user.click(screen.getByRole("button", { name: "List jobs" }));
+    expect(await screen.findByText(
+      "Workspace controls stopped rendering."
+    )).toBeTruthy();
+    expect(screen.getByText(
+      "Workflow and request state remain active behind this view."
+    )).toBeTruthy();
+
+    await act(async () => {
+      resolveJobCreate({
+        status: "committed",
+        httpStatus: 201,
+        response: validJobCreateResponse()
+      });
+    });
+    failJobRendering = false;
+    await user.click(screen.getByRole("button", {
+      name: "Retry workspace rendering"
+    }));
+
+    expect((await screen.findAllByText("Submitted (201): job:one")).length)
+      .toBeGreaterThan(0);
+    expect(screen.getAllByText("Recovered Job view").length).toBeGreaterThan(0);
+    expect(runJobCreate).toHaveBeenCalledOnce();
+  });
+
   it("requires an open credential replacement to be cancelled before job creation", async () => {
     const user = userEvent.setup();
     const importClientSigningJson = vi.fn(importClientSigningJsonImpl);

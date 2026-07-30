@@ -87,7 +87,10 @@ export function ResultPresentation({
           </a>
         )}
       </div>
-      <FeatureErrorBoundary label="Browser tools">
+      <FeatureErrorBoundary
+        label="Browser tools"
+        retryLabel="Retry browser tools"
+      >
         <SmilesBrowserTools text={resultText} />
       </FeatureErrorBoundary>
     </>

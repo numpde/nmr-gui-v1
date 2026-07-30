@@ -8,6 +8,7 @@ import {
 } from "react";
 import type { ChangeEvent, ClipboardEvent } from "react";
 import { AdmittedButton } from "../../ui/AdmittedButton";
+import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 
 import {
   CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES,
@@ -3922,7 +3923,13 @@ export function NmrWorkspace({
           closing it discards recovery, even if you re-import the credential.
         </p>
       ) : null}
-      <WorkspaceControls
+      {/* Keep workflow and request state mounted when only its view fails. */}
+      <FeatureErrorBoundary
+        failureMessage="Workflow and request state remain active behind this view."
+        label="Workspace controls"
+        retryLabel="Retry workspace rendering"
+      >
+        <WorkspaceControls
         signingReadiness={signingReadiness}
         signingCredential={credential}
         currentPrincipalRef={credential?.principalRef ?? null}
@@ -4046,7 +4053,8 @@ export function NmrWorkspace({
         onStartNewJobSubmission={() => startNewJobSubmission(jobCreate)}
         onOpenCreatedJob={openCommittedJob}
         onRunJobCreate={() => submitJobCreate(jobCreate)}
-      />
+        />
+      </FeatureErrorBoundary>
     </div>
   );
 }
