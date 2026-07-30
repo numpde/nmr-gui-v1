@@ -31,6 +31,7 @@ import {
   requireJobRef,
   type JobRef
 } from "./job-ref";
+import { isProviderRef, type ProviderRef } from "./provider-ref";
 import {
   jobDescriptionErrorKind,
   isJobDescription,
@@ -95,7 +96,7 @@ const JOB_CANCELLATION_PATH_TEMPLATE =
 const PROJECT_LIST_PATH_TEMPLATE = "/v1/projects";
 const ANALYSIS_KIND_LIST_PATH_TEMPLATE = "/v1/analysis-kinds";
 const ANALYSIS_PROVIDER_LIST_PATH_TEMPLATE = "/v1/providers";
-const JOB_PROVIDER_SELECTION_READ_PATH_TEMPLATE =
+const JOB_PROVIDER_SELECTION_PATH_TEMPLATE =
   "/v1/jobs/{job_ref}/providers";
 const JOB_ANALYSIS_RESULT_LIST_PATH_TEMPLATE =
   "/v1/jobs/{job_ref}/analysis-results";
@@ -125,6 +126,8 @@ const ANALYSIS_PROVIDER_LIST_RESPONSE_SCHEMA =
 const ANALYSIS_PROVIDER_ITEM_SCHEMA = "AnalysisProviderItemV1";
 const JOB_PROVIDER_SELECTION_READ_REQUEST_SCHEMA =
   "JobProviderSelectionReadRequestV1";
+const JOB_PROVIDER_SELECTION_UPDATE_REQUEST_SCHEMA =
+  "JobProviderSelectionUpdateRequestV1";
 const JOB_PROVIDER_SELECTION_RESPONSE_SCHEMA =
   "JobProviderSelectionResponseV1";
 const JOB_PROVIDER_SELECTION_SCHEMA = "JobProviderSelection";
@@ -288,12 +291,15 @@ export const ANALYSIS_PROVIDER_LIST_MAX_ITEMS =
   ANALYSIS_PROVIDER_LIST_PAGINATION.maxItems;
 export const JOB_PROVIDER_SELECTION_READ_REQUEST_SCHEMA_ID =
   requirePublicComponentSchemaId(JOB_PROVIDER_SELECTION_READ_REQUEST_SCHEMA);
+export const JOB_PROVIDER_SELECTION_UPDATE_REQUEST_SCHEMA_ID =
+  requirePublicComponentSchemaId(JOB_PROVIDER_SELECTION_UPDATE_REQUEST_SCHEMA);
 export const JOB_PROVIDER_SELECTION_RESPONSE_SCHEMA_ID =
   requirePublicComponentSchemaId(JOB_PROVIDER_SELECTION_RESPONSE_SCHEMA);
 export const JOB_PROVIDER_SELECTION_RESPONSE_KEYS = Object.freeze([
   "schema_id",
   "provider_refs"
 ] as const);
+const JOB_PROVIDER_SELECTION_UPDATE_REQUEST_KEYS = ["provider_refs"] as const;
 export const JOB_PROVIDER_SELECTION_MAX_ITEMS =
   requireJobProviderSelectionMaxItems();
 export const JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID =
@@ -509,8 +515,20 @@ export function getAnalysisProviderListOperation(): ApiOperation<"GET"> {
 export function getJobProviderSelectionReadOperation(): ApiOperation<"GET"> {
   return jsonApiOperation(
     "GET",
-    JOB_PROVIDER_SELECTION_READ_PATH_TEMPLATE,
+    JOB_PROVIDER_SELECTION_PATH_TEMPLATE,
     JOB_PROVIDER_SELECTION_READ_CONTRACT_OPERATION
+  );
+}
+
+export function getJobProviderSelectionUpdateOperation(): ApiOperation<"PUT"> {
+  return JOB_PROVIDER_SELECTION_UPDATE_CONTRACT.operation;
+}
+
+export function isDefinitiveJobProviderSelectionUpdateRejectionStatus(
+  httpStatus: number
+): boolean {
+  return JOB_PROVIDER_SELECTION_UPDATE_CONTRACT.isDefinitiveRejectionStatus(
+    httpStatus
   );
 }
 
@@ -826,12 +844,12 @@ function hasAnalysisProviderItemPresentation(): boolean {
 
 function admitJobProviderSelectionReadContractOperation(): AdmittedPublicApiOperation {
   const operation = getContractGetOperation(
-    JOB_PROVIDER_SELECTION_READ_PATH_TEMPLATE,
+    JOB_PROVIDER_SELECTION_PATH_TEMPLATE,
     "Job-provider-selection read"
   );
   if (
     !hasJobProviderSelectionReadOperation(operation) ||
-    !hasJobProviderSelectionReadResponseSchema(operation)
+    !hasJobProviderSelectionResponseSchema(operation)
   ) {
     throw new Error(
       "API contract Job-provider-selection read operation and schemas must keep the reviewed shapes."
@@ -860,7 +878,7 @@ function hasJobProviderSelectionReadOperation(
     );
 }
 
-function hasJobProviderSelectionReadResponseSchema(
+function hasJobProviderSelectionResponseSchema(
   operation: PublicApiOperation
 ): boolean {
   return hasStandardJsonSuccessResponse(
@@ -878,6 +896,83 @@ function hasJobProviderSelectionReadResponseSchema(
     "provider_refs",
     JOB_PROVIDER_SELECTION_SCHEMA
   );
+}
+
+function admitJobProviderSelectionUpdateContractOperation(): MutationApiContract<"PUT"> {
+  const operation = requirePublicApiOperation(
+    JOB_PROVIDER_SELECTION_PATH_TEMPLATE,
+    "put"
+  );
+  readPublicOperationAuthorizationActions(
+    operation,
+    "API contract Job-provider-selection update operation"
+  );
+  if (
+    !hasJobProviderSelectionUpdateOperation(operation) ||
+    !hasJobProviderSelectionUpdateRequest(operation) ||
+    !hasJobProviderSelectionUpdateResponse(operation)
+  ) {
+    throw new Error(
+      "API contract Job-provider-selection update must remain one exact signed PUT."
+    );
+  }
+  const admitted = admitPublicApiOperation(operation);
+  return Object.freeze({
+    contractOperation: admitted.operation,
+    ...createMutationExecutionContract(
+      "PUT",
+      JOB_PROVIDER_SELECTION_PATH_TEMPLATE,
+      admitted,
+      "Job-provider-selection update",
+      [200]
+    )
+  });
+}
+
+function hasJobProviderSelectionUpdateOperation(
+  operation: PublicApiOperation
+): boolean {
+  return operation["x-nmr-route-name"] === "job_provider_selection_update" &&
+    operation["x-nmr-request-schema-id"] ===
+      JOB_PROVIDER_SELECTION_UPDATE_REQUEST_SCHEMA_ID &&
+    operation["x-nmr-response-schema-id"] ===
+      JOB_PROVIDER_SELECTION_RESPONSE_SCHEMA_ID &&
+    operationRequiresNmrHttpSignatures(operation) &&
+    operation["x-nmr-requires-content-digest"] === true &&
+    isPositiveInteger(operation["x-nmr-max-request-body-bytes"]) &&
+    operation["x-nmr-max-query-bytes"] === 0 &&
+    Array.isArray(operation.parameters) &&
+    operation.parameters.length === 2 &&
+    hasRequiredContentDigestHeader(operation.parameters) &&
+    hasRequiredPathParameterSchemaRef(
+      operation.parameters,
+      "job_ref",
+      "JobRef"
+    );
+}
+
+function hasJobProviderSelectionUpdateRequest(
+  operation: PublicApiOperation
+): boolean {
+  return hasJsonRequestBodySchema(
+    operation,
+    JOB_PROVIDER_SELECTION_UPDATE_REQUEST_SCHEMA
+  ) && hasClosedObjectSchema(
+    JOB_PROVIDER_SELECTION_UPDATE_REQUEST_SCHEMA,
+    JOB_PROVIDER_SELECTION_UPDATE_REQUEST_KEYS
+  ) && hasPropertySchemaRef(
+    JOB_PROVIDER_SELECTION_UPDATE_REQUEST_SCHEMA,
+    "provider_refs",
+    JOB_PROVIDER_SELECTION_SCHEMA
+  );
+}
+
+function hasJobProviderSelectionUpdateResponse(
+  operation: PublicApiOperation
+): boolean {
+  return hasJobProviderSelectionResponseSchema(operation) &&
+    isRecord(operation.responses) &&
+    hasOnlySuccessResponseStatuses(operation.responses, ["200"]);
 }
 
 function admitJobAnalysisResultListContractOperation(): AdmittedPublicApiOperation {
@@ -1613,6 +1708,10 @@ function getJobDescriptionUpdateContractOperation(): PublicApiOperation {
   return JOB_DESCRIPTION_UPDATE_CONTRACT.contractOperation;
 }
 
+function getJobProviderSelectionUpdateContractOperation(): PublicApiOperation {
+  return JOB_PROVIDER_SELECTION_UPDATE_CONTRACT.contractOperation;
+}
+
 function getJobListContractOperation(): PublicApiOperation {
   return JOB_LIST_CONTRACT_OPERATION.operation;
 }
@@ -1692,32 +1791,129 @@ export function parseJobReadRequestUrl(url: string): JobReadPath {
 }
 
 export type JobProviderSelectionReadPath = { jobRef: JobRef };
+export type JobProviderSelectionUpdatePath = { jobRef: JobRef };
 
 export function buildJobProviderSelectionReadPath(
   input: JobProviderSelectionReadPath
 ): `/${string}` {
-  return JOB_PROVIDER_SELECTION_READ_PATH_TEMPLATE.replace(
+  return buildJobProviderSelectionPath(input, "read");
+}
+
+export function buildJobProviderSelectionUpdatePath(
+  input: JobProviderSelectionUpdatePath
+): `/${string}` {
+  return buildJobProviderSelectionPath(input, "update");
+}
+
+function buildJobProviderSelectionPath(
+  input: { jobRef: JobRef },
+  operation: "read" | "update"
+): `/${string}` {
+  return JOB_PROVIDER_SELECTION_PATH_TEMPLATE.replace(
     "{job_ref}",
-    requireJobRef("Job-provider-selection read", input.jobRef)
+    requireJobRef(`Job-provider-selection ${operation}`, input.jobRef)
   ) as `/${string}`;
 }
 
 export function parseJobProviderSelectionReadRequestUrl(
   url: string
 ): JobProviderSelectionReadPath {
+  return parseJobProviderSelectionRequestUrl(url);
+}
+
+export function parseJobProviderSelectionUpdateRequestUrl(
+  url: string
+): JobProviderSelectionUpdatePath {
+  return parseJobProviderSelectionRequestUrl(url);
+}
+
+function parseJobProviderSelectionRequestUrl(
+  url: string
+): { jobRef: JobRef } {
   const parsed = new URL(url);
   const jobRef = parseLiteralPathParameter(
     parsed.pathname,
-    JOB_PROVIDER_SELECTION_READ_PATH_TEMPLATE,
+    JOB_PROVIDER_SELECTION_PATH_TEMPLATE,
     "{job_ref}",
     isJobRef
   );
   if (jobRef === undefined || parsed.search !== "" || parsed.hash !== "") {
     throw new Error(
-      "Signed Job-provider-selection read must target its exact contract route."
+      "Signed Job-provider-selection request must target its exact contract route."
     );
   }
   return { jobRef };
+}
+
+export type JobProviderSelectionUpdateRequestBody = Readonly<{
+  providerRefs: readonly ProviderRef[];
+}>;
+
+export function buildJobProviderSelectionUpdateBody(
+  body: JobProviderSelectionUpdateRequestBody
+): string {
+  const providerRefs = canonicalProviderSelection(body.providerRefs);
+  const bodyText = JSON.stringify({ provider_refs: providerRefs });
+  requireJobProviderSelectionBodyBudget(bodyText, "Unsigned");
+  return bodyText;
+}
+
+export function parseJobProviderSelectionUpdateBody(
+  bodyText: string
+): JobProviderSelectionUpdateRequestBody {
+  requireJobProviderSelectionBodyBudget(bodyText, "Signed");
+  const value = parseJsonWithUniqueObjectNames(bodyText);
+  if (
+    !isRecord(value) ||
+    !hasSameStringSet(
+      Object.keys(value),
+      JOB_PROVIDER_SELECTION_UPDATE_REQUEST_KEYS
+    ) ||
+    !Array.isArray(value.provider_refs)
+  ) {
+    throw new Error(
+      "Signed Job-provider-selection update body must match its request schema."
+    );
+  }
+  const providerRefs = canonicalProviderSelection(value.provider_refs);
+  if (!value.provider_refs.every((item, index) => item === providerRefs[index])) {
+    throw new Error(
+      "Signed Job-provider-selection update body must use sorted provider refs."
+    );
+  }
+  return Object.freeze({ providerRefs: Object.freeze(providerRefs) });
+}
+
+function canonicalProviderSelection(values: readonly unknown[]): ProviderRef[] {
+  if (values.length > JOB_PROVIDER_SELECTION_MAX_ITEMS) {
+    throw new Error("Job-provider selection exceeds the API contract limit.");
+  }
+  const refs: ProviderRef[] = [];
+  const seen = new Set<ProviderRef>();
+  for (const value of values) {
+    if (!isProviderRef(value) || seen.has(value)) {
+      throw new Error(
+        "Job-provider selection must contain unique valid provider refs."
+      );
+    }
+    seen.add(value);
+    refs.push(value);
+  }
+  return refs.sort();
+}
+
+function requireJobProviderSelectionBodyBudget(
+  bodyText: string,
+  source: "Signed" | "Unsigned"
+): void {
+  const maxBodyBytes = getJobProviderSelectionUpdateContractOperation()[
+    "x-nmr-max-request-body-bytes"
+  ];
+  if (!isPositiveInteger(maxBodyBytes) || utf8ByteLength(bodyText) > maxBodyBytes) {
+    throw new Error(
+      `${source} Job-provider-selection update body exceeds its contract budget.`
+    );
+  }
 }
 
 export type JobDescriptionUpdatePath = { jobRef: JobRef };
@@ -3152,6 +3348,8 @@ const ANALYSIS_PROVIDER_LIST_CONTRACT_OPERATION =
   admitAnalysisProviderListContractOperation();
 const JOB_PROVIDER_SELECTION_READ_CONTRACT_OPERATION =
   admitJobProviderSelectionReadContractOperation();
+const JOB_PROVIDER_SELECTION_UPDATE_CONTRACT =
+  admitJobProviderSelectionUpdateContractOperation();
 const JOB_ANALYSIS_RESULT_LIST_CONTRACT_OPERATION =
   admitJobAnalysisResultListContractOperation();
 const JOB_ANALYSIS_RESULT_READ_CONTRACT_OPERATION =
