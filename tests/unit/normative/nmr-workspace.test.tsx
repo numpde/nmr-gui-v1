@@ -89,6 +89,11 @@ import type {
   JobAnalysisResultListResult,
   SignedJobAnalysisResultListRequest
 } from "../../../src/api/job-analysis-result-list";
+import type {
+  ExecutionAttemptRef,
+  JobExecutionAttemptListResult,
+  SignedJobExecutionAttemptListRequest
+} from "../../../src/api/job-execution-attempt-list";
 import type { JobAnalysisResultReadResult } from "../../../src/api/job-analysis-result-read";
 import {
   buildRfc9421SigningMaterial,
@@ -5560,6 +5565,64 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByText(/Job lifecycle: Cancelled/)).toBeTruthy();
   });
 
+  it("invalidates a pending execution-attempt read at cancellation handoff", async () => {
+    const user = userEvent.setup();
+    let settleAttempts!: (result: JobExecutionAttemptListResult) => void;
+    const runJobExecutionAttemptList = vi.fn(
+      (request: SignedJobExecutionAttemptListRequest) =>
+        new Promise<JobExecutionAttemptListResult>((resolve) => {
+          expect(request.signal.aborted).toBe(false);
+          settleAttempts = resolve;
+        })
+    );
+    const runJobCancellation = vi.fn(
+      () => new Promise<JobCancellationResult>(() => {})
+    );
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList: async () => ({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [jobItem("job:first")])
+      }),
+      runJobExecutionAttemptList,
+      runJobCancellation
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", {
+      name: "Read execution attempts"
+    }));
+    await waitFor(() => expect(runJobExecutionAttemptList).toHaveBeenCalledOnce());
+    const attemptRequest = runJobExecutionAttemptList.mock.calls[0]?.[0];
+
+    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
+    await user.click(screen.getByRole("button", {
+      name: /Confirm cancellation for job:first/
+    }));
+    await waitFor(() => expect(runJobCancellation).toHaveBeenCalledOnce());
+
+    expect(attemptRequest?.signal.aborted).toBe(true);
+    expect(screen.getByText("Execution attempts have not been read.")).toBeTruthy();
+    settleAttempts({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        attempts: [{
+          executionAttemptRef: "execution_attempt:late" as ExecutionAttemptRef,
+          providerRef: testProviderRef("provider:late"),
+          state: "succeeded",
+          startedAt: "2026-07-30T10:00:00Z",
+          updatedAt: "2026-07-30T10:02:00Z",
+          providerCondition: null
+        }],
+        nextCursor: null
+      }
+    });
+    await act(async () => Promise.resolve());
+    expect(screen.queryByText("provider:late")).toBeNull();
+  });
+
   it("rejects a detached Cancel command after lifecycle evidence changes", async () => {
     const user = userEvent.setup();
     const runJobList = vi
@@ -7184,6 +7247,165 @@ describe("NMR workspace credential and signed workflows", () => {
       .findByText(/Conflicting Job metadata/);
     expect(screen.getByLabelText(/job:first/)).toBeTruthy();
     expect(screen.queryByLabelText(/job:second/)).toBeNull();
+  });
+
+  it("reads execution attempts only after the explicit operator action", async () => {
+    const user = userEvent.setup();
+    const specification = testJobSpecification("13 C atoms; proton spectrum");
+    const listed = await jobItemWithSpecification("job:first", specification);
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [listed])
+    }));
+    const runJobRead = vi.fn(async (): Promise<JobReadResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
+        job: listed,
+        specification
+      }
+    }));
+    const runJobAnalysisResultList = vi.fn(
+      async (): Promise<JobAnalysisResultListResult> => ({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
+          jobRef: TEST_JOB_REFS.first,
+          results: [],
+          nextCursor: null
+        }
+      })
+    );
+    const runJobExecutionAttemptList = vi.fn(
+      async (
+        _request: SignedJobExecutionAttemptListRequest
+      ): Promise<JobExecutionAttemptListResult> => ({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          attempts: [{
+            executionAttemptRef:
+              "execution_attempt:one" as ExecutionAttemptRef,
+            providerRef: testProviderRef("provider:one"),
+            state: "in_progress",
+            startedAt: "2026-07-30T10:00:00Z",
+            updatedAt: "2026-07-30T10:01:00Z",
+            providerCondition: null
+          }],
+          nextCursor: null
+        }
+      })
+    );
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobRead,
+      runJobAnalysisResultList,
+      runJobExecutionAttemptList
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await screen.findByLabelText(/job:first/));
+
+    await waitFor(() => expect(runJobRead).toHaveBeenCalledOnce());
+    expect(runJobExecutionAttemptList).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", {
+      name: "Read execution attempts"
+    }));
+
+    await waitFor(() => expect(runJobExecutionAttemptList).toHaveBeenCalledOnce());
+    expect(runJobExecutionAttemptList).toHaveBeenCalledWith(
+      expect.objectContaining({
+        signedRequest: expect.objectContaining({
+          method: "GET",
+          url: "https://api.example.test/v1/jobs/job:first/execution-attempts?limit=100"
+        })
+      })
+    );
+    const panel = within(screen.getByRole("region", {
+      name: "Execution attempts"
+    }));
+    expect(await panel.findByText("provider:one")).toBeTruthy();
+    expect(panel.getByText("None reported")).toBeTruthy();
+    const evidence = developerRequestSnapshot("execution-attempt-list");
+    expect(evidence.url).toBe(
+      "https://api.example.test/v1/jobs/[redacted]/execution-attempts?limit=100"
+    );
+    expect(JSON.stringify(evidence)).not.toContain("provider:one");
+  });
+
+  it("aborts and clears an execution-attempt read when another Job is selected", async () => {
+    const user = userEvent.setup();
+    const specification = testJobSpecification("13 C atoms; proton spectrum");
+    const first = await jobItemWithSpecification("job:first", specification);
+    const second = await jobItemWithSpecification("job:second", specification);
+    let settleAttempts!: (result: JobExecutionAttemptListResult) => void;
+    const runJobExecutionAttemptList = vi.fn(
+      (request: SignedJobExecutionAttemptListRequest) =>
+        new Promise<JobExecutionAttemptListResult>((resolve) => {
+          expect(request.signal.aborted).toBe(false);
+          settleAttempts = resolve;
+        })
+    );
+    const runJobRead = vi.fn(async (request: SignedJobReadRequest): Promise<JobReadResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
+        job: request.signedRequest.url.includes("job:second") ? second : first,
+        specification
+      }
+    }));
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList: async () => ({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [first, second])
+      }),
+      runJobRead,
+      runJobAnalysisResultList: async () => ({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
+          jobRef: TEST_JOB_REFS.first,
+          results: [],
+          nextCursor: null
+        }
+      }),
+      runJobExecutionAttemptList
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(screen.getByRole("button", {
+      name: "Read execution attempts"
+    }));
+    await waitFor(() => expect(runJobExecutionAttemptList).toHaveBeenCalledOnce());
+    const request = runJobExecutionAttemptList.mock.calls[0]?.[0];
+
+    await user.click(screen.getByLabelText(/job:second/));
+    expect(request?.signal.aborted).toBe(true);
+    expect(screen.getByText("Execution attempts have not been read.")).toBeTruthy();
+    settleAttempts({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        attempts: [{
+          executionAttemptRef: "execution_attempt:late" as ExecutionAttemptRef,
+          providerRef: testProviderRef("provider:late"),
+          state: "succeeded",
+          startedAt: "2026-07-30T10:00:00Z",
+          updatedAt: "2026-07-30T10:02:00Z",
+          providerCondition: null
+        }],
+        nextCursor: null
+      }
+    });
+    await act(async () => Promise.resolve());
+    expect(screen.queryByText("provider:late")).toBeNull();
   });
 
   it("exposes result content only after the byte check succeeds", async () => {

@@ -35,6 +35,7 @@ import { assertSignedRequestApiOrigin } from "../../api/signed-fetch-transport";
 import {
   ANALYSIS_KIND_LIST_MAX_ITEMS,
   ANALYSIS_PROVIDER_LIST_MAX_ITEMS,
+  JOB_EXECUTION_ATTEMPT_LIST_MAX_ITEMS,
   JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS,
   JOB_LIST_MAX_ITEMS,
   PROJECT_LIST_MAX_ITEMS,
@@ -153,6 +154,10 @@ import {
   buildJobAnalysisResultReadUrl,
   type JobAnalysisResultReadResult
 } from "../../api/job-analysis-result-read";
+import {
+  buildJobExecutionAttemptListUrl,
+  type JobExecutionAttemptListResult
+} from "../../api/job-execution-attempt-list";
 import type { ApiRuntimeConfig } from "../../config/runtime-config";
 import {
   DEVELOPER_REQUEST_HISTORY_LIMIT,
@@ -163,10 +168,8 @@ import {
 import {
   problemSummary
 } from "../../api/problem-response";
-import {
-  AnalysisResultsPanel,
-  type AnalysisResultsSelection
-} from "./AnalysisResultsPanel";
+import { AnalysisResultsPanel } from "./AnalysisResultsPanel";
+import { ExecutionAttemptsPanel } from "./ExecutionAttemptsPanel";
 import { AnalysisProviderDirectoryPanel } from "./AnalysisProviderDirectoryPanel";
 import { JobProviderSelectionPanel } from "./JobProviderSelectionPanel";
 import {
@@ -187,6 +190,15 @@ import {
   type AnalysisResultReadTarget,
   type AnalysisResultReadState
 } from "./analysis-result-state";
+import {
+  executionAttemptListUpdateFromResult,
+  executionAttemptPageTarget,
+  executionAttemptsForScope,
+  runningExecutionAttemptList,
+  type ExecutionAttemptListReadTarget,
+  type ExecutionAttemptListState,
+  type ExecutionAttemptPageTarget
+} from "./execution-attempt-list-state";
 import { useFocusOwnership } from "../focus-ownership";
 import {
   beginJobCreateSigning,
@@ -293,6 +305,7 @@ import {
   selectedJobRequestTarget,
   selectJobSnapshot,
   type SelectedJob,
+  type SelectedJobResourceSelection,
   type SelectedJobState
 } from "./selected-job-state";
 import { admitReadTarget, refreshTarget } from "./page-target";
@@ -708,6 +721,11 @@ export function NmrWorkspace({
     });
   }
   const {
+    state: executionAttempts,
+    read: readExecutionAttempts,
+    publish: publishExecutionAttempts
+  } = usePublishedState<ExecutionAttemptListState>({ status: "idle" });
+  const {
     state: analysisResults,
     read: readAnalysisResults,
     publish: publishAnalysisResults
@@ -1088,6 +1106,7 @@ export function NmrWorkspace({
     );
     publishAnalysisResults({ status: "idle" });
     publishAnalysisResultRead({ status: "idle" });
+    publishExecutionAttempts({ status: "idle" });
     reviseJobCancellation((current) =>
       resetJobCancellationRuntimeForContext(current)
     );
@@ -1158,6 +1177,7 @@ export function NmrWorkspace({
       "analysis-kind-list",
       "analysis-provider-list",
       "job-create",
+      "execution-attempt-list",
       "result-list",
       "result-read"
     ]);
@@ -1168,6 +1188,7 @@ export function NmrWorkspace({
     clearResolvedJobDescriptionUpdate();
     publishAnalysisResults({ status: "idle" });
     publishAnalysisResultRead({ status: "idle" });
+    publishExecutionAttempts({ status: "idle" });
     publishJobCancellation(
       clearJobCancellationFeedbackOutsideScope(readJobCancellation(), undefined)
     );
@@ -2334,6 +2355,7 @@ export function NmrWorkspace({
       "job-provider-selection-read",
       "job-provider-selection-update",
       "job-description-update",
+      "execution-attempt-list",
       "result-list",
       "result-read"
     ]);
@@ -2347,6 +2369,7 @@ export function NmrWorkspace({
     ));
     publishAnalysisResults({ status: "idle" });
     publishAnalysisResultRead({ status: "idle" });
+    publishExecutionAttempts({ status: "idle" });
     return true;
   }
 
@@ -2354,7 +2377,12 @@ export function NmrWorkspace({
     publishSelectedJobRead({ status: "idle" });
     publishSelectedJobState(next);
     if (next?.observation === "conflicted") {
-      signedRequestLifetimes.cancelMany(["result-list", "result-read"]);
+      signedRequestLifetimes.cancelMany([
+        "execution-attempt-list",
+        "result-list",
+        "result-read"
+      ]);
+      publishExecutionAttempts({ status: "idle" });
       publishAnalysisResults({ status: "idle" });
       publishAnalysisResultRead({ status: "idle" });
     }
@@ -2904,6 +2932,10 @@ export function NmrWorkspace({
         requestSnapshot,
         request
       )) return;
+      // Once cancellation is handed off, earlier Attempt observations no
+      // longer describe a settled Job lifecycle. The operator must reread.
+      signedRequestLifetimes.cancel("execution-attempt-list");
+      publishExecutionAttempts({ status: "idle" });
       handoff = { workflow: running, snapshot: requestSnapshot };
       armUnloadRecovery();
       const result = await ports.runJobCancellation({
@@ -3030,6 +3062,108 @@ export function NmrWorkspace({
       apiClientRef.current.origin,
       currentCredential.credential?.principalRef ?? null
     ));
+  }
+
+  async function runExecutionAttemptListForSelectedJob(
+    target: ExecutionAttemptListReadTarget
+  ) {
+    const currentCredential = readCredentialContext();
+    const scope = readCurrentJobScope();
+    const currentApiClient = apiClientRef.current;
+    if (
+      !credentialCanSign(currentCredential.credential, currentApiClient.origin) ||
+      scope === undefined
+    ) return;
+    const credential = currentCredential.credential;
+    const currentAttempts = readExecutionAttempts();
+    const admitted = admitReadTarget(
+      executionAttemptPageTarget(currentAttempts),
+      scope,
+      target,
+      currentAttempts.status === "running",
+      sameJobRequestScope
+    );
+    if (admitted === undefined) return;
+    const cursor = admitted.kind === "continuation"
+      ? admitted.cursor
+      : undefined;
+    const cursorHistory = admitted.kind === "continuation"
+      ? admitted.consumedCursors
+      : [];
+    const previousAttempts = executionAttemptsForScope(currentAttempts, scope);
+    const running = runningExecutionAttemptList(
+      scope,
+      previousAttempts,
+      cursorHistory,
+      cursor
+    );
+    const request = beginSignedRequest("execution-attempt-list");
+    publishExecutionAttempts(running);
+    await executeSignedRead({
+      request,
+      prepare: () => {
+        const url = buildJobExecutionAttemptListUrl(currentApiClient, {
+          jobRef: scope.jobRef,
+          limit: JOB_EXECUTION_ATTEMPT_LIST_MAX_ITEMS,
+          ...(cursor === undefined ? {} : { cursor })
+        });
+        return buildSignedBodylessContext<"GET">({
+          credential,
+          url,
+          expectedApiOrigin: scope.apiOrigin,
+          ports,
+          scopeSecrets: paginationRenderSecrets([scope.jobRef], cursor)
+        });
+      },
+      invoke: (signed, signal) => ports.runJobExecutionAttemptList({
+        signedRequest: signed.signedRequest,
+        expectedApiOrigin: scope.apiOrigin,
+        signal
+      }),
+      sensitiveQueryNames: ["cursor"],
+      ownsRequest: () => readExecutionAttempts() === running,
+      accept: (result, signed) => {
+        const update = executionAttemptListUpdateFromResult(
+          result.status === "success"
+            ? result
+            : {
+                status: "error",
+                cause: result.status === "malformed-success" ||
+                    result.status === "response-too-large"
+                  ? "malformed-response"
+                  : "request-failure",
+                message: redactedReadFailureMessage(result, signed.renderSecrets)
+              },
+          scope,
+          previousAttempts,
+          cursorHistory,
+          cursor
+        );
+        publishExecutionAttempts(update.state);
+        return developerSnapshotFromReadUpdate(
+          result,
+          update.rejection,
+          signed.renderSecrets
+        );
+      },
+      fail: (phase, error) => {
+        const message = phase === "preparation"
+          ? safeSignedActionError(
+              error,
+              "Execution attempts could not be requested."
+            )
+          : "Execution attempts could not be requested.";
+        publishExecutionAttempts(
+          executionAttemptListUpdateFromResult(
+            { status: "error", message },
+            scope,
+            previousAttempts,
+            cursorHistory,
+            cursor
+          ).state
+        );
+      }
+    });
   }
 
   async function runAnalysisResultListForSelectedJob(
@@ -3951,6 +4085,7 @@ export function NmrWorkspace({
         jobCancellationTarget={cancellationTarget}
         jobCancellationConfirmable={cancellationConfirmable}
         cancellationRetryBlock={cancellationRetryBlock}
+        executionAttempts={executionAttempts}
         analysisResults={analysisResults}
         analysisResultRead={analysisResultRead}
         jobCreateDraft={currentJobCreateDraft}
@@ -4032,6 +4167,16 @@ export function NmrWorkspace({
             publishJobCancellation({ status: "idle" });
           }
         }}
+        onRefreshExecutionAttempts={() => {
+          if (currentJobScope !== undefined) {
+            void runExecutionAttemptListForSelectedJob(
+              refreshTarget(currentJobScope)
+            );
+          }
+        }}
+        onLoadMoreExecutionAttempts={(page) => {
+          void runExecutionAttemptListForSelectedJob(page);
+        }}
         onRefreshResults={() => {
           if (currentJobScope !== undefined) {
             void runAnalysisResultListForSelectedJob(refreshTarget(currentJobScope));
@@ -4094,6 +4239,7 @@ function WorkspaceControls({
   jobCancellationTarget,
   jobCancellationConfirmable,
   cancellationRetryBlock,
+  executionAttempts,
   analysisResults,
   analysisResultRead,
   jobCreateDraft,
@@ -4135,6 +4281,8 @@ function WorkspaceControls({
   onDiscardJobCancellationReceiptRecovery,
   onResumeTrackingJobCancellation,
   onDiscardJobCancellationRecovery,
+  onRefreshExecutionAttempts,
+  onLoadMoreExecutionAttempts,
   onRefreshResults,
   onLoadMoreResults,
   onOpenResult,
@@ -4172,6 +4320,7 @@ function WorkspaceControls({
   jobCancellationTarget: JobCancellationTarget | undefined;
   jobCancellationConfirmable: boolean;
   cancellationRetryBlock: JobCancellationRetryBlock | null;
+  executionAttempts: ExecutionAttemptListState;
   analysisResults: AnalysisResultListState;
   analysisResultRead: AnalysisResultReadState;
   jobCreateDraft: JobCreateDraft;
@@ -4221,6 +4370,8 @@ function WorkspaceControls({
   onDiscardJobCancellationReceiptRecovery: () => void;
   onResumeTrackingJobCancellation: () => void;
   onDiscardJobCancellationRecovery: () => void;
+  onRefreshExecutionAttempts: () => void;
+  onLoadMoreExecutionAttempts: (page: ExecutionAttemptPageTarget) => void;
   onRefreshResults: () => void;
   onLoadMoreResults: (page: AnalysisResultPageTarget) => void;
   onOpenResult: (read: AnalysisResultReadTarget) => void;
@@ -4319,7 +4470,7 @@ function WorkspaceControls({
       ? jobCreate.attempt.projectRef
       : null;
   const descriptionTarget = jobDescriptionUpdateTarget(currentJobScope);
-  const analysisResultsSelection: AnalysisResultsSelection =
+  const selectedJobResourceSelection: SelectedJobResourceSelection =
     selectedJobState?.observation === "conflicted"
       ? { identityConflictJobRef: selectedJobState.target.selection }
       : currentJobScope === undefined
@@ -4816,8 +4967,14 @@ function WorkspaceControls({
           onDiscardRecovery={onDiscardJobCancellationRecovery}
         />
       </section>
+      <ExecutionAttemptsPanel
+        {...selectedJobResourceSelection}
+        listState={executionAttempts}
+        onRefresh={onRefreshExecutionAttempts}
+        onLoadMore={onLoadMoreExecutionAttempts}
+      />
       <AnalysisResultsPanel
-        {...analysisResultsSelection}
+        {...selectedJobResourceSelection}
         listState={analysisResults}
         readState={analysisResultRead}
         onRefresh={onRefreshResults}
@@ -6588,6 +6745,7 @@ function redactedReadFailureMessage(
   result: Exclude<
     | JobReadResult
     | JobProviderSelectionReadResult
+    | JobExecutionAttemptListResult
     | JobAnalysisResultListResult
     | JobAnalysisResultReadResult,
     { status: "success" }

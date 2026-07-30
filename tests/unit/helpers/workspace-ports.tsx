@@ -124,6 +124,8 @@ function baseTestWorkspacePorts(): WorkspacePorts {
       }
     }),
     runJobRead: async () => unavailablePort("runJobRead"),
+    runJobExecutionAttemptList: async () =>
+      unavailablePort("runJobExecutionAttemptList"),
     runJobAnalysisResultList: async () =>
       unavailablePort("runJobAnalysisResultList"),
     runJobAnalysisResultRead: async () =>

@@ -518,6 +518,11 @@ textarea.job-analysis-input {
   overflow-wrap: anywhere;
 }
 
+.provider-failure-message {
+  white-space: pre-wrap;
+  unicode-bidi: plaintext;
+}
+
 .opaque-identifier {
   display: inline-flex;
   max-width: 100%;
