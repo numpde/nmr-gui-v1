@@ -102,7 +102,7 @@ export function startAnalysisProviderDiscovery(
   currentScope: AnalysisProviderRequestScope,
   target: AnalysisProviderReadTarget
 ): Readonly<{
-  state: AnalysisProviderDiscoveryState;
+  state: Extract<AnalysisProviderDiscoveryState, { status: "running" }>;
   attempt: AnalysisProviderDiscoveryAttempt;
 }> | undefined {
   const admitted = admitReadTarget(

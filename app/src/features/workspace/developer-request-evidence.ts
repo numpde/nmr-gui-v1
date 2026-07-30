@@ -1,4 +1,5 @@
 import type { AnalysisKindListResult } from "../../api/analysis-kind-list";
+import type { AnalysisProviderListResult } from "../../api/analysis-provider-list";
 import type { AuthenticationVerificationResult } from "../../api/authentication-verification";
 import { encodeQueryComponent } from "../../protocol/query-component";
 import type { JobAnalysisResultListResult } from "../../api/job-analysis-result-list";
@@ -229,6 +230,7 @@ export function developerSnapshotFromResult(
     | AuthenticationVerificationResult
     | ProjectListResult
     | AnalysisKindListResult
+    | AnalysisProviderListResult
     | JobListResult
     | JobReadResult
     | JobAnalysisResultListResult
@@ -310,6 +312,7 @@ export function developerSnapshotFromReadUpdate(
   result:
     | ProjectListResult
     | AnalysisKindListResult
+    | AnalysisProviderListResult
     | JobListResult
     | JobReadResult
     | JobAnalysisResultListResult

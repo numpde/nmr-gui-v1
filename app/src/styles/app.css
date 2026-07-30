@@ -457,14 +457,24 @@ textarea.job-analysis-input {
   gap: 12px;
 }
 
-.analysis-result-list {
+.analysis-result-list,
+.provider-directory-list {
   display: grid;
   gap: 10px;
   padding: 0;
   list-style: none;
 }
 
+.provider-directory-list {
+  margin: 0;
+}
+
+.provider-directory-list h4 {
+  margin: 0 0 8px;
+}
+
 .analysis-result-list > li,
+.provider-directory-list > li,
 .result-read-view,
 .result-recovery {
   display: grid;

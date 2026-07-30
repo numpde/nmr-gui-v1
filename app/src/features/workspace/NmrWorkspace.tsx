@@ -33,6 +33,7 @@ import { createApiClient } from "../../api/client";
 import { assertSignedRequestApiOrigin } from "../../api/signed-fetch-transport";
 import {
   ANALYSIS_KIND_LIST_MAX_ITEMS,
+  ANALYSIS_PROVIDER_LIST_MAX_ITEMS,
   JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS,
   JOB_LIST_MAX_ITEMS,
   PROJECT_LIST_MAX_ITEMS,
@@ -131,6 +132,10 @@ import {
   type AnalysisKindListResult
 } from "../../api/analysis-kind-list";
 import {
+  buildAnalysisProviderListUrl,
+  type AnalysisProviderListResult
+} from "../../api/analysis-provider-list";
+import {
   buildJobAnalysisResultListUrl,
   type JobAnalysisResultListResult
 } from "../../api/job-analysis-result-list";
@@ -152,6 +157,7 @@ import {
   AnalysisResultsPanel,
   type AnalysisResultsSelection
 } from "./AnalysisResultsPanel";
+import { AnalysisProviderDirectoryPanel } from "./AnalysisProviderDirectoryPanel";
 import {
   formatTimestampForDisplay,
   RelativeTime
@@ -240,6 +246,16 @@ import {
   type AnalysisKindReadTarget,
   type AnalysisKindSelectionTarget
 } from "./analysis-kind-discovery-state";
+import {
+  completeAnalysisProviderDiscovery,
+  startAnalysisProviderDiscovery,
+  type AnalysisProviderDiscoveryState,
+  type AnalysisProviderReadTarget
+} from "./analysis-provider-discovery-state";
+import {
+  admittedAnalysisProviderRequestScope,
+  type AnalysisProviderRequestScope
+} from "./analysis-provider-request-scope";
 import {
   admitJobSelection,
   jobListUpdateFromResult,
@@ -543,6 +559,11 @@ export function NmrWorkspace({
     publish: publishAnalysisKindDiscovery
   } = usePublishedState<AnalysisKindDiscoveryState>({ status: "idle" });
   const {
+    state: analysisProviderDiscovery,
+    read: readAnalysisProviderDiscovery,
+    publish: publishAnalysisProviderDiscovery
+  } = usePublishedState<AnalysisProviderDiscoveryState>({ status: "idle" });
+  const {
     state: projectSelection,
     read: readProjectSelection,
     publish: publishProjectSelection
@@ -650,6 +671,15 @@ export function NmrWorkspace({
   );
   function readSelectedAnalysisKindRef() {
     return jobCreateDraft(readJobCreate()).analysisKindRef;
+  }
+  function readCurrentAnalysisProviderScope() {
+    const projectScope = readCurrentProjectScope();
+    if (projectScope === undefined) return undefined;
+    const selected = analysisKindSelectionTarget(
+      readAnalysisKindDiscovery(),
+      readSelectedAnalysisKindRef()
+    );
+    return admittedAnalysisProviderRequestScope(projectScope, selected);
   }
   function signedMutationLocksCredential(): boolean {
     return jobCreateLocksCredential(readJobCreate()) ||
@@ -985,6 +1015,7 @@ export function NmrWorkspace({
     publishAuthenticationVerification({ status: "idle" });
     publishProjectDiscovery({ status: "idle" });
     publishAnalysisKindDiscovery({ status: "idle" });
+    publishAnalysisProviderDiscovery({ status: "idle" });
     publishProjectSelection(undefined);
     publishJobList({ status: "idle" });
     publishSelectedJobState(undefined);
@@ -1059,6 +1090,7 @@ export function NmrWorkspace({
       "job-read",
       "job-description-update",
       "analysis-kind-list",
+      "analysis-provider-list",
       "job-create",
       "result-list",
       "result-read"
@@ -1073,6 +1105,7 @@ export function NmrWorkspace({
       clearJobCancellationFeedbackOutsideScope(readJobCancellation(), undefined)
     );
     publishAnalysisKindDiscovery({ status: "idle" });
+    publishAnalysisProviderDiscovery({ status: "idle" });
     publishProjectSelection(target);
     replaceJobCreate((current) =>
       editJobCreateDraft(
@@ -1105,7 +1138,11 @@ export function NmrWorkspace({
     if (!jobCreateCanChangeScope(readJobCreate())) {
       return;
     }
-    signedRequestLifetimes.cancel("job-create");
+    signedRequestLifetimes.cancelMany([
+      "job-create",
+      "analysis-provider-list"
+    ]);
+    publishAnalysisProviderDiscovery({ status: "idle" });
     replaceJobCreate((current) =>
       editJobCreateDraft(
         current,
@@ -1665,6 +1702,89 @@ export function NmrWorkspace({
             cursor
           ).state
         );
+      }
+    });
+  }
+
+  async function runAnalysisProviderDiscovery(
+    target: AnalysisProviderReadTarget
+  ) {
+    const { credential: currentCredential } = readCredentialContext();
+    const scope = readCurrentAnalysisProviderScope();
+    if (
+      scope === undefined ||
+      !credentialCanSign(currentCredential, apiClientRef.current.origin)
+    ) return;
+    const started = startAnalysisProviderDiscovery(
+      readAnalysisProviderDiscovery(),
+      scope,
+      target
+    );
+    if (started === undefined) return;
+    const cursor = started.state.loadingCursor;
+    const request = beginSignedRequest("analysis-provider-list");
+    publishAnalysisProviderDiscovery(started.state);
+    await executeSignedRead({
+      request,
+      ownsRequest: () => readAnalysisProviderDiscovery() === started.state,
+      prepare: () => {
+        const url = buildAnalysisProviderListUrl(apiClientRef.current, {
+          projectRef: scope.projectRef,
+          analysisKindRef: scope.analysisKindRef,
+          limit: ANALYSIS_PROVIDER_LIST_MAX_ITEMS,
+          ...(cursor === undefined ? {} : { cursor })
+        });
+        return buildSignedBodylessContext<"GET">({
+          credential: currentCredential,
+          url,
+          expectedApiOrigin: scope.apiOrigin,
+          ports,
+          scopeSecrets: paginationRenderSecrets(
+            [scope.projectRef, scope.analysisKindRef],
+            cursor
+          )
+        });
+      },
+      invoke: (signed, signal) => ports.runAnalysisProviderList({
+        signedRequest: signed.signedRequest,
+        expectedApiOrigin: scope.apiOrigin,
+        signal
+      }),
+      sensitiveQueryNames: ["project_ref", "analysis_kind_ref"],
+      accept: (result, signed) => {
+        const currentScope = readCurrentAnalysisProviderScope();
+        const update = currentScope === undefined
+          ? undefined
+          : completeAnalysisProviderDiscovery(
+              readAnalysisProviderDiscovery(),
+              currentScope,
+              started.attempt,
+              result.status === "success"
+                ? result
+                : discoveryFailureFromResult(result, signed.renderSecrets)
+            );
+        if (update !== undefined) publishAnalysisProviderDiscovery(update.state);
+        return developerSnapshotFromReadUpdate(
+          result,
+          update?.rejection ?? null,
+          signed.renderSecrets
+        );
+      },
+      fail: (phase) => {
+        const currentScope = readCurrentAnalysisProviderScope();
+        if (currentScope === undefined) return;
+        const update = completeAnalysisProviderDiscovery(
+          readAnalysisProviderDiscovery(),
+          currentScope,
+          started.attempt,
+          {
+            status: "invalid",
+            message: phase === "preparation"
+              ? "Analysis providers could not be signed."
+              : "Analysis providers could not be loaded."
+          }
+        );
+        if (update !== undefined) publishAnalysisProviderDiscovery(update.state);
       }
     });
   }
@@ -3212,6 +3332,16 @@ export function NmrWorkspace({
     jobCreate.tag
   ]);
   const currentJobCreateDraft = jobCreateDraft(jobCreate);
+  const currentAnalysisKindSelection = currentProjectScope === undefined
+    ? undefined
+    : analysisKindSelectionTarget(
+        analysisKindDiscovery,
+        currentJobCreateDraft.analysisKindRef
+      );
+  const currentAnalysisProviderScope = admittedAnalysisProviderRequestScope(
+    currentProjectScope,
+    currentAnalysisKindSelection
+  );
   const credentialRemembered = credentialPersistence.remembered;
   const credentialPersistenceConflict =
     "conflict" in credentialPersistence.state
@@ -3468,6 +3598,8 @@ export function NmrWorkspace({
         currentJobScope={currentJobScope}
         projectDiscovery={projectDiscovery}
         analysisKindDiscovery={analysisKindDiscovery}
+        analysisProviderDiscovery={analysisProviderDiscovery}
+        analysisProviderScope={currentAnalysisProviderScope}
         projectRef={projectRef}
         apiOrigin={apiClient.origin}
         jobList={jobList}
@@ -3502,6 +3634,9 @@ export function NmrWorkspace({
         }}
         onLoadMoreAnalysisKinds={(page) => {
           void runAnalysisKindDiscovery(page);
+        }}
+        onReadAnalysisProviders={(target) => {
+          void runAnalysisProviderDiscovery(target);
         }}
         onRunJobList={() => {
           if (currentProjectScope !== undefined) {
@@ -3594,6 +3729,8 @@ function WorkspaceControls({
   currentJobScope,
   projectDiscovery,
   analysisKindDiscovery,
+  analysisProviderDiscovery,
+  analysisProviderScope,
   projectRef,
   apiOrigin,
   jobList,
@@ -3619,6 +3756,7 @@ function WorkspaceControls({
   onLoadMoreProjects,
   onLoadAnalysisKinds,
   onLoadMoreAnalysisKinds,
+  onReadAnalysisProviders,
   onRunJobList,
   onLoadMoreJobs,
   onSelectJob,
@@ -3660,6 +3798,8 @@ function WorkspaceControls({
   currentJobScope: JobRequestScope | undefined;
   projectDiscovery: ProjectDiscoveryState;
   analysisKindDiscovery: AnalysisKindDiscoveryState;
+  analysisProviderDiscovery: AnalysisProviderDiscoveryState;
+  analysisProviderScope: AnalysisProviderRequestScope | undefined;
   projectRef: ProjectRef | null;
   apiOrigin: string;
   jobList: JobListState;
@@ -3685,6 +3825,7 @@ function WorkspaceControls({
   onLoadMoreProjects: (page: ProjectPageTarget) => void;
   onLoadAnalysisKinds: () => void;
   onLoadMoreAnalysisKinds: (page: AnalysisKindPageTarget) => void;
+  onReadAnalysisProviders: (target: AnalysisProviderReadTarget) => void;
   onRunJobList: () => void;
   onLoadMoreJobs: (page: JobListPageTarget) => void;
   onSelectJob: (target: JobSelectionTarget) => void;
@@ -4159,6 +4300,11 @@ function WorkspaceControls({
         </div>
         <JobCreateResultView jobCreate={jobCreate} />
       </section>
+      <AnalysisProviderDirectoryPanel
+        state={analysisProviderDiscovery}
+        scope={analysisProviderScope}
+        onRead={onReadAnalysisProviders}
+      />
       <section className="workspace-panel" aria-label="Job list">
         <div className="job-list-controls">
           <div>
@@ -5985,7 +6131,10 @@ function developerSnapshotFromSignedRead<Owner extends ReadDeveloperOwner>(
 
 function discoveryFailureFromResult(
   result: Exclude<
-    ProjectListResult | AnalysisKindListResult | JobListResult,
+    | ProjectListResult
+    | AnalysisKindListResult
+    | AnalysisProviderListResult
+    | JobListResult,
     { status: "success" }
   >,
   secrets: readonly string[]
