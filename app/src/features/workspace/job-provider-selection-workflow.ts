@@ -13,9 +13,7 @@ import {
   type JobRequestScope
 } from "./job-request-scope";
 
-type ReadFailure =
-  | Exclude<JobProviderSelectionReadResult, { status: "success" }>
-  | Readonly<{ status: "invalid"; message: string }>;
+type ReadFailure = Readonly<{ message: string }>;
 type UpdateRejected = Extract<
   JobProviderSelectionUpdateResult,
   { status: "rejected" }
@@ -46,8 +44,13 @@ export type JobProviderSelectionWorkflow =
   | (Scoped & {
       status: "reading";
       recovery?: UnconfirmedRecovery;
+      currentProviderRefs?: readonly ProviderRef[];
     })
-  | (Scoped & { status: "read-failed"; failure: ReadFailure })
+  | (Scoped & {
+      status: "read-failed";
+      failure: ReadFailure;
+      currentProviderRefs?: readonly ProviderRef[];
+    })
   | (CurrentSelection & { status: "ready" })
   | (CurrentSelection & {
       status: "draft";
@@ -106,6 +109,11 @@ type PreparationFailed = Extract<
   { status: "preparation-failed" }
 >;
 
+/**
+ * Starts an explicit read unless an edit or update owns the workflow. An
+ * uncertain outcome can be observed only under the exact authority that made
+ * the update.
+ */
 export function beginJobProviderSelectionRead(
   state: JobProviderSelectionWorkflow,
   scope: JobRequestScope
@@ -127,27 +135,39 @@ export function beginJobProviderSelectionRead(
   ) {
     return undefined;
   }
+  const currentProviderRefs = currentJobProviderSelection(state, scope);
   return {
     status: "reading",
     scope,
+    ...(currentProviderRefs === undefined
+      ? {}
+      : { currentProviderRefs }),
     ...(state.status === "unconfirmed"
       ? { recovery: unconfirmedRecovery(state) }
       : {})
   };
 }
 
+/**
+ * Applies a read result after the signed-request owner has admitted the exact
+ * active attempt. Stale attempts must be suppressed before this transition so
+ * they cannot publish either operator state or developer evidence.
+ */
 export function recordJobProviderSelectionRead(
-  current: JobProviderSelectionWorkflow,
   reading: Reading,
-  result: JobProviderSelectionReadResult | Readonly<{
-    status: "invalid";
-    message: string;
-  }>
+  result: Extract<JobProviderSelectionReadResult, { status: "success" }> |
+    ReadFailure
 ): JobProviderSelectionWorkflow {
-  if (current !== reading) return current;
-  if (result.status !== "success") {
+  if (!("status" in result)) {
     return reading.recovery === undefined
-      ? { status: "read-failed", scope: reading.scope, failure: result }
+      ? {
+          status: "read-failed",
+          scope: reading.scope,
+          failure: result,
+          ...(reading.currentProviderRefs === undefined
+            ? {}
+            : { currentProviderRefs: reading.currentProviderRefs })
+        }
       : {
           status: "unconfirmed",
           scope: reading.scope,
@@ -299,6 +319,44 @@ export function jobProviderSelectionReadCurrentTarget(
   return sameJobRequestScope(state.scope, currentScope)
     ? state.scope
     : undefined;
+}
+
+export function jobProviderSelectionWorkflowScope(
+  state: JobProviderSelectionWorkflow
+): JobRequestScope | undefined {
+  return state.status === "idle" ? undefined : state.scope;
+}
+
+/** Returns confirmed provider refs only when they belong to the requested Job authority. */
+export function currentJobProviderSelection(
+  state: JobProviderSelectionWorkflow,
+  scope: JobRequestScope
+): readonly ProviderRef[] | undefined {
+  const stateScope = jobProviderSelectionWorkflowScope(state);
+  return stateScope !== undefined &&
+      sameJobRequestScope(stateScope, scope) &&
+      "currentProviderRefs" in state
+    ? state.currentProviderRefs
+    : undefined;
+}
+
+/**
+ * Clears context-local GET evidence without touching mutation states. Before
+ * PUT is admitted, context changes must discard pre-handoff mutation state and
+ * transfer post-handoff uncertainty to a separate recovery owner.
+ */
+export function clearJobProviderSelectionReadState(
+  state: JobProviderSelectionWorkflow
+): JobProviderSelectionWorkflow {
+  if (state.status === "reading" && state.recovery !== undefined) {
+    return { status: "unconfirmed", scope: state.scope, ...state.recovery };
+  }
+  return state.status === "idle" ||
+      state.status === "reading" ||
+      state.status === "read-failed" ||
+      state.status === "ready"
+    ? { status: "idle" }
+    : state;
 }
 
 type Observed = Extract<

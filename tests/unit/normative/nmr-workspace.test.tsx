@@ -59,10 +59,13 @@ import type {
   JobReadResult,
   SignedJobReadRequest
 } from "../../../src/api/job-read";
+import type {
+  JobProviderSelectionReadResult,
+  SignedJobProviderSelectionReadRequest
+} from "../../../src/api/job-provider-selection-read";
 import type { ProjectListResult } from "../../../src/api/project-list";
 import {
   ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
-  ANALYSIS_PROVIDER_LIST_RESPONSE_SCHEMA_ID,
   JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
   JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
   JOB_CANCELLATION_RESPONSE_SCHEMA_ID,
@@ -2951,7 +2954,6 @@ describe("NMR workspace credential and signed workflows", () => {
         status: "success",
         httpStatus: 200,
         response: {
-          schemaId: ANALYSIS_PROVIDER_LIST_RESPONSE_SCHEMA_ID,
           providers: [provider],
           nextCursor: null
         }
@@ -3021,7 +3023,6 @@ describe("NMR workspace credential and signed workflows", () => {
         status: "success",
         httpStatus: 200,
         response: {
-          schemaId: ANALYSIS_PROVIDER_LIST_RESPONSE_SCHEMA_ID,
           providers: [providerItem("provider:alpha", "Alpha operator")],
           nextCursor: cursor
         }
@@ -3030,7 +3031,6 @@ describe("NMR workspace credential and signed workflows", () => {
         status: "success",
         httpStatus: 200,
         response: {
-          schemaId: ANALYSIS_PROVIDER_LIST_RESPONSE_SCHEMA_ID,
           providers: [providerItem("provider:beta", "Beta operator")],
           nextCursor: null
         }
@@ -3105,7 +3105,6 @@ describe("NMR workspace credential and signed workflows", () => {
       status: "success",
       httpStatus: 200,
       response: {
-        schemaId: ANALYSIS_PROVIDER_LIST_RESPONSE_SCHEMA_ID,
         providers: [{
           providerRef: providerRef("provider:late"),
           displayName: "Late operator",
@@ -3117,6 +3116,108 @@ describe("NMR workspace credential and signed workflows", () => {
       }
     }));
     expect(within(directory).queryByText("Late operator")).toBeNull();
+  });
+
+  it("reads and refreshes the selected Job provider set only on explicit action", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobProviderSelectionRead = vi
+      .fn<(request: SignedJobProviderSelectionReadRequest) => Promise<
+        JobProviderSelectionReadResult
+      >>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: { providerRefs: [providerRef("provider:alpha")] }
+      })
+      .mockResolvedValueOnce({
+        status: "network-error",
+        message: "Job-provider-selection read request failed."
+      });
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobProviderSelectionRead
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await screen.findByLabelText(/job:first/));
+    const panel = screen.getByRole("region", { name: "Selected Job providers" });
+
+    expect(runJobProviderSelectionRead).not.toHaveBeenCalled();
+    await user.click(within(panel).getByRole("button", {
+      name: "Read current selection"
+    }));
+
+    await waitFor(() => expect(runJobProviderSelectionRead).toHaveBeenCalledOnce());
+    expect(runJobProviderSelectionRead).toHaveBeenCalledWith(
+      expect.objectContaining({
+        signedRequest: expect.objectContaining({
+          method: "GET",
+          url: "https://api.example.test/v1/jobs/job:first/providers"
+        })
+      })
+    );
+    expect(within(panel).getByText("provider:alpha")).toBeTruthy();
+    expect(developerRequestSnapshot("job-provider-selection-read").url)
+      .not.toContain("job:first");
+
+    await user.click(within(panel).getByRole("button", {
+      name: "Refresh current selection"
+    }));
+    expect((await within(panel).findByRole("alert")).textContent)
+      .toContain("Job-provider-selection read request failed.");
+    expect(within(panel).getByText("provider:alpha")).toBeTruthy();
+  });
+
+  it("aborts a provider-selection read when another Job is selected", async () => {
+    const user = userEvent.setup();
+    let requestSignal: AbortSignal | undefined;
+    let resolveRead!: (result: JobProviderSelectionReadResult) => void;
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [
+        jobItem("job:first"),
+        jobItem("job:second")
+      ])
+    }));
+    const runJobProviderSelectionRead = vi.fn(
+      (request: SignedJobProviderSelectionReadRequest) => {
+        requestSignal = request.signal;
+        return new Promise<JobProviderSelectionReadResult>((resolve) => {
+          resolveRead = resolve;
+        });
+      }
+    );
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobProviderSelectionRead
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await screen.findByLabelText(/job:first/));
+    const panel = screen.getByRole("region", { name: "Selected Job providers" });
+    await user.click(within(panel).getByRole("button", {
+      name: "Read current selection"
+    }));
+    await waitFor(() => expect(runJobProviderSelectionRead).toHaveBeenCalledOnce());
+
+    await user.click(screen.getByLabelText(/job:second/));
+
+    expect(requestSignal?.aborted).toBe(true);
+    expect(within(panel).getByText(
+      "The durable provider selection has not been read."
+    )).toBeTruthy();
+    await act(async () => resolveRead({
+      status: "success",
+      httpStatus: 200,
+      response: { providerRefs: [providerRef("provider:late")] }
+    }));
+    expect(within(panel).queryByText("provider:late")).toBeNull();
   });
 
   it("rejects a detached AnalysisKind selection after Project scope changes", async () => {

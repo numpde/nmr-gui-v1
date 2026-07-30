@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { ANALYSIS_PROVIDER_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import type { AnalysisProviderListItem } from "../../../src/api/analysis-provider-list";
 import {
   analysisProviderItemsForScope,
@@ -50,7 +49,6 @@ function success(
     status: "success" as const,
     httpStatus: 200 as const,
     response: {
-      schemaId: ANALYSIS_PROVIDER_LIST_RESPONSE_SCHEMA_ID,
       providers,
       nextCursor
     }
