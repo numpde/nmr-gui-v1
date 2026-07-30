@@ -70,14 +70,15 @@ export function ExecutionAttemptsPanel({
           onClick={onRefresh}
         >
           {visibleState.status === "idle"
-            ? "Read execution attempts"
+            ? "Load execution attempts"
             : "Refresh execution attempts"}
         </AdmittedButton>
       </div>
 
       <p className="secondary-copy">
-        A provider condition is its last accepted retryable-unavailability
-        observation. It is not a provider health or availability check.
+        A provider condition is the latest temporary-unavailability report
+        accepted by the API. It does not prove current provider health or
+        availability.
       </p>
 
       {visibleState.status === "error" ? (
@@ -103,40 +104,40 @@ export function ExecutionAttemptsPanel({
             {visibleState.cause === "request-failure" &&
             visibleState.retryCursor !== undefined
               ? "Retry loading attempts"
-              : "Read execution attempts again"}
+              : "Load execution attempts again"}
           </button>
         </div>
       ) : null}
 
-      {visibleState.status === "idle" ? (
-        identityConflictJobRef === undefined && currentJobScope !== undefined
-          ? <p role="status">
-              Read execution attempts to see provider activity for this Job.
-            </p>
-          : null
-      ) : visibleState.status === "running" && attempts.length === 0 ? (
-        <p role="status">Reading execution attempts.</p>
-      ) : visibleState.status === "success" && attempts.length === 0 ? (
-        <p role="status">No execution attempts found.</p>
-      ) : visibleState.status === "error" && attempts.length === 0 ? null : (
+      {visibleState.status === "idle" ? null : (
         <>
-          <p role="status">
-            {visibleState.status === "running" &&
-            visibleState.loadingCursor !== undefined
-              ? `Loading more execution attempts; ${attempts.length} shown.`
-              : visibleState.status === "running"
-                ? `Refreshing execution attempts; ${attempts.length} retained.`
+          {visibleState.status === "running" &&
+          visibleState.loadingCursor !== undefined ? (
+            <p role="status">
+              Loading more execution attempts. {attempts.length} already loaded.
+            </p>
+          ) : visibleState.status === "running" && attempts.length === 0 ? (
+            <p role="status">Loading execution attempts.</p>
+          ) : visibleState.status === "success" && attempts.length === 0 ? (
+            <p role="status">No execution attempts.</p>
+          ) : visibleState.status === "error" && attempts.length === 0 ? null : (
+            <p role="status">
+              {visibleState.status === "running"
+                ? `Refreshing execution attempts. ${attempts.length} previously loaded attempt${attempts.length === 1 ? " remains" : "s remain"} visible.`
                 : visibleState.status === "error"
-                  ? `${attempts.length} retained execution attempt${attempts.length === 1 ? "" : "s"} shown.`
-                  : `${attempts.length} execution attempt${attempts.length === 1 ? "" : "s"} shown.`}
-          </p>
-          <ul className="analysis-result-list">
-            {attempts.map((attempt) => (
-              <li key={attempt.executionAttemptRef}>
-                <ExecutionAttemptSummary attempt={attempt} />
-              </li>
-            ))}
-          </ul>
+                  ? `${attempts.length} previously loaded execution attempt${attempts.length === 1 ? " remains" : "s remain"} visible.`
+                  : `${attempts.length} execution attempt${attempts.length === 1 ? "" : "s"}.`}
+            </p>
+          )}
+          {attempts.length > 0 ? (
+            <ul className="analysis-result-list">
+              {attempts.map((attempt) => (
+                <li key={attempt.executionAttemptRef}>
+                  <ExecutionAttemptSummary attempt={attempt} />
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {nextCursor !== null ? (
             <button
               type="button"

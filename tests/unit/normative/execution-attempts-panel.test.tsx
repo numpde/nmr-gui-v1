@@ -11,6 +11,7 @@ import { requireJobRef } from "../../../src/api/job-ref";
 import { ExecutionAttemptsPanel } from "../../../src/features/workspace/ExecutionAttemptsPanel";
 import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
 import { projectRef, providerRef } from "../helpers/public-api-refs";
+import { testExecutionAttemptListCursor } from "../helpers/list-cursor-token";
 
 const SCOPE = {
   apiOrigin: "https://api.example.test",
@@ -35,11 +36,9 @@ describe("ExecutionAttemptsPanel", () => {
     );
 
     expect(onRefresh).not.toHaveBeenCalled();
-    expect(screen.getByText(
-      "Read execution attempts to see provider activity for this Job."
-    )).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
     await userEvent.click(screen.getByRole("button", {
-      name: "Read execution attempts"
+      name: "Load execution attempts"
     }));
     expect(onRefresh).toHaveBeenCalledOnce();
   });
@@ -61,7 +60,9 @@ describe("ExecutionAttemptsPanel", () => {
     );
 
     expect(screen.getByText("temporarily_unavailable")).toBeTruthy();
-    expect(screen.getByText(/not a provider health or availability check/i)).toBeTruthy();
+    expect(screen.getByText(
+      /does not prove current provider health or availability/i
+    )).toBeTruthy();
     expect(screen.queryByText(/provider is healthy/i)).toBeNull();
   });
 
@@ -81,7 +82,36 @@ describe("ExecutionAttemptsPanel", () => {
       />
     );
 
-    expect(screen.getByText("No execution attempts found.")).toBeTruthy();
+    expect(screen.getByText("No execution attempts.")).toBeTruthy();
+  });
+
+  it("keeps pagination available after an accepted empty page", async () => {
+    const onLoadMore = vi.fn();
+    render(
+      <ExecutionAttemptsPanel
+        currentJobScope={SCOPE}
+        listState={{
+          status: "success",
+          ...SCOPE,
+          attempts: [],
+          cursorHistory: [],
+          nextCursor: testExecutionAttemptListCursor("page_two")
+        }}
+        onRefresh={vi.fn()}
+        onLoadMore={onLoadMore}
+      />
+    );
+
+    expect(screen.getByText("No execution attempts.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", {
+      name: "Load more execution attempts"
+    }));
+    expect(onLoadMore).toHaveBeenCalledWith({
+      kind: "continuation",
+      scope: SCOPE,
+      cursor: "page_two",
+      consumedCursors: []
+    });
   });
 
   it("preserves an untrusted provider failure as inert plain text", () => {
@@ -119,7 +149,7 @@ describe("ExecutionAttemptsPanel", () => {
     );
 
     await userEvent.click(screen.getByRole("button", {
-      name: "Read execution attempts"
+      name: "Load execution attempts"
     }));
     expect(onRefresh).not.toHaveBeenCalled();
     expect(screen.getByText(/identity details conflict/i)).toBeTruthy();

@@ -63,7 +63,7 @@ describe("NMR workspace credential storage", () => {
     await user.click(
       screen.getByRole("button", { name: "Verify API authentication" })
     );
-    await screen.findByText("Authentication verified (204).");
+    await screen.findByText("Signed verification request accepted (HTTP 204).");
 
     expect(runAuthenticationVerification).toHaveBeenCalledTimes(1);
     expectNoCredentialMaterialInLocalStorage();
@@ -92,7 +92,7 @@ describe("NMR workspace credential storage", () => {
       rememberedSigningCredentialStore: store.port
     }} />);
 
-    await screen.findByText("Ed25519 ready / remembered in this browser");
+    await screen.findByText("Credential ready and saved in this browser.");
     expect(screen.queryByLabelText("Credential JSON")).toBeNull();
     expect(store.port.read).toHaveBeenCalledWith();
   });
@@ -166,11 +166,11 @@ describe("NMR workspace credential storage", () => {
     await waitFor(() => expect(store.port.read).toHaveBeenCalledTimes(
       readCount + 1
     ));
-    expect(screen.getByText("Ed25519 ready / remembered in this browser"))
+    expect(screen.getByText("Credential ready and saved in this browser."))
       .toBeTruthy();
     expect(button("Keep session-only")).toBeTruthy();
     releaseRead?.(store.snapshot());
-    await screen.findByText("Ed25519 ready / this session only");
+    await screen.findByText("Credential ready for this session only.");
     expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
 
     await store.externalReplace(store.snapshot().revision, {
@@ -179,14 +179,14 @@ describe("NMR workspace credential storage", () => {
     });
     fireEvent.focus(window);
     await screen.findByText(
-      "Ed25519 ready / another credential is remembered in this browser"
+      "Credential ready for this session. A different credential is saved in this browser."
     );
     expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
 
     await user.click(screen.getByRole("button", {
       name: "Keep session-only"
     }));
-    await screen.findByText("Ed25519 ready / this session only");
+    await screen.findByText("Credential ready for this session only.");
     expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
     expect(store.current()).toBeNull();
   });
@@ -201,7 +201,7 @@ describe("NMR workspace credential storage", () => {
 
     await store.externalReplace(store.snapshot().revision, null);
     fireEvent.focus(window);
-    await screen.findByText("Ed25519 ready / this session only");
+    await screen.findByText("Credential ready for this session only.");
     const replaceImmediately = store.port.replace.getMockImplementation();
     if (replaceImmediately === undefined) {
       throw new Error("Missing remembered-credential test store implementation.");
@@ -218,10 +218,10 @@ describe("NMR workspace credential storage", () => {
       "retention changed in another tab"
     );
     expect(screen.getByText(
-      "Ed25519 ready / this session only"
+      "Credential ready for this session only."
     )).toBeTruthy();
     expect(screen.queryByText(
-      "Ed25519 ready / browser retention unknown"
+      "Credential ready for this session. Browser storage status is unknown."
     )).toBeNull();
     expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
     expect(store.current()).toBeNull();
@@ -229,7 +229,7 @@ describe("NMR workspace credential storage", () => {
     await user.click(screen.getByRole("button", {
       name: "Remember in this browser"
     }));
-    await screen.findByText("Ed25519 ready / remembered in this browser");
+    await screen.findByText("Credential ready and saved in this browser.");
     expect(store.current()?.credential.credentialId).toBe(CREDENTIAL_ID);
   });
 
@@ -310,7 +310,7 @@ describe("NMR workspace credential storage", () => {
       workspacePorts={{ rememberedSigningCredentialStore: store.port }}
     />);
     await screen.findByText(
-      "Ed25519 ready / remembered for another API origin"
+      "Credential ready for this session. A credential is saved for another API origin."
     );
     store.port.replace.mockRejectedValueOnce(new Error("storage denied"));
     await user.click(screen.getByRole("button", { name: "Replace" }));
@@ -321,14 +321,14 @@ describe("NMR workspace credential storage", () => {
       "could not remove a previously remembered credential"
     );
     expect(screen.getByText(
-      "Ed25519 ready / browser retention unknown"
+      "Credential ready for this session. Browser storage status is unknown."
     )).toBeTruthy();
     expect(store.current()).not.toBeNull();
 
     await user.click(screen.getByRole("button", {
       name: "Keep session-only"
     }));
-    await screen.findByText("Ed25519 ready / this session only");
+    await screen.findByText("Credential ready for this session only.");
     expect(store.current()).toBeNull();
   });
 
@@ -346,7 +346,7 @@ describe("NMR workspace credential storage", () => {
       "browser retention could not be confirmed"
     );
     expect(screen.getByText(
-      "Ed25519 ready / browser retention unknown"
+      "Credential ready for this session. Browser storage status is unknown."
     )).toBeTruthy();
     expect(screen.getAllByText(CREDENTIAL_ID).length).toBeGreaterThan(0);
   });
@@ -383,7 +383,7 @@ describe("NMR workspace credential storage", () => {
 
     expect(button("Remember in this browser").getAttribute("aria-busy"))
       .toBe("true");
-    expect(screen.getByText("Ed25519 ready / remembering in this browser"))
+    expect(screen.getByText("Credential ready. Saving in this browser."))
       .toBeTruthy();
     expect(button("Replace").disabled).toBe(true);
     expect(button("Forget").disabled).toBe(true);
@@ -397,7 +397,7 @@ describe("NMR workspace credential storage", () => {
     expect(button("Forget").disabled).toBe(true);
     releaseRemember();
     await screen.findByText(
-      "Ed25519 ready / remembered for another API origin"
+      "Credential ready for this session. A credential is saved for another API origin."
     );
     expect(button("Replace").disabled).toBe(false);
   });
@@ -414,7 +414,7 @@ describe("NMR workspace credential storage", () => {
     await user.click(screen.getByLabelText("Credential JSON"));
     await user.paste(CREDENTIAL_JSON);
 
-    await screen.findByText("Ed25519 ready / this session only");
+    await screen.findByText("Credential ready for this session only.");
     expect(store.current()).toBeNull();
   });
 
@@ -434,7 +434,7 @@ describe("NMR workspace credential storage", () => {
     />);
 
     await screen.findByText(
-      "Ed25519 ready / remembered for another API origin"
+      "Credential ready for this session. A credential is saved for another API origin."
     );
 
     cleanup();
@@ -461,13 +461,13 @@ describe("NMR workspace credential storage", () => {
       workspacePorts={{ rememberedSigningCredentialStore: store.port }}
     />);
     await screen.findByText(
-      "Ed25519 ready / remembered for another API origin"
+      "Credential ready for this session. A credential is saved for another API origin."
     );
     await user.click(screen.getByRole("button", { name: "Replace" }));
     await user.click(screen.getByLabelText("Credential JSON"));
     await user.paste(CREDENTIAL_JSON);
 
-    await screen.findByText("Ed25519 ready / this session only");
+    await screen.findByText("Credential ready for this session only.");
     expect(store.port.replace).toHaveBeenCalledWith(expect.any(Number), null);
     expect(store.current()).toBeNull();
   });
@@ -492,7 +492,7 @@ describe("NMR workspace credential storage", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
 
     await enterReadyCredential(user);
-    await screen.findByText("Ed25519 ready / this session only");
+    await screen.findByText("Credential ready for this session only.");
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Replace" }));
     const removeItem = vi.spyOn(Storage.prototype, "removeItem");
     removeItem.mockClear();
@@ -544,7 +544,7 @@ async function enterReadyCredential(user: ReturnType<typeof userEvent.setup>) {
 async function enterRememberedCredential(user: ReturnType<typeof userEvent.setup>) {
   await enterReadyCredential(user);
   await user.click(button("Remember in this browser"));
-  await screen.findByText("Ed25519 ready / remembered in this browser");
+  await screen.findByText("Credential ready and saved in this browser.");
 }
 
 function memoryCredentialStore() {

@@ -137,13 +137,11 @@ describe("AnalysisResultsPanel", () => {
         onRefresh={onRefresh}
       />
     );
-    const refresh = screen.getByRole("button", { name: "Read results" });
+    const refresh = screen.getByRole("button", { name: "Load results" });
     expect(refresh.getAttribute("aria-disabled")).toBe("true");
     expect(refresh.getAttribute("aria-describedby"))
       .toBe(screen.getByText("Select a Job to inspect its results.").id);
-    expect(screen.queryByText(
-      "Read results to see available outputs for this Job."
-    )).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
     refresh.focus();
     expect(document.activeElement).toBe(refresh);
     await user.click(refresh);
@@ -159,8 +157,37 @@ describe("AnalysisResultsPanel", () => {
         {...handlers}
       />
     );
-    expect(screen.getByText("No results found.")).toBeTruthy();
+    expect(screen.getByText("No results.")).toBeTruthy();
     expect(screen.queryByText(/complete|running/i)).toBeNull();
+  });
+
+  it("keeps pagination available after an accepted empty page", async () => {
+    const user = userEvent.setup();
+    const onLoadMore = vi.fn();
+    render(
+      <AnalysisResultsPanel
+        currentJobScope={JOB_SCOPE}
+        listState={{
+          status: "success",
+          ...JOB_SCOPE,
+          cursorHistory: [],
+          results: [],
+          nextCursor: testAnalysisResultListCursor("page_two")
+        }}
+        readState={{ status: "idle" }}
+        {...handlers}
+        onLoadMore={onLoadMore}
+      />
+    );
+
+    expect(screen.getByText("No results.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Load more results" }));
+    expect(onLoadMore).toHaveBeenCalledWith({
+      kind: "continuation",
+      scope: JOB_SCOPE,
+      cursor: "page_two",
+      consumedCursors: []
+    });
   });
 
   it("retains page-one metadata and retries the failed page cursor", async () => {
@@ -264,7 +291,7 @@ describe("AnalysisResultsPanel", () => {
     expect((refresh as HTMLButtonElement).disabled).toBe(true);
     expect(refresh.getAttribute("aria-busy")).toBe("true");
     expect(
-      screen.getByText("Refreshing results; 1 already shown.")
+      screen.getByText("Refreshing results. 1 previously loaded result remains visible.")
     ).toBeTruthy();
     const open = screen.getByRole("button", { name: /View result/ }) as HTMLButtonElement;
     expect(open.disabled).toBe(true);
@@ -282,7 +309,7 @@ describe("AnalysisResultsPanel", () => {
       />
     );
     expect(screen.getByRole("alert").textContent).toContain("Refresh failed.");
-    expect(screen.queryByText("No results found.")).toBeNull();
+    expect(screen.queryByText("No results.")).toBeNull();
   });
 
   it("does not render or retry result-list state from another Job scope", () => {
@@ -313,9 +340,7 @@ describe("AnalysisResultsPanel", () => {
     expect(screen.queryByText("Results page failed.")).toBeNull();
     expect(screen.queryByText("provider:one")).toBeNull();
     expect(screen.queryByRole("button", { name: "Retry results" })).toBeNull();
-    expect(screen.getByText(
-      "Read results to see available outputs for this Job."
-    )).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
     expect(onRefresh).not.toHaveBeenCalled();
     expect(onLoadMore).not.toHaveBeenCalled();
   });
