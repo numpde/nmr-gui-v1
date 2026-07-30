@@ -22,7 +22,7 @@ import {
   isExecutionAttemptListCursorTokenOrNull,
   type ExecutionAttemptListCursorToken
 } from "./list-cursor-token";
-import { isJobRef, type JobRef } from "./job-ref";
+import type { JobRef } from "./job-ref";
 import { isProviderRef, type ProviderRef } from "./provider-ref";
 import { isPublicDateTimeString } from "./public-date-time";
 import {
@@ -145,7 +145,6 @@ function decodeSuccess(
   if (
     !hasExactKeys(value, JOB_EXECUTION_ATTEMPT_LIST_RESPONSE_KEYS) ||
     value.schema_id !== JOB_EXECUTION_ATTEMPT_LIST_RESPONSE_SCHEMA_ID ||
-    !isJobRef(value.job_ref) ||
     value.job_ref !== scope.jobRef ||
     !Array.isArray(value.attempts) ||
     value.attempts.length > scope.limit ||

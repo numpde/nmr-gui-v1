@@ -122,6 +122,7 @@ describe("execution-attempt list state", () => {
     const prior = attempt("execution_attempt:one");
     const update = executionAttemptListUpdateFromResult({
       status: "error",
+      cause: "request-failure",
       message: "Request failed."
     }, SCOPE, [prior], [], FIRST_CURSOR);
 
@@ -135,5 +136,21 @@ describe("execution-attempt list state", () => {
       kind: "continuation",
       cursor: FIRST_CURSOR
     });
+  });
+
+  it("does not retry a page whose client-side processing failed", () => {
+    const prior = attempt("execution_attempt:one");
+    const update = executionAttemptListUpdateFromResult({
+      status: "error",
+      cause: "response-processing-failure",
+      message: "Execution-attempt response could not be processed."
+    }, SCOPE, [prior], [], FIRST_CURSOR);
+
+    expect(update.state).toMatchObject({
+      status: "error",
+      cause: "response-processing-failure",
+      attempts: [prior]
+    });
+    expect(executionAttemptPageTarget(update.state)).toBeUndefined();
   });
 });

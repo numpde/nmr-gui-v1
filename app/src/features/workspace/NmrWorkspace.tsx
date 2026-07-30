@@ -2932,10 +2932,6 @@ export function NmrWorkspace({
         requestSnapshot,
         request
       )) return;
-      // Once cancellation is handed off, earlier Attempt observations no
-      // longer describe a settled Job lifecycle. The operator must reread.
-      signedRequestLifetimes.cancel("execution-attempt-list");
-      publishExecutionAttempts({ status: "idle" });
       handoff = { workflow: running, snapshot: requestSnapshot };
       armUnloadRecovery();
       const result = await ports.runJobCancellation({
@@ -3120,8 +3116,6 @@ export function NmrWorkspace({
         expectedApiOrigin: scope.apiOrigin,
         signal
       }),
-      sensitiveQueryNames: ["cursor"],
-      ownsRequest: () => readExecutionAttempts() === running,
       accept: (result, signed) => {
         const update = executionAttemptListUpdateFromResult(
           result.status === "success"
@@ -3139,23 +3133,33 @@ export function NmrWorkspace({
           cursorHistory,
           cursor
         );
-        publishExecutionAttempts(update.state);
-        return developerSnapshotFromReadUpdate(
+        const outcome = developerSnapshotFromReadUpdate(
           result,
           update.rejection,
           signed.renderSecrets
         );
+        publishExecutionAttempts(update.state);
+        return outcome;
       },
       fail: (phase, error) => {
+        const responseProcessingFailed = phase === "response-processing";
         const message = phase === "preparation"
           ? safeSignedActionError(
               error,
-              "Execution attempts could not be requested."
+              "Execution-attempt request could not be prepared."
             )
-          : "Execution attempts could not be requested.";
+          : responseProcessingFailed
+            ? "Execution-attempt response could not be processed."
+            : "Execution-attempt request failed after handoff.";
         publishExecutionAttempts(
           executionAttemptListUpdateFromResult(
-            { status: "error", message },
+            {
+              status: "error",
+              cause: responseProcessingFailed
+                ? "response-processing-failure"
+                : "request-failure",
+              message
+            },
             scope,
             previousAttempts,
             cursorHistory,

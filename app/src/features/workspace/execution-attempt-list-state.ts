@@ -19,7 +19,11 @@ import type { ReadUpdate } from "./read-update";
 
 type ExecutionAttemptListFailure = JobRequestScope & {
   status: "error";
-  cause: "request-failure" | "malformed-response" | "aggregation-conflict";
+  cause:
+    | "request-failure"
+    | "malformed-response"
+    | "response-processing-failure"
+    | "aggregation-conflict";
   message: string;
   attempts: readonly ExecutionAttemptListItem[];
   cursorHistory: readonly ExecutionAttemptListCursorToken[];
@@ -54,7 +58,10 @@ type ExecutionAttemptListTransitionResult =
   | Extract<JobExecutionAttemptListResult, { status: "success" }>
   | Readonly<{
       status: "error";
-      cause?: "request-failure" | "malformed-response";
+      cause:
+        | "request-failure"
+        | "malformed-response"
+        | "response-processing-failure";
       message: string;
     }>;
 
@@ -113,7 +120,7 @@ export function executionAttemptListUpdateFromResult(
   cursor?: ExecutionAttemptListCursorToken
 ): ReadUpdate<ExecutionAttemptListState> {
   if (result.status !== "success") {
-    const cause = result.cause ?? "request-failure";
+    const { cause } = result;
     return {
       state: {
         status: "error",
