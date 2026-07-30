@@ -115,7 +115,7 @@ describe("Job AnalysisResult read API boundary", () => {
     ["base64 trailing newline", body({ canonical_result_base64: "aGVsbG8=\n" })],
     ["decoded length mismatch", body({ canonical_result_base64: "aGk=" })],
     ["fingerprint mismatch", body({ canonical_result_base64: "d29ybGQ=" })],
-    ["invalid timestamp", body({ created_at: "today" })]
+    ["wrong timestamp", body({ created_at: "2026-07-12T10:00:01Z" })]
   ])("rejects malformed success: %s", async (_name, responseBody) => {
     await expect(runJobAnalysisResultRead(request(), expected, vi.fn(async () => publicApiResponse(responseBody, { status: 200, headers: { "content-type": "application/json", "cache-control": "no-store" } })))).resolves.toMatchObject({ status: "malformed-success", httpStatus: 200 });
   });

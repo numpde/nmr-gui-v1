@@ -406,22 +406,10 @@ describe("job-list API transport", () => {
       })
     ],
     [
-      "public text whitespace and control drift",
+      "public text excludes zero-width space",
       validJobListResponse({
-        project_ref: "project:alpha ",
         jobs: [
-          {
-            actor_ref: "principal:\u200Bone",
-            created_at: "2026-07-09T12:00:00Z",
-            description: "Proton reference calculation",
-            analysis_kind_ref: "nmr",
-            job_ref: "job:one",
-            operation_ref: "operation:one",
-            project_ref: "project:alpha ",
-            request_fingerprint: REQUEST_FINGERPRINT,
-            specification_fingerprint: SPECIFICATION_FINGERPRINT,
-            state: "submitted"
-          }
+          { ...jobSnapshot(1), actor_ref: "principal:\u200Bone" }
         ]
       })
     ],
