@@ -125,6 +125,99 @@
         "pattern": "^[a-z][a-z0-9]*(?:_[a-z0-9]+)*(?![\\s\\S])",
         "type": "string"
       },
+      "AnalysisProviderItemV1": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "$ref": "#/components/schemas/ProviderDirectoryDisplayName"
+          },
+          "last_hello_at": {
+            "$ref": "#/components/schemas/PublicDateTime"
+          },
+          "offering_description": {
+            "$ref": "#/components/schemas/ProviderOfferingDescription"
+          },
+          "provider_description": {
+            "$ref": "#/components/schemas/ProviderDirectoryDescription"
+          },
+          "provider_ref": {
+            "$ref": "#/components/schemas/ProviderRef"
+          }
+        },
+        "required": [
+          "provider_ref",
+          "display_name",
+          "provider_description",
+          "offering_description",
+          "last_hello_at"
+        ],
+        "type": "object"
+      },
+      "AnalysisProviderListCursorToken": {
+        "description": "Opaque unpadded base64url cursor bound to one Project, AnalysisKind, and live provider-directory order.",
+        "pattern": "^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-][AQgw]|[A-Za-z0-9_-]{2}[AEIMQUYcgkosw048]|[A-Za-z0-9_-]{4})(?![\\s\\S])",
+        "type": "string"
+      },
+      "AnalysisProviderListRequestV1": {
+        "additionalProperties": false,
+        "description": "Semantic query shape; byte-level parsing, freshness, and cursor binding remain server-owned.",
+        "properties": {
+          "analysis_kind_ref": {
+            "$ref": "#/components/schemas/AnalysisKindRef"
+          },
+          "cursor": {
+            "$ref": "#/components/schemas/AnalysisProviderListCursorToken"
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "project_ref": {
+            "$ref": "#/components/schemas/ProjectRef"
+          }
+        },
+        "required": [
+          "analysis_kind_ref",
+          "project_ref"
+        ],
+        "type": "object",
+        "x-nmr-schema-id": "nmr.analysis_provider.list.request.v1"
+      },
+      "AnalysisProviderListResponseV1": {
+        "additionalProperties": false,
+        "properties": {
+          "next_cursor": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnalysisProviderListCursorToken"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/AnalysisProviderItemV1"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "schema_id": {
+            "const": "nmr.analysis_provider.list.response.v1",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_id",
+          "providers",
+          "next_cursor"
+        ],
+        "type": "object",
+        "x-nmr-schema-id": "nmr.analysis_provider.list.response.v1"
+      },
       "AnalysisResultByteLength": {
         "description": "Length of the canonical result document in bytes.",
         "maximum": 786432,
@@ -172,6 +265,12 @@
         "pattern": "^analysis_result:sha256:[0-9a-f]{64}(?![\\s\\S])",
         "type": "string"
       },
+      "ExecutionAttemptConditionCode": {
+        "description": "Untrusted provider-defined lower snake-case ASCII retry condition code. It must not encode secrets, raw inputs or results, endpoint identifiers, URLs, exception text, or sensitive provider internals.",
+        "maxLength": 128,
+        "pattern": "^[a-z][a-z0-9]*(?:_[a-z0-9]+)*(?![\\s\\S])",
+        "type": "string"
+      },
       "ExecutionAttemptFailureCode": {
         "description": "Provider-defined lower snake-case ASCII failure identifier.",
         "maxLength": 128,
@@ -194,6 +293,28 @@
       },
       "ExecutionAttemptListItemV1": {
         "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "state": {
+                  "not": {
+                    "enum": [
+                      "in_progress"
+                    ]
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "provider_condition": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        ],
         "oneOf": [
           {
             "properties": {
@@ -225,6 +346,16 @@
           "execution_attempt_ref": {
             "$ref": "#/components/schemas/ExecutionAttemptRef"
           },
+          "provider_condition": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProviderExecutionConditionV1"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "provider_failure": {
             "$ref": "#/components/schemas/ProviderExecutionFailureV1"
           },
@@ -251,7 +382,8 @@
           "provider_ref",
           "state",
           "started_at",
-          "updated_at"
+          "updated_at",
+          "provider_condition"
         ],
         "type": "object"
       },
@@ -703,6 +835,59 @@
         "type": "object",
         "x-nmr-schema-id": "nmr.job.list.response.v1"
       },
+      "JobProviderSelection": {
+        "items": {
+          "$ref": "#/components/schemas/ProviderRef"
+        },
+        "maxItems": 256,
+        "type": "array",
+        "uniqueItems": true
+      },
+      "JobProviderSelectionReadRequestV1": {
+        "additionalProperties": false,
+        "description": "Semantic path-parameter shape for reading one Job provider selection.",
+        "properties": {
+          "job_ref": {
+            "$ref": "#/components/schemas/JobRef"
+          }
+        },
+        "required": [
+          "job_ref"
+        ],
+        "type": "object",
+        "x-nmr-schema-id": "nmr.job.provider_selection.read.request.v1"
+      },
+      "JobProviderSelectionResponseV1": {
+        "additionalProperties": false,
+        "properties": {
+          "provider_refs": {
+            "$ref": "#/components/schemas/JobProviderSelection"
+          },
+          "schema_id": {
+            "const": "nmr.job.provider_selection.response.v1",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_id",
+          "provider_refs"
+        ],
+        "type": "object",
+        "x-nmr-schema-id": "nmr.job.provider_selection.response.v1"
+      },
+      "JobProviderSelectionUpdateRequestV1": {
+        "additionalProperties": false,
+        "properties": {
+          "provider_refs": {
+            "$ref": "#/components/schemas/JobProviderSelection"
+          }
+        },
+        "required": [
+          "provider_refs"
+        ],
+        "type": "object",
+        "x-nmr-schema-id": "nmr.job.provider_selection.update.request.v1"
+      },
       "JobReadRequestV1": {
         "additionalProperties": false,
         "description": "Semantic path-parameter shape for /v1/jobs/{job_ref}.",
@@ -900,6 +1085,42 @@
         "pattern": "^project:[A-Za-z0-9_.-]{1,120}(?![\\s\\S])",
         "type": "string"
       },
+      "ProviderDirectoryDescription": {
+        "description": "Non-empty provider-authored service description. Clients must treat it as untrusted presentation text.",
+        "maxLength": 1024,
+        "minLength": 1,
+        "not": {
+          "pattern": "[\\u0000\\ud800-\\udfff]"
+        },
+        "type": "string"
+      },
+      "ProviderDirectoryDisplayName": {
+        "description": "Non-empty provider-authored display name. Clients must treat it as untrusted presentation text.",
+        "maxLength": 128,
+        "minLength": 1,
+        "not": {
+          "pattern": "[\\u0000\\ud800-\\udfff]"
+        },
+        "type": "string"
+      },
+      "ProviderExecutionConditionV1": {
+        "additionalProperties": false,
+        "description": "The provider's last accepted retryable-unavailability observation. The code is untrusted and must not contain secrets, raw inputs or results, endpoint identifiers, URLs, exception text, or sensitive provider internals. This object is not a heartbeat and does not prove that the provider process is alive.",
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ExecutionAttemptConditionCode"
+          },
+          "observed_at": {
+            "$ref": "#/components/schemas/PublicDateTime",
+            "description": "The server-assigned acceptance time of the complete provider progress snapshot. It is not provider event time or outage start time and may advance when the hidden progress phase changes even if the condition code does not."
+          }
+        },
+        "required": [
+          "code",
+          "observed_at"
+        ],
+        "type": "object"
+      },
       "ProviderExecutionFailureV1": {
         "additionalProperties": false,
         "description": "Untrusted provider-authored diagnostic visible to authorized readers of that Job's execution history. Providers must not include secrets, raw inputs or results, stack traces, or sensitive internals.",
@@ -917,8 +1138,16 @@
         ],
         "type": "object"
       },
+      "ProviderOfferingDescription": {
+        "description": "Non-empty provider-authored description of one offered analysis. Clients must treat it as untrusted presentation text.",
+        "maxLength": 1024,
+        "minLength": 1,
+        "not": {
+          "pattern": "[\\u0000\\ud800-\\udfff]"
+        },
+        "type": "string"
+      },
       "ProviderRef": {
-        "description": "Bounded stable identity for a configured provider principal.",
         "maxLength": 128,
         "minLength": 10,
         "pattern": "^provider:[A-Za-z0-9_.-]{1,119}(?![\\s\\S])",
@@ -1210,6 +1439,65 @@
               }
             }
           },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 408
+                    },
+                    "title": {
+                      "const": "Request body timeout"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:request-body-timeout"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 408. The request body was not delivered before the deadline. The previous nonce is spent; retry the same business request with a fresh signature and fresh nonce.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
           "414": {
             "content": {
               "application/problem+json": {
@@ -1400,7 +1688,7 @@
                 }
               }
             },
-            "description": "HTTP 500. Retain the request_id and require operator diagnosis. For mutations, also preserve the exact operation and replay facts because the outcome may be unconfirmed.",
+            "description": "HTTP 500. Retain the request_id and require operator diagnosis. This route performs no domain mutation; retry according to client policy. Every retry uses a fresh signature and nonce.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1459,7 +1747,7 @@
                 }
               }
             },
-            "description": "HTTP 503. Retain the request_id. For reads, retry according to client policy; if the failure repeats, require operator diagnosis. For mutations, preserve the exact operation and replay facts because the outcome may be unconfirmed; if exact replay does not reconcile it, require operator diagnosis.",
+            "description": "HTTP 503. Retain the request_id. If the failure repeats, require operator diagnosis. This route performs no domain mutation; retry according to client policy. Every retry uses a fresh signature and nonce.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1648,6 +1936,65 @@
               }
             }
           },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 408
+                    },
+                    "title": {
+                      "const": "Request body timeout"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:request-body-timeout"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 408. The request body was not delivered before the deadline. The previous nonce is spent; retry the same business request with a fresh signature and fresh nonce.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
           "414": {
             "content": {
               "application/problem+json": {
@@ -1838,7 +2185,7 @@
                 }
               }
             },
-            "description": "HTTP 500. Retain the request_id and require operator diagnosis. For mutations, also preserve the exact operation and replay facts because the outcome may be unconfirmed.",
+            "description": "HTTP 500. Retain the request_id and require operator diagnosis. This route performs no domain mutation; retry according to client policy. Every retry uses a fresh signature and nonce.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1897,7 +2244,7 @@
                 }
               }
             },
-            "description": "HTTP 503. Retain the request_id. For reads, retry according to client policy; if the failure repeats, require operator diagnosis. For mutations, preserve the exact operation and replay facts because the outcome may be unconfirmed; if exact replay does not reconcile it, require operator diagnosis.",
+            "description": "HTTP 503. Retain the request_id. If the failure repeats, require operator diagnosis. This route performs no domain mutation; retry according to client policy. Every retry uses a fresh signature and nonce.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2179,6 +2526,65 @@
               }
             }
           },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 408
+                    },
+                    "title": {
+                      "const": "Request body timeout"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:request-body-timeout"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 408. The request body was not delivered before the deadline. The previous nonce is spent; retry the same business request with a fresh signature and fresh nonce.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
           "414": {
             "content": {
               "application/problem+json": {
@@ -2369,7 +2775,7 @@
                 }
               }
             },
-            "description": "HTTP 500. Retain the request_id and require operator diagnosis. For mutations, also preserve the exact operation and replay facts because the outcome may be unconfirmed.",
+            "description": "HTTP 500. Retain the request_id and require operator diagnosis. This route performs no domain mutation; retry according to client policy. Every retry uses a fresh signature and nonce.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2428,7 +2834,7 @@
                 }
               }
             },
-            "description": "HTTP 503. Retain the request_id. For reads, retry according to client policy; if the failure repeats, require operator diagnosis. For mutations, preserve the exact operation and replay facts because the outcome may be unconfirmed; if exact replay does not reconcile it, require operator diagnosis.",
+            "description": "HTTP 503. Retain the request_id. If the failure repeats, require operator diagnosis. This route performs no domain mutation; retry according to client policy. Every retry uses a fresh signature and nonce.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2463,7 +2869,7 @@
         "x-nmr-route-name": "job_list"
       },
       "post": {
-        "description": "Creates a submitted Job aggregate after signed-request authentication, authorization, and canonical request fingerprinting. Status 200 or 201 confirms a durable matching Job-create outcome. Status 400, 401, 403, 409, 413, 414, or 431 confirms that the attempt's mutation transaction did not commit. Every other outcome is unconfirmed and requires retrying the same idempotent attempt.",
+        "description": "Creates a submitted Job aggregate after signed-request authentication, authorization, and canonical request fingerprinting. Status 200 or 201 confirms a durable matching Job-create outcome. Status 400, 401, 403, 408, 409, 413, 414, or 431 confirms that the attempt's mutation transaction did not commit. Every other outcome is unconfirmed and requires retrying the same idempotent attempt.",
         "operationId": "jobCreate",
         "parameters": [
           {
@@ -2697,6 +3103,65 @@
               }
             },
             "description": "HTTP 403. Verify the principal's authority and referenced resource before retrying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 408
+                    },
+                    "title": {
+                      "const": "Request body timeout"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:request-body-timeout"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 408. The request body was not delivered before the deadline. The previous nonce is spent; retry the same business request with a fresh signature and fresh nonce.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -3041,7 +3506,7 @@
                 }
               }
             },
-            "description": "HTTP 500. Retain the request_id and require operator diagnosis. For mutations, also preserve the exact operation and replay facts because the outcome may be unconfirmed.",
+            "description": "HTTP 500. Retain the request_id and require operator diagnosis. The mutation outcome may be unconfirmed. Preserve operation_ref and every submitted Job fact; retry the same request to obtain the committed receipt. Do not use a new operation_ref until that outcome is reconciled. Every retry uses a fresh signature and nonce.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -3100,7 +3565,7 @@
                 }
               }
             },
-            "description": "HTTP 503. Retain the request_id. For reads, retry according to client policy; if the failure repeats, require operator diagnosis. For mutations, preserve the exact operation and replay facts because the outcome may be unconfirmed; if exact replay does not reconcile it, require operator diagnosis.",
+            "description": "HTTP 503. Retain the request_id. If the failure repeats, require operator diagnosis. The mutation outcome may be unconfirmed. Preserve operation_ref and every submitted Job fact; retry the same request to obtain the committed receipt. Do not use a new operation_ref until that outcome is reconciled. Every retry uses a fresh signature and nonce.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -3140,6 +3605,7 @@
             400,
             401,
             403,
+            408,
             409,
             413,
             414,
@@ -3385,6 +3851,65 @@
               }
             }
           },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 408
+                    },
+                    "title": {
+                      "const": "Request body timeout"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:request-body-timeout"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 408. The request body was not delivered before the deadline. The previous nonce is spent; retry the same business request with a fresh signature and fresh nonce.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
           "414": {
             "content": {
               "application/problem+json": {
@@ -3575,7 +4100,7 @@
                 }
               }
             },
-            "description": "HTTP 500. Retain the request_id and require operator diagnosis. For mutations, also preserve the exact operation and replay facts because the outcome may be unconfirmed.",
+            "description": "HTTP 500. Retain the request_id and require operator diagnosis. This route performs no domain mutation; retry according to client policy. Every retry uses a fresh signature and nonce.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -3634,7 +4159,7 @@
                 }
               }
             },
-            "description": "HTTP 503. Retain the request_id. For reads, retry according to client policy; if the failure repeats, require operator diagnosis. For mutations, preserve the exact operation and replay facts because the outcome may be unconfirmed; if exact replay does not reconcile it, require operator diagnosis.",
+            "description": "HTTP 503. Retain the request_id. If the failure repeats, require operator diagnosis. This route performs no domain mutation; retry according to client policy. Every retry uses a fresh signature and nonce.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -3670,7 +4195,7 @@
         "x-nmr-specification-schema-id": "nmr.job.specification.text.v1"
       },
       "patch": {
-        "description": "Authorizes and replaces the current human-authored description without changing computation or lifecycle facts. A request equal to the current value is an authorized no-op. Status 200 confirms the returned current snapshot. Status 400, 401, 403, 413, 414, or 431 confirms that this attempt did not commit a mutation; every other outcome is unconfirmed and is safely retried with the same value.",
+        "description": "Authorizes and replaces the current human-authored description without changing computation or lifecycle facts. A request equal to the current value is an authorized no-op. Status 200 confirms the returned current snapshot. Status 400, 401, 403, 408, 413, 414, or 431 confirms that this attempt did not commit a mutation; every other outcome is unconfirmed and is safely retried with the same value.",
         "operationId": "jobDescriptionUpdate",
         "parameters": [
           {
@@ -3892,6 +4417,65 @@
               }
             },
             "description": "HTTP 403. Verify the principal's authority and referenced resource before retrying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 408
+                    },
+                    "title": {
+                      "const": "Request body timeout"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:request-body-timeout"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 408. The request body was not delivered before the deadline. The previous nonce is spent; retry the same business request with a fresh signature and fresh nonce.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -4177,7 +4761,7 @@
                 }
               }
             },
-            "description": "HTTP 500. Retain the request_id and require operator diagnosis. For mutations, also preserve the exact operation and replay facts because the outcome may be unconfirmed.",
+            "description": "HTTP 500. Retain the request_id and require operator diagnosis. The mutation outcome may be unconfirmed. Read the Job. If the desired description is not current, decide whether it should still replace the current value before sending it again; a repeat is a new last-write-wins instruction, not replay of an old receipt. Every retry uses a fresh signature and nonce.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -4236,7 +4820,7 @@
                 }
               }
             },
-            "description": "HTTP 503. Retain the request_id. For reads, retry according to client policy; if the failure repeats, require operator diagnosis. For mutations, preserve the exact operation and replay facts because the outcome may be unconfirmed; if exact replay does not reconcile it, require operator diagnosis.",
+            "description": "HTTP 503. Retain the request_id. If the failure repeats, require operator diagnosis. The mutation outcome may be unconfirmed. Read the Job. If the desired description is not current, decide whether it should still replace the current value before sending it again; a repeat is a new last-write-wins instruction, not replay of an old receipt. Every retry uses a fresh signature and nonce.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -4274,6 +4858,7 @@
             400,
             401,
             403,
+            408,
             413,
             414,
             431
@@ -4534,6 +5119,65 @@
               }
             }
           },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 408
+                    },
+                    "title": {
+                      "const": "Request body timeout"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:request-body-timeout"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 408. The request body was not delivered before the deadline. The previous nonce is spent; retry the same business request with a fresh signature and fresh nonce.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
           "414": {
             "content": {
               "application/problem+json": {
@@ -4724,7 +5368,7 @@
                 }
               }
             },
-            "description": "HTTP 500. Retain the request_id and require operator diagnosis. For mutations, also preserve the exact operation and replay facts because the outcome may be unconfirmed.",
+            "description": "HTTP 500. Retain the request_id and require operator diagnosis. This route performs no domain mutation; retry according to client policy. Every retry uses a fresh signature and nonce.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -4783,7 +5427,7 @@
                 }
               }
             },
-            "description": "HTTP 503. Retain the request_id. For reads, retry according to client policy; if the failure repeats, require operator diagnosis. For mutations, preserve the exact operation and replay facts because the outcome may be unconfirmed; if exact replay does not reconcile it, require operator diagnosis.",
+            "description": "HTTP 503. Retain the request_id. If the failure repeats, require operator diagnosis. This route performs no domain mutation; retry according to client policy. Every retry uses a fresh signature and nonce.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -5059,6 +5703,65 @@
               }
             }
           },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 408
+                    },
+                    "title": {
+                      "const": "Request body timeout"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:request-body-timeout"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 408. The request body was not delivered before the deadline. The previous nonce is spent; retry the same business request with a fresh signature and fresh nonce.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
           "414": {
             "content": {
               "application/problem+json": {
@@ -5249,7 +5952,7 @@
                 }
               }
             },
-            "description": "HTTP 500. Retain the request_id and require operator diagnosis. For mutations, also preserve the exact operation and replay facts because the outcome may be unconfirmed.",
+            "description": "HTTP 500. Retain the request_id and require operator diagnosis. This route performs no domain mutation; retry according to client policy. Every retry uses a fresh signature and nonce.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -5308,7 +6011,7 @@
                 }
               }
             },
-            "description": "HTTP 503. Retain the request_id. For reads, retry according to client policy; if the failure repeats, require operator diagnosis. For mutations, preserve the exact operation and replay facts because the outcome may be unconfirmed; if exact replay does not reconcile it, require operator diagnosis.",
+            "description": "HTTP 503. Retain the request_id. If the failure repeats, require operator diagnosis. This route performs no domain mutation; retry according to client policy. Every retry uses a fresh signature and nonce.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -5345,7 +6048,7 @@
     },
     "/v1/jobs/{job_ref}/cancellation": {
       "put": {
-        "description": "Commits the exact submitted-to-cancelled lifecycle transition. Status 200 or 201 confirms a durable matching Job-cancellation outcome. Status 400, 401, 403, 414, or 431 confirms that this attempt's mutation transaction did not commit. Every other outcome is unconfirmed and requires retrying the same idempotent cancellation.",
+        "description": "Commits the exact submitted-to-cancelled lifecycle transition. Status 200 or 201 confirms a durable matching Job-cancellation outcome. Status 400, 401, 403, 408, 414, or 431 confirms that this attempt's mutation transaction did not commit. Every other outcome is unconfirmed and requires retrying the same idempotent cancellation.",
         "operationId": "jobCancellation",
         "parameters": [
           {
@@ -5607,6 +6310,65 @@
               }
             }
           },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 408
+                    },
+                    "title": {
+                      "const": "Request body timeout"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:request-body-timeout"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 408. The request body was not delivered before the deadline. The previous nonce is spent; retry the same business request with a fresh signature and fresh nonce.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
           "414": {
             "content": {
               "application/problem+json": {
@@ -5797,7 +6559,7 @@
                 }
               }
             },
-            "description": "HTTP 500. Retain the request_id and require operator diagnosis. For mutations, also preserve the exact operation and replay facts because the outcome may be unconfirmed.",
+            "description": "HTTP 500. Retain the request_id and require operator diagnosis. The mutation outcome may be unconfirmed. Retry cancellation for the same Job and actor; the durable cancellation receipt makes a matching repeat idempotent. Every retry uses a fresh signature and nonce.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -5856,7 +6618,7 @@
                 }
               }
             },
-            "description": "HTTP 503. Retain the request_id. For reads, retry according to client policy; if the failure repeats, require operator diagnosis. For mutations, preserve the exact operation and replay facts because the outcome may be unconfirmed; if exact replay does not reconcile it, require operator diagnosis.",
+            "description": "HTTP 503. Retain the request_id. If the failure repeats, require operator diagnosis. The mutation outcome may be unconfirmed. Retry cancellation for the same Job and actor; the durable cancellation receipt makes a matching repeat idempotent. Every retry uses a fresh signature and nonce.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -5895,6 +6657,7 @@
             400,
             401,
             403,
+            408,
             414,
             431
           ]
@@ -6154,6 +6917,65 @@
               }
             }
           },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 408
+                    },
+                    "title": {
+                      "const": "Request body timeout"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:request-body-timeout"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 408. The request body was not delivered before the deadline. The previous nonce is spent; retry the same business request with a fresh signature and fresh nonce.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
           "414": {
             "content": {
               "application/problem+json": {
@@ -6344,7 +7166,7 @@
                 }
               }
             },
-            "description": "HTTP 500. Retain the request_id and require operator diagnosis. For mutations, also preserve the exact operation and replay facts because the outcome may be unconfirmed.",
+            "description": "HTTP 500. Retain the request_id and require operator diagnosis. This route performs no domain mutation; retry according to client policy. Every retry uses a fresh signature and nonce.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -6403,7 +7225,7 @@
                 }
               }
             },
-            "description": "HTTP 503. Retain the request_id. For reads, retry according to client policy; if the failure repeats, require operator diagnosis. For mutations, preserve the exact operation and replay facts because the outcome may be unconfirmed; if exact replay does not reconcile it, require operator diagnosis.",
+            "description": "HTTP 503. Retain the request_id. If the failure repeats, require operator diagnosis. This route performs no domain mutation; retry according to client policy. Every retry uses a fresh signature and nonce.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -6436,6 +7258,1256 @@
         "x-nmr-requires-content-digest": false,
         "x-nmr-response-schema-id": "nmr.job.execution_attempt.list.response.v1",
         "x-nmr-route-name": "job_execution_attempt_list"
+      }
+    },
+    "/v1/jobs/{job_ref}/providers": {
+      "get": {
+        "description": "Returns the current provider set recorded for a visible Job. Provider directory freshness is not re-evaluated by this read.",
+        "operationId": "jobProviderSelectionRead",
+        "parameters": [
+          {
+            "description": "Job whose current provider selection is returned.",
+            "in": "path",
+            "name": "job_ref",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/JobRef"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobProviderSelectionResponseV1"
+                }
+              }
+            },
+            "description": "Current selected provider set.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "job_provider_selection_read_request_invalid",
+                        "request_content_not_supported",
+                        "request_query_not_supported"
+                      ]
+                    },
+                    "detail": {
+                      "maxLength": 1024,
+                      "minLength": 1,
+                      "not": {
+                        "pattern": "^[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000]|[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000](?![\\s\\S])|[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ud800-\\udfff\\ufeff\\ufff9-\\ufffb]"
+                      },
+                      "type": "string",
+                      "x-nmr-max-utf8-bytes": 1024
+                    },
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 400
+                    },
+                    "title": {
+                      "const": "Bad request"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:bad-request"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id",
+                    "code",
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 400. Correct the request using code and detail before retrying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 401
+                    },
+                    "title": {
+                      "const": "Request authentication failed"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:authentication-failed"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 401. A 401 can reflect signed-request, replay, target, credential-lifecycle, or trusted-edge configuration. Correct client-controlled facts; if those facts are known correct, require operator investigation. Every retry uses a fresh signature and nonce.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 403
+                    },
+                    "title": {
+                      "const": "Authorization denied"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:authorization-denied"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 403. Verify the principal's authority and referenced resource before retrying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 408
+                    },
+                    "title": {
+                      "const": "Request body timeout"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:request-body-timeout"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 408. The request body was not delivered before the deadline. The previous nonce is spent; retry the same business request with a fresh signature and fresh nonce.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "414": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "request_path_too_large",
+                        "request_query_too_large"
+                      ]
+                    },
+                    "detail": {
+                      "maxLength": 1024,
+                      "minLength": 1,
+                      "not": {
+                        "pattern": "^[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000]|[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000](?![\\s\\S])|[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ud800-\\udfff\\ufeff\\ufff9-\\ufffb]"
+                      },
+                      "type": "string",
+                      "x-nmr-max-utf8-bytes": 1024
+                    },
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 414
+                    },
+                    "title": {
+                      "const": "URI too long"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:uri-too-long"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id",
+                    "code",
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 414. Reduce the request target before retrying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "431": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "request_header_bytes_too_large",
+                        "request_header_count_too_large"
+                      ]
+                    },
+                    "detail": {
+                      "maxLength": 1024,
+                      "minLength": 1,
+                      "not": {
+                        "pattern": "^[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000]|[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000](?![\\s\\S])|[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ud800-\\udfff\\ufeff\\ufff9-\\ufffb]"
+                      },
+                      "type": "string",
+                      "x-nmr-max-utf8-bytes": 1024
+                    },
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 431
+                    },
+                    "title": {
+                      "const": "Request header fields too large"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:request-header-fields-too-large"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id",
+                    "code",
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 431. Reduce the request headers before retrying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 500
+                    },
+                    "title": {
+                      "const": "Internal server error"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:internal-error"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 500. Retain the request_id and require operator diagnosis. This route performs no domain mutation; retry according to client policy. Every retry uses a fresh signature and nonce.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 503
+                    },
+                    "title": {
+                      "const": "Service unavailable"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:service-unavailable"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 503. Retain the request_id. If the failure repeats, require operator diagnosis. This route performs no domain mutation; retry according to client policy. Every retry uses a fresh signature and nonce.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Read one Job's selected providers.",
+        "x-nmr-authorization-actions": [
+          "nmr.job.read"
+        ],
+        "x-nmr-max-query-bytes": 0,
+        "x-nmr-max-request-body-bytes": 0,
+        "x-nmr-max-response-bytes": 65536,
+        "x-nmr-request-schema-id": "nmr.job.provider_selection.read.request.v1",
+        "x-nmr-requires-content-digest": false,
+        "x-nmr-response-schema-id": "nmr.job.provider_selection.response.v1",
+        "x-nmr-route-name": "job_provider_selection_read"
+      },
+      "put": {
+        "description": "Authorizes and atomically replaces the complete provider set. The submitted providers are durable user choices and are not revalidated against current provider-directory freshness. An equal set is an authorized no-op.",
+        "operationId": "jobProviderSelectionUpdate",
+        "parameters": [
+          {
+            "description": "Job whose complete provider selection is replaced.",
+            "in": "path",
+            "name": "job_ref",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/JobRef"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ContentDigestHeader"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobProviderSelectionUpdateRequestV1"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobProviderSelectionResponseV1"
+                }
+              }
+            },
+            "description": "Current provider set after the authorized replacement or no-op.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "job_provider_selection_update_request_invalid",
+                        "request_query_not_supported"
+                      ]
+                    },
+                    "detail": {
+                      "maxLength": 1024,
+                      "minLength": 1,
+                      "not": {
+                        "pattern": "^[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000]|[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000](?![\\s\\S])|[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ud800-\\udfff\\ufeff\\ufff9-\\ufffb]"
+                      },
+                      "type": "string",
+                      "x-nmr-max-utf8-bytes": 1024
+                    },
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 400
+                    },
+                    "title": {
+                      "const": "Bad request"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:bad-request"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id",
+                    "code",
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 400. Correct the request using code and detail before retrying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 401
+                    },
+                    "title": {
+                      "const": "Request authentication failed"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:authentication-failed"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 401. A 401 can reflect signed-request, replay, target, credential-lifecycle, or trusted-edge configuration. Correct client-controlled facts; if those facts are known correct, require operator investigation. Every retry uses a fresh signature and nonce.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 403
+                    },
+                    "title": {
+                      "const": "Authorization denied"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:authorization-denied"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 403. Verify the principal's authority and referenced resource before retrying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 408
+                    },
+                    "title": {
+                      "const": "Request body timeout"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:request-body-timeout"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 408. The request body was not delivered before the deadline. The previous nonce is spent; retry the same business request with a fresh signature and fresh nonce.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "request_content_too_large"
+                      ]
+                    },
+                    "detail": {
+                      "maxLength": 1024,
+                      "minLength": 1,
+                      "not": {
+                        "pattern": "^[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000]|[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000](?![\\s\\S])|[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ud800-\\udfff\\ufeff\\ufff9-\\ufffb]"
+                      },
+                      "type": "string",
+                      "x-nmr-max-utf8-bytes": 1024
+                    },
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 413
+                    },
+                    "title": {
+                      "const": "Request content too large"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:request-content-too-large"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id",
+                    "code",
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 413. Reduce the request content before retrying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "414": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "request_path_too_large",
+                        "request_query_too_large"
+                      ]
+                    },
+                    "detail": {
+                      "maxLength": 1024,
+                      "minLength": 1,
+                      "not": {
+                        "pattern": "^[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000]|[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000](?![\\s\\S])|[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ud800-\\udfff\\ufeff\\ufff9-\\ufffb]"
+                      },
+                      "type": "string",
+                      "x-nmr-max-utf8-bytes": 1024
+                    },
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 414
+                    },
+                    "title": {
+                      "const": "URI too long"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:uri-too-long"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id",
+                    "code",
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 414. Reduce the request target before retrying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "431": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "request_header_bytes_too_large",
+                        "request_header_count_too_large"
+                      ]
+                    },
+                    "detail": {
+                      "maxLength": 1024,
+                      "minLength": 1,
+                      "not": {
+                        "pattern": "^[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000]|[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000](?![\\s\\S])|[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ud800-\\udfff\\ufeff\\ufff9-\\ufffb]"
+                      },
+                      "type": "string",
+                      "x-nmr-max-utf8-bytes": 1024
+                    },
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 431
+                    },
+                    "title": {
+                      "const": "Request header fields too large"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:request-header-fields-too-large"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id",
+                    "code",
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 431. Reduce the request headers before retrying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 500
+                    },
+                    "title": {
+                      "const": "Internal server error"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:internal-error"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 500. Retain the request_id and require operator diagnosis. The mutation outcome may be unconfirmed. Read the current provider selection. If the desired set is not current, decide whether it should still replace the current set before sending it again; a repeat is a new replacement instruction, not replay of an old receipt. Every retry uses a fresh signature and nonce.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 503
+                    },
+                    "title": {
+                      "const": "Service unavailable"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:service-unavailable"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 503. Retain the request_id. If the failure repeats, require operator diagnosis. The mutation outcome may be unconfirmed. Read the current provider selection. If the desired set is not current, decide whether it should still replace the current set before sending it again; a repeat is a new replacement instruction, not replay of an old receipt. Every retry uses a fresh signature and nonce.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Replace one Job's selected providers.",
+        "x-nmr-authorization-actions": [
+          "nmr.job.provider_selection.update"
+        ],
+        "x-nmr-max-query-bytes": 0,
+        "x-nmr-max-request-body-bytes": 65536,
+        "x-nmr-max-response-bytes": 65536,
+        "x-nmr-outcome-certainty": {
+          "committed-statuses": [
+            200
+          ],
+          "otherwise": "unconfirmed",
+          "rejected-statuses": [
+            400,
+            401,
+            403,
+            408,
+            413,
+            414,
+            431
+          ]
+        },
+        "x-nmr-request-schema-id": "nmr.job.provider_selection.update.request.v1",
+        "x-nmr-requires-content-digest": true,
+        "x-nmr-response-schema-id": "nmr.job.provider_selection.response.v1",
+        "x-nmr-route-name": "job_provider_selection_update"
       }
     },
     "/v1/projects": {
@@ -6681,6 +8753,65 @@
               }
             }
           },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 408
+                    },
+                    "title": {
+                      "const": "Request body timeout"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:request-body-timeout"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 408. The request body was not delivered before the deadline. The previous nonce is spent; retry the same business request with a fresh signature and fresh nonce.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
           "414": {
             "content": {
               "application/problem+json": {
@@ -6871,7 +9002,7 @@
                 }
               }
             },
-            "description": "HTTP 500. Retain the request_id and require operator diagnosis. For mutations, also preserve the exact operation and replay facts because the outcome may be unconfirmed.",
+            "description": "HTTP 500. Retain the request_id and require operator diagnosis. This route performs no domain mutation; retry according to client policy. Every retry uses a fresh signature and nonce.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -6930,7 +9061,7 @@
                 }
               }
             },
-            "description": "HTTP 503. Retain the request_id. For reads, retry according to client policy; if the failure repeats, require operator diagnosis. For mutations, preserve the exact operation and replay facts because the outcome may be unconfirmed; if exact replay does not reconcile it, require operator diagnosis.",
+            "description": "HTTP 503. Retain the request_id. If the failure repeats, require operator diagnosis. This route performs no domain mutation; retry according to client policy. Every retry uses a fresh signature and nonce.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -6964,6 +9095,606 @@
         "x-nmr-response-schema-id": "nmr.project.list.response.v1",
         "x-nmr-route-name": "project_list"
       }
+    },
+    "/v1/providers": {
+      "get": {
+        "description": "Returns provider advertisements whose most recent accepted hello is inside the service-owned freshness window, newest hello first. A recent hello records presence, not provider health or availability. Pages are live views and may change while they are traversed.",
+        "operationId": "analysisProviderList",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_ref",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectRef"
+            }
+          },
+          {
+            "in": "query",
+            "name": "analysis_kind_ref",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AnalysisKindRef"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AnalysisProviderListCursorToken"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisProviderListResponseV1"
+                }
+              }
+            },
+            "description": "Providers with a recently accepted hello advertising this AnalysisKind.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "analysis_provider_list_request_invalid",
+                        "request_content_not_supported"
+                      ]
+                    },
+                    "detail": {
+                      "maxLength": 1024,
+                      "minLength": 1,
+                      "not": {
+                        "pattern": "^[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000]|[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000](?![\\s\\S])|[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ud800-\\udfff\\ufeff\\ufff9-\\ufffb]"
+                      },
+                      "type": "string",
+                      "x-nmr-max-utf8-bytes": 1024
+                    },
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 400
+                    },
+                    "title": {
+                      "const": "Bad request"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:bad-request"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id",
+                    "code",
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 400. Correct the request using code and detail before retrying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 401
+                    },
+                    "title": {
+                      "const": "Request authentication failed"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:authentication-failed"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 401. A 401 can reflect signed-request, replay, target, credential-lifecycle, or trusted-edge configuration. Correct client-controlled facts; if those facts are known correct, require operator investigation. Every retry uses a fresh signature and nonce.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 403
+                    },
+                    "title": {
+                      "const": "Authorization denied"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:authorization-denied"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 403. Verify the principal's authority and referenced resource before retrying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 408
+                    },
+                    "title": {
+                      "const": "Request body timeout"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:request-body-timeout"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 408. The request body was not delivered before the deadline. The previous nonce is spent; retry the same business request with a fresh signature and fresh nonce.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "414": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "request_path_too_large",
+                        "request_query_too_large"
+                      ]
+                    },
+                    "detail": {
+                      "maxLength": 1024,
+                      "minLength": 1,
+                      "not": {
+                        "pattern": "^[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000]|[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000](?![\\s\\S])|[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ud800-\\udfff\\ufeff\\ufff9-\\ufffb]"
+                      },
+                      "type": "string",
+                      "x-nmr-max-utf8-bytes": 1024
+                    },
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 414
+                    },
+                    "title": {
+                      "const": "URI too long"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:uri-too-long"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id",
+                    "code",
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 414. Reduce the request target before retrying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "431": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "request_header_bytes_too_large",
+                        "request_header_count_too_large"
+                      ]
+                    },
+                    "detail": {
+                      "maxLength": 1024,
+                      "minLength": 1,
+                      "not": {
+                        "pattern": "^[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000]|[\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000](?![\\s\\S])|[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ud800-\\udfff\\ufeff\\ufff9-\\ufffb]"
+                      },
+                      "type": "string",
+                      "x-nmr-max-utf8-bytes": 1024
+                    },
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 431
+                    },
+                    "title": {
+                      "const": "Request header fields too large"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:request-header-fields-too-large"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id",
+                    "code",
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 431. Reduce the request headers before retrying.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 500
+                    },
+                    "title": {
+                      "const": "Internal server error"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:internal-error"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 500. Retain the request_id and require operator diagnosis. This route performs no domain mutation; retry according to client policy. Every retry uses a fresh signature and nonce.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "instance": {
+                      "maxLength": 404,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "maxLength": 128,
+                      "minLength": 1,
+                      "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                      "type": "string"
+                    },
+                    "status": {
+                      "const": 503
+                    },
+                    "title": {
+                      "const": "Service unavailable"
+                    },
+                    "type": {
+                      "const": "urn:nmr-api:problem:service-unavailable"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "HTTP 503. Retain the request_id. If the failure repeats, require operator diagnosis. This route performs no domain mutation; retry according to client policy. Every retry uses a fresh signature and nonce.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Nmr-Api-Topology": {
+                "$ref": "#/components/headers/NmrApiTopology"
+              },
+              "X-Request-ID": {
+                "schema": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[\\u0021-\\u007e]+(?![\\s\\S])",
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List recent provider advertisements for one AnalysisKind.",
+        "x-nmr-authorization-actions": [
+          "nmr.analysis_provider.list"
+        ],
+        "x-nmr-max-query-bytes": 2048,
+        "x-nmr-max-request-body-bytes": 0,
+        "x-nmr-max-response-bytes": 2097152,
+        "x-nmr-request-schema-id": "nmr.analysis_provider.list.request.v1",
+        "x-nmr-requires-content-digest": false,
+        "x-nmr-response-schema-id": "nmr.analysis_provider.list.response.v1",
+        "x-nmr-route-name": "analysis_provider_list"
+      }
     }
   },
   "security": [
@@ -6982,5 +9713,6 @@
         }
       }
     }
-  ]
+  ],
+  "x-nmr-request-body-delivery-timeout-seconds": 30
 }
