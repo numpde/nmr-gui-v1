@@ -10,6 +10,7 @@ import type { JobDescriptionUpdateResult } from "../../api/job-description-updat
 import type { JobListResult } from "../../api/job-list";
 import type { JobReadResult } from "../../api/job-read";
 import type { JobProviderSelectionReadResult } from "../../api/job-provider-selection-read";
+import type { JobProviderSelectionUpdateResult } from "../../api/job-provider-selection-update";
 import type { ProjectListResult } from "../../api/project-list";
 import { redactHeaderPreview, redactText } from "../../diagnostics/redaction";
 import { developerSnapshotUrl } from "../../diagnostics/developer-snapshot-url";
@@ -33,6 +34,8 @@ export type DeveloperOutcome =
       kind: "response";
       status: number;
       summary: string;
+      certainty?: "unconfirmed";
+      message?: string;
       requestId?: string;
       code?: string;
       problemSource: ProblemResponseEvidence["problemSource"];
@@ -80,7 +83,8 @@ export type DeveloperSnapshot<
 type MutationDeveloperOwner =
   | "job-create"
   | "job-description-update"
-  | "job-cancellation";
+  | "job-cancellation"
+  | "job-provider-selection-update";
 export type ReadDeveloperOwner = Exclude<
   SignedRequestOwner,
   MutationDeveloperOwner
@@ -131,6 +135,52 @@ export function developerSnapshotFromJobDescriptionUpdateResult(
       message: redactText(result.message, secrets)
     }
   };
+}
+
+/** Preserves effect certainty while keeping provider refs out of diagnostics. */
+export function developerSnapshotFromJobProviderSelectionUpdateResult(
+  result: JobProviderSelectionUpdateResult,
+  secrets: readonly string[]
+): Pick<DeveloperSnapshot, "outcome"> {
+  if (result.status === "committed") {
+    return { outcome: { kind: "response", status: result.httpStatus } };
+  }
+  if (result.status === "rejected") {
+    return developerResponseOutcome(result.httpStatus, result, secrets);
+  }
+  switch (result.cause) {
+    case "network-error":
+    case "timeout":
+      return {
+        outcome: {
+          kind: "transport",
+          cause: result.cause,
+          message: redactText(result.message, secrets)
+        }
+      };
+    case "problem":
+      return developerResponseOutcome(
+        result.httpStatus,
+        result,
+        secrets,
+        {
+          certainty: "unconfirmed",
+          message: redactText(result.message, secrets)
+        }
+      );
+    case "response-too-large":
+    case "malformed-success":
+      return {
+        outcome: {
+          kind: "client",
+          cause: result.cause === "response-too-large"
+            ? "response-too-large"
+            : "malformed-response",
+          responseStatus: result.httpStatus,
+          message: redactText(result.message, secrets)
+        }
+      };
+  }
 }
 
 export function developerRequestSnapshot<Owner extends SignedRequestOwner>({
@@ -392,7 +442,10 @@ export function developerSnapshotHeading(snapshot: DeveloperSnapshot): string {
   const outcomeLabel = outcome === undefined
     ? "awaiting outcome"
     : outcome.kind === "response"
-      ? `HTTP ${outcome.status}`
+      ? `HTTP ${outcome.status}${"certainty" in outcome &&
+          outcome.certainty === "unconfirmed"
+          ? " · unconfirmed"
+          : ""}`
       : outcome.cause;
   return `${snapshot.method} · ${snapshot.owner} · ${outcomeLabel}`;
 }
@@ -468,7 +521,11 @@ function developerJobCreateResponseOutcome(
 function developerResponseOutcome(
   status: number,
   response: ProblemResponseEvidence,
-  secrets: readonly string[]
+  secrets: readonly string[],
+  certainty: Readonly<{
+    certainty: "unconfirmed";
+    message: string;
+  }> | undefined = undefined
 ): Pick<DeveloperSnapshot, "outcome"> {
   const { problem } = response;
   return {
@@ -477,6 +534,7 @@ function developerResponseOutcome(
       status,
       summary: redactText(problemSummary(problem), secrets),
       problemSource: response.problemSource,
+      ...(certainty === undefined ? {} : certainty),
       ...(problem.requestId === undefined
         ? {}
         : { requestId: redactText(problem.requestId, secrets) }),

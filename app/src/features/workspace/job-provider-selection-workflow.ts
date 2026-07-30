@@ -1,3 +1,7 @@
+/**
+ * Owns the operator-visible read, edit, confirmation, and recovery states for
+ * one Job provider set. API adapters retain protocol-specific result details.
+ */
 import type {
   JobProviderSelectionReadResult
 } from "../../api/job-provider-selection-read";
@@ -14,14 +18,8 @@ import {
 } from "./job-request-scope";
 
 type ReadFailure = Readonly<{ message: string }>;
-type UpdateRejected = Extract<
-  JobProviderSelectionUpdateResult,
-  { status: "rejected" }
->;
-type UpdateUnconfirmed = Extract<
-  JobProviderSelectionUpdateResult,
-  { status: "unconfirmed" }
->;
+type RejectionEvidence = Readonly<{ httpStatus: number }>;
+type UnconfirmedEvidence = Readonly<{ message: string }>;
 
 type Scoped = Readonly<{ scope: JobRequestScope }>;
 type CurrentSelection = Scoped & Readonly<{
@@ -32,12 +30,13 @@ type IntendedSelection = Readonly<{
 }>;
 
 type UnconfirmedRecovery = IntendedSelection & Readonly<{
-  outcome: UpdateUnconfirmed;
+  outcome: UnconfirmedEvidence;
   lastReadFailure?: ReadFailure;
 }>;
 type Unconfirmed = Scoped & UnconfirmedRecovery & Readonly<{
   status: "unconfirmed";
 }>;
+export type JobProviderSelectionUnconfirmed = Unconfirmed;
 
 export type JobProviderSelectionWorkflow =
   | { status: "idle" }
@@ -77,12 +76,12 @@ export type JobProviderSelectionWorkflow =
   | (CurrentSelection & { status: "committed"; httpStatus: 200 })
   | (CurrentSelection & IntendedSelection & {
       status: "rejected";
-      outcome: UpdateRejected;
+      outcome: RejectionEvidence;
     })
   | Unconfirmed
   | (CurrentSelection & IntendedSelection & {
       status: "observed";
-      uncertainty: UpdateUnconfirmed;
+      uncertainty: UnconfirmedEvidence;
     });
 
 type Reading = Extract<JobProviderSelectionWorkflow, { status: "reading" }>;
@@ -111,8 +110,8 @@ type PreparationFailed = Extract<
 
 /**
  * Starts an explicit read unless an edit or update owns the workflow. An
- * uncertain outcome can be observed only under the exact authority that made
- * the update.
+ * uncertain outcome can be observed by an authorized credential reading the
+ * exact API-origin, Project, and Job resource targeted by the update.
  */
 export function beginJobProviderSelectionRead(
   state: JobProviderSelectionWorkflow,
@@ -131,7 +130,7 @@ export function beginJobProviderSelectionRead(
   }
   if (
     state.status === "unconfirmed" &&
-    !sameJobRequestScope(state.scope, scope)
+    !sameJobProviderSelectionResource(state.scope, scope)
   ) {
     return undefined;
   }
@@ -192,6 +191,15 @@ export function beginJobProviderSelectionDraft(state: ReadyToDraft): Draft {
     scope: state.scope,
     currentProviderRefs: state.currentProviderRefs,
     draftProviderRefs: state.currentProviderRefs
+  };
+}
+
+/** Discards an unsubmitted edit and restores the last confirmed selection. */
+export function cancelJobProviderSelectionDraft(state: Draft): JobProviderSelectionWorkflow {
+  return {
+    status: "ready",
+    scope: state.scope,
+    currentProviderRefs: state.currentProviderRefs
   };
 }
 
@@ -301,24 +309,31 @@ export function recordJobProviderSelectionUpdateResult(
       scope: running.scope,
       currentProviderRefs: running.currentProviderRefs,
       intendedProviderRefs: running.intendedProviderRefs,
-      outcome: result
+      outcome: { httpStatus: result.httpStatus }
     };
   }
   return {
     status: "unconfirmed",
     scope: running.scope,
     intendedProviderRefs: running.intendedProviderRefs,
-    outcome: result
+    outcome: { message: result.message }
   };
 }
 
-export function jobProviderSelectionReadCurrentTarget(
-  state: Unconfirmed,
-  currentScope: JobRequestScope
-): JobRequestScope | undefined {
-  return sameJobRequestScope(state.scope, currentScope)
-    ? state.scope
-    : undefined;
+/** Records a workspace-port failure without pretending it was a network result. */
+export function recordJobProviderSelectionPortFailure(
+  current: JobProviderSelectionWorkflow,
+  running: Running,
+  message: string
+): JobProviderSelectionWorkflow {
+  return current === running
+    ? {
+        status: "unconfirmed",
+        scope: running.scope,
+        intendedProviderRefs: running.intendedProviderRefs,
+        outcome: { message }
+      }
+    : current;
 }
 
 export function jobProviderSelectionWorkflowScope(
@@ -341,22 +356,82 @@ export function currentJobProviderSelection(
 }
 
 /**
- * Clears context-local GET evidence without touching mutation states. Before
- * PUT is admitted, context changes must discard pre-handoff mutation state and
- * transfer post-handoff uncertainty to a separate recovery owner.
+ * Correlates recovery to the durable API resource, not the credential revision
+ * that happened to submit the uncertain PUT. Any credential authorized to GET
+ * that same resource can resolve the retained evidence.
  */
-export function clearJobProviderSelectionReadState(
+export function sameJobProviderSelectionResource(
+  left: JobRequestScope,
+  right: JobRequestScope
+): boolean {
+  return left.apiOrigin === right.apiOrigin &&
+    left.projectRef === right.projectRef &&
+    left.jobRef === right.jobRef;
+}
+
+/**
+ * Returns mutation uncertainty that must outlive a Job-context change. Reads
+ * performed to resolve an uncertain PUT carry the same evidence until they
+ * settle, so cancellation cannot erase the unknown outcome.
+ */
+export function jobProviderSelectionRecovery(
   state: JobProviderSelectionWorkflow
-): JobProviderSelectionWorkflow {
+): JobProviderSelectionUnconfirmed | undefined {
+  if (state.status === "unconfirmed") return state;
   if (state.status === "reading" && state.recovery !== undefined) {
     return { status: "unconfirmed", scope: state.scope, ...state.recovery };
   }
-  return state.status === "idle" ||
-      state.status === "reading" ||
-      state.status === "read-failed" ||
-      state.status === "ready"
-    ? { status: "idle" }
-    : state;
+  return undefined;
+}
+
+export type JobProviderSelectionContextChange =
+  | "credential-change"
+  | "origin-change"
+  | "project-change"
+  | "job-change";
+
+/**
+ * Discards pre-handoff work on a context change, but converts an in-flight PUT
+ * into retained recovery evidence because request effects may already exist.
+ */
+export function resetJobProviderSelectionForContext(
+  state: JobProviderSelectionWorkflow,
+  reason: JobProviderSelectionContextChange
+): Readonly<{
+  workflow: JobProviderSelectionWorkflow;
+  recovery?: JobProviderSelectionUnconfirmed;
+}> {
+  const existingRecovery = jobProviderSelectionRecovery(state);
+  const recovery = state.status === "running"
+    ? {
+        status: "unconfirmed" as const,
+        scope: state.scope,
+        intendedProviderRefs: state.intendedProviderRefs,
+        outcome: {
+          message: contextChangeUncertaintyMessage(reason)
+        }
+      }
+    : existingRecovery;
+  return {
+    workflow: { status: "idle" },
+    ...(recovery === undefined ? {} : { recovery })
+  };
+}
+
+/** Locks authority only while a PUT is being prepared or is in flight. */
+export function jobProviderSelectionMutationLocksContext(
+  state: JobProviderSelectionWorkflow
+): boolean {
+  return state.status === "preparing" || state.status === "running";
+}
+
+/** Reports mutation evidence that should warn before this tab is discarded. */
+export function jobProviderSelectionHasTabLocalRecovery(
+  state: JobProviderSelectionWorkflow
+): boolean {
+  return state.status === "running" ||
+    state.status === "unconfirmed" ||
+    (state.status === "reading" && state.recovery !== undefined);
 }
 
 type Observed = Extract<
@@ -403,4 +478,17 @@ function sameCanonicalSelection(
 ): boolean {
   return left.length === right.length &&
     left.every((providerRef, index) => providerRef === right[index]);
+}
+
+function contextChangeUncertaintyMessage(
+  reason: JobProviderSelectionContextChange
+): string {
+  const changed = reason === "origin-change"
+    ? "API origin"
+    : reason === "credential-change"
+      ? "signing credential"
+      : reason === "project-change"
+        ? "Project"
+        : "selected Job";
+  return `The ${changed} changed after the provider-set replacement was handed off. Its outcome remains unconfirmed. Read the current provider selection before deciding whether to replace it again.`;
 }

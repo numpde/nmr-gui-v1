@@ -39,13 +39,13 @@ describe("Job-provider-selection read API boundary", () => {
       .toBe(URL);
     const result = await runJobProviderSelectionRead(
       request,
-      vi.fn(async () => response())
+      vi.fn(async () => response(body(["provider:beta", "provider:alpha"])))
     );
     expect(result).toEqual({
       status: "success",
       httpStatus: 200,
       response: {
-        providerRefs: ["provider:alpha"]
+        providerRefs: ["provider:alpha", "provider:beta"]
       }
     });
     if (result.status !== "success") throw new Error("Expected selection read.");

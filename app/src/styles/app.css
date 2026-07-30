@@ -344,6 +344,14 @@ textarea.job-analysis-input {
   min-width: 0;
 }
 
+.checkbox-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 4px 0;
+}
+
 .submission-identity {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

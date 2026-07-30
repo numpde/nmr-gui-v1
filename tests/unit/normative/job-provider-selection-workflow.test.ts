@@ -8,18 +8,20 @@ import {
   beginJobProviderSelectionDraft,
   beginJobProviderSelectionRead,
   cancelJobProviderSelectionPreview,
-  clearJobProviderSelectionReadState,
   confirmJobProviderSelectionClear,
   confirmJobProviderSelectionReplacement,
   jobProviderSelectionComparison,
-  jobProviderSelectionReadCurrentTarget,
+  jobProviderSelectionRecovery,
   markJobProviderSelectionUpdateRunning,
   previewJobProviderSelectionDraft,
   recordJobProviderSelectionPreparationFailure,
+  recordJobProviderSelectionPortFailure,
   recordJobProviderSelectionRead,
   recordJobProviderSelectionUpdateResult,
   replaceJobProviderSelectionDraft,
+  resetJobProviderSelectionForContext,
   returnToJobProviderSelectionPreview,
+  sameJobProviderSelectionResource,
   type JobProviderSelectionWorkflow
 } from "../../../src/features/workspace/job-provider-selection-workflow";
 import { projectRef, providerRef } from "../helpers/public-api-refs";
@@ -84,10 +86,12 @@ describe("Job-provider-selection workflow", () => {
       currentProviderRefs: [ALPHA, BETA]
     });
     expect(beginJobProviderSelectionRead({ status: "unconfirmed", scope: SCOPE,
-      intendedProviderRefs: [ALPHA], outcome: unconfirmedResult() }, {
+      intendedProviderRefs: [ALPHA], outcome: {
+        message: "Read current selection."
+      } }, {
       ...SCOPE,
       credentialRevision: 2
-    })).toBeUndefined();
+    })).toMatchObject({ status: "reading", recovery: { intendedProviderRefs: [ALPHA] } });
   });
 
   it("retains the last confirmed selection through a failed refresh", () => {
@@ -99,8 +103,8 @@ describe("Job-provider-selection workflow", () => {
       currentProviderRefs: [ALPHA],
       failure: { message: "Refresh failed." }
     });
-    expect(clearJobProviderSelectionReadState(reading)).toEqual({
-      status: "idle"
+    expect(resetJobProviderSelectionForContext(reading, "job-change")).toEqual({
+      workflow: { status: "idle" }
     });
   });
 
@@ -242,11 +246,6 @@ describe("Job-provider-selection workflow", () => {
       unconfirmedResult()
     );
     if (uncertain.status !== "unconfirmed") throw new Error("Expected uncertainty.");
-    expect(jobProviderSelectionReadCurrentTarget(uncertain, SCOPE)).toBe(SCOPE);
-    expect(jobProviderSelectionReadCurrentTarget(uncertain, {
-      ...SCOPE,
-      principalRef: "principal:other"
-    })).toBeUndefined();
     const reading = beginJobProviderSelectionRead(uncertain, SCOPE)!;
     const observed = recordJobProviderSelectionRead(
       reading,
@@ -278,5 +277,73 @@ describe("Job-provider-selection workflow", () => {
         message: "Read could not be signed."
       }
     });
+  });
+
+  it("transfers only uncertain mutation evidence across Job context", () => {
+    const active = running();
+    const uncertain = recordJobProviderSelectionUpdateResult(
+      active,
+      active,
+      unconfirmedResult()
+    );
+    expect(jobProviderSelectionRecovery(uncertain)).toMatchObject({
+      status: "unconfirmed",
+      scope: SCOPE,
+      intendedProviderRefs: [BETA]
+    });
+    expect(resetJobProviderSelectionForContext(
+      uncertain,
+      "job-change"
+    )).toEqual({
+      workflow: { status: "idle" },
+      recovery: uncertain
+    });
+    expect(jobProviderSelectionRecovery(ready())).toBeUndefined();
+  });
+
+  it("separates pre-handoff discard from post-handoff recovery", () => {
+    const active = running();
+    const preparing = { ...active, status: "preparing" as const };
+    expect(resetJobProviderSelectionForContext(
+      preparing,
+      "origin-change"
+    )).toEqual({ workflow: { status: "idle" } });
+    expect(resetJobProviderSelectionForContext(
+      active,
+      "origin-change"
+    )).toMatchObject({
+      workflow: { status: "idle" },
+      recovery: {
+        status: "unconfirmed",
+        intendedProviderRefs: [BETA],
+        outcome: { message: expect.stringContaining("API origin") }
+      }
+    });
+  });
+
+  it("keeps workspace-port failure distinct from network evidence", () => {
+    const active = running();
+    expect(recordJobProviderSelectionPortFailure(
+      active,
+      active,
+      "Port failed after handoff."
+    )).toMatchObject({
+      status: "unconfirmed",
+      outcome: { message: "Port failed after handoff." }
+    });
+  });
+
+  it("lets an authorized new credential reconcile the same API resource", () => {
+    const nextCredential = { ...SCOPE, credentialRevision: 2 };
+    expect(sameJobProviderSelectionResource(SCOPE, nextCredential)).toBe(true);
+    const active = running();
+    const uncertain = recordJobProviderSelectionUpdateResult(
+      active,
+      active,
+      unconfirmedResult()
+    );
+    if (uncertain.status !== "unconfirmed") throw new Error("Expected uncertainty.");
+    expect(beginJobProviderSelectionRead(uncertain, nextCredential))
+      .toMatchObject({ status: "reading", scope: nextCredential });
   });
 });
