@@ -12,6 +12,7 @@ import {
   type JobRequestScope
 } from "./job-request-scope";
 import { PreviewFacts } from "./PreviewFacts";
+import type { SelectedJobResourceSelection } from "./selected-job-state";
 
 /**
  * Keeps provider reads and replacements operator-driven: edit, preview, and
@@ -21,7 +22,7 @@ import { PreviewFacts } from "./PreviewFacts";
 export function JobProviderSelectionPanel({
   state,
   recovery,
-  scope,
+  selection,
   availableProviders,
   updatesBlocked,
   onRead,
@@ -33,7 +34,7 @@ export function JobProviderSelectionPanel({
 }: {
   state: JobProviderSelectionWorkflow;
   recovery: JobProviderSelectionUnconfirmed | null;
-  scope: JobRequestScope | undefined;
+  selection: SelectedJobResourceSelection;
   availableProviders: readonly AnalysisProviderListItem[];
   updatesBlocked: boolean;
   onRead: () => void;
@@ -43,6 +44,7 @@ export function JobProviderSelectionPanel({
   onCancelEdit: () => void;
   onConfirm: () => void;
 }) {
+  const { currentJobScope: scope, identityConflictJobRef } = selection;
   const publishedScope = jobProviderSelectionWorkflowScope(state);
   const current = scope !== undefined &&
     publishedScope !== undefined &&
@@ -68,8 +70,13 @@ export function JobProviderSelectionPanel({
         <div>
           <h3>Job providers</h3>
           <p id="job-provider-selection-scope">
-            {scope === undefined
-              ? "Select a Job before reading its provider selection."
+            {identityConflictJobRef !== undefined
+              ? <>
+                  Provider selection is unavailable because identity details
+                  conflict for <strong>{identityConflictJobRef}</strong>.
+                </>
+              : scope === undefined
+                ? "Select a Job before reading its provider selection."
               : <>Selected Job: <strong>{scope.jobRef}</strong>.</>}
           </p>
         </div>
@@ -93,8 +100,11 @@ export function JobProviderSelectionPanel({
         <p role="status">Reading the current provider selection.</p>
       ) : null}
       {providerRefs === undefined ? (
-        reading || (current && state.status === "read-failed") ? null :
-        <p role="status">The durable provider selection has not been read.</p>
+        reading ||
+        identityConflictJobRef !== undefined ||
+        (current && state.status === "read-failed") ? null : (
+          <p role="status">The durable provider selection has not been read.</p>
+        )
       ) : providerRefs.length === 0 ? (
         <p role="status">No providers are selected for new work.</p>
       ) : (

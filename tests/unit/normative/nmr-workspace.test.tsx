@@ -244,11 +244,22 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
 
-    const status = screen.getByText("Load projects and choose one to list jobs.");
-    const listJobs = screen.getByRole("button", { name: "List jobs" });
+    const jobList = screen.getByRole("region", { name: "Job list" });
+    const selectedJob = screen.getByRole("region", { name: "Selected Job" });
+    const status = within(jobList).getByText(
+      "Load projects and choose one to list jobs."
+    );
+    const listJobs = within(jobList).getByRole("button", { name: "List jobs" });
     expect((listJobs as HTMLButtonElement).disabled).toBe(false);
     expect(listJobs.getAttribute("aria-disabled")).toBe("true");
     expect(listJobs.getAttribute("aria-describedby")).toBe(status.id);
+    expect(within(selectedJob).getByText("Select a job.")).toBeTruthy();
+    expect(within(selectedJob).queryByRole("region", {
+      name: "Selected Job providers"
+    })).toBeNull();
+    expect(within(selectedJob).queryByRole("region", {
+      name: "Selected Job actions"
+    })).toBeNull();
     listJobs.focus();
     expect(document.activeElement).toBe(listJobs);
   });
@@ -2434,12 +2445,18 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await user.click(openCreatedJob);
 
-    await waitFor(() => expect(screen.getByText("Job list not run.")).toBeTruthy());
+    const jobList = screen.getByRole("region", { name: "Job list" });
+    const selectedJob = screen.getByRole("region", { name: "Selected Job" });
+    await waitFor(() => expect(
+      within(jobList).getByText("Job list not run.")
+    ).toBeTruthy());
     expect(jobListSignal?.aborted).toBe(true);
-    expect(within(screen.getByRole("region", {
+    expect(within(within(selectedJob).getByRole("region", {
       name: "Selected Job details"
     })).getByDisplayValue("Proton reference calculation")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
+    expect(within(selectedJob).getByRole("button", {
+      name: "Cancel Job"
+    })).toBeTruthy();
 
     resolveJobList({
       status: "success",
@@ -2531,6 +2548,16 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(within(results).getByRole("button", {
       name: "Refresh results"
     }).getAttribute("aria-disabled")).toBe("true");
+    const selectedJob = screen.getByRole("region", { name: "Selected Job" });
+    const providers = within(selectedJob).getByRole("region", {
+      name: "Selected Job providers"
+    });
+    expect(within(providers).getByText(
+      /Provider selection is unavailable because identity details conflict/
+    )).toBeTruthy();
+    expect(within(providers).queryByText(
+      "Select a Job before reading its provider selection."
+    )).toBeNull();
     expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
     const details = screen.getByLabelText(
       "Request and response details"
@@ -6247,10 +6274,12 @@ describe("NMR workspace credential and signed workflows", () => {
       />
     );
 
-    const lifecycle = await screen.findByRole("region", {
+    expect(screen.queryByRole("region", {
       name: "Selected Job actions"
-    });
-    expect(within(lifecycle).getByText(/Choose a Job/)).toBeTruthy();
+    })).toBeNull();
+    expect(within(screen.getByRole("region", {
+      name: "Selected Job"
+    })).getByText("Select a job.")).toBeTruthy();
     expect(screen.queryByText(/Job cancelled/)).toBeNull();
     expect(oldReceipt?.isConnected).toBe(false);
     expect(document.activeElement).not.toBe(oldReceipt);
