@@ -25,6 +25,61 @@ def load_config(path: Path) -> dict[str, Any]:
     return loaded
 
 
+def assert_model_identity(
+    config: dict[str, Any],
+    *,
+    lane: str,
+    project: str,
+    services: frozenset[str],
+) -> None:
+    if config.get("name") != project:
+        raise AssertionError(
+            f"{lane} Compose project drifted: {config.get('name')!r}"
+        )
+    rendered_services = config.get("services")
+    if not isinstance(rendered_services, dict) or set(rendered_services) != services:
+        actual = (
+            set(rendered_services)
+            if isinstance(rendered_services, dict)
+            else rendered_services
+        )
+        raise AssertionError(f"{lane} services drifted: {actual!r}")
+
+
+_MODEL_IDENTITIES = {
+    "dev-solo-default": (
+        "dev/solo default",
+        "nmr-gui-dev-solo",
+        frozenset({"dev"}),
+    ),
+    "dev-solo-override": (
+        "dev/solo override",
+        "nmr-gui-dev-solo",
+        frozenset({"dev"}),
+    ),
+    "dev-local": ("dev-local", "nmr-gui-dev-local", frozenset({"dev"})),
+    "dev": ("dev", "nmr-gui-dev", frozenset({"dev"})),
+    "web": ("web", "nmr-gui-web", frozenset({"web"})),
+    "csp": (
+        "CSP browser",
+        "nmr-gui-tests-browser",
+        frozenset({"browser-tests", "web"}),
+    ),
+    "depiction": (
+        "depiction browser",
+        "nmr-gui-tests-browser",
+        frozenset({"browser-visual", "dev", "web"}),
+    ),
+    "depiction-update": (
+        "depiction reference update",
+        "nmr-gui-tests-browser",
+        frozenset(
+            {"browser-reference-update", "browser-visual", "dev", "web"}
+        ),
+    ),
+}
+
+
 def assert_dev_hardening(dev: dict[str, Any]) -> None:
     if dev.get("user") != "65532:65532":
         raise AssertionError(f"dev must run as 65532:65532: {dev.get('user')!r}")
@@ -198,11 +253,6 @@ def assert_depiction_browsers(config: dict[str, Any], update: bool) -> None:
     """Require isolated fixture servers and narrowly read-only browser clients."""
 
     services = config["services"]
-    expected_services = {"dev", "web", "browser-visual"}
-    if update:
-        expected_services.add("browser-reference-update")
-    if set(services) != expected_services:
-        raise AssertionError(f"depiction services drifted: {set(services)!r}")
     web = services["web"]
     dev = services["dev"]
     if web.get("network_mode") != "none":
@@ -296,7 +346,15 @@ class RuntimeComposeShapeTests(unittest.TestCase):
         cls.fixture_dir = Path(fixture_dir)
 
     def config(self, name: str) -> dict[str, Any]:
-        return load_config(self.fixture_dir / f"{name}.json")
+        config = load_config(self.fixture_dir / f"{name}.json")
+        lane, project, services = _MODEL_IDENTITIES[name]
+        assert_model_identity(
+            config,
+            lane=lane,
+            project=project,
+            services=services,
+        )
+        return config
 
     def test_dev_solo_default(self) -> None:
         assert_dev_solo(self.config("dev-solo-default"), "5177")
