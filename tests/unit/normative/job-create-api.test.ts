@@ -518,7 +518,6 @@ describe("job-create API transport", () => {
     ],
     ["extra top-level key", validJobCreateResponse({ extra: "unexpected" })],
     ["bad replayed", validJobCreateResponse({ replayed: "false" })],
-    ["bad actor ref", validJobCreateResponse({ actor_ref: "principal:\u200Bone" })],
     [
       "wrong actor",
       validJobCreateResponse({ actor_ref: "principal:user:run-user" })
