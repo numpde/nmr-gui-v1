@@ -117,7 +117,7 @@ export async function runJobCreate(
     return {
       status: "unconfirmed",
       cause: "timeout",
-      message: "The API did not confirm whether this job was accepted because the response timed out. Retry the same submission."
+      message: "The API may have received the submission, but no response was received before the timeout. The Job may have been created. Retry the same submission."
     };
   }
   if (result.kind === "response-too-large") {
@@ -125,7 +125,7 @@ export async function runJobCreate(
       status: "unconfirmed",
       cause: "response-too-large",
       httpStatus: result.httpStatus,
-      message: "The API response exceeded the client limit, so acceptance is unconfirmed. Retry the same submission."
+      message: "The submission was sent, but the response exceeded the client limit. The Job may have been created. Retry the same submission."
     };
   }
   if (result.kind === "problem") {
@@ -143,13 +143,13 @@ export async function runJobCreate(
       httpStatus,
       ...problemResponseEvidence(result),
       message:
-        "Job-create acceptance is unconfirmed because the API did not return a definitive outcome. Retry the same submission."
+        "The submission was sent, but the API did not return a definitive outcome. The Job may have been created. Retry the same submission."
     };
   }
   return {
     status: "unconfirmed",
     cause: "network-error",
-    message: "The API did not confirm whether this job was accepted because the network request failed. Retry the same submission."
+    message: "The API may have received the submission, but the connection failed before a response was received. The Job may have been created. Retry the same submission."
   };
 }
 
@@ -254,7 +254,7 @@ function malformedSuccess(httpStatus: number): JobCreateResult {
     status: "unconfirmed",
     cause: "malformed-success",
     httpStatus,
-    message: "The API response could not be verified, so acceptance is unconfirmed. Retry the same submission."
+    message: "The submission was sent, but the response could not be verified. The Job may have been created. Retry the same submission."
   };
 }
 
@@ -278,7 +278,7 @@ function malformedTransportSuccess(
     cause: "malformed-success",
     httpStatus,
     message:
-      `The API returned HTTP ${httpStatus}, but ${detail}; acceptance is unconfirmed. Retry the same submission.`
+      `The submission was sent and the API returned HTTP ${httpStatus}, but ${detail}. The Job may have been created. Retry the same submission.`
   };
 }
 
@@ -290,6 +290,6 @@ function responseProcessingFailure(
     cause: "response-processing-failure",
     httpStatus,
     message:
-      "This client could not verify the Job-create receipt, so acceptance is unconfirmed. Retry the same submission."
+      "The submission was sent, but its receipt could not be verified. The Job may have been created. Retry the same submission."
   };
 }

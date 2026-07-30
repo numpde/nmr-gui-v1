@@ -124,7 +124,7 @@ export function AnalysisResultsPanel({
                   {" "}<strong>{identityConflictJobRef}</strong>.
                 </>
               : selectedJobRef === null
-              ? "Select a Job to inspect its results."
+              ? "No job selected."
               : <>Selected Job: <strong>{selectedJobRef}</strong></>}
           </p>
         </div>
@@ -164,7 +164,9 @@ export function AnalysisResultsPanel({
               }
             }}
           >
-            Retry results
+            {visibleListState.retryCursor !== undefined
+              ? "Retry loading more results"
+              : "Load results again"}
           </button>
         </div>
       ) : null}

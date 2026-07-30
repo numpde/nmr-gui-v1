@@ -490,5 +490,5 @@ function contextChangeUncertaintyMessage(
       : reason === "project-change"
         ? "Project"
         : "selected Job";
-  return `The ${changed} changed after the provider-set replacement was handed off. Its outcome remains unconfirmed. Read the current provider selection before deciding whether to replace it again.`;
+  return `The API may have received the provider selection update before the ${changed} changed. The provider selection may already have changed. Load the current provider selection before making another change.`;
 }

@@ -31,17 +31,17 @@ export class FeatureErrorBoundary extends Component<
 
     return (
       <section role="alert">
-        <p className="message-error">{this.props.label} stopped rendering.</p>
+        <p className="message-error">{this.props.label} could not be displayed.</p>
         <p>
           {this.props.failureMessage ??
-            "This part of the page was replaced after an unexpected rendering failure."}
+            "An unexpected display error was contained in this part of the page."}
         </p>
         <button
           type="button"
           className="secondary-button"
           onClick={() => this.setState({ status: "healthy" })}
         >
-          {this.props.retryLabel ?? "Retry rendering"}
+          {this.props.retryLabel ?? "Try again"}
         </button>
       </section>
     );

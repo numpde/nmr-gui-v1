@@ -140,7 +140,7 @@ describe("AnalysisResultsPanel", () => {
     const refresh = screen.getByRole("button", { name: "Load results" });
     expect(refresh.getAttribute("aria-disabled")).toBe("true");
     expect(refresh.getAttribute("aria-describedby"))
-      .toBe(screen.getByText("Select a Job to inspect its results.").id);
+      .toBe(screen.getByText("No job selected.").id);
     expect(screen.queryByRole("status")).toBeNull();
     refresh.focus();
     expect(document.activeElement).toBe(refresh);
@@ -220,7 +220,9 @@ describe("AnalysisResultsPanel", () => {
       .toBeTruthy();
     expect(screen.getByRole("button", { name: "Copy result SHA-256" }))
       .toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Retry results" }));
+    await user.click(screen.getByRole("button", {
+      name: "Retry loading more results"
+    }));
     expect(onLoadMore).toHaveBeenCalledWith({
       kind: "continuation",
       scope: JOB_SCOPE,
@@ -299,17 +301,22 @@ describe("AnalysisResultsPanel", () => {
     expect(onOpen).not.toHaveBeenCalled();
   });
 
-  it("does not describe an initial failed refresh as an empty success", () => {
+  it("does not describe an initial failed refresh as an empty success", async () => {
+    const user = userEvent.setup();
+    const onRefresh = vi.fn();
     render(
       <AnalysisResultsPanel
         currentJobScope={JOB_SCOPE}
         listState={{ status: "error", cause: "request-failure", ...JOB_SCOPE, cursorHistory: [], results: [], message: "Refresh failed." }}
         readState={{ status: "idle" }}
         {...handlers}
+        onRefresh={onRefresh}
       />
     );
     expect(screen.getByRole("alert").textContent).toContain("Refresh failed.");
     expect(screen.queryByText("No results.")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Load results again" }));
+    expect(onRefresh).toHaveBeenCalledOnce();
   });
 
   it("does not render or retry result-list state from another Job scope", () => {
@@ -339,7 +346,9 @@ describe("AnalysisResultsPanel", () => {
 
     expect(screen.queryByText("Results page failed.")).toBeNull();
     expect(screen.queryByText("provider:one")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Retry results" })).toBeNull();
+    expect(screen.queryByRole("button", {
+      name: "Retry loading more results"
+    })).toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
     expect(onRefresh).not.toHaveBeenCalled();
     expect(onLoadMore).not.toHaveBeenCalled();
@@ -537,7 +546,7 @@ describe("AnalysisResultsPanel", () => {
     }));
     rerender(panel({ status: "success", ...JOB_SCOPE, response: brokenResponse }));
 
-    expect(screen.getByText("Result display stopped rendering.")).toBeTruthy();
+    expect(screen.getByText("Result display could not be displayed.")).toBeTruthy();
     expect(document.activeElement).toBe(
       screen.getByRole("group", { name: "Result display" })
     );

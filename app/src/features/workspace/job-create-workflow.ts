@@ -502,7 +502,7 @@ export function stopWaitingForJobCreate(
     uncertainty: {
       cause: "stopped-waiting",
       message:
-        "Stopped waiting. The API did not confirm whether this job was accepted. Retry the same submission."
+        "Stopped waiting. The Job may have been created. Retry the same submission."
     }
   };
 }
@@ -653,16 +653,16 @@ export function jobCreateMessage(
       return workflow.issue;
     case "signing":
       return workflow.resume.tag === "editing"
-        ? "Preparing secure submission"
-        : "Preparing a safe retry";
+        ? "Preparing submission."
+        : "Preparing retry.";
     case "awaiting-confirmation":
-      return "Waiting for API confirmation";
+      return "Waiting for the API response.";
     case "unconfirmed":
       return workflow.retryIssue === undefined
         ? workflow.uncertainty.message
         : `${workflow.retryIssue} The earlier submission is still unconfirmed.`;
     case "not-tracked":
-      return "No longer tracking the earlier submission. It may still have been accepted.";
+      return "Automatic recovery is paused. The Job may still have been created.";
     case "rejected":
       return (
         workflow.retryIssue ??
@@ -671,7 +671,7 @@ export function jobCreateMessage(
     case "committed":
       return `${workflow.response.replayed ? "Already submitted" : "Submitted"} (${workflow.httpStatus}): ${workflow.response.jobRef}`;
     case "observed":
-      return "The submission response was interrupted, but a matching Job exists.";
+      return "The create response was lost, but a matching Job exists.";
     case "collision":
       return `A different Job uses ${workflow.snapshot.jobRef}. Start a new submission.`;
   }

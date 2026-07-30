@@ -58,7 +58,7 @@ export function ExecutionAttemptsPanel({
                   conflict for <strong>{identityConflictJobRef}</strong>.
                 </>
               : selectedJobRef === null
-                ? "Select a Job to inspect its execution attempts."
+                ? "No job selected."
                 : <>Selected Job: <strong>{selectedJobRef}</strong></>}
           </p>
         </div>

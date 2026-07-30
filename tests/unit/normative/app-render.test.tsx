@@ -78,12 +78,12 @@ describe("App skeleton", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Molecular debugger" })).toBeTruthy();
-    expect(screen.getByText("Molecular debugger stopped rendering.")).toBeTruthy();
+    expect(screen.getByText("Molecular debugger could not be displayed.")).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain(
-      "If a mutation was in flight, its outcome may be unconfirmed."
+      "An API request may still have taken effect."
     );
     expect(screen.getByRole("alert").textContent).toContain(
-      "Inspect current API state before repeating it."
+      "Check the current API state before repeating an action."
     );
     expect(screen.queryByText("Workspace render failed")).toBeNull();
     expect(screen.getByRole("button", { name: "Restart workspace" })).toBeTruthy();

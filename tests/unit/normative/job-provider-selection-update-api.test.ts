@@ -111,7 +111,7 @@ describe("Job-provider-selection update API boundary", () => {
     )).resolves.toMatchObject({
       status: "unconfirmed",
       cause: "malformed-success",
-      message: expect.stringContaining("Read the current provider selection")
+      message: expect.stringContaining("Load the current provider selection")
     });
   });
 
@@ -128,7 +128,7 @@ describe("Job-provider-selection update API boundary", () => {
       status: "unconfirmed",
       cause: "problem",
       httpStatus: 503,
-      message: expect.stringContaining("Read the current provider selection")
+      message: expect.stringContaining("Load the current provider selection")
     });
   });
 
@@ -142,7 +142,7 @@ describe("Job-provider-selection update API boundary", () => {
     )).resolves.toMatchObject({
       status: "unconfirmed",
       cause: "network-error",
-      message: expect.stringContaining("Read the current provider selection")
+      message: expect.stringContaining("Load the current provider selection")
     });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });

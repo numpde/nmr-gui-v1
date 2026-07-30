@@ -33,8 +33,8 @@ export type JobProviderSelectionUpdateResult =
   | { status: "unconfirmed"; cause: "network-error" | "timeout"; message: string }
   | ({ status: "unconfirmed"; cause: "problem"; httpStatus: number; message: string } & ProblemResponseEvidence);
 
-const READ_BEFORE_REPLACING =
-  "Read the current provider selection before deciding whether to replace it again.";
+const LOAD_BEFORE_CHANGING =
+  "Load the current provider selection before making another change.";
 
 export function buildJobProviderSelectionUpdateUrl(
   apiClient: ApiClient,
@@ -119,7 +119,7 @@ function problemOutcome(
     cause: "problem",
     httpStatus: result.httpStatus,
     ...evidence,
-    message: `The API returned HTTP ${result.httpStatus}, so the provider-set replacement is unconfirmed. ${READ_BEFORE_REPLACING}`
+    message: `The update was sent, but the API returned HTTP ${result.httpStatus} without confirming the provider selection. The provider selection may already have changed. ${LOAD_BEFORE_CHANGING}`
   };
 }
 
@@ -131,17 +131,19 @@ function unconfirmedResponse(
     status: "unconfirmed",
     cause,
     httpStatus,
-    message: `The API response did not verify the requested provider set, so the replacement is unconfirmed. ${READ_BEFORE_REPLACING}`
+    message: `The update was sent, but the response did not confirm the requested provider selection. The provider selection may already have changed. ${LOAD_BEFORE_CHANGING}`
   };
 }
 
 function unconfirmedTransport(
   cause: "network-error" | "timeout"
 ): JobProviderSelectionUpdateResult {
-  const failure = cause === "timeout" ? "timed out" : "failed at the network boundary";
+  const failure = cause === "timeout"
+    ? "no response was received before the timeout"
+    : "the connection failed before a response was received";
   return {
     status: "unconfirmed",
     cause,
-    message: `The provider-set replacement ${failure} and is unconfirmed. ${READ_BEFORE_REPLACING}`
+    message: `The API may have received the update, but ${failure}. The provider selection may already have changed. ${LOAD_BEFORE_CHANGING}`
   };
 }

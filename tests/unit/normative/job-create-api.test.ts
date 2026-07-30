@@ -434,7 +434,7 @@ describe("job-create API transport", () => {
         cause: "response-processing-failure",
         httpStatus,
         message:
-          "This client could not verify the Job-create receipt, so acceptance is unconfirmed. Retry the same submission."
+          "The submission was sent, but its receipt could not be verified. The Job may have been created. Retry the same submission."
       });
       expect(fetchImpl).toHaveBeenCalledOnce();
     } finally {
@@ -562,7 +562,7 @@ describe("job-create API transport", () => {
       status: "unconfirmed",
       cause: "malformed-success",
       httpStatus: 201,
-      message: "The API response could not be verified, so acceptance is unconfirmed. Retry the same submission."
+      message: "The submission was sent, but the response could not be verified. The Job may have been created. Retry the same submission."
     });
   });
 
@@ -573,7 +573,7 @@ describe("job-create API transport", () => {
         status: 201,
         headers: { "content-type": "text/html" }
       }),
-      "The API returned HTTP 201, but the receipt was not labelled as JSON; acceptance is unconfirmed. Retry the same submission."
+      "The submission was sent and the API returned HTTP 201, but the receipt was not labelled as JSON. The Job may have been created. Retry the same submission."
     ],
     [
       "invalid UTF-8",
@@ -584,7 +584,7 @@ describe("job-create API transport", () => {
           headers: { "content-type": "application/json", "cache-control": "no-store" }
         }
       ),
-      "The API returned HTTP 201, but the receipt body was not valid UTF-8; acceptance is unconfirmed. Retry the same submission."
+      "The submission was sent and the API returned HTTP 201, but the receipt body was not valid UTF-8. The Job may have been created. Retry the same submission."
     ]
   ])("keeps a malformed success representation retryable: %s", async (_name, response, message) => {
     await expect(
@@ -612,7 +612,7 @@ describe("job-create API transport", () => {
       status: "unconfirmed",
       cause: "malformed-success",
       httpStatus: 201,
-      message: "The API returned HTTP 201, but the receipt did not identify a valid routed API topology; acceptance is unconfirmed. Retry the same submission."
+      message: "The submission was sent and the API returned HTTP 201, but the receipt did not identify a valid routed API topology. The Job may have been created. Retry the same submission."
     });
   });
 
@@ -655,7 +655,7 @@ describe("job-create API transport", () => {
       problem: { status: 503, title: "HTTP 503", requestId: "request:test" },
       problemSource: "fallback",
       contractIssues: ["cache-control", "body"],
-      message: "Job-create acceptance is unconfirmed because the API did not return a definitive outcome. Retry the same submission."
+      message: "The submission was sent, but the API did not return a definitive outcome. The Job may have been created. Retry the same submission."
     });
   });
 
@@ -691,7 +691,7 @@ describe("job-create API transport", () => {
         problemSource: "informative-problem-json",
         contractIssues: ["body"],
         message:
-          "Job-create acceptance is unconfirmed because the API did not return a definitive outcome. Retry the same submission."
+          "The submission was sent, but the API did not return a definitive outcome. The Job may have been created. Retry the same submission."
       });
     }
   );
@@ -714,7 +714,7 @@ describe("job-create API transport", () => {
         cause: "malformed-success",
         httpStatus,
         message:
-          "The API response could not be verified, so acceptance is unconfirmed. Retry the same submission."
+          "The submission was sent, but the response could not be verified. The Job may have been created. Retry the same submission."
       });
     }
   );
@@ -737,7 +737,7 @@ describe("job-create API transport", () => {
       status: "unconfirmed",
       cause: "malformed-success",
       httpStatus: status,
-      message: "The API response could not be verified, so acceptance is unconfirmed. Retry the same submission."
+      message: "The submission was sent, but the response could not be verified. The Job may have been created. Retry the same submission."
     });
   });
 
@@ -818,14 +818,14 @@ describe("job-create API transport", () => {
       problem: { status: 502, title: "HTTP 502" },
       problemSource: "fallback",
       contractIssues: ["cache-control", "content-type", "request-id"],
-      message: "Job-create acceptance is unconfirmed because the API did not return a definitive outcome. Retry the same submission."
+      message: "The submission was sent, but the API did not return a definitive outcome. The Job may have been created. Retry the same submission."
     });
     await expect(
       runJobCreate(await signedJobCreateRequest(), networkFailure)
     ).resolves.toEqual({
       status: "unconfirmed",
       cause: "network-error",
-      message: "The API did not confirm whether this job was accepted because the network request failed. Retry the same submission."
+      message: "The API may have received the submission, but the connection failed before a response was received. The Job may have been created. Retry the same submission."
     });
   });
 
@@ -845,7 +845,7 @@ describe("job-create API transport", () => {
     ).resolves.toEqual({
       status: "unconfirmed",
       cause: "network-error",
-      message: "The API did not confirm whether this job was accepted because the network request failed. Retry the same submission."
+      message: "The API may have received the submission, but the connection failed before a response was received. The Job may have been created. Retry the same submission."
     });
   });
 
@@ -867,7 +867,7 @@ describe("job-create API transport", () => {
       status: "unconfirmed",
       cause: "response-too-large",
       httpStatus: 201,
-      message: "The API response exceeded the client limit, so acceptance is unconfirmed. Retry the same submission."
+      message: "The submission was sent, but the response exceeded the client limit. The Job may have been created. Retry the same submission."
     });
   });
 
@@ -888,7 +888,7 @@ describe("job-create API transport", () => {
       await expect(pending).resolves.toEqual({
         status: "unconfirmed",
         cause: "timeout",
-        message: "The API did not confirm whether this job was accepted because the response timed out. Retry the same submission."
+        message: "The API may have received the submission, but no response was received before the timeout. The Job may have been created. Retry the same submission."
       });
     } finally {
       vi.useRealTimers();

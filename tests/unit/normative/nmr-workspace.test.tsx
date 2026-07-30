@@ -247,13 +247,13 @@ describe("NMR workspace credential and signed workflows", () => {
     const jobList = screen.getByRole("region", { name: "Job list" });
     const selectedJob = screen.getByRole("region", { name: "Selected Job" });
     const status = within(jobList).getByText(
-      "Load projects and choose one before loading jobs."
+      "No project selected."
     );
     const listJobs = within(jobList).getByRole("button", { name: "Load jobs" });
     expect((listJobs as HTMLButtonElement).disabled).toBe(false);
     expect(listJobs.getAttribute("aria-disabled")).toBe("true");
     expect(listJobs.getAttribute("aria-describedby")).toBe(status.id);
-    expect(within(selectedJob).getByText("Select a job.")).toBeTruthy();
+    expect(within(selectedJob).getByText("No job selected.")).toBeTruthy();
     expect(within(selectedJob).queryByRole("region", {
       name: "Selected Job providers"
     })).toBeNull();
@@ -1760,7 +1760,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(
         screen.getByText(
-          "Job create could not be signed."
+          "Job creation could not be prepared. No request was sent."
         )
       ).toBeTruthy();
     });
@@ -1797,9 +1797,69 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     await waitFor(() => {
-      expect(screen.getByText("Job create could not be signed.")).toBeTruthy();
+      expect(screen.getByText(
+        "Job creation could not be prepared. No request was sent."
+      )).toBeTruthy();
     });
     expect(runJobCreate).not.toHaveBeenCalled();
+  });
+
+  it("reports that a job-create port failure happened after handoff", async () => {
+    const user = userEvent.setup();
+    const runJobCreate = vi.fn().mockRejectedValue(
+      new Error("private job-create adapter failure")
+    );
+    const runJobRead = vi.fn(() => new Promise<JobReadResult>(() => undefined));
+    render(
+      <NmrWorkspace
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={{ runJobCreate, runJobRead }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+
+    expect(await screen.findByText(
+      "The API may have received the submission, but no outcome was received. The Job may have been created. Retry the same submission."
+    )).toBeTruthy();
+    expect(runJobCreate).toHaveBeenCalledOnce();
+  });
+
+  it("does not send another request when retry preparation fails", async () => {
+    const user = userEvent.setup();
+    const signSigningMaterial = vi.fn<typeof signRfc9421SigningMaterial>(
+      signRfc9421SigningMaterial
+    );
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "rejected",
+      httpStatus: 409,
+      problem: { status: 409, title: "Operation conflict" },
+      problemSource: "problem-json"
+    }));
+    render(
+      <NmrWorkspace
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={{ signSigningMaterial, runJobCreate }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+    const retry = await screen.findByRole("button", {
+      name: "Try same submission again"
+    });
+    signSigningMaterial.mockRejectedValueOnce(
+      new Error("private retry signing failure")
+    );
+    await user.click(retry);
+
+    expect(await screen.findByText(
+      "Job creation could not be prepared. No request was sent."
+    )).toBeTruthy();
+    expect(runJobCreate).toHaveBeenCalledOnce();
   });
 
   it("keeps an invalid Job description visible and blocks signing", async () => {
@@ -1838,7 +1898,7 @@ describe("NMR workspace credential and signed workflows", () => {
       (screen.getByLabelText("Job description") as HTMLTextAreaElement).value
     ).toBe("invalid\u0000description");
     await screen.findByText(
-      "Job description is invalid. Enter at least one Unicode character; null and invalid Unicode characters are not allowed."
+      "Job description is invalid. Enter at least one Unicode character; null and invalid Unicode characters are not allowed. No request was sent."
     );
     expect(signSigningMaterial).not.toHaveBeenCalled();
     expect(runJobCreate).not.toHaveBeenCalled();
@@ -2014,7 +2074,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     expect(await screen.findByText(
-      "The submission response was interrupted, but a matching Job exists."
+      "The create response was lost, but a matching Job exists."
     )).toBeTruthy();
     expect(runJobRead).toHaveBeenCalledTimes(1);
     expect(runJobRead).toHaveBeenCalledWith(expect.objectContaining({
@@ -2122,9 +2182,9 @@ describe("NMR workspace credential and signed workflows", () => {
       name: "Retry same submission"
     })).toBeTruthy();
     expect(screen.getByText(/cannot create a duplicate Job/)).toBeTruthy();
-    await user.click(screen.getByText("Stop checking automatically"));
+    await user.click(screen.getByText("Pause automatic recovery"));
     await user.click(screen.getByRole("button", {
-      name: "Stop automatic recovery"
+      name: "Pause recovery"
     }));
     await Promise.resolve();
     expect(runJobRead).toHaveBeenCalledTimes(1);
@@ -2184,11 +2244,11 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
     await user.click(screen.getByRole("button", { name: "Create job" }));
-    await screen.findByText("Checking whether the Job was created.");
+    await screen.findByText("Checking whether the Job exists. No submission will be sent.");
 
-    await user.click(screen.getByText("Stop checking automatically"));
+    await user.click(screen.getByText("Pause automatic recovery"));
     await user.click(screen.getByRole("button", {
-      name: "Stop automatic recovery"
+      name: "Pause recovery"
     }));
 
     expect(signal?.aborted).toBe(true);
@@ -2566,7 +2626,7 @@ describe("NMR workspace credential and signed workflows", () => {
       /Provider selection is unavailable because identity details conflict/
     )).toBeTruthy();
     expect(within(providers).queryByText(
-      "Select a Job before reading its provider selection."
+      "No job selected."
     )).toBeNull();
     expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
     const details = screen.getByLabelText(
@@ -2893,10 +2953,10 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
     expect(await screen.findByText(
-      "Workspace controls stopped rendering."
+      "Workspace controls could not be displayed."
     )).toBeTruthy();
     expect(screen.getByText(
-      "Workflow and request state remain active behind this view."
+      "Any request already in progress continues, and recovery information is preserved."
     )).toBeTruthy();
 
     await act(async () => {
@@ -2908,7 +2968,7 @@ describe("NMR workspace credential and signed workflows", () => {
     });
     failJobRendering = false;
     await user.click(screen.getByRole("button", {
-      name: "Retry workspace rendering"
+      name: "Try again"
     }));
 
     expect((await screen.findAllByText("Submitted (201): job:one")).length)
@@ -3451,14 +3511,14 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(within(panel).getByLabelText(/Beta operator/));
     expect(runJobProviderSelectionUpdate).not.toHaveBeenCalled();
     await user.click(within(panel).getByRole("button", {
-      name: "Preview replacement"
+      name: "Review changes"
     }));
     expect(within(panel).getByRole("heading", {
-      name: "Confirm replacement"
+      name: "Confirm changes"
     })).toBeTruthy();
     expect(runJobProviderSelectionUpdate).not.toHaveBeenCalled();
     await user.click(within(panel).getByRole("button", {
-      name: "Confirm replacement"
+      name: "Confirm changes"
     }));
 
     await waitFor(() => expect(runJobProviderSelectionUpdate).toHaveBeenCalledOnce());
@@ -3514,7 +3574,7 @@ describe("NMR workspace credential and signed workflows", () => {
       status: "unconfirmed",
       cause: "network-error",
       message:
-        "The provider-set replacement failed at the network boundary and is unconfirmed. Read the current provider selection before deciding whether to replace it again."
+        "The API may have received the update, but the connection failed before a response was received. The provider selection may already have changed. Load the current provider selection before making another change."
     }));
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
@@ -3534,12 +3594,12 @@ describe("NMR workspace credential and signed workflows", () => {
     }));
     await user.click(within(panel).getByRole("button", { name: "Clear all" }));
     await user.click(within(panel).getByRole("button", {
-      name: "Preview replacement"
+      name: "Review changes"
     }));
-    expect(within(panel).getByText(/does not revoke or stop existing/))
+    expect(within(panel).getByText(/Existing attempts and results are unchanged/))
       .toBeTruthy();
     await user.click(within(panel).getByRole("button", {
-      name: "Confirm clearing selection"
+      name: "Confirm no providers"
     }));
     await within(panel).findByText("Update unconfirmed");
     expect(runJobProviderSelectionUpdate).toHaveBeenCalledOnce();
@@ -3555,7 +3615,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await user.click(screen.getByLabelText(/job:second/));
 
-    expect(within(panel).getByText("Retained uncertain update")).toBeTruthy();
+    expect(within(panel).getByText("Previous update unconfirmed")).toBeTruthy();
     const recovery = within(panel).getByRole("region", {
       name: "Unconfirmed provider selection"
     });
@@ -3574,9 +3634,9 @@ describe("NMR workspace credential and signed workflows", () => {
       name: "Load provider selection"
     }));
     expect(await within(panel).findByText(
-      "Current selection matches the unconfirmed request."
+      "Current selection matches the requested update."
     )).toBeTruthy();
-    expect(within(panel).queryByText("Retained uncertain update")).toBeNull();
+    expect(within(panel).queryByText("Previous update unconfirmed")).toBeNull();
     expect(runJobProviderSelectionUpdate).toHaveBeenCalledOnce();
   });
 
@@ -3620,13 +3680,13 @@ describe("NMR workspace credential and signed workflows", () => {
     }));
     await user.click(within(panel).getByRole("button", { name: "Clear all" }));
     await user.click(within(panel).getByRole("button", {
-      name: "Preview replacement"
+      name: "Review changes"
     }));
     signSigningMaterial.mockImplementationOnce(() => new Promise<never>(() => {}));
     await user.click(within(panel).getByRole("button", {
-      name: "Confirm clearing selection"
+      name: "Confirm no providers"
     }));
-    await within(panel).findByText("Signing the provider-set replacement.");
+    await within(panel).findByText("Preparing provider selection update.");
 
     rerender(<NmrWorkspace
       runtimeConfig={{ nmrApiOrigin: "https://next-api.example.test" }}
@@ -3634,7 +3694,7 @@ describe("NMR workspace credential and signed workflows", () => {
     />);
 
     expect(runJobProviderSelectionUpdate).not.toHaveBeenCalled();
-    expect(within(panel).queryByText("Retained uncertain update")).toBeNull();
+    expect(within(panel).queryByText("Previous update unconfirmed")).toBeNull();
     expect(within(panel).queryByText("Update unconfirmed")).toBeNull();
   });
 
@@ -3683,10 +3743,10 @@ describe("NMR workspace credential and signed workflows", () => {
     }));
     await user.click(within(panel).getByRole("button", { name: "Clear all" }));
     await user.click(within(panel).getByRole("button", {
-      name: "Preview replacement"
+      name: "Review changes"
     }));
     await user.click(within(panel).getByRole("button", {
-      name: "Confirm clearing selection"
+      name: "Confirm no providers"
     }));
     await waitFor(() => expect(runJobProviderSelectionUpdate).toHaveBeenCalledOnce());
 
@@ -3696,14 +3756,16 @@ describe("NMR workspace credential and signed workflows", () => {
     />);
 
     expect(requestSignal?.aborted).toBe(true);
-    expect(await within(panel).findByText("Retained uncertain update")).toBeTruthy();
-    expect(within(panel).getByText(/API origin changed after/)).toBeTruthy();
+    expect(await within(panel).findByText("Previous update unconfirmed")).toBeTruthy();
+    expect(within(panel).getByText(
+      /before the API origin changed/
+    )).toBeTruthy();
     await act(async () => settleUpdate({
       status: "committed",
       httpStatus: 200,
       response: { providerRefs: [] }
     }));
-    expect(within(panel).getByText("Retained uncertain update")).toBeTruthy();
+    expect(within(panel).getByText("Previous update unconfirmed")).toBeTruthy();
     expect(within(panel).queryByText("Provider selection updated.")).toBeNull();
   });
 
@@ -3742,10 +3804,10 @@ describe("NMR workspace credential and signed workflows", () => {
     }));
     await user.click(within(panel).getByRole("button", { name: "Clear all" }));
     await user.click(within(panel).getByRole("button", {
-      name: "Preview replacement"
+      name: "Review changes"
     }));
     await user.click(within(panel).getByRole("button", {
-      name: "Confirm clearing selection"
+      name: "Confirm no providers"
     }));
 
     expect(await within(panel).findByText("Update unconfirmed")).toBeTruthy();
@@ -4802,7 +4864,7 @@ describe("NMR workspace credential and signed workflows", () => {
         status: "unconfirmed",
         cause: "network-error",
         message:
-          "The description update failed at the network boundary and is unconfirmed."
+          "The API may have received the update, but the connection failed before a response was received. The description may already have changed."
       })
       .mockResolvedValueOnce({
         status: "rejected",
@@ -4846,7 +4908,7 @@ describe("NMR workspace credential and signed workflows", () => {
       name: "Retry same description"
     })).toBeTruthy();
     await user.click(screen.getByRole("button", {
-      name: "Stop tracking description update"
+      name: "Pause description recovery"
     }));
     expect((screen.getByRole("button", {
       name: "Save description"
@@ -4888,14 +4950,14 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
     await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
     await user.click(screen.getByRole("button", {
-      name: "Stop tracking description update"
+      name: "Pause description recovery"
     }));
     const detachedDiscard = screen.getByRole("button", {
       name: "Discard description recovery"
     });
 
     await user.click(screen.getByRole("button", {
-      name: "Resume tracking description update"
+      name: "Resume description recovery"
     }));
     expect(screen.getByRole("button", {
       name: "Retry same description"
@@ -4952,14 +5014,14 @@ describe("NMR workspace credential and signed workflows", () => {
     )).toBeTruthy();
 
     await user.click(within(recovery).getByRole("button", {
-      name: "Stop tracking description update"
+      name: "Pause description recovery"
     }));
     const loadProjects = await screen.findByRole("button", {
       name: "Load projects"
     });
     expect((loadProjects as HTMLButtonElement).disabled).toBe(false);
     expect(within(recovery).getByText(
-      "This description update is no longer tracked. Its original outcome remains unknown."
+      "Automatic recovery is paused. The description update may still have been applied."
     )).toBeTruthy();
   });
 
@@ -5005,7 +5067,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.type(editor, "Unconfirmed edit");
     await user.click(screen.getByRole("button", { name: "Save description" }));
     await user.click(await screen.findByRole("button", {
-      name: "Stop tracking description update"
+      name: "Pause description recovery"
     }));
 
     await user.selectOptions(projectScopeSelect(), "project:next");
@@ -5014,17 +5076,17 @@ describe("NMR workspace credential and signed workflows", () => {
     const details = screen.getByRole("region", { name: "Selected Job details" });
     expect(within(details).getByDisplayValue("Next description")).toBeTruthy();
     expect(within(details).queryByText(
-      "This description update is no longer tracked. Its original outcome remains unknown."
+      "Automatic recovery is paused. The description update may still have been applied."
     )).toBeNull();
     const recovery = screen.getByRole("region", {
       name: "Description update recovery"
     });
     expect(within(recovery).getByText("project:alpha")).toBeTruthy();
     expect(within(recovery).getByText(
-      "This description update is no longer tracked. Its original outcome remains unknown."
+      "Automatic recovery is paused. The description update may still have been applied."
     )).toBeTruthy();
     expect((within(recovery).getByRole("button", {
-      name: "Resume tracking description update"
+      name: "Resume description recovery"
     }) as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -5196,7 +5258,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
 
     expect(await screen.findByText(
-      "Refresh observed the requested description as the current value."
+      "The requested description is now current."
     )).toBeTruthy();
     expect(screen.queryByText("Description saved.")).toBeNull();
   });
@@ -5367,11 +5429,11 @@ describe("NMR workspace credential and signed workflows", () => {
     expect((retained as HTMLInputElement).checked).toBe(true);
     expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
     expect(screen.getByText(
-      "These details come from the previous successful Job list. Refresh Jobs to confirm the current state."
+      "Showing details from the last successful refresh. Refresh jobs before acting on them."
     )).toBeTruthy();
     expect(
       screen.getByText(
-        "Refresh Jobs successfully before starting a cancellation from retained data."
+        "Refresh jobs before cancelling from previously loaded data."
       )
     ).toBeTruthy();
     expect(
@@ -5468,7 +5530,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect((screen.getByLabelText(/job:first/) as HTMLInputElement).checked).toBe(true);
     expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
     expect(
-      screen.getByText(/Refresh Jobs successfully before starting a cancellation/)
+      screen.getByText(/Refresh jobs before cancelling from previously loaded data/)
     ).toBeTruthy();
   });
 
@@ -6101,8 +6163,8 @@ describe("NMR workspace credential and signed workflows", () => {
     expect((screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement).disabled)
       .toBe(false);
 
-    await user.click(screen.getByRole("button", { name: "Stop tracking cancellation" }));
-    expect(screen.getByText(/No longer retrying this cancellation/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Pause cancellation recovery" }));
+    expect(screen.getByText(/Automatic recovery is paused/)).toBeTruthy();
     expect((screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement).disabled)
       .toBe(false);
     expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
@@ -6113,9 +6175,9 @@ describe("NMR workspace credential and signed workflows", () => {
     })).toBeTruthy();
     await user.click(screen.getByLabelText(/job:first/));
     expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Resume same cancellation" }));
+    await user.click(screen.getByRole("button", { name: "Resume cancellation recovery" }));
     expect(screen.getByRole("button", { name: "Retry same cancellation" })).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Stop tracking cancellation" }));
+    await user.click(screen.getByRole("button", { name: "Pause cancellation recovery" }));
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
     await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
     await user.click(screen.getByLabelText(/job:second/));
@@ -6149,7 +6211,7 @@ describe("NMR workspace credential and signed workflows", () => {
       name: /Confirm cancellation for job:first/
     }));
     await user.click(await screen.findByRole("button", {
-      name: "Stop tracking cancellation"
+      name: "Pause cancellation recovery"
     }));
 
     await user.click(screen.getByLabelText(/job:second/));
@@ -6164,13 +6226,13 @@ describe("NMR workspace credential and signed workflows", () => {
       "Resolve the cancellation for job:first below before cancelling this Job."
     );
     expect(within(lifecycle).queryByRole("button", {
-      name: "Resume same cancellation"
+      name: "Resume cancellation recovery"
     })).toBeNull();
     expect(within(activity).getByRole("heading", {
       name: "Cancellation for job:first"
     })).toBeTruthy();
     expect(within(activity).getByRole("button", {
-      name: "Resume same cancellation"
+      name: "Resume cancellation recovery"
     })).toBeTruthy();
     await user.click(within(activity).getByRole("button", {
       name: "Discard cancellation recovery"
@@ -6210,7 +6272,7 @@ describe("NMR workspace credential and signed workflows", () => {
       name: /Confirm cancellation for job:first/
     }));
     await user.click(await screen.findByRole("button", {
-      name: "Stop tracking cancellation"
+      name: "Pause cancellation recovery"
     }));
     await user.click(screen.getByLabelText(/job:second/));
 
@@ -6222,11 +6284,11 @@ describe("NMR workspace credential and signed workflows", () => {
     );
 
     const resume = await screen.findByRole("button", {
-      name: "Resume same cancellation"
+      name: "Resume cancellation recovery"
     }) as HTMLButtonElement;
     expect(resume.disabled).toBe(true);
     const restoredOutcome = screen.getByText(
-      /No longer retrying this cancellation/
+      /Automatic recovery is paused/
     ).closest('[tabindex="-1"]');
     expect(restoredOutcome).not.toBeNull();
   });
@@ -6321,7 +6383,7 @@ describe("NMR workspace credential and signed workflows", () => {
     })).toBeNull();
     expect(within(screen.getByRole("region", {
       name: "Selected Job"
-    })).getByText("Select a job.")).toBeTruthy();
+    })).getByText("No job selected.")).toBeTruthy();
     expect(screen.queryByText(/Job cancelled/)).toBeNull();
     expect(oldReceipt?.isConnected).toBe(false);
     expect(document.activeElement).not.toBe(oldReceipt);
@@ -6361,7 +6423,7 @@ describe("NMR workspace credential and signed workflows", () => {
       name: /Confirm cancellation for job:first/
     }));
     await user.click(await screen.findByRole("button", {
-      name: "Stop tracking cancellation"
+      name: "Pause cancellation recovery"
     }));
     await user.click(screen.getByLabelText(/job:second/));
 
@@ -6373,9 +6435,9 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(document.activeElement).toBe(document.body);
 
     expect(await screen.findByRole("button", {
-      name: "Resume same cancellation"
+      name: "Resume cancellation recovery"
     })).toBeTruthy();
-    expect(screen.getByText(/No longer retrying this cancellation/)).toBeTruthy();
+    expect(screen.getByText(/Automatic recovery is paused/)).toBeTruthy();
     expect(document.activeElement).toBe(document.body);
   });
 
@@ -6409,7 +6471,7 @@ describe("NMR workspace credential and signed workflows", () => {
       name: /Confirm cancellation for job:first/
     }));
     await user.click(await screen.findByRole("button", {
-      name: "Stop tracking cancellation"
+      name: "Pause cancellation recovery"
     }));
     await user.click(screen.getByLabelText(/job:second/));
     await user.click(screen.getByRole("button", {
@@ -6424,7 +6486,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => expect(runJobCancellation).toHaveBeenCalledTimes(2));
     expect(screen.getByRole("button", { name: "Stop waiting" })).toBeTruthy();
     expect(screen.queryByRole("button", {
-      name: "Resume same cancellation"
+      name: "Resume cancellation recovery"
     })).toBeNull();
     expect(
       (screen.getByLabelText("Request and response details") as HTMLTextAreaElement).value
@@ -6464,7 +6526,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
     await user.click(screen.getByRole("button", {
-      name: "Stop tracking cancellation"
+      name: "Pause cancellation recovery"
     }));
     resolveRefresh({
       status: "success",
@@ -6475,7 +6537,7 @@ describe("NMR workspace credential and signed workflows", () => {
     });
 
     await waitFor(() => expect(screen.queryByRole("button", {
-      name: "Resume same cancellation"
+      name: "Resume cancellation recovery"
     })).toBeNull());
   });
 
@@ -6511,11 +6573,11 @@ describe("NMR workspace credential and signed workflows", () => {
     await screen.findByRole("button", { name: "Retry same cancellation" });
 
     await user.click(screen.getByRole("button", {
-      name: "Stop tracking cancellation"
+      name: "Pause cancellation recovery"
     }));
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
     await user.click(screen.getByRole("button", {
-      name: "Resume same cancellation"
+      name: "Resume cancellation recovery"
     }));
     resolveRefresh({
       status: "success",
@@ -6543,7 +6605,7 @@ describe("NMR workspace credential and signed workflows", () => {
       name: "Retry to recover receipt"
     })).toBeTruthy();
     expect(within(activity).getByText(
-      /clears the retained attempt; the Job remains cancelled/
+      /clears the saved attempt. The Job remains cancelled/
     )).toBeTruthy();
     await user.click(within(activity).getByRole("button", {
       name: "Discard receipt recovery"
@@ -6686,7 +6748,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await replaceCredential(user);
 
     expect(screen.queryByRole("button", {
-      name: "Resume same cancellation"
+      name: "Resume cancellation recovery"
     })).toBeNull();
     expect((
       screen.getByLabelText("Request and response details") as HTMLTextAreaElement
@@ -7074,7 +7136,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(await screen.findByRole("button", { name: "Stop waiting" }));
 
     expect(cancellationSignal?.aborted).toBe(true);
-    expect(screen.getByText(/may still have committed/)).toBeTruthy();
+    expect(screen.getByText(/Job may already be cancelled/)).toBeTruthy();
     const retry = screen.getByRole("button", { name: "Retry same cancellation" });
     expect(retry).toBeTruthy();
     expect(document.activeElement).toBe(retry);
@@ -8133,7 +8195,9 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
     await user.click(screen.getByRole("button", { name: "Create job" }));
-    await waitFor(() => expect(screen.getByText("Job create could not be signed.")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(
+      "Job creation could not be prepared. No request was sent."
+    )).toBeTruthy());
     expect(runJobCreate).not.toHaveBeenCalled();
   });
 

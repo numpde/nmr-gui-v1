@@ -114,7 +114,7 @@ export async function runJobCancellation(
     return {
       status: "unconfirmed",
       cause: "timeout",
-      message: "Job cancellation timed out before its response was confirmed."
+      message: "The API may have received the cancellation, but no response was received before the timeout. The Job may already be cancelled."
     };
   }
   if (result.kind === "response-too-large") {
@@ -122,7 +122,7 @@ export async function runJobCancellation(
       status: "unconfirmed",
       cause: "response-too-large",
       httpStatus: result.httpStatus,
-      message: "Job cancellation returned a response larger than the client limit."
+      message: "The cancellation was sent, but the response exceeded the client limit. The Job may already be cancelled."
     };
   }
   if (result.kind === "problem") {
@@ -140,13 +140,13 @@ export async function runJobCancellation(
       cause: "unconfirmed-response",
       httpStatus: result.httpStatus,
       ...problemResponseEvidence(result),
-      message: "The API did not return a definitive Job-cancellation outcome."
+      message: "The cancellation was sent, but the API did not return a definitive outcome. The Job may already be cancelled."
     };
   }
   return {
     status: "unconfirmed",
     cause: "network-error",
-    message: "The Job-cancellation response was not received."
+    message: "The API may have received the cancellation, but the connection failed before a response was received. The Job may already be cancelled."
   };
 }
 
@@ -246,6 +246,6 @@ function malformedSuccess(httpStatus: number): JobCancellationResult {
     status: "unconfirmed",
     cause: "malformed-success",
     httpStatus,
-    message: "Job cancellation returned a response that did not match its contract."
+    message: "The cancellation was sent, but the response did not confirm it. The Job may already be cancelled."
   };
 }

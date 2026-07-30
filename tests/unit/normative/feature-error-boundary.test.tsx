@@ -42,10 +42,10 @@ describe("FeatureErrorBoundary", () => {
     );
 
     expect(screen.getByRole("alert").textContent).toContain(
-      "Result preview stopped rendering."
+      "Result preview could not be displayed."
     );
     expect(screen.getByRole("alert").textContent).toContain(
-      "This part of the page was replaced after an unexpected rendering failure."
+      "An unexpected display error was contained in this part of the page."
     );
     expect(screen.getByRole("alert").textContent).not.toContain("Renderer failed");
     expect(screen.getByText("outside sibling")).toBeTruthy();
@@ -131,6 +131,6 @@ describe("FeatureErrorBoundary", () => {
     await user.click(screen.getByRole("button", { name: "Fail view" }));
     expect(screen.getByRole("status", { name: "Owner count" }).textContent)
       .toBe("1");
-    expect(screen.getByText("Owned view stopped rendering.")).toBeTruthy();
+    expect(screen.getByText("Owned view could not be displayed.")).toBeTruthy();
   });
 });

@@ -305,7 +305,7 @@ export function recordJobCancellationResult(
     ...cancellationAttempt(state),
     status: "unconfirmed",
     message:
-      "Cancellation is unconfirmed. The request may have committed, but its response could not be verified. Retry the same cancellation."
+      "The response did not confirm cancellation. The Job may already be cancelled. Retry the same cancellation."
   };
 }
 
@@ -317,8 +317,8 @@ export function recordJobCancellationPortFailure(
     status: "unconfirmed",
     message:
       state.resume === "unconfirmed"
-        ? "The earlier cancellation remains unconfirmed. Its retry transport failed after request handoff."
-        : "Cancellation is unconfirmed. Retry the same cancellation."
+        ? "The earlier cancellation remains unconfirmed. The API may have received its retry, but no outcome was received."
+        : "The API may have received the cancellation, but no outcome was received. The Job may already be cancelled. Retry the same cancellation."
   };
 }
 
@@ -331,7 +331,7 @@ export function stopWaitingForJobCancellation(
     message:
       state.resume === "unconfirmed"
         ? "Stopped waiting for the retry. The earlier cancellation remains unconfirmed."
-        : "Stopped waiting locally. The cancellation may still have committed; retry the same cancellation to resolve it."
+        : "Stopped waiting. The Job may already be cancelled. Retry the same cancellation to resolve it."
   };
 }
 
@@ -345,7 +345,7 @@ export function stopTrackingJobCancellation(
     ...cancellationAttempt(state),
     status: "not-tracked",
     message:
-      "No longer retrying this cancellation. It may still have committed; refresh Jobs before acting on its state."
+      "Automatic recovery is paused. The Job may already be cancelled. Refresh jobs before acting on its state."
   };
 }
 
@@ -418,7 +418,7 @@ export function resetJobCancellationForContextChange(
           ...cancellationAttempt(state),
           status: "unconfirmed",
           message:
-            "The earlier cancellation remains unconfirmed. Restore its request context before retrying."
+            "The earlier cancellation remains unconfirmed. Restore the request context before retrying the same cancellation."
         }
       : { status: "idle" };
   }
@@ -428,8 +428,8 @@ export function resetJobCancellationForContextChange(
     status: "unconfirmed",
     message:
       state.resume === "unconfirmed"
-        ? "The earlier cancellation remains unconfirmed because its retry was interrupted. Restore its request context before retrying."
-        : "Cancellation is unconfirmed because its response was interrupted. Retry against the same API origin."
+        ? "The earlier cancellation remains unconfirmed. Its retry was interrupted when the request context changed. The Job may already be cancelled. Restore the request context before retrying the same cancellation."
+        : "The request context changed before a cancellation outcome was received. The Job may already be cancelled. Restore the request context before retrying the same cancellation."
   };
 }
 
