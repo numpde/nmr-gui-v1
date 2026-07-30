@@ -10,12 +10,15 @@ const ANALYSIS_RESULT_LIST_CURSOR_CONTRACT =
   requirePublicStringSchemaContract("AnalysisResultListCursorToken");
 const ANALYSIS_PROVIDER_LIST_CURSOR_CONTRACT =
   requirePublicStringSchemaContract("AnalysisProviderListCursorToken");
+const EXECUTION_ATTEMPT_LIST_CURSOR_CONTRACT =
+  requirePublicStringSchemaContract("ExecutionAttemptListCursorToken");
 
 declare const JOB_LIST_CURSOR_TYPE: unique symbol;
 declare const PROJECT_LIST_CURSOR_TYPE: unique symbol;
 declare const ANALYSIS_KIND_LIST_CURSOR_TYPE: unique symbol;
 declare const ANALYSIS_RESULT_LIST_CURSOR_TYPE: unique symbol;
 declare const ANALYSIS_PROVIDER_LIST_CURSOR_TYPE: unique symbol;
+declare const EXECUTION_ATTEMPT_LIST_CURSOR_TYPE: unique symbol;
 
 export type JobListCursorToken = string & {
   readonly [JOB_LIST_CURSOR_TYPE]: true;
@@ -31,6 +34,9 @@ export type AnalysisResultListCursorToken = string & {
 };
 export type AnalysisProviderListCursorToken = string & {
   readonly [ANALYSIS_PROVIDER_LIST_CURSOR_TYPE]: true;
+};
+export type ExecutionAttemptListCursorToken = string & {
+  readonly [EXECUTION_ATTEMPT_LIST_CURSOR_TYPE]: true;
 };
 
 export function isJobListCursorToken(
@@ -91,4 +97,16 @@ export function isAnalysisProviderListCursorTokenOrNull(
   value: unknown
 ): value is AnalysisProviderListCursorToken | null {
   return value === null || isAnalysisProviderListCursorToken(value);
+}
+
+export function isExecutionAttemptListCursorToken(
+  value: unknown
+): value is ExecutionAttemptListCursorToken {
+  return EXECUTION_ATTEMPT_LIST_CURSOR_CONTRACT.matches(value);
+}
+
+export function isExecutionAttemptListCursorTokenOrNull(
+  value: unknown
+): value is ExecutionAttemptListCursorToken | null {
+  return value === null || isExecutionAttemptListCursorToken(value);
 }

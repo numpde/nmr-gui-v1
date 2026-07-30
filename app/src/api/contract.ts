@@ -14,11 +14,13 @@ import {
   isAnalysisKindListCursorToken,
   isAnalysisProviderListCursorToken,
   isAnalysisResultListCursorToken,
+  isExecutionAttemptListCursorToken,
   isJobListCursorToken,
   isProjectListCursorToken,
   type AnalysisKindListCursorToken,
   type AnalysisProviderListCursorToken,
   type AnalysisResultListCursorToken,
+  type ExecutionAttemptListCursorToken,
   type JobListCursorToken,
   type ProjectListCursorToken
 } from "./list-cursor-token";
@@ -102,6 +104,8 @@ const JOB_ANALYSIS_RESULT_LIST_PATH_TEMPLATE =
   "/v1/jobs/{job_ref}/analysis-results";
 const JOB_ANALYSIS_RESULT_READ_PATH_TEMPLATE =
   "/v1/jobs/{job_ref}/analysis-results/{analysis_result_ref}";
+const JOB_EXECUTION_ATTEMPT_LIST_PATH_TEMPLATE =
+  "/v1/jobs/{job_ref}/execution-attempts";
 const JOB_CREATE_REQUEST_SCHEMA = "JobCreateRequestV1";
 const JOB_SPECIFICATION_SCHEMA = "JobSpecificationV1";
 const JOB_CREATE_RESPONSE_SCHEMA = "JobCreateResponseV1";
@@ -140,6 +144,13 @@ const JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA =
   "JobAnalysisResultReadResponseV1";
 const JOB_ANALYSIS_RESULT_READ_REQUEST_SCHEMA =
   "JobAnalysisResultReadRequestV1";
+const JOB_EXECUTION_ATTEMPT_LIST_REQUEST_SCHEMA =
+  "JobExecutionAttemptListRequestV1";
+const JOB_EXECUTION_ATTEMPT_LIST_RESPONSE_SCHEMA =
+  "JobExecutionAttemptListResponseV1";
+const EXECUTION_ATTEMPT_LIST_ITEM_SCHEMA = "ExecutionAttemptListItemV1";
+const PROVIDER_EXECUTION_CONDITION_SCHEMA = "ProviderExecutionConditionV1";
+const PROVIDER_EXECUTION_FAILURE_SCHEMA = "ProviderExecutionFailureV1";
 const JOB_CREATE_REQUEST_KEYS = [
   "job_ref",
   "operation_ref",
@@ -338,6 +349,42 @@ export const JOB_ANALYSIS_RESULT_READ_RESPONSE_KEYS = Object.freeze([
   "created_at",
   "canonical_result_base64"
 ] as const);
+export const JOB_EXECUTION_ATTEMPT_LIST_RESPONSE_SCHEMA_ID =
+  requirePublicComponentSchemaId(JOB_EXECUTION_ATTEMPT_LIST_RESPONSE_SCHEMA);
+export const JOB_EXECUTION_ATTEMPT_LIST_RESPONSE_KEYS = Object.freeze([
+  "schema_id",
+  "job_ref",
+  "attempts",
+  "next_cursor"
+] as const);
+export const EXECUTION_ATTEMPT_LIST_ITEM_REQUIRED_KEYS = Object.freeze([
+  "execution_attempt_ref",
+  "provider_ref",
+  "state",
+  "started_at",
+  "updated_at",
+  "provider_condition"
+] as const);
+export const EXECUTION_ATTEMPT_LIST_ITEM_KEYS = Object.freeze([
+  ...EXECUTION_ATTEMPT_LIST_ITEM_REQUIRED_KEYS,
+  "provider_failure"
+] as const);
+export const PROVIDER_EXECUTION_CONDITION_KEYS = Object.freeze([
+  "code",
+  "observed_at"
+] as const);
+export const PROVIDER_EXECUTION_FAILURE_KEYS = Object.freeze([
+  "code",
+  "message"
+] as const);
+const JOB_EXECUTION_ATTEMPT_LIST_PAGINATION = requireListPaginationContract(
+  JOB_EXECUTION_ATTEMPT_LIST_PATH_TEMPLATE,
+  "job-execution-attempt-list"
+);
+export const JOB_EXECUTION_ATTEMPT_LIST_MAX_ITEMS =
+  JOB_EXECUTION_ATTEMPT_LIST_PAGINATION.maxItems;
+export const JOB_EXECUTION_ATTEMPT_LIST_DEFAULT_LIMIT =
+  JOB_EXECUTION_ATTEMPT_LIST_PAGINATION.defaultLimit;
 const CONTENT_DIGEST_PARAMETER_REF =
   "#/components/parameters/ContentDigestHeader";
 type ApiOperation<Method extends "GET" | "PATCH" | "POST" | "PUT"> = Readonly<{
@@ -540,6 +587,14 @@ export function getJobAnalysisResultListOperation(): ApiOperation<"GET"> {
     "GET",
     JOB_ANALYSIS_RESULT_LIST_PATH_TEMPLATE,
     JOB_ANALYSIS_RESULT_LIST_CONTRACT_OPERATION
+  );
+}
+
+export function getJobExecutionAttemptListOperation(): ApiOperation<"GET"> {
+  return jsonApiOperation(
+    "GET",
+    JOB_EXECUTION_ATTEMPT_LIST_PATH_TEMPLATE,
+    JOB_EXECUTION_ATTEMPT_LIST_CONTRACT_OPERATION
   );
 }
 
@@ -1120,6 +1175,74 @@ function admitJobAnalysisResultReadContractOperation(): AdmittedPublicApiOperati
   ) {
     throw new Error(
       "API contract job-analysis-result-read operation and schema must keep the reviewed shape."
+    );
+  }
+  return admitPublicApiOperation(operation);
+}
+
+function admitJobExecutionAttemptListContractOperation(): AdmittedPublicApiOperation {
+  const operation = getContractGetOperation(
+    JOB_EXECUTION_ATTEMPT_LIST_PATH_TEMPLATE,
+    "job-execution-attempt-list"
+  );
+  assertDiscoveryGetOperation(operation, "job-execution-attempt-list");
+  if (
+    operation["x-nmr-route-name"] !== "job_execution_attempt_list" ||
+    operation["x-nmr-request-schema-id"] !==
+      requirePublicComponentSchemaId(JOB_EXECUTION_ATTEMPT_LIST_REQUEST_SCHEMA) ||
+    operation["x-nmr-response-schema-id"] !==
+      JOB_EXECUTION_ATTEMPT_LIST_RESPONSE_SCHEMA_ID ||
+    !hasRequiredPathParameterSchemaRef(
+      operation.parameters,
+      "job_ref",
+      "JobRef"
+    ) ||
+    !hasOptionalIntegerQueryParameter(
+      operation.parameters,
+      "limit",
+      1,
+      JOB_EXECUTION_ATTEMPT_LIST_MAX_ITEMS,
+      JOB_EXECUTION_ATTEMPT_LIST_DEFAULT_LIMIT
+    ) ||
+    !hasOptionalQueryParameter(operation.parameters, "cursor") ||
+    !hasCursorTokenQuerySchemaRef(
+      operation.parameters,
+      "ExecutionAttemptListCursorToken"
+    ) ||
+    !hasExecutionAttemptListRequestSchema() ||
+    !hasStandardJsonSuccessResponse(
+      operation,
+      "200",
+      JOB_EXECUTION_ATTEMPT_LIST_RESPONSE_SCHEMA
+    ) ||
+    !hasSchemaIdConst(
+      JOB_EXECUTION_ATTEMPT_LIST_RESPONSE_SCHEMA,
+      JOB_EXECUTION_ATTEMPT_LIST_RESPONSE_SCHEMA_ID
+    ) ||
+    !hasClosedObjectSchema(
+      JOB_EXECUTION_ATTEMPT_LIST_RESPONSE_SCHEMA,
+      JOB_EXECUTION_ATTEMPT_LIST_RESPONSE_KEYS
+    ) ||
+    !hasPropertySchemaRef(
+      JOB_EXECUTION_ATTEMPT_LIST_RESPONSE_SCHEMA,
+      "job_ref",
+      "JobRef"
+    ) ||
+    !hasArrayItemSchema(
+      JOB_EXECUTION_ATTEMPT_LIST_RESPONSE_SCHEMA,
+      "attempts",
+      EXECUTION_ATTEMPT_LIST_ITEM_SCHEMA,
+      JOB_EXECUTION_ATTEMPT_LIST_MAX_ITEMS
+    ) ||
+    !hasNullablePropertySchemaRef(
+      JOB_EXECUTION_ATTEMPT_LIST_RESPONSE_SCHEMA,
+      "next_cursor",
+      "ExecutionAttemptListCursorToken"
+    ) ||
+    !hasExecutionAttemptItemSchema()
+  ) {
+    throw new Error(
+      "API contract job-execution-attempt-list operation and schemas must keep the reviewed shapes."
     );
   }
   return admitPublicApiOperation(operation);
@@ -1716,6 +1839,10 @@ function getAnalysisProviderListContractOperation(): PublicApiOperation {
 
 function getJobAnalysisResultListContractOperation(): PublicApiOperation {
   return JOB_ANALYSIS_RESULT_LIST_CONTRACT_OPERATION.operation;
+}
+
+function getJobExecutionAttemptListContractOperation(): PublicApiOperation {
+  return JOB_EXECUTION_ATTEMPT_LIST_CONTRACT_OPERATION.operation;
 }
 
 function getJobAnalysisResultReadContractOperation(): PublicApiOperation {
@@ -2438,6 +2565,68 @@ export function parseJobAnalysisResultListRequestUrl(
   return { jobRef, ...parsed.pagination };
 }
 
+export type JobExecutionAttemptListQuery = {
+  jobRef: JobRef;
+  limit?: number;
+  cursor?: ExecutionAttemptListCursorToken;
+};
+
+export function buildJobExecutionAttemptListPath(
+  query: JobExecutionAttemptListQuery
+): `/${string}` {
+  const operation = getJobExecutionAttemptListContractOperation();
+  const jobRef = requireJobRef("Job reference", query.jobRef);
+  const path = JOB_EXECUTION_ATTEMPT_LIST_PATH_TEMPLATE.replace(
+    "{job_ref}",
+    jobRef
+  );
+  return buildOptionalListQueryPath(
+    path,
+    operation,
+    [],
+    {
+      ...(query.limit === undefined ? {} : { limit: query.limit }),
+      ...(query.cursor === undefined ? {} : { cursor: query.cursor })
+    },
+    isExecutionAttemptListCursorToken,
+    "Job-execution-attempt-list"
+  );
+}
+
+export type ParsedJobExecutionAttemptListRequest = Readonly<{
+  jobRef: JobRef;
+  limit: number;
+  cursor?: ExecutionAttemptListCursorToken;
+}>;
+
+export function parseJobExecutionAttemptListRequestUrl(
+  url: string
+): ParsedJobExecutionAttemptListRequest {
+  const operation = getJobExecutionAttemptListContractOperation();
+  const parsedUrl = new URL(url);
+  const jobRef = parseLiteralPathParameter(
+    parsedUrl.pathname,
+    JOB_EXECUTION_ATTEMPT_LIST_PATH_TEMPLATE,
+    "{job_ref}",
+    isJobRef
+  );
+  if (jobRef === undefined) {
+    throw new Error(
+      "Signed Job-execution-attempt-list request must contain one valid literal job_ref path scope."
+    );
+  }
+  const parsed = parseListRequestUrl(url, {
+    expectedPath: parsedUrl.pathname,
+    operation,
+    allowedNames: ["limit", "cursor"],
+    defaultLimit: JOB_EXECUTION_ATTEMPT_LIST_DEFAULT_LIMIT,
+    maxItems: JOB_EXECUTION_ATTEMPT_LIST_MAX_ITEMS,
+    isCursor: isExecutionAttemptListCursorToken,
+    label: "Job-execution-attempt-list"
+  });
+  return { jobRef, ...parsed.pagination };
+}
+
 export type JobAnalysisResultReadPath = {
   jobRef: JobRef;
   analysisResultRef: AnalysisResultRef;
@@ -2981,6 +3170,19 @@ function hasClosedObjectSchema(
   return hasSameStringSet(Object.keys(schema.properties), requiredKeys);
 }
 
+function hasClosedObjectSchemaWithOptionalProperties(
+  name: string,
+  requiredKeys: readonly string[],
+  propertyKeys: readonly string[]
+): boolean {
+  const schema = PUBLIC_CONTRACT_SOURCE.getSchema(name);
+  return schema?.type === "object" &&
+    schema.additionalProperties === false &&
+    hasSameStringSet(schema.required, requiredKeys) &&
+    isRecord(schema.properties) &&
+    hasSameStringSet(Object.keys(schema.properties), propertyKeys);
+}
+
 function hasSchemaIdConst(
   name: string,
   schemaId: string,
@@ -3235,6 +3437,175 @@ function hasAnalysisResultItemSchema(): boolean {
   );
 }
 
+function hasExecutionAttemptListRequestSchema(): boolean {
+  return hasClosedObjectSchemaWithOptionalProperties(
+    JOB_EXECUTION_ATTEMPT_LIST_REQUEST_SCHEMA,
+    ["job_ref"],
+    ["job_ref", "limit", "cursor"]
+  ) && hasPropertySchemaRef(
+    JOB_EXECUTION_ATTEMPT_LIST_REQUEST_SCHEMA,
+    "job_ref",
+    "JobRef"
+  ) && hasIntegerPropertyBounds(
+    JOB_EXECUTION_ATTEMPT_LIST_REQUEST_SCHEMA,
+    "limit",
+    1,
+    JOB_EXECUTION_ATTEMPT_LIST_MAX_ITEMS,
+    JOB_EXECUTION_ATTEMPT_LIST_DEFAULT_LIMIT
+  ) && hasPropertySchemaRef(
+    JOB_EXECUTION_ATTEMPT_LIST_REQUEST_SCHEMA,
+    "cursor",
+    "ExecutionAttemptListCursorToken"
+  );
+}
+
+function hasExecutionAttemptItemSchema(): boolean {
+  const state = getPropertySchema(EXECUTION_ATTEMPT_LIST_ITEM_SCHEMA, "state");
+  return hasClosedObjectSchemaWithOptionalProperties(
+    EXECUTION_ATTEMPT_LIST_ITEM_SCHEMA,
+    EXECUTION_ATTEMPT_LIST_ITEM_REQUIRED_KEYS,
+    EXECUTION_ATTEMPT_LIST_ITEM_KEYS
+  ) && hasPropertySchemaRef(
+    EXECUTION_ATTEMPT_LIST_ITEM_SCHEMA,
+    "execution_attempt_ref",
+    "ExecutionAttemptRef"
+  ) && hasPropertySchemaRef(
+    EXECUTION_ATTEMPT_LIST_ITEM_SCHEMA,
+    "provider_ref",
+    "ProviderRef"
+  ) && isRecord(state) && state.type === "string" &&
+    hasSameStringSet(state.enum, ["in_progress", "succeeded", "failed"]) &&
+    hasPropertySchemaRef(
+      EXECUTION_ATTEMPT_LIST_ITEM_SCHEMA,
+      "started_at",
+      "PublicDateTime"
+    ) && hasPropertySchemaRef(
+      EXECUTION_ATTEMPT_LIST_ITEM_SCHEMA,
+      "updated_at",
+      "PublicDateTime"
+    ) && hasNullablePropertySchemaRef(
+      EXECUTION_ATTEMPT_LIST_ITEM_SCHEMA,
+      "provider_condition",
+      PROVIDER_EXECUTION_CONDITION_SCHEMA
+    ) && hasPropertySchemaRef(
+      EXECUTION_ATTEMPT_LIST_ITEM_SCHEMA,
+      "provider_failure",
+      PROVIDER_EXECUTION_FAILURE_SCHEMA
+    ) && hasExecutionAttemptNestedSchemas() &&
+    hasExecutionAttemptCrossFieldRules();
+}
+
+function hasExecutionAttemptNestedSchemas(): boolean {
+  return hasClosedObjectSchema(
+    PROVIDER_EXECUTION_CONDITION_SCHEMA,
+    PROVIDER_EXECUTION_CONDITION_KEYS
+  ) && hasPropertySchemaRef(
+    PROVIDER_EXECUTION_CONDITION_SCHEMA,
+    "code",
+    "ExecutionAttemptConditionCode"
+  ) && hasPropertySchemaRef(
+    PROVIDER_EXECUTION_CONDITION_SCHEMA,
+    "observed_at",
+    "PublicDateTime"
+  ) && hasClosedObjectSchema(
+    PROVIDER_EXECUTION_FAILURE_SCHEMA,
+    PROVIDER_EXECUTION_FAILURE_KEYS
+  ) && hasPropertySchemaRef(
+    PROVIDER_EXECUTION_FAILURE_SCHEMA,
+    "code",
+    "ExecutionAttemptFailureCode"
+  ) && hasPropertySchemaRef(
+    PROVIDER_EXECUTION_FAILURE_SCHEMA,
+    "message",
+    "ExecutionAttemptFailureMessage"
+  ) && hasStringSchemaContract("ExecutionAttemptRef", "pattern-only") &&
+    hasPatternStringMaxLength("ExecutionAttemptConditionCode", 128) &&
+    hasPatternStringMaxLength("ExecutionAttemptFailureCode", 128) &&
+    hasExecutionAttemptFailureMessageSchema() &&
+    hasProviderRefSchemaContract();
+}
+
+function hasPatternStringMaxLength(name: string, maxLength: number): boolean {
+  try {
+    const contract = readPublicStringSchemaContract(
+      PUBLIC_CONTRACT_SOURCE.getSchema(name),
+      `API contract ${name}`
+    );
+    return contract.minLength === undefined &&
+      contract.maxLength === maxLength;
+  } catch {
+    return false;
+  }
+}
+
+function hasExecutionAttemptFailureMessageSchema(): boolean {
+  try {
+    const contract = requireBoundedPublicStringExclusionContract(
+      "ExecutionAttemptFailureMessage"
+    );
+    return contract.minLength === 1 && contract.maxLength === 1024;
+  } catch {
+    return false;
+  }
+}
+
+function hasExecutionAttemptCrossFieldRules(): boolean {
+  const schema = PUBLIC_CONTRACT_SOURCE.getSchema(
+    EXECUTION_ATTEMPT_LIST_ITEM_SCHEMA
+  );
+  const terminalRule = Array.isArray(schema?.allOf) && schema.allOf.length === 1
+    ? schema.allOf[0]
+    : undefined;
+  const stateRules = Array.isArray(schema?.oneOf) ? schema.oneOf : [];
+  return hasTerminalAttemptConditionRule(terminalRule) &&
+    stateRules.length === 2 &&
+    stateRules.some(hasFailedAttemptRule) &&
+    stateRules.some(hasNonFailedAttemptRule);
+}
+
+function hasTerminalAttemptConditionRule(value: unknown): boolean {
+  if (!isRecord(value) || !hasExactKeys(value, ["if", "then"]) ||
+      !isRecord(value.if) || !hasExactKeys(value.if, ["properties"]) ||
+      !isRecord(value.then) || !hasExactKeys(value.then, ["properties"])) {
+    return false;
+  }
+  const ifProperties = value.if.properties;
+  const thenProperties = value.then.properties;
+  const state = isRecord(ifProperties) ? ifProperties.state : undefined;
+  const condition = isRecord(thenProperties)
+    ? thenProperties.provider_condition
+    : undefined;
+  return isRecord(ifProperties) && hasExactKeys(ifProperties, ["state"]) &&
+    isRecord(thenProperties) &&
+    hasExactKeys(thenProperties, ["provider_condition"]) &&
+    isRecord(state) && hasExactKeys(state, ["not"]) &&
+    isRecord(state.not) && hasExactKeys(state.not, ["enum"]) &&
+    hasSameStringSet(state.not.enum, ["in_progress"]) &&
+    isRecord(condition) && hasExactKeys(condition, ["type"]) &&
+    condition.type === "null";
+}
+
+function hasFailedAttemptRule(value: unknown): boolean {
+  if (!isRecord(value) || !hasExactKeys(value, ["properties", "required"]) ||
+      !isRecord(value.properties) ||
+      !hasExactKeys(value.properties, ["state"])) return false;
+  const state = value.properties.state;
+  return isRecord(state) && hasExactKeys(state, ["const"]) &&
+    state.const === "failed" &&
+    hasSameStringSet(value.required, ["provider_failure"]);
+}
+
+function hasNonFailedAttemptRule(value: unknown): boolean {
+  if (!isRecord(value) || !hasExactKeys(value, ["not", "properties"]) ||
+      !isRecord(value.not) || !hasExactKeys(value.not, ["required"]) ||
+      !isRecord(value.properties) ||
+      !hasExactKeys(value.properties, ["state"])) return false;
+  const state = value.properties.state;
+  return hasSameStringSet(value.not.required, ["provider_failure"]) &&
+    isRecord(state) && hasExactKeys(state, ["enum"]) &&
+    hasSameStringSet(state.enum, ["in_progress", "succeeded"]);
+}
+
 function hasAnalysisResultReadResponseSchema(): boolean {
   return (
     hasFingerprintSchemaContract() &&
@@ -3376,6 +3747,8 @@ const JOB_PROVIDER_SELECTION_UPDATE_CONTRACT =
   admitJobProviderSelectionUpdateContractOperation();
 const JOB_ANALYSIS_RESULT_LIST_CONTRACT_OPERATION =
   admitJobAnalysisResultListContractOperation();
+const JOB_EXECUTION_ATTEMPT_LIST_CONTRACT_OPERATION =
+  admitJobExecutionAttemptListContractOperation();
 const JOB_ANALYSIS_RESULT_READ_CONTRACT_OPERATION =
   admitJobAnalysisResultReadContractOperation();
 const JOB_CREATE_CONTRACT = admitJobCreateContractOperation();

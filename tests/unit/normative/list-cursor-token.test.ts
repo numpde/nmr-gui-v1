@@ -3,10 +3,12 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   isAnalysisKindListCursorToken,
   isAnalysisResultListCursorToken,
+  isExecutionAttemptListCursorToken,
   isJobListCursorToken,
   isProjectListCursorToken,
   type AnalysisKindListCursorToken,
   type AnalysisResultListCursorToken,
+  type ExecutionAttemptListCursorToken,
   type JobListCursorToken,
   type ProjectListCursorToken
 } from "../../../src/api/list-cursor-token";
@@ -16,7 +18,8 @@ describe("list cursor tokens", () => {
     isJobListCursorToken,
     isProjectListCursorToken,
     isAnalysisKindListCursorToken,
-    isAnalysisResultListCursorToken
+    isAnalysisResultListCursorToken,
+    isExecutionAttemptListCursorToken
   ];
 
   it("admits the same canonical base64url wire syntax", () => {
@@ -48,5 +51,9 @@ describe("list cursor tokens", () => {
       .not.toEqualTypeOf<AnalysisResultListCursorToken>();
     expectTypeOf<AnalysisKindListCursorToken>()
       .not.toEqualTypeOf<AnalysisResultListCursorToken>();
+    expectTypeOf<ExecutionAttemptListCursorToken>()
+      .not.toEqualTypeOf<AnalysisResultListCursorToken>();
+    expectTypeOf<ExecutionAttemptListCursorToken>()
+      .not.toEqualTypeOf<JobListCursorToken>();
   });
 });
