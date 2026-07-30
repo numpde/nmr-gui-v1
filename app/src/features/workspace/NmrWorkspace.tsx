@@ -4513,6 +4513,12 @@ function WorkspaceControls({
     selectedDescriptionRecovery ?? selectedNonRecoveryDescriptionUpdate;
   const canResumeDescriptionTracking =
     selectedDescriptionRecovery?.status === "not-tracked";
+  const showJobProviderSelection =
+    selectedJobState !== undefined ||
+    jobProviderSelection.status !== "idle" ||
+    jobProviderSelectionRecovery !== null;
+  const showJobLifecycle =
+    selectedJobState !== undefined || jobCancellation.status !== "idle";
   const jobListRefresh = jobListRefreshAdmission(
     jobList,
     jobDescriptionUpdate,
@@ -4907,6 +4913,8 @@ function WorkspaceControls({
           onLoadMore={onLoadMoreJobs}
           onRetry={onRunJobList}
         />
+      </section>
+      <section className="workspace-panel" aria-label="Selected Job">
         {descriptionRecovery !== null &&
         selectedDescriptionRecovery === null ? (
           <JobDescriptionRecoveryPanel
@@ -4942,40 +4950,44 @@ function WorkspaceControls({
             onRead={onReadSelectedJob}
           />
         )}
-        <JobProviderSelectionPanel
-          state={jobProviderSelection}
-          recovery={jobProviderSelectionRecovery}
-          scope={currentJobScope}
-          availableProviders={availableJobProviders}
-          updatesBlocked={jobProviderSelectionRecovery !== null}
-          onRead={onReadJobProviderSelection}
-          onBeginEdit={onBeginJobProviderSelectionEdit}
-          onSetDraft={onSetJobProviderSelectionDraft}
-          onPreview={onPreviewJobProviderSelection}
-          onCancelEdit={onCancelJobProviderSelectionEdit}
-          onConfirm={onConfirmJobProviderSelection}
-        />
-        <JobLifecyclePanels
-          selectedJob={selectedJobState}
-          state={jobCancellation}
-          beginTarget={jobCancellationTarget}
-          confirmationAllowed={jobCancellationConfirmable}
-          retryBlock={cancellationRetryBlock}
-          currentApiOrigin={apiOrigin}
-          currentPrincipalRef={currentPrincipalRef}
-          cancellationLifecycleCancelled={cancellationLifecycleCancelled}
-          credentialImportOpen={credentialImportOpen}
-          onBegin={onBeginJobCancellation}
-          onKeep={onKeepSelectedJob}
-          onConfirm={onConfirmJobCancellation}
-          onRetry={onRetryJobCancellation}
-          onCancelPreparation={onCancelJobCancellationPreparation}
-          onStopWaiting={onStopWaitingForJobCancellation}
-          onStopTracking={onStopTrackingJobCancellation}
-          onDiscardReceiptRecovery={onDiscardJobCancellationReceiptRecovery}
-          onResumeTracking={onResumeTrackingJobCancellation}
-          onDiscardRecovery={onDiscardJobCancellationRecovery}
-        />
+        {showJobProviderSelection ? (
+          <JobProviderSelectionPanel
+            state={jobProviderSelection}
+            recovery={jobProviderSelectionRecovery}
+            selection={selectedJobResourceSelection}
+            availableProviders={availableJobProviders}
+            updatesBlocked={jobProviderSelectionRecovery !== null}
+            onRead={onReadJobProviderSelection}
+            onBeginEdit={onBeginJobProviderSelectionEdit}
+            onSetDraft={onSetJobProviderSelectionDraft}
+            onPreview={onPreviewJobProviderSelection}
+            onCancelEdit={onCancelJobProviderSelectionEdit}
+            onConfirm={onConfirmJobProviderSelection}
+          />
+        ) : null}
+        {showJobLifecycle ? (
+          <JobLifecyclePanels
+            selectedJob={selectedJobState}
+            state={jobCancellation}
+            beginTarget={jobCancellationTarget}
+            confirmationAllowed={jobCancellationConfirmable}
+            retryBlock={cancellationRetryBlock}
+            currentApiOrigin={apiOrigin}
+            currentPrincipalRef={currentPrincipalRef}
+            cancellationLifecycleCancelled={cancellationLifecycleCancelled}
+            credentialImportOpen={credentialImportOpen}
+            onBegin={onBeginJobCancellation}
+            onKeep={onKeepSelectedJob}
+            onConfirm={onConfirmJobCancellation}
+            onRetry={onRetryJobCancellation}
+            onCancelPreparation={onCancelJobCancellationPreparation}
+            onStopWaiting={onStopWaitingForJobCancellation}
+            onStopTracking={onStopTrackingJobCancellation}
+            onDiscardReceiptRecovery={onDiscardJobCancellationReceiptRecovery}
+            onResumeTracking={onResumeTrackingJobCancellation}
+            onDiscardRecovery={onDiscardJobCancellationRecovery}
+          />
+        ) : null}
       </section>
       <ExecutionAttemptsPanel
         {...selectedJobResourceSelection}
