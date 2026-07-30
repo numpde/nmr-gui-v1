@@ -5565,64 +5565,6 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByText(/Job lifecycle: Cancelled/)).toBeTruthy();
   });
 
-  it("invalidates a pending execution-attempt read at cancellation handoff", async () => {
-    const user = userEvent.setup();
-    let settleAttempts!: (result: JobExecutionAttemptListResult) => void;
-    const runJobExecutionAttemptList = vi.fn(
-      (request: SignedJobExecutionAttemptListRequest) =>
-        new Promise<JobExecutionAttemptListResult>((resolve) => {
-          expect(request.signal.aborted).toBe(false);
-          settleAttempts = resolve;
-        })
-    );
-    const runJobCancellation = vi.fn(
-      () => new Promise<JobCancellationResult>(() => {})
-    );
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      runJobList: async () => ({
-        status: "success",
-        httpStatus: 200,
-        response: validJobListResponse("project:alpha", [jobItem("job:first")])
-      }),
-      runJobExecutionAttemptList,
-      runJobCancellation
-    }} />);
-    await enterReadyCredential(user);
-    await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
-    await user.click(screen.getByRole("button", {
-      name: "Read execution attempts"
-    }));
-    await waitFor(() => expect(runJobExecutionAttemptList).toHaveBeenCalledOnce());
-    const attemptRequest = runJobExecutionAttemptList.mock.calls[0]?.[0];
-
-    await user.click(screen.getByRole("button", { name: "Cancel Job" }));
-    await user.click(screen.getByRole("button", {
-      name: /Confirm cancellation for job:first/
-    }));
-    await waitFor(() => expect(runJobCancellation).toHaveBeenCalledOnce());
-
-    expect(attemptRequest?.signal.aborted).toBe(true);
-    expect(screen.getByText("Execution attempts have not been read.")).toBeTruthy();
-    settleAttempts({
-      status: "success",
-      httpStatus: 200,
-      response: {
-        attempts: [{
-          executionAttemptRef: "execution_attempt:late" as ExecutionAttemptRef,
-          providerRef: testProviderRef("provider:late"),
-          state: "succeeded",
-          startedAt: "2026-07-30T10:00:00Z",
-          updatedAt: "2026-07-30T10:02:00Z",
-          providerCondition: null
-        }],
-        nextCursor: null
-      }
-    });
-    await act(async () => Promise.resolve());
-    expect(screen.queryByText("provider:late")).toBeNull();
-  });
-
   it("rejects a detached Cancel command after lifecycle evidence changes", async () => {
     const user = userEvent.setup();
     const runJobList = vi

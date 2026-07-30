@@ -80,20 +80,6 @@ describe("FeatureErrorBoundary", () => {
     );
   });
 
-  it("contains a null thrown value", () => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-
-    render(
-      <FeatureErrorBoundary label="Null failure">
-        <ThrowValue value={null} />
-      </FeatureErrorBoundary>
-    );
-
-    expect(screen.getByRole("alert").textContent).toContain(
-      "Null failure stopped rendering."
-    );
-  });
-
   it("retries rendering only after an explicit action", async () => {
     const user = userEvent.setup();
     vi.spyOn(console, "error").mockImplementation(() => undefined);

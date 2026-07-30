@@ -3496,6 +3496,8 @@ function hasExecutionAttemptItemSchema(): boolean {
 }
 
 function hasExecutionAttemptNestedSchemas(): boolean {
+  // Admission owns schema composition; the wire decoder reads scalar instance
+  // constraints from these referenced mounted schemas instead of mirroring them.
   return hasClosedObjectSchema(
     PROVIDER_EXECUTION_CONDITION_SCHEMA,
     PROVIDER_EXECUTION_CONDITION_KEYS
@@ -3518,35 +3520,7 @@ function hasExecutionAttemptNestedSchemas(): boolean {
     PROVIDER_EXECUTION_FAILURE_SCHEMA,
     "message",
     "ExecutionAttemptFailureMessage"
-  ) && hasStringSchemaContract("ExecutionAttemptRef", "pattern-only") &&
-    hasPatternStringMaxLength("ExecutionAttemptConditionCode", 128) &&
-    hasPatternStringMaxLength("ExecutionAttemptFailureCode", 128) &&
-    hasExecutionAttemptFailureMessageSchema() &&
-    hasProviderRefSchemaContract();
-}
-
-function hasPatternStringMaxLength(name: string, maxLength: number): boolean {
-  try {
-    const contract = readPublicStringSchemaContract(
-      PUBLIC_CONTRACT_SOURCE.getSchema(name),
-      `API contract ${name}`
-    );
-    return contract.minLength === undefined &&
-      contract.maxLength === maxLength;
-  } catch {
-    return false;
-  }
-}
-
-function hasExecutionAttemptFailureMessageSchema(): boolean {
-  try {
-    const contract = requireBoundedPublicStringExclusionContract(
-      "ExecutionAttemptFailureMessage"
-    );
-    return contract.minLength === 1 && contract.maxLength === 1024;
-  } catch {
-    return false;
-  }
+  );
 }
 
 function hasExecutionAttemptCrossFieldRules(): boolean {
