@@ -1,3 +1,5 @@
+import { RelativeTime } from "../RelativeTime";
+
 import {
   analysisProviderDiscoveryScope,
   analysisProviderItemsForScope,
@@ -86,7 +88,7 @@ export function AnalysisProviderDirectoryPanel({
                 <div><dt>Offering</dt><dd>{provider.offeringDescription}</dd></div>
                 <div>
                   <dt>Last hello</dt>
-                  <dd><time dateTime={provider.lastHelloAt}>{provider.lastHelloAt}</time></dd>
+                  <dd><RelativeTime timestamp={provider.lastHelloAt} /></dd>
                 </div>
               </dl>
             </li>
