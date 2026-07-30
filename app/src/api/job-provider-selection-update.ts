@@ -4,13 +4,11 @@ import {
   buildJobProviderSelectionUpdatePath,
   getJobProviderSelectionUpdateOperation,
   isDefinitiveJobProviderSelectionUpdateRejectionStatus,
-  JOB_PROVIDER_SELECTION_RESPONSE_SCHEMA_ID,
   parseJobProviderSelectionUpdateBody,
   parseJobProviderSelectionUpdateRequestUrl,
   type JobProviderSelectionUpdatePath,
   type JobProviderSelectionUpdateRequestBody
 } from "./contract";
-import type { JobRef } from "./job-ref";
 import { parseJobProviderSelectionResponse } from "./job-provider-selection-response";
 import type { ProviderRef } from "./provider-ref";
 import {
@@ -25,8 +23,6 @@ import {
 export type SignedJobProviderSelectionUpdateRequest = SignedJsonPutRequest;
 
 export type JobProviderSelectionUpdateSuccess = Readonly<{
-  schemaId: typeof JOB_PROVIDER_SELECTION_RESPONSE_SCHEMA_ID;
-  jobRef: JobRef;
   providerRefs: readonly ProviderRef[];
 }>;
 
@@ -57,9 +53,7 @@ export async function runJobProviderSelectionUpdate(
   request: SignedJobProviderSelectionUpdateRequest,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobProviderSelectionUpdateResult> {
-  const { jobRef } = parseJobProviderSelectionUpdateRequestUrl(
-    request.signedRequest.url
-  );
+  parseJobProviderSelectionUpdateRequestUrl(request.signedRequest.url);
   const intended = parseJobProviderSelectionUpdateBody(
     request.signedRequest.body
   ).providerRefs;
@@ -72,7 +66,6 @@ export async function runJobProviderSelectionUpdate(
     return decodeCommittedSelection(
       result.httpStatus,
       result.bodyText,
-      jobRef,
       intended
     );
   }
@@ -89,7 +82,6 @@ export async function runJobProviderSelectionUpdate(
 function decodeCommittedSelection(
   httpStatus: number,
   bodyText: string,
-  jobRef: JobRef,
   intended: readonly ProviderRef[]
 ): JobProviderSelectionUpdateResult {
   if (httpStatus !== 200) return unconfirmedResponse(httpStatus, "malformed-success");
@@ -101,8 +93,6 @@ function decodeCommittedSelection(
     status: "committed",
     httpStatus: 200,
     response: Object.freeze({
-      schemaId: JOB_PROVIDER_SELECTION_RESPONSE_SCHEMA_ID,
-      jobRef,
       providerRefs: intended
     })
   });

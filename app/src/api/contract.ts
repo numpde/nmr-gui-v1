@@ -1874,7 +1874,7 @@ export type JobProviderSelectionUpdateRequestBody = Readonly<{
 export function buildJobProviderSelectionUpdateBody(
   body: JobProviderSelectionUpdateRequestBody
 ): string {
-  const providerRefs = canonicalProviderSelection(body.providerRefs);
+  const providerRefs = canonicalJobProviderSelection(body.providerRefs);
   const bodyText = JSON.stringify({ provider_refs: providerRefs });
   requireJobProviderSelectionBodyBudget(bodyText, "Unsigned");
   return bodyText;
@@ -1897,16 +1897,18 @@ export function parseJobProviderSelectionUpdateBody(
       "Signed Job-provider-selection update body must match its request schema."
     );
   }
-  const providerRefs = canonicalProviderSelection(value.provider_refs);
+  const providerRefs = canonicalJobProviderSelection(value.provider_refs);
   if (!value.provider_refs.every((item, index) => item === providerRefs[index])) {
     throw new Error(
       "Signed Job-provider-selection update body must use sorted provider refs."
     );
   }
-  return Object.freeze({ providerRefs: Object.freeze(providerRefs) });
+  return Object.freeze({ providerRefs });
 }
 
-function canonicalProviderSelection(values: readonly unknown[]): ProviderRef[] {
+export function canonicalJobProviderSelection(
+  values: readonly unknown[]
+): readonly ProviderRef[] {
   if (values.length > JOB_PROVIDER_SELECTION_MAX_ITEMS) {
     throw new Error("Job-provider selection exceeds the API contract limit.");
   }
@@ -1921,7 +1923,7 @@ function canonicalProviderSelection(values: readonly unknown[]): ProviderRef[] {
     seen.add(value);
     refs.push(value);
   }
-  return refs.sort();
+  return Object.freeze(refs.sort());
 }
 
 function requireJobProviderSelectionBodyBudget(

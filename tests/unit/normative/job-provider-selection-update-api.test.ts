@@ -76,8 +76,6 @@ describe("Job-provider-selection update API boundary", () => {
       status: "committed",
       httpStatus: 200,
       response: {
-        schemaId: JOB_PROVIDER_SELECTION_RESPONSE_SCHEMA_ID,
-        jobRef: JOB_REF,
         providerRefs: [ALPHA, BETA]
       }
     });
