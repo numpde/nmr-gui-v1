@@ -9,7 +9,7 @@ import {
   isAnalysisKindName,
   type AnalysisKindName
 } from "./analysis-kind-name";
-import { isProjectRef, type ProjectRef } from "./project-ref";
+import type { ProjectRef } from "./project-ref";
 import {
   isAnalysisKindListCursorTokenOrNull,
   type AnalysisKindListCursorToken
@@ -107,7 +107,6 @@ function decodeAnalysisKindListSuccess(
     !isRecord(value) ||
     !hasExactKeys(value, ANALYSIS_KIND_LIST_RESPONSE_KEYS) ||
     value.schema_id !== ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID ||
-    !isProjectRef(value.project_ref) ||
     value.project_ref !== scope.projectRef ||
     !Array.isArray(value.analysis_kinds) ||
     value.analysis_kinds.length > scope.limit ||
@@ -126,7 +125,7 @@ function decodeAnalysisKindListSuccess(
     httpStatus,
     response: Object.freeze({
       schemaId: ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
-      projectRef: value.project_ref,
+      projectRef: scope.projectRef,
       analysisKinds: Object.freeze(analysisKinds),
       nextCursor: value.next_cursor
     })

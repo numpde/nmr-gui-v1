@@ -1,7 +1,7 @@
 import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
 
 import type { ApiClient } from "./client";
-import { isProjectRef, type ProjectRef } from "./project-ref";
+import type { ProjectRef } from "./project-ref";
 import {
   isJobListCursorTokenOrNull,
   type JobListCursorToken
@@ -83,7 +83,7 @@ export async function runJobList(
 function decodeJobListSuccess(
   httpStatus: number,
   bodyText: string,
-  expectedProjectRef: string,
+  expectedProjectRef: ProjectRef,
   requestedLimit: number
 ): JobListResult {
   if (httpStatus !== 200) return malformedSuccess(httpStatus);
@@ -100,7 +100,7 @@ function decodeJobListSuccess(
 
 function parseJobListResponse(
   value: unknown,
-  expectedProjectRef: string,
+  expectedProjectRef: ProjectRef,
   requestedLimit: number
 ): JobListSuccess | undefined {
   if (!isRecord(value)) {
@@ -109,7 +109,6 @@ function parseJobListResponse(
   if (
     !hasExactKeys(value, JOB_LIST_RESPONSE_KEYS) ||
     value.schema_id !== JOB_LIST_RESPONSE_SCHEMA_ID ||
-    !isProjectRef(value.project_ref) ||
     value.project_ref !== expectedProjectRef ||
     !Array.isArray(value.jobs) ||
     value.jobs.length > requestedLimit ||
@@ -136,7 +135,7 @@ function parseJobListResponse(
   }
   return Object.freeze({
     schemaId: JOB_LIST_RESPONSE_SCHEMA_ID,
-    projectRef: value.project_ref,
+    projectRef: expectedProjectRef,
     jobs: Object.freeze(jobs),
     nextCursor: value.next_cursor
   });

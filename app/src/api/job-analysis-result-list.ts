@@ -39,7 +39,7 @@ import {
   type SignedReadFailure,
   type SignedReadFailureMessages
 } from "./signed-read-failure";
-import { isJobRef, type JobRef } from "./job-ref";
+import type { JobRef } from "./job-ref";
 import { isProviderRef, type ProviderRef } from "./provider-ref";
 import {
   isSha256Fingerprint,
@@ -124,7 +124,6 @@ function decodeSuccess(
     !isRecord(value) ||
     !hasExactKeys(value, JOB_ANALYSIS_RESULT_LIST_RESPONSE_KEYS) ||
     value.schema_id !== JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID ||
-    !isJobRef(value.job_ref) ||
     value.job_ref !== scope.jobRef ||
     !Array.isArray(value.results) ||
     value.results.length > scope.limit ||
@@ -144,7 +143,7 @@ function decodeSuccess(
     httpStatus,
     response: Object.freeze({
       schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
-      jobRef: value.job_ref,
+      jobRef: scope.jobRef,
       results: Object.freeze(results),
       nextCursor: value.next_cursor
     })
