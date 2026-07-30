@@ -7,6 +7,10 @@ import {
   type AnalysisResultRef
 } from "../../../src/api/analysis-result-ref";
 import {
+  isExecutionAttemptRef,
+  type ExecutionAttemptRef
+} from "../../../src/api/execution-attempt-ref";
+import {
   isJobCancellationOperationRef,
   type JobCancellationOperationRef
 } from "../../../src/api/job-cancellation-operation-ref";
@@ -23,6 +27,13 @@ export function analysisKindRef(value: unknown): AnalysisKindRef {
 export function analysisResultRef(value: unknown): AnalysisResultRef {
   if (!isAnalysisResultRef(value)) {
     throw new Error("Invalid test AnalysisResultRef fixture.");
+  }
+  return value;
+}
+
+export function executionAttemptRef(value: unknown): ExecutionAttemptRef {
+  if (!isExecutionAttemptRef(value)) {
+    throw new Error("Invalid test ExecutionAttemptRef fixture.");
   }
   return value;
 }

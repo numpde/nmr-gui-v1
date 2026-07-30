@@ -173,6 +173,7 @@ export function sameAnalysisResultItem(
 ): boolean {
   return (
     left.analysisResultRef === right.analysisResultRef &&
+    left.executionAttemptRef === right.executionAttemptRef &&
     left.providerRef === right.providerRef &&
     left.resultSchemaId === right.resultSchemaId &&
     left.resultFingerprint === right.resultFingerprint &&
@@ -357,6 +358,7 @@ function analysisResultReadMatches(
 ): boolean {
   return response.jobRef === scope.jobRef &&
     response.analysisResultRef === item.analysisResultRef &&
+    response.executionAttemptRef === item.executionAttemptRef &&
     response.resultSchemaId === item.resultSchemaId &&
     response.resultFingerprint === item.resultFingerprint &&
     response.resultByteLength === item.resultByteLength &&

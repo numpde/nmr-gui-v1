@@ -14,6 +14,7 @@ import { signedTestGet } from "../helpers/signed-request";
 
 const apiClient = createApiClient({ nmrApiOrigin: "https://api.example.test" });
 const RESULT_REF = `analysis_result:sha256:${"a".repeat(64)}`;
+const ATTEMPT_REF = `execution_attempt:sha256:${"c".repeat(64)}`;
 const FINGERPRINT = `sha256:${"b".repeat(64)}`;
 const JOB_REF = requireJobRef("test Job reference", "job:one");
 const DEFAULT_REQUEST_URL =
@@ -27,6 +28,7 @@ function request(): SignedJobAnalysisResultListRequest {
 function item(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     analysis_result_ref: RESULT_REF,
+    execution_attempt_ref: ATTEMPT_REF,
     provider_ref: "provider:one",
     result_schema_id: "nmr.result.v1",
     result_fingerprint: FINGERPRINT,
@@ -113,6 +115,7 @@ describe("Job AnalysisResult list API boundary", () => {
         results: [
           {
             analysisResultRef: RESULT_REF,
+            executionAttemptRef: ATTEMPT_REF,
             providerRef: "provider:one",
             resultSchemaId: "nmr.result.v1",
             resultFingerprint: FINGERPRINT,
@@ -135,6 +138,7 @@ describe("Job AnalysisResult list API boundary", () => {
     ["extra envelope key", body({ extra: true })],
     ["invalid cursor", body({ next_cursor: "next page" })],
     ["invalid result ref", body({ results: [item({ analysis_result_ref: "bad" })] })],
+    ["invalid execution attempt ref", body({ results: [item({ execution_attempt_ref: "bad" })] })],
     ["invalid provider", body({ results: [item({ provider_ref: "bad" })] })],
     ["wrong provider namespace", body({ results: [item({ provider_ref: "project:one" })] })],
     ["invalid fingerprint", body({ results: [item({ result_fingerprint: "bad" })] })],

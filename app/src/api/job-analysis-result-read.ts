@@ -44,14 +44,21 @@ import {
   type Sha256Fingerprint
 } from "./sha256-fingerprint";
 import { isJobRef, type JobRef } from "./job-ref";
+import {
+  isExecutionAttemptRef,
+  type ExecutionAttemptRef
+} from "./execution-attempt-ref";
 
 export type { JobAnalysisResultReadPath } from "./contract";
 
 export type SignedJobAnalysisResultReadRequest = SignedGetRequest;
 
+// The API derives result identity. The client preserves its disclosed origin
+// attempt and requires a direct read to match the metadata selected from a list.
 export type ExpectedAnalysisResultRead = Readonly<{
   jobRef: JobRef;
   analysisResultRef: AnalysisResultRef;
+  executionAttemptRef: ExecutionAttemptRef;
   resultSchemaId: ResultSchemaId;
   resultFingerprint: Sha256Fingerprint;
   resultByteLength: number;
@@ -132,6 +139,8 @@ async function decodeSuccess(
     value.job_ref !== expected.jobRef ||
     !isAnalysisResultRef(value.analysis_result_ref) ||
     value.analysis_result_ref !== expected.analysisResultRef ||
+    !isExecutionAttemptRef(value.execution_attempt_ref) ||
+    value.execution_attempt_ref !== expected.executionAttemptRef ||
     !isResultSchemaId(value.result_schema_id) ||
     value.result_schema_id !== expected.resultSchemaId ||
     !isSha256Fingerprint(value.result_fingerprint) ||
@@ -172,6 +181,7 @@ async function decodeSuccess(
       schemaId: JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
       jobRef: value.job_ref,
       analysisResultRef: value.analysis_result_ref,
+      executionAttemptRef: value.execution_attempt_ref,
       resultSchemaId: value.result_schema_id,
       resultFingerprint: value.result_fingerprint,
       resultByteLength: value.result_byte_length,

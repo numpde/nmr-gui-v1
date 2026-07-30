@@ -45,6 +45,10 @@ import {
   isSha256Fingerprint,
   type Sha256Fingerprint
 } from "./sha256-fingerprint";
+import {
+  isExecutionAttemptRef,
+  type ExecutionAttemptRef
+} from "./execution-attempt-ref";
 
 export type { JobAnalysisResultListQuery } from "./contract";
 
@@ -52,6 +56,7 @@ export type SignedJobAnalysisResultListRequest = SignedGetRequest;
 
 export type AnalysisResultListItem = Readonly<{
   analysisResultRef: AnalysisResultRef;
+  executionAttemptRef: ExecutionAttemptRef;
   providerRef: ProviderRef;
   resultSchemaId: ResultSchemaId;
   resultFingerprint: Sha256Fingerprint;
@@ -154,6 +159,7 @@ function parseItem(
     !isRecord(value) ||
     !hasExactKeys(value, ANALYSIS_RESULT_LIST_ITEM_KEYS) ||
     !isAnalysisResultRef(value.analysis_result_ref) ||
+    !isExecutionAttemptRef(value.execution_attempt_ref) ||
     !isProviderRef(value.provider_ref) ||
     !isResultSchemaId(value.result_schema_id) ||
     !isSha256Fingerprint(value.result_fingerprint) ||
@@ -164,6 +170,7 @@ function parseItem(
   }
   return Object.freeze({
     analysisResultRef: value.analysis_result_ref,
+    executionAttemptRef: value.execution_attempt_ref,
     providerRef: value.provider_ref,
     resultSchemaId: value.result_schema_id,
     resultFingerprint: value.result_fingerprint,

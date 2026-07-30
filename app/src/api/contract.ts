@@ -323,6 +323,7 @@ export const JOB_ANALYSIS_RESULT_LIST_RESPONSE_KEYS = Object.freeze([
 ] as const);
 export const ANALYSIS_RESULT_LIST_ITEM_KEYS = Object.freeze([
   "analysis_result_ref",
+  "execution_attempt_ref",
   "provider_ref",
   "result_schema_id",
   "result_fingerprint",
@@ -343,6 +344,7 @@ export const JOB_ANALYSIS_RESULT_READ_RESPONSE_KEYS = Object.freeze([
   "schema_id",
   "job_ref",
   "analysis_result_ref",
+  "execution_attempt_ref",
   "result_schema_id",
   "result_fingerprint",
   "result_byte_length",
@@ -3411,6 +3413,11 @@ function hasAnalysisResultItemSchema(): boolean {
     ) &&
     hasPropertySchemaRef(
       ANALYSIS_RESULT_LIST_ITEM_SCHEMA,
+      "execution_attempt_ref",
+      "ExecutionAttemptRef"
+    ) &&
+    hasPropertySchemaRef(
+      ANALYSIS_RESULT_LIST_ITEM_SCHEMA,
       "provider_ref",
       "ProviderRef"
     ) &&
@@ -3592,6 +3599,11 @@ function hasAnalysisResultReadResponseSchema(): boolean {
       JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA,
       "analysis_result_ref",
       "AnalysisResultRef"
+    ) &&
+    hasPropertySchemaRef(
+      JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA,
+      "execution_attempt_ref",
+      "ExecutionAttemptRef"
     ) &&
     hasPropertySchemaRef(
       JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA,

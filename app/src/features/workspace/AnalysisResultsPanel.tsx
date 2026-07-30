@@ -193,6 +193,15 @@ export function AnalysisResultsPanel({
                     <div><dt>Schema ID</dt><dd>{result.resultSchemaId}</dd></div>
                     <div><dt>Size</dt><dd>{formatByteCount(result.resultByteLength)}</dd></div>
                     <div>
+                      <dt>Execution attempt</dt>
+                      <dd>
+                        <OpaqueIdentifier
+                          value={result.executionAttemptRef}
+                          label="execution attempt reference"
+                        />
+                      </dd>
+                    </div>
+                    <div>
                       <dt>Result reference</dt>
                       <dd>
                         <OpaqueIdentifier

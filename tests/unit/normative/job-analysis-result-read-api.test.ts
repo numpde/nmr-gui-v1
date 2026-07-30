@@ -1,4 +1,7 @@
-import { analysisResultRef } from "../helpers/public-api-refs";
+import {
+  analysisResultRef,
+  executionAttemptRef
+} from "../helpers/public-api-refs";
 import { describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
@@ -18,6 +21,9 @@ import { testCanonicalBase64 } from "../helpers/canonical-base64";
 
 const apiClient = createApiClient({ nmrApiOrigin: "https://api.example.test" });
 const RESULT_REF = analysisResultRef(`analysis_result:sha256:${"a".repeat(64)}`);
+const ATTEMPT_REF = executionAttemptRef(
+  `execution_attempt:sha256:${"c".repeat(64)}`
+);
 const HELLO_FINGERPRINT = requireSha256Fingerprint(
   "test fingerprint",
   "sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
@@ -29,6 +35,7 @@ const defaultRequest = await signedTestGet(DEFAULT_REQUEST_URL);
 const expected: ExpectedAnalysisResultRead = {
   jobRef: JOB_REF,
   analysisResultRef: RESULT_REF,
+  executionAttemptRef: ATTEMPT_REF,
   resultSchemaId: testResultSchemaId("nmr.result.v1"),
   resultFingerprint: HELLO_FINGERPRINT,
   resultByteLength: 5,
@@ -44,6 +51,7 @@ function body(overrides: Record<string, unknown> = {}): string {
     schema_id: JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
     job_ref: "job:one",
     analysis_result_ref: RESULT_REF,
+    execution_attempt_ref: ATTEMPT_REF,
     result_schema_id: "nmr.result.v1",
     result_fingerprint: HELLO_FINGERPRINT,
     result_byte_length: 5,
@@ -98,6 +106,7 @@ describe("Job AnalysisResult read API boundary", () => {
     ["extra key", body({ extra: true })],
     ["wrong Job", body({ job_ref: "job:other" })],
     ["wrong result ref", body({ analysis_result_ref: `analysis_result:sha256:${"b".repeat(64)}` })],
+    ["wrong execution attempt ref", body({ execution_attempt_ref: `execution_attempt:sha256:${"d".repeat(64)}` })],
     ["wrong schema", body({ result_schema_id: "other" })],
     ["wrong metadata length", body({ result_byte_length: 4 })],
     ["noncanonical base64", body({ canonical_result_base64: "aGVsbG8" })],

@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
-import { analysisResultRef, projectRef, providerRef } from "../helpers/public-api-refs";
+import {
+  analysisResultRef,
+  executionAttemptRef,
+  projectRef,
+  providerRef
+} from "../helpers/public-api-refs";
 import {
   cleanup,
   fireEvent,
@@ -48,6 +53,9 @@ const resultRef = (hex: string) =>
 const fingerprint = (hex: string) =>
   requireSha256Fingerprint("test fingerprint", `sha256:${hex}`);
 const RESULT_REF = resultRef("a".repeat(64));
+const ATTEMPT_REF = executionAttemptRef(
+  `execution_attempt:sha256:${"c".repeat(64)}`
+);
 const JOB_REF = requireJobRef("test Job reference", "job:one");
 const UNPARSED_SMILES = "C(C)(C)(C";
 const JOB_SCOPE = {
@@ -59,6 +67,7 @@ const JOB_SCOPE = {
 } satisfies JobRequestScope;
 const item: AnalysisResultListItem = {
   analysisResultRef: RESULT_REF,
+  executionAttemptRef: ATTEMPT_REF,
   providerRef: providerRef("provider:one"),
   resultSchemaId: testResultSchemaId("nmr.result.v1"),
   resultFingerprint: fingerprint("b".repeat(64)),
@@ -172,6 +181,10 @@ describe("AnalysisResultsPanel", () => {
       />
     );
     expect(screen.getByText("provider:one")).toBeTruthy();
+    expect(screen.getByLabelText(ATTEMPT_REF)).toBeTruthy();
+    expect(screen.getByRole("button", {
+      name: "Copy execution attempt reference"
+    })).toBeTruthy();
     expect(screen.queryByText("Result reference and checksum")).toBeNull();
     expect(screen.getByRole("button", { name: "Copy result reference" }))
       .toBeTruthy();
@@ -962,6 +975,7 @@ function readSuccess(
     schemaId: JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
     jobRef: JOB_REF,
     analysisResultRef: RESULT_REF,
+    executionAttemptRef: ATTEMPT_REF,
     resultSchemaId: testResultSchemaId("nmr.result.v1"),
     resultFingerprint: item.resultFingerprint,
     resultByteLength: bytes.byteLength,

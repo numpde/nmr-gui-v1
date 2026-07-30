@@ -3293,6 +3293,7 @@ export function NmrWorkspace({
     const expected = {
       jobRef,
       analysisResultRef: item.analysisResultRef,
+      executionAttemptRef: item.executionAttemptRef,
       resultSchemaId: item.resultSchemaId,
       resultFingerprint: item.resultFingerprint,
       resultByteLength: item.resultByteLength,
@@ -3310,7 +3311,12 @@ export function NmrWorkspace({
           url,
           expectedApiOrigin: admitted.scope.apiOrigin,
           ports,
-          scopeSecrets: [jobRef, item.analysisResultRef, item.resultFingerprint]
+          scopeSecrets: [
+            jobRef,
+            item.analysisResultRef,
+            item.executionAttemptRef,
+            item.resultFingerprint
+          ]
         });
       },
       invoke: (signed, signal) => ports.runJobAnalysisResultRead(
