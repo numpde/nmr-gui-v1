@@ -10,11 +10,8 @@ import type { ApiClient } from "./client";
 import {
   isSafeIntegerInRange
 } from "./api-scalars";
-import { isResultSchemaId, type ResultSchemaId } from "./result-schema-id";
-import {
-  isAnalysisResultRef,
-  type AnalysisResultRef
-} from "./analysis-result-ref";
+import type { ResultSchemaId } from "./result-schema-id";
+import type { AnalysisResultRef } from "./analysis-result-ref";
 import {
   buildJobAnalysisResultReadPath,
   getAnalysisResultMaxBytes,
@@ -24,7 +21,6 @@ import {
   parseJobAnalysisResultReadRequestUrl,
   type JobAnalysisResultReadPath
 } from "./contract";
-import { isPublicDateTimeString } from "./public-date-time";
 import {
   executeSignedJsonFetch,
   type SignedGetRequest
@@ -38,16 +34,12 @@ import {
   type SignedReadFailureMessages
 } from "./signed-read-failure";
 import {
-  isSha256Fingerprint,
   sha256Fingerprint,
   Sha256FingerprintUnavailableError,
   type Sha256Fingerprint
 } from "./sha256-fingerprint";
-import { isJobRef, type JobRef } from "./job-ref";
-import {
-  isExecutionAttemptRef,
-  type ExecutionAttemptRef
-} from "./execution-attempt-ref";
+import type { JobRef } from "./job-ref";
+import type { ExecutionAttemptRef } from "./execution-attempt-ref";
 
 export type { JobAnalysisResultReadPath } from "./contract";
 
@@ -135,19 +127,13 @@ async function decodeSuccess(
     !isRecord(value) ||
     !hasExactKeys(value, JOB_ANALYSIS_RESULT_READ_RESPONSE_KEYS) ||
     value.schema_id !== JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID ||
-    !isJobRef(value.job_ref) ||
     value.job_ref !== expected.jobRef ||
-    !isAnalysisResultRef(value.analysis_result_ref) ||
     value.analysis_result_ref !== expected.analysisResultRef ||
-    !isExecutionAttemptRef(value.execution_attempt_ref) ||
     value.execution_attempt_ref !== expected.executionAttemptRef ||
-    !isResultSchemaId(value.result_schema_id) ||
     value.result_schema_id !== expected.resultSchemaId ||
-    !isSha256Fingerprint(value.result_fingerprint) ||
     value.result_fingerprint !== expected.resultFingerprint ||
     !isSafeIntegerInRange(value.result_byte_length, 1, maxResultBytes) ||
     value.result_byte_length !== expected.resultByteLength ||
-    !isPublicDateTimeString(value.created_at) ||
     value.created_at !== expected.createdAt
   ) {
     return malformedSuccess(httpStatus);
@@ -155,7 +141,7 @@ async function decodeSuccess(
   const canonicalResult = parseCanonicalBase64(
     value.canonical_result_base64
   );
-  if (canonicalResult?.decodedByteLength !== value.result_byte_length) {
+  if (canonicalResult?.decodedByteLength !== expected.resultByteLength) {
     return malformedSuccess(httpStatus);
   }
   let canonicalResultBytes: Uint8Array;
@@ -171,7 +157,7 @@ async function decodeSuccess(
     }
     throw error;
   }
-  if (fingerprint !== value.result_fingerprint) {
+  if (fingerprint !== expected.resultFingerprint) {
     return malformedSuccess(httpStatus);
   }
   return Object.freeze({
@@ -179,13 +165,7 @@ async function decodeSuccess(
     httpStatus,
     response: Object.freeze({
       schemaId: JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
-      jobRef: value.job_ref,
-      analysisResultRef: value.analysis_result_ref,
-      executionAttemptRef: value.execution_attempt_ref,
-      resultSchemaId: value.result_schema_id,
-      resultFingerprint: value.result_fingerprint,
-      resultByteLength: value.result_byte_length,
-      createdAt: value.created_at,
+      ...expected,
       canonicalResultBase64: canonicalResult
     })
   });
