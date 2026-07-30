@@ -1,4 +1,9 @@
-import { analysisResultRef, projectRef, providerRef } from "../helpers/public-api-refs";
+import {
+  analysisResultRef,
+  executionAttemptRef,
+  projectRef,
+  providerRef
+} from "../helpers/public-api-refs";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -38,9 +43,13 @@ const PROJECT_SCOPE = {
 const JOB_REF = requireJobRef("test Job", "job:one");
 const JOB_SCOPE = jobRequestScope(PROJECT_SCOPE, JOB_REF);
 const CURSOR = testAnalysisResultListCursor("page_two");
+const ATTEMPT_REF = executionAttemptRef(
+  `execution_attempt:sha256:${"c".repeat(64)}`
+);
 const ITEM = {
   analysisResultRef: analysisResultRef(`analysis_result:sha256:${"a".repeat(64)}`
   ),
+  executionAttemptRef: ATTEMPT_REF,
   providerRef: providerRef("provider:one"),
   resultSchemaId: testResultSchemaId("nmr.result.v1"),
   resultFingerprint: requireSha256Fingerprint(
@@ -127,6 +136,15 @@ describe("AnalysisResult Job authority", () => {
         )
       }
     })).toBeUndefined();
+    expect(admitAnalysisResultRead(state(), JOB_SCOPE, { status: "idle" }, {
+      scope: JOB_SCOPE,
+      item: {
+        ...ITEM,
+        executionAttemptRef: executionAttemptRef(
+          `execution_attempt:sha256:${"d".repeat(64)}`
+        )
+      }
+    })).toBeUndefined();
     expect(admitAnalysisResultRead(state(), JOB_SCOPE, {
       status: "running",
       ...JOB_SCOPE,
@@ -161,9 +179,8 @@ describe("AnalysisResult Job authority", () => {
         jobRef: JOB_REF,
         results: [{
           ...ITEM,
-          resultFingerprint: requireSha256Fingerprint(
-            "changed fingerprint",
-            `sha256:${"c".repeat(64)}`
+          executionAttemptRef: executionAttemptRef(
+            `execution_attempt:sha256:${"d".repeat(64)}`
           )
         }],
         nextCursor: null
@@ -216,7 +233,7 @@ describe("AnalysisResult Job authority", () => {
     });
   });
 
-  it("rejects read success that contradicts retained result evidence", () => {
+  it("rejects read success with different origin-attempt provenance", () => {
     const update = analysisResultReadStateFromResult({
       status: "success",
       httpStatus: 200,
@@ -224,9 +241,12 @@ describe("AnalysisResult Job authority", () => {
         schemaId: JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
         jobRef: JOB_REF,
         analysisResultRef: ITEM.analysisResultRef,
+        executionAttemptRef: executionAttemptRef(
+          `execution_attempt:sha256:${"d".repeat(64)}`
+        ),
         resultSchemaId: ITEM.resultSchemaId,
         resultFingerprint: ITEM.resultFingerprint,
-        resultByteLength: ITEM.resultByteLength + 1,
+        resultByteLength: ITEM.resultByteLength,
         createdAt: ITEM.createdAt,
         canonicalResultBase64: testCanonicalBase64("eA==")
       }

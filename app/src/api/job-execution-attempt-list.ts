@@ -30,6 +30,10 @@ import {
   requirePublicStringSchemaContract
 } from "./public-contract-source";
 import {
+  isExecutionAttemptRef,
+  type ExecutionAttemptRef
+} from "./execution-attempt-ref";
+import {
   executeSignedJsonFetch,
   type SignedGetRequest
 } from "./signed-fetch-transport";
@@ -40,8 +44,6 @@ import {
   type SignedReadFailureMessages
 } from "./signed-read-failure";
 
-const EXECUTION_ATTEMPT_REF_CONTRACT =
-  requirePublicStringSchemaContract("ExecutionAttemptRef");
 const CONDITION_CODE_CONTRACT =
   requirePublicStringSchemaContract("ExecutionAttemptConditionCode");
 const FAILURE_CODE_CONTRACT =
@@ -49,10 +51,7 @@ const FAILURE_CODE_CONTRACT =
 const FAILURE_MESSAGE_CONTRACT =
   requireBoundedPublicStringExclusionContract("ExecutionAttemptFailureMessage");
 
-declare const EXECUTION_ATTEMPT_REF_TYPE: unique symbol;
-export type ExecutionAttemptRef = string & {
-  readonly [EXECUTION_ATTEMPT_REF_TYPE]: true;
-};
+export type { ExecutionAttemptRef } from "./execution-attempt-ref";
 
 export type ProviderExecutionCondition = Readonly<{
   code: string;
@@ -178,7 +177,7 @@ function parseItem(value: unknown): ExecutionAttemptListItem | undefined {
     : EXECUTION_ATTEMPT_LIST_ITEM_REQUIRED_KEYS;
   if (
     !hasExactKeys(value, expectedKeys) ||
-    !EXECUTION_ATTEMPT_REF_CONTRACT.matches(value.execution_attempt_ref) ||
+    !isExecutionAttemptRef(value.execution_attempt_ref) ||
     !isProviderRef(value.provider_ref) ||
     !isPublicDateTimeString(value.started_at) ||
     !isPublicDateTimeString(value.updated_at)
@@ -186,7 +185,7 @@ function parseItem(value: unknown): ExecutionAttemptListItem | undefined {
     return undefined;
   }
   const base = {
-    executionAttemptRef: value.execution_attempt_ref as ExecutionAttemptRef,
+    executionAttemptRef: value.execution_attempt_ref,
     providerRef: value.provider_ref,
     startedAt: value.started_at,
     updatedAt: value.updated_at
