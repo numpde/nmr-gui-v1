@@ -8,11 +8,14 @@ const ANALYSIS_KIND_LIST_CURSOR_CONTRACT =
   requirePublicStringSchemaContract("AnalysisKindListCursorToken");
 const ANALYSIS_RESULT_LIST_CURSOR_CONTRACT =
   requirePublicStringSchemaContract("AnalysisResultListCursorToken");
+const ANALYSIS_PROVIDER_LIST_CURSOR_CONTRACT =
+  requirePublicStringSchemaContract("AnalysisProviderListCursorToken");
 
 declare const JOB_LIST_CURSOR_TYPE: unique symbol;
 declare const PROJECT_LIST_CURSOR_TYPE: unique symbol;
 declare const ANALYSIS_KIND_LIST_CURSOR_TYPE: unique symbol;
 declare const ANALYSIS_RESULT_LIST_CURSOR_TYPE: unique symbol;
+declare const ANALYSIS_PROVIDER_LIST_CURSOR_TYPE: unique symbol;
 
 export type JobListCursorToken = string & {
   readonly [JOB_LIST_CURSOR_TYPE]: true;
@@ -25,6 +28,9 @@ export type AnalysisKindListCursorToken = string & {
 };
 export type AnalysisResultListCursorToken = string & {
   readonly [ANALYSIS_RESULT_LIST_CURSOR_TYPE]: true;
+};
+export type AnalysisProviderListCursorToken = string & {
+  readonly [ANALYSIS_PROVIDER_LIST_CURSOR_TYPE]: true;
 };
 
 export function isJobListCursorToken(
@@ -73,4 +79,16 @@ export function isAnalysisResultListCursorTokenOrNull(
   value: unknown
 ): value is AnalysisResultListCursorToken | null {
   return value === null || isAnalysisResultListCursorToken(value);
+}
+
+export function isAnalysisProviderListCursorToken(
+  value: unknown
+): value is AnalysisProviderListCursorToken {
+  return ANALYSIS_PROVIDER_LIST_CURSOR_CONTRACT.matches(value);
+}
+
+export function isAnalysisProviderListCursorTokenOrNull(
+  value: unknown
+): value is AnalysisProviderListCursorToken | null {
+  return value === null || isAnalysisProviderListCursorToken(value);
 }
