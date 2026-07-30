@@ -2,11 +2,13 @@ import {
   isAnalysisProviderListCursorToken,
   isAnalysisKindListCursorToken,
   isAnalysisResultListCursorToken,
+  isExecutionAttemptListCursorToken,
   isJobListCursorToken,
   isProjectListCursorToken,
   type AnalysisProviderListCursorToken,
   type AnalysisKindListCursorToken,
   type AnalysisResultListCursorToken,
+  type ExecutionAttemptListCursorToken,
   type JobListCursorToken,
   type ProjectListCursorToken
 } from "../../../src/api/list-cursor-token";
@@ -53,4 +55,13 @@ export const testAnalysisProviderListCursor = (
     "Analysis-provider-list cursor",
     value,
     isAnalysisProviderListCursorToken
+  );
+
+export const testExecutionAttemptListCursor = (
+  value: string
+): ExecutionAttemptListCursorToken =>
+  requireTestCursor(
+    "ExecutionAttempt-list cursor",
+    value,
+    isExecutionAttemptListCursorToken
   );
