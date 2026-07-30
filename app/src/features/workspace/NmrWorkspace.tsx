@@ -5236,7 +5236,9 @@ function AnalysisKindDiscoveryView({
   if (state.status === "idle") {
     return (
       <div className="scope-controls">
-        <p role="status">Analysis kinds have not been loaded.</p>
+        <p role="status">
+          Load analysis kinds to see what this project supports.
+        </p>
         <button type="button" className="secondary-button" onClick={onReload} disabled={disabled}>
           Load analysis kinds
         </button>
@@ -5918,14 +5920,14 @@ function JobListResultView({
   if (jobList.status === "idle") {
     return (
       <p role="status">
-        Job list not run.
+        Jobs appear here after you choose List jobs.
       </p>
     );
   }
   if (jobList.status === "running" && jobList.response === null) {
     return (
       <p role="status">
-        Listing jobs.
+        Loading Jobs.
       </p>
     );
   }
@@ -5978,10 +5980,12 @@ function JobListResultView({
             : failureMessage !== null &&
                 response !== null &&
                 pageTarget?.kind === "continuation"
-              ? `${response.jobs.length} Job${response.jobs.length === 1 ? "" : "s"} shown; the next page has not loaded.`
+              ? `${response.jobs.length} Job${response.jobs.length === 1 ? "" : "s"} shown; the next page could not be loaded.`
               : failureMessage !== null && response !== null
               ? `Refresh failed; ${response.jobs.length} previously loaded Job${response.jobs.length === 1 ? "" : "s"} shown.`
-              : `${response?.jobs.length ?? 0} Job${response?.jobs.length === 1 ? "" : "s"} shown.`}
+              : response?.jobs.length === 0
+                ? "No Jobs found."
+                : `${response?.jobs.length ?? 0} Job${response?.jobs.length === 1 ? "" : "s"} shown.`}
       </p>
       {response !== null && response.jobs.length > 0 ? (
         <ul
@@ -6782,13 +6786,13 @@ function authenticationVerificationMessage(
 ): string {
   switch (verification.status) {
     case "idle":
-      return "Not run";
+      return "Authentication has not been verified.";
     case "running":
-      return "Verifying authentication";
+      return "Verifying authentication.";
     case "invalid":
       return verification.message;
     case "success":
-      return `API authenticated the signed request (${verification.httpStatus})`;
+      return `Authentication verified (${verification.httpStatus}).`;
     case "authentication-failure":
       return `Authentication failed (${verification.httpStatus}): ${verification.title}`;
     case "problem":
@@ -6802,12 +6806,13 @@ function authenticationVerificationMessage(
   }
 }
 
-function jobListMessage(jobList: Exclude<JobListState, { status: "success" }>): string {
+function jobListMessage(
+  jobList: Exclude<
+    JobListState,
+    { status: "idle" | "running" | "success" }
+  >
+): string {
   switch (jobList.status) {
-    case "idle":
-      return "Job list not run";
-    case "running":
-      return "Listing jobs";
     case "invalid":
       return jobList.message;
     case "authentication-failure":

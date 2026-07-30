@@ -877,7 +877,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
 
     await waitFor(() => {
-      expect(screen.getByText("API authenticated the signed request (204)")).toBeTruthy();
+      expect(screen.getByText("Authentication verified (204).")).toBeTruthy();
     });
     expect(runAuthenticationVerification).toHaveBeenCalledWith({
       signedRequest: expect.objectContaining({
@@ -974,15 +974,15 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getByText("API authenticated the signed request (204)")).toBeTruthy();
+      expect(screen.getByText("Authentication verified (204).")).toBeTruthy();
     });
 
     await replaceCredential(user);
 
     expect(developerRequestSnapshot("authentication-verification").outcome)
       .toMatchObject({ kind: "response", status: 204 });
-    expect(screen.getByText("Not run")).toBeTruthy();
-    expect(screen.queryByText("API authenticated the signed request (204)")).toBeNull();
+    expect(screen.getByText("Authentication has not been verified.")).toBeTruthy();
+    expect(screen.queryByText("Authentication verified (204).")).toBeNull();
   });
 
   it("does not restore stale verification results after a credential edit", async () => {
@@ -1004,7 +1004,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getByText("Verifying authentication")).toBeTruthy();
+      expect(screen.getByText("Verifying authentication.")).toBeTruthy();
       const verify = screen.getByRole("button", {
         name: "Verify API authentication"
       });
@@ -1021,8 +1021,8 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => expect(
       developerRequestSnapshot("authentication-verification").outcome
     ).toMatchObject({ kind: "client", cause: "stopped-waiting" }));
-    expect(screen.getByText("Not run")).toBeTruthy();
-    expect(screen.queryByText("API authenticated the signed request (204)")).toBeNull();
+    expect(screen.getByText("Authentication has not been verified.")).toBeTruthy();
+    expect(screen.queryByText("Authentication verified (204).")).toBeNull();
   });
 
   it("does not restore stale verification errors after a credential edit", async () => {
@@ -1047,7 +1047,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getByText("Verifying authentication")).toBeTruthy();
+      expect(screen.getByText("Verifying authentication.")).toBeTruthy();
     });
 
     await replaceCredential(user);
@@ -1061,7 +1061,7 @@ describe("NMR workspace credential and signed workflows", () => {
       '"owner": "authentication-verification"'
     );
     expect(stoppedRequest.value).toContain('"cause": "stopped-waiting"');
-    expect(screen.getByText("Not run")).toBeTruthy();
+    expect(screen.getByText("Authentication has not been verified.")).toBeTruthy();
     expect(screen.queryByText("stale verification failed")).toBeNull();
   });
 
@@ -1086,7 +1086,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getByText("API authenticated the signed request (204)")).toBeTruthy();
+      expect(screen.getByText("Authentication verified (204).")).toBeTruthy();
     });
     const details = screen.getByLabelText(
       "Request and response details"
@@ -1097,7 +1097,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await selectProjectScope(user);
 
     await waitFor(() => {
-      expect(screen.getByText("API authenticated the signed request (204)")).toBeTruthy();
+      expect(screen.getByText("Authentication verified (204).")).toBeTruthy();
     });
     const snapshots = developerRequestSnapshots();
     expect(snapshots.find(
@@ -1106,7 +1106,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(snapshots.find(
       (snapshot) => snapshot.owner === "job-list"
     )?.outcome).toMatchObject({ kind: "response", status: 200 });
-    expect(screen.queryByText("Not run")).toBeNull();
+    expect(screen.queryByText("Authentication has not been verified.")).toBeNull();
   });
 
   it("allows in-flight verification to complete after project_ref changes", async () => {
@@ -1133,7 +1133,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getByText("Verifying authentication")).toBeTruthy();
+      expect(screen.getByText("Verifying authentication.")).toBeTruthy();
     });
 
     await selectProjectScope(user);
@@ -1143,7 +1143,7 @@ describe("NMR workspace credential and signed workflows", () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText("API authenticated the signed request (204)")).toBeTruthy();
+      expect(screen.getByText("Authentication verified (204).")).toBeTruthy();
     });
     const snapshots = developerRequestSnapshots();
     expect(snapshots.find(
@@ -1183,7 +1183,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await selectProjectScope(user);
     await waitFor(() => {
-      expect(screen.getByText("0 Jobs shown.")).toBeTruthy();
+      expect(screen.getByText("No Jobs found.")).toBeTruthy();
     });
     const details = screen.getByLabelText(
       "Request and response details"
@@ -1196,7 +1196,7 @@ describe("NMR workspace credential and signed workflows", () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText("API authenticated the signed request (204)")).toBeTruthy();
+      expect(screen.getByText("Authentication verified (204).")).toBeTruthy();
     });
     expect(details.value).toContain('"owner": "job-list"');
     expect(details.value).toContain("project_ref=%5Bredacted%5D");
@@ -1231,7 +1231,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
     await waitFor(() => {
-      expect(screen.getByText("API authenticated the signed request (204)")).toBeTruthy();
+      expect(screen.getByText("Authentication verified (204).")).toBeTruthy();
     });
     const details = screen.getByLabelText(
       "Request and response details"
@@ -1245,7 +1245,7 @@ describe("NMR workspace credential and signed workflows", () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText("0 Jobs shown.")).toBeTruthy();
+      expect(screen.getByText("No Jobs found.")).toBeTruthy();
     });
     expect(details.value).toContain('"owner": "authentication-verification"');
     expect(details.value).toContain("/v1/authentication/verify");
@@ -1520,9 +1520,11 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.queryByLabelText(/job:old/)).toBeNull();
     await replaceCredential(user);
     await waitFor(() => {
-      expect(screen.getByText("Job list not run.")).toBeTruthy();
+      expect(screen.getByText(
+        "Jobs appear here after you choose List jobs."
+      )).toBeTruthy();
     });
-    expect(screen.queryByText("0 Jobs shown.")).toBeNull();
+    expect(screen.queryByText("No Jobs found.")).toBeNull();
   });
 
   it("clears AnalysisKind scope when credential authority changes", async () => {
@@ -2448,7 +2450,9 @@ describe("NMR workspace credential and signed workflows", () => {
     const jobList = screen.getByRole("region", { name: "Job list" });
     const selectedJob = screen.getByRole("region", { name: "Selected Job" });
     await waitFor(() => expect(
-      within(jobList).getByText("Job list not run.")
+      within(jobList).getByText(
+        "Jobs appear here after you choose List jobs."
+      )
     ).toBeTruthy());
     expect(jobListSignal?.aborted).toBe(true);
     expect(within(within(selectedJob).getByRole("region", {
@@ -2463,7 +2467,9 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: validJobListResponse("project:alpha", [])
     });
-    await waitFor(() => expect(screen.getByText("Job list not run.")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(
+      "Jobs appear here after you choose List jobs."
+    )).toBeTruthy());
   });
 
   it("reports a conflicting list identity for the selected created Job", async () => {
@@ -2543,10 +2549,12 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(within(results).getByText(
       /Results are unavailable because identity details conflict/
     )).toBeTruthy();
-    expect(within(results).queryByText("Results have not been checked."))
+    expect(within(results).queryByText(
+      "Read results to see available outputs for this Job."
+    ))
       .toBeNull();
     expect(within(results).getByRole("button", {
-      name: "Refresh results"
+      name: "Read results"
     }).getAttribute("aria-disabled")).toBe("true");
     const selectedJob = screen.getByRole("region", { name: "Selected Job" });
     const providers = within(selectedJob).getByRole("region", {
@@ -3226,7 +3234,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     expect(requestSignal?.aborted).toBe(true);
     expect(within(directory).getByText(
-      "Providers have not been loaded for this scope."
+      "Load providers to see recent hello records for this project and Analysis kind."
     )).toBeTruthy();
     await act(async () => resolveProviders({
       status: "success",
@@ -3337,7 +3345,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     expect(requestSignal?.aborted).toBe(true);
     expect(within(panel).getByText(
-      "The durable provider selection has not been read."
+      "Read the current provider selection to see which providers may receive new work."
     )).toBeTruthy();
     await act(async () => resolveRead({
       status: "success",
@@ -3799,7 +3807,7 @@ describe("NMR workspace credential and signed workflows", () => {
       expect(runAnalysisKindList).toHaveBeenCalledOnce();
       expect(runJobList).toHaveBeenCalledOnce();
     });
-    expect(screen.getByText("0 Jobs shown.")).toBeTruthy();
+    expect(screen.getByText("No Jobs found.")).toBeTruthy();
   });
 
   it("advances through complete singleton discoveries without extra choices", async () => {
@@ -4314,10 +4322,12 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(within(results).getByText(
       /Results are unavailable because identity details conflict/
     )).toBeTruthy();
-    expect(within(results).queryByText("Results have not been checked."))
+    expect(within(results).queryByText(
+      "Read results to see available outputs for this Job."
+    ))
       .toBeNull();
     expect(within(results).getByRole("button", {
-      name: "Refresh results"
+      name: "Read results"
     }).getAttribute("aria-disabled")).toBe("true");
     const developerDetails = developerRequestSnapshots().find(
       (snapshot) => snapshot.owner === "job-read"
@@ -5252,7 +5262,7 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: validJobListResponse("project:alpha", [])
     });
-    await screen.findByText("0 Jobs shown.");
+    await screen.findByText("No Jobs found.");
   });
 
   it("rejects a detached Job selection after Project scope changes", async () => {
@@ -5882,7 +5892,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByText(
       /Loading more Jobs was interrupted after cancellation committed/
     )).toBeTruthy();
-    expect(screen.getByText(/the next page has not loaded/)).toBeTruthy();
+    expect(screen.getByText(/the next page could not be loaded/)).toBeTruthy();
 
     await act(async () => {
       resolveContinuation({
@@ -7363,7 +7373,9 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await user.click(screen.getByLabelText(/job:second/));
     expect(request?.signal.aborted).toBe(true);
-    expect(screen.getByText("Execution attempts have not been read.")).toBeTruthy();
+    expect(screen.getByText(
+      "Read execution attempts to see provider activity for this Job."
+    )).toBeTruthy();
     settleAttempts({
       status: "success",
       httpStatus: 200,
@@ -7619,7 +7631,7 @@ describe("NMR workspace credential and signed workflows", () => {
         nextCursor: null
       }
     });
-    await screen.findByText("No results yet.");
+    await screen.findByText("No results found.");
   });
 
   it("rejects detached result commands after Job authority changes", async () => {
@@ -7982,7 +7994,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
     await waitFor(() => expect(screen.getByText("Refresh failed.")).toBeTruthy());
     expect(screen.getByText("provider:one")).toBeTruthy();
-    expect(screen.queryByText("No results yet.")).toBeNull();
+    expect(screen.queryByText("No results found.")).toBeNull();
   });
 
   it("rejects conflicting AnalysisResult metadata across full refreshes", async () => {
@@ -8146,7 +8158,9 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(projectScopeSelect().value).toBe("project:alpha");
     await user.click(screen.getByRole("button", { name: "Load more projects" }));
     await waitFor(() => expect(projectScopeSelect().value).toBe(""));
-    expect(screen.getByText("Job list not run.")).toBeTruthy();
+    expect(screen.getByText(
+      "Jobs appear here after you choose List jobs."
+    )).toBeTruthy();
   });
 
   it("retains and retries AnalysisKind pages with permission-honest copy", async () => {
