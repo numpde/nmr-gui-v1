@@ -45,8 +45,6 @@ describe("Job-provider-selection read API boundary", () => {
       status: "success",
       httpStatus: 200,
       response: {
-        schemaId: JOB_PROVIDER_SELECTION_RESPONSE_SCHEMA_ID,
-        jobRef: JOB_REF,
         providerRefs: ["provider:alpha"]
       }
     });

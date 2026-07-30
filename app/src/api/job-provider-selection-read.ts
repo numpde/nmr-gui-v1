@@ -2,11 +2,9 @@ import type { ApiClient } from "./client";
 import {
   buildJobProviderSelectionReadPath,
   getJobProviderSelectionReadOperation,
-  JOB_PROVIDER_SELECTION_RESPONSE_SCHEMA_ID,
   parseJobProviderSelectionReadRequestUrl,
   type JobProviderSelectionReadPath
 } from "./contract";
-import type { JobRef } from "./job-ref";
 import type { ProviderRef } from "./provider-ref";
 import { parseJobProviderSelectionResponse } from "./job-provider-selection-response";
 import {
@@ -24,8 +22,6 @@ export type { JobProviderSelectionReadPath } from "./contract";
 export type SignedJobProviderSelectionReadRequest = SignedGetRequest;
 
 export type JobProviderSelectionReadSuccess = Readonly<{
-  schemaId: typeof JOB_PROVIDER_SELECTION_RESPONSE_SCHEMA_ID;
-  jobRef: JobRef;
   providerRefs: readonly ProviderRef[];
 }>;
 
@@ -53,24 +49,17 @@ export async function runJobProviderSelectionRead(
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobProviderSelectionReadResult> {
   const operation = getJobProviderSelectionReadOperation();
-  const { jobRef } = parseJobProviderSelectionReadRequestUrl(
-    request.signedRequest.url
-  );
+  parseJobProviderSelectionReadRequestUrl(request.signedRequest.url);
   const result = await executeSignedJsonFetch(request, operation, fetchImpl);
   if (result.kind !== "response") {
     return mapSignedReadFailure(result, FAILURE_MESSAGES);
   }
-  return decodeJobProviderSelectionRead(
-    result.httpStatus,
-    result.bodyText,
-    jobRef
-  );
+  return decodeJobProviderSelectionRead(result.httpStatus, result.bodyText);
 }
 
 function decodeJobProviderSelectionRead(
   httpStatus: number,
-  bodyText: string,
-  jobRef: JobRef
+  bodyText: string
 ): JobProviderSelectionReadResult {
   if (httpStatus !== 200) return malformedSuccess(httpStatus);
   const providerRefs = parseJobProviderSelectionResponse(bodyText);
@@ -79,8 +68,6 @@ function decodeJobProviderSelectionRead(
     status: "success",
     httpStatus: 200,
     response: Object.freeze({
-      schemaId: JOB_PROVIDER_SELECTION_RESPONSE_SCHEMA_ID,
-      jobRef,
       providerRefs
     })
   });
