@@ -1,4 +1,5 @@
 import { runAnalysisKindList } from "../../api/analysis-kind-list";
+import { runAnalysisProviderList } from "../../api/analysis-provider-list";
 import { runAuthenticationVerification } from "../../api/authentication-verification";
 import { runJobAnalysisResultList } from "../../api/job-analysis-result-list";
 import { runJobAnalysisResultRead } from "../../api/job-analysis-result-read";
@@ -8,6 +9,8 @@ import { createJobCreateOperationRef } from "../../api/job-create-operation-ref"
 import { runJobDescriptionUpdate } from "../../api/job-description-update";
 import { runJobList } from "../../api/job-list";
 import { runJobRead } from "../../api/job-read";
+import { runJobProviderSelectionRead } from "../../api/job-provider-selection-read";
+import { runJobProviderSelectionUpdate } from "../../api/job-provider-selection-update";
 import { createJobRef } from "../../api/job-ref";
 import { runProjectList } from "../../api/project-list";
 import { importClientSigningJson } from "../../auth/client-signing-credential";
@@ -37,6 +40,9 @@ export const BROWSER_WORKSPACE_PORTS = Object.freeze({
   runJobRead,
   runProjectList,
   runAnalysisKindList,
+  runAnalysisProviderList,
+  runJobProviderSelectionRead,
+  runJobProviderSelectionUpdate,
   runJobAnalysisResultList,
   runJobAnalysisResultRead
 } satisfies WorkspacePorts);
