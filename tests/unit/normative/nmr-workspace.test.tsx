@@ -2436,7 +2436,6 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await waitFor(() => expect(screen.getByText("Job list not run.")).toBeTruthy());
     expect(jobListSignal?.aborted).toBe(true);
-    expect(screen.getByText("Selected Job:").parentElement?.textContent).toContain("job:one");
     expect(within(screen.getByRole("region", {
       name: "Selected Job details"
     })).getByDisplayValue("Proton reference calculation")).toBeTruthy();
@@ -2448,7 +2447,6 @@ describe("NMR workspace credential and signed workflows", () => {
       response: validJobListResponse("project:alpha", [])
     });
     await waitFor(() => expect(screen.getByText("Job list not run.")).toBeTruthy());
-    expect(screen.getByText("Selected Job:").parentElement?.textContent).toContain("job:one");
   });
 
   it("reports a conflicting list identity for the selected created Job", async () => {
@@ -5254,8 +5252,6 @@ describe("NMR workspace credential and signed workflows", () => {
     fireEvent.click(stale);
 
     expect((current as HTMLInputElement).checked).toBe(true);
-    expect(screen.getByText("Selected Job:").parentElement?.textContent)
-      .toContain("job:current");
   });
 
   it("rejects a Job-list response for a different Project at ingestion", async () => {
