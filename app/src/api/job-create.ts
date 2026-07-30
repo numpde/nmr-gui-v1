@@ -20,15 +20,12 @@ import {
   type JobCreateRequestBody
 } from "./contract";
 import { jobSpecificationFingerprint } from "./job-specification";
-import {
-  isAnalysisKindRef,
-  type AnalysisKindRef
-} from "./analysis-kind-ref";
+import type { AnalysisKindRef } from "./analysis-kind-ref";
 import { isPublicDateTimeString } from "./public-date-time";
-import { isJobRef, type JobRef } from "./job-ref";
-import { isOperationRef, type OperationRef } from "./operation-ref";
+import type { JobRef } from "./job-ref";
+import type { OperationRef } from "./operation-ref";
 import { isPrincipalRef, type PrincipalRef } from "./principal-ref";
-import { isProjectRef, type ProjectRef } from "./project-ref";
+import type { ProjectRef } from "./project-ref";
 import {
   executeSignedJsonFetch,
   type SignedPostRequest
@@ -99,8 +96,7 @@ export async function runJobCreate(
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobCreateResult> {
   const operation = getJobCreateOperation();
-  const expectedRequest = requestFromSignedRequest(request);
-  const expectedActorRef = request.expectedActorRef;
+  const expected = expectedJobCreateFromSignedRequest(request);
   const result = await executeSignedJsonFetch(
     request,
     operation,
@@ -110,8 +106,8 @@ export async function runJobCreate(
     return await decodeJobCreateSuccess(
       result.httpStatus,
       result.bodyText,
-      expectedRequest,
-      expectedActorRef
+      expected.request,
+      expected.actorRef
     );
   }
   if (result.kind === "malformed-response") {
@@ -157,9 +153,9 @@ export async function runJobCreate(
   };
 }
 
-function requestFromSignedRequest(
+function expectedJobCreateFromSignedRequest(
   request: SignedJobCreateRequest
-): JobCreateRequestBody {
+): { request: JobCreateRequestBody; actorRef: PrincipalRef } {
   if (!isPrincipalRef(request.expectedActorRef)) {
     throw new Error("Signed Job-create request must identify its expected actor.");
   }
@@ -171,14 +167,17 @@ function requestFromSignedRequest(
   ) {
     throw new Error("Signed Job-create request must target the Job-create route.");
   }
-  return parseJobCreateBody(request.signedRequest.body);
+  return {
+    request: parseJobCreateBody(request.signedRequest.body),
+    actorRef: request.expectedActorRef
+  };
 }
 
 async function decodeJobCreateSuccess(
   httpStatus: number,
   bodyText: string,
   expectedRequest: JobCreateRequestBody,
-  expectedActorRef: string
+  expectedActorRef: PrincipalRef
 ): Promise<JobCreateResult> {
   if (httpStatus !== 200 && httpStatus !== 201) {
     return malformedSuccess(httpStatus);
@@ -217,18 +216,13 @@ function parseJobCreateResponse(
     JobCreateRequestBody,
     "jobRef" | "operationRef" | "projectRef" | "analysisKindRef"
   >,
-  expectedActorRef: string
+  expectedActorRef: PrincipalRef
 ): JobCreateSuccess | undefined {
   if (
     !isRecord(value) ||
     !hasExactKeys(value, JOB_CREATE_RESPONSE_KEYS) ||
     value.schema_id !== JOB_CREATE_RESPONSE_SCHEMA_ID ||
     value.actor_ref !== expectedActorRef ||
-    !isPrincipalRef(value.actor_ref) ||
-    !isAnalysisKindRef(value.analysis_kind_ref) ||
-    !isJobRef(value.job_ref) ||
-    !isOperationRef(value.operation_ref) ||
-    !isProjectRef(value.project_ref) ||
     value.job_ref !== expectedIdentifiers.jobRef ||
     value.operation_ref !== expectedIdentifiers.operationRef ||
     value.project_ref !== expectedIdentifiers.projectRef ||
@@ -243,12 +237,12 @@ function parseJobCreateResponse(
   }
   return Object.freeze({
     schemaId: JOB_CREATE_RESPONSE_SCHEMA_ID,
-    actorRef: value.actor_ref,
-    analysisKindRef: value.analysis_kind_ref,
+    actorRef: expectedActorRef,
+    analysisKindRef: expectedIdentifiers.analysisKindRef,
     createdAt: value.created_at,
-    jobRef: value.job_ref,
-    operationRef: value.operation_ref,
-    projectRef: value.project_ref,
+    jobRef: expectedIdentifiers.jobRef,
+    operationRef: expectedIdentifiers.operationRef,
+    projectRef: expectedIdentifiers.projectRef,
     replayed: value.replayed,
     requestFingerprint: value.request_fingerprint,
     specificationFingerprint: value.specification_fingerprint

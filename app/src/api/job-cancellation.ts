@@ -28,7 +28,7 @@ import {
   isSha256Fingerprint,
   type Sha256Fingerprint
 } from "./sha256-fingerprint";
-import { isJobRef, type JobRef } from "./job-ref";
+import type { JobRef } from "./job-ref";
 
 export type SignedJobCancellationRequest = SignedBodylessPutRequest & {
   expectedActorRef: string;
@@ -188,7 +188,7 @@ function decodeJobCancellationSuccess(
   httpStatus: number,
   bodyText: string,
   responseHeaders: { location: string | null },
-  expected: { jobRef: JobRef; location: string; actorRef: string }
+  expected: { jobRef: JobRef; location: string; actorRef: PrincipalRef }
 ): JobCancellationResult {
   if (httpStatus !== 200 && httpStatus !== 201) {
     return malformedSuccess(httpStatus);
@@ -213,16 +213,14 @@ function decodeJobCancellationSuccess(
 function parseJobCancellationResponse(
   value: unknown,
   expectedJobRef: JobRef,
-  expectedActorRef: string
+  expectedActorRef: PrincipalRef
 ): JobCancellationSuccess | undefined {
   if (
     !isRecord(value) ||
     !hasExactKeys(value, JOB_CANCELLATION_RESPONSE_KEYS) ||
     value.schema_id !== JOB_CANCELLATION_RESPONSE_SCHEMA_ID ||
     value.actor_ref !== expectedActorRef ||
-    !isPrincipalRef(value.actor_ref) ||
     !isPublicDateTimeString(value.cancelled_at) ||
-    !isJobRef(value.job_ref) ||
     value.job_ref !== expectedJobRef ||
     !isJobCancellationOperationRef(value.operation_ref) ||
     typeof value.replayed !== "boolean" ||
@@ -233,9 +231,9 @@ function parseJobCancellationResponse(
   }
   return Object.freeze({
     schemaId: JOB_CANCELLATION_RESPONSE_SCHEMA_ID,
-    actorRef: value.actor_ref,
+    actorRef: expectedActorRef,
     cancelledAt: value.cancelled_at,
-    jobRef: value.job_ref,
+    jobRef: expectedJobRef,
     operationRef: value.operation_ref,
     replayed: value.replayed,
     requestFingerprint: value.request_fingerprint,
