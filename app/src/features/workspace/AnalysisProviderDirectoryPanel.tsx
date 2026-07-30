@@ -62,7 +62,9 @@ export function AnalysisProviderDirectoryPanel({
             if (scope !== undefined) onRead(refreshTarget(scope));
           }}
         >
-          {providers.length === 0 ? "Load providers" : "Refresh providers"}
+          {current && state.status !== "idle"
+            ? "Refresh providers"
+            : "Load providers"}
         </button>
       </div>
       <p>
@@ -75,12 +77,9 @@ export function AnalysisProviderDirectoryPanel({
         : running && providers.length === 0 ? (
         <p role="status">Loading providers.</p>
       ) : state.status === "idle" || !current ? (
-        <p role="status">
-          Load providers to see recent hello records for this project and
-          Analysis kind.
-        </p>
+        null
       ) : providers.length === 0 ? (
-        <p role="status">No recent provider hello records found.</p>
+        <p role="status">No recent provider hello records.</p>
       ) : (
         <ul className="provider-directory-list">
           {providers.map((provider) => (

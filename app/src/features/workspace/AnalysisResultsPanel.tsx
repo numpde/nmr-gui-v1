@@ -139,7 +139,7 @@ export function AnalysisResultsPanel({
           onClick={onRefresh}
         >
           {visibleListState.status === "idle"
-            ? "Read results"
+            ? "Load results"
             : "Refresh results"}
         </AdmittedButton>
       </div>
@@ -168,30 +168,31 @@ export function AnalysisResultsPanel({
           </button>
         </div>
       ) : null}
-      {visibleListState.status === "idle" ? (
-        identityConflictJobRef === undefined && currentJobScope !== undefined
-          ? <p role="status">
-              Read results to see available outputs for this Job.
-            </p>
-          : null
-      ) : visibleListState.status === "running" && results.length === 0 ? (
-        <p role="status">Checking for results.</p>
-      ) : visibleListState.status === "success" && results.length === 0 ? (
-        <p role="status">No results found.</p>
-      ) : visibleListState.status === "error" && results.length === 0 ? null : (
+      {visibleListState.status === "idle" ? null : (
         <>
-          <p role="status">
-            {visibleListState.status === "running" &&
-            visibleListState.loadingCursor !== undefined
-              ? `Loading more results; ${results.length} shown.`
-              : visibleListState.status === "running"
-                ? `Refreshing results; ${results.length} already shown.`
-              : `${results.length} result${results.length === 1 ? "" : "s"} shown.`}
-          </p>
-          <ul className="analysis-result-list">
-            {results.map((result) => (
-              <li key={result.analysisResultRef}>
-                <div className="analysis-result-summary">
+          {visibleListState.status === "running" &&
+          visibleListState.loadingCursor !== undefined ? (
+            <p role="status">
+              Loading more results. {results.length} already loaded.
+            </p>
+          ) : visibleListState.status === "running" && results.length === 0 ? (
+            <p role="status">Loading results.</p>
+          ) : visibleListState.status === "success" && results.length === 0 ? (
+            <p role="status">No results.</p>
+          ) : visibleListState.status === "error" && results.length === 0 ? null : (
+            <p role="status">
+              {visibleListState.status === "running"
+                ? `Refreshing results. ${results.length} previously loaded result${results.length === 1 ? " remains" : "s remain"} visible.`
+                : visibleListState.status === "error"
+                  ? `${results.length} previously loaded result${results.length === 1 ? " remains" : "s remain"} visible.`
+                  : `${results.length} result${results.length === 1 ? "" : "s"}.`}
+            </p>
+          )}
+          {results.length > 0 ? (
+            <ul className="analysis-result-list">
+              {results.map((result) => (
+                <li key={result.analysisResultRef}>
+                  <div className="analysis-result-summary">
                   <PreviewFacts layout="rows" facts={[
                     {
                       label: "Created",
@@ -243,10 +244,11 @@ export function AnalysisResultsPanel({
                   >
                     View result
                   </button>
-                </div>
-              </li>
-            ))}
-          </ul>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {nextCursor !== null ? (
             <button
               type="button"
@@ -300,7 +302,7 @@ function ResultReadView({
 }) {
   if (state.status === "idle") return null;
   if (state.status === "running") {
-    return <p role="status">Loading result and checking its bytes.</p>;
+    return <p role="status">Loading and verifying result.</p>;
   }
   if (state.status === "error") {
     return (

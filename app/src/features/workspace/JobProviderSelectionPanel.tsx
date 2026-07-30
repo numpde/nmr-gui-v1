@@ -89,27 +89,18 @@ export function JobProviderSelectionPanel({
           onClick={onRead}
         >
           {providerRefs === undefined
-            ? "Read current selection"
-            : "Refresh current selection"}
+            ? "Load provider selection"
+            : "Refresh provider selection"}
         </button>
       </div>
       {current && state.status === "read-failed" ? (
         <p role="alert">{state.failure.message}</p>
       ) : null}
       {reading ? (
-        <p role="status">Reading the current provider selection.</p>
+        <p role="status">Loading provider selection.</p>
       ) : null}
-      {providerRefs === undefined ? (
-        reading ||
-        identityConflictJobRef !== undefined ||
-        (current && state.status === "read-failed") ? null : (
-          <p role="status">
-            Read the current provider selection to see which providers may
-            receive new work.
-          </p>
-        )
-      ) : providerRefs.length === 0 ? (
-        <p role="status">No providers are selected for new work.</p>
+      {providerRefs === undefined ? null : providerRefs.length === 0 ? (
+        <p role="status">No providers selected for new work.</p>
       ) : (
         <ul>
           {providerRefs.map((providerRef) => (

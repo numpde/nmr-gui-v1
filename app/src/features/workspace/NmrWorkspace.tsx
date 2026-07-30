@@ -3841,6 +3841,9 @@ export function NmrWorkspace({
     credential,
     credentialPersistence.state
   );
+  const authenticationStatus = authenticationVerificationMessage(
+    authenticationVerification
+  );
 
   return (
     <div className="workspace-sections">
@@ -4049,9 +4052,9 @@ export function NmrWorkspace({
           >
             Verify API authentication
           </button>
-          <span role="status">
-            {authenticationVerificationMessage(authenticationVerification)}
-          </span>
+          {authenticationStatus === undefined ? null : (
+            <span role="status">{authenticationStatus}</span>
+          )}
         </div>
       </section>
       {tabLocalMutationRecovery ? (
@@ -4594,7 +4597,9 @@ function WorkspaceControls({
                 projectDiscovery.loadingCursor === undefined
               }
             >
-              Load projects
+              {projectDiscovery.status === "idle"
+                ? "Load projects"
+                : "Refresh projects"}
             </button>
           ) : null}
         </div>
@@ -4885,7 +4890,7 @@ function WorkspaceControls({
                     jobListRefresh.reason === "list-running"
                   ? "Wait for the current Jobs request to finish."
                 : projectRef === null
-                  ? "Load projects and choose one to list jobs."
+                  ? "Load projects and choose one before loading jobs."
                   : <>Selected project: <strong>{projectRef}</strong></>}
             </p>
           </div>
@@ -4899,7 +4904,7 @@ function WorkspaceControls({
               jobList.loadingCursor === undefined
             }
           >
-            List jobs
+            {jobList.status === "idle" ? "Load jobs" : "Refresh jobs"}
           </AdmittedButton>
         </div>
         <JobListResultView
@@ -5124,7 +5129,7 @@ function ProjectDiscoveryView({
       ? [...projects, { projectRef: selectedProjectRef }]
       : projects;
   if (state.status === "idle") {
-    return <p role="status">Load projects to choose a workspace.</p>;
+    return null;
   }
   if (state.status !== "success" && state.status !== "running" && projects.length === 0) {
     return <p role="alert">{discoveryMessage(state, "Project discovery failed")}</p>;
@@ -5236,9 +5241,6 @@ function AnalysisKindDiscoveryView({
   if (state.status === "idle") {
     return (
       <div className="scope-controls">
-        <p role="status">
-          Load analysis kinds to see what this project supports.
-        </p>
         <button type="button" className="secondary-button" onClick={onReload} disabled={disabled}>
           Load analysis kinds
         </button>
@@ -5918,16 +5920,12 @@ function JobListResultView({
   onRetry: () => void;
 }) {
   if (jobList.status === "idle") {
-    return (
-      <p role="status">
-        Jobs appear here after you choose List jobs.
-      </p>
-    );
+    return null;
   }
   if (jobList.status === "running" && jobList.response === null) {
     return (
       <p role="status">
-        Loading Jobs.
+        Loading jobs.
       </p>
     );
   }
@@ -5974,18 +5972,18 @@ function JobListResultView({
       ) : null}
       <p role="status">
         {jobList.status === "running" && jobList.loadingCursor !== undefined
-          ? `Loading more Jobs; ${response?.jobs.length ?? 0} shown.`
+          ? `Loading more jobs. ${response?.jobs.length ?? 0} already loaded.`
           : jobList.status === "running"
-            ? `Refreshing Jobs; ${response?.jobs.length ?? 0} already shown.`
+            ? `Refreshing jobs. ${response?.jobs.length ?? 0} previously loaded job${response?.jobs.length === 1 ? " remains" : "s remain"} visible.`
             : failureMessage !== null &&
                 response !== null &&
                 pageTarget?.kind === "continuation"
-              ? `${response.jobs.length} Job${response.jobs.length === 1 ? "" : "s"} shown; the next page could not be loaded.`
+              ? `The next page could not be loaded. ${response.jobs.length} job${response.jobs.length === 1 ? " remains" : "s remain"} visible.`
               : failureMessage !== null && response !== null
-              ? `Refresh failed; ${response.jobs.length} previously loaded Job${response.jobs.length === 1 ? "" : "s"} shown.`
+              ? `${response.jobs.length} previously loaded job${response.jobs.length === 1 ? " remains" : "s remain"} visible.`
               : response?.jobs.length === 0
-                ? "No Jobs found."
-                : `${response?.jobs.length ?? 0} Job${response?.jobs.length === 1 ? "" : "s"} shown.`}
+                ? "No jobs."
+                : `${response?.jobs.length ?? 0} job${response?.jobs.length === 1 ? "" : "s"}.`}
       </p>
       {response !== null && response.jobs.length > 0 ? (
         <ul
@@ -6647,23 +6645,23 @@ function credentialPersistenceLabel(
 ): string {
   switch (persistence.status) {
     case "checking":
-      return "Ed25519 ready / checking browser retention";
+      return "Credential ready. Checking browser storage.";
     case "saving":
-      return "Ed25519 ready / remembering in this browser";
+      return "Credential ready. Saving in this browser.";
     case "keeping-session-only":
-      return "Ed25519 ready / removing the browser copy";
+      return "Credential ready for this session. Removing the saved browser copy.";
     case "forgetting":
-      return "Ed25519 ready / removing the browser copy";
+      return "Credential ready. Removing the saved browser copy.";
     case "remembered":
-      return "Ed25519 ready / remembered in this browser";
+      return "Credential ready and saved in this browser.";
     case "remembered-other-origin":
-      return "Ed25519 ready / remembered for another API origin";
+      return "Credential ready for this session. A credential is saved for another API origin.";
     case "another-credential-remembered":
-      return "Ed25519 ready / another credential is remembered in this browser";
+      return "Credential ready for this session. A different credential is saved in this browser.";
     case "error":
-      return "Ed25519 ready / browser retention unknown";
+      return "Credential ready for this session. Browser storage status is unknown.";
     case "session-only":
-      return "Ed25519 ready / this session only";
+      return "Credential ready for this session only.";
   }
 }
 
@@ -6783,26 +6781,26 @@ function redactedReadFailureMessage(
 
 function authenticationVerificationMessage(
   verification: AuthenticationVerificationState
-): string {
+): string | undefined {
   switch (verification.status) {
     case "idle":
-      return "Authentication has not been verified.";
+      return undefined;
     case "running":
-      return "Verifying authentication.";
+      return "Verifying signed request.";
     case "invalid":
       return verification.message;
     case "success":
-      return `Authentication verified (${verification.httpStatus}).`;
+      return `Signed verification request accepted (HTTP ${verification.httpStatus}).`;
     case "authentication-failure":
-      return `Authentication failed (${verification.httpStatus}): ${verification.title}`;
+      return `Verification request rejected (HTTP ${verification.httpStatus}): ${verification.title}`;
     case "problem":
-      return `Problem (${verification.httpStatus}): ${verification.title}`;
+      return `Verification request failed (HTTP ${verification.httpStatus}): ${verification.title}`;
     case "malformed-response":
-      return `${verification.message} (${verification.httpStatus})`;
+      return `Verification response did not match the API contract (HTTP ${verification.httpStatus}).`;
     case "network-error":
-      return `Network error: ${verification.message}`;
+      return "Verification request failed before a response was received.";
     case "timeout":
-      return verification.message;
+      return "Verification request timed out before a response was received.";
   }
 }
 
