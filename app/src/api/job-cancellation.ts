@@ -22,7 +22,7 @@ import { hasExactKeys, isRecord } from "../protocol/object-shape";
 import { isPublicDateTimeString } from "./public-date-time";
 import {
   executeSignedJsonFetch,
-  type SignedPutRequest
+  type SignedBodylessPutRequest
 } from "./signed-fetch-transport";
 import {
   isSha256Fingerprint,
@@ -30,7 +30,7 @@ import {
 } from "./sha256-fingerprint";
 import { isJobRef, type JobRef } from "./job-ref";
 
-export type SignedJobCancellationRequest = SignedPutRequest & {
+export type SignedJobCancellationRequest = SignedBodylessPutRequest & {
   expectedActorRef: string;
 };
 

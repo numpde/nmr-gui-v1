@@ -20,23 +20,25 @@ import {
   type NmrApiTopologyResponseContract
 } from "./nmr-api-topology-header";
 
-type SignedFetchRequestBase<Method extends NmrSignedRequestMethod> = Readonly<{
-  signedRequest: Rfc9421SignedRequest<
-    Method,
-    Method extends "POST" | "PATCH" ? string : undefined
-  >;
+type SignedFetchRequestBase<
+  Method extends NmrSignedRequestMethod,
+  Body extends string | undefined
+> = Readonly<{
+  signedRequest: Rfc9421SignedRequest<Method, Body>;
   expectedApiOrigin: string;
   signal: AbortSignal;
 }>;
 
-export type SignedGetRequest = SignedFetchRequestBase<"GET">;
-export type SignedPutRequest = SignedFetchRequestBase<"PUT">;
-export type SignedPostRequest = SignedFetchRequestBase<"POST">;
-export type SignedPatchRequest = SignedFetchRequestBase<"PATCH">;
+export type SignedGetRequest = SignedFetchRequestBase<"GET", undefined>;
+export type SignedBodylessPutRequest = SignedFetchRequestBase<"PUT", undefined>;
+export type SignedJsonPutRequest = SignedFetchRequestBase<"PUT", string>;
+export type SignedPostRequest = SignedFetchRequestBase<"POST", string>;
+export type SignedPatchRequest = SignedFetchRequestBase<"PATCH", string>;
 
 export type SignedFetchRequest =
   | SignedGetRequest
-  | SignedPutRequest
+  | SignedBodylessPutRequest
+  | SignedJsonPutRequest
   | SignedPostRequest
   | SignedPatchRequest;
 
@@ -90,6 +92,7 @@ type SignedNoContentSuccess = {
 export type SignedJsonFetchOperation<Method extends SignedFetchMethod> =
   Readonly<{
     method: Method;
+    requestBody: "none" | "json";
     maxResponseBytes: number;
     topologyResponse: NmrApiTopologyResponseContract;
     problemResponse: ProblemResponseContract;
@@ -98,6 +101,7 @@ export type SignedJsonFetchOperation<Method extends SignedFetchMethod> =
 export type SignedNoContentFetchOperation<Method extends SignedFetchMethod> =
   Readonly<{
     method: Method;
+    requestBody: "none" | "json";
     success: SignedNoContentSuccess;
     topologyResponse: NmrApiTopologyResponseContract;
     problemResponse: ProblemResponseContract;
@@ -120,7 +124,7 @@ class SignedFetchIoError extends Error {}
 
 /** Execute a signed request whose successful response is bounded JSON. */
 export async function executeSignedJsonFetch<Method extends SignedFetchMethod>(
-  request: SignedFetchRequestBase<Method>,
+  request: SignedFetchRequestBase<Method, string | undefined>,
   operation: SignedJsonFetchOperation<Method>,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<SignedJsonFetchResult> {
@@ -128,6 +132,7 @@ export async function executeSignedJsonFetch<Method extends SignedFetchMethod>(
   return executeSignedFetch(
     request,
     operation.method,
+    operation.requestBody,
     { kind: "json", maxResponseBytes: operation.maxResponseBytes },
     operation.topologyResponse,
     operation.problemResponse,
@@ -137,7 +142,7 @@ export async function executeSignedJsonFetch<Method extends SignedFetchMethod>(
 
 /** Execute a signed request whose successful response has no content. */
 export async function executeSignedNoContentFetch<Method extends SignedFetchMethod>(
-  request: SignedFetchRequestBase<Method>,
+  request: SignedFetchRequestBase<Method, string | undefined>,
   operation: SignedNoContentFetchOperation<Method>,
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<SignedNoContentFetchResult> {
@@ -145,6 +150,7 @@ export async function executeSignedNoContentFetch<Method extends SignedFetchMeth
   return executeSignedFetch(
     request,
     operation.method,
+    operation.requestBody,
     operation.success,
     operation.topologyResponse,
     operation.problemResponse,
@@ -165,31 +171,38 @@ type SignedSuccessExpectation =
   | SignedNoContentSuccess;
 
 function executeSignedFetch(
-  request: SignedFetchRequestBase<SignedFetchMethod>,
+  request: SignedFetchRequestBase<SignedFetchMethod, string | undefined>,
   expectedMethod: SignedFetchMethod,
+  expectedBody: "none" | "json",
   success: { kind: "json"; maxResponseBytes: number },
   topologyResponse: NmrApiTopologyResponseContract,
   problemResponse: ProblemResponseContract,
   fetchImpl: typeof fetch
 ): Promise<SignedJsonFetchResult>;
 function executeSignedFetch(
-  request: SignedFetchRequestBase<SignedFetchMethod>,
+  request: SignedFetchRequestBase<SignedFetchMethod, string | undefined>,
   expectedMethod: SignedFetchMethod,
+  expectedBody: "none" | "json",
   success: SignedNoContentSuccess,
   topologyResponse: NmrApiTopologyResponseContract,
   problemResponse: ProblemResponseContract,
   fetchImpl: typeof fetch
 ): Promise<SignedNoContentFetchResult>;
 async function executeSignedFetch(
-  request: SignedFetchRequestBase<SignedFetchMethod>,
+  request: SignedFetchRequestBase<SignedFetchMethod, string | undefined>,
   expectedMethod: SignedFetchMethod,
+  expectedBody: "none" | "json",
   success: SignedSuccessExpectation,
   topologyResponse: NmrApiTopologyResponseContract,
   problemResponse: ProblemResponseContract,
   fetchImpl: typeof fetch
 ): Promise<SignedJsonFetchResult | SignedNoContentFetchResult> {
   const admittedRequest = snapshotSignedFetchRequest(request);
-  assertSignedRequestEnvelope(admittedRequest.signedRequest, expectedMethod);
+  assertSignedRequestEnvelope(
+    admittedRequest.signedRequest,
+    expectedMethod,
+    expectedBody
+  );
   assertSignedRequestApiOrigin(
     admittedRequest.signedRequest.url,
     admittedRequest.expectedApiOrigin
@@ -284,7 +297,7 @@ async function executeSignedFetch(
 
 /** Capture the exact signed envelope and cancellation signal before handoff. */
 function snapshotSignedFetchRequest(
-  request: SignedFetchRequestBase<SignedFetchMethod>
+  request: SignedFetchRequestBase<SignedFetchMethod, string | undefined>
 ): SignedFetchRequestSnapshot {
   const snapshot: SignedFetchRequestSnapshot = {
     signedRequest: request.signedRequest,
@@ -326,26 +339,19 @@ function freezeSignedFetchResult(
 
 function assertSignedRequestEnvelope(
   request: Rfc9421SignedRequest,
-  expectedMethod: SignedFetchMethod
+  expectedMethod: SignedFetchMethod,
+  expectedBody: "none" | "json"
 ): void {
   requireNmrSignedRequestMethod(expectedMethod);
   requireRfc9421SignedRequest(request);
   if (request.method !== expectedMethod) {
     throw new Error("Signed request method must match its API operation.");
   }
-  // Signature provenance is generic RFC 9421 evidence. This transport owns
-  // the narrower body profile of the currently published NMR API operations.
-  if (
-    (request.method === "GET" || request.method === "PUT") &&
-    request.body !== undefined
-  ) {
-    throw new Error("Signed GET and PUT API requests must be bodyless.");
+  if (expectedBody === "none" && request.body !== undefined) {
+    throw new Error("Signed request must be bodyless for its API operation.");
   }
-  if (
-    (request.method === "PATCH" || request.method === "POST") &&
-    typeof request.body !== "string"
-  ) {
-    throw new Error("Signed PATCH and POST API requests must carry a string body.");
+  if (expectedBody === "json" && typeof request.body !== "string") {
+    throw new Error("Signed request must carry a JSON body for its API operation.");
   }
   if (
     request.body !== undefined &&

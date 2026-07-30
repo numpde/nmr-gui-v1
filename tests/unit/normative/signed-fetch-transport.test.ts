@@ -10,13 +10,18 @@ import {
 } from "../../../src/api/signed-fetch-transport";
 import {
   getAuthenticationVerificationOperation,
-  getJobListOperation
+  getJobCancellationOperation,
+  getJobCreateOperation,
+  getJobDescriptionUpdateOperation,
+  getJobListOperation,
+  getJobProviderSelectionUpdateOperation
 } from "../../../src/api/contract";
 import {
   signedTestGet,
   signedTestPatch,
   signedTestPost,
-  signedTestPut
+  signedTestPut,
+  signedTestPutWithBody
 } from "../helpers/signed-request";
 
 const NO_CONTENT_SUCCESS = {
@@ -28,7 +33,7 @@ const NO_CONTENT_SUCCESS = {
 const TEST_MAX_RESPONSE_BYTES = 1024 * 1024;
 
 function executeSignedJsonFetch(
-  signedRequest: SignedFetchRequest,
+  signedRequest: SignedGetRequest,
   fetchImpl: typeof fetch = globalThis.fetch,
   options: { maxResponseBytes?: number } = {}
 ) {
@@ -36,7 +41,6 @@ function executeSignedJsonFetch(
     signedRequest,
     {
       ...getJobListOperation(),
-      method: signedRequest.signedRequest.method,
       maxResponseBytes: options.maxResponseBytes ?? TEST_MAX_RESPONSE_BYTES
     },
     fetchImpl
@@ -110,7 +114,7 @@ describe("signed fetch transport", () => {
     const forged = {
       ...request(),
       signedRequest: { ...request().signedRequest }
-    } as unknown as SignedFetchRequest;
+    } as unknown as SignedGetRequest;
     await expect(executeSignedJsonFetch(forged, fetchImpl)).rejects.toThrow(
       "must be produced by signRfc9421SigningMaterial"
     );
@@ -148,8 +152,9 @@ describe("signed fetch transport", () => {
       ),
       expectedApiOrigin: "https://api.example.test/path",
     };
-    await expect(executeSignedJsonFetch(
+    await expect(executeSignedJsonFetchWithMethod(
       postRequest,
+      getJobCreateOperation(),
       fetchImpl
     )).rejects.toThrow("expected API origin");
     expect(fetchImpl).not.toHaveBeenCalled();
@@ -163,7 +168,11 @@ describe("signed fetch transport", () => {
       body,
       { contentType: "text/plain" }
     );
-    await expect(executeSignedJsonFetch(signed, fetchImpl)).rejects.toThrow(
+    await expect(executeSignedJsonFetchWithMethod(
+      signed,
+      getJobDescriptionUpdateOperation(),
+      fetchImpl
+    )).rejects.toThrow(
       "must use application/json"
     );
     expect(fetchImpl).not.toHaveBeenCalled();
@@ -489,13 +498,85 @@ describe("signed fetch transport", () => {
       "https://api.example.test/v1/jobs/job:one/cancellation"
     );
 
-    await executeSignedJsonFetch(putRequest, fetchImpl);
+    await executeSignedJsonFetchWithMethod(
+      putRequest,
+      getJobCancellationOperation(),
+      fetchImpl
+    );
 
     expect(fetchImpl).toHaveBeenCalledWith(
       putRequest.signedRequest.url,
       expect.objectContaining({ method: "PUT" })
     );
     expect(fetchImpl.mock.calls[0]?.[1]).not.toHaveProperty("body");
+  });
+
+  it("forwards one signed JSON PUT body without rewriting it", async () => {
+    const body = '{"provider_refs":["provider:alpha"]}';
+    const putRequest = await signedTestPutWithBody(
+      "https://api.example.test/v1/jobs/job:one/providers",
+      body
+    );
+    const fetchImpl = vi.fn(async () => publicApiResponse("{}", {
+      status: 200,
+      headers: { "content-type": "application/json", "cache-control": "no-store" }
+    }));
+
+    await executeSignedJsonFetchWithMethod(
+      putRequest,
+      getJobProviderSelectionUpdateOperation(),
+      fetchImpl
+    );
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      putRequest.signedRequest.url,
+      expect.objectContaining({
+        method: "PUT",
+        body,
+        headers: expect.objectContaining({
+          "Content-Type": "application/json",
+          "Content-Digest": expect.any(String)
+        })
+      })
+    );
+  });
+
+  it("enforces each PUT operation's admitted body profile", async () => {
+    const fetchImpl = vi.fn();
+    const bodyfulCancellation = await signedTestPutWithBody(
+      "https://api.example.test/v1/jobs/job:one/cancellation",
+      "{}"
+    );
+    await expect(executeSignedJsonFetchWithMethod(
+      bodyfulCancellation,
+      getJobCancellationOperation(),
+      fetchImpl
+    )).rejects.toThrow("must be bodyless");
+
+    const bodylessUpdate = await signedTestPut(
+      "https://api.example.test/v1/jobs/job:one/providers"
+    );
+    await expect(executeSignedJsonFetchWithMethod(
+      bodylessUpdate,
+      getJobProviderSelectionUpdateOperation(),
+      fetchImpl
+    )).rejects.toThrow("must carry a JSON body");
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("rejects a bodyful PUT outside the signed JSON profile", async () => {
+    const fetchImpl = vi.fn();
+    const request = await signedTestPutWithBody(
+      "https://api.example.test/v1/jobs/job:one/providers",
+      '{"provider_refs":[]}',
+      { contentType: "text/plain" }
+    );
+    await expect(executeSignedJsonFetchWithMethod(
+      request,
+      getJobProviderSelectionUpdateOperation(),
+      fetchImpl
+    )).rejects.toThrow("must use application/json");
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it("rejects a JSON success without the contract cache policy", async () => {
