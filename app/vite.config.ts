@@ -16,6 +16,11 @@ if (
 export default defineConfig({
   cacheDir: "/tmp/vite-cache",
   plugins: [react()],
+  // Result post-processing reaches OpenChemLib through a Worker only after a
+  // matching result opens; pre-optimize it so first use does not reload Vite.
+  optimizeDeps: {
+    include: ["openchemlib"]
+  },
   server: {
     ...(apiOrigin !== undefined
       ? { allowedHosts: [new URL(apiOrigin).hostname] }
