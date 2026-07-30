@@ -1,18 +1,14 @@
-import { tryParseJsonWithUniqueObjectNames } from "../protocol/strict-json";
-
 import type { ApiClient } from "./client";
 import {
   buildJobProviderSelectionReadPath,
   getJobProviderSelectionReadOperation,
-  JOB_PROVIDER_SELECTION_MAX_ITEMS,
-  JOB_PROVIDER_SELECTION_RESPONSE_KEYS,
   JOB_PROVIDER_SELECTION_RESPONSE_SCHEMA_ID,
   parseJobProviderSelectionReadRequestUrl,
   type JobProviderSelectionReadPath
 } from "./contract";
-import { hasExactKeys, isRecord, parseUniqueArrayItems } from "../protocol/object-shape";
 import type { JobRef } from "./job-ref";
-import { isProviderRef, type ProviderRef } from "./provider-ref";
+import type { ProviderRef } from "./provider-ref";
+import { parseJobProviderSelectionResponse } from "./job-provider-selection-response";
 import {
   executeSignedJsonFetch,
   type SignedGetRequest
@@ -77,15 +73,7 @@ function decodeJobProviderSelectionRead(
   jobRef: JobRef
 ): JobProviderSelectionReadResult {
   if (httpStatus !== 200) return malformedSuccess(httpStatus);
-  const parsed = tryParseJsonWithUniqueObjectNames(bodyText);
-  if (!parsed.ok || !isSelectionEnvelope(parsed.value)) {
-    return malformedSuccess(httpStatus);
-  }
-  const providerRefs = parseUniqueArrayItems(
-    parsed.value.provider_refs,
-    (value) => isProviderRef(value) ? value : undefined,
-    (providerRef) => providerRef
-  );
+  const providerRefs = parseJobProviderSelectionResponse(bodyText);
   if (providerRefs === undefined) return malformedSuccess(httpStatus);
   return Object.freeze({
     status: "success",
@@ -93,19 +81,9 @@ function decodeJobProviderSelectionRead(
     response: Object.freeze({
       schemaId: JOB_PROVIDER_SELECTION_RESPONSE_SCHEMA_ID,
       jobRef,
-      providerRefs: Object.freeze(providerRefs)
+      providerRefs
     })
   });
-}
-
-function isSelectionEnvelope(
-  value: unknown
-): value is Record<string, unknown> & { provider_refs: unknown[] } {
-  return isRecord(value) &&
-    hasExactKeys(value, JOB_PROVIDER_SELECTION_RESPONSE_KEYS) &&
-    value.schema_id === JOB_PROVIDER_SELECTION_RESPONSE_SCHEMA_ID &&
-    Array.isArray(value.provider_refs) &&
-    value.provider_refs.length <= JOB_PROVIDER_SELECTION_MAX_ITEMS;
 }
 
 function malformedSuccess(
