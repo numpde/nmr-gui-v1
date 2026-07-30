@@ -78,7 +78,15 @@ describe("App skeleton", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Molecular debugger" })).toBeTruthy();
-    expect(screen.getByText("Molecular debugger failed.")).toBeTruthy();
+    expect(screen.getByText("Molecular debugger stopped rendering.")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain(
+      "If a mutation was in flight, its outcome may be unconfirmed."
+    );
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Inspect current API state before repeating it."
+    );
+    expect(screen.queryByText("Workspace render failed")).toBeNull();
+    expect(screen.getByRole("button", { name: "Restart workspace" })).toBeTruthy();
     expect(
       screen.getByRole("contentinfo", { name: "Build information" }).textContent
     ).toBe("Commit 0123456789abcdef0123456789abcdef01234567");

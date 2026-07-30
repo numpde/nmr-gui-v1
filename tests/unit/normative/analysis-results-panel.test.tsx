@@ -494,7 +494,7 @@ describe("AnalysisResultsPanel", () => {
     }));
     rerender(panel({ status: "success", ...JOB_SCOPE, response: brokenResponse }));
 
-    expect(screen.getByText("Result display failed.")).toBeTruthy();
+    expect(screen.getByText("Result display stopped rendering.")).toBeTruthy();
     expect(document.activeElement).toBe(
       screen.getByRole("group", { name: "Result display" })
     );

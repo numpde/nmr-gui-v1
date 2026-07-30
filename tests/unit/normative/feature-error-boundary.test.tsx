@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
-import { StrictMode } from "react";
+import userEvent from "@testing-library/user-event";
+import { StrictMode, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { FeatureErrorBoundary } from "../../../src/ui/FeatureErrorBoundary";
@@ -41,13 +42,16 @@ describe("FeatureErrorBoundary", () => {
     );
 
     expect(screen.getByRole("alert").textContent).toContain(
-      "Result preview failed."
+      "Result preview stopped rendering."
     );
-    expect(screen.getByRole("alert").textContent).toContain("Renderer failed");
+    expect(screen.getByRole("alert").textContent).toContain(
+      "This part of the page was replaced after an unexpected rendering failure."
+    );
+    expect(screen.getByRole("alert").textContent).not.toContain("Renderer failed");
     expect(screen.getByText("outside sibling")).toBeTruthy();
   });
 
-  it("normalizes a non-Error thrown value", () => {
+  it("does not expose a non-Error thrown value", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     render(
@@ -56,8 +60,23 @@ describe("FeatureErrorBoundary", () => {
       </FeatureErrorBoundary>
     );
 
+    expect(screen.getByRole("alert").textContent).not.toContain("plain failure");
+  });
+
+  it("renders caller-owned consequence guidance", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    render(
+      <FeatureErrorBoundary
+        failureMessage="Inspect current state before repeating the operation."
+        label="Stateful feature"
+      >
+        <ThrowValue value={new Error("render failed")} />
+      </FeatureErrorBoundary>
+    );
+
     expect(screen.getByRole("alert").textContent).toContain(
-      "A component threw a non-Error value."
+      "Inspect current state before repeating the operation."
     );
   });
 
@@ -71,7 +90,61 @@ describe("FeatureErrorBoundary", () => {
     );
 
     expect(screen.getByRole("alert").textContent).toContain(
-      "Null failure failed."
+      "Null failure stopped rendering."
     );
+  });
+
+  it("retries rendering only after an explicit action", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let fail = true;
+    function ControlledFailure() {
+      if (fail) throw new Error("Transient render failure");
+      return <p>recovered child</p>;
+    }
+
+    render(
+      <FeatureErrorBoundary
+        label="Retryable feature"
+        retryLabel="Retry feature"
+      >
+        <ControlledFailure />
+      </FeatureErrorBoundary>
+    );
+
+    expect(screen.queryByText("recovered child")).toBeNull();
+    fail = false;
+    await user.click(screen.getByRole("button", { name: "Retry feature" }));
+    expect(screen.getByText("recovered child")).toBeTruthy();
+  });
+
+  it("keeps state owned above a failed view boundary", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    function Owner() {
+      const [count, setCount] = useState(0);
+      const [failed, setFailed] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setCount((value) => value + 1)}>
+            Increment owner
+          </button>
+          <button type="button" onClick={() => setFailed(true)}>
+            Fail view
+          </button>
+          <output aria-label="Owner count">{count}</output>
+          <FeatureErrorBoundary label="Owned view">
+            {failed ? <ThrowValue value={new Error("View failed")} /> : <p>view</p>}
+          </FeatureErrorBoundary>
+        </>
+      );
+    }
+
+    render(<Owner />);
+    await user.click(screen.getByRole("button", { name: "Increment owner" }));
+    await user.click(screen.getByRole("button", { name: "Fail view" }));
+    expect(screen.getByRole("status", { name: "Owner count" }).textContent)
+      .toBe("1");
+    expect(screen.getByText("Owned view stopped rendering.")).toBeTruthy();
   });
 });

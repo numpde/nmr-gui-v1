@@ -334,7 +334,11 @@ function ResultReadView({
       aria-label="Result display"
       className="result-display"
     >
-      <FeatureErrorBoundary label="Result display">
+      <FeatureErrorBoundary
+        key={response.analysisResultRef}
+        label="Result display"
+        retryLabel="Retry result rendering"
+      >
         <ResultPresentation response={response} />
       </FeatureErrorBoundary>
     </div>
