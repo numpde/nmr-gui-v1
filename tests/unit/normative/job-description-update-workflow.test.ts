@@ -90,7 +90,7 @@ describe("Job-description update workflow", () => {
       status: "observed",
       jobRef: ATTEMPT.jobRef,
       message:
-        "Refresh observed the requested description as the current value."
+        "The requested description is now current."
     });
 
     const otherDescription = requireJobDescription(
@@ -110,7 +110,7 @@ describe("Job-description update workflow", () => {
       status: "observed",
       jobRef: ATTEMPT.jobRef,
       message:
-        "Refresh verified a different current description. You can edit that value now."
+        "The current description differs from the requested update."
     });
     expect(observeJobDescriptionUpdate(
       retry,
@@ -177,7 +177,7 @@ describe("Job-description update workflow", () => {
       status: "unconfirmed",
       ...ATTEMPT,
       message:
-        "The API origin changed after this description request was handed off. Its outcome remains unconfirmed."
+        "The API may have received the description update before the API origin changed. The description may already have changed."
     });
   });
 

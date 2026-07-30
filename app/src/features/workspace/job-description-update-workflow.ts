@@ -174,7 +174,7 @@ export function observeJobDescriptionUpdate(
       status: "observed",
       jobRef,
       message:
-        "Refresh observed the requested description as the current value."
+        "The requested description is now current."
     };
   }
   // Saved feedback is context-local and is cleared before authority can change.
@@ -183,7 +183,7 @@ export function observeJobDescriptionUpdate(
     status: "observed",
     jobRef,
     message:
-      "Refresh verified a different current description. You can edit that value now."
+      "The current description differs from the requested update."
   };
 }
 
@@ -227,8 +227,8 @@ export function resetJobDescriptionUpdateForContextChange(
     jobRef: state.jobRef,
     description: state.description,
     message: reason === "origin-change"
-      ? "The API origin changed after this description request was handed off. Its outcome remains unconfirmed."
-      : "The signing credential changed after this description request was handed off. Its outcome remains unconfirmed."
+      ? "The API may have received the description update before the API origin changed. The description may already have changed."
+      : "The API may have received the description update before the signing credential changed. The description may already have changed."
   };
 }
 
@@ -262,7 +262,7 @@ export function stopTrackingJobDescriptionUpdate(
     ...state,
     status: "not-tracked",
     message:
-      "This description update is no longer tracked. Its original outcome remains unknown."
+      "Automatic recovery is paused. The description update may still have been applied."
   };
 }
 
@@ -275,7 +275,7 @@ export function resumeTrackingJobDescriptionUpdate(
         ...state,
         status: "unconfirmed",
         message:
-          "The earlier description update remains unconfirmed. Retry the exact value or refresh Jobs."
+          "The earlier description update remains unconfirmed. Retry the exact value or refresh jobs."
       }
     : state;
 }

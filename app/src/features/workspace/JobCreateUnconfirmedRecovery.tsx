@@ -32,7 +32,7 @@ export function JobCreateUnconfirmedRecovery({
   const canRetrySubmission =
     (observation.status === "not-visible" || observation.status === "failure") &&
     retryAllowed;
-  const observationDescribed = observationStatus !== "";
+  const observationDescribed = observationStatus !== "" && !checking;
   return (
     <section
       className="unconfirmed-recovery"
@@ -48,7 +48,9 @@ export function JobCreateUnconfirmedRecovery({
       </p>
       <div className="workflow-actions">
         {checking || checkPending ? (
-          <p role="status">Checking whether the Job was created.</p>
+          <p role="status">
+            Checking whether the Job exists. No submission will be sent.
+          </p>
         ) : null}
         {canRetrySubmission ? (
           <button
@@ -77,7 +79,7 @@ export function JobCreateUnconfirmedRecovery({
         </p>
       ) : null}
       <details className="message-hint">
-        <summary>Stop checking automatically</summary>
+        <summary>Pause automatic recovery</summary>
         <p>
           The exact request remains in this tab so you can resume it or start
           a different submission later.
@@ -87,7 +89,7 @@ export function JobCreateUnconfirmedRecovery({
           className="secondary-button"
           onClick={onStopTracking}
         >
-          Stop automatic recovery
+          Pause recovery
         </button>
       </details>
     </section>

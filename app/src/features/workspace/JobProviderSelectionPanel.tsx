@@ -76,7 +76,7 @@ export function JobProviderSelectionPanel({
                   conflict for <strong>{identityConflictJobRef}</strong>.
                 </>
               : scope === undefined
-                ? "Select a Job before reading its provider selection."
+                ? "No job selected."
               : <>Selected Job: <strong>{scope.jobRef}</strong>.</>}
           </p>
         </div>
@@ -198,7 +198,7 @@ function ProviderSelectionUpdateControls({
             disabled={!changed}
             onClick={onPreview}
           >
-            Preview replacement
+            Review changes
           </button>
           <button type="button" className="secondary-button" onClick={onCancelEdit}>
             Cancel editing
@@ -211,20 +211,20 @@ function ProviderSelectionUpdateControls({
     const clearing = state.status === "preview-clear";
     return (
       <section aria-label="Provider selection confirmation">
-        <h4>{clearing ? "Confirm empty provider set" : "Confirm replacement"}</h4>
+        <h4>{clearing ? "Confirm no providers" : "Confirm changes"}</h4>
         <SelectionComparison
           current={state.currentProviderRefs}
           intended={state.intendedProviderRefs}
         />
         {clearing ? (
           <p role="alert">
-            An empty provider set offers no new provider work. It does not
-            revoke or stop existing Attempts.
+            No new work will be assigned to a provider. Existing attempts and
+            results are unchanged.
           </p>
         ) : null}
         <div className="workflow-actions">
           <button type="button" className="primary-button" onClick={onConfirm}>
-            {clearing ? "Confirm clearing selection" : "Confirm replacement"}
+            {clearing ? "Confirm no providers" : "Confirm changes"}
           </button>
           <button type="button" className="secondary-button" onClick={onCancelEdit}>
             Back to editing
@@ -234,10 +234,10 @@ function ProviderSelectionUpdateControls({
     );
   }
   if (state.status === "preparing") {
-    return <p role="status">Signing the provider-set replacement.</p>;
+    return <p role="status">Preparing provider selection update.</p>;
   }
   if (state.status === "running") {
-    return <p role="status">Waiting for the provider-set replacement response.</p>;
+    return <p role="status">Updating provider selection.</p>;
   }
   if (state.status === "preparation-failed") {
     return (
@@ -260,7 +260,9 @@ function ProviderSelectionUpdateControls({
   if (state.status === "rejected") {
     return (
       <div>
-        <p role="alert">Replacement rejected (HTTP {state.outcome.httpStatus}).</p>
+        <p role="alert">
+          Provider selection was not changed (HTTP {state.outcome.httpStatus}).
+        </p>
         <EditSelectionButton disabled={updatesBlocked} onClick={onBeginEdit} />
       </div>
     );
@@ -270,8 +272,8 @@ function ProviderSelectionUpdateControls({
       <div>
         <p role="status">
           Current selection {jobProviderSelectionComparison(state) === "matches-intended"
-            ? "matches"
-            : "differs from"} the unconfirmed request.
+            ? "matches the requested update"
+            : "differs from the requested update"}.
         </p>
         <EditSelectionButton disabled={updatesBlocked} onClick={onBeginEdit} />
       </div>
@@ -363,10 +365,10 @@ function ProviderSelectionUncertainty({
     sameJobProviderSelectionResource(state.scope, currentScope);
   return (
     <section aria-label="Unconfirmed provider selection">
-      <h4>{retained ? "Retained uncertain update" : "Update unconfirmed"}</h4>
+      <h4>{retained ? "Previous update unconfirmed" : "Update unconfirmed"}</h4>
       <p>{state.outcome.message}</p>
       {state.lastReadFailure === undefined ? null : (
-        <p role="alert">Latest read failed: {state.lastReadFailure.message}</p>
+        <p role="alert">Latest load failed: {state.lastReadFailure.message}</p>
       )}
       <p>
         Job: <strong>{state.scope.jobRef}</strong>. Intended provider set:
@@ -384,18 +386,18 @@ function ProviderSelectionUncertainty({
         <PreviewFacts facts={[
           { label: "API origin", value: state.scope.apiOrigin },
           { label: "Project", value: state.scope.projectRef },
-          { label: "Handoff principal", value: state.scope.principalRef }
+          { label: "Signed by", value: state.scope.principalRef }
         ]} />
       ) : null}
       {selected ? (
         <p>
-          Read the current selection explicitly to resolve this evidence.
-          Provider replacements remain blocked until that read settles.
+          Load the current provider selection before making another change.
         </p>
       ) : (
         <p>
           Restore this API origin, use a credential authorized for this Project,
-          then select this Job and read its current selection. No retry is automatic.
+          then select this Job and load its current provider selection. No retry
+          is automatic.
         </p>
       )}
     </section>

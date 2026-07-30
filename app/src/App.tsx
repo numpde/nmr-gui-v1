@@ -17,7 +17,7 @@ export function App({ runtimeConfig, workspacePorts }: AppProps) {
         <h1 id="app-title" className="app-title">Molecular debugger</h1>
         {/* This last-resort boundary owns failures in the workspace state owner. */}
         <FeatureErrorBoundary
-          failureMessage="Workspace state and tab-local recovery were discarded. If a mutation was in flight, its outcome may be unconfirmed. Inspect current API state before repeating it."
+          failureMessage="Workspace state and unfinished recovery information were cleared. An API request may still have taken effect. Check the current API state before repeating an action."
           label="Molecular debugger"
           retryLabel="Restart workspace"
         >

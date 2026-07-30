@@ -118,7 +118,7 @@ export async function runJobDescriptionUpdate(
       cause: "problem",
       httpStatus: result.httpStatus,
       ...evidence,
-      message: `The API returned ${result.httpStatus}, so the description update is unconfirmed. Retry the same value if it is still desired.`
+      message: `The update was sent, but the API returned HTTP ${result.httpStatus} without confirming the description. The description may already have changed. Retry the same value if it is still wanted.`
     };
   }
   if (result.kind === "response-too-large") {
@@ -127,7 +127,7 @@ export async function runJobDescriptionUpdate(
       cause: "response-too-large",
       httpStatus: result.httpStatus,
       message:
-        "The API response exceeded the client limit, so the description update is unconfirmed."
+        "The update was sent, but the response exceeded the client limit. The description may already have changed."
     };
   }
   if (result.kind === "malformed-response") {
@@ -137,8 +137,8 @@ export async function runJobDescriptionUpdate(
     status: "unconfirmed",
     cause: result.kind,
     message: result.kind === "timeout"
-      ? "The description update timed out and is unconfirmed."
-      : "The description update failed at the network boundary and is unconfirmed."
+      ? "The API may have received the update, but no response was received before the timeout. The description may already have changed."
+      : "The API may have received the update, but the connection failed before a response was received. The description may already have changed."
   };
 }
 
@@ -185,6 +185,6 @@ function malformedSuccess(httpStatus: number): JobDescriptionUpdateResult {
     cause: "malformed-success",
     httpStatus,
     message:
-      "The API response did not verify the requested description, so the update is unconfirmed."
+      "The update was sent, but the response did not confirm the requested description. The description may already have changed."
   };
 }

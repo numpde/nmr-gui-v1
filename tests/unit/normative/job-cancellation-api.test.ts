@@ -291,7 +291,7 @@ describe("Job cancellation API", () => {
     ).resolves.toEqual({
       status: "unconfirmed",
       cause: "network-error",
-      message: "The Job-cancellation response was not received."
+      message: "The API may have received the cancellation, but the connection failed before a response was received. The Job may already be cancelled."
     });
   });
 });

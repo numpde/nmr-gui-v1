@@ -70,7 +70,7 @@ function unconfirmedResult(): Extract<
   return {
     status: "unconfirmed",
     cause: "network-error",
-    message: "Outcome unconfirmed. Read the current provider selection."
+    message: "Outcome unconfirmed. Load the current provider selection."
   };
 }
 

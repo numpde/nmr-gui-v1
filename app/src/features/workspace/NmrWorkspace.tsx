@@ -2163,8 +2163,8 @@ export function NmrWorkspace({
             failJobDescriptionUpdateBeforeHandoff(
               preparing,
               retryAnchor === null
-                ? "Description update authority changed before request handoff. No request was sent."
-                : "The retry authority changed before handoff, so no retry was sent."
+                ? "The selected Job or signing credential changed before the description update was sent. No request was sent."
+                : "The selected Job or signing credential changed before the retry was sent. No request was sent."
             )
           )
         );
@@ -2255,7 +2255,7 @@ export function NmrWorkspace({
         );
       } else {
         const message =
-          "The description request was handed off, but its outcome is unconfirmed. Retry the same value.";
+          "The API may have received the description update, but no outcome was received. The description may already have changed. Retry the same value.";
         const failedSnapshot = freezeDeveloperSnapshot({
           ...currentHandoff.snapshot,
           outcome: {
@@ -2708,7 +2708,7 @@ export function NmrWorkspace({
           recordJobProviderSelectionPreparationFailure(
             readJobProviderSelection(),
             preparing,
-            "Provider-selection authority changed before request handoff. No request was sent."
+            "The selected Job or signing credential changed before the provider selection update was sent. No request was sent."
           )
         );
         return;
@@ -2765,7 +2765,7 @@ export function NmrWorkspace({
         const next = recordJobProviderSelectionPortFailure(
           current,
           running,
-          "The provider-selection port failed after request handoff; its outcome is unconfirmed. Read the current provider selection before deciding whether to replace it again."
+          "The API may have received the provider selection update, but no outcome was received. The provider selection may already have changed. Load the current provider selection before making another change."
         );
         if (next !== current) publishJobProviderSelection(next);
         if (requestSnapshot !== undefined) {
@@ -2775,7 +2775,7 @@ export function NmrWorkspace({
               kind: "client",
               cause: "port-failure",
               message:
-                "The provider-selection port failed after request handoff; its outcome is unconfirmed."
+                "The API may have received the provider selection update, but no outcome was received. The provider selection may already have changed."
             }
           }, request);
         }
@@ -2853,7 +2853,7 @@ export function NmrWorkspace({
     }
     if (credentialForRequest.principalRef !== preparing.actorRef) {
       failPreparation(
-        "The signing principal changed before cancellation. Start again with the current credential.",
+        "The signing credential changed before cancellation. No request was sent. Start again with the current credential.",
         `The earlier cancellation remains unconfirmed. Import a credential for ${preparing.actorRef} before retrying.`
       );
       return;
@@ -2868,7 +2868,7 @@ export function NmrWorkspace({
       )
     ) {
       failPreparation(
-        "Cancellation scope changed before signing. Refresh Jobs and start again.",
+        "The selected Job changed before cancellation. No request was sent. Refresh jobs and start again.",
         "The earlier cancellation remains unconfirmed. Restore its Project and signing principal before retrying."
       );
       return;
@@ -2914,8 +2914,8 @@ export function NmrWorkspace({
         )
       ) {
         failPreparation(
-          "Cancellation authority changed before request handoff. Refresh Jobs and start again.",
-          "The earlier cancellation remains unconfirmed. Its retry was not handed off because signing authority changed."
+          "The selected Job or signing credential changed before the cancellation was sent. No request was sent. Refresh jobs and start again.",
+          "The earlier cancellation remains unconfirmed. Its retry was not sent because the selected Job or signing credential changed."
         );
         return;
       }
@@ -2984,7 +2984,7 @@ export function NmrWorkspace({
           kind: "client" as const,
           cause: "port-failure" as const,
           message:
-            "The cancellation transport failed after request handoff; its outcome is unconfirmed."
+            "The API may have received the cancellation, but no outcome was received. The Job may already be cancelled."
         };
         recordCancellationSettled(
           handoff.workflow,
@@ -3423,7 +3423,7 @@ export function NmrWorkspace({
     ) {
       const failed = recordJobCreatePreHandoffFailure(
         signing,
-        "Enter a valid HTTPS signing credential before creating a job."
+        "Enter a valid HTTPS signing credential before creating a job. No request was sent."
       );
       endJobCreateSigningBeforeHandoff(signing, failed);
       releaseSignedRequest(request);
@@ -3434,7 +3434,7 @@ export function NmrWorkspace({
         signing,
         recordJobCreatePreHandoffFailure(
           signing,
-          `Import a credential for ${signing.attempt.actorRef} before retrying this submission.`
+          `Import a credential for ${signing.attempt.actorRef} before continuing. No request was sent.`
         )
       );
       releaseSignedRequest(request);
@@ -3490,14 +3490,14 @@ export function NmrWorkspace({
     } catch {
       if (!signedRequestLifetimes.isCurrent(workflow)) return;
       const failureMessage =
-        "The API did not confirm whether this job was accepted. Retry the same submission.";
+        "The API may have received the submission, but no outcome was received. The Job may have been created. Retry the same submission.";
       const failureSnapshot: JobCreateDeveloperSnapshot = {
         ...requestSnapshot,
         outcome: {
           kind: "client",
           cause: "port-failure",
           message:
-            "The Job-create request was handed off, but the client port did not return an outcome."
+            "The API may have received the submission, but no outcome was received. The Job may have been created."
         }
       };
       recordJobCreatePortFailureAndDetails(
@@ -4059,15 +4059,15 @@ export function NmrWorkspace({
       </section>
       {tabLocalMutationRecovery ? (
         <p className="message-warning" role="alert">
-          Unfinished mutation state exists only in this tab. Reloading or
-          closing it discards recovery, even if you re-import the credential.
+          Recovery information for an unfinished change is stored only in this
+          tab. Reloading or closing the tab discards it.
         </p>
       ) : null}
       {/* Keep workflow and request state mounted when only its view fails. */}
       <FeatureErrorBoundary
-        failureMessage="Workflow and request state remain active behind this view."
+        failureMessage="Any request already in progress continues, and recovery information is preserved."
         label="Workspace controls"
-        retryLabel="Retry workspace rendering"
+        retryLabel="Try again"
       >
         <WorkspaceControls
         signingReadiness={signingReadiness}
@@ -4410,7 +4410,7 @@ function WorkspaceControls({
   const jobCreateRetryAllowed = jobCreateRetry.status === "ready";
   const jobCreateObservationStatus =
     jobCreateObservation.status === "running"
-      ? "Checking the preserved Job reference without resubmitting."
+      ? "Checking whether the Job exists. No submission will be sent."
       : jobCreateObservationDecision.status === "blocked"
         ? jobCreateObservationBlockedMessage(jobCreateObservationDecision)
         : jobCreateObservation.status === "not-visible" ||
@@ -4890,7 +4890,7 @@ function WorkspaceControls({
                     jobListRefresh.reason === "list-running"
                   ? "Wait for the current Jobs request to finish."
                 : projectRef === null
-                  ? "Load projects and choose one before loading jobs."
+                  ? "No project selected."
                   : <>Selected project: <strong>{projectRef}</strong></>}
             </p>
           </div>
@@ -4937,7 +4937,7 @@ function WorkspaceControls({
             aria-label="Selected Job details"
           >
             <h3>Selected job</h3>
-            <p>Select a job.</p>
+            <p>No job selected.</p>
           </section>
         ) : (
           <SelectedJobDetails
@@ -5464,9 +5464,9 @@ function jobCreateStartBlockedMessage(
     case "project-loading":
       return "Wait for Project loading to finish before creating a Job.";
     case "project-required":
-      return "Load projects and choose one before creating a Job.";
+      return "No project selected.";
     case "analysis-kind-required":
-      return "Choose an available Analysis kind before creating a Job.";
+      return "No Analysis kind selected.";
     case "workflow-unavailable":
       return "Finish or resolve the current submission before creating another Job.";
   }
@@ -5622,18 +5622,14 @@ function JobLifecyclePanels({
     stateAttempt.jobRef === selectedJob.target.selection;
   return (
     <div ref={panelGroupRef} className="job-lifecycle-group">
-      <section
-        ref={lifecyclePanelRef}
-        className="job-cancellation-panel"
-        aria-label="Selected Job actions"
-        tabIndex={-1}
-      >
-        <h3>Actions</h3>
-        {selectedJobSnapshot === null ? (
-          <p role="status">
-            Choose a Job to inspect its lifecycle actions.
-          </p>
-        ) : null}
+      {selectedJobSnapshot === null ? null : (
+        <section
+          ref={lifecyclePanelRef}
+          className="job-cancellation-panel"
+          aria-label="Selected Job actions"
+          tabIndex={-1}
+        >
+          <h3>Actions</h3>
         {selectedJobObservation === "conflicted" ? (
           <p role="alert">
             This Job reference was returned with conflicting identity details.
@@ -5657,7 +5653,7 @@ function JobLifecyclePanels({
           <p role="status">
             {selectedJobObservation === "conflicted"
               ? "Cancellation is unavailable while Job identity details conflict."
-              : "Refresh Jobs successfully before starting a cancellation from retained data."}
+              : "Refresh jobs before cancelling from previously loaded data."}
           </p>
         ) : selectedJobSnapshot?.state === "submitted" &&
             stateAttempt !== undefined &&
@@ -5676,7 +5672,8 @@ function JobLifecyclePanels({
             Finish or cancel credential replacement before cancelling this Job.
           </p>
         ) : null}
-      </section>
+        </section>
+      )}
 
       {state.status !== "idle" ? (
         <section
@@ -5712,7 +5709,7 @@ function JobLifecyclePanels({
               {!confirmationAllowed ? (
                 <p role="status">
                   Confirm only while the current credential is ready and this
-                  submitted Job remains selected in a fresh Job list.
+                  submitted Job remains selected after a successful refresh.
                 </p>
               ) : null}
               <button
@@ -5730,7 +5727,7 @@ function JobLifecyclePanels({
             <div className="workflow-actions">
               <p role="status">
                 {jobCancellationIsRetry(state)
-                  ? `Preparing a safe retry for ${state.jobRef}.`
+                  ? `Preparing retry for ${state.jobRef}.`
                   : `Preparing cancellation for ${state.jobRef}.`}
               </p>
               <button
@@ -5749,7 +5746,7 @@ function JobLifecyclePanels({
             </div>
           ) : state.status === "running" ? (
             <div className="workflow-actions">
-              <p role="status">Waiting for the cancellation response.</p>
+              <p role="status">Cancelling job.</p>
               <button
                 type="button"
                 className="secondary-button"
@@ -5821,12 +5818,12 @@ function JobLifecyclePanels({
               >
                 {cancellationLifecycleCancelled
                   ? "Discard receipt recovery"
-                  : "Stop tracking cancellation"}
+                  : "Pause cancellation recovery"}
               </button>
               {cancellationLifecycleCancelled ? (
                 <p role="status">
-                  Discarding recovery clears the retained attempt; the Job
-                  remains cancelled.
+                  Discarding recovery clears the saved attempt. The Job remains
+                  cancelled.
                 </p>
               ) : null}
             </div>
@@ -5836,7 +5833,7 @@ function JobLifecyclePanels({
                 {state.response.replayed
                   ? "Cancellation already recorded."
                   : "Job cancelled."}{" "}
-                The API will not admit new productive provider work for this Job.
+                No new productive provider work can start for this Job.
               </p>
               <p>
                 Cancelled <RelativeTime timestamp={state.response.cancelledAt} />
@@ -5867,7 +5864,7 @@ function JobLifecyclePanels({
                   credentialImportOpen
                 }
               >
-                Resume same cancellation
+                Resume cancellation recovery
               </button>
               {state.apiOrigin !== currentApiOrigin ? (
                 <p role="status">
@@ -6088,7 +6085,7 @@ function JobDescriptionRecoveryAction({
       className="secondary-button"
       onClick={() => onStopTracking(state)}
     >
-      Stop tracking description update
+      Pause description recovery
     </button>
   ) : (
     <>
@@ -6098,7 +6095,7 @@ function JobDescriptionRecoveryAction({
         disabled={!canResume}
         onClick={() => onResumeTracking(state)}
       >
-        Resume tracking description update
+        Resume description recovery
       </button>
       <button
         type="button"
@@ -6215,8 +6212,8 @@ function SelectedJobDetails({
       <h3>Selected job</h3>
       {selectedJob.observation === "retained" ? (
         <p className="message-warning" role="status">
-          These details come from the previous successful Job list. Refresh
-          Jobs to confirm the current state.
+          Showing details from the last successful refresh. Refresh jobs before
+          acting on them.
         </p>
       ) : null}
       <div className="job-description-editor">
@@ -6286,7 +6283,7 @@ function SelectedJobDetails({
           ) : null}
           <span id="job-description-status" role="status">
             {unconfirmed !== null && !retryingSameDescription
-              ? "Retry the unconfirmed value exactly, or refresh Jobs before sending a different edit."
+              ? "Retry the unconfirmed value exactly, or refresh jobs before sending a different edit."
               : statusMessage}
           </span>
           {recovery !== null ? (
@@ -6670,7 +6667,11 @@ function safeSignedActionError(error: unknown, fallback: string): string {
 }
 
 function safeJobCreateActionError(error: unknown): string {
-  return safeSignedActionError(error, "Job create could not be signed.");
+  const message = safeSignedActionError(
+    error,
+    "Job creation could not be prepared."
+  );
+  return `${message} No request was sent.`;
 }
 
 function authenticationVerificationStateFromResult(
