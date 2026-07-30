@@ -172,6 +172,7 @@ import { AnalysisResultsPanel } from "./AnalysisResultsPanel";
 import { ExecutionAttemptsPanel } from "./ExecutionAttemptsPanel";
 import { AnalysisProviderDirectoryPanel } from "./AnalysisProviderDirectoryPanel";
 import { JobProviderSelectionPanel } from "./JobProviderSelectionPanel";
+import { PreviewFacts } from "./PreviewFacts";
 import {
   formatTimestampForDisplay,
   RelativeTime
@@ -3857,32 +3858,24 @@ export function NmrWorkspace({
         )}
         {credential !== null ? (
           <>
-            <dl className="preview-facts">
-              <div>
-                <dt>Principal</dt>
-                <dd>{credential.principalRef}</dd>
-              </div>
-              <div>
-                <dt>Status</dt>
-                <dd>{credentialPersistenceLabel(
-                  credentialPersistence.state
-                )}</dd>
-              </div>
-              <div>
-                <dt>ID</dt>
-                <dd>{credential.credentialId}</dd>
-              </div>
-              <div>
-                <dt>Public key fingerprint</dt>
-                <dd>{credential.publicKeyFingerprint}</dd>
-              </div>
-              {credential.ignoredDocumentKeys.length > 0 ? (
-                <div>
-                  <dt>Ignored fields</dt>
-                  <dd>{credential.ignoredDocumentKeys.join(", ")}</dd>
-                </div>
-              ) : null}
-            </dl>
+            <PreviewFacts facts={[
+              { label: "Principal", value: credential.principalRef },
+              {
+                label: "Status",
+                value: credentialPersistenceLabel(credentialPersistence.state)
+              },
+              { label: "ID", value: credential.credentialId },
+              {
+                label: "Public key fingerprint",
+                value: credential.publicKeyFingerprint
+              },
+              ...(credential.ignoredDocumentKeys.length > 0
+                ? [{
+                    label: "Ignored fields",
+                    value: credential.ignoredDocumentKeys.join(", ")
+                  }]
+                : [])
+            ]} />
             {!credentialImportOpen ? (
               <>
                 <div className="credential-actions">
@@ -4620,24 +4613,31 @@ function WorkspaceControls({
             ) : null}
           </>
         ) : (
-          <dl className="preview-facts">
-            <div>
-              <dt>Submission being recovered</dt>
-              <dd>{frozenRecoveryProjectRef}</dd>
-            </div>
-          </dl>
+          <PreviewFacts facts={[{
+            label: "Submission being recovered",
+            value: frozenRecoveryProjectRef
+          }]} />
         )}
       </section>
       <section className="workspace-panel" aria-label="Create job">
         <h3>Create job</h3>
         <details className="submission-identity">
           <summary>Advanced submission identity</summary>
-          <dl className="preview-facts">
-            <div><dt>Project</dt><dd>{jobCreateProjectRef || "Not selected"}</dd></div>
-            <div><dt>Analysis kind</dt><dd>{jobCreateDraft.analysisKindRef ?? "Not selected"}</dd></div>
-            <div><dt>Job reference</dt><dd>{jobCreateDraft.identity?.jobRef ?? "Not assigned"}</dd></div>
-            <div><dt>Operation reference</dt><dd>{jobCreateDraft.identity?.operationRef ?? "Not assigned"}</dd></div>
-          </dl>
+          <PreviewFacts facts={[
+            { label: "Project", value: jobCreateProjectRef || "Not selected" },
+            {
+              label: "Analysis kind",
+              value: jobCreateDraft.analysisKindRef ?? "Not selected"
+            },
+            {
+              label: "Job reference",
+              value: jobCreateDraft.identity?.jobRef ?? "Not assigned"
+            },
+            {
+              label: "Operation reference",
+              value: jobCreateDraft.identity?.operationRef ?? "Not assigned"
+            }
+          ]} />
         </details>
         <div className="preview-block">
           <textarea
@@ -5055,11 +5055,11 @@ function JobCreateResultView({ jobCreate }: { jobCreate: JobCreateWorkflow }) {
   if (jobCreate.tag === "observed") {
     return (
       <div className="job-create-result">
-        <dl className="preview-facts">
-          <div><dt>Project</dt><dd>{jobCreate.snapshot.projectRef}</dd></div>
-          <div><dt>Analysis kind</dt><dd>{jobCreate.snapshot.analysisKindRef}</dd></div>
-          <div><dt>Lifecycle</dt><dd>{jobStateLabel(jobCreate.snapshot.state)}</dd></div>
-        </dl>
+        <PreviewFacts facts={[
+          { label: "Project", value: jobCreate.snapshot.projectRef },
+          { label: "Analysis kind", value: jobCreate.snapshot.analysisKindRef },
+          { label: "Lifecycle", value: jobStateLabel(jobCreate.snapshot.state) }
+        ]} />
       </div>
     );
   }
@@ -5073,20 +5073,14 @@ function JobCreateResultView({ jobCreate }: { jobCreate: JobCreateWorkflow }) {
           jobCreate.httpStatus
         }): {jobCreate.response.jobRef}
       </p>
-      <dl className="preview-facts">
-        <div>
-          <dt>Project</dt>
-          <dd>{jobCreate.response.projectRef}</dd>
-        </div>
-        <div>
-          <dt>Analysis kind</dt>
-          <dd>{jobCreate.response.analysisKindRef}</dd>
-        </div>
-        <div>
-          <dt>Specification fingerprint</dt>
-          <dd>{jobCreate.response.specificationFingerprint}</dd>
-        </div>
-      </dl>
+      <PreviewFacts facts={[
+        { label: "Project", value: jobCreate.response.projectRef },
+        { label: "Analysis kind", value: jobCreate.response.analysisKindRef },
+        {
+          label: "Specification fingerprint",
+          value: jobCreate.response.specificationFingerprint
+        }
+      ]} />
     </div>
   );
 }
@@ -5833,12 +5827,15 @@ function JobLifecyclePanels({
               </p>
               <details>
                 <summary>Cancellation receipt</summary>
-                <dl className="preview-facts">
-                  <div><dt>Actor</dt><dd>{state.response.actorRef}</dd></div>
-                  <div><dt>Operation</dt><dd>{state.response.operationRef}</dd></div>
-                  <div><dt>Request fingerprint</dt><dd>{state.response.requestFingerprint}</dd></div>
-                  <div><dt>HTTP status</dt><dd>{state.httpStatus}</dd></div>
-                </dl>
+                <PreviewFacts facts={[
+                  { label: "Actor", value: state.response.actorRef },
+                  { label: "Operation", value: state.response.operationRef },
+                  {
+                    label: "Request fingerprint",
+                    value: state.response.requestFingerprint
+                  },
+                  { label: "HTTP status", value: state.httpStatus }
+                ]} />
               </details>
             </div>
           ) : state.status === "not-tracked" ? (
@@ -6039,12 +6036,12 @@ function JobDescriptionRecoveryPanel({
     <section className="selected-job-panel" aria-label="Description update recovery">
       <h3>Description update recovery</h3>
       <p role="status">{state.message}</p>
-      <dl className="preview-facts">
-        <div><dt>Job</dt><dd>{state.jobRef}</dd></div>
-        <div><dt>Project</dt><dd>{state.projectRef}</dd></div>
-        <div><dt>Principal</dt><dd>{state.actorRef}</dd></div>
-        <div><dt>API origin</dt><dd>{state.apiOrigin}</dd></div>
-      </dl>
+      <PreviewFacts facts={[
+        { label: "Job", value: state.jobRef },
+        { label: "Project", value: state.projectRef },
+        { label: "Principal", value: state.actorRef },
+        { label: "API origin", value: state.apiOrigin }
+      ]} />
       <div className="workflow-actions">
         <JobDescriptionRecoveryAction
           state={state}
@@ -6313,27 +6310,27 @@ function SelectedJobDetails({
       ) : (
         <p className="message-hint" role="status">Loading analysis input.</p>
       )}
-      <dl className="preview-facts">
-        <div><dt>Reference</dt><dd>{snapshot.jobRef}</dd></div>
-        <div><dt>Lifecycle</dt><dd>{jobStateLabel(snapshot.state)}</dd></div>
-        <div>
-          <dt>Created</dt>
-          <dd>
+      <PreviewFacts facts={[
+        { label: "Reference", value: snapshot.jobRef },
+        { label: "Lifecycle", value: jobStateLabel(snapshot.state) },
+        {
+          label: "Created",
+          value: <>
             <RelativeTime timestamp={snapshot.createdAt} /> ({
               formatTimestampForDisplay(snapshot.createdAt)
             })
-          </dd>
-        </div>
-        <div><dt>Project</dt><dd>{snapshot.projectRef}</dd></div>
-        <div><dt>Analysis kind</dt><dd>{snapshot.analysisKindRef}</dd></div>
-        <div><dt>Actor</dt><dd>{snapshot.actorRef}</dd></div>
-        <div><dt>Operation</dt><dd>{snapshot.operationRef}</dd></div>
-        <div><dt>Request fingerprint</dt><dd>{snapshot.requestFingerprint}</dd></div>
-        <div>
-          <dt>Specification fingerprint</dt>
-          <dd>{snapshot.specificationFingerprint}</dd>
-        </div>
-      </dl>
+          </>
+        },
+        { label: "Project", value: snapshot.projectRef },
+        { label: "Analysis kind", value: snapshot.analysisKindRef },
+        { label: "Actor", value: snapshot.actorRef },
+        { label: "Operation", value: snapshot.operationRef },
+        { label: "Request fingerprint", value: snapshot.requestFingerprint },
+        {
+          label: "Specification fingerprint",
+          value: snapshot.specificationFingerprint
+        }
+      ]} />
     </section>
   );
 }

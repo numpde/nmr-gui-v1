@@ -10,6 +10,7 @@ import {
   type ExecutionAttemptListState,
   type ExecutionAttemptPageTarget
 } from "./execution-attempt-list-state";
+import { PreviewFacts } from "./PreviewFacts";
 import type { SelectedJobResourceSelection } from "./selected-job-state";
 
 type ExecutionAttemptsPanelProps = SelectedJobResourceSelection & {
@@ -158,51 +159,55 @@ function ExecutionAttemptSummary({
 }: {
   attempt: ExecutionAttemptListItem;
 }) {
+  const facts = [
+    { label: "State", value: attempt.state },
+    { label: "Provider", value: attempt.providerRef },
+    {
+      label: "Started",
+      value: <RelativeTime timestamp={attempt.startedAt} />
+    },
+    {
+      label: "Updated",
+      value: <RelativeTime timestamp={attempt.updatedAt} />
+    },
+    {
+      label: "Attempt reference",
+      value: <OpaqueIdentifier
+        value={attempt.executionAttemptRef}
+        label="execution attempt reference"
+      />
+    },
+    ...(attempt.state === "in_progress"
+      ? attempt.providerCondition === null
+        ? [{ label: "Provider condition", value: "None reported" }]
+        : [
+            {
+              label: "Provider condition code",
+              value: <code>{attempt.providerCondition.code}</code>
+            },
+            {
+              label: "Condition accepted",
+              value: <RelativeTime timestamp={attempt.providerCondition.observedAt} />
+            }
+          ]
+      : []),
+    ...(attempt.state === "failed"
+      ? [
+          {
+            label: "Provider failure code",
+            value: <code>{attempt.providerFailure.code}</code>
+          },
+          {
+            label: "Provider failure message",
+            value: attempt.providerFailure.message,
+            valueClassName: "provider-failure-message"
+          }
+        ]
+      : [])
+  ];
   return (
     <div className="analysis-result-summary">
-      <dl>
-        <div><dt>State</dt><dd>{attempt.state}</dd></div>
-        <div><dt>Provider</dt><dd>{attempt.providerRef}</dd></div>
-        <div><dt>Started</dt><dd><RelativeTime timestamp={attempt.startedAt} /></dd></div>
-        <div><dt>Updated</dt><dd><RelativeTime timestamp={attempt.updatedAt} /></dd></div>
-        <div>
-          <dt>Attempt reference</dt>
-          <dd>
-            <OpaqueIdentifier
-              value={attempt.executionAttemptRef}
-              label="execution attempt reference"
-            />
-          </dd>
-        </div>
-        {attempt.state === "in_progress" ? (
-          attempt.providerCondition === null
-            ? <div><dt>Provider condition</dt><dd>None reported</dd></div>
-            : <>
-                <div>
-                  <dt>Provider condition code</dt>
-                  <dd><code>{attempt.providerCondition.code}</code></dd>
-                </div>
-                <div>
-                  <dt>Condition accepted</dt>
-                  <dd><RelativeTime timestamp={attempt.providerCondition.observedAt} /></dd>
-                </div>
-              </>
-        ) : null}
-        {attempt.state === "failed" ? (
-          <>
-            <div>
-              <dt>Provider failure code</dt>
-              <dd><code>{attempt.providerFailure.code}</code></dd>
-            </div>
-            <div>
-              <dt>Provider failure message</dt>
-              <dd className="provider-failure-message">
-                {attempt.providerFailure.message}
-              </dd>
-            </div>
-          </>
-        ) : null}
-      </dl>
+      <PreviewFacts layout="rows" facts={facts} />
     </div>
   );
 }

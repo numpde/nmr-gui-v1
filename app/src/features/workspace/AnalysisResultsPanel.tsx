@@ -22,6 +22,7 @@ import {
   type AnalysisResultReadTarget,
   type AnalysisResultReadState
 } from "./analysis-result-state";
+import { PreviewFacts } from "./PreviewFacts";
 import { ResultPresentation } from "./result-presentation/ResultPresentation";
 import type { SelectedJobResourceSelection } from "./selected-job-state";
 
@@ -187,39 +188,39 @@ export function AnalysisResultsPanel({
             {results.map((result) => (
               <li key={result.analysisResultRef}>
                 <div className="analysis-result-summary">
-                  <dl>
-                    <div><dt>Created</dt><dd><RelativeTime timestamp={result.createdAt} /></dd></div>
-                    <div><dt>Provider</dt><dd>{result.providerRef}</dd></div>
-                    <div><dt>Schema ID</dt><dd>{result.resultSchemaId}</dd></div>
-                    <div><dt>Size</dt><dd>{formatByteCount(result.resultByteLength)}</dd></div>
-                    <div>
-                      <dt>Execution attempt</dt>
-                      <dd>
-                        <OpaqueIdentifier
-                          value={result.executionAttemptRef}
-                          label="execution attempt reference"
-                        />
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Result reference</dt>
-                      <dd>
-                        <OpaqueIdentifier
-                          value={result.analysisResultRef}
-                          label="result reference"
-                        />
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>SHA-256</dt>
-                      <dd>
-                        <OpaqueIdentifier
-                          value={result.resultFingerprint}
-                          label="result SHA-256"
-                        />
-                      </dd>
-                    </div>
-                  </dl>
+                  <PreviewFacts layout="rows" facts={[
+                    {
+                      label: "Created",
+                      value: <RelativeTime timestamp={result.createdAt} />
+                    },
+                    { label: "Provider", value: result.providerRef },
+                    { label: "Schema ID", value: result.resultSchemaId },
+                    {
+                      label: "Size",
+                      value: formatByteCount(result.resultByteLength)
+                    },
+                    {
+                      label: "Execution attempt",
+                      value: <OpaqueIdentifier
+                        value={result.executionAttemptRef}
+                        label="execution attempt reference"
+                      />
+                    },
+                    {
+                      label: "Result reference",
+                      value: <OpaqueIdentifier
+                        value={result.analysisResultRef}
+                        label="result reference"
+                      />
+                    },
+                    {
+                      label: "SHA-256",
+                      value: <OpaqueIdentifier
+                        value={result.resultFingerprint}
+                        label="result SHA-256"
+                      />
+                    }
+                  ]} />
                   <button
                     type="button"
                     className="secondary-button"
