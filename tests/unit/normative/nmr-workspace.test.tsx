@@ -63,6 +63,10 @@ import type {
   JobProviderSelectionReadResult,
   SignedJobProviderSelectionReadRequest
 } from "../../../src/api/job-provider-selection-read";
+import type {
+  JobProviderSelectionUpdateResult,
+  SignedJobProviderSelectionUpdateRequest
+} from "../../../src/api/job-provider-selection-update";
 import type { ProjectListResult } from "../../../src/api/project-list";
 import {
   ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
@@ -2389,7 +2393,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(details).not.toContain("charge");
   });
 
-  it("invalidates an older Job list before selecting a newly created Job", async () => {
+  it("opens a newly created Job only after explicit operator action", async () => {
     const user = userEvent.setup();
     let jobListSignal: AbortSignal | undefined;
     let resolveJobList!: (result: JobListResult) => void;
@@ -2414,6 +2418,14 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterJobCreateForm(user);
     await waitFor(() => expect(runJobList).toHaveBeenCalledOnce());
     await user.click(screen.getByRole("button", { name: "Create job" }));
+
+    const openCreatedJob = await screen.findByRole("button", {
+      name: "Open created Job"
+    });
+    expect(jobListSignal?.aborted).toBe(false);
+    expect(screen.queryByText("Selected Job:")).toBeNull();
+
+    await user.click(openCreatedJob);
 
     await waitFor(() => expect(screen.getByText("Job list not run.")).toBeTruthy());
     expect(jobListSignal?.aborted).toBe(true);
@@ -2494,6 +2506,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Create job" }));
     expect((await screen.findAllByText("Submitted (201): job:one")).length)
       .toBeGreaterThan(0);
+    await user.click(screen.getByRole("button", { name: "Open created Job" }));
     await user.click(await screen.findByRole("button", { name: /View result/ }));
     await waitFor(() => expect(runJobAnalysisResultRead).toHaveBeenCalledOnce());
 
@@ -2542,6 +2555,9 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
     await user.click(screen.getByRole("button", { name: "Create job" }));
+    await user.click(await screen.findByRole("button", {
+      name: "Open created Job"
+    }));
 
     await user.click(screen.getByRole("button", { name: "List jobs" }));
 
@@ -3218,6 +3234,370 @@ describe("NMR workspace credential and signed workflows", () => {
       response: { providerRefs: [providerRef("provider:late")] }
     }));
     expect(within(panel).queryByText("provider:late")).toBeNull();
+  });
+
+  it("replaces the provider set only after an explicit preview and confirmation", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runAnalysisProviderList = vi.fn(async (): Promise<
+      AnalysisProviderListResult
+    > => ({
+      status: "success",
+      httpStatus: 200,
+      response: {
+        providers: [{
+          providerRef: providerRef("provider:beta"),
+          displayName: "Beta operator",
+          providerDescription: "Calculation service",
+          offeringDescription: "NMR prediction",
+          lastHelloAt: "2026-07-30T09:00:00Z"
+        }],
+        nextCursor: null
+      }
+    }));
+    const runJobProviderSelectionRead = vi.fn(async (): Promise<
+      JobProviderSelectionReadResult
+    > => ({
+      status: "success",
+      httpStatus: 200,
+      response: { providerRefs: [providerRef("provider:alpha")] }
+    }));
+    const runJobProviderSelectionUpdate = vi.fn(async (
+      _request: SignedJobProviderSelectionUpdateRequest
+    ): Promise<JobProviderSelectionUpdateResult> => ({
+      status: "committed",
+      httpStatus: 200,
+      response: { providerRefs: [providerRef("provider:beta")] }
+    }));
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runAnalysisProviderList,
+      runJobProviderSelectionRead,
+      runJobProviderSelectionUpdate
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await selectAnalysisKind(user);
+    await user.click(screen.getByRole("button", { name: "Load providers" }));
+    await user.click(await screen.findByLabelText(/job:first/));
+    const panel = screen.getByRole("region", { name: "Selected Job providers" });
+    await user.click(within(panel).getByRole("button", {
+      name: "Read current selection"
+    }));
+    await within(panel).findByText("provider:alpha");
+
+    await user.click(within(panel).getByRole("button", {
+      name: "Edit provider selection"
+    }));
+    await user.click(within(panel).getByLabelText(/provider:alpha/));
+    await user.click(within(panel).getByLabelText(/Beta operator/));
+    expect(runJobProviderSelectionUpdate).not.toHaveBeenCalled();
+    await user.click(within(panel).getByRole("button", {
+      name: "Preview replacement"
+    }));
+    expect(within(panel).getByRole("heading", {
+      name: "Confirm replacement"
+    })).toBeTruthy();
+    expect(runJobProviderSelectionUpdate).not.toHaveBeenCalled();
+    await user.click(within(panel).getByRole("button", {
+      name: "Confirm replacement"
+    }));
+
+    await waitFor(() => expect(runJobProviderSelectionUpdate).toHaveBeenCalledOnce());
+    expect(runJobProviderSelectionUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        signedRequest: expect.objectContaining({
+          method: "PUT",
+          url: "https://api.example.test/v1/jobs/job:first/providers",
+          body: '{"provider_refs":["provider:beta"]}'
+        })
+      })
+    );
+    expect(await within(panel).findByText("Provider selection updated."))
+      .toBeTruthy();
+    expect(within(panel).getByText("provider:beta")).toBeTruthy();
+    const updateSnapshot = developerRequestSnapshot(
+      "job-provider-selection-update"
+    );
+    expect(updateSnapshot.url).not.toContain("job:first");
+    expect(JSON.stringify(updateSnapshot)).not.toContain("provider:beta");
+  });
+
+  it("retains an uncertain clearing outcome while another Job remains readable", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [
+        jobItem("job:first"),
+        jobItem("job:second")
+      ])
+    }));
+    const runJobProviderSelectionRead = vi
+      .fn<() => Promise<JobProviderSelectionReadResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: { providerRefs: [providerRef("provider:alpha")] }
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: { providerRefs: [providerRef("provider:beta")] }
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: { providerRefs: [] }
+      });
+    const runJobProviderSelectionUpdate = vi.fn(async (): Promise<
+      JobProviderSelectionUpdateResult
+    > => ({
+      status: "unconfirmed",
+      cause: "network-error",
+      message:
+        "The provider-set replacement failed at the network boundary and is unconfirmed. Read the current provider selection before deciding whether to replace it again."
+    }));
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobProviderSelectionRead,
+      runJobProviderSelectionUpdate
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await screen.findByLabelText(/job:first/));
+    const panel = screen.getByRole("region", { name: "Selected Job providers" });
+    await user.click(within(panel).getByRole("button", {
+      name: "Read current selection"
+    }));
+    await within(panel).findByText("provider:alpha");
+    await user.click(within(panel).getByRole("button", {
+      name: "Edit provider selection"
+    }));
+    await user.click(within(panel).getByRole("button", { name: "Clear all" }));
+    await user.click(within(panel).getByRole("button", {
+      name: "Preview replacement"
+    }));
+    expect(within(panel).getByText(/does not revoke or stop existing/))
+      .toBeTruthy();
+    await user.click(within(panel).getByRole("button", {
+      name: "Confirm clearing selection"
+    }));
+    await within(panel).findByText("Update unconfirmed");
+    expect(runJobProviderSelectionUpdate).toHaveBeenCalledOnce();
+    expect(runJobProviderSelectionUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        signedRequest: expect.objectContaining({
+          method: "PUT",
+          url: "https://api.example.test/v1/jobs/job:first/providers",
+          body: '{"provider_refs":[]}'
+        })
+      })
+    );
+
+    await user.click(screen.getByLabelText(/job:second/));
+
+    expect(within(panel).getByText("Retained uncertain update")).toBeTruthy();
+    const recovery = within(panel).getByRole("region", {
+      name: "Unconfirmed provider selection"
+    });
+    expect(within(recovery).getByText("job:first")).toBeTruthy();
+    await user.click(within(panel).getByRole("button", {
+      name: "Read current selection"
+    }));
+    expect(await within(panel).findByText("provider:beta")).toBeTruthy();
+    expect(runJobProviderSelectionUpdate).toHaveBeenCalledOnce();
+    expect((within(panel).getByRole("button", {
+      name: "Edit provider selection"
+    }) as HTMLButtonElement).disabled).toBe(true);
+
+    await user.click(screen.getByLabelText(/job:first/));
+    await user.click(within(panel).getByRole("button", {
+      name: "Read current selection"
+    }));
+    expect(await within(panel).findByText(
+      "Current selection matches the unconfirmed request."
+    )).toBeTruthy();
+    expect(within(panel).queryByText("Retained uncertain update")).toBeNull();
+    expect(runJobProviderSelectionUpdate).toHaveBeenCalledOnce();
+  });
+
+  it("discards provider replacement preparation when the API origin changes", async () => {
+    const user = userEvent.setup();
+    const signSigningMaterial = vi.fn<typeof signRfc9421SigningMaterial>(
+      signRfc9421SigningMaterial
+    );
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobProviderSelectionRead = vi.fn(async (): Promise<
+      JobProviderSelectionReadResult
+    > => ({
+      status: "success",
+      httpStatus: 200,
+      response: { providerRefs: [providerRef("provider:alpha")] }
+    }));
+    const runJobProviderSelectionUpdate = vi.fn();
+    const ports = {
+      signSigningMaterial,
+      runJobList,
+      runJobProviderSelectionRead,
+      runJobProviderSelectionUpdate
+    };
+    const { rerender } = render(
+      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={ports} />
+    );
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await screen.findByLabelText(/job:first/));
+    const panel = screen.getByRole("region", { name: "Selected Job providers" });
+    await user.click(within(panel).getByRole("button", {
+      name: "Read current selection"
+    }));
+    await within(panel).findByText("provider:alpha");
+    await user.click(within(panel).getByRole("button", {
+      name: "Edit provider selection"
+    }));
+    await user.click(within(panel).getByRole("button", { name: "Clear all" }));
+    await user.click(within(panel).getByRole("button", {
+      name: "Preview replacement"
+    }));
+    signSigningMaterial.mockImplementationOnce(() => new Promise<never>(() => {}));
+    await user.click(within(panel).getByRole("button", {
+      name: "Confirm clearing selection"
+    }));
+    await within(panel).findByText("Signing the provider-set replacement.");
+
+    rerender(<NmrWorkspace
+      runtimeConfig={{ nmrApiOrigin: "https://next-api.example.test" }}
+      workspacePorts={ports}
+    />);
+
+    expect(runJobProviderSelectionUpdate).not.toHaveBeenCalled();
+    expect(within(panel).queryByText("Retained uncertain update")).toBeNull();
+    expect(within(panel).queryByText("Update unconfirmed")).toBeNull();
+  });
+
+  it("retains provider replacement uncertainty when the API origin changes after handoff", async () => {
+    const user = userEvent.setup();
+    let requestSignal: AbortSignal | undefined;
+    let settleUpdate!: (result: JobProviderSelectionUpdateResult) => void;
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobProviderSelectionRead = vi.fn(async (): Promise<
+      JobProviderSelectionReadResult
+    > => ({
+      status: "success",
+      httpStatus: 200,
+      response: { providerRefs: [providerRef("provider:alpha")] }
+    }));
+    const runJobProviderSelectionUpdate = vi.fn(
+      (request: SignedJobProviderSelectionUpdateRequest) => {
+        requestSignal = request.signal;
+        return new Promise<JobProviderSelectionUpdateResult>((resolve) => {
+          settleUpdate = resolve;
+        });
+      }
+    );
+    const ports = {
+      runJobList,
+      runJobProviderSelectionRead,
+      runJobProviderSelectionUpdate
+    };
+    const { rerender } = render(
+      <NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={ports} />
+    );
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await screen.findByLabelText(/job:first/));
+    const panel = screen.getByRole("region", { name: "Selected Job providers" });
+    await user.click(within(panel).getByRole("button", {
+      name: "Read current selection"
+    }));
+    await within(panel).findByText("provider:alpha");
+    await user.click(within(panel).getByRole("button", {
+      name: "Edit provider selection"
+    }));
+    await user.click(within(panel).getByRole("button", { name: "Clear all" }));
+    await user.click(within(panel).getByRole("button", {
+      name: "Preview replacement"
+    }));
+    await user.click(within(panel).getByRole("button", {
+      name: "Confirm clearing selection"
+    }));
+    await waitFor(() => expect(runJobProviderSelectionUpdate).toHaveBeenCalledOnce());
+
+    rerender(<NmrWorkspace
+      runtimeConfig={{ nmrApiOrigin: "https://next-api.example.test" }}
+      workspacePorts={ports}
+    />);
+
+    expect(requestSignal?.aborted).toBe(true);
+    expect(await within(panel).findByText("Retained uncertain update")).toBeTruthy();
+    expect(within(panel).getByText(/API origin changed after/)).toBeTruthy();
+    await act(async () => settleUpdate({
+      status: "committed",
+      httpStatus: 200,
+      response: { providerRefs: [] }
+    }));
+    expect(within(panel).getByText("Retained uncertain update")).toBeTruthy();
+    expect(within(panel).queryByText("Provider selection updated.")).toBeNull();
+  });
+
+  it("reports a provider-selection port throw as unconfirmed without retrying", async () => {
+    const user = userEvent.setup();
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [jobItem("job:first")])
+    }));
+    const runJobProviderSelectionRead = vi.fn(async (): Promise<
+      JobProviderSelectionReadResult
+    > => ({
+      status: "success",
+      httpStatus: 200,
+      response: { providerRefs: [providerRef("provider:alpha")] }
+    }));
+    const runJobProviderSelectionUpdate = vi.fn(async () => {
+      throw new Error("workspace port failed");
+    });
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobProviderSelectionRead,
+      runJobProviderSelectionUpdate
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await screen.findByLabelText(/job:first/));
+    const panel = screen.getByRole("region", { name: "Selected Job providers" });
+    await user.click(within(panel).getByRole("button", {
+      name: "Read current selection"
+    }));
+    await within(panel).findByText("provider:alpha");
+    await user.click(within(panel).getByRole("button", {
+      name: "Edit provider selection"
+    }));
+    await user.click(within(panel).getByRole("button", { name: "Clear all" }));
+    await user.click(within(panel).getByRole("button", {
+      name: "Preview replacement"
+    }));
+    await user.click(within(panel).getByRole("button", {
+      name: "Confirm clearing selection"
+    }));
+
+    expect(await within(panel).findByText("Update unconfirmed")).toBeTruthy();
+    expect(runJobProviderSelectionUpdate).toHaveBeenCalledOnce();
+    expect(developerRequestSnapshot("job-provider-selection-update").outcome)
+      .toMatchObject({ kind: "client", cause: "port-failure" });
   });
 
   it("rejects a detached AnalysisKind selection after Project scope changes", async () => {

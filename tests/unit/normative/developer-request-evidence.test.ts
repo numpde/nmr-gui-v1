@@ -8,6 +8,7 @@ import {
   developerSnapshotFromReadFailure,
   developerSnapshotFromReadUpdate,
   developerSnapshotFromJobCreateResult,
+  developerSnapshotFromJobProviderSelectionUpdateResult,
   developerSnapshotFromResult,
   developerSnapshotHeading,
   developerSnapshotText,
@@ -205,6 +206,47 @@ describe("developer request evidence", () => {
       cause: "response-processing-failure",
       message: "The job-list response could not be processed."
     });
+  });
+
+  it("distinguishes rejected and unconfirmed provider-update Problems", () => {
+    const rejectedProblem = {
+      httpStatus: 403 as const,
+      problem: {
+        status: 403,
+        title: "Forbidden for provider:secret"
+      },
+      problemSource: "problem-json" as const
+    };
+    expect(developerSnapshotFromJobProviderSelectionUpdateResult({
+      status: "rejected",
+      ...rejectedProblem
+    }, ["provider:secret"]).outcome).toMatchObject({
+      kind: "response",
+      status: 403,
+      summary: "Forbidden for [redacted]"
+    });
+    const unconfirmedProblem = {
+      httpStatus: 503 as const,
+      problem: {
+        status: 503,
+        title: "Service unavailable for provider:secret"
+      },
+      problemSource: "problem-json" as const
+    };
+    const unconfirmed = developerSnapshotFromJobProviderSelectionUpdateResult({
+      status: "unconfirmed",
+      cause: "problem",
+      message: "Unconfirmed for provider:secret. Read current selection.",
+      ...unconfirmedProblem
+    }, ["provider:secret"]);
+    expect(unconfirmed.outcome).toMatchObject({
+      kind: "response",
+      status: 503,
+      certainty: "unconfirmed",
+      message: "Unconfirmed for [redacted]. Read current selection."
+    });
+    expect(developerSnapshotHeading({ ...REQUEST, ...unconfirmed }))
+      .toBe("GET · job-list · HTTP 503 · unconfirmed");
   });
 
   it("renders only redacted request evidence and a truthful heading", () => {
