@@ -258,7 +258,9 @@ function ProviderSelectionUpdateControls({
   if (state.status === "reading") {
     return (
       <div className="job-description-editor">
-        <EditSelectionButton disabled={updatesBlocked} onClick={onBeginEdit} />
+        <div className="workflow-actions">
+          <EditSelectionButton disabled={updatesBlocked} onClick={onBeginEdit} />
+        </div>
       </div>
     );
   }
@@ -273,16 +275,20 @@ function ProviderSelectionUpdateControls({
     return (
       <div className="job-description-editor">
         <p role="alert">{state.message}</p>
-        <button type="button" className="secondary-button" onClick={onCancelEdit}>
-          Return to confirmation
-        </button>
+        <div className="workflow-actions">
+          <button type="button" className="secondary-button" onClick={onCancelEdit}>
+            Return to confirmation
+          </button>
+        </div>
       </div>
     );
   }
   if (state.status === "committed") {
     return (
       <div className="job-description-editor">
-        <EditSelectionButton disabled={updatesBlocked} onClick={onBeginEdit} />
+        <div className="workflow-actions">
+          <EditSelectionButton disabled={updatesBlocked} onClick={onBeginEdit} />
+        </div>
       </div>
     );
   }
@@ -292,7 +298,9 @@ function ProviderSelectionUpdateControls({
         <p role="alert">
           Provider selection was not changed (HTTP {state.outcome.httpStatus}).
         </p>
-        <EditSelectionButton disabled={updatesBlocked} onClick={onBeginEdit} />
+        <div className="workflow-actions">
+          <EditSelectionButton disabled={updatesBlocked} onClick={onBeginEdit} />
+        </div>
       </div>
     );
   }
@@ -304,14 +312,18 @@ function ProviderSelectionUpdateControls({
             ? "matches the requested update"
             : "differs from the requested update"}.
         </p>
-        <EditSelectionButton disabled={updatesBlocked} onClick={onBeginEdit} />
+        <div className="workflow-actions">
+          <EditSelectionButton disabled={updatesBlocked} onClick={onBeginEdit} />
+        </div>
       </div>
     );
   }
   if (state.status === "ready") {
     return (
       <div className="job-description-editor">
-        <EditSelectionButton disabled={updatesBlocked} onClick={onBeginEdit} />
+        <div className="workflow-actions">
+          <EditSelectionButton disabled={updatesBlocked} onClick={onBeginEdit} />
+        </div>
       </div>
     );
   }
