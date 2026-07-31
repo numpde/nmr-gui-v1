@@ -25,6 +25,9 @@ export function MoleculeStructure({ smiles }: { smiles: string }) {
   return <RenderedMoleculeStructure key={smiles} smiles={smiles} />;
 }
 
+const CANONICAL_SMILES_EXPLANATION =
+  "Canonical SMILES according to OpenChemLib.js";
+
 function RenderedMoleculeStructure({ smiles }: { smiles: string }) {
   const depictionRef = useRef<SVGSVGElement>(null);
   const [state, setState] = useState<DepictionState>({ status: "loading" });
@@ -65,7 +68,17 @@ function RenderedMoleculeStructure({ smiles }: { smiles: string }) {
 
   return (
     <section className="molecule-depiction" aria-label="Structure preview">
-      <code>{smiles}</code>
+      <div className="molecule-depiction-smiles-row">
+        <code>{smiles}</code>
+        <span
+          className="molecule-depiction-smiles-info"
+          role="img"
+          aria-label={CANONICAL_SMILES_EXPLANATION}
+          title={CANONICAL_SMILES_EXPLANATION}
+        >
+          ⓘ
+        </span>
+      </div>
       {state.status === "loading" || state.status === "visible" ? (
         <div className="molecule-depiction-graphic">
           <svg
