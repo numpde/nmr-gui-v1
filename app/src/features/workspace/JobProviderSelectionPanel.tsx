@@ -229,7 +229,7 @@ function ProviderSelectionUpdateControls({
   if (state.status === "preview-replace" || state.status === "preview-clear") {
     const clearing = state.status === "preview-clear";
     return (
-      <section className="stacked-section" aria-label="Provider selection confirmation">
+      <section className="job-lifecycle-group" aria-label="Provider selection confirmation">
         <h4>{clearing ? "Confirm no providers" : "Confirm changes"}</h4>
         <SelectionComparison
           current={state.currentProviderRefs}
@@ -412,7 +412,7 @@ function ProviderSelectionUncertainty({
   const selected = currentScope !== undefined &&
     sameJobProviderSelectionResource(state.scope, currentScope);
   return (
-    <section className="stacked-section" aria-label="Unconfirmed provider selection">
+    <section className="job-lifecycle-group" aria-label="Unconfirmed provider selection">
       <h4>{retained ? "Previous update unconfirmed" : "Update unconfirmed"}</h4>
       <p>{state.outcome.message}</p>
       {state.lastReadFailure === undefined ? null : (
