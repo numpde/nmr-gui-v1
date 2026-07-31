@@ -1,0 +1,103 @@
+/* ---------------------------------------------------------------
+   Palette – single source of truth for all UI colours.
+   Light defaults live in :root; dark overrides live in .dark-mode.
+   All components should reference the variables instead of hard‑coded
+   hex values.  Adding a new colour means extending the map below and
+   updating the CSS where it is used.
+--------------------------------------------------------------- */
+
+:root {
+  /* Core UI */
+  --color-bg:            #f7f8f5;
+  --color-fg:            #172026;
+  --color-primary-bg:    #1f5f8f;
+  --color-primary-fg:    #ffffff;
+  --color-primary-br:    #184b73;
+  --color-secondary-bg:  #ffffff;
+  --color-secondary-fg:  #26323a;
+  --color-secondary-br:  #95a2aa;
+
+  /* Input fields */
+  --color-input-bg:          #ffffff;
+  --color-input-fg:          #172026;
+  --color-input-br:          #aeb9c0;
+  --color-input-readonly-bg: #eef1f2;
+  --color-input-readonly-fg: #465159;
+  --color-input-readonly-br: #c8d0d5;
+
+  /* Miscellaneous */
+  --color-footer-fg:     #66727a;
+  --color-field-label:   #26323a;
+  --color-field-hint:    #57616a;
+  --color-message-warning: #7a3e00;
+  --color-message-error:   #a12a2a;
+  --color-text-muted:      #57616a;
+  --color-surface-soft:    #f8fafb;
+  /* Button colours */
+  --color-button-active-bg: #123f5e;
+  --color-button-hover-bg: #eef2f3;
+  --color-button-active-bg-secondary: #dfe6e9;
+  --color-button-disabled-bg: #e3e7e9;
+  --color-button-disabled-fg: #58636a;
+  --color-button-busy-1: #dfe9ef;
+  --color-button-busy-2: #eef4f7;
+  --color-button-busy-fg: #3f5969;
+  --color-border-soft: #d8dfe3;
+  --color-border-subtle: #d7dfe4;
+  --color-border-strong: #c9d1d6;
+  --color-text-link: #315d75;
+  --color-text-link-hover: #173f55;
+  --color-text-secondary: #65747d;
+  --color-border-muted: #aeb9c0;
+  --color-text-emphasis: #66727a;
+  --color-text-subtle: #46535b;
+  --color-text-soft: #47565f;
+  --color-developer-panel-bg: #f7fafb;
+  --color-button-focus: #f4b942;
+}
+
+.dark-mode {
+  --color-bg:            #121212;
+  --color-fg:            #e1e5e0;
+  --color-primary-bg:    #2c5e8a;
+  --color-primary-fg:    #ffffff;
+  --color-primary-br:    #184b73;
+  --color-secondary-bg:  #1e1e1e;
+  --color-secondary-fg:  #e1e5e0;
+  --color-secondary-br:  #95a2aa;
+
+  --color-input-bg:          #1e1e1e;
+  --color-input-fg:          #e1e5e0;
+  --color-input-br:          #444;
+  --color-input-readonly-bg:#2a2a2a;
+  --color-input-readonly-fg:#999;
+  --color-input-readonly-br:#555;
+
+  --color-footer-fg:     #a0a0a0;
+  --color-field-label:   #e1e5e0;
+  --color-field-hint:    #c0c0c0;
+  --color-message-warning: #ffcc80;
+  --color-message-error:   #ff8a80;
+  --color-text-muted:      #c0c0c0;
+  --color-surface-soft:    #1a1a1a;
+  --color-button-active-bg: #123f5e;
+  --color-button-hover-bg: #2a3339;
+  --color-button-active-bg-secondary: #313a40;
+  --color-button-disabled-bg: #2b2b2b;
+  --color-button-disabled-fg: #b0b0b0;
+  --color-button-busy-1: #2d2d2d;
+  --color-button-busy-2: #3a3a3a;
+  --color-button-busy-fg: #c5c5c5;
+  --color-border-soft: #444;
+  --color-border-subtle: #2a2a2a;
+  --color-border-strong: #555;
+  --color-text-link: #8ec9ff;
+  --color-text-link-hover: #b3ddff;
+  --color-text-secondary: #8c8c8c;
+  --color-border-muted: #4a4a4a;
+  --color-text-emphasis: #a0a0a0;
+  --color-text-subtle: #b0b8bf;
+  --color-text-soft: #8f989f;
+  --color-developer-panel-bg: #1d1d1d;
+  --color-button-focus: #f4b942;
+}
