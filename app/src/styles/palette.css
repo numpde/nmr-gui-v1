@@ -37,6 +37,7 @@
   --color-message-error:   #a12a2a;
   --color-text-muted:      #57616a;
   --color-surface-soft:    #f8fafb;
+  --color-molecule-preview-bg: #f5f7fa;
   /* Button colours */
   --color-button-active-bg: #123f5e;
   --color-button-hover-bg: #eef2f3;
@@ -103,6 +104,7 @@
   --color-text-emphasis: #a0a0a0;
   --color-text-subtle: #b0b8bf;
   --color-text-soft: #8f989f;
+  --color-molecule-preview-bg: #e8edf1;
   --color-developer-panel-bg: #1d1d1d;
   --color-button-focus: #f4b942;
 }
