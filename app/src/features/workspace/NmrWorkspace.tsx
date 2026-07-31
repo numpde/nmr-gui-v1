@@ -5675,7 +5675,7 @@ function JobLifecyclePanels({
         </section>
       )}
 
-      {state.status !== "idle" || selectedJobSnapshot?.state === "cancelled" ? (
+      {state.status !== "idle" ? (
         <section
           className="job-cancellation-panel"
           aria-label="Cancellation attempt"
@@ -5842,19 +5842,6 @@ function JobLifecyclePanels({
                     </>
                   },
                   { label: "HTTP status", value: state.httpStatus }
-                ]} />
-              </details>
-            </div>
-          ) : state.status === "idle" && selectedJobSnapshot?.state === "cancelled" ? (
-            <div ref={outcomeRef} tabIndex={-1}>
-              <p role="status">
-                This Job is cancelled, but a cancellation receipt is not available
-                in this session.
-              </p>
-              <details>
-                <summary>Cancellation receipt</summary>
-                <PreviewFacts facts={[
-                  { label: "Job", value: selectedJobSnapshot.jobRef }
                 ]} />
               </details>
             </div>
