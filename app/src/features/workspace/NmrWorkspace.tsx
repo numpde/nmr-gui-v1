@@ -5080,7 +5080,7 @@ function JobCreateResultView({ jobCreate }: { jobCreate: JobCreateWorkflow }) {
         <PreviewFacts facts={[
           { label: "Project", value: jobCreate.snapshot.projectRef },
           { label: "Analysis kind", value: jobCreate.snapshot.analysisKindRef },
-          { label: "Lifecycle", value: jobStateLabel(jobCreate.snapshot.state) }
+          { label: "State", value: jobStateLabel(jobCreate.snapshot.state) }
         ]} />
       </div>
     );
@@ -5637,7 +5637,7 @@ function JobLifecyclePanels({
         {selectedJobObservation === "conflicted" ? (
           <p role="alert">
             This Job reference was returned with conflicting identity details.
-            Lifecycle actions remain unavailable; select another Job or refresh
+            State-dependent actions remain unavailable; select another Job or refresh
             after the API data is corrected.
           </p>
         ) : null}
@@ -6008,7 +6008,7 @@ function JobListResultView({
                 <strong className="job-description">{job.description}</strong>
                 <span>{job.jobRef}</span>
                 <span>
-                  Created <RelativeTime timestamp={job.createdAt} />; {job.analysisKindRef}; Job lifecycle: {jobStateLabel(job.state)}
+                  Created <RelativeTime timestamp={job.createdAt} />; {job.analysisKindRef}; Job state: {jobStateLabel(job.state)}
                 </span>
               </label>
             </li>
@@ -6327,7 +6327,7 @@ function SelectedJobDetails({
       )}
       <PreviewFacts facts={[
         { label: "Reference", value: snapshot.jobRef },
-        { label: "Lifecycle", value: jobStateLabel(snapshot.state) },
+        { label: "State", value: jobStateLabel(snapshot.state) },
         {
           label: "Created",
           value: <>
