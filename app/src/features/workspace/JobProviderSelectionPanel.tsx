@@ -229,13 +229,15 @@ function ProviderSelectionUpdateControls({
   if (state.status === "preview-replace" || state.status === "preview-clear") {
     const clearing = state.status === "preview-clear";
     return (
-      <section className="job-lifecycle-group" aria-label="Provider selection confirmation">
+      <div className="job-description-editor" aria-label="Provider selection confirmation">
         <h4>{clearing ? "Confirm no providers" : "Confirm changes"}</h4>
-        <SelectionComparison
-          current={state.currentProviderRefs}
-          intended={state.intendedProviderRefs}
-          availableProviders={availableProviders}
-        />
+        <div className="job-lifecycle-group">
+          <SelectionComparison
+            current={state.currentProviderRefs}
+            intended={state.intendedProviderRefs}
+            availableProviders={availableProviders}
+          />
+        </div>
         {clearing ? (
           <p role="alert">
             No new work will be assigned to a provider. Existing attempts and
@@ -250,23 +252,33 @@ function ProviderSelectionUpdateControls({
             Back to editing
           </button>
         </div>
-      </section>
+      </div>
     );
   }
   if (state.status === "preparing") {
-    return <p role="status">Preparing provider selection update.</p>;
+    return (
+      <div className="job-description-editor">
+        <p role="status">Preparing provider selection update.</p>
+      </div>
+    );
   }
   if (state.status === "reading") {
     return (
-      <EditSelectionButton disabled={updatesBlocked} onClick={onBeginEdit} />
+      <div className="job-description-editor">
+        <EditSelectionButton disabled={updatesBlocked} onClick={onBeginEdit} />
+      </div>
     );
   }
   if (state.status === "running") {
-    return <p role="status">Updating provider selection.</p>;
+    return (
+      <div className="job-description-editor">
+        <p role="status">Updating provider selection.</p>
+      </div>
+    );
   }
   if (state.status === "preparation-failed") {
     return (
-      <div>
+      <div className="job-description-editor">
         <p role="alert">{state.message}</p>
         <button type="button" className="secondary-button" onClick={onCancelEdit}>
           Return to confirmation
@@ -275,11 +287,15 @@ function ProviderSelectionUpdateControls({
     );
   }
   if (state.status === "committed") {
-    return <EditSelectionButton disabled={updatesBlocked} onClick={onBeginEdit} />;
+    return (
+      <div className="job-description-editor">
+        <EditSelectionButton disabled={updatesBlocked} onClick={onBeginEdit} />
+      </div>
+    );
   }
   if (state.status === "rejected") {
     return (
-      <div>
+      <div className="job-description-editor">
         <p role="alert">
           Provider selection was not changed (HTTP {state.outcome.httpStatus}).
         </p>
@@ -289,7 +305,7 @@ function ProviderSelectionUpdateControls({
   }
   if (state.status === "observed") {
     return (
-      <div>
+      <div className="job-description-editor">
         <p role="status">
           Current selection {jobProviderSelectionComparison(state) === "matches-intended"
             ? "matches the requested update"
@@ -300,7 +316,11 @@ function ProviderSelectionUpdateControls({
     );
   }
   if (state.status === "ready") {
-    return <EditSelectionButton disabled={updatesBlocked} onClick={onBeginEdit} />;
+    return (
+      <div className="job-description-editor">
+        <EditSelectionButton disabled={updatesBlocked} onClick={onBeginEdit} />
+      </div>
+    );
   }
   return null;
 }
