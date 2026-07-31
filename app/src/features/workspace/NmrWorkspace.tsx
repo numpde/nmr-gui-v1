@@ -4774,7 +4774,7 @@ function WorkspaceControls({
             <>
               <button
                 type="button"
-                className="primary-button"
+                className="secondary-button"
                 ref={jobCreateNextActionRef}
                 onClick={onOpenCreatedJob}
                 disabled={
@@ -4805,7 +4805,7 @@ function WorkspaceControls({
             <>
               <button
                 type="button"
-                className="primary-button"
+                className="secondary-button"
                 disabled
                 aria-busy="true"
               >
@@ -4826,7 +4826,7 @@ function WorkspaceControls({
             <>
               <button
                 type="button"
-                className="primary-button"
+                className="secondary-button"
                 disabled
                 aria-busy="true"
               >
