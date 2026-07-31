@@ -237,12 +237,6 @@ function ProviderSelectionUpdateControls({
             availableProviders={availableProviders}
           />
         </div>
-        {clearing ? (
-          <p role="alert">
-            No new work will be assigned to a provider. Existing attempts and
-            results are unchanged.
-          </p>
-        ) : null}
         <div className="workflow-actions">
           <button type="button" className="primary-button" onClick={onConfirm}>
             {clearing ? "Confirm no providers" : "Confirm changes"}
