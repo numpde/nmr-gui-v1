@@ -50,7 +50,7 @@ export function AnalysisProviderDirectoryPanel({
           <div id="analysis-provider-scope-status">
             {scope === undefined
               ? <p>Choose a project and Analysis kind before loading providers.</p>
-              : <PreviewFacts layout="rows" facts={[
+              : <PreviewFacts facts={[
                 { label: "Project", value: scope.projectRef },
                 { label: "Analysis kind", value: scope.analysisKindRef }
               ]} />}
@@ -84,7 +84,7 @@ export function AnalysisProviderDirectoryPanel({
         <ul className="provider-directory-list">
           {providers.map((provider) => (
             <li key={provider.providerRef}>
-              <PreviewFacts layout="rows" facts={[
+              <PreviewFacts facts={[
                 {
                   label: "Provider",
                   value: referenceDisplayLabel(provider.providerRef, {

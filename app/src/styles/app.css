@@ -275,34 +275,9 @@ h1 {
   min-width: 0;
 }
 
-.preview-facts--grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: 12px;
-}
-
-.preview-facts--grid > div,
-.preview-block {
-  display: grid;
-  gap: 6px;
-}
-
-.preview-facts--grid dt,
-.preview-block span {
-  color: var(--color-text-muted);
-  font-size: 0.875rem;
-  font-weight: 700;
-}
-
 .preview-facts dd {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.preview-facts--grid dd {
-  color: var(--color-field-label);
-  font-family: var(--font-stack-mono);
-  font-size: 0.875rem;
 }
 
 .preview-block textarea {
@@ -311,6 +286,17 @@ h1 {
   padding: 10px;
   font-family: var(--font-stack-mono);
   font-size: 0.8125rem;
+}
+
+.preview-block {
+  display: grid;
+  gap: 6px;
+}
+
+.preview-block span {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  font-weight: 700;
 }
 
 textarea.job-description-input {
@@ -951,10 +937,6 @@ textarea.job-analysis-input {
 
   .app-footer {
     padding: 0 20px 20px;
-  }
-
-  .preview-facts--grid {
-    grid-template-columns: 1fr;
   }
 
   .analysis-results-heading,
