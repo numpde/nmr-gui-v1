@@ -555,15 +555,16 @@ textarea.job-analysis-input {
 }
 
 .preview-facts--rows {
-  gap: 6px;
+  display: grid;
+  grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr);
+  align-items: start;
+  column-gap: 10px;
+  row-gap: 6px;
   flex: 1 1 auto;
 }
 
 .preview-facts--rows > div {
-  display: grid;
-  grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr);
-  align-items: start;
-  gap: 12px 10px;
+  display: contents;
 }
 
 .preview-facts--rows dt {
