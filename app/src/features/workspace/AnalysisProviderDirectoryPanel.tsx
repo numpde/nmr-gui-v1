@@ -85,11 +85,14 @@ export function AnalysisProviderDirectoryPanel({
         <ul className="provider-directory-list">
           {providers.map((provider) => (
             <li key={provider.providerRef}>
-              <h4>{referenceDisplayLabel(provider.providerRef, {
-                displayName: provider.displayName,
-                description: provider.providerDescription
-              })}</h4>
-              <PreviewFacts layout="rows" facts={[
+              <PreviewFacts facts={[
+                {
+                  label: "Provider",
+                  value: referenceDisplayLabel(provider.providerRef, {
+                    displayName: provider.displayName,
+                    description: provider.providerDescription
+                  })
+                },
                 { label: "Offering", value: provider.offeringDescription },
                 {
                   label: "Last hello",
