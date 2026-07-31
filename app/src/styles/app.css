@@ -565,13 +565,9 @@ textarea.job-analysis-input {
 
 .preview-facts--rows > div {
   display: grid;
-  grid-template-columns: minmax(5rem, 0.3fr) minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
   gap: 10px;
-}
-
-.preview-facts--rows.preview-facts--compact > div {
-  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
 }
 
 .provider-failure-message {
