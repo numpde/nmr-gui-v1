@@ -97,15 +97,21 @@ export function JobProviderSelectionPanel({
             : "Refresh provider selection"}
         </button>
       </div>
+      {current ? (
+        <p role="status" className="message-hint">
+          {reading
+            ? "Loading provider selection."
+            : providerRefs === undefined
+              ? "Load provider selection before editing provider assignments."
+              : providerRefs.length === 0
+                ? "No providers selected for new work."
+                : "\u00A0"}
+        </p>
+      ) : null}
       {current && state.status === "read-failed" ? (
         <p role="alert">{state.failure.message}</p>
       ) : null}
-      {reading ? (
-        <p role="status">Loading provider selection.</p>
-      ) : null}
-      {providerRefs === undefined ? null : providerRefs.length === 0 ? (
-        <p role="status">No providers selected for new work.</p>
-      ) : (
+      {providerRefs === undefined || providerRefs.length === 0 ? null : (
         <ul>
           {providerRefs.map((providerRef) => (
             <li key={providerRef}>
