@@ -1,12 +1,15 @@
 /* ---------------------------------------------------------------
-   Palette – single source of truth for all UI colours.
+   Palette – single source of truth for design tokens.
    Light defaults live in :root; dark overrides live in .dark-mode.
-   All components should reference the variables instead of hard‑coded
-   hex values.  Adding a new colour means extending the map below and
-   updating the CSS where it is used.
+   All components should reference variables instead of hard-coded
+   literal values. Add new tokens by extending the map below and
+   updating the CSS where they are used.
 --------------------------------------------------------------- */
 
 :root {
+  --font-stack-mono:
+    ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
   /* Core UI */
   --color-bg:            #f7f8f5;
   --color-fg:            #172026;

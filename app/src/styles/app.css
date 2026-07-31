@@ -301,7 +301,7 @@ h1 {
 
 .preview-facts--grid dd {
   color: var(--color-field-label);
-  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-family: var(--font-stack-mono);
   font-size: 0.875rem;
 }
 
@@ -309,7 +309,7 @@ h1 {
   min-height: 140px;
   resize: vertical;
   padding: 10px;
-  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-family: var(--font-stack-mono);
   font-size: 0.8125rem;
 }
 
@@ -386,9 +386,7 @@ textarea.job-analysis-input {
   background: var(--color-secondary-bg);
 }
 
-.workspace-panel h3,
-.job-cancellation-panel h3,
-.job-cancellation-panel h4 {
+:is(.workspace-panel, .job-cancellation-panel) :is(h3, h4) {
   line-height: 1.25;
 }
 
@@ -651,14 +649,17 @@ textarea.job-analysis-input {
   color: var(--color-primary-br);
 }
 
-.result-preview-tabs button:hover {
+:is(.result-preview-tabs button, .smiles-candidate-list button):hover {
   background: var(--color-button-hover-bg);
+}
+
+:is(.result-preview-tabs button, .smiles-candidate-list button):focus-visible {
+  outline: 3px solid var(--color-button-focus);
+  outline-offset: 1px;
 }
 
 .result-preview-tabs button:focus-visible {
   position: relative;
-  outline: 3px solid var(--color-button-focus);
-  outline-offset: 1px;
 }
 
 .result-preview pre {
@@ -669,7 +670,7 @@ textarea.job-analysis-input {
   border-radius: 4px;
   background: var(--color-surface-soft);
   isolation: isolate;
-  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-family: var(--font-stack-mono);
   overflow-wrap: anywhere;
   unicode-bidi: plaintext;
   white-space: pre-wrap;
@@ -735,18 +736,13 @@ textarea.job-analysis-input {
   cursor: pointer;
 }
 
-.smiles-candidate-list button:hover {
-  background: var(--color-button-hover-bg);
-}
-
 .smiles-candidate-list button[aria-pressed="true"] {
   border-color: var(--color-primary-br);
   background: var(--color-button-busy-2);
 }
 
 .smiles-candidate-list button:focus-visible {
-  outline: 3px solid var(--color-button-focus);
-  outline-offset: 1px;
+  position: relative;
 }
 
 .smiles-candidate-list code,
@@ -932,7 +928,7 @@ textarea.job-analysis-input {
   min-height: 130px;
   resize: vertical;
   padding: 10px;
-  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-family: var(--font-stack-mono);
   font-size: 0.8125rem;
 }
 
