@@ -8,13 +8,19 @@ type PreviewFact = Readonly<{
 
 export function PreviewFacts({
   facts,
-  layout = "grid"
+  layout = "grid",
+  className
 }: {
   facts: readonly PreviewFact[];
   layout?: "grid" | "rows";
+  className?: string;
 }) {
   return (
-    <dl className={`preview-facts preview-facts--${layout}`}>
+    <dl
+      className={`preview-facts preview-facts--${layout}${
+        className === undefined ? "" : ` ${className}`
+      }`}
+    >
       {facts.map((fact) => (
         <div key={fact.label}>
           <dt>{fact.label}</dt>

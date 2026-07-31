@@ -570,6 +570,10 @@ textarea.job-analysis-input {
   gap: 10px;
 }
 
+.preview-facts--rows.preview-facts--compact > div {
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+}
+
 .provider-failure-message {
   white-space: pre-wrap;
   unicode-bidi: plaintext;
