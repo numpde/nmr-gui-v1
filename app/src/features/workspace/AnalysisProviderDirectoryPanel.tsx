@@ -71,10 +71,6 @@ export function AnalysisProviderDirectoryPanel({
             : "Load providers"}
         </button>
       </div>
-      <p>
-        Entries are recent provider hello records. They do not establish current
-        health, availability, capacity, or a recommendation.
-      </p>
       {failure === null ? null : <p role="alert">{failure}</p>}
       {scope === undefined || (failure !== null && providers.length === 0)
         ? null
