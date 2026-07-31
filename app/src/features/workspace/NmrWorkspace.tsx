@@ -5634,7 +5634,6 @@ function JobLifecyclePanels({
           aria-label="Selected Job actions"
           tabIndex={-1}
         >
-          <h3>Actions</h3>
         {selectedJobObservation === "conflicted" ? (
           <p role="alert">
             This Job reference was returned with conflicting identity details.
