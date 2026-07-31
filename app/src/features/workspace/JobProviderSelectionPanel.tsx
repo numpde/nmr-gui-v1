@@ -65,6 +65,11 @@ export function JobProviderSelectionPanel({
     state.status === "preparation-failed" ||
     state.status === "running"
   );
+  const actionLabel = reading
+    ? "Loading provider selection."
+    : providerRefs === undefined
+      ? "Load provider selection"
+      : "Refresh provider selection";
   return (
     <section
       className="workspace-panel"
@@ -92,9 +97,7 @@ export function JobProviderSelectionPanel({
           aria-describedby="job-provider-selection-scope"
           onClick={onRead}
         >
-          {providerRefs === undefined
-            ? "Load provider selection"
-            : "Refresh provider selection"}
+          {actionLabel}
         </button>
       </div>
       {current && state.status === "read-failed" ? (
