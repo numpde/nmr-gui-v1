@@ -5664,7 +5664,7 @@ function JobLifecyclePanels({
             cancellationBlocksNewAttempt ? (
           <p role="status">
             {cancellationTargetsSelectedJob
-              ? "Cancellation controls for this Job are below."
+              ? "Cancellation is blocked while another cancellation attempt is pending."
               : <>
                   Resolve the cancellation for <strong>{stateAttempt.jobRef}</strong>
                   {" "}below before cancelling this Job.
