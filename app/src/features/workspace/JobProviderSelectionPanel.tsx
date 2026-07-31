@@ -105,7 +105,8 @@ export function JobProviderSelectionPanel({
               ? "Load provider selection before editing provider assignments."
               : providerRefs.length === 0
                 ? "No providers selected for new work."
-                : "\u00A0"}
+                : "Provider selection is available."
+          }
         </p>
       ) : null}
       {current && state.status === "read-failed" ? (
@@ -127,7 +128,6 @@ export function JobProviderSelectionPanel({
         <ProviderSelectionUpdateControls
           state={state}
           availableProviders={availableProvidersByRef}
-          updatesBlocked={updatesBlocked}
           onBeginEdit={onBeginEdit}
           onSetDraft={onSetDraft}
           onPreview={onPreview}
