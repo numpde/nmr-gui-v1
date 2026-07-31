@@ -89,7 +89,7 @@ export function AnalysisProviderDirectoryPanel({
                 displayName: provider.displayName,
                 description: provider.providerDescription
               })}</h4>
-              <PreviewFacts facts={[
+              <PreviewFacts layout="rows" facts={[
                 { label: "Offering", value: provider.offeringDescription },
                 {
                   label: "Last hello",
