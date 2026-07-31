@@ -12,6 +12,7 @@ import {
   type JobRequestScope
 } from "./job-request-scope";
 import { PreviewFacts } from "./PreviewFacts";
+import { providerDisplayName } from "./provider-display";
 import type { SelectedJobResourceSelection } from "./selected-job-state";
 
 /**
@@ -383,12 +384,7 @@ function providerSelectionLabel(
     "displayName" | "providerDescription"
   >> | undefined
 ) {
-  const base = provider?.displayName === undefined
-    ? providerRef
-    : `${provider.displayName} (${providerRef})`;
-  return provider?.providerDescription === undefined
-    ? base
-    : `${base} -- ${provider.providerDescription}`;
+  return providerDisplayName(providerRef, provider);
 }
 
 function providerSetText(
