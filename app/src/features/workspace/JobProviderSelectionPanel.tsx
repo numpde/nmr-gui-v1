@@ -68,11 +68,11 @@ export function JobProviderSelectionPanel({
   return (
     <section
       className="selected-job-panel"
-      aria-label="Selected Job providers"
+      aria-label="Selected Analysis providers"
     >
       <div className="job-list-controls">
         <div>
-          <h3>Job providers</h3>
+          <h3>Analysis providers</h3>
           <p id="job-provider-selection-scope">
             {identityConflictJobRef !== undefined
               ? <>
