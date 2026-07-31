@@ -8,7 +8,7 @@ type PreviewFact = Readonly<{
 
 export function PreviewFacts({
   facts,
-  layout = "grid"
+  layout = "rows"
 }: {
   facts: readonly PreviewFact[];
   layout?: "grid" | "rows";

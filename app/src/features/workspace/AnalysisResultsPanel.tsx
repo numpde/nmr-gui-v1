@@ -195,57 +195,57 @@ export function AnalysisResultsPanel({
               {results.map((result) => (
                 <li key={result.analysisResultRef}>
                   <div className="analysis-result-summary">
-                  <PreviewFacts layout="rows" facts={[
-                    {
-                      label: "Created",
-                      value: <RelativeTime timestamp={result.createdAt} />
-                    },
-                    { label: "Provider", value: result.providerRef },
-                    { label: "Schema ID", value: result.resultSchemaId },
-                    {
-                      label: "Size",
-                      value: formatByteCount(result.resultByteLength)
-                    },
-                    {
-                      label: "Execution attempt",
-                      value: <OpaqueIdentifier
-                        value={result.executionAttemptRef}
-                        label="execution attempt reference"
-                      />
-                    },
-                    {
-                      label: "Result reference",
-                      value: <OpaqueIdentifier
-                        value={result.analysisResultRef}
-                        label="result reference"
-                      />
-                    },
-                    {
-                      label: "SHA-256",
-                      value: <OpaqueIdentifier
-                        value={result.resultFingerprint}
-                        label="result SHA-256"
-                      />
-                    }
-                  ]} />
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    aria-label={`View result ${result.analysisResultRef} from ${result.providerRef}`}
-                    disabled={
-                      visibleReadState.status === "running" ||
-                      currentResultReadTarget(result) === undefined
-                    }
-                    onClick={(event) => {
-                      const target = currentResultReadTarget(result);
-                      if (target === undefined) return;
-                      readInitiatorRef.current = event.currentTarget;
-                      readFocusOwned.current = true;
-                      onOpen(target);
-                    }}
-                  >
-                    View result
-                  </button>
+                    <PreviewFacts facts={[
+                      {
+                        label: "Created",
+                        value: <RelativeTime timestamp={result.createdAt} />
+                      },
+                      { label: "Provider", value: result.providerRef },
+                      { label: "Schema ID", value: result.resultSchemaId },
+                      {
+                        label: "Size",
+                        value: formatByteCount(result.resultByteLength)
+                      },
+                      {
+                        label: "Execution attempt",
+                        value: <OpaqueIdentifier
+                          value={result.executionAttemptRef}
+                          label="execution attempt reference"
+                        />
+                      },
+                      {
+                        label: "Result reference",
+                        value: <OpaqueIdentifier
+                          value={result.analysisResultRef}
+                          label="result reference"
+                        />
+                      },
+                      {
+                        label: "SHA-256",
+                        value: <OpaqueIdentifier
+                          value={result.resultFingerprint}
+                          label="result SHA-256"
+                        />
+                      }
+                    ]} />
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      aria-label={`View result ${result.analysisResultRef} from ${result.providerRef}`}
+                      disabled={
+                        visibleReadState.status === "running" ||
+                        currentResultReadTarget(result) === undefined
+                      }
+                      onClick={(event) => {
+                        const target = currentResultReadTarget(result);
+                        if (target === undefined) return;
+                        readInitiatorRef.current = event.currentTarget;
+                        readFocusOwned.current = true;
+                        onOpen(target);
+                      }}
+                    >
+                      View result
+                    </button>
                   </div>
                 </li>
               ))}
