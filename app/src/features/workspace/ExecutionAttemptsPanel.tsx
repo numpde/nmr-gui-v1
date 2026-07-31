@@ -60,7 +60,7 @@ export function ExecutionAttemptsPanel({
                 </>
               : selectedJobRef === null
                 ? "No job selected."
-                : <>Selected Job: <strong>{selectedJobRef}</strong></>}
+                : <strong>{selectedJobRef}</strong>}
           </p>
         </div>
         <AdmittedButton
