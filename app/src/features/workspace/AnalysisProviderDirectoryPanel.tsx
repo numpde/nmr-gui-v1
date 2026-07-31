@@ -85,7 +85,7 @@ export function AnalysisProviderDirectoryPanel({
         <ul className="provider-directory-list">
           {providers.map((provider) => (
             <li key={provider.providerRef}>
-              <PreviewFacts facts={[
+              <PreviewFacts layout="rows" facts={[
                 {
                   label: "Provider",
                   value: referenceDisplayLabel(provider.providerRef, {

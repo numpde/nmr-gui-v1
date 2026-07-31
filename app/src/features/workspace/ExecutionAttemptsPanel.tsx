@@ -210,7 +210,7 @@ function ExecutionAttemptSummary({
   ];
   return (
     <div className="analysis-result-summary">
-      <PreviewFacts facts={facts} />
+      <PreviewFacts layout="rows" facts={facts} />
     </div>
   );
 }

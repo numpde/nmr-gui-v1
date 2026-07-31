@@ -195,7 +195,7 @@ export function AnalysisResultsPanel({
               {results.map((result) => (
                 <li key={result.analysisResultRef}>
                   <div className="analysis-result-summary">
-                    <PreviewFacts facts={[
+                    <PreviewFacts layout="rows" facts={[
                       {
                         label: "Created",
                         value: <RelativeTime timestamp={result.createdAt} />
