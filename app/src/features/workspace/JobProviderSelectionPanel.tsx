@@ -103,11 +103,11 @@ export function JobProviderSelectionPanel({
           : current
             ? reading
               ? "Loading provider selection."
-              : providerRefs === undefined
-                ? "Load provider selection before editing provider assignments."
-                : providerRefs.length === 0
-                  ? "No providers selected for new work."
-                  : "Provider selection is available."
+                : providerRefs === undefined
+                  ? "Load provider selection before editing provider assignments."
+                  : providerRefs.length === 0
+                    ? "No providers selected for new work."
+                    : ""
             : "Provider selection is unavailable for the current context."}
       </p>
       {current && state.status === "read-failed" ? (
