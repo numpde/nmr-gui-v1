@@ -232,6 +232,34 @@ h1 {
   background: var(--button-active-background);
 }
 
+.inline-workflow-action {
+  min-height: auto;
+  padding: 4px 10px;
+  border: 1px solid var(--color-text-link);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-link);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.inline-workflow-action:hover:not(:disabled) {
+  border-color: var(--color-text-link-hover);
+  color: var(--color-text-link-hover);
+}
+
+.inline-workflow-action:focus-visible {
+  outline: 2px solid var(--color-button-focus);
+  outline-offset: 2px;
+}
+
+.inline-workflow-action:disabled {
+  border-color: var(--color-button-disabled-fg);
+  background: transparent;
+  color: var(--color-button-disabled-fg);
+  cursor: not-allowed;
+}
+
 :is(.primary-button, .secondary-button):is(:disabled, [aria-disabled="true"]) {
   border-color: var(--color-button-disabled-fg);
   background: var(--color-button-disabled-bg);

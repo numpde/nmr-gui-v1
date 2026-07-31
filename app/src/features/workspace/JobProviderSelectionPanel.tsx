@@ -328,7 +328,7 @@ function EditSelectionButton({
   return (
     <button
       type="button"
-      className="secondary-button"
+      className="inline-workflow-action"
       disabled={disabled}
       onClick={onClick}
     >
