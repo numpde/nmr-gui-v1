@@ -435,6 +435,8 @@ const SELECTED_JOB_IDENTITY_CONFLICT_MESSAGE =
   "The selected Job was returned with conflicting identity details.";
 const JOB_DESCRIPTION_HINT =
   "Describe this analysis job briefly.";
+const JOB_ANALYSIS_INPUT_HINT =
+  "Type/paste the data here. It will be sent to the analysis provider as-is.";
 
 type NmrWorkspaceProps = {
   runtimeConfig: ApiRuntimeConfig;
@@ -4671,7 +4673,7 @@ function WorkspaceControls({
             ref={jobCreateEditingRef}
             value={jobCreateDraft.specification}
             readOnly={jobCreateDraftLocked}
-            placeholder="Type/paste the data here. It will be sent to the analysis provider as-is."
+            placeholder={JOB_ANALYSIS_INPUT_HINT}
             onChange={(event) =>
               onJobCreateSpecificationChange(event.currentTarget.value)
             }
