@@ -45,6 +45,9 @@ export function JobProviderSelectionPanel({
   onConfirm: () => void;
 }) {
   const { currentJobScope: scope, identityConflictJobRef } = selection;
+  const availableProvidersByRef = new Map(
+    availableProviders.map((provider) => [provider.providerRef, provider])
+  );
   const publishedScope = jobProviderSelectionWorkflowScope(state);
   const current = scope !== undefined &&
     publishedScope !== undefined &&
@@ -104,14 +107,19 @@ export function JobProviderSelectionPanel({
       ) : (
         <ul>
           {providerRefs.map((providerRef) => (
-            <li key={providerRef}>{providerRef}</li>
+            <li key={providerRef}>
+              {providerSelectionLabel(
+                providerRef,
+                availableProvidersByRef.get(providerRef)
+              )}
+            </li>
           ))}
         </ul>
       )}
       {current && state.status !== "idle" ? (
         <ProviderSelectionUpdateControls
           state={state}
-          availableProviders={availableProviders}
+          availableProviders={availableProvidersByRef}
           updatesBlocked={updatesBlocked}
           onBeginEdit={onBeginEdit}
           onSetDraft={onSetDraft}
@@ -121,11 +129,16 @@ export function JobProviderSelectionPanel({
         />
       ) : null}
       {current && state.status === "unconfirmed" ? (
-        <ProviderSelectionUncertainty state={state} currentScope={scope} />
+        <ProviderSelectionUncertainty
+          state={state}
+          currentScope={scope}
+          availableProviders={availableProvidersByRef}
+        />
       ) : recovery === null ? null : (
         <ProviderSelectionUncertainty
           state={recovery}
           currentScope={scope}
+          availableProviders={availableProvidersByRef}
           retained
         />
       )}
@@ -144,7 +157,7 @@ function ProviderSelectionUpdateControls({
   onConfirm
 }: {
   state: Exclude<JobProviderSelectionWorkflow, { status: "idle" }>;
-  availableProviders: readonly AnalysisProviderListItem[];
+  availableProviders: ReadonlyMap<ProviderRef, AnalysisProviderListItem>;
   updatesBlocked: boolean;
   onBeginEdit: () => void;
   onSetDraft: (providerRefs: readonly ProviderRef[]) => void;
@@ -159,12 +172,17 @@ function ProviderSelectionUpdateControls({
       state.draftProviderRefs
     );
     return (
-      <fieldset>
-        <legend>Providers for new work</legend>
+      <div className="job-description-editor">
+        <h4>Providers for new work</h4>
         {candidates.length === 0 ? (
           <p>Load the provider directory before choosing a provider.</p>
-        ) : candidates.map(({ providerRef, displayName, advertised }) => (
-          <label key={providerRef} className="checkbox-row">
+        ) : candidates.map(({
+          providerRef,
+          displayName,
+          providerDescription,
+          advertised
+        }) => (
+          <label key={providerRef} className="job-list-option">
             <input
               type="checkbox"
               checked={state.draftProviderRefs.includes(providerRef)}
@@ -176,7 +194,10 @@ function ProviderSelectionUpdateControls({
               }}
             />
             <span>
-              {displayName === undefined ? providerRef : `${displayName} (${providerRef})`}
+              {providerSelectionLabel(providerRef, {
+                displayName,
+                providerDescription
+              })}
               {!advertised && state.draftProviderRefs.includes(providerRef)
                 ? " — selected; not currently advertised"
                 : ""}
@@ -204,7 +225,7 @@ function ProviderSelectionUpdateControls({
             Cancel editing
           </button>
         </div>
-      </fieldset>
+      </div>
     );
   }
   if (state.status === "preview-replace" || state.status === "preview-clear") {
@@ -215,6 +236,7 @@ function ProviderSelectionUpdateControls({
         <SelectionComparison
           current={state.currentProviderRefs}
           intended={state.intendedProviderRefs}
+          availableProviders={availableProviders}
         />
         {clearing ? (
           <p role="alert">
@@ -306,37 +328,43 @@ function EditSelectionButton({
 
 function SelectionComparison({
   current,
-  intended
+  intended,
+  availableProviders
 }: {
   current: readonly ProviderRef[];
   intended: readonly ProviderRef[];
+  availableProviders: ReadonlyMap<ProviderRef, AnalysisProviderListItem>;
 }) {
   return (
     <PreviewFacts facts={[
-      { label: "Current", value: providerSetText(current) },
-      { label: "Intended", value: providerSetText(intended) }
+      {
+        label: "Current",
+        value: providerSetText(current, availableProviders)
+      },
+      {
+        label: "Intended",
+        value: providerSetText(intended, availableProviders)
+      }
     ]} />
   );
 }
 
 function providerCandidates(
   state: Extract<JobProviderSelectionWorkflow, { status: "draft" }>,
-  availableProviders: readonly AnalysisProviderListItem[]
+  availableProviders: ReadonlyMap<ProviderRef, AnalysisProviderListItem>
 ) {
   // Keep selected refs visible even when the current directory page does not
   // advertise them; absence from hello records is not removal authority.
-  const available = new Map(
-    availableProviders.map((provider) => [provider.providerRef, provider])
-  );
   const refs = new Set<ProviderRef>([
     ...state.currentProviderRefs,
     ...state.draftProviderRefs,
-    ...available.keys()
+    ...availableProviders.keys()
   ]);
   return [...refs].sort().map((providerRef) => ({
     providerRef,
-    displayName: available.get(providerRef)?.displayName,
-    advertised: available.has(providerRef)
+    displayName: availableProviders.get(providerRef)?.displayName,
+    providerDescription: availableProviders.get(providerRef)?.providerDescription,
+    advertised: availableProviders.has(providerRef)
   }));
 }
 
@@ -348,17 +376,41 @@ function sameProviderRefs(
     left.every((providerRef, index) => providerRef === right[index]);
 }
 
-function providerSetText(providerRefs: readonly ProviderRef[]): string {
-  return providerRefs.length === 0 ? "Empty provider set" : providerRefs.join(", ");
+function providerSelectionLabel(
+  providerRef: ProviderRef,
+  provider: Partial<Pick<
+    AnalysisProviderListItem,
+    "displayName" | "providerDescription"
+  >> | undefined
+) {
+  const base = provider?.displayName === undefined
+    ? providerRef
+    : `${provider.displayName} (${providerRef})`;
+  return provider?.providerDescription === undefined
+    ? base
+    : `${base} -- ${provider.providerDescription}`;
+}
+
+function providerSetText(
+  providerRefs: readonly ProviderRef[],
+  availableProviders: ReadonlyMap<ProviderRef, AnalysisProviderListItem>
+): string {
+  const providerText = providerRefs.map((providerRef) => providerSelectionLabel(
+    providerRef,
+    availableProviders.get(providerRef)
+  ));
+  return providerRefs.length === 0 ? "Empty provider set" : providerText.join(", ");
 }
 
 function ProviderSelectionUncertainty({
   state,
   currentScope,
+  availableProviders,
   retained = false
 }: {
   state: JobProviderSelectionUnconfirmed;
   currentScope: JobRequestScope | undefined;
+  availableProviders: ReadonlyMap<ProviderRef, AnalysisProviderListItem>;
   retained?: boolean;
 }) {
   const selected = currentScope !== undefined &&
@@ -378,7 +430,9 @@ function ProviderSelectionUncertainty({
       ) : (
         <ul>
           {state.intendedProviderRefs.map((providerRef) => (
-            <li key={providerRef}>{providerRef}</li>
+            <li key={providerRef}>
+              {providerSelectionLabel(providerRef, availableProviders.get(providerRef))}
+            </li>
           ))}
         </ul>
       )}
