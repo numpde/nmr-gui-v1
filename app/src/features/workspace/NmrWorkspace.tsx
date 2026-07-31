@@ -191,6 +191,7 @@ import {
   type AnalysisResultReadTarget,
   type AnalysisResultReadState
 } from "./analysis-result-state";
+import { stateLabel, stateSentence } from "./state-display";
 import {
   executionAttemptListUpdateFromResult,
   executionAttemptPageTarget,
@@ -5080,7 +5081,7 @@ function JobCreateResultView({ jobCreate }: { jobCreate: JobCreateWorkflow }) {
         <PreviewFacts facts={[
           { label: "Project", value: jobCreate.snapshot.projectRef },
           { label: "Analysis kind", value: jobCreate.snapshot.analysisKindRef },
-          { label: "State", value: jobStateLabel(jobCreate.snapshot.state) }
+          { label: "State", value: stateLabel(jobCreate.snapshot.state) }
         ]} />
       </div>
     );
@@ -5998,7 +5999,7 @@ function JobListResultView({
                 <strong className="job-description">{job.description}</strong>
                 <span>{job.jobRef}</span>
                 <span>
-                  Created <RelativeTime timestamp={job.createdAt} />; {job.analysisKindRef}; Job state: {jobStateLabel(job.state)}
+                  Created <RelativeTime timestamp={job.createdAt} />; {job.analysisKindRef}; {stateSentence(job.state)}
                 </span>
               </label>
             </li>
@@ -6317,7 +6318,7 @@ function SelectedJobDetails({
       )}
       <PreviewFacts facts={[
         { label: "Reference", value: snapshot.jobRef },
-        { label: "State", value: jobStateLabel(snapshot.state) },
+        { label: "State", value: stateSentence(snapshot.state) },
         {
           label: "Created",
           value: <>
@@ -6824,8 +6825,4 @@ function jobListMessage(
     case "response-too-large":
       return `${jobList.message} (${jobList.httpStatus})`;
   }
-}
-
-function jobStateLabel(state: JobListItem["state"]): string {
-  return state.charAt(0).toUpperCase() + state.slice(1);
 }
