@@ -89,17 +89,13 @@ export function AnalysisProviderDirectoryPanel({
                 displayName: provider.displayName,
                 description: provider.providerDescription
               })}</h4>
-              <PreviewFacts
-                layout="rows"
-                className="preview-facts--compact"
-                facts={[
+              <PreviewFacts layout="rows" facts={[
                 { label: "Offering", value: provider.offeringDescription },
                 {
                   label: "Last hello",
                   value: <RelativeTime timestamp={provider.lastHelloAt} />
                 }
-              ]}
-              />
+              ]} />
             </li>
           ))}
         </ul>
