@@ -47,11 +47,14 @@ export function AnalysisProviderDirectoryPanel({
       <div className="job-list-controls">
         <div>
           <h3>Analysis providers</h3>
-          <p id="analysis-provider-scope-status">
+          <div id="analysis-provider-scope-status">
             {scope === undefined
-              ? "Choose a project and Analysis kind before loading providers."
-              : <>Project <strong>{scope.projectRef}</strong>; Analysis kind <strong>{scope.analysisKindRef}</strong>.</>}
-          </p>
+              ? <p>Choose a project and Analysis kind before loading providers.</p>
+              : <PreviewFacts layout="rows" facts={[
+                { label: "Project", value: scope.projectRef },
+                { label: "Analysis kind", value: scope.analysisKindRef }
+              ]} />}
+          </div>
         </div>
         <button
           type="button"
