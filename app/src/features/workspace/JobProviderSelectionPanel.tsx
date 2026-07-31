@@ -256,6 +256,11 @@ function ProviderSelectionUpdateControls({
   if (state.status === "preparing") {
     return <p role="status">Preparing provider selection update.</p>;
   }
+  if (state.status === "reading") {
+    return (
+      <EditSelectionButton disabled={updatesBlocked} onClick={onBeginEdit} />
+    );
+  }
   if (state.status === "running") {
     return <p role="status">Updating provider selection.</p>;
   }
