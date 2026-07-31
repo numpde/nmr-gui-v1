@@ -5831,11 +5831,6 @@ function JobLifecyclePanels({
             </div>
           ) : state.status === "committed" ? (
             <div ref={outcomeRef} tabIndex={-1}>
-              <p role="status">
-                {state.response.replayed
-                  ? "Cancellation already recorded."
-                  : "Cancellation recorded."}
-              </p>
               <details>
                 <summary>Cancellation receipt</summary>
                 <PreviewFacts facts={[
