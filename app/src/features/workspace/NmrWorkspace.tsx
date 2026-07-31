@@ -5834,11 +5834,7 @@ function JobLifecyclePanels({
               <p role="status">
                 {state.response.replayed
                   ? "Cancellation already recorded."
-                  : "Job cancelled."}{" "}
-                No new productive provider work can start for this Job.
-              </p>
-              <p>
-                Cancelled <RelativeTime timestamp={state.response.cancelledAt} />
+                  : "Cancellation recorded."}
               </p>
               <details>
                 <summary>Cancellation receipt</summary>
@@ -5848,6 +5844,14 @@ function JobLifecyclePanels({
                   {
                     label: "Request fingerprint",
                     value: state.response.requestFingerprint
+                  },
+                  {
+                    label: "Cancelled",
+                    value: <>
+                      <RelativeTime timestamp={state.response.cancelledAt} /> ({
+                        formatTimestampForDisplay(state.response.cancelledAt)
+                      })
+                    </>
                   },
                   { label: "HTTP status", value: state.httpStatus }
                 ]} />
