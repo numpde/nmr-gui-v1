@@ -39,6 +39,15 @@ export function AnalysisProviderDirectoryPanel({
     state.status !== "success"
       ? providerDiscoveryFailureMessage(state)
       : null;
+  const actionLabel = scope === undefined
+    ? "Load providers"
+    : !current || state.status === "idle"
+      ? "Load providers"
+      : running
+        ? state.loadingCursor === undefined
+          ? "Loading providers"
+          : "Loading more providers"
+        : "Refresh providers";
   return (
     <section
       className="workspace-panel"
@@ -66,19 +75,10 @@ export function AnalysisProviderDirectoryPanel({
             if (scope !== undefined) onRead(refreshTarget(scope));
           }}
         >
-          {current && state.status !== "idle"
-            ? "Refresh providers"
-            : "Load providers"}
+          {actionLabel}
         </button>
       </div>
       {failure === null ? null : <p role="alert">{failure}</p>}
-      {scope === undefined || !current || state.status === "idle" ? null : (
-        running && providers.length === 0
-          ? <p role="status">Loading providers.</p>
-          : providers.length === 0
-            ? <p role="status">No recent provider hello records.</p>
-            : null
-      )}
       {state.status === "idle" || !current ? null : providers.length > 0 ? (
         <ul className="provider-directory-list">
           {providers.map((provider) => (
