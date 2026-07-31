@@ -3864,7 +3864,7 @@ export function NmrWorkspace({
         )}
         {credential !== null ? (
           <>
-            <PreviewFacts facts={[
+            <PreviewFacts layout="rows" facts={[
               { label: "Principal", value: credential.principalRef },
               {
                 label: "Status",
