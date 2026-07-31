@@ -72,15 +72,14 @@ export function AnalysisProviderDirectoryPanel({
         </button>
       </div>
       {failure === null ? null : <p role="alert">{failure}</p>}
-      {scope === undefined || (failure !== null && providers.length === 0)
-        ? null
-        : running && providers.length === 0 ? (
-        <p role="status">Loading providers.</p>
-      ) : state.status === "idle" || !current ? (
-        null
-      ) : providers.length === 0 ? (
-        <p role="status">No recent provider hello records.</p>
-      ) : (
+      {scope === undefined || !current || state.status === "idle" ? null : (
+        running && providers.length === 0
+          ? <p role="status">Loading providers.</p>
+          : providers.length === 0
+            ? <p role="status">No recent provider hello records.</p>
+            : null
+      )}
+      {state.status === "idle" || !current ? null : providers.length > 0 ? (
         <ul className="provider-directory-list">
           {providers.map((provider) => (
             <li key={provider.providerRef}>
@@ -101,7 +100,7 @@ export function AnalysisProviderDirectoryPanel({
             </li>
           ))}
         </ul>
-      )}
+      ) : null}
       {page === undefined ? null : (
         <button
           type="button"
