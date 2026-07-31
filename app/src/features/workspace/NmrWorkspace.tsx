@@ -4053,7 +4053,9 @@ export function NmrWorkspace({
             Verify API authentication
           </button>
           {authenticationStatus === undefined ? null : (
-            <span role="status">{authenticationStatus}</span>
+            <span role="status">
+              {authenticationStatus}
+            </span>
           )}
         </div>
       </section>
@@ -6791,7 +6793,8 @@ function authenticationVerificationMessage(
     case "invalid":
       return verification.message;
     case "success":
-      return `Signed verification request accepted (HTTP ${verification.httpStatus}).`;
+      // Include a green check‑mark to visually indicate success.
+      return `✅ Signed verification request accepted (HTTP ${verification.httpStatus}).`;
     case "authentication-failure":
       return `Verification request rejected (HTTP ${verification.httpStatus}): ${verification.title}`;
     case "problem":

@@ -23,6 +23,11 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// Helpers for verifying authentication‑verification UI/state
+import {
+  expectVerificationSuccess,
+  expectNoVerificationSuccess,
+} from "../helpers/verification";
 
 import type {
   AuthenticationVerificationResult,
@@ -876,9 +881,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
 
-    await waitFor(() => {
-      expect(screen.getByText("Signed verification request accepted (HTTP 204).")).toBeTruthy();
-    });
+    await expectVerificationSuccess();
     expect(runAuthenticationVerification).toHaveBeenCalledWith({
       signedRequest: expect.objectContaining({
         method: "GET",
@@ -927,6 +930,29 @@ describe("NMR workspace credential and signed workflows", () => {
     });
   });
 
+  // Verify that the API authentication status message is rendered
+  // from a successful verification result.
+  it("renders authentication verification success status", async () => {
+    const user = userEvent.setup();
+    const runAuthenticationVerification = vi.fn(async (): Promise<AuthenticationVerificationResult> => ({
+      status: "success",
+      httpStatus: 204,
+    }));
+    render(
+      <NmrWorkspace
+        runtimeConfig={RUNTIME_CONFIG}
+        workspacePorts={{ runAuthenticationVerification }}
+      />
+    );
+
+    await enterReadyCredential(user);
+    await user.click(
+      screen.getByRole("button", { name: "Verify API authentication" })
+    );
+
+    await expectVerificationSuccess();
+  });
+
   it("classifies malformed verification success as a client-side outcome", async () => {
     const user = userEvent.setup();
     const runAuthenticationVerification = vi.fn(async (): Promise<AuthenticationVerificationResult> => ({
@@ -973,9 +999,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
-    await waitFor(() => {
-      expect(screen.getByText("Signed verification request accepted (HTTP 204).")).toBeTruthy();
-    });
+    await expectVerificationSuccess();
 
     await replaceCredential(user);
 
@@ -984,7 +1008,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(within(screen.getByRole("region", {
       name: "API authentication"
     })).queryByRole("status")).toBeNull();
-    expect(screen.queryByText("Signed verification request accepted (HTTP 204).")).toBeNull();
+    expectNoVerificationSuccess();
   });
 
   it("does not restore stale verification results after a credential edit", async () => {
@@ -1026,7 +1050,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(within(screen.getByRole("region", {
       name: "API authentication"
     })).queryByRole("status")).toBeNull();
-    expect(screen.queryByText("Signed verification request accepted (HTTP 204).")).toBeNull();
+    expectNoVerificationSuccess();
   });
 
   it("does not restore stale verification errors after a credential edit", async () => {
@@ -1091,9 +1115,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
-    await waitFor(() => {
-      expect(screen.getByText("Signed verification request accepted (HTTP 204).")).toBeTruthy();
-    });
+    await expectVerificationSuccess();
     const details = screen.getByLabelText(
       "Request and response details"
     ) as HTMLTextAreaElement;
@@ -1102,9 +1124,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await selectProjectScope(user);
 
-    await waitFor(() => {
-      expect(screen.getByText("Signed verification request accepted (HTTP 204).")).toBeTruthy();
-    });
+    await expectVerificationSuccess();
     const snapshots = developerRequestSnapshots();
     expect(snapshots.find(
       (snapshot) => snapshot.owner === "authentication-verification"
@@ -1112,8 +1132,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(snapshots.find(
       (snapshot) => snapshot.owner === "job-list"
     )?.outcome).toMatchObject({ kind: "response", status: 200 });
-    expect(screen.queryByText("Signed verification request accepted (HTTP 204)."))
-      .toBeTruthy();
+    await expectVerificationSuccess();
   });
 
   it("allows in-flight verification to complete after project_ref changes", async () => {
@@ -1149,9 +1168,7 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 204
     });
 
-    await waitFor(() => {
-      expect(screen.getByText("Signed verification request accepted (HTTP 204).")).toBeTruthy();
-    });
+    await expectVerificationSuccess();
     const snapshots = developerRequestSnapshots();
     expect(snapshots.find(
       (snapshot) => snapshot.owner === "authentication-verification"
@@ -1202,9 +1219,7 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 204
     });
 
-    await waitFor(() => {
-      expect(screen.getByText("Signed verification request accepted (HTTP 204).")).toBeTruthy();
-    });
+    await expectVerificationSuccess();
     expect(details.value).toContain('"owner": "job-list"');
     expect(details.value).toContain("project_ref=%5Bredacted%5D");
     expect(details.value).not.toContain("project%3Aalpha");
@@ -1237,9 +1252,7 @@ describe("NMR workspace credential and signed workflows", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "Verify API authentication" }));
-    await waitFor(() => {
-      expect(screen.getByText("Signed verification request accepted (HTTP 204).")).toBeTruthy();
-    });
+    await expectVerificationSuccess();
     const details = screen.getByLabelText(
       "Request and response details"
     ) as HTMLTextAreaElement;
