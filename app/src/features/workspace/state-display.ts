@@ -7,7 +7,7 @@ export const STATE_DISPLAY = {
   submitted: { glyph: "⏳", label: "Submitted" },
   cancelled: { glyph: "❌", label: "Cancelled" },
   in_progress: { glyph: "⏳", label: "In progress" },
-  succeeded: { glyph: "✓", label: "Succeeded" },
+  succeeded: { glyph: "✅", label: "Succeeded" },
   failed: { glyph: "❌", label: "Failed" }
 } as const;
 
