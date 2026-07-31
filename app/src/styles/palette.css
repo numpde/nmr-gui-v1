@@ -20,6 +20,7 @@
   --color-secondary-bg:  #ffffff;
   --color-secondary-fg:  #26323a;
   --color-secondary-br:  #95a2aa;
+  --color-card-border:   #95a2aa;
 
   /* Input fields */
   --color-input-bg:          #ffffff;
@@ -71,6 +72,7 @@
   --color-secondary-bg:  #1e1e1e;
   --color-secondary-fg:  #e1e5e0;
   --color-secondary-br:  #95a2aa;
+  --color-card-border:   #3a434b;
 
   --color-input-bg:          #1e1e1e;
   --color-input-fg:          #e1e5e0;
