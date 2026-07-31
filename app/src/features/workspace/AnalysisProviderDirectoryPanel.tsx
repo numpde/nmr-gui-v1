@@ -12,6 +12,7 @@ import {
   type AnalysisProviderRequestScope
 } from "./analysis-provider-request-scope";
 import { refreshTarget } from "./page-target";
+import { providerDisplayName } from "./provider-display";
 import { PreviewFacts } from "./PreviewFacts";
 
 export function AnalysisProviderDirectoryPanel({
@@ -84,10 +85,9 @@ export function AnalysisProviderDirectoryPanel({
         <ul className="provider-directory-list">
           {providers.map((provider) => (
             <li key={provider.providerRef}>
-              <h4>{provider.displayName}</h4>
+              <h4>{providerDisplayName(provider.providerRef, provider)}</h4>
               <PreviewFacts facts={[
-                { label: "Provider ref", value: provider.providerRef },
-                { label: "Provider", value: provider.providerDescription },
+                { label: "Description", value: provider.providerDescription },
                 { label: "Offering", value: provider.offeringDescription },
                 {
                   label: "Last hello",
