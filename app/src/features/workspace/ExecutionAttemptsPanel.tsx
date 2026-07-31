@@ -4,6 +4,7 @@ import { RelativeTime } from "../RelativeTime";
 import { AdmittedButton } from "../../ui/AdmittedButton";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { sameJobRequestScope } from "./job-request-scope";
+import { stateSentence } from "./state-display";
 import {
   executionAttemptPageTarget,
   executionAttemptRequestScope,
@@ -163,7 +164,7 @@ function ExecutionAttemptSummary({
   attempt: ExecutionAttemptListItem;
 }) {
   const facts = [
-    { label: "State", value: attempt.state },
+    { label: "State", value: stateSentence(attempt.state) },
     { label: "Provider", value: attempt.providerRef },
     {
       label: "Started",
