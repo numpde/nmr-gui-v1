@@ -280,12 +280,7 @@ function ProviderSelectionUpdateControls({
     );
   }
   if (state.status === "committed") {
-    return (
-      <div>
-        <p role="status">Provider selection updated.</p>
-        <EditSelectionButton disabled={updatesBlocked} onClick={onBeginEdit} />
-      </div>
-    );
+    return <EditSelectionButton disabled={updatesBlocked} onClick={onBeginEdit} />;
   }
   if (state.status === "rejected") {
     return (
