@@ -5997,10 +5997,12 @@ function JobListResultView({
                   }}
                 />
                 <strong className="job-description">{job.description}</strong>
-                <span>{job.jobRef}</span>
-                <span>
-                  Created <RelativeTime timestamp={job.createdAt} />; {job.analysisKindRef}; {stateSentence(job.state)}
-                </span>
+                <PreviewFacts facts={[
+                  { label: "Job", value: job.jobRef },
+                  { label: "Created", value: <RelativeTime timestamp={job.createdAt} /> },
+                  { label: "Analysis kind", value: job.analysisKindRef },
+                  { label: "State", value: stateSentence(job.state) }
+                ]} />
               </label>
             </li>
           ))}
