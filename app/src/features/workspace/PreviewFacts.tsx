@@ -15,12 +15,22 @@ export function PreviewFacts({
 }) {
   return (
     <dl className={`preview-facts preview-facts--${layout}`}>
-      {facts.map((fact) => (
-        <div key={fact.label}>
-          <dt>{fact.label}</dt>
-          <dd className={fact.valueClassName}>{fact.value}</dd>
-        </div>
-      ))}
+      {layout === "rows"
+        ? facts.flatMap((fact, index) => [
+            <dt key={`${fact.label}-label-${index}`}>{fact.label}</dt>,
+            <dd
+              key={`${fact.label}-value-${index}`}
+              className={fact.valueClassName}
+            >
+              {fact.value}
+            </dd>
+          ])
+        : facts.map((fact) => (
+          <div key={fact.label}>
+            <dt>{fact.label}</dt>
+            <dd className={fact.valueClassName}>{fact.value}</dd>
+          </div>
+        ))}
     </dl>
   );
 }
