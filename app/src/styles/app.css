@@ -395,7 +395,7 @@ textarea.job-analysis-input {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  align-items: end;
+  align-items: flex-start;
   justify-content: space-between;
 }
 
