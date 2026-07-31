@@ -67,7 +67,7 @@ export function JobProviderSelectionPanel({
   );
   return (
     <section
-      className="selected-job-panel"
+      className="workspace-panel"
       aria-label="Selected Analysis providers"
     >
       <div className="job-list-controls">

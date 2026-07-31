@@ -4960,21 +4960,6 @@ function WorkspaceControls({
             onRead={onReadSelectedJob}
           />
         )}
-        {showJobProviderSelection ? (
-          <JobProviderSelectionPanel
-            state={jobProviderSelection}
-            recovery={jobProviderSelectionRecovery}
-            selection={selectedJobResourceSelection}
-            availableProviders={availableJobProviders}
-            updatesBlocked={jobProviderSelectionRecovery !== null}
-            onRead={onReadJobProviderSelection}
-            onBeginEdit={onBeginJobProviderSelectionEdit}
-            onSetDraft={onSetJobProviderSelectionDraft}
-            onPreview={onPreviewJobProviderSelection}
-            onCancelEdit={onCancelJobProviderSelectionEdit}
-            onConfirm={onConfirmJobProviderSelection}
-          />
-        ) : null}
         {showJobLifecycle ? (
           <JobLifecyclePanels
             selectedJob={selectedJobState}
@@ -4999,6 +4984,21 @@ function WorkspaceControls({
           />
         ) : null}
       </section>
+      {showJobProviderSelection ? (
+        <JobProviderSelectionPanel
+          state={jobProviderSelection}
+          recovery={jobProviderSelectionRecovery}
+          selection={selectedJobResourceSelection}
+          availableProviders={availableJobProviders}
+          updatesBlocked={jobProviderSelectionRecovery !== null}
+          onRead={onReadJobProviderSelection}
+          onBeginEdit={onBeginJobProviderSelectionEdit}
+          onSetDraft={onSetJobProviderSelectionDraft}
+          onPreview={onPreviewJobProviderSelection}
+          onCancelEdit={onCancelJobProviderSelectionEdit}
+          onConfirm={onConfirmJobProviderSelection}
+        />
+      ) : null}
       <ExecutionAttemptsPanel
         {...selectedJobResourceSelection}
         listState={executionAttempts}
