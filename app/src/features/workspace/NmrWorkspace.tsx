@@ -5650,8 +5650,6 @@ function JobLifecyclePanels({
           >
             Cancel Job
           </button>
-        ) : selectedJobSnapshot?.state === "cancelled" ? (
-          <p role="status">Cancelled.</p>
         ) : selectedJobSnapshot?.state === "submitted" &&
             selectedJobObservation !== "current" ? (
           <p role="status">
