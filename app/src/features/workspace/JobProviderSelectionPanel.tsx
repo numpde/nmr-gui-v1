@@ -81,7 +81,7 @@ export function JobProviderSelectionPanel({
                 </>
               : scope === undefined
                 ? "No job selected."
-              : <strong>{scope.jobRef}</strong>}
+              : scope.jobRef}
           </p>
         </div>
         <button

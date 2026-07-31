@@ -125,7 +125,7 @@ export function AnalysisResultsPanel({
                 </>
               : selectedJobRef === null
               ? "No job selected."
-              : <strong>{selectedJobRef}</strong>}
+              : selectedJobRef}
           </p>
         </div>
         <AdmittedButton
