@@ -470,8 +470,7 @@ textarea.job-analysis-input {
   font-size: 0.875rem;
 }
 
-.job-list-result strong,
-.job-list-result span {
+.job-list-result strong {
   overflow-wrap: anywhere;
 }
 
