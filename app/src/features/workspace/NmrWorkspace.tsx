@@ -124,7 +124,6 @@ import type { ProviderRef } from "../../api/provider-ref";
 import { RequestInputError } from "../../api/request-input-error";
 import {
   buildJobListUrl,
-  type JobListItem,
   type JobListResult,
   type JobListSuccess
 } from "../../api/job-list";
