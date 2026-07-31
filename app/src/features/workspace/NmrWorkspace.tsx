@@ -5682,15 +5682,10 @@ function JobLifecyclePanels({
           className="job-cancellation-panel"
           aria-label="Cancellation attempt"
         >
-          <h3 id="job-cancellation-activity-title">
-            Cancellation for {stateAttempt?.jobRef}
-          </h3>
-
           {state.status === "confirming" ? (
             <div
               className="workflow-actions"
               role="group"
-              aria-labelledby="job-cancellation-activity-title"
               aria-describedby="job-cancellation-confirmation-description"
             >
               <p id="job-cancellation-confirmation-description">
