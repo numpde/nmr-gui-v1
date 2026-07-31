@@ -75,7 +75,7 @@ export function ExecutionAttemptsPanel({
         </AdmittedButton>
       </div>
 
-      <p className="secondary-copy">
+      <p className="message-hint">
         A provider condition is the latest temporary-unavailability report
         accepted by the API. It does not prove current provider health or
         availability.
