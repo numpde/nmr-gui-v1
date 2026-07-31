@@ -314,7 +314,7 @@ textarea.job-analysis-input {
   align-items: center;
 }
 
-.provider-selection-confirmation {
+.stacked-section {
   display: grid;
   gap: 10px;
 }
