@@ -561,7 +561,7 @@ textarea.job-analysis-input {
 
 .preview-facts--rows > div {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr);
   align-items: start;
   gap: 12px 10px;
 }
