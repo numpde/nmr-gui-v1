@@ -96,7 +96,7 @@ h1 {
 }
 
 .app-title {
-  color: var(--color-fg);
+  color: var(--color-title-fg);
 }
 
 .app-header {

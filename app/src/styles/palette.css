@@ -13,6 +13,7 @@
   /* Core UI */
   --color-bg:            #f7f8f5;
   --color-fg:            #172026;
+  --color-title-fg:      #172026;
   --color-primary-bg:    #1f5f8f;
   --color-primary-fg:    #ffffff;
   --color-primary-br:    #184b73;
@@ -62,6 +63,7 @@
 .dark-mode {
   --color-bg:            #121212;
   --color-fg:            #e1e5e0;
+  --color-title-fg:      #d5d9d5;
   --color-primary-bg:    #2c5e8a;
   --color-primary-fg:    #ffffff;
   --color-primary-br:    #184b73;
