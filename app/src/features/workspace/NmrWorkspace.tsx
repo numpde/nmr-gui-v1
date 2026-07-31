@@ -3848,7 +3848,7 @@ export function NmrWorkspace({
   return (
     <div className="workspace-sections">
       <section
-        className="credential workspace-panel"
+        className="workspace-panel"
         aria-label="Signing"
         aria-busy={importing}
         aria-describedby={importError === null ? undefined : "credential-import-error"}
@@ -4576,7 +4576,7 @@ function WorkspaceControls({
         className="workspace-panel"
         aria-label="Project scope"
       >
-        <div className="scope-heading">
+        <div className="job-list-controls">
           <div>
             <h3>Project</h3>
             {frozenRecoveryProjectRef === null ? null : (
