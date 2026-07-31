@@ -328,7 +328,7 @@ function EditSelectionButton({
   return (
     <button
       type="button"
-      className="inline-workflow-action"
+      className="opaque-identifier-copy"
       disabled={disabled}
       onClick={onClick}
     >
