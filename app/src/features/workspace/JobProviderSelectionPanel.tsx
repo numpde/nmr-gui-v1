@@ -119,6 +119,7 @@ export function JobProviderSelectionPanel({
         <ProviderSelectionUpdateControls
           state={state}
           availableProviders={availableProvidersByRef}
+          updatesBlocked={updatesBlocked}
           onBeginEdit={onBeginEdit}
           onSetDraft={onSetDraft}
           onPreview={onPreview}
@@ -399,17 +400,23 @@ function sameProviderRefs(
     left.every((providerRef, index) => providerRef === right[index]);
 }
 
+type ProviderSelectionLabelInput = Readonly<{
+  displayName?: string | undefined;
+  providerDescription?: string | undefined;
+}>;
+
 function providerSelectionLabel(
   providerRef: ProviderRef,
-  provider: Partial<Pick<
-    AnalysisProviderListItem,
-    "displayName" | "providerDescription"
-  >> | undefined
+  provider: ProviderSelectionLabelInput | undefined
 ) {
-  return referenceDisplayLabel(providerRef, {
-    displayName: provider?.displayName,
-    description: provider?.providerDescription
-  });
+  const label: { displayName?: string; description?: string } = {};
+  if (provider?.displayName !== undefined) {
+    label.displayName = provider.displayName;
+  }
+  if (provider?.providerDescription !== undefined) {
+    label.description = provider.providerDescription;
+  }
+  return referenceDisplayLabel(providerRef, label);
 }
 
 function providerSetText(

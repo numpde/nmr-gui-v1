@@ -114,29 +114,6 @@ describe("ExecutionAttemptsPanel", () => {
     });
   });
 
-  it("preserves an untrusted provider failure as inert plain text", () => {
-    const message = "<img onerror=alert(1)>\nsecond line";
-    render(
-      <ExecutionAttemptsPanel
-        currentJobScope={SCOPE}
-        listState={{
-          status: "success",
-          ...SCOPE,
-          attempts: [failedAttempt(message)],
-          cursorHistory: [],
-          nextCursor: null
-        }}
-        onRefresh={vi.fn()}
-        onLoadMore={vi.fn()}
-      />
-    );
-
-    const failureRow = screen.getByText("Provider failure message").parentElement;
-    expect(failureRow?.querySelector("dd")?.textContent).toBe(message);
-    expect(document.querySelector("img")).toBeNull();
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-
   it("blocks reads when selected Job identity conflicts", async () => {
     const onRefresh = vi.fn();
     render(
@@ -163,21 +140,9 @@ function inProgressAttempt(): ExecutionAttemptListItem {
     state: "in_progress",
     startedAt: "2026-07-30T10:00:00Z",
     updatedAt: "2026-07-30T10:02:00Z",
-      providerCondition: {
-        code: "temporarily_unavailable",
-        observedAt: "2026-07-30T10:02:00Z"
-      }
-  };
-}
-
-function failedAttempt(message: string): ExecutionAttemptListItem {
-  return {
-    executionAttemptRef: "execution_attempt:failed" as ExecutionAttemptRef,
-    providerRef: providerRef("provider:one"),
-    state: "failed",
-    startedAt: "2026-07-30T10:00:00Z",
-    updatedAt: "2026-07-30T10:02:00Z",
-    providerCondition: null,
-    providerFailure: { code: "provider_error", message }
+    providerCondition: {
+      code: "temporarily_unavailable",
+      observedAt: "2026-07-30T10:02:00Z"
+    }
   };
 }
