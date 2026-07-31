@@ -12,6 +12,9 @@ type AppProps = {
 };
 
 export function App({ runtimeConfig, workspacePorts }: AppProps) {
+  const shortCommit = runtimeConfig.sourceCommit === null
+    ? null
+    : runtimeConfig.sourceCommit.slice(0, 7);
   return (
     <div className="app-page">
       <main className="app-shell" aria-labelledby="app-title">
@@ -34,11 +37,11 @@ export function App({ runtimeConfig, workspacePorts }: AppProps) {
         </FeatureErrorBoundary>
       </main>
       <footer className="app-footer" aria-label="Build information">
-        {runtimeConfig.sourceCommit === null ? (
+        {shortCommit === null ? (
           "Development build"
         ) : (
           <>
-            Commit <code>{runtimeConfig.sourceCommit}</code>
+            Commit <code>{shortCommit}</code>
           </>
         )}
       </footer>
