@@ -5662,14 +5662,12 @@ function JobLifecyclePanels({
         ) : selectedJobSnapshot?.state === "submitted" &&
             stateAttempt !== undefined &&
             cancellationBlocksNewAttempt ? (
-          <p role="status">
-            {cancellationTargetsSelectedJob
-              ? "Cancellation is blocked while another cancellation attempt is pending."
-              : <>
-                  Resolve the cancellation for <strong>{stateAttempt.jobRef}</strong>
-                  {" "}below before cancelling this Job.
-                </>}
-          </p>
+          cancellationTargetsSelectedJob ? null : (
+            <p role="status">
+              Resolve the cancellation for <strong>{stateAttempt.jobRef}</strong>
+              {" "}below before cancelling this Job.
+            </p>
+          )
         ) : selectedJobSnapshot?.state === "submitted" &&
             credentialImportOpen ? (
           <p role="status">
