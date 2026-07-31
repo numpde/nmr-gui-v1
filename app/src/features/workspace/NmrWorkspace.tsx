@@ -437,6 +437,7 @@ const JOB_DESCRIPTION_HINT =
   "Describe this analysis job briefly.";
 const JOB_ANALYSIS_INPUT_HINT =
   "Type/paste the data here. It will be sent to the analysis provider as-is.";
+const CREDENTIAL_JSON_IMPORT_HINT = "Paste credential JSON";
 
 type NmrWorkspaceProps = {
   runtimeConfig: ApiRuntimeConfig;
@@ -3987,7 +3988,7 @@ export function NmrWorkspace({
                   id="credential-json"
                   ref={pasteInputRef}
                   autoComplete="off"
-                  placeholder="Paste credential JSON"
+                  placeholder={CREDENTIAL_JSON_IMPORT_HINT}
                   value={credentialJsonDraft}
                   onChange={handleCredentialJsonChange}
                   onPaste={handleCredentialJsonPaste}
