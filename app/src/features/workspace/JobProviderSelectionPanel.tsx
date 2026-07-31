@@ -230,7 +230,7 @@ function ProviderSelectionUpdateControls({
     const clearing = state.status === "preview-clear";
     return (
       <div className="job-description-editor" aria-label="Provider selection confirmation">
-        <h4>{clearing ? "Confirm no providers" : "Confirm changes"}</h4>
+        <h4>Confirm changes</h4>
         <div className="job-lifecycle-group">
           <SelectionComparison
             current={state.currentProviderRefs}
