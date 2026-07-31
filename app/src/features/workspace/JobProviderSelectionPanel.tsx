@@ -229,7 +229,7 @@ function ProviderSelectionUpdateControls({
   if (state.status === "preview-replace" || state.status === "preview-clear") {
     const clearing = state.status === "preview-clear";
     return (
-      <section aria-label="Provider selection confirmation">
+      <section className="provider-selection-confirmation" aria-label="Provider selection confirmation">
         <h4>{clearing ? "Confirm no providers" : "Confirm changes"}</h4>
         <SelectionComparison
           current={state.currentProviderRefs}

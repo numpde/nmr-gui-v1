@@ -314,6 +314,11 @@ textarea.job-analysis-input {
   align-items: center;
 }
 
+.provider-selection-confirmation {
+  display: grid;
+  gap: 10px;
+}
+
 .workflow-actions span {
   min-width: 0;
   color: var(--color-field-label);
