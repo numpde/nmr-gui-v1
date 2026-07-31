@@ -328,7 +328,7 @@ function EditSelectionButton({
   return (
     <button
       type="button"
-      className="opaque-identifier-copy"
+      className="secondary-button"
       disabled={disabled}
       onClick={onClick}
     >
