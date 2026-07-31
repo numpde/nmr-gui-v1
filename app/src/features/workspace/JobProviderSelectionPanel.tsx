@@ -97,18 +97,19 @@ export function JobProviderSelectionPanel({
             : "Refresh provider selection"}
         </button>
       </div>
-      {current ? (
-        <p role="status" className="message-hint">
-          {reading
-            ? "Loading provider selection."
-            : providerRefs === undefined
-              ? "Load provider selection before editing provider assignments."
-              : providerRefs.length === 0
-                ? "No providers selected for new work."
-                : "Provider selection is available."
-          }
-        </p>
-      ) : null}
+      <p role="status" className="message-hint">
+        {scope === undefined
+          ? "No job selected."
+          : current
+            ? reading
+              ? "Loading provider selection."
+              : providerRefs === undefined
+                ? "Load provider selection before editing provider assignments."
+                : providerRefs.length === 0
+                  ? "No providers selected for new work."
+                  : "Provider selection is available."
+            : "Provider selection is unavailable for the current context."}
+      </p>
       {current && state.status === "read-failed" ? (
         <p role="alert">{state.failure.message}</p>
       ) : null}
