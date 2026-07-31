@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { expectVerificationSuccess } from "../helpers/verification";
 
 import type {
   AuthenticationVerificationResult
@@ -63,7 +64,7 @@ describe("NMR workspace credential storage", () => {
     await user.click(
       screen.getByRole("button", { name: "Verify API authentication" })
     );
-    await screen.findByText("Signed verification request accepted (HTTP 204).");
+    await expectVerificationSuccess();
 
     expect(runAuthenticationVerification).toHaveBeenCalledTimes(1);
     expectNoCredentialMaterialInLocalStorage();
