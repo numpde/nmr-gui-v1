@@ -58,9 +58,9 @@ export function ExecutionAttemptsPanel({
                   Execution attempts are unavailable because identity details
                   conflict for <strong>{identityConflictJobRef}</strong>.
                 </>
-              : selectedJobRef === null
-                ? "No job selected."
-                : <strong>{selectedJobRef}</strong>}
+                : selectedJobRef === null
+                  ? "No job selected."
+                  : selectedJobRef}
           </p>
         </div>
         <AdmittedButton
