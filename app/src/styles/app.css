@@ -737,7 +737,7 @@ textarea.job-analysis-input {
 }
 
 .smiles-candidate-list code,
-.molecule-depiction > code {
+.molecule-depiction-smiles-row code {
   overflow-wrap: anywhere;
   unicode-bidi: isolate;
 }
@@ -789,6 +789,22 @@ textarea.job-analysis-input {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   gap: 8px;
+}
+
+.molecule-depiction-smiles-row {
+  display: block;
+  min-width: 0;
+}
+
+.molecule-depiction-smiles-info {
+  color: var(--color-text-subtle);
+  font-size: 0.76rem;
+  line-height: 1;
+  display: inline;
+  margin-left: 0.5rem;
+  vertical-align: top;
+  font-weight: inherit;
+  cursor: default;
 }
 
 .molecule-depiction-graphic {
