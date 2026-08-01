@@ -10,13 +10,13 @@ import type {
 import { requireJobRef } from "../../../src/api/job-ref";
 import { ExecutionAttemptsPanel } from "../../../src/features/workspace/ExecutionAttemptsPanel";
 import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
-import { projectRef, providerRef } from "../helpers/public-api-refs";
+import { principalRef, projectRef, providerRef } from "../helpers/public-api-refs";
 import { testExecutionAttemptListCursor } from "../helpers/list-cursor-token";
 
 const SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 2,
-  principalRef: "principal:operator",
+  principalRef: principalRef("principal:operator"),
   projectRef: projectRef("project:alpha"),
   jobRef: requireJobRef("test Job reference", "job:one")
 } satisfies JobRequestScope;

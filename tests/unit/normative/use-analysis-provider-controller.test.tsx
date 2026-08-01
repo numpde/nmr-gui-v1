@@ -11,12 +11,12 @@ import {
   useBoundAnalysisProviderController
 } from "../../../src/features/workspace/use-analysis-provider-controller";
 import { refreshTarget } from "../../../src/features/workspace/page-target";
-import { analysisKindRef, projectRef } from "../helpers/public-api-refs";
+import { analysisKindRef, principalRef, projectRef } from "../helpers/public-api-refs";
 
 const SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
-  principalRef: "principal:owner",
+  principalRef: principalRef("principal:owner"),
   projectRef: projectRef("project:alpha"),
   analysisKindRef: analysisKindRef("predict")
 };

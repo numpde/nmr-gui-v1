@@ -7,7 +7,7 @@ import type { JobListCursorToken } from "../../../src/api/list-cursor-token";
 import { requireJobDescription } from "../../../src/api/job-description";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireOperationRef } from "../../../src/api/operation-ref";
-import { projectRef } from "../helpers/public-api-refs";
+import { principalRef, projectRef } from "../helpers/public-api-refs";
 import { testJobListCursor } from "../helpers/list-cursor-token";
 import { testJobSpecification } from "../helpers/job-specification";
 import {
@@ -22,7 +22,7 @@ import { selectJobSnapshot } from "../../../src/features/workspace/selected-job-
 const scope = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
-  principalRef: "principal:owner",
+  principalRef: principalRef("principal:owner"),
   projectRef: projectRef("project:one")
 } satisfies ProjectRequestScope;
 

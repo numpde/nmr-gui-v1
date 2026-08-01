@@ -1,4 +1,4 @@
-import { projectRef } from "../helpers/public-api-refs";
+import { principalRef, projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it } from "vitest";
 
 import { PROJECT_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
@@ -18,7 +18,7 @@ import { testProjectListCursor } from "../helpers/list-cursor-token";
 const SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
-  principalRef: "principal:owner"
+  principalRef: principalRef("principal:owner")
 } satisfies CredentialRequestScope;
 const PROJECT_REF = projectRef("project:alpha");
 const CURSOR = testProjectListCursor("page_two");

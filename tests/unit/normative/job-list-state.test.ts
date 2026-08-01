@@ -1,4 +1,4 @@
-import { analysisKindRef, projectRef } from "../helpers/public-api-refs";
+import { analysisKindRef, principalRef, projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it } from "vitest";
 
 import { JOB_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
@@ -32,7 +32,7 @@ const CURSOR = testJobListCursor("page_two");
 const SCOPE = {
   apiOrigin: API_ORIGIN,
   credentialRevision: 3,
-  principalRef: "principal:owner",
+  principalRef: principalRef("principal:owner"),
   projectRef: PROJECT_REF
 } satisfies ProjectRequestScope;
 
@@ -92,7 +92,7 @@ describe("Job-list state authority", () => {
     })).toBe(false);
     expect(isCurrentJobList(state, {
       ...SCOPE,
-      principalRef: "principal:other"
+      principalRef: principalRef("principal:other")
     })).toBe(false);
     const running = {
       status: "running",

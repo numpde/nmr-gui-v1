@@ -1,4 +1,4 @@
-import { jobCancellationOperationRef, projectRef } from "../helpers/public-api-refs";
+import { jobCancellationOperationRef, principalRef, projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it } from "vitest";
 import { JOB_CANCELLATION_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import { requireJobRef } from "../../../src/api/job-ref";
@@ -39,7 +39,7 @@ import {
 } from "../../../src/features/workspace/job-cancellation-runtime";
 
 const ATTEMPT: JobCancellationAttempt = {
-  actorRef: "principal:one",
+  actorRef: principalRef("principal:one"),
   jobRef: requireJobRef("test Job reference", "job:one"),
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
@@ -186,7 +186,7 @@ describe("Job-cancellation workflow", () => {
     })).toBe("api-origin");
     expect(jobCancellationRetryBlock(ATTEMPT, {
       ...context,
-      actorRef: "principal:other"
+      actorRef: principalRef("principal:other")
     })).toBe("actor");
     expect(jobCancellationRetryBlock(ATTEMPT, {
       ...context,
@@ -337,7 +337,7 @@ describe("Job-cancellation workflow", () => {
     expect(resumeTrackingJobCancellation(
       stopped,
       ATTEMPT.apiOrigin,
-      "principal:different"
+      principalRef("principal:different")
     )).toBe(stopped);
     expect(resumeTrackingJobCancellation(
       stopped,

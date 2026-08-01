@@ -8,13 +8,13 @@ import {
 } from "../../../src/features/workspace/analysis-kind-controller";
 import type { ProjectRequestScope } from "../../../src/features/workspace/project-request-scope";
 import { refreshTarget } from "../../../src/features/workspace/page-target";
-import { analysisKindRef, projectRef } from "../helpers/public-api-refs";
+import { analysisKindRef, principalRef, projectRef } from "../helpers/public-api-refs";
 import { testAnalysisKindListCursor } from "../helpers/list-cursor-token";
 
 const SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
-  principalRef: "principal:owner",
+  principalRef: principalRef("principal:owner"),
   projectRef: projectRef("project:alpha")
 } satisfies ProjectRequestScope;
 const KIND = analysisKindRef("predict");
@@ -146,7 +146,7 @@ describe("AnalysisKindController", () => {
     for (const drifted of [
       { ...SCOPE, apiOrigin: "https://other.example.test" },
       { ...SCOPE, credentialRevision: 2 },
-      { ...SCOPE, principalRef: "principal:other" },
+      { ...SCOPE, principalRef: principalRef("principal:other") },
       { ...SCOPE, projectRef: projectRef("project:other") }
     ]) {
       expect(controller.selectionTarget(drifted, KIND)).toBeUndefined();

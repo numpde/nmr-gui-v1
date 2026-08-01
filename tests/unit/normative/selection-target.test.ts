@@ -1,4 +1,4 @@
-import { projectRef } from "../helpers/public-api-refs";
+import { principalRef, projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -17,7 +17,7 @@ import { requireJobRef } from "../../../src/api/job-ref";
 const SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
-  principalRef: "principal:owner",
+  principalRef: principalRef("principal:owner"),
   projectRef: projectRef("project:alpha")
 } satisfies ProjectRequestScope;
 
@@ -58,7 +58,7 @@ describe("selection-target authority", () => {
 
   it.each([
     [SCOPE, { ...SCOPE, credentialRevision: 2 }, "selected"],
-    [{ ...SCOPE, principalRef: "principal:other" }, SCOPE, "selected"],
+    [{ ...SCOPE, principalRef: principalRef("principal:other") }, SCOPE, "selected"],
     [SCOPE, SCOPE, "other"]
   ] as const)("rejects stale scope or value", (candidateScope, currentScope, value) => {
     expect(admitSelectionTarget(

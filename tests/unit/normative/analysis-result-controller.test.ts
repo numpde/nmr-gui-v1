@@ -1,6 +1,7 @@
 import {
   analysisResultRef,
   executionAttemptRef,
+  principalRef,
   projectRef,
   providerRef
 } from "../helpers/public-api-refs";
@@ -27,7 +28,7 @@ import { testResultSchemaId } from "../helpers/result-schema-id";
 const projectScope = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 3,
-  principalRef: "principal:owner",
+  principalRef: principalRef("principal:owner"),
   projectRef: projectRef("project:alpha")
 };
 const scope = jobRequestScope(

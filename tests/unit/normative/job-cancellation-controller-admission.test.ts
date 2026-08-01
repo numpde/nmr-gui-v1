@@ -35,14 +35,14 @@ import {
   selectJobSnapshot,
   type SelectedJobState
 } from "../../../src/features/workspace/selected-job-state";
-import { analysisKindRef, projectRef } from "../helpers/public-api-refs";
+import { analysisKindRef, principalRef, projectRef } from "../helpers/public-api-refs";
 
 const JOB_REF = requireJobRef("test Job", "job:one");
 const OTHER_JOB_REF = requireJobRef("test Job", "job:other");
 const SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
-  principalRef: "principal:owner",
+  principalRef: principalRef("principal:owner"),
   projectRef: projectRef("project:alpha")
 } satisfies ProjectRequestScope;
 const FINGERPRINT = requireSha256Fingerprint(

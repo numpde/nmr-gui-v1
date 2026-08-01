@@ -20,10 +20,10 @@ import {
   recordJobCancellationHandoff,
   transitionJobCancellationRuntime
 } from "../../../src/features/workspace/job-cancellation-runtime";
-import { projectRef } from "../helpers/public-api-refs";
+import { principalRef, projectRef } from "../helpers/public-api-refs";
 
 const ATTEMPT: JobCancellationAttempt = {
-  actorRef: "principal:one",
+  actorRef: principalRef("principal:one"),
   jobRef: requireJobRef("test Job reference", "job:one"),
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,

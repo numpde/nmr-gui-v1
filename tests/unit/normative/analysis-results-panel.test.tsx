@@ -2,6 +2,7 @@
 import {
   analysisResultRef,
   executionAttemptRef,
+  principalRef,
   projectRef,
   providerRef
 } from "../helpers/public-api-refs";
@@ -61,7 +62,7 @@ const UNPARSED_SMILES = "C(C)(C)(C";
 const JOB_SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 3,
-  principalRef: "principal:owner",
+  principalRef: principalRef("principal:owner"),
   projectRef: projectRef("project:alpha"),
   jobRef: JOB_REF
 } satisfies JobRequestScope;
