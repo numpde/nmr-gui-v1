@@ -12,7 +12,8 @@ import { testJobListCursor } from "../helpers/list-cursor-token";
 import { testJobSpecification } from "../helpers/job-specification";
 import {
   createJobDirectoryController,
-  type JobDirectoryState
+  type JobDirectoryState,
+  type JobListReadAttempt
 } from "../../../src/features/workspace/job-directory-controller";
 import type { ProjectRequestScope } from "../../../src/features/workspace/project-request-scope";
 import { refreshTarget } from "../../../src/features/workspace/page-target";
@@ -94,6 +95,7 @@ describe("Job-directory controller", () => {
     const attempt = controller.beginListRead(scope, refreshTarget(scope));
 
     expect(attempt).toBeDefined();
+    expect(Object.keys(attempt!)).toEqual(["running"]);
     expect(notifications).toBe(1);
     expect(controller.read().list.status).toBe("running");
     expect(controller.read().selected?.observation).toBe("retained");
@@ -134,6 +136,36 @@ describe("Job-directory controller", () => {
     expect(controller.ownsListRead(second)).toBe(true);
   });
 
+  it("settles coherent wrappers from running-state evidence only", () => {
+    const retained = job();
+    const foreign = job({
+      description: requireJobDescription("foreign", "Foreign Job")
+    });
+    const cursor = testJobListCursor("foreign-page");
+    const controller = createJobDirectoryController(listState([retained]));
+    const attempt = controller.beginListRead(scope, refreshTarget(scope))!;
+    const forged = {
+      ...attempt,
+      scope: { ...scope, projectRef: projectRef("project:foreign") },
+      previousResponse: list([foreign]),
+      cursorHistory: [cursor],
+      loadingCursor: cursor
+    } as JobListReadAttempt;
+
+    expect(controller.ownsListRead(forged)).toBe(true);
+    expect(controller.completeListRead(forged, {
+      status: "network-error",
+      message: "offline"
+    })).toBeDefined();
+    expect(controller.read().list).toMatchObject({
+      status: "network-error",
+      projectRef: scope.projectRef,
+      response: list([retained]),
+      cursorHistory: []
+    });
+    expect(controller.read().list).not.toHaveProperty("retryCursor");
+  });
+
   it("reconciles list and selected Job in one successful settlement", () => {
     const selected = selectJobSnapshot(scope, job())!;
     const controller = createJobDirectoryController({
@@ -157,6 +189,7 @@ describe("Job-directory controller", () => {
     expect(settlement?.rejection).toBeNull();
     expect(settlement?.observedJobs).toEqual([refreshed]);
     expect(controller.read().selected?.snapshot).toBe(refreshed);
+    expect(controller.ownsListRead(attempt)).toBe(false);
   });
 
   it("publishes selected and list conflict together", () => {

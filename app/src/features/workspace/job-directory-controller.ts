@@ -1,7 +1,6 @@
 import type {
   JobListItem,
-  JobListResult,
-  JobListSuccess
+  JobListResult
 } from "../../api/job-list";
 import type { JobReadSuccess } from "../../api/job-read";
 import type { JobRef } from "../../api/job-ref";
@@ -14,7 +13,6 @@ import {
   admitReadTarget
 } from "./page-target";
 import type { ReadRejection } from "./read-update";
-import type { JobListCursorToken } from "../../api/list-cursor-token";
 import {
   admitJobSelection,
   jobListResponseForScope,
@@ -82,11 +80,7 @@ export type JobDirectorySelectionChange = Readonly<{
 }>;
 
 export type JobListReadAttempt = Readonly<{
-  running: JobListState;
-  scope: ProjectRequestScope;
-  previousResponse: JobListSuccess | null;
-  cursorHistory: readonly JobListCursorToken[];
-  loadingCursor?: JobListCursorToken;
+  running: Extract<JobListState, { status: "running" }>;
 }>;
 
 export type JobDirectoryListSettlement = Readonly<{
@@ -150,6 +144,16 @@ const initialState: JobDirectoryState = {
   selected: undefined,
   detailRead: { status: "idle" }
 };
+
+function scopeFromRunningJobList(
+  running: Extract<JobListState, { status: "running" }>
+): ProjectRequestScope {
+  const scope = jobListRequestScope(running);
+  if (scope === undefined) {
+    throw new Error("JobDirectoryController running Job list has no request scope.");
+  }
+  return scope;
+}
 
 function soleItemWhenComplete<T>(
   items: readonly T[],
@@ -229,17 +233,11 @@ export function createJobDirectoryController(
       previousResponse,
       cursorHistory,
       cursor
-    );
+    ) as Extract<JobListState, { status: "running" }>;
     const selected = cursor === undefined
       ? retainSelectedJobObservation(current.selected, scope)
       : current.selected;
-    const attempt = Object.freeze({
-      running,
-      scope,
-      previousResponse,
-      cursorHistory,
-      ...(cursor === undefined ? {} : { loadingCursor: cursor })
-    });
+    const attempt = Object.freeze({ running });
     return {
       state: Object.freeze({
         list: running,
@@ -258,12 +256,14 @@ export function createJobDirectoryController(
     result: Extract<JobListResult, { status: "success" }> | DiscoveryFailure
   ) => revise<JobDirectoryListSettlement>((current) => {
     if (current.list !== attempt.running) return { state: current };
+    const running = attempt.running;
+    const scope = scopeFromRunningJobList(running);
     let update = jobListUpdateFromResult(
       result,
-      attempt.scope,
-      attempt.previousResponse,
-      attempt.cursorHistory,
-      attempt.loadingCursor
+      scope,
+      running.response,
+      running.cursorHistory,
+      running.loadingCursor
     );
     let selected = current.selected;
     let detailRead = current.detailRead;
@@ -272,9 +272,9 @@ export function createJobDirectoryController(
     if (result.status === "success") {
       const reconciliation = reconcileSelectedJob(
         current.selected,
-        attempt.scope,
+        scope,
         result.response.jobs,
-        attempt.loadingCursor === undefined
+        running.loadingCursor === undefined
       );
       selected = reconciliation.state;
       if (selected !== current.selected) detailRead = { status: "idle" };
@@ -285,10 +285,10 @@ export function createJobDirectoryController(
             httpStatus: result.httpStatus,
             title: SELECTED_JOB_IDENTITY_CONFLICT_MESSAGE
           },
-          attempt.scope,
-          attempt.previousResponse,
-          attempt.cursorHistory,
-          attempt.loadingCursor
+          scope,
+          running.response,
+          running.cursorHistory,
+          running.loadingCursor
         );
       }
     }
@@ -306,7 +306,7 @@ export function createJobDirectoryController(
           ? result.response.jobs
           : [],
         fullRefreshComplete: successful &&
-          attempt.loadingCursor === undefined &&
+          running.loadingCursor === undefined &&
           result.status === "success" &&
           result.response.nextCursor === null,
         selection: selectionChange(
