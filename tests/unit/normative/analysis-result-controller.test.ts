@@ -1,0 +1,250 @@
+import {
+  analysisResultRef,
+  executionAttemptRef,
+  projectRef,
+  providerRef
+} from "../helpers/public-api-refs";
+import { describe, expect, it } from "vitest";
+
+import {
+  JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
+  JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID
+} from "../../../src/api/contract";
+import type { AnalysisResultListItem } from "../../../src/api/job-analysis-result-list";
+import { requireJobRef } from "../../../src/api/job-ref";
+import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
+import {
+  createAnalysisResultController,
+  type AnalysisResultControllerState
+} from "../../../src/features/workspace/analysis-result-controller";
+import { jobRequestScope } from "../../../src/features/workspace/job-request-scope";
+import { pageTarget, refreshTarget } from "../../../src/features/workspace/page-target";
+import { testAnalysisResultListCursor } from "../helpers/list-cursor-token";
+import { testCanonicalBase64 } from "../helpers/canonical-base64";
+import { testResultSchemaId } from "../helpers/result-schema-id";
+
+const projectScope = {
+  apiOrigin: "https://api.example.test",
+  credentialRevision: 3,
+  principalRef: "principal:owner",
+  projectRef: projectRef("project:alpha")
+};
+const scope = jobRequestScope(
+  projectScope,
+  requireJobRef("test Job", "job:one")
+);
+const item: AnalysisResultListItem = {
+  analysisResultRef: analysisResultRef(`analysis_result:sha256:${"a".repeat(64)}`),
+  executionAttemptRef: executionAttemptRef(
+    `execution_attempt:sha256:${"b".repeat(64)}`
+  ),
+  providerRef: providerRef("provider:one"),
+  resultSchemaId: testResultSchemaId("nmr.result.v1"),
+  resultFingerprint: requireSha256Fingerprint(
+    "test result fingerprint",
+    `sha256:${"c".repeat(64)}`
+  ),
+  resultByteLength: 7,
+  createdAt: "2026-07-16T00:00:00Z"
+};
+const cursor = testAnalysisResultListCursor("page-two");
+
+function successfulState(): AnalysisResultControllerState {
+  return {
+    list: {
+      status: "success",
+      ...scope,
+      results: [item],
+      cursorHistory: [],
+      nextCursor: cursor
+    },
+    read: { status: "idle" }
+  };
+}
+
+function listResult(
+  results: readonly AnalysisResultListItem[] = [item],
+  nextCursor: typeof cursor | null = null
+) {
+  return {
+    status: "success" as const,
+    httpStatus: 200 as const,
+    response: {
+      schemaId: JOB_ANALYSIS_RESULT_LIST_RESPONSE_SCHEMA_ID,
+      jobRef: scope.jobRef,
+      results,
+      nextCursor
+    }
+  };
+}
+
+function readResult(overrides: Record<string, unknown> = {}) {
+  return {
+    status: "success" as const,
+    httpStatus: 200 as const,
+    response: {
+      schemaId: JOB_ANALYSIS_RESULT_READ_RESPONSE_SCHEMA_ID,
+      jobRef: scope.jobRef,
+      analysisResultRef: item.analysisResultRef,
+      executionAttemptRef: item.executionAttemptRef,
+      resultSchemaId: item.resultSchemaId,
+      resultFingerprint: item.resultFingerprint,
+      resultByteLength: item.resultByteLength,
+      createdAt: item.createdAt,
+      canonicalResultBase64: testCanonicalBase64("eA=="),
+      ...overrides
+    }
+  };
+}
+
+describe("AnalysisResult controller", () => {
+  it("starts a full refresh and clears the selected read atomically", () => {
+    const controller = createAnalysisResultController({
+      ...successfulState(),
+      read: {
+        status: "success",
+        ...scope,
+        response: readResult().response
+      }
+    });
+    let notifications = 0;
+    controller.subscribe(() => notifications++);
+
+    const start = controller.beginListRead(scope, refreshTarget(scope));
+
+    expect(start?.resultReadInvalidated).toBe(true);
+    expect(controller.read().list.status).toBe("running");
+    expect(controller.read().read).toEqual({ status: "idle" });
+    expect(notifications).toBe(1);
+  });
+
+  it("preserves the selected read during a continuation", () => {
+    const controller = createAnalysisResultController({
+      ...successfulState(),
+      read: {
+        status: "error",
+        ...scope,
+        item,
+        message: "retry"
+      }
+    });
+    const target = pageTarget(scope, cursor, [])!;
+
+    const start = controller.beginListRead(scope, target);
+
+    expect(start?.resultReadInvalidated).toBe(false);
+    expect(controller.read().read.status).toBe("error");
+  });
+
+  it("keeps stale list settlements inert", () => {
+    const controller = createAnalysisResultController();
+    const first = controller.beginListRead(scope, refreshTarget(scope))!;
+    controller.reset();
+    controller.beginListRead(scope, refreshTarget(scope));
+    let notifications = 0;
+    controller.subscribe(() => notifications++);
+
+    expect(controller.completeListRead(first.attempt, listResult())).toBeUndefined();
+    expect(notifications).toBe(0);
+  });
+
+  it("preserves pagination and clears read on continuation conflict", () => {
+    const controller = createAnalysisResultController(successfulState());
+    const first = controller.beginListRead(scope, refreshTarget(scope))!;
+    controller.completeListRead(first.attempt, listResult([item], cursor));
+    controller.beginResultRead(scope, { scope, item });
+    const nextTarget = pageTarget(scope, cursor, [])!;
+    const second = controller.beginListRead(scope, nextTarget)!;
+    const conflicting = {
+      ...item,
+      resultFingerprint: requireSha256Fingerprint(
+        "conflicting fingerprint",
+        `sha256:${"d".repeat(64)}`
+      )
+    };
+    const settlement = controller.completeListRead(
+      second.attempt,
+      listResult([conflicting], null)
+    );
+
+    expect(settlement?.rejection?.cause).toBe("aggregation-conflict");
+    expect(settlement?.resultReadInvalidated).toBe(true);
+    expect(controller.read().list.status).toBe("error");
+  });
+
+  it("does not clear the selected read on an ordinary continuation failure", () => {
+    const controller = createAnalysisResultController(successfulState());
+    const readAttempt = controller.beginResultRead(scope, {
+      scope,
+      item
+    })!;
+    const listAttempt = controller.beginListRead(
+      scope,
+      pageTarget(scope, cursor, [])!
+    )!;
+
+    const settlement = controller.completeListRead(listAttempt.attempt, {
+      status: "error",
+      message: "offline"
+    });
+
+    expect(settlement?.resultReadInvalidated).toBe(false);
+    expect(controller.ownsResultRead(readAttempt)).toBe(true);
+  });
+
+  it("admits and settles the exact selected result item", () => {
+    const controller = createAnalysisResultController(successfulState());
+    const attempt = controller.beginResultRead(scope, { scope, item })!;
+    let notifications = 0;
+    controller.subscribe(() => notifications++);
+
+    const settlement = controller.completeResultRead(attempt, readResult());
+
+    expect(settlement?.rejection).toBeNull();
+    expect(controller.read().read.status).toBe("success");
+    expect(notifications).toBe(1);
+  });
+
+  it("keeps stale result success and failure inert", () => {
+    const controller = createAnalysisResultController(successfulState());
+    const attempt = controller.beginResultRead(scope, { scope, item })!;
+    controller.reset();
+    let notifications = 0;
+    controller.subscribe(() => notifications++);
+
+    expect(controller.completeResultRead(attempt, readResult())).toBeUndefined();
+    expect(controller.completeResultRead(attempt, {
+      status: "error",
+      message: "stale"
+    })).toBeUndefined();
+    expect(notifications).toBe(0);
+  });
+
+  it("reports mismatched result metadata as malformed response", () => {
+    const controller = createAnalysisResultController(successfulState());
+    const attempt = controller.beginResultRead(scope, { scope, item })!;
+
+    const settlement = controller.completeResultRead(attempt, readResult({
+      resultByteLength: item.resultByteLength + 1
+    }));
+
+    expect(settlement?.rejection?.cause).toBe("malformed-response");
+    expect(controller.read().read.status).toBe("error");
+  });
+
+  it("resets list and read in one publication", () => {
+    const controller = createAnalysisResultController(successfulState());
+    let notifications = 0;
+    controller.subscribe(() => notifications++);
+
+    const reset = controller.reset();
+
+    expect(reset).toEqual({
+      list: { status: "idle" },
+      read: { status: "idle" }
+    });
+    expect(notifications).toBe(1);
+    expect("publish" in controller).toBe(false);
+    expect("revise" in controller).toBe(false);
+  });
+});
