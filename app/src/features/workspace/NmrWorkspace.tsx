@@ -163,13 +163,6 @@ import {
   RelativeTime
 } from "../RelativeTime";
 import {
-  admitAnalysisResultRead,
-  analysisResultItemsForScope,
-  analysisResultListUpdateFromResult,
-  analysisResultPageTarget,
-  analysisResultReadStateFromResult,
-  runningAnalysisResultList,
-  runningAnalysisResultRead,
   type AnalysisResultListReadTarget,
   type AnalysisResultListState,
   type AnalysisResultPageTarget,
@@ -178,10 +171,6 @@ import {
 } from "./analysis-result-state";
 import { stateLabel, stateSentence } from "./state-display";
 import {
-  executionAttemptListUpdateFromResult,
-  executionAttemptPageTarget,
-  executionAttemptsForScope,
-  runningExecutionAttemptList,
   type ExecutionAttemptListReadTarget,
   type ExecutionAttemptListState,
   type ExecutionAttemptPageTarget
@@ -258,6 +247,8 @@ import {
   type JobDirectorySelectionChange,
   type SelectedJobDetailReadState
 } from "./job-directory-controller";
+import { useAnalysisResultController } from "./use-analysis-result-controller";
+import { useExecutionAttemptController } from "./use-execution-attempt-controller";
 import { admitReadTarget, refreshTarget } from "./page-target";
 import {
   admittedJobRequestScope,
@@ -603,19 +594,16 @@ export function NmrWorkspace({
   }
   const {
     state: executionAttempts,
-    read: readExecutionAttempts,
-    publish: publishExecutionAttempts
-  } = usePublishedState<ExecutionAttemptListState>({ status: "idle" });
+    controller: executionAttemptController
+  } = useExecutionAttemptController();
   const {
-    state: analysisResults,
-    read: readAnalysisResults,
-    publish: publishAnalysisResults
-  } = usePublishedState<AnalysisResultListState>({ status: "idle" });
+    state: analysisResultState,
+    controller: analysisResultController
+  } = useAnalysisResultController();
   const {
-    state: analysisResultRead,
-    read: readAnalysisResultRead,
-    publish: publishAnalysisResultRead
-  } = usePublishedState<AnalysisResultReadState>({ status: "idle" });
+    list: analysisResults,
+    read: analysisResultRead
+  } = analysisResultState;
   const {
     state: jobCreateState,
     controller: jobCreateController
@@ -771,9 +759,8 @@ export function NmrWorkspace({
     jobDirectoryController.reset();
     jobProviderSelectionController.resetForContext(reason);
     jobDescriptionUpdateController.resetForContext(reason);
-    publishAnalysisResults({ status: "idle" });
-    publishAnalysisResultRead({ status: "idle" });
-    publishExecutionAttempts({ status: "idle" });
+    analysisResultController.reset();
+    executionAttemptController.reset();
     jobCancellationController.resetForContext();
     jobCreateController.resetForContext(
       reason,
@@ -844,9 +831,8 @@ export function NmrWorkspace({
     jobDirectoryController.reset();
     jobProviderSelectionController.resetForContext("project-change");
     clearResolvedJobDescriptionUpdate();
-    publishAnalysisResults({ status: "idle" });
-    publishAnalysisResultRead({ status: "idle" });
-    publishExecutionAttempts({ status: "idle" });
+    analysisResultController.reset();
+    executionAttemptController.reset();
     jobCancellationController.transition(
       clearJobCancellationFeedbackOutsideScope(readJobCancellation(), undefined)
     );
@@ -1916,9 +1902,8 @@ export function NmrWorkspace({
         readJobCancellation(),
         readCurrentJobScope()
       ));
-      publishAnalysisResults({ status: "idle" });
-      publishAnalysisResultRead({ status: "idle" });
-      publishExecutionAttempts({ status: "idle" });
+      analysisResultController.reset();
+      executionAttemptController.reset();
       if (change.detailCandidate !== null) {
         void readSelectedJobDetails(change.detailCandidate);
       }
@@ -1930,9 +1915,8 @@ export function NmrWorkspace({
     }
     if (change.enteredConflict) {
       signedRequests.cancelMany(["execution-attempt-list", "result-list", "result-read"]);
-      publishExecutionAttempts({ status: "idle" });
-      publishAnalysisResults({ status: "idle" });
-      publishAnalysisResultRead({ status: "idle" });
+      executionAttemptController.reset();
+      analysisResultController.reset();
     }
     if (change.detailReadInvalidated && change.detailCandidate !== null) {
       void readSelectedJobDetails(change.detailCandidate);
@@ -2501,32 +2485,13 @@ export function NmrWorkspace({
       scope === undefined
     ) return;
     const credential = currentCredential.credential;
-    const currentAttempts = readExecutionAttempts();
-    const admitted = admitReadTarget(
-      executionAttemptPageTarget(currentAttempts),
-      scope,
-      target,
-      currentAttempts.status === "running",
-      sameJobRequestScope
-    );
-    if (admitted === undefined) return;
-    const cursor = admitted.kind === "continuation"
-      ? admitted.cursor
-      : undefined;
-    const cursorHistory = admitted.kind === "continuation"
-      ? admitted.consumedCursors
-      : [];
-    const previousAttempts = executionAttemptsForScope(currentAttempts, scope);
-    const running = runningExecutionAttemptList(
-      scope,
-      previousAttempts,
-      cursorHistory,
-      cursor
-    );
+    const attempt = executionAttemptController.beginRead(scope, target);
+    if (attempt === undefined) return;
+    const cursor = attempt.loadingCursor;
     const request = signedRequests.begin("execution-attempt-list");
-    publishExecutionAttempts(running);
     await signedRequests.executeRead({
       request,
+      ownsRequest: () => executionAttemptController.ownsRead(attempt),
       prepare: () => {
         const url = buildJobExecutionAttemptListUrl(currentApiClient, {
           jobRef: scope.jobRef,
@@ -2547,7 +2512,8 @@ export function NmrWorkspace({
         signal
       }),
       accept: (result, signed) => {
-        const update = executionAttemptListUpdateFromResult(
+        const update = executionAttemptController.completeRead(
+          attempt,
           result.status === "success"
             ? result
             : {
@@ -2557,18 +2523,18 @@ export function NmrWorkspace({
                   ? "malformed-response"
                   : "request-failure",
                 message: redactedReadFailureMessage(result, signed.renderSecrets)
-              },
-          scope,
-          previousAttempts,
-          cursorHistory,
-          cursor
+              }
         );
+        if (update === undefined) {
+          throw new Error(
+            "Execution-attempt success lost its active read attempt."
+          );
+        }
         const outcome = developerSnapshotFromReadUpdate(
           result,
           update.rejection,
           signed.renderSecrets
         );
-        publishExecutionAttempts(update.state);
         return outcome;
       },
       fail: (phase, error) => {
@@ -2581,21 +2547,18 @@ export function NmrWorkspace({
           : responseProcessingFailed
             ? "Execution-attempt response could not be processed."
             : "Execution-attempt request failed after handoff.";
-        publishExecutionAttempts(
-          executionAttemptListUpdateFromResult(
-            {
-              status: "error",
-              cause: responseProcessingFailed
-                ? "response-processing-failure"
-                : "request-failure",
-              message
-            },
-            scope,
-            previousAttempts,
-            cursorHistory,
-            cursor
-          ).state
-        );
+        const update = executionAttemptController.completeRead(attempt, {
+          status: "error",
+          cause: responseProcessingFailed
+            ? "response-processing-failure"
+            : "request-failure",
+          message
+        });
+        if (update === undefined) {
+          throw new Error(
+            "Execution-attempt failure lost its active read attempt."
+          );
+        }
       }
     });
   }
@@ -2611,35 +2574,17 @@ export function NmrWorkspace({
       scope === undefined
     ) return;
     const credential = currentCredential.credential;
-    const currentResults = readAnalysisResults();
-    const admitted = admitReadTarget(
-      analysisResultPageTarget(currentResults),
-      scope,
-      target,
-      currentResults.status === "running",
-      sameJobRequestScope
-    );
-    if (admitted === undefined) return;
-    const cursor = admitted.kind === "continuation"
-      ? admitted.cursor
-      : undefined;
-    const cursorHistory = admitted.kind === "continuation"
-      ? admitted.consumedCursors
-      : [];
+    const started = analysisResultController.beginListRead(scope, target);
+    if (started === undefined) return;
+    const { attempt } = started;
+    const cursor = attempt.loadingCursor;
     const request = signedRequests.begin("result-list");
-    if (cursor === undefined) {
+    if (started.resultReadInvalidated) {
       signedRequests.cancel("result-read");
-      publishAnalysisResultRead({ status: "idle" });
     }
-    const previousResults = analysisResultItemsForScope(
-      currentResults,
-      scope
-    );
-    publishAnalysisResults(
-      runningAnalysisResultList(scope, previousResults, cursorHistory, cursor)
-    );
     await signedRequests.executeRead({
       request,
+      ownsRequest: () => analysisResultController.ownsListRead(attempt),
       prepare: () => {
         const url = buildJobAnalysisResultListUrl(currentApiClient, {
           jobRef: scope.jobRef,
@@ -2660,23 +2605,21 @@ export function NmrWorkspace({
         signal
       }),
       accept: (result, signed) => {
-        const update = analysisResultListUpdateFromResult(
+        const update = analysisResultController.completeListRead(
+          attempt,
           result.status === "success"
             ? result
             : {
                 status: "error",
                 message: redactedReadFailureMessage(result, signed.renderSecrets)
-              },
-          scope,
-          previousResults,
-          cursorHistory,
-          cursor
+              }
         );
-        if (update.rejection?.cause === "aggregation-conflict") {
-          signedRequests.cancel("result-read");
-          publishAnalysisResultRead({ status: "idle" });
+        if (update === undefined) {
+          throw new Error("AnalysisResult-list success lost its active read attempt.");
         }
-        publishAnalysisResults(update.state);
+        if (update.resultReadInvalidated) {
+          signedRequests.cancel("result-read");
+        }
         return developerSnapshotFromReadUpdate(
           result,
           update.rejection,
@@ -2687,15 +2630,13 @@ export function NmrWorkspace({
         const message = phase === "preparation"
           ? safeSignedActionError(error, "Results could not be requested.")
           : "Results could not be requested.";
-        publishAnalysisResults(
-          analysisResultListUpdateFromResult(
-            { status: "error", message },
-            scope,
-            previousResults,
-            cursorHistory,
-            cursor
-          ).state
-        );
+        const update = analysisResultController.completeListRead(attempt, {
+          status: "error",
+          message
+        });
+        if (update === undefined) {
+          throw new Error("AnalysisResult-list failure lost its active read attempt.");
+        }
       }
     });
   }
@@ -2703,23 +2644,17 @@ export function NmrWorkspace({
   async function openAnalysisResult(candidate: AnalysisResultReadTarget) {
     const scope = readCurrentJobScope();
     if (scope === undefined) return;
-    const admitted = admitAnalysisResultRead(
-      readAnalysisResults(),
-      scope,
-      readAnalysisResultRead(),
-      candidate
-    );
-    if (admitted === undefined) return;
     const currentCredential = readCredentialContext();
     const currentApiClient = apiClientRef.current;
     if (
       !credentialCanSign(currentCredential.credential, currentApiClient.origin)
     ) return;
     const credential = currentCredential.credential;
+    const attempt = analysisResultController.beginResultRead(scope, candidate);
+    if (attempt === undefined) return;
     const request = signedRequests.begin("result-read");
-    const { item } = admitted;
-    const jobRef = admitted.scope.jobRef;
-    publishAnalysisResultRead(runningAnalysisResultRead(admitted.scope, item));
+    const { item } = attempt;
+    const jobRef = attempt.scope.jobRef;
     const expected = {
       jobRef,
       analysisResultRef: item.analysisResultRef,
@@ -2731,6 +2666,7 @@ export function NmrWorkspace({
     };
     await signedRequests.executeRead({
       request,
+      ownsRequest: () => analysisResultController.ownsResultRead(attempt),
       prepare: () => {
         const url = buildJobAnalysisResultReadUrl(currentApiClient, {
           jobRef,
@@ -2739,7 +2675,7 @@ export function NmrWorkspace({
         return buildSignedBodylessContext<"GET">({
           credential,
           url,
-          expectedApiOrigin: admitted.scope.apiOrigin,
+          expectedApiOrigin: attempt.scope.apiOrigin,
           ports,
           scopeSecrets: [
             jobRef,
@@ -2752,23 +2688,24 @@ export function NmrWorkspace({
       invoke: (signed, signal) => ports.runJobAnalysisResultRead(
         {
           signedRequest: signed.signedRequest,
-          expectedApiOrigin: admitted.scope.apiOrigin,
+          expectedApiOrigin: attempt.scope.apiOrigin,
           signal
         },
         expected
       ),
       accept: (result, signed) => {
-        const update = analysisResultReadStateFromResult(
+        const update = analysisResultController.completeResultRead(
+          attempt,
           result.status === "success"
             ? result
             : {
                 status: "error",
                 message: redactedReadFailureMessage(result, signed.renderSecrets)
-              },
-          admitted.scope,
-          item
+              }
         );
-        publishAnalysisResultRead(update.state);
+        if (update === undefined) {
+          throw new Error("AnalysisResult read lost its active read attempt.");
+        }
         return developerSnapshotFromReadUpdate(
           result,
           update.rejection,
@@ -2779,13 +2716,13 @@ export function NmrWorkspace({
         const message = phase === "preparation"
           ? safeSignedActionError(error, "Selected result could not be read.")
           : "Selected result could not be read.";
-        publishAnalysisResultRead(
-          analysisResultReadStateFromResult(
-            { status: "error", message },
-            admitted.scope,
-            item
-          ).state
-        );
+        const update = analysisResultController.completeResultRead(attempt, {
+          status: "error",
+          message
+        });
+        if (update === undefined) {
+          throw new Error("AnalysisResult read failure lost its active read attempt.");
+        }
       }
     });
   }

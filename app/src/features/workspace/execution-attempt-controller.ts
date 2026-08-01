@@ -105,7 +105,7 @@ export function createExecutionAttemptController(
       previousAttempts,
       cursorHistory,
       cursor
-    );
+    ) as Extract<ExecutionAttemptListState, { status: "running" }>;
     const attempt = Object.freeze({
       running,
       scope,
