@@ -5517,6 +5517,61 @@ describe("NMR workspace credential and signed workflows", () => {
     ).toBeTruthy();
   });
 
+  it("keeps a Job detail response admissible after a full refresh fails", async () => {
+    const user = userEvent.setup();
+    const specification = testJobSpecification("current analysis input");
+    const listed = await jobItemWithSpecification("job:first", specification);
+    let resolveRefresh!: (result: JobListResult) => void;
+    let resolveDetail!: (result: JobReadResult) => void;
+    const runJobList = vi
+      .fn<() => Promise<JobListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [listed])
+      })
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        resolveRefresh = resolve;
+      }));
+    const runJobRead = vi.fn(() => new Promise<JobReadResult>((resolve) => {
+      resolveDetail = resolve;
+    }));
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobList,
+      runJobRead
+    }} />);
+    await enterReadyCredential(user);
+    await selectProjectScope(user);
+    await user.click(await screen.findByLabelText(/job:first/));
+    await waitFor(() => expect(runJobRead).toHaveBeenCalledOnce());
+
+    await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
+    await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      resolveRefresh({
+        status: "network-error",
+        message: "Job refresh failed."
+      });
+    });
+    expect(screen.getByText("Network error: Job refresh failed.")).toBeTruthy();
+    expect(runJobRead).toHaveBeenCalledOnce();
+
+    await act(async () => {
+      resolveDetail({
+        status: "success",
+        httpStatus: 200,
+        response: {
+          schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
+          job: listed,
+          specification
+        }
+      });
+    });
+    expect((screen.getByLabelText(
+      "Selected Job analysis input"
+    ) as HTMLTextAreaElement).value).toBe("current analysis input");
+  });
+
   it("rejects a detached description command after Job evidence becomes retained", async () => {
     const user = userEvent.setup();
     const buildSigningMaterial = vi.fn<typeof buildRfc9421SigningMaterial>(
