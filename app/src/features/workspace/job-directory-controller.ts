@@ -189,6 +189,17 @@ function selectionChange(
   };
 }
 
+function selectedJobOwnsDetailAttempt(
+  selected: SelectedJobState,
+  attempt: SelectedJobDetailReadAttempt
+): selected is SelectedJob {
+  return selected !== undefined &&
+    selected.specification === undefined &&
+    selected.observation !== "conflicted" &&
+    selected.snapshot === attempt.candidate.snapshot &&
+    sameJobSelectionTarget(selected.target, attempt.candidate.target);
+}
+
 export function createJobDirectoryController(
   initial: JobDirectoryState = initialState
 ): JobDirectoryController {
@@ -417,7 +428,7 @@ export function createJobDirectoryController(
   const ownsDetailRead = (attempt: SelectedJobDetailReadAttempt) => {
     const current = state.read();
     return current.detailRead === attempt &&
-      current.selected === attempt.candidate;
+      selectedJobOwnsDetailAttempt(current.selected, attempt);
   };
 
   const recordDetailSuccess = (
@@ -426,13 +437,13 @@ export function createJobDirectoryController(
   ) => revise<JobDirectoryDetailSettlement>((current) => {
     if (
       current.detailRead !== attempt ||
-      current.selected !== attempt.candidate
+      !selectedJobOwnsDetailAttempt(current.selected, attempt)
     ) return { state: current };
-    const admitted = selectJobRead(attempt.candidate.target, response);
+    const admitted = selectJobRead(current.selected.target, response);
     if (admitted === undefined) {
       const detailRead = {
         status: "error" as const,
-        target: attempt.target,
+        target: current.selected.target,
         message: "The API returned details for a different Job."
       };
       return {
@@ -480,10 +491,13 @@ export function createJobDirectoryController(
     attempt: SelectedJobDetailReadAttempt,
     message: string
   ) => revise<SelectedJobDetailReadState>((current) => {
-    if (current.detailRead !== attempt) return { state: current };
+    if (
+      current.detailRead !== attempt ||
+      !selectedJobOwnsDetailAttempt(current.selected, attempt)
+    ) return { state: current };
     const next = {
       status: "error" as const,
-      target: attempt.target,
+      target: current.selected.target,
       message
     };
     return {
