@@ -115,6 +115,7 @@ export function createDeveloperRequestLedgerController<
         );
       }
       const snapshot = revision(entry.snapshot);
+      if (snapshot === entry.snapshot) return current;
       if (snapshot.owner !== owner) {
         throw new Error(
           `Developer request run ${requestRunId} belongs to ${owner}, not ${snapshot.owner}.`
