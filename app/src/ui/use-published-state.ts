@@ -1,26 +1,33 @@
-import { useCallback, useRef, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+
+import {
+  createPublishedStateController,
+  type StateRevision
+} from "./published-state-controller";
 
 export type PublishedState<State> = Readonly<{
   state: State;
   read: () => State;
   publish: (state: State) => void;
-  revise: (revision: (state: State) => State) => State;
+  revise: (revision: StateRevision<State>) => State;
 }>;
 
+/** Bind one headless state authority to the current React component lifetime. */
 export function usePublishedState<State>(
   initial: State | (() => State)
 ): PublishedState<State> {
-  const [state, setState] = useState<State>(initial);
-  const current = useRef(state);
-  const read = useCallback(() => current.current, []);
-  const publish = useCallback((next: State) => {
-    current.current = next;
-    setState(next);
-  }, []);
-  const revise = useCallback((revision: (value: State) => State) => {
-    const next = revision(current.current);
-    publish(next);
-    return next;
-  }, [publish]);
-  return { state, read, publish, revise };
+  const [controller] = useState(() =>
+    createPublishedStateController(initial)
+  );
+  const state = useSyncExternalStore(
+    controller.subscribe,
+    controller.read,
+    controller.read
+  );
+  return {
+    state,
+    read: controller.read,
+    publish: controller.publish,
+    revise: controller.revise
+  };
 }
