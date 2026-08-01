@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore } from "react";
 
 import {
   createPublishedStateController,
+  type PublishedStateController,
   type StateRevision
 } from "./published-state-controller";
 
@@ -12,13 +13,10 @@ export type PublishedState<State> = Readonly<{
   revise: (revision: StateRevision<State>) => State;
 }>;
 
-/** Bind one headless state authority to the current React component lifetime. */
-export function usePublishedState<State>(
-  initial: State | (() => State)
+/** Bind a headless state authority to the current React render tree. */
+export function usePublishedStateController<State>(
+  controller: PublishedStateController<State>
 ): PublishedState<State> {
-  const [controller] = useState(() =>
-    createPublishedStateController(initial)
-  );
   const state = useSyncExternalStore(
     controller.subscribe,
     controller.read,
@@ -30,4 +28,14 @@ export function usePublishedState<State>(
     publish: controller.publish,
     revise: controller.revise
   };
+}
+
+/** Own one controller for this component lifetime and bind it to React. */
+export function usePublishedState<State>(
+  initial: State | (() => State)
+): PublishedState<State> {
+  const [controller] = useState(() =>
+    createPublishedStateController(initial)
+  );
+  return usePublishedStateController(controller);
 }
