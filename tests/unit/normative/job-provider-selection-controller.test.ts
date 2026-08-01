@@ -1,0 +1,184 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { requireJobRef } from "../../../src/api/job-ref";
+import type { ProviderRef } from "../../../src/api/provider-ref";
+import {
+  createJobProviderSelectionController,
+  type JobProviderSelectionControllerState
+} from "../../../src/features/workspace/job-provider-selection-controller";
+import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
+import { projectRef, providerRef } from "../helpers/public-api-refs";
+
+const SCOPE = {
+  apiOrigin: "https://api.example.test",
+  credentialRevision: 1,
+  principalRef: "principal:owner",
+  projectRef: projectRef("project:alpha"),
+  jobRef: requireJobRef("Test Job", "job:first")
+} satisfies JobRequestScope;
+const OTHER_SCOPE = {
+  ...SCOPE,
+  jobRef: requireJobRef("Other Job", "job:other")
+};
+const ALPHA = providerRef("provider:alpha");
+const BETA = providerRef("provider:beta");
+
+function success(providerRefs: readonly ProviderRef[]) {
+  return {
+    status: "success" as const,
+    httpStatus: 200 as const,
+    response: { providerRefs }
+  };
+}
+
+function recovery(scope = SCOPE) {
+  return {
+    status: "unconfirmed" as const,
+    scope,
+    intendedProviderRefs: [BETA],
+    outcome: { message: "The outcome is unconfirmed." }
+  };
+}
+
+function readyState(): JobProviderSelectionControllerState {
+  return {
+    workflow: {
+      status: "ready",
+      scope: SCOPE,
+      currentProviderRefs: [ALPHA]
+    },
+    recovery: null
+  };
+}
+
+function prepare(controller: ReturnType<typeof createJobProviderSelectionController>) {
+  controller.beginEdit();
+  controller.replaceDraft([BETA]);
+  controller.previewDraft();
+  return controller.confirmPreview()!;
+}
+
+describe("Job-provider-selection controller", () => {
+  it("transfers matching retained recovery into one reconciliation read", () => {
+    const controller = createJobProviderSelectionController({
+      workflow: { status: "idle" },
+      recovery: recovery()
+    });
+
+    const reading = controller.beginRead(SCOPE)!;
+
+    expect(reading.recovery).toBeDefined();
+    expect(controller.read()).toEqual({
+      workflow: reading,
+      recovery: null
+    });
+  });
+
+  it("preserves unrelated retained recovery during an ordinary read", () => {
+    const retained = recovery();
+    const controller = createJobProviderSelectionController({
+      workflow: { status: "idle" },
+      recovery: retained
+    });
+
+    const reading = controller.beginRead(OTHER_SCOPE)!;
+
+    expect(reading.recovery).toBeUndefined();
+    expect(controller.read().recovery).toBe(retained);
+  });
+
+  it("ignores stale read settlement without notifying subscribers", () => {
+    const controller = createJobProviderSelectionController();
+    const reading = controller.beginRead(SCOPE)!;
+    const stale = { ...reading };
+    const listener = vi.fn();
+    const release = controller.subscribe(listener);
+
+    expect(controller.recordRead(stale, success([ALPHA]))).toBeUndefined();
+    expect(listener).not.toHaveBeenCalled();
+    expect(controller.read().workflow).toBe(reading);
+    release();
+  });
+
+  it("requires exact preparation, handoff, and settlement identities", () => {
+    const controller = createJobProviderSelectionController(readyState());
+    const preparing = prepare(controller);
+    const running = controller.recordHandoff(preparing)!;
+    const committed = {
+      status: "committed" as const,
+      httpStatus: 200 as const,
+      response: { providerRefs: [BETA] }
+    };
+
+    expect(controller.recordHandoff({ ...preparing })).toBeUndefined();
+    expect(controller.recordUpdateResult({ ...running }, committed))
+      .toBeUndefined();
+    expect(controller.recordUpdateResult(running, committed)?.status)
+      .toBe("committed");
+  });
+
+  it("ignores stale preparation failure and update settlement", () => {
+    const controller = createJobProviderSelectionController(readyState());
+    const preparing = prepare(controller);
+    const stalePreparing = { ...preparing };
+
+    expect(controller.recordPreparationFailure(
+      stalePreparing,
+      "Stale preparation failure."
+    )).toBeUndefined();
+    const running = controller.recordHandoff(preparing)!;
+    expect(controller.recordUpdateResult(
+      { ...running },
+      {
+        status: "committed",
+        httpStatus: 200,
+        response: { providerRefs: [BETA] }
+      }
+    )).toBeUndefined();
+    expect(controller.read().workflow).toBe(running);
+  });
+
+  it("publishes running reset as idle plus recovery in one notification", () => {
+    const controller = createJobProviderSelectionController(readyState());
+    const preparing = prepare(controller);
+    const running = controller.recordHandoff(preparing)!;
+    const listener = vi.fn();
+    const release = controller.subscribe(listener);
+
+    controller.resetForContext("job-change");
+
+    expect(listener).toHaveBeenCalledOnce();
+    expect(controller.read()).toMatchObject({
+      workflow: { status: "idle" },
+      recovery: {
+        status: "unconfirmed",
+        intendedProviderRefs: running.intendedProviderRefs
+      }
+    });
+    release();
+  });
+
+  it("does not manufacture uncertainty when resetting pre-handoff work", () => {
+    const controller = createJobProviderSelectionController(readyState());
+    prepare(controller);
+
+    controller.resetForContext("job-change");
+
+    expect(controller.read()).toEqual({
+      workflow: { status: "idle" },
+      recovery: null
+    });
+  });
+
+  it("retains existing recovery across an unrelated reset", () => {
+    const retained = recovery();
+    const controller = createJobProviderSelectionController({
+      workflow: { status: "idle" },
+      recovery: retained
+    });
+
+    controller.resetForContext("project-change");
+
+    expect(controller.read().recovery).toBe(retained);
+  });
+});

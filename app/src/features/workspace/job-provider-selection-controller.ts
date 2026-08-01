@@ -1,0 +1,277 @@
+import type { JobProviderSelectionReadResult } from "../../api/job-provider-selection-read";
+import type { JobProviderSelectionUpdateResult } from "../../api/job-provider-selection-update";
+import {
+  createPublishedStateController,
+  type PublishedStateController
+} from "../../ui/published-state-controller";
+import {
+  beginJobProviderSelectionDraft,
+  beginJobProviderSelectionRead,
+  cancelJobProviderSelectionDraft,
+  cancelJobProviderSelectionPreview,
+  confirmJobProviderSelectionClear,
+  confirmJobProviderSelectionReplacement,
+  markJobProviderSelectionUpdateRunning,
+  previewJobProviderSelectionDraft,
+  recordJobProviderSelectionPreparationFailure,
+  recordJobProviderSelectionPortFailure,
+  recordJobProviderSelectionRead,
+  recordJobProviderSelectionUpdateResult,
+  replaceJobProviderSelectionDraft,
+  resetJobProviderSelectionForContext,
+  returnToJobProviderSelectionPreview,
+  sameJobProviderSelectionResource,
+  type JobProviderSelectionContextChange,
+  type JobProviderSelectionUnconfirmed,
+  type JobProviderSelectionWorkflow
+} from "./job-provider-selection-workflow";
+import type { JobRequestScope } from "./job-request-scope";
+
+export type JobProviderSelectionControllerState = Readonly<{
+  workflow: JobProviderSelectionWorkflow;
+  recovery: JobProviderSelectionUnconfirmed | null;
+}>;
+
+type Reading = Extract<JobProviderSelectionWorkflow, { status: "reading" }>;
+type Preparing = Extract<JobProviderSelectionWorkflow, { status: "preparing" }>;
+type Running = Extract<JobProviderSelectionWorkflow, { status: "running" }>;
+type ReadOutcome = Extract<
+  JobProviderSelectionReadResult,
+  { status: "success" }
+> | Readonly<{ message: string }>;
+
+export type JobProviderSelectionController =
+  PublishedStateController<JobProviderSelectionControllerState> & Readonly<{
+    beginRead: (scope: JobRequestScope) => Reading | undefined;
+    recordRead: (
+      reading: Reading,
+      result: ReadOutcome
+    ) => JobProviderSelectionWorkflow | undefined;
+    beginEdit: () => JobProviderSelectionWorkflow | undefined;
+    replaceDraft: (
+      providerRefs: readonly unknown[]
+    ) => JobProviderSelectionWorkflow | undefined;
+    previewDraft: () => JobProviderSelectionWorkflow | undefined;
+    cancelEdit: () => JobProviderSelectionWorkflow | undefined;
+    confirmPreview: () => Preparing | undefined;
+    recordPreparationFailure: (
+      preparing: Preparing,
+      message: string
+    ) => JobProviderSelectionWorkflow | undefined;
+    recordHandoff: (preparing: Preparing) => Running | undefined;
+    recordUpdateResult: (
+      running: Running,
+      result: JobProviderSelectionUpdateResult
+    ) => JobProviderSelectionWorkflow | undefined;
+    recordPortFailure: (
+      running: Running,
+      message: string
+    ) => JobProviderSelectionUnconfirmed | undefined;
+    resetForContext: (
+      reason: JobProviderSelectionContextChange
+    ) => JobProviderSelectionControllerState;
+  }>;
+
+const initialState: JobProviderSelectionControllerState = {
+  workflow: { status: "idle" },
+  recovery: null
+};
+
+export function createJobProviderSelectionController(
+  initial: JobProviderSelectionControllerState = initialState
+): JobProviderSelectionController {
+  const state = createPublishedStateController(initial);
+  const reviseWorkflow = <Result>(
+    operation: (
+      current: JobProviderSelectionControllerState
+    ) => Readonly<{
+      state: JobProviderSelectionControllerState;
+      result?: Result;
+    }>
+  ): Result | undefined => {
+    let result: Result | undefined;
+    state.revise((current) => {
+      const next = operation(current);
+      result = next.result;
+      return next.state;
+    });
+    return result;
+  };
+
+  const beginRead = (scope: JobRequestScope) => reviseWorkflow<Reading>(
+    (current) => {
+      const retained = current.recovery;
+      const readSource = retained !== null &&
+          sameJobProviderSelectionResource(retained.scope, scope)
+        ? retained
+        : current.workflow;
+      const reading = beginJobProviderSelectionRead(readSource, scope);
+      return reading === undefined
+        ? { state: current }
+        : {
+            state: {
+              workflow: reading,
+              recovery: readSource === retained ? null : retained
+            },
+            result: reading
+          };
+    }
+  );
+
+  const recordRead = (reading: Reading, result: ReadOutcome) =>
+    reviseWorkflow<JobProviderSelectionWorkflow>((current) => {
+      if (current.workflow !== reading) return { state: current };
+      const next = recordJobProviderSelectionRead(reading, result);
+      return {
+        state: { ...current, workflow: next },
+        result: next
+      };
+    });
+
+  const beginEdit = () => reviseWorkflow<JobProviderSelectionWorkflow>(
+    (current) => {
+      if (current.recovery !== null) return { state: current };
+      const workflow = current.workflow;
+      if (
+        workflow.status !== "ready" &&
+        workflow.status !== "committed" &&
+        workflow.status !== "rejected" &&
+        workflow.status !== "observed"
+      ) return { state: current };
+      const next = beginJobProviderSelectionDraft(workflow);
+      return { state: { ...current, workflow: next }, result: next };
+    }
+  );
+
+  const replaceDraft = (providerRefs: readonly unknown[]) =>
+    reviseWorkflow<JobProviderSelectionWorkflow>((current) => {
+      if (current.workflow.status !== "draft") return { state: current };
+      const next = replaceJobProviderSelectionDraft(
+        current.workflow,
+        providerRefs
+      );
+      return { state: { ...current, workflow: next }, result: next };
+    });
+
+  const previewDraft = () => reviseWorkflow<JobProviderSelectionWorkflow>(
+    (current) => {
+      if (current.workflow.status !== "draft") return { state: current };
+      const next = previewJobProviderSelectionDraft(current.workflow);
+      return next === undefined
+        ? { state: current }
+        : { state: { ...current, workflow: next }, result: next };
+    }
+  );
+
+  const cancelEdit = () => reviseWorkflow<JobProviderSelectionWorkflow>(
+    (current) => {
+      const workflow = current.workflow;
+      const next = workflow.status === "draft"
+        ? cancelJobProviderSelectionDraft(workflow)
+        : workflow.status === "preview-replace" ||
+            workflow.status === "preview-clear"
+          ? cancelJobProviderSelectionPreview(workflow)
+          : workflow.status === "preparation-failed"
+            ? returnToJobProviderSelectionPreview(workflow)
+            : undefined;
+      return next === undefined
+        ? { state: current }
+        : { state: { ...current, workflow: next }, result: next };
+    }
+  );
+
+  const confirmPreview = () => reviseWorkflow<Preparing>((current) => {
+    const workflow = current.workflow;
+    const next = workflow.status === "preview-replace"
+      ? confirmJobProviderSelectionReplacement(workflow)
+      : workflow.status === "preview-clear"
+        ? confirmJobProviderSelectionClear(workflow)
+        : undefined;
+    return next === undefined
+      ? { state: current }
+      : { state: { ...current, workflow: next }, result: next };
+  });
+
+  const recordPreparationFailure = (
+    preparing: Preparing,
+    message: string
+  ) => reviseWorkflow<JobProviderSelectionWorkflow>((current) => {
+    const next = recordJobProviderSelectionPreparationFailure(
+      current.workflow,
+      preparing,
+      message
+    );
+    return next === current.workflow
+      ? { state: current }
+      : { state: { ...current, workflow: next }, result: next };
+  });
+
+  const recordHandoff = (preparing: Preparing) =>
+    reviseWorkflow<Running>((current) => {
+      const next = markJobProviderSelectionUpdateRunning(
+        current.workflow,
+        preparing
+      );
+      return next === undefined
+        ? { state: current }
+        : { state: { ...current, workflow: next }, result: next };
+    });
+
+  const recordUpdateResult = (
+    running: Running,
+    result: JobProviderSelectionUpdateResult
+  ) => reviseWorkflow<JobProviderSelectionWorkflow>((current) => {
+    const next = recordJobProviderSelectionUpdateResult(
+      current.workflow,
+      running,
+      result
+    );
+    return next === current.workflow
+      ? { state: current }
+      : { state: { ...current, workflow: next }, result: next };
+  });
+
+  const recordPortFailure = (running: Running, message: string) =>
+    reviseWorkflow<JobProviderSelectionUnconfirmed>((current) => {
+    const next = recordJobProviderSelectionPortFailure(
+      current.workflow,
+      running,
+      message
+    );
+      return next === current.workflow || next.status !== "unconfirmed"
+        ? { state: current }
+        : { state: { ...current, workflow: next }, result: next };
+    });
+
+  const resetForContext = (reason: JobProviderSelectionContextChange) => {
+    let nextState = state.read();
+    state.revise((current) => {
+      const reset = resetJobProviderSelectionForContext(
+        current.workflow,
+        reason
+      );
+      nextState = {
+        workflow: reset.workflow,
+        recovery: reset.recovery ?? current.recovery
+      };
+      return nextState;
+    });
+    return nextState;
+  };
+
+  return Object.freeze({
+    ...state,
+    beginRead,
+    recordRead,
+    beginEdit,
+    replaceDraft,
+    previewDraft,
+    cancelEdit,
+    confirmPreview,
+    recordPreparationFailure,
+    recordHandoff,
+    recordUpdateResult,
+    recordPortFailure,
+    resetForContext
+  });
+}
