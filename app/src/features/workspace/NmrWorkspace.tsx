@@ -1893,7 +1893,11 @@ export function NmrWorkspace({
   }
 
   function applyJobDirectorySelection(change: JobDirectorySelectionChange) {
-    if (change.detailReadInvalidated && !change.enteredConflict) {
+    if (
+      change.detailReadInvalidated &&
+      !change.enteredConflict &&
+      !change.targetChanged
+    ) {
       signedRequests.cancel("job-read");
     }
     if (change.targetChanged) {
