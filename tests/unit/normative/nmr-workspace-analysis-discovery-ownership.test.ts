@@ -13,6 +13,15 @@ describe("NmrWorkspace analysis-discovery ownership", () => {
   it("keeps AnalysisKind and AnalysisProvider state behind controllers", () => {
     expect(workspaceSource).toContain("useAnalysisKindController");
     expect(workspaceSource).toContain("useAnalysisProviderController");
+    expect(workspaceSource).toContain("analysisProviderController.itemsForScope");
+    expect(workspaceSource).toContain("const currentAnalysisKindSelection =");
+    expect(workspaceSource).toContain("analysisKindController.selectionTarget(");
+    expect(workspaceSource).toContain(
+      "analysisKindSelectionAdmitted={analysisKindSelectionAdmitted}"
+    );
+    expect(workspaceSource).not.toContain("analysisKindSelectionIsAdmitted");
+    expect(workspaceSource).not.toContain("analysisProviderDiscoveryScope");
+    expect(workspaceSource).not.toContain("sameAnalysisProviderRequestScope");
     for (const cell of [
       "usePublishedState<AnalysisKindDiscoveryState>",
       "usePublishedState<AnalysisProviderDiscoveryState>"
@@ -32,5 +41,26 @@ describe("NmrWorkspace analysis-discovery ownership", () => {
     ]) {
       expect(workspaceSource).not.toContain(operation);
     }
+
+    const renderedScopeStart = workspaceSource.indexOf(
+      "const currentProjectScope ="
+    );
+    const componentReturn = workspaceSource.indexOf(
+      "\n  return (",
+      renderedScopeStart
+    );
+    expect(renderedScopeStart).toBeGreaterThanOrEqual(0);
+    expect(componentReturn).toBeGreaterThan(renderedScopeStart);
+    const renderedScopeSource = workspaceSource.slice(
+      renderedScopeStart,
+      componentReturn
+    );
+    expect(renderedScopeSource).not.toContain("readCurrentProjectScope()");
+    expect(renderedScopeSource).toContain(
+      "analysisKindController.selectionTarget("
+    );
+    expect(renderedScopeSource).toContain(
+      "analysisProviderController.itemsForScope("
+    );
   });
 });
