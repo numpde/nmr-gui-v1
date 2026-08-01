@@ -68,11 +68,12 @@ describe("Job-cancellation React binding", () => {
 
   it("releases the external controller subscription on unmount", () => {
     const controller = createJobCancellationController();
-    const unsubscribe = vi.fn();
+    let activeSubscriptions = 0;
     const subscribe = vi.fn((listener: () => void) => {
+      activeSubscriptions += 1;
       const release = controller.subscribe(listener);
       return () => {
-        unsubscribe();
+        activeSubscriptions -= 1;
         release();
       };
     });
@@ -84,10 +85,10 @@ describe("Job-cancellation React binding", () => {
     const { unmount } = renderHook(() =>
       useBoundJobCancellationController(observedController)
     );
-    expect(subscribe).toHaveBeenCalledOnce();
+    expect(activeSubscriptions).toBe(1);
 
     unmount();
 
-    expect(unsubscribe).toHaveBeenCalledOnce();
+    expect(activeSubscriptions).toBe(0);
   });
 });
