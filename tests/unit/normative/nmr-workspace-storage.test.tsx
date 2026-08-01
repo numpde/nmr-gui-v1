@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { expectVerificationSuccess } from "../helpers/verification";
@@ -9,6 +9,9 @@ import type {
 } from "../../../src/api/authentication-verification";
 import type {
   ImportedSigningCredential
+} from "../../../src/auth/client-signing-credential";
+import {
+  importClientSigningJson
 } from "../../../src/auth/client-signing-credential";
 import type {
   RememberedSigningCredentialStore
@@ -96,6 +99,48 @@ describe("NMR workspace credential storage", () => {
     await screen.findByText("Credential ready and saved in this browser.");
     expect(screen.queryByLabelText("Credential JSON")).toBeNull();
     expect(store.port.read).toHaveBeenCalledWith();
+  });
+
+  it("supersedes browser restore when file selection begins", async () => {
+    const remembered = await importClientSigningJson(CREDENTIAL_JSON);
+    const store = memoryCredentialStore();
+    await store.externalReplace(0, {
+      apiOrigin: RUNTIME_CONFIG.nmrApiOrigin,
+      credential: remembered
+    });
+    let resolveRead!: (snapshot: ReturnType<typeof store.snapshot>) => void;
+    store.port.read.mockImplementationOnce(() => new Promise((resolve) => {
+      resolveRead = resolve;
+    }));
+    class PendingFileReader {
+      result: string | null = null;
+      error: DOMException | null = null;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onabort: (() => void) | null = null;
+      readAsText() {}
+      abort() { this.onabort?.(); }
+    }
+    vi.stubGlobal("FileReader", PendingFileReader);
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      rememberedSigningCredentialStore: store.port
+    }} />);
+    await waitFor(() => expect(store.port.read).toHaveBeenCalledOnce());
+
+    fireEvent.change(screen.getByLabelText(
+      "API user signing credential JSON"
+    ), {
+      target: {
+        files: [new File([CREDENTIAL_JSON], "credential.json")]
+      }
+    });
+    await act(async () => {
+      resolveRead(store.snapshot());
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByText(CREDENTIAL_ID)).toBeNull();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
   });
 
   it("keeps the retention action mounted and focused while storage settles", async () => {
