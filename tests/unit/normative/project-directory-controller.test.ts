@@ -6,6 +6,7 @@ import type { ProjectListCursorToken } from "../../../src/api/list-cursor-token"
 import { projectRef } from "../helpers/public-api-refs";
 import {
   createProjectDirectoryController,
+  type ProjectDirectoryReadAttempt,
   type ProjectDirectoryState
 } from "../../../src/features/workspace/project-directory-controller";
 import type { CredentialRequestScope } from "../../../src/features/workspace/credential-request-scope";
@@ -59,6 +60,7 @@ describe("ProjectDirectoryController", () => {
     controller.subscribe(() => notifications++);
     const attempt = controller.beginRead(SCOPE, refreshTarget(SCOPE));
     expect(attempt).toBeDefined();
+    expect(Object.keys(attempt!)).toEqual(["running"]);
     expect(notifications).toBe(1);
 
     const settlement = controller.completeRead(
@@ -68,6 +70,13 @@ describe("ProjectDirectoryController", () => {
     );
 
     expect(settlement?.selection.changed).toBe(true);
+    expect(notifications).toBe(2);
+    expect(controller.ownsRead(attempt!)).toBe(false);
+    expect(controller.completeRead(
+      attempt!,
+      success([{ projectRef: ALPHA }], null),
+      { allowAutomaticSelectionChange: true }
+    )).toBeUndefined();
     expect(notifications).toBe(2);
     expect(controller.read().selection).toEqual({
       scope: SCOPE,
@@ -139,6 +148,33 @@ describe("ProjectDirectoryController", () => {
     expect(notifications).toBe(before);
     expect(controller.ownsRead(first!)).toBe(false);
     expect(controller.ownsRead(second!)).toBe(true);
+  });
+
+  it("settles coherent wrappers from running-state evidence only", () => {
+    const controller = createProjectDirectoryController(
+      completeState([{ projectRef: ALPHA }])
+    );
+    const attempt = controller.beginRead(SCOPE, refreshTarget(SCOPE))!;
+    const forged = {
+      ...attempt,
+      scope: OTHER_SCOPE,
+      previousProjects: [{ projectRef: BETA }],
+      cursorHistory: [CURSOR],
+      loadingCursor: CURSOR
+    } as ProjectDirectoryReadAttempt;
+
+    expect(controller.ownsRead(forged)).toBe(true);
+    expect(controller.completeRead(forged, {
+      status: "network-error",
+      message: "offline"
+    }, { allowAutomaticSelectionChange: true })).toBeDefined();
+    expect(controller.read().discovery).toMatchObject({
+      status: "network-error",
+      ...SCOPE,
+      projects: [{ projectRef: ALPHA }],
+      cursorHistory: []
+    });
+    expect(controller.read().discovery).not.toHaveProperty("retryCursor");
   });
 
   it("requires current scope and admitted directory evidence for explicit selection", () => {

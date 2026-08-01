@@ -1188,7 +1188,7 @@ export function NmrWorkspace({
     const credential = currentCredential.credential;
     const attempt = projectDirectoryController.beginRead(scope, target);
     if (attempt === undefined) return;
-    const cursor = attempt.loadingCursor;
+    const cursor = attempt.running.loadingCursor;
     const request = signedRequests.begin("project-list");
     await signedRequests.executeRead({
       request,
@@ -1451,7 +1451,7 @@ export function NmrWorkspace({
     }
     const attempt = jobDirectoryController.beginListRead(scope, target);
     if (attempt === undefined) return;
-    const cursor = attempt.loadingCursor;
+    const cursor = attempt.running.loadingCursor;
     const request = signedRequests.begin("job-list");
     await signedRequests.executeRead({
       request,
@@ -2411,7 +2411,7 @@ export function NmrWorkspace({
     const credential = currentCredential.credential;
     const attempt = executionAttemptController.beginRead(scope, target);
     if (attempt === undefined) return;
-    const cursor = attempt.loadingCursor;
+    const cursor = attempt.running.loadingCursor;
     const request = signedRequests.begin("execution-attempt-list");
     await signedRequests.executeRead({
       request,
@@ -2501,7 +2501,7 @@ export function NmrWorkspace({
     const started = analysisResultController.beginListRead(scope, target);
     if (started === undefined) return;
     const { attempt } = started;
-    const cursor = attempt.loadingCursor;
+    const cursor = attempt.running.loadingCursor;
     const request = signedRequests.begin("result-list");
     if (started.resultReadInvalidated) {
       signedRequests.cancel("result-read");

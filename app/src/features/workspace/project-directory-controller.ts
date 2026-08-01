@@ -1,8 +1,6 @@
 import type {
-  ProjectListItem,
   ProjectListResult
 } from "../../api/project-list";
-import type { ProjectListCursorToken } from "../../api/list-cursor-token";
 import type { ProjectRef } from "../../api/project-ref";
 import {
   createPublishedStateController,
@@ -16,6 +14,7 @@ import {
   projectDiscoveryUpdateFromResult,
   projectItemsForScope,
   projectPageTarget,
+  projectDiscoveryScope,
   projectSelectionTarget,
   runningProjectDiscovery,
   type ProjectDiscoveryState,
@@ -42,10 +41,6 @@ export type ProjectDirectorySelectionChange = Readonly<{
 
 export type ProjectDirectoryReadAttempt = Readonly<{
   running: Extract<ProjectDiscoveryState, { status: "running" }>;
-  scope: CredentialRequestScope;
-  previousProjects: readonly ProjectListItem[];
-  cursorHistory: readonly ProjectListCursorToken[];
-  loadingCursor?: ProjectListCursorToken;
 }>;
 
 export type ProjectDirectoryReadSettlement = Readonly<{
@@ -83,6 +78,18 @@ const initialState: ProjectDirectoryState = {
   selection: undefined
 };
 
+function scopeFromRunningProjectDiscovery(
+  running: Extract<ProjectDiscoveryState, { status: "running" }>
+): CredentialRequestScope {
+  const scope = projectDiscoveryScope(running);
+  if (scope === undefined) {
+    throw new Error(
+      "ProjectDirectoryController running discovery has no request scope."
+    );
+  }
+  return scope;
+}
+
 function sameSelection(
   left: ProjectSelectionTarget | undefined,
   right: ProjectSelectionTarget | undefined
@@ -118,7 +125,6 @@ export function createProjectDirectoryController(
   initial: ProjectDirectoryState = initialState
 ): ProjectDirectoryController {
   const state = createPublishedStateController(initial);
-  let activeAttempt: ProjectDirectoryReadAttempt | undefined;
 
   const revise = <Result>(
     operation: (current: ProjectDirectoryState) => Readonly<{
@@ -161,25 +167,18 @@ export function createProjectDirectoryController(
         cursorHistory,
         cursor
       ) as Extract<ProjectDiscoveryState, { status: "running" }>;
-      const attempt = Object.freeze({
-        running,
-        scope,
-        previousProjects,
-        cursorHistory,
-        ...(cursor === undefined ? {} : { loadingCursor: cursor })
-      });
+      const attempt = Object.freeze({ running });
       return {
         state: Object.freeze({ ...current, discovery: running }),
         result: attempt
       };
     });
-    if (started !== undefined) activeAttempt = started;
     return started;
   };
 
   const ownsRead = (attempt: ProjectDirectoryReadAttempt) => {
     const current = state.read();
-    return activeAttempt === attempt && current.discovery === attempt.running;
+    return current.discovery === attempt.running;
   };
 
   const completeRead = (
@@ -190,16 +189,15 @@ export function createProjectDirectoryController(
     options: Readonly<{ allowAutomaticSelectionChange: boolean }>
   ) => {
     const settled = revise<ProjectDirectoryReadSettlement>((current) => {
-      if (
-        activeAttempt !== attempt ||
-        current.discovery !== attempt.running
-      ) return { state: current };
+      if (current.discovery !== attempt.running) return { state: current };
+      const running = attempt.running;
+      const scope = scopeFromRunningProjectDiscovery(running);
       const update = projectDiscoveryUpdateFromResult(
         result,
-        attempt.scope,
-        attempt.previousProjects,
-        attempt.cursorHistory,
-        attempt.loadingCursor
+        scope,
+        running.projects,
+        running.cursorHistory,
+        running.loadingCursor
       );
       let selection = current.selection;
       if (
@@ -213,7 +211,7 @@ export function createProjectDirectoryController(
           const selected = selection;
           const missing =
             update.state.nextCursor === null &&
-            sameCredentialRequestScope(selected.scope, attempt.scope) &&
+            sameCredentialRequestScope(selected.scope, scope) &&
             selected.selection !== null &&
             !update.state.projects.some((project) =>
               project.projectRef === selected.selection
@@ -232,7 +230,6 @@ export function createProjectDirectoryController(
         })
       };
     });
-    if (settled !== undefined) activeAttempt = undefined;
     return settled;
   };
 
@@ -263,7 +260,6 @@ export function createProjectDirectoryController(
   };
 
   const reset = () => {
-    activeAttempt = undefined;
     const next = Object.freeze(initialState);
     state.revise(() => next);
     return next;
