@@ -24,7 +24,7 @@ describe("NmrWorkspace signed-request runtime ownership", () => {
       "developerSnapshotFromSignedRead"
     ]) {
       expect(workspaceSource).not.toMatch(
-        new RegExp(`(?:function\\s+${helper}\\b|(?:const|let)\\s+${helper}\\s*=`)
+        new RegExp(`(?:function\\s+${helper}\\b|(?:const|let)\\s+${helper}\\s*=)`)
       );
     }
     expect(workspaceSource).not.toContain(
