@@ -325,28 +325,12 @@ import {
   type JobDescriptionUpdateTarget
 } from "./job-description-update-workflow";
 import {
-  beginJobProviderSelectionDraft,
-  beginJobProviderSelectionRead,
-  cancelJobProviderSelectionDraft,
-  cancelJobProviderSelectionPreview,
-  confirmJobProviderSelectionClear,
-  confirmJobProviderSelectionReplacement,
   jobProviderSelectionHasTabLocalRecovery,
   jobProviderSelectionMutationLocksContext,
-  markJobProviderSelectionUpdateRunning,
-  previewJobProviderSelectionDraft,
-  recordJobProviderSelectionPreparationFailure,
-  recordJobProviderSelectionPortFailure,
-  resetJobProviderSelectionForContext,
-  recordJobProviderSelectionRead,
-  recordJobProviderSelectionUpdateResult,
-  replaceJobProviderSelectionDraft,
-  returnToJobProviderSelectionPreview,
-  sameJobProviderSelectionResource,
-  type JobProviderSelectionContextChange,
   type JobProviderSelectionUnconfirmed,
   type JobProviderSelectionWorkflow
 } from "./job-provider-selection-workflow";
+import { useJobProviderSelectionController } from "./use-job-provider-selection-controller";
 import { useJobDescriptionUpdateController } from "./use-job-description-update-controller";
 import {
   admittedProjectRequestScope,
@@ -634,29 +618,15 @@ export function NmrWorkspace({
     publish: publishSelectedJobRead
   } = usePublishedState<SelectedJobReadState>({ status: "idle" });
   const {
-    state: jobProviderSelection,
-    read: readJobProviderSelection,
-    publish: publishJobProviderSelection
-  } = usePublishedState<JobProviderSelectionWorkflow>({ status: "idle" });
+    state: jobProviderSelectionState,
+    controller: jobProviderSelectionController
+  } = useJobProviderSelectionController();
   const {
-    state: jobProviderSelectionRecoveryState,
-    read: readJobProviderSelectionRecovery,
-    publish: publishJobProviderSelectionRecovery
-  } = usePublishedState<JobProviderSelectionUnconfirmed | null>(null);
-  /**
-   * Moves only unknown PUT outcomes into recovery; drafts and confirmed reads
-   * belong to the Job context being left and are discarded.
-   */
-  function resetJobProviderSelectionContext(
-    reason: JobProviderSelectionContextChange
-  ) {
-    const current = readJobProviderSelection();
-    const reset = resetJobProviderSelectionForContext(current, reason);
-    if (reset.recovery !== undefined) {
-      publishJobProviderSelectionRecovery(reset.recovery);
-    }
-    publishJobProviderSelection(reset.workflow);
-  }
+    workflow: jobProviderSelection,
+    recovery: jobProviderSelectionRecoveryState
+  } = jobProviderSelectionState;
+  const readJobProviderSelection = () =>
+    jobProviderSelectionController.read().workflow;
   const jobSelection = selectedJobRequestTarget(selectedJobState);
   const {
     state: jobDescriptionUpdate,
@@ -1065,7 +1035,7 @@ export function NmrWorkspace({
     publishJobList({ status: "idle" });
     publishSelectedJobState(undefined);
     publishSelectedJobRead({ status: "idle" });
-    resetJobProviderSelectionContext(reason);
+    jobProviderSelectionController.resetForContext(reason);
     jobDescriptionUpdateController.resetForContext(reason);
     publishAnalysisResults({ status: "idle" });
     publishAnalysisResultRead({ status: "idle" });
@@ -1144,7 +1114,7 @@ export function NmrWorkspace({
     publishJobList({ status: "idle" });
     publishSelectedJobState(undefined);
     publishSelectedJobRead({ status: "idle" });
-    resetJobProviderSelectionContext("project-change");
+    jobProviderSelectionController.resetForContext("project-change");
     clearResolvedJobDescriptionUpdate();
     publishAnalysisResults({ status: "idle" });
     publishAnalysisResultRead({ status: "idle" });
@@ -2294,7 +2264,7 @@ export function NmrWorkspace({
     ]);
     publishSelectedJobState(next);
     publishSelectedJobRead({ status: "idle" });
-    resetJobProviderSelectionContext("job-change");
+    jobProviderSelectionController.resetForContext("job-change");
     clearResolvedJobDescriptionUpdate();
     jobCancellationController.transition(clearJobCancellationFeedbackOutsideScope(
       readJobCancellation(),
@@ -2472,18 +2442,9 @@ export function NmrWorkspace({
       scope === undefined ||
       !credentialCanSign(currentCredential, apiClientRef.current.origin)
     ) return;
-    const retainedRecovery = readJobProviderSelectionRecovery();
-    const readSource = retainedRecovery !== null &&
-        sameJobProviderSelectionResource(retainedRecovery.scope, scope)
-      ? retainedRecovery
-      : readJobProviderSelection();
-    const reading = beginJobProviderSelectionRead(readSource, scope);
+    const reading = jobProviderSelectionController.beginRead(scope);
     if (reading === undefined) return;
     const request = beginSignedRequest("job-provider-selection-read");
-    publishJobProviderSelection(reading);
-    if (readSource === retainedRecovery) {
-      publishJobProviderSelectionRecovery(null);
-    }
     await executeSignedRead({
       request,
       ownsRequest: () => readJobProviderSelection() === reading,
@@ -2502,7 +2463,7 @@ export function NmrWorkspace({
         signal
       }),
       accept: (result, signed) => {
-        const next = recordJobProviderSelectionRead(
+        jobProviderSelectionController.recordRead(
           reading,
           result.status === "success"
             ? result
@@ -2513,11 +2474,10 @@ export function NmrWorkspace({
                 )
               }
         );
-        publishJobProviderSelection(next);
         return developerSnapshotFromResult(result, signed.renderSecrets);
       },
       fail: (phase, error) => {
-        const next = recordJobProviderSelectionRead(reading, {
+        jobProviderSelectionController.recordRead(reading, {
           message: phase === "preparation"
             ? safeSignedActionError(
                 error,
@@ -2525,64 +2485,31 @@ export function NmrWorkspace({
               )
             : "Provider selection could not be loaded."
         });
-        publishJobProviderSelection(next);
       }
     });
   }
 
   function beginSelectedJobProviderSelectionEdit() {
-    if (readJobProviderSelectionRecovery() !== null) return;
-    const current = readJobProviderSelection();
-    if (
-      current.status === "ready" ||
-      current.status === "committed" ||
-      current.status === "rejected" ||
-      current.status === "observed"
-    ) {
-      publishJobProviderSelection(beginJobProviderSelectionDraft(current));
-    }
+    jobProviderSelectionController.beginEdit();
   }
 
   function setSelectedJobProviderSelectionDraft(
     providerRefs: readonly ProviderRef[]
   ) {
-    const current = readJobProviderSelection();
-    if (current.status !== "draft") return;
-    publishJobProviderSelection(
-      replaceJobProviderSelectionDraft(current, providerRefs)
-    );
+    jobProviderSelectionController.replaceDraft(providerRefs);
   }
 
   function previewSelectedJobProviderSelection() {
-    const current = readJobProviderSelection();
-    if (current.status !== "draft") return;
-    const preview = previewJobProviderSelectionDraft(current);
-    if (preview !== undefined) publishJobProviderSelection(preview);
+    jobProviderSelectionController.previewDraft();
   }
 
   function cancelSelectedJobProviderSelectionEdit() {
-    const current = readJobProviderSelection();
-    if (current.status === "draft") {
-      publishJobProviderSelection(cancelJobProviderSelectionDraft(current));
-    } else if (
-      current.status === "preview-replace" ||
-      current.status === "preview-clear"
-    ) {
-      publishJobProviderSelection(cancelJobProviderSelectionPreview(current));
-    } else if (current.status === "preparation-failed") {
-      publishJobProviderSelection(returnToJobProviderSelectionPreview(current));
-    }
+    jobProviderSelectionController.cancelEdit();
   }
 
   function confirmSelectedJobProviderSelection() {
-    const current = readJobProviderSelection();
-    const preparing = current.status === "preview-replace"
-      ? confirmJobProviderSelectionReplacement(current)
-      : current.status === "preview-clear"
-        ? confirmJobProviderSelectionClear(current)
-        : undefined;
+    const preparing = jobProviderSelectionController.confirmPreview();
     if (preparing === undefined) return;
-    publishJobProviderSelection(preparing);
     void runSelectedJobProviderSelectionUpdate(preparing);
   }
 
@@ -2596,11 +2523,10 @@ export function NmrWorkspace({
     const credentialContext = readCredentialContext();
     const credential = credentialContext.credential;
     if (!credentialCanSign(credential, preparing.scope.apiOrigin)) {
-      publishJobProviderSelection(recordJobProviderSelectionPreparationFailure(
-        readJobProviderSelection(),
+      jobProviderSelectionController.recordPreparationFailure(
         preparing,
         "Provider selection could not be signed. No request was sent."
-      ));
+      );
       return;
     }
     const request = beginSignedRequest("job-provider-selection-update");
@@ -2636,21 +2562,14 @@ export function NmrWorkspace({
         currentScope === undefined ||
         !sameJobRequestScope(currentScope, preparing.scope)
       ) {
-        publishJobProviderSelection(
-          recordJobProviderSelectionPreparationFailure(
-            readJobProviderSelection(),
-            preparing,
-            "The selected Job or signing credential changed before the provider selection update was sent. No request was sent."
-          )
+        jobProviderSelectionController.recordPreparationFailure(
+          preparing,
+          "The selected Job or signing credential changed before the provider selection update was sent. No request was sent."
         );
         return;
       }
-      running = markJobProviderSelectionUpdateRunning(
-        readJobProviderSelection(),
-        preparing
-      );
+      running = jobProviderSelectionController.recordHandoff(preparing);
       if (running === undefined) return;
-      publishJobProviderSelection(running);
       requestSnapshot = developerRequestSnapshot({
         owner: request.lease.owner,
         method: signed.signedRequest.method,
@@ -2666,14 +2585,11 @@ export function NmrWorkspace({
         signal: request.lease.signal
       });
       if (!signedRequestLifetimes.isCurrent(request.lease)) return;
-      const current = readJobProviderSelection();
-      const next = recordJobProviderSelectionUpdateResult(
-        current,
+      const next = jobProviderSelectionController.recordUpdateResult(
         running,
         result
       );
-      if (next === current) return;
-      publishJobProviderSelection(next);
+      if (next === undefined) return;
       publishSignedRequestSnapshot({
         ...requestSnapshot,
         ...developerSnapshotFromJobProviderSelectionUpdateResult(
@@ -2684,23 +2600,19 @@ export function NmrWorkspace({
     } catch (error) {
       if (!signedRequestLifetimes.isCurrent(request.lease)) return;
       if (running === undefined) {
-        publishJobProviderSelection(recordJobProviderSelectionPreparationFailure(
-          readJobProviderSelection(),
+        jobProviderSelectionController.recordPreparationFailure(
           preparing,
           safeSignedActionError(
             error,
             "Provider selection could not be prepared. No request was sent."
           )
-        ));
+        );
       } else {
-        const current = readJobProviderSelection();
-        const next = recordJobProviderSelectionPortFailure(
-          current,
+        const next = jobProviderSelectionController.recordPortFailure(
           running,
           "The API may have received the provider selection update, but no outcome was received. The provider selection may already have changed. Load the current provider selection before making another change."
         );
-        if (next !== current) publishJobProviderSelection(next);
-        if (requestSnapshot !== undefined) {
+        if (next !== undefined && requestSnapshot !== undefined) {
           publishSignedRequestSnapshot({
             ...requestSnapshot,
             outcome: {
