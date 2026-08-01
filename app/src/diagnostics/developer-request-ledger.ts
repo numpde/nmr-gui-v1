@@ -1,6 +1,9 @@
-import { useRef } from "react";
+import { useState, useSyncExternalStore } from "react";
 
-import { usePublishedState } from "../ui/use-published-state";
+import {
+  createPublishedStateController,
+  type PublishedStateController
+} from "../ui/published-state-controller";
 
 export const DEVELOPER_REQUEST_HISTORY_LIMIT = 20;
 
@@ -12,7 +15,7 @@ export type DeveloperRequestRun<Owner extends string = string> = Readonly<{
 export type DeveloperRequestHistoryEntry<Snapshot extends OwnedSnapshot> =
   DeveloperRequestRun & Readonly<{ startedAt: string; snapshot: Snapshot }>;
 
-type OwnedSnapshot = {
+export type OwnedSnapshot = {
   owner: string;
 };
 
@@ -53,25 +56,45 @@ function currentTimestamp(): string {
   return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
-export function useDeveloperRequestLedger<Snapshot extends OwnedSnapshot>(
+export type DeveloperRequestLedgerController<
+  Snapshot extends OwnedSnapshot
+> = Pick<
+  PublishedStateController<readonly DeveloperRequestHistoryEntry<Snapshot>[]>,
+  "read" | "subscribe"
+> & Readonly<{
+  begin: <Owner extends Snapshot["owner"]>(
+    owner: Owner
+  ) => DeveloperRequestRun<Owner>;
+  publish: (
+    snapshot: Snapshot,
+    run: DeveloperRequestRun
+  ) => void;
+  revise: (
+    requestRunId: number,
+    owner: Snapshot["owner"],
+    revision: (snapshot: Snapshot) => Snapshot
+  ) => void;
+}>;
+
+export function createDeveloperRequestLedgerController<
+  Snapshot extends OwnedSnapshot
+>(
   now: () => string = currentTimestamp
-) {
-  const nextRequestRunId = useRef(0);
-  const {
-    state: history,
-    revise: reviseHistory
-  } = usePublishedState<readonly DeveloperRequestHistoryEntry<Snapshot>[]>([]);
+): DeveloperRequestLedgerController<Snapshot> {
+  const state = createPublishedStateController<
+    readonly DeveloperRequestHistoryEntry<Snapshot>[]
+  >([]);
+  let nextRequestRunId = 0;
 
   function begin<Owner extends Snapshot["owner"]>(
     owner: Owner
   ): DeveloperRequestRun<Owner> {
-    nextRequestRunId.current += 1;
-    const requestRunId = nextRequestRunId.current;
-    return Object.freeze({ requestRunId, owner });
+    nextRequestRunId += 1;
+    return Object.freeze({ requestRunId: nextRequestRunId, owner });
   }
 
   function publish(snapshot: Snapshot, run: DeveloperRequestRun) {
-    reviseHistory((current) =>
+    state.revise((current) =>
       retainDeveloperRequest(current, run, snapshot, now)
     );
   }
@@ -81,21 +104,52 @@ export function useDeveloperRequestLedger<Snapshot extends OwnedSnapshot>(
     owner: Snapshot["owner"],
     revision: (snapshot: Snapshot) => Snapshot
   ) {
-    reviseHistory((current) => Object.freeze(current.map((entry) =>
-      entry.requestRunId === requestRunId &&
-        entry.snapshot.owner === owner
-        ? Object.freeze({
-            ...entry,
-            snapshot: freezeSnapshot(revision(entry.snapshot))
-          })
-        : entry
-    )));
+    state.revise((current) => {
+      const entry = current.find((candidate) =>
+        candidate.requestRunId === requestRunId
+      );
+      if (entry === undefined) return current;
+      if (entry.snapshot.owner !== owner) {
+        throw new Error(
+          `Developer request run ${requestRunId} belongs to ${entry.snapshot.owner}, not ${owner}.`
+        );
+      }
+      const snapshot = revision(entry.snapshot);
+      if (snapshot.owner !== owner) {
+        throw new Error(
+          `Developer request run ${requestRunId} belongs to ${owner}, not ${snapshot.owner}.`
+        );
+      }
+      return Object.freeze(current.map((candidate) =>
+        candidate.requestRunId === requestRunId
+          ? Object.freeze({
+              ...candidate,
+              snapshot: freezeSnapshot(snapshot)
+            })
+          : candidate
+      ));
+    });
   }
+
+  return Object.freeze({ ...state, begin, publish, revise });
+}
+
+export function useDeveloperRequestLedger<Snapshot extends OwnedSnapshot>(
+  now: () => string = currentTimestamp
+) {
+  const [controller] = useState(() =>
+    createDeveloperRequestLedgerController<Snapshot>(now)
+  );
+  const history = useSyncExternalStore(
+    controller.subscribe,
+    controller.read,
+    controller.read
+  );
 
   return {
     history,
-    begin,
-    publish,
-    revise
+    begin: controller.begin,
+    publish: controller.publish,
+    revise: controller.revise
   };
 }
