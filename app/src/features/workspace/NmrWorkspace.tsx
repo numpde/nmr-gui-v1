@@ -148,9 +148,7 @@ import {
 import type { ApiRuntimeConfig } from "../../config/runtime-config";
 import {
   DEVELOPER_REQUEST_HISTORY_LIMIT,
-  useDeveloperRequestLedger,
-  type DeveloperRequestHistoryEntry,
-  type DeveloperRequestRun
+  type DeveloperRequestHistoryEntry
 } from "../../diagnostics/developer-request-ledger";
 import {
   problemSummary
@@ -325,10 +323,10 @@ import {
   type ProjectSelectionTarget
 } from "./project-discovery-state";
 import {
-  createRequestLifetimeRegistry,
-  type RequestLease,
-  type SignedRequestOwner
-} from "./request-lifetime";
+  type SignedBodylessContext,
+  type SignedRequestRun
+} from "./signed-request-runtime";
+import { useSignedRequestRuntime } from "./use-signed-request-runtime";
 import { usePublishedState } from "../../ui/use-published-state";
 import type {
   DiscoveryFailure,
@@ -339,7 +337,6 @@ import {
   developerSnapshotFromJobCreateResult,
   developerSnapshotFromJobDescriptionUpdateResult,
   developerSnapshotFromJobProviderSelectionUpdateResult,
-  developerSnapshotFromReadFailure,
   developerSnapshotFromReadUpdate,
   developerSnapshotFromResult,
   developerSnapshotHeading,
@@ -353,8 +350,6 @@ import {
   type JobCancellationDeveloperSnapshot,
   type JobCreateDeveloperSnapshot,
   type JobDescriptionUpdateDeveloperSnapshot,
-  type ReadDeveloperOwner,
-  type ReadFailureContext
 } from "./developer-request-evidence";
 import type { WorkspacePorts } from "./workspace-ports";
 
@@ -463,16 +458,6 @@ type ApiSigningCredential = Readonly<
     principalRef: PrincipalRef;
   }
 >;
-type SignedRequestRun<Owner extends SignedRequestOwner> =
-  DeveloperRequestRun<Owner> & {
-  lease: RequestLease<Owner>;
-};
-
-type SignedBodylessContext<Method extends "GET" | "PUT"> = {
-  signedRequest: Rfc9421SignedRequest<Method, undefined>;
-  renderSecrets: string[];
-};
-
 type SignedJsonBodyContext<Method extends "PATCH" | "POST" | "PUT"> = {
   signedRequest: Rfc9421SignedRequest<Method, string>;
   renderSecrets: string[];
@@ -484,8 +469,6 @@ type SigningMaterialContext = {
   material: Awaited<ReturnType<WorkspacePorts["buildSigningMaterial"]>>;
   renderSecrets: string[];
 };
-
-type SignedReadFailurePhase = "preparation" | ReadFailureContext["phase"];
 
 export function NmrWorkspace({
   runtimeConfig,
@@ -684,137 +667,10 @@ export function NmrWorkspace({
   function credentialChangeIsLocked(): boolean {
     return signedMutationLocksCredential() || credentialPersistence.busy;
   }
-  const [signedRequestLifetimes] = useState(createRequestLifetimeRegistry);
   const {
     history: developerRequestHistory,
-    begin: beginDeveloperRequestRun,
-    publish: publishDeveloperSnapshot,
-    revise: revisePublishedDeveloperSnapshot
-  } = useDeveloperRequestLedger<DeveloperSnapshot>();
-  function beginSignedRequest<Owner extends SignedRequestOwner>(
-    owner: Owner
-  ): SignedRequestRun<Owner> {
-    const request = Object.freeze({
-      ...beginDeveloperRequestRun(owner),
-      lease: signedRequestLifetimes.begin(owner)
-    });
-    return request;
-  }
-  function releaseSignedRequest(
-    request: SignedRequestRun<SignedRequestOwner>
-  ) {
-    signedRequestLifetimes.releaseController(request.lease);
-  }
-  function settleDeveloperRequestWhenAborted<
-    Owner extends SignedRequestOwner
-  >(
-    snapshot: DeveloperSnapshot<Owner>,
-    request: SignedRequestRun<Owner>
-  ) {
-    const settle = () => {
-      const stopped = freezeDeveloperSnapshot({
-        ...snapshot,
-        outcome: {
-          kind: "client",
-          cause: "stopped-waiting",
-          message: snapshot.owner === "job-create" ||
-              snapshot.owner === "job-cancellation" ||
-              snapshot.owner === "job-description-update" ||
-              snapshot.owner === "job-provider-selection-update"
-            ? "The GUI stopped waiting before the API confirmed whether this mutation was accepted."
-            : "The GUI stopped waiting for this request."
-        }
-      });
-      revisePublishedDeveloperSnapshot(
-        request.requestRunId,
-        snapshot.owner,
-        (current) => current.outcome === undefined ? stopped : current
-      );
-    };
-    if (request.lease.signal.aborted) {
-      settle();
-    } else {
-      request.lease.signal.addEventListener("abort", settle, { once: true });
-    }
-  }
-  function publishRequestHandoff<Owner extends SignedRequestOwner>(
-    snapshot: DeveloperSnapshot<Owner>,
-    request: SignedRequestRun<Owner>
-  ) {
-    publishSignedRequestSnapshot(snapshot, request);
-    settleDeveloperRequestWhenAborted(snapshot, request);
-  }
-  function publishSignedRequestSnapshot<Owner extends SignedRequestOwner>(
-    snapshot: DeveloperSnapshot<Owner>,
-    request: SignedRequestRun<Owner>
-  ) {
-    publishDeveloperSnapshot(freezeDeveloperSnapshot(snapshot), request);
-  }
-  async function executeSignedRead<
-    Owner extends ReadDeveloperOwner,
-    Result extends { status: string }
-  >({
-    request,
-    prepare,
-    invoke,
-    sensitiveQueryNames = [],
-    accept,
-    ownsRequest,
-    fail
-  }: {
-    request: SignedRequestRun<Owner>;
-    prepare: () => Promise<SignedBodylessContext<"GET">>;
-    invoke: (
-      signed: SignedBodylessContext<"GET">,
-      signal: AbortSignal
-    ) => Promise<Result>;
-    sensitiveQueryNames?: readonly string[];
-    accept: (
-      result: Result,
-      signed: SignedBodylessContext<"GET">
-    ) => Pick<DeveloperSnapshot, "outcome">;
-    ownsRequest?: () => boolean;
-    fail: (phase: SignedReadFailurePhase, error: unknown) => void;
-  }): Promise<void> {
-    const { lease } = request;
-    const requestIsCurrent = () =>
-      signedRequestLifetimes.isCurrent(lease) &&
-      (ownsRequest?.() ?? true);
-    let failureContext: ReadFailureContext | null = null;
-    try {
-      const signed = await prepare();
-      if (!requestIsCurrent()) return;
-      const requestSnapshot = developerSnapshotFromSignedRead(
-        request,
-        signed,
-        sensitiveQueryNames
-      );
-      publishRequestHandoff(requestSnapshot, request);
-      failureContext = { snapshot: requestSnapshot, phase: "port" };
-      const result = await invoke(signed, lease.signal);
-      failureContext = {
-        snapshot: requestSnapshot,
-        phase: "response-processing"
-      };
-      if (!requestIsCurrent()) return;
-      const outcome = accept(result, signed);
-      publishSignedRequestSnapshot(
-        { ...requestSnapshot, ...outcome },
-        request
-      );
-    } catch (error) {
-      if (!requestIsCurrent()) return;
-      fail(failureContext?.phase ?? "preparation", error);
-      if (failureContext !== null) {
-        publishSignedRequestSnapshot(
-          developerSnapshotFromReadFailure(failureContext),
-          request
-        );
-      }
-    } finally {
-      releaseSignedRequest(request);
-    }
-  }
+    runtime: signedRequests
+  } = useSignedRequestRuntime();
   const unloadRecoveryListenerAttachedRef = useRef(false);
   const preventRecoveryLoss = useCallback((event: BeforeUnloadEvent) => {
     event.preventDefault();
@@ -843,10 +699,10 @@ export function NmrWorkspace({
     snapshot: JobCancellationDeveloperSnapshot,
     request: SignedRequestRun<"job-cancellation">
   ): boolean {
+    if (!signedRequests.isCurrent(request)) return false;
     const next = jobCancellationController.recordHandoff(preparing, running);
     if (next !== running) return false;
-    publishRequestHandoff(snapshot, request);
-    return true;
+    return signedRequests.publishHandoff(snapshot, request);
   }
 
   function recordCancellationSettled(
@@ -855,12 +711,12 @@ export function NmrWorkspace({
     snapshot: JobCancellationDeveloperSnapshot,
     request: SignedRequestRun<"job-cancellation">
   ): boolean {
+    if (!signedRequests.isCurrent(request)) return false;
     const next = jobCancellationController.recordSettled(running, outcome);
     if (
       next !== outcome
     ) return false;
-    publishSignedRequestSnapshot(snapshot, request);
-    return true;
+    return signedRequests.publishSettlement(snapshot, request);
   }
 
   function recordJobCreateHandoffRuntime(
@@ -868,9 +724,10 @@ export function NmrWorkspace({
     snapshot: JobCreateDeveloperSnapshot,
     request: SignedRequestRun<"job-create">
   ): JobCreateAwaitingWorkflow | undefined {
+    if (!signedRequests.isCurrent(request)) return undefined;
     const next = jobCreateController.recordHandoff(signing);
     if (next === undefined) return undefined;
-    publishRequestHandoff(snapshot, request);
+    if (!signedRequests.publishHandoff(snapshot, request)) return undefined;
     return next;
   }
 
@@ -880,9 +737,10 @@ export function NmrWorkspace({
     request: SignedRequestRun<"job-create">,
     message: string
   ): void {
+    if (!signedRequests.isCurrent(request)) return;
     const outcome = jobCreateController.recordPortFailure(awaiting, message);
     if (outcome === undefined) return;
-    publishSignedRequestSnapshot(snapshot, request);
+    signedRequests.publishSettlement(snapshot, request);
   }
 
   function recordJobCreateSettledAndDetails(
@@ -891,10 +749,10 @@ export function NmrWorkspace({
     snapshot: JobCreateDeveloperSnapshot,
     request: SignedRequestRun<"job-create">
   ): boolean {
+    if (!signedRequests.isCurrent(request)) return false;
     const outcome = jobCreateController.recordSettled(awaiting, result);
     if (outcome === undefined) return false;
-    publishSignedRequestSnapshot(snapshot, request);
-    return true;
+    return signedRequests.publishSettlement(snapshot, request);
   }
 
   const ports = workspacePorts;
@@ -923,7 +781,7 @@ export function NmrWorkspace({
   function invalidateSignedResults(
     reason: "credential-change" | "origin-change"
   ) {
-    signedRequestLifetimes.cancelAll();
+    signedRequests.cancelAll();
     publishAuthenticationVerification({ status: "idle" });
     publishProjectDiscovery({ status: "idle" });
     publishAnalysisKindDiscovery({ status: "idle" });
@@ -967,7 +825,7 @@ export function NmrWorkspace({
 
   useEffect(() => {
     return () => {
-      signedRequestLifetimes.cancelAll();
+      signedRequests.cancelAll();
       abortActiveRequest(fileReadAbortController);
       importGeneration.current += 1;
     };
@@ -991,7 +849,7 @@ export function NmrWorkspace({
       return;
     }
     const nextProjectRef = target.selection;
-    signedRequestLifetimes.cancelMany([
+    signedRequests.cancelMany([
       "job-list",
       "job-read",
       "job-provider-selection-read",
@@ -1046,7 +904,7 @@ export function NmrWorkspace({
     if (!jobCreateCanChangeScope(readJobCreate())) {
       return;
     }
-    signedRequestLifetimes.cancelMany([
+    signedRequests.cancelMany([
       "job-create",
       "analysis-provider-list"
     ]);
@@ -1072,7 +930,7 @@ export function NmrWorkspace({
     if (!jobCreateCanEdit(readJobCreate())) {
       return;
     }
-    signedRequestLifetimes.cancel("job-create");
+    signedRequests.cancel("job-create");
     jobCreateController.editDraft(
       { specification },
       ports.createJobSubmissionIdentity
@@ -1083,7 +941,7 @@ export function NmrWorkspace({
     if (!jobCreateCanEdit(readJobCreate())) {
       return;
     }
-    signedRequestLifetimes.cancel("job-create");
+    signedRequests.cancel("job-create");
     jobCreateController.editDraft(
       { description },
       ports.createJobSubmissionIdentity
@@ -1095,8 +953,8 @@ export function NmrWorkspace({
       (candidate.tag !== "committed" && candidate.tag !== "observed") ||
       readJobCreate() !== candidate
     ) return;
-    signedRequestLifetimes.cancel("job-create");
-    signedRequestLifetimes.cancel("job-create-observation");
+    signedRequests.cancel("job-create");
+    signedRequests.cancel("job-create-observation");
     jobCreateController.cancelObservation();
     jobCreateController.startNew(
       candidate,
@@ -1336,14 +1194,14 @@ export function NmrWorkspace({
         status: "invalid",
         message: "Enter a valid HTTPS signing credential before verifying authentication."
       });
-      signedRequestLifetimes.cancel("authentication-verification");
+      signedRequests.cancel("authentication-verification");
       return;
     }
 
     const credential = currentCredential.credential;
     publishAuthenticationVerification({ status: "running" });
-    const request = beginSignedRequest("authentication-verification");
-    await executeSignedRead({
+    const request = signedRequests.begin("authentication-verification");
+    await signedRequests.executeRead({
       request,
       prepare: () => buildSignedBodylessContext<"GET">({
         credential,
@@ -1402,11 +1260,11 @@ export function NmrWorkspace({
       ? admitted.consumedCursors
       : [];
     const previousProjects = projectItemsForScope(currentDiscovery, scope);
-    const request = beginSignedRequest("project-list");
+    const request = signedRequests.begin("project-list");
     publishProjectDiscovery(
       runningProjectDiscovery(scope, previousProjects, cursorHistory, cursor)
     );
-    await executeSignedRead({
+    await signedRequests.executeRead({
       request,
       prepare: () => {
         const url = buildProjectListUrl(apiClientRef.current, {
@@ -1517,11 +1375,11 @@ export function NmrWorkspace({
       : [];
     const previousKinds = analysisKindItemsForScope(currentDiscovery, scope);
     const mayAutoSelectSoleKind = currentDiscovery.status === "idle";
-    const request = beginSignedRequest("analysis-kind-list");
+    const request = signedRequests.begin("analysis-kind-list");
     publishAnalysisKindDiscovery(
       runningAnalysisKindDiscovery(scope, previousKinds, cursorHistory, cursor)
     );
-    await executeSignedRead({
+    await signedRequests.executeRead({
       request,
       prepare: () => {
         const url = buildAnalysisKindListUrl(apiClientRef.current, {
@@ -1623,9 +1481,9 @@ export function NmrWorkspace({
     );
     if (started === undefined) return;
     const cursor = started.state.loadingCursor;
-    const request = beginSignedRequest("analysis-provider-list");
+    const request = signedRequests.begin("analysis-provider-list");
     publishAnalysisProviderDiscovery(started.state);
-    await executeSignedRead({
+    await signedRequests.executeRead({
       request,
       ownsRequest: () => readAnalysisProviderDiscovery() === started.state,
       prepare: () => {
@@ -1717,7 +1575,7 @@ export function NmrWorkspace({
     const cursorHistory = admitted.kind === "continuation"
       ? admitted.consumedCursors
       : [];
-    const request = beginSignedRequest("job-list");
+    const request = signedRequests.begin("job-list");
 
     const previousResponse = jobListResponseForScope(currentJobList, scope);
     if (cursor === undefined) {
@@ -1731,7 +1589,7 @@ export function NmrWorkspace({
       cursorHistory,
       cursor
     ));
-    await executeSignedRead({
+    await signedRequests.executeRead({
       request,
       prepare: () => {
         const url = buildJobListUrl(apiClientRef.current, {
@@ -1927,7 +1785,7 @@ export function NmrWorkspace({
       return;
     }
 
-    const request = beginSignedRequest("job-description-update");
+    const request = signedRequests.begin("job-description-update");
     const attempt = {
       apiOrigin: scope.apiOrigin,
       actorRef: credential.principalRef,
@@ -1957,7 +1815,7 @@ export function NmrWorkspace({
         scopeSecrets: [scope.jobRef, description]
       });
       renderSecrets = signed.renderSecrets;
-      if (!signedRequestLifetimes.isCurrent(request.lease)) return;
+      if (!signedRequests.isCurrent(request)) return;
       const handoffCredential = readCredentialContext();
       const handoffScope = readCurrentJobScope();
       if (
@@ -1993,7 +1851,7 @@ export function NmrWorkspace({
       );
       if (handedOff !== running) return;
       handoff = { workflow: running, snapshot: requestSnapshot };
-      publishRequestHandoff(requestSnapshot, request);
+      if (!signedRequests.publishHandoff(requestSnapshot, request)) return;
       armUnloadRecovery();
       const result: JobDescriptionUpdateResult =
         await ports.runJobDescriptionUpdate({
@@ -2002,7 +1860,7 @@ export function NmrWorkspace({
           expectedJob: selectedJob,
           signal: request.lease.signal
         });
-      if (!signedRequestLifetimes.isCurrent(request.lease)) return;
+      if (!signedRequests.isCurrent(request)) return;
       const settledSnapshot = freezeDeveloperSnapshot({
         ...requestSnapshot,
         ...developerSnapshotFromJobDescriptionUpdateResult(
@@ -2027,7 +1885,7 @@ export function NmrWorkspace({
         outcome
       );
       if (settled !== outcome) return;
-      publishSignedRequestSnapshot(settledSnapshot, request);
+      if (!signedRequests.publishSettlement(settledSnapshot, request)) return;
       if (result.status === "success") {
         convergeSelectedJobObservation(
           replaceSelectedJobSnapshot(
@@ -2042,7 +1900,7 @@ export function NmrWorkspace({
         );
       }
     } catch (error) {
-      if (!signedRequestLifetimes.isCurrent(request.lease)) return;
+      if (!signedRequests.isCurrent(request)) return;
       const currentHandoff = handoff;
       if (currentHandoff === null) {
         const message = safeSignedActionError(
@@ -2073,11 +1931,11 @@ export function NmrWorkspace({
           outcome
         );
         if (settled === outcome) {
-          publishSignedRequestSnapshot(failedSnapshot, request);
+          signedRequests.publishSettlement(failedSnapshot, request);
         }
       }
     } finally {
-      releaseSignedRequest(request);
+      signedRequests.release(request);
     }
   }
 
@@ -2094,7 +1952,7 @@ export function NmrWorkspace({
     candidate: JobDescriptionPreparing
   ) {
     if (readJobDescriptionUpdate() !== candidate) return;
-    signedRequestLifetimes.cancel("job-description-update");
+    signedRequests.cancel("job-description-update");
     const cancelled = cancelJobDescriptionUpdatePreparation(candidate);
     if (cancelled.status === "unconfirmed") {
       jobDescriptionUpdateController.endBeforeHandoff(candidate, cancelled);
@@ -2136,7 +1994,7 @@ export function NmrWorkspace({
       convergeSelectedJobObservation(reselectJobSnapshot(current, next));
       return false;
     }
-    signedRequestLifetimes.cancelMany([
+    signedRequests.cancelMany([
       "job-read",
       "job-provider-selection-read",
       "job-provider-selection-update",
@@ -2163,7 +2021,7 @@ export function NmrWorkspace({
     publishSelectedJobRead({ status: "idle" });
     publishSelectedJobState(next);
     if (next?.observation === "conflicted") {
-      signedRequestLifetimes.cancelMany([
+      signedRequests.cancelMany([
         "execution-attempt-list",
         "result-list",
         "result-read"
@@ -2178,7 +2036,7 @@ export function NmrWorkspace({
   function convergeSelectedJobObservation(next: SelectedJobState) {
     const current = readSelectedJobState();
     if (next === current) return;
-    signedRequestLifetimes.cancel("job-read");
+    signedRequests.cancel("job-read");
     publishSelectedJobObservation(next);
     if (
       next !== undefined &&
@@ -2237,7 +2095,7 @@ export function NmrWorkspace({
       !sameProjectRequestScope(candidate.target.scope, currentScope)
     ) return;
 
-    const request = beginSignedRequest("job-read");
+    const request = signedRequests.begin("job-read");
     publishSelectedJobRead({ status: "running", target: candidate.target });
     // A read that finishes after selection changes cannot fill the new Job's detail slot.
     const ownsRequest = () => {
@@ -2247,7 +2105,7 @@ export function NmrWorkspace({
         selected.snapshot === candidate.snapshot &&
         sameJobSelectionTarget(selected.target, candidate.target);
     };
-    await executeSignedRead({
+    await signedRequests.executeRead({
       request,
       ownsRequest,
       prepare: () => {
@@ -2327,8 +2185,8 @@ export function NmrWorkspace({
     ) return;
     const reading = jobProviderSelectionController.beginRead(scope);
     if (reading === undefined) return;
-    const request = beginSignedRequest("job-provider-selection-read");
-    await executeSignedRead({
+    const request = signedRequests.begin("job-provider-selection-read");
+    await signedRequests.executeRead({
       request,
       ownsRequest: () => readJobProviderSelection() === reading,
       prepare: () => buildSignedBodylessContext<"GET">({
@@ -2412,7 +2270,7 @@ export function NmrWorkspace({
       );
       return;
     }
-    const request = beginSignedRequest("job-provider-selection-update");
+    const request = signedRequests.begin("job-provider-selection-update");
     let running: Extract<
       JobProviderSelectionWorkflow,
       { status: "running" }
@@ -2436,7 +2294,7 @@ export function NmrWorkspace({
           ...preparing.intendedProviderRefs
         ]
       });
-      if (!signedRequestLifetimes.isCurrent(request.lease)) return;
+      if (!signedRequests.isCurrent(request)) return;
       const currentCredential = readCredentialContext();
       const currentScope = readCurrentJobScope();
       if (
@@ -2460,28 +2318,28 @@ export function NmrWorkspace({
         headers: signed.signedRequest.headers,
         secrets: signed.renderSecrets
       });
-      publishRequestHandoff(requestSnapshot, request);
+      if (!signedRequests.publishHandoff(requestSnapshot, request)) return;
       armUnloadRecovery();
       const result = await ports.runJobProviderSelectionUpdate({
         signedRequest: signed.signedRequest,
         expectedApiOrigin: preparing.scope.apiOrigin,
         signal: request.lease.signal
       });
-      if (!signedRequestLifetimes.isCurrent(request.lease)) return;
+      if (!signedRequests.isCurrent(request)) return;
       const next = jobProviderSelectionController.recordUpdateResult(
         running,
         result
       );
       if (next === undefined) return;
-      publishSignedRequestSnapshot({
+      if (!signedRequests.publishSettlement({
         ...requestSnapshot,
         ...developerSnapshotFromJobProviderSelectionUpdateResult(
           result,
           signed.renderSecrets
         )
-      }, request);
+      }, request)) return;
     } catch (error) {
-      if (!signedRequestLifetimes.isCurrent(request.lease)) return;
+      if (!signedRequests.isCurrent(request)) return;
       if (running === undefined) {
         jobProviderSelectionController.recordPreparationFailure(
           preparing,
@@ -2496,7 +2354,7 @@ export function NmrWorkspace({
           "The API may have received the provider selection update, but no outcome was received. The provider selection may already have changed. Load the current provider selection before making another change."
         );
         if (next !== undefined && requestSnapshot !== undefined) {
-          publishSignedRequestSnapshot({
+          signedRequests.publishSettlement({
             ...requestSnapshot,
             outcome: {
               kind: "client",
@@ -2508,7 +2366,7 @@ export function NmrWorkspace({
         }
       }
     } finally {
-      releaseSignedRequest(request);
+      signedRequests.release(request);
     }
   }
 
@@ -2598,8 +2456,7 @@ export function NmrWorkspace({
       return;
     }
 
-    const request = beginSignedRequest("job-cancellation");
-    const { lease: workflow } = request;
+    const request = signedRequests.begin("job-cancellation");
     let handoff: Readonly<{
       workflow: JobCancellationRunning;
       snapshot: JobCancellationDeveloperSnapshot;
@@ -2614,7 +2471,7 @@ export function NmrWorkspace({
         ports,
         scopeSecrets: [preparing.jobRef]
       });
-      if (!signedRequestLifetimes.isCurrent(workflow)) return;
+      if (!signedRequests.isCurrent(request)) return;
       const handoffCredential = readCredentialContext();
       const handoffProjectScope = readCurrentProjectScope();
       if (
@@ -2663,9 +2520,9 @@ export function NmrWorkspace({
         signedRequest: signed.signedRequest,
         expectedApiOrigin: running.apiOrigin,
         expectedActorRef: preparing.actorRef,
-        signal: workflow.signal
+        signal: request.lease.signal
       });
-      if (!signedRequestLifetimes.isCurrent(workflow)) return;
+      if (!signedRequests.isCurrent(request)) return;
       const next = recordJobCancellationResult(running, result);
       if (!recordCancellationSettled(
         running,
@@ -2687,7 +2544,7 @@ export function NmrWorkspace({
           currentListScope !== undefined &&
           sameProjectRequestScope(currentListScope, cancellationScope)
         ) {
-          signedRequestLifetimes.cancel("job-list");
+          signedRequests.cancel("job-list");
           publishJobList(markRetainedJobCancelled(
             currentList,
             preparing.jobRef
@@ -2701,7 +2558,7 @@ export function NmrWorkspace({
         );
       }
     } catch (error) {
-      if (!signedRequestLifetimes.isCurrent(workflow)) return;
+      if (!signedRequests.isCurrent(request)) return;
       if (handoff !== null) {
         const failed = recordJobCancellationPortFailure(handoff.workflow);
         const outcome = {
@@ -2726,7 +2583,7 @@ export function NmrWorkspace({
         );
       }
     } finally {
-      releaseSignedRequest(request);
+      signedRequests.release(request);
     }
   }
 
@@ -2735,7 +2592,7 @@ export function NmrWorkspace({
       candidate.status !== "preparing" ||
       readJobCancellation() !== candidate
     ) return;
-    signedRequestLifetimes.cancel("job-cancellation");
+    signedRequests.cancel("job-cancellation");
     const cancelled = cancelJobCancellationPreparationState(candidate);
     jobCancellationController.transition(cancelled);
   }
@@ -2743,7 +2600,7 @@ export function NmrWorkspace({
   function stopWaitingForJobCancellation(candidate: JobCancellationState) {
     const runtime = readJobCancellation();
     if (candidate.status !== "running" || runtime !== candidate) return;
-    signedRequestLifetimes.cancel("job-cancellation");
+    signedRequests.cancel("job-cancellation");
     const stopped = stopWaitingForJobCancellationState(candidate);
     const next = jobCancellationController.stopWaiting(candidate, stopped);
     if (next !== stopped) return;
@@ -2815,9 +2672,9 @@ export function NmrWorkspace({
       cursorHistory,
       cursor
     );
-    const request = beginSignedRequest("execution-attempt-list");
+    const request = signedRequests.begin("execution-attempt-list");
     publishExecutionAttempts(running);
-    await executeSignedRead({
+    await signedRequests.executeRead({
       request,
       prepare: () => {
         const url = buildJobExecutionAttemptListUrl(currentApiClient, {
@@ -2918,9 +2775,9 @@ export function NmrWorkspace({
     const cursorHistory = admitted.kind === "continuation"
       ? admitted.consumedCursors
       : [];
-    const request = beginSignedRequest("result-list");
+    const request = signedRequests.begin("result-list");
     if (cursor === undefined) {
-      signedRequestLifetimes.cancel("result-read");
+      signedRequests.cancel("result-read");
       publishAnalysisResultRead({ status: "idle" });
     }
     const previousResults = analysisResultItemsForScope(
@@ -2930,7 +2787,7 @@ export function NmrWorkspace({
     publishAnalysisResults(
       runningAnalysisResultList(scope, previousResults, cursorHistory, cursor)
     );
-    await executeSignedRead({
+    await signedRequests.executeRead({
       request,
       prepare: () => {
         const url = buildJobAnalysisResultListUrl(currentApiClient, {
@@ -2965,7 +2822,7 @@ export function NmrWorkspace({
           cursor
         );
         if (update.rejection?.cause === "aggregation-conflict") {
-          signedRequestLifetimes.cancel("result-read");
+          signedRequests.cancel("result-read");
           publishAnalysisResultRead({ status: "idle" });
         }
         publishAnalysisResults(update.state);
@@ -3008,7 +2865,7 @@ export function NmrWorkspace({
       !credentialCanSign(currentCredential.credential, currentApiClient.origin)
     ) return;
     const credential = currentCredential.credential;
-    const request = beginSignedRequest("result-read");
+    const request = signedRequests.begin("result-read");
     const { item } = admitted;
     const jobRef = admitted.scope.jobRef;
     publishAnalysisResultRead(runningAnalysisResultRead(admitted.scope, item));
@@ -3021,7 +2878,7 @@ export function NmrWorkspace({
       resultByteLength: item.resultByteLength,
       createdAt: item.createdAt
     };
-    await executeSignedRead({
+    await signedRequests.executeRead({
       request,
       prepare: () => {
         const url = buildJobAnalysisResultReadUrl(currentApiClient, {
@@ -3124,7 +2981,7 @@ export function NmrWorkspace({
     ) return;
     const signing = retryJobCreateUnchanged(current.workflow);
     if (jobCreateController.startSigning(signing) !== signing) return;
-    signedRequestLifetimes.cancel("job-create-observation");
+    signedRequests.cancel("job-create-observation");
     jobCreateController.cancelObservation();
     void executeJobCreateSigning(signing);
   }
@@ -3132,8 +2989,7 @@ export function NmrWorkspace({
   async function executeJobCreateSigning(
     signing: JobCreateSigningWorkflow
   ) {
-    const request = beginSignedRequest("job-create");
-    const { lease: workflow } = request;
+    const request = signedRequests.begin("job-create");
     const credentialContext = readCredentialContext();
     const currentCredential = credentialContext.credential;
     const currentApiClient = apiClientRef.current;
@@ -3145,7 +3001,7 @@ export function NmrWorkspace({
         "Enter a valid HTTPS signing credential before creating a job. No request was sent."
       );
       jobCreateController.endBeforeHandoff(signing, failed);
-      releaseSignedRequest(request);
+      signedRequests.release(request);
       return;
     }
     if (currentCredential.principalRef !== signing.attempt.actorRef) {
@@ -3156,7 +3012,7 @@ export function NmrWorkspace({
           `Import a credential for ${signing.attempt.actorRef} before continuing. No request was sent.`
         )
       );
-      releaseSignedRequest(request);
+      signedRequests.release(request);
       return;
     }
 
@@ -3169,16 +3025,16 @@ export function NmrWorkspace({
         ports
       });
     } catch (error) {
-      if (!signedRequestLifetimes.isCurrent(workflow)) return;
+      if (!signedRequests.isCurrent(request)) return;
       const failed = recordJobCreatePreHandoffFailure(
         signing,
         safeJobCreateActionError(error)
       );
       jobCreateController.endBeforeHandoff(signing, failed);
-      releaseSignedRequest(request);
+      signedRequests.release(request);
       return;
     }
-    if (!signedRequestLifetimes.isCurrent(workflow)) return;
+    if (!signedRequests.isCurrent(request)) return;
 
     const requestSnapshot = developerRequestSnapshot({
       owner: request.lease.owner,
@@ -3193,7 +3049,7 @@ export function NmrWorkspace({
       request
     );
     if (awaiting === undefined) {
-      releaseSignedRequest(request);
+      signedRequests.release(request);
       return;
     }
     let result: JobCreateResult;
@@ -3203,10 +3059,10 @@ export function NmrWorkspace({
         signedRequest: signedJobCreate.signedRequest,
         expectedApiOrigin: currentApiClient.origin,
         expectedActorRef: signing.attempt.actorRef,
-        signal: workflow.signal
+        signal: request.lease.signal
       });
     } catch {
-      if (!signedRequestLifetimes.isCurrent(workflow)) return;
+      if (!signedRequests.isCurrent(request)) return;
       const failureMessage =
         "The API may have received the submission, but no outcome was received. The Job may have been created. Retry the same submission.";
       const failureSnapshot: JobCreateDeveloperSnapshot = {
@@ -3226,9 +3082,9 @@ export function NmrWorkspace({
       );
       return;
     } finally {
-      releaseSignedRequest(request);
+      signedRequests.release(request);
     }
-    if (!signedRequestLifetimes.isCurrent(workflow)) return;
+    if (!signedRequests.isCurrent(request)) return;
 
     const recorded = recordJobCreateSettledAndDetails(
       awaiting,
@@ -3259,7 +3115,7 @@ export function NmrWorkspace({
       scope.projectRef !== current.response.projectRef ||
       snapshot === undefined
     ) return;
-    signedRequestLifetimes.cancel("job-list");
+    signedRequests.cancel("job-list");
     publishJobList({ status: "idle" });
     selectJobAndLoadDetails(selectJobSnapshot(scope, snapshot));
   }
@@ -3299,16 +3155,16 @@ export function NmrWorkspace({
       readJobCreateObservation().status === "running"
     ) return;
     const { attempt } = decision;
-    const request = beginSignedRequest("job-create-observation");
+    const request = signedRequests.begin("job-create-observation");
     const observation = jobCreateController.beginObservation(decision);
     if (observation === undefined) {
-      releaseSignedRequest(request);
+      signedRequests.release(request);
       return;
     }
     const ownsRequest = () =>
       jobCreateController.ownsRecoveryAttempt(attempt) &&
       jobCreateController.read().observation === observation;
-    await executeSignedRead({
+    await signedRequests.executeRead({
       request,
       ownsRequest,
       prepare: () => {
@@ -3379,7 +3235,7 @@ export function NmrWorkspace({
 
   function cancelJobCreatePreparation(candidate: JobCreateWorkflow) {
     if (candidate.tag !== "signing" || readJobCreate() !== candidate) return;
-    signedRequestLifetimes.cancel("job-create");
+    signedRequests.cancel("job-create");
     const failed = recordJobCreatePreHandoffFailure(
       candidate,
       candidate.resume.tag === "editing"
@@ -3394,13 +3250,13 @@ export function NmrWorkspace({
       candidate.tag !== "awaiting-confirmation" ||
       readJobCreate() !== candidate
     ) return;
-    signedRequestLifetimes.cancel("job-create");
+    signedRequests.cancel("job-create");
     jobCreateController.stopWaiting(candidate);
   }
 
   function stopTrackingJobSubmission(candidate: JobCreateWorkflow) {
     if (candidate.tag !== "unconfirmed" || readJobCreate() !== candidate) return;
-    signedRequestLifetimes.cancel("job-create-observation");
+    signedRequests.cancel("job-create-observation");
     jobCreateController.cancelObservation();
     jobCreateController.stopTracking(candidate);
   }
@@ -3423,8 +3279,8 @@ export function NmrWorkspace({
       readJobCreate() !== candidate
     ) return;
     const nextIdentity = ports.createJobSubmissionIdentity();
-    signedRequestLifetimes.cancel("job-create");
-    signedRequestLifetimes.cancel("job-create-observation");
+    signedRequests.cancel("job-create");
+    signedRequests.cancel("job-create-observation");
     jobCreateController.cancelObservation();
     jobCreateController.startDifferent(candidate, nextIdentity);
   }
@@ -6369,21 +6225,6 @@ function authenticationVerificationStateFromResult(
     httpStatus: result.httpStatus,
     title: redactText(problemSummary(result.problem), secrets)
   };
-}
-
-function developerSnapshotFromSignedRead<Owner extends ReadDeveloperOwner>(
-  request: SignedRequestRun<Owner>,
-  signed: SignedBodylessContext<"GET">,
-  sensitiveQueryNames: readonly string[] = []
-): DeveloperSnapshot<Owner> {
-  return developerRequestSnapshot({
-    owner: request.lease.owner,
-    method: signed.signedRequest.method,
-    url: signed.signedRequest.url,
-    headers: signed.signedRequest.headers,
-    secrets: signed.renderSecrets,
-    sensitiveQueryNames
-  });
 }
 
 function discoveryFailureFromResult(
