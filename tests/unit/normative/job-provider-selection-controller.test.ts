@@ -7,12 +7,12 @@ import {
   type JobProviderSelectionControllerState
 } from "../../../src/features/workspace/job-provider-selection-controller";
 import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
-import { projectRef, providerRef } from "../helpers/public-api-refs";
+import { principalRef, projectRef, providerRef } from "../helpers/public-api-refs";
 
 const SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
-  principalRef: "principal:owner",
+  principalRef: principalRef("principal:owner"),
   projectRef: projectRef("project:alpha"),
   jobRef: requireJobRef("Test Job", "job:first")
 } satisfies JobRequestScope;

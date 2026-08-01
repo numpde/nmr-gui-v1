@@ -1,4 +1,4 @@
-import { projectRef } from "../helpers/public-api-refs";
+import { principalRef, projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it } from "vitest";
 
 import type { JobListItem } from "../../../src/api/job-list";
@@ -25,7 +25,7 @@ import { testJobSpecification } from "../helpers/job-specification";
 const scope = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
-  principalRef: "principal:owner",
+  principalRef: principalRef("principal:owner"),
   projectRef: projectRef("project:one")
 } as const;
 

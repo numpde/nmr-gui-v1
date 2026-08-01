@@ -14,6 +14,10 @@ import {
   isJobCancellationOperationRef,
   type JobCancellationOperationRef
 } from "../../../src/api/job-cancellation-operation-ref";
+import {
+  isPrincipalRef,
+  type PrincipalRef
+} from "../../../src/api/principal-ref";
 import { isProjectRef, type ProjectRef } from "../../../src/api/project-ref";
 import { isProviderRef, type ProviderRef } from "../../../src/api/provider-ref";
 
@@ -43,6 +47,13 @@ export function jobCancellationOperationRef(
 ): JobCancellationOperationRef {
   if (!isJobCancellationOperationRef(value)) {
     throw new Error("Invalid test JobCancellationOperationRef fixture.");
+  }
+  return value;
+}
+
+export function principalRef(value: unknown): PrincipalRef {
+  if (!isPrincipalRef(value)) {
+    throw new Error("Invalid test PrincipalRef fixture.");
   }
   return value;
 }

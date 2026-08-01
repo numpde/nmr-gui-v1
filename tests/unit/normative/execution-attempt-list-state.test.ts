@@ -11,12 +11,12 @@ import {
   executionAttemptPageTarget
 } from "../../../src/features/workspace/execution-attempt-list-state";
 import { testExecutionAttemptListCursor } from "../helpers/list-cursor-token";
-import { projectRef, providerRef } from "../helpers/public-api-refs";
+import { principalRef, projectRef, providerRef } from "../helpers/public-api-refs";
 
 const SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 2,
-  principalRef: "principal:operator",
+  principalRef: principalRef("principal:operator"),
   projectRef: projectRef("project:alpha"),
   jobRef: requireJobRef("test Job reference", "job:one")
 } satisfies JobRequestScope;

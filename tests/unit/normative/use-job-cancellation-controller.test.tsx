@@ -12,11 +12,11 @@ import {
   useBoundJobCancellationController,
   useJobCancellationController
 } from "../../../src/features/workspace/use-job-cancellation-controller";
-import { projectRef } from "../helpers/public-api-refs";
+import { principalRef, projectRef } from "../helpers/public-api-refs";
 
 const INVALID: JobCancellationState = Object.freeze({
   status: "invalid",
-  actorRef: "principal:one",
+  actorRef: principalRef("principal:one"),
   jobRef: requireJobRef("test Job reference", "job:one"),
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,

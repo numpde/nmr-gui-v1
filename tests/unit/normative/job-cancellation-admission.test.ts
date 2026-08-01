@@ -1,4 +1,4 @@
-import { analysisKindRef, projectRef } from "../helpers/public-api-refs";
+import { analysisKindRef, principalRef, projectRef } from "../helpers/public-api-refs";
 import { describe, expect, it } from "vitest";
 
 import { requireJobRef } from "../../../src/api/job-ref";
@@ -31,7 +31,7 @@ const OTHER_JOB_REF = requireJobRef("test Job", "job:other");
 const SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
-  principalRef: "principal:owner",
+  principalRef: principalRef("principal:owner"),
   projectRef: projectRef("project:alpha")
 } satisfies ProjectRequestScope;
 const FINGERPRINT = requireSha256Fingerprint(
@@ -226,7 +226,7 @@ describe("Job-cancellation admission", () => {
     });
     expect(currentJobCancellationRetryBlock(authority({
       cancellation,
-      actorRef: "principal:other"
+      actorRef: principalRef("principal:other")
     }))).toBe("actor");
     expect(currentJobCancellationRetryBlock(authority({
       cancellation,

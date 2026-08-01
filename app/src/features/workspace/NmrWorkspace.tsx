@@ -3613,7 +3613,7 @@ function WorkspaceControls({
 }: {
   signingReadiness: SigningReadiness;
   signingCredential: ApiSigningCredential | null;
-  currentPrincipalRef: string | null;
+  currentPrincipalRef: PrincipalRef | null;
   currentProjectScope: ProjectRequestScope | undefined;
   currentJobScope: JobRequestScope | undefined;
   projectDiscovery: ProjectDiscoveryState;
@@ -4819,7 +4819,7 @@ function JobLifecyclePanels({
   confirmationAllowed: boolean;
   retryBlock: JobCancellationRetryBlock | null;
   currentApiOrigin: string;
-  currentPrincipalRef: string | null;
+  currentPrincipalRef: PrincipalRef | null;
   cancellationLifecycleCancelled: boolean;
   credentialImportOpen: boolean;
   onBegin: (target: JobCancellationTarget) => void;

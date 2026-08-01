@@ -6,14 +6,14 @@ import {
   type AnalysisProviderReadAttempt
 } from "../../../src/features/workspace/analysis-provider-controller";
 import type { AnalysisProviderRequestScope } from "../../../src/features/workspace/analysis-provider-request-scope";
-import { analysisKindRef, projectRef, providerRef } from "../helpers/public-api-refs";
+import { analysisKindRef, principalRef, projectRef, providerRef } from "../helpers/public-api-refs";
 import { refreshTarget } from "../../../src/features/workspace/page-target";
 import { testAnalysisProviderListCursor } from "../helpers/list-cursor-token";
 
 const SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
-  principalRef: "principal:owner",
+  principalRef: principalRef("principal:owner"),
   projectRef: projectRef("project:alpha"),
   analysisKindRef: analysisKindRef("predict")
 } satisfies AnalysisProviderRequestScope;
@@ -102,7 +102,7 @@ describe("AnalysisProviderController", () => {
     for (const drifted of [
       { ...SCOPE, apiOrigin: "https://other.example.test" },
       { ...SCOPE, credentialRevision: 2 },
-      { ...SCOPE, principalRef: "principal:other" },
+      { ...SCOPE, principalRef: principalRef("principal:other") },
       { ...SCOPE, projectRef: projectRef("project:other") },
       { ...SCOPE, analysisKindRef: analysisKindRef("other") }
     ]) {

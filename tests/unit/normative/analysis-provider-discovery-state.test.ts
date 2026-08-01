@@ -18,6 +18,7 @@ import type { ProjectRequestScope } from "../../../src/features/workspace/projec
 import { testAnalysisProviderListCursor } from "../helpers/list-cursor-token";
 import {
   analysisKindRef,
+  principalRef,
   projectRef,
   providerRef
 } from "../helpers/public-api-refs";
@@ -25,7 +26,7 @@ import {
 const PROJECT_SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
-  principalRef: "principal:owner",
+  principalRef: principalRef("principal:owner"),
   projectRef: projectRef("project:alpha")
 } satisfies ProjectRequestScope;
 const KIND = analysisKindRef("predict");
@@ -69,7 +70,7 @@ describe("analysis-provider discovery state", () => {
     for (const drift of [
       { apiOrigin: "https://other.example.test" },
       { credentialRevision: 2 },
-      { principalRef: "principal:other" },
+      { principalRef: principalRef("principal:other") },
       { projectRef: projectRef("project:other") }
     ]) {
       expect(admittedAnalysisProviderRequestScope(

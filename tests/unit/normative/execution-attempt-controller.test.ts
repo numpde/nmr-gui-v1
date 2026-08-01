@@ -8,13 +8,13 @@ import {
 } from "../../../src/features/workspace/execution-attempt-controller";
 import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
 import { pageTarget, refreshTarget } from "../../../src/features/workspace/page-target";
-import { projectRef, providerRef } from "../helpers/public-api-refs";
+import { principalRef, projectRef, providerRef } from "../helpers/public-api-refs";
 import { testExecutionAttemptListCursor } from "../helpers/list-cursor-token";
 
 const scope = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 2,
-  principalRef: "principal:operator",
+  principalRef: principalRef("principal:operator"),
   projectRef: projectRef("project:alpha"),
   jobRef: requireJobRef("test Job", "job:one")
 } satisfies JobRequestScope;

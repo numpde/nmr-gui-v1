@@ -1,6 +1,7 @@
 import {
   analysisResultRef,
   executionAttemptRef,
+  principalRef,
   projectRef,
   providerRef
 } from "../helpers/public-api-refs";
@@ -37,7 +38,7 @@ import { testCanonicalBase64 } from "../helpers/canonical-base64";
 const PROJECT_SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 3,
-  principalRef: "principal:owner",
+  principalRef: principalRef("principal:owner"),
   projectRef: projectRef("project:alpha")
 } satisfies ProjectRequestScope;
 const JOB_REF = requireJobRef("test Job", "job:one");

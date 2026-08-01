@@ -4,6 +4,7 @@ import type {
 } from "../../api/job-cancellation";
 import type { JobRef } from "../../api/job-ref";
 import type { JobSnapshot } from "../../api/job-snapshot";
+import type { PrincipalRef } from "../../api/principal-ref";
 import {
   createPublishedStateController,
   type PublishedStateController
@@ -17,7 +18,7 @@ import {
 import type { SelectedJobState } from "./selected-job-state";
 
 export type JobCancellationAttempt = Readonly<{
-  actorRef: string;
+  actorRef: PrincipalRef;
   jobRef: JobRef;
   apiOrigin: string;
   credentialRevision: number;
@@ -358,7 +359,7 @@ export function stopTrackingJobCancellation(
 export function resumeTrackingJobCancellation(
   state: JobCancellationState,
   apiOrigin: string,
-  actorRef: string | null
+  actorRef: PrincipalRef | null
 ): JobCancellationState {
   if (
     state.status !== "not-tracked" ||
@@ -441,7 +442,7 @@ export function resetJobCancellationForContextChange(
 
 export function jobCancellationActorMatches(
   state: JobCancellationState,
-  actorRef: string | null
+  actorRef: PrincipalRef | null
 ): boolean {
   return jobCancellationAttempt(state)?.actorRef === actorRef;
 }
@@ -450,7 +451,7 @@ export function jobCancellationRetryBlock(
   attempt: JobCancellationAttempt,
   context: Readonly<{
     apiOrigin: string;
-    actorRef: string | null;
+    actorRef: PrincipalRef | null;
     projectRef: ProjectRequestScope["projectRef"] | null;
     credentialImportOpen: boolean;
     credentialReady: boolean;
@@ -498,7 +499,7 @@ export type JobCancellationTarget = Readonly<{
 
 export type JobCancellationContext = Readonly<{
   apiOrigin: string;
-  actorRef: string | null;
+  actorRef: PrincipalRef | null;
   scope: ProjectRequestScope | undefined;
   selectedJob: SelectedJobState;
   credentialReady: boolean;
