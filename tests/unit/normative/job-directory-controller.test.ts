@@ -136,6 +136,106 @@ describe("Job-directory controller", () => {
     expect(controller.ownsListRead(second)).toBe(true);
   });
 
+  it("preserves detail authority when a full refresh only retains selection", () => {
+    const selected = selectJobSnapshot(scope, job())!;
+    const controller = createJobDirectoryController({
+      ...listState([selected.snapshot]),
+      selected
+    });
+    const detailAttempt = controller.beginDetailRead(selected)!;
+
+    controller.beginListRead(scope, refreshTarget(scope));
+
+    expect(controller.read().selected?.observation).toBe("retained");
+    expect(controller.ownsDetailRead(detailAttempt)).toBe(true);
+  });
+
+  it("allows detail success after a failed full refresh", () => {
+    const selected = selectJobSnapshot(scope, job())!;
+    const controller = createJobDirectoryController({
+      ...listState([selected.snapshot]),
+      selected
+    });
+    const detailAttempt = controller.beginDetailRead(selected)!;
+    const listAttempt = controller.beginListRead(
+      scope,
+      refreshTarget(scope)
+    )!;
+
+    controller.completeListRead(listAttempt, {
+      status: "network-error",
+      message: "offline"
+    });
+
+    expect(controller.ownsDetailRead(detailAttempt)).toBe(true);
+    expect(controller.recordDetailSuccess(
+      detailAttempt,
+      detail(selected.snapshot)
+    )?.rejection).toBeNull();
+    expect(controller.read().selected?.specification).toBeDefined();
+    expect(controller.read().detailRead).toEqual({ status: "idle" });
+  });
+
+  it("uses the same authority for detail failure settlement", () => {
+    const selected = selectJobSnapshot(scope, job())!;
+    const retainedController = createJobDirectoryController({
+      ...listState([selected.snapshot]),
+      selected
+    });
+    const retainedAttempt = retainedController.beginDetailRead(selected)!;
+    retainedController.beginListRead(scope, refreshTarget(scope));
+    expect(retainedController.recordDetailFailure(
+      retainedAttempt,
+      "offline"
+    )).toMatchObject({ status: "error", message: "offline" });
+
+    const replacedController = createJobDirectoryController({
+      ...listState([selected.snapshot]),
+      selected
+    });
+    const replacedAttempt = replacedController.beginDetailRead(selected)!;
+    replacedController.selectCandidate(selectJobSnapshot(scope, {
+      ...selected.snapshot,
+      description: requireJobDescription("new", "New snapshot")
+    }));
+    expect(replacedController.recordDetailFailure(
+      replacedAttempt,
+      "stale"
+    )).toBeUndefined();
+  });
+
+  it("invalidates obsolete detail settlement after list snapshot refresh", () => {
+    const selected = selectJobSnapshot(scope, job())!;
+    const controller = createJobDirectoryController({
+      ...listState([selected.snapshot]),
+      selected
+    });
+    const detailAttempt = controller.beginDetailRead(selected)!;
+    const listAttempt = controller.beginListRead(
+      scope,
+      refreshTarget(scope)
+    )!;
+    const refreshed = {
+      ...selected.snapshot,
+      description: requireJobDescription("refreshed", "Refreshed snapshot")
+    };
+
+    controller.completeListRead(listAttempt, {
+      status: "success",
+      httpStatus: 200,
+      response: list([refreshed])
+    });
+
+    expect(controller.read().detailRead).toEqual({ status: "idle" });
+    expect(controller.ownsDetailRead(detailAttempt)).toBe(false);
+    expect(controller.recordDetailSuccess(
+      detailAttempt,
+      detail(selected.snapshot)
+    )).toBeUndefined();
+    expect(controller.recordDetailFailure(detailAttempt, "stale"))
+      .toBeUndefined();
+  });
+
   it("settles coherent wrappers from running-state evidence only", () => {
     const retained = job();
     const foreign = job({
@@ -284,6 +384,7 @@ describe("Job-directory controller", () => {
     const attempt = controller.beginDetailRead(selected)!;
     let notifications = 0;
     controller.subscribe(() => notifications++);
+    expect(controller.ownsDetailRead(attempt)).toBe(true);
 
     const settlement = controller.recordDetailSuccess(attempt, detail(
       selected.snapshot
@@ -292,6 +393,14 @@ describe("Job-directory controller", () => {
     expect(settlement?.rejection).toBeNull();
     expect(controller.read().selected?.specification).toBeDefined();
     expect(controller.read().detailRead).toEqual({ status: "idle" });
+    expect(notifications).toBe(1);
+    expect(controller.ownsDetailRead(attempt)).toBe(false);
+    expect(controller.recordDetailSuccess(
+      attempt,
+      detail(selected.snapshot)
+    )).toBeUndefined();
+    expect(controller.recordDetailFailure(attempt, "duplicate"))
+      .toBeUndefined();
     expect(notifications).toBe(1);
   });
 
