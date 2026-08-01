@@ -220,6 +220,18 @@ describe("AnalysisResult controller", () => {
     expect(notifications).toBe(0);
   });
 
+  it("rejects a forged result attempt with the same running state", () => {
+    const controller = createAnalysisResultController(successfulState());
+    const attempt = controller.beginResultRead(scope, { scope, item })!;
+    const forged = Object.freeze({
+      ...attempt,
+      scope: { ...scope, credentialRevision: scope.credentialRevision + 1 }
+    });
+
+    expect(controller.completeResultRead(forged, readResult())).toBeUndefined();
+    expect(controller.ownsResultRead(attempt)).toBe(true);
+  });
+
   it("reports mismatched result metadata as malformed response", () => {
     const controller = createAnalysisResultController(successfulState());
     const attempt = controller.beginResultRead(scope, { scope, item })!;

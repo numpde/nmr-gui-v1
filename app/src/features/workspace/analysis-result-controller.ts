@@ -103,6 +103,8 @@ export function createAnalysisResultController(
   initial: AnalysisResultControllerState = initialState
 ): AnalysisResultController {
   const state = createPublishedStateController(initial);
+  let activeListAttempt: AnalysisResultListAttempt | undefined;
+  let activeResultAttempt: AnalysisResultReadAttempt | undefined;
 
   const revise = <Result>(
     operation: (current: AnalysisResultControllerState) => Readonly<{
@@ -122,7 +124,8 @@ export function createAnalysisResultController(
   const beginListRead = (
     scope: JobRequestScope,
     target: AnalysisResultListReadTarget
-  ) => revise<AnalysisResultListStart>((current) => {
+  ): AnalysisResultListStart | undefined => {
+    const started = revise<AnalysisResultListStart>((current) => {
     const admitted = admitReadTarget(
       analysisResultPageTarget(current.list),
       scope,
@@ -160,10 +163,15 @@ export function createAnalysisResultController(
       }),
       result: Object.freeze({ attempt, resultReadInvalidated })
     };
-  });
+    });
+    if (started === undefined) return undefined;
+    activeListAttempt = started.attempt;
+    if (started.resultReadInvalidated) activeResultAttempt = undefined;
+    return started;
+  };
 
   const ownsListRead = (attempt: AnalysisResultListAttempt) =>
-    state.read().list === attempt.running;
+    activeListAttempt === attempt && state.read().list === attempt.running;
 
   const completeListRead = (
     attempt: AnalysisResultListAttempt,
@@ -171,7 +179,10 @@ export function createAnalysisResultController(
       | Extract<JobAnalysisResultListResult, { status: "success" }>
       | Readonly<{ status: "error"; message: string }>
   ) => revise<AnalysisResultListSettlement>((current) => {
-    if (current.list !== attempt.running) return { state: current };
+    if (
+      activeListAttempt !== attempt ||
+      current.list !== attempt.running
+    ) return { state: current };
     const update = analysisResultListUpdateFromResult(
       result,
       attempt.scope,
@@ -183,7 +194,7 @@ export function createAnalysisResultController(
       current.read.status !== "idle" &&
       (attempt.loadingCursor === undefined ||
         update.rejection?.cause === "aggregation-conflict");
-    return {
+    const next = {
       state: Object.freeze({
         list: update.state,
         read: shouldInvalidateRead ? { status: "idle" as const } : current.read
@@ -193,12 +204,14 @@ export function createAnalysisResultController(
         resultReadInvalidated: shouldInvalidateRead
       })
     };
+    return next;
   });
 
   const beginResultRead = (
     currentScope: JobRequestScope,
     candidate: AnalysisResultReadTarget
-  ) => revise<AnalysisResultReadAttempt>((current) => {
+  ): AnalysisResultReadAttempt | undefined => {
+    const started = revise<AnalysisResultReadAttempt>((current) => {
     const admitted = admitAnalysisResultRead(
       current.list,
       currentScope,
@@ -216,11 +229,14 @@ export function createAnalysisResultController(
       state: Object.freeze({ ...current, read: running }),
       result: attempt
     };
-  });
+    });
+    if (started !== undefined) activeResultAttempt = started;
+    return started;
+  };
 
   const ownsResultRead = (attempt: AnalysisResultReadAttempt) => {
     const current = state.read();
-    return current.read === attempt.running;
+    return activeResultAttempt === attempt && current.read === attempt.running;
   };
 
   const completeResultRead = (
@@ -229,19 +245,25 @@ export function createAnalysisResultController(
       | Extract<JobAnalysisResultReadResult, { status: "success" }>
       | Readonly<{ status: "error"; message: string }>
   ) => revise<AnalysisResultReadSettlement>((current) => {
-    if (current.read !== attempt.running) return { state: current };
+    if (
+      activeResultAttempt !== attempt ||
+      current.read !== attempt.running
+    ) return { state: current };
     const update = analysisResultReadStateFromResult(
       result,
       attempt.scope,
       attempt.item
     );
-    return {
+    const next = {
       state: Object.freeze({ ...current, read: update.state }),
       result: Object.freeze({ rejection: update.rejection })
     };
+    return next;
   });
 
   const reset = () => {
+    activeListAttempt = undefined;
+    activeResultAttempt = undefined;
     const next = Object.freeze(initialState);
     state.revise(() => next);
     return next;
