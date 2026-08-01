@@ -290,22 +290,21 @@ import {
   type ProjectRequestScope
 } from "./project-request-scope";
 import {
-  credentialRequestScope,
-  sameCredentialRequestScope
+  credentialRequestScope
 } from "./credential-request-scope";
 import {
-  admitProjectSelection,
-  projectDiscoveryUpdateFromResult,
   projectDiscoveryRefreshRunning,
-  projectItemsForScope,
   projectPageTarget,
   projectSelectionTarget,
-  runningProjectDiscovery,
   type ProjectDiscoveryState,
   type ProjectPageTarget,
   type ProjectReadTarget,
   type ProjectSelectionTarget
 } from "./project-discovery-state";
+import {
+  type ProjectDirectorySelectionChange
+} from "./project-directory-controller";
+import { useProjectDirectoryController } from "./use-project-directory-controller";
 import {
   type SignedBodylessContext,
   type SignedRequestRun
@@ -496,10 +495,14 @@ export function NmrWorkspace({
     publish: publishAuthenticationVerification
   } = usePublishedState<AuthenticationVerificationState>({ status: "idle" });
   const {
-    state: projectDiscovery,
-    read: readProjectDiscovery,
-    publish: publishProjectDiscovery
-  } = usePublishedState<ProjectDiscoveryState>({ status: "idle" });
+    state: projectDirectory,
+    controller: projectDirectoryController
+  } = useProjectDirectoryController();
+  const {
+    discovery: projectDiscovery,
+    selection: projectSelection
+  } = projectDirectory;
+  const readProjectDiscovery = () => projectDirectoryController.read().discovery;
   const {
     state: analysisKindDiscovery,
     read: readAnalysisKindDiscovery,
@@ -510,11 +513,7 @@ export function NmrWorkspace({
     read: readAnalysisProviderDiscovery,
     publish: publishAnalysisProviderDiscovery
   } = usePublishedState<AnalysisProviderDiscoveryState>({ status: "idle" });
-  const {
-    state: projectSelection,
-    read: readProjectSelection,
-    publish: publishProjectSelection
-  } = usePublishedState<ProjectSelectionTarget | undefined>(undefined);
+  const readProjectSelection = () => projectDirectoryController.read().selection;
   const projectRef = projectSelection?.selection ?? null;
   function readCurrentCredentialScope() {
     const currentCredential = readCredentialContext();
@@ -752,10 +751,9 @@ export function NmrWorkspace({
   ) {
     signedRequests.cancelAll();
     publishAuthenticationVerification({ status: "idle" });
-    publishProjectDiscovery({ status: "idle" });
+    projectDirectoryController.reset();
     publishAnalysisKindDiscovery({ status: "idle" });
     publishAnalysisProviderDiscovery({ status: "idle" });
-    publishProjectSelection(undefined);
     jobDirectoryController.reset();
     jobProviderSelectionController.resetForContext(reason);
     jobDescriptionUpdateController.resetForContext(reason);
@@ -797,24 +795,23 @@ export function NmrWorkspace({
     };
   }, []);
 
-  function applyProjectSelection(target: ProjectSelectionTarget) {
-    const currentTarget = readProjectSelection();
-    if (
-      currentTarget !== undefined &&
-      currentTarget.selection === target.selection &&
-      sameCredentialRequestScope(currentTarget.scope, target.scope)
-    ) {
-      return;
-    }
+  function projectSelectionChangeAllowed(): boolean {
     if (
       !jobCreateCanChangeScope(readJobCreate()) ||
       jobCancellationLocksProjectScope(readJobCancellation()) ||
       jobDescriptionUpdateLocksContext(readJobDescriptionUpdate()) ||
       jobProviderSelectionMutationLocksContext(readJobProviderSelection())
     ) {
-      return;
+      return false;
     }
-    const nextProjectRef = target.selection;
+    return true;
+  }
+
+  function applyProjectDirectorySelection(
+    change: ProjectDirectorySelectionChange
+  ) {
+    if (!change.changed) return;
+    const nextProjectRef = change.current?.selection ?? null;
     signedRequests.cancelMany([
       "job-list",
       "job-read",
@@ -838,7 +835,6 @@ export function NmrWorkspace({
     );
     publishAnalysisKindDiscovery({ status: "idle" });
     publishAnalysisProviderDiscovery({ status: "idle" });
-    publishProjectSelection(target);
     jobCreateController.editDraft(
       { analysisKindRef: null },
       ports.createJobSubmissionIdentity
@@ -853,14 +849,11 @@ export function NmrWorkspace({
   }
 
   function selectDiscoveredProject(target: ProjectSelectionTarget) {
+    if (!projectSelectionChangeAllowed()) return;
     const scope = readCurrentCredentialScope();
     if (scope === undefined) return;
-    const admitted = admitProjectSelection(
-      readProjectDiscovery(),
-      scope,
-      target
-    );
-    if (admitted !== undefined) applyProjectSelection(admitted);
+    const change = projectDirectoryController.select(scope, target);
+    if (change !== undefined) applyProjectDirectorySelection(change);
   }
 
   function applyAnalysisKindRef(nextAnalysisKindRef: AnalysisKindRef | null) {
@@ -1207,28 +1200,13 @@ export function NmrWorkspace({
       return;
     }
     const credential = currentCredential.credential;
-    const currentDiscovery = readProjectDiscovery();
-    const admitted = admitReadTarget(
-      projectPageTarget(currentDiscovery),
-      scope,
-      target,
-      currentDiscovery.status === "running",
-      sameCredentialRequestScope
-    );
-    if (admitted === undefined) return;
-    const cursor = admitted.kind === "continuation"
-      ? admitted.cursor
-      : undefined;
-    const cursorHistory = admitted.kind === "continuation"
-      ? admitted.consumedCursors
-      : [];
-    const previousProjects = projectItemsForScope(currentDiscovery, scope);
+    const attempt = projectDirectoryController.beginRead(scope, target);
+    if (attempt === undefined) return;
+    const cursor = attempt.loadingCursor;
     const request = signedRequests.begin("project-list");
-    publishProjectDiscovery(
-      runningProjectDiscovery(scope, previousProjects, cursorHistory, cursor)
-    );
     await signedRequests.executeRead({
       request,
+      ownsRequest: () => projectDirectoryController.ownsRead(attempt),
       prepare: () => {
         const url = buildProjectListUrl(apiClientRef.current, {
           limit: PROJECT_LIST_MAX_ITEMS,
@@ -1248,68 +1226,42 @@ export function NmrWorkspace({
         signal
       }),
       accept: (result, signed) => {
-        const update = projectDiscoveryUpdateFromResult(
+        const settlement = projectDirectoryController.completeRead(
+          attempt,
           result.status === "success"
             ? result
             : discoveryFailureFromResult(result, signed.renderSecrets),
-          scope,
-          previousProjects,
-          cursorHistory,
-          cursor
-        );
-        const nextDiscovery = update.state;
-        publishProjectDiscovery(nextDiscovery);
-        const currentProjectSelection = readProjectSelection();
-        const soleProject = nextDiscovery.status === "success"
-          ? soleItemWhenComplete(
-              nextDiscovery.projects,
-              nextDiscovery.nextCursor === null
-            )
-          : undefined;
-        if (
-          soleProject !== undefined &&
-          currentProjectSelection === undefined
-        ) {
-          const target = projectSelectionTarget(
-            nextDiscovery,
-            soleProject.projectRef
-          );
-          if (target !== undefined) {
-            applyProjectSelection(target);
+          {
+            allowAutomaticSelectionChange: projectSelectionChangeAllowed()
           }
+        );
+        if (settlement === undefined) {
+          throw new Error("Project-list settlement lost its active read attempt.");
         }
-        if (
-          nextDiscovery.status === "success" &&
-          nextDiscovery.nextCursor === null &&
-          currentProjectSelection?.selection != null &&
-          sameCredentialRequestScope(currentProjectSelection.scope, scope) &&
-          !nextDiscovery.projects.some(
-            (project) => project.projectRef === currentProjectSelection.selection
-          )
-        ) {
-          applyProjectSelection({ scope, selection: null });
-        }
+        applyProjectDirectorySelection(settlement.selection);
         return developerSnapshotFromReadUpdate(
           result,
-          update.rejection,
+          settlement.rejection,
           signed.renderSecrets
         );
       },
       fail: (phase) => {
-        publishProjectDiscovery(
-          projectDiscoveryUpdateFromResult(
-            {
-              status: "invalid",
-              message: phase === "preparation"
-                ? "Project list could not be signed."
-                : "Project list could not be loaded."
-            },
-            scope,
-            previousProjects,
-            cursorHistory,
-            cursor
-          ).state
+        const settlement = projectDirectoryController.completeRead(
+          attempt,
+          {
+            status: "invalid",
+            message: phase === "preparation"
+              ? "Project list could not be signed."
+              : "Project list could not be loaded."
+          },
+          {
+            allowAutomaticSelectionChange: projectSelectionChangeAllowed()
+          }
         );
+        if (settlement === undefined) {
+          throw new Error("Project-list failure lost its active read attempt.");
+        }
+        applyProjectDirectorySelection(settlement.selection);
       }
     });
   }
