@@ -26,10 +26,7 @@ import {
   type AuthenticationVerificationResult
 } from "../../api/authentication-verification";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
-import {
-  requirePrincipalRef,
-  type PrincipalRef
-} from "../../api/principal-ref";
+import type { PrincipalRef } from "../../api/principal-ref";
 import { createApiClient } from "../../api/client";
 import { assertSignedRequestApiOrigin } from "../../api/signed-fetch-transport";
 import {
@@ -77,16 +74,18 @@ import {
 } from "./job-cancellation-controller";
 import { useJobCancellationController } from "./use-job-cancellation-controller";
 import {
-  cancelCredentialImportWorkflow,
-  completeCredentialImport,
+  credentialImportDraftForSubmission,
   credentialImportIsOpen,
-  editCredentialImportDraft,
-  failCredentialImport,
-  openCredentialImport,
-  rejectCredentialImportDraft,
-  startCredentialImport,
-  type CredentialImportWorkflow
 } from "./credential-import-workflow";
+import {
+  credentialSessionRequestScope,
+  type AdmittedSigningCredential,
+  type CredentialImportAttempt,
+  type CredentialSessionChange
+} from "./credential-session-controller";
+import {
+  useCredentialSessionController
+} from "./use-credential-session-controller";
 import {
   useCredentialPersistence,
   type CredentialPersistenceState
@@ -286,9 +285,6 @@ import {
   type ProjectRequestScope
 } from "./project-request-scope";
 import {
-  credentialRequestScope
-} from "./credential-request-scope";
-import {
   projectDiscoveryRefreshRunning,
   projectPageTarget,
   projectSelectionTarget,
@@ -407,22 +403,6 @@ type AuthenticationVerificationState =
   | { status: "timeout"; message: string }
   | { status: "network-error"; message: string };
 
-function credentialImportDraftForSubmission(
-  workflow: CredentialImportWorkflow
-): string | undefined {
-  if (
-    workflow.status !== "editing" ||
-    workflow.error !== undefined ||
-    workflow.draft === ""
-  ) return undefined;
-  return workflow.draft;
-}
-
-type ApiSigningCredential = Readonly<
-  Omit<ImportedSigningCredential, "principalRef"> & {
-    principalRef: PrincipalRef;
-  }
->;
 type SignedJsonBodyContext<Method extends "PATCH" | "POST" | "PUT"> = {
   signedRequest: Rfc9421SignedRequest<Method, string>;
   renderSecrets: string[];
@@ -445,21 +425,17 @@ export function NmrWorkspace({
   );
   const apiClientRef = useRef(apiClient);
   const {
-    state: credentialContext,
-    read: readCredentialContext,
-    revise: reviseCredentialContext
-  } = usePublishedState({
-    credential: null as ApiSigningCredential | null,
-    revision: 0
-  });
-  const { credential, revision: credentialRevision } = credentialContext;
+    state: credentialSession,
+    controller: credentialSessionController
+  } = useCredentialSessionController();
   const {
-    state: credentialImport,
-    read: readCredentialImport,
-    publish: publishCredentialImport
-  } = usePublishedState<CredentialImportWorkflow>(
-    openCredentialImport
-  );
+    credential,
+    revision: credentialRevision,
+    importWorkflow: credentialImport
+  } = credentialSession;
+  function readCredentialSession() {
+    return credentialSessionController.read();
+  }
   const credentialImportOpen = credentialImportIsOpen(credentialImport);
   const importing = credentialImport.status === "importing";
   const credentialJsonDraft = credentialImport.status === "closed"
@@ -469,7 +445,7 @@ export function NmrWorkspace({
     ? credentialImport.error ?? null
     : null;
   function readCredentialImportOpen() {
-    return credentialImportIsOpen(readCredentialImport());
+    return credentialSessionController.importIsOpen();
   }
   const fileInputRef = useRef<HTMLInputElement>(null);
   const fileReadAbortController = useRef<AbortController | null>(null);
@@ -503,11 +479,8 @@ export function NmrWorkspace({
   const readProjectSelection = () => projectDirectoryController.read().selection;
   const projectRef = projectSelection?.selection ?? null;
   function readCurrentCredentialScope() {
-    const currentCredential = readCredentialContext();
-    return credentialRequestScope(
-      apiClientRef.current.origin,
-      currentCredential.revision,
-      currentCredential.credential?.principalRef
+    return credentialSessionController.requestScope(
+      apiClientRef.current.origin
     );
   }
   function readCurrentProjectScope() {
@@ -565,7 +538,7 @@ export function NmrWorkspace({
   } = useJobCancellationController();
   const readJobCancellation = jobCancellationController.read;
   function readJobCancellationContext(): JobCancellationContext {
-    const currentCredential = readCredentialContext();
+    const currentCredential = readCredentialSession();
     const currentApiOrigin = apiClientRef.current.origin;
     return {
       apiOrigin: currentApiOrigin,
@@ -646,7 +619,6 @@ export function NmrWorkspace({
   function armUnloadRecovery() {
     syncUnloadRecoveryListener(true);
   }
-  const importGeneration = useRef(0);
   const previousApiOrigin = useRef(apiClient.origin);
   // Keep generation guards because abort cannot roll back a mutation accepted by the server.
   // The latest handed-off action by allocation order owns the shared developer details panel;
@@ -715,15 +687,11 @@ export function NmrWorkspace({
 
   const ports = workspacePorts;
 
-  function installCredential(imported: ImportedSigningCredential) {
-    const credential = admitApiSigningCredential(imported);
+  function applyCredentialSessionChange(change: CredentialSessionChange) {
     invalidateSignedResults("credential-change");
-    reviseCredentialContext((current) => ({
-      credential,
-      revision: current.revision + 1
-    }));
-    jobCreateController.ensureIdentity(ports.createJobSubmissionIdentity);
-    return credential;
+    if (change.credential !== null) {
+      jobCreateController.ensureIdentity(ports.createJobSubmissionIdentity);
+    }
   }
 
   const credentialPersistence = useCredentialPersistence({
@@ -731,8 +699,12 @@ export function NmrWorkspace({
     credential,
     store: ports.rememberedSigningCredentialStore,
     onRestore: (remembered) => {
-      installCredential(remembered);
-      publishCredentialImport({ status: "closed" });
+      const change = credentialSessionController.installRestoredCredential(
+        remembered
+      );
+      if (change !== undefined) {
+        applyCredentialSessionChange(change);
+      }
     }
   });
 
@@ -780,8 +752,8 @@ export function NmrWorkspace({
   useEffect(() => {
     return () => {
       signedRequests.cancelAll();
+      credentialSessionController.abandonActiveImport();
       abortActiveRequest(fileReadAbortController);
-      importGeneration.current += 1;
     };
   }, []);
 
@@ -932,126 +904,113 @@ export function NmrWorkspace({
 
   function cancelCredentialImport() {
     if (credentialChangeIsLocked()) return;
-    if (readCredentialImport().status === "closed") return;
-    importGeneration.current += 1;
+    const credentialPresent = readCredentialSession().credential !== null;
     abortActiveRequest(fileReadAbortController);
-    const credentialPresent = readCredentialContext().credential !== null;
-    publishCredentialImport(
-      cancelCredentialImportWorkflow(credentialPresent)
-    );
+    if (credentialSessionController.cancelImport() === undefined) return;
     resetFileInput();
     focusAfterImportRef.current = credentialPresent ? "replace" : "paste";
   }
 
   function beginCredentialImport() {
-    if (
-      credentialChangeIsLocked() ||
-      readCredentialImport().status !== "closed"
-    ) return;
-    publishCredentialImport(openCredentialImport());
+    if (credentialChangeIsLocked()) return;
+    if (credentialSessionController.openImport() === undefined) return;
     resetFileInput();
     focusAfterImportRef.current = "paste";
   }
 
-  function finishCredentialImportFailure(message: string) {
-    publishCredentialImport(failCredentialImport(
-      readCredentialImport(),
-      message
-    ));
+  function finishCredentialImportFailure(
+    attempt: CredentialImportAttempt,
+    message: string
+  ) {
+    if (credentialSessionController.failImport(attempt, message) === undefined) {
+      return;
+    }
     resetFileInput();
     focusAfterImportRef.current = "paste";
   }
 
   async function importCredentialText(
     jsonText: string,
-    expectedGeneration?: number
+    existingAttempt?: CredentialImportAttempt
   ) {
     if (credentialChangeIsLocked()) return;
-    // Manual import supersedes an in-flight browser restore so neither source
-    // can replace the credential selected by the later user action.
-    credentialPersistence.supersedeRestore();
-    const generation = expectedGeneration ?? importGeneration.current + 1;
-    importGeneration.current = generation;
-    publishCredentialImport(startCredentialImport(
-      readCredentialImport(),
-      jsonText
-    ));
+    let attempt: CredentialImportAttempt | undefined;
+    if (existingAttempt === undefined) {
+      credentialPersistence.supersedeRestore();
+      attempt = credentialSessionController.beginImport(jsonText);
+    } else if (credentialSessionController.ownsImport(existingAttempt)) {
+      attempt = credentialSessionController.replaceImportDraft(
+        existingAttempt,
+        jsonText
+      ) === undefined
+        ? undefined
+        : existingAttempt;
+    }
+    if (attempt === undefined) return;
     try {
       if (!clientSigningDocumentFitsByteLimit(jsonText)) {
-        publishCredentialImport(rejectCredentialImportDraft(
-          readCredentialImport(),
+        credentialSessionController.rejectImport(
+          attempt,
           credentialDocumentTooLargeMessage()
-        ));
+        );
         resetFileInput();
         focusAfterImportRef.current = "paste";
         return;
       }
       const imported = await ports.importClientSigningJson(jsonText);
-      if (importGeneration.current !== generation) {
-        return;
-      }
-      const admitted = installCredential(imported);
-      publishCredentialImport(completeCredentialImport(
-        readCredentialImport()
-      ));
+      if (!credentialSessionController.ownsImport(attempt)) return;
+      const change = credentialSessionController.completeImport(
+        attempt,
+        imported
+      );
+      if (change === undefined || change.credential === null) return;
+      applyCredentialSessionChange(change);
       resetFileInput();
       focusAfterImportRef.current = "replace";
-      void credentialPersistence.keepSessionOnly(admitted);
+      void credentialPersistence.keepSessionOnly(change.credential);
     } catch (error) {
-      if (importGeneration.current !== generation) {
-        return;
-      }
-      finishCredentialImportFailure(safeCredentialImportError(error));
+      finishCredentialImportFailure(
+        attempt,
+        safeCredentialImportError(error)
+      );
     }
   }
 
   async function handleCredentialFileChange(
     event: ChangeEvent<HTMLInputElement>
   ) {
-    const currentImport = readCredentialImport();
-    if (
-      credentialChangeIsLocked() ||
-      currentImport.status === "closed"
-    ) return;
+    if (credentialChangeIsLocked()) return;
     const file = event.currentTarget.files?.[0];
-    if (file === undefined) {
-      return;
-    }
-    const generation = importGeneration.current + 1;
-    importGeneration.current = generation;
+    if (file === undefined) return;
+    credentialPersistence.supersedeRestore();
     abortActiveRequest(fileReadAbortController);
     if (file.size > CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES) {
-      publishCredentialImport(rejectCredentialImportDraft(
-        currentImport,
+      credentialSessionController.rejectOpenImport(
         credentialDocumentTooLargeMessage()
-      ));
+      );
       resetFileInput();
       focusAfterImportRef.current = "paste";
       return;
     }
-    publishCredentialImport(startCredentialImport(currentImport, ""));
+    const attempt = credentialSessionController.beginImport("");
+    if (attempt === undefined) return;
     const fileReadController = new AbortController();
     fileReadAbortController.current = fileReadController;
     let jsonText: string;
     try {
       jsonText = await readBlobText(file, fileReadController.signal);
     } catch {
-      if (importGeneration.current !== generation) {
-        return;
-      }
+      if (!credentialSessionController.ownsImport(attempt)) return;
       finishCredentialImportFailure(
+        attempt,
         safeCredentialImportError(new Error("Credential file could not be read."))
       );
       return;
     } finally {
       releaseActiveRequest(fileReadAbortController, fileReadController);
     }
-    if (importGeneration.current !== generation) {
-      return;
-    }
-    // File-read cancellation ends at text handoff; import owns supersession
-    // through the captured generation from this point onward.
-    await importCredentialText(jsonText, generation);
+    if (!credentialSessionController.ownsImport(attempt)) return;
+    await importCredentialText(jsonText, attempt);
   }
 
   function handleCredentialJsonChange(event: ChangeEvent<HTMLTextAreaElement>) {
@@ -1060,20 +1019,15 @@ export function NmrWorkspace({
   }
 
   function updateCredentialJsonDraft(nextValue: string): boolean {
-    const currentImport = readCredentialImport();
+    const currentImport = credentialSessionController.read().importWorkflow;
     if (currentImport.status !== "editing") return false;
     if (!clientSigningDocumentFitsByteLimit(nextValue)) {
-      publishCredentialImport(rejectCredentialImportDraft(
-        currentImport,
+      credentialSessionController.rejectOpenImport(
         credentialDocumentTooLargeMessage()
-      ));
+      );
       return false;
     }
-    publishCredentialImport(editCredentialImportDraft(
-      currentImport,
-      nextValue
-    ));
-    return true;
+    return credentialSessionController.editImportDraft(nextValue) !== undefined;
   }
 
   function handleCredentialJsonPaste(
@@ -1081,7 +1035,7 @@ export function NmrWorkspace({
   ) {
     if (
       credentialChangeIsLocked() ||
-      readCredentialImport().status !== "editing"
+      credentialSessionController.read().importWorkflow.status !== "editing"
     ) return;
     const jsonText = event.clipboardData.getData("text/plain");
     if (jsonText === "") return;
@@ -1092,39 +1046,34 @@ export function NmrWorkspace({
   }
 
   function importCredentialJsonDraft() {
-    const currentImport = readCredentialImport();
-    const draft = credentialImportDraftForSubmission(currentImport);
+    const draft = credentialSessionController.draftForSubmission();
     if (credentialChangeIsLocked() || draft === undefined) return;
     void importCredentialText(draft);
   }
 
   async function forgetCredential() {
-    if (
-      credentialChangeIsLocked() ||
-      readCredentialContext().credential === null
-    ) return;
+    if (credentialChangeIsLocked()) return;
+    const candidate = credentialSessionController.read().credential;
+    if (candidate === null) return;
     // Keep the live credential until durable deletion succeeds; otherwise a
     // reload could restore authority that the UI claimed to have forgotten.
     if (!await credentialPersistence.forget()) return;
-    invalidateSignedResults("credential-change");
-    reviseCredentialContext((current) => ({
-      credential: null,
-      revision: current.revision + 1
-    }));
-    publishCredentialImport(openCredentialImport());
+    const change = credentialSessionController.forgetCredential(candidate);
+    if (change === undefined) return;
+    applyCredentialSessionChange(change);
     resetFileInput();
     focusAfterImportRef.current = "paste";
   }
 
   function rememberCurrentCredential() {
-    const current = readCredentialContext().credential;
+    const current = readCredentialSession().credential;
     if (current === null || credentialChangeIsLocked()) return;
     void credentialPersistence.remember(current);
   }
 
   async function verifyAuthentication() {
     if (readAuthenticationVerification().status === "running") return;
-    const currentCredential = readCredentialContext();
+    const currentCredential = readCredentialSession();
     const currentApiClient = apiClientRef.current;
     if (
       !credentialCanSign(
@@ -1177,7 +1126,7 @@ export function NmrWorkspace({
   }
 
   async function runProjectDiscovery(target: ProjectReadTarget) {
-    const currentCredential = readCredentialContext();
+    const currentCredential = readCredentialSession();
     const scope = readCurrentCredentialScope();
     if (
       !credentialCanSign(currentCredential.credential, apiClientRef.current.origin) ||
@@ -1253,7 +1202,7 @@ export function NmrWorkspace({
   }
 
   async function runAnalysisKindDiscovery(target: AnalysisKindReadTarget) {
-    const { credential: currentCredential } = readCredentialContext();
+    const { credential: currentCredential } = readCredentialSession();
     const scope = readCurrentProjectScope();
     if (scope === undefined) return;
     if (
@@ -1354,7 +1303,7 @@ export function NmrWorkspace({
   async function runAnalysisProviderDiscovery(
     target: AnalysisProviderReadTarget
   ) {
-    const { credential: currentCredential } = readCredentialContext();
+    const { credential: currentCredential } = readCredentialSession();
     const scope = readCurrentAnalysisProviderScope();
     if (
       scope === undefined ||
@@ -1436,7 +1385,7 @@ export function NmrWorkspace({
   }
 
   async function runJobListFromCurrentCredential(target: JobListReadTarget) {
-    const { credential: currentCredential } = readCredentialContext();
+    const { credential: currentCredential } = readCredentialSession();
     const admission = jobListRefreshAdmission(
       readJobList(),
       readJobDescriptionUpdate(),
@@ -1563,7 +1512,7 @@ export function NmrWorkspace({
   }
 
   async function updateSelectedJobDescription(rawDescription: string) {
-    const currentCredential = readCredentialContext();
+    const currentCredential = readCredentialSession();
     const admission = jobDescriptionUpdateStartAdmission({
       credential: currentCredential.credential,
       credentialImportOpen: readCredentialImportOpen(),
@@ -1649,7 +1598,7 @@ export function NmrWorkspace({
       });
       renderSecrets = signed.renderSecrets;
       if (!signedRequests.isCurrent(request)) return;
-      const handoffCredential = readCredentialContext();
+      const handoffCredential = readCredentialSession();
       const handoffScope = readCurrentJobScope();
       if (
         readJobDescriptionUpdate() !== preparing ||
@@ -1860,7 +1809,7 @@ export function NmrWorkspace({
 
   async function readSelectedJobDetails(candidate: SelectedJob) {
     const current = readSelectedJobState();
-    const currentCredential = readCredentialContext().credential;
+    const currentCredential = readCredentialSession().credential;
     const currentScope = readCurrentProjectScope();
     if (
       current === undefined ||
@@ -1940,7 +1889,7 @@ export function NmrWorkspace({
   }
 
   async function readSelectedJobProviderSelection() {
-    const currentCredential = readCredentialContext().credential;
+    const currentCredential = readCredentialSession().credential;
     const scope = readCurrentJobScope();
     if (
       scope === undefined ||
@@ -2024,7 +1973,7 @@ export function NmrWorkspace({
   async function runSelectedJobProviderSelectionUpdate(
     preparing: Extract<JobProviderSelectionWorkflow, { status: "preparing" }>
   ) {
-    const credentialContext = readCredentialContext();
+    const credentialContext = readCredentialSession();
     const credential = credentialContext.credential;
     if (!credentialCanSign(credential, preparing.scope.apiOrigin)) {
       jobProviderSelectionController.recordPreparationFailure(
@@ -2058,7 +2007,7 @@ export function NmrWorkspace({
         ]
       });
       if (!signedRequests.isCurrent(request)) return;
-      const currentCredential = readCredentialContext();
+      const currentCredential = readCredentialSession();
       const currentScope = readCurrentJobScope();
       if (
         currentCredential.credential !== credential ||
@@ -2165,7 +2114,7 @@ export function NmrWorkspace({
   async function cancelJob(
     preparing: JobCancellationPreparing
   ) {
-    const currentCredential = readCredentialContext();
+    const currentCredential = readCredentialSession();
     const credentialForRequest = currentCredential.credential;
     const currentApiClient = apiClientRef.current;
     const credentialReady = credentialCanSign(
@@ -2235,7 +2184,7 @@ export function NmrWorkspace({
         scopeSecrets: [preparing.jobRef]
       });
       if (!signedRequests.isCurrent(request)) return;
-      const handoffCredential = readCredentialContext();
+      const handoffCredential = readCredentialSession();
       const handoffProjectScope = readCurrentProjectScope();
       if (
         jobCancellationController.admitPrepared(
@@ -2390,7 +2339,7 @@ export function NmrWorkspace({
   function resumeTrackingJobCancellation(candidate: JobCancellationState) {
     if (readCredentialImportOpen()) return;
     if (readJobCancellation() !== candidate) return;
-    const currentCredential = readCredentialContext();
+    const currentCredential = readCredentialSession();
     jobCancellationController.transition(resumeTrackingJobCancellationState(
       candidate,
       apiClientRef.current.origin,
@@ -2401,7 +2350,7 @@ export function NmrWorkspace({
   async function runExecutionAttemptListForSelectedJob(
     target: ExecutionAttemptListReadTarget
   ) {
-    const currentCredential = readCredentialContext();
+    const currentCredential = readCredentialSession();
     const scope = readCurrentJobScope();
     const currentApiClient = apiClientRef.current;
     if (
@@ -2490,7 +2439,7 @@ export function NmrWorkspace({
   async function runAnalysisResultListForSelectedJob(
     target: AnalysisResultListReadTarget
   ) {
-    const currentCredential = readCredentialContext();
+    const currentCredential = readCredentialSession();
     const scope = readCurrentJobScope();
     const currentApiClient = apiClientRef.current;
     if (
@@ -2568,7 +2517,7 @@ export function NmrWorkspace({
   async function openAnalysisResult(candidate: AnalysisResultReadTarget) {
     const scope = readCurrentJobScope();
     if (scope === undefined) return;
-    const currentCredential = readCredentialContext();
+    const currentCredential = readCredentialSession();
     const currentApiClient = apiClientRef.current;
     if (
       !credentialCanSign(currentCredential.credential, currentApiClient.origin)
@@ -2652,7 +2601,7 @@ export function NmrWorkspace({
   }
 
   function submitJobCreate(candidate: JobCreateWorkflow) {
-    const currentCredential = readCredentialContext();
+    const currentCredential = readCredentialSession();
     const currentApiClient = apiClientRef.current;
     const liveProjectScope = readCurrentProjectScope();
     const candidateAnalysisKindSelectionAdmitted =
@@ -2711,7 +2660,7 @@ export function NmrWorkspace({
     signing: JobCreateSigningWorkflow
   ) {
     const request = signedRequests.begin("job-create");
-    const credentialContext = readCredentialContext();
+    const credentialContext = readCredentialSession();
     const currentCredential = credentialContext.credential;
     const currentApiClient = apiClientRef.current;
     if (
@@ -2846,7 +2795,7 @@ export function NmrWorkspace({
   }
 
   function currentJobCreateObservationDecision(): JobCreateObservationDecision {
-    const currentCredential = readCredentialContext();
+    const currentCredential = readCredentialSession();
     const currentApiOrigin = apiClientRef.current.origin;
     return jobCreateController.observationDecision({
       apiOrigin: currentApiOrigin,
@@ -2858,7 +2807,7 @@ export function NmrWorkspace({
   }
 
   function currentJobCreateRetryDecision(): JobCreateRetryDecision {
-    const currentCredential = readCredentialContext();
+    const currentCredential = readCredentialSession();
     return jobCreateController.retryDecision({
       apiOrigin: apiClientRef.current.origin,
       actorRef: currentCredential.credential?.principalRef ?? null,
@@ -2870,7 +2819,7 @@ export function NmrWorkspace({
     candidate: JobCreateObservationDecision
   ) {
     const decision = currentJobCreateObservationDecision();
-    const currentCredential = readCredentialContext().credential;
+    const currentCredential = readCredentialSession().credential;
     const currentApiClient = apiClientRef.current;
     if (
       candidate.status !== "ready" ||
@@ -2992,7 +2941,7 @@ export function NmrWorkspace({
   }
 
   function resumeTrackingJobSubmission(candidate: JobCreateWorkflow) {
-    const currentCredential = readCredentialContext().credential;
+    const currentCredential = readCredentialSession().credential;
     if (
       candidate.tag !== "not-tracked" ||
       readJobCreate() !== candidate ||
@@ -3019,10 +2968,9 @@ export function NmrWorkspace({
     credential,
     apiClient.origin
   );
-  const currentCredentialScope = credentialRequestScope(
-    apiClient.origin,
-    credentialRevision,
-    credential?.principalRef
+  const currentCredentialScope = credentialSessionRequestScope(
+    credentialSession,
+    apiClient.origin
   );
   const currentProjectScope = admittedProjectRequestScope(
     currentCredentialScope,
@@ -3513,19 +3461,6 @@ export function NmrWorkspace({
   );
 }
 
-/** Admit auth-owned credential metadata into API request identity. */
-function admitApiSigningCredential(
-  credential: ImportedSigningCredential
-): ApiSigningCredential {
-  return Object.freeze({
-    ...credential,
-    principalRef: requirePrincipalRef(
-      "Imported signing credential principal reference",
-      credential.principalRef
-    )
-  });
-}
-
 function WorkspaceControls({
   signingReadiness,
   signingCredential,
@@ -3612,7 +3547,7 @@ function WorkspaceControls({
   onRunJobCreate,
 }: {
   signingReadiness: SigningReadiness;
-  signingCredential: ApiSigningCredential | null;
+  signingCredential: AdmittedSigningCredential | null;
   currentPrincipalRef: PrincipalRef | null;
   currentProjectScope: ProjectRequestScope | undefined;
   currentJobScope: JobRequestScope | undefined;

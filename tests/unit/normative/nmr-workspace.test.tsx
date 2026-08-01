@@ -835,6 +835,46 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByLabelText("API user signing credential JSON")).toBeTruthy();
   });
 
+  it("lets a newer credential file supersede an older deferred import", async () => {
+    const user = userEvent.setup();
+    const replacementJson = clientSigningJson({
+      credential_ref: "credential:user:other-user:initial",
+      principal_ref: "principal:user:other-user"
+    });
+    const initialCredential = await importClientSigningJsonImpl(CREDENTIAL_JSON);
+    let resolveInitial!: (credential: ImportedSigningCredential) => void;
+    const importClientSigningJson = vi
+      .fn<(jsonText: string) => Promise<ImportedSigningCredential>>()
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        resolveInitial = resolve;
+      }))
+      .mockImplementationOnce(importClientSigningJsonImpl);
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      importClientSigningJson
+    }} />);
+
+    fireEvent.change(screen.getByLabelText("Credential JSON"), {
+      target: { value: CREDENTIAL_JSON }
+    });
+    await user.click(screen.getByRole("button", { name: "Import typed JSON" }));
+    await waitFor(() => expect(importClientSigningJson).toHaveBeenCalledOnce());
+
+    fireEvent.change(screen.getByLabelText(
+      "API user signing credential JSON"
+    ), {
+      target: {
+        files: [new File([replacementJson], "replacement.json")]
+      }
+    });
+    await waitFor(() => expect(importClientSigningJson).toHaveBeenCalledTimes(2));
+    await screen.findByText("principal:user:other-user");
+
+    resolveInitial(initialCredential);
+    await Promise.resolve();
+    expect(screen.queryByText("principal:user:test-user")).toBeNull();
+    expect(screen.getByText("principal:user:other-user")).toBeTruthy();
+  });
+
   it("ignores a pending import completion after unmount", async () => {
     const user = userEvent.setup();
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
