@@ -31,7 +31,7 @@ export type AnalysisProviderPageTarget = PageTarget<
   AnalysisProviderListCursorToken
 >;
 
-type AnalysisProviderDiscoveryAttempt = Readonly<{
+export type AnalysisProviderDiscoveryAttempt = Readonly<{
   kind: "analysis-provider-discovery";
 }>;
 

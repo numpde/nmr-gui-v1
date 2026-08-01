@@ -1,0 +1,124 @@
+import { describe, expect, it } from "vitest";
+
+import type { AnalysisProviderListItem } from "../../../src/api/analysis-provider-list";
+import {
+  createAnalysisProviderController
+} from "../../../src/features/workspace/analysis-provider-controller";
+import type { AnalysisProviderRequestScope } from "../../../src/features/workspace/analysis-provider-request-scope";
+import { analysisKindRef, projectRef, providerRef } from "../helpers/public-api-refs";
+import { refreshTarget } from "../../../src/features/workspace/page-target";
+import { testAnalysisProviderListCursor } from "../helpers/list-cursor-token";
+
+const SCOPE = {
+  apiOrigin: "https://api.example.test",
+  credentialRevision: 1,
+  principalRef: "principal:owner",
+  projectRef: projectRef("project:alpha"),
+  analysisKindRef: analysisKindRef("predict")
+} satisfies AnalysisProviderRequestScope;
+const CURSOR = testAnalysisProviderListCursor("bmV4dA");
+
+function provider(ref: string): AnalysisProviderListItem {
+  return {
+    providerRef: providerRef(ref),
+    displayName: ref,
+    providerDescription: "Description",
+    offeringDescription: "Offering",
+    lastHelloAt: "2026-07-30T09:00:00Z"
+  };
+}
+
+function success(
+  providers: readonly AnalysisProviderListItem[],
+  nextCursor: ReturnType<typeof testAnalysisProviderListCursor> | null = null
+) {
+  return {
+    status: "success" as const,
+    httpStatus: 200 as const,
+    response: { providers, nextCursor }
+  };
+}
+
+describe("AnalysisProviderController", () => {
+  it("owns exact opaque attempts and retains continuation pages", () => {
+    const controller = createAnalysisProviderController();
+    const first = controller.beginRead(SCOPE, refreshTarget(SCOPE))!;
+    expect(controller.ownsRead(first, SCOPE)).toBe(true);
+    controller.completeRead(first, SCOPE, success([provider("provider:one")], CURSOR));
+    const page = controller.beginRead(SCOPE, {
+      kind: "continuation",
+      scope: SCOPE,
+      cursor: CURSOR,
+      consumedCursors: []
+    })!;
+    expect(controller.completeRead(page, SCOPE, success([provider("provider:two")]))?.state).toMatchObject({
+      status: "success",
+      providers: [{ providerRef: "provider:one" }, { providerRef: "provider:two" }],
+      cursorHistory: [CURSOR]
+    });
+  });
+
+  it("stales on provider-scope drift and does not notify", () => {
+    const controller = createAnalysisProviderController();
+    let notifications = 0;
+    controller.subscribe(() => notifications++);
+    const attempt = controller.beginRead(SCOPE, refreshTarget(SCOPE))!;
+    const before = notifications;
+    const drifted = { ...SCOPE, analysisKindRef: analysisKindRef("other") };
+    expect(controller.ownsRead(attempt, drifted)).toBe(false);
+    expect(controller.completeRead(attempt, drifted, success([provider("provider:late")]))).toBeUndefined();
+    expect(notifications).toBe(before);
+  });
+
+  it("rejects a repeated cursor and supersedes an older refresh", () => {
+    const first = testAnalysisProviderListCursor("Zmlyc3Q");
+    const second = testAnalysisProviderListCursor("c2Vjb25k");
+    const controller = createAnalysisProviderController({
+      status: "success",
+      httpStatus: 200,
+      ...SCOPE,
+      providers: [],
+      cursorHistory: [first],
+      nextCursor: second
+    });
+    const older = controller.beginRead(SCOPE, {
+      kind: "continuation",
+      scope: SCOPE,
+      cursor: second,
+      consumedCursors: [first]
+    })!;
+    const newer = controller.beginRead(SCOPE, refreshTarget(SCOPE))!;
+    expect(controller.completeRead(older, SCOPE, success([provider("provider:old")]))).toBeUndefined();
+    const settled = controller.completeRead(newer, SCOPE, success([provider("provider:new")]));
+    expect(settled?.state).toMatchObject({ status: "success", providers: [{ providerRef: "provider:new" }] });
+  });
+
+  it("resets idempotently and exposes no generic mutation", () => {
+    const controller = createAnalysisProviderController();
+    let notifications = 0;
+    controller.subscribe(() => notifications++);
+    controller.reset();
+    expect(notifications).toBe(0);
+    const attempt = controller.beginRead(SCOPE, refreshTarget(SCOPE))!;
+    controller.completeRead(attempt, SCOPE, success([]));
+    const before = notifications;
+    controller.reset();
+    controller.reset();
+    expect(notifications).toBe(before + 1);
+    expect("publish" in controller).toBe(false);
+    expect("revise" in controller).toBe(false);
+  });
+
+  it("makes a reset and a newer refresh stale without extra settlement notifications", () => {
+    const controller = createAnalysisProviderController();
+    let notifications = 0;
+    controller.subscribe(() => notifications++);
+    const first = controller.beginRead(SCOPE, refreshTarget(SCOPE))!;
+    controller.reset();
+    const second = controller.beginRead(SCOPE, refreshTarget(SCOPE))!;
+    const before = notifications;
+    expect(controller.completeRead(first, SCOPE, success([provider("provider:old")]))).toBeUndefined();
+    expect(notifications).toBe(before);
+    expect(controller.completeRead(second, SCOPE, success([provider("provider:new")]))).toBeDefined();
+  });
+});
