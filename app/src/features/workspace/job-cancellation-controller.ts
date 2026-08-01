@@ -742,6 +742,7 @@ export type JobCancellationController =
     authority: (context: JobCancellationContext) => JobCancellationAuthority;
     target: (context: JobCancellationContext) =>
       JobCancellationTarget | undefined;
+    canPrepare: (context: JobCancellationContext) => boolean;
     retryBlock: (context: JobCancellationContext) =>
       ReturnType<typeof currentJobCancellationRetryBlock>;
     begin: (
@@ -791,6 +792,8 @@ export function createJobCancellationController(
     jobCancellationAuthority(context, state.read());
   const target = (context: JobCancellationContext) =>
     jobCancellationTarget(authority(context));
+  const canPrepare = (context: JobCancellationContext) =>
+    prepareCurrentJobCancellation(authority(context)) !== undefined;
   const retryBlock = (context: JobCancellationContext) =>
     currentJobCancellationRetryBlock(authority(context));
   const begin = (
@@ -875,6 +878,7 @@ export function createJobCancellationController(
     ...state,
     authority,
     target,
+    canPrepare,
     retryBlock,
     begin,
     prepare,
