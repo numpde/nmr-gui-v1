@@ -5,7 +5,6 @@ import type {
 import type {
   JobAnalysisResultReadResult
 } from "../../api/job-analysis-result-read";
-import type { AnalysisResultListCursorToken } from "../../api/list-cursor-token";
 import {
   createPublishedStateController,
   type PublishedStateController
@@ -15,6 +14,7 @@ import {
   analysisResultItemsForScope,
   analysisResultListUpdateFromResult,
   analysisResultPageTarget,
+  analysisResultRequestScope,
   analysisResultReadStateFromResult,
   runningAnalysisResultList,
   runningAnalysisResultRead,
@@ -37,10 +37,6 @@ export type AnalysisResultControllerState = Readonly<{
 
 export type AnalysisResultListAttempt = Readonly<{
   running: Extract<AnalysisResultListState, { status: "running" }>;
-  scope: JobRequestScope;
-  previousResults: readonly AnalysisResultListItem[];
-  cursorHistory: readonly AnalysisResultListCursorToken[];
-  loadingCursor?: AnalysisResultListCursorToken;
 }>;
 
 export type AnalysisResultListStart = Readonly<{
@@ -99,11 +95,20 @@ const initialState: AnalysisResultControllerState = {
   read: { status: "idle" }
 };
 
+function scopeFromRunningAnalysisResults(
+  running: Extract<AnalysisResultListState, { status: "running" }>
+): JobRequestScope {
+  const scope = analysisResultRequestScope(running);
+  if (scope === undefined) {
+    throw new Error("AnalysisResultController running list has no request scope.");
+  }
+  return scope;
+}
+
 export function createAnalysisResultController(
   initial: AnalysisResultControllerState = initialState
 ): AnalysisResultController {
   const state = createPublishedStateController(initial);
-  let activeListAttempt: AnalysisResultListAttempt | undefined;
   let activeResultAttempt: AnalysisResultReadAttempt | undefined;
 
   const revise = <Result>(
@@ -149,13 +154,8 @@ export function createAnalysisResultController(
     ) as Extract<AnalysisResultListState, { status: "running" }>;
     const resultReadInvalidated =
       cursor === undefined && current.read.status !== "idle";
-    const attempt = Object.freeze({
-      running,
-      scope,
-      previousResults,
-      cursorHistory,
-      ...(cursor === undefined ? {} : { loadingCursor: cursor })
-    });
+    const attempt = Object.freeze({ running });
+    if (resultReadInvalidated) activeResultAttempt = undefined;
     return {
       state: Object.freeze({
         list: running,
@@ -165,13 +165,11 @@ export function createAnalysisResultController(
     };
     });
     if (started === undefined) return undefined;
-    activeListAttempt = started.attempt;
-    if (started.resultReadInvalidated) activeResultAttempt = undefined;
     return started;
   };
 
   const ownsListRead = (attempt: AnalysisResultListAttempt) =>
-    activeListAttempt === attempt && state.read().list === attempt.running;
+    state.read().list === attempt.running;
 
   const completeListRead = (
     attempt: AnalysisResultListAttempt,
@@ -179,21 +177,20 @@ export function createAnalysisResultController(
       | Extract<JobAnalysisResultListResult, { status: "success" }>
       | Readonly<{ status: "error"; message: string }>
   ) => revise<AnalysisResultListSettlement>((current) => {
-    if (
-      activeListAttempt !== attempt ||
-      current.list !== attempt.running
-    ) return { state: current };
+    if (current.list !== attempt.running) return { state: current };
+    const running = attempt.running;
     const update = analysisResultListUpdateFromResult(
       result,
-      attempt.scope,
-      attempt.previousResults,
-      attempt.cursorHistory,
-      attempt.loadingCursor
+      scopeFromRunningAnalysisResults(running),
+      running.results,
+      running.cursorHistory,
+      running.loadingCursor
     );
     const shouldInvalidateRead =
       current.read.status !== "idle" &&
-      (attempt.loadingCursor === undefined ||
+      (running.loadingCursor === undefined ||
         update.rejection?.cause === "aggregation-conflict");
+    if (shouldInvalidateRead) activeResultAttempt = undefined;
     const next = {
       state: Object.freeze({
         list: update.state,
@@ -257,6 +254,7 @@ export function createAnalysisResultController(
       attempt.scope,
       attempt.item
     );
+    activeResultAttempt = undefined;
     const next = {
       state: Object.freeze({ ...current, read: update.state }),
       result: Object.freeze({ rejection: update.rejection })
@@ -265,7 +263,6 @@ export function createAnalysisResultController(
   });
 
   const reset = () => {
-    activeListAttempt = undefined;
     activeResultAttempt = undefined;
     const next = Object.freeze(initialState);
     state.revise(() => next);

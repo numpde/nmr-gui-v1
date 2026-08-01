@@ -1,8 +1,6 @@
 import type {
-  ExecutionAttemptListItem,
   JobExecutionAttemptListResult
 } from "../../api/job-execution-attempt-list";
-import type { ExecutionAttemptListCursorToken } from "../../api/list-cursor-token";
 import {
   createPublishedStateController,
   type PublishedStateController
@@ -10,6 +8,7 @@ import {
 import {
   executionAttemptListUpdateFromResult,
   executionAttemptPageTarget,
+  executionAttemptRequestScope,
   executionAttemptsForScope,
   runningExecutionAttemptList,
   type ExecutionAttemptListReadTarget,
@@ -24,10 +23,6 @@ import {
 
 export type ExecutionAttemptReadAttempt = Readonly<{
   running: Extract<ExecutionAttemptListState, { status: "running" }>;
-  scope: JobRequestScope;
-  previousAttempts: readonly ExecutionAttemptListItem[];
-  cursorHistory: readonly ExecutionAttemptListCursorToken[];
-  loadingCursor?: ExecutionAttemptListCursorToken;
 }>;
 
 type PublicStateController = Pick<
@@ -59,11 +54,22 @@ export type ExecutionAttemptController = PublicStateController & Readonly<{
 
 const initialState: ExecutionAttemptListState = { status: "idle" };
 
+function scopeFromRunningExecutionAttempts(
+  running: Extract<ExecutionAttemptListState, { status: "running" }>
+): JobRequestScope {
+  const scope = executionAttemptRequestScope(running);
+  if (scope === undefined) {
+    throw new Error(
+      "ExecutionAttemptController running list has no request scope."
+    );
+  }
+  return scope;
+}
+
 export function createExecutionAttemptController(
   initial: ExecutionAttemptListState = initialState
 ): ExecutionAttemptController {
   const state = createPublishedStateController(initial);
-  let activeAttempt: ExecutionAttemptReadAttempt | undefined;
 
   const revise = <Result>(
     operation: (current: ExecutionAttemptListState) => Readonly<{
@@ -106,24 +112,17 @@ export function createExecutionAttemptController(
       cursorHistory,
       cursor
     ) as Extract<ExecutionAttemptListState, { status: "running" }>;
-    const attempt = Object.freeze({
-      running,
-      scope,
-      previousAttempts,
-      cursorHistory,
-      ...(cursor === undefined ? {} : { loadingCursor: cursor })
-    });
+    const attempt = Object.freeze({ running });
     return {
       state: running,
       result: attempt
     };
     });
-    if (started !== undefined) activeAttempt = started;
     return started;
   };
 
   const ownsRead = (attempt: ExecutionAttemptReadAttempt) =>
-    activeAttempt === attempt && state.read() === attempt.running;
+    state.read() === attempt.running;
 
   const completeRead = (
     attempt: ExecutionAttemptReadAttempt,
@@ -138,21 +137,21 @@ export function createExecutionAttemptController(
           message: string;
         }>
   ) => revise<ReadUpdate<ExecutionAttemptListState>>((current) => {
-    if (activeAttempt !== attempt || current !== attempt.running) {
+    if (current !== attempt.running) {
       return { state: current };
     }
+    const running = attempt.running;
     const update = executionAttemptListUpdateFromResult(
       result,
-      attempt.scope,
-      attempt.previousAttempts,
-      attempt.cursorHistory,
-      attempt.loadingCursor
+      scopeFromRunningExecutionAttempts(running),
+      running.attempts,
+      running.cursorHistory,
+      running.loadingCursor
     );
     return { state: update.state, result: update };
   });
 
   const reset = () => {
-    activeAttempt = undefined;
     state.revise(() => initialState);
     return initialState;
   };

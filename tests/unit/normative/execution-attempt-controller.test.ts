@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { ExecutionAttemptListItem } from "../../../src/api/job-execution-attempt-list";
 import { requireJobRef } from "../../../src/api/job-ref";
 import {
-  createExecutionAttemptController
+  createExecutionAttemptController,
+  type ExecutionAttemptReadAttempt
 } from "../../../src/features/workspace/execution-attempt-controller";
 import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
 import { pageTarget, refreshTarget } from "../../../src/features/workspace/page-target";
@@ -55,14 +56,16 @@ describe("ExecutionAttempt controller", () => {
   it("admits refresh and continuation reads with retained attempts", () => {
     const controller = createExecutionAttemptController(successfulState());
     const refresh = controller.beginRead(scope, refreshTarget(scope))!;
+    expect(Object.keys(refresh)).toEqual(["running"]);
     controller.completeRead(refresh, result([attemptItem], cursor));
+    expect(controller.ownsRead(refresh)).toBe(false);
     const continuation = controller.beginRead(
       scope,
       pageTarget(scope, cursor, [])!
     );
 
-    expect(continuation?.previousAttempts).toEqual([attemptItem]);
-    expect(continuation?.loadingCursor).toBe(cursor);
+    expect(continuation?.running.attempts).toEqual([attemptItem]);
+    expect(continuation?.running.loadingCursor).toBe(cursor);
     expect(controller.read().status).toBe("running");
   });
 
@@ -79,16 +82,30 @@ describe("ExecutionAttempt controller", () => {
     expect(notifications).toBe(0);
   });
 
-  it("rejects a forged attempt with the same running state", () => {
-    const controller = createExecutionAttemptController();
+  it("settles coherent wrappers from running-state evidence only", () => {
+    const controller = createExecutionAttemptController(successfulState());
     const attempt = controller.beginRead(scope, refreshTarget(scope))!;
-    const forged = Object.freeze({
+    const foreignCursor = testExecutionAttemptListCursor("foreign-page");
+    const forged = {
       ...attempt,
-      scope: { ...scope, credentialRevision: scope.credentialRevision + 1 }
-    });
+      scope: { ...scope, credentialRevision: scope.credentialRevision + 1 },
+      previousAttempts: [],
+      cursorHistory: [foreignCursor],
+      loadingCursor: foreignCursor
+    } as ExecutionAttemptReadAttempt;
 
-    expect(controller.completeRead(forged, result())).toBeUndefined();
-    expect(controller.ownsRead(attempt)).toBe(true);
+    expect(controller.ownsRead(forged)).toBe(true);
+    expect(controller.completeRead(forged, {
+      status: "error",
+      cause: "request-failure",
+      message: "offline"
+    })?.state).toMatchObject({
+      status: "error",
+      ...scope,
+      attempts: [attemptItem],
+      cursorHistory: []
+    });
+    expect(controller.read()).not.toHaveProperty("retryCursor");
   });
 
   it("preserves aggregation and malformed failure classifications", () => {

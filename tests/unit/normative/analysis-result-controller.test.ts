@@ -15,7 +15,8 @@ import { requireJobRef } from "../../../src/api/job-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import {
   createAnalysisResultController,
-  type AnalysisResultControllerState
+  type AnalysisResultControllerState,
+  type AnalysisResultListAttempt
 } from "../../../src/features/workspace/analysis-result-controller";
 import { jobRequestScope } from "../../../src/features/workspace/job-request-scope";
 import { pageTarget, refreshTarget } from "../../../src/features/workspace/page-target";
@@ -99,20 +100,16 @@ function readResult(overrides: Record<string, unknown> = {}) {
 
 describe("AnalysisResult controller", () => {
   it("starts a full refresh and clears the selected read atomically", () => {
-    const controller = createAnalysisResultController({
-      ...successfulState(),
-      read: {
-        status: "success",
-        ...scope,
-        response: readResult().response
-      }
-    });
+    const controller = createAnalysisResultController(successfulState());
+    const resultAttempt = controller.beginResultRead(scope, { scope, item })!;
     let notifications = 0;
     controller.subscribe(() => notifications++);
 
     const start = controller.beginListRead(scope, refreshTarget(scope));
 
+    expect(Object.keys(start!.attempt)).toEqual(["running"]);
     expect(start?.resultReadInvalidated).toBe(true);
+    expect(controller.ownsResultRead(resultAttempt)).toBe(false);
     expect(controller.read().list.status).toBe("running");
     expect(controller.read().read).toEqual({ status: "idle" });
     expect(notifications).toBe(1);
@@ -140,19 +137,47 @@ describe("AnalysisResult controller", () => {
     const controller = createAnalysisResultController();
     const first = controller.beginListRead(scope, refreshTarget(scope))!;
     controller.reset();
-    controller.beginListRead(scope, refreshTarget(scope));
+    const second = controller.beginListRead(scope, refreshTarget(scope))!;
     let notifications = 0;
     controller.subscribe(() => notifications++);
 
     expect(controller.completeListRead(first.attempt, listResult())).toBeUndefined();
     expect(notifications).toBe(0);
+    expect(controller.ownsListRead(second.attempt)).toBe(true);
+  });
+
+  it("settles coherent list wrappers from running-state evidence only", () => {
+    const controller = createAnalysisResultController(successfulState());
+    const start = controller.beginListRead(scope, refreshTarget(scope))!;
+    const foreignCursor = testAnalysisResultListCursor("foreign-page");
+    const forged = {
+      ...start.attempt,
+      scope: { ...scope, credentialRevision: scope.credentialRevision + 1 },
+      previousResults: [],
+      cursorHistory: [foreignCursor],
+      loadingCursor: foreignCursor
+    } as AnalysisResultListAttempt;
+
+    expect(controller.ownsListRead(forged)).toBe(true);
+    expect(controller.completeListRead(forged, {
+      status: "error",
+      message: "offline"
+    })).toBeDefined();
+    expect(controller.read().list).toMatchObject({
+      status: "error",
+      ...scope,
+      results: [item],
+      cursorHistory: []
+    });
+    expect(controller.read().list).not.toHaveProperty("retryCursor");
   });
 
   it("preserves pagination and clears read on continuation conflict", () => {
     const controller = createAnalysisResultController(successfulState());
     const first = controller.beginListRead(scope, refreshTarget(scope))!;
     controller.completeListRead(first.attempt, listResult([item], cursor));
-    controller.beginResultRead(scope, { scope, item });
+    expect(controller.ownsListRead(first.attempt)).toBe(false);
+    const resultAttempt = controller.beginResultRead(scope, { scope, item })!;
     const nextTarget = pageTarget(scope, cursor, [])!;
     const second = controller.beginListRead(scope, nextTarget)!;
     const conflicting = {
@@ -169,6 +194,7 @@ describe("AnalysisResult controller", () => {
 
     expect(settlement?.rejection?.cause).toBe("aggregation-conflict");
     expect(settlement?.resultReadInvalidated).toBe(true);
+    expect(controller.ownsResultRead(resultAttempt)).toBe(false);
     expect(controller.read().list.status).toBe("error");
   });
 
@@ -202,6 +228,7 @@ describe("AnalysisResult controller", () => {
 
     expect(settlement?.rejection).toBeNull();
     expect(controller.read().read.status).toBe("success");
+    expect(controller.ownsResultRead(attempt)).toBe(false);
     expect(notifications).toBe(1);
   });
 
