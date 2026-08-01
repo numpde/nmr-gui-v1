@@ -204,26 +204,23 @@ import {
 import { JobCreateUnconfirmedRecovery } from "./JobCreateUnconfirmedRecovery";
 import { useJobCreateController } from "./use-job-create-controller";
 import {
-  admitAnalysisKindSelection,
-  analysisKindDiscoveryUpdateFromResult,
-  analysisKindItemsForScope,
   analysisKindPageTarget,
   analysisKindSelectionTarget,
-  runningAnalysisKindDiscovery,
   type AnalysisKindDiscoveryState,
   type AnalysisKindPageTarget,
   type AnalysisKindReadTarget,
   type AnalysisKindSelectionTarget
 } from "./analysis-kind-discovery-state";
 import {
-  analysisProviderItemsForScope,
-  completeAnalysisProviderDiscovery,
-  startAnalysisProviderDiscovery,
+  analysisProviderDiscoveryScope,
   type AnalysisProviderDiscoveryState,
   type AnalysisProviderReadTarget
 } from "./analysis-provider-discovery-state";
+import { useAnalysisKindController } from "./use-analysis-kind-controller";
+import { useAnalysisProviderController } from "./use-analysis-provider-controller";
 import {
   admittedAnalysisProviderRequestScope,
+  sameAnalysisProviderRequestScope,
   type AnalysisProviderRequestScope
 } from "./analysis-provider-request-scope";
 import {
@@ -249,7 +246,7 @@ import {
 } from "./job-directory-controller";
 import { useAnalysisResultController } from "./use-analysis-result-controller";
 import { useExecutionAttemptController } from "./use-execution-attempt-controller";
-import { admitReadTarget, refreshTarget } from "./page-target";
+import { refreshTarget } from "./page-target";
 import {
   admittedJobRequestScope,
   jobSelectionTarget,
@@ -335,13 +332,6 @@ import {
   type JobDescriptionUpdateDeveloperSnapshot,
 } from "./developer-request-evidence";
 import type { WorkspacePorts } from "./workspace-ports";
-
-function soleItemWhenComplete<T>(
-  items: readonly T[],
-  complete: boolean
-): T | undefined {
-  return complete && items.length === 1 ? items[0] : undefined;
-}
 
 const JOB_DESCRIPTION_HINT =
   "Describe this analysis job briefly.";
@@ -505,14 +495,13 @@ export function NmrWorkspace({
   const readProjectDiscovery = () => projectDirectoryController.read().discovery;
   const {
     state: analysisKindDiscovery,
-    read: readAnalysisKindDiscovery,
-    publish: publishAnalysisKindDiscovery
-  } = usePublishedState<AnalysisKindDiscoveryState>({ status: "idle" });
+    controller: analysisKindController
+  } = useAnalysisKindController();
+  const readAnalysisKindDiscovery = analysisKindController.read;
   const {
     state: analysisProviderDiscovery,
-    read: readAnalysisProviderDiscovery,
-    publish: publishAnalysisProviderDiscovery
-  } = usePublishedState<AnalysisProviderDiscoveryState>({ status: "idle" });
+    controller: analysisProviderController
+  } = useAnalysisProviderController();
   const readProjectSelection = () => projectDirectoryController.read().selection;
   const projectRef = projectSelection?.selection ?? null;
   function readCurrentCredentialScope() {
@@ -528,6 +517,22 @@ export function NmrWorkspace({
       readCurrentCredentialScope(),
       readProjectSelection()
     );
+  }
+
+  function analysisKindSelectionIsAdmitted(
+    workflow: JobCreateWorkflow
+  ): boolean {
+    if (workflow.tag !== "editing") return false;
+    const scope = readCurrentProjectScope();
+    if (scope === undefined || workflow.draft.analysisKindRef === null) {
+      return false;
+    }
+    const target = analysisKindSelectionTarget(
+      readAnalysisKindDiscovery(),
+      workflow.draft.analysisKindRef
+    );
+    return target !== undefined &&
+      analysisKindController.admitSelection(scope, target) !== undefined;
   }
   const {
     state: jobDirectory,
@@ -752,8 +757,8 @@ export function NmrWorkspace({
     signedRequests.cancelAll();
     publishAuthenticationVerification({ status: "idle" });
     projectDirectoryController.reset();
-    publishAnalysisKindDiscovery({ status: "idle" });
-    publishAnalysisProviderDiscovery({ status: "idle" });
+    analysisKindController.reset();
+    analysisProviderController.reset();
     jobDirectoryController.reset();
     jobProviderSelectionController.resetForContext(reason);
     jobDescriptionUpdateController.resetForContext(reason);
@@ -833,8 +838,8 @@ export function NmrWorkspace({
     jobCancellationController.transition(
       clearJobCancellationFeedbackOutsideScope(readJobCancellation(), undefined)
     );
-    publishAnalysisKindDiscovery({ status: "idle" });
-    publishAnalysisProviderDiscovery({ status: "idle" });
+    analysisKindController.reset();
+    analysisProviderController.reset();
     jobCreateController.editDraft(
       { analysisKindRef: null },
       ports.createJobSubmissionIdentity
@@ -864,7 +869,7 @@ export function NmrWorkspace({
       "job-create",
       "analysis-provider-list"
     ]);
-    publishAnalysisProviderDiscovery({ status: "idle" });
+    analysisProviderController.reset();
     jobCreateController.editDraft(
       { analysisKindRef: nextAnalysisKindRef },
       ports.createJobSubmissionIdentity
@@ -874,11 +879,7 @@ export function NmrWorkspace({
   function selectAnalysisKind(target: AnalysisKindSelectionTarget) {
     const scope = readCurrentProjectScope();
     if (scope === undefined) return;
-    const admitted = admitAnalysisKindSelection(
-      readAnalysisKindDiscovery(),
-      scope,
-      target
-    );
+    const admitted = analysisKindController.admitSelection(scope, target);
     if (admitted !== undefined) applyAnalysisKindRef(admitted.selection);
   }
 
@@ -1275,27 +1276,16 @@ export function NmrWorkspace({
     ) {
       return;
     }
-    const currentDiscovery = readAnalysisKindDiscovery();
-    const admitted = admitReadTarget(
-      analysisKindPageTarget(currentDiscovery),
-      scope,
-      target,
-      currentDiscovery.status === "running",
-      sameProjectRequestScope
-    );
-    if (admitted === undefined) return;
-    const cursor = admitted.kind === "continuation" ? admitted.cursor : undefined;
-    const cursorHistory = admitted.kind === "continuation"
-      ? admitted.consumedCursors
-      : [];
-    const previousKinds = analysisKindItemsForScope(currentDiscovery, scope);
-    const mayAutoSelectSoleKind = currentDiscovery.status === "idle";
+    const attempt = analysisKindController.beginRead(scope, target);
+    if (attempt === undefined) return;
+    const cursor = attempt.loadingCursor;
     const request = signedRequests.begin("analysis-kind-list");
-    publishAnalysisKindDiscovery(
-      runningAnalysisKindDiscovery(scope, previousKinds, cursorHistory, cursor)
-    );
     await signedRequests.executeRead({
       request,
+      ownsRequest: () => analysisKindController.ownsRead(
+        attempt,
+        readCurrentProjectScope()
+      ),
       prepare: () => {
         const url = buildAnalysisKindListUrl(apiClientRef.current, {
           projectRef: scope.projectRef,
@@ -1320,62 +1310,58 @@ export function NmrWorkspace({
       }),
       sensitiveQueryNames: ["project_ref"],
       accept: (result, signed) => {
-        const update = analysisKindDiscoveryUpdateFromResult(
+        const settlement = analysisKindController.completeRead(
+          attempt,
           result.status === "success"
             ? result
             : discoveryFailureFromResult(result, signed.renderSecrets),
-          scope,
-          previousKinds,
-          cursorHistory,
-          cursor
+          {
+            currentScope: readCurrentProjectScope(),
+            selectedAnalysisKindRef: readSelectedAnalysisKindRef(),
+            allowSelectionChange: jobCreateCanChangeScope(readJobCreate())
+          }
         );
-        const nextDiscovery = update.state;
-        publishAnalysisKindDiscovery(nextDiscovery);
-        const soleAnalysisKind = nextDiscovery.status === "success"
-          ? soleItemWhenComplete(
-              nextDiscovery.analysisKinds,
-              nextDiscovery.nextCursor === null
-            )
-          : undefined;
-        if (
-          soleAnalysisKind !== undefined &&
-          mayAutoSelectSoleKind &&
-          readSelectedAnalysisKindRef() === null
-        ) {
-          applyAnalysisKindRef(soleAnalysisKind.analysisKindRef);
+        if (settlement === undefined) {
+          throw new Error(
+            "Analysis-kind settlement lost its active read attempt."
+          );
         }
-        const selectedAnalysisKindRef = readSelectedAnalysisKindRef();
-        if (
-          nextDiscovery.status === "success" &&
-          nextDiscovery.nextCursor === null &&
-          selectedAnalysisKindRef !== null &&
-          !nextDiscovery.analysisKinds.some(
-            (kind) => kind.analysisKindRef === selectedAnalysisKindRef
-          )
-        ) {
-          applyAnalysisKindRef(null);
+        if (settlement.selectionRecommendation !== null) {
+          applyAnalysisKindRef(
+            settlement.selectionRecommendation.next
+          );
         }
         return developerSnapshotFromReadUpdate(
           result,
-          update.rejection,
+          settlement.rejection,
           signed.renderSecrets
         );
       },
       fail: (phase) => {
-        publishAnalysisKindDiscovery(
-          analysisKindDiscoveryUpdateFromResult(
-            {
-              status: "invalid",
-              message: phase === "preparation"
-                ? "Analysis kinds could not be signed."
-                : "Analysis kinds could not be loaded."
-            },
-            scope,
-            previousKinds,
-            cursorHistory,
-            cursor
-          ).state
+        const settlement = analysisKindController.completeRead(
+          attempt,
+          {
+            status: "invalid",
+            message: phase === "preparation"
+              ? "Analysis kinds could not be signed."
+              : "Analysis kinds could not be loaded."
+          },
+          {
+            currentScope: readCurrentProjectScope(),
+            selectedAnalysisKindRef: readSelectedAnalysisKindRef(),
+            allowSelectionChange: jobCreateCanChangeScope(readJobCreate())
+          }
         );
+        if (settlement === undefined) {
+          throw new Error(
+            "Analysis-kind failure lost its active read attempt."
+          );
+        }
+        if (settlement.selectionRecommendation !== null) {
+          applyAnalysisKindRef(
+            settlement.selectionRecommendation.next
+          );
+        }
       }
     });
   }
@@ -1389,18 +1375,16 @@ export function NmrWorkspace({
       scope === undefined ||
       !credentialCanSign(currentCredential, apiClientRef.current.origin)
     ) return;
-    const started = startAnalysisProviderDiscovery(
-      readAnalysisProviderDiscovery(),
-      scope,
-      target
-    );
-    if (started === undefined) return;
-    const cursor = started.state.loadingCursor;
+    const attempt = analysisProviderController.beginRead(scope, target);
+    if (attempt === undefined) return;
+    const cursor = attempt.running.loadingCursor;
     const request = signedRequests.begin("analysis-provider-list");
-    publishAnalysisProviderDiscovery(started.state);
     await signedRequests.executeRead({
       request,
-      ownsRequest: () => readAnalysisProviderDiscovery() === started.state,
+      ownsRequest: () => analysisProviderController.ownsRead(
+        attempt,
+        readCurrentAnalysisProviderScope()
+      ),
       prepare: () => {
         const url = buildAnalysisProviderListUrl(apiClientRef.current, {
           projectRef: scope.projectRef,
@@ -1427,30 +1411,29 @@ export function NmrWorkspace({
       sensitiveQueryNames: ["project_ref", "analysis_kind_ref"],
       accept: (result, signed) => {
         const currentScope = readCurrentAnalysisProviderScope();
-        const update = currentScope === undefined
-          ? undefined
-          : completeAnalysisProviderDiscovery(
-              readAnalysisProviderDiscovery(),
-              currentScope,
-              started.attempt,
-              result.status === "success"
-                ? result
-                : discoveryFailureFromResult(result, signed.renderSecrets)
-            );
-        if (update !== undefined) publishAnalysisProviderDiscovery(update.state);
+        const update = analysisProviderController.completeRead(
+          attempt,
+          currentScope,
+          result.status === "success"
+            ? result
+            : discoveryFailureFromResult(result, signed.renderSecrets)
+        );
+        if (update === undefined) {
+          throw new Error(
+            "Analysis-provider settlement lost its active read attempt."
+          );
+        }
         return developerSnapshotFromReadUpdate(
           result,
-          update?.rejection ?? null,
+          update.rejection,
           signed.renderSecrets
         );
       },
       fail: (phase) => {
         const currentScope = readCurrentAnalysisProviderScope();
-        if (currentScope === undefined) return;
-        const update = completeAnalysisProviderDiscovery(
-          readAnalysisProviderDiscovery(),
+        const update = analysisProviderController.completeRead(
+          attempt,
           currentScope,
-          started.attempt,
           {
             status: "invalid",
             message: phase === "preparation"
@@ -1458,7 +1441,11 @@ export function NmrWorkspace({
               : "Analysis providers could not be loaded."
           }
         );
-        if (update !== undefined) publishAnalysisProviderDiscovery(update.state);
+        if (update === undefined) {
+          throw new Error(
+            "Analysis-provider failure lost its active read attempt."
+          );
+        }
       }
     });
   }
@@ -2690,7 +2677,7 @@ export function NmrWorkspace({
       apiOrigin: currentApiClient.origin,
       projectLoading: projectDiscoveryRefreshRunning(readProjectDiscovery()),
       scope: readCurrentProjectScope(),
-      analysisKinds: readAnalysisKindDiscovery()
+      analysisKindSelectionAdmitted: analysisKindSelectionIsAdmitted(candidate)
     });
     if (admission.status === "blocked") return;
     let prepared: PreparedJobCreateAttempt;
@@ -3402,6 +3389,9 @@ export function NmrWorkspace({
         analysisResultRead={analysisResultRead}
         jobCreateDraft={currentJobCreateDraft}
         jobCreate={jobCreate}
+        analysisKindSelectionAdmitted={
+          analysisKindSelectionIsAdmitted(jobCreate)
+        }
         jobCreateRetry={jobCreateRetry}
         jobCreateObservation={jobCreateObservation}
         jobCreateObservationDecision={jobCreateObservationAdmission}
@@ -3557,6 +3547,7 @@ function WorkspaceControls({
   analysisResultRead,
   jobCreateDraft,
   jobCreate,
+  analysisKindSelectionAdmitted,
   jobCreateRetry,
   jobCreateObservation,
   jobCreateObservationDecision,
@@ -3639,6 +3630,7 @@ function WorkspaceControls({
   analysisResultRead: AnalysisResultReadState;
   jobCreateDraft: JobCreateDraft;
   jobCreate: JobCreateWorkflow;
+  analysisKindSelectionAdmitted: boolean;
   jobCreateRetry: JobCreateRetryDecision;
   jobCreateObservation: JobCreateObservationState;
   jobCreateObservationDecision: JobCreateObservationDecision;
@@ -3795,15 +3787,20 @@ function WorkspaceControls({
       jobDescriptionUpdate.status === "not-tracked"
       ? jobDescriptionUpdate
       : null;
+  const publishedAnalysisProviderScope =
+    analysisProviderDiscoveryScope(analysisProviderDiscovery);
   const availableJobProviders = analysisProviderScope === undefined ||
       selectedJobState === undefined ||
       selectedJobState.snapshot.analysisKindRef !==
-        analysisProviderScope.analysisKindRef
-    ? []
-    : analysisProviderItemsForScope(
-        analysisProviderDiscovery,
+        analysisProviderScope.analysisKindRef ||
+      publishedAnalysisProviderScope === undefined ||
+      !sameAnalysisProviderRequestScope(
+        publishedAnalysisProviderScope,
         analysisProviderScope
-      );
+      ) ||
+      analysisProviderDiscovery.status === "idle"
+    ? []
+    : analysisProviderDiscovery.providers;
   const selectedDescriptionRecovery =
     descriptionRecovery !== null &&
     selectedJobState !== undefined &&
@@ -3850,7 +3847,7 @@ function WorkspaceControls({
     apiOrigin,
     projectLoading: projectDiscoveryRefreshRunning(projectDiscovery),
     scope: currentProjectScope,
-    analysisKinds: analysisKindDiscovery
+    analysisKindSelectionAdmitted
   });
   const jobCreateStatusMessage =
     jobCreateRetry.status === "blocked"
@@ -4689,7 +4686,7 @@ function jobCreateStartAdmission({
   apiOrigin,
   projectLoading,
   scope,
-  analysisKinds
+  analysisKindSelectionAdmitted
 }: {
   workflow: JobCreateWorkflow;
   currentWorkflow: JobCreateWorkflow;
@@ -4698,7 +4695,7 @@ function jobCreateStartAdmission({
   apiOrigin: string;
   projectLoading: boolean;
   scope: ProjectRequestScope | undefined;
-  analysisKinds: AnalysisKindDiscoveryState;
+  analysisKindSelectionAdmitted: boolean;
 }): JobCreateStartAdmission {
   if (workflow !== currentWorkflow || workflow.tag !== "editing") {
     return { status: "blocked", reason: "workflow-unavailable" };
@@ -4715,16 +4712,7 @@ function jobCreateStartAdmission({
   if (scope === undefined) {
     return { status: "blocked", reason: "project-required" };
   }
-  const kindTarget = workflow.draft.analysisKindRef === null
-    ? undefined
-    : analysisKindSelectionTarget(
-        analysisKinds,
-        workflow.draft.analysisKindRef
-      );
-  if (
-    kindTarget === undefined ||
-    admitAnalysisKindSelection(analysisKinds, scope, kindTarget) === undefined
-  ) {
+  if (!analysisKindSelectionAdmitted) {
     return { status: "blocked", reason: "analysis-kind-required" };
   }
   return { status: "ready", credential, scope, workflow };
