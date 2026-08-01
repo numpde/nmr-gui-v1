@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { THEME_KEY, type ThemeMode, parseThemeSetting, readThemeSetting, setTheme } from "../theme";
+import { THEME_KEY, type ThemeMode, parseThemeSetting, readThemeSetting, setTheme } from "./theme";
 
 export default function ThemeToggle() {
   const [mode, setMode] = useState<ThemeMode>(() => {
