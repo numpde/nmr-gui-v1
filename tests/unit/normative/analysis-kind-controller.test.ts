@@ -3,11 +3,11 @@ import { describe, expect, it } from "vitest";
 import { ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import type { AnalysisKindListItem } from "../../../src/api/analysis-kind-list";
 import {
-  createAnalysisKindController
+  createAnalysisKindController,
+  type AnalysisKindReadAttempt
 } from "../../../src/features/workspace/analysis-kind-controller";
 import type { ProjectRequestScope } from "../../../src/features/workspace/project-request-scope";
 import { refreshTarget } from "../../../src/features/workspace/page-target";
-import { analysisKindSelectionTarget } from "../../../src/features/workspace/analysis-kind-discovery-state";
 import { analysisKindRef, projectRef } from "../helpers/public-api-refs";
 import { testAnalysisKindListCursor } from "../helpers/list-cursor-token";
 
@@ -47,6 +47,10 @@ describe("AnalysisKindController", () => {
     let notifications = 0;
     controller.subscribe(() => notifications++);
     const attempt = controller.beginRead(SCOPE, refreshTarget(SCOPE));
+    expect(Object.keys(attempt!)).toEqual([
+      "allowSoleAutomaticSelection",
+      "running"
+    ]);
     expect(attempt?.allowSoleAutomaticSelection).toBe(true);
     expect(controller.ownsRead(attempt!, SCOPE)).toBe(true);
     const settlement = controller.completeRead(
@@ -81,7 +85,7 @@ describe("AnalysisKindController", () => {
       cursor: CURSOR,
       consumedCursors: []
     })!;
-    expect(continuation.cursorHistory).toEqual([]);
+    expect(continuation.running.cursorHistory).toEqual([]);
     const settled = controller.completeRead(
       continuation,
       success([kind(OTHER_KIND, "Other")]),
@@ -136,9 +140,26 @@ describe("AnalysisKindController", () => {
       selectedAnalysisKindRef: null,
       allowSelectionChange: false
     });
-    const candidate = analysisKindSelectionTarget(controller.read(), KIND)!;
+    const candidate = controller.selectionTarget(SCOPE, KIND)!;
+    expect(candidate).toBeDefined();
+    expect(controller.selectionTarget(SCOPE, analysisKindRef("missing"))).toBeUndefined();
+    for (const drifted of [
+      { ...SCOPE, apiOrigin: "https://other.example.test" },
+      { ...SCOPE, credentialRevision: 2 },
+      { ...SCOPE, principalRef: "principal:other" },
+      { ...SCOPE, projectRef: projectRef("project:other") }
+    ]) {
+      expect(controller.selectionTarget(drifted, KIND)).toBeUndefined();
+    }
     expect(controller.admitSelection(SCOPE, candidate)).toEqual(candidate);
     expect(controller.admitSelection({ ...SCOPE, credentialRevision: 2 }, candidate)).toBeUndefined();
+    const refresh = controller.beginRead(SCOPE, refreshTarget(SCOPE))!;
+    controller.completeRead(refresh, success([kind(OTHER_KIND)]), {
+      currentScope: SCOPE,
+      selectedAnalysisKindRef: KIND,
+      allowSelectionChange: false
+    });
+    expect(controller.admitSelection(SCOPE, candidate)).toBeUndefined();
     expect("publish" in controller).toBe(false);
     expect("revise" in controller).toBe(false);
   });
@@ -180,5 +201,20 @@ describe("AnalysisKindController", () => {
       selectedAnalysisKindRef: null,
       allowSelectionChange: true
     })).toBeDefined();
+  });
+
+  it("ignores a malformed stale attempt before deriving its scope", () => {
+    const controller = createAnalysisKindController();
+    controller.beginRead(SCOPE, refreshTarget(SCOPE));
+    const stale = {
+      allowSoleAutomaticSelection: false,
+      running: { status: "running" }
+    } as unknown as AnalysisKindReadAttempt;
+    expect(controller.ownsRead(stale, SCOPE)).toBe(false);
+    expect(controller.completeRead(stale, success([]), {
+      currentScope: SCOPE,
+      selectedAnalysisKindRef: null,
+      allowSelectionChange: true
+    })).toBeUndefined();
   });
 });
