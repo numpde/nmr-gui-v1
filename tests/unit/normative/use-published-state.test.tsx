@@ -29,4 +29,20 @@ describe("published state authority", () => {
     expect(createInitial).toHaveBeenCalledOnce();
     expect(result.current.state).toEqual({ value: 1 });
   });
+
+  it("keeps command methods stable while React observes publications", () => {
+    const { result } = renderHook(() => usePublishedState(0));
+    const methods = {
+      read: result.current.read,
+      publish: result.current.publish,
+      revise: result.current.revise
+    };
+
+    act(() => result.current.publish(1));
+
+    expect(result.current.state).toBe(1);
+    expect(result.current.read).toBe(methods.read);
+    expect(result.current.publish).toBe(methods.publish);
+    expect(result.current.revise).toBe(methods.revise);
+  });
 });
