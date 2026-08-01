@@ -233,9 +233,6 @@ export function createJobDirectoryController(
     const selected = cursor === undefined
       ? retainSelectedJobObservation(current.selected, scope)
       : current.selected;
-    const detailRead = selected === current.selected
-      ? current.detailRead
-      : current.detailRead;
     const attempt = Object.freeze({
       running,
       scope,
@@ -244,7 +241,11 @@ export function createJobDirectoryController(
       ...(cursor === undefined ? {} : { loadingCursor: cursor })
     });
     return {
-      state: Object.freeze({ list: running, selected, detailRead }),
+      state: Object.freeze({
+        list: running,
+        selected,
+        detailRead: current.detailRead
+      }),
       result: attempt
     };
   });
@@ -425,38 +426,14 @@ export function createJobDirectoryController(
       current.selected !== attempt.candidate
     ) return { state: current };
     const admitted = selectJobRead(attempt.candidate.target, response);
-    const identityConflict = response.job.jobRef !==
-        attempt.candidate.snapshot.jobRef &&
-      response.job.operationRef === attempt.candidate.snapshot.operationRef;
-    if (identityConflict) {
-      const selected = reconcileSelectedJob(
-        current.selected,
-        attempt.candidate.target.scope,
-        [response.job]
-      ).state;
-      const detailRead = { status: "idle" as const };
-      const next = Object.freeze({ ...current, selected, detailRead });
-      return {
-        state: next,
-        result: {
-          rejection: {
-            cause: "aggregation-conflict",
-            responseStatus: 200,
-            message: SELECTED_JOB_IDENTITY_CONFLICT_MESSAGE
-          },
-          selection: selectionChange(
-            current.selected,
-            selected,
-            current.detailRead,
-            detailRead
-          )
-        }
-      };
-    }
     if (admitted === undefined) {
-      const next = Object.freeze({ ...current, detailRead: { status: "idle" as const } });
+      const detailRead = {
+        status: "error" as const,
+        target: attempt.target,
+        message: "The API returned details for a different Job."
+      };
       return {
-        state: next,
+        state: Object.freeze({ ...current, detailRead }),
         result: {
           rejection: {
             cause: "malformed-response",
@@ -467,7 +444,7 @@ export function createJobDirectoryController(
             current.selected,
             current.selected,
             current.detailRead,
-            next.detailRead
+            detailRead
           )
         }
       };
@@ -543,17 +520,20 @@ export function createJobDirectoryController(
           sameProjectRequestScope(current.selected.target.scope, scope)
         ? markSelectedJobCancelled(current.selected, jobRef)
         : current.selected;
+      const detailRead = selected === current.selected
+        ? current.detailRead
+        : { status: "idle" as const };
       return {
         state: Object.freeze({
           list,
           selected,
-          detailRead: current.detailRead
+          detailRead
         }),
         result: selectionChange(
           current.selected,
           selected,
           current.detailRead,
-          current.detailRead
+          detailRead
         )
       };
     })!;

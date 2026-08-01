@@ -302,11 +302,10 @@ describe("Job-directory controller", () => {
     const conflictSettlement = controller.recordDetailSuccess(
       conflict,
       detail(job({
-        jobRef: requireJobRef(
-          "conflict Job",
-          "job:44444444444444444444444444444444"
-        ),
-        operationRef: selected.snapshot.operationRef
+        operationRef: requireOperationRef(
+          "conflict operation",
+          "operation:44444444-4444-4444-8444-444444444444"
+        )
       }))
     );
     expect(conflictSettlement?.rejection?.cause).toBe("aggregation-conflict");

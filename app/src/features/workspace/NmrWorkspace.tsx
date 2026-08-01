@@ -238,26 +238,14 @@ import {
   type AnalysisProviderRequestScope
 } from "./analysis-provider-request-scope";
 import {
-  admitJobSelection,
-  jobListUpdateFromResult,
   jobListPageTarget,
   jobListRequestScope,
-  jobListResponseForScope,
-  markRetainedJobCancelled,
-  mergeRetainedJobSnapshot,
   retainedJobSelectionTarget,
-  retainedJobObservation,
-  runningJobList,
   type JobListPageTarget,
   type JobListReadTarget,
   type JobListState
 } from "./job-list-state";
 import {
-  markSelectedJobCancelled,
-  reconcileSelectedJob,
-  reselectJobSnapshot,
-  replaceSelectedJobSnapshot,
-  retainSelectedJobObservation,
   selectJobRead,
   selectedJobRequestTarget,
   selectJobSnapshot,
@@ -265,6 +253,11 @@ import {
   type SelectedJobResourceSelection,
   type SelectedJobState
 } from "./selected-job-state";
+import { useJobDirectoryController } from "./use-job-directory-controller";
+import {
+  type JobDirectorySelectionChange,
+  type SelectedJobDetailReadState
+} from "./job-directory-controller";
 import { admitReadTarget, refreshTarget } from "./page-target";
 import {
   admittedJobRequestScope,
@@ -360,8 +353,6 @@ function soleItemWhenComplete<T>(
   return complete && items.length === 1 ? items[0] : undefined;
 }
 
-const SELECTED_JOB_IDENTITY_CONFLICT_MESSAGE =
-  "The selected Job was returned with conflicting identity details.";
 const JOB_DESCRIPTION_HINT =
   "Describe this analysis job briefly.";
 const JOB_ANALYSIS_INPUT_HINT =
@@ -436,11 +427,6 @@ type AuthenticationVerificationState =
   | { status: "malformed-response"; httpStatus: number; message: string }
   | { status: "timeout"; message: string }
   | { status: "network-error"; message: string };
-
-type SelectedJobReadState =
-  | { status: "idle" }
-  | { status: "running"; target: JobSelectionTarget }
-  | { status: "error"; target: JobSelectionTarget; message: string };
 
 function credentialImportDraftForSubmission(
   workflow: CredentialImportWorkflow
@@ -554,22 +540,17 @@ export function NmrWorkspace({
     );
   }
   const {
-    state: jobList,
-    read: readJobList,
-    publish: publishJobList,
-    revise: reviseJobList
-  } = usePublishedState<JobListState>({ status: "idle" });
+    state: jobDirectory,
+    controller: jobDirectoryController
+  } = useJobDirectoryController();
   const {
-    state: selectedJobState,
-    read: readSelectedJobState,
-    publish: publishSelectedJobState,
-    revise: reviseSelectedJobState
-  } = usePublishedState<SelectedJobState>(undefined);
-  const {
-    state: selectedJobRead,
-    read: readSelectedJobRead,
-    publish: publishSelectedJobRead
-  } = usePublishedState<SelectedJobReadState>({ status: "idle" });
+    list: jobList,
+    selected: selectedJobState,
+    detailRead: selectedJobRead
+  } = jobDirectory;
+  const readJobList = () => jobDirectoryController.read().list;
+  const readSelectedJobState = () => jobDirectoryController.read().selected;
+  const readSelectedJobRead = () => jobDirectoryController.read().detailRead;
   const {
     state: jobProviderSelectionState,
     controller: jobProviderSelectionController
@@ -787,9 +768,7 @@ export function NmrWorkspace({
     publishAnalysisKindDiscovery({ status: "idle" });
     publishAnalysisProviderDiscovery({ status: "idle" });
     publishProjectSelection(undefined);
-    publishJobList({ status: "idle" });
-    publishSelectedJobState(undefined);
-    publishSelectedJobRead({ status: "idle" });
+    jobDirectoryController.reset();
     jobProviderSelectionController.resetForContext(reason);
     jobDescriptionUpdateController.resetForContext(reason);
     publishAnalysisResults({ status: "idle" });
@@ -862,9 +841,7 @@ export function NmrWorkspace({
       "result-list",
       "result-read"
     ]);
-    publishJobList({ status: "idle" });
-    publishSelectedJobState(undefined);
-    publishSelectedJobRead({ status: "idle" });
+    jobDirectoryController.reset();
     jobProviderSelectionController.resetForContext("project-change");
     clearResolvedJobDescriptionUpdate();
     publishAnalysisResults({ status: "idle" });
@@ -1562,33 +1539,10 @@ export function NmrWorkspace({
     ) {
       return;
     }
-    const currentJobList = readJobList();
-    const admitted = admitReadTarget(
-      jobListPageTarget(currentJobList),
-      scope,
-      target,
-      currentJobList.status === "running",
-      sameProjectRequestScope
-    );
-    if (admitted === undefined) return;
-    const cursor = admitted.kind === "continuation" ? admitted.cursor : undefined;
-    const cursorHistory = admitted.kind === "continuation"
-      ? admitted.consumedCursors
-      : [];
+    const attempt = jobDirectoryController.beginListRead(scope, target);
+    if (attempt === undefined) return;
+    const cursor = attempt.loadingCursor;
     const request = signedRequests.begin("job-list");
-
-    const previousResponse = jobListResponseForScope(currentJobList, scope);
-    if (cursor === undefined) {
-      reviseSelectedJobState((current) =>
-        retainSelectedJobObservation(current, scope)
-      );
-    }
-    publishJobList(runningJobList(
-      scope,
-      previousResponse,
-      cursorHistory,
-      cursor
-    ));
     await signedRequests.executeRead({
       request,
       prepare: () => {
@@ -1614,41 +1568,21 @@ export function NmrWorkspace({
         signal
       }),
       sensitiveQueryNames: ["project_ref"],
+      ownsRequest: () => jobDirectoryController.ownsListRead(attempt),
       accept: (result, signed) => {
-        let update = jobListUpdateFromResult(
+        const settlement = jobDirectoryController.completeListRead(
+          attempt,
           result.status === "success"
             ? result
-            : discoveryFailureFromResult(result, signed.renderSecrets),
-          scope,
-          previousResponse,
-          cursorHistory,
-          cursor
+            : discoveryFailureFromResult(result, signed.renderSecrets)
         );
-        let nextJobList = update.state;
-        if (nextJobList.status === "success") {
-          const freshJobs = result.status === "success"
-            ? result.response.jobs
-            : [];
-          const reconciliation = reconcileSelectedJob(
-            readSelectedJobState(),
-            scope,
-            freshJobs,
-            cursor === undefined
-          );
-          convergeSelectedJobObservation(reconciliation.state);
-          if (reconciliation.conflict) {
-            update = jobListUpdateFromResult({
-              status: "aggregation-conflict",
-              httpStatus: result.status === "success" ? result.httpStatus : 200,
-              title: SELECTED_JOB_IDENTITY_CONFLICT_MESSAGE
-            }, scope, previousResponse, cursorHistory, cursor);
-            nextJobList = update.state;
-          }
+        if (settlement === undefined) {
+          throw new Error("Job-list success lost its active read attempt.");
         }
-        publishJobList(nextJobList);
+        applyJobDirectorySelection(settlement.selection);
+        const nextJobList = readJobList();
         if (nextJobList.status === "success") {
-          const freshJobs =
-            result.status === "success" ? result.response.jobs : [];
+          const freshJobs = settlement.observedJobs;
           const descriptionUpdate = readJobDescriptionUpdate();
           if (
             descriptionUpdate.status === "unconfirmed" ||
@@ -1683,9 +1617,7 @@ export function NmrWorkspace({
                       job.jobRef === current.intent.jobRef &&
                       job.state !== "submitted"
                   ) ||
-                    (cursor === undefined &&
-                      result.status === "success" &&
-                      result.response.nextCursor === null &&
+                    (settlement.fullRefreshComplete &&
                       !freshJobs.some(
                         (job) => job.jobRef === current.intent.jobRef
                       )))
@@ -1694,21 +1626,14 @@ export function NmrWorkspace({
             return next;
           })();
           jobCancellationController.transition(nextCancellation);
-          const currentSelectedJobRef = readCurrentJobScope()?.jobRef ?? null;
-          const soleJob = soleItemWhenComplete(
-            nextJobList.response.jobs,
-            nextJobList.response.nextCursor === null
-          );
-          if (
-            currentSelectedJobRef === null &&
-            soleJob !== undefined
-          ) {
-            selectJobAndLoadDetails(selectJobSnapshot(scope, soleJob));
+          const soleSelection = jobDirectoryController.selectSoleCompleteJob();
+          if (soleSelection !== undefined) {
+            applyJobDirectorySelection(soleSelection);
           }
         }
         return developerSnapshotFromReadUpdate(
           result,
-          update.rejection,
+          settlement.rejection,
           signed.renderSecrets
         );
       },
@@ -1716,15 +1641,13 @@ export function NmrWorkspace({
         const message = phase === "preparation"
           ? safeSignedActionError(error, "Job list could not be signed.")
           : "Job list could not be loaded.";
-        publishJobList(
-          jobListUpdateFromResult(
-            { status: "invalid", message },
-            scope,
-            previousResponse,
-            cursorHistory,
-            cursor
-          ).state
+        const settlement = jobDirectoryController.completeListRead(
+          attempt,
+          { status: "invalid", message }
         );
+        if (settlement === undefined) {
+          throw new Error("Job-list failure lost its active read attempt.");
+        }
       }
     });
   }
@@ -1887,16 +1810,8 @@ export function NmrWorkspace({
       if (settled !== outcome) return;
       if (!signedRequests.publishSettlement(settledSnapshot, request)) return;
       if (result.status === "success") {
-        convergeSelectedJobObservation(
-          replaceSelectedJobSnapshot(
-            readSelectedJobState(),
-            result.response.job
-          )
-        );
-        reviseJobList((current) =>
-          mergeRetainedJobSnapshot(current, result.response.job) ?? {
-            status: "idle"
-          }
+        applyJobDirectorySelection(
+          jobDirectoryController.mergeJobSnapshot(result.response.job)
         );
       }
     } catch (error) {
@@ -1977,134 +1892,80 @@ export function NmrWorkspace({
     jobDescriptionUpdateController.discardRecovery(candidate);
   }
 
-  function applyJobSelection(next: SelectedJobState): boolean {
-    if (
-      jobDescriptionUpdateLocksContext(readJobDescriptionUpdate()) ||
-      jobProviderSelectionMutationLocksContext(readJobProviderSelection())
-    ) {
-      return false;
+  function applyJobDirectorySelection(change: JobDirectorySelectionChange) {
+    if (change.detailReadInvalidated && !change.enteredConflict) {
+      signedRequests.cancel("job-read");
     }
-    const current = readSelectedJobState();
-    if (current === undefined && next === undefined) return false;
-    if (
-      current !== undefined &&
-      next !== undefined &&
-      sameJobSelectionTarget(current.target, next.target)
-    ) {
-      convergeSelectedJobObservation(reselectJobSnapshot(current, next));
-      return false;
-    }
-    signedRequests.cancelMany([
-      "job-read",
-      "job-provider-selection-read",
-      "job-provider-selection-update",
-      "job-description-update",
-      "execution-attempt-list",
-      "result-list",
-      "result-read"
-    ]);
-    publishSelectedJobState(next);
-    publishSelectedJobRead({ status: "idle" });
-    jobProviderSelectionController.resetForContext("job-change");
-    clearResolvedJobDescriptionUpdate();
-    jobCancellationController.transition(clearJobCancellationFeedbackOutsideScope(
-      readJobCancellation(),
-      readCurrentJobScope()
-    ));
-    publishAnalysisResults({ status: "idle" });
-    publishAnalysisResultRead({ status: "idle" });
-    publishExecutionAttempts({ status: "idle" });
-    return true;
-  }
-
-  function publishSelectedJobObservation(next: SelectedJobState) {
-    publishSelectedJobRead({ status: "idle" });
-    publishSelectedJobState(next);
-    if (next?.observation === "conflicted") {
+    if (change.targetChanged) {
       signedRequests.cancelMany([
+        "job-read",
+        "job-provider-selection-read",
+        "job-provider-selection-update",
+        "job-description-update",
         "execution-attempt-list",
         "result-list",
         "result-read"
       ]);
+      jobProviderSelectionController.resetForContext("job-change");
+      clearResolvedJobDescriptionUpdate();
+      jobCancellationController.transition(clearJobCancellationFeedbackOutsideScope(
+        readJobCancellation(),
+        readCurrentJobScope()
+      ));
+      publishAnalysisResults({ status: "idle" });
+      publishAnalysisResultRead({ status: "idle" });
+      publishExecutionAttempts({ status: "idle" });
+      if (change.detailCandidate !== null) {
+        void readSelectedJobDetails(change.detailCandidate);
+      }
+      const scope = readCurrentJobScope();
+      if (scope !== undefined) {
+        void runAnalysisResultListForSelectedJob(refreshTarget(scope));
+      }
+      return;
+    }
+    if (change.enteredConflict) {
+      signedRequests.cancelMany(["execution-attempt-list", "result-list", "result-read"]);
       publishExecutionAttempts({ status: "idle" });
       publishAnalysisResults({ status: "idle" });
       publishAnalysisResultRead({ status: "idle" });
     }
-  }
-
-  /** Supersede stale detail work and refill detail absent from a newer snapshot. */
-  function convergeSelectedJobObservation(next: SelectedJobState) {
-    const current = readSelectedJobState();
-    if (next === current) return;
-    signedRequests.cancel("job-read");
-    publishSelectedJobObservation(next);
-    if (
-      next !== undefined &&
-      next.observation !== "conflicted" &&
-      next.specification === undefined
-    ) {
-      void readSelectedJobDetails(next);
-    }
-  }
-
-  function selectJobAndLoadDetails(next: SelectedJobState) {
-    if (!applyJobSelection(next) || next === undefined) return;
-    if (next.specification === undefined) {
-      void readSelectedJobDetails(next);
-    }
-    const scope = readCurrentJobScope();
-    if (scope !== undefined) {
-      void runAnalysisResultListForSelectedJob(refreshTarget(scope));
+    if (change.detailReadInvalidated && change.detailCandidate !== null) {
+      void readSelectedJobDetails(change.detailCandidate);
     }
   }
 
   function selectRetainedJob(target: JobSelectionTarget) {
     const scope = readCurrentProjectScope();
     if (scope === undefined) return;
-    const currentList = readJobList();
-    const admitted = admitJobSelection(currentList, scope, target);
-    const snapshot = admitted !== undefined && "response" in currentList &&
-        currentList.response != null
-      ? currentList.response.jobs.find(
-          (job) => job.jobRef === admitted.selection
-        )
-      : undefined;
-    if (snapshot !== undefined) {
-      selectJobAndLoadDetails(selectJobSnapshot(
-        scope,
-        snapshot,
-        retainedJobObservation(currentList, scope)
-      ));
-    }
+    if (
+      jobDescriptionUpdateLocksContext(readJobDescriptionUpdate()) ||
+      jobProviderSelectionMutationLocksContext(readJobProviderSelection())
+    ) return;
+    const change = jobDirectoryController.selectFromList(scope, target);
+    if (change !== undefined) applyJobDirectorySelection(change);
   }
 
   async function readSelectedJobDetails(candidate: SelectedJob) {
     const current = readSelectedJobState();
     const currentCredential = readCredentialContext().credential;
     const currentScope = readCurrentProjectScope();
-    const currentRead = readSelectedJobRead();
     if (
       current === undefined ||
       current.specification !== undefined ||
       current.observation === "conflicted" ||
       !sameJobSelectionTarget(current.target, candidate.target) ||
-      currentRead.status === "running" ||
+      readSelectedJobRead().status === "running" ||
       currentCredential === null ||
       currentScope === undefined ||
       !credentialCanSign(currentCredential, candidate.target.scope.apiOrigin) ||
       !sameProjectRequestScope(candidate.target.scope, currentScope)
     ) return;
 
+    const attempt = jobDirectoryController.beginDetailRead(candidate);
+    if (attempt === undefined) return;
     const request = signedRequests.begin("job-read");
-    publishSelectedJobRead({ status: "running", target: candidate.target });
-    // A read that finishes after selection changes cannot fill the new Job's detail slot.
-    const ownsRequest = () => {
-      const selected = readSelectedJobState();
-      return selected !== undefined &&
-        selected.specification === undefined &&
-        selected.snapshot === candidate.snapshot &&
-        sameJobSelectionTarget(selected.target, candidate.target);
-    };
+    const ownsRequest = () => jobDirectoryController.ownsDetailRead(attempt);
     await signedRequests.executeRead({
       request,
       ownsRequest,
@@ -2127,51 +1988,41 @@ export function NmrWorkspace({
       }),
       accept: (result, signed) => {
         if (result.status !== "success") {
-          publishSelectedJobRead({
-            status: "error",
-            target: candidate.target,
-            message: redactedReadFailureMessage(result, signed.renderSecrets)
-          });
+          const recorded = jobDirectoryController.recordDetailFailure(
+            attempt,
+            redactedReadFailureMessage(result, signed.renderSecrets)
+          );
+          if (recorded === undefined) {
+            throw new Error("Job-detail failure lost its active read attempt.");
+          }
           return developerSnapshotFromResult(result, signed.renderSecrets);
         }
-        const admitted = selectJobRead(candidate.target, result.response);
-        if (admitted === undefined) {
-          const message = "The API returned details for a different Job.";
-          publishSelectedJobRead({
-            status: "error",
-            target: candidate.target,
-            message
-          });
-          return developerSnapshotFromReadUpdate(result, {
-            cause: "malformed-response",
-            responseStatus: result.httpStatus,
-            message
-          }, signed.renderSecrets);
+        const settlement = jobDirectoryController.recordDetailSuccess(
+          attempt,
+          result.response
+        );
+        if (settlement === undefined) {
+          throw new Error("Job-detail success lost its active read attempt.");
         }
-        const selected = readSelectedJobState();
-        if (selected === undefined) {
-          throw new Error(
-            "Selected Job state was missing during admitted Job-read settlement."
-          );
-        }
-        const reconciled = reselectJobSnapshot(selected, admitted);
-        publishSelectedJobObservation(reconciled);
-        return reconciled?.observation === "conflicted"
-          ? developerSnapshotFromReadUpdate(result, {
-              cause: "aggregation-conflict",
-              responseStatus: result.httpStatus,
-              message: SELECTED_JOB_IDENTITY_CONFLICT_MESSAGE
-            }, signed.renderSecrets)
+        applyJobDirectorySelection(settlement.selection);
+        return settlement.rejection !== null
+          ? developerSnapshotFromReadUpdate(
+              result,
+              settlement.rejection,
+              signed.renderSecrets
+            )
           : developerSnapshotFromResult(result, signed.renderSecrets);
       },
       fail: (phase, error) => {
-        publishSelectedJobRead({
-          status: "error",
-          target: candidate.target,
-          message: phase === "preparation"
+        const recorded = jobDirectoryController.recordDetailFailure(
+          attempt,
+          phase === "preparation"
             ? safeSignedActionError(error, "Job details could not be signed.")
             : "Job details could not be loaded."
-        });
+        );
+        if (recorded === undefined) {
+          throw new Error("Job-detail failure lost its active read attempt.");
+        }
       }
     });
   }
@@ -2545,14 +2396,10 @@ export function NmrWorkspace({
           sameProjectRequestScope(currentListScope, cancellationScope)
         ) {
           signedRequests.cancel("job-list");
-          publishJobList(markRetainedJobCancelled(
-            currentList,
-            preparing.jobRef
-          ));
         }
-        convergeSelectedJobObservation(
-          markSelectedJobCancelled(
-            readSelectedJobState(),
+        applyJobDirectorySelection(
+          jobDirectoryController.markJobCancelled(
+            cancellationScope,
             preparing.jobRef
           )
         );
@@ -3116,8 +2963,12 @@ export function NmrWorkspace({
       snapshot === undefined
     ) return;
     signedRequests.cancel("job-list");
-    publishJobList({ status: "idle" });
-    selectJobAndLoadDetails(selectJobSnapshot(scope, snapshot));
+    applyJobDirectorySelection(
+      jobDirectoryController.selectCandidate(
+        selectJobSnapshot(scope, snapshot),
+        { resetList: true }
+      )
+    );
   }
 
   function currentJobCreateObservationDecision(): JobCreateObservationDecision {
@@ -3206,10 +3057,15 @@ export function NmrWorkspace({
         if (observed?.tag === "observed") {
           const scope = readCurrentProjectScope();
           if (scope?.projectRef === observed.snapshot.projectRef) {
-              selectJobAndLoadDetails(selectJobRead(
+            const selected = selectJobRead(
               jobSelectionTarget(scope, attempt.draft.identity.jobRef),
               result.response
-            ));
+            );
+            if (selected !== undefined) {
+              applyJobDirectorySelection(
+                jobDirectoryController.selectCandidate(selected)
+              );
+            }
           }
         }
         return observed?.tag === "collision"
@@ -3876,7 +3732,7 @@ function WorkspaceControls({
   apiOrigin: string;
   jobList: JobListState;
   selectedJobState: SelectedJobState;
-  selectedJobRead: SelectedJobReadState;
+  selectedJobRead: SelectedJobDetailReadState;
   jobProviderSelection: JobProviderSelectionWorkflow;
   jobProviderSelectionRecovery: JobProviderSelectionUnconfirmed | null;
   jobDescriptionUpdate: JobDescriptionUpdateState;
@@ -5641,7 +5497,7 @@ function SelectedJobDetails({
   onRead
 }: {
   selectedJob: SelectedJob;
-  readState: SelectedJobReadState;
+  readState: SelectedJobDetailReadState;
   updateState: Exclude<
     JobDescriptionUpdateState,
     { status: "idle" }
