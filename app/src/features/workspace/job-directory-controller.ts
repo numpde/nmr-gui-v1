@@ -351,10 +351,11 @@ export function createJobDirectoryController(
     scope: ProjectRequestScope,
     target: JobSelectionTarget
   ) => {
-    const admitted = admitJobSelection(state.read().list, scope, target);
+    const current = state.read();
+    const admitted = admitJobSelection(current.list, scope, target);
     if (admitted === undefined) return undefined;
     const response = jobListResponseForScope(
-      state.read().list,
+      current.list,
       scope
     );
     const snapshot = response?.jobs.find((job) =>
@@ -365,7 +366,7 @@ export function createJobDirectoryController(
       : selectCandidate(selectJobSnapshot(
           scope,
           snapshot,
-          retainedJobObservation(state.read().list, scope)
+          retainedJobObservation(current.list, scope)
         ));
   };
 
@@ -413,9 +414,11 @@ export function createJobDirectoryController(
       };
     });
 
-  const ownsDetailRead = (attempt: SelectedJobDetailReadAttempt) =>
-    state.read().detailRead === attempt &&
-    state.read().selected === attempt.candidate;
+  const ownsDetailRead = (attempt: SelectedJobDetailReadAttempt) => {
+    const current = state.read();
+    return current.detailRead === attempt &&
+      current.selected === attempt.candidate;
+  };
 
   const recordDetailSuccess = (
     attempt: SelectedJobDetailReadAttempt,
