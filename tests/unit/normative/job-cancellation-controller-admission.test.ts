@@ -7,6 +7,7 @@ import { requireOperationRef } from "../../../src/api/operation-ref";
 import { requirePrincipalRef } from "../../../src/api/principal-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import {
+  admitJobCancellationTarget as facadeAdmitTarget,
   admitPreparedJobCancellation as facadeAdmitPrepared,
   beginAdmittedJobCancellation as facadeBegin,
   currentJobCancellationObservation as facadeObservation,
@@ -16,6 +17,7 @@ import {
   prepareCurrentJobCancellationRetry as facadePrepareRetry
 } from "../../../src/features/workspace/job-cancellation-admission";
 import {
+  admitJobCancellationTarget,
   admitPreparedJobCancellation,
   beginAdmittedJobCancellation,
   createJobCancellationController,
@@ -191,6 +193,7 @@ describe("controller-owned Job-cancellation admission", () => {
 
   it("keeps legacy admission imports as exact compatibility facades", () => {
     expect(facadeTarget).toBe(jobCancellationTarget);
+    expect(facadeAdmitTarget).toBe(admitJobCancellationTarget);
     expect(facadeBegin).toBe(beginAdmittedJobCancellation);
     expect(facadePrepare).toBe(prepareCurrentJobCancellation);
     expect(facadePrepareRetry).toBe(prepareCurrentJobCancellationRetry);
