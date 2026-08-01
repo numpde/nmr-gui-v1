@@ -1,0 +1,29 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const workspaceSource = readFileSync(
+  new URL(
+    "../../../src/features/workspace/NmrWorkspace.tsx",
+    import.meta.url
+  ),
+  "utf8"
+);
+
+describe("NmrWorkspace provider-selection ownership", () => {
+  it("keeps provider-selection state behind the feature controller", () => {
+    expect(workspaceSource).toContain("useJobProviderSelectionController");
+    expect(workspaceSource).not.toContain(
+      "usePublishedState<JobProviderSelectionWorkflow>"
+    );
+    expect(workspaceSource).not.toContain(
+      "usePublishedState<JobProviderSelectionUnconfirmed"
+    );
+    expect(workspaceSource).not.toContain("publishJobProviderSelection");
+    expect(workspaceSource).not.toContain(
+      "publishJobProviderSelectionRecovery"
+    );
+    expect(workspaceSource).not.toContain(
+      "resetJobProviderSelectionContext"
+    );
+  });
+});
