@@ -146,7 +146,7 @@ export function createAnalysisResultController(
       previousResults,
       cursorHistory,
       cursor
-    );
+    ) as Extract<AnalysisResultListState, { status: "running" }>;
     const resultReadInvalidated =
       cursor === undefined && current.read.status !== "idle";
     const attempt = Object.freeze({
@@ -219,7 +219,10 @@ export function createAnalysisResultController(
       candidate
     );
     if (admitted === undefined) return { state: current };
-    const running = runningAnalysisResultRead(admitted.scope, admitted.item);
+    const running = runningAnalysisResultRead(
+      admitted.scope,
+      admitted.item
+    ) as Extract<AnalysisResultReadState, { status: "running" }>;
     const attempt = Object.freeze({
       running,
       scope: admitted.scope,
