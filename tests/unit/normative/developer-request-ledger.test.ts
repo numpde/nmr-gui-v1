@@ -4,11 +4,81 @@ import { describe, expect, it } from "vitest";
 
 import {
   DEVELOPER_REQUEST_HISTORY_LIMIT,
+  createDeveloperRequestLedgerController,
   retainDeveloperRequest,
   useDeveloperRequestLedger
 } from "../../../src/diagnostics/developer-request-ledger";
 
 describe("developer request ledger", () => {
+  it("owns globally monotonic runs and updates one retained lifecycle entry", () => {
+    const controller = createDeveloperRequestLedgerController<{
+      owner: string;
+      status: string;
+    }>(() => "2026-07-16T16:00:00Z");
+    const first = controller.begin("first");
+    const second = controller.begin("second");
+
+    controller.publish({ owner: "first", status: "handoff" }, first);
+    controller.publish({ owner: "second", status: "handoff" }, second);
+    controller.revise(first.requestRunId, "first", (snapshot) => ({
+      ...snapshot,
+      status: "settled"
+    }));
+
+    expect(first.requestRunId).toBe(1);
+    expect(second.requestRunId).toBe(2);
+    expect(controller.read()).toHaveLength(2);
+    expect(controller.read().find(
+      (entry) => entry.requestRunId === first.requestRunId
+    )).toMatchObject({
+      startedAt: "2026-07-16T16:00:00Z",
+      snapshot: { status: "settled" }
+    });
+  });
+
+  it("publishes history changes synchronously and rejects owner mismatch", () => {
+    const controller = createDeveloperRequestLedgerController<{
+      owner: string;
+    }>();
+    let notifications = 0;
+    controller.subscribe(() => { notifications += 1; });
+    const run = controller.begin("project-list");
+
+    expect(() => controller.publish({ owner: "job-list" }, run)).toThrow(
+      "Developer request run 1 belongs to project-list, not job-list."
+    );
+    controller.publish({ owner: "project-list" }, run);
+
+    expect(notifications).toBe(1);
+    expect(controller.read()[0]?.snapshot.owner).toBe("project-list");
+  });
+
+  it("rejects revision owner mismatches and leaves stale revisions inert", () => {
+    const controller = createDeveloperRequestLedgerController<{
+      owner: string;
+      status: string;
+    }>();
+    const run = controller.begin("project-list");
+    controller.publish({ owner: "project-list", status: "handoff" }, run);
+    let notifications = 0;
+    controller.subscribe(() => { notifications += 1; });
+
+    expect(() => controller.revise(
+      run.requestRunId,
+      "job-list",
+      (snapshot) => snapshot
+    )).toThrow("belongs to project-list, not job-list");
+    expect(() => controller.revise(
+      run.requestRunId,
+      "project-list",
+      () => ({ owner: "job-list", status: "invalid" })
+    )).toThrow("belongs to project-list, not job-list");
+    controller.revise(99, "project-list", (snapshot) => snapshot);
+
+    expect(notifications).toBe(0);
+    expect(controller.read()[0]?.snapshot.status).toBe("handoff");
+  });
+
   it("updates one request in place without mistaking lifecycle updates for requests", () => {
     const started = retainDeveloperRequest(
       [],
