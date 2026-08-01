@@ -347,15 +347,7 @@ import {
   type JobProviderSelectionUnconfirmed,
   type JobProviderSelectionWorkflow
 } from "./job-provider-selection-workflow";
-import {
-  discardJobDescriptionUpdateRecoveryRuntime,
-  endJobDescriptionUpdateBeforeHandoff,
-  reconcileJobDescriptionUpdateObservation,
-  recordJobDescriptionUpdateHandoff,
-  recordJobDescriptionUpdateSettled,
-  resetJobDescriptionUpdateRuntimeForContext,
-  transitionJobDescriptionUpdateRuntime
-} from "./job-description-update-runtime";
+import { useJobDescriptionUpdateController } from "./use-job-description-update-controller";
 import {
   admittedProjectRequestScope,
   sameProjectRequestScope,
@@ -668,17 +660,12 @@ export function NmrWorkspace({
   const jobSelection = selectedJobRequestTarget(selectedJobState);
   const {
     state: jobDescriptionUpdate,
-    read: readJobDescriptionUpdate,
-    revise: reviseJobDescriptionUpdate
-  } = usePublishedState<JobDescriptionUpdateState>({ status: "idle" });
-  function transitionJobDescriptionUpdate(workflow: JobDescriptionUpdateState) {
-    reviseJobDescriptionUpdate((current) =>
-      transitionJobDescriptionUpdateRuntime(current, workflow)
-    );
-  }
+    controller: jobDescriptionUpdateController
+  } = useJobDescriptionUpdateController();
+  const readJobDescriptionUpdate = jobDescriptionUpdateController.read;
   function clearResolvedJobDescriptionUpdate() {
     if (readJobDescriptionUpdate().status !== "not-tracked") {
-      transitionJobDescriptionUpdate({ status: "idle" });
+      jobDescriptionUpdateController.transition({ status: "idle" });
     }
   }
   function readCurrentJobScope() {
@@ -1079,9 +1066,7 @@ export function NmrWorkspace({
     publishSelectedJobState(undefined);
     publishSelectedJobRead({ status: "idle" });
     resetJobProviderSelectionContext(reason);
-    reviseJobDescriptionUpdate((current) =>
-      resetJobDescriptionUpdateRuntimeForContext(current, reason)
-    );
+    jobDescriptionUpdateController.resetForContext(reason);
     publishAnalysisResults({ status: "idle" });
     publishAnalysisResultRead({ status: "idle" });
     publishExecutionAttempts({ status: "idle" });
@@ -1972,12 +1957,9 @@ export function NmrWorkspace({
                 },
                 freshJob.description
               );
-              reviseJobDescriptionUpdate((current) =>
-                reconcileJobDescriptionUpdateObservation(
-                  current,
-                  descriptionUpdate,
-                  observedUpdate
-                )
+              jobDescriptionUpdateController.reconcileObservation(
+                descriptionUpdate,
+                observedUpdate
               );
             }
           }
@@ -2065,7 +2047,7 @@ export function NmrWorkspace({
         ) ||
         retryAnchor.description !== rawDescription)
     ) {
-      transitionJobDescriptionUpdate({
+      jobDescriptionUpdateController.transition({
         ...retryAnchor,
         message:
           "The earlier description is still unconfirmed. Retry that exact value or refresh Jobs before sending a different edit."
@@ -2077,7 +2059,7 @@ export function NmrWorkspace({
     try {
       description = requireJobDescription("Job description", rawDescription);
     } catch (error) {
-      transitionJobDescriptionUpdate({
+      jobDescriptionUpdateController.transition({
         status: "invalid",
         jobRef: scope.jobRef,
         attemptedDescription: rawDescription,
@@ -2088,7 +2070,7 @@ export function NmrWorkspace({
       return;
     }
     if (description === selectedJob.description && previousUpdate.status !== "unconfirmed") {
-      transitionJobDescriptionUpdate({ status: "idle" });
+      jobDescriptionUpdateController.transition({ status: "idle" });
       return;
     }
 
@@ -2101,7 +2083,7 @@ export function NmrWorkspace({
       description
     };
     const preparing = prepareJobDescriptionUpdate(attempt, retryAnchor);
-    transitionJobDescriptionUpdate(preparing);
+    jobDescriptionUpdateController.transition(preparing);
     let handoff: Readonly<{
       workflow: JobDescriptionRunning;
       snapshot: JobDescriptionUpdateDeveloperSnapshot;
@@ -2133,16 +2115,13 @@ export function NmrWorkspace({
         !sameJobRequestScope(handoffScope, scope) ||
         !credentialCanSign(handoffCredential.credential, scope.apiOrigin)
       ) {
-        reviseJobDescriptionUpdate((current) =>
-          endJobDescriptionUpdateBeforeHandoff(
-            current,
+        jobDescriptionUpdateController.endBeforeHandoff(
+          preparing,
+          failJobDescriptionUpdateBeforeHandoff(
             preparing,
-            failJobDescriptionUpdateBeforeHandoff(
-              preparing,
-              retryAnchor === null
-                ? "The selected Job or signing credential changed before the description update was sent. No request was sent."
-                : "The selected Job or signing credential changed before the retry was sent. No request was sent."
-            )
+            retryAnchor === null
+              ? "The selected Job or signing credential changed before the description update was sent. No request was sent."
+              : "The selected Job or signing credential changed before the retry was sent. No request was sent."
           )
         );
         return;
@@ -2155,12 +2134,9 @@ export function NmrWorkspace({
         headers: signed.signedRequest.headers,
         secrets: signed.renderSecrets
       });
-      const handedOff = reviseJobDescriptionUpdate((current) =>
-        recordJobDescriptionUpdateHandoff(
-          current,
-          preparing,
-          running
-        )
+      const handedOff = jobDescriptionUpdateController.recordHandoff(
+        preparing,
+        running
       );
       if (handedOff !== running) return;
       handoff = { workflow: running, snapshot: requestSnapshot };
@@ -2193,12 +2169,9 @@ export function NmrWorkspace({
               redactText(problemSummary(result.problem), signed.renderSecrets)
             )
           : recordUnconfirmedJobDescriptionUpdate(running, result.message);
-      const settled = reviseJobDescriptionUpdate((current) =>
-        recordJobDescriptionUpdateSettled(
-          current,
-          running,
-          outcome
-        )
+      const settled = jobDescriptionUpdateController.recordSettled(
+        running,
+        outcome
       );
       if (settled !== outcome) return;
       publishSignedRequestSnapshot(settledSnapshot, request);
@@ -2223,12 +2196,9 @@ export function NmrWorkspace({
           error,
           "Description update could not be prepared. No request was sent."
         );
-        reviseJobDescriptionUpdate((current) =>
-          endJobDescriptionUpdateBeforeHandoff(
-            current,
-            preparing,
-            failJobDescriptionUpdateBeforeHandoff(preparing, message)
-          )
+        jobDescriptionUpdateController.endBeforeHandoff(
+          preparing,
+          failJobDescriptionUpdateBeforeHandoff(preparing, message)
         );
       } else {
         const message =
@@ -2245,12 +2215,9 @@ export function NmrWorkspace({
           currentHandoff.workflow,
           message
         );
-        const settled = reviseJobDescriptionUpdate((current) =>
-          recordJobDescriptionUpdateSettled(
-            current,
-            currentHandoff.workflow,
-            outcome
-          )
+        const settled = jobDescriptionUpdateController.recordSettled(
+          currentHandoff.workflow,
+          outcome
         );
         if (settled === outcome) {
           publishSignedRequestSnapshot(failedSnapshot, request);
@@ -2264,13 +2231,9 @@ export function NmrWorkspace({
   function stopTrackingDescriptionUpdate(
     candidate: JobDescriptionUnconfirmed
   ) {
-    reviseJobDescriptionUpdate((current) =>
-      current === candidate
-        ? transitionJobDescriptionUpdateRuntime(
-            current,
-            stopTrackingJobDescriptionUpdate(candidate)
-          )
-        : current
+    if (readJobDescriptionUpdate() !== candidate) return;
+    jobDescriptionUpdateController.transition(
+      stopTrackingJobDescriptionUpdate(candidate)
     );
   }
 
@@ -2279,36 +2242,28 @@ export function NmrWorkspace({
   ) {
     if (readJobDescriptionUpdate() !== candidate) return;
     signedRequestLifetimes.cancel("job-description-update");
-    reviseJobDescriptionUpdate((current) =>
-      current === candidate
-        ? transitionJobDescriptionUpdateRuntime(
-            current,
-            cancelJobDescriptionUpdatePreparation(candidate)
-          )
-        : current
-    );
+    const cancelled = cancelJobDescriptionUpdatePreparation(candidate);
+    if (cancelled.status === "unconfirmed") {
+      jobDescriptionUpdateController.endBeforeHandoff(candidate, cancelled);
+    } else {
+      jobDescriptionUpdateController.transition(cancelled);
+    }
   }
 
   function resumeTrackingDescriptionUpdate(
     candidate: JobDescriptionNotTracked
   ) {
     const target = readJobDescriptionUpdateTarget();
-    reviseJobDescriptionUpdate((current) =>
-      current === candidate
-        ? transitionJobDescriptionUpdateRuntime(
-            current,
-            resumeTrackingJobDescriptionUpdate(candidate, target)
-          )
-        : current
+    if (readJobDescriptionUpdate() !== candidate) return;
+    jobDescriptionUpdateController.transition(
+      resumeTrackingJobDescriptionUpdate(candidate, target)
     );
   }
 
   function discardDescriptionUpdateRecovery(
     candidate: JobDescriptionNotTracked
   ) {
-    reviseJobDescriptionUpdate((current) =>
-      discardJobDescriptionUpdateRecoveryRuntime(current, candidate)
-    );
+    jobDescriptionUpdateController.discardRecovery(candidate);
   }
 
   function applyJobSelection(next: SelectedJobState): boolean {
