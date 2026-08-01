@@ -2,7 +2,13 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { usePublishedState } from "../../../src/ui/use-published-state";
+import {
+  createPublishedStateController
+} from "../../../src/ui/published-state-controller";
+import {
+  usePublishedState,
+  usePublishedStateController
+} from "../../../src/ui/use-published-state";
 
 describe("published state authority", () => {
   it("publishes synchronously to command readers", () => {
@@ -44,5 +50,18 @@ describe("published state authority", () => {
     expect(result.current.read).toBe(methods.read);
     expect(result.current.publish).toBe(methods.publish);
     expect(result.current.revise).toBe(methods.revise);
+  });
+
+  it("binds an externally owned controller to React", () => {
+    const controller = createPublishedStateController(0);
+    const { result } = renderHook(() =>
+      usePublishedStateController(controller)
+    );
+
+    act(() => controller.publish(1));
+
+    expect(result.current.state).toBe(1);
+    expect(result.current.read()).toBe(1);
+    expect(result.current.publish).toBe(controller.publish);
   });
 });
