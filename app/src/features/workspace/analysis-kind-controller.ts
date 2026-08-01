@@ -1,9 +1,5 @@
-import type {
-  AnalysisKindListItem,
-  AnalysisKindListResult
-} from "../../api/analysis-kind-list";
+import type { AnalysisKindListResult } from "../../api/analysis-kind-list";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
-import type { AnalysisKindListCursorToken } from "../../api/list-cursor-token";
 import {
   createPublishedStateController,
   type PublishedStateController
@@ -14,6 +10,8 @@ import {
   analysisKindDiscoveryUpdateFromResult,
   analysisKindItemsForScope,
   analysisKindPageTarget,
+  analysisKindRequestScope,
+  analysisKindSelectionTarget,
   runningAnalysisKindDiscovery,
   type AnalysisKindDiscoveryState,
   type AnalysisKindReadTarget,
@@ -28,10 +26,6 @@ import {
 
 export type AnalysisKindReadAttempt = Readonly<{
   running: Extract<AnalysisKindDiscoveryState, { status: "running" }>;
-  scope: ProjectRequestScope;
-  previousKinds: readonly AnalysisKindListItem[];
-  cursorHistory: readonly AnalysisKindListCursorToken[];
-  loadingCursor?: AnalysisKindListCursorToken;
   allowSoleAutomaticSelection: boolean;
 }>;
 
@@ -77,10 +71,24 @@ export type AnalysisKindController = PublicStateController & Readonly<{
     currentScope: ProjectRequestScope,
     candidate: AnalysisKindSelectionTarget
   ) => AnalysisKindSelectionTarget | undefined;
+  selectionTarget: (
+    currentScope: ProjectRequestScope,
+    analysisKindRef: AnalysisKindRef
+  ) => AnalysisKindSelectionTarget | undefined;
   reset: () => AnalysisKindDiscoveryState;
 }>;
 
 const initialState: AnalysisKindDiscoveryState = { status: "idle" };
+
+function scopeFromRunning(
+  running: Extract<AnalysisKindDiscoveryState, { status: "running" }>
+): ProjectRequestScope {
+  const scope = analysisKindRequestScope(running);
+  if (scope === undefined) {
+    throw new Error("AnalysisKindController running state has no request scope.");
+  }
+  return scope;
+}
 
 export function createAnalysisKindController(
   initial: AnalysisKindDiscoveryState = initialState
@@ -116,12 +124,8 @@ export function createAnalysisKindController(
         cursor
       ) as Extract<AnalysisKindDiscoveryState, { status: "running" }>;
       const attempt = Object.freeze({
-        running,
-        scope,
-        previousKinds,
-        cursorHistory,
-        ...(cursor === undefined ? {} : { loadingCursor: cursor }),
-        allowSoleAutomaticSelection: current.status === "idle"
+        allowSoleAutomaticSelection: current.status === "idle",
+        running
       });
       started = attempt;
       return running;
@@ -135,10 +139,15 @@ export function createAnalysisKindController(
     currentScope: ProjectRequestScope | undefined
   ) => {
     const current = state.read();
-    return activeAttempt === attempt &&
-      current === attempt.running &&
-      currentScope !== undefined &&
-      sameProjectRequestScope(currentScope, attempt.scope);
+    if (
+      activeAttempt !== attempt ||
+      current !== attempt.running ||
+      currentScope === undefined
+    ) return false;
+    return sameProjectRequestScope(
+      currentScope,
+      scopeFromRunning(attempt.running)
+    );
   };
 
   const completeRead = (
@@ -157,15 +166,18 @@ export function createAnalysisKindController(
       if (
         activeAttempt !== attempt ||
         current !== attempt.running ||
-        context.currentScope === undefined ||
-        !sameProjectRequestScope(context.currentScope, attempt.scope)
+        context.currentScope === undefined
       ) return current;
+      const attemptScope = scopeFromRunning(attempt.running);
+      if (!sameProjectRequestScope(context.currentScope, attemptScope)) {
+        return current;
+      }
       const update = analysisKindDiscoveryUpdateFromResult(
         result,
-        attempt.scope,
-        attempt.previousKinds,
-        attempt.cursorHistory,
-        attempt.loadingCursor
+        attemptScope,
+        attempt.running.analysisKinds,
+        attempt.running.cursorHistory,
+        attempt.running.loadingCursor
       );
       let selectionRecommendation:
         AnalysisKindSelectionRecommendation | null = null;
@@ -215,6 +227,17 @@ export function createAnalysisKindController(
     return admitAnalysisKindSelection(current, currentScope, candidate);
   };
 
+  const selectionTarget = (
+    currentScope: ProjectRequestScope,
+    analysisKindRef: AnalysisKindRef
+  ) => {
+    const candidate = analysisKindSelectionTarget(state.read(), analysisKindRef);
+    return candidate !== undefined &&
+      sameProjectRequestScope(candidate.scope, currentScope)
+      ? candidate
+      : undefined;
+  };
+
   const reset = () => {
     const current = state.read();
     activeAttempt = undefined;
@@ -230,6 +253,7 @@ export function createAnalysisKindController(
     ownsRead,
     completeRead,
     admitSelection,
+    selectionTarget,
     reset
   });
 }

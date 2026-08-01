@@ -1,4 +1,5 @@
 import type {
+  AnalysisProviderListItem,
   AnalysisProviderListResult
 } from "../../api/analysis-provider-list";
 import {
@@ -8,8 +9,9 @@ import {
 import type { DiscoveryAttemptFailure } from "./discovery-failure";
 import {
   completeAnalysisProviderDiscovery,
+  analysisProviderDiscoveryScope,
+  analysisProviderItemsForScope,
   startAnalysisProviderDiscovery,
-  type AnalysisProviderDiscoveryAttempt,
   type AnalysisProviderDiscoveryState,
   type AnalysisProviderReadTarget
 } from "./analysis-provider-discovery-state";
@@ -19,8 +21,6 @@ import { sameAnalysisProviderRequestScope } from "./analysis-provider-request-sc
 
 export type AnalysisProviderReadAttempt = Readonly<{
   running: Extract<AnalysisProviderDiscoveryState, { status: "running" }>;
-  scope: AnalysisProviderRequestScope;
-  attempt: AnalysisProviderDiscoveryAttempt;
 }>;
 
 type PublicStateController = Pick<
@@ -44,10 +44,25 @@ export type AnalysisProviderController = PublicStateController & Readonly<{
       | Extract<AnalysisProviderListResult, { status: "success" }>
       | DiscoveryAttemptFailure
   ) => ReadUpdate<AnalysisProviderDiscoveryState> | undefined;
+  itemsForScope: (
+    scope: AnalysisProviderRequestScope
+  ) => readonly AnalysisProviderListItem[];
   reset: () => AnalysisProviderDiscoveryState;
 }>;
 
 const initialState: AnalysisProviderDiscoveryState = { status: "idle" };
+
+function scopeFromRunning(
+  running: Extract<AnalysisProviderDiscoveryState, { status: "running" }>
+): AnalysisProviderRequestScope {
+  const scope = analysisProviderDiscoveryScope(running);
+  if (scope === undefined) {
+    throw new Error(
+      "AnalysisProviderController running state has no request scope."
+    );
+  }
+  return scope;
+}
 
 export function createAnalysisProviderController(
   initial: AnalysisProviderDiscoveryState = initialState
@@ -64,11 +79,7 @@ export function createAnalysisProviderController(
       target
     );
     if (started === undefined) return undefined;
-    const attempt = Object.freeze({
-      running: started.state,
-      scope,
-      attempt: started.attempt
-    });
+    const attempt = Object.freeze({ running: started.state });
     state.publish(started.state);
     return attempt;
   };
@@ -78,9 +89,11 @@ export function createAnalysisProviderController(
     currentScope: AnalysisProviderRequestScope | undefined
   ) => {
     const current = state.read();
-    return current === attempt.running &&
-      currentScope !== undefined &&
-      sameAnalysisProviderRequestScope(currentScope, attempt.scope);
+    if (current !== attempt.running || currentScope === undefined) return false;
+    return sameAnalysisProviderRequestScope(
+      currentScope,
+      scopeFromRunning(attempt.running)
+    );
   };
 
   const completeRead = (
@@ -90,22 +103,30 @@ export function createAnalysisProviderController(
       | Extract<AnalysisProviderListResult, { status: "success" }>
       | DiscoveryAttemptFailure
   ) => {
-    if (
-      state.read() !== attempt.running ||
-      currentScope === undefined ||
-      !sameAnalysisProviderRequestScope(currentScope, attempt.scope)
-    ) return undefined;
+    if (state.read() !== attempt.running || currentScope === undefined) {
+      return undefined;
+    }
+    const attemptScope = scopeFromRunning(attempt.running);
+    if (!sameAnalysisProviderRequestScope(currentScope, attemptScope)) {
+      return undefined;
+    }
     const update = completeAnalysisProviderDiscovery(
       attempt.running,
       currentScope,
-      attempt.attempt,
+      attempt.running.attempt,
       result
     );
-    if (update !== undefined) {
-      state.publish(update.state);
+    if (update === undefined) {
+      throw new Error(
+        "AnalysisProviderController policy rejected an owned read settlement."
+      );
     }
+    state.publish(update.state);
     return update;
   };
+
+  const itemsForScope = (scope: AnalysisProviderRequestScope) =>
+    analysisProviderItemsForScope(state.read(), scope);
 
   const reset = () => {
     const current = state.read();
@@ -120,6 +141,7 @@ export function createAnalysisProviderController(
     beginRead,
     ownsRead,
     completeRead,
+    itemsForScope,
     reset
   });
 }

@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import type { AnalysisProviderListItem } from "../../../src/api/analysis-provider-list";
 import {
-  createAnalysisProviderController
+  createAnalysisProviderController,
+  type AnalysisProviderReadAttempt
 } from "../../../src/features/workspace/analysis-provider-controller";
 import type { AnalysisProviderRequestScope } from "../../../src/features/workspace/analysis-provider-request-scope";
 import { analysisKindRef, projectRef, providerRef } from "../helpers/public-api-refs";
@@ -43,6 +44,7 @@ describe("AnalysisProviderController", () => {
   it("owns exact opaque attempts and retains continuation pages", () => {
     const controller = createAnalysisProviderController();
     const first = controller.beginRead(SCOPE, refreshTarget(SCOPE))!;
+    expect(Object.keys(first)).toEqual(["running"]);
     expect(controller.ownsRead(first, SCOPE)).toBe(true);
     controller.completeRead(first, SCOPE, success([provider("provider:one")], CURSOR));
     const page = controller.beginRead(SCOPE, {
@@ -56,6 +58,86 @@ describe("AnalysisProviderController", () => {
       providers: [{ providerRef: "provider:one" }, { providerRef: "provider:two" }],
       cursorHistory: [CURSOR]
     });
+  });
+
+  it("ignores forged outer attempt and scope properties", () => {
+    const foreign = createAnalysisProviderController()
+      .beginRead(SCOPE, refreshTarget(SCOPE))!;
+    const controller = createAnalysisProviderController();
+    const active = controller.beginRead(SCOPE, refreshTarget(SCOPE))!;
+    const forgedAttempt = {
+      ...active,
+      attempt: foreign.running.attempt
+    } as AnalysisProviderReadAttempt;
+    expect(controller.ownsRead(forgedAttempt, SCOPE)).toBe(true);
+    expect(controller.completeRead(
+      forgedAttempt,
+      SCOPE,
+      success([provider("provider:attempt")])
+    )).toBeDefined();
+
+    const scopedController = createAnalysisProviderController();
+    const scoped = scopedController.beginRead(SCOPE, refreshTarget(SCOPE))!;
+    const forgedScope = {
+      ...scoped,
+      scope: { ...SCOPE, projectRef: projectRef("project:foreign") }
+    } as AnalysisProviderReadAttempt;
+    expect(scopedController.ownsRead(forgedScope, SCOPE)).toBe(true);
+    expect(scopedController.completeRead(
+      forgedScope,
+      SCOPE,
+      success([provider("provider:scope")])
+    )).toBeDefined();
+  });
+
+  it("projects providers only for the exact published scope", () => {
+    const controller = createAnalysisProviderController();
+    expect(controller.itemsForScope(SCOPE)).toEqual([]);
+    const attempt = controller.beginRead(SCOPE, refreshTarget(SCOPE))!;
+    controller.completeRead(attempt, SCOPE, success([provider("provider:one")]));
+    const published = controller.read();
+    expect(published.status).toBe("success");
+    if (published.status !== "success") throw new Error("Expected success.");
+    expect(controller.itemsForScope(SCOPE)).toBe(published.providers);
+    for (const drifted of [
+      { ...SCOPE, apiOrigin: "https://other.example.test" },
+      { ...SCOPE, credentialRevision: 2 },
+      { ...SCOPE, principalRef: "principal:other" },
+      { ...SCOPE, projectRef: projectRef("project:other") },
+      { ...SCOPE, analysisKindRef: analysisKindRef("other") }
+    ]) {
+      expect(controller.itemsForScope(drifted)).toEqual([]);
+    }
+  });
+
+  it("throws when owned settlement disagrees with policy", () => {
+    const running = {
+      status: "running" as const,
+      ...SCOPE,
+      providers: [],
+      cursorHistory: [],
+      get attempt() {
+        return Object.freeze({ kind: "analysis-provider-discovery" as const });
+      }
+    };
+    const controller = createAnalysisProviderController(running);
+    expect(() => controller.completeRead(
+      { running },
+      SCOPE,
+      success([])
+    )).toThrow(
+      "AnalysisProviderController policy rejected an owned read settlement."
+    );
+  });
+
+  it("ignores a malformed stale attempt before deriving its scope", () => {
+    const controller = createAnalysisProviderController();
+    controller.beginRead(SCOPE, refreshTarget(SCOPE));
+    const stale = {
+      running: { status: "running" }
+    } as unknown as AnalysisProviderReadAttempt;
+    expect(controller.ownsRead(stale, SCOPE)).toBe(false);
+    expect(controller.completeRead(stale, SCOPE, success([]))).toBeUndefined();
   });
 
   it("stales on provider-scope drift and does not notify", () => {

@@ -131,6 +131,7 @@ import {
 } from "../../api/analysis-kind-list";
 import {
   buildAnalysisProviderListUrl,
+  type AnalysisProviderListItem,
   type AnalysisProviderListResult
 } from "../../api/analysis-provider-list";
 import {
@@ -212,7 +213,6 @@ import {
   type AnalysisKindSelectionTarget
 } from "./analysis-kind-discovery-state";
 import {
-  analysisProviderDiscoveryScope,
   type AnalysisProviderDiscoveryState,
   type AnalysisProviderReadTarget
 } from "./analysis-provider-discovery-state";
@@ -220,7 +220,6 @@ import { useAnalysisKindController } from "./use-analysis-kind-controller";
 import { useAnalysisProviderController } from "./use-analysis-provider-controller";
 import {
   admittedAnalysisProviderRequestScope,
-  sameAnalysisProviderRequestScope,
   type AnalysisProviderRequestScope
 } from "./analysis-provider-request-scope";
 import {
@@ -497,7 +496,6 @@ export function NmrWorkspace({
     state: analysisKindDiscovery,
     controller: analysisKindController
   } = useAnalysisKindController();
-  const readAnalysisKindDiscovery = analysisKindController.read;
   const {
     state: analysisProviderDiscovery,
     controller: analysisProviderController
@@ -519,21 +517,6 @@ export function NmrWorkspace({
     );
   }
 
-  function analysisKindSelectionIsAdmitted(
-    workflow: JobCreateWorkflow
-  ): boolean {
-    if (workflow.tag !== "editing") return false;
-    const scope = readCurrentProjectScope();
-    if (scope === undefined || workflow.draft.analysisKindRef === null) {
-      return false;
-    }
-    const target = analysisKindSelectionTarget(
-      readAnalysisKindDiscovery(),
-      workflow.draft.analysisKindRef
-    );
-    return target !== undefined &&
-      analysisKindController.admitSelection(scope, target) !== undefined;
-  }
   const {
     state: jobDirectory,
     controller: jobDirectoryController
@@ -625,9 +608,11 @@ export function NmrWorkspace({
   function readCurrentAnalysisProviderScope() {
     const projectScope = readCurrentProjectScope();
     if (projectScope === undefined) return undefined;
-    const selected = analysisKindSelectionTarget(
-      readAnalysisKindDiscovery(),
-      readSelectedAnalysisKindRef()
+    const selectedAnalysisKindRef = readSelectedAnalysisKindRef();
+    if (selectedAnalysisKindRef === null) return undefined;
+    const selected = analysisKindController.selectionTarget(
+      projectScope,
+      selectedAnalysisKindRef
     );
     return admittedAnalysisProviderRequestScope(projectScope, selected);
   }
@@ -1278,7 +1263,7 @@ export function NmrWorkspace({
     }
     const attempt = analysisKindController.beginRead(scope, target);
     if (attempt === undefined) return;
-    const cursor = attempt.loadingCursor;
+    const cursor = attempt.running.loadingCursor;
     const request = signedRequests.begin("analysis-kind-list");
     await signedRequests.executeRead({
       request,
@@ -2669,6 +2654,15 @@ export function NmrWorkspace({
   function submitJobCreate(candidate: JobCreateWorkflow) {
     const currentCredential = readCredentialContext();
     const currentApiClient = apiClientRef.current;
+    const liveProjectScope = readCurrentProjectScope();
+    const candidateAnalysisKindSelectionAdmitted =
+      candidate.tag === "editing" &&
+      liveProjectScope !== undefined &&
+      candidate.draft.analysisKindRef !== null &&
+      analysisKindController.selectionTarget(
+        liveProjectScope,
+        candidate.draft.analysisKindRef
+      ) !== undefined;
     const admission = jobCreateStartAdmission({
       workflow: candidate,
       currentWorkflow: readJobCreate(),
@@ -2676,8 +2670,8 @@ export function NmrWorkspace({
       credentialImportOpen: readCredentialImportOpen(),
       apiOrigin: currentApiClient.origin,
       projectLoading: projectDiscoveryRefreshRunning(readProjectDiscovery()),
-      scope: readCurrentProjectScope(),
-      analysisKindSelectionAdmitted: analysisKindSelectionIsAdmitted(candidate)
+      scope: liveProjectScope,
+      analysisKindSelectionAdmitted: candidateAnalysisKindSelectionAdmitted
     });
     if (admission.status === "blocked") return;
     let prepared: PreparedJobCreateAttempt;
@@ -3100,16 +3094,30 @@ export function NmrWorkspace({
     jobCreate.tag
   ]);
   const currentJobCreateDraft = jobCreateDraft(jobCreate);
-  const currentAnalysisKindSelection = currentProjectScope === undefined
-    ? undefined
-    : analysisKindSelectionTarget(
-        analysisKindDiscovery,
-        currentJobCreateDraft.analysisKindRef
-      );
+  const currentAnalysisKindSelection =
+    currentProjectScope === undefined ||
+      currentJobCreateDraft.analysisKindRef === null
+      ? undefined
+      : analysisKindController.selectionTarget(
+          currentProjectScope,
+          currentJobCreateDraft.analysisKindRef
+        );
+  const analysisKindSelectionAdmitted =
+    jobCreate.tag === "editing" &&
+    currentAnalysisKindSelection !== undefined;
   const currentAnalysisProviderScope = admittedAnalysisProviderRequestScope(
     currentProjectScope,
     currentAnalysisKindSelection
   );
+  const availableJobProviders =
+    currentAnalysisProviderScope === undefined ||
+      selectedJobState === undefined ||
+      selectedJobState.snapshot.analysisKindRef !==
+        currentAnalysisProviderScope.analysisKindRef
+      ? []
+      : analysisProviderController.itemsForScope(
+          currentAnalysisProviderScope
+        );
   const credentialRemembered = credentialPersistence.remembered;
   const credentialPersistenceConflict =
     "conflict" in credentialPersistence.state
@@ -3371,6 +3379,7 @@ export function NmrWorkspace({
         analysisKindDiscovery={analysisKindDiscovery}
         analysisProviderDiscovery={analysisProviderDiscovery}
         analysisProviderScope={currentAnalysisProviderScope}
+        availableJobProviders={availableJobProviders}
         projectRef={projectRef}
         apiOrigin={apiClient.origin}
         jobList={jobList}
@@ -3389,9 +3398,7 @@ export function NmrWorkspace({
         analysisResultRead={analysisResultRead}
         jobCreateDraft={currentJobCreateDraft}
         jobCreate={jobCreate}
-        analysisKindSelectionAdmitted={
-          analysisKindSelectionIsAdmitted(jobCreate)
-        }
+        analysisKindSelectionAdmitted={analysisKindSelectionAdmitted}
         jobCreateRetry={jobCreateRetry}
         jobCreateObservation={jobCreateObservation}
         jobCreateObservationDecision={jobCreateObservationAdmission}
@@ -3529,6 +3536,7 @@ function WorkspaceControls({
   analysisKindDiscovery,
   analysisProviderDiscovery,
   analysisProviderScope,
+  availableJobProviders,
   projectRef,
   apiOrigin,
   jobList,
@@ -3612,6 +3620,7 @@ function WorkspaceControls({
   analysisKindDiscovery: AnalysisKindDiscoveryState;
   analysisProviderDiscovery: AnalysisProviderDiscoveryState;
   analysisProviderScope: AnalysisProviderRequestScope | undefined;
+  availableJobProviders: readonly AnalysisProviderListItem[];
   projectRef: ProjectRef | null;
   apiOrigin: string;
   jobList: JobListState;
@@ -3787,20 +3796,6 @@ function WorkspaceControls({
       jobDescriptionUpdate.status === "not-tracked"
       ? jobDescriptionUpdate
       : null;
-  const publishedAnalysisProviderScope =
-    analysisProviderDiscoveryScope(analysisProviderDiscovery);
-  const availableJobProviders = analysisProviderScope === undefined ||
-      selectedJobState === undefined ||
-      selectedJobState.snapshot.analysisKindRef !==
-        analysisProviderScope.analysisKindRef ||
-      publishedAnalysisProviderScope === undefined ||
-      !sameAnalysisProviderRequestScope(
-        publishedAnalysisProviderScope,
-        analysisProviderScope
-      ) ||
-      analysisProviderDiscovery.status === "idle"
-    ? []
-    : analysisProviderDiscovery.providers;
   const selectedDescriptionRecovery =
     descriptionRecovery !== null &&
     selectedJobState !== undefined &&
