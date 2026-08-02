@@ -1,0 +1,265 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { requireJobRef } from "../../../src/api/job-ref";
+import { requireOperationRef } from "../../../src/api/operation-ref";
+import {
+  SelectedJobDetailsPanel,
+  type SelectedJobDetailsPanelActions
+} from "../../../src/features/workspace/SelectedJobDetailsPanel";
+import type {
+  JobDescriptionRecoveryView,
+  SelectedJobDescriptionUpdateView,
+  SelectedJobDetailsPanelModel,
+  SelectedJobDetailsView,
+  SelectedJobSpecificationView
+} from "../../../src/features/workspace/selected-job-details-panel-model";
+import {
+  analysisKindRef,
+  principalRef,
+  projectRef
+} from "../helpers/public-api-refs";
+
+const JOB = requireJobRef("test Job", "job:one");
+const OTHER_JOB = requireJobRef("other Job", "job:other");
+const PROJECT = projectRef("project:one");
+const ACTOR = principalRef("principal:owner");
+
+function selected(
+  changes: Partial<SelectedJobDetailsView> = {}
+): SelectedJobDetailsView {
+  return {
+    retained: false,
+    currentDescription: "Original",
+    descriptionUpdateBlocked: false,
+    descriptionUpdate: { kind: "none" },
+    specification: { kind: "loading", message: "Loading analysis input." },
+    facts: {
+      jobRef: JOB,
+      state: "Submitted",
+      createdAt: "2026-08-02T10:00:00Z",
+      projectRef: PROJECT,
+      analysisKindRef: analysisKindRef("nmr"),
+      actorRef: ACTOR,
+      operationRef: requireOperationRef("test operation", "operation:one"),
+      requestFingerprint: `sha256:${"a".repeat(64)}`,
+      specificationFingerprint: `sha256:${"b".repeat(64)}`
+    },
+    ...changes
+  };
+}
+
+function model(
+  selectedView: SelectedJobDetailsView | null = selected(),
+  unrelatedRecovery: JobDescriptionRecoveryView | null = null
+): SelectedJobDetailsPanelModel {
+  return { selected: selectedView, unrelatedRecovery };
+}
+
+function actions(
+  changes: Partial<SelectedJobDetailsPanelActions> = {}
+): SelectedJobDetailsPanelActions {
+  return {
+    onSaveDescription: vi.fn(),
+    onCancelDescriptionPreparation: vi.fn(),
+    onPauseDescriptionRecovery: vi.fn(),
+    onResumeDescriptionRecovery: vi.fn(),
+    onDiscardDescriptionRecovery: vi.fn(),
+    onReadSpecification: vi.fn(),
+    ...changes
+  };
+}
+
+afterEach(cleanup);
+
+describe("SelectedJobDetailsPanel", () => {
+  it("renders no selection, detached facts, and specification states", async () => {
+    const user = userEvent.setup();
+    const onReadSpecification = vi.fn();
+    const bound = actions({ onReadSpecification });
+    const { rerender } = render(<SelectedJobDetailsPanel
+      model={model(null)}
+      actions={bound}
+    />);
+    expect(screen.getByText("No job selected.")).toBeTruthy();
+
+    rerender(<SelectedJobDetailsPanel model={model(selected({
+      retained: true,
+      specification: { kind: "error", message: "Detail failed." }
+    }))} actions={bound} />);
+    expect(screen.getByText(/Showing details from the last successful refresh/))
+      .toBeTruthy();
+    expect(screen.getByText("Detail failed.")).toBeTruthy();
+    expect(screen.getByText(JOB)).toBeTruthy();
+    await user.click(screen.getByRole("button", {
+      name: "Try loading analysis input again"
+    }));
+    expect(onReadSpecification).toHaveBeenCalledOnce();
+
+    const loaded: SelectedJobSpecificationView = {
+      kind: "loaded",
+      specification: "1H NMR"
+    };
+    rerender(<SelectedJobDetailsPanel
+      model={model(selected({ specification: loaded }))}
+      actions={bound}
+    />);
+    expect((screen.getByLabelText(
+      "Selected Job analysis input"
+    ) as HTMLTextAreaElement).value).toBe("1H NMR");
+
+    rerender(<SelectedJobDetailsPanel model={model(selected({
+      retained: false,
+      specification: {
+        kind: "conflicted",
+        message:
+          "Analysis input is unavailable because this Job was returned with conflicting identity details."
+      }
+    }))} actions={bound} />);
+    expect(screen.getByRole("alert").textContent).toContain(
+      "conflicting identity details"
+    );
+  });
+
+  it("emits draft strings and routes save and preparation cancellation", async () => {
+    const user = userEvent.setup();
+    const onSaveDescription = vi.fn();
+    const onCancelDescriptionPreparation = vi.fn();
+    const bound = actions({
+      onSaveDescription,
+      onCancelDescriptionPreparation
+    });
+    const { rerender } = render(<SelectedJobDetailsPanel
+      model={model()}
+      actions={bound}
+    />);
+    fireEvent.change(screen.getByLabelText("Human description"), {
+      target: { value: "Changed" }
+    });
+    await user.click(screen.getByRole("button", { name: "Save description" }));
+    expect(onSaveDescription).toHaveBeenCalledWith("Changed");
+
+    rerender(<SelectedJobDetailsPanel model={model(selected({
+      descriptionUpdate: { kind: "preparing" }
+    }))} actions={bound} />);
+    expect(screen.getByText("Preparing description update.")).toBeTruthy();
+    await user.click(screen.getByRole("button", {
+      name: "Cancel description preparation"
+    }));
+    expect(onCancelDescriptionPreparation).toHaveBeenCalledOnce();
+  });
+
+  it("routes selected and unrelated recovery commands", async () => {
+    const user = userEvent.setup();
+    const bound = actions({
+      onPauseDescriptionRecovery: vi.fn(),
+      onResumeDescriptionRecovery: vi.fn(),
+      onDiscardDescriptionRecovery: vi.fn()
+    });
+    const unconfirmed: SelectedJobDescriptionUpdateView = {
+      kind: "unconfirmed",
+      description: "Changed",
+      message: "Unknown outcome."
+    };
+    const { rerender } = render(<SelectedJobDetailsPanel
+      model={model(selected({ descriptionUpdate: unconfirmed }))}
+      actions={bound}
+    />);
+    await user.click(screen.getByRole("button", {
+      name: "Pause description recovery"
+    }));
+    expect(bound.onPauseDescriptionRecovery).toHaveBeenCalledOnce();
+
+    fireEvent.change(screen.getByLabelText("Human description"), {
+      target: { value: "Changed" }
+    });
+    expect(screen.getByRole("button", { name: "Retry same description" }))
+      .toBeTruthy();
+
+    rerender(<SelectedJobDetailsPanel model={model(selected({
+      descriptionUpdate: {
+        kind: "not-tracked",
+        description: "Changed",
+        message: "Paused.",
+        canResume: true
+      }
+    }))} actions={bound} />);
+    await user.click(screen.getByRole("button", {
+      name: "Resume description recovery"
+    }));
+    await user.click(screen.getByRole("button", {
+      name: "Discard description recovery"
+    }));
+    expect(bound.onResumeDescriptionRecovery).toHaveBeenCalledOnce();
+    expect(bound.onDiscardDescriptionRecovery).toHaveBeenCalledOnce();
+
+    const unrelated: JobDescriptionRecoveryView = {
+      kind: "not-tracked",
+      message: "Other recovery.",
+      jobRef: OTHER_JOB,
+      projectRef: PROJECT,
+      actorRef: ACTOR,
+      apiOrigin: "https://api.example.test",
+      canResume: false
+    };
+    rerender(<SelectedJobDetailsPanel
+      model={model(selected(), unrelated)}
+      actions={bound}
+    />);
+    expect((screen.getByRole("button", {
+      name: "Resume description recovery"
+    }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("Other recovery.")).toBeTruthy();
+  });
+
+  it("preserves a divergent draft across remote changes and resets it", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<SelectedJobDetailsPanel
+      model={model()}
+      actions={actions()}
+    />);
+    const description = screen.getByLabelText("Human description");
+
+    rerender(<SelectedJobDetailsPanel
+      model={model(selected({ currentDescription: "Remote one" }))}
+      actions={actions()}
+    />);
+    expect((description as HTMLTextAreaElement).value).toBe("Remote one");
+
+    await user.clear(description);
+    await user.type(description, "Local draft");
+    rerender(<SelectedJobDetailsPanel
+      model={model(selected({ currentDescription: "Remote two" }))}
+      actions={actions()}
+    />);
+    expect((description as HTMLTextAreaElement).value).toBe("Local draft");
+    expect(screen.getByRole("alert").textContent).toContain(
+      "current description changed"
+    );
+
+    await user.click(screen.getByRole("button", { name: "Reset draft" }));
+    expect((description as HTMLTextAreaElement).value).toBe("Remote two");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("resets the editor when the selected Job identity changes", () => {
+    const { rerender } = render(<SelectedJobDetailsPanel
+      model={model()}
+      actions={actions()}
+    />);
+    fireEvent.change(screen.getByLabelText("Human description"), {
+      target: { value: "Local draft" }
+    });
+
+    const next = selected({
+      currentDescription: "Other Job description",
+      facts: { ...selected().facts, jobRef: OTHER_JOB }
+    });
+    rerender(<SelectedJobDetailsPanel model={model(next)} actions={actions()} />);
+    expect((screen.getByLabelText(
+      "Human description"
+    ) as HTMLTextAreaElement).value).toBe("Other Job description");
+  });
+});

@@ -3,8 +3,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
-  useRef,
-  useState
+  useRef
 } from "react";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 
@@ -174,6 +173,13 @@ import {
   type JobListPanelProps
 } from "./JobListPanel";
 import {
+  SelectedJobDetailsPanel,
+  type SelectedJobDetailsPanelProps
+} from "./SelectedJobDetailsPanel";
+import {
+  selectedJobDetailsPanelModel
+} from "./selected-job-details-panel-model";
+import {
   jobListPanelModel,
   jobListRefreshView,
   type JobListRefreshBlockReason
@@ -191,7 +197,6 @@ import {
   type AnalysisResultReadTarget,
   type AnalysisResultReadState
 } from "./analysis-result-state";
-import { stateSentence } from "./state-display";
 import {
   type ExecutionAttemptListReadTarget,
   type ExecutionAttemptListState,
@@ -261,7 +266,6 @@ import {
 import { useJobDirectoryController } from "./use-job-directory-controller";
 import {
   type JobDirectorySelectionChange,
-  type SelectedJobDetailReadState
 } from "./job-directory-controller";
 import { useAnalysisResultController } from "./use-analysis-result-controller";
 import { useExecutionAttemptController } from "./use-execution-attempt-controller";
@@ -287,7 +291,6 @@ import {
   recordUnconfirmedJobDescriptionUpdate,
   resumeTrackingJobDescriptionUpdate,
   stopTrackingJobDescriptionUpdate,
-  type JobDescriptionRecovery,
   type JobDescriptionUpdateState,
   type JobDescriptionUpdateTarget
 } from "./job-description-update-workflow";
@@ -349,8 +352,6 @@ import {
 } from "./developer-request-evidence";
 import type { WorkspacePorts } from "./workspace-ports";
 
-const JOB_UPDATE_DESCRIPTION_HINT =
-  "Describe this analysis job briefly.";
 type NmrWorkspaceProps = {
   runtimeConfig: ApiRuntimeConfig;
   workspacePorts: WorkspacePorts;
@@ -3240,6 +3241,46 @@ export function NmrWorkspace({
     jobList,
     update: jobDescriptionUpdate
   }).status === "blocked";
+  const currentDescriptionTarget = jobDescriptionUpdateTarget(currentJobScope);
+  const renderedDescriptionUpdate = jobDescriptionUpdate;
+  const selectedJobDetailsPanel = (): SelectedJobDetailsPanelProps => ({
+    model: selectedJobDetailsPanelModel({
+      selectedJob: selectedJobState,
+      detailRead: selectedJobRead,
+      descriptionUpdate: renderedDescriptionUpdate,
+      descriptionTarget: currentDescriptionTarget,
+      descriptionUpdateBlocked: descriptionUpdateDisabled
+    }),
+    actions: {
+      onSaveDescription: (description) => {
+        void updateSelectedJobDescription(description);
+      },
+      onCancelDescriptionPreparation: () => {
+        if (renderedDescriptionUpdate.status === "preparing") {
+          cancelDescriptionUpdatePreparation(renderedDescriptionUpdate);
+        }
+      },
+      onPauseDescriptionRecovery: () => {
+        if (renderedDescriptionUpdate.status === "unconfirmed") {
+          stopTrackingDescriptionUpdate(renderedDescriptionUpdate);
+        }
+      },
+      onResumeDescriptionRecovery: () => {
+        if (renderedDescriptionUpdate.status === "not-tracked") {
+          resumeTrackingDescriptionUpdate(renderedDescriptionUpdate);
+        }
+      },
+      onDiscardDescriptionRecovery: () => {
+        if (renderedDescriptionUpdate.status === "not-tracked") {
+          discardDescriptionUpdateRecovery(renderedDescriptionUpdate);
+        }
+      },
+      onReadSpecification: () => {
+        const selected = readSelectedJobState();
+        if (selected !== undefined) void readSelectedJobDetails(selected);
+      }
+    }
+  });
   return (
     <div className="workspace-sections">
       <SigningPanel
@@ -3288,10 +3329,9 @@ export function NmrWorkspace({
         availableJobProviders={availableJobProviders}
         apiOrigin={apiClient.origin}
         selectedJobState={selectedJobState}
-        selectedJobRead={selectedJobRead}
+        selectedJobDetailsPanel={selectedJobDetailsPanel}
         jobProviderSelection={jobProviderSelection}
         jobProviderSelectionRecovery={jobProviderSelectionRecoveryState}
-        jobDescriptionUpdate={jobDescriptionUpdate}
         jobCancellation={jobCancellation}
         cancellationObservation={cancellationObservation}
         jobCancellationTarget={cancellationTarget}
@@ -3301,13 +3341,8 @@ export function NmrWorkspace({
         analysisResults={analysisResults}
         analysisResultRead={analysisResultRead}
         jobCreatePanel={jobCreatePanel}
-        descriptionUpdateDisabled={descriptionUpdateDisabled}
         credentialImportOpen={credentialImportOpen}
         developerRequestHistory={developerRequestHistory}
-        onReadSelectedJob={() => {
-          const selected = readSelectedJobState();
-          if (selected !== undefined) void readSelectedJobDetails(selected);
-        }}
         onReadJobProviderSelection={() => {
           void readSelectedJobProviderSelection();
         }}
@@ -3316,13 +3351,6 @@ export function NmrWorkspace({
         onPreviewJobProviderSelection={previewSelectedJobProviderSelection}
         onCancelJobProviderSelectionEdit={cancelSelectedJobProviderSelectionEdit}
         onConfirmJobProviderSelection={confirmSelectedJobProviderSelection}
-        onUpdateJobDescription={(description) => {
-          void updateSelectedJobDescription(description);
-        }}
-        onCancelJobDescriptionPreparation={cancelDescriptionUpdatePreparation}
-        onStopTrackingJobDescription={stopTrackingDescriptionUpdate}
-        onResumeTrackingJobDescription={resumeTrackingDescriptionUpdate}
-        onDiscardJobDescriptionRecovery={discardDescriptionUpdateRecovery}
         onBeginJobCancellation={beginJobCancellation}
         onKeepSelectedJob={() => keepSelectedJob(jobCancellation)}
         onConfirmJobCancellation={() => confirmJobCancellation(jobCancellation)}
@@ -3383,10 +3411,9 @@ function WorkspaceControls({
   availableJobProviders,
   apiOrigin,
   selectedJobState,
-  selectedJobRead,
+  selectedJobDetailsPanel,
   jobProviderSelection,
   jobProviderSelectionRecovery,
-  jobDescriptionUpdate,
   jobCancellation,
   cancellationObservation,
   jobCancellationTarget,
@@ -3396,21 +3423,14 @@ function WorkspaceControls({
   analysisResults,
   analysisResultRead,
   jobCreatePanel,
-  descriptionUpdateDisabled,
   credentialImportOpen,
   developerRequestHistory,
-  onReadSelectedJob,
   onReadJobProviderSelection,
   onBeginJobProviderSelectionEdit,
   onSetJobProviderSelectionDraft,
   onPreviewJobProviderSelection,
   onCancelJobProviderSelectionEdit,
   onConfirmJobProviderSelection,
-  onUpdateJobDescription,
-  onCancelJobDescriptionPreparation,
-  onStopTrackingJobDescription,
-  onResumeTrackingJobDescription,
-  onDiscardJobDescriptionRecovery,
   onBeginJobCancellation,
   onKeepSelectedJob,
   onConfirmJobCancellation,
@@ -3436,10 +3456,9 @@ function WorkspaceControls({
   availableJobProviders: readonly AnalysisProviderListItem[];
   apiOrigin: string;
   selectedJobState: SelectedJobState;
-  selectedJobRead: SelectedJobDetailReadState;
+  selectedJobDetailsPanel: () => SelectedJobDetailsPanelProps;
   jobProviderSelection: JobProviderSelectionWorkflow;
   jobProviderSelectionRecovery: JobProviderSelectionUnconfirmed | null;
-  jobDescriptionUpdate: JobDescriptionUpdateState;
   jobCancellation: JobCancellationState;
   cancellationObservation: JobCancellationObservation | undefined;
   jobCancellationTarget: JobCancellationTarget | undefined;
@@ -3449,29 +3468,14 @@ function WorkspaceControls({
   analysisResults: AnalysisResultListState;
   analysisResultRead: AnalysisResultReadState;
   jobCreatePanel: JobCreatePanelPresentation;
-  descriptionUpdateDisabled: boolean;
   credentialImportOpen: boolean;
   developerRequestHistory: readonly DeveloperRequestHistoryEntry<DeveloperSnapshot>[];
-  onReadSelectedJob: () => void;
   onReadJobProviderSelection: () => void;
   onBeginJobProviderSelectionEdit: () => void;
   onSetJobProviderSelectionDraft: (providerRefs: readonly ProviderRef[]) => void;
   onPreviewJobProviderSelection: () => void;
   onCancelJobProviderSelectionEdit: () => void;
   onConfirmJobProviderSelection: () => void;
-  onUpdateJobDescription: (description: string) => void;
-  onCancelJobDescriptionPreparation: (
-    candidate: JobDescriptionPreparing
-  ) => void;
-  onStopTrackingJobDescription: (
-    candidate: JobDescriptionUnconfirmed
-  ) => void;
-  onResumeTrackingJobDescription: (
-    candidate: JobDescriptionNotTracked
-  ) => void;
-  onDiscardJobDescriptionRecovery: (
-    candidate: JobDescriptionNotTracked
-  ) => void;
   onBeginJobCancellation: (target: JobCancellationTarget) => void;
   onKeepSelectedJob: () => void;
   onConfirmJobCancellation: () => void;
@@ -3499,38 +3503,13 @@ function WorkspaceControls({
     return <p role="alert">Signed requests require an HTTPS API origin.</p>;
   }
 
-  const descriptionTarget = jobDescriptionUpdateTarget(currentJobScope);
+  const renderedSelectedJobDetailsPanel = selectedJobDetailsPanel();
   const selectedJobResourceSelection: SelectedJobResourceSelection =
     selectedJobState?.observation === "conflicted"
       ? { identityConflictJobRef: selectedJobState.target.selection }
       : currentJobScope === undefined
         ? {}
         : { currentJobScope };
-  const descriptionRecovery =
-    jobDescriptionUpdate.status === "unconfirmed" ||
-      jobDescriptionUpdate.status === "not-tracked"
-      ? jobDescriptionUpdate
-      : null;
-  const selectedDescriptionRecovery =
-    descriptionRecovery !== null &&
-    selectedJobState !== undefined &&
-    jobDescriptionUpdateMatchesTarget(
-      descriptionRecovery,
-      descriptionTarget
-    )
-      ? descriptionRecovery
-      : null;
-  const selectedNonRecoveryDescriptionUpdate =
-    selectedJobState !== undefined &&
-    descriptionRecovery === null &&
-    jobDescriptionUpdate.status !== "idle" &&
-    jobDescriptionUpdate.jobRef === selectedJobState.target.selection
-      ? jobDescriptionUpdate
-      : null;
-  const selectedDescriptionUpdate =
-    selectedDescriptionRecovery ?? selectedNonRecoveryDescriptionUpdate;
-  const canResumeDescriptionTracking =
-    selectedDescriptionRecovery?.status === "not-tracked";
   const showJobProviderSelection =
     selectedJobState !== undefined ||
     jobProviderSelection.status !== "idle" ||
@@ -3559,41 +3538,10 @@ function WorkspaceControls({
       />
       <JobListPanel model={jobListPanel.model} actions={jobListPanel.actions} />
       <section className="workspace-panel" aria-label="Selected Job">
-        {descriptionRecovery !== null &&
-        selectedDescriptionRecovery === null ? (
-          <JobDescriptionRecoveryPanel
-            state={descriptionRecovery}
-            canResume={canResumeDescriptionTracking}
-            onStopTracking={onStopTrackingJobDescription}
-            onResumeTracking={onResumeTrackingJobDescription}
-            onDiscardRecovery={onDiscardJobDescriptionRecovery}
-          />
-        ) : null}
-        {selectedJobState === undefined ? (
-          <section
-            id="selected-job-details"
-            className="selected-job-panel"
-            aria-label="Selected Job details"
-          >
-            <h3>Selected job</h3>
-            <p>No job selected.</p>
-          </section>
-        ) : (
-          <SelectedJobDetails
-            key={selectedJobState.target.selection}
-            selectedJob={selectedJobState}
-            readState={selectedJobRead}
-            updateState={selectedDescriptionUpdate}
-            updateDisabled={descriptionUpdateDisabled}
-            onUpdate={onUpdateJobDescription}
-            onCancelPreparation={onCancelJobDescriptionPreparation}
-            canResumeTracking={canResumeDescriptionTracking}
-            onStopTracking={onStopTrackingJobDescription}
-            onResumeTracking={onResumeTrackingJobDescription}
-            onDiscardRecovery={onDiscardJobDescriptionRecovery}
-            onRead={onReadSelectedJob}
-          />
-        )}
+        <SelectedJobDetailsPanel
+          model={renderedSelectedJobDetailsPanel.model}
+          actions={renderedSelectedJobDetailsPanel.actions}
+        />
         {showJobLifecycle ? (
           <JobLifecyclePanels
             selectedJob={selectedJobState}
@@ -4190,322 +4138,6 @@ function JobLifecyclePanels({
         </section>
       ) : null}
     </div>
-  );
-}
-
-function JobDescriptionRecoveryPanel({
-  state,
-  canResume,
-  onStopTracking,
-  onResumeTracking,
-  onDiscardRecovery
-}: {
-  state: JobDescriptionRecovery;
-  canResume: boolean;
-  onStopTracking: (candidate: JobDescriptionUnconfirmed) => void;
-  onResumeTracking: (candidate: JobDescriptionNotTracked) => void;
-  onDiscardRecovery: (candidate: JobDescriptionNotTracked) => void;
-}) {
-  return (
-    <section className="selected-job-panel" aria-label="Description update recovery">
-      <h3>Description update recovery</h3>
-      <p role="status">{state.message}</p>
-      <PreviewFacts facts={[
-        { label: "Job", value: state.jobRef },
-        { label: "Project", value: state.projectRef },
-        { label: "Principal", value: state.actorRef },
-        { label: "API origin", value: state.apiOrigin }
-      ]} />
-      <div className="workflow-actions">
-        <JobDescriptionRecoveryAction
-          state={state}
-          canResume={canResume}
-          onStopTracking={onStopTracking}
-          onResumeTracking={onResumeTracking}
-          onDiscardRecovery={onDiscardRecovery}
-        />
-      </div>
-    </section>
-  );
-}
-
-function JobDescriptionRecoveryAction({
-  state,
-  canResume,
-  onStopTracking,
-  onResumeTracking,
-  onDiscardRecovery
-}: {
-  state: JobDescriptionRecovery;
-  canResume: boolean;
-  onStopTracking: (candidate: JobDescriptionUnconfirmed) => void;
-  onResumeTracking: (candidate: JobDescriptionNotTracked) => void;
-  onDiscardRecovery: (candidate: JobDescriptionNotTracked) => void;
-}) {
-  return state.status === "unconfirmed" ? (
-    <button
-      type="button"
-      className="secondary-button"
-      onClick={() => onStopTracking(state)}
-    >
-      Pause description recovery
-    </button>
-  ) : (
-    <>
-      <button
-        type="button"
-        className="secondary-button"
-        disabled={!canResume}
-        onClick={() => onResumeTracking(state)}
-      >
-        Resume description recovery
-      </button>
-      <button
-        type="button"
-        className="secondary-button"
-        onClick={() => onDiscardRecovery(state)}
-      >
-        Discard description recovery
-      </button>
-    </>
-  );
-}
-
-function SelectedJobDetails({
-  selectedJob,
-  readState,
-  updateState,
-  updateDisabled,
-  onUpdate,
-  onCancelPreparation,
-  canResumeTracking,
-  onStopTracking,
-  onResumeTracking,
-  onDiscardRecovery,
-  onRead
-}: {
-  selectedJob: SelectedJob;
-  readState: SelectedJobDetailReadState;
-  updateState: Exclude<
-    JobDescriptionUpdateState,
-    { status: "idle" }
-  > | null;
-  updateDisabled: boolean;
-  onUpdate: (description: string) => void;
-  onCancelPreparation: (
-    candidate: JobDescriptionPreparing
-  ) => void;
-  canResumeTracking: boolean;
-  onStopTracking: (candidate: JobDescriptionUnconfirmed) => void;
-  onResumeTracking: (candidate: JobDescriptionNotTracked) => void;
-  onDiscardRecovery: (candidate: JobDescriptionNotTracked) => void;
-  onRead: () => void;
-}) {
-  const snapshot = selectedJob.snapshot;
-  const relevantRead = readState.status !== "idle" &&
-      sameJobSelectionTarget(readState.target, selectedJob.target)
-    ? readState
-    : null;
-  const currentDescription = snapshot.description;
-  const [editor, setEditor] = useState<{
-    draft: string;
-    editBase: string | null;
-  }>(() => ({
-    draft: currentDescription,
-    editBase: null
-  }));
-  const { draft, editBase } = editor;
-  useEffect(() => {
-    setEditor((current) => {
-      if (current.editBase === null) {
-        return current.draft === currentDescription
-          ? current
-          : { draft: currentDescription, editBase: null };
-      }
-      return current.draft === currentDescription
-        ? { draft: currentDescription, editBase: null }
-        : current;
-    });
-  }, [currentDescription]);
-
-  const relevantUpdate = updateState;
-  const unconfirmed = relevantUpdate?.status === "unconfirmed"
-    ? relevantUpdate
-    : null;
-  const notTracked = relevantUpdate?.status === "not-tracked"
-    ? relevantUpdate
-    : null;
-  const recovery = unconfirmed ?? notTracked;
-  const retryingSameDescription =
-    unconfirmed !== null && draft === unconfirmed.description;
-  const draftChanged = draft !== currentDescription;
-  const remoteChanged = editBase !== null &&
-    currentDescription !== editBase &&
-    draftChanged;
-  const preparing = relevantUpdate?.status === "preparing"
-    ? relevantUpdate
-    : null;
-  const running = relevantUpdate?.status === "running";
-  const busy = preparing !== null || running;
-  const statusMessage = relevantUpdate === null
-    ? ""
-    : relevantUpdate.status === "preparing"
-      ? "Preparing description update."
-      : relevantUpdate.status === "running"
-        ? "Saving description."
-      : relevantUpdate.status === "unconfirmed"
-        ? relevantUpdate.message
-        : relevantUpdate.status === "not-tracked"
-          ? relevantUpdate.message
-          : relevantUpdate.status === "observed"
-            ? relevantUpdate.message
-            : relevantUpdate.status === "saved" &&
-                draft === relevantUpdate.description
-              ? "Description saved."
-              : relevantUpdate.status === "invalid" &&
-                  draft === relevantUpdate.attemptedDescription
-                ? relevantUpdate.message
-                : "";
-  return (
-    <section
-      id="selected-job-details"
-      className="selected-job-panel"
-      aria-label="Selected Job details"
-    >
-      <h3>Selected job</h3>
-      {selectedJob.observation === "retained" ? (
-        <p className="message-warning" role="status">
-          Showing details from the last successful refresh. Refresh jobs before
-          acting on them.
-        </p>
-      ) : null}
-      <div className="job-description-editor">
-        <div className="preview-block">
-          <textarea
-            className="job-description-input"
-            aria-label="Human description"
-            value={draft}
-            readOnly={busy}
-            placeholder={JOB_UPDATE_DESCRIPTION_HINT}
-            aria-describedby="job-description-status"
-            onChange={(event) => {
-              const nextDraft = event.currentTarget.value;
-              setEditor((current) => ({
-                draft: nextDraft,
-                editBase: nextDraft === currentDescription
-                  ? null
-                  : current.editBase ?? currentDescription
-              }));
-            }}
-          />
-        </div>
-        {remoteChanged ? (
-          <p role="alert">
-            The current description changed while you were editing. Your
-            draft is preserved; reset it to use the newly loaded value.
-          </p>
-        ) : null}
-        <div className="workflow-actions">
-          <button
-            type="button"
-            className="primary-button"
-            disabled={
-              updateDisabled ||
-              busy ||
-              notTracked !== null ||
-              !draftChanged ||
-              (unconfirmed !== null && !retryingSameDescription)
-            }
-            aria-busy={busy}
-            onClick={() => onUpdate(draft)}
-          >
-            {retryingSameDescription
-              ? "Retry same description"
-              : "Save description"}
-          </button>
-          {draftChanged && !busy ? (
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={() => setEditor({
-                draft: currentDescription,
-                editBase: null
-              })}
-            >
-              Reset draft
-            </button>
-          ) : null}
-          {preparing !== null ? (
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={() => onCancelPreparation(preparing)}
-            >
-              Cancel description preparation
-            </button>
-          ) : null}
-          <span id="job-description-status" role="status">
-            {unconfirmed !== null && !retryingSameDescription
-              ? "Retry the unconfirmed value exactly, or refresh jobs before sending a different edit."
-              : statusMessage}
-          </span>
-          {recovery !== null ? (
-            <JobDescriptionRecoveryAction
-              state={recovery}
-              canResume={canResumeTracking}
-              onStopTracking={onStopTracking}
-              onResumeTracking={onResumeTracking}
-              onDiscardRecovery={onDiscardRecovery}
-            />
-          ) : null}
-        </div>
-      </div>
-      {selectedJob.observation === "conflicted" ? (
-        <p className="message-error" role="alert">
-          Analysis input is unavailable because this Job was returned with
-          conflicting identity details.
-        </p>
-      ) : selectedJob.specification !== undefined ? (
-        <div className="preview-block">
-          <textarea
-            className="job-analysis-input"
-            readOnly
-            aria-label="Selected Job analysis input"
-            value={selectedJob.specification}
-          />
-        </div>
-      ) : relevantRead?.status === "error" ? (
-        <div className="workflow-actions">
-          <p className="message-error" role="alert">{relevantRead.message}</p>
-          <button type="button" className="secondary-button" onClick={onRead}>
-            Try loading analysis input again
-          </button>
-        </div>
-      ) : (
-        <p className="message-hint" role="status">Loading analysis input.</p>
-      )}
-      <PreviewFacts facts={[
-        { label: "Reference", value: snapshot.jobRef },
-        { label: "State", value: stateSentence(snapshot.state) },
-        {
-          label: "Created",
-          value: <>
-            <RelativeTime timestamp={snapshot.createdAt} /> ({
-              formatTimestampForDisplay(snapshot.createdAt)
-            })
-          </>
-        },
-        { label: "Project", value: snapshot.projectRef },
-        { label: "Analysis kind", value: snapshot.analysisKindRef },
-        { label: "Actor", value: snapshot.actorRef },
-        { label: "Operation", value: snapshot.operationRef },
-        { label: "Request fingerprint", value: snapshot.requestFingerprint },
-        {
-          label: "Specification fingerprint",
-          value: snapshot.specificationFingerprint
-        }
-      ]} />
-    </section>
   );
 }
 

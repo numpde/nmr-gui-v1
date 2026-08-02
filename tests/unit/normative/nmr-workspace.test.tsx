@@ -4917,6 +4917,9 @@ describe("NMR workspace credential and signed workflows", () => {
       name: "Save description"
     }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(editor, { target: { value: "Unconfirmed edit" } });
+    const detachedPause = screen.getByRole("button", {
+      name: "Pause description recovery"
+    });
     await user.click(screen.getByRole("button", {
       name: "Retry same description"
     }));
@@ -4924,6 +4927,10 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(await screen.findByText(
       "The retry was rejected (403): Authorization denied. The earlier description outcome remains unconfirmed."
     )).toBeTruthy();
+    expect(screen.getByRole("button", {
+      name: "Retry same description"
+    })).toBeTruthy();
+    fireEvent.click(detachedPause);
     expect(screen.getByRole("button", {
       name: "Retry same description"
     })).toBeTruthy();
@@ -4975,17 +4982,26 @@ describe("NMR workspace credential and signed workflows", () => {
     const detachedDiscard = screen.getByRole("button", {
       name: "Discard description recovery"
     });
-
-    await user.click(screen.getByRole("button", {
+    const detachedResume = screen.getByRole("button", {
       name: "Resume description recovery"
-    }));
+    });
+
+    await user.click(detachedResume);
+    const currentPause = screen.getByRole("button", {
+      name: "Pause description recovery"
+    });
     expect(screen.getByRole("button", {
       name: "Retry same description"
     })).toBeTruthy();
+    fireEvent.click(detachedResume);
     fireEvent.click(detachedDiscard);
 
     expect(screen.getByRole("button", {
       name: "Retry same description"
+    })).toBeTruthy();
+    await user.click(currentPause);
+    expect(screen.getByRole("button", {
+      name: "Resume description recovery"
     })).toBeTruthy();
   });
 
@@ -5189,9 +5205,10 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.getByText(
       "Finish preparing the description update before refreshing Jobs."
     )).toBeTruthy();
-    await user.click(screen.getByRole("button", {
+    const detachedCancel = screen.getByRole("button", {
       name: "Cancel description preparation"
-    }));
+    });
+    await user.click(detachedCancel);
     expect(runJobDescriptionUpdate).not.toHaveBeenCalled();
     expect((screen.getByRole("button", {
       name: "Save description"
@@ -5203,6 +5220,9 @@ describe("NMR workspace credential and signed workflows", () => {
     signSigningMaterial.mockImplementationOnce(() => new Promise<never>(() => {}));
     await user.click(screen.getByRole("button", { name: "Save description" }));
     await screen.findByText("Preparing description update.");
+    fireEvent.click(detachedCancel);
+    expect(screen.getByText("Preparing description update.")).toBeTruthy();
+    expect(runJobDescriptionUpdate).not.toHaveBeenCalled();
 
     rerender(
       <NmrWorkspace
