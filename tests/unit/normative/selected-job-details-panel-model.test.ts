@@ -102,8 +102,7 @@ describe("selected Job details panel model", () => {
       descriptionUpdate: recovery("not-tracked", OTHER_JOB)
     }));
     expect(projected.unrelatedRecovery).toMatchObject({
-      kind: "not-tracked",
-      canResume: false
+      kind: "not-tracked"
     });
   });
 
@@ -196,8 +195,7 @@ describe("selected Job details panel model", () => {
       [{ status: "not-tracked", message: "Paused.", ...common }, {
         kind: "not-tracked",
         description: "Changed",
-        message: "Paused.",
-        canResume: true
+        message: "Paused."
       }]
     ] as const;
 
