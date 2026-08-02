@@ -73,7 +73,6 @@ import {
 import { useJobCancellationController } from "./use-job-cancellation-controller";
 import {
   credentialSessionRequestScope,
-  type AdmittedSigningCredential,
   type CredentialImportAttempt,
   type CredentialSessionChange
 } from "./credential-session-controller";
@@ -179,7 +178,7 @@ import {
   type AnalysisResultReadTarget,
   type AnalysisResultReadState
 } from "./analysis-result-state";
-import { stateLabel, stateSentence } from "./state-display";
+import { stateSentence } from "./state-display";
 import {
   type ExecutionAttemptListReadTarget,
   type ExecutionAttemptListState,
@@ -195,7 +194,6 @@ import {
   jobCreateHasTabLocalRecovery,
   jobCreateLocksCredential,
   jobCreateMessage,
-  jobCreateRetryBlockedMessage,
   recordJobCreatePreHandoffFailure,
   retryJobCreateUnchanged,
   type JobCreateAwaitingWorkflow,
@@ -207,11 +205,18 @@ import {
   type PreparedJobCreateAttempt
 } from "./job-create-workflow";
 import {
-  jobCreateObservationBlockedMessage,
-  type JobCreateObservationDecision,
-  type JobCreateObservationState
+  type JobCreateObservationDecision
 } from "./job-create-observation";
-import { JobCreateUnconfirmedRecovery } from "./JobCreateUnconfirmedRecovery";
+import {
+  JobCreatePanel,
+  type JobCreatePanelActions
+} from "./JobCreatePanel";
+import {
+  jobCreatePanelModel,
+  jobCreateStartView,
+  type JobCreatePanelModel,
+  type JobCreateStartBlockReason
+} from "./job-create-panel-model";
 import { useJobCreateController } from "./use-job-create-controller";
 import {
   analysisKindPageTarget,
@@ -337,10 +342,8 @@ import {
 } from "./developer-request-evidence";
 import type { WorkspacePorts } from "./workspace-ports";
 
-const JOB_DESCRIPTION_HINT =
+const JOB_UPDATE_DESCRIPTION_HINT =
   "Describe this analysis job briefly.";
-const JOB_ANALYSIS_INPUT_HINT =
-  "Type/paste the data here. It will be sent to the analysis provider as-is.";
 type NmrWorkspaceProps = {
   runtimeConfig: ApiRuntimeConfig;
   workspacePorts: WorkspacePorts;
@@ -364,14 +367,20 @@ type JobCreateStartAdmission =
     }
   | {
       status: "blocked";
-      reason:
-        | "credential-import"
-        | "credential-required"
-        | "project-loading"
-        | "project-required"
-        | "analysis-kind-required"
-        | "workflow-unavailable";
+      reason: JobCreateStartBlockReason;
     };
+
+export type ProjectScopePresentation = Readonly<{
+  locked: boolean;
+  analysisKindSelectionDisabled: boolean;
+  selectedAnalysisKindRef: AnalysisKindRef | null;
+  frozenRecoveryProjectRef: ProjectRef | null;
+}>;
+
+type JobCreatePanelPresentation = Readonly<{
+  model: JobCreatePanelModel;
+  actions: JobCreatePanelActions;
+}>;
 
 type JobDescriptionUpdateStartAdmission =
   | {
@@ -3059,6 +3068,69 @@ export function NmrWorkspace({
       : analysisProviderController.itemsForScope(
           currentAnalysisProviderScope
         );
+  const projectScopePresentation: ProjectScopePresentation = Object.freeze({
+    locked:
+      !jobCreateCanChangeScope(jobCreate) ||
+      jobCancellationLocksProjectScope(jobCancellation) ||
+      jobDescriptionUpdateLocksContext(jobDescriptionUpdate) ||
+      jobProviderSelectionMutationLocksContext(jobProviderSelection),
+    analysisKindSelectionDisabled: !jobCreateCanEdit(jobCreate),
+    selectedAnalysisKindRef: currentJobCreateDraft.analysisKindRef,
+    frozenRecoveryProjectRef:
+      (jobCreate.tag === "unconfirmed" || jobCreate.tag === "not-tracked") &&
+      projectRef === null
+        ? jobCreate.attempt.projectRef
+        : null
+  });
+  const renderedJobCreateStart = jobCreateStartView(jobCreateStartAdmission({
+    workflow: jobCreate,
+    currentWorkflow: jobCreate,
+    credential,
+    credentialImportOpen,
+    apiOrigin: apiClient.origin,
+    projectLoading: projectDiscoveryRefreshRunning(projectDiscovery),
+    scope: currentProjectScope,
+    analysisKindSelectionAdmitted
+  }));
+  const jobCreateModel = jobCreatePanelModel({
+    workflow: jobCreate,
+    retry: jobCreateRetry,
+    observation: jobCreateObservation,
+    observationDecision: jobCreateObservationAdmission,
+    start: renderedJobCreateStart,
+    selectedProjectRef: projectRef,
+    currentProjectRef: currentProjectScope?.projectRef ?? null,
+    apiOrigin: apiClient.origin,
+    currentPrincipalRef: credential?.principalRef ?? null,
+    credentialImportOpen
+  });
+  const jobCreatePanel: JobCreatePanelPresentation = {
+    model: jobCreateModel,
+    actions: {
+      onDescriptionChange: updateJobCreateDescription,
+      onSpecificationChange: updateJobCreateSpecification,
+      onRetrySameSubmission: () => retrySameJobSubmission(jobCreateRetry),
+      onCheckReference: () => {
+        void checkJobCreateReference(jobCreateObservationAdmission);
+      },
+      onCancelPreparation: () => cancelJobCreatePreparation(jobCreate),
+      onStopWaiting: () => stopWaitingForJobSubmission(jobCreate),
+      onStopTracking: () => stopTrackingJobSubmission(jobCreate),
+      onResumeTracking: () => resumeTrackingJobSubmission(jobCreate),
+      onStartDifferentSubmission: () => startDifferentJobSubmission(jobCreate),
+      onStartNewSubmission: () => startNewJobSubmission(jobCreate),
+      onOpenCreatedJob: openCommittedJob,
+      onSubmit: () => submitJobCreate(jobCreate)
+    }
+  };
+  const descriptionUpdateDisabled = jobDescriptionUpdateStartAdmission({
+    credential,
+    credentialImportOpen,
+    scope: currentJobScope,
+    selectedJob: selectedJobState,
+    jobList,
+    update: jobDescriptionUpdate
+  }).status === "blocked";
   return (
     <div className="workspace-sections">
       <SigningPanel
@@ -3099,7 +3171,6 @@ export function NmrWorkspace({
       >
         <WorkspaceControls
         signingReadiness={signingReadiness}
-        signingCredential={credential}
         currentPrincipalRef={credential?.principalRef ?? null}
         currentProjectScope={currentProjectScope}
         currentJobScope={currentJobScope}
@@ -3124,12 +3195,9 @@ export function NmrWorkspace({
         executionAttempts={executionAttempts}
         analysisResults={analysisResults}
         analysisResultRead={analysisResultRead}
-        jobCreateDraft={currentJobCreateDraft}
-        jobCreate={jobCreate}
-        analysisKindSelectionAdmitted={analysisKindSelectionAdmitted}
-        jobCreateRetry={jobCreateRetry}
-        jobCreateObservation={jobCreateObservation}
-        jobCreateObservationDecision={jobCreateObservationAdmission}
+        projectScopePresentation={projectScopePresentation}
+        jobCreatePanel={jobCreatePanel}
+        descriptionUpdateDisabled={descriptionUpdateDisabled}
         credentialImportOpen={credentialImportOpen}
         developerRequestHistory={developerRequestHistory}
         onProjectRefChange={selectDiscoveredProject}
@@ -3221,20 +3289,6 @@ export function NmrWorkspace({
         }}
         onLoadMoreResults={(page) => void runAnalysisResultListForSelectedJob(page)}
         onOpenResult={(read) => void openAnalysisResult(read)}
-        onJobCreateDescriptionChange={updateJobCreateDescription}
-        onJobCreateSpecificationChange={updateJobCreateSpecification}
-        onRetrySameJobSubmission={() => retrySameJobSubmission(jobCreateRetry)}
-        onCheckJobReference={() => {
-          void checkJobCreateReference(jobCreateObservationAdmission);
-        }}
-        onCancelJobCreatePreparation={() => cancelJobCreatePreparation(jobCreate)}
-        onStopWaitingForJobSubmission={() => stopWaitingForJobSubmission(jobCreate)}
-        onStopTrackingJobSubmission={() => stopTrackingJobSubmission(jobCreate)}
-        onResumeTrackingJobSubmission={() => resumeTrackingJobSubmission(jobCreate)}
-        onStartDifferentJobSubmission={() => startDifferentJobSubmission(jobCreate)}
-        onStartNewJobSubmission={() => startNewJobSubmission(jobCreate)}
-        onOpenCreatedJob={openCommittedJob}
-        onRunJobCreate={() => submitJobCreate(jobCreate)}
         />
       </FeatureErrorBoundary>
     </div>
@@ -3243,7 +3297,6 @@ export function NmrWorkspace({
 
 function WorkspaceControls({
   signingReadiness,
-  signingCredential,
   currentPrincipalRef,
   currentProjectScope,
   currentJobScope,
@@ -3268,12 +3321,9 @@ function WorkspaceControls({
   executionAttempts,
   analysisResults,
   analysisResultRead,
-  jobCreateDraft,
-  jobCreate,
-  analysisKindSelectionAdmitted,
-  jobCreateRetry,
-  jobCreateObservation,
-  jobCreateObservationDecision,
+  projectScopePresentation,
+  jobCreatePanel,
+  descriptionUpdateDisabled,
   credentialImportOpen,
   developerRequestHistory,
   onProjectRefChange,
@@ -3313,21 +3363,8 @@ function WorkspaceControls({
   onRefreshResults,
   onLoadMoreResults,
   onOpenResult,
-  onJobCreateDescriptionChange,
-  onJobCreateSpecificationChange,
-  onRetrySameJobSubmission,
-  onCheckJobReference,
-  onCancelJobCreatePreparation,
-  onStopWaitingForJobSubmission,
-  onStopTrackingJobSubmission,
-  onResumeTrackingJobSubmission,
-  onStartDifferentJobSubmission,
-  onStartNewJobSubmission,
-  onOpenCreatedJob,
-  onRunJobCreate,
 }: {
   signingReadiness: SigningReadiness;
-  signingCredential: AdmittedSigningCredential | null;
   currentPrincipalRef: PrincipalRef | null;
   currentProjectScope: ProjectRequestScope | undefined;
   currentJobScope: JobRequestScope | undefined;
@@ -3352,12 +3389,9 @@ function WorkspaceControls({
   executionAttempts: ExecutionAttemptListState;
   analysisResults: AnalysisResultListState;
   analysisResultRead: AnalysisResultReadState;
-  jobCreateDraft: JobCreateDraft;
-  jobCreate: JobCreateWorkflow;
-  analysisKindSelectionAdmitted: boolean;
-  jobCreateRetry: JobCreateRetryDecision;
-  jobCreateObservation: JobCreateObservationState;
-  jobCreateObservationDecision: JobCreateObservationDecision;
+  projectScopePresentation: ProjectScopePresentation;
+  jobCreatePanel: JobCreatePanelPresentation;
+  descriptionUpdateDisabled: boolean;
   credentialImportOpen: boolean;
   developerRequestHistory: readonly DeveloperRequestHistoryEntry<DeveloperSnapshot>[];
   onProjectRefChange: (target: ProjectSelectionTarget) => void;
@@ -3405,76 +3439,9 @@ function WorkspaceControls({
   onRefreshResults: () => void;
   onLoadMoreResults: (page: AnalysisResultPageTarget) => void;
   onOpenResult: (read: AnalysisResultReadTarget) => void;
-  onJobCreateDescriptionChange: (description: string) => void;
-  onJobCreateSpecificationChange: (specification: string) => void;
-  onRetrySameJobSubmission: () => void;
-  onCheckJobReference: () => void;
-  onCancelJobCreatePreparation: () => void;
-  onStopWaitingForJobSubmission: () => void;
-  onStopTrackingJobSubmission: () => void;
-  onResumeTrackingJobSubmission: () => void;
-  onStartDifferentJobSubmission: () => void;
-  onStartNewJobSubmission: () => void;
-  onOpenCreatedJob: () => void;
-  onRunJobCreate: () => void;
 }) {
   const latestDeveloperRequest = developerRequestHistory[0];
   const earlierDeveloperRequests = developerRequestHistory.slice(1);
-  const jobCreateNotTrackedOriginMatches =
-    jobCreate.tag !== "not-tracked" ||
-    new URL(jobCreate.attempt.url).origin === apiOrigin;
-  const jobCreateNotTrackedActorMatches =
-    jobCreate.tag !== "not-tracked" ||
-    jobCreate.attempt.actorRef === currentPrincipalRef;
-  const jobCreateCanResumeTracking =
-    jobCreate.tag === "not-tracked" &&
-    jobCreateNotTrackedOriginMatches &&
-    jobCreateNotTrackedActorMatches &&
-    !credentialImportOpen;
-  const jobCreateRetryAllowed = jobCreateRetry.status === "ready";
-  const jobCreateObservationStatus =
-    jobCreateObservation.status === "running"
-      ? "Checking whether the Job exists. No submission will be sent."
-      : jobCreateObservationDecision.status === "blocked"
-        ? jobCreateObservationBlockedMessage(jobCreateObservationDecision)
-        : jobCreateObservation.status === "not-visible" ||
-            jobCreateObservation.status === "failure"
-          ? jobCreateObservation.message
-          : "";
-  const jobCreateNextActionRef = useRef<HTMLButtonElement>(null);
-  const jobCreateEditingRef = useRef<HTMLTextAreaElement>(null);
-  const jobCreateRecoveryStatusRef = useRef<HTMLParagraphElement>(null);
-  const jobCreateActionGroupRef = useRef<HTMLDivElement>(null);
-  const jobCreateFocusOwned = useFocusOwnership(jobCreateActionGroupRef);
-  const previousJobCreateTag = useRef(jobCreate.tag);
-  useEffect(() => {
-    const previousTag = previousJobCreateTag.current;
-    previousJobCreateTag.current = jobCreate.tag;
-    if (!jobCreateFocusOwned.current) return;
-    if (
-      jobCreate.tag === "editing" &&
-      (previousTag === "not-tracked" || previousTag === "collision")
-    ) {
-      jobCreateEditingRef.current?.focus();
-    } else if (
-      jobCreate.tag === "unconfirmed" ||
-      jobCreate.tag === "not-tracked" ||
-      jobCreate.tag === "committed" ||
-      jobCreate.tag === "observed" ||
-      jobCreate.tag === "collision" ||
-      jobCreate.tag === "rejected" ||
-      jobCreate.tag === "signing" ||
-      (jobCreate.tag === "editing" &&
-        (previousTag === "signing" || previousTag === "committed"))
-    ) {
-      const focusTarget = jobCreateRetry.status === "blocked"
-        ? jobCreateRecoveryStatusRef.current
-        : jobCreateNextActionRef.current ?? jobCreateRecoveryStatusRef.current;
-      focusTarget?.focus();
-    } else if (jobCreate.tag === "awaiting-confirmation") {
-      jobCreateNextActionRef.current?.focus();
-    }
-  }, [jobCreate.tag, jobCreateRetry.status]);
 
   if (signingReadiness === "credential-required") {
     return null;
@@ -3484,21 +3451,12 @@ function WorkspaceControls({
     return <p role="alert">Signed requests require an HTTPS API origin.</p>;
   }
 
-  if (signingCredential === null) return null;
-
-  const jobCreateDraftLocked = !jobCreateCanEdit(jobCreate);
-  const projectScopeLocked =
-    !jobCreateCanChangeScope(jobCreate) ||
-    jobCancellationLocksProjectScope(jobCancellation) ||
-    jobDescriptionUpdateLocksContext(jobDescriptionUpdate) ||
-    jobProviderSelectionMutationLocksContext(jobProviderSelection);
-  const jobCreateProjectRef =
-    jobCreate.tag === "editing" ? projectRef : jobCreate.attempt.projectRef;
-  const frozenRecoveryProjectRef =
-    (jobCreate.tag === "unconfirmed" || jobCreate.tag === "not-tracked") &&
-    projectRef === null
-      ? jobCreate.attempt.projectRef
-      : null;
+  const {
+    locked: projectScopeLocked,
+    analysisKindSelectionDisabled,
+    selectedAnalysisKindRef,
+    frozenRecoveryProjectRef
+  } = projectScopePresentation;
   const descriptionTarget = jobDescriptionUpdateTarget(currentJobScope);
   const selectedJobResourceSelection: SelectedJobResourceSelection =
     selectedJobState?.observation === "conflicted"
@@ -3549,35 +3507,6 @@ function WorkspaceControls({
       cancellationObservation
     );
   const selectedJobRef = selectedJobState?.target.selection ?? null;
-  const jobCreateStart = jobCreateStartAdmission({
-    workflow: jobCreate,
-    currentWorkflow: jobCreate,
-    credential: signingCredential,
-    credentialImportOpen,
-    apiOrigin,
-    projectLoading: projectDiscoveryRefreshRunning(projectDiscovery),
-    scope: currentProjectScope,
-    analysisKindSelectionAdmitted
-  });
-  const jobCreateStatusMessage =
-    jobCreateRetry.status === "blocked"
-      ? jobCreateRetryBlockedMessage(jobCreateRetry)
-      : jobCreate.tag === "editing" && jobCreateStart.status === "blocked"
-        ? jobCreateStartBlockedMessage(jobCreateStart.reason)
-        : jobCreateMessage(jobCreate);
-  const descriptionUpdateStart = jobDescriptionUpdateStartAdmission({
-    credential: signingCredential,
-    credentialImportOpen,
-    scope: currentJobScope,
-    selectedJob: selectedJobState,
-    jobList,
-    update: jobDescriptionUpdate
-  });
-  const jobCreateBusyCommand =
-    jobCreate.tag === "signing" || jobCreate.tag === "awaiting-confirmation"
-      ? jobCreateCommandLabel(jobCreate)
-      : null;
-
   return (
     <>
       <section
@@ -3625,8 +3554,8 @@ function WorkspaceControls({
             {projectRef !== null ? (
               <AnalysisKindDiscoveryView
                 state={analysisKindDiscovery}
-                selectedAnalysisKindRef={jobCreateDraft.analysisKindRef}
-                disabled={jobCreateDraftLocked}
+                selectedAnalysisKindRef={selectedAnalysisKindRef}
+                disabled={analysisKindSelectionDisabled}
                 onSelect={onAnalysisKindRefChange}
                 onReload={onLoadAnalysisKinds}
                 onLoadMore={onLoadMoreAnalysisKinds}
@@ -3640,249 +3569,10 @@ function WorkspaceControls({
           }]} />
         )}
       </section>
-      <section className="workspace-panel" aria-label="Create job">
-        <h3>Create job</h3>
-        <details className="submission-identity">
-          <summary>Advanced submission identity</summary>
-          <PreviewFacts facts={[
-            { label: "Project", value: jobCreateProjectRef || "Not selected" },
-            {
-              label: "Analysis kind",
-              value: jobCreateDraft.analysisKindRef ?? "Not selected"
-            },
-            {
-              label: "Job reference",
-              value: jobCreateDraft.identity?.jobRef ?? "Not assigned"
-            },
-            {
-              label: "Operation reference",
-              value: jobCreateDraft.identity?.operationRef ?? "Not assigned"
-            }
-          ]} />
-        </details>
-        <div className="preview-block">
-          <textarea
-            className="job-description-input"
-            aria-label="Job description"
-            value={jobCreateDraft.description}
-            readOnly={jobCreateDraftLocked}
-            placeholder={JOB_DESCRIPTION_HINT}
-            onChange={(event) =>
-              onJobCreateDescriptionChange(event.currentTarget.value)
-            }
-          />
-        </div>
-        <div className="preview-block">
-          <textarea
-            className="job-analysis-input"
-            aria-label="Analysis input"
-            ref={jobCreateEditingRef}
-            value={jobCreateDraft.specification}
-            readOnly={jobCreateDraftLocked}
-            placeholder={JOB_ANALYSIS_INPUT_HINT}
-            onChange={(event) =>
-              onJobCreateSpecificationChange(event.currentTarget.value)
-            }
-          />
-        </div>
-        <div className="workflow-actions" ref={jobCreateActionGroupRef}>
-          {jobCreate.tag === "unconfirmed" ? (
-            <JobCreateUnconfirmedRecovery
-              statusMessage={
-                jobCreateStatusMessage ?? jobCreateMessage(jobCreate)
-              }
-              statusRef={jobCreateRecoveryStatusRef}
-              observation={jobCreateObservation}
-              observationDecision={jobCreateObservationDecision}
-              observationStatus={jobCreateObservationStatus}
-              retryAllowed={jobCreateRetryAllowed}
-              retryButtonRef={jobCreateNextActionRef}
-              onRetry={onRetrySameJobSubmission}
-              onStopTracking={onStopTrackingJobSubmission}
-            />
-          ) : jobCreate.tag === "not-tracked" ? (
-            <>
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={onCheckJobReference}
-                aria-describedby={
-                  jobCreateObservationStatus === ""
-                    ? undefined
-                    : "job-create-observation-status"
-                }
-                disabled={
-                  jobCreateObservation.status === "running" ||
-                  jobCreateObservationDecision.status !== "ready"
-                }
-                aria-busy={jobCreateObservation.status === "running"}
-              >
-                Check again
-              </button>
-              {jobCreateObservationStatus === "" ? null : (
-                <span id="job-create-observation-status" role="status">
-                  {jobCreateObservationStatus}
-                </span>
-              )}
-            </>
-          ) : null}
-          {jobCreate.tag === "unconfirmed" ? null :
-          jobCreate.tag === "not-tracked" ? (
-            <>
-              <button
-                type="button"
-                className="secondary-button"
-                ref={jobCreateCanResumeTracking ? jobCreateNextActionRef : undefined}
-                onClick={onResumeTrackingJobSubmission}
-                disabled={!jobCreateCanResumeTracking}
-              >
-                Resume same submission
-              </button>
-              <button
-                type="button"
-                className="secondary-button"
-                ref={!jobCreateCanResumeTracking ? jobCreateNextActionRef : undefined}
-                onClick={onStartDifferentJobSubmission}
-                aria-describedby="job-create-different-submission-warning"
-              >
-                Start different submission
-              </button>
-              <span
-                id="job-create-different-submission-warning"
-                className="message-warning"
-                role="alert"
-              >
-                The earlier Job may already exist. Starting a different
-                submission rotates both identifiers and stops exact recovery.
-              </span>
-              {!jobCreateNotTrackedOriginMatches ? (
-                <span role="status">
-                  Restore {new URL(jobCreate.attempt.url).origin} to resume the
-                  same submission, or start a different submission here.
-                </span>
-              ) : null}
-              {!jobCreateNotTrackedActorMatches ? (
-                <span role="status">
-                  This submission was signed as {jobCreate.attempt.actorRef}.
-                  Import a credential for that principal to resume it, or start
-                  a different submission here.
-                </span>
-              ) : null}
-            </>
-          ) : jobCreate.tag === "collision" ? (
-            <button
-              type="button"
-              className="primary-button"
-              onClick={onStartDifferentJobSubmission}
-              ref={jobCreateNextActionRef}
-            >
-              Start different submission
-            </button>
-          ) : jobCreate.tag === "committed" ? (
-            <>
-              <button
-                type="button"
-                className="secondary-button"
-                ref={jobCreateNextActionRef}
-                onClick={onOpenCreatedJob}
-                disabled={
-                  currentProjectScope?.projectRef !==
-                    jobCreate.response.projectRef
-                }
-              >
-                Open created Job
-              </button>
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={onStartNewJobSubmission}
-              >
-                Start new submission
-              </button>
-            </>
-          ) : jobCreate.tag === "observed" ? (
-            <button
-              type="button"
-              className="primary-button"
-              ref={jobCreateNextActionRef}
-              onClick={onStartNewJobSubmission}
-            >
-              Start new submission
-            </button>
-          ) : jobCreate.tag === "signing" ? (
-            <>
-              <button
-                type="button"
-                className="secondary-button"
-                disabled
-                aria-busy="true"
-              >
-                {jobCreateBusyCommand}
-              </button>
-              <button
-                type="button"
-                className="secondary-button"
-                ref={jobCreateNextActionRef}
-                onClick={onCancelJobCreatePreparation}
-              >
-                {jobCreate.resume.tag === "editing"
-                  ? "Cancel preparation"
-                  : "Cancel retry preparation"}
-              </button>
-            </>
-          ) : jobCreate.tag === "awaiting-confirmation" ? (
-            <>
-              <button
-                type="button"
-                className="secondary-button"
-                disabled
-                aria-busy="true"
-              >
-                {jobCreateBusyCommand}
-              </button>
-              <button
-                type="button"
-                className="secondary-button"
-                ref={jobCreateNextActionRef}
-                onClick={onStopWaitingForJobSubmission}
-              >
-                Stop waiting
-              </button>
-            </>
-          ) : jobCreate.tag === "rejected" ? (
-            <button
-              type="button"
-              className="secondary-button"
-              ref={jobCreateNextActionRef}
-              onClick={onRetrySameJobSubmission}
-              disabled={!jobCreateRetryAllowed}
-            >
-              Try same submission again
-            </button>
-          ) : (
-            <AdmittedButton
-              className="primary-button"
-              ref={jobCreateNextActionRef}
-              onClick={onRunJobCreate}
-              blocked={jobCreateStart.status === "blocked"}
-              aria-describedby={
-                jobCreateStatusMessage === undefined
-                  ? undefined
-                  : "job-create-admission-status"
-              }
-            >
-              Create job
-            </AdmittedButton>
-          )}
-          {jobCreate.tag === "unconfirmed" ||
-          jobCreateStatusMessage === undefined ? null : (
-            <span id="job-create-admission-status" role="status">
-              {jobCreateStatusMessage}
-            </span>
-          )}
-        </div>
-        <JobCreateResultView jobCreate={jobCreate} />
-      </section>
+      <JobCreatePanel
+        model={jobCreatePanel.model}
+        actions={jobCreatePanel.actions}
+      />
       <AnalysisProviderDirectoryPanel
         state={analysisProviderDiscovery}
         scope={analysisProviderScope}
@@ -3955,7 +3645,7 @@ function WorkspaceControls({
             selectedJob={selectedJobState}
             readState={selectedJobRead}
             updateState={selectedDescriptionUpdate}
-            updateDisabled={descriptionUpdateStart.status === "blocked"}
+            updateDisabled={descriptionUpdateDisabled}
             onUpdate={onUpdateJobDescription}
             onCancelPreparation={onCancelJobDescriptionPreparation}
             canResumeTracking={canResumeDescriptionTracking}
@@ -4075,40 +3765,6 @@ function WorkspaceControls({
         </div>
       </details>
     </>
-  );
-}
-
-function JobCreateResultView({ jobCreate }: { jobCreate: JobCreateWorkflow }) {
-  if (jobCreate.tag === "observed") {
-    return (
-      <div className="job-create-result">
-        <PreviewFacts facts={[
-          { label: "Project", value: jobCreate.snapshot.projectRef },
-          { label: "Analysis kind", value: jobCreate.snapshot.analysisKindRef },
-          { label: "State", value: stateLabel(jobCreate.snapshot.state) }
-        ]} />
-      </div>
-    );
-  }
-  if (jobCreate.tag !== "committed") {
-    return null;
-  }
-  return (
-    <div className="job-create-result">
-      <p>
-        {jobCreate.response.replayed ? "Already submitted" : "Submitted"} ({
-          jobCreate.httpStatus
-        }): {jobCreate.response.jobRef}
-      </p>
-      <PreviewFacts facts={[
-        { label: "Project", value: jobCreate.response.projectRef },
-        { label: "Analysis kind", value: jobCreate.response.analysisKindRef },
-        {
-          label: "Specification fingerprint",
-          value: jobCreate.response.specificationFingerprint
-        }
-      ]} />
-    </div>
   );
 }
 
@@ -4354,19 +4010,6 @@ function credentialCanSign(
   return credential !== null && !apiOrigin.startsWith("http://");
 }
 
-function jobCreateCommandLabel(
-  workflow: JobCreateSigningWorkflow | JobCreateAwaitingWorkflow
-): string {
-  switch (workflow.resume.tag) {
-    case "editing":
-      return "Create job";
-    case "rejected":
-      return "Try same submission again";
-    case "unconfirmed":
-      return "Retry same submission";
-  }
-}
-
 function jobDescriptionUpdateTarget(
   scope: JobRequestScope | undefined
 ): JobDescriptionUpdateTarget | null {
@@ -4426,25 +4069,6 @@ function jobCreateStartAdmission({
     return { status: "blocked", reason: "analysis-kind-required" };
   }
   return { status: "ready", credential, scope, workflow };
-}
-
-function jobCreateStartBlockedMessage(
-  reason: Extract<JobCreateStartAdmission, { status: "blocked" }>["reason"]
-): string {
-  switch (reason) {
-    case "credential-import":
-      return "Finish or cancel credential import before creating a Job.";
-    case "credential-required":
-      return "Import a signing credential under an HTTPS API origin before creating a Job.";
-    case "project-loading":
-      return "Wait for Project loading to finish before creating a Job.";
-    case "project-required":
-      return "No project selected.";
-    case "analysis-kind-required":
-      return "No Analysis kind selected.";
-    case "workflow-unavailable":
-      return "Finish or resolve the current submission before creating another Job.";
-  }
 }
 
 function jobDescriptionUpdateStartAdmission({
@@ -5189,7 +4813,7 @@ function SelectedJobDetails({
             aria-label="Human description"
             value={draft}
             readOnly={busy}
-            placeholder={JOB_DESCRIPTION_HINT}
+            placeholder={JOB_UPDATE_DESCRIPTION_HINT}
             aria-describedby="job-description-status"
             onChange={(event) => {
               const nextDraft = event.currentTarget.value;
