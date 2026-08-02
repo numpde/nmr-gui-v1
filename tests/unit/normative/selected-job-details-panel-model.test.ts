@@ -138,6 +138,38 @@ describe("selected Job details panel model", () => {
     expect(conflicted.selected?.specification.kind).toBe("conflicted");
   });
 
+  it("keys editing by the complete selected resource identity", () => {
+    const original = selectedJobDetailsPanelModel(input()).selected!;
+    const same = selectedJobDetailsPanelModel(input()).selected!;
+    expect(same.resourceKey).toBe(original.resourceKey);
+
+    const changes = [
+      { apiOrigin: "https://other.example.test" },
+      { credentialRevision: 2 },
+      { principalRef: principalRef("principal:other") },
+      { projectRef: projectRef("project:other") }
+    ] as const;
+    for (const scopeChange of changes) {
+      const selectedJob = selectJobSnapshot(
+        { ...SCOPE, ...scopeChange },
+        snapshot({
+          projectRef: "projectRef" in scopeChange
+            ? scopeChange.projectRef
+            : PROJECT
+        })
+      );
+      expect(selectedJobDetailsPanelModel(input({ selectedJob })).selected
+        ?.resourceKey).not.toBe(original.resourceKey);
+    }
+
+    const otherJob = selectJobSnapshot(
+      SCOPE,
+      snapshot({ jobRef: OTHER_JOB })
+    );
+    expect(selectedJobDetailsPanelModel(input({ selectedJob: otherJob }))
+      .selected?.resourceKey).not.toBe(original.resourceKey);
+  });
+
   it("shows only detail errors for the exact selected target", () => {
     const selected = input().selectedJob!;
     const exact = selectedJobDetailsPanelModel(input({

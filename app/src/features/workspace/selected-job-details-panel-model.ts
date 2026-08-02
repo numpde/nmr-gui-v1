@@ -54,6 +54,10 @@ export type SelectedJobFactsView = Readonly<{
   specificationFingerprint: string;
 }>;
 
+export type SelectedJobDetailsResourceKey = string & Readonly<{
+  __selectedJobDetailsResourceKey: never;
+}>;
+
 export type SelectedJobSpecificationView =
   | Readonly<{
       kind: "conflicted";
@@ -86,6 +90,7 @@ export type SelectedJobDescriptionUpdateView =
     }>;
 
 export type SelectedJobDetailsView = Readonly<{
+  resourceKey: SelectedJobDetailsResourceKey;
   retained: boolean;
   currentDescription: string;
   descriptionUpdateBlocked: boolean;
@@ -164,6 +169,7 @@ function selectedView(
 ): SelectedJobDetailsView {
   const snapshot = selectedJob.snapshot;
   return Object.freeze({
+    resourceKey: selectedJobResourceKey(selectedJob),
     retained: selectedJob.observation === "retained",
     currentDescription: snapshot.description,
     descriptionUpdateBlocked,
@@ -181,6 +187,19 @@ function selectedView(
       specificationFingerprint: snapshot.specificationFingerprint
     })
   });
+}
+
+function selectedJobResourceKey(
+  selectedJob: SelectedJob
+): SelectedJobDetailsResourceKey {
+  const { scope, selection } = selectedJob.target;
+  return JSON.stringify([
+    scope.apiOrigin,
+    scope.credentialRevision,
+    scope.principalRef,
+    scope.projectRef,
+    selection
+  ]) as SelectedJobDetailsResourceKey;
 }
 
 function descriptionUpdateView(

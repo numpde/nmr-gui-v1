@@ -51,7 +51,7 @@ export function SelectedJobDetailsPanel({
         </section>
       ) : (
         <SelectedJobDescriptionEditor
-          key={model.selected.facts.jobRef}
+          key={model.selected.resourceKey}
           selected={model.selected}
           actions={actions}
         />
