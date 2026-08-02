@@ -124,6 +124,22 @@ function sessionChange(
   });
 }
 
+function requireCredentialSessionRevision(current: number): void {
+  if (!Number.isSafeInteger(current) || current < 0) {
+    throw new Error(
+      "Credential-session revision must be a non-negative safe integer."
+    );
+  }
+}
+
+function nextCredentialSessionRevision(current: number): number {
+  requireCredentialSessionRevision(current);
+  if (current === Number.MAX_SAFE_INTEGER) {
+    throw new Error("Credential-session revision is exhausted.");
+  }
+  return current + 1;
+}
+
 export function credentialSessionRequestScope(
   state: CredentialSessionState,
   apiOrigin: string
@@ -138,6 +154,7 @@ export function credentialSessionRequestScope(
 export function createCredentialSessionController(
   initial: CredentialSessionState = initialState
 ): CredentialSessionController {
+  requireCredentialSessionRevision(initial.revision);
   const state = createPublishedStateController(initial);
   let activeImportAttempt: CredentialImportAttempt | undefined;
 
@@ -233,7 +250,7 @@ export function createCredentialSessionController(
       current.importWorkflow.status !== "importing"
     ) return undefined;
     const credential = admitSigningCredential(imported);
-    const revision = current.revision + 1;
+    const revision = nextCredentialSessionRevision(current.revision);
     const change = sessionChange(
       "manual-import",
       current.credential,
@@ -255,11 +272,17 @@ export function createCredentialSessionController(
 
   const installRestoredCredential = (imported: ImportedSigningCredential) => {
     const current = state.read();
-    if (current.credential !== null || activeImportAttempt !== undefined) {
+    if (
+      current.credential !== null ||
+      activeImportAttempt !== undefined ||
+      current.importWorkflow.status !== "editing" ||
+      current.importWorkflow.draft !== "" ||
+      current.importWorkflow.error !== undefined
+    ) {
       return undefined;
     }
     const credential = admitSigningCredential(imported);
-    const revision = current.revision + 1;
+    const revision = nextCredentialSessionRevision(current.revision);
     const change = sessionChange(
       "browser-restore",
       null,
@@ -277,7 +300,7 @@ export function createCredentialSessionController(
   const forgetCredential = (candidate: AdmittedSigningCredential) => {
     const current = state.read();
     if (current.credential !== candidate) return undefined;
-    const revision = current.revision + 1;
+    const revision = nextCredentialSessionRevision(current.revision);
     const change = sessionChange(
       "forget",
       candidate,
