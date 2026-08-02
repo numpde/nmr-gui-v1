@@ -1,0 +1,293 @@
+// @vitest-environment jsdom
+import { createRef } from "react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { AdmittedSigningCredential } from "../../../src/features/workspace/credential-session-controller";
+import {
+  SigningPanel,
+  type SigningPanelActions,
+  type SigningPanelHandle
+} from "../../../src/features/workspace/SigningPanel";
+import type { SigningPanelModel } from "../../../src/features/workspace/signing-panel-model";
+import { principalRef } from "../helpers/public-api-refs";
+import { CLIENT_SIGNING_CREDENTIAL_ID } from "../helpers/client-signing-credential";
+import { isEd25519PublicKeyFingerprint } from "../../../src/auth/ed25519-key";
+
+const fingerprint = "A".repeat(43);
+if (!isEd25519PublicKeyFingerprint(fingerprint)) {
+  throw new Error("Invalid test Ed25519 public-key fingerprint fixture.");
+}
+const signingKeyUsages: KeyUsage[] = ["sign"];
+const signingKey: CryptoKey & Readonly<{ privateMaterial: string }> =
+  Object.freeze({
+    algorithm: Object.freeze({ name: "Ed25519" }),
+    extractable: false,
+    type: "private",
+    usages: signingKeyUsages,
+    privateMaterial: "must-not-render"
+  });
+const credential: AdmittedSigningCredential = Object.freeze({
+  credentialId: CLIENT_SIGNING_CREDENTIAL_ID,
+  ignoredDocumentKeys: Object.freeze(["profile"]),
+  principalRef: principalRef("principal:user:test-user"),
+  signingKey,
+  publicKeyFingerprint: fingerprint
+});
+
+function panelModel(
+  changes: Partial<SigningPanelModel> = {}
+): SigningPanelModel {
+  return {
+    credential,
+    importOpen: false,
+    importing: false,
+    credentialJsonDraft: "",
+    importError: null,
+    importDraftSubmittable: false,
+    credentialStatus: undefined,
+    persistenceLabel: "Credential ready for this session only.",
+    persistenceError: null,
+    persistenceConflict: null,
+    persistenceBusy: false,
+    primaryRetentionAction: "remember",
+    primaryRetentionBusy: false,
+    showAdditionalKeepSessionOnly: false,
+    additionalKeepSessionOnlyBusy: false,
+    forgetting: false,
+    credentialChangeLocked: false,
+    credentialLockedBySignedMutation: false,
+    ...changes
+  };
+}
+
+function panelActions(
+  changes: Partial<SigningPanelActions> = {}
+): SigningPanelActions {
+  return {
+    onRemember: vi.fn(),
+    onKeepSessionOnly: vi.fn(),
+    onBeginReplacement: vi.fn(),
+    onForget: vi.fn(),
+    onFileSelected: vi.fn(),
+    onDraftChanged: vi.fn(),
+    onCredentialTextPasted: vi.fn(() => false),
+    onImportDraft: vi.fn(),
+    onCancelImport: vi.fn(),
+    ...changes
+  };
+}
+
+afterEach(cleanup);
+
+describe("SigningPanel", () => {
+  it("renders admitted credential facts without private key material", () => {
+    const { container } = render(
+      <SigningPanel model={panelModel()} actions={panelActions()} />
+    );
+    expect(screen.getByText("principal:user:test-user")).toBeTruthy();
+    expect(screen.getByText(CLIENT_SIGNING_CREDENTIAL_ID)).toBeTruthy();
+    expect(screen.getByText(fingerprint)).toBeTruthy();
+    expect(container.textContent).not.toContain("must-not-render");
+  });
+
+  it("translates file and draft events into domain values", () => {
+    const onFileSelected = vi.fn();
+    const onDraftChanged = vi.fn();
+    render(<SigningPanel
+      model={panelModel({ importOpen: true })}
+      actions={panelActions({ onFileSelected, onDraftChanged })}
+    />);
+    const file = new File(["{}"], "credential.json", {
+      type: "application/json"
+    });
+    fireEvent.change(screen.getByLabelText("API user signing credential JSON"), {
+      target: { files: [file] }
+    });
+    fireEvent.change(screen.getByLabelText("Credential JSON"), {
+      target: { value: "credential-json" }
+    });
+    expect(onFileSelected).toHaveBeenCalledWith(file);
+    expect(onDraftChanged).toHaveBeenCalledWith("credential-json");
+  });
+
+  it("prevents only intentionally handled pastes", () => {
+    const handled = vi.fn(() => true);
+    const { rerender } = render(<SigningPanel
+      model={panelModel({ importOpen: true })}
+      actions={panelActions({ onCredentialTextPasted: handled })}
+    />);
+    const textarea = screen.getByLabelText("Credential JSON");
+    const accepted = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(accepted, "clipboardData", {
+      value: { getData: () => "credential-json" }
+    });
+    expect(textarea.dispatchEvent(accepted)).toBe(false);
+    expect(handled).toHaveBeenCalledWith("credential-json");
+
+    const ignored = vi.fn(() => false);
+    rerender(<SigningPanel
+      model={panelModel({ importOpen: true })}
+      actions={panelActions({ onCredentialTextPasted: ignored })}
+    />);
+    const unhandled = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(unhandled, "clipboardData", {
+      value: { getData: () => "plain text" }
+    });
+    expect(textarea.dispatchEvent(unhandled)).toBe(true);
+    expect(ignored).toHaveBeenCalledWith("plain text");
+  });
+
+  it("routes primary and additional retention actions", async () => {
+    const user = userEvent.setup();
+    const onRemember = vi.fn();
+    const onKeepSessionOnly = vi.fn();
+    const { rerender } = render(<SigningPanel
+      model={panelModel()}
+      actions={panelActions({ onRemember, onKeepSessionOnly })}
+    />);
+    await user.click(screen.getByRole("button", {
+      name: "Remember in this browser"
+    }));
+    expect(onRemember).toHaveBeenCalledOnce();
+
+    rerender(<SigningPanel
+      model={panelModel({
+        primaryRetentionAction: "remember",
+        showAdditionalKeepSessionOnly: true
+      })}
+      actions={panelActions({ onRemember, onKeepSessionOnly })}
+    />);
+    await user.click(screen.getByRole("button", {
+      name: "Keep session-only"
+    }));
+    expect(onKeepSessionOnly).toHaveBeenCalledOnce();
+  });
+
+  it("preserves import busy and cancellation controls", () => {
+    render(<SigningPanel
+      model={panelModel({
+        importOpen: true,
+        importing: true,
+        credentialJsonDraft: "credential-json"
+      })}
+      actions={panelActions()}
+    />);
+    expect(screen.getByRole("button", { name: "Import typed JSON" })
+      .getAttribute("aria-busy")).toBe("true");
+    expect((screen.getByRole("button", {
+      name: "Cancel"
+    }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByLabelText(
+      "Credential JSON"
+    ) as HTMLTextAreaElement).disabled).toBe(true);
+  });
+
+  it("renders workflow errors and locks credential-changing controls", () => {
+    render(<SigningPanel
+      model={panelModel({
+        credentialChangeLocked: true,
+        credentialLockedBySignedMutation: true,
+        persistenceError: "Browser storage failed.",
+        persistenceConflict: "Another tab changed browser storage."
+      })}
+      actions={panelActions()}
+    />);
+    expect((screen.getByRole("button", {
+      name: "Remember in this browser"
+    }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", {
+      name: "Replace"
+    }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("Browser storage failed.")).toBeTruthy();
+    expect(screen.getByText(
+      "Another tab changed browser storage."
+    )).toBeTruthy();
+    expect(screen.getByText(/Finish or resolve the current Job change/))
+      .toBeTruthy();
+  });
+
+  it("clears the native file input through its imperative handle", () => {
+    const ref = createRef<SigningPanelHandle>();
+    render(<SigningPanel
+      ref={ref}
+      model={panelModel({ importOpen: true })}
+      actions={panelActions()}
+    />);
+    const input = screen.getByLabelText(
+      "API user signing credential JSON"
+    ) as HTMLInputElement;
+    Object.defineProperty(input, "value", {
+      configurable: true,
+      writable: true,
+      value: "credential.json"
+    });
+    ref.current?.resetFileInput();
+    expect(input.value).toBe("");
+  });
+
+  it("defers paste focus while busy and applies it when editing is ready", () => {
+    const ref = createRef<SigningPanelHandle>();
+    const { rerender } = render(<SigningPanel
+      ref={ref}
+      model={panelModel({ importOpen: true, importing: true })}
+      actions={panelActions()}
+    />);
+    ref.current?.requestFocus("paste");
+    expect(document.activeElement).not.toBe(screen.getByLabelText("Credential JSON"));
+    rerender(<SigningPanel
+      ref={ref}
+      model={panelModel({ importOpen: true, importing: false })}
+      actions={panelActions()}
+    />);
+    expect(document.activeElement).toBe(screen.getByLabelText("Credential JSON"));
+  });
+
+  it("focuses Replace when the closed view becomes available", () => {
+    const ref = createRef<SigningPanelHandle>();
+    const { rerender } = render(<SigningPanel
+      ref={ref}
+      model={panelModel({ importOpen: true })}
+      actions={panelActions()}
+    />);
+    ref.current?.requestFocus("replace");
+    rerender(<SigningPanel
+      ref={ref}
+      model={panelModel({ importOpen: false })}
+      actions={panelActions()}
+    />);
+    expect(document.activeElement).toBe(screen.getByRole("button", {
+      name: "Replace"
+    }));
+  });
+
+  it("retains requested focus until the credential lock clears", () => {
+    const ref = createRef<SigningPanelHandle>();
+    const { rerender } = render(<SigningPanel
+      ref={ref}
+      model={panelModel({ credentialChangeLocked: true })}
+      actions={panelActions()}
+    />);
+    ref.current?.requestFocus("replace");
+    const replace = screen.getByRole("button", { name: "Replace" });
+    expect(document.activeElement).not.toBe(replace);
+    rerender(<SigningPanel
+      ref={ref}
+      model={panelModel({ credentialChangeLocked: false })}
+      actions={panelActions()}
+    />);
+    expect(document.activeElement).toBe(replace);
+  });
+
+  it("unmounts harmlessly with pending focus", () => {
+    const ref = createRef<SigningPanelHandle>();
+    const rendered = render(<SigningPanel
+      ref={ref}
+      model={panelModel({ importOpen: true, persistenceBusy: true })}
+      actions={panelActions()}
+    />);
+    ref.current?.requestFocus("replace");
+    expect(() => rendered.unmount()).not.toThrow();
+  });
+});
