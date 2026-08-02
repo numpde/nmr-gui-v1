@@ -220,11 +220,7 @@ import {
 import { useJobCreateController } from "./use-job-create-controller";
 import {
   analysisKindPageTarget,
-  analysisKindSelectionTarget,
-  type AnalysisKindDiscoveryState,
-  type AnalysisKindPageTarget,
-  type AnalysisKindReadTarget,
-  type AnalysisKindSelectionTarget
+  type AnalysisKindReadTarget
 } from "./analysis-kind-discovery-state";
 import {
   type AnalysisProviderDiscoveryState,
@@ -302,23 +298,25 @@ import {
 import {
   projectDiscoveryRefreshRunning,
   projectPageTarget,
-  projectSelectionTarget,
-  type ProjectDiscoveryState,
-  type ProjectPageTarget,
-  type ProjectReadTarget,
-  type ProjectSelectionTarget
+  type ProjectReadTarget
 } from "./project-discovery-state";
 import {
   type ProjectDirectorySelectionChange
 } from "./project-directory-controller";
 import { useProjectDirectoryController } from "./use-project-directory-controller";
 import {
+  ProjectScopePanel,
+  type ProjectScopePanelProps
+} from "./ProjectScopePanel";
+import {
+  projectScopePanelModel
+} from "./project-scope-panel-model";
+import {
   type SignedBodylessContext,
   type SignedRequestRun
 } from "./signed-request-runtime";
 import { useSignedRequestRuntime } from "./use-signed-request-runtime";
 import type {
-  DiscoveryFailure,
   SignedReadFailureState
 } from "./discovery-failure";
 import {
@@ -369,13 +367,6 @@ type JobCreateStartAdmission =
       status: "blocked";
       reason: JobCreateStartBlockReason;
     };
-
-export type ProjectScopePresentation = Readonly<{
-  locked: boolean;
-  analysisKindSelectionDisabled: boolean;
-  selectedAnalysisKindRef: AnalysisKindRef | null;
-  frozenRecoveryProjectRef: ProjectRef | null;
-}>;
 
 type JobCreatePanelPresentation = Readonly<{
   model: JobCreatePanelModel;
@@ -800,11 +791,11 @@ export function NmrWorkspace({
     }
   }
 
-  function selectDiscoveredProject(target: ProjectSelectionTarget) {
+  function selectDiscoveredProjectRef(projectRef: ProjectRef | null) {
     if (!projectSelectionChangeAllowed()) return;
     const scope = readCurrentCredentialScope();
     if (scope === undefined) return;
-    const change = projectDirectoryController.select(scope, target);
+    const change = projectDirectoryController.selectRef(scope, projectRef);
     if (change !== undefined) applyProjectDirectorySelection(change);
   }
 
@@ -823,11 +814,41 @@ export function NmrWorkspace({
     );
   }
 
-  function selectAnalysisKind(target: AnalysisKindSelectionTarget) {
+  function selectAnalysisKindRef(analysisKindRef: AnalysisKindRef | null) {
     const scope = readCurrentProjectScope();
     if (scope === undefined) return;
-    const admitted = analysisKindController.admitSelection(scope, target);
-    if (admitted !== undefined) applyAnalysisKindRef(admitted.selection);
+    const target = analysisKindController.selectionTarget(scope, analysisKindRef);
+    if (target !== undefined) applyAnalysisKindRef(target.selection);
+  }
+
+  function refreshProjects() {
+    if (!projectSelectionChangeAllowed()) return;
+    const scope = readCurrentCredentialScope();
+    if (scope !== undefined) {
+      void runProjectDiscovery(refreshTarget(scope));
+    }
+  }
+
+  function continueProjects() {
+    if (!projectSelectionChangeAllowed()) return;
+    const target = projectPageTarget(
+      projectDirectoryController.read().discovery
+    );
+    if (target !== undefined) void runProjectDiscovery(target);
+  }
+
+  function refreshAnalysisKinds() {
+    if (!jobCreateCanEdit(readJobCreate())) return;
+    const scope = readCurrentProjectScope();
+    if (scope !== undefined) {
+      void runAnalysisKindDiscovery(refreshTarget(scope));
+    }
+  }
+
+  function continueAnalysisKinds() {
+    if (!jobCreateCanEdit(readJobCreate())) return;
+    const target = analysisKindPageTarget(analysisKindController.read());
+    if (target !== undefined) void runAnalysisKindDiscovery(target);
   }
 
   function updateJobCreateSpecification(specification: string) {
@@ -3068,20 +3089,34 @@ export function NmrWorkspace({
       : analysisProviderController.itemsForScope(
           currentAnalysisProviderScope
         );
-  const projectScopePresentation: ProjectScopePresentation = Object.freeze({
-    locked:
+  const projectScopeModel = projectScopePanelModel({
+    projectDiscovery,
+    analysisKindDiscovery,
+    selectedProjectRef: projectRef,
+    selectedAnalysisKindRef: currentJobCreateDraft.analysisKindRef,
+    projectSelectionLocked:
       !jobCreateCanChangeScope(jobCreate) ||
       jobCancellationLocksProjectScope(jobCancellation) ||
       jobDescriptionUpdateLocksContext(jobDescriptionUpdate) ||
       jobProviderSelectionMutationLocksContext(jobProviderSelection),
     analysisKindSelectionDisabled: !jobCreateCanEdit(jobCreate),
-    selectedAnalysisKindRef: currentJobCreateDraft.analysisKindRef,
     frozenRecoveryProjectRef:
       (jobCreate.tag === "unconfirmed" || jobCreate.tag === "not-tracked") &&
       projectRef === null
         ? jobCreate.attempt.projectRef
         : null
   });
+  const projectScopePanel: ProjectScopePanelProps = {
+    model: projectScopeModel,
+    actions: {
+      onRefreshProjects: refreshProjects,
+      onContinueProjects: continueProjects,
+      onSelectProject: selectDiscoveredProjectRef,
+      onRefreshAnalysisKinds: refreshAnalysisKinds,
+      onContinueAnalysisKinds: continueAnalysisKinds,
+      onSelectAnalysisKind: selectAnalysisKindRef
+    }
+  };
   const renderedJobCreateStart = jobCreateStartView(jobCreateStartAdmission({
     workflow: jobCreate,
     currentWorkflow: jobCreate,
@@ -3174,8 +3209,7 @@ export function NmrWorkspace({
         currentPrincipalRef={credential?.principalRef ?? null}
         currentProjectScope={currentProjectScope}
         currentJobScope={currentJobScope}
-        projectDiscovery={projectDiscovery}
-        analysisKindDiscovery={analysisKindDiscovery}
+        projectScopePanel={projectScopePanel}
         analysisProviderDiscovery={analysisProviderDiscovery}
         analysisProviderScope={currentAnalysisProviderScope}
         availableJobProviders={availableJobProviders}
@@ -3195,27 +3229,10 @@ export function NmrWorkspace({
         executionAttempts={executionAttempts}
         analysisResults={analysisResults}
         analysisResultRead={analysisResultRead}
-        projectScopePresentation={projectScopePresentation}
         jobCreatePanel={jobCreatePanel}
         descriptionUpdateDisabled={descriptionUpdateDisabled}
         credentialImportOpen={credentialImportOpen}
         developerRequestHistory={developerRequestHistory}
-        onProjectRefChange={selectDiscoveredProject}
-        onAnalysisKindRefChange={selectAnalysisKind}
-        onLoadProjects={() => {
-          if (currentCredentialScope !== undefined) {
-            void runProjectDiscovery(refreshTarget(currentCredentialScope));
-          }
-        }}
-        onLoadMoreProjects={(page) => void runProjectDiscovery(page)}
-        onLoadAnalysisKinds={() => {
-          if (currentProjectScope !== undefined) {
-            void runAnalysisKindDiscovery(refreshTarget(currentProjectScope));
-          }
-        }}
-        onLoadMoreAnalysisKinds={(page) => {
-          void runAnalysisKindDiscovery(page);
-        }}
         onReadAnalysisProviders={(target) => {
           void runAnalysisProviderDiscovery(target);
         }}
@@ -3300,8 +3317,7 @@ function WorkspaceControls({
   currentPrincipalRef,
   currentProjectScope,
   currentJobScope,
-  projectDiscovery,
-  analysisKindDiscovery,
+  projectScopePanel,
   analysisProviderDiscovery,
   analysisProviderScope,
   availableJobProviders,
@@ -3321,17 +3337,10 @@ function WorkspaceControls({
   executionAttempts,
   analysisResults,
   analysisResultRead,
-  projectScopePresentation,
   jobCreatePanel,
   descriptionUpdateDisabled,
   credentialImportOpen,
   developerRequestHistory,
-  onProjectRefChange,
-  onAnalysisKindRefChange,
-  onLoadProjects,
-  onLoadMoreProjects,
-  onLoadAnalysisKinds,
-  onLoadMoreAnalysisKinds,
   onReadAnalysisProviders,
   onRunJobList,
   onLoadMoreJobs,
@@ -3368,8 +3377,7 @@ function WorkspaceControls({
   currentPrincipalRef: PrincipalRef | null;
   currentProjectScope: ProjectRequestScope | undefined;
   currentJobScope: JobRequestScope | undefined;
-  projectDiscovery: ProjectDiscoveryState;
-  analysisKindDiscovery: AnalysisKindDiscoveryState;
+  projectScopePanel: ProjectScopePanelProps;
   analysisProviderDiscovery: AnalysisProviderDiscoveryState;
   analysisProviderScope: AnalysisProviderRequestScope | undefined;
   availableJobProviders: readonly AnalysisProviderListItem[];
@@ -3389,17 +3397,10 @@ function WorkspaceControls({
   executionAttempts: ExecutionAttemptListState;
   analysisResults: AnalysisResultListState;
   analysisResultRead: AnalysisResultReadState;
-  projectScopePresentation: ProjectScopePresentation;
   jobCreatePanel: JobCreatePanelPresentation;
   descriptionUpdateDisabled: boolean;
   credentialImportOpen: boolean;
   developerRequestHistory: readonly DeveloperRequestHistoryEntry<DeveloperSnapshot>[];
-  onProjectRefChange: (target: ProjectSelectionTarget) => void;
-  onAnalysisKindRefChange: (target: AnalysisKindSelectionTarget) => void;
-  onLoadProjects: () => void;
-  onLoadMoreProjects: (page: ProjectPageTarget) => void;
-  onLoadAnalysisKinds: () => void;
-  onLoadMoreAnalysisKinds: (page: AnalysisKindPageTarget) => void;
   onReadAnalysisProviders: (target: AnalysisProviderReadTarget) => void;
   onRunJobList: () => void;
   onLoadMoreJobs: (page: JobListPageTarget) => void;
@@ -3451,12 +3452,6 @@ function WorkspaceControls({
     return <p role="alert">Signed requests require an HTTPS API origin.</p>;
   }
 
-  const {
-    locked: projectScopeLocked,
-    analysisKindSelectionDisabled,
-    selectedAnalysisKindRef,
-    frozenRecoveryProjectRef
-  } = projectScopePresentation;
   const descriptionTarget = jobDescriptionUpdateTarget(currentJobScope);
   const selectedJobResourceSelection: SelectedJobResourceSelection =
     selectedJobState?.observation === "conflicted"
@@ -3509,66 +3504,10 @@ function WorkspaceControls({
   const selectedJobRef = selectedJobState?.target.selection ?? null;
   return (
     <>
-      <section
-        className="workspace-panel"
-        aria-label="Project scope"
-      >
-        <div className="job-list-controls">
-          <div>
-            <h3>Project</h3>
-            {frozenRecoveryProjectRef === null ? null : (
-              <p>
-                The unconfirmed submission keeps its original project while
-                workspace scope is reset.
-              </p>
-            )}
-          </div>
-          {frozenRecoveryProjectRef === null ? (
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={onLoadProjects}
-              disabled={
-                projectDiscovery.status === "running" || projectScopeLocked
-              }
-              aria-busy={
-                projectDiscovery.status === "running" &&
-                projectDiscovery.loadingCursor === undefined
-              }
-            >
-              {projectDiscovery.status === "idle"
-                ? "Load projects"
-                : "Refresh projects"}
-            </button>
-          ) : null}
-        </div>
-        {frozenRecoveryProjectRef === null ? (
-          <>
-            <ProjectDiscoveryView
-              state={projectDiscovery}
-              selectedProjectRef={projectRef}
-              disabled={projectScopeLocked}
-              onSelect={onProjectRefChange}
-              onLoadMore={onLoadMoreProjects}
-            />
-            {projectRef !== null ? (
-              <AnalysisKindDiscoveryView
-                state={analysisKindDiscovery}
-                selectedAnalysisKindRef={selectedAnalysisKindRef}
-                disabled={analysisKindSelectionDisabled}
-                onSelect={onAnalysisKindRefChange}
-                onReload={onLoadAnalysisKinds}
-                onLoadMore={onLoadMoreAnalysisKinds}
-              />
-            ) : null}
-          </>
-        ) : (
-          <PreviewFacts facts={[{
-            label: "Submission being recovered",
-            value: frozenRecoveryProjectRef
-          }]} />
-        )}
-      </section>
+      <ProjectScopePanel
+        model={projectScopePanel.model}
+        actions={projectScopePanel.actions}
+      />
       <JobCreatePanel
         model={jobCreatePanel.model}
         actions={jobCreatePanel.actions}
@@ -3765,241 +3704,6 @@ function WorkspaceControls({
         </div>
       </details>
     </>
-  );
-}
-
-function ProjectDiscoveryView({
-  state,
-  selectedProjectRef,
-  disabled,
-  onSelect,
-  onLoadMore
-}: {
-  state: ProjectDiscoveryState;
-  selectedProjectRef: ProjectRef | null;
-  disabled: boolean;
-  onSelect: (target: ProjectSelectionTarget) => void;
-  onLoadMore: (page: ProjectPageTarget) => void;
-}) {
-  const projects =
-    state.status === "idle" ? [] : state.projects;
-  const page = projectPageTarget(state);
-  const pageActionVisible = page !== undefined ||
-    (state.status === "running" && state.loadingCursor !== undefined);
-  const pageActionDisabled = disabled || page === undefined;
-  const displayedProjects =
-    selectedProjectRef !== null &&
-    !projects.some((project) => project.projectRef === selectedProjectRef) &&
-    state.status === "success" &&
-    state.nextCursor !== null
-      ? [...projects, { projectRef: selectedProjectRef }]
-      : projects;
-  if (state.status === "idle") {
-    return null;
-  }
-  if (state.status !== "success" && state.status !== "running" && projects.length === 0) {
-    return <p role="alert">{discoveryMessage(state, "Project discovery failed")}</p>;
-  }
-  if (state.status === "running" && projects.length === 0) {
-    return <p role="status">Loading projects.</p>;
-  }
-  if (state.status === "success" && projects.length === 0) {
-    return <p role="status">No projects are available for this credential.</p>;
-  }
-  return (
-    <div className="scope-controls">
-      {state.status !== "success" && state.status !== "running" ? (
-        <>
-          <p role="alert">{discoveryMessage(state, "Project discovery failed")}</p>
-          {page === undefined ? null : (
-            <button
-              type="button"
-              className="secondary-button"
-              disabled={disabled}
-              onClick={() => onLoadMore(page)}
-            >
-              Retry project page
-            </button>
-          )}
-        </>
-      ) : null}
-      <div className="field">
-        <select
-          id="project-scope"
-          aria-label="Project"
-          value={selectedProjectRef ?? ""}
-          disabled={disabled}
-          onChange={(event) => {
-            const value = event.currentTarget.value;
-            if (value === "") {
-              const target = projectSelectionTarget(state, null);
-              if (target !== undefined) onSelect(target);
-              return;
-            }
-            const selected = displayedProjects.find(
-              (project) => project.projectRef === value
-            );
-            if (selected !== undefined) {
-              const target = projectSelectionTarget(state, selected.projectRef);
-              if (target !== undefined) onSelect(target);
-            }
-          }}
-        >
-          <option value="">Choose a project</option>
-          {displayedProjects.map((project) => (
-            <option key={project.projectRef} value={project.projectRef}>
-              {project.projectRef}
-            </option>
-          ))}
-        </select>
-      </div>
-      {pageActionVisible ? (
-        <button
-          type="button"
-          className="secondary-button"
-          onClick={() => {
-            if (page !== undefined && !disabled) onLoadMore(page);
-          }}
-          disabled={pageActionDisabled}
-          aria-busy={state.status === "running"}
-        >
-          Load more projects
-        </button>
-      ) : null}
-    </div>
-  );
-}
-
-function AnalysisKindDiscoveryView({
-  state,
-  selectedAnalysisKindRef,
-  disabled,
-  onSelect,
-  onReload,
-  onLoadMore
-}: {
-  state: AnalysisKindDiscoveryState;
-  selectedAnalysisKindRef: AnalysisKindRef | null;
-  disabled: boolean;
-  onSelect: (target: AnalysisKindSelectionTarget) => void;
-  onReload: () => void;
-  onLoadMore: (page: AnalysisKindPageTarget) => void;
-}) {
-  const kinds =
-    state.status === "idle"
-      ? []
-      : state.analysisKinds;
-  const target = analysisKindPageTarget(state);
-  const visibleCursor = target?.cursor ?? (
-    state.status === "running" ? state.loadingCursor ?? null : null
-  );
-  const pageActionDisabled = disabled || target === undefined;
-  const displayedKinds =
-    selectedAnalysisKindRef !== null &&
-    !kinds.some((kind) => kind.analysisKindRef === selectedAnalysisKindRef) &&
-    state.status === "success" &&
-    state.nextCursor !== null
-      ? [
-          ...kinds,
-          { analysisKindRef: selectedAnalysisKindRef, name: selectedAnalysisKindRef }
-        ]
-      : kinds;
-  if (state.status === "idle") {
-    return (
-      <div className="scope-controls">
-        <button type="button" className="secondary-button" onClick={onReload} disabled={disabled}>
-          Load analysis kinds
-        </button>
-      </div>
-    );
-  }
-  if (state.status !== "success" && state.status !== "running" && kinds.length === 0) {
-    return (
-      <div className="scope-controls">
-        <p role="alert">{discoveryMessage(state, "Analysis-kind discovery failed")}</p>
-        <button type="button" className="secondary-button" onClick={onReload} disabled={disabled}>
-          Retry analysis kinds
-        </button>
-      </div>
-    );
-  }
-  if (state.status === "running" && kinds.length === 0) {
-    return <p role="status">Loading analysis kinds.</p>;
-  }
-  if (state.status === "success" && kinds.length === 0) {
-    return (
-      <div className="scope-controls">
-        <p role="status">No analysis kinds are available for this project.</p>
-        <button type="button" className="secondary-button" onClick={onReload} disabled={disabled}>
-          Refresh analysis kinds
-        </button>
-      </div>
-    );
-  }
-  return (
-    <div className="scope-controls">
-      {state.status !== "success" && state.status !== "running" ? (
-        <>
-          <p role="alert">{discoveryMessage(state, "Analysis-kind discovery failed")}</p>
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={() => target === undefined ? onReload() : onLoadMore(target)}
-            disabled={disabled}
-          >
-            Retry analysis kinds
-          </button>
-        </>
-      ) : null}
-      <div className="field">
-        <select
-          id="analysis-kind-scope"
-          aria-label="Analysis kind"
-          value={selectedAnalysisKindRef ?? ""}
-          disabled={disabled}
-          onChange={(event) => {
-            const value = event.currentTarget.value;
-            if (value === "") {
-              const target = analysisKindSelectionTarget(state, null);
-              if (target !== undefined) onSelect(target);
-              return;
-            }
-            const selected = displayedKinds.find(
-              (kind) => kind.analysisKindRef === value
-            );
-            if (selected !== undefined) {
-              const target = analysisKindSelectionTarget(
-                state,
-                selected.analysisKindRef
-              );
-              if (target !== undefined) onSelect(target);
-            }
-          }}
-        >
-          <option value="">Choose an analysis kind</option>
-          {displayedKinds.map((kind) => (
-            <option key={kind.analysisKindRef} value={kind.analysisKindRef}>
-              {kind.name} ({kind.analysisKindRef})
-            </option>
-          ))}
-        </select>
-      </div>
-      {visibleCursor !== null ? (
-        <button
-          type="button"
-          className="secondary-button"
-          onClick={() => {
-            if (state.status !== "running" && !disabled && target !== undefined) {
-              onLoadMore(target);
-            }
-          }}
-          disabled={pageActionDisabled}
-          aria-busy={state.status === "running"}
-        >
-          Load more analysis kinds
-        </button>
-      ) : null}
-    </div>
   );
 }
 
@@ -5259,12 +4963,6 @@ function discoveryFailureFromResult(
     httpStatus: result.httpStatus,
     title: redactText(problemSummary(result.problem), secrets)
   };
-}
-
-function discoveryMessage(state: DiscoveryFailure, fallback: string): string {
-  if ("title" in state) return `${fallback} (${state.httpStatus}): ${state.title}`;
-  if (state.status === "response-too-large") return `${state.message} (${state.httpStatus})`;
-  return state.message;
 }
 
 function redactedReadFailureMessage(
