@@ -702,9 +702,9 @@ export function NmrWorkspace({
       const change = credentialSessionController.installRestoredCredential(
         remembered
       );
-      if (change !== undefined) {
-        applyCredentialSessionChange(change);
-      }
+      if (change === undefined) return false;
+      applyCredentialSessionChange(change);
+      return true;
     }
   });
 
@@ -1021,6 +1021,7 @@ export function NmrWorkspace({
   function updateCredentialJsonDraft(nextValue: string): boolean {
     const currentImport = credentialSessionController.read().importWorkflow;
     if (currentImport.status !== "editing") return false;
+    credentialPersistence.supersedeRestore();
     if (!clientSigningDocumentFitsByteLimit(nextValue)) {
       credentialSessionController.rejectOpenImport(
         credentialDocumentTooLargeMessage()
@@ -5837,6 +5838,8 @@ function credentialPersistenceLabel(
       return "Credential ready. Removing the saved browser copy.";
     case "remembered":
       return "Credential ready and saved in this browser.";
+    case "remembered-not-loaded":
+      return "Credential ready for this session. A credential is saved in this browser.";
     case "remembered-other-origin":
       return "Credential ready for this session. A credential is saved for another API origin.";
     case "another-credential-remembered":
