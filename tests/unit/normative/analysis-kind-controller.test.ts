@@ -142,6 +142,10 @@ describe("AnalysisKindController", () => {
     });
     const candidate = controller.selectionTarget(SCOPE, KIND)!;
     expect(candidate).toBeDefined();
+    expect(controller.selectionTarget(SCOPE, null)).toEqual({
+      scope: SCOPE,
+      selection: null
+    });
     expect(controller.selectionTarget(SCOPE, analysisKindRef("missing"))).toBeUndefined();
     for (const drifted of [
       { ...SCOPE, apiOrigin: "https://other.example.test" },
@@ -162,6 +166,34 @@ describe("AnalysisKindController", () => {
     expect(controller.admitSelection(SCOPE, candidate)).toBeUndefined();
     expect("publish" in controller).toBe(false);
     expect("revise" in controller).toBe(false);
+  });
+
+  it("rejects raw selections when discovery evidence cannot admit them", () => {
+    for (const initial of [
+      { status: "idle" as const },
+      {
+        status: "malformed-success" as const,
+        ...SCOPE,
+        httpStatus: 200,
+        title: "Malformed response",
+        analysisKinds: [kind()],
+        cursorHistory: [],
+        message: "Malformed."
+      },
+      {
+        status: "aggregation-conflict" as const,
+        ...SCOPE,
+        httpStatus: 200,
+        title: "Aggregation conflict",
+        analysisKinds: [kind()],
+        cursorHistory: [],
+        message: "Conflict."
+      }
+    ]) {
+      const controller = createAnalysisKindController(initial);
+      expect(controller.selectionTarget(SCOPE, KIND)).toBeUndefined();
+      expect(controller.selectionTarget(SCOPE, null)).toBeUndefined();
+    }
   });
 
   it("resets idempotently", () => {

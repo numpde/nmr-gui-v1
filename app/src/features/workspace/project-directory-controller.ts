@@ -70,6 +70,10 @@ export type ProjectDirectoryController = PublicStateController & Readonly<{
     currentScope: CredentialRequestScope,
     candidate: ProjectSelectionTarget
   ) => ProjectDirectorySelectionChange | undefined;
+  selectRef: (
+    currentScope: CredentialRequestScope,
+    projectRef: ProjectRef | null
+  ) => ProjectDirectorySelectionChange | undefined;
   reset: () => ProjectDirectoryState;
 }>;
 
@@ -236,28 +240,48 @@ export function createProjectDirectoryController(
   const select = (
     currentScope: CredentialRequestScope,
     candidate: ProjectSelectionTarget
-  ) => {
-    const current = state.read();
+  ) => revise<ProjectDirectorySelectionChange>((current) => {
     const admitted = admitProjectSelection(
       current.discovery,
       currentScope,
       candidate
     );
-    if (admitted === undefined) return undefined;
-    if (sameSelection(current.selection, admitted)) return undefined;
-    return revise<ProjectDirectorySelectionChange>((latest) => {
-      if (sameSelection(latest.selection, admitted)) {
-        return { state: latest };
-      }
-      return {
-        state: Object.freeze({
-          discovery: latest.discovery,
-          selection: admitted
-        }),
-        result: selectionChange(latest.selection, admitted)
-      };
-    });
-  };
+    if (
+      admitted === undefined ||
+      sameSelection(current.selection, admitted)
+    ) return { state: current };
+    return {
+      state: Object.freeze({
+        discovery: current.discovery,
+        selection: admitted
+      }),
+      result: selectionChange(current.selection, admitted)
+    };
+  });
+
+  const selectRef = (
+    currentScope: CredentialRequestScope,
+    projectRef: ProjectRef | null
+  ) => revise<ProjectDirectorySelectionChange>((current) => {
+    const candidate = projectSelectionTarget(current.discovery, projectRef);
+    if (candidate === undefined) return { state: current };
+    const admitted = admitProjectSelection(
+      current.discovery,
+      currentScope,
+      candidate
+    );
+    if (
+      admitted === undefined ||
+      sameSelection(current.selection, admitted)
+    ) return { state: current };
+    return {
+      state: Object.freeze({
+        discovery: current.discovery,
+        selection: admitted
+      }),
+      result: selectionChange(current.selection, admitted)
+    };
+  });
 
   const reset = () => {
     const next = Object.freeze(initialState);
@@ -272,6 +296,7 @@ export function createProjectDirectoryController(
     ownsRead,
     completeRead,
     select,
+    selectRef,
     reset
   });
 }

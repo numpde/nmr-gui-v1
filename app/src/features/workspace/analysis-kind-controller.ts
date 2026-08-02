@@ -73,7 +73,7 @@ export type AnalysisKindController = PublicStateController & Readonly<{
   ) => AnalysisKindSelectionTarget | undefined;
   selectionTarget: (
     currentScope: ProjectRequestScope,
-    analysisKindRef: AnalysisKindRef
+    analysisKindRef: AnalysisKindRef | null
   ) => AnalysisKindSelectionTarget | undefined;
   reset: () => AnalysisKindDiscoveryState;
 }>;
@@ -229,7 +229,7 @@ export function createAnalysisKindController(
 
   const selectionTarget = (
     currentScope: ProjectRequestScope,
-    analysisKindRef: AnalysisKindRef
+    analysisKindRef: AnalysisKindRef | null
   ) => {
     const candidate = analysisKindSelectionTarget(state.read(), analysisKindRef);
     return candidate !== undefined &&
