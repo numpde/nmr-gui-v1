@@ -4,8 +4,10 @@ import { AdmittedButton } from "../../ui/AdmittedButton";
 import { useFocusOwnership } from "../focus-ownership";
 import { JobCreateUnconfirmedRecovery } from "./JobCreateUnconfirmedRecovery";
 import { PreviewFacts } from "./PreviewFacts";
-import type { JobCreatePanelModel } from "./job-create-panel-model";
-import { stateLabel } from "./state-display";
+import type {
+  JobCreatePanelMode,
+  JobCreatePanelModel
+} from "./job-create-panel-model";
 
 const JOB_DESCRIPTION_HINT = "Describe this analysis job briefly.";
 const JOB_ANALYSIS_INPUT_HINT =
@@ -32,60 +34,45 @@ export type JobCreatePanelProps = Readonly<{
 }>;
 
 export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
-  const {
-    workflow,
-    draft,
-    retry,
-    observation,
-    observationDecision,
-    draftLocked,
-    displayedProjectRef,
-    retryAllowed,
-    observationStatus,
-    statusMessage,
-    busyCommand,
-    recoveryOrigin,
-    recoveryOriginMatches,
-    recoveryActorMatches,
-    canResumeTracking,
-    openCreatedJobAllowed,
-    start
-  } = model;
+  const { draft, mode } = model;
   const nextActionRef = useRef<HTMLButtonElement>(null);
   const editingRef = useRef<HTMLTextAreaElement>(null);
   const recoveryStatusRef = useRef<HTMLParagraphElement>(null);
   const actionGroupRef = useRef<HTMLDivElement>(null);
   const focusOwned = useFocusOwnership(actionGroupRef);
-  const previousTag = useRef(workflow.tag);
+  const previousTag = useRef(mode.kind);
+  const focusStatus =
+    (mode.kind === "unconfirmed" || mode.kind === "rejected") &&
+    mode.focusStatus;
 
   useEffect(() => {
     const previous = previousTag.current;
-    previousTag.current = workflow.tag;
+    previousTag.current = mode.kind;
     if (!focusOwned.current) return;
     if (
-      workflow.tag === "editing" &&
+      mode.kind === "editing" &&
       (previous === "not-tracked" || previous === "collision")
     ) {
       editingRef.current?.focus();
     } else if (
-      workflow.tag === "unconfirmed" ||
-      workflow.tag === "not-tracked" ||
-      workflow.tag === "committed" ||
-      workflow.tag === "observed" ||
-      workflow.tag === "collision" ||
-      workflow.tag === "rejected" ||
-      workflow.tag === "signing" ||
-      (workflow.tag === "editing" &&
+      mode.kind === "unconfirmed" ||
+      mode.kind === "not-tracked" ||
+      mode.kind === "committed" ||
+      mode.kind === "observed" ||
+      mode.kind === "collision" ||
+      mode.kind === "rejected" ||
+      mode.kind === "signing" ||
+      (mode.kind === "editing" &&
         (previous === "signing" || previous === "committed"))
     ) {
-      const focusTarget = retry.status === "blocked"
+      const focusTarget = focusStatus
         ? recoveryStatusRef.current
         : nextActionRef.current ?? recoveryStatusRef.current;
       focusTarget?.focus();
-    } else if (workflow.tag === "awaiting-confirmation") {
+    } else if (mode.kind === "awaiting-confirmation") {
       nextActionRef.current?.focus();
     }
-  }, [retry.status, workflow.tag]);
+  }, [focusStatus, mode.kind]);
 
   return (
     <section className="workspace-panel" aria-label="Create job">
@@ -93,18 +80,21 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
       <details className="submission-identity">
         <summary>Advanced submission identity</summary>
         <PreviewFacts facts={[
-          { label: "Project", value: displayedProjectRef || "Not selected" },
+          {
+            label: "Project",
+            value: draft.displayedProjectRef || "Not selected"
+          },
           {
             label: "Analysis kind",
             value: draft.analysisKindRef ?? "Not selected"
           },
           {
             label: "Job reference",
-            value: draft.identity?.jobRef ?? "Not assigned"
+            value: draft.jobRef ?? "Not assigned"
           },
           {
             label: "Operation reference",
-            value: draft.identity?.operationRef ?? "Not assigned"
+            value: draft.operationRef ?? "Not assigned"
           }
         ]} />
       </details>
@@ -113,7 +103,7 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
           className="job-description-input"
           aria-label="Job description"
           value={draft.description}
-          readOnly={draftLocked}
+          readOnly={draft.locked}
           placeholder={JOB_DESCRIPTION_HINT}
           onChange={(event) => {
             actions.onDescriptionChange(event.currentTarget.value);
@@ -126,7 +116,7 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
           aria-label="Analysis input"
           ref={editingRef}
           value={draft.specification}
-          readOnly={draftLocked}
+          readOnly={draft.locked}
           placeholder={JOB_ANALYSIS_INPUT_HINT}
           onChange={(event) => {
             actions.onSpecificationChange(event.currentTarget.value);
@@ -134,58 +124,51 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
         />
       </div>
       <div className="workflow-actions" ref={actionGroupRef}>
-        {workflow.tag === "unconfirmed" ? (
+        {mode.kind === "unconfirmed" ? (
           <JobCreateUnconfirmedRecovery
-            statusMessage={statusMessage!}
+            view={mode.recovery}
             statusRef={recoveryStatusRef}
-            observation={observation}
-            observationDecision={observationDecision}
-            observationStatus={observationStatus}
-            retryAllowed={retryAllowed}
             retryButtonRef={nextActionRef}
             onRetry={actions.onRetrySameSubmission}
             onStopTracking={actions.onStopTracking}
           />
-        ) : workflow.tag === "not-tracked" ? (
+        ) : mode.kind === "not-tracked" ? (
           <>
             <button
               type="button"
               className="secondary-button"
               onClick={actions.onCheckReference}
-              aria-describedby={observationStatus === ""
+              aria-describedby={mode.observationStatus === ""
                 ? undefined
                 : "job-create-observation-status"}
-              disabled={
-                observation.status === "running" ||
-                observationDecision.status !== "ready"
-              }
-              aria-busy={observation.status === "running"}
+              disabled={!mode.checkEnabled}
+              aria-busy={mode.checkBusy}
             >
               Check again
             </button>
-            {observationStatus === "" ? null : (
+            {mode.observationStatus === "" ? null : (
               <span id="job-create-observation-status" role="status">
-                {observationStatus}
+                {mode.observationStatus}
               </span>
             )}
           </>
         ) : null}
-        {workflow.tag === "unconfirmed" ? null :
-        workflow.tag === "not-tracked" ? (
+        {mode.kind === "unconfirmed" ? null :
+        mode.kind === "not-tracked" ? (
           <>
             <button
               type="button"
               className="secondary-button"
-              ref={canResumeTracking ? nextActionRef : undefined}
+              ref={mode.canResumeTracking ? nextActionRef : undefined}
               onClick={actions.onResumeTracking}
-              disabled={!canResumeTracking}
+              disabled={!mode.canResumeTracking}
             >
               Resume same submission
             </button>
             <button
               type="button"
               className="secondary-button"
-              ref={!canResumeTracking ? nextActionRef : undefined}
+              ref={!mode.canResumeTracking ? nextActionRef : undefined}
               onClick={actions.onStartDifferentSubmission}
               aria-describedby="job-create-different-submission-warning"
             >
@@ -199,21 +182,21 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
               The earlier Job may already exist. Starting a different
               submission rotates both identifiers and stops exact recovery.
             </span>
-            {!recoveryOriginMatches && recoveryOrigin !== null ? (
+            {!mode.originMatches && mode.recoveryOrigin.status === "valid" ? (
               <span role="status">
-                Restore {recoveryOrigin} to resume the same submission, or
+                Restore {mode.recoveryOrigin.origin} to resume the same submission, or
                 start a different submission here.
               </span>
             ) : null}
-            {!recoveryActorMatches ? (
+            {!mode.actorMatches ? (
               <span role="status">
-                This submission was signed as {workflow.attempt.actorRef}.
+                This submission was signed as {mode.actorRef}.
                 Import a credential for that principal to resume it, or start
                 a different submission here.
               </span>
             ) : null}
           </>
-        ) : workflow.tag === "collision" ? (
+        ) : mode.kind === "collision" ? (
           <button
             type="button"
             className="primary-button"
@@ -222,14 +205,14 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
           >
             Start different submission
           </button>
-        ) : workflow.tag === "committed" ? (
+        ) : mode.kind === "committed" ? (
           <>
             <button
               type="button"
               className="secondary-button"
               ref={nextActionRef}
               onClick={actions.onOpenCreatedJob}
-              disabled={!openCreatedJobAllowed}
+              disabled={!mode.openCreatedJobAllowed}
             >
               Open created Job
             </button>
@@ -241,7 +224,7 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
               Start new submission
             </button>
           </>
-        ) : workflow.tag === "observed" ? (
+        ) : mode.kind === "observed" ? (
           <button
             type="button"
             className="primary-button"
@@ -250,7 +233,7 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
           >
             Start new submission
           </button>
-        ) : workflow.tag === "signing" ? (
+        ) : mode.kind === "signing" ? (
           <>
             <button
               type="button"
@@ -258,7 +241,7 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
               disabled
               aria-busy="true"
             >
-              {busyCommand}
+              {mode.busyCommand}
             </button>
             <button
               type="button"
@@ -266,12 +249,10 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
               ref={nextActionRef}
               onClick={actions.onCancelPreparation}
             >
-              {workflow.resume.tag === "editing"
-                ? "Cancel preparation"
-                : "Cancel retry preparation"}
+              {mode.cancelPreparationLabel}
             </button>
           </>
-        ) : workflow.tag === "awaiting-confirmation" ? (
+        ) : mode.kind === "awaiting-confirmation" ? (
           <>
             <button
               type="button"
@@ -279,7 +260,7 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
               disabled
               aria-busy="true"
             >
-              {busyCommand}
+              {mode.busyCommand}
             </button>
             <button
               type="button"
@@ -290,13 +271,13 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
               Stop waiting
             </button>
           </>
-        ) : workflow.tag === "rejected" ? (
+        ) : mode.kind === "rejected" ? (
           <button
             type="button"
             className="secondary-button"
             ref={nextActionRef}
             onClick={actions.onRetrySameSubmission}
-            disabled={!retryAllowed}
+            disabled={!mode.retryAllowed}
           >
             Try same submission again
           </button>
@@ -305,54 +286,62 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
             className="primary-button"
             ref={nextActionRef}
             onClick={actions.onSubmit}
-            blocked={start.status === "blocked"}
-            aria-describedby={statusMessage === undefined
+            blocked={mode.start.status === "blocked"}
+            aria-describedby={mode.statusMessage === undefined
               ? undefined
               : "job-create-admission-status"}
           >
             Create job
           </AdmittedButton>
         )}
-        {workflow.tag === "unconfirmed" || statusMessage === undefined
+        {mode.kind === "unconfirmed" || mode.statusMessage === undefined
           ? null
           : (
-              <span id="job-create-admission-status" role="status">
-                {statusMessage}
+              <span
+                id="job-create-admission-status"
+                role="status"
+                ref={mode.kind === "rejected" && mode.focusStatus
+                  ? recoveryStatusRef
+                  : undefined}
+                tabIndex={mode.kind === "rejected" && mode.focusStatus
+                  ? -1
+                  : undefined}
+              >
+                {mode.statusMessage}
               </span>
             )}
       </div>
-      <JobCreateResultView model={model} />
+      <JobCreateResultView mode={mode} />
     </section>
   );
 }
 
-function JobCreateResultView({ model }: { model: JobCreatePanelModel }) {
-  const { workflow } = model;
-  if (workflow.tag === "observed") {
+function JobCreateResultView({ mode }: { mode: JobCreatePanelMode }) {
+  if (mode.kind === "observed") {
     return (
       <div className="job-create-result">
         <PreviewFacts facts={[
-          { label: "Project", value: workflow.snapshot.projectRef },
-          { label: "Analysis kind", value: workflow.snapshot.analysisKindRef },
-          { label: "State", value: stateLabel(workflow.snapshot.state) }
+          { label: "Project", value: mode.result.projectRef },
+          { label: "Analysis kind", value: mode.result.analysisKindRef },
+          { label: "State", value: mode.result.state }
         ]} />
       </div>
     );
   }
-  if (workflow.tag !== "committed") return null;
+  if (mode.kind !== "committed") return null;
   return (
     <div className="job-create-result">
       <p>
-        {workflow.response.replayed ? "Already submitted" : "Submitted"} ({
-          workflow.httpStatus
-        }): {workflow.response.jobRef}
+        {mode.result.replayed ? "Already submitted" : "Submitted"} ({
+          mode.result.httpStatus
+        }): {mode.result.jobRef}
       </p>
       <PreviewFacts facts={[
-        { label: "Project", value: workflow.response.projectRef },
-        { label: "Analysis kind", value: workflow.response.analysisKindRef },
+        { label: "Project", value: mode.result.projectRef },
+        { label: "Analysis kind", value: mode.result.analysisKindRef },
         {
           label: "Specification fingerprint",
-          value: workflow.response.specificationFingerprint
+          value: mode.result.specificationFingerprint
         }
       ]} />
     </div>
