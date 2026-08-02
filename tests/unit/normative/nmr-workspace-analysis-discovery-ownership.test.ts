@@ -16,8 +16,8 @@ describe("NmrWorkspace analysis-discovery ownership", () => {
     expect(workspaceSource).toContain("analysisProviderController.itemsForScope");
     expect(workspaceSource).toContain("const currentAnalysisKindSelection =");
     expect(workspaceSource).toContain("analysisKindController.selectionTarget(");
-    expect(workspaceSource).toContain(
-      "scope: currentProjectScope,\n    analysisKindSelectionAdmitted"
+    expect(workspaceSource).toMatch(
+      /scope:\s*currentProjectScope,\s*analysisKindSelectionAdmitted/
     );
     expect(workspaceSource).not.toContain("analysisKindSelectionIsAdmitted");
     expect(workspaceSource).not.toContain("analysisProviderDiscoveryScope");
