@@ -2945,16 +2945,13 @@ describe("NMR workspace credential and signed workflows", () => {
     let resolveJobCreate!: (result: JobCreateResult) => void;
     let failJobRendering = true;
     const renderedJob = jobItem("job:render-boundary");
-    // Fail only when WorkspaceControls reads this display field; list admission
-    // can still publish the Job through the real NmrWorkspace owner.
-    Object.defineProperty(renderedJob, "description", {
+    // Fail only when the selected-Job view reads this display field; detached
+    // list projection and list admission can still publish the Job normally.
+    Object.defineProperty(renderedJob, "actorRef", {
       enumerable: true,
       get() {
         if (failJobRendering) throw new Error("Job view failed");
-        return requireJobDescription(
-          "fixture Job description",
-          "Recovered Job view"
-        );
+        return "principal:recovered";
       }
     });
     const runJobCreate = vi.fn(
@@ -3009,7 +3006,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     expect((await screen.findAllByText("Submitted (201): job:one")).length)
       .toBeGreaterThan(0);
-    expect(screen.getAllByText("Recovered Job view").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("principal:recovered").length).toBeGreaterThan(0);
     expect(runJobCreate).toHaveBeenCalledOnce();
   });
 

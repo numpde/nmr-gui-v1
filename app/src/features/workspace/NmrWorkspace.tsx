@@ -6,7 +6,6 @@ import {
   useRef,
   useState
 } from "react";
-import { AdmittedButton } from "../../ui/AdmittedButton";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 
 import {
@@ -120,8 +119,7 @@ import type { ProviderRef } from "../../api/provider-ref";
 import { RequestInputError } from "../../api/request-input-error";
 import {
   buildJobListUrl,
-  type JobListResult,
-  type JobListSuccess
+  type JobListResult
 } from "../../api/job-list";
 import { buildJobReadUrl, type JobReadResult } from "../../api/job-read";
 import {
@@ -171,6 +169,15 @@ import {
 import {
   analysisProviderDirectoryPanelModel
 } from "./analysis-provider-directory-panel-model";
+import {
+  JobListPanel,
+  type JobListPanelProps
+} from "./JobListPanel";
+import {
+  jobListPanelModel,
+  jobListRefreshView,
+  type JobListRefreshBlockReason
+} from "./job-list-panel-model";
 import { JobProviderSelectionPanel } from "./JobProviderSelectionPanel";
 import { PreviewFacts } from "./PreviewFacts";
 import {
@@ -240,8 +247,6 @@ import {
 import {
   jobListPageTarget,
   jobListRequestScope,
-  retainedJobSelectionTarget,
-  type JobListPageTarget,
   type JobListReadTarget,
   type JobListState
 } from "./job-list-state";
@@ -266,8 +271,7 @@ import {
   jobSelectionTarget,
   sameJobRequestScope,
   sameJobSelectionTarget,
-  type JobRequestScope,
-  type JobSelectionTarget
+  type JobRequestScope
 } from "./job-request-scope";
 import {
   cancelJobDescriptionUpdatePreparation,
@@ -358,7 +362,7 @@ type JobListRefreshAdmission =
   | { status: "ready"; scope: ProjectRequestScope }
   | {
       status: "blocked";
-      reason: "project-required" | "list-running" | "description-mutating";
+      reason: JobListRefreshBlockReason;
     };
 
 type JobCreateStartAdmission =
@@ -791,7 +795,7 @@ export function NmrWorkspace({
       const scope = readCurrentProjectScope();
       if (scope !== undefined) {
         void runAnalysisKindDiscovery(refreshTarget(scope));
-        void runJobListFromCurrentCredential(refreshTarget(scope));
+        refreshJobs();
       }
     }
   }
@@ -868,6 +872,29 @@ export function NmrWorkspace({
       analysisProviderController.read()
     );
     if (target !== undefined) void runAnalysisProviderDiscovery(target);
+  }
+
+  function refreshJobs() {
+    const admission = jobListRefreshAdmission(
+      readJobList(), readJobDescriptionUpdate(), readCurrentProjectScope()
+    );
+    if (admission.status === "ready") {
+      void runJobListFromCurrentCredential(
+        refreshTarget(admission.scope),
+        admission
+      );
+    }
+  }
+
+  function continueJobs() {
+    const target = jobListPageTarget(jobDirectoryController.read().list);
+    if (target === undefined) return;
+    const admission = jobListRefreshAdmission(
+      readJobList(), readJobDescriptionUpdate(), readCurrentProjectScope()
+    );
+    if (admission.status === "ready") {
+      void runJobListFromCurrentCredential(target, admission);
+    }
   }
 
   function updateJobCreateSpecification(specification: string) {
@@ -1408,14 +1435,11 @@ export function NmrWorkspace({
     });
   }
 
-  async function runJobListFromCurrentCredential(target: JobListReadTarget) {
+  async function runJobListFromCurrentCredential(
+    target: JobListReadTarget,
+    admission: Extract<JobListRefreshAdmission, { status: "ready" }>
+  ) {
     const { credential: currentCredential } = readCredentialSession();
-    const admission = jobListRefreshAdmission(
-      readJobList(),
-      readJobDescriptionUpdate(),
-      readCurrentProjectScope()
-    );
-    if (admission.status === "blocked") return;
     const { scope } = admission;
     if (
       !credentialCanSign(currentCredential, apiClientRef.current.origin)
@@ -1820,14 +1844,14 @@ export function NmrWorkspace({
     }
   }
 
-  function selectRetainedJob(target: JobSelectionTarget) {
+  function selectRetainedJobRef(jobRef: JobRef) {
     const scope = readCurrentProjectScope();
     if (scope === undefined) return;
     if (
       jobDescriptionUpdateLocksContext(readJobDescriptionUpdate()) ||
       jobProviderSelectionMutationLocksContext(readJobProviderSelection())
     ) return;
-    const change = jobDirectoryController.selectFromList(scope, target);
+    const change = jobDirectoryController.selectFromListRef(scope, jobRef);
     if (change !== undefined) applyJobDirectorySelection(change);
   }
 
@@ -3146,6 +3170,27 @@ export function NmrWorkspace({
       onContinue: continueAnalysisProviders
     }
   };
+  const jobListPanel: JobListPanelProps = {
+    model: jobListPanelModel({
+      state: jobList,
+      currentScope: currentProjectScope,
+      selectedJobRef: selectedJobState?.target.selection ?? null,
+      selectionDisabled:
+        jobDescriptionUpdateLocksContext(jobDescriptionUpdate) ||
+        jobProviderSelectionMutationLocksContext(jobProviderSelection),
+      selectedProjectRef: projectRef,
+      refresh: jobListRefreshView(jobListRefreshAdmission(
+        jobList,
+        jobDescriptionUpdate,
+        currentProjectScope
+      ))
+    }),
+    actions: {
+      onRefresh: refreshJobs,
+      onContinue: continueJobs,
+      onSelect: selectRetainedJobRef
+    }
+  };
   const renderedJobCreateStart = jobCreateStartView(jobCreateStartAdmission({
     workflow: jobCreate,
     currentWorkflow: jobCreate,
@@ -3236,14 +3281,12 @@ export function NmrWorkspace({
         <WorkspaceControls
         signingReadiness={signingReadiness}
         currentPrincipalRef={credential?.principalRef ?? null}
-        currentProjectScope={currentProjectScope}
         currentJobScope={currentJobScope}
         projectScopePanel={projectScopePanel}
         analysisProviderPanel={analysisProviderPanel}
+        jobListPanel={jobListPanel}
         availableJobProviders={availableJobProviders}
-        projectRef={projectRef}
         apiOrigin={apiClient.origin}
-        jobList={jobList}
         selectedJobState={selectedJobState}
         selectedJobRead={selectedJobRead}
         jobProviderSelection={jobProviderSelection}
@@ -3261,13 +3304,6 @@ export function NmrWorkspace({
         descriptionUpdateDisabled={descriptionUpdateDisabled}
         credentialImportOpen={credentialImportOpen}
         developerRequestHistory={developerRequestHistory}
-        onRunJobList={() => {
-          if (currentProjectScope !== undefined) {
-            void runJobListFromCurrentCredential(refreshTarget(currentProjectScope));
-          }
-        }}
-        onLoadMoreJobs={(page) => void runJobListFromCurrentCredential(page)}
-        onSelectJob={selectRetainedJob}
         onReadSelectedJob={() => {
           const selected = readSelectedJobState();
           if (selected !== undefined) void readSelectedJobDetails(selected);
@@ -3340,14 +3376,12 @@ export function NmrWorkspace({
 function WorkspaceControls({
   signingReadiness,
   currentPrincipalRef,
-  currentProjectScope,
   currentJobScope,
   projectScopePanel,
   analysisProviderPanel,
+  jobListPanel,
   availableJobProviders,
-  projectRef,
   apiOrigin,
-  jobList,
   selectedJobState,
   selectedJobRead,
   jobProviderSelection,
@@ -3365,9 +3399,6 @@ function WorkspaceControls({
   descriptionUpdateDisabled,
   credentialImportOpen,
   developerRequestHistory,
-  onRunJobList,
-  onLoadMoreJobs,
-  onSelectJob,
   onReadSelectedJob,
   onReadJobProviderSelection,
   onBeginJobProviderSelectionEdit,
@@ -3398,14 +3429,12 @@ function WorkspaceControls({
 }: {
   signingReadiness: SigningReadiness;
   currentPrincipalRef: PrincipalRef | null;
-  currentProjectScope: ProjectRequestScope | undefined;
   currentJobScope: JobRequestScope | undefined;
   projectScopePanel: ProjectScopePanelProps;
   analysisProviderPanel: AnalysisProviderDirectoryPanelProps;
+  jobListPanel: JobListPanelProps;
   availableJobProviders: readonly AnalysisProviderListItem[];
-  projectRef: ProjectRef | null;
   apiOrigin: string;
-  jobList: JobListState;
   selectedJobState: SelectedJobState;
   selectedJobRead: SelectedJobDetailReadState;
   jobProviderSelection: JobProviderSelectionWorkflow;
@@ -3423,9 +3452,6 @@ function WorkspaceControls({
   descriptionUpdateDisabled: boolean;
   credentialImportOpen: boolean;
   developerRequestHistory: readonly DeveloperRequestHistoryEntry<DeveloperSnapshot>[];
-  onRunJobList: () => void;
-  onLoadMoreJobs: (page: JobListPageTarget) => void;
-  onSelectJob: (target: JobSelectionTarget) => void;
   onReadSelectedJob: () => void;
   onReadJobProviderSelection: () => void;
   onBeginJobProviderSelectionEdit: () => void;
@@ -3511,18 +3537,12 @@ function WorkspaceControls({
     jobProviderSelectionRecovery !== null;
   const showJobLifecycle =
     selectedJobState !== undefined || jobCancellation.status !== "idle";
-  const jobListRefresh = jobListRefreshAdmission(
-    jobList,
-    jobDescriptionUpdate,
-    currentProjectScope
-  );
   const cancellationLifecycleCancelled =
     cancellationObservation !== undefined &&
     jobCancellationLifecycleIsCancelled(
       jobCancellation,
       cancellationObservation
     );
-  const selectedJobRef = selectedJobState?.target.selection ?? null;
   return (
     <>
       <ProjectScopePanel
@@ -3537,47 +3557,7 @@ function WorkspaceControls({
         model={analysisProviderPanel.model}
         actions={analysisProviderPanel.actions}
       />
-      <section className="workspace-panel" aria-label="Job list">
-        <div className="job-list-controls">
-          <div>
-            <h3>Jobs</h3>
-            <p id="job-list-scope-status">
-              {jobListRefresh.status === "blocked" &&
-              jobListRefresh.reason === "description-mutating"
-                ? "Finish preparing the description update before refreshing Jobs."
-                : jobListRefresh.status === "blocked" &&
-                    jobListRefresh.reason === "list-running"
-                  ? "Wait for the current Jobs request to finish."
-                : projectRef === null
-                  ? "No project selected."
-                  : <>Selected project: <strong>{projectRef}</strong></>}
-            </p>
-          </div>
-          <AdmittedButton
-            className="secondary-button"
-            onClick={onRunJobList}
-            blocked={jobListRefresh.status === "blocked"}
-            aria-describedby="job-list-scope-status"
-            busy={
-              jobList.status === "running" &&
-              jobList.loadingCursor === undefined
-            }
-          >
-            {jobList.status === "idle" ? "Load jobs" : "Refresh jobs"}
-          </AdmittedButton>
-        </div>
-        <JobListResultView
-          jobList={jobList}
-          selectedJobRef={selectedJobRef}
-          selectionDisabled={
-            jobDescriptionUpdateLocksContext(jobDescriptionUpdate) ||
-            jobProviderSelectionMutationLocksContext(jobProviderSelection)
-          }
-          onSelectJob={onSelectJob}
-          onLoadMore={onLoadMoreJobs}
-          onRetry={onRunJobList}
-        />
-      </section>
+      <JobListPanel model={jobListPanel.model} actions={jobListPanel.actions} />
       <section className="workspace-panel" aria-label="Selected Job">
         {descriptionRecovery !== null &&
         selectedDescriptionRecovery === null ? (
@@ -4208,137 +4188,6 @@ function JobLifecyclePanels({
             </div>
           ) : null}
         </section>
-      ) : null}
-    </div>
-  );
-}
-
-function JobListResultView({
-  jobList,
-  selectedJobRef,
-  selectionDisabled,
-  onSelectJob,
-  onLoadMore,
-  onRetry
-}: {
-  jobList: JobListState;
-  selectedJobRef: JobRef | null;
-  selectionDisabled: boolean;
-  onSelectJob: (target: JobSelectionTarget) => void;
-  onLoadMore: (page: JobListPageTarget) => void;
-  onRetry: () => void;
-}) {
-  if (jobList.status === "idle") {
-    return null;
-  }
-  if (jobList.status === "running" && jobList.response === null) {
-    return (
-      <p role="status">
-        Loading jobs.
-      </p>
-    );
-  }
-  const response: JobListSuccess | null =
-    jobList.status === "success" || jobList.status === "running"
-      ? jobList.response
-      : "response" in jobList
-        ? jobList.response ?? null
-        : null;
-  const failureMessage =
-    jobList.status === "success" || jobList.status === "running"
-      ? null
-      : jobListMessage(jobList);
-  const nextCursor =
-    jobList.status === "success"
-      ? jobList.response.nextCursor
-      : jobList.status === "running" && jobList.loadingCursor !== undefined
-        ? jobList.loadingCursor ?? null
-        : null;
-  const pageTarget = jobListPageTarget(jobList);
-  const pageActionDisabled = pageTarget === undefined;
-
-  return (
-    <div className="job-list-result">
-      {failureMessage !== null ? (
-        <div>
-          <p role="alert">{failureMessage}</p>
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={() => {
-              if (pageTarget === undefined) {
-                onRetry();
-                return;
-              }
-              onLoadMore(pageTarget);
-            }}
-          >
-            {pageTarget?.kind === "continuation"
-              ? "Retry loading more jobs"
-              : "Retry jobs"}
-          </button>
-        </div>
-      ) : null}
-      <p role="status">
-        {jobList.status === "running" && jobList.loadingCursor !== undefined
-          ? `Loading more jobs. ${response?.jobs.length ?? 0} already loaded.`
-          : jobList.status === "running"
-            ? `Refreshing jobs. ${response?.jobs.length ?? 0} previously loaded job${response?.jobs.length === 1 ? " remains" : "s remain"} visible.`
-            : failureMessage !== null &&
-                response !== null &&
-                pageTarget?.kind === "continuation"
-              ? `The next page could not be loaded. ${response.jobs.length} job${response.jobs.length === 1 ? " remains" : "s remain"} visible.`
-              : failureMessage !== null && response !== null
-              ? `${response.jobs.length} previously loaded job${response.jobs.length === 1 ? " remains" : "s remain"} visible.`
-              : response?.jobs.length === 0
-                ? "No jobs."
-                : `${response?.jobs.length ?? 0} job${response?.jobs.length === 1 ? "" : "s"}.`}
-      </p>
-      {response !== null && response.jobs.length > 0 ? (
-        <ul
-          role="radiogroup"
-          aria-label="Select a Job"
-        >
-          {response.jobs.map((job) => (
-            <li key={job.jobRef}>
-              <label className="job-list-option">
-                <input
-                  type="radio"
-                  name="selected-job"
-                  checked={selectedJobRef === job.jobRef}
-                  disabled={selectionDisabled}
-                  aria-controls="selected-job-details"
-                  onChange={() => {
-                    const target = retainedJobSelectionTarget(jobList, job.jobRef);
-                    if (target !== undefined) onSelectJob(target);
-                  }}
-                />
-                <strong className="job-description">{job.description}</strong>
-                <PreviewFacts facts={[
-                  { label: "Job", value: job.jobRef },
-                  { label: "Created", value: <RelativeTime timestamp={job.createdAt} /> },
-                  { label: "Analysis kind", value: job.analysisKindRef },
-                  { label: "State", value: stateSentence(job.state) }
-                ]} />
-              </label>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {nextCursor !== null ? (
-        <button
-          type="button"
-          className="secondary-button"
-          onClick={() => {
-            if (pageTarget !== undefined) {
-              onLoadMore(pageTarget);
-            }
-          }}
-          disabled={pageActionDisabled}
-          aria-busy={jobList.status === "running"}
-        >
-          Load more jobs
-        </button>
       ) : null}
     </div>
   );
@@ -5000,30 +4849,4 @@ function redactedReadFailureMessage(
     ? result.message
     : `${problemSummary(result.problem)} (${result.httpStatus})`;
   return redactText(message, secrets);
-}
-
-function jobListMessage(
-  jobList: Exclude<
-    JobListState,
-    { status: "idle" | "running" | "success" }
-  >
-): string {
-  switch (jobList.status) {
-    case "invalid":
-      return jobList.message;
-    case "authentication-failure":
-      return `Authentication failure (${jobList.httpStatus}): ${jobList.title}`;
-    case "problem":
-      return `Problem (${jobList.httpStatus}): ${jobList.title}`;
-    case "malformed-success":
-      return `Malformed job-list response (${jobList.httpStatus}): ${jobList.title}`;
-    case "aggregation-conflict":
-      return `Job-list conflict (${jobList.httpStatus}): ${jobList.title}`;
-    case "network-error":
-      return `Network error: ${jobList.message}`;
-    case "timeout":
-      return jobList.message;
-    case "response-too-large":
-      return `${jobList.message} (${jobList.httpStatus})`;
-  }
 }
