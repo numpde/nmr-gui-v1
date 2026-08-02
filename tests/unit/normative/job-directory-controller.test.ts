@@ -375,6 +375,92 @@ describe("Job-directory controller", () => {
     expect(change.changed).toBe(true);
   });
 
+  it("selects a current list Job by raw reference in one publication", () => {
+    const first = job();
+    const second = job({
+      jobRef: requireJobRef(
+        "second Job",
+        "job:22222222222222222222222222222222"
+      ),
+      operationRef: requireOperationRef(
+        "second operation",
+        "operation:22222222-2222-4222-8222-222222222222"
+      )
+    });
+    const selected = selectJobSnapshot(scope, first)!;
+    const controller = createJobDirectoryController({
+      ...listState([first, second]),
+      selected
+    });
+    const detailAttempt = controller.beginDetailRead(selected)!;
+    let notifications = 0;
+    controller.subscribe(() => notifications++);
+
+    const change = controller.selectFromListRef(scope, second.jobRef);
+
+    expect(change?.current?.snapshot).toBe(second);
+    expect(change?.targetChanged).toBe(true);
+    expect(change?.detailReadInvalidated).toBe(true);
+    expect(controller.ownsDetailRead(detailAttempt)).toBe(false);
+    expect(notifications).toBe(1);
+  });
+
+  it("derives retained observation for raw selection during refresh", () => {
+    const snapshot = job();
+    const controller = createJobDirectoryController(listState([snapshot]));
+    controller.beginListRead(scope, refreshTarget(scope));
+
+    const change = controller.selectFromListRef(scope, snapshot.jobRef);
+
+    expect(change?.current?.snapshot).toBe(snapshot);
+    expect(change?.current?.observation).toBe("retained");
+  });
+
+  it("reselects the same raw Job without reporting a new context", () => {
+    const snapshot = job();
+    const selected = selectJobSnapshot(scope, snapshot)!;
+    const controller = createJobDirectoryController({
+      ...listState([snapshot]),
+      selected
+    });
+    let notifications = 0;
+    controller.subscribe(() => notifications++);
+
+    const change = controller.selectFromListRef(scope, snapshot.jobRef);
+
+    expect(change).toEqual(expect.objectContaining({
+      changed: true,
+      targetChanged: false,
+      detailReadInvalidated: false
+    }));
+    expect(notifications).toBe(1);
+  });
+
+  it("keeps rejected raw selections inert", () => {
+    const snapshot = job();
+    const controller = createJobDirectoryController(listState([snapshot]));
+    let notifications = 0;
+    controller.subscribe(() => notifications++);
+    const missing = requireJobRef(
+      "missing Job",
+      "job:33333333333333333333333333333333"
+    );
+    const driftedScopes: readonly ProjectRequestScope[] = [
+      { ...scope, apiOrigin: "https://other.example.test" },
+      { ...scope, credentialRevision: 2 },
+      { ...scope, principalRef: principalRef("principal:other") },
+      { ...scope, projectRef: projectRef("project:other") }
+    ];
+
+    expect(controller.selectFromListRef(scope, missing)).toBeUndefined();
+    for (const drifted of driftedScopes) {
+      expect(
+        controller.selectFromListRef(drifted, snapshot.jobRef)
+      ).toBeUndefined();
+    }
+    expect(notifications).toBe(0);
+  });
+
   it("admits and settles only the exact detail attempt", () => {
     const selected = selectJobSnapshot(scope, job())!;
     const controller = createJobDirectoryController({

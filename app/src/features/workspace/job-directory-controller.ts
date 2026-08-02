@@ -21,6 +21,7 @@ import {
   jobListPageTarget,
   markRetainedJobCancelled,
   mergeRetainedJobSnapshot,
+  retainedJobSelectionTarget,
   retainedJobObservation,
   runningJobList,
   type JobListReadTarget,
@@ -115,6 +116,10 @@ export type JobDirectoryController = PublicStateController & Readonly<{
     scope: ProjectRequestScope,
     target: JobSelectionTarget
   ) => JobDirectorySelectionChange | undefined;
+  selectFromListRef: (
+    currentScope: ProjectRequestScope,
+    jobRef: JobRef
+  ) => JobDirectorySelectionChange | undefined;
   selectCandidate: (
     candidate: SelectedJobState,
     options?: Readonly<{ resetList?: boolean }>
@@ -198,6 +203,40 @@ function selectedJobOwnsDetailAttempt(
     selected.observation !== "conflicted" &&
     selected.snapshot === attempt.candidate.snapshot &&
     sameJobSelectionTarget(selected.target, attempt.candidate.target);
+}
+
+function selectJobDirectoryCandidate(
+  current: JobDirectoryState,
+  candidate: SelectedJobState,
+  resetList = false
+): Readonly<{
+  state: JobDirectoryState;
+  change: JobDirectorySelectionChange;
+}> {
+  const nextSelected = current.selected === undefined || candidate === undefined
+    ? candidate
+    : sameJobSelectionTarget(current.selected.target, candidate.target)
+      ? reselectJobSnapshot(current.selected, candidate)
+      : candidate;
+  const detailRead = nextSelected === current.selected ||
+      current.detailRead.status === "idle"
+    ? current.detailRead
+    : { status: "idle" as const };
+  const list = resetList ? { status: "idle" as const } : current.list;
+  const state = list === current.list &&
+      nextSelected === current.selected &&
+      detailRead === current.detailRead
+    ? current
+    : Object.freeze({ list, selected: nextSelected, detailRead });
+  return {
+    state,
+    change: selectionChange(
+      current.selected,
+      nextSelected,
+      current.detailRead,
+      detailRead
+    )
+  };
 }
 
 export function createJobDirectoryController(
@@ -334,74 +373,83 @@ export function createJobDirectoryController(
     candidate: SelectedJobState,
     options: Readonly<{ resetList?: boolean }> = {}
   ) => revise<JobDirectorySelectionChange>((current) => {
-    const nextSelected = current.selected === undefined || candidate === undefined
-      ? candidate
-      : sameJobSelectionTarget(current.selected.target, candidate.target)
-        ? reselectJobSnapshot(current.selected, candidate)
-        : candidate;
-    const detailRead = nextSelected === current.selected
-      ? current.detailRead
-      : { status: "idle" as const };
-    const next = Object.freeze({
-      list: options.resetList ? { status: "idle" as const } : current.list,
-      selected: nextSelected,
-      detailRead
-    });
+    const selected = selectJobDirectoryCandidate(
+      current,
+      candidate,
+      options.resetList
+    );
     return {
-      state: next,
-      result: selectionChange(
-        current.selected,
-        nextSelected,
-        current.detailRead,
-        detailRead
-      )
+      state: selected.state,
+      result: selected.change
     };
   })!;
 
   const selectFromList = (
     scope: ProjectRequestScope,
     target: JobSelectionTarget
-  ) => {
-    const current = state.read();
+  ) => revise<JobDirectorySelectionChange>((current) => {
     const admitted = admitJobSelection(current.list, scope, target);
-    if (admitted === undefined) return undefined;
-    const response = jobListResponseForScope(
-      current.list,
-      scope
-    );
+    if (admitted === undefined) return { state: current };
+    const response = jobListResponseForScope(current.list, scope);
     const snapshot = response?.jobs.find((job) =>
       job.jobRef === admitted.selection
     );
-    return snapshot === undefined
-      ? undefined
-      : selectCandidate(selectJobSnapshot(
-          scope,
-          snapshot,
-          retainedJobObservation(current.list, scope)
-        ));
-  };
+    if (snapshot === undefined) return { state: current };
+    const selected = selectJobDirectoryCandidate(
+      current,
+      selectJobSnapshot(
+        scope,
+        snapshot,
+        retainedJobObservation(current.list, scope)
+      )
+    );
+    return { state: selected.state, result: selected.change };
+  });
 
-  const selectSoleCompleteJob = () => {
-    const current = state.read();
+  const selectFromListRef = (
+    currentScope: ProjectRequestScope,
+    jobRef: JobRef
+  ) => revise<JobDirectorySelectionChange>((current) => {
+    const target = retainedJobSelectionTarget(current.list, jobRef);
+    if (
+      target === undefined ||
+      !sameProjectRequestScope(target.scope, currentScope)
+    ) return { state: current };
+    const response = jobListResponseForScope(current.list, currentScope);
+    const snapshot = response?.jobs.find((job) => job.jobRef === jobRef);
+    if (snapshot === undefined) return { state: current };
+    const selected = selectJobDirectoryCandidate(
+      current,
+      selectJobSnapshot(
+        currentScope,
+        snapshot,
+        retainedJobObservation(current.list, currentScope)
+      )
+    );
+    return { state: selected.state, result: selected.change };
+  });
+
+  const selectSoleCompleteJob = () =>
+    revise<JobDirectorySelectionChange>((current) => {
     if (current.selected !== undefined || current.list.status !== "success") {
-      return undefined;
+      return { state: current };
     }
     const sole = soleItemWhenComplete(
       current.list.response.jobs,
       current.list.response.nextCursor === null
     );
-    return sole === undefined
-      ? undefined
-      : selectCandidate(selectJobSnapshot(
-          {
-            apiOrigin: current.list.apiOrigin,
-            credentialRevision: current.list.credentialRevision,
-            principalRef: current.list.principalRef,
-            projectRef: current.list.projectRef
-          },
-          sole
-        ));
-  };
+    if (sole === undefined) return { state: current };
+    const selected = selectJobDirectoryCandidate(
+      current,
+      selectJobSnapshot({
+        apiOrigin: current.list.apiOrigin,
+        credentialRevision: current.list.credentialRevision,
+        principalRef: current.list.principalRef,
+        projectRef: current.list.projectRef
+      }, sole)
+    );
+    return { state: selected.state, result: selected.change };
+  });
 
   const beginDetailRead = (candidate: SelectedJob) =>
     revise<SelectedJobDetailReadAttempt>((current) => {
@@ -569,6 +617,7 @@ export function createJobDirectoryController(
     completeListRead,
     selectSoleCompleteJob,
     selectFromList,
+    selectFromListRef,
     selectCandidate,
     beginDetailRead,
     ownsDetailRead,
