@@ -5793,32 +5793,33 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(firstRow?.textContent).toContain("Cancelled");
   });
 
-  it("rejects a detached Cancel command after lifecycle evidence changes", async () => {
+  it("rejects Cancel when selection changes before its handler", async () => {
     const user = userEvent.setup();
-    const runJobList = vi
-      .fn<() => Promise<JobListResult>>()
-      .mockResolvedValueOnce({
-        status: "success",
-        httpStatus: 200,
-        response: validJobListResponse("project:alpha", [jobItem("job:first")])
-      })
-      .mockResolvedValueOnce({
-        status: "success",
-        httpStatus: 200,
-        response: validJobListResponse("project:alpha", [
-          { ...jobItem("job:first"), state: "cancelled" }
-        ])
-      });
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [
+        jobItem("job:first"),
+        jobItem("job:second")
+      ])
+    }));
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
     await user.click(await screen.findByLabelText(/job:first/));
-    const staleCancel = screen.getByRole("button", { name: "Cancel Job" });
+    const cancel = screen.getByRole("button", { name: "Cancel Job" });
+    const secondJob = screen.getByLabelText(/job:second/);
+    cancel.addEventListener("click", () => {
+      fireEvent.click(secondJob);
+    }, { capture: true, once: true });
 
-    await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
-    fireEvent.click(staleCancel);
+    await user.click(cancel);
+    expect((secondJob as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByRole("button", {
+      name: /Confirm cancellation for job:first/
+    })).toBeNull();
   });
 
   it("locks Project scope and rejects duplicate cancellation confirmation commands", async () => {
@@ -6245,6 +6246,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await user.click(screen.getByRole("button", { name: "Pause cancellation recovery" }));
     expect(screen.getByText(/Automatic recovery is paused/)).toBeTruthy();
+    expect(runJobCancellation).toHaveBeenCalledOnce();
     expect((screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement).disabled)
       .toBe(false);
     expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
@@ -7218,7 +7220,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(document.activeElement).toBe(retry);
   });
 
-  it("disarms confirmation when Job selection changes", async () => {
+  it("disarms confirmation when selection changes before its handler", async () => {
     const user = userEvent.setup();
     const runJobList = vi.fn(async (): Promise<JobListResult> => ({
       status: "success",
@@ -7233,9 +7235,18 @@ describe("NMR workspace credential and signed workflows", () => {
     await selectProjectScope(user);
     await user.click(await screen.findByLabelText(/job:first/));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
-    await user.click(screen.getByLabelText(/job:second/));
+    const confirm = screen.getByRole("button", {
+      name: /Confirm cancellation for job:first/
+    });
+    const secondJob = screen.getByLabelText(/job:second/);
+    confirm.addEventListener("click", () => {
+      fireEvent.click(secondJob);
+    }, { capture: true, once: true });
+    await user.click(confirm);
 
+    expect((secondJob as HTMLInputElement).checked).toBe(true);
     expect(screen.queryByRole("button", { name: /Confirm cancellation for job:first/ })).toBeNull();
+    expect(screen.queryByText("Preparing cancellation for job:first.")).toBeNull();
     expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
   });
 
