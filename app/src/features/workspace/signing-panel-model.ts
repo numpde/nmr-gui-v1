@@ -3,25 +3,24 @@ import {
   credentialIsRemembered,
   persistenceIsBusy,
   type CredentialPersistenceState
-} from "./credential-persistence";
+} from "./credential-persistence-state";
 import {
   credentialImportDraftForSubmission,
   credentialImportIsOpen
 } from "./credential-import-workflow";
-import type {
-  AdmittedSigningCredential,
-  CredentialSessionState
-} from "./credential-session-controller";
+import type { CredentialImportWorkflow } from "./credential-import-workflow";
+import type { SigningCredentialFacts } from "./signing-credential-facts";
 
 export type SigningPanelModelInput = Readonly<{
-  session: CredentialSessionState;
+  credential: SigningCredentialFacts | null;
+  importWorkflow: CredentialImportWorkflow;
   persistence: CredentialPersistenceState;
   credentialChangeLocked: boolean;
   credentialLockedBySignedMutation: boolean;
 }>;
 
 export type SigningPanelModel = Readonly<{
-  credential: AdmittedSigningCredential | null;
+  credential: SigningCredentialFacts | null;
   importOpen: boolean;
   importing: boolean;
   credentialJsonDraft: string;
@@ -69,12 +68,12 @@ function persistenceLabel(
 }
 
 export function signingPanelModel({
-  session,
+  credential,
+  importWorkflow,
   persistence,
   credentialChangeLocked,
   credentialLockedBySignedMutation
 }: SigningPanelModelInput): SigningPanelModel {
-  const { credential, importWorkflow } = session;
   const primaryRetentionAction = credentialIsRemembered(persistence)
     ? "keep-session-only"
     : "remember";

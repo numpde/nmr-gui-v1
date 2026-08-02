@@ -4,7 +4,6 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { AdmittedSigningCredential } from "../../../src/features/workspace/credential-session-controller";
 import {
   SigningPanel,
   type SigningPanelActions,
@@ -14,6 +13,8 @@ import type { SigningPanelModel } from "../../../src/features/workspace/signing-
 import { principalRef } from "../helpers/public-api-refs";
 import { CLIENT_SIGNING_CREDENTIAL_ID } from "../helpers/client-signing-credential";
 import { isEd25519PublicKeyFingerprint } from "../../../src/auth/ed25519-key";
+import type { AdmittedSigningCredential } from "../../../src/features/workspace/credential-session-controller";
+import { signingCredentialFacts } from "../../../src/features/workspace/signing-credential-facts";
 
 const fingerprint = "A".repeat(43);
 if (!isEd25519PublicKeyFingerprint(fingerprint)) {
@@ -28,13 +29,14 @@ const signingKey: CryptoKey & Readonly<{ privateMaterial: string }> =
     usages: signingKeyUsages,
     privateMaterial: "must-not-render"
   });
-const credential: AdmittedSigningCredential = Object.freeze({
+const sourceCredential: AdmittedSigningCredential = Object.freeze({
   credentialId: CLIENT_SIGNING_CREDENTIAL_ID,
   ignoredDocumentKeys: Object.freeze(["profile"]),
   principalRef: principalRef("principal:user:test-user"),
   signingKey,
   publicKeyFingerprint: fingerprint
 });
+const credential = signingCredentialFacts(sourceCredential)!;
 
 function panelModel(
   changes: Partial<SigningPanelModel> = {}
