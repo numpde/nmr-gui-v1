@@ -80,7 +80,6 @@ function JobDescriptionRecoveryPanel({
       <div className="workflow-actions">
         <JobDescriptionRecoveryAction
           view={view}
-          resumeAllowed={false}
           actions={actions}
         />
       </div>
@@ -90,14 +89,14 @@ function JobDescriptionRecoveryPanel({
 
 function JobDescriptionRecoveryAction({
   view,
-  resumeAllowed,
+  onResume,
   actions
 }: Readonly<{
   view: JobDescriptionRecoveryView | Extract<
     SelectedJobDescriptionUpdateView,
     { kind: "unconfirmed" | "not-tracked" }
   >;
-  resumeAllowed: boolean;
+  onResume?: () => void;
   actions: SelectedJobDetailsPanelActions;
 }>) {
   return view.kind === "unconfirmed" ? (
@@ -115,8 +114,8 @@ function JobDescriptionRecoveryAction({
         key="resume-description-recovery"
         type="button"
         className="secondary-button"
-        disabled={!resumeAllowed}
-        onClick={actions.onResumeDescriptionRecovery}
+        disabled={onResume === undefined}
+        onClick={onResume}
       >
         Resume description recovery
       </button>
@@ -260,7 +259,7 @@ function SelectedJobDescriptionEditor({
           {recovery !== null ? (
             <JobDescriptionRecoveryAction
               view={recovery}
-              resumeAllowed
+              onResume={actions.onResumeDescriptionRecovery}
               actions={actions}
             />
           ) : null}
