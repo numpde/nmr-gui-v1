@@ -1,38 +1,22 @@
 import type { Ref } from "react";
 
-import type {
-  JobCreateObservationDecision,
-  JobCreateObservationState
-} from "./job-create-observation";
+import type { JobCreateUnconfirmedRecoveryView } from "./job-create-panel-model";
 
 export function JobCreateUnconfirmedRecovery({
-  statusMessage,
+  view,
   statusRef,
-  observation,
-  observationDecision,
-  observationStatus,
-  retryAllowed,
   retryButtonRef,
   onRetry,
   onStopTracking
 }: {
-  statusMessage: string;
+  view: JobCreateUnconfirmedRecoveryView;
   statusRef: Ref<HTMLParagraphElement>;
-  observation: JobCreateObservationState;
-  observationDecision: JobCreateObservationDecision;
-  observationStatus: string;
-  retryAllowed: boolean;
   retryButtonRef: Ref<HTMLButtonElement>;
   onRetry: () => void;
   onStopTracking: () => void;
 }) {
-  const checking = observation.status === "running";
-  const checkPending =
-    observation.status === "idle" && observationDecision.status === "ready";
-  const canRetrySubmission =
-    (observation.status === "not-visible" || observation.status === "failure") &&
-    retryAllowed;
-  const observationDescribed = observationStatus !== "" && !checking;
+  const observationDescribed =
+    view.observationStatus !== "" && !view.checking;
   return (
     <section
       className="unconfirmed-recovery"
@@ -44,15 +28,15 @@ export function JobCreateUnconfirmedRecovery({
         ref={statusRef}
         tabIndex={-1}
       >
-        {statusMessage}
+        {view.statusMessage}
       </p>
       <div className="workflow-actions">
-        {checking || checkPending ? (
+        {view.checking || view.checkPending ? (
           <p role="status">
             Checking whether the Job exists. No submission will be sent.
           </p>
         ) : null}
-        {canRetrySubmission ? (
+        {view.canRetrySubmission ? (
           <button
             type="button"
             className="secondary-button"
@@ -69,10 +53,10 @@ export function JobCreateUnconfirmedRecovery({
           className="message-hint"
           role="status"
         >
-          {observationStatus}
+          {view.observationStatus}
         </p>
       ) : null}
-      {canRetrySubmission ? (
+      {view.canRetrySubmission ? (
         <p className="message-hint">
           This reuses the same Job and operation identifiers and the exact
           request, so it cannot create a duplicate Job.

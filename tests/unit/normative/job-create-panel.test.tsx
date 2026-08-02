@@ -381,4 +381,46 @@ describe("JobCreatePanel", () => {
     expect(document.activeElement).toBe(external);
     external.remove();
   });
+
+  it("does not steal focus from the analysis editor", () => {
+    const rendered = render(<JobCreatePanel
+      model={model()}
+      actions={actions()}
+    />);
+    const editor = screen.getByLabelText("Analysis input");
+    editor.focus();
+    rendered.rerender(<JobCreatePanel
+      model={model({
+        tag: "signing",
+        attempt: ATTEMPT,
+        resume: { tag: "editing" }
+      })}
+      actions={actions()}
+    />);
+    expect(document.activeElement).toBe(editor);
+  });
+
+  it("focuses malformed retry status instead of its disabled action", () => {
+    const sharedActions = actions();
+    const rendered = render(<JobCreatePanel
+      model={model()}
+      actions={sharedActions}
+    />);
+    screen.getByRole("button", { name: "Create job" }).focus();
+    const malformedAttempt = { ...ATTEMPT, url: "not a URL" };
+    const rejected: Extract<JobCreateWorkflow, { tag: "rejected" }> = {
+      tag: "rejected",
+      attempt: malformedAttempt,
+      rejection: { httpStatus: 409, title: "Conflict" }
+    };
+    rendered.rerender(<JobCreatePanel
+      model={model(rejected, {
+        retry: { status: "ready", workflow: rejected }
+      })}
+      actions={sharedActions}
+    />);
+    expect(document.activeElement?.textContent).toBe(
+      "This preserved submission has invalid API-origin information. Start a different submission."
+    );
+  });
 });
