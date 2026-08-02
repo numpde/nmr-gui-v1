@@ -153,6 +153,28 @@ describe("Job-provider-selection controller", () => {
     expect(controller.read().workflow).toBe(running);
   });
 
+  it("does not let a stale preview confirm a later preview", () => {
+    const controller = createJobProviderSelectionController(readyState());
+    const ready = controller.read().workflow;
+    if (ready.status !== "ready") throw new Error("Expected ready workflow.");
+    const draftA = controller.beginEdit(ready)!;
+    const previewA = controller.previewDraft(
+      controller.replaceDraft(draftA, [BETA])!
+    )!;
+    const draftB = controller.cancelEdit(previewA)!;
+    if (draftB.status !== "draft") throw new Error("Expected draft workflow.");
+    const previewB = controller.previewDraft(
+      controller.replaceDraft(draftB, [])!
+    )!;
+    const listener = vi.fn();
+    const release = controller.subscribe(listener);
+
+    expect(controller.confirmPreview(previewA)).toBeUndefined();
+    expect(controller.read().workflow).toBe(previewB);
+    expect(listener).not.toHaveBeenCalled();
+    release();
+  });
+
   it("publishes running reset as idle plus recovery in one notification", () => {
     const controller = createJobProviderSelectionController(readyState());
     const preparing = prepare(controller);
