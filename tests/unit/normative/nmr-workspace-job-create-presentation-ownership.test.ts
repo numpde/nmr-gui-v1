@@ -15,16 +15,16 @@ const jobCreatePanelSource = readFileSync(
   ),
   "utf8"
 );
-const signingPanelSource = readFileSync(
+const jobCreateRecoverySource = readFileSync(
   new URL(
-    "../../../src/features/workspace/SigningPanel.tsx",
+    "../../../src/features/workspace/JobCreateUnconfirmedRecovery.tsx",
     import.meta.url
   ),
   "utf8"
 );
-const signingModelSource = readFileSync(
+const jobCreateModelSource = readFileSync(
   new URL(
-    "../../../src/features/workspace/signing-panel-model.ts",
+    "../../../src/features/workspace/job-create-panel-model.ts",
     import.meta.url
   ),
   "utf8"
@@ -56,21 +56,27 @@ describe("NmrWorkspace Job-create presentation ownership", () => {
     expect(workspaceSource).toContain("jobCreateController");
   });
 
-  it("keeps signing and Job-create views free of live capabilities", () => {
-    for (const source of [jobCreatePanelSource, signingPanelSource]) {
+  it("keeps Job-create components projection-only", () => {
+    for (const source of [jobCreatePanelSource, jobCreateRecoverySource]) {
       for (const forbidden of [
+        "JobCreateWorkflow",
+        "PreparedJobCreateAttempt",
+        "JobCreateRetryDecision",
+        "JobCreateObservationState",
+        "JobCreateObservationDecision",
         "CredentialSessionController",
-        "AdmittedSigningCredential",
-        "ImportedSigningCredential",
-        "CryptoKey",
         "WorkspacePorts",
-        "SignedRequestRuntime",
-        "createApiClient"
+        "SignedRequestRuntime"
       ]) {
         expect(source).not.toContain(forbidden);
       }
     }
-    expect(signingModelSource).not.toContain("credential-persistence\"");
-    expect(signingModelSource).toContain("credential-persistence-state");
+    const exportedViews = jobCreateModelSource.slice(
+      jobCreateModelSource.indexOf("export type JobCreateDraftView"),
+      jobCreateModelSource.indexOf("export type JobCreatePanelModelInput")
+    );
+    expect(exportedViews).not.toMatch(
+      /\b(body|url|attempt|workflow|signingKey)\s*:/
+    );
   });
 });
