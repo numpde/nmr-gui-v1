@@ -115,7 +115,6 @@ import {
 } from "../../api/analysis-kind-list";
 import {
   buildAnalysisProviderListUrl,
-  type AnalysisProviderListItem,
   type AnalysisProviderListResult
 } from "../../api/analysis-provider-list";
 import {
@@ -170,7 +169,11 @@ import {
   jobListRefreshView,
   type JobListRefreshBlockReason
 } from "./job-list-panel-model";
-import { JobProviderSelectionPanel } from "./JobProviderSelectionPanel";
+import {
+  JobProviderSelectionPanel,
+  type JobProviderSelectionPanelProps
+} from "./JobProviderSelectionPanel";
+import { jobProviderSelectionPanelModel } from "./job-provider-selection-panel-model";
 import { RelativeTime } from "../RelativeTime";
 import {
   type AnalysisResultListReadTarget,
@@ -278,10 +281,17 @@ import {
 import {
   jobProviderSelectionHasTabLocalRecovery,
   jobProviderSelectionMutationLocksContext,
-  type JobProviderSelectionUnconfirmed,
   type JobProviderSelectionWorkflow
 } from "./job-provider-selection-workflow";
-import { useJobProviderSelectionController } from "./use-job-provider-selection-controller";
+import {
+  useJobProviderSelectionController
+} from "./use-job-provider-selection-controller";
+import type {
+  CancelableEdit as JobProviderSelectionCancelableEdit,
+  Draft as JobProviderSelectionDraft,
+  Preview as JobProviderSelectionPreview,
+  ReadyToEdit as JobProviderSelectionReadyToEdit
+} from "./job-provider-selection-controller";
 import { useJobDescriptionUpdateController } from "./use-job-description-update-controller";
 import {
   admittedProjectRequestScope,
@@ -1943,26 +1953,31 @@ export function NmrWorkspace({
     });
   }
 
-  function beginSelectedJobProviderSelectionEdit() {
-    jobProviderSelectionController.beginEdit();
+  function beginSelectedJobProviderSelectionEdit(
+    candidate: JobProviderSelectionReadyToEdit
+  ) {
+    return jobProviderSelectionController.beginEdit(candidate) !== undefined;
   }
 
   function setSelectedJobProviderSelectionDraft(
+    candidate: JobProviderSelectionDraft,
     providerRefs: readonly ProviderRef[]
   ) {
-    jobProviderSelectionController.replaceDraft(providerRefs);
+    return jobProviderSelectionController.replaceDraft(candidate, providerRefs) !== undefined;
   }
 
-  function previewSelectedJobProviderSelection() {
-    jobProviderSelectionController.previewDraft();
+  function previewSelectedJobProviderSelection(candidate: JobProviderSelectionDraft) {
+    return jobProviderSelectionController.previewDraft(candidate) !== undefined;
   }
 
-  function cancelSelectedJobProviderSelectionEdit() {
-    jobProviderSelectionController.cancelEdit();
+  function cancelSelectedJobProviderSelectionEdit(
+    candidate: JobProviderSelectionCancelableEdit
+  ) {
+    return jobProviderSelectionController.cancelEdit(candidate) !== undefined;
   }
 
-  function confirmSelectedJobProviderSelection() {
-    const preparing = jobProviderSelectionController.confirmPreview();
+  function confirmSelectedJobProviderSelection(candidate: JobProviderSelectionPreview) {
+    const preparing = jobProviderSelectionController.confirmPreview(candidate);
     if (preparing === undefined) return;
     void runSelectedJobProviderSelectionUpdate(preparing);
   }
@@ -3089,15 +3104,6 @@ export function NmrWorkspace({
     currentProjectScope,
     currentAnalysisKindSelection
   );
-  const availableJobProviders =
-    currentAnalysisProviderScope === undefined ||
-      selectedJobState === undefined ||
-      selectedJobState.snapshot.analysisKindRef !==
-        currentAnalysisProviderScope.analysisKindRef
-      ? []
-      : analysisProviderController.itemsForScope(
-          currentAnalysisProviderScope
-        );
   const projectScopeModel = projectScopePanelModel({
     projectDiscovery,
     analysisKindDiscovery,
@@ -3208,7 +3214,7 @@ export function NmrWorkspace({
   }).status === "blocked";
   const currentDescriptionTarget = jobDescriptionUpdateTarget(currentJobScope);
   const renderedDescriptionUpdate = jobDescriptionUpdate;
-  const selectedJobPanels = () => {
+  const jobScopedPanels = () => {
     const selectedJobDetailsPanel: SelectedJobDetailsPanelProps = {
       model: selectedJobDetailsPanelModel({
       selectedJob: selectedJobState,
@@ -3326,9 +3332,70 @@ export function NmrWorkspace({
       }
       }
     };
+    const renderedProviderSelection = jobProviderSelection;
+    const selectedJobResourceSelection: SelectedJobResourceSelection =
+      selectedJobState?.observation === "conflicted"
+        ? { identityConflictJobRef: selectedJobState.target.selection }
+        : currentJobScope === undefined
+          ? {}
+          : { currentJobScope };
+    const jobProviderSelectionPanel: JobProviderSelectionPanelProps = {
+      model: jobProviderSelectionPanelModel({
+        state: jobProviderSelectionState,
+        selection: selectedJobResourceSelection,
+        availableProviders: currentAnalysisProviderScope === undefined ||
+            selectedJobState === undefined ||
+            selectedJobState.snapshot.analysisKindRef !== currentAnalysisProviderScope.analysisKindRef
+          ? []
+          : analysisProviderController.itemsForScope(currentAnalysisProviderScope)
+      }),
+      actions: {
+        onRead: () => { void readSelectedJobProviderSelection(); },
+        onBeginEdit: () => {
+          if (renderedProviderSelection.status === "ready" ||
+              renderedProviderSelection.status === "committed" ||
+              renderedProviderSelection.status === "rejected" ||
+              renderedProviderSelection.status === "observed") {
+            beginSelectedJobProviderSelectionEdit(renderedProviderSelection);
+          }
+        },
+        onToggleProvider: (providerRef, selected) => {
+          if (renderedProviderSelection.status !== "draft") return;
+          const next = selected
+            ? [...renderedProviderSelection.draftProviderRefs, providerRef]
+            : renderedProviderSelection.draftProviderRefs.filter((ref) => ref !== providerRef);
+          setSelectedJobProviderSelectionDraft(renderedProviderSelection, next);
+        },
+        onClearDraft: () => {
+          if (renderedProviderSelection.status === "draft") {
+            setSelectedJobProviderSelectionDraft(renderedProviderSelection, []);
+          }
+        },
+        onPreview: () => {
+          if (renderedProviderSelection.status === "draft") {
+            previewSelectedJobProviderSelection(renderedProviderSelection);
+          }
+        },
+        onCancelEdit: () => {
+          if (renderedProviderSelection.status === "draft" ||
+              renderedProviderSelection.status === "preview-replace" ||
+              renderedProviderSelection.status === "preview-clear" ||
+              renderedProviderSelection.status === "preparation-failed") {
+            cancelSelectedJobProviderSelectionEdit(renderedProviderSelection);
+          }
+        },
+        onConfirm: () => {
+          if (renderedProviderSelection.status === "preview-replace" ||
+              renderedProviderSelection.status === "preview-clear") {
+            confirmSelectedJobProviderSelection(renderedProviderSelection);
+          }
+        }
+      }
+    };
     return Object.freeze({
       selectedJobDetailsPanel,
-      jobCancellationPanel
+      jobCancellationPanel,
+      jobProviderSelectionPanel
     });
   };
   return (
@@ -3375,24 +3442,13 @@ export function NmrWorkspace({
         projectScopePanel={projectScopePanel}
         analysisProviderPanel={analysisProviderPanel}
         jobListPanel={jobListPanel}
-        availableJobProviders={availableJobProviders}
         selectedJobState={selectedJobState}
-        selectedJobPanels={selectedJobPanels}
-        jobProviderSelection={jobProviderSelection}
-        jobProviderSelectionRecovery={jobProviderSelectionRecoveryState}
+        jobScopedPanels={jobScopedPanels}
         executionAttempts={executionAttempts}
         analysisResults={analysisResults}
         analysisResultRead={analysisResultRead}
         jobCreatePanel={jobCreatePanel}
         developerRequestHistory={developerRequestHistory}
-        onReadJobProviderSelection={() => {
-          void readSelectedJobProviderSelection();
-        }}
-        onBeginJobProviderSelectionEdit={beginSelectedJobProviderSelectionEdit}
-        onSetJobProviderSelectionDraft={setSelectedJobProviderSelectionDraft}
-        onPreviewJobProviderSelection={previewSelectedJobProviderSelection}
-        onCancelJobProviderSelectionEdit={cancelSelectedJobProviderSelectionEdit}
-        onConfirmJobProviderSelection={confirmSelectedJobProviderSelection}
         onRefreshExecutionAttempts={() => {
           if (currentJobScope !== undefined) {
             void runExecutionAttemptListForSelectedJob(
@@ -3422,22 +3478,13 @@ function WorkspaceControls({
   projectScopePanel,
   analysisProviderPanel,
   jobListPanel,
-  availableJobProviders,
   selectedJobState,
-  selectedJobPanels,
-  jobProviderSelection,
-  jobProviderSelectionRecovery,
+  jobScopedPanels,
   executionAttempts,
   analysisResults,
   analysisResultRead,
   jobCreatePanel,
   developerRequestHistory,
-  onReadJobProviderSelection,
-  onBeginJobProviderSelectionEdit,
-  onSetJobProviderSelectionDraft,
-  onPreviewJobProviderSelection,
-  onCancelJobProviderSelectionEdit,
-  onConfirmJobProviderSelection,
   onRefreshExecutionAttempts,
   onLoadMoreExecutionAttempts,
   onRefreshResults,
@@ -3449,25 +3496,17 @@ function WorkspaceControls({
   projectScopePanel: ProjectScopePanelProps;
   analysisProviderPanel: AnalysisProviderDirectoryPanelProps;
   jobListPanel: JobListPanelProps;
-  availableJobProviders: readonly AnalysisProviderListItem[];
   selectedJobState: SelectedJobState;
-  selectedJobPanels: () => Readonly<{
+  jobScopedPanels: () => Readonly<{
     selectedJobDetailsPanel: SelectedJobDetailsPanelProps;
     jobCancellationPanel: JobCancellationPanelProps;
+    jobProviderSelectionPanel: JobProviderSelectionPanelProps;
   }>;
-  jobProviderSelection: JobProviderSelectionWorkflow;
-  jobProviderSelectionRecovery: JobProviderSelectionUnconfirmed | null;
   executionAttempts: ExecutionAttemptListState;
   analysisResults: AnalysisResultListState;
   analysisResultRead: AnalysisResultReadState;
   jobCreatePanel: JobCreatePanelPresentation;
   developerRequestHistory: readonly DeveloperRequestHistoryEntry<DeveloperSnapshot>[];
-  onReadJobProviderSelection: () => void;
-  onBeginJobProviderSelectionEdit: () => void;
-  onSetJobProviderSelectionDraft: (providerRefs: readonly ProviderRef[]) => void;
-  onPreviewJobProviderSelection: () => void;
-  onCancelJobProviderSelectionEdit: () => void;
-  onConfirmJobProviderSelection: () => void;
   onRefreshExecutionAttempts: () => void;
   onLoadMoreExecutionAttempts: (page: ExecutionAttemptPageTarget) => void;
   onRefreshResults: () => void;
@@ -3487,18 +3526,15 @@ function WorkspaceControls({
 
   const {
     selectedJobDetailsPanel,
-    jobCancellationPanel
-  } = selectedJobPanels();
+    jobCancellationPanel,
+    jobProviderSelectionPanel
+  } = jobScopedPanels();
   const selectedJobResourceSelection: SelectedJobResourceSelection =
     selectedJobState?.observation === "conflicted"
       ? { identityConflictJobRef: selectedJobState.target.selection }
       : currentJobScope === undefined
         ? {}
         : { currentJobScope };
-  const showJobProviderSelection =
-    selectedJobState !== undefined ||
-    jobProviderSelection.status !== "idle" ||
-    jobProviderSelectionRecovery !== null;
   return (
     <>
       <ProjectScopePanel
@@ -3524,21 +3560,10 @@ function WorkspaceControls({
           actions={jobCancellationPanel.actions}
         />
       </section>
-      {showJobProviderSelection ? (
-        <JobProviderSelectionPanel
-          state={jobProviderSelection}
-          recovery={jobProviderSelectionRecovery}
-          selection={selectedJobResourceSelection}
-          availableProviders={availableJobProviders}
-          updatesBlocked={jobProviderSelectionRecovery !== null}
-          onRead={onReadJobProviderSelection}
-          onBeginEdit={onBeginJobProviderSelectionEdit}
-          onSetDraft={onSetJobProviderSelectionDraft}
-          onPreview={onPreviewJobProviderSelection}
-          onCancelEdit={onCancelJobProviderSelectionEdit}
-          onConfirm={onConfirmJobProviderSelection}
-        />
-      ) : null}
+      <JobProviderSelectionPanel
+        model={jobProviderSelectionPanel.model}
+        actions={jobProviderSelectionPanel.actions}
+      />
       <ExecutionAttemptsPanel
         {...selectedJobResourceSelection}
         listState={executionAttempts}

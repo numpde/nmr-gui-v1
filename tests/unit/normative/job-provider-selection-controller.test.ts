@@ -52,13 +52,28 @@ function readyState(): JobProviderSelectionControllerState {
 }
 
 function prepare(controller: ReturnType<typeof createJobProviderSelectionController>) {
-  controller.beginEdit();
-  controller.replaceDraft([BETA]);
-  controller.previewDraft();
-  return controller.confirmPreview()!;
+  const ready = controller.read().workflow;
+  if (ready.status !== "ready") throw new Error("Expected ready workflow.");
+  const draft = controller.beginEdit(ready)!;
+  const replaced = controller.replaceDraft(draft, [BETA])!;
+  const preview = controller.previewDraft(replaced)!;
+  return controller.confirmPreview(preview)!;
 }
 
 describe("Job-provider-selection controller", () => {
+  it("exposes only the semantic read and transition surface", () => {
+    const controller = createJobProviderSelectionController();
+    expect(controller).not.toHaveProperty("publish");
+    expect(controller).not.toHaveProperty("revise");
+  });
+
+  it("rejects active initial workflows", () => {
+    expect(() => createJobProviderSelectionController({
+      workflow: { status: "reading", scope: SCOPE },
+      recovery: null
+    })).toThrow("active reading");
+  });
+
   it("transfers matching retained recovery into one reconciliation read", () => {
     const controller = createJobProviderSelectionController({
       workflow: { status: "idle" },
