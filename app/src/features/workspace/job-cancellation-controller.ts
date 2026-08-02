@@ -738,8 +738,13 @@ function requireInactiveWorkflow(
   return workflow;
 }
 
+type PublicStateController = Pick<
+  PublishedStateController<JobCancellationState>,
+  "read" | "subscribe"
+>;
+
 export type JobCancellationController =
-  PublishedStateController<JobCancellationState> & Readonly<{
+  PublicStateController & Readonly<{
     authority: (context: JobCancellationContext) => JobCancellationAuthority;
     target: (context: JobCancellationContext) =>
       JobCancellationTarget | undefined;
@@ -762,18 +767,62 @@ export type JobCancellationController =
       context: JobCancellationContext,
       jobList: JobListState
     ) => JobCancellationObservation | undefined;
-    transition: (workflow: JobCancellationState) => JobCancellationState;
+    dismissConfirmation: (
+      candidate: Extract<JobCancellationState, { status: "confirming" }>
+    ) => Readonly<{ status: "idle" }> | undefined;
+    recordPreparationFailure: (
+      candidate: JobCancellationPreparing,
+      messages: Readonly<{ initial: string; retry: string }>
+    ) => JobCancellationState | undefined;
+    cancelPreparation: (
+      candidate: JobCancellationPreparing
+    ) => JobCancellationState | undefined;
     recordHandoff: (
-      preparing: JobCancellationPreparing,
-      running: JobCancellationRunning
-    ) => JobCancellationState;
-    recordSettled: (
-      running: JobCancellationRunning,
-      outcome: JobCancellationSettled
-    ) => JobCancellationState;
+      candidate: JobCancellationPreparing
+    ) => JobCancellationRunning | undefined;
+    recordResult: (
+      candidate: JobCancellationRunning,
+      result: JobCancellationResult
+    ) => JobCancellationSettled | undefined;
+    recordPortFailure: (
+      candidate: JobCancellationRunning
+    ) => JobCancellationSettled | undefined;
     stopWaiting: (
-      running: JobCancellationRunning,
-      stopped: UnconfirmedWorkflow
+      candidate: JobCancellationRunning
+    ) => UnconfirmedWorkflow | undefined;
+    stopTracking: (
+      candidate: UnconfirmedWorkflow
+    ) => JobCancellationNotTracked | undefined;
+    resumeTracking: (
+      candidate: JobCancellationNotTracked,
+      context: Readonly<{
+        apiOrigin: string;
+        actorRef: PrincipalRef | null;
+        credentialImportOpen: boolean;
+      }>
+    ) => UnconfirmedWorkflow | undefined;
+    acceptWithoutReceipt: (
+      candidate: UnconfirmedWorkflow,
+      context: JobCancellationContext,
+      jobList: JobListState
+    ) => Readonly<{ status: "idle" }> | undefined;
+    discardRecovery: (
+      candidate: JobCancellationNotTracked
+    ) => Readonly<{ status: "idle" }> | undefined;
+    clearFeedbackOutsideScope: (
+      scope: JobRequestScope | undefined
+    ) => JobCancellationState;
+    reconcileStopped: (
+      context: JobCancellationContext,
+      jobList: JobListState
+    ) => JobCancellationState;
+    reconcileListObservation: (
+      scope: ProjectRequestScope,
+      observedJobs: readonly Readonly<{
+        jobRef: JobRef;
+        state: JobSnapshot["state"];
+      }>[],
+      fullRefreshComplete: boolean
     ) => JobCancellationState;
     resetForContext: () => JobCancellationState;
   }>;
@@ -788,7 +837,12 @@ export type JobCancellationController =
 export function createJobCancellationController(
   initial: JobCancellationState = { status: "idle" }
 ): JobCancellationController {
-  const state = createPublishedStateController(initial);
+  if (initial.status === "running") {
+    throw new Error(
+      "Job-cancellation running initial state requires an admitted request handoff."
+    );
+  }
+  const state = createPublishedStateController<JobCancellationState>(initial);
   const authority = (context: JobCancellationContext) =>
     jobCancellationAuthority(context, state.read());
   const target = (context: JobCancellationContext) =>
@@ -849,34 +903,132 @@ export function createJobCancellationController(
     context.scope,
     state.read()
   );
-  const transition = (workflow: JobCancellationState) =>
-    state.revise((current) =>
-      transitionJobCancellationRuntime(current, workflow)
+  const reviseExact = <
+    Candidate extends JobCancellationState,
+    Outcome extends JobCancellationState
+  >(
+    candidate: Candidate,
+    transition: (candidate: Candidate) => Outcome | undefined
+  ): Outcome | undefined => {
+    let admitted: Outcome | undefined;
+    state.revise((current) => {
+      if (current !== candidate) return current;
+      admitted = transition(candidate);
+      return admitted ?? current;
+    });
+    return admitted;
+  };
+  const dismissConfirmation = (
+    candidate: Extract<JobCancellationState, { status: "confirming" }>
+  ) => reviseExact(candidate, (current) => {
+    const dismissed = dismissJobCancellationConfirmation(current);
+    return dismissed.status === "idle" ? dismissed : undefined;
+  });
+  const recordPreparationFailure = (
+    candidate: JobCancellationPreparing,
+    messages: Readonly<{ initial: string; retry: string }>
+  ) => reviseExact(candidate, (current) =>
+    recordJobCancellationPreparationFailure(
+      current,
+      messages.initial,
+      messages.retry
+    ));
+  const cancelPreparation = (candidate: JobCancellationPreparing) =>
+    reviseExact(candidate, cancelJobCancellationPreparation);
+  const recordHandoff = (candidate: JobCancellationPreparing) =>
+    reviseExact(candidate, markJobCancellationRunning);
+  const recordResult = (
+    candidate: JobCancellationRunning,
+    result: JobCancellationResult
+  ) => reviseExact(candidate, (current) =>
+    recordJobCancellationResult(current, result));
+  const recordPortFailure = (candidate: JobCancellationRunning) =>
+    reviseExact(candidate, recordJobCancellationPortFailure);
+  const stopWaiting = (candidate: JobCancellationRunning) =>
+    reviseExact(candidate, stopWaitingForJobCancellation);
+  const stopTracking = (candidate: UnconfirmedWorkflow) =>
+    reviseExact(candidate, (current) => {
+      const next = stopTrackingJobCancellation(current);
+      return next.status === "not-tracked" ? next : undefined;
+    });
+  const resumeTracking = (
+    candidate: JobCancellationNotTracked,
+    context: Readonly<{
+      apiOrigin: string;
+      actorRef: PrincipalRef | null;
+      credentialImportOpen: boolean;
+    }>
+  ) => reviseExact(candidate, (current) => {
+    if (context.credentialImportOpen) return undefined;
+    const next = resumeTrackingJobCancellation(
+      current,
+      context.apiOrigin,
+      context.actorRef
     );
-  const recordHandoff = (
-    preparing: JobCancellationPreparing,
-    running: JobCancellationRunning
-  ) => state.revise((current) =>
-    recordJobCancellationHandoff(current, preparing, running)
-  );
-  const recordSettled = (
-    running: JobCancellationRunning,
-    outcome: JobCancellationSettled
-  ) => state.revise((current) =>
-    recordJobCancellationSettled(current, running, outcome)
-  );
-  const stopWaiting = (
-    running: JobCancellationRunning,
-    stopped: UnconfirmedWorkflow
-  ) => state.revise((current) =>
-    stopWaitingForJobCancellationRuntime(current, running, stopped)
-  );
+    return next.status === "unconfirmed" ? next : undefined;
+  });
+  const acceptWithoutReceipt = (
+    candidate: UnconfirmedWorkflow,
+    context: JobCancellationContext,
+    jobList: JobListState
+  ) => reviseExact(candidate, (current) => {
+    const observation = currentJobCancellationObservation(
+      jobList,
+      context.scope,
+      current
+    );
+    if (
+      observation === undefined ||
+      !jobCancellationLifecycleIsCancelled(current, observation)
+    ) return undefined;
+    const accepted = acceptCancelledJobWithoutReceipt(current, observation);
+    return accepted.status === "idle" ? accepted : undefined;
+  });
+  const discardRecovery = (candidate: JobCancellationNotTracked) =>
+    reviseExact(candidate, () => ({ status: "idle" } as const));
+  const clearFeedbackOutsideScope = (scope: JobRequestScope | undefined) =>
+    state.revise((current) =>
+      clearJobCancellationFeedbackOutsideScope(current, scope));
+  const reconcileStopped = (
+    context: JobCancellationContext,
+    jobList: JobListState
+  ) => state.revise((current) => {
+    const observation = currentJobCancellationObservation(
+      jobList,
+      context.scope,
+      current
+    );
+    return observation === undefined
+      ? current
+      : reconcileStoppedJobCancellation(current, observation);
+  });
+  const reconcileListObservation = (
+    scope: ProjectRequestScope,
+    observedJobs: readonly Readonly<{
+      jobRef: JobRef;
+      state: JobSnapshot["state"];
+    }>[],
+    fullRefreshComplete: boolean
+  ) => state.revise((current) => {
+    if (
+      current.status !== "confirming" ||
+      !sameProjectRequestScope(current.intent.scope, scope)
+    ) return current;
+    const observed = observedJobs.find(
+      (job) => job.jobRef === current.intent.jobRef
+    );
+    return observed?.state !== undefined && observed.state !== "submitted" ||
+        observed === undefined && fullRefreshComplete
+      ? dismissJobCancellationConfirmation(current)
+      : current;
+  });
   const resetForContext = () => state.revise(
     resetJobCancellationRuntimeForContext
   );
 
   return Object.freeze({
-    ...state,
+    read: state.read,
+    subscribe: state.subscribe,
     authority,
     target,
     canPrepare,
@@ -886,10 +1038,20 @@ export function createJobCancellationController(
     prepareRetry,
     admitPrepared,
     currentObservation,
-    transition,
+    dismissConfirmation,
+    recordPreparationFailure,
+    cancelPreparation,
     recordHandoff,
-    recordSettled,
+    recordResult,
+    recordPortFailure,
     stopWaiting,
+    stopTracking,
+    resumeTracking,
+    acceptWithoutReceipt,
+    discardRecovery,
+    clearFeedbackOutsideScope,
+    reconcileStopped,
+    reconcileListObservation,
     resetForContext
   });
 }

@@ -137,12 +137,10 @@ describe("controller-owned Job-cancellation admission", () => {
   });
 
   it("rejects stale target evidence without changing current recovery", () => {
-    const controller = createJobCancellationController();
-    const target = controller.target(context());
+    const target = createJobCancellationController().target(context());
     if (target === undefined) throw new Error("Expected cancellation target.");
     const recovery = unconfirmed();
-    controller.transition(recovery);
-
+    const controller = createJobCancellationController(recovery);
     expect(controller.begin(context(), target)).toBeUndefined();
     expect(controller.read()).toBe(recovery);
 
@@ -168,7 +166,7 @@ describe("controller-owned Job-cancellation admission", () => {
     expect(controller.read()).toBe(preparing);
     expect(controller.admitPrepared(currentContext, preparing)).toBe(preparing);
 
-    controller.transition({ status: "idle" });
+    controller.cancelPreparation(preparing);
     expect(controller.admitPrepared(currentContext, preparing)).toBeUndefined();
   });
 

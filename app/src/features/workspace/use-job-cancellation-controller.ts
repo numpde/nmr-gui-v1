@@ -1,6 +1,4 @@
-import { useState } from "react";
-
-import { usePublishedStateController } from "../../ui/use-published-state";
+import { useState, useSyncExternalStore } from "react";
 import {
   createJobCancellationController,
   type JobCancellationController,
@@ -20,7 +18,11 @@ type JobCancellationInitialState =
 export function useBoundJobCancellationController(
   controller: JobCancellationController
 ): JobCancellationControllerBinding {
-  const { state } = usePublishedStateController(controller);
+  const state = useSyncExternalStore(
+    controller.subscribe,
+    controller.read,
+    controller.read
+  );
   return { state, controller };
 }
 
