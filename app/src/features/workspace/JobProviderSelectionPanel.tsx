@@ -40,7 +40,7 @@ export function JobProviderSelectionPanel({ model, actions }: JobProviderSelecti
         <button
           type="button"
           className="secondary-button"
-          disabled={readAction.state !== "ready"}
+          disabled={readAction.state === "disabled"}
           aria-busy={readAction.state === "busy"}
           aria-describedby="job-provider-selection-scope"
           onClick={actions.onRead}
