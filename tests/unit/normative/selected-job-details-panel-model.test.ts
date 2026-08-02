@@ -97,7 +97,7 @@ describe("selected Job details panel model", () => {
     expect(projected.selected?.descriptionUpdate).toEqual({ kind: "none" });
   });
 
-  it("disables Resume for unrelated stopped recovery", () => {
+  it("projects unrelated stopped recovery", () => {
     const projected = selectedJobDetailsPanelModel(input({
       descriptionUpdate: recovery("not-tracked", OTHER_JOB)
     }));
