@@ -99,6 +99,7 @@ import {
   type SigningPanelHandle
 } from "./SigningPanel";
 import { signingPanelModel } from "./signing-panel-model";
+import { signingCredentialFacts } from "./signing-credential-facts";
 import {
   buildJobCreateUrl,
   buildUnsignedJobCreateBody,
@@ -2960,7 +2961,8 @@ export function NmrWorkspace({
   const credentialChangeLocked = credentialLockedBySignedMutation ||
     credentialPersistence.busy;
   const signingModel = signingPanelModel({
-    session: credentialSession,
+    credential: signingCredentialFacts(credential),
+    importWorkflow: credentialSession.importWorkflow,
     persistence: credentialPersistence.state,
     credentialChangeLocked,
     credentialLockedBySignedMutation

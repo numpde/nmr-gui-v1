@@ -1,39 +1,36 @@
 import { describe, expect, it } from "vitest";
 
-import type { AdmittedSigningCredential } from "../../../src/features/workspace/credential-session-controller";
-import type { CredentialPersistenceState } from "../../../src/features/workspace/credential-persistence";
+import type { CredentialImportWorkflow } from "../../../src/features/workspace/credential-import-workflow";
+import type { CredentialPersistenceState } from "../../../src/features/workspace/credential-persistence-state";
 import { isEd25519PublicKeyFingerprint } from "../../../src/auth/ed25519-key";
 import {
   signingPanelModel
 } from "../../../src/features/workspace/signing-panel-model";
 import { principalRef } from "../helpers/public-api-refs";
 import { CLIENT_SIGNING_CREDENTIAL_ID } from "../helpers/client-signing-credential";
+import type { SigningCredentialFacts } from "../../../src/features/workspace/signing-credential-facts";
 
 const fingerprint = "A".repeat(43);
 if (!isEd25519PublicKeyFingerprint(fingerprint)) {
   throw new Error("Invalid test Ed25519 public-key fingerprint fixture.");
 }
 
-const credential: AdmittedSigningCredential = Object.freeze({
+const credential: SigningCredentialFacts = Object.freeze({
   credentialId: CLIENT_SIGNING_CREDENTIAL_ID,
   ignoredDocumentKeys: Object.freeze(["profile"]),
   principalRef: principalRef("principal:user:test-user"),
-  signingKey: Object.freeze({}) as CryptoKey,
   publicKeyFingerprint: fingerprint
 });
 
 function model(
   persistence: CredentialPersistenceState,
-  importWorkflow: Parameters<typeof signingPanelModel>[0]["session"]["importWorkflow"] =
+  importWorkflow: CredentialImportWorkflow =
     { status: "closed" },
-  currentCredential: AdmittedSigningCredential | null = credential
+  currentCredential: SigningCredentialFacts | null = credential
 ) {
   return signingPanelModel({
-    session: {
-      credential: currentCredential,
-      revision: currentCredential === null ? 0 : 1,
-      importWorkflow
-    },
+    credential: currentCredential,
+    importWorkflow,
     persistence,
     credentialChangeLocked: false,
     credentialLockedBySignedMutation: false
@@ -156,7 +153,8 @@ describe("signingPanelModel", () => {
 
   it("projects busy operations and locks independently", () => {
     expect(signingPanelModel({
-      session: { credential, revision: 1, importWorkflow: { status: "closed" } },
+      credential,
+      importWorkflow: { status: "closed" },
       persistence: {
         status: "saving",
         browserValueWasRemembered: false,
