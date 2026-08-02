@@ -88,8 +88,7 @@ export type SelectedJobDescriptionUpdateView =
     }>;
 
 export type SelectedJobDetailsView = Readonly<{
-  jobRef: JobRef;
-  observation: "current" | "retained" | "conflicted";
+  retained: boolean;
   currentDescription: string;
   descriptionUpdateBlocked: boolean;
   descriptionUpdate: SelectedJobDescriptionUpdateView;
@@ -116,7 +115,7 @@ export function selectedJobDetailsPanelModel({
     : null;
   const selectedNonRecovery = selectedJob !== undefined && recovery === null &&
       descriptionUpdate.status !== "idle" &&
-      descriptionUpdate.jobRef === selectedJob.snapshot.jobRef
+      descriptionUpdate.jobRef === selectedJob.target.selection
     ? descriptionUpdate
     : null;
   const selectedUpdate = selectedRecovery ?? selectedNonRecovery;
@@ -168,8 +167,7 @@ function selectedView(
 ): SelectedJobDetailsView {
   const snapshot = selectedJob.snapshot;
   return Object.freeze({
-    jobRef: snapshot.jobRef,
-    observation: selectedJob.observation,
+    retained: selectedJob.observation === "retained",
     currentDescription: snapshot.description,
     descriptionUpdateBlocked,
     descriptionUpdate: descriptionUpdateView(update),

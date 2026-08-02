@@ -111,8 +111,7 @@ describe("selected Job details panel model", () => {
     const selected = selectJobSnapshot(SCOPE, snapshot(), "retained")!;
     const retained = selectedJobDetailsPanelModel(input({ selectedJob: selected }));
     expect(retained.selected).toMatchObject({
-      jobRef: JOB,
-      observation: "retained",
+      retained: true,
       currentDescription: "Original",
       facts: {
         jobRef: JOB,
