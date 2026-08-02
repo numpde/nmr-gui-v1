@@ -42,7 +42,7 @@ export const SigningPanel = forwardRef<
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pasteInputRef = useRef<HTMLTextAreaElement>(null);
   const replaceButtonRef = useRef<HTMLButtonElement>(null);
-  const pendingFocusRef = useRef<SigningPanelFocusTarget | null>(null);
+  const pendingFocusRef = useRef<SigningPanelFocusTarget | null>("paste");
   const [focusRequestRevision, setFocusRequestRevision] = useState(0);
 
   useImperativeHandle(ref, () => ({
