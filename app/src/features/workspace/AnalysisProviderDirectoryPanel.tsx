@@ -1,53 +1,24 @@
 import { RelativeTime } from "../RelativeTime";
 
-import {
-  analysisProviderDiscoveryScope,
-  analysisProviderItemsForScope,
-  analysisProviderPageTarget,
-  type AnalysisProviderDiscoveryState,
-  type AnalysisProviderReadTarget
-} from "./analysis-provider-discovery-state";
-import {
-  sameAnalysisProviderRequestScope,
-  type AnalysisProviderRequestScope
-} from "./analysis-provider-request-scope";
-import { refreshTarget } from "./page-target";
-import { referenceDisplayLabel } from "./reference-display";
+import type {
+  AnalysisProviderDirectoryPanelModel
+} from "./analysis-provider-directory-panel-model";
 import { PreviewFacts } from "./PreviewFacts";
 
+export type AnalysisProviderDirectoryPanelActions = Readonly<{
+  onRefresh: () => void;
+  onContinue: () => void;
+}>;
+
+export type AnalysisProviderDirectoryPanelProps = Readonly<{
+  model: AnalysisProviderDirectoryPanelModel;
+  actions: AnalysisProviderDirectoryPanelActions;
+}>;
+
 export function AnalysisProviderDirectoryPanel({
-  state,
-  scope,
-  onRead
-}: {
-  state: AnalysisProviderDiscoveryState;
-  scope: AnalysisProviderRequestScope | undefined;
-  onRead: (target: AnalysisProviderReadTarget) => void;
-}) {
-  const publishedScope = analysisProviderDiscoveryScope(state);
-  const current = scope !== undefined &&
-    publishedScope !== undefined &&
-    sameAnalysisProviderRequestScope(publishedScope, scope);
-  const providers = scope === undefined
-    ? []
-    : analysisProviderItemsForScope(state, scope);
-  const running = current && state.status === "running";
-  const page = current ? analysisProviderPageTarget(state) : undefined;
-  const failure = current &&
-    state.status !== "idle" &&
-    state.status !== "running" &&
-    state.status !== "success"
-      ? providerDiscoveryFailureMessage(state)
-      : null;
-  const actionLabel = scope === undefined
-    ? "Load providers"
-    : !current || state.status === "idle"
-      ? "Load providers"
-      : running
-        ? state.loadingCursor === undefined
-          ? "Loading providers"
-          : "Loading more providers"
-        : "Refresh providers";
+  model,
+  actions
+}: AnalysisProviderDirectoryPanelProps) {
   return (
     <section
       className="workspace-panel"
@@ -57,73 +28,57 @@ export function AnalysisProviderDirectoryPanel({
         <div>
           <h3>Analysis providers</h3>
           <div id="analysis-provider-scope-status">
-            {scope === undefined
-              ? <p>Choose a project and Analysis kind before loading providers.</p>
+            {model.context.kind === "unavailable"
+              ? <p>{model.context.message}</p>
               : <PreviewFacts facts={[
-                { label: "Project", value: scope.projectRef },
-                { label: "Analysis kind", value: scope.analysisKindRef }
+                { label: "Project", value: model.context.projectRef },
+                { label: "Analysis kind", value: model.context.analysisKindRef }
               ]} />}
           </div>
         </div>
         <button
           type="button"
           className="secondary-button"
-          disabled={scope === undefined}
-          aria-busy={running && state.loadingCursor === undefined}
+          disabled={model.action.state === "disabled"}
+          aria-busy={model.action.state === "busy"}
           aria-describedby="analysis-provider-scope-status"
-          onClick={() => {
-            if (scope !== undefined) onRead(refreshTarget(scope));
-          }}
+          onClick={actions.onRefresh}
         >
-          {actionLabel}
+          {model.action.label}
         </button>
       </div>
-      {failure === null ? null : <p role="alert">{failure}</p>}
-      {state.status === "idle" || !current ? null : providers.length > 0 ? (
-        <ul className="provider-directory-list">
-          {providers.map((provider) => (
-            <li key={provider.providerRef}>
-              <PreviewFacts facts={[
-                {
-                  label: "Provider",
-                  value: referenceDisplayLabel(provider.providerRef, {
-                    displayName: provider.displayName,
-                    description: provider.providerDescription
-                  })
-                },
-                { label: "Offering", value: provider.offeringDescription },
-                {
-                  label: "Last hello",
-                  value: <RelativeTime timestamp={provider.lastHelloAt} />
-                }
-              ]} />
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {page === undefined ? null : (
-        <button
-          type="button"
-          className="secondary-button"
-          onClick={() => onRead(page)}
-        >
-          Load more providers
-        </button>
+      {model.body.kind === "hidden" ? null : (
+        <>
+          {model.body.failureMessage === null
+            ? null
+            : <p role="alert">{model.body.failureMessage}</p>}
+          {model.body.providers.length === 0 ? null : (
+            <ul className="provider-directory-list">
+              {model.body.providers.map((provider) => (
+                <li key={provider.providerRef}>
+                  <PreviewFacts facts={[
+                    { label: "Provider", value: provider.providerLabel },
+                    { label: "Offering", value: provider.offeringDescription },
+                    {
+                      label: "Last hello",
+                      value: <RelativeTime timestamp={provider.lastHelloAt} />
+                    }
+                  ]} />
+                </li>
+              ))}
+            </ul>
+          )}
+          {model.body.continuationAvailable ? (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={actions.onContinue}
+            >
+              Load more providers
+            </button>
+          ) : null}
+        </>
       )}
     </section>
   );
-}
-
-function providerDiscoveryFailureMessage(
-  state: Exclude<
-    AnalysisProviderDiscoveryState,
-    { status: "idle" | "running" | "success" }
-  >
-): string {
-  if ("title" in state) {
-    return `Provider discovery failed (${state.httpStatus}): ${state.title}`;
-  }
-  return state.status === "response-too-large"
-    ? `${state.message} (${state.httpStatus})`
-    : state.message;
 }

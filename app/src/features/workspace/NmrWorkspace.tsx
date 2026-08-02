@@ -164,7 +164,13 @@ import {
 } from "../../api/problem-response";
 import { AnalysisResultsPanel } from "./AnalysisResultsPanel";
 import { ExecutionAttemptsPanel } from "./ExecutionAttemptsPanel";
-import { AnalysisProviderDirectoryPanel } from "./AnalysisProviderDirectoryPanel";
+import {
+  AnalysisProviderDirectoryPanel,
+  type AnalysisProviderDirectoryPanelProps
+} from "./AnalysisProviderDirectoryPanel";
+import {
+  analysisProviderDirectoryPanelModel
+} from "./analysis-provider-directory-panel-model";
 import { JobProviderSelectionPanel } from "./JobProviderSelectionPanel";
 import { PreviewFacts } from "./PreviewFacts";
 import {
@@ -223,14 +229,13 @@ import {
   type AnalysisKindReadTarget
 } from "./analysis-kind-discovery-state";
 import {
-  type AnalysisProviderDiscoveryState,
+  analysisProviderPageTarget,
   type AnalysisProviderReadTarget
 } from "./analysis-provider-discovery-state";
 import { useAnalysisKindController } from "./use-analysis-kind-controller";
 import { useAnalysisProviderController } from "./use-analysis-provider-controller";
 import {
-  admittedAnalysisProviderRequestScope,
-  type AnalysisProviderRequestScope
+  admittedAnalysisProviderRequestScope
 } from "./analysis-provider-request-scope";
 import {
   jobListPageTarget,
@@ -849,6 +854,20 @@ export function NmrWorkspace({
     if (!jobCreateCanEdit(readJobCreate())) return;
     const target = analysisKindPageTarget(analysisKindController.read());
     if (target !== undefined) void runAnalysisKindDiscovery(target);
+  }
+
+  function refreshAnalysisProviders() {
+    const scope = readCurrentAnalysisProviderScope();
+    if (scope !== undefined) {
+      void runAnalysisProviderDiscovery(refreshTarget(scope));
+    }
+  }
+
+  function continueAnalysisProviders() {
+    const target = analysisProviderPageTarget(
+      analysisProviderController.read()
+    );
+    if (target !== undefined) void runAnalysisProviderDiscovery(target);
   }
 
   function updateJobCreateSpecification(specification: string) {
@@ -3117,6 +3136,16 @@ export function NmrWorkspace({
       onSelectAnalysisKind: selectAnalysisKindRef
     }
   };
+  const analysisProviderPanel: AnalysisProviderDirectoryPanelProps = {
+    model: analysisProviderDirectoryPanelModel({
+      state: analysisProviderDiscovery,
+      currentScope: currentAnalysisProviderScope
+    }),
+    actions: {
+      onRefresh: refreshAnalysisProviders,
+      onContinue: continueAnalysisProviders
+    }
+  };
   const renderedJobCreateStart = jobCreateStartView(jobCreateStartAdmission({
     workflow: jobCreate,
     currentWorkflow: jobCreate,
@@ -3210,8 +3239,7 @@ export function NmrWorkspace({
         currentProjectScope={currentProjectScope}
         currentJobScope={currentJobScope}
         projectScopePanel={projectScopePanel}
-        analysisProviderDiscovery={analysisProviderDiscovery}
-        analysisProviderScope={currentAnalysisProviderScope}
+        analysisProviderPanel={analysisProviderPanel}
         availableJobProviders={availableJobProviders}
         projectRef={projectRef}
         apiOrigin={apiClient.origin}
@@ -3233,9 +3261,6 @@ export function NmrWorkspace({
         descriptionUpdateDisabled={descriptionUpdateDisabled}
         credentialImportOpen={credentialImportOpen}
         developerRequestHistory={developerRequestHistory}
-        onReadAnalysisProviders={(target) => {
-          void runAnalysisProviderDiscovery(target);
-        }}
         onRunJobList={() => {
           if (currentProjectScope !== undefined) {
             void runJobListFromCurrentCredential(refreshTarget(currentProjectScope));
@@ -3318,8 +3343,7 @@ function WorkspaceControls({
   currentProjectScope,
   currentJobScope,
   projectScopePanel,
-  analysisProviderDiscovery,
-  analysisProviderScope,
+  analysisProviderPanel,
   availableJobProviders,
   projectRef,
   apiOrigin,
@@ -3341,7 +3365,6 @@ function WorkspaceControls({
   descriptionUpdateDisabled,
   credentialImportOpen,
   developerRequestHistory,
-  onReadAnalysisProviders,
   onRunJobList,
   onLoadMoreJobs,
   onSelectJob,
@@ -3378,8 +3401,7 @@ function WorkspaceControls({
   currentProjectScope: ProjectRequestScope | undefined;
   currentJobScope: JobRequestScope | undefined;
   projectScopePanel: ProjectScopePanelProps;
-  analysisProviderDiscovery: AnalysisProviderDiscoveryState;
-  analysisProviderScope: AnalysisProviderRequestScope | undefined;
+  analysisProviderPanel: AnalysisProviderDirectoryPanelProps;
   availableJobProviders: readonly AnalysisProviderListItem[];
   projectRef: ProjectRef | null;
   apiOrigin: string;
@@ -3401,7 +3423,6 @@ function WorkspaceControls({
   descriptionUpdateDisabled: boolean;
   credentialImportOpen: boolean;
   developerRequestHistory: readonly DeveloperRequestHistoryEntry<DeveloperSnapshot>[];
-  onReadAnalysisProviders: (target: AnalysisProviderReadTarget) => void;
   onRunJobList: () => void;
   onLoadMoreJobs: (page: JobListPageTarget) => void;
   onSelectJob: (target: JobSelectionTarget) => void;
@@ -3513,9 +3534,8 @@ function WorkspaceControls({
         actions={jobCreatePanel.actions}
       />
       <AnalysisProviderDirectoryPanel
-        state={analysisProviderDiscovery}
-        scope={analysisProviderScope}
-        onRead={onReadAnalysisProviders}
+        model={analysisProviderPanel.model}
+        actions={analysisProviderPanel.actions}
       />
       <section className="workspace-panel" aria-label="Job list">
         <div className="job-list-controls">
