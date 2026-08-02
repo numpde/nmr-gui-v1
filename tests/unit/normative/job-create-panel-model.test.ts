@@ -113,6 +113,38 @@ describe("jobCreatePanelModel", () => {
     });
   });
 
+  it("keeps only editing and rejected drafts editable", () => {
+    const rejected: JobCreateWorkflow = {
+      tag: "rejected",
+      attempt: ATTEMPT,
+      rejection: { httpStatus: 409, title: "Conflict" }
+    };
+    expect(jobCreatePanelModel(input(rejected)).draft.locked).toBe(false);
+    for (const workflow of [
+      { tag: "signing", attempt: ATTEMPT, resume: { tag: "editing" } },
+      {
+        tag: "awaiting-confirmation",
+        attempt: ATTEMPT,
+        resume: { tag: "editing" }
+      },
+      {
+        tag: "unconfirmed",
+        attempt: ATTEMPT,
+        uncertainty: { cause: "timeout", message: "Unknown." }
+      },
+      {
+        tag: "not-tracked",
+        attempt: ATTEMPT,
+        uncertainty: { cause: "timeout", message: "Unknown." }
+      },
+      COMMITTED,
+      { tag: "observed", attempt: ATTEMPT, snapshot: SNAPSHOT },
+      { tag: "collision", attempt: ATTEMPT, snapshot: SNAPSHOT }
+    ] satisfies readonly JobCreateWorkflow[]) {
+      expect(jobCreatePanelModel(input(workflow)).draft.locked).toBe(true);
+    }
+  });
+
   it.each([
     ["credential-import", "Finish or cancel credential import before creating a Job."],
     ["credential-required", "Import a signing credential under an HTTPS API origin before creating a Job."],
