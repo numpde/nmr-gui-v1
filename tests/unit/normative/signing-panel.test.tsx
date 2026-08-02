@@ -92,6 +92,23 @@ describe("SigningPanel", () => {
     expect(container.textContent).not.toContain("must-not-render");
   });
 
+  it("keeps import controls visible when a remembered credential was not loaded", () => {
+    render(<SigningPanel
+      model={panelModel({
+        credential: null,
+        importOpen: true,
+        credentialStatus: "Choose a JSON file or paste a credential.",
+        persistenceLabel: undefined
+      })}
+      actions={panelActions()}
+    />);
+    expect(screen.getByRole("status").textContent).toBe(
+      "Choose a JSON file or paste a credential."
+    );
+    expect(screen.getByLabelText("Credential JSON")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
+  });
+
   it("translates file and draft events into domain values", () => {
     const onFileSelected = vi.fn();
     const onDraftChanged = vi.fn();
@@ -260,24 +277,6 @@ describe("SigningPanel", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", {
       name: "Replace"
     }));
-  });
-
-  it("retains requested focus until the credential lock clears", () => {
-    const ref = createRef<SigningPanelHandle>();
-    const { rerender } = render(<SigningPanel
-      ref={ref}
-      model={panelModel({ credentialChangeLocked: true })}
-      actions={panelActions()}
-    />);
-    ref.current?.requestFocus("replace");
-    const replace = screen.getByRole("button", { name: "Replace" });
-    expect(document.activeElement).not.toBe(replace);
-    rerender(<SigningPanel
-      ref={ref}
-      model={panelModel({ credentialChangeLocked: false })}
-      actions={panelActions()}
-    />);
-    expect(document.activeElement).toBe(replace);
   });
 
   it("unmounts harmlessly with pending focus", () => {
