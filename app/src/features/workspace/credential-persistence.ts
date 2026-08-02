@@ -366,7 +366,7 @@ function withConflict(
   return { ...state, conflict };
 }
 
-function persistenceIsBusy(
+export function persistenceIsBusy(
   state: CredentialPersistenceState
 ): state is CredentialPersistenceBusyState {
   return state.status === "saving" ||
@@ -374,12 +374,14 @@ function persistenceIsBusy(
     state.status === "forgetting";
 }
 
-function credentialIsRemembered(state: CredentialPersistenceState): boolean {
+export function credentialIsRemembered(
+  state: CredentialPersistenceState
+): boolean {
   return state.status === "remembered" ||
     (persistenceIsBusy(state) && state.currentWasRemembered);
 }
 
-function browserValueIsRemembered(
+export function browserValueIsRemembered(
   state: CredentialPersistenceState
 ): boolean {
   return state.status === "remembered" ||
