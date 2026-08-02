@@ -182,8 +182,7 @@ describe("SelectedJobDetailsPanel", () => {
       descriptionUpdate: {
         kind: "not-tracked",
         description: "Changed",
-        message: "Paused.",
-        canResume: true
+        message: "Paused."
       }
     }))} actions={bound} />);
     await user.click(screen.getByRole("button", {
@@ -202,7 +201,6 @@ describe("SelectedJobDetailsPanel", () => {
       projectRef: PROJECT,
       actorRef: ACTOR,
       apiOrigin: "https://api.example.test",
-      canResume: false
     };
     rerender(<SelectedJobDetailsPanel
       model={model(selected(), unrelated)}

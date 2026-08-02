@@ -40,7 +40,6 @@ export type JobDescriptionRecoveryView =
       projectRef: ProjectRef;
       actorRef: PrincipalRef;
       apiOrigin: string;
-      canResume: boolean;
     }>;
 
 export type SelectedJobFactsView = Readonly<{
@@ -84,7 +83,6 @@ export type SelectedJobDescriptionUpdateView =
       kind: "not-tracked";
       description: string;
       message: string;
-      canResume: boolean;
     }>;
 
 export type SelectedJobDetailsView = Readonly<{
@@ -122,7 +120,7 @@ export function selectedJobDetailsPanelModel({
 
   return Object.freeze({
     unrelatedRecovery: recovery !== null && selectedRecovery === null
-      ? recoveryView(recovery, false)
+      ? recoveryView(recovery)
       : null,
     selected: selectedJob === undefined
       ? null
@@ -144,8 +142,7 @@ function descriptionRecovery(
 }
 
 function recoveryView(
-  recovery: JobDescriptionRecovery,
-  canResume: boolean
+  recovery: JobDescriptionRecovery
 ): JobDescriptionRecoveryView {
   const common = {
     message: recovery.message,
@@ -156,7 +153,7 @@ function recoveryView(
   };
   return recovery.status === "unconfirmed"
     ? Object.freeze({ kind: "unconfirmed", ...common })
-    : Object.freeze({ kind: "not-tracked", ...common, canResume });
+    : Object.freeze({ kind: "not-tracked", ...common });
 }
 
 function selectedView(
@@ -215,8 +212,7 @@ function descriptionUpdateView(
       return Object.freeze({
         kind: "not-tracked",
         description: update.description,
-        message: update.message,
-        canResume: true
+        message: update.message
       });
   }
 }
