@@ -39,8 +39,8 @@ describe("NmrWorkspace Job-cancellation presentation ownership", () => {
     ]) {
       expect(controls).not.toContain(forbidden);
     }
-    expect(controls).toMatch(/selectedJobPanels\s*:\s*\(\)\s*=>/);
-    expect(controls).toMatch(/selectedJobPanels\(\)/);
+    expect(controls).toMatch(/jobScopedPanels\s*:\s*\(\)\s*=>/);
+    expect(controls).toMatch(/jobScopedPanels\(\)/);
   });
 
   it("keeps controller and request authority out of the panel", () => {
