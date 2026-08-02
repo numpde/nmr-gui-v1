@@ -36,9 +36,6 @@ import {
 } from "../../api/contract";
 import { buildJobCancellationUrl } from "../../api/job-cancellation";
 import {
-  acceptCancelledJobWithoutReceipt as acceptCancelledJobWithoutReceiptState,
-  cancelJobCancellationPreparation as cancelJobCancellationPreparationState,
-  dismissJobCancellationConfirmation,
   jobCancellationHasTabLocalRecovery,
   jobCancellationAttempt,
   jobCancellationCanBeginConfirmation,
@@ -48,19 +45,9 @@ import {
   jobCancellationLifecycleIsCancelled,
   jobCancellationLocksCredential,
   jobCancellationLocksProjectScope,
-  markJobCancellationRunning,
-  recordJobCancellationPortFailure,
-  recordJobCancellationPreparationFailure,
-  recordJobCancellationResult,
-  reconcileStoppedJobCancellation,
-  clearJobCancellationFeedbackOutsideScope,
-  resumeTrackingJobCancellation as resumeTrackingJobCancellationState,
-  stopTrackingJobCancellation as stopTrackingJobCancellationState,
-  stopWaitingForJobCancellation as stopWaitingForJobCancellationState,
   type JobCancellationPreparing,
   type JobCancellationRunning,
   type JobCancellationRetryBlock,
-  type JobCancellationSettled,
   type JobCancellationState
 } from "./job-cancellation-workflow";
 import {
@@ -616,27 +603,21 @@ export function NmrWorkspace({
   // individual result states are still guarded by their own generations.
   function recordCancellationHandoff(
     preparing: JobCancellationPreparing,
-    running: JobCancellationRunning,
     snapshot: JobCancellationDeveloperSnapshot,
     request: SignedRequestRun<"job-cancellation">
-  ): boolean {
-    if (!signedRequests.isCurrent(request)) return false;
-    const next = jobCancellationController.recordHandoff(preparing, running);
-    if (next !== running) return false;
-    return signedRequests.publishHandoff(snapshot, request);
+  ): JobCancellationRunning | undefined {
+    if (!signedRequests.isCurrent(request)) return undefined;
+    const running = jobCancellationController.recordHandoff(preparing);
+    if (running === undefined) return undefined;
+    return signedRequests.publishHandoff(snapshot, request)
+      ? running
+      : undefined;
   }
 
-  function recordCancellationSettled(
-    running: JobCancellationRunning,
-    outcome: JobCancellationSettled,
+  function publishCancellationSettlement(
     snapshot: JobCancellationDeveloperSnapshot,
     request: SignedRequestRun<"job-cancellation">
   ): boolean {
-    if (!signedRequests.isCurrent(request)) return false;
-    const next = jobCancellationController.recordSettled(running, outcome);
-    if (
-      next !== outcome
-    ) return false;
     return signedRequests.publishSettlement(snapshot, request);
   }
 
@@ -720,17 +701,10 @@ export function NmrWorkspace({
   }
 
   useEffect(() => {
-    const observation = jobCancellationController.currentObservation(
+    jobCancellationController.reconcileStopped(
       readJobCancellationContext(),
       readJobList()
     );
-    if (observation === undefined) return;
-    const reconciled = reconcileStoppedJobCancellation(
-      jobCancellation,
-      observation
-    );
-    if (reconciled === jobCancellation) return;
-    jobCancellationController.transition(reconciled);
   }, [apiClient.origin, credential, credentialRevision, jobCancellation, jobList, projectRef]);
 
   useLayoutEffect(() => {
@@ -783,9 +757,7 @@ export function NmrWorkspace({
     clearResolvedJobDescriptionUpdate();
     analysisResultController.reset();
     executionAttemptController.reset();
-    jobCancellationController.transition(
-      clearJobCancellationFeedbackOutsideScope(readJobCancellation(), undefined)
-    );
+    jobCancellationController.clearFeedbackOutsideScope(undefined);
     analysisKindController.reset();
     analysisProviderController.reset();
     jobCreateController.editDraft(
@@ -1516,24 +1488,11 @@ export function NmrWorkspace({
               );
             }
           }
-          const cancellationState = readJobCancellation();
-          const nextCancellation = (() => {
-            const current = cancellationState;
-            const next = current.status === "confirming" &&
-                  (freshJobs.some(
-                    (job) =>
-                      job.jobRef === current.intent.jobRef &&
-                      job.state !== "submitted"
-                  ) ||
-                    (settlement.fullRefreshComplete &&
-                      !freshJobs.some(
-                        (job) => job.jobRef === current.intent.jobRef
-                      )))
-                ? dismissJobCancellationConfirmation(current)
-                : current;
-            return next;
-          })();
-          jobCancellationController.transition(nextCancellation);
+          jobCancellationController.reconcileListObservation(
+            scope,
+            freshJobs,
+            settlement.fullRefreshComplete
+          );
           const soleSelection = jobDirectoryController.selectSoleCompleteJob();
           if (soleSelection !== undefined) {
             applyJobDirectorySelection(soleSelection);
@@ -1820,10 +1779,9 @@ export function NmrWorkspace({
       ]);
       jobProviderSelectionController.resetForContext("job-change");
       clearResolvedJobDescriptionUpdate();
-      jobCancellationController.transition(clearJobCancellationFeedbackOutsideScope(
-        readJobCancellation(),
+      jobCancellationController.clearFeedbackOutsideScope(
         readCurrentJobScope()
-      ));
+      );
       analysisResultController.reset();
       executionAttemptController.reset();
       if (change.detailCandidate !== null) {
@@ -2136,10 +2094,8 @@ export function NmrWorkspace({
   }
 
   function keepSelectedJob(candidate: JobCancellationState) {
-    if (readJobCancellation() !== candidate) return;
-    jobCancellationController.transition(
-      dismissJobCancellationConfirmation(candidate)
-    );
+    if (candidate.status !== "confirming") return;
+    jobCancellationController.dismissConfirmation(candidate);
   }
 
   function confirmJobCancellation(candidate: JobCancellationState) {
@@ -2171,11 +2127,10 @@ export function NmrWorkspace({
       currentApiClient.origin
     );
     const failPreparation = (initialMessage: string, retryMessage: string) => {
-      jobCancellationController.transition(recordJobCancellationPreparationFailure(
+      jobCancellationController.recordPreparationFailure(
         preparing,
-        initialMessage,
-        retryMessage
-      ));
+        { initial: initialMessage, retry: retryMessage }
+      );
     };
     if (preparing.apiOrigin !== currentApiClient.origin) {
       failPreparation(
@@ -2268,13 +2223,12 @@ export function NmrWorkspace({
         headers: signed.signedRequest.headers,
         secrets: signed.renderSecrets
       });
-      const running = markJobCancellationRunning(preparing);
-      if (!recordCancellationHandoff(
+      const running = recordCancellationHandoff(
         preparing,
-        running,
         requestSnapshot,
         request
-      )) return;
+      );
+      if (running === undefined) return;
       handoff = { workflow: running, snapshot: requestSnapshot };
       armUnloadRecovery();
       const result = await ports.runJobCancellation({
@@ -2284,19 +2238,17 @@ export function NmrWorkspace({
         signal: request.lease.signal
       });
       if (!signedRequests.isCurrent(request)) return;
-      const next = recordJobCancellationResult(running, result);
-      if (!recordCancellationSettled(
-        running,
-        next,
-        {
+      const next = jobCancellationController.recordResult(running, result);
+      if (next === undefined) {
+        throw new Error("Job cancellation lost its active running attempt.");
+      }
+      if (!publishCancellationSettlement({
           ...requestSnapshot,
           ...developerSnapshotFromJobCancellationResult(
             result,
             signed.renderSecrets
           )
-        },
-        request
-      )) return;
+        }, request)) return;
       if (next.status === "committed") {
         const cancellationScope = jobCancellationProjectScope(preparing);
         const currentList = readJobList();
@@ -2317,16 +2269,20 @@ export function NmrWorkspace({
     } catch (error) {
       if (!signedRequests.isCurrent(request)) return;
       if (handoff !== null) {
-        const failed = recordJobCancellationPortFailure(handoff.workflow);
+        if (readJobCancellation() !== handoff.workflow) throw error;
+        const failed = jobCancellationController.recordPortFailure(
+          handoff.workflow
+        );
+        if (failed === undefined) {
+          throw new Error("Job cancellation lost its active running attempt.");
+        }
         const outcome = {
           kind: "client" as const,
           cause: "port-failure" as const,
           message:
             "The API may have received the cancellation, but no outcome was received. The Job may already be cancelled."
         };
-        recordCancellationSettled(
-          handoff.workflow,
-          failed,
+        publishCancellationSettlement(
           { ...handoff.snapshot, outcome },
           request
         );
@@ -2350,17 +2306,20 @@ export function NmrWorkspace({
       readJobCancellation() !== candidate
     ) return;
     signedRequests.cancel("job-cancellation");
-    const cancelled = cancelJobCancellationPreparationState(candidate);
-    jobCancellationController.transition(cancelled);
+    const cancelled = jobCancellationController.cancelPreparation(candidate);
+    if (cancelled === undefined) {
+      throw new Error("Job cancellation lost its preparing attempt.");
+    }
   }
 
   function stopWaitingForJobCancellation(candidate: JobCancellationState) {
     const runtime = readJobCancellation();
     if (candidate.status !== "running" || runtime !== candidate) return;
     signedRequests.cancel("job-cancellation");
-    const stopped = stopWaitingForJobCancellationState(candidate);
-    const next = jobCancellationController.stopWaiting(candidate, stopped);
-    if (next !== stopped) return;
+    const stopped = jobCancellationController.stopWaiting(candidate);
+    if (stopped === undefined) {
+      throw new Error("Job cancellation lost its active running attempt.");
+    }
   }
 
   function stopTrackingJobCancellation(candidate: JobCancellationState) {
@@ -2368,32 +2327,29 @@ export function NmrWorkspace({
       candidate.status !== "unconfirmed" ||
       readJobCancellation() !== candidate
     ) return;
-    jobCancellationController.transition(stopTrackingJobCancellationState(candidate));
+    jobCancellationController.stopTracking(candidate);
   }
 
   function acceptCancelledJobWithoutReceipt(candidate: JobCancellationState) {
-    if (readJobCancellation() !== candidate) return;
-    const observation = jobCancellationController.currentObservation(
+    if (candidate.status !== "unconfirmed") return;
+    jobCancellationController.acceptWithoutReceipt(
+      candidate,
       readJobCancellationContext(),
       readJobList()
     );
-    if (observation === undefined) return;
-    const accepted = acceptCancelledJobWithoutReceiptState(
-      candidate,
-      observation
-    );
-    jobCancellationController.transition(accepted);
   }
 
   function resumeTrackingJobCancellation(candidate: JobCancellationState) {
-    if (readCredentialImportOpen()) return;
-    if (readJobCancellation() !== candidate) return;
+    if (candidate.status !== "not-tracked") return;
     const currentCredential = readCredentialSession();
-    jobCancellationController.transition(resumeTrackingJobCancellationState(
+    jobCancellationController.resumeTracking(
       candidate,
-      apiClientRef.current.origin,
-      currentCredential.credential?.principalRef ?? null
-    ));
+      {
+        apiOrigin: apiClientRef.current.origin,
+        actorRef: currentCredential.credential?.principalRef ?? null,
+        credentialImportOpen: readCredentialImportOpen()
+      }
+    );
   }
 
   async function runExecutionAttemptListForSelectedJob(
@@ -3371,11 +3327,8 @@ export function NmrWorkspace({
           resumeTrackingJobCancellation(jobCancellation);
         }}
         onDiscardJobCancellationRecovery={() => {
-          if (
-            jobCancellation.status === "not-tracked" &&
-            readJobCancellation() === jobCancellation
-          ) {
-            jobCancellationController.transition({ status: "idle" });
+          if (jobCancellation.status === "not-tracked") {
+            jobCancellationController.discardRecovery(jobCancellation);
           }
         }}
         onRefreshExecutionAttempts={() => {
