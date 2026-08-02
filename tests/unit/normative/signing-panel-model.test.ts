@@ -1,0 +1,177 @@
+import { describe, expect, it } from "vitest";
+
+import type { AdmittedSigningCredential } from "../../../src/features/workspace/credential-session-controller";
+import type { CredentialPersistenceState } from "../../../src/features/workspace/credential-persistence";
+import { isEd25519PublicKeyFingerprint } from "../../../src/auth/ed25519-key";
+import {
+  signingPanelModel
+} from "../../../src/features/workspace/signing-panel-model";
+import { principalRef } from "../helpers/public-api-refs";
+import { CLIENT_SIGNING_CREDENTIAL_ID } from "../helpers/client-signing-credential";
+
+const fingerprint = "A".repeat(43);
+if (!isEd25519PublicKeyFingerprint(fingerprint)) {
+  throw new Error("Invalid test Ed25519 public-key fingerprint fixture.");
+}
+
+const credential: AdmittedSigningCredential = Object.freeze({
+  credentialId: CLIENT_SIGNING_CREDENTIAL_ID,
+  ignoredDocumentKeys: Object.freeze(["profile"]),
+  principalRef: principalRef("principal:user:test-user"),
+  signingKey: Object.freeze({}) as CryptoKey,
+  publicKeyFingerprint: fingerprint
+});
+
+function model(
+  persistence: CredentialPersistenceState,
+  importWorkflow: Parameters<typeof signingPanelModel>[0]["session"]["importWorkflow"] =
+    { status: "closed" },
+  currentCredential: AdmittedSigningCredential | null = credential
+) {
+  return signingPanelModel({
+    session: {
+      credential: currentCredential,
+      revision: currentCredential === null ? 0 : 1,
+      importWorkflow
+    },
+    persistence,
+    credentialChangeLocked: false,
+    credentialLockedBySignedMutation: false
+  });
+}
+
+describe("signingPanelModel", () => {
+  it("projects an empty checking session without inventing credential facts", () => {
+    expect(model({ status: "checking" }, { status: "editing", draft: "" }, null))
+      .toMatchObject({
+        credential: null,
+        importOpen: true,
+        credentialStatus: "Checking this browser for a remembered credential.",
+        persistenceLabel: undefined,
+        importDraftSubmittable: false
+      });
+  });
+
+  it("projects empty editing, failed editing, and importing workflows", () => {
+    expect(model(
+      { status: "session-only" },
+      { status: "editing", draft: "credential-json" },
+      null
+    )).toMatchObject({
+      credentialStatus: "Choose a JSON file or paste a credential.",
+      credentialJsonDraft: "credential-json",
+      importError: null,
+      importDraftSubmittable: true,
+      importing: false
+    });
+    expect(model(
+      { status: "session-only" },
+      { status: "editing", draft: "credential-json", error: "Import failed." }
+    )).toMatchObject({
+      importError: "Import failed.",
+      importDraftSubmittable: false
+    });
+    expect(model(
+      { status: "session-only" },
+      { status: "importing", draft: "credential-json" }
+    )).toMatchObject({
+      importing: true,
+      credentialJsonDraft: "credential-json",
+      importError: null,
+      importDraftSubmittable: false
+    });
+  });
+
+  it.each([
+    [{ status: "checking" }, "Credential ready. Checking browser storage."],
+    [{
+      status: "saving",
+      browserValueWasRemembered: false,
+      currentWasRemembered: false
+    }, "Credential ready. Saving in this browser."],
+    [{
+      status: "keeping-session-only",
+      browserValueWasRemembered: true,
+      currentWasRemembered: true
+    }, "Credential ready for this session. Removing the saved browser copy."],
+    [{
+      status: "forgetting",
+      browserValueWasRemembered: true,
+      currentWasRemembered: true
+    }, "Credential ready. Removing the saved browser copy."],
+    [{ status: "session-only" }, "Credential ready for this session only."],
+    [{ status: "remembered" }, "Credential ready and saved in this browser."],
+    [
+      { status: "remembered-not-loaded" },
+      "Credential ready for this session. A credential is saved in this browser."
+    ],
+    [
+      { status: "remembered-other-origin" },
+      "Credential ready for this session. A credential is saved for another API origin."
+    ],
+    [
+      { status: "another-credential-remembered" },
+      "Credential ready for this session. A different credential is saved in this browser."
+    ],
+    [
+      { status: "error", message: "Browser storage failed." },
+      "Credential ready for this session. Browser storage status is unknown."
+    ]
+  ] as const)("preserves the %s retention label", (persistence, label) => {
+    expect(model(persistence).persistenceLabel).toBe(label);
+  });
+
+  it("projects retention actions from browser truth rather than UI guesses", () => {
+    expect(model({ status: "remembered" })).toMatchObject({
+      primaryRetentionAction: "keep-session-only",
+      showAdditionalKeepSessionOnly: false
+    });
+    expect(model({ status: "another-credential-remembered" })).toMatchObject({
+      primaryRetentionAction: "remember",
+      showAdditionalKeepSessionOnly: true
+    });
+    expect(model({
+      status: "error",
+      message: "Browser storage failed.",
+      retry: "keep-session-only"
+    })).toMatchObject({
+      persistenceError: "Browser storage failed.",
+      primaryRetentionAction: "remember",
+      showAdditionalKeepSessionOnly: true
+    });
+  });
+
+  it("projects busy operations and locks independently", () => {
+    expect(signingPanelModel({
+      session: { credential, revision: 1, importWorkflow: { status: "closed" } },
+      persistence: {
+        status: "saving",
+        browserValueWasRemembered: false,
+        currentWasRemembered: false
+      },
+      credentialChangeLocked: true,
+      credentialLockedBySignedMutation: true
+    })).toMatchObject({
+      persistenceBusy: true,
+      primaryRetentionAction: "remember",
+      primaryRetentionBusy: true,
+      forgetting: false,
+      credentialChangeLocked: true,
+      credentialLockedBySignedMutation: true
+    });
+    expect(model({
+      status: "keeping-session-only",
+      browserValueWasRemembered: true,
+      currentWasRemembered: true
+    })).toMatchObject({
+      primaryRetentionAction: "keep-session-only",
+      primaryRetentionBusy: true,
+      additionalKeepSessionOnlyBusy: true
+    });
+    expect(model({
+      status: "forgetting",
+      browserValueWasRemembered: true,
+      currentWasRemembered: true
+    })).toMatchObject({ persistenceBusy: true, forgetting: true });
+  });
+});
