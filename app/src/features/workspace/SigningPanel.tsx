@@ -56,11 +56,7 @@ export const SigningPanel = forwardRef<
   }), []);
 
   useEffect(() => {
-    if (
-      model.importing ||
-      model.persistenceBusy ||
-      model.credentialChangeLocked
-    ) return;
+    if (model.importing || model.persistenceBusy) return;
     const target = pendingFocusRef.current;
     if (target === null) return;
     const element = target === "paste"
@@ -71,7 +67,6 @@ export const SigningPanel = forwardRef<
     if (document.activeElement === element) pendingFocusRef.current = null;
   }, [
     focusRequestRevision,
-    model.credentialChangeLocked,
     model.importOpen,
     model.importing,
     model.persistenceBusy

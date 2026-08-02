@@ -52,6 +52,19 @@ describe("signingPanelModel", () => {
       });
   });
 
+  it("preserves the existing import prompt when a browser credential was not loaded", () => {
+    expect(model(
+      { status: "remembered-not-loaded" },
+      { status: "editing", draft: "" },
+      null
+    )).toMatchObject({
+      credential: null,
+      credentialStatus: "Choose a JSON file or paste a credential.",
+      persistenceLabel: undefined,
+      importOpen: true
+    });
+  });
+
   it("projects empty editing, failed editing, and importing workflows", () => {
     expect(model(
       { status: "session-only" },
