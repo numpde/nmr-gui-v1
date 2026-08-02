@@ -17,11 +17,11 @@ import {
   useBoundJobDescriptionUpdateController,
   useJobDescriptionUpdateController
 } from "../../../src/features/workspace/use-job-description-update-controller";
-import { projectRef } from "../helpers/public-api-refs";
+import { principalRef, projectRef } from "../helpers/public-api-refs";
 
 const ATTEMPT: JobDescriptionUpdateAttempt = Object.freeze({
   apiOrigin: "https://api.example.test",
-  actorRef: "principal:one",
+  actorRef: principalRef("principal:one"),
   projectRef: projectRef("project:alpha"),
   jobRef: requireJobRef("test Job reference", "job:one"),
   description: requireJobDescription(
