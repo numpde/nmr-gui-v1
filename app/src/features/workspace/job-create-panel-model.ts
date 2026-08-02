@@ -2,6 +2,7 @@ import type { PrincipalRef } from "../../api/principal-ref";
 import type { ProjectRef } from "../../api/project-ref";
 import {
   jobCreateCanEdit,
+  jobCreateDraft,
   jobCreateMessage,
   jobCreateRetryBlockedMessage,
   type JobCreateDraft,
@@ -31,7 +32,6 @@ export type JobCreateStartView =
 
 export type JobCreatePanelModelInput = Readonly<{
   workflow: JobCreateWorkflow;
-  draft: JobCreateDraft;
   retry: JobCreateRetryDecision;
   observation: JobCreateObservationState;
   observationDecision: JobCreateObservationDecision;
@@ -126,7 +126,6 @@ function observationStatus(
 
 export function jobCreatePanelModel({
   workflow,
-  draft,
   retry,
   observation,
   observationDecision,
@@ -137,6 +136,7 @@ export function jobCreatePanelModel({
   currentPrincipalRef,
   credentialImportOpen
 }: JobCreatePanelModelInput): JobCreatePanelModel {
+  const draft = jobCreateDraft(workflow);
   const recoveryOrigin = workflow.tag === "not-tracked"
     ? new URL(workflow.attempt.url).origin
     : null;

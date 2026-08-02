@@ -63,7 +63,6 @@ function input(
 ): JobCreatePanelModelInput {
   return {
     workflow,
-    draft: workflow.tag === "editing" ? workflow.draft : workflow.attempt.draft,
     retry: { status: "unavailable" },
     observation: { status: "idle" },
     observationDecision: { status: "unavailable" },
