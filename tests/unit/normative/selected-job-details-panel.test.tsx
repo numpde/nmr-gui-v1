@@ -13,6 +13,7 @@ import type {
   JobDescriptionRecoveryView,
   SelectedJobDescriptionUpdateView,
   SelectedJobDetailsPanelModel,
+  SelectedJobDetailsResourceKey,
   SelectedJobDetailsView,
   SelectedJobSpecificationView
 } from "../../../src/features/workspace/selected-job-details-panel-model";
@@ -26,11 +27,13 @@ const JOB = requireJobRef("test Job", "job:one");
 const OTHER_JOB = requireJobRef("other Job", "job:other");
 const PROJECT = projectRef("project:one");
 const ACTOR = principalRef("principal:owner");
+const RESOURCE_KEY = "resource:one" as SelectedJobDetailsResourceKey;
 
 function selected(
   changes: Partial<SelectedJobDetailsView> = {}
 ): SelectedJobDetailsView {
   return {
+    resourceKey: RESOURCE_KEY,
     retained: false,
     currentDescription: "Original",
     descriptionUpdateBlocked: false,
@@ -242,7 +245,7 @@ describe("SelectedJobDetailsPanel", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("resets the editor when the selected Job identity changes", () => {
+  it("resets the editor for the same Job ref under another resource", () => {
     const { rerender } = render(<SelectedJobDetailsPanel
       model={model()}
       actions={actions()}
@@ -252,12 +255,13 @@ describe("SelectedJobDetailsPanel", () => {
     });
 
     const next = selected({
-      currentDescription: "Other Job description",
-      facts: { ...selected().facts, jobRef: OTHER_JOB }
+      resourceKey: "resource:other-scope" as SelectedJobDetailsResourceKey,
+      currentDescription: "Other resource description"
     });
     rerender(<SelectedJobDetailsPanel model={model(next)} actions={actions()} />);
     expect((screen.getByLabelText(
       "Human description"
-    ) as HTMLTextAreaElement).value).toBe("Other Job description");
+    ) as HTMLTextAreaElement).value).toBe("Other resource description");
+    expect(screen.queryByText(/current description changed/)).toBeNull();
   });
 });
