@@ -6,7 +6,6 @@ import {
   useRef,
   useState
 } from "react";
-import type { ChangeEvent, ClipboardEvent } from "react";
 import { AdmittedButton } from "../../ui/AdmittedButton";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 
@@ -73,10 +72,6 @@ import {
 } from "./job-cancellation-controller";
 import { useJobCancellationController } from "./use-job-cancellation-controller";
 import {
-  credentialImportDraftForSubmission,
-  credentialImportIsOpen,
-} from "./credential-import-workflow";
-import {
   credentialSessionRequestScope,
   type AdmittedSigningCredential,
   type CredentialImportAttempt,
@@ -84,7 +79,6 @@ import {
 } from "./credential-session-controller";
 import {
   authenticationVerificationEpoch,
-  authenticationVerificationMessage,
   authenticationVerificationStateForEpoch
 } from "./authentication-verification-state";
 import {
@@ -94,9 +88,17 @@ import {
   useCredentialSessionController
 } from "./use-credential-session-controller";
 import {
-  useCredentialPersistence,
-  type CredentialPersistenceState
+  useCredentialPersistence
 } from "./credential-persistence";
+import {
+  AuthenticationVerificationPanel
+} from "./AuthenticationVerificationPanel";
+import {
+  SigningPanel,
+  type SigningPanelFocusTarget,
+  type SigningPanelHandle
+} from "./SigningPanel";
+import { signingPanelModel } from "./signing-panel-model";
 import {
   buildJobCreateUrl,
   buildUnsignedJobCreateBody,
@@ -338,8 +340,6 @@ const JOB_DESCRIPTION_HINT =
   "Describe this analysis job briefly.";
 const JOB_ANALYSIS_INPUT_HINT =
   "Type/paste the data here. It will be sent to the analysis provider as-is.";
-const CREDENTIAL_JSON_IMPORT_HINT = "Paste credential JSON";
-
 type NmrWorkspaceProps = {
   runtimeConfig: ApiRuntimeConfig;
   workspacePorts: WorkspacePorts;
@@ -425,30 +425,16 @@ export function NmrWorkspace({
   } = useCredentialSessionController();
   const {
     credential,
-    revision: credentialRevision,
-    importWorkflow: credentialImport
+    revision: credentialRevision
   } = credentialSession;
   function readCredentialSession() {
     return credentialSessionController.read();
   }
-  const credentialImportOpen = credentialImportIsOpen(credentialImport);
-  const importing = credentialImport.status === "importing";
-  const credentialJsonDraft = credentialImport.status === "closed"
-    ? ""
-    : credentialImport.draft;
-  const importError = credentialImport.status === "editing"
-    ? credentialImport.error ?? null
-    : null;
   function readCredentialImportOpen() {
     return credentialSessionController.importIsOpen();
   }
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const signingPanelRef = useRef<SigningPanelHandle>(null);
   const fileReadAbortController = useRef<AbortController | null>(null);
-  const pasteInputRef = useRef<HTMLTextAreaElement>(null);
-  const replaceButtonRef = useRef<HTMLButtonElement>(null);
-  const focusAfterImportRef = useRef<"paste" | "replace" | null>(
-    "paste"
-  );
   const {
     state: authenticationVerificationState,
     controller: authenticationVerificationController
@@ -870,30 +856,12 @@ export function NmrWorkspace({
     );
   }
 
-  useEffect(() => {
-    const focusTarget = focusAfterImportRef.current;
-    if (focusTarget === null || importing || credentialPersistence.busy) {
-      return;
-    }
-    const element = focusTarget === "paste"
-      ? pasteInputRef.current
-      : replaceButtonRef.current;
-    if (element === null) {
-      return;
-    }
-    focusAfterImportRef.current = null;
-    element.focus();
-  }, [
-    credential,
-    credentialImportOpen,
-    credentialPersistence.busy,
-    importing
-  ]);
+  function resetCredentialFileInput() {
+    signingPanelRef.current?.resetFileInput();
+  }
 
-  function resetFileInput() {
-    if (fileInputRef.current !== null) {
-      fileInputRef.current.value = "";
-    }
+  function requestCredentialFocus(target: SigningPanelFocusTarget) {
+    signingPanelRef.current?.requestFocus(target);
   }
 
   function cancelCredentialImport() {
@@ -901,15 +869,15 @@ export function NmrWorkspace({
     const credentialPresent = readCredentialSession().credential !== null;
     abortActiveRequest(fileReadAbortController);
     if (credentialSessionController.cancelImport() === undefined) return;
-    resetFileInput();
-    focusAfterImportRef.current = credentialPresent ? "replace" : "paste";
+    resetCredentialFileInput();
+    requestCredentialFocus(credentialPresent ? "replace" : "paste");
   }
 
   function beginCredentialImport() {
     if (credentialChangeIsLocked()) return;
     if (credentialSessionController.openImport() === undefined) return;
-    resetFileInput();
-    focusAfterImportRef.current = "paste";
+    resetCredentialFileInput();
+    requestCredentialFocus("paste");
   }
 
   function finishCredentialImportFailure(
@@ -919,8 +887,8 @@ export function NmrWorkspace({
     if (credentialSessionController.failImport(attempt, message) === undefined) {
       return;
     }
-    resetFileInput();
-    focusAfterImportRef.current = "paste";
+    resetCredentialFileInput();
+    requestCredentialFocus("paste");
   }
 
   async function importCredentialText(
@@ -947,8 +915,8 @@ export function NmrWorkspace({
           attempt,
           credentialDocumentTooLargeMessage()
         );
-        resetFileInput();
-        focusAfterImportRef.current = "paste";
+        resetCredentialFileInput();
+        requestCredentialFocus("paste");
         return;
       }
       const imported = await ports.importClientSigningJson(jsonText);
@@ -959,8 +927,8 @@ export function NmrWorkspace({
       );
       if (change === undefined || change.credential === null) return;
       applyCredentialSessionChange(change);
-      resetFileInput();
-      focusAfterImportRef.current = "replace";
+      resetCredentialFileInput();
+      requestCredentialFocus("replace");
       void credentialPersistence.keepSessionOnly(change.credential);
     } catch (error) {
       finishCredentialImportFailure(
@@ -970,11 +938,8 @@ export function NmrWorkspace({
     }
   }
 
-  async function handleCredentialFileChange(
-    event: ChangeEvent<HTMLInputElement>
-  ) {
+  async function handleCredentialFileSelected(file: File | undefined) {
     if (credentialChangeIsLocked()) return;
-    const file = event.currentTarget.files?.[0];
     if (file === undefined) return;
     credentialPersistence.supersedeRestore();
     abortActiveRequest(fileReadAbortController);
@@ -982,8 +947,8 @@ export function NmrWorkspace({
       credentialSessionController.rejectOpenImport(
         credentialDocumentTooLargeMessage()
       );
-      resetFileInput();
-      focusAfterImportRef.current = "paste";
+      resetCredentialFileInput();
+      requestCredentialFocus("paste");
       return;
     }
     const attempt = credentialSessionController.beginImport("");
@@ -1007,12 +972,8 @@ export function NmrWorkspace({
     await importCredentialText(jsonText, attempt);
   }
 
-  function handleCredentialJsonChange(event: ChangeEvent<HTMLTextAreaElement>) {
-    if (credentialChangeIsLocked()) return;
-    updateCredentialJsonDraft(event.currentTarget.value);
-  }
-
   function updateCredentialJsonDraft(nextValue: string): boolean {
+    if (credentialChangeIsLocked()) return false;
     const currentImport = credentialSessionController.read().importWorkflow;
     if (currentImport.status !== "editing") return false;
     credentialPersistence.supersedeRestore();
@@ -1025,19 +986,16 @@ export function NmrWorkspace({
     return credentialSessionController.editImportDraft(nextValue) !== undefined;
   }
 
-  function handleCredentialJsonPaste(
-    event: ClipboardEvent<HTMLTextAreaElement>
-  ) {
+  function handleCredentialTextPaste(jsonText: string): boolean {
+    if (jsonText === "") return false;
     if (
       credentialChangeIsLocked() ||
       credentialSessionController.read().importWorkflow.status !== "editing"
-    ) return;
-    const jsonText = event.clipboardData.getData("text/plain");
-    if (jsonText === "") return;
-    event.preventDefault();
+    ) return false;
     if (updateCredentialJsonDraft(jsonText)) {
       void importCredentialText(jsonText);
     }
+    return true;
   }
 
   function importCredentialJsonDraft() {
@@ -1056,8 +1014,8 @@ export function NmrWorkspace({
     const change = credentialSessionController.forgetCredential(candidate);
     if (change === undefined) return;
     applyCredentialSessionChange(change);
-    resetFileInput();
-    focusAfterImportRef.current = "paste";
+    resetCredentialFileInput();
+    requestCredentialFocus("paste");
   }
 
   function rememberCurrentCredential() {
@@ -2998,6 +2956,16 @@ export function NmrWorkspace({
       authenticationVerificationState,
       currentAuthenticationVerificationEpoch
     );
+  const credentialLockedBySignedMutation = signedMutationLocksCredential();
+  const credentialChangeLocked = credentialLockedBySignedMutation ||
+    credentialPersistence.busy;
+  const signingModel = signingPanelModel({
+    session: credentialSession,
+    persistence: credentialPersistence.state,
+    credentialChangeLocked,
+    credentialLockedBySignedMutation
+  });
+  const credentialImportOpen = signingModel.importOpen;
   const currentProjectScope = admittedProjectRequestScope(
     currentCredentialScope,
     projectSelection
@@ -3038,9 +3006,6 @@ export function NmrWorkspace({
     currentCancellationContext,
     jobList
   );
-  const credentialLockedBySignedMutation = signedMutationLocksCredential();
-  const credentialChangeLocked = credentialLockedBySignedMutation ||
-    credentialPersistence.busy;
   const tabLocalMutationRecovery =
     jobCreateHasTabLocalRecovery(jobCreate) ||
     jobCancellationHasTabLocalRecovery(jobCancellation) ||
@@ -3092,245 +3057,32 @@ export function NmrWorkspace({
       : analysisProviderController.itemsForScope(
           currentAnalysisProviderScope
         );
-  const credentialRemembered = credentialPersistence.remembered;
-  const credentialPersistenceConflict =
-    "conflict" in credentialPersistence.state
-      ? credentialPersistence.state.conflict
-      : undefined;
-  const canKeepCredentialSessionOnly =
-    credentialPersistence.browserValueRemembered ||
-    (
-      credentialPersistence.state.status === "error" &&
-      credentialPersistence.state.retry === "keep-session-only"
-    );
-  const primaryCredentialRetentionAction = credentialRemembered
-    ? "keep-session-only"
-    : "remember";
-  const showAdditionalKeepSessionOnly =
-    canKeepCredentialSessionOnly &&
-    primaryCredentialRetentionAction !== "keep-session-only";
-  const credentialStatus = credentialImportStatus(
-    credential,
-    credentialPersistence.state
-  );
-  const authenticationStatus = authenticationVerificationMessage(
-    authenticationVerification
-  );
-
   return (
     <div className="workspace-sections">
-      <section
-        className="workspace-panel"
-        aria-label="Signing"
-        aria-busy={importing}
-        aria-describedby={importError === null ? undefined : "credential-import-error"}
-      >
-        <h3>Signing</h3>
-        {credentialStatus === undefined ? null : (
-          <p className="credential-status" role="status">
-            {credentialStatus}
-          </p>
-        )}
-        {credential !== null ? (
-          <>
-            <PreviewFacts facts={[
-              { label: "Principal", value: credential.principalRef },
-              {
-                label: "Status",
-                value: credentialPersistenceLabel(credentialPersistence.state)
-              },
-              { label: "ID", value: credential.credentialId },
-              {
-                label: "Public key fingerprint",
-                value: credential.publicKeyFingerprint
-              },
-              ...(credential.ignoredDocumentKeys.length > 0
-                ? [{
-                    label: "Ignored fields",
-                    value: credential.ignoredDocumentKeys.join(", ")
-                  }]
-                : [])
-            ]} />
-            {!credentialImportOpen ? (
-              <>
-                <div className="credential-actions">
-                  <button
-                    type="button"
-                    className={
-                      primaryCredentialRetentionAction === "remember"
-                        ? "primary-button"
-                        : "secondary-button"
-                    }
-                    onClick={() => {
-                      if (primaryCredentialRetentionAction === "remember") {
-                        rememberCurrentCredential();
-                        return;
-                      }
-                      void credentialPersistence.keepSessionOnly(credential);
-                    }}
-                    disabled={credentialChangeLocked}
-                    aria-busy={
-                      primaryCredentialRetentionAction === "remember"
-                        ? credentialPersistence.state.status === "saving"
-                        : credentialPersistence.state.status ===
-                          "keeping-session-only"
-                    }
-                  >
-                    {primaryCredentialRetentionAction === "remember"
-                      ? "Remember in this browser"
-                      : "Keep session-only"}
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    ref={replaceButtonRef}
-                    onClick={beginCredentialImport}
-                    disabled={credentialChangeLocked}
-                    aria-describedby={
-                      credentialLockedBySignedMutation
-                        ? "credential-change-lock"
-                        : undefined
-                    }
-                  >
-                    Replace
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    onClick={() => void forgetCredential()}
-                    disabled={credentialChangeLocked}
-                    aria-busy={
-                      credentialPersistence.state.status === "forgetting"
-                    }
-                    aria-describedby={
-                      credentialLockedBySignedMutation
-                        ? "credential-change-lock"
-                        : undefined
-                    }
-                  >
-                    Forget
-                  </button>
-                  {showAdditionalKeepSessionOnly ? (
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      onClick={() => void credentialPersistence.keepSessionOnly(
-                        credential
-                      )}
-                      disabled={credentialChangeLocked}
-                      aria-busy={
-                        credentialPersistence.state.status ===
-                          "keeping-session-only"
-                      }
-                    >
-                      Keep session-only
-                    </button>
-                  ) : null}
-                </div>
-                {credentialLockedBySignedMutation ? (
-                  <p id="credential-change-lock" className="credential-status">
-                    Finish or resolve the current Job change before replacing
-                    or forgetting its signing credential.
-                  </p>
-                ) : null}
-              </>
-            ) : null}
-          </>
-        ) : null}
-        {credential === null || credentialImportOpen ? (
-          <>
-            <label className="field" htmlFor="credential-file">
-              <span>API user signing credential JSON</span>
-              <input
-                id="credential-file"
-                ref={fileInputRef}
-                type="file"
-                accept="application/json,.json"
-                onChange={(event) => void handleCredentialFileChange(event)}
-                disabled={importing || credentialChangeLocked}
-              />
-            </label>
-            <div className="paste-import">
-              <label className="preview-block" htmlFor="credential-json">
-                <span>Credential JSON</span>
-                <textarea
-                  id="credential-json"
-                  ref={pasteInputRef}
-                  autoComplete="off"
-                  placeholder={CREDENTIAL_JSON_IMPORT_HINT}
-                  value={credentialJsonDraft}
-                  onChange={handleCredentialJsonChange}
-                  onPaste={handleCredentialJsonPaste}
-                  disabled={importing || credentialChangeLocked}
-                />
-              </label>
-              <div className="credential-actions">
-                <button
-                  type="button"
-                  className="primary-button"
-                  onClick={importCredentialJsonDraft}
-                  disabled={
-                    importing ||
-                    credentialChangeLocked ||
-                    credentialImportDraftForSubmission(credentialImport) ===
-                      undefined
-                  }
-                  aria-busy={importing}
-                >
-                  Import typed JSON
-                </button>
-                {credential !== null || importing ? (
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    onClick={cancelCredentialImport}
-                    disabled={credentialChangeLocked}
-                  >
-                    Cancel
-                  </button>
-                ) : null}
-              </div>
-            </div>
-          </>
-        ) : null}
-        {credentialPersistence.state.status === "error" ? (
-          <p className="message-error" role="alert">
-            {credentialPersistence.state.message}
-          </p>
-        ) : null}
-        {credentialPersistenceConflict !== undefined ? (
-          <p className="message-warning" role="alert">
-            {credentialPersistenceConflict}
-          </p>
-        ) : null}
-        {importError !== null ? (
-          <p id="credential-import-error" className="message-error credential-import-message" role="alert">
-            {importError}
-          </p>
-        ) : null}
-      </section>
-      <section
-        className="workspace-panel"
-        aria-label="API authentication"
-      >
-        <h3>API authentication</h3>
-        <div className="workflow-actions">
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={() => void verifyAuthentication()}
-            disabled={authenticationVerification.status === "running"}
-            aria-busy={authenticationVerification.status === "running"}
-          >
-            Verify API authentication
-          </button>
-          {authenticationStatus === undefined ? null : (
-            <span role="status">
-              {authenticationStatus}
-            </span>
-          )}
-        </div>
-      </section>
+      <SigningPanel
+        ref={signingPanelRef}
+        model={signingModel}
+        actions={{
+          onRemember: rememberCurrentCredential,
+          onKeepSessionOnly: () => {
+            const current = credentialSessionController.read().credential;
+            if (current !== null) {
+              void credentialPersistence.keepSessionOnly(current);
+            }
+          },
+          onBeginReplacement: beginCredentialImport,
+          onForget: () => void forgetCredential(),
+          onFileSelected: (file) => void handleCredentialFileSelected(file),
+          onDraftChanged: updateCredentialJsonDraft,
+          onCredentialTextPasted: handleCredentialTextPaste,
+          onImportDraft: importCredentialJsonDraft,
+          onCancelImport: cancelCredentialImport
+        }}
+      />
+      <AuthenticationVerificationPanel
+        state={authenticationVerification}
+        onVerify={() => void verifyAuthentication()}
+      />
       {tabLocalMutationRecovery ? (
         <p className="message-warning" role="alert">
           Recovery information for an unfinished change is stored only in this
@@ -5835,45 +5587,6 @@ function safeCredentialImportError(error: unknown): string {
 
 function credentialDocumentTooLargeMessage(): string {
   return new ClientSigningImportError("document-too-large").message;
-}
-
-function credentialImportStatus(
-  credential: ImportedSigningCredential | null,
-  persistence: CredentialPersistenceState
-): string | undefined {
-  if (credential === null && persistence.status === "checking") {
-    return "Checking this browser for a remembered credential.";
-  }
-  return credential === null
-    ? "Choose a JSON file or paste a credential."
-    : undefined;
-}
-
-function credentialPersistenceLabel(
-  persistence: CredentialPersistenceState
-): string {
-  switch (persistence.status) {
-    case "checking":
-      return "Credential ready. Checking browser storage.";
-    case "saving":
-      return "Credential ready. Saving in this browser.";
-    case "keeping-session-only":
-      return "Credential ready for this session. Removing the saved browser copy.";
-    case "forgetting":
-      return "Credential ready. Removing the saved browser copy.";
-    case "remembered":
-      return "Credential ready and saved in this browser.";
-    case "remembered-not-loaded":
-      return "Credential ready for this session. A credential is saved in this browser.";
-    case "remembered-other-origin":
-      return "Credential ready for this session. A credential is saved for another API origin.";
-    case "another-credential-remembered":
-      return "Credential ready for this session. A different credential is saved in this browser.";
-    case "error":
-      return "Credential ready for this session. Browser storage status is unknown.";
-    case "session-only":
-      return "Credential ready for this session only.";
-  }
 }
 
 function safeSignedActionError(error: unknown, fallback: string): string {

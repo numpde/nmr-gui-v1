@@ -34,10 +34,10 @@ describe("NmrWorkspace credential-session ownership", () => {
     );
 
     const fileImportStart = workspaceSource.indexOf(
-      "async function handleCredentialFileChange"
+      "async function handleCredentialFileSelected"
     );
     const fileImportEnd = workspaceSource.indexOf(
-      "function handleCredentialJsonChange",
+      "function updateCredentialJsonDraft",
       fileImportStart
     );
     const fileImportSource = workspaceSource.slice(
