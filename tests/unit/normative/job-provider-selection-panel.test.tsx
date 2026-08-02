@@ -43,4 +43,21 @@ describe("JobProviderSelectionPanel", () => {
     expect((screen.getByRole("button", { name: "Edit provider selection" }) as HTMLButtonElement).disabled).toBe(true);
     expect(onBeginEdit).not.toHaveBeenCalled();
   });
+
+  it("keeps a busy read refresh clickable for supersession", async () => {
+    const onRead = vi.fn();
+    render(<JobProviderSelectionPanel model={{
+      kind: "visible",
+      context: { kind: "job", jobRef: "job:first" },
+      readAction: { label: "Loading provider selection.", state: "busy" },
+      currentSelection: [],
+      failureMessage: null,
+      editor: { kind: "edit", disabled: true },
+      uncertainty: null
+    }} actions={actions({ onRead })} />);
+    const button = screen.getByRole("button", { name: "Loading provider selection." });
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    await userEvent.click(button);
+    expect(onRead).toHaveBeenCalledOnce();
+  });
 });
