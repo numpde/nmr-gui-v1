@@ -1,5 +1,6 @@
 import type { JobDescription } from "../../api/job-description";
 import type { JobRef } from "../../api/job-ref";
+import type { PrincipalRef } from "../../api/principal-ref";
 import type { ProjectRef } from "../../api/project-ref";
 import {
   createPublishedStateController,
@@ -8,7 +9,7 @@ import {
 
 export type JobDescriptionUpdateAttempt = Readonly<{
   apiOrigin: string;
-  actorRef: string;
+  actorRef: PrincipalRef;
   projectRef: ProjectRef;
   jobRef: JobRef;
   description: JobDescription;

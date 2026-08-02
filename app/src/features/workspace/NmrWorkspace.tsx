@@ -1618,7 +1618,7 @@ export function NmrWorkspace({
     const request = signedRequests.begin("job-description-update");
     const attempt = {
       apiOrigin: scope.apiOrigin,
-      actorRef: credential.principalRef,
+      actorRef: scope.principalRef,
       projectRef: scope.projectRef,
       jobRef: scope.jobRef,
       description
