@@ -1,7 +1,8 @@
 /**
  * Coordinates the active in-memory signing credential with its optional
- * browser projection. The workspace remains the credential authority; this
- * hook owns durable replacement, origin-correlated restore, and effect status.
+ * browser projection. CredentialSessionController owns the live credential;
+ * this hook owns durable replacement, origin-correlated restore, and effect
+ * status.
  */
 import { useEffect, useRef, useState } from "react";
 

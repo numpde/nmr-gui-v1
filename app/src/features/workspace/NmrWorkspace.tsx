@@ -22,8 +22,7 @@ import {
   type Rfc9421SignedRequest
 } from "../../auth/rfc9421-signing";
 import {
-  buildAuthenticationVerificationUrl,
-  type AuthenticationVerificationResult
+  buildAuthenticationVerificationUrl
 } from "../../api/authentication-verification";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import type { PrincipalRef } from "../../api/principal-ref";
@@ -83,6 +82,14 @@ import {
   type CredentialImportAttempt,
   type CredentialSessionChange
 } from "./credential-session-controller";
+import {
+  authenticationVerificationEpoch,
+  authenticationVerificationMessage,
+  authenticationVerificationStateForEpoch
+} from "./authentication-verification-state";
+import {
+  useAuthenticationVerificationController
+} from "./use-authentication-verification-controller";
 import {
   useCredentialSessionController
 } from "./use-credential-session-controller";
@@ -302,7 +309,6 @@ import {
   type SignedRequestRun
 } from "./signed-request-runtime";
 import { useSignedRequestRuntime } from "./use-signed-request-runtime";
-import { usePublishedState } from "../../ui/use-published-state";
 import type {
   DiscoveryFailure,
   SignedReadFailureState
@@ -392,17 +398,6 @@ type JobDescriptionNotTracked = Extract<
   JobDescriptionUpdateState,
   { status: "not-tracked" }
 >;
-type AuthenticationVerificationState =
-  | { status: "idle" }
-  | { status: "running" }
-  | { status: "invalid"; message: string }
-  | { status: "success"; httpStatus: 204 }
-  | { status: "authentication-failure"; httpStatus: 401; title: string }
-  | { status: "problem"; httpStatus: number; title: string }
-  | { status: "malformed-response"; httpStatus: number; message: string }
-  | { status: "timeout"; message: string }
-  | { status: "network-error"; message: string };
-
 type SignedJsonBodyContext<Method extends "PATCH" | "POST" | "PUT"> = {
   signedRequest: Rfc9421SignedRequest<Method, string>;
   renderSecrets: string[];
@@ -455,10 +450,9 @@ export function NmrWorkspace({
     "paste"
   );
   const {
-    state: authenticationVerification,
-    read: readAuthenticationVerification,
-    publish: publishAuthenticationVerification
-  } = usePublishedState<AuthenticationVerificationState>({ status: "idle" });
+    state: authenticationVerificationState,
+    controller: authenticationVerificationController
+  } = useAuthenticationVerificationController();
   const {
     state: projectDirectory,
     controller: projectDirectoryController
@@ -712,7 +706,7 @@ export function NmrWorkspace({
     reason: "credential-change" | "origin-change"
   ) {
     signedRequests.cancelAll();
-    publishAuthenticationVerification({ status: "idle" });
+    authenticationVerificationController.reset();
     projectDirectoryController.reset();
     analysisKindController.reset();
     analysisProviderController.reset();
@@ -1073,28 +1067,40 @@ export function NmrWorkspace({
   }
 
   async function verifyAuthentication() {
-    if (readAuthenticationVerification().status === "running") return;
-    const currentCredential = readCredentialSession();
+    const session = readCredentialSession();
     const currentApiClient = apiClientRef.current;
+    const epoch = authenticationVerificationEpoch(
+      currentApiClient.origin,
+      session.revision
+    );
+    const scope = credentialSessionController.requestScope(
+      currentApiClient.origin
+    );
     if (
       !credentialCanSign(
-        currentCredential.credential,
+        session.credential,
         currentApiClient.origin
-      )
+      ) ||
+      scope === undefined
     ) {
-      publishAuthenticationVerification({
-        status: "invalid",
-        message: "Enter a valid HTTPS signing credential before verifying authentication."
-      });
       signedRequests.cancel("authentication-verification");
+      authenticationVerificationController.recordInvalid(
+        epoch,
+        "Enter a valid HTTPS signing credential before verifying authentication."
+      );
       return;
     }
 
-    const credential = currentCredential.credential;
-    publishAuthenticationVerification({ status: "running" });
+    const credential = session.credential;
+    const attempt = authenticationVerificationController.begin(scope);
+    if (attempt === undefined) return;
     const request = signedRequests.begin("authentication-verification");
     await signedRequests.executeRead({
       request,
+      ownsRequest: () => authenticationVerificationController.owns(
+        attempt,
+        readCurrentCredentialScope()
+      ),
       prepare: () => buildSignedBodylessContext<"GET">({
         credential,
         url: buildAuthenticationVerificationUrl(currentApiClient),
@@ -1107,21 +1113,30 @@ export function NmrWorkspace({
         signal
       }),
       accept: (result, signed) => {
-        publishAuthenticationVerification(
-          authenticationVerificationStateFromResult(
-            result,
-            signed.renderSecrets
-          )
+        const settled = authenticationVerificationController.recordResult(
+          attempt,
+          readCurrentCredentialScope(),
+          result,
+          signed.renderSecrets
         );
+        if (settled === undefined) {
+          throw new Error(
+            "Authentication verification lost its active attempt."
+          );
+        }
         return developerSnapshotFromResult(result, signed.renderSecrets);
       },
       fail: (phase) => {
-        publishAuthenticationVerification({
-          status: "invalid",
-          message: phase === "preparation"
-            ? "Authentication verification could not be signed."
-            : "Authentication verification failed."
-        });
+        const settled = authenticationVerificationController.recordFailure(
+          attempt,
+          readCurrentCredentialScope(),
+          phase
+        );
+        if (settled === undefined) {
+          throw new Error(
+            "Authentication verification lost its active attempt."
+          );
+        }
       }
     });
   }
@@ -2973,6 +2988,16 @@ export function NmrWorkspace({
     credentialSession,
     apiClient.origin
   );
+  const currentAuthenticationVerificationEpoch =
+    authenticationVerificationEpoch(
+      apiClient.origin,
+      credentialRevision
+    );
+  const authenticationVerification =
+    authenticationVerificationStateForEpoch(
+      authenticationVerificationState,
+      currentAuthenticationVerificationEpoch
+    );
   const currentProjectScope = admittedProjectRequestScope(
     currentCredentialScope,
     projectSelection
@@ -5863,40 +5888,6 @@ function safeJobCreateActionError(error: unknown): string {
   return `${message} No request was sent.`;
 }
 
-function authenticationVerificationStateFromResult(
-  result: AuthenticationVerificationResult,
-  secrets: readonly string[] = []
-): AuthenticationVerificationState {
-  if (result.status === "network-error" || result.status === "timeout") {
-    return {
-      status: result.status,
-      message: redactText(result.message, secrets)
-    };
-  }
-  if (result.status === "malformed-response") {
-    return {
-      status: result.status,
-      httpStatus: result.httpStatus,
-      message: redactText(result.message, secrets)
-    };
-  }
-  if (result.status === "success") {
-    return result;
-  }
-  if (result.status === "authentication-failure") {
-    return {
-      status: "authentication-failure",
-      httpStatus: result.httpStatus,
-      title: redactText(problemSummary(result.problem), secrets)
-    };
-  }
-  return {
-    status: "problem",
-    httpStatus: result.httpStatus,
-    title: redactText(problemSummary(result.problem), secrets)
-  };
-}
-
 function discoveryFailureFromResult(
   result: Exclude<
     | ProjectListResult
@@ -5952,32 +5943,6 @@ function redactedReadFailureMessage(
     ? result.message
     : `${problemSummary(result.problem)} (${result.httpStatus})`;
   return redactText(message, secrets);
-}
-
-function authenticationVerificationMessage(
-  verification: AuthenticationVerificationState
-): string | undefined {
-  switch (verification.status) {
-    case "idle":
-      return undefined;
-    case "running":
-      return "Verifying signed request.";
-    case "invalid":
-      return verification.message;
-    case "success":
-      // Include a green check‑mark to visually indicate success.
-      return `✅ Signed verification request accepted (HTTP ${verification.httpStatus}).`;
-    case "authentication-failure":
-      return `Verification request rejected (HTTP ${verification.httpStatus}): ${verification.title}`;
-    case "problem":
-      return `Verification request failed (HTTP ${verification.httpStatus}): ${verification.title}`;
-    case "malformed-response":
-      return `Verification response did not match the API contract (HTTP ${verification.httpStatus}).`;
-    case "network-error":
-      return "Verification request failed before a response was received.";
-    case "timeout":
-      return "Verification request timed out before a response was received.";
-  }
 }
 
 function jobListMessage(
