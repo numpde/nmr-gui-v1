@@ -17,11 +17,11 @@ import {
 import * as runtimeFacade from "../../../src/features/workspace/job-description-update-runtime";
 import * as workflowFacade from "../../../src/features/workspace/job-description-update-workflow";
 import * as controller from "../../../src/features/workspace/job-description-update-controller";
-import { projectRef } from "../helpers/public-api-refs";
+import { principalRef, projectRef } from "../helpers/public-api-refs";
 
 const ATTEMPT: JobDescriptionUpdateAttempt = {
   apiOrigin: "https://api.example.test",
-  actorRef: "principal:one",
+  actorRef: principalRef("principal:one"),
   projectRef: projectRef("project:alpha"),
   jobRef: requireJobRef("Test Job", "job:first"),
   description: requireJobDescription("Test description", "Updated description")
