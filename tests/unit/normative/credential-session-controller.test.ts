@@ -202,6 +202,23 @@ describe("CredentialSessionController", () => {
     const importing = createCredentialSessionController();
     importing.beginImport("explicit");
     expect(importing.installRestoredCredential(imported())).toBeUndefined();
+
+    const edited = createCredentialSessionController();
+    edited.editImportDraft("explicit draft");
+    expect(edited.installRestoredCredential(imported())).toBeUndefined();
+    expect(edited.read().importWorkflow).toEqual({
+      status: "editing",
+      draft: "explicit draft"
+    });
+
+    const rejected = createCredentialSessionController();
+    rejected.rejectOpenImport("Explicit input is invalid.");
+    expect(rejected.installRestoredCredential(imported())).toBeUndefined();
+    expect(rejected.read().importWorkflow).toEqual({
+      status: "editing",
+      draft: "",
+      error: "Explicit input is invalid."
+    });
   });
 
   it("forgets only the exact credential after durable admission", () => {
@@ -236,6 +253,27 @@ describe("CredentialSessionController", () => {
     const change = controller.completeImport(second, source)!;
     expect(change.revision).toBe(2);
     expect(change.previousCredential).not.toBeNull();
+  });
+
+  it("rejects invalid or exhausted session revisions", () => {
+    const initial = createCredentialSessionController().read();
+    expect(() => createCredentialSessionController({
+      ...initial,
+      revision: -1
+    })).toThrow("must be a non-negative safe integer");
+    expect(() => createCredentialSessionController({
+      ...initial,
+      revision: Number.MAX_SAFE_INTEGER + 1
+    })).toThrow("must be a non-negative safe integer");
+
+    const exhausted = createCredentialSessionController({
+      ...initial,
+      revision: Number.MAX_SAFE_INTEGER
+    });
+    const attempt = exhausted.beginImport("credential-json")!;
+    expect(() => exhausted.completeImport(attempt, imported()))
+      .toThrow("Credential-session revision is exhausted");
+    expect(exhausted.ownsImport(attempt)).toBe(true);
   });
 
   it("projects one branded request scope from the compound snapshot", () => {
