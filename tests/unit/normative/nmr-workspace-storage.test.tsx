@@ -101,7 +101,7 @@ describe("NMR workspace credential storage", () => {
     expect(store.port.read).toHaveBeenCalledWith();
   });
 
-  it("supersedes browser restore when file selection begins", async () => {
+  it("uses a superseded restore revision for file-import cleanup", async () => {
     const remembered = await importClientSigningJson(CREDENTIAL_JSON);
     const store = memoryCredentialStore();
     await store.externalReplace(0, {
@@ -112,13 +112,14 @@ describe("NMR workspace credential storage", () => {
     store.port.read.mockImplementationOnce(() => new Promise((resolve) => {
       resolveRead = resolve;
     }));
+    let pendingReader: PendingFileReader | undefined;
     class PendingFileReader {
       result: string | null = null;
       error: DOMException | null = null;
       onload: (() => void) | null = null;
       onerror: (() => void) | null = null;
       onabort: (() => void) | null = null;
-      readAsText() {}
+      readAsText() { pendingReader = this; }
       abort() { this.onabort?.(); }
     }
     vi.stubGlobal("FileReader", PendingFileReader);
@@ -141,6 +142,45 @@ describe("NMR workspace credential storage", () => {
 
     expect(screen.queryByText(CREDENTIAL_ID)).toBeNull();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+    if (pendingReader === undefined) {
+      throw new Error("Credential file reader did not start.");
+    }
+    pendingReader.result = CREDENTIAL_JSON;
+    pendingReader.onload?.();
+    await screen.findByText("Credential ready for this session only.");
+    expect(store.port.replace).toHaveBeenCalledWith(1, null);
+    expect(store.current()).toBeNull();
+  });
+
+  it("preserves an explicit draft against a delayed browser restore", async () => {
+    const remembered = await importClientSigningJson(CREDENTIAL_JSON);
+    const store = memoryCredentialStore();
+    await store.externalReplace(0, {
+      apiOrigin: RUNTIME_CONFIG.nmrApiOrigin,
+      credential: remembered
+    });
+    let resolveRead!: (snapshot: ReturnType<typeof store.snapshot>) => void;
+    store.port.read.mockImplementationOnce(() => new Promise((resolve) => {
+      resolveRead = resolve;
+    }));
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      rememberedSigningCredentialStore: store.port
+    }} />);
+    await waitFor(() => expect(store.port.read).toHaveBeenCalledOnce());
+    const editor = screen.getByLabelText("Credential JSON");
+
+    fireEvent.change(editor, { target: { value: "explicit draft" } });
+    await act(async () => {
+      resolveRead(store.snapshot());
+      await Promise.resolve();
+    });
+
+    expect((editor as HTMLTextAreaElement).value).toBe("explicit draft");
+    expect(screen.queryByText(CREDENTIAL_ID)).toBeNull();
+    fireEvent.change(editor, { target: { value: CREDENTIAL_JSON } });
+    fireEvent.click(screen.getByRole("button", { name: "Import typed JSON" }));
+    await screen.findByText("Credential ready for this session only.");
+    expect(store.current()).toBeNull();
   });
 
   it("keeps the retention action mounted and focused while storage settles", async () => {
