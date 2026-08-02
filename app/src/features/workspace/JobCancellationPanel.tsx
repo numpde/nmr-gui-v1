@@ -1,0 +1,376 @@
+import { useEffect, useRef, type RefObject } from "react";
+
+import { PreviewFacts } from "./PreviewFacts";
+import { formatTimestampForDisplay, RelativeTime } from "../RelativeTime";
+import { useFocusOwnership } from "../focus-ownership";
+import type {
+  JobCancellationAttemptView,
+  JobCancellationPanelModel,
+  JobCancellationRetryBlockView,
+  SelectedJobCancellationActionView
+} from "./job-cancellation-panel-model";
+
+export type JobCancellationPanelActions = Readonly<{
+  onBegin: () => void;
+  onKeep: () => boolean;
+  onConfirm: () => void;
+  onRetry: () => void;
+  onCancelPreparation: () => boolean;
+  onStopWaiting: () => void;
+  onPauseRecovery: () => void;
+  onDiscardReceiptRecovery: () => boolean;
+  onResumeRecovery: () => void;
+  onDiscardRecovery: () => boolean;
+}>;
+
+export type JobCancellationPanelProps = Readonly<{
+  model: JobCancellationPanelModel;
+  actions: JobCancellationPanelActions;
+}>;
+
+export function JobCancellationPanel({
+  model,
+  actions
+}: JobCancellationPanelProps) {
+  const panelGroupRef = useRef<HTMLDivElement>(null);
+  const selectedActionRef = useRef<HTMLElement>(null);
+  const focusOwned = useFocusOwnership(panelGroupRef);
+  const cancelButtonRef = useRef<HTMLButtonElement>(null);
+  const confirmButtonRef = useRef<HTMLButtonElement>(null);
+  const nextActionRef = useRef<HTMLButtonElement>(null);
+  const outcomeRef = useRef<HTMLDivElement>(null);
+  const restoreCancelFocus = useRef(false);
+  const previousKind = useRef<JobCancellationAttemptView["kind"] | null>(null);
+
+  useEffect(() => {
+    const priorKind = previousKind.current;
+    previousKind.current = model.cancellation.kind;
+    if (priorKind === model.cancellation.kind) return;
+    if (!focusOwned.current) {
+      restoreCancelFocus.current = false;
+      return;
+    }
+    if (model.cancellation.kind === "confirming") {
+      confirmButtonRef.current?.focus();
+    } else if (
+      model.cancellation.kind === "preparing" ||
+      model.cancellation.kind === "running" ||
+      model.cancellation.kind === "unconfirmed"
+    ) {
+      nextActionRef.current?.focus();
+    } else if (
+      model.cancellation.kind === "idle" &&
+      restoreCancelFocus.current
+    ) {
+      restoreCancelFocus.current = false;
+      cancelButtonRef.current?.focus();
+    } else {
+      outcomeRef.current?.focus();
+    }
+  }, [model.cancellation.kind]);
+
+  if (
+    model.selectedAction.kind === "hidden" &&
+    model.cancellation.kind === "idle"
+  ) return null;
+
+  return (
+    <div ref={panelGroupRef} className="job-lifecycle-group">
+      <SelectedAction
+        view={model.selectedAction}
+        sectionRef={selectedActionRef}
+        cancelButtonRef={cancelButtonRef}
+        onBegin={actions.onBegin}
+      />
+      <CancellationAttempt
+        view={model.cancellation}
+        confirmButtonRef={confirmButtonRef}
+        nextActionRef={nextActionRef}
+        outcomeRef={outcomeRef}
+        onKeep={() => {
+          if (actions.onKeep()) restoreCancelFocus.current = true;
+        }}
+        onConfirm={actions.onConfirm}
+        onRetry={actions.onRetry}
+        onCancelPreparation={() => {
+          if (actions.onCancelPreparation()) {
+            restoreCancelFocus.current = true;
+          }
+        }}
+        onStopWaiting={actions.onStopWaiting}
+        onPauseRecovery={actions.onPauseRecovery}
+        onDiscardReceiptRecovery={() => {
+          if (actions.onDiscardReceiptRecovery()) {
+            selectedActionRef.current?.focus();
+          }
+        }}
+        onResumeRecovery={actions.onResumeRecovery}
+        onDiscardRecovery={() => {
+          if (actions.onDiscardRecovery()) {
+            restoreCancelFocus.current = true;
+            selectedActionRef.current?.focus();
+          }
+        }}
+      />
+    </div>
+  );
+}
+
+function SelectedAction({
+  view,
+  sectionRef,
+  cancelButtonRef,
+  onBegin
+}: Readonly<{
+  view: SelectedJobCancellationActionView;
+  sectionRef: RefObject<HTMLElement>;
+  cancelButtonRef: RefObject<HTMLButtonElement>;
+  onBegin: () => void;
+}>) {
+  if (view.kind === "hidden") return null;
+  return (
+    <section
+      ref={sectionRef}
+      className="job-cancellation-panel"
+      aria-label="Selected Job actions"
+      tabIndex={-1}
+    >
+      {view.kind === "conflicted" ? (
+        <>
+          <p role="alert">{view.alertMessage}</p>
+          <p role="status">{view.statusMessage}</p>
+        </>
+      ) : view.kind === "begin" ? (
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={onBegin}
+          ref={cancelButtonRef}
+        >
+          Cancel Job
+        </button>
+      ) : view.kind === "retained" ||
+          view.kind === "blocked-by-credential-import" ? (
+        <p role="status">{view.message}</p>
+      ) : view.kind === "blocked-by-attempt" ? (
+        <p role="status">
+          Resolve the cancellation for <strong>{view.relatedJobRef}</strong>
+          {" "}below before cancelling this Job.
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+function CancellationAttempt({
+  view,
+  confirmButtonRef,
+  nextActionRef,
+  outcomeRef,
+  onKeep,
+  onConfirm,
+  onRetry,
+  onCancelPreparation,
+  onStopWaiting,
+  onPauseRecovery,
+  onDiscardReceiptRecovery,
+  onResumeRecovery,
+  onDiscardRecovery
+}: Readonly<{
+  view: JobCancellationAttemptView;
+  confirmButtonRef: RefObject<HTMLButtonElement>;
+  nextActionRef: RefObject<HTMLButtonElement>;
+  outcomeRef: RefObject<HTMLDivElement>;
+  onKeep: () => void;
+  onConfirm: () => void;
+  onRetry: () => void;
+  onCancelPreparation: () => void;
+  onStopWaiting: () => void;
+  onPauseRecovery: () => void;
+  onDiscardReceiptRecovery: () => void;
+  onResumeRecovery: () => void;
+  onDiscardRecovery: () => void;
+}>) {
+  if (view.kind === "idle") return null;
+  return (
+    <section className="job-cancellation-panel" aria-label="Cancellation attempt">
+      {view.kind === "confirming" ? (
+        <div
+          className="workflow-actions"
+          role="group"
+          aria-describedby="job-cancellation-confirmation-description"
+        >
+          <p id="job-cancellation-confirmation-description">
+            Cancellation is permanent. It prevents new productive provider
+            work but does not stop a provider process already running or
+            remove existing results.
+          </p>
+          <button
+            type="button"
+            className="primary-button"
+            onClick={onConfirm}
+            ref={confirmButtonRef}
+            aria-label={`Confirm cancellation for ${view.jobRef}`}
+            disabled={!view.confirmationAllowed}
+          >
+            Confirm cancellation
+          </button>
+          {!view.confirmationAllowed ? (
+            <p role="status">
+              Confirm only while the current credential is ready and this
+              submitted Job remains selected after a successful refresh.
+            </p>
+          ) : null}
+          <button type="button" className="secondary-button" onClick={onKeep}>
+            Keep Job
+          </button>
+        </div>
+      ) : view.kind === "preparing" ? (
+        <div className="workflow-actions">
+          <p role="status">{view.message}</p>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={onCancelPreparation}
+            ref={nextActionRef}
+          >
+            {view.cancelLabel}
+          </button>
+        </div>
+      ) : view.kind === "running" ? (
+        <div className="workflow-actions">
+          <p role="status">{view.message}</p>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={onStopWaiting}
+            ref={nextActionRef}
+          >
+            Stop waiting
+          </button>
+        </div>
+      ) : view.kind === "unconfirmed" ? (
+        <div className="workflow-actions">
+          <p role="alert">{view.message}</p>
+          <button
+            type="button"
+            className="primary-button"
+            onClick={onRetry}
+            ref={view.retry.kind === "ready" ? nextActionRef : undefined}
+            disabled={view.retry.kind === "blocked"}
+          >
+            {view.retry.label}
+          </button>
+          {view.retry.kind === "blocked" ? (
+            <RetryBlock view={view.retry.reason} />
+          ) : null}
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={view.secondary.kind === "discard-receipt"
+              ? onDiscardReceiptRecovery
+              : onPauseRecovery}
+            ref={view.retry.kind === "blocked" ? nextActionRef : undefined}
+          >
+            {view.secondary.kind === "discard-receipt"
+              ? "Discard receipt recovery"
+              : "Pause cancellation recovery"}
+          </button>
+          {view.secondary.kind === "discard-receipt" ? (
+            <p role="status">{view.secondary.help}</p>
+          ) : null}
+        </div>
+      ) : view.kind === "committed" ? (
+        <div ref={outcomeRef} tabIndex={-1}>
+          <details>
+            <summary>Cancellation receipt</summary>
+            <PreviewFacts facts={[
+              { label: "Actor", value: view.receipt.actorRef },
+              { label: "Operation", value: view.receipt.operationRef },
+              {
+                label: "Request fingerprint",
+                value: view.receipt.requestFingerprint
+              },
+              {
+                label: "Cancelled",
+                value: <>
+                  <RelativeTime timestamp={view.receipt.cancelledAt} /> ({
+                    formatTimestampForDisplay(view.receipt.cancelledAt)
+                  })
+                </>
+              },
+              { label: "HTTP status", value: view.receipt.httpStatus }
+            ]} />
+          </details>
+        </div>
+      ) : view.kind === "not-tracked" ? (
+        <div ref={outcomeRef} tabIndex={-1}>
+          <p role="alert">{view.message}</p>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={onResumeRecovery}
+            disabled={view.resume.kind === "blocked"}
+          >
+            Resume cancellation recovery
+          </button>
+          {view.resume.kind === "blocked" &&
+              view.resume.restoreApiOrigin !== null ? (
+            <p role="status">
+              Restore API origin <strong>{view.resume.restoreApiOrigin}</strong>
+              {" "}to resume this cancellation.
+            </p>
+          ) : null}
+          {view.resume.kind === "blocked" &&
+              view.resume.restoreActorRef !== null ? (
+            <p role="status">
+              This cancellation was signed as
+              {" "}<strong>{view.resume.restoreActorRef}</strong>. Import a
+              credential for that principal to resume it.
+            </p>
+          ) : null}
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={onDiscardRecovery}
+          >
+            Discard cancellation recovery
+          </button>
+        </div>
+      ) : (
+        <div ref={outcomeRef} tabIndex={-1}>
+          <p role="alert">{view.message}</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function RetryBlock({ view }: Readonly<{ view: JobCancellationRetryBlockView }>) {
+  switch (view.kind) {
+    case "api-origin":
+      return <p role="status">
+        Restore API origin <strong>{view.origin}</strong> before retrying this
+        request.
+      </p>;
+    case "actor":
+      return <p role="status">
+        This cancellation was signed as <strong>{view.actorRef}</strong>.
+        Import a credential for that principal to retry it.
+      </p>;
+    case "project":
+      return <p role="status">
+        Restore Project <strong>{view.projectRef}</strong> before retrying this
+        cancellation.
+      </p>;
+    case "credential-import":
+      return <p role="status">
+        Finish or cancel credential replacement before retrying.
+      </p>;
+    case "credential-not-ready":
+      return <p role="status">
+        Import the required signing credential under an HTTPS API origin before
+        retrying.
+      </p>;
+  }
+}
