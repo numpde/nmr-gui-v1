@@ -1,0 +1,111 @@
+import type { JobRef } from "../../api/job-ref";
+import { AdmittedButton } from "../../ui/AdmittedButton";
+import {
+  type JobListPanelModel
+} from "./job-list-panel-model";
+import { PreviewFacts } from "./PreviewFacts";
+import { RelativeTime } from "../RelativeTime";
+
+export type JobListPanelActions = Readonly<{
+  onRefresh: () => void;
+  onContinue: () => void;
+  onSelect: (jobRef: JobRef) => void;
+}>;
+
+export type JobListPanelProps = Readonly<{
+  model: JobListPanelModel;
+  actions: JobListPanelActions;
+}>;
+
+export function JobListPanel({ model, actions }: JobListPanelProps) {
+  const { header, body } = model;
+  return (
+    <section className="workspace-panel" aria-label="Job list">
+      <div className="job-list-controls">
+        <div>
+          <h3>Jobs</h3>
+          <p id="job-list-scope-status">
+            {header.context.kind === "selected-project" ? (
+              <>Selected project: <strong>{header.context.projectRef}</strong></>
+            ) : header.context.message}
+          </p>
+        </div>
+        <AdmittedButton
+          className="secondary-button"
+          onClick={actions.onRefresh}
+          blocked={header.blocked}
+          aria-describedby="job-list-scope-status"
+          busy={header.busy}
+        >
+          {header.actionLabel}
+        </AdmittedButton>
+      </div>
+      {body.kind === "idle" ? null : body.kind === "initial-loading" ? (
+        <p role="status">{body.message}</p>
+      ) : (
+        <div className="job-list-result">
+          {body.failure !== null ? (
+            <div>
+              <p role="alert">{body.failure.message}</p>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={body.failure.command === "continue"
+                  ? actions.onContinue
+                  : actions.onRefresh}
+              >
+                {body.failure.label}
+              </button>
+            </div>
+          ) : null}
+          <p role="status">{body.summaryMessage}</p>
+          {body.items.length > 0 ? (
+            <ul role="radiogroup" aria-label="Select a Job">
+              {body.items.map((job) => (
+                <li key={job.jobRef}>
+                  <label className="job-list-option">
+                    <input
+                      type="radio"
+                      name="selected-job"
+                      value={job.jobRef}
+                      checked={body.selectedJobRef === job.jobRef}
+                      disabled={body.selectionDisabled}
+                      aria-controls="selected-job-details"
+                      onChange={(event) => {
+                        const selected = body.items.find(
+                          (item) => item.jobRef === event.currentTarget.value
+                        );
+                        if (selected !== undefined) actions.onSelect(selected.jobRef);
+                      }}
+                    />
+                    <strong className="job-description">{job.description}</strong>
+                    <PreviewFacts facts={[
+                      { label: "Job", value: job.jobRef },
+                      {
+                        label: "Created",
+                        value: <RelativeTime timestamp={job.createdAt} />
+                      },
+                      { label: "Analysis kind", value: job.analysisKindRef },
+                      { label: "State", value: job.state }
+                    ]} />
+                  </label>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {body.continuation !== null ? (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={actions.onContinue}
+              disabled={body.continuation.state === "busy"}
+              aria-busy={body.continuation.state === "busy"}
+            >
+              Load more jobs
+            </button>
+          ) : null}
+        </div>
+      )}
+    </section>
+  );
+}
