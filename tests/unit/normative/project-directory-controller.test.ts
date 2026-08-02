@@ -193,6 +193,54 @@ describe("ProjectDirectoryController", () => {
     expect(controller.read().selection).toBe(equivalent);
   });
 
+  it("selects raw refs from one current directory snapshot", () => {
+    const controller = createProjectDirectoryController(
+      completeState([{ projectRef: ALPHA }, { projectRef: BETA }])
+    );
+    let notifications = 0;
+    controller.subscribe(() => notifications++);
+
+    expect(controller.selectRef(SCOPE, ALPHA)).toMatchObject({
+      previous: undefined,
+      current: { scope: SCOPE, selection: ALPHA },
+      changed: true
+    });
+    expect(notifications).toBe(1);
+    expect(controller.selectRef(SCOPE, ALPHA)).toBeUndefined();
+    expect(controller.selectRef(SCOPE, projectRef("project:missing"))).toBeUndefined();
+    for (const drifted of [
+      { ...SCOPE, apiOrigin: "https://other.example.test" },
+      { ...SCOPE, credentialRevision: 2 },
+      { ...SCOPE, principalRef: principalRef("principal:other") }
+    ]) {
+      expect(controller.selectRef(drifted, BETA)).toBeUndefined();
+    }
+    expect(notifications).toBe(1);
+
+    expect(controller.selectRef(SCOPE, null)).toMatchObject({
+      previous: { scope: SCOPE, selection: ALPHA },
+      current: { scope: SCOPE, selection: null },
+      changed: true
+    });
+    expect(notifications).toBe(2);
+  });
+
+  it("admits raw refs from incomplete discovery evidence", () => {
+    const controller = createProjectDirectoryController({
+      discovery: {
+        status: "success",
+        ...SCOPE,
+        httpStatus: 200,
+        projects: [{ projectRef: ALPHA }],
+        cursorHistory: [],
+        nextCursor: CURSOR
+      },
+      selection: undefined
+    });
+    expect(controller.selectRef(SCOPE, ALPHA)?.changed).toBe(true);
+    expect(controller.selectRef(SCOPE, BETA)).toBeUndefined();
+  });
+
   it("preserves an explicit null selection instead of auto-selecting", () => {
     const controller = createProjectDirectoryController();
     const attempt = controller.beginRead(SCOPE, refreshTarget(SCOPE));
