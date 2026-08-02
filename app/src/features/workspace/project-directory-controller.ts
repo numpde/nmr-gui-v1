@@ -264,22 +264,17 @@ export function createProjectDirectoryController(
     projectRef: ProjectRef | null
   ) => revise<ProjectDirectorySelectionChange>((current) => {
     const candidate = projectSelectionTarget(current.discovery, projectRef);
-    if (candidate === undefined) return { state: current };
-    const admitted = admitProjectSelection(
-      current.discovery,
-      currentScope,
-      candidate
-    );
     if (
-      admitted === undefined ||
-      sameSelection(current.selection, admitted)
+      candidate === undefined ||
+      !sameCredentialRequestScope(candidate.scope, currentScope) ||
+      sameSelection(current.selection, candidate)
     ) return { state: current };
     return {
       state: Object.freeze({
         discovery: current.discovery,
-        selection: admitted
+        selection: candidate
       }),
-      result: selectionChange(current.selection, admitted)
+      result: selectionChange(current.selection, candidate)
     };
   });
 
