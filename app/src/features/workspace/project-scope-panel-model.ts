@@ -16,10 +16,19 @@ export type ProjectDirectoryOptionView = Readonly<{
 }>;
 
 type ProjectDirectoryHeaderView = Readonly<{
-  actionLabel: "Load projects" | "Refresh projects";
-  actionDisabled: boolean;
-  actionBusy: boolean;
+  action: Readonly<{
+    label: "Load projects" | "Refresh projects";
+    state: "ready" | "disabled" | "busy";
+  }>;
 }>;
+
+type ContinuationActionView =
+  | Readonly<{ state: "ready" | "disabled" | "busy" }>
+  | null;
+
+type RetryActionView = Readonly<{
+  state: "ready" | "disabled";
+}> | null;
 
 type ProjectDirectoryPopulatedView = Readonly<{
   kind: "populated";
@@ -28,14 +37,9 @@ type ProjectDirectoryPopulatedView = Readonly<{
   selectionDisabled: boolean;
   retainedFailure: Readonly<{
     message: string;
-    retryVisible: boolean;
-    retryDisabled: boolean;
+    retry: RetryActionView;
   }> | null;
-  continuation: Readonly<{
-    visible: boolean;
-    disabled: boolean;
-    busy: boolean;
-  }>;
+  continuation: ContinuationActionView;
 }>;
 
 export type ProjectDirectoryView = ProjectDirectoryHeaderView & (
@@ -81,13 +85,9 @@ export type AnalysisKindDirectoryView =
       retainedFailure: Readonly<{
         message: string;
         retryAction: "refresh" | "continue";
-        retryDisabled: boolean;
+        retryState: "ready" | "disabled";
       }> | null;
-      continuation: Readonly<{
-        visible: boolean;
-        disabled: boolean;
-        busy: boolean;
-      }>;
+      continuation: ContinuationActionView;
     }>;
 
 export type ProjectScopePanelModel =
@@ -143,11 +143,16 @@ function projectDirectoryView(
   selectedProjectRef: ProjectRef | null,
   disabled: boolean
 ): ProjectDirectoryView {
-  const header = {
-    actionLabel: state.status === "idle" ? "Load projects" : "Refresh projects",
-    actionDisabled: state.status === "running" || disabled,
-    actionBusy: state.status === "running" && state.loadingCursor === undefined
-  } as const;
+  const header = Object.freeze({
+    action: Object.freeze({
+      label: state.status === "idle" ? "Load projects" : "Refresh projects",
+      state: state.status === "running" && state.loadingCursor === undefined
+        ? "busy" as const
+        : disabled || state.status === "running"
+          ? "disabled" as const
+          : "ready" as const
+    })
+  });
   const projects = state.status === "idle" ? [] : state.projects;
   if (state.status === "idle") return Object.freeze({ ...header, kind: "idle" });
   if (state.status !== "success" && state.status !== "running" && projects.length === 0) {
@@ -171,10 +176,19 @@ function projectDirectoryView(
   const retainedFailure = state.status !== "success" && state.status !== "running"
     ? Object.freeze({
         message: discoveryMessage(state, "Project discovery failed"),
-        retryVisible: page !== undefined,
-        retryDisabled: disabled
+        retry: page === undefined
+          ? null
+          : Object.freeze({
+              state: disabled ? "disabled" as const : "ready" as const
+            })
       })
     : null;
+  const continuation: ContinuationActionView = state.status === "running" &&
+      state.loadingCursor !== undefined
+    ? Object.freeze({ state: "busy" })
+    : page === undefined
+      ? null
+      : Object.freeze({ state: disabled ? "disabled" : "ready" });
   return Object.freeze({
     ...header,
     kind: "populated",
@@ -182,12 +196,7 @@ function projectDirectoryView(
     options: projectOptions(state, selectedProjectRef),
     selectionDisabled: disabled,
     retainedFailure,
-    continuation: Object.freeze({
-      visible: page !== undefined ||
-        (state.status === "running" && state.loadingCursor !== undefined),
-      disabled: disabled || page === undefined,
-      busy: state.status === "running"
-    })
+    continuation
   });
 }
 
@@ -242,21 +251,22 @@ function analysisKindDirectoryView(
     ? Object.freeze({
         message: discoveryMessage(state, "Analysis-kind discovery failed"),
         retryAction: page === undefined ? "refresh" as const : "continue" as const,
-        retryDisabled: disabled
+        retryState: disabled ? "disabled" as const : "ready" as const
       })
     : null;
+  const continuation: ContinuationActionView = state.status === "running" &&
+      state.loadingCursor !== undefined
+    ? Object.freeze({ state: "busy" })
+    : page?.cursor === undefined
+      ? null
+      : Object.freeze({ state: disabled ? "disabled" : "ready" });
   return Object.freeze({
     kind: "populated",
     selectedAnalysisKindRef,
     options: analysisKindOptions(state, selectedAnalysisKindRef),
     selectionDisabled: disabled,
     retainedFailure,
-    continuation: Object.freeze({
-      visible: page?.cursor !== undefined ||
-        (state.status === "running" && state.loadingCursor !== undefined),
-      disabled: disabled || page === undefined,
-      busy: state.status === "running"
-    })
+    continuation
   });
 }
 
