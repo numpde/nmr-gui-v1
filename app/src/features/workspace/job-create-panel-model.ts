@@ -4,6 +4,7 @@ import type { OperationRef } from "../../api/operation-ref";
 import type { PrincipalRef } from "../../api/principal-ref";
 import type { ProjectRef } from "../../api/project-ref";
 import {
+  jobCreateCanEdit,
   jobCreateDraft,
   jobCreateMessage,
   jobCreateRetryBlockedMessage,
@@ -217,7 +218,7 @@ export function jobCreatePanelModel({
     operationRef: sourceDraft.identity?.operationRef ?? null,
     description: sourceDraft.description,
     specification: sourceDraft.specification,
-    locked: workflow.tag !== "editing"
+    locked: !jobCreateCanEdit(workflow)
   });
 
   return Object.freeze({

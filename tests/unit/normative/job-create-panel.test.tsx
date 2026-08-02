@@ -139,6 +139,28 @@ describe("JobCreatePanel", () => {
     expect(onSpecificationChange).toHaveBeenCalledWith("Updated input");
   });
 
+  it("emits edits for a rejected submission", () => {
+    const onDescriptionChange = vi.fn();
+    const onSpecificationChange = vi.fn();
+    const rejected: JobCreateWorkflow = {
+      tag: "rejected",
+      attempt: ATTEMPT,
+      rejection: { httpStatus: 409, title: "Conflict" }
+    };
+    render(<JobCreatePanel
+      model={model(rejected)}
+      actions={actions({ onDescriptionChange, onSpecificationChange })}
+    />);
+    fireEvent.change(screen.getByLabelText("Job description"), {
+      target: { value: "Revised description" }
+    });
+    fireEvent.change(screen.getByLabelText("Analysis input"), {
+      target: { value: "Revised input" }
+    });
+    expect(onDescriptionChange).toHaveBeenCalledWith("Revised description");
+    expect(onSpecificationChange).toHaveBeenCalledWith("Revised input");
+  });
+
   it("admits only the ready Create Job command", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
