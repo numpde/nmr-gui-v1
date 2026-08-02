@@ -1,0 +1,116 @@
+// @vitest-environment jsdom
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  importClientSigningJson
+} from "../../../src/auth/client-signing-credential";
+import type {
+  RememberedSigningCredentialSnapshot,
+  RememberedSigningCredentialStore
+} from "../../../src/auth/remembered-signing-credential";
+import {
+  useCredentialPersistence
+} from "../../../src/features/workspace/credential-persistence";
+import {
+  CLIENT_SIGNING_JSON
+} from "../helpers/client-signing-credential";
+
+const API_ORIGIN = "https://api.example.test";
+
+describe("credential persistence", () => {
+  it("distinguishes a stored credential rejected by session admission", async () => {
+    const credential = await importClientSigningJson(CLIENT_SIGNING_JSON);
+    const store = fixedStore({
+      revision: 1,
+      remembered: { apiOrigin: API_ORIGIN, credential }
+    });
+    const { result } = renderHook(() => useCredentialPersistence({
+      apiOrigin: API_ORIGIN,
+      credential: null,
+      store,
+      onRestore: () => false
+    }));
+
+    await waitFor(() => expect(result.current.state.status)
+      .toBe("remembered-not-loaded"));
+    expect(result.current.remembered).toBe(false);
+    expect(result.current.browserValueRemembered).toBe(true);
+  });
+
+  it("projects checking immediately when the rendered origin changes", async () => {
+    const initial = fixedStore({ revision: 0, remembered: null });
+    let resolveNextRead!: (
+      snapshot: RememberedSigningCredentialSnapshot
+    ) => void;
+    const { result, rerender } = renderHook(
+      ({ apiOrigin }) => useCredentialPersistence({
+        apiOrigin,
+        credential: null,
+        store: initial,
+        onRestore: () => false
+      }),
+      { initialProps: { apiOrigin: API_ORIGIN } }
+    );
+    await waitFor(() => expect(result.current.state.status)
+      .toBe("session-only"));
+    initial.read.mockImplementationOnce(() => new Promise((resolve) => {
+      resolveNextRead = resolve;
+    }));
+
+    rerender({ apiOrigin: "https://other-api.example.test" });
+
+    expect(result.current.state.status).toBe("checking");
+    await waitFor(() => expect(initial.read).toHaveBeenCalledTimes(2));
+    act(() => resolveNextRead({ revision: 0, remembered: null }));
+    await waitFor(() => expect(result.current.state.status)
+      .toBe("session-only"));
+  });
+
+  it("uses the revision learned by a superseded serialized read", async () => {
+    const credential = await importClientSigningJson(CLIENT_SIGNING_JSON);
+    let resolveRead!: (
+      snapshot: RememberedSigningCredentialSnapshot
+    ) => void;
+    const replace = vi.fn(async () => ({
+      kind: "replaced" as const,
+      snapshot: { revision: 2, remembered: null }
+    }));
+    const store = {
+      read: vi.fn(() => new Promise<RememberedSigningCredentialSnapshot>(
+        (resolve) => { resolveRead = resolve; }
+      )),
+      replace
+    } satisfies RememberedSigningCredentialStore;
+    const { result, rerender } = renderHook(
+      ({ current }) => useCredentialPersistence({
+        apiOrigin: API_ORIGIN,
+        credential: current,
+        store,
+        onRestore: () => false
+      }),
+      { initialProps: { current: null as typeof credential | null } }
+    );
+    await waitFor(() => expect(store.read).toHaveBeenCalledOnce());
+
+    act(() => result.current.supersedeRestore());
+    rerender({ current: credential });
+    const cleanup = result.current.keepSessionOnly(credential);
+    act(() => resolveRead({
+      revision: 1,
+      remembered: { apiOrigin: API_ORIGIN, credential }
+    }));
+    await act(async () => { await cleanup; });
+
+    expect(replace).toHaveBeenCalledWith(1, null);
+    await waitFor(() => expect(result.current.state.status)
+      .toBe("session-only"));
+  });
+});
+
+function fixedStore(snapshot: RememberedSigningCredentialSnapshot) {
+  return {
+    read: vi.fn(async () => snapshot),
+    replace: vi.fn()
+  } satisfies RememberedSigningCredentialStore;
+}
