@@ -40,16 +40,16 @@ function ProjectDirectory({
       {view.retainedFailure === null ? null : (
         <>
           <p role="alert">{view.retainedFailure.message}</p>
-          {view.retainedFailure.retryVisible ? (
+          {view.retainedFailure.retry === null ? null : (
             <button
               type="button"
               className="secondary-button"
-              disabled={view.retainedFailure.retryDisabled}
+              disabled={view.retainedFailure.retry.state === "disabled"}
               onClick={actions.onContinueProjects}
             >
               Retry project page
             </button>
-          ) : null}
+          )}
         </>
       )}
       <div className="field">
@@ -80,17 +80,17 @@ function ProjectDirectory({
           ))}
         </select>
       </div>
-      {view.continuation.visible ? (
+      {view.continuation === null ? null : (
         <button
           type="button"
           className="secondary-button"
           onClick={actions.onContinueProjects}
-          disabled={view.continuation.disabled}
-          aria-busy={view.continuation.busy}
+          disabled={view.continuation.state !== "ready"}
+          aria-busy={view.continuation.state === "busy"}
         >
           Load more projects
         </button>
-      ) : null}
+      )}
     </div>
   );
 }
@@ -160,7 +160,7 @@ function AnalysisKindDirectory({
             onClick={view.retainedFailure.retryAction === "refresh"
               ? actions.onRefreshAnalysisKinds
               : actions.onContinueAnalysisKinds}
-            disabled={view.retainedFailure.retryDisabled}
+            disabled={view.retainedFailure.retryState === "disabled"}
           >
             Retry analysis kinds
           </button>
@@ -194,17 +194,17 @@ function AnalysisKindDirectory({
           ))}
         </select>
       </div>
-      {view.continuation.visible ? (
+      {view.continuation === null ? null : (
         <button
           type="button"
           className="secondary-button"
           onClick={actions.onContinueAnalysisKinds}
-          disabled={view.continuation.disabled}
-          aria-busy={view.continuation.busy}
+          disabled={view.continuation.state !== "ready"}
+          aria-busy={view.continuation.state === "busy"}
         >
           Load more analysis kinds
         </button>
-      ) : null}
+      )}
     </div>
   );
 }
@@ -230,10 +230,10 @@ export function ProjectScopePanel({
             type="button"
             className="secondary-button"
             onClick={actions.onRefreshProjects}
-            disabled={model.projects.actionDisabled}
-            aria-busy={model.projects.actionBusy}
+            disabled={model.projects.action.state !== "ready"}
+            aria-busy={model.projects.action.state === "busy"}
           >
-            {model.projects.actionLabel}
+            {model.projects.action.label}
           </button>
         ) : null}
       </div>

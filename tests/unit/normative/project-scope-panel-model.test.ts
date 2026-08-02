@@ -92,9 +92,7 @@ describe("projectScopePanelModel", () => {
       mode: "interactive",
       projects: {
         kind: "idle",
-        actionLabel: "Load projects",
-        actionDisabled: false,
-        actionBusy: false
+        action: { label: "Load projects", state: "ready" }
       },
       analysisKinds: null
     });
@@ -109,9 +107,7 @@ describe("projectScopePanelModel", () => {
       projects: {
         kind: "loading",
         message: "Loading projects.",
-        actionLabel: "Refresh projects",
-        actionDisabled: true,
-        actionBusy: true
+        action: { label: "Refresh projects", state: "busy" }
       }
     });
     expect(projectScopePanelModel(input({
@@ -156,7 +152,7 @@ describe("projectScopePanelModel", () => {
         kind: "populated",
         options: [{ projectRef: ALPHA, label: ALPHA }],
         selectionDisabled: true,
-        continuation: { visible: true, disabled: true, busy: true }
+        continuation: { state: "busy" }
       }
     });
     expect(projectScopePanelModel(input({
@@ -174,10 +170,9 @@ describe("projectScopePanelModel", () => {
         kind: "populated",
         retainedFailure: {
           message: "Offline",
-          retryVisible: true,
-          retryDisabled: false
+          retry: { state: "ready" }
         },
-        continuation: { visible: true, disabled: false, busy: false }
+        continuation: { state: "ready" }
       }
     });
   });
@@ -274,9 +269,9 @@ describe("projectScopePanelModel", () => {
         retainedFailure: {
           message: "Offline",
           retryAction: "continue",
-          retryDisabled: false
+          retryState: "ready"
         },
-        continuation: { visible: true, disabled: false, busy: false }
+        continuation: { state: "ready" }
       }
     });
   });

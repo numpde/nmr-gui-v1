@@ -32,14 +32,12 @@ function interactiveModel(): ProjectScopePanelModel {
     mode: "interactive",
     projects: {
       kind: "populated",
-      actionLabel: "Refresh projects",
-      actionDisabled: false,
-      actionBusy: false,
+      action: { label: "Refresh projects", state: "ready" },
       selectedProjectRef: PROJECT,
       options: [{ projectRef: PROJECT, label: PROJECT }],
       selectionDisabled: false,
       retainedFailure: null,
-      continuation: { visible: true, disabled: false, busy: false }
+      continuation: { state: "ready" }
     },
     analysisKinds: {
       kind: "populated",
@@ -47,7 +45,7 @@ function interactiveModel(): ProjectScopePanelModel {
       options: [{ analysisKindRef: KIND, label: `Prediction (${KIND})` }],
       selectionDisabled: false,
       retainedFailure: null,
-      continuation: { visible: true, disabled: false, busy: false }
+      continuation: { state: "ready" }
     }
   };
 }
@@ -133,18 +131,15 @@ describe("ProjectScopePanel", () => {
       mode: "interactive",
       projects: {
         kind: "populated",
-        actionLabel: "Refresh projects",
-        actionDisabled: true,
-        actionBusy: false,
+        action: { label: "Refresh projects", state: "disabled" },
         selectedProjectRef: PROJECT,
         options: [{ projectRef: PROJECT, label: PROJECT }],
         selectionDisabled: true,
         retainedFailure: {
           message: "Project discovery failed (503): Unavailable",
-          retryVisible: true,
-          retryDisabled: false
+          retry: { state: "ready" }
         },
-        continuation: { visible: true, disabled: false, busy: false }
+        continuation: { state: "ready" }
       },
       analysisKinds: {
         kind: "populated",
@@ -154,9 +149,9 @@ describe("ProjectScopePanel", () => {
         retainedFailure: {
           message: "Analysis-kind discovery failed (503): Unavailable",
           retryAction: "refresh",
-          retryDisabled: false
+          retryState: "ready"
         },
-        continuation: { visible: true, disabled: true, busy: true }
+        continuation: { state: "busy" }
       }
     };
     render(<ProjectScopePanel
