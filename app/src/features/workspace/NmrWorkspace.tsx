@@ -134,58 +134,17 @@ import {
 } from "../../api/job-execution-attempt-list";
 import type { ApiRuntimeConfig } from "../../config/runtime-config";
 import {
-  DEVELOPER_REQUEST_HISTORY_LIMIT,
-  type DeveloperRequestHistoryEntry
-} from "../../diagnostics/developer-request-ledger";
-import {
   problemSummary
 } from "../../api/problem-response";
 import {
-  AnalysisResultsPanel,
-  type AnalysisResultsPanelProps
-} from "./AnalysisResultsPanel";
-import { analysisResultsPanelModel } from "./analysis-results-panel-model";
+  WorkspaceProjection,
+  type WorkspaceProjectionCommands,
+  type WorkspaceProjectionSnapshot
+} from "./WorkspaceProjection";
 import {
-  ExecutionAttemptsPanel,
-  type ExecutionAttemptsPanelProps
-} from "./ExecutionAttemptsPanel";
-import { executionAttemptsPanelModel } from "./execution-attempts-panel-model";
-import {
-  AnalysisProviderDirectoryPanel,
-  type AnalysisProviderDirectoryPanelProps
-} from "./AnalysisProviderDirectoryPanel";
-import {
-  analysisProviderDirectoryPanelModel
-} from "./analysis-provider-directory-panel-model";
-import {
-  JobListPanel,
-  type JobListPanelProps
-} from "./JobListPanel";
-import {
-  SelectedJobDetailsPanel,
-  type SelectedJobDetailsPanelProps
-} from "./SelectedJobDetailsPanel";
-import {
-  selectedJobDetailsPanelModel
-} from "./selected-job-details-panel-model";
-import {
-  JobCancellationPanel,
-  type JobCancellationPanelProps
-} from "./JobCancellationPanel";
-import {
-  jobCancellationPanelModel
-} from "./job-cancellation-panel-model";
-import {
-  jobListPanelModel,
   jobListRefreshView,
   type JobListRefreshBlockReason
 } from "./job-list-panel-model";
-import {
-  JobProviderSelectionPanel,
-  type JobProviderSelectionPanelProps
-} from "./JobProviderSelectionPanel";
-import { jobProviderSelectionPanelModel } from "./job-provider-selection-panel-model";
-import { RelativeTime } from "../RelativeTime";
 import {
   type AnalysisResultListReadTarget,
   analysisResultPageTarget,
@@ -224,13 +183,7 @@ import {
   type JobCreateObservationDecision
 } from "./job-create-observation";
 import {
-  JobCreatePanel,
-  type JobCreatePanelActions
-} from "./JobCreatePanel";
-import {
-  jobCreatePanelModel,
   jobCreateStartView,
-  type JobCreatePanelModel,
   type JobCreateStartBlockReason
 } from "./job-create-panel-model";
 import { useJobCreateController } from "./use-job-create-controller";
@@ -258,7 +211,6 @@ import {
   selectedJobRequestTarget,
   selectJobSnapshot,
   type SelectedJob,
-  type SelectedJobResourceSelection,
   type SelectedJobState
 } from "./selected-job-state";
 import { useJobDirectoryController } from "./use-job-directory-controller";
@@ -320,13 +272,6 @@ import {
 } from "./project-directory-controller";
 import { useProjectDirectoryController } from "./use-project-directory-controller";
 import {
-  ProjectScopePanel,
-  type ProjectScopePanelProps
-} from "./ProjectScopePanel";
-import {
-  projectScopePanelModel
-} from "./project-scope-panel-model";
-import {
   type SignedBodylessContext,
   type SignedRequestRun
 } from "./signed-request-runtime";
@@ -341,14 +286,11 @@ import {
   developerSnapshotFromJobProviderSelectionUpdateResult,
   developerSnapshotFromReadUpdate,
   developerSnapshotFromResult,
-  developerSnapshotHeading,
-  developerSnapshotText,
   freezeDeveloperSnapshot,
   developerRequestSnapshot,
   jobCreateRenderSecrets,
   jobListRenderSecrets,
   paginationRenderSecrets,
-  type DeveloperSnapshot,
   type JobCancellationDeveloperSnapshot,
   type JobCreateDeveloperSnapshot,
   type JobDescriptionUpdateDeveloperSnapshot,
@@ -380,11 +322,6 @@ type JobCreateStartAdmission =
       status: "blocked";
       reason: JobCreateStartBlockReason;
     };
-
-type JobCreatePanelPresentation = Readonly<{
-  model: JobCreatePanelModel;
-  actions: JobCreatePanelActions;
-}>;
 
 type JobDescriptionUpdateStartAdmission =
   | {
@@ -1534,15 +1471,23 @@ export function NmrWorkspace({
     });
   }
 
-  async function updateSelectedJobDescription(rawDescription: string) {
+  async function updateSelectedJobDescription(
+    selectedCandidate: SelectedJob,
+    updateCandidate: JobDescriptionUpdateStartCandidate,
+    rawDescription: string
+  ) {
+    if (
+      readSelectedJobState() !== selectedCandidate ||
+      readJobDescriptionUpdate() !== updateCandidate
+    ) return;
     const currentCredential = readCredentialSession();
     const admission = jobDescriptionUpdateStartAdmission({
       credential: currentCredential.credential,
       credentialImportOpen: readCredentialImportOpen(),
       scope: readCurrentJobScope(),
-      selectedJob: readSelectedJobState(),
+      selectedJob: selectedCandidate,
       jobList: readJobList(),
-      update: readJobDescriptionUpdate()
+      update: updateCandidate
     });
     if (admission.status === "blocked") return;
     const {
@@ -1551,6 +1496,10 @@ export function NmrWorkspace({
       selectedJob: selected,
       previousUpdate
     } = admission;
+    if (
+      admission.selectedJob !== selectedCandidate ||
+      admission.previousUpdate !== updateCandidate
+    ) return;
     const selectedJob = selected.snapshot;
     const retryAnchor = previousUpdate.status === "unconfirmed"
       ? previousUpdate
@@ -2877,23 +2826,27 @@ export function NmrWorkspace({
    * Hands the committed receipt to the selected-Job workflow only on request;
    * that established workflow then performs its normal detail and result reads.
    */
-  function openCommittedJob() {
-    const current = readJobCreate();
-    if (current.tag !== "committed") return;
+  function openCommittedJob(
+    candidate: Extract<JobCreateWorkflow, { tag: "committed" }>
+  ): boolean {
+    if (readJobCreate() !== candidate) return false;
     const scope = readCurrentProjectScope();
-    const snapshot = committedJobCreateSnapshot(current);
+    const snapshot = committedJobCreateSnapshot(candidate);
     if (
       scope === undefined ||
-      scope.projectRef !== current.response.projectRef ||
+      scope.projectRef !== candidate.response.projectRef ||
       snapshot === undefined
-    ) return;
+    ) return false;
     signedRequests.cancel("job-list");
-    applyJobDirectorySelection(
-      jobDirectoryController.selectCandidate(
-        selectJobSnapshot(scope, snapshot),
-        { resetList: true }
-      )
+    const change = jobDirectoryController.selectCandidate(
+      selectJobSnapshot(scope, snapshot),
+      { resetList: true }
     );
+    if (change === undefined) return false;
+    applyJobDirectorySelection(
+      change
+    );
+    return true;
   }
 
   function currentJobCreateObservationDecision(): JobCreateObservationDecision {
@@ -3169,46 +3122,61 @@ export function NmrWorkspace({
     currentProjectScope,
     currentAnalysisKindSelection
   );
-  const projectScopeModel = projectScopePanelModel({
-    projectDiscovery,
-    analysisKindDiscovery,
-    selectedProjectRef: projectRef,
-    selectedAnalysisKindRef: currentJobCreateDraft.analysisKindRef,
-    projectSelectionLocked:
-      !jobCreateCanChangeScope(jobCreate) ||
-      jobCancellationLocksProjectScope(jobCancellation) ||
-      jobDescriptionUpdateLocksContext(jobDescriptionUpdate) ||
-      jobProviderSelectionMutationLocksContext(jobProviderSelection),
-    analysisKindSelectionDisabled: !jobCreateCanEdit(jobCreate),
-    frozenRecoveryProjectRef:
-      (jobCreate.tag === "unconfirmed" || jobCreate.tag === "not-tracked") &&
-      projectRef === null
-        ? jobCreate.attempt.projectRef
-        : null
-  });
-  const projectScopePanel: ProjectScopePanelProps = {
-    model: projectScopeModel,
-    actions: {
-      onRefreshProjects: refreshProjects,
-      onContinueProjects: continueProjects,
-      onSelectProject: selectDiscoveredProjectRef,
-      onRefreshAnalysisKinds: refreshAnalysisKinds,
-      onContinueAnalysisKinds: continueAnalysisKinds,
-      onSelectAnalysisKind: selectAnalysisKindRef
-    }
-  };
-  const analysisProviderPanel: AnalysisProviderDirectoryPanelProps = {
-    model: analysisProviderDirectoryPanelModel({
+  const renderedJobCreateStart = jobCreateStartView(jobCreateStartAdmission({
+    workflow: jobCreate,
+    currentWorkflow: jobCreate,
+    credential,
+    credentialImportOpen,
+    apiOrigin: apiClient.origin,
+    projectLoading: projectDiscoveryRefreshRunning(projectDiscovery),
+    scope: currentProjectScope,
+    analysisKindSelectionAdmitted
+  }));
+  const descriptionUpdateDisabled = jobDescriptionUpdateStartAdmission({
+    credential,
+    credentialImportOpen,
+    scope: currentJobScope,
+    selectedJob: selectedJobState,
+    jobList,
+    update: jobDescriptionUpdate
+  }).status === "blocked";
+  const currentDescriptionTarget = jobDescriptionUpdateTarget(currentJobScope);
+  const workspaceProjectionSnapshot: WorkspaceProjectionSnapshot = {
+    signingReadiness,
+    projectScope: {
+      projectDiscovery,
+      analysisKindDiscovery,
+      selectedProjectRef: projectRef,
+      selectedAnalysisKindRef: currentJobCreateDraft.analysisKindRef,
+      projectSelectionLocked:
+        !jobCreateCanChangeScope(jobCreate) ||
+        jobCancellationLocksProjectScope(jobCancellation) ||
+        jobDescriptionUpdateLocksContext(jobDescriptionUpdate) ||
+        jobProviderSelectionMutationLocksContext(jobProviderSelection),
+      analysisKindSelectionDisabled: !jobCreateCanEdit(jobCreate),
+      frozenRecoveryProjectRef:
+        (jobCreate.tag === "unconfirmed" || jobCreate.tag === "not-tracked") &&
+        projectRef === null
+          ? jobCreate.attempt.projectRef
+          : null
+    },
+    jobCreate: {
+      workflow: jobCreate,
+      retry: jobCreateRetry,
+      observation: jobCreateObservation,
+      observationDecision: jobCreateObservationAdmission,
+      start: renderedJobCreateStart,
+      selectedProjectRef: projectRef,
+      currentProjectRef: currentProjectScope?.projectRef ?? null,
+      apiOrigin: apiClient.origin,
+      currentPrincipalRef: credential?.principalRef ?? null,
+      credentialImportOpen
+    },
+    analysisProvider: {
       state: analysisProviderDiscovery,
       currentScope: currentAnalysisProviderScope
-    }),
-    actions: {
-      onRefresh: refreshAnalysisProviders,
-      onContinue: continueAnalysisProviders
-    }
-  };
-  const jobListPanel: JobListPanelProps = {
-    model: jobListPanelModel({
+    },
+    jobList: {
       state: jobList,
       currentScope: currentProjectScope,
       selectedJobRef: selectedJobState?.target.selection ?? null,
@@ -3221,301 +3189,116 @@ export function NmrWorkspace({
         jobDescriptionUpdate,
         currentProjectScope
       ))
-    }),
-    actions: {
-      onRefresh: refreshJobs,
-      onContinue: continueJobs,
-      onSelect: selectRetainedJobRef
-    }
-  };
-  const renderedJobCreateStart = jobCreateStartView(jobCreateStartAdmission({
-    workflow: jobCreate,
-    currentWorkflow: jobCreate,
-    credential,
-    credentialImportOpen,
-    apiOrigin: apiClient.origin,
-    projectLoading: projectDiscoveryRefreshRunning(projectDiscovery),
-    scope: currentProjectScope,
-    analysisKindSelectionAdmitted
-  }));
-  const jobCreateModel = jobCreatePanelModel({
-    workflow: jobCreate,
-    retry: jobCreateRetry,
-    observation: jobCreateObservation,
-    observationDecision: jobCreateObservationAdmission,
-    start: renderedJobCreateStart,
-    selectedProjectRef: projectRef,
-    currentProjectRef: currentProjectScope?.projectRef ?? null,
-    apiOrigin: apiClient.origin,
-    currentPrincipalRef: credential?.principalRef ?? null,
-    credentialImportOpen
-  });
-  const jobCreatePanel: JobCreatePanelPresentation = {
-    model: jobCreateModel,
-    actions: {
-      onDescriptionChange: (description) => {
-        if (jobCreate.tag === "editing" || jobCreate.tag === "rejected") {
-          updateJobCreateDescription(jobCreate, description);
-        }
-      },
-      onSpecificationChange: (specification) => {
-        if (jobCreate.tag === "editing" || jobCreate.tag === "rejected") {
-          updateJobCreateSpecification(jobCreate, specification);
-        }
-      },
-      onRetrySameSubmission: () => {
-        if (jobCreate.tag === "rejected" || jobCreate.tag === "unconfirmed") {
-          retrySameJobSubmission(jobCreate);
-        }
-      },
-      onCheckReference: () => {
-        void checkJobCreateReference(jobCreateObservationAdmission);
-      },
-      onCancelPreparation: () => {
-        if (jobCreate.tag === "signing") cancelJobCreatePreparation(jobCreate);
-      },
-      onStopWaiting: () => {
-        if (jobCreate.tag === "awaiting-confirmation") stopWaitingForJobSubmission(jobCreate);
-      },
-      onStopTracking: () => {
-        if (jobCreate.tag === "unconfirmed") stopTrackingJobSubmission(jobCreate);
-      },
-      onResumeTracking: () => {
-        if (jobCreate.tag === "not-tracked") resumeTrackingJobSubmission(jobCreate);
-      },
-      onStartDifferentSubmission: () => {
-        if (jobCreate.tag === "not-tracked" || jobCreate.tag === "collision") {
-          startDifferentJobSubmission(jobCreate);
-        }
-      },
-      onStartNewSubmission: () => {
-        if (jobCreate.tag === "committed" || jobCreate.tag === "observed") {
-          startNewJobSubmission(jobCreate);
-        }
-      },
-      onOpenCreatedJob: openCommittedJob,
-      onSubmit: () => submitJobCreate(jobCreate)
-    }
-  };
-  const descriptionUpdateDisabled = jobDescriptionUpdateStartAdmission({
-    credential,
-    credentialImportOpen,
-    scope: currentJobScope,
-    selectedJob: selectedJobState,
-    jobList,
-    update: jobDescriptionUpdate
-  }).status === "blocked";
-  const currentDescriptionTarget = jobDescriptionUpdateTarget(currentJobScope);
-  const renderedDescriptionUpdate = jobDescriptionUpdate;
-  const jobScopedPanels = () => {
-    const selectedJobDetailsPanel: SelectedJobDetailsPanelProps = {
-      model: selectedJobDetailsPanelModel({
+    },
+    jobScoped: {
       selectedJob: selectedJobState,
-      detailRead: selectedJobRead,
-      descriptionUpdate: renderedDescriptionUpdate,
+      selectedJobRead: selectedJobRead,
+      descriptionUpdate: jobDescriptionUpdate,
       descriptionTarget: currentDescriptionTarget,
-      descriptionUpdateBlocked: descriptionUpdateDisabled
-    }),
-    actions: {
-      onSaveDescription: (description) => {
-        void updateSelectedJobDescription(description);
+      descriptionUpdateBlocked: descriptionUpdateDisabled,
+      currentJobScope,
+      cancellation: {
+        state: jobCancellation,
+        beginAvailable: cancellationTarget !== undefined,
+        confirmationAllowed: cancellationConfirmable,
+        retryBlock: cancellationRetryBlock,
+        observation: cancellationObservation,
+        currentApiOrigin: apiClient.origin,
+        currentPrincipalRef: credential?.principalRef ?? null,
+        credentialImportOpen
       },
-      onCancelDescriptionPreparation: () => {
-        if (renderedDescriptionUpdate.status === "preparing") {
-          cancelDescriptionUpdatePreparation(renderedDescriptionUpdate);
-        }
-      },
-      onPauseDescriptionRecovery: () => {
-        if (renderedDescriptionUpdate.status === "unconfirmed") {
-          stopTrackingDescriptionUpdate(renderedDescriptionUpdate);
-        }
-      },
-      onResumeDescriptionRecovery: () => {
-        if (renderedDescriptionUpdate.status === "not-tracked") {
-          resumeTrackingDescriptionUpdate(renderedDescriptionUpdate);
-        }
-      },
-      onDiscardDescriptionRecovery: () => {
-        if (renderedDescriptionUpdate.status === "not-tracked") {
-          discardDescriptionUpdateRecovery(renderedDescriptionUpdate);
-        }
-      },
-      onReadSpecification: () => {
-        const selected = readSelectedJobState();
-        if (selected !== undefined) void readSelectedJobDetails(selected);
-      }
-      }
-    };
-    const renderedCancellation = jobCancellation;
-    const renderedCancellationTarget = cancellationTarget;
-    const jobCancellationPanel: JobCancellationPanelProps = {
-      model: jobCancellationPanelModel({
-      selectedJob: selectedJobState,
-      state: renderedCancellation,
-      beginAvailable: renderedCancellationTarget !== undefined,
-      confirmationAllowed: cancellationConfirmable,
-      retryBlock: cancellationRetryBlock,
-      observation: cancellationObservation,
-      currentApiOrigin: apiClient.origin,
-      currentPrincipalRef: credential?.principalRef ?? null,
-      credentialImportOpen
-    }),
-      actions: {
-      onBegin: () => {
-        if (renderedCancellationTarget !== undefined) {
-          return beginJobCancellation(renderedCancellationTarget);
-        }
-        return false;
-      },
-      onKeep: () => {
-        if (renderedCancellation.status === "confirming") {
-          return keepSelectedJob(renderedCancellation);
-        }
-        return false;
-      },
-      onConfirm: () => {
-        if (renderedCancellation.status === "confirming") {
-          return confirmJobCancellation(renderedCancellation);
-        }
-        return false;
-      },
-      onRetry: () => {
-        if (renderedCancellation.status === "unconfirmed") {
-          return retryJobCancellation(renderedCancellation);
-        }
-        return false;
-      },
-      onCancelPreparation: () => {
-        if (renderedCancellation.status === "preparing") {
-          return cancelJobCancellationPreparation(renderedCancellation);
-        }
-        return false;
-      },
-      onStopWaiting: () => {
-        if (renderedCancellation.status === "running") {
-          return stopWaitingForJobCancellation(renderedCancellation);
-        }
-        return false;
-      },
-      onPauseRecovery: () => {
-        if (renderedCancellation.status === "unconfirmed") {
-          return stopTrackingJobCancellation(renderedCancellation);
-        }
-        return false;
-      },
-      onDiscardReceiptRecovery: () => {
-        if (renderedCancellation.status === "unconfirmed") {
-          return acceptCancelledJobWithoutReceipt(renderedCancellation);
-        }
-        return false;
-      },
-      onResumeRecovery: () => {
-        if (renderedCancellation.status === "not-tracked") {
-          return resumeTrackingJobCancellation(renderedCancellation);
-        }
-        return false;
-      },
-      onDiscardRecovery: () => {
-        if (renderedCancellation.status === "not-tracked") {
-          return jobCancellationController.discardRecovery(
-            renderedCancellation
-          ) !== undefined;
-        }
-        return false;
-      }
-      }
-    };
-    const renderedProviderSelection = jobProviderSelection;
-    const selectedJobResourceSelection: SelectedJobResourceSelection =
-      selectedJobState?.observation === "conflicted"
-        ? { identityConflictJobRef: selectedJobState.target.selection }
-        : currentJobScope === undefined
-          ? {}
-          : { currentJobScope };
-    const jobProviderSelectionPanel: JobProviderSelectionPanelProps = {
-      model: jobProviderSelectionPanelModel({
+      cancellationTarget,
+      cancellationState: jobCancellation,
+      providerSelection: {
         state: jobProviderSelectionState,
-        selection: selectedJobResourceSelection,
-        availableProviders: currentAnalysisProviderScope === undefined ||
-            selectedJobState === undefined ||
-            selectedJobState.snapshot.analysisKindRef !== currentAnalysisProviderScope.analysisKindRef
-          ? []
-          : analysisProviderController.itemsForScope(currentAnalysisProviderScope)
-      }),
-      actions: {
-        onRead: () => { void readSelectedJobProviderSelection(); },
-        onBeginEdit: () => {
-          if (renderedProviderSelection.status === "ready" ||
-              renderedProviderSelection.status === "committed" ||
-              renderedProviderSelection.status === "rejected" ||
-              renderedProviderSelection.status === "observed") {
-            beginSelectedJobProviderSelectionEdit(renderedProviderSelection);
-          }
-        },
-        onToggleProvider: (providerRef, selected) => {
-          if (renderedProviderSelection.status !== "draft") return;
-          const next = selected
-            ? [...renderedProviderSelection.draftProviderRefs, providerRef]
-            : renderedProviderSelection.draftProviderRefs.filter((ref) => ref !== providerRef);
-          setSelectedJobProviderSelectionDraft(renderedProviderSelection, next);
-        },
-        onClearDraft: () => {
-          if (renderedProviderSelection.status === "draft") {
-            setSelectedJobProviderSelectionDraft(renderedProviderSelection, []);
-          }
-        },
-        onPreview: () => {
-          if (renderedProviderSelection.status === "draft") {
-            previewSelectedJobProviderSelection(renderedProviderSelection);
-          }
-        },
-        onCancelEdit: () => {
-          if (renderedProviderSelection.status === "draft" ||
-              renderedProviderSelection.status === "preview-replace" ||
-              renderedProviderSelection.status === "preview-clear" ||
-              renderedProviderSelection.status === "preparation-failed") {
-            cancelSelectedJobProviderSelectionEdit(renderedProviderSelection);
-          }
-        },
-        onConfirm: () => {
-          if (renderedProviderSelection.status === "preview-replace" ||
-              renderedProviderSelection.status === "preview-clear") {
-            confirmSelectedJobProviderSelection(renderedProviderSelection);
-          }
-        }
-      }
-    };
-    const executionAttemptsPanel: ExecutionAttemptsPanelProps = {
-      model: executionAttemptsPanelModel({
-        state: executionAttempts,
-        selection: selectedJobResourceSelection
-      }),
-      actions: {
-        onRefresh: refreshExecutionAttempts,
-        onContinue: continueExecutionAttempts
-      }
-    };
-    const analysisResultsPanel: AnalysisResultsPanelProps = {
-      model: analysisResultsPanelModel({
-        state: analysisResultState,
-        selection: selectedJobResourceSelection
-      }),
-      actions: {
-        onRefresh: refreshAnalysisResults,
-        onContinue: continueAnalysisResults,
-        onOpen: (analysisResultRef) => {
-          void openAnalysisResultRef(analysisResultRef);
-        },
-        onRetryRead: retrySelectedAnalysisResult
-      }
-    };
-    return Object.freeze({
-      selectedJobDetailsPanel,
-      jobCancellationPanel,
-      jobProviderSelectionPanel,
-      executionAttemptsPanel,
-      analysisResultsPanel
-    });
+        availableProviders:
+          currentAnalysisProviderScope === undefined ||
+          selectedJobState === undefined ||
+          selectedJobState.snapshot.analysisKindRef !== currentAnalysisProviderScope.analysisKindRef
+            ? []
+            : analysisProviderController.itemsForScope(currentAnalysisProviderScope)
+      },
+      executionAttempts,
+      analysisResults: analysisResultState
+    },
+    developerRequestHistory
+  };
+  const workspaceProjectionCommands: WorkspaceProjectionCommands = {
+    projectScope: {
+      refreshProjects,
+      continueProjects,
+      selectProject: selectDiscoveredProjectRef,
+      refreshAnalysisKinds,
+      continueAnalysisKinds,
+      selectAnalysisKind: selectAnalysisKindRef
+    },
+    analysisProvider: {
+      refresh: refreshAnalysisProviders,
+      continue: continueAnalysisProviders
+    },
+    jobList: {
+      refresh: refreshJobs,
+      continue: continueJobs,
+      select: selectRetainedJobRef
+    },
+    jobCreate: {
+      editDescription: updateJobCreateDescription,
+      editSpecification: updateJobCreateSpecification,
+      retry: retrySameJobSubmission,
+      checkReference: (candidate) => { void checkJobCreateReference(candidate); },
+      cancelPreparation: cancelJobCreatePreparation,
+      stopWaiting: stopWaitingForJobSubmission,
+      stopTracking: stopTrackingJobSubmission,
+      resumeTracking: resumeTrackingJobSubmission,
+      startDifferent: startDifferentJobSubmission,
+      startNew: startNewJobSubmission,
+      openCommitted: openCommittedJob,
+      submit: submitJobCreate
+    },
+    selectedJob: {
+      saveDescription: updateSelectedJobDescription,
+      cancelPreparation: cancelDescriptionUpdatePreparation,
+      pauseRecovery: stopTrackingDescriptionUpdate,
+      resumeRecovery: resumeTrackingDescriptionUpdate,
+      discardRecovery: discardDescriptionUpdateRecovery,
+      readSpecification: (candidate) => { void readSelectedJobDetails(candidate); }
+    },
+    cancellation: {
+      begin: beginJobCancellation,
+      keep: keepSelectedJob,
+      confirm: confirmJobCancellation,
+      retry: retryJobCancellation,
+      cancelPreparation: cancelJobCancellationPreparation,
+      stopWaiting: stopWaitingForJobCancellation,
+      pause: stopTrackingJobCancellation,
+      discardReceipt: acceptCancelledJobWithoutReceipt,
+      resume: resumeTrackingJobCancellation,
+      discard: (candidate) => jobCancellationController.discardRecovery(candidate) !== undefined
+    },
+    providerSelection: {
+      read: () => { void readSelectedJobProviderSelection(); },
+      beginEdit: beginSelectedJobProviderSelectionEdit,
+      toggle: (candidate, providerRef, selected) => {
+        const next = selected
+          ? [...candidate.draftProviderRefs, providerRef]
+          : candidate.draftProviderRefs.filter((ref) => ref !== providerRef);
+        setSelectedJobProviderSelectionDraft(candidate, next);
+      },
+      clear: (candidate) => setSelectedJobProviderSelectionDraft(candidate, []),
+      preview: previewSelectedJobProviderSelection,
+      cancel: cancelSelectedJobProviderSelectionEdit,
+      confirm: confirmSelectedJobProviderSelection
+    },
+    executionAttempts: {
+      refresh: refreshExecutionAttempts,
+      continue: continueExecutionAttempts
+    },
+    analysisResults: {
+      refresh: refreshAnalysisResults,
+      continue: continueAnalysisResults,
+      open: (analysisResultRef) => { void openAnalysisResultRef(analysisResultRef); },
+      retryRead: retrySelectedAnalysisResult
+    }
   };
   return (
     <div className="workspace-sections">
@@ -3555,155 +3338,12 @@ export function NmrWorkspace({
         label="Workspace controls"
         retryLabel="Try again"
       >
-        <WorkspaceControls
-        signingReadiness={signingReadiness}
-        projectScopePanel={projectScopePanel}
-        analysisProviderPanel={analysisProviderPanel}
-        jobListPanel={jobListPanel}
-        jobScopedPanels={jobScopedPanels}
-        jobCreatePanel={jobCreatePanel}
-        developerRequestHistory={developerRequestHistory}
+        <WorkspaceProjection
+          snapshot={workspaceProjectionSnapshot}
+          commands={workspaceProjectionCommands}
         />
       </FeatureErrorBoundary>
     </div>
-  );
-}
-
-function WorkspaceControls({
-  signingReadiness,
-  projectScopePanel,
-  analysisProviderPanel,
-  jobListPanel,
-  jobScopedPanels,
-  jobCreatePanel,
-  developerRequestHistory
-}: {
-  signingReadiness: SigningReadiness;
-  projectScopePanel: ProjectScopePanelProps;
-  analysisProviderPanel: AnalysisProviderDirectoryPanelProps;
-  jobListPanel: JobListPanelProps;
-  jobScopedPanels: () => Readonly<{
-    selectedJobDetailsPanel: SelectedJobDetailsPanelProps;
-    jobCancellationPanel: JobCancellationPanelProps;
-    jobProviderSelectionPanel: JobProviderSelectionPanelProps;
-    executionAttemptsPanel: ExecutionAttemptsPanelProps;
-    analysisResultsPanel: AnalysisResultsPanelProps;
-  }>;
-  jobCreatePanel: JobCreatePanelPresentation;
-  developerRequestHistory: readonly DeveloperRequestHistoryEntry<DeveloperSnapshot>[];
-}) {
-  const latestDeveloperRequest = developerRequestHistory[0];
-  const earlierDeveloperRequests = developerRequestHistory.slice(1);
-
-  if (signingReadiness === "credential-required") {
-    return null;
-  }
-
-  if (signingReadiness === "https-required") {
-    return <p role="alert">Signed requests require an HTTPS API origin.</p>;
-  }
-
-  const {
-    selectedJobDetailsPanel,
-    jobCancellationPanel,
-    jobProviderSelectionPanel,
-    executionAttemptsPanel,
-    analysisResultsPanel
-  } = jobScopedPanels();
-  return (
-    <>
-      <ProjectScopePanel
-        model={projectScopePanel.model}
-        actions={projectScopePanel.actions}
-      />
-      <JobCreatePanel
-        model={jobCreatePanel.model}
-        actions={jobCreatePanel.actions}
-      />
-      <AnalysisProviderDirectoryPanel
-        model={analysisProviderPanel.model}
-        actions={analysisProviderPanel.actions}
-      />
-      <JobListPanel model={jobListPanel.model} actions={jobListPanel.actions} />
-      <section className="workspace-panel" aria-label="Selected Job">
-        <SelectedJobDetailsPanel
-          model={selectedJobDetailsPanel.model}
-          actions={selectedJobDetailsPanel.actions}
-        />
-        <JobCancellationPanel
-          model={jobCancellationPanel.model}
-          actions={jobCancellationPanel.actions}
-        />
-      </section>
-      <JobProviderSelectionPanel
-        model={jobProviderSelectionPanel.model}
-        actions={jobProviderSelectionPanel.actions}
-      />
-      <ExecutionAttemptsPanel
-        model={executionAttemptsPanel.model}
-        actions={executionAttemptsPanel.actions}
-      />
-      <AnalysisResultsPanel
-        model={analysisResultsPanel.model}
-        actions={analysisResultsPanel.actions}
-      />
-      <details className="developer-panel">
-        <summary>Developer details</summary>
-        <div className="developer-panel-body">
-          <div className="developer-panel-explanation">
-            <p>
-              Up to {DEVELOPER_REQUEST_HISTORY_LIMIT} redacted signed-request records
-              are retained in this tab; request and response bodies are excluded.
-            </p>
-          </div>
-          <label className="preview-block">
-            <span>
-              Latest request and response details
-              {latestDeveloperRequest === undefined ? null : (
-                <> · <RelativeTime timestamp={latestDeveloperRequest.startedAt} /></>
-              )}
-            </span>
-            <textarea
-              readOnly
-              aria-label="Request and response details"
-              value={developerSnapshotText(latestDeveloperRequest?.snapshot ?? null)}
-            />
-          </label>
-          <section
-            className="developer-request-section"
-            aria-labelledby="developer-request-history-heading"
-          >
-            <div className="developer-request-heading">
-              <h3 id="developer-request-history-heading">Request history</h3>
-              <span>
-                {developerRequestHistory.length} / {DEVELOPER_REQUEST_HISTORY_LIMIT} retained
-              </span>
-            </div>
-            <div className="developer-request-history">
-              {earlierDeveloperRequests.length === 0 ? (
-                <p className="developer-history-empty">
-                  {developerRequestHistory.length === 0
-                    ? "No signed request attempts are retained."
-                    : "The latest request above is the only retained request."}
-                </p>
-              ) : earlierDeveloperRequests.map((entry, index) => (
-                <label className="preview-block" key={entry.requestRunId}>
-                  <span>
-                    {developerSnapshotHeading(entry.snapshot)} ·{" "}
-                    <RelativeTime timestamp={entry.startedAt} />
-                  </span>
-                  <textarea
-                    readOnly
-                    aria-label={`Earlier request and response details ${index + 1}`}
-                    value={developerSnapshotText(entry.snapshot)}
-                  />
-                </label>
-              ))}
-            </div>
-          </section>
-        </div>
-      </details>
-    </>
   );
 }
 

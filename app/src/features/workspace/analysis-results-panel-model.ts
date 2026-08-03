@@ -8,6 +8,7 @@ import type { Sha256Fingerprint } from "../../api/sha256-fingerprint";
 import type { SelectedJobResourceSelection } from "./selected-job-state";
 import {
   analysisResultPageTarget,
+  analysisResultReadTarget,
   analysisResultReadRequestScope,
   analysisResultReadRetryTarget,
   analysisResultRequestScope,
@@ -136,10 +137,12 @@ function readView(
   return freeze({ kind: "success" as const, source: resultPresentationSource(read.response) });
 }
 
-export function analysisResultsPanelModel(input: Readonly<{
+export type AnalysisResultsPanelModelInput = Readonly<{
   state: AnalysisResultControllerState;
   selection: SelectedJobResourceSelection;
-}>): AnalysisResultsPanelModel {
+}>;
+
+export function analysisResultsPanelModel(input: AnalysisResultsPanelModelInput): AnalysisResultsPanelModel {
   const context = contextForSelection(input.selection);
   const currentScope = input.selection.currentJobScope;
   const listScope = analysisResultRequestScope(input.state.list);
@@ -160,12 +163,10 @@ export function analysisResultsPanelModel(input: Readonly<{
   if (visibleList.status === "idle") {
     return freeze({ context, header, body: freeze({ kind: "idle" as const }), resultRead });
   }
-  const listOpeningDisabled = visibleList.status === "running" &&
-      visibleList.loadingCursor === undefined ||
-    visibleList.status === "error" && visibleList.cause !== "request-failure" ||
-    resultRead.kind === "running" ||
-    currentScope === undefined;
-  const items = freeze(visibleList.results.map((item) => itemView(item, listOpeningDisabled)));
+  const items = freeze(visibleList.results.map((item) => {
+    const target = analysisResultReadTarget(visibleList, item);
+    return itemView(item, target === undefined || resultRead.kind === "running");
+  }));
   const pageAvailable = listCurrent && analysisResultPageTarget(input.state.list) !== undefined;
   const failure = visibleList.status === "error"
     ? freeze({
