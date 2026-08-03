@@ -20,6 +20,7 @@ import {
   replaceJobProviderSelectionDraft,
   resetJobProviderSelectionForContext,
   returnToJobProviderSelectionPreview,
+  jobProviderSelectionRecovery,
   sameJobProviderSelectionResource,
   type JobProviderSelectionContextChange,
   type JobProviderSelectionUnconfirmed,
@@ -84,6 +85,20 @@ function validateInitialState(initial: JobProviderSelectionControllerState) {
       `Job provider selection cannot start with an active ${initial.workflow.status} workflow.`
     );
   }
+  if (initial.recovery !== null && jobProviderSelectionRecovery(initial.workflow) !== undefined) {
+    throw new Error(
+      "Job provider selection cannot retain recovery both in its workflow and controller state."
+    );
+  }
+}
+
+function validateState(state: JobProviderSelectionControllerState) {
+  if (state.recovery !== null && jobProviderSelectionRecovery(state.workflow) !== undefined) {
+    throw new Error(
+      "Job provider selection produced recovery in both its workflow and controller state."
+    );
+  }
+  return state;
 }
 
 export function createJobProviderSelectionController(
@@ -101,13 +116,14 @@ export function createJobProviderSelectionController(
     state.revise((current) => {
       const next = operation(current);
       result = next.result;
-      return next.state;
+      return validateState(next.state);
     });
     return result;
   };
 
   const beginRead = (scope: JobRequestScope) => reviseWorkflow<Reading>((current) => {
-    const retained = current.recovery;
+    const workflowRecovery = jobProviderSelectionRecovery(current.workflow) ?? null;
+    const retained = current.recovery ?? workflowRecovery;
     const readSource = retained !== null &&
         sameJobProviderSelectionResource(retained.scope, scope)
       ? retained
