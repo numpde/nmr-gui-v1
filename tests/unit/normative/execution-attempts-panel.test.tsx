@@ -8,7 +8,10 @@ import type {
   ExecutionAttemptRef
 } from "../../../src/api/job-execution-attempt-list";
 import { requireJobRef } from "../../../src/api/job-ref";
-import { ExecutionAttemptsPanel } from "../../../src/features/workspace/ExecutionAttemptsPanel";
+import { ExecutionAttemptsPanel as DetachedExecutionAttemptsPanel } from "../../../src/features/workspace/ExecutionAttemptsPanel";
+import { executionAttemptsPanelModel } from "../../../src/features/workspace/execution-attempts-panel-model";
+import { executionAttemptPageTarget } from "../../../src/features/workspace/execution-attempt-list-state";
+import type { ExecutionAttemptListState } from "../../../src/features/workspace/execution-attempt-list-state";
 import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
 import { principalRef, projectRef, providerRef } from "../helpers/public-api-refs";
 import { testExecutionAttemptListCursor } from "../helpers/list-cursor-token";
@@ -22,6 +25,34 @@ const SCOPE = {
 } satisfies JobRequestScope;
 
 afterEach(cleanup);
+
+function ExecutionAttemptsPanel(props: {
+  currentJobScope?: JobRequestScope | undefined;
+  identityConflictJobRef?: ReturnType<typeof requireJobRef>;
+  listState: ExecutionAttemptListState;
+  onRefresh: () => void;
+  onLoadMore: (target: unknown) => void;
+}) {
+  return (
+    <DetachedExecutionAttemptsPanel
+      model={executionAttemptsPanelModel({
+        state: props.listState,
+        selection: props.identityConflictJobRef !== undefined
+          ? { identityConflictJobRef: props.identityConflictJobRef }
+          : props.currentJobScope === undefined
+            ? {}
+            : { currentJobScope: props.currentJobScope }
+      })}
+      actions={{
+        onRefresh: props.onRefresh,
+        onContinue: () => {
+          const target = executionAttemptPageTarget(props.listState);
+          if (target !== undefined) props.onLoadMore(target);
+        }
+      }}
+    />
+  );
+}
 
 describe("ExecutionAttemptsPanel", () => {
   it("requires an explicit operator action for the initial read", async () => {

@@ -100,6 +100,16 @@ function readResult(overrides: Record<string, unknown> = {}) {
 }
 
 describe("AnalysisResult controller", () => {
+  it("admits a raw result reference from one current list snapshot", () => {
+    const controller = createAnalysisResultController(successfulState());
+    const attempt = controller.beginResultReadRef(scope, item.analysisResultRef);
+    expect(attempt).toBeDefined();
+    expect(Object.keys(attempt!)).toEqual(["item", "running"]);
+    expect(attempt?.item).toBe(item);
+    expect(controller.read().read).toBe(attempt?.running);
+    expect(controller.beginResultReadRef(scope, analysisResultRef(`analysis_result:sha256:${"d".repeat(64)}`))).toBeUndefined();
+  });
+
   it("starts a full refresh and clears the selected read atomically", () => {
     const controller = createAnalysisResultController(successfulState());
     const resultAttempt = controller.beginResultRead(scope, { scope, item })!;

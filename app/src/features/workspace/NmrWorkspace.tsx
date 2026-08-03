@@ -22,6 +22,7 @@ import {
   buildAuthenticationVerificationUrl
 } from "../../api/authentication-verification";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
+import type { AnalysisResultRef } from "../../api/analysis-result-ref";
 import { createApiClient } from "../../api/client";
 import type { PrincipalRef } from "../../api/principal-ref";
 import { assertSignedRequestApiOrigin } from "../../api/signed-fetch-transport";
@@ -139,8 +140,16 @@ import {
 import {
   problemSummary
 } from "../../api/problem-response";
-import { AnalysisResultsPanel } from "./AnalysisResultsPanel";
-import { ExecutionAttemptsPanel } from "./ExecutionAttemptsPanel";
+import {
+  AnalysisResultsPanel,
+  type AnalysisResultsPanelProps
+} from "./AnalysisResultsPanel";
+import { analysisResultsPanelModel } from "./analysis-results-panel-model";
+import {
+  ExecutionAttemptsPanel,
+  type ExecutionAttemptsPanelProps
+} from "./ExecutionAttemptsPanel";
+import { executionAttemptsPanelModel } from "./execution-attempts-panel-model";
 import {
   AnalysisProviderDirectoryPanel,
   type AnalysisProviderDirectoryPanelProps
@@ -179,15 +188,13 @@ import { jobProviderSelectionPanelModel } from "./job-provider-selection-panel-m
 import { RelativeTime } from "../RelativeTime";
 import {
   type AnalysisResultListReadTarget,
-  type AnalysisResultListState,
-  type AnalysisResultPageTarget,
-  type AnalysisResultReadTarget,
-  type AnalysisResultReadState
+  analysisResultPageTarget,
+  analysisResultReadRequestScope,
+  analysisResultReadRetryTarget
 } from "./analysis-result-state";
 import {
   type ExecutionAttemptListReadTarget,
-  type ExecutionAttemptListState,
-  type ExecutionAttemptPageTarget
+  executionAttemptPageTarget
 } from "./execution-attempt-list-state";
 import {
   committedJobCreateSnapshot,
@@ -529,10 +536,6 @@ export function NmrWorkspace({
     state: analysisResultState,
     controller: analysisResultController
   } = useAnalysisResultController();
-  const {
-    list: analysisResults,
-    read: analysisResultRead
-  } = analysisResultState;
   const {
     state: jobCreateState,
     controller: jobCreateController
@@ -2470,6 +2473,40 @@ export function NmrWorkspace({
     });
   }
 
+  function refreshExecutionAttempts() {
+    const scope = readCurrentJobScope();
+    if (scope !== undefined) {
+      void runExecutionAttemptListForSelectedJob(refreshTarget(scope));
+    }
+  }
+
+  function continueExecutionAttempts() {
+    const current = executionAttemptController.read();
+    const target = executionAttemptPageTarget(current);
+    if (target !== undefined) {
+      void runExecutionAttemptListForSelectedJob(target);
+      return;
+    }
+    if (current.status === "error" && current.retryCursor !== undefined) {
+      retryExecutionAttempts();
+    }
+  }
+
+  function retryExecutionAttempts() {
+    const current = executionAttemptController.read();
+    const target = executionAttemptPageTarget(current);
+    if (
+      current.status === "error" &&
+      current.cause === "request-failure" &&
+      current.retryCursor !== undefined &&
+      target !== undefined
+    ) {
+      void runExecutionAttemptListForSelectedJob(target);
+      return;
+    }
+    refreshExecutionAttempts();
+  }
+
   async function runAnalysisResultListForSelectedJob(
     target: AnalysisResultListReadTarget
   ) {
@@ -2548,7 +2585,29 @@ export function NmrWorkspace({
     });
   }
 
-  async function openAnalysisResult(candidate: AnalysisResultReadTarget) {
+  function refreshAnalysisResults() {
+    const scope = readCurrentJobScope();
+    if (scope !== undefined) {
+      void runAnalysisResultListForSelectedJob(refreshTarget(scope));
+    }
+  }
+
+  function continueAnalysisResults() {
+    const target = analysisResultPageTarget(analysisResultController.read().list);
+    if (target !== undefined) {
+      void runAnalysisResultListForSelectedJob(target);
+    }
+  }
+
+  function retrySelectedAnalysisResult() {
+    const current = analysisResultController.read();
+    const target = analysisResultReadRetryTarget(current.list, current.read);
+    if (target !== undefined) {
+      void openAnalysisResultRef(target.item.analysisResultRef);
+    }
+  }
+
+  async function openAnalysisResultRef(analysisResultRef: AnalysisResultRef) {
     const scope = readCurrentJobScope();
     if (scope === undefined) return;
     const currentCredential = readCredentialSession();
@@ -2557,11 +2616,15 @@ export function NmrWorkspace({
       !credentialCanSign(currentCredential.credential, currentApiClient.origin)
     ) return;
     const credential = currentCredential.credential;
-    const attempt = analysisResultController.beginResultRead(scope, candidate);
+    const attempt = analysisResultController.beginResultReadRef(scope, analysisResultRef);
     if (attempt === undefined) return;
     const request = signedRequests.begin("result-read");
     const { item } = attempt;
-    const jobRef = attempt.scope.jobRef;
+    const attemptScope = analysisResultReadRequestScope(attempt.running);
+    if (attemptScope === undefined) {
+      throw new Error("AnalysisResult read attempt lost its request scope.");
+    }
+    const jobRef = attemptScope.jobRef;
     const expected = {
       jobRef,
       analysisResultRef: item.analysisResultRef,
@@ -2582,7 +2645,7 @@ export function NmrWorkspace({
         return buildSignedBodylessContext<"GET">({
           credential,
           url,
-          expectedApiOrigin: attempt.scope.apiOrigin,
+          expectedApiOrigin: attemptScope.apiOrigin,
           ports,
           scopeSecrets: [
             jobRef,
@@ -2595,7 +2658,7 @@ export function NmrWorkspace({
       invoke: (signed, signal) => ports.runJobAnalysisResultRead(
         {
           signedRequest: signed.signedRequest,
-          expectedApiOrigin: attempt.scope.apiOrigin,
+          expectedApiOrigin: attemptScope.apiOrigin,
           signal
         },
         expected
@@ -3422,10 +3485,36 @@ export function NmrWorkspace({
         }
       }
     };
+    const executionAttemptsPanel: ExecutionAttemptsPanelProps = {
+      model: executionAttemptsPanelModel({
+        state: executionAttempts,
+        selection: selectedJobResourceSelection
+      }),
+      actions: {
+        onRefresh: refreshExecutionAttempts,
+        onContinue: continueExecutionAttempts
+      }
+    };
+    const analysisResultsPanel: AnalysisResultsPanelProps = {
+      model: analysisResultsPanelModel({
+        state: analysisResultState,
+        selection: selectedJobResourceSelection
+      }),
+      actions: {
+        onRefresh: refreshAnalysisResults,
+        onContinue: continueAnalysisResults,
+        onOpen: (analysisResultRef) => {
+          void openAnalysisResultRef(analysisResultRef);
+        },
+        onRetryRead: retrySelectedAnalysisResult
+      }
+    };
     return Object.freeze({
       selectedJobDetailsPanel,
       jobCancellationPanel,
-      jobProviderSelectionPanel
+      jobProviderSelectionPanel,
+      executionAttemptsPanel,
+      analysisResultsPanel
     });
   };
   return (
@@ -3468,34 +3557,12 @@ export function NmrWorkspace({
       >
         <WorkspaceControls
         signingReadiness={signingReadiness}
-        currentJobScope={currentJobScope}
         projectScopePanel={projectScopePanel}
         analysisProviderPanel={analysisProviderPanel}
         jobListPanel={jobListPanel}
-        selectedJobState={selectedJobState}
         jobScopedPanels={jobScopedPanels}
-        executionAttempts={executionAttempts}
-        analysisResults={analysisResults}
-        analysisResultRead={analysisResultRead}
         jobCreatePanel={jobCreatePanel}
         developerRequestHistory={developerRequestHistory}
-        onRefreshExecutionAttempts={() => {
-          if (currentJobScope !== undefined) {
-            void runExecutionAttemptListForSelectedJob(
-              refreshTarget(currentJobScope)
-            );
-          }
-        }}
-        onLoadMoreExecutionAttempts={(page) => {
-          void runExecutionAttemptListForSelectedJob(page);
-        }}
-        onRefreshResults={() => {
-          if (currentJobScope !== undefined) {
-            void runAnalysisResultListForSelectedJob(refreshTarget(currentJobScope));
-          }
-        }}
-        onLoadMoreResults={(page) => void runAnalysisResultListForSelectedJob(page)}
-        onOpenResult={(read) => void openAnalysisResult(read)}
         />
       </FeatureErrorBoundary>
     </div>
@@ -3504,44 +3571,26 @@ export function NmrWorkspace({
 
 function WorkspaceControls({
   signingReadiness,
-  currentJobScope,
   projectScopePanel,
   analysisProviderPanel,
   jobListPanel,
-  selectedJobState,
   jobScopedPanels,
-  executionAttempts,
-  analysisResults,
-  analysisResultRead,
   jobCreatePanel,
-  developerRequestHistory,
-  onRefreshExecutionAttempts,
-  onLoadMoreExecutionAttempts,
-  onRefreshResults,
-  onLoadMoreResults,
-  onOpenResult,
+  developerRequestHistory
 }: {
   signingReadiness: SigningReadiness;
-  currentJobScope: JobRequestScope | undefined;
   projectScopePanel: ProjectScopePanelProps;
   analysisProviderPanel: AnalysisProviderDirectoryPanelProps;
   jobListPanel: JobListPanelProps;
-  selectedJobState: SelectedJobState;
   jobScopedPanels: () => Readonly<{
     selectedJobDetailsPanel: SelectedJobDetailsPanelProps;
     jobCancellationPanel: JobCancellationPanelProps;
     jobProviderSelectionPanel: JobProviderSelectionPanelProps;
+    executionAttemptsPanel: ExecutionAttemptsPanelProps;
+    analysisResultsPanel: AnalysisResultsPanelProps;
   }>;
-  executionAttempts: ExecutionAttemptListState;
-  analysisResults: AnalysisResultListState;
-  analysisResultRead: AnalysisResultReadState;
   jobCreatePanel: JobCreatePanelPresentation;
   developerRequestHistory: readonly DeveloperRequestHistoryEntry<DeveloperSnapshot>[];
-  onRefreshExecutionAttempts: () => void;
-  onLoadMoreExecutionAttempts: (page: ExecutionAttemptPageTarget) => void;
-  onRefreshResults: () => void;
-  onLoadMoreResults: (page: AnalysisResultPageTarget) => void;
-  onOpenResult: (read: AnalysisResultReadTarget) => void;
 }) {
   const latestDeveloperRequest = developerRequestHistory[0];
   const earlierDeveloperRequests = developerRequestHistory.slice(1);
@@ -3557,14 +3606,10 @@ function WorkspaceControls({
   const {
     selectedJobDetailsPanel,
     jobCancellationPanel,
-    jobProviderSelectionPanel
+    jobProviderSelectionPanel,
+    executionAttemptsPanel,
+    analysisResultsPanel
   } = jobScopedPanels();
-  const selectedJobResourceSelection: SelectedJobResourceSelection =
-    selectedJobState?.observation === "conflicted"
-      ? { identityConflictJobRef: selectedJobState.target.selection }
-      : currentJobScope === undefined
-        ? {}
-        : { currentJobScope };
   return (
     <>
       <ProjectScopePanel
@@ -3595,18 +3640,12 @@ function WorkspaceControls({
         actions={jobProviderSelectionPanel.actions}
       />
       <ExecutionAttemptsPanel
-        {...selectedJobResourceSelection}
-        listState={executionAttempts}
-        onRefresh={onRefreshExecutionAttempts}
-        onLoadMore={onLoadMoreExecutionAttempts}
+        model={executionAttemptsPanel.model}
+        actions={executionAttemptsPanel.actions}
       />
       <AnalysisResultsPanel
-        {...selectedJobResourceSelection}
-        listState={analysisResults}
-        readState={analysisResultRead}
-        onRefresh={onRefreshResults}
-        onLoadMore={onLoadMoreResults}
-        onOpen={onOpenResult}
+        model={analysisResultsPanel.model}
+        actions={analysisResultsPanel.actions}
       />
       <details className="developer-panel">
         <summary>Developer details</summary>

@@ -25,8 +25,11 @@ import { testAnalysisResultListCursor } from "../helpers/list-cursor-token";
 import { testResultSchemaId } from "../helpers/result-schema-id";
 import { testCanonicalBase64 } from "../helpers/canonical-base64";
 import {
-  AnalysisResultsPanel
+  AnalysisResultsPanel as DetachedAnalysisResultsPanel
 } from "../../../src/features/workspace/AnalysisResultsPanel";
+import { analysisResultsPanelModel } from "../../../src/features/workspace/analysis-results-panel-model";
+import { analysisResultPageTarget, analysisResultReadRetryTarget, analysisResultReadTarget } from "../../../src/features/workspace/analysis-result-state";
+import { FeatureErrorBoundary } from "../../../src/ui/FeatureErrorBoundary";
 import {
   type AnalysisResultListState,
   type AnalysisResultReadState
@@ -84,6 +87,84 @@ const handlers = {
 
 let createdBlob: Blob | undefined;
 const revokeObjectUrl = vi.fn();
+
+function AnalysisResultsPanel(props: {
+  currentJobScope?: JobRequestScope | undefined;
+  listState: AnalysisResultListState;
+  readState: AnalysisResultReadState;
+  onRefresh: () => void;
+  onLoadMore: (target: unknown) => void;
+  onOpen: (target: unknown) => void;
+}) {
+  const { currentJobScope, listState, readState, onRefresh, onLoadMore, onOpen } = props;
+  return (
+    <FeatureErrorBoundary label="Result display">
+      <ProjectedAnalysisResultsPanel
+        currentJobScope={currentJobScope}
+        listState={listState}
+        readState={readState}
+        onRefresh={onRefresh}
+        onLoadMore={onLoadMore}
+        onOpen={onOpen}
+      />
+    </FeatureErrorBoundary>
+  );
+}
+
+function ProjectedAnalysisResultsPanel(props: Parameters<typeof AnalysisResultsPanel>[0]) {
+  const { currentJobScope, listState, readState, onRefresh, onLoadMore, onOpen } = props;
+  const selection = currentJobScope === undefined ? {} : { currentJobScope };
+  let model;
+  try {
+    model = analysisResultsPanelModel({
+      state: { list: listState, read: readState },
+      selection
+    });
+  } catch (error) {
+    if (readState.status !== "success") throw error;
+    const base = analysisResultsPanelModel({
+      state: { list: listState, read: { status: "idle" } },
+      selection
+    });
+    model = {
+      ...base,
+      resultRead: {
+        kind: "success" as const,
+        source: {
+          analysisResultRef: readState.response.analysisResultRef,
+          resultSchemaId: readState.response.resultSchemaId,
+          resultFingerprint: readState.response.resultFingerprint,
+          get canonicalResultBase64(): never {
+            throw error;
+          }
+        }
+      }
+    };
+  }
+  return (
+    <DetachedAnalysisResultsPanel
+      model={model}
+      actions={{
+        onRefresh,
+        onContinue: () => {
+          const target = analysisResultPageTarget(listState);
+          if (target !== undefined) onLoadMore(target);
+        },
+        onOpen: (analysisResultRef) => {
+          const item = listState.status === "idle"
+            ? undefined
+            : listState.results.find((candidate) => candidate.analysisResultRef === analysisResultRef);
+          const target = item === undefined ? undefined : analysisResultReadTarget(listState, item);
+          if (target !== undefined) onOpen(target);
+        },
+        onRetryRead: () => {
+          const target = analysisResultReadRetryTarget(listState, readState);
+          if (target !== undefined) onOpen(target);
+        }
+      }}
+    />
+  );
+}
 
 beforeEach(() => {
   loadSmilesDepictionFont.mockReset();

@@ -1,78 +1,46 @@
-/** Presents explicit operator controls and literal execution-attempt evidence. */
-import type { ExecutionAttemptListItem } from "../../api/job-execution-attempt-list";
 import { RelativeTime } from "../RelativeTime";
 import { AdmittedButton } from "../../ui/AdmittedButton";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
-import { sameJobRequestScope } from "./job-request-scope";
-import { stateSentence } from "./state-display";
-import {
-  executionAttemptPageTarget,
-  executionAttemptRequestScope,
-  type ExecutionAttemptListState,
-  type ExecutionAttemptPageTarget
-} from "./execution-attempt-list-state";
 import { PreviewFacts } from "./PreviewFacts";
-import type { SelectedJobResourceSelection } from "./selected-job-state";
+import type {
+  ExecutionAttemptItemView,
+  ExecutionAttemptsPanelModel
+} from "./execution-attempts-panel-model";
 
-type ExecutionAttemptsPanelProps = SelectedJobResourceSelection & {
-  listState: ExecutionAttemptListState;
+export type ExecutionAttemptsPanelActions = Readonly<{
   onRefresh: () => void;
-  onLoadMore: (target: ExecutionAttemptPageTarget) => void;
-};
+  onContinue: () => void;
+}>;
+
+export type ExecutionAttemptsPanelProps = Readonly<{
+  model: ExecutionAttemptsPanelModel;
+  actions: ExecutionAttemptsPanelActions;
+}>;
 
 export function ExecutionAttemptsPanel({
-  currentJobScope,
-  identityConflictJobRef,
-  listState,
-  onRefresh,
-  onLoadMore
+  model,
+  actions
 }: ExecutionAttemptsPanelProps) {
-  const selectedJobRef = currentJobScope?.jobRef ?? identityConflictJobRef ?? null;
-  const listScope = executionAttemptRequestScope(listState);
-  const listCurrent = currentJobScope !== undefined &&
-    listScope !== undefined &&
-    sameJobRequestScope(listScope, currentJobScope);
-  const visibleState: ExecutionAttemptListState = listCurrent
-    ? listState
-    : { status: "idle" };
-  const attempts = visibleState.status === "idle" ? [] : visibleState.attempts;
-  const currentPageTarget = listCurrent
-    ? executionAttemptPageTarget(listState)
-    : undefined;
-  const loadingRefresh = visibleState.status === "running" &&
-    visibleState.loadingCursor === undefined;
-  const nextCursor = visibleState.status === "success"
-    ? visibleState.nextCursor
-    : visibleState.status === "running"
-      ? visibleState.loadingCursor ?? null
-      : null;
-
+  const scopeMessage = model.context.kind === "identity-conflict"
+    ? <>Execution attempts are unavailable because identity details conflict for <strong>{model.context.jobRef}</strong>.</>
+    : model.context.kind === "no-job"
+      ? "No job selected."
+      : model.context.jobRef;
   return (
     <section className="workspace-panel" aria-label="Execution attempts">
       <div className="analysis-results-heading">
         <div>
           <h3>Execution attempts</h3>
-          <p id="execution-attempts-scope-status">
-            {identityConflictJobRef !== undefined
-              ? <>
-                  Execution attempts are unavailable because identity details
-                  conflict for <strong>{identityConflictJobRef}</strong>.
-                </>
-                : selectedJobRef === null
-                  ? "No job selected."
-                  : selectedJobRef}
-          </p>
+          <p id="execution-attempts-scope-status">{scopeMessage}</p>
         </div>
         <AdmittedButton
           className="secondary-button"
-          blocked={currentJobScope === undefined}
-          busy={loadingRefresh}
+          blocked={model.header.blocked}
+          busy={model.header.busy}
           aria-describedby="execution-attempts-scope-status"
-          onClick={onRefresh}
+          onClick={actions.onRefresh}
         >
-          {visibleState.status === "idle"
-            ? "Load execution attempts"
-            : "Refresh execution attempts"}
+          {model.header.actionLabel}
         </AdmittedButton>
       </div>
 
@@ -82,76 +50,46 @@ export function ExecutionAttemptsPanel({
         availability.
       </p>
 
-      {visibleState.status === "error" ? (
-        <div className="result-recovery">
-          <p className="message-error" role="alert">{visibleState.message}</p>
-          <button
-            type="button"
-            className="secondary-button"
-            disabled={!listCurrent}
-            onClick={() => {
-              if (!listCurrent) return;
-              if (
-                visibleState.cause === "request-failure" &&
-                visibleState.retryCursor !== undefined &&
-                currentPageTarget !== undefined
-              ) {
-                onLoadMore(currentPageTarget);
-                return;
-              }
-              onRefresh();
-            }}
-          >
-            {visibleState.cause === "request-failure" &&
-            visibleState.retryCursor !== undefined
-              ? "Retry loading attempts"
-              : "Load execution attempts again"}
-          </button>
-        </div>
-      ) : null}
-
-      {visibleState.status === "idle" ? null : (
+      {model.body.kind === "idle" ? null : (
         <>
-          {visibleState.status === "running" &&
-          visibleState.loadingCursor !== undefined ? (
-            <p role="status">
-              Loading more execution attempts. {attempts.length} already loaded.
-            </p>
-          ) : visibleState.status === "running" && attempts.length === 0 ? (
-            <p role="status">Loading execution attempts.</p>
-          ) : visibleState.status === "success" && attempts.length === 0 ? (
-            <p role="status">No execution attempts.</p>
-          ) : visibleState.status === "error" && attempts.length === 0 ? null : (
-            <p role="status">
-              {visibleState.status === "running"
-                ? `Refreshing execution attempts. ${attempts.length} previously loaded attempt${attempts.length === 1 ? " remains" : "s remain"} visible.`
-                : visibleState.status === "error"
-                  ? `${attempts.length} previously loaded execution attempt${attempts.length === 1 ? " remains" : "s remain"} visible.`
-                  : `${attempts.length} execution attempt${attempts.length === 1 ? "" : "s"}.`}
-            </p>
+          {model.body.failure === null ? null : (
+            <div className="result-recovery">
+              <p className="message-error" role="alert">{model.body.failure.message}</p>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={model.body.failure.disabled}
+                onClick={model.body.failure.command === "continue"
+                  ? actions.onContinue
+                  : actions.onRefresh}
+              >
+                {model.body.failure.label}
+              </button>
+            </div>
           )}
-          {attempts.length > 0 ? (
+          {model.body.statusMessage === null || model.body.statusMessage === ""
+            ? null
+            : <p role="status">{model.body.statusMessage}</p>}
+          {model.body.items.length > 0 ? (
             <ul className="analysis-result-list">
-              {attempts.map((attempt) => (
+              {model.body.items.map((attempt) => (
                 <li key={attempt.executionAttemptRef}>
                   <ExecutionAttemptSummary attempt={attempt} />
                 </li>
               ))}
             </ul>
           ) : null}
-          {nextCursor !== null ? (
+          {model.body.continuation === null ? null : (
             <button
               type="button"
               className="secondary-button"
-              disabled={currentPageTarget === undefined}
-              aria-busy={visibleState.status === "running"}
-              onClick={() => {
-                if (currentPageTarget !== undefined) onLoadMore(currentPageTarget);
-              }}
+              disabled={model.body.continuation.state === "busy"}
+              aria-busy={model.body.continuation.state === "busy"}
+              onClick={actions.onContinue}
             >
               Load more execution attempts
             </button>
-          ) : null}
+          )}
         </>
       )}
     </section>
@@ -161,57 +99,34 @@ export function ExecutionAttemptsPanel({
 function ExecutionAttemptSummary({
   attempt
 }: {
-  attempt: ExecutionAttemptListItem;
+  attempt: ExecutionAttemptItemView;
 }) {
   const facts = [
-    { label: "State", value: stateSentence(attempt.state) },
+    { label: "State", value: attempt.state },
     { label: "Provider", value: attempt.providerRef },
-    {
-      label: "Started",
-      value: <RelativeTime timestamp={attempt.startedAt} />
-    },
-    {
-      label: "Updated",
-      value: <RelativeTime timestamp={attempt.updatedAt} />
-    },
+    { label: "Started", value: <RelativeTime timestamp={attempt.startedAt} /> },
+    { label: "Updated", value: <RelativeTime timestamp={attempt.updatedAt} /> },
     {
       label: "Attempt reference",
-      value: <OpaqueIdentifier
-        value={attempt.executionAttemptRef}
-        label="execution attempt reference"
-      />
+      value: <OpaqueIdentifier value={attempt.executionAttemptRef} label="execution attempt reference" />
     },
-    ...(attempt.state === "in_progress"
-      ? attempt.providerCondition === null
-        ? [{ label: "Provider condition", value: "None reported" }]
-        : [
-            {
-              label: "Provider condition code",
-              value: <code>{attempt.providerCondition.code}</code>
-            },
-            {
-              label: "Condition accepted",
-              value: <RelativeTime timestamp={attempt.providerCondition.observedAt} />
-            }
+    ...(attempt.providerEvidence.kind === "none" && attempt.state.includes("In progress")
+      ? [{ label: "Provider condition", value: "None reported" }]
+      : attempt.providerEvidence.kind === "condition"
+        ? [
+            { label: "Provider condition code", value: <code>{attempt.providerEvidence.code}</code> },
+            { label: "Condition accepted", value: <RelativeTime timestamp={attempt.providerEvidence.observedAt} /> }
           ]
-      : []),
-    ...(attempt.state === "failed"
-      ? [
-          {
-            label: "Provider failure code",
-            value: <code>{attempt.providerFailure.code}</code>
-          },
-          {
-            label: "Provider failure message",
-            value: attempt.providerFailure.message,
-            valueClassName: "provider-failure-message"
-          }
-        ]
-      : [])
+        : attempt.providerEvidence.kind === "failure"
+          ? [
+              { label: "Provider failure code", value: <code>{attempt.providerEvidence.code}</code> },
+              {
+                label: "Provider failure message",
+                value: attempt.providerEvidence.message,
+                valueClassName: "provider-failure-message"
+              }
+            ]
+          : [])
   ];
-  return (
-    <div className="analysis-result-summary">
-      <PreviewFacts facts={facts} />
-    </div>
-  );
+  return <div className="analysis-result-summary"><PreviewFacts facts={facts} /></div>;
 }
