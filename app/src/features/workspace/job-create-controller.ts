@@ -9,6 +9,7 @@ import {
   jobCreateObservationDecision,
   jobCreateObservationFromFailure,
   jobCreateRecoveryAttempt,
+  samePreparedJobCreateAttempt,
   type JobCreateObservationDecision,
   type JobCreateObservationState
 } from "./job-create-observation";
@@ -273,12 +274,40 @@ function freezeWorkflow(workflow: JobCreateWorkflow): JobCreateWorkflow {
   });
 }
 
-function freezeObservation(
-  observation: JobCreateObservationState
-): JobCreateObservationState {
-  return observation.status === "idle"
-    ? Object.freeze({ status: "idle" })
-    : Object.freeze({ ...observation, attempt: freezeAttempt(observation.attempt) });
+function freezeControllerState(
+  workflow: JobCreateWorkflow,
+  observation: JobCreateObservationState,
+  previous?: JobCreateControllerState
+): JobCreateControllerState {
+  const frozenWorkflow =
+    workflow === previous?.workflow
+      ? previous.workflow
+      : freezeWorkflow(workflow);
+
+  if (observation.status === "idle") {
+    const frozenObservation =
+      observation === previous?.observation
+        ? previous.observation
+        : Object.freeze({ status: "idle" as const });
+    return Object.freeze({ workflow: frozenWorkflow, observation: frozenObservation });
+  }
+
+  const recoveryAttempt = jobCreateRecoveryAttempt(frozenWorkflow);
+  if (
+    recoveryAttempt === undefined ||
+    !samePreparedJobCreateAttempt(recoveryAttempt, observation.attempt)
+  ) {
+    throw new Error(
+      "Job-create controller cannot publish observation outside its recovery workflow."
+    );
+  }
+
+  const frozenObservation =
+    observation === previous?.observation &&
+    observation.attempt === recoveryAttempt
+      ? previous.observation
+      : Object.freeze({ ...observation, attempt: recoveryAttempt });
+  return Object.freeze({ workflow: frozenWorkflow, observation: frozenObservation });
 }
 
 function rejectActiveInitialState(initial: JobCreateControllerState): void {
@@ -297,7 +326,8 @@ function rejectActiveInitialState(initial: JobCreateControllerState): void {
     const recoveryAttempt = jobCreateRecoveryAttempt(initial.workflow);
     if (
       (initial.workflow.tag !== "unconfirmed" && initial.workflow.tag !== "not-tracked") ||
-      recoveryAttempt !== initial.observation.attempt
+      recoveryAttempt === undefined ||
+      !samePreparedJobCreateAttempt(recoveryAttempt, initial.observation.attempt)
     ) {
       throw new Error("Job-create controller initial observation does not belong to its recovery workflow.");
     }
@@ -308,19 +338,23 @@ export function createJobCreateController(
   initial: JobCreateControllerState = initialState
 ): JobCreateController {
   rejectActiveInitialState(initial);
-  const state = createPublishedStateController({
-    workflow: freezeWorkflow(initial.workflow),
-    observation: freezeObservation(admitJobCreateObservation(initial.workflow, initial.observation))
-  });
+  const state = createPublishedStateController(
+    freezeControllerState(
+      initial.workflow,
+      admitJobCreateObservation(initial.workflow, initial.observation)
+    )
+  );
 
   const withWorkflow = (
     current: JobCreateControllerState,
     workflow: JobCreateWorkflow,
     observation = current.observation
-  ): JobCreateControllerState => ({
-    workflow: freezeWorkflow(workflow),
-    observation: freezeObservation(admitJobCreateObservation(workflow, observation))
-  });
+  ): JobCreateControllerState =>
+    freezeControllerState(
+      workflow,
+      admitJobCreateObservation(workflow, observation),
+      current
+    );
 
   const revise = <Result>(
     operation: (current: JobCreateControllerState) => Readonly<{
@@ -543,12 +577,12 @@ export function createJobCreateController(
     if (decision.status !== "ready" || decision.attempt !== candidate.attempt) {
       return { state: current };
     }
-    const workflow = freezeWorkflow(current.workflow);
+    const workflow = current.workflow;
     const attempt = jobCreateRecoveryAttempt(workflow);
     if (attempt === undefined) return { state: current };
     const observation = Object.freeze({ status: "running" as const, attempt });
     return {
-      state: { workflow, observation },
+      state: freezeControllerState(workflow, observation, current),
       result: observation
     };
   });
@@ -565,7 +599,7 @@ export function createJobCreateController(
   ) => revise<JobCreateObservationState>((current) => {
     if (current.observation !== candidate) return { state: current };
     const observation = jobCreateObservationFromFailure(candidate.attempt, failure);
-    const next = freezeObservation(observation);
+    const next = observation;
     return { state: withWorkflow(current, current.workflow, next), result: next };
   });
 

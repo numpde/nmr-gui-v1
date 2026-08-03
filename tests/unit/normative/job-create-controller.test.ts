@@ -122,6 +122,21 @@ function unconfirmedController() {
   return { controller, unconfirmed };
 }
 
+function expectSharedRecoveryAttempt(controller: JobCreateController) {
+  const current = controller.read();
+  if (
+    (current.workflow.tag !== "unconfirmed" && current.workflow.tag !== "not-tracked") ||
+    current.observation.status === "idle"
+  ) {
+    throw new Error("Expected a recovery workflow and observation.");
+  }
+  expect(current.workflow.attempt).toBe(current.observation.attempt);
+  expect(Object.isFrozen(current.workflow.attempt)).toBe(true);
+  expect(Object.isFrozen(current.workflow.attempt.draft)).toBe(true);
+  expect(Object.isFrozen(current.workflow.attempt.draft.identity)).toBe(true);
+  expect(Object.isFrozen(current.observation.attempt)).toBe(true);
+}
+
 describe("Job-create controller", () => {
   it("exposes only read, subscribe, and semantic operations", () => {
     const controller = createJobCreateController();
@@ -212,13 +227,38 @@ describe("Job-create controller", () => {
 
   it("owns observation exactly and reconciles success/failure", () => {
     const { controller } = unconfirmedController();
+    const workflowBeforeObservation = controller.read().workflow;
     const decision = controller.observationDecision(OBSERVATION_CONTEXT);
     if (decision.status !== "ready") throw new Error("Expected ready observation.");
     const running = controller.beginObservation(decision, OBSERVATION_CONTEXT);
     expect(running).toBe(controller.read().observation);
     expect(running && controller.ownsObservation(running)).toBe(true);
+    expect(controller.read().workflow).toBe(workflowBeforeObservation);
+    expectSharedRecoveryAttempt(controller);
     expect(controller.beginObservation(decision, OBSERVATION_CONTEXT)).toBeUndefined();
-    expect(controller.recordObservationSuccess(running!, readResponse)?.tag).toBe("observed");
+    const notVisible = controller.recordObservationFailure(running!, {
+      httpStatus: 404,
+      message: "late"
+    });
+    expect(notVisible).toBe(controller.read().observation);
+    expect(Object.isFrozen(controller.read())).toBe(true);
+    expect(Object.isFrozen(controller.read().workflow)).toBe(true);
+    expect(Object.isFrozen(controller.read().observation)).toBe(true);
+    expect(controller.read().workflow).toBe(workflowBeforeObservation);
+    expectSharedRecoveryAttempt(controller);
+    const reconstructed = createJobCreateController(structuredClone(controller.read()));
+    expectSharedRecoveryAttempt(reconstructed);
+    const reconstructedDecision = reconstructed.observationDecision(OBSERVATION_CONTEXT);
+    if (reconstructedDecision.status !== "ready") {
+      throw new Error("Expected reconstructed observation to remain ready.");
+    }
+    const reconstructedRunning = reconstructed.beginObservation(
+      reconstructedDecision,
+      OBSERVATION_CONTEXT
+    );
+    expect(reconstructedRunning).toBeDefined();
+    expectSharedRecoveryAttempt(reconstructed);
+    expect(controller.recordObservationSuccess(running!, readResponse)).toBeUndefined();
     expect(controller.ownsObservation(running!)).toBe(false);
   });
 
