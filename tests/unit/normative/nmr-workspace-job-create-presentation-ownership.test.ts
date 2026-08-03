@@ -33,6 +33,13 @@ const jobCreateModelSource = readFileSync(
   ),
   "utf8"
 );
+const jobCreateCoordinatorSource = readFileSync(
+  new URL(
+    "../../../src/features/workspace/coordinators/job-create-coordinator.ts",
+    import.meta.url
+  ),
+  "utf8"
+);
 
 describe("NmrWorkspace Job-create presentation ownership", () => {
   it("delegates capability-free Job-create presentation", () => {
@@ -56,9 +63,10 @@ describe("NmrWorkspace Job-create presentation ownership", () => {
       expect(workspaceSource).not.toContain(obsolete);
     }
     expect(workspaceSource).toContain("function submitJobCreate");
-    expect(workspaceSource).toContain("function executeJobCreateSigning");
+    expect(workspaceSource).not.toContain("function executeJobCreateSigning");
     expect(workspaceSource).toContain("ports.runJobCreate");
     expect(workspaceSource).toContain("jobCreateController");
+    expect(jobCreateCoordinatorSource).toContain("await runJobCreate(");
   });
 
   it("keeps Job-create components projection-only", () => {
