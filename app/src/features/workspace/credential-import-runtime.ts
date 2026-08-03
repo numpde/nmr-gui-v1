@@ -26,9 +26,10 @@ export type CredentialImportRuntimeCapabilities = Readonly<{
 }>;
 
 export type CredentialImportRuntime = Readonly<{
-  updateCapabilities: (
+  attach: (
     capabilities: CredentialImportRuntimeCapabilities
   ) => void;
+  detach: () => void;
   beginReplacement: () => void;
   cancel: () => void;
   editDraft: (nextValue: string) => boolean;
@@ -36,30 +37,32 @@ export type CredentialImportRuntime = Readonly<{
   submitDraft: () => void;
   selectFile: (file: File | undefined) => void;
   applyForgottenCredentialConsequences: () => void;
-  dispose: () => void;
 }>;
 
 export function createCredentialImportRuntime(
-  controller: CredentialSessionController,
-  initialCapabilities: CredentialImportRuntimeCapabilities
+  controller: CredentialSessionController
 ): CredentialImportRuntime {
-  let capabilities = initialCapabilities;
+  let capabilities: CredentialImportRuntimeCapabilities | null = null;
   let activeFileRead: AbortController | null = null;
-  let disposed = false;
 
-  function updateCapabilities(
+  function attach(
     next: CredentialImportRuntimeCapabilities
   ): void {
     capabilities = next;
   }
 
-  function admitted(): boolean {
-    return !disposed && !capabilities.credentialChangeIsLocked();
+  function admittedCapabilities(): CredentialImportRuntimeCapabilities | null {
+    const current = capabilities;
+    return current !== null && !current.credentialChangeIsLocked()
+      ? current
+      : null;
   }
 
   function resetAndFocus(target: CredentialImportFocusTarget): void {
-    capabilities.resetFileInput();
-    capabilities.requestFocus(target);
+    const current = capabilities;
+    if (current === null) return;
+    current.resetFileInput();
+    current.requestFocus(target);
   }
 
   function abortActiveFileRead(): void {
@@ -74,13 +77,13 @@ export function createCredentialImportRuntime(
   }
 
   function beginReplacement(): void {
-    if (!admitted()) return;
+    if (admittedCapabilities() === null) return;
     if (controller.openImport() === undefined) return;
     resetAndFocus("paste");
   }
 
   function cancel(): void {
-    if (!admitted()) return;
+    if (admittedCapabilities() === null) return;
     const credentialPresent = controller.read().credential !== null;
     abortActiveFileRead();
     if (controller.cancelImport() === undefined) return;
@@ -91,7 +94,10 @@ export function createCredentialImportRuntime(
     attempt: CredentialImportAttempt,
     message: string
   ): void {
-    if (disposed || controller.failImport(attempt, message) === undefined) {
+    if (
+      capabilities === null ||
+      controller.failImport(attempt, message) === undefined
+    ) {
       return;
     }
     resetAndFocus("paste");
@@ -101,10 +107,11 @@ export function createCredentialImportRuntime(
     jsonText: string,
     existingAttempt?: CredentialImportAttempt
   ): Promise<void> {
-    if (!admitted()) return;
+    const admitted = admittedCapabilities();
+    if (admitted === null) return;
     let attempt: CredentialImportAttempt | undefined;
     if (existingAttempt === undefined) {
-      capabilities.supersedeRestore();
+      admitted.supersedeRestore();
       attempt = controller.beginImport(jsonText);
     } else if (controller.ownsImport(existingAttempt)) {
       attempt = controller.replaceImportDraft(existingAttempt, jsonText) ===
@@ -123,23 +130,26 @@ export function createCredentialImportRuntime(
       return;
     }
     try {
-      const imported = await capabilities.importClientSigningJson(jsonText);
-      if (disposed || !controller.ownsImport(attempt)) return;
+      const imported = await admitted.importClientSigningJson(jsonText);
+      if (capabilities === null || !controller.ownsImport(attempt)) return;
       const change = controller.completeImport(attempt, imported);
       if (change === undefined || change.credential === null) return;
-      capabilities.applyCredentialSessionChange(change);
+      const current = capabilities;
+      if (current === null) return;
+      current.applyCredentialSessionChange(change);
       resetAndFocus("replace");
-      void capabilities.keepSessionOnly(change.credential);
+      void current.keepSessionOnly(change.credential);
     } catch (error) {
       finishFailure(attempt, safeCredentialImportError(error));
     }
   }
 
   function editDraft(nextValue: string): boolean {
-    if (!admitted()) return false;
+    const admitted = admittedCapabilities();
+    if (admitted === null) return false;
     const current = controller.read().importWorkflow;
     if (current.status !== "editing") return false;
-    capabilities.supersedeRestore();
+    admitted.supersedeRestore();
     if (!clientSigningDocumentFitsByteLimit(nextValue)) {
       controller.rejectOpenImport(credentialDocumentTooLargeMessage());
       return false;
@@ -148,25 +158,27 @@ export function createCredentialImportRuntime(
   }
 
   function paste(jsonText: string): boolean {
-    if (jsonText === "" || !admitted()) return false;
+    if (jsonText === "" || admittedCapabilities() === null) return false;
     if (controller.read().importWorkflow.status !== "editing") return false;
     if (editDraft(jsonText)) void importText(jsonText);
     return true;
   }
 
   function submitDraft(): void {
-    if (!admitted()) return;
+    if (admittedCapabilities() === null) return;
     const draft = controller.draftForSubmission();
     if (draft !== undefined) void importText(draft);
   }
 
   function selectFile(file: File | undefined): void {
-    if (!admitted() || file === undefined) return;
+    if (admittedCapabilities() === null || file === undefined) return;
     void importFile(file);
   }
 
   async function importFile(file: File): Promise<void> {
-    capabilities.supersedeRestore();
+    const admitted = admittedCapabilities();
+    if (admitted === null) return;
+    admitted.supersedeRestore();
     abortActiveFileRead();
     if (file.size > CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES) {
       if (controller.rejectOpenImport(
@@ -193,32 +205,32 @@ export function createCredentialImportRuntime(
     } finally {
       releaseActiveFileRead(active);
     }
-    if (disposed || !controller.ownsImport(attempt)) return;
+    if (capabilities === null || !controller.ownsImport(attempt)) return;
     await importText(jsonText, attempt);
   }
 
   function applyForgottenCredentialConsequences(): void {
-    if (disposed) return;
+    if (capabilities === null) return;
     resetAndFocus("paste");
   }
 
-  function dispose(): void {
-    if (disposed) return;
-    disposed = true;
+  function detach(): void {
+    if (capabilities === null) return;
+    capabilities = null;
     controller.abandonActiveImport();
     abortActiveFileRead();
   }
 
   return Object.freeze({
-    updateCapabilities,
+    attach,
+    detach,
     beginReplacement,
     cancel,
     editDraft,
     paste,
     submitDraft,
     selectFile,
-    applyForgottenCredentialConsequences,
-    dispose
+    applyForgottenCredentialConsequences
   });
 }
 
