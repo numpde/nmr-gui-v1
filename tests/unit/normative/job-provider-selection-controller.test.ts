@@ -102,6 +102,58 @@ describe("Job-provider-selection controller", () => {
     expect(controller.read().recovery).toBe(retained);
   });
 
+  it("preserves embedded recovery across same-resource read supersession", () => {
+    const controller = createJobProviderSelectionController({
+      workflow: recovery(),
+      recovery: null
+    });
+    const readingA = controller.beginRead(SCOPE)!;
+    const readingB = controller.beginRead(SCOPE)!;
+    const listener = vi.fn();
+    const release = controller.subscribe(listener);
+
+    expect(readingB.recovery).toBeDefined();
+    expect(controller.recordRead(readingA, { message: "stale" })).toBeUndefined();
+    expect(listener).not.toHaveBeenCalled();
+    expect(controller.recordRead(readingB, { message: "Latest load failed." }))
+      .toMatchObject({
+        status: "unconfirmed",
+        intendedProviderRefs: [BETA],
+        lastReadFailure: { message: "Latest load failed." }
+      });
+    release();
+  });
+
+  it("retains recovery while a different-resource read supersedes reconciliation", () => {
+    const controller = createJobProviderSelectionController({
+      workflow: recovery(),
+      recovery: null
+    });
+    controller.beginRead(SCOPE);
+    const readingB = controller.beginRead(OTHER_SCOPE)!;
+
+    expect(readingB.recovery).toBeUndefined();
+    expect(controller.read().recovery).toMatchObject({
+      scope: SCOPE,
+      intendedProviderRefs: [BETA]
+    });
+  });
+
+  it("reconciles the original recovery after same-resource supersession succeeds", () => {
+    const controller = createJobProviderSelectionController({
+      workflow: recovery(),
+      recovery: null
+    });
+    controller.beginRead(SCOPE);
+    const readingB = controller.beginRead(SCOPE)!;
+
+    expect(controller.recordRead(readingB, success([BETA]))).toMatchObject({
+      status: "observed",
+      intendedProviderRefs: [BETA],
+      currentProviderRefs: [BETA]
+    });
+  });
+
   it("ignores stale read settlement without notifying subscribers", () => {
     const controller = createJobProviderSelectionController();
     const reading = controller.beginRead(SCOPE)!;
