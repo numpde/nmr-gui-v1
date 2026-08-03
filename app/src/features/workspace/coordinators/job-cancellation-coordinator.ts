@@ -1,0 +1,346 @@
+import type { ApiClient } from "../../../api/client";
+import {
+  buildJobCancellationUrl,
+  type JobCancellationResult,
+  type SignedJobCancellationRequest
+} from "../../../api/job-cancellation";
+import type { JobRef } from "../../../api/job-ref";
+import type { ImportedSigningCredential } from "../../../auth/client-signing-credential";
+import { RequestInputError } from "../../../api/request-input-error";
+import {
+  developerRequestSnapshot,
+  developerSnapshotFromJobCancellationResult,
+  type JobCancellationDeveloperSnapshot
+} from "../developer-request-evidence";
+import {
+  jobCancellationProjectScope,
+  type JobCancellationController,
+  type JobCancellationContext,
+  type JobCancellationPreparing,
+  type JobCancellationRunning,
+  type JobCancellationState
+} from "../job-cancellation-controller";
+import {
+  sameProjectRequestScope,
+  type ProjectRequestScope
+} from "../project-request-scope";
+import type { SignedRequestPreparer } from "../signed-request-preparation";
+import type {
+  SignedRequestRun,
+  SignedRequestRuntime
+} from "../signed-request-runtime";
+
+type CancellationRequestRuntime = Pick<
+  SignedRequestRuntime,
+  "begin" | "isCurrent" | "release" | "publishHandoff" | "publishSettlement"
+>;
+
+type JobCancellationRunner = (
+  request: SignedJobCancellationRequest
+) => Promise<JobCancellationResult>;
+
+type ConfirmingCancellation = Extract<
+  JobCancellationState,
+  { status: "confirming" }
+>;
+type UnconfirmedCancellation = Extract<
+  JobCancellationState,
+  { status: "unconfirmed" }
+>;
+
+export type JobCancellationConsequence =
+  | Readonly<{ kind: "none" }>
+  | Readonly<{
+      kind: "mark-job-cancelled";
+      scope: ProjectRequestScope;
+      jobRef: JobRef;
+    }>;
+
+export type JobCancellationCoordinator = Readonly<{
+  confirmExact: (
+    candidate: ConfirmingCancellation
+  ) => Promise<JobCancellationConsequence> | undefined;
+  retryExact: (
+    candidate: UnconfirmedCancellation
+  ) => Promise<JobCancellationConsequence> | undefined;
+}>;
+
+export type JobCancellationCoordinatorDependencies = Readonly<{
+  controller: JobCancellationController;
+  signedRequests: CancellationRequestRuntime;
+  signedRequestPreparer: Pick<SignedRequestPreparer, "put">;
+  runJobCancellation: JobCancellationRunner;
+  armTabLocalRecovery: () => void;
+  readContext: () => JobCancellationContext;
+  readCredentialAuthority: () => Readonly<{
+    credential: ImportedSigningCredential | null;
+    credentialRevision: number;
+  }>;
+  readApiClient: () => ApiClient;
+  credentialIsUsable: (
+    credential: ImportedSigningCredential | null,
+    apiOrigin: string
+  ) => boolean;
+}>;
+
+const NO_CONSEQUENCE = Object.freeze({ kind: "none" as const });
+const PORT_FAILURE_MESSAGE =
+  "The API may have received the cancellation, but no outcome was received. The Job may already be cancelled.";
+
+export function createJobCancellationCoordinator(
+  dependencies: JobCancellationCoordinatorDependencies
+): JobCancellationCoordinator {
+  const {
+    controller,
+    signedRequests,
+    signedRequestPreparer,
+    runJobCancellation,
+    armTabLocalRecovery,
+    readContext,
+    readCredentialAuthority,
+    readApiClient,
+    credentialIsUsable
+  } = dependencies;
+
+  function confirmExact(candidate: ConfirmingCancellation) {
+    if (controller.read() !== candidate) return undefined;
+    const preparing = controller.prepare(readContext());
+    return preparing === undefined ? undefined : execute(preparing);
+  }
+
+  function retryExact(candidate: UnconfirmedCancellation) {
+    if (controller.read() !== candidate) return undefined;
+    const preparing = controller.prepareRetry(readContext());
+    return preparing === undefined ? undefined : execute(preparing);
+  }
+
+  async function execute(
+    preparing: JobCancellationPreparing
+  ): Promise<JobCancellationConsequence> {
+    const credentialAuthority = readCredentialAuthority();
+    const credential = credentialAuthority.credential;
+    const apiClient = readApiClient();
+    const projectScope = readContext().scope;
+    const immediateFailure = immediateAuthorityFailure(
+      preparing,
+      credentialAuthority,
+      apiClient,
+      projectScope,
+      credentialIsUsable
+    );
+    if (immediateFailure !== null) {
+      controller.recordPreparationFailure(preparing, immediateFailure);
+      return NO_CONSEQUENCE;
+    }
+    if (credential === null || projectScope === undefined) {
+      throw new Error("Admitted cancellation authority was not retained.");
+    }
+
+    const request = signedRequests.begin("job-cancellation");
+    try {
+      let signed: Awaited<ReturnType<SignedRequestPreparer["put"]>>;
+      try {
+        signed = await signedRequestPreparer.put({
+          credential,
+          url: buildJobCancellationUrl(apiClient, preparing.jobRef),
+          expectedApiOrigin: preparing.apiOrigin,
+          scopeSecrets: [preparing.jobRef]
+        });
+      } catch (error) {
+        if (!signedRequests.isCurrent(request)) return NO_CONSEQUENCE;
+        controller.recordPreparationFailure(
+          preparing,
+          signingFailureMessages(error)
+        );
+        return NO_CONSEQUENCE;
+      }
+
+      if (!signedRequests.isCurrent(request)) return NO_CONSEQUENCE;
+      if (!currentAuthorityMatches(
+          preparing,
+          credential,
+          credentialAuthority.credentialRevision,
+          apiClient.origin
+        )) {
+        controller.recordPreparationFailure(
+          preparing,
+          preHandoffFailureMessages()
+        );
+        return NO_CONSEQUENCE;
+      }
+
+      const requestSnapshot = developerRequestSnapshot({
+        owner: request.lease.owner,
+        method: signed.signedRequest.method,
+        url: signed.signedRequest.url,
+        headers: signed.signedRequest.headers,
+        secrets: signed.renderSecrets
+      });
+      const running = controller.recordHandoff(preparing);
+      if (running === undefined) return NO_CONSEQUENCE;
+      if (!signedRequests.publishHandoff(requestSnapshot, request)) {
+        return NO_CONSEQUENCE;
+      }
+      armTabLocalRecovery();
+
+      let result: JobCancellationResult;
+      try {
+        result = await runJobCancellation({
+          signedRequest: signed.signedRequest,
+          expectedApiOrigin: preparing.apiOrigin,
+          expectedActorRef: preparing.actorRef,
+          signal: request.lease.signal
+        });
+      } catch {
+        return settlePortFailure(running, requestSnapshot, request);
+      }
+
+      if (!signedRequests.isCurrent(request)) return NO_CONSEQUENCE;
+      const settled = controller.recordResult(running, result);
+      if (settled === undefined) {
+        throw new Error("Job cancellation lost its active running attempt.");
+      }
+      const settledSnapshot = {
+        ...requestSnapshot,
+        ...developerSnapshotFromJobCancellationResult(
+          result,
+          signed.renderSecrets
+        )
+      };
+      if (!signedRequests.publishSettlement(settledSnapshot, request)) {
+        return NO_CONSEQUENCE;
+      }
+      return settled.status === "committed"
+        ? Object.freeze({
+            kind: "mark-job-cancelled" as const,
+            scope: jobCancellationProjectScope(settled),
+            jobRef: settled.response.jobRef
+          })
+        : NO_CONSEQUENCE;
+    } finally {
+      signedRequests.release(request);
+    }
+  }
+
+  function currentAuthorityMatches(
+    preparing: JobCancellationPreparing,
+    credential: ImportedSigningCredential,
+    credentialRevision: number,
+    apiOrigin: string
+  ): boolean {
+    const context = readContext();
+    const currentCredential = readCredentialAuthority();
+    return controller.admitPrepared(context, preparing) === preparing &&
+      !context.credentialImportOpen &&
+      readApiClient().origin === apiOrigin &&
+      currentCredential.credential === credential &&
+      currentCredential.credentialRevision === credentialRevision &&
+      currentCredential.credentialRevision === preparing.credentialRevision &&
+      currentCredential.credential?.principalRef === preparing.actorRef &&
+      context.actorRef === preparing.actorRef &&
+      context.apiOrigin === apiOrigin &&
+      credentialIsUsable(currentCredential.credential, apiOrigin) &&
+      context.scope !== undefined &&
+      sameProjectRequestScope(
+        context.scope,
+        jobCancellationProjectScope(preparing)
+      );
+  }
+
+  function settlePortFailure(
+    running: JobCancellationRunning,
+    requestSnapshot: JobCancellationDeveloperSnapshot,
+    request: SignedRequestRun<"job-cancellation">
+  ): JobCancellationConsequence {
+    if (!signedRequests.isCurrent(request)) return NO_CONSEQUENCE;
+    const settled = controller.recordPortFailure(running);
+    if (settled === undefined) {
+      throw new Error("Job cancellation lost its active running attempt.");
+    }
+    signedRequests.publishSettlement(
+      {
+        ...requestSnapshot,
+        outcome: {
+          kind: "client",
+          cause: "port-failure",
+          message: PORT_FAILURE_MESSAGE
+        }
+      },
+      request
+    );
+    return NO_CONSEQUENCE;
+  }
+
+  return Object.freeze({ confirmExact, retryExact });
+}
+
+function immediateAuthorityFailure(
+  preparing: JobCancellationPreparing,
+  credentialAuthority: Readonly<{
+    credential: ImportedSigningCredential | null;
+    credentialRevision: number;
+  }>,
+  apiClient: ApiClient,
+  projectScope: ProjectRequestScope | undefined,
+  credentialIsUsable: (
+    credential: ImportedSigningCredential | null,
+    apiOrigin: string
+  ) => boolean
+): Readonly<{ initial: string; retry: string }> | null {
+  if (preparing.apiOrigin !== apiClient.origin) {
+    return {
+      initial: "The API origin changed. Refresh Jobs before starting a new cancellation.",
+      retry: "The earlier cancellation remains unconfirmed. Restore its API origin before retrying."
+    };
+  }
+  if (
+    credentialAuthority.credential === null ||
+    !credentialIsUsable(credentialAuthority.credential, apiClient.origin)
+  ) {
+    return {
+      initial: "Import a valid signing credential before cancelling a Job.",
+      retry: "The earlier cancellation remains unconfirmed. Import its signing credential under an HTTPS API origin before retrying."
+    };
+  }
+  if (credentialAuthority.credential.principalRef !== preparing.actorRef) {
+    return {
+      initial: "The signing credential changed before cancellation. No request was sent. Start again with the current credential.",
+      retry: `The earlier cancellation remains unconfirmed. Import a credential for ${preparing.actorRef} before retrying.`
+    };
+  }
+  if (
+    credentialAuthority.credentialRevision !== preparing.credentialRevision ||
+    projectScope === undefined ||
+    !sameProjectRequestScope(
+      projectScope,
+      jobCancellationProjectScope(preparing)
+    )
+  ) {
+    return {
+      initial: "The selected Job changed before cancellation. No request was sent. Refresh jobs and start again.",
+      retry: "The earlier cancellation remains unconfirmed. Restore its Project and signing principal before retrying."
+    };
+  }
+  return null;
+}
+
+function signingFailureMessages(
+  error: unknown
+): Readonly<{ initial: string; retry: string }> {
+  return {
+    initial: error instanceof RequestInputError
+      ? error.message
+      : "Cancellation could not be prepared. No request was sent.",
+    retry: "The earlier cancellation remains unconfirmed; its retry could not be prepared."
+  };
+}
+
+function preHandoffFailureMessages(): Readonly<{
+  initial: string;
+  retry: string;
+}> {
+  return {
+    initial: "The selected Job or signing credential changed before the cancellation was sent. No request was sent. Refresh jobs and start again.",
+    retry: "The earlier cancellation remains unconfirmed. Its retry was not sent because the selected Job or signing credential changed."
+  };
+}

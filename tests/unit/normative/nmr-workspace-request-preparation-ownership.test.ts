@@ -31,7 +31,6 @@ describe("request-preparation ownership", () => {
       "signedRequests.publishSettlement",
       "ports.runJobCreate",
       "ports.runJobDescriptionUpdate",
-      "ports.runJobCancellation",
       "ports.runJobProviderSelectionUpdate"
     ]) expect(workspace).toContain(ownedByWorkspace);
     expect(signed).not.toMatch(/from ["'].*(?:React|controller|runtime|WorkspaceProjection|developer-request-ledger|api-client)/i);
