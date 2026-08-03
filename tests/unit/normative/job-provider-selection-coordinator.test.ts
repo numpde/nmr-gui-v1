@@ -1,0 +1,221 @@
+import { beforeAll, describe, expect, it, vi } from "vitest";
+
+import { createApiClient } from "../../../src/api/client";
+import type { JobProviderSelectionReadResult } from "../../../src/api/job-provider-selection-read";
+import type { JobProviderSelectionUpdateResult } from "../../../src/api/job-provider-selection-update";
+import { requireJobRef } from "../../../src/api/job-ref";
+import {
+  importClientSigningJson,
+  type ImportedSigningCredential
+} from "../../../src/auth/client-signing-credential";
+import { createJobProviderSelectionCoordinator } from "../../../src/features/workspace/coordinators/job-provider-selection-coordinator";
+import {
+  createJobProviderSelectionController,
+  type JobProviderSelectionControllerState,
+  type JobProviderSelectionController
+} from "../../../src/features/workspace/job-provider-selection-controller";
+import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
+import {
+  type SignedRequestPreparer
+} from "../../../src/features/workspace/signed-request-preparation";
+import { createSignedRequestRuntime } from "../../../src/features/workspace/signed-request-runtime";
+import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
+import {
+  principalRef,
+  projectRef,
+  providerRef
+} from "../helpers/public-api-refs";
+
+const API_CLIENT = createApiClient({ nmrApiOrigin: "https://api.example.test" });
+const JOB_REF = requireJobRef("Test Job", "job:test");
+const ACTOR_REF = principalRef("principal:owner");
+const ALPHA = providerRef("provider:alpha");
+const BETA = providerRef("provider:beta");
+const SCOPE: JobRequestScope = Object.freeze({
+  apiOrigin: API_CLIENT.origin,
+  credentialRevision: 1,
+  principalRef: ACTOR_REF,
+  projectRef: projectRef("project:test"),
+  jobRef: JOB_REF
+});
+
+let credential: ImportedSigningCredential & { principalRef: typeof ACTOR_REF };
+
+beforeAll(async () => {
+  credential = {
+    ...await importClientSigningJson(CLIENT_SIGNING_JSON),
+    principalRef: ACTOR_REF
+  };
+});
+
+function signedPreparer() {
+  return {
+    get: vi.fn(async (input) => ({
+      signedRequest: {
+        method: "GET",
+        url: input.url,
+        headers: { Signature: "[signed]", "Signature-Input": "[signed]" }
+      },
+      renderSecrets: [input.credential.credentialId, JOB_REF]
+    })),
+    json: vi.fn(async (input) => ({
+      signedRequest: {
+        method: "PUT",
+        url: input.url,
+        headers: { Signature: "[signed]", "Signature-Input": "[signed]" },
+        body: input.body
+      },
+      renderSecrets: [input.credential.credentialId, JOB_REF, ...input.scopeSecrets]
+    }))
+  } as unknown as SignedRequestPreparer;
+}
+
+function setup(initial: JobProviderSelectionControllerState = {
+  workflow: { status: "ready" as const, scope: SCOPE, currentProviderRefs: [ALPHA] },
+  recovery: null
+}) {
+  const controller = createJobProviderSelectionController(initial);
+  const runtime = createSignedRequestRuntime(() => "2026-08-03T00:00:00Z");
+  let currentCredential: ImportedSigningCredential | null = credential;
+  let currentScope: JobRequestScope | undefined = SCOPE;
+  let importOpen = false;
+  let usable = true;
+  const runRead = vi.fn(async (): Promise<JobProviderSelectionReadResult> => ({
+    status: "success",
+    httpStatus: 200,
+    response: { providerRefs: [BETA, ALPHA] }
+  }));
+  const runUpdate = vi.fn(async (): Promise<JobProviderSelectionUpdateResult> => ({
+    status: "committed",
+    httpStatus: 200,
+    response: { providerRefs: [BETA] }
+  }));
+  const arm = vi.fn();
+  const preparer = signedPreparer();
+  const signedRequests = {
+    begin: vi.fn(runtime.begin),
+    isCurrent: runtime.isCurrent,
+    release: vi.fn(runtime.release),
+    executeRead: runtime.executeRead,
+    publishHandoff: vi.fn(runtime.publishHandoff),
+    publishSettlement: vi.fn(runtime.publishSettlement)
+  };
+  const coordinator = createJobProviderSelectionCoordinator({
+    controller,
+    signedRequests,
+    signedRequestPreparer: preparer,
+    runJobProviderSelectionRead: runRead,
+    runJobProviderSelectionUpdate: runUpdate,
+    armTabLocalRecovery: arm,
+    readCredentialAuthority: () => ({
+      credential: currentCredential,
+      credentialRevision: currentScope?.credentialRevision ?? 1,
+      credentialImportOpen: importOpen
+    }),
+    readApiClient: () => API_CLIENT,
+    readCurrentJobScope: () => currentScope,
+    credentialIsUsable: () => usable
+  });
+  return {
+    controller,
+    coordinator,
+    runtime,
+    signedRequests,
+    preparer,
+    runRead,
+    runUpdate,
+    arm,
+    setCredential(next: ImportedSigningCredential | null) { currentCredential = next; },
+    setScope(next: JobRequestScope | undefined) { currentScope = next; },
+    setImportOpen(next: boolean) { importOpen = next; },
+    setUsable(next: boolean) { usable = next; }
+  };
+}
+
+function preview(controller: JobProviderSelectionController) {
+  const ready = controller.read().workflow;
+  if (ready.status !== "ready") throw new Error("Expected ready provider selection.");
+  const draft = controller.beginEdit(ready);
+  if (draft === undefined) throw new Error("Expected draft.");
+  const replaced = controller.replaceDraft(draft, [BETA]);
+  if (replaced === undefined) throw new Error("Expected replacement draft.");
+  const candidate = controller.previewDraft(replaced);
+  if (candidate === undefined) throw new Error("Expected preview.");
+  return candidate;
+}
+
+describe("Job-provider-selection coordinator", () => {
+  it("constructs without effects and makes missing authority a no-op", () => {
+    const test = setup();
+    test.setCredential(null);
+    expect(test.coordinator.readCurrent()).toBeUndefined();
+    expect(test.runRead).not.toHaveBeenCalled();
+    expect(test.runtime.readHistory()).toEqual([]);
+  });
+
+  it("requires the exact current preview before starting an update", () => {
+    const test = setup();
+    const candidate = preview(test.controller);
+    expect(test.coordinator.confirmExact({ ...candidate })).toBeUndefined();
+    expect(test.runUpdate).not.toHaveBeenCalled();
+    expect(test.runtime.readHistory()).toEqual([]);
+  });
+
+  it("settles an explicit read through the exact controller candidate", async () => {
+    const test = setup({ workflow: { status: "idle" }, recovery: null });
+    await test.coordinator.readCurrent();
+    expect(test.runRead).toHaveBeenCalledOnce();
+    expect(test.controller.read().workflow).toMatchObject({
+      status: "ready",
+      currentProviderRefs: [BETA, ALPHA]
+    });
+    expect(test.runtime.readHistory()).toHaveLength(1);
+  });
+
+  it("orders semantic handoff, evidence, recovery arm, and runner entry", async () => {
+    const test = setup();
+    const candidate = preview(test.controller);
+    const order: string[] = [];
+    const originalPublishHandoff = test.runtime.publishHandoff;
+    test.controller.subscribe(() => {
+      if (test.controller.read().workflow.status === "running") {
+        order.push("semantic handoff");
+      }
+    });
+    const publish = test.signedRequests.publishHandoff.mockImplementation((snapshot, request) => {
+      order.push("developer evidence");
+      return originalPublishHandoff(snapshot, request);
+    });
+    test.arm.mockImplementation(() => order.push("recovery arm"));
+    test.runUpdate.mockImplementation(async () => {
+      order.push("runner");
+      return { status: "committed", httpStatus: 200, response: { providerRefs: [BETA] } };
+    });
+
+    await test.coordinator.confirmExact(candidate);
+
+    expect(order).toEqual(["semantic handoff", "developer evidence", "recovery arm", "runner"]);
+    expect(publish).toHaveBeenCalledOnce();
+  });
+
+  it("preserves uncertainty and redacts a thrown update runner", async () => {
+    const test = setup();
+    const candidate = preview(test.controller);
+    test.runUpdate.mockRejectedValue(new Error("private transport detail"));
+
+    await test.coordinator.confirmExact(candidate);
+
+    expect(test.controller.read().workflow).toMatchObject({
+      status: "unconfirmed",
+      intendedProviderRefs: [BETA]
+    });
+    expect(test.runtime.readHistory()[0]?.snapshot.outcome).toMatchObject({
+      kind: "client",
+      cause: "port-failure"
+    });
+    expect(JSON.stringify(test.runtime.readHistory())).not.toContain(
+      "private transport detail"
+    );
+    expect(test.signedRequests.release).toHaveBeenCalledOnce();
+  });
+});

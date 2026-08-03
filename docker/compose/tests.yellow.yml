@@ -1,5 +1,6 @@
 services:
   repo-checks:
+    read_only: true
     command: ["npm", "run", "test:architecture-sunset"]
     volumes:
       - type: bind

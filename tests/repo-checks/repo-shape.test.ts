@@ -726,6 +726,7 @@ describe("repository shape", () => {
       "tests.prod-shaped.yml",
       "tests.repo-checks.yml",
       "tests.unit.yml",
+      "tests.yellow.yml",
       "vite.shared.yml",
       "web.base.yml",
       "web.build-from-source.yml",
@@ -778,6 +779,7 @@ describe("repository shape", () => {
 
   it("keeps the test taxonomy materialized only by real tests", () => {
     expect(listDir("tests")).toEqual([
+      "architecture-sunset",
       "e2e",
       "image-difference.ts",
       "integration",
@@ -794,6 +796,7 @@ describe("repository shape", () => {
       "tests/e2e/fixtures/molecule-structure/references",
       "tests/integration",
       "tests/repo-checks",
+      "tests/architecture-sunset",
       "tests/unit",
       "tests/unit/adversarial",
       "tests/unit/helpers",

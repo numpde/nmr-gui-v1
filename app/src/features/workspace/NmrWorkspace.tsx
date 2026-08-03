@@ -76,14 +76,7 @@ import {
   type JobListResult
 } from "../../api/job-list";
 import { buildJobReadUrl, type JobReadResult } from "../../api/job-read";
-import {
-  buildJobProviderSelectionReadUrl,
-  type JobProviderSelectionReadResult
-} from "../../api/job-provider-selection-read";
-import {
-  buildJobProviderSelectionUpdateUrl,
-  buildUnsignedJobProviderSelectionUpdateBody
-} from "../../api/job-provider-selection-update";
+import type { JobProviderSelectionReadResult } from "../../api/job-provider-selection-read";
 import { buildProjectListUrl, type ProjectListResult } from "../../api/project-list";
 import {
   buildAnalysisKindListUrl,
@@ -193,7 +186,6 @@ import { refreshTarget } from "./page-target";
 import {
   admittedJobRequestScope,
   jobSelectionTarget,
-  sameJobRequestScope,
   sameJobSelectionTarget,
   type JobRequestScope
 } from "./job-request-scope";
@@ -211,8 +203,7 @@ import type {
 } from "./job-description-update-controller";
 import {
   jobProviderSelectionHasTabLocalRecovery,
-  jobProviderSelectionMutationLocksContext,
-  type JobProviderSelectionWorkflow
+  jobProviderSelectionMutationLocksContext
 } from "./job-provider-selection-workflow";
 import {
   useJobProviderSelectionController
@@ -263,14 +254,15 @@ import {
   createJobCancellationCoordinator,
   type JobCancellationConsequence
 } from "./coordinators/job-cancellation-coordinator";
+import {
+  createJobProviderSelectionCoordinator
+} from "./coordinators/job-provider-selection-coordinator";
 import type {
   SignedReadFailureState
 } from "./discovery-failure";
 import {
-  developerSnapshotFromJobProviderSelectionUpdateResult,
   developerSnapshotFromReadUpdate,
   developerSnapshotFromResult,
-  developerRequestSnapshot,
   jobListRenderSecrets,
   paginationRenderSecrets,
 } from "./developer-request-evidence";
@@ -1452,56 +1444,7 @@ export function NmrWorkspace({
   }
 
   async function readSelectedJobProviderSelection() {
-    const currentCredential = readCredentialSession().credential;
-    const scope = readCurrentJobScope();
-    if (
-      scope === undefined ||
-      !credentialCanSign(currentCredential, apiClientRef.current.origin)
-    ) return;
-    const reading = jobProviderSelectionController.beginRead(scope);
-    if (reading === undefined) return;
-    const request = signedRequests.begin("job-provider-selection-read");
-    await signedRequests.executeRead({
-      request,
-      ownsRequest: () => readJobProviderSelection() === reading,
-      prepare: () => signedRequestPreparer.get({
-        credential: currentCredential,
-        url: buildJobProviderSelectionReadUrl(apiClientRef.current, {
-          jobRef: scope.jobRef
-        }),
-        expectedApiOrigin: scope.apiOrigin,
-        scopeSecrets: [scope.jobRef]
-      }),
-      invoke: (signed, signal) => ports.runJobProviderSelectionRead({
-        signedRequest: signed.signedRequest,
-        expectedApiOrigin: scope.apiOrigin,
-        signal
-      }),
-      accept: (result, signed) => {
-        jobProviderSelectionController.recordRead(
-          reading,
-          result.status === "success"
-            ? result
-            : {
-                message: redactedReadFailureMessage(
-                  result,
-                  signed.renderSecrets
-                )
-              }
-        );
-        return developerSnapshotFromResult(result, signed.renderSecrets);
-      },
-      fail: (phase, error) => {
-        jobProviderSelectionController.recordRead(reading, {
-          message: phase === "preparation"
-            ? safeSignedActionError(
-                error,
-                "Provider selection could not be signed."
-              )
-            : "Provider selection could not be loaded."
-        });
-      }
-    });
+    void jobProviderSelectionCoordinator.readCurrent();
   }
 
   function beginSelectedJobProviderSelectionEdit(
@@ -1528,124 +1471,7 @@ export function NmrWorkspace({
   }
 
   function confirmSelectedJobProviderSelection(candidate: JobProviderSelectionPreview) {
-    const preparing = jobProviderSelectionController.confirmPreview(candidate);
-    if (preparing === undefined) return;
-    void runSelectedJobProviderSelectionUpdate(preparing);
-  }
-
-  /**
-   * Hands off exactly the previewed provider set once. A lost outcome after
-   * handoff remains unconfirmed and requires explicit GET; this path never retries.
-   */
-  async function runSelectedJobProviderSelectionUpdate(
-    preparing: Extract<JobProviderSelectionWorkflow, { status: "preparing" }>
-  ) {
-    const credentialContext = readCredentialSession();
-    const credential = credentialContext.credential;
-    if (!credentialCanSign(credential, preparing.scope.apiOrigin)) {
-      jobProviderSelectionController.recordPreparationFailure(
-        preparing,
-        "Provider selection could not be signed. No request was sent."
-      );
-      return;
-    }
-    const request = signedRequests.begin("job-provider-selection-update");
-    let running: Extract<
-      JobProviderSelectionWorkflow,
-      { status: "running" }
-    > | undefined;
-    let requestSnapshot: ReturnType<typeof developerRequestSnapshot> | undefined;
-    try {
-      const body = buildUnsignedJobProviderSelectionUpdateBody({
-        providerRefs: preparing.intendedProviderRefs
-      });
-      const signed = await signedRequestPreparer.json({
-        method: "PUT",
-        credential,
-        url: buildJobProviderSelectionUpdateUrl(apiClientRef.current, {
-          jobRef: preparing.scope.jobRef
-        }),
-        body,
-        expectedApiOrigin: preparing.scope.apiOrigin,
-        scopeSecrets: [
-          preparing.scope.jobRef,
-          ...preparing.intendedProviderRefs
-        ]
-      });
-      if (!signedRequests.isCurrent(request)) return;
-      const currentCredential = readCredentialSession();
-      const currentScope = readCurrentJobScope();
-      if (
-        currentCredential.credential !== credential ||
-        currentCredential.revision !== credentialContext.revision ||
-        currentScope === undefined ||
-        !sameJobRequestScope(currentScope, preparing.scope)
-      ) {
-        jobProviderSelectionController.recordPreparationFailure(
-          preparing,
-          "The selected Job or signing credential changed before the provider selection update was sent. No request was sent."
-        );
-        return;
-      }
-      running = jobProviderSelectionController.recordHandoff(preparing);
-      if (running === undefined) return;
-      requestSnapshot = developerRequestSnapshot({
-        owner: request.lease.owner,
-        method: signed.signedRequest.method,
-        url: signed.signedRequest.url,
-        headers: signed.signedRequest.headers,
-        secrets: signed.renderSecrets
-      });
-      if (!signedRequests.publishHandoff(requestSnapshot, request)) return;
-      armTabLocalRecovery();
-      const result = await ports.runJobProviderSelectionUpdate({
-        signedRequest: signed.signedRequest,
-        expectedApiOrigin: preparing.scope.apiOrigin,
-        signal: request.lease.signal
-      });
-      if (!signedRequests.isCurrent(request)) return;
-      const next = jobProviderSelectionController.recordUpdateResult(
-        running,
-        result
-      );
-      if (next === undefined) return;
-      if (!signedRequests.publishSettlement({
-        ...requestSnapshot,
-        ...developerSnapshotFromJobProviderSelectionUpdateResult(
-          result,
-          signed.renderSecrets
-        )
-      }, request)) return;
-    } catch (error) {
-      if (!signedRequests.isCurrent(request)) return;
-      if (running === undefined) {
-        jobProviderSelectionController.recordPreparationFailure(
-          preparing,
-          safeSignedActionError(
-            error,
-            "Provider selection could not be prepared. No request was sent."
-          )
-        );
-      } else {
-        const next = jobProviderSelectionController.recordPortFailure(
-          running,
-          "The API may have received the provider selection update, but no outcome was received. The provider selection may already have changed. Load the current provider selection before making another change."
-        );
-        if (next !== undefined && requestSnapshot !== undefined) {
-          signedRequests.publishSettlement({
-            ...requestSnapshot,
-            outcome: {
-              kind: "client",
-              cause: "port-failure",
-              message:
-                "The API may have received the provider selection update, but no outcome was received. The provider selection may already have changed."
-            }
-          }, request);
-        }
-      }
-    } finally {
-      signedRequests.release(request);
-    }
+    void jobProviderSelectionCoordinator.confirmExact(candidate);
   }
 
   function beginJobCancellation(target: JobCancellationTarget): boolean {
@@ -2416,6 +2242,25 @@ export function NmrWorkspace({
       };
     },
     readApiClient: () => apiClientRef.current,
+    credentialIsUsable: credentialCanSign
+  });
+  const jobProviderSelectionCoordinator = createJobProviderSelectionCoordinator({
+    controller: jobProviderSelectionController,
+    signedRequests,
+    signedRequestPreparer,
+    runJobProviderSelectionRead: ports.runJobProviderSelectionRead,
+    runJobProviderSelectionUpdate: ports.runJobProviderSelectionUpdate,
+    armTabLocalRecovery,
+    readCredentialAuthority: () => {
+      const current = readCredentialSession();
+      return {
+        credential: current.credential,
+        credentialRevision: current.revision,
+        credentialImportOpen: readCredentialImportOpen()
+      };
+    },
+    readApiClient: () => apiClientRef.current,
+    readCurrentJobScope,
     credentialIsUsable: credentialCanSign
   });
   useEffect(() => {
