@@ -450,82 +450,224 @@ function requireInactiveWorkflow(
   return workflow;
 }
 
-export type JobDescriptionUpdateController =
-  PublishedStateController<JobDescriptionUpdateState> & Readonly<{
-    transition: (workflow: JobDescriptionUpdateState) =>
-      JobDescriptionUpdateState;
-    endBeforeHandoff: (
-      preparing: JobDescriptionUpdatePreparing,
-      outcome: JobDescriptionUpdateBeforeHandoffOutcome
-    ) => JobDescriptionUpdateState;
-    recordHandoff: (
-      preparing: JobDescriptionUpdatePreparing,
-      running: JobDescriptionUpdateRunning
-    ) => JobDescriptionUpdateState;
-    recordSettled: (
-      running: JobDescriptionUpdateRunning,
-      outcome: JobDescriptionUpdateSettled
-    ) => JobDescriptionUpdateState;
-    resetForContext: (reason: JobDescriptionContextChangeReason) =>
-      JobDescriptionUpdateState;
-    reconcileObservation: (
-      candidate: JobDescriptionUpdateObservable,
-      observed: JobDescriptionUpdateObservable | JobDescriptionUpdateObserved
-    ) => JobDescriptionUpdateState;
-    discardRecovery: (candidate: JobDescriptionUpdateNotTracked) =>
-      JobDescriptionUpdateState;
-  }>;
+type PublicStateController = Pick<
+  PublishedStateController<JobDescriptionUpdateState>,
+  "read" | "subscribe"
+>;
 
-/** Own Job-description workflow publication and request-handoff transitions. */
+export type JobDescriptionUpdateUnconfirmed = Extract<
+  JobDescriptionUpdateState,
+  { status: "unconfirmed" }
+>;
+export type JobDescriptionUpdateStartCandidate = Extract<
+  JobDescriptionUpdateState,
+  { status: "idle" | "saved" | "observed" | "invalid" | "unconfirmed" }
+>;
+export type JobDescriptionUpdateResolvedCandidate = Exclude<
+  JobDescriptionUpdateStartCandidate,
+  JobDescriptionUpdateUnconfirmed
+>;
+export type JobDescriptionUpdateSettlementEvidence =
+  | Readonly<{ kind: "success"; description: JobDescription }>
+  | Readonly<{ kind: "rejected"; httpStatus: number; summary: string }>
+  | Readonly<{ kind: "unconfirmed"; message: string }>;
+
+function frozenState(state: JobDescriptionUpdateState): JobDescriptionUpdateState {
+  return Object.freeze(state);
+}
+
+function rejectActiveInitialState(initial: JobDescriptionUpdateState) {
+  if (initial.status === "preparing" || initial.status === "running") {
+    throw new Error(
+      `Job-description update cannot start with an active ${initial.status} state.`
+    );
+  }
+}
+
+export type JobDescriptionUpdateController = PublicStateController & Readonly<{
+  recordRetryMismatch: (candidate: JobDescriptionUpdateUnconfirmed, message: string) => JobDescriptionUpdateUnconfirmed | undefined;
+  recordInvalidInput: (candidate: JobDescriptionUpdateResolvedCandidate, evidence: Readonly<{ jobRef: JobRef; attemptedDescription: string; message: string }>) => Extract<JobDescriptionUpdateState, { status: "invalid" }> | undefined;
+  clearResolved: (candidate: JobDescriptionUpdateResolvedCandidate) => Readonly<{ status: "idle" }> | undefined;
+  beginPreparation: (candidate: JobDescriptionUpdateStartCandidate, attempt: JobDescriptionUpdateAttempt) => JobDescriptionUpdatePreparing | undefined;
+  recordPreparationFailure: (candidate: JobDescriptionUpdatePreparing, message: string) => JobDescriptionUpdateBeforeHandoffOutcome | undefined;
+  cancelPreparation: (candidate: JobDescriptionUpdatePreparing) => Extract<JobDescriptionUpdateState, { status: "idle" | "unconfirmed" }> | undefined;
+  recordHandoff: (candidate: JobDescriptionUpdatePreparing) => JobDescriptionUpdateRunning | undefined;
+  recordResult: (candidate: JobDescriptionUpdateRunning, evidence: JobDescriptionUpdateSettlementEvidence) => JobDescriptionUpdateSettled | undefined;
+  stopTracking: (candidate: JobDescriptionUpdateUnconfirmed) => JobDescriptionUpdateNotTracked | undefined;
+  resumeTracking: (candidate: JobDescriptionUpdateNotTracked, target: JobDescriptionUpdateTarget | null) => JobDescriptionUpdateUnconfirmed | undefined;
+  discardRecovery: (candidate: JobDescriptionUpdateNotTracked) => Readonly<{ status: "idle" }> | undefined;
+  reconcileObservation: (candidate: JobDescriptionUpdateObservable, target: JobDescriptionUpdateTarget, description: JobDescription) => JobDescriptionUpdateObserved | undefined;
+  clearResolvedFeedback: () => JobDescriptionUpdateState;
+  resetForContext: (reason: JobDescriptionContextChangeReason) => JobDescriptionUpdateState;
+}>;
+
+/** Own Job-description workflow publication and every request lifecycle transition. */
 export function createJobDescriptionUpdateController(
   initial: JobDescriptionUpdateState = { status: "idle" }
 ): JobDescriptionUpdateController {
-  const state = createPublishedStateController(initial);
-  const transition = (workflow: JobDescriptionUpdateState) =>
-    state.revise((current) =>
-      transitionJobDescriptionUpdateRuntime(current, workflow)
+  rejectActiveInitialState(initial);
+  const state = createPublishedStateController(frozenState(initial));
+
+  const revise = <Result>(
+    operation: (current: JobDescriptionUpdateState) => Readonly<{
+      state: JobDescriptionUpdateState;
+      result?: Result;
+    }>
+  ): Result | undefined => {
+    let result: Result | undefined;
+    state.revise((current) => {
+      const next = operation(current);
+      result = next.result;
+      return next.state === current ? current : frozenState(next.state);
+    });
+    return result;
+  };
+
+  const recordRetryMismatch = (candidate: JobDescriptionUpdateUnconfirmed, message: string) =>
+    revise<JobDescriptionUpdateUnconfirmed>((current) => {
+      if (current !== candidate) return { state: current };
+      const next = Object.freeze({ ...candidate, message });
+      return { state: next, result: next };
+    });
+
+  const recordInvalidInput = (
+    candidate: JobDescriptionUpdateResolvedCandidate,
+    evidence: Readonly<{ jobRef: JobRef; attemptedDescription: string; message: string }>
+  ) => revise<Extract<JobDescriptionUpdateState, { status: "invalid" }>>((current) =>
+    current !== candidate
+      ? { state: current }
+      : { state: { status: "invalid", ...evidence }, result: { status: "invalid", ...evidence } }
+  );
+
+  const clearResolved = (candidate: JobDescriptionUpdateResolvedCandidate) =>
+    revise<Readonly<{ status: "idle" }>>((current) => current !== candidate
+      ? { state: current }
+      : { state: { status: "idle" }, result: { status: "idle" } });
+
+  const beginPreparation = (
+    candidate: JobDescriptionUpdateStartCandidate,
+    attempt: JobDescriptionUpdateAttempt
+  ) => revise<JobDescriptionUpdatePreparing>((current) => {
+    if (current !== candidate ||
+        (candidate.status === "unconfirmed" && !sameJobDescriptionUpdateAttempt(candidate, attempt))) {
+      return { state: current };
+    }
+    const next = prepareJobDescriptionUpdate(
+      attempt,
+      candidate.status === "unconfirmed" ? candidate : null
     );
-  const endBeforeHandoff = (
-    preparing: JobDescriptionUpdatePreparing,
-    outcome: JobDescriptionUpdateBeforeHandoffOutcome
-  ) => state.revise((current) =>
-    endJobDescriptionUpdateBeforeHandoff(current, preparing, outcome)
-  );
-  const recordHandoff = (
-    preparing: JobDescriptionUpdatePreparing,
-    running: JobDescriptionUpdateRunning
-  ) => state.revise((current) =>
-    recordJobDescriptionUpdateHandoff(current, preparing, running)
-  );
-  const recordSettled = (
-    running: JobDescriptionUpdateRunning,
-    outcome: JobDescriptionUpdateSettled
-  ) => state.revise((current) =>
-    recordJobDescriptionUpdateSettled(current, running, outcome)
-  );
-  const resetForContext = (reason: JobDescriptionContextChangeReason) =>
-    state.revise((current) =>
-      resetJobDescriptionUpdateRuntimeForContext(current, reason)
-    );
+    return { state: next, result: next };
+  });
+
+  const recordPreparationFailure = (candidate: JobDescriptionUpdatePreparing, message: string) =>
+    revise<JobDescriptionUpdateBeforeHandoffOutcome>((current) => {
+      if (current !== candidate) return { state: current };
+      const next = failJobDescriptionUpdateBeforeHandoff(candidate, message);
+      return { state: next, result: next };
+    });
+
+  const cancelPreparation = (candidate: JobDescriptionUpdatePreparing) =>
+    revise<Extract<JobDescriptionUpdateState, { status: "idle" | "unconfirmed" }>>((current) => {
+      if (current !== candidate) return { state: current };
+      const next = cancelJobDescriptionUpdatePreparation(candidate);
+      return next.status === "idle" || next.status === "unconfirmed"
+        ? { state: next, result: next }
+        : { state: current };
+    });
+
+  const recordHandoff = (candidate: JobDescriptionUpdatePreparing) =>
+    revise<JobDescriptionUpdateRunning>((current) => {
+      if (current !== candidate) return { state: current };
+      const next = handOffJobDescriptionUpdate(candidate);
+      return { state: next, result: next };
+    });
+
+  const recordResult = (candidate: JobDescriptionUpdateRunning, evidence: JobDescriptionUpdateSettlementEvidence) =>
+    revise<JobDescriptionUpdateSettled>((current) => {
+      if (current !== candidate) return { state: current };
+      const next = evidence.kind === "success"
+        ? recordJobDescriptionUpdateSuccess(candidate, evidence.description)
+        : evidence.kind === "rejected"
+          ? recordJobDescriptionUpdateRejection(candidate, evidence.httpStatus, evidence.summary)
+          : recordUnconfirmedJobDescriptionUpdate(candidate, evidence.message);
+      return { state: next, result: next };
+    });
+
+  const stopTracking = (candidate: JobDescriptionUpdateUnconfirmed) =>
+    revise<JobDescriptionUpdateNotTracked>((current) => {
+      if (current !== candidate) return { state: current };
+      const next = stopTrackingJobDescriptionUpdate(candidate);
+      return { state: next, result: next };
+    });
+
+  const resumeTracking = (candidate: JobDescriptionUpdateNotTracked, target: JobDescriptionUpdateTarget | null) =>
+    revise<JobDescriptionUpdateUnconfirmed>((current) => {
+      if (current !== candidate) return { state: current };
+      const next = resumeTrackingJobDescriptionUpdate(candidate, target);
+      return next.status === "unconfirmed"
+        ? { state: next, result: next }
+        : { state: current };
+    });
+
+  const discardRecovery = (candidate: JobDescriptionUpdateNotTracked) =>
+    revise<Readonly<{ status: "idle" }>>((current) => current !== candidate
+      ? { state: current }
+      : { state: { status: "idle" }, result: { status: "idle" } });
+
   const reconcileObservation = (
     candidate: JobDescriptionUpdateObservable,
-    observed: JobDescriptionUpdateObservable | JobDescriptionUpdateObserved
-  ) => state.revise((current) =>
-    reconcileJobDescriptionUpdateObservation(current, candidate, observed)
-  );
-  const discardRecovery = (candidate: JobDescriptionUpdateNotTracked) =>
-    state.revise((current) =>
-      discardJobDescriptionUpdateRecoveryRuntime(current, candidate)
-    );
+    target: JobDescriptionUpdateTarget,
+    description: JobDescription
+  ) => revise<JobDescriptionUpdateObserved>((current) => {
+    if (current !== candidate) return { state: current };
+    const next = observeJobDescriptionUpdate(candidate, target, description);
+    return next.status === "observed"
+      ? { state: next, result: next }
+      : { state: current };
+  });
+
+  const clearResolvedFeedback = () => {
+    let result = state.read();
+    state.revise((current) => {
+      if (current.status !== "saved" && current.status !== "observed" && current.status !== "invalid") {
+        result = current;
+        return current;
+      }
+      result = frozenState({ status: "idle" });
+      return result;
+    });
+    return result;
+  };
+
+  const resetForContext = (reason: JobDescriptionContextChangeReason) => {
+    let result = state.read();
+    if (result.status === "idle") {
+      return result;
+    }
+    state.revise((current) => {
+      const next = resetJobDescriptionUpdateForContextChange(current, reason);
+      result = next === current ? current : frozenState(next);
+      return result;
+    });
+    return result;
+  };
 
   return Object.freeze({
-    ...state,
-    transition,
-    endBeforeHandoff,
+    read: state.read,
+    subscribe: state.subscribe,
+    recordRetryMismatch,
+    recordInvalidInput,
+    clearResolved,
+    beginPreparation,
+    recordPreparationFailure,
+    cancelPreparation,
     recordHandoff,
-    recordSettled,
-    resetForContext,
+    recordResult,
+    stopTracking,
+    resumeTracking,
+    discardRecovery,
     reconcileObservation,
-    discardRecovery
+    clearResolvedFeedback,
+    resetForContext
   });
 }

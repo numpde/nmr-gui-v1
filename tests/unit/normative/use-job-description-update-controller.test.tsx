@@ -6,9 +6,6 @@ import { requireJobDescription } from "../../../src/api/job-description";
 import { requireJobRef } from "../../../src/api/job-ref";
 import {
   createJobDescriptionUpdateController,
-  handOffJobDescriptionUpdate,
-  prepareJobDescriptionUpdate,
-  recordJobDescriptionUpdateSuccess,
   type JobDescriptionUpdateAttempt,
   type JobDescriptionUpdateController,
   type JobDescriptionUpdateState
@@ -43,21 +40,23 @@ describe("Job-description update React binding", () => {
       useJobDescriptionUpdateController()
     );
     const controller = result.current.controller;
-    const preparing = prepareJobDescriptionUpdate(ATTEMPT, null);
-    const running = handOffJobDescriptionUpdate(preparing);
-    const saved = recordJobDescriptionUpdateSuccess(
-      running,
-      ATTEMPT.description
-    );
-
     act(() => {
-      expect(controller.transition(preparing)).toBe(preparing);
-      expect(controller.recordHandoff(preparing, running)).toBe(running);
-      expect(controller.recordSettled(running, saved)).toBe(saved);
-      expect(controller.read()).toBe(saved);
+      const current = controller.read();
+      if (current.status !== "idle") {
+        throw new Error("Expected idle description state.");
+      }
+      const preparing = controller.beginPreparation(current, ATTEMPT);
+      expect(preparing).toBeDefined();
+      const running = controller.recordHandoff(preparing!);
+      expect(running).toBeDefined();
+      const saved = controller.recordResult(running!, {
+        kind: "success",
+        description: ATTEMPT.description
+      });
+      expect(saved).toBeDefined();
     });
 
-    expect(result.current.state).toBe(saved);
+    expect(result.current.state.status).toBe("saved");
     rerender();
     expect(result.current.controller).toBe(controller);
   });
@@ -81,10 +80,20 @@ describe("Job-description update React binding", () => {
       useBoundJobDescriptionUpdateController(controller)
     );
 
-    act(() => controller.transition(INVALID));
+    act(() => {
+      const current = controller.read();
+      if (current.status !== "idle") {
+        throw new Error("Expected idle description state.");
+      }
+      controller.recordInvalidInput(current, {
+        jobRef: ATTEMPT.jobRef,
+        attemptedDescription: ATTEMPT.description,
+        message: INVALID.message
+      });
+    });
 
     expect(result.current.controller).toBe(controller);
-    expect(result.current.state).toBe(INVALID);
+    expect(result.current.state).toMatchObject(INVALID);
   });
 
   it("releases every external controller subscription on unmount", () => {
