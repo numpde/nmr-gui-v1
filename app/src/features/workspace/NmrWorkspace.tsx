@@ -1,5 +1,4 @@
 import {
-  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -265,6 +264,9 @@ import {
 } from "./signed-request-runtime";
 import { useSignedRequestRuntime } from "./use-signed-request-runtime";
 import {
+  useTabLocalRecoveryGuard
+} from "./use-tab-local-recovery-guard";
+import {
   createSignedRequestPreparer,
 } from "./signed-request-preparation";
 import {
@@ -505,23 +507,6 @@ export function NmrWorkspace({
     history: developerRequestHistory,
     runtime: signedRequests
   } = useSignedRequestRuntime();
-  const unloadRecoveryListenerAttachedRef = useRef(false);
-  const preventRecoveryLoss = useCallback((event: BeforeUnloadEvent) => {
-    event.preventDefault();
-    event.returnValue = "";
-  }, []);
-  const syncUnloadRecoveryListener = useCallback((required: boolean) => {
-    if (unloadRecoveryListenerAttachedRef.current === required) return;
-    if (required) {
-      window.addEventListener("beforeunload", preventRecoveryLoss);
-    } else {
-      window.removeEventListener("beforeunload", preventRecoveryLoss);
-    }
-    unloadRecoveryListenerAttachedRef.current = required;
-  }, [preventRecoveryLoss]);
-  function armUnloadRecovery() {
-    syncUnloadRecoveryListener(true);
-  }
   const previousApiOrigin = useRef(apiClient.origin);
   // Keep generation guards because abort cannot roll back a mutation accepted by the server.
   // The latest handed-off action by allocation order owns the shared developer details panel;
@@ -1524,7 +1509,7 @@ export function NmrWorkspace({
       });
       handoff = { workflow: running, snapshot: requestSnapshot };
       if (!signedRequests.publishHandoff(requestSnapshot, request)) return;
-      armUnloadRecovery();
+      armTabLocalRecovery();
       const result: JobDescriptionUpdateResult =
         await ports.runJobDescriptionUpdate({
           signedRequest: signed.signedRequest,
@@ -1873,7 +1858,7 @@ export function NmrWorkspace({
         secrets: signed.renderSecrets
       });
       if (!signedRequests.publishHandoff(requestSnapshot, request)) return;
-      armUnloadRecovery();
+      armTabLocalRecovery();
       const result = await ports.runJobProviderSelectionUpdate({
         signedRequest: signed.signedRequest,
         expectedApiOrigin: preparing.scope.apiOrigin,
@@ -2068,7 +2053,7 @@ export function NmrWorkspace({
       );
       if (running === undefined) return;
       handoff = { workflow: running, snapshot: requestSnapshot };
-      armUnloadRecovery();
+      armTabLocalRecovery();
       const result = await ports.runJobCancellation({
         signedRequest: signed.signedRequest,
         expectedApiOrigin: running.apiOrigin,
@@ -2639,7 +2624,7 @@ export function NmrWorkspace({
     }
     let result: JobCreateResult;
     try {
-      armUnloadRecovery();
+      armTabLocalRecovery();
       result = await ports.runJobCreate({
         signedRequest: signedJobCreate.signedRequest,
         expectedApiOrigin: currentApiClient.origin,
@@ -2949,12 +2934,8 @@ export function NmrWorkspace({
     jobDescriptionUpdateHasTabLocalRecovery(jobDescriptionUpdate) ||
     jobProviderSelectionHasTabLocalRecovery(jobProviderSelection) ||
     jobProviderSelectionRecoveryState !== null;
-  useLayoutEffect(() => {
-    syncUnloadRecoveryListener(tabLocalMutationRecovery);
-  }, [tabLocalMutationRecovery, syncUnloadRecoveryListener]);
-  useLayoutEffect(
-    () => () => syncUnloadRecoveryListener(false),
-    [syncUnloadRecoveryListener]
+  const armTabLocalRecovery = useTabLocalRecoveryGuard(
+    tabLocalMutationRecovery
   );
   useEffect(() => {
     if (
