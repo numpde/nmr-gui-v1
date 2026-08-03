@@ -40,6 +40,8 @@ import {
   selectJobRead,
   selectJobSnapshot,
   type SelectedJob,
+  type SelectedJobDetailReadAttempt,
+  type SelectedJobDetailReadState,
   type SelectedJobState
 } from "./selected-job-state";
 import {
@@ -49,20 +51,6 @@ import {
 
 const SELECTED_JOB_IDENTITY_CONFLICT_MESSAGE =
   "The selected Job was returned with conflicting identity details.";
-
-export type SelectedJobDetailReadState =
-  | { status: "idle" }
-  | {
-      status: "running";
-      target: JobSelectionTarget;
-      candidate: SelectedJob;
-    }
-  | { status: "error"; target: JobSelectionTarget; message: string };
-
-export type SelectedJobDetailReadAttempt = Extract<
-  SelectedJobDetailReadState,
-  { status: "running" }
->;
 
 export type JobDirectoryState = Readonly<{
   list: JobListState;

@@ -23,18 +23,16 @@ import {
   jobProviderSelectionRecovery,
   sameJobProviderSelectionResource,
   type JobProviderSelectionContextChange,
+  type JobProviderSelectionState,
   type JobProviderSelectionUnconfirmed,
   type JobProviderSelectionWorkflow
 } from "./job-provider-selection-workflow";
+
+export type { JobProviderSelectionState } from "./job-provider-selection-workflow";
 import type { JobRequestScope } from "./job-request-scope";
 
-export type JobProviderSelectionControllerState = Readonly<{
-  workflow: JobProviderSelectionWorkflow;
-  recovery: JobProviderSelectionUnconfirmed | null;
-}>;
-
 type PublicStateController = Pick<
-  PublishedStateController<JobProviderSelectionControllerState>,
+  PublishedStateController<JobProviderSelectionState>,
   "read" | "subscribe"
 >;
 type Reading = Extract<JobProviderSelectionWorkflow, { status: "reading" }>;
@@ -71,15 +69,15 @@ export type JobProviderSelectionController = PublicStateController & Readonly<{
   recordHandoff: (preparing: Preparing) => Running | undefined;
   recordUpdateResult: (running: Running, result: JobProviderSelectionUpdateResult) => JobProviderSelectionWorkflow | undefined;
   recordPortFailure: (running: Running, message: string) => JobProviderSelectionUnconfirmed | undefined;
-  resetForContext: (reason: JobProviderSelectionContextChange) => JobProviderSelectionControllerState;
+  resetForContext: (reason: JobProviderSelectionContextChange) => JobProviderSelectionState;
 }>;
 
-const initialState: JobProviderSelectionControllerState = {
+const initialState: JobProviderSelectionState = {
   workflow: { status: "idle" },
   recovery: null
 };
 
-function validateInitialState(initial: JobProviderSelectionControllerState) {
+function validateInitialState(initial: JobProviderSelectionState) {
   if (["reading", "preparing", "running"].includes(initial.workflow.status)) {
     throw new Error(
       `Job provider selection cannot start with an active ${initial.workflow.status} workflow.`
@@ -92,7 +90,7 @@ function validateInitialState(initial: JobProviderSelectionControllerState) {
   }
 }
 
-function validateState(state: JobProviderSelectionControllerState) {
+function validateState(state: JobProviderSelectionState) {
   if (state.recovery !== null && jobProviderSelectionRecovery(state.workflow) !== undefined) {
     throw new Error(
       "Job provider selection produced recovery in both its workflow and controller state."
@@ -102,15 +100,15 @@ function validateState(state: JobProviderSelectionControllerState) {
 }
 
 export function createJobProviderSelectionController(
-  initial: JobProviderSelectionControllerState = initialState
+  initial: JobProviderSelectionState = initialState
 ): JobProviderSelectionController {
   validateInitialState(initial);
   const state = createPublishedStateController(initial);
 
   const reviseWorkflow = <Result>(
     operation: (
-      current: JobProviderSelectionControllerState
-    ) => Readonly<{ state: JobProviderSelectionControllerState; result?: Result }>
+      current: JobProviderSelectionState
+    ) => Readonly<{ state: JobProviderSelectionState; result?: Result }>
   ): Result | undefined => {
     let result: Result | undefined;
     state.revise((current) => {

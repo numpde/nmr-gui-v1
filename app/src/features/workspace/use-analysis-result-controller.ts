@@ -3,17 +3,17 @@ import { useState, useSyncExternalStore } from "react";
 import {
   createAnalysisResultController,
   type AnalysisResultController,
-  type AnalysisResultControllerState
 } from "./analysis-result-controller";
+import type { AnalysisResultState } from "./analysis-result-state";
 
 export type AnalysisResultControllerBinding = Readonly<{
-  state: AnalysisResultControllerState;
+  state: AnalysisResultState;
   controller: AnalysisResultController;
 }>;
 
 type AnalysisResultInitialState =
-  | AnalysisResultControllerState
-  | (() => AnalysisResultControllerState);
+  | AnalysisResultState
+  | (() => AnalysisResultState);
 
 export function useBoundAnalysisResultController(
   controller: AnalysisResultController

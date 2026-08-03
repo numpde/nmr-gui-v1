@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { AnalysisProviderListItem } from "../../../src/api/analysis-provider-list";
 import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
 import { jobProviderSelectionPanelModel } from "../../../src/features/workspace/job-provider-selection-panel-model";
-import type { JobProviderSelectionControllerState } from "../../../src/features/workspace/job-provider-selection-controller";
+import type { JobProviderSelectionState } from "../../../src/features/workspace/job-provider-selection-workflow";
 import {
   principalRef,
   projectRef,
@@ -26,7 +26,7 @@ const PROVIDER: AnalysisProviderListItem = {
   lastHelloAt: "2026-08-02T12:00:00Z"
 };
 
-function state(workflow: JobProviderSelectionControllerState["workflow"]): JobProviderSelectionControllerState {
+function state(workflow: JobProviderSelectionState["workflow"]): JobProviderSelectionState {
   return { workflow, recovery: null };
 }
 

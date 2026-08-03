@@ -8,7 +8,7 @@ import {
   type JobProviderSelectionUnconfirmed,
   type JobProviderSelectionWorkflow
 } from "./job-provider-selection-workflow";
-import type { JobProviderSelectionControllerState } from "./job-provider-selection-controller";
+import type { JobProviderSelectionState } from "./job-provider-selection-workflow";
 import {
   sameJobRequestScope,
   type JobRequestScope
@@ -16,7 +16,7 @@ import {
 import type { SelectedJobResourceSelection } from "./selected-job-state";
 
 export type JobProviderSelectionPanelModelInput = Readonly<{
-  state: JobProviderSelectionControllerState;
+  state: JobProviderSelectionState;
   selection: SelectedJobResourceSelection;
   availableProviders: readonly AnalysisProviderListItem[];
 }>;
@@ -131,7 +131,7 @@ function sameRefs(left: readonly ProviderRef[], right: readonly ProviderRef[]) {
 }
 
 function currentWorkflow(
-  state: JobProviderSelectionControllerState,
+  state: JobProviderSelectionState,
   scope: JobRequestScope | undefined
 ): JobProviderSelectionWorkflow | undefined {
   const workflowScope = jobProviderSelectionWorkflowScope(state.workflow);

@@ -68,7 +68,12 @@ export type AnalysisResultReadState =
       status: "error";
       item: AnalysisResultListItem;
       message: string;
-    });
+  });
+
+export type AnalysisResultState = Readonly<{
+  list: AnalysisResultListState;
+  read: AnalysisResultReadState;
+}>;
 
 export type AnalysisResultReadTarget = Readonly<{
   scope: JobRequestScope;

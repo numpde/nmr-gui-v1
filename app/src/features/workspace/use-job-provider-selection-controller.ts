@@ -2,17 +2,17 @@ import { useState, useSyncExternalStore } from "react";
 import {
   createJobProviderSelectionController,
   type JobProviderSelectionController,
-  type JobProviderSelectionControllerState
 } from "./job-provider-selection-controller";
+import type { JobProviderSelectionState } from "./job-provider-selection-workflow";
 
 export type JobProviderSelectionControllerBinding = Readonly<{
-  state: JobProviderSelectionControllerState;
+  state: JobProviderSelectionState;
   controller: JobProviderSelectionController;
 }>;
 
 type JobProviderSelectionInitialState =
-  | JobProviderSelectionControllerState
-  | (() => JobProviderSelectionControllerState);
+  | JobProviderSelectionState
+  | (() => JobProviderSelectionState);
 
 export function useBoundJobProviderSelectionController(
   controller: JobProviderSelectionController

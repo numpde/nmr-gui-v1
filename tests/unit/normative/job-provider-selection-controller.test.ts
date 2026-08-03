@@ -4,7 +4,7 @@ import { requireJobRef } from "../../../src/api/job-ref";
 import type { ProviderRef } from "../../../src/api/provider-ref";
 import {
   createJobProviderSelectionController,
-  type JobProviderSelectionControllerState
+  type JobProviderSelectionState
 } from "../../../src/features/workspace/job-provider-selection-controller";
 import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
 import { principalRef, projectRef, providerRef } from "../helpers/public-api-refs";
@@ -40,7 +40,7 @@ function recovery(scope = SCOPE) {
   };
 }
 
-function readyState(): JobProviderSelectionControllerState {
+function readyState(): JobProviderSelectionState {
   return {
     workflow: {
       status: "ready",

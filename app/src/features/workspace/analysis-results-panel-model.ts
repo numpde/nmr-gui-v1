@@ -13,9 +13,9 @@ import {
   analysisResultReadRetryTarget,
   analysisResultRequestScope,
   type AnalysisResultListState,
-  type AnalysisResultReadState
+  type AnalysisResultReadState,
+  type AnalysisResultState
 } from "./analysis-result-state";
-import type { AnalysisResultControllerState } from "./analysis-result-controller";
 import { sameJobRequestScope } from "./job-request-scope";
 import { formatByteCount } from "../../ui/format-byte-count";
 import { resultPresentationSource, type ResultPresentationSource } from "./result-presentation/result-presentation-source";
@@ -138,7 +138,7 @@ function readView(
 }
 
 export type AnalysisResultsPanelModelInput = Readonly<{
-  state: AnalysisResultControllerState;
+  state: AnalysisResultState;
   selection: SelectedJobResourceSelection;
 }>;
 

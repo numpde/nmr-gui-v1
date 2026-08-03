@@ -21,22 +21,20 @@ import {
   analysisResultReadStateFromResult,
   runningAnalysisResultList,
   runningAnalysisResultRead,
+  type AnalysisResultState,
   type AnalysisResultListReadTarget,
   type AnalysisResultListState,
   type AnalysisResultReadState,
   type AnalysisResultReadTarget
 } from "./analysis-result-state";
+
+export type { AnalysisResultState } from "./analysis-result-state";
 import { admitReadTarget } from "./page-target";
 import type { ReadRejection } from "./read-update";
 import {
   sameJobRequestScope,
   type JobRequestScope
 } from "./job-request-scope";
-
-export type AnalysisResultControllerState = Readonly<{
-  list: AnalysisResultListState;
-  read: AnalysisResultReadState;
-}>;
 
 export type AnalysisResultListAttempt = Readonly<{
   running: Extract<AnalysisResultListState, { status: "running" }>;
@@ -62,7 +60,7 @@ export type AnalysisResultReadSettlement = Readonly<{
 }>;
 
 type PublicStateController = Pick<
-  PublishedStateController<AnalysisResultControllerState>,
+  PublishedStateController<AnalysisResultState>,
   "read" | "subscribe"
 >;
 
@@ -93,10 +91,10 @@ export type AnalysisResultController = PublicStateController & Readonly<{
       | Extract<JobAnalysisResultReadResult, { status: "success" }>
       | Readonly<{ status: "error"; message: string }>
   ) => AnalysisResultReadSettlement | undefined;
-  reset: () => AnalysisResultControllerState;
+  reset: () => AnalysisResultState;
 }>;
 
-const initialState: AnalysisResultControllerState = {
+const initialState: AnalysisResultState = {
   list: { status: "idle" },
   read: { status: "idle" }
 };
@@ -122,14 +120,14 @@ function scopeFromRunningAnalysisResult(
 }
 
 export function createAnalysisResultController(
-  initial: AnalysisResultControllerState = initialState
+  initial: AnalysisResultState = initialState
 ): AnalysisResultController {
   const state = createPublishedStateController(initial);
   let activeResultAttempt: AnalysisResultReadAttempt | undefined;
 
   const revise = <Result>(
-    operation: (current: AnalysisResultControllerState) => Readonly<{
-      state: AnalysisResultControllerState;
+    operation: (current: AnalysisResultState) => Readonly<{
+      state: AnalysisResultState;
       result?: Result;
     }>
   ): Result | undefined => {
