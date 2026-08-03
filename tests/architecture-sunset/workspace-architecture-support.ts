@@ -1,0 +1,395 @@
+import { existsSync } from "node:fs";
+import { join, resolve, sep } from "node:path";
+import * as ts from "typescript";
+import { expect } from "vitest";
+
+import {
+  allFiles,
+  createTypeScriptInspector,
+  declaredTypeMemberNames,
+  importedAliases,
+  isAsyncFunction,
+  isTypeScriptSource,
+  type TypeScriptInspector
+} from "./workspace-architecture-inspection";
+
+export { isAsyncFunction };
+
+export const APP_ROOT = process.cwd();
+export const APP_SOURCE_ROOT = resolve(APP_ROOT, "src");
+export const WORKSPACE_ROOT = resolve(APP_SOURCE_ROOT, "features/workspace");
+export const NMR_WORKSPACE = join(WORKSPACE_ROOT, "NmrWorkspace.tsx");
+export const WORKSPACE_PROJECTION = join(
+  WORKSPACE_ROOT,
+  "WorkspaceProjection.tsx"
+);
+export const WORKSPACE_PORTS = join(WORKSPACE_ROOT, "workspace-ports.ts");
+export const REQUEST_LIFETIME = join(WORKSPACE_ROOT, "request-lifetime.ts");
+export const CONTEXT_TRANSITION = join(
+  WORKSPACE_ROOT,
+  "workspace-context-transition.ts"
+);
+export const CONTEXT_TRANSITION_EXECUTOR = join(
+  WORKSPACE_ROOT,
+  "workspace-context-transition-executor.ts"
+);
+export const CREDENTIAL_IMPORT_RUNTIME = join(
+  WORKSPACE_ROOT,
+  "credential-import-runtime.ts"
+);
+export const TAB_LOCAL_RECOVERY_GUARD = join(
+  WORKSPACE_ROOT,
+  "use-tab-local-recovery-guard.ts"
+);
+export const COORDINATOR_ROOT = join(WORKSPACE_ROOT, "coordinators");
+
+export const inspector = createTypeScriptInspector(WORKSPACE_ROOT);
+export const appInspector = createTypeScriptInspector(APP_SOURCE_ROOT);
+export const workspaceFiles = allFiles(WORKSPACE_ROOT).filter(isTypeScriptSource);
+export const appFiles = allFiles(APP_SOURCE_ROOT).filter(isTypeScriptSource);
+
+export type OwnedCall = Readonly<{
+  line: number;
+  name: string;
+  owner: string;
+  ownerExpression: string | null;
+}>;
+
+type CallAlias = Readonly<{
+  name: string;
+  ownerExpression: string | null;
+}>;
+
+export function relativeWorkspace(path: string): string {
+  return inspector.relative(path);
+}
+
+export function exists(path: string): boolean {
+  return existsSync(path);
+}
+
+function canonicalOwnerExpression(
+  expression: ts.Expression,
+  aliases: ReadonlyMap<string, CallAlias>,
+  source: ts.SourceFile
+): string {
+  if (ts.isIdentifier(expression)) {
+    const alias = aliases.get(expression.text);
+    return alias?.ownerExpression ?? alias?.name ?? expression.text;
+  }
+  return expression.getText(source);
+}
+
+function expressionAlias(
+  expression: ts.Expression,
+  aliases: ReadonlyMap<string, CallAlias>,
+  source: ts.SourceFile
+): CallAlias | null {
+  if (ts.isIdentifier(expression)) {
+    return aliases.get(expression.text) ?? {
+      name: expression.text,
+      ownerExpression: null
+    };
+  }
+  if (ts.isPropertyAccessExpression(expression)) {
+    return {
+      name: expression.name.text,
+      ownerExpression: canonicalOwnerExpression(
+        expression.expression,
+        aliases,
+        source
+      )
+    };
+  }
+  if (
+    ts.isElementAccessExpression(expression) &&
+    expression.argumentExpression !== undefined &&
+    ts.isStringLiteral(expression.argumentExpression)
+  ) {
+    return {
+      name: expression.argumentExpression.text,
+      ownerExpression: canonicalOwnerExpression(
+        expression.expression,
+        aliases,
+        source
+      )
+    };
+  }
+  if (
+    ts.isParenthesizedExpression(expression) ||
+    ts.isAsExpression(expression) ||
+    ts.isTypeAssertionExpression(expression) ||
+    ts.isNonNullExpression(expression)
+  ) {
+    return expressionAlias(expression.expression, aliases, source);
+  }
+  if (ts.isCallExpression(expression)) {
+    const invoked = expressionAlias(expression.expression, aliases, source);
+    if (
+      invoked !== null &&
+      (invoked.name === "useSignedRequestRuntime" ||
+        invoked.name === "createSignedRequestPreparer" ||
+        /^use[A-Z].*Controller$/.test(invoked.name) ||
+        /^create[A-Z].*Coordinator$/.test(invoked.name))
+    ) {
+      return { name: invoked.name, ownerExpression: null };
+    }
+  }
+  return null;
+}
+
+function registerBindingAliases(
+  name: ts.BindingName,
+  sourceAlias: CallAlias | null,
+  destructuredOwner: string | null,
+  aliases: Map<string, CallAlias>
+): void {
+  if (ts.isIdentifier(name)) {
+    if (sourceAlias !== null) aliases.set(name.text, sourceAlias);
+    return;
+  }
+  for (const element of name.elements) {
+    if (!ts.isIdentifier(element.name)) continue;
+    const propertyName = element.propertyName;
+    const selected = propertyName !== undefined &&
+        (ts.isIdentifier(propertyName) || ts.isStringLiteral(propertyName))
+      ? propertyName.text
+      : element.name.text;
+    aliases.set(element.name.text, {
+      name: selected,
+      ownerExpression: destructuredOwner
+    });
+  }
+}
+
+function createsAliasScope(node: ts.Node): boolean {
+  return (
+    ts.isBlock(node) ||
+    ts.isModuleBlock(node) ||
+    ts.isCaseBlock(node) ||
+    ts.isCatchClause(node) ||
+    ts.isForStatement(node) ||
+    ts.isForInStatement(node) ||
+    ts.isForOfStatement(node) ||
+    ts.isFunctionDeclaration(node) ||
+    ts.isFunctionExpression(node) ||
+    ts.isArrowFunction(node) ||
+    ts.isMethodDeclaration(node) ||
+    ts.isGetAccessorDeclaration(node) ||
+    ts.isSetAccessorDeclaration(node) ||
+    ts.isConstructorDeclaration(node)
+  );
+}
+
+export function allCallOwnership(
+  files: readonly string[] = appFiles
+): OwnedCall[] {
+  const calls: OwnedCall[] = [];
+  for (const file of files) {
+    const sourceInspector = file.startsWith(`${WORKSPACE_ROOT}${sep}`)
+      ? inspector
+      : appInspector;
+    const source = sourceInspector.tree(file);
+    const imported = new Map<string, CallAlias>(
+      [...importedAliases(sourceInspector.imports(file))].map(
+        ([localName, importedName]): [string, CallAlias] => [
+          localName,
+          { name: importedName, ownerExpression: null }
+        ]
+      )
+    );
+    const visit = (
+      node: ts.Node,
+      inheritedAliases: Map<string, CallAlias>
+    ): void => {
+      const aliases = node !== source && createsAliasScope(node)
+        ? new Map(inheritedAliases)
+        : inheritedAliases;
+      if (ts.isVariableDeclaration(node) && node.initializer !== undefined) {
+        const sourceAlias = expressionAlias(node.initializer, aliases, source);
+        const destructuredOwner = sourceAlias === null
+          ? node.initializer.getText(source)
+          : sourceAlias.ownerExpression ?? sourceAlias.name;
+        registerBindingAliases(
+          node.name,
+          sourceAlias,
+          destructuredOwner,
+          aliases
+        );
+      } else if (ts.isParameter(node) && ts.isObjectBindingPattern(node.name)) {
+        registerBindingAliases(node.name, null, null, aliases);
+      } else if (
+        ts.isBinaryExpression(node) &&
+        node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+        ts.isIdentifier(node.left)
+      ) {
+        const assigned = expressionAlias(node.right, aliases, source);
+        if (assigned !== null) aliases.set(node.left.text, assigned);
+      }
+      if (ts.isCallExpression(node)) {
+        const call = expressionAlias(node.expression, aliases, source);
+        if (call !== null) {
+          calls.push({
+            line: sourceInspector.line(file, node),
+            name: call.name,
+            owner: file,
+            ownerExpression: call.ownerExpression
+          });
+        }
+      }
+      ts.forEachChild(node, (child) => visit(child, aliases));
+    };
+    visit(source, imported);
+  }
+  return calls;
+}
+
+export function callOwnership(
+  names: ReadonlySet<string>,
+  files: readonly string[] = appFiles
+): OwnedCall[] {
+  return allCallOwnership(files).filter((call) => names.has(call.name));
+}
+
+export function runtimeImportOwners(target: string): string[] {
+  return appFiles
+    .filter((file) =>
+      appInspector
+        .imports(file)
+        .some((edge) => edge.runtime && edge.resolved === target)
+    )
+    .sort();
+}
+
+export function runnerInventory(): string[] {
+  return declaredTypeMemberNames(
+    inspector.tree(WORKSPACE_PORTS),
+    "WorkspacePorts"
+  )
+    .filter((name) => /^run[A-Z]/.test(name))
+    .sort();
+}
+
+export function importBase(source: string): string {
+  return source.split("/").at(-1) ?? source;
+}
+
+export function isPanelComponentImport(source: string): boolean {
+  return /^[A-Z][A-Za-z0-9]*Panel$/.test(importBase(source));
+}
+
+export function isControllerImport(source: string): boolean {
+  return /-controller$/.test(importBase(source));
+}
+
+export function isControllerHookImport(source: string): boolean {
+  return /^use-.*-controller$/.test(importBase(source));
+}
+
+export function isCoordinatorFile(path: string): boolean {
+  return path.startsWith(`${COORDINATOR_ROOT}${sep}`) &&
+    /-coordinator\.ts$/.test(path);
+}
+
+export function expectNoViolations(violations: readonly string[]): void {
+  const ordered = [...violations].sort();
+  expect(ordered, ordered.join("\n")).toEqual([]);
+}
+
+export function importViolation(
+  owner: string,
+  source: string,
+  reason: string
+): string {
+  return `${relativeWorkspace(owner)} imports ${JSON.stringify(source)}: ${reason}`;
+}
+
+const browserGlobalNames = new Set([
+  "BeforeUnloadEvent",
+  "Document",
+  "FileReader",
+  "Navigator",
+  "Storage",
+  "Window",
+  "document",
+  "indexedDB",
+  "localStorage",
+  "navigator",
+  "sessionStorage",
+  "window"
+]);
+const browserGlobalObjects = new Set(["globalThis", "self", "window"]);
+
+export function browserGlobalViolations(file: string): string[] {
+  const violations: string[] = [];
+  const source = inspector.tree(file);
+  const visit = (node: ts.Node): void => {
+    if (ts.isIdentifier(node) && browserGlobalNames.has(node.text)) {
+      const parent = node.parent;
+      const globalObjectProperty =
+        ts.isPropertyAccessExpression(parent) &&
+        parent.name === node &&
+        ts.isIdentifier(parent.expression) &&
+        browserGlobalObjects.has(parent.expression.text);
+      const isPropertyName =
+        !globalObjectProperty &&
+        ((ts.isPropertyAccessExpression(parent) && parent.name === node) ||
+          ((ts.isPropertyAssignment(parent) ||
+            ts.isPropertySignature(parent) ||
+            ts.isMethodDeclaration(parent) ||
+            ts.isPropertyDeclaration(parent)) &&
+            parent.name === node));
+      const isDeclaration =
+        (ts.isVariableDeclaration(parent) && parent.name === node) ||
+        (ts.isParameter(parent) && parent.name === node) ||
+        (ts.isImportSpecifier(parent) && parent.name === node) ||
+        (ts.isBindingElement(parent) && parent.name === node);
+      if (!isPropertyName && !isDeclaration) {
+        addNodeViolation(
+          violations,
+          file,
+          node,
+          `uses browser capability ${node.text}`
+        );
+      }
+    }
+    if (
+      ts.isElementAccessExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      browserGlobalObjects.has(node.expression.text) &&
+      node.argumentExpression !== undefined &&
+      ts.isStringLiteral(node.argumentExpression) &&
+      browserGlobalNames.has(node.argumentExpression.text)
+    ) {
+      addNodeViolation(
+        violations,
+        file,
+        node,
+        `uses browser capability ${node.argumentExpression.text}`
+      );
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return violations;
+}
+
+export function hasLocalPortsContract(source: ts.SourceFile): boolean {
+  return source.statements.some((statement) =>
+    (ts.isInterfaceDeclaration(statement) ||
+      ts.isTypeAliasDeclaration(statement)) &&
+    statement.name.text.endsWith("Ports")
+  );
+}
+
+export function addNodeViolation(
+  violations: string[],
+  file: string,
+  node: ts.Node,
+  message: string,
+  sourceInspector: TypeScriptInspector = inspector
+): void {
+  violations.push(
+    `${sourceInspector.relative(file)}:${sourceInspector.line(file, node)} ${message}`
+  );
+}
