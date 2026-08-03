@@ -8,6 +8,13 @@ const workspaceSource = readFileSync(
   ),
   "utf8"
 );
+const importRuntimeSource = readFileSync(
+  new URL(
+    "../../../src/features/workspace/credential-import-runtime.ts",
+    import.meta.url
+  ),
+  "utf8"
+);
 
 describe("NmrWorkspace credential-session ownership", () => {
   it("keeps credential identity and import authority behind one controller", () => {
@@ -33,23 +40,10 @@ describe("NmrWorkspace credential-session ownership", () => {
       "credential: null as ApiSigningCredential"
     );
 
-    const fileImportStart = workspaceSource.indexOf(
-      "async function handleCredentialFileSelected"
+    expect(workspaceSource).toContain("createCredentialImportRuntime");
+    expect(workspaceSource).not.toContain(
+      "credentialSessionController.beginImport("
     );
-    const fileImportEnd = workspaceSource.indexOf(
-      "function updateCredentialJsonDraft",
-      fileImportStart
-    );
-    const fileImportSource = workspaceSource.slice(
-      fileImportStart,
-      fileImportEnd
-    );
-    expect(fileImportStart).toBeGreaterThanOrEqual(0);
-    expect(fileImportEnd).toBeGreaterThan(fileImportStart);
-    expect(fileImportSource.indexOf(
-      "credentialPersistence.supersedeRestore()"
-    )).toBeLessThan(fileImportSource.indexOf(
-      "credentialSessionController.beginImport(\"\")"
-    ));
+    expect(importRuntimeSource).toContain("controller.beginImport(");
   });
 });
