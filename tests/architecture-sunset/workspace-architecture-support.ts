@@ -1,3 +1,7 @@
+// Shared ownership queries for the yellow architecture suite. These helpers
+// keep each destination contract focused on its boundary while leaving the
+// suite's assertions strict; advisory status belongs to Makefile, not here.
+
 import { existsSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import * as ts from "typescript";
@@ -149,6 +153,7 @@ function registerBindingAliases(
     return;
   }
   for (const element of name.elements) {
+    if (ts.isOmittedExpression(element)) continue;
     if (!ts.isIdentifier(element.name)) continue;
     const propertyName = element.propertyName;
     const selected = propertyName !== undefined &&

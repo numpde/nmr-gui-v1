@@ -1,0 +1,16 @@
+services:
+  repo-checks:
+    command: ["npm", "run", "test:architecture-sunset"]
+    volumes:
+      - type: bind
+        source: ../../app/tsconfig.architecture-sunset.json
+        target: /app/tsconfig.architecture-sunset.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../app/vite.architecture-sunset.config.ts
+        target: /app/vite.architecture-sunset.config.ts
+        read_only: true
+        bind:
+          create_host_path: false

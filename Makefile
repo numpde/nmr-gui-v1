@@ -70,6 +70,7 @@ NPM_DEPS_BUILD_PROJECT = nmr-gui-npm-deps-build
 NPM_DEPS_UPDATE_PROJECT = nmr-gui-npm-deps-update
 TESTS_UNIT_PROJECT = nmr-gui-tests-unit
 TESTS_REPO_CHECKS_PROJECT = nmr-gui-tests-repo-checks
+TESTS_YELLOW_PROJECT = nmr-gui-tests-yellow
 TESTS_BROWSER_PROJECT = nmr-gui-tests-browser
 DEV_COMPOSE_PROJECT = nmr-gui-dev
 DEV_LOCAL_COMPOSE_PROJECT = nmr-gui-dev-local
@@ -103,6 +104,10 @@ TESTS_UNIT_COMPOSE := $(DOCKER_COMPOSE) \
 TESTS_REPO_CHECKS_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(TESTS_REPO_CHECKS_PROJECT) \
 	-f docker/compose/tests.repo-checks.yml
+TESTS_YELLOW_COMPOSE := $(DOCKER_COMPOSE) \
+	-p $(TESTS_YELLOW_PROJECT) \
+	-f docker/compose/tests.repo-checks.yml \
+	-f docker/compose/tests.yellow.yml
 TESTS_CSP_COMPOSE := $(DOCKER_COMPOSE) \
 	-p $(TESTS_BROWSER_PROJECT) \
 	-f docker/compose/web.base.yml \
@@ -161,7 +166,12 @@ INTEGRATION_CHECK_TARGETS := \
 # Keep public aggregate targets folder-shaped. `make tests` means the tests/
 # inventory; deploy-image checks stay explicit so operators can see when a
 # target builds or runs production-like containers.
-.PHONY: tests tests/unit tests/repo-checks tests/browser tests/depiction-references/update tests/integration-runtime
+# `tests/yellow` is the advisory destination-architecture lane: its strict
+# Vitest assertion failures are visible but non-blocking, while TypeScript,
+# container, and other infrastructure failures remain blocking. Keep the
+# sunset tests free of skips, todos, expected-failure annotations, and
+# current-offender allowlists; the lane owns only their advisory status.
+.PHONY: tests tests/unit tests/repo-checks tests/yellow tests/browser tests/depiction-references/update tests/integration-runtime
 .PHONY: dev/up dev/down dev/solo/up dev/solo/down
 .PHONY: web/image/build-from-source web/deployment-images/prune web/test/runtime web/up web/down
 .PHONY: _web/image/build-from-source _web/admitted-images/prune _web/test/runtime _tests/browser _tests/depiction-references/update
@@ -177,7 +187,7 @@ INTEGRATION_CHECK_TARGETS := \
 .PHONY: api-contract/update-from-api-repo api-contract/check-from-api-repo
 .PHONY: _npm-deps/update-package-lock __npm-deps/update-package-lock _npm-deps/image/build-from-package-lock
 .PHONY: _npm-deps/image/ensure-built-from-package-lock _npm-deps/images/prune
-.PHONY: _tests/unit _tests/repo-checks
+.PHONY: _tests/unit _tests/repo-checks _tests/yellow
 .PHONY: _integration/dev-local/up-with-npm-lock _integration/dev-local/up
 .PHONY: _integration/dev/up-with-npm-lock _integration/dev/up
 .PHONY: _dev/run _dev/start _dev/down _dev/down-final
@@ -215,6 +225,7 @@ help:
 		'  make tests                                   Run unit and repository checks.' \
 		'  make tests/unit                              Typecheck the app and run unit tests.' \
 		'  make tests/repo-checks                       Run repository posture checks.' \
+		'  make tests/yellow                            Run strict aspirational checks; assertion failures are yellow, setup/compile failures block.' \
 		'  make tests/browser                           Exercise production CSP and dev/web molecule rendering in three browsers.' \
 		'  make tests/depiction-references/update       Regenerate browser-rendered molecule images for review.' \
 		'  make tests/integration-runtime               Rehearse all edge-wizard lanes on Docker.' \
@@ -868,6 +879,24 @@ _tests/repo-checks:
 	@$(ENSURE_NPM_DEPS_IMAGE); \
 	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps repo-checks; \
 	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_REPO_CHECKS_COMPOSE) run --rm --no-deps python-policy-tests
+
+tests/yellow: guard-reviewed-top-level runtime/compose/check guard-npm-deps-build-fingerprint-valid
+	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_tests/yellow)
+
+_tests/yellow:
+	@$(ENSURE_NPM_DEPS_IMAGE); \
+	status=0; \
+	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_YELLOW_COMPOSE) run --rm --no-deps repo-checks || status=$$?; \
+	# Vitest uses status 1 for assertion failures; those are the advisory result. \
+	# Compilation and setup failures use other statuses and remain blocking. \
+	if [ "$$status" -eq 0 ]; then \
+		printf '\033[32m%s\033[0m\n' 'yellow architecture lane: green'; \
+	elif [ "$$status" -eq 1 ]; then \
+		printf '\033[33m%s\033[0m\n' 'yellow architecture lane: yellow (aspirational assertions remain unmet)'; \
+	else \
+		printf '\033[31m%s\033[0m\n' 'yellow architecture lane: infrastructure or compilation failure'; \
+		exit "$$status"; \
+	fi
 
 tests/browser:
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/browser)
