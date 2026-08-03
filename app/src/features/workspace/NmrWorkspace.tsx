@@ -1556,7 +1556,13 @@ export function NmrWorkspace({
       return;
     }
     if (description === selectedJob.description && previousUpdate.status !== "unconfirmed") {
-      jobDescriptionUpdateController.clearResolved(previousUpdate);
+      if (
+        previousUpdate.status === "saved" ||
+        previousUpdate.status === "observed" ||
+        previousUpdate.status === "invalid"
+      ) {
+        jobDescriptionUpdateController.clearResolved(previousUpdate);
+      }
       return;
     }
     const attempt = {
