@@ -52,4 +52,32 @@ describe("executionAttemptsPanelModel", () => {
     expect(model.body.kind).toBe("idle");
     expect(model.header.blocked).toBe(true);
   });
+
+  it("keeps full-refresh recovery enabled for non-page failures", () => {
+    for (const cause of [
+      "malformed-response",
+      "response-processing-failure",
+      "aggregation-conflict"
+    ] as const) {
+      const model = executionAttemptsPanelModel({
+        state: { status: "error", ...scope, attempts: [item], cursorHistory: [], cause, message: "Read failed." },
+        selection: { currentJobScope: scope }
+      });
+      expect(model.body.kind).toBe("content");
+      if (model.body.kind === "content") expect(model.body.failure?.disabled).toBe(false);
+    }
+  });
+
+  it("projects provider evidence without interpreting the state sentence", () => {
+    const model = executionAttemptsPanelModel({
+      state: { status: "success", ...scope, attempts: [
+        { ...item, state: "in_progress", providerCondition: null },
+        { ...item, executionAttemptRef: executionAttemptRef(`execution_attempt:sha256:${"2".repeat(64)}`), state: "succeeded" }
+      ], cursorHistory: [], nextCursor: null },
+      selection: { currentJobScope: scope }
+    });
+    if (model.body.kind !== "content") throw new Error("Expected content.");
+    expect(model.body.items[0]?.providerEvidence.kind).toBe("none-reported");
+    expect(model.body.items[1]?.providerEvidence.kind).toBe("not-applicable");
+  });
 });

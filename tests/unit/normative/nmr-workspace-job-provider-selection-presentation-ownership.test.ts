@@ -2,21 +2,15 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const workspace = readFileSync(new URL("../../../src/features/workspace/NmrWorkspace.tsx", import.meta.url), "utf8");
-const controlsStart = workspace.indexOf("function WorkspaceControls(");
-const controls = workspace.slice(controlsStart, workspace.indexOf("function credentialCanSign(", controlsStart));
+const projection = readFileSync(new URL("../../../src/features/workspace/WorkspaceProjection.tsx", import.meta.url), "utf8");
 const panel = readFileSync(new URL("../../../src/features/workspace/JobProviderSelectionPanel.tsx", import.meta.url), "utf8");
 
 describe("Job provider-selection presentation ownership", () => {
-  it("keeps the model and commands inside the job-scoped lazy boundary", () => {
-    expect(workspace).toContain("jobProviderSelectionPanelModel({");
-    expect(workspace).toContain("const jobScopedPanels = () =>");
-    expect(workspace).toContain("<JobProviderSelectionPanel");
+  it("keeps projection below the workspace boundary", () => {
+    expect(projection).toContain("jobProviderSelectionPanelModel(");
+    expect(projection).toContain("<JobProviderSelectionPanel");
     expect(workspace).toContain("runSelectedJobProviderSelectionUpdate");
-    expect(controls).not.toContain("JobProviderSelectionWorkflow");
-    expect(controls).not.toContain("JobProviderSelectionUnconfirmed");
-    expect(controls).not.toContain("JobProviderSelectionControllerState");
-    expect(controls).not.toContain("AnalysisProviderListItem");
-    expect(controls).not.toMatch(/on(?:Read|Begin|SetDraft|Preview|Cancel|Confirm)JobProviderSelection/);
+    expect(workspace).not.toContain("WorkspaceControls");
   });
 
   it("keeps authority imports out of the panel", () => {

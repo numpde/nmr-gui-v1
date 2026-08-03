@@ -15,11 +15,16 @@ const panelSource = readFileSync(
   ),
   "utf8"
 );
+const projectionSource = readFileSync(
+  new URL("../../../src/features/workspace/WorkspaceProjection.tsx", import.meta.url),
+  "utf8"
+);
 
 describe("NmrWorkspace Project-scope presentation ownership", () => {
   it("delegates Project and AnalysisKind rendering without target props", () => {
-    expect(workspaceSource).toContain("<ProjectScopePanel");
-    expect(workspaceSource).toContain("projectScopePanelModel({");
+    expect(projectionSource).toContain("<ProjectScopePanel");
+    expect(projectionSource).toContain("projectScopePanelModel(");
+    expect(workspaceSource).not.toContain("WorkspaceControls");
     expect(workspaceSource).not.toContain("function ProjectDiscoveryView");
     expect(workspaceSource).not.toContain("function AnalysisKindDiscoveryView");
     expect(workspaceSource).not.toContain('aria-label="Project scope"');
