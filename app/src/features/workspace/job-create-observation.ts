@@ -1,7 +1,9 @@
-import type {
-  JobCreateWorkflow,
-  PreparedJobCreateAttempt
+import {
+  jobCreateAttemptOrigin,
+  type JobCreateWorkflow,
+  type PreparedJobCreateAttempt
 } from "./job-create-workflow";
+import type { PrincipalRef } from "../../api/principal-ref";
 
 export type JobCreateObservationState =
   | { status: "idle" }
@@ -63,15 +65,16 @@ export function jobCreateObservationDecision(
   workflow: JobCreateWorkflow,
   context: Readonly<{
     apiOrigin: string;
-    actorRef: string | null;
+    actorRef: PrincipalRef | null;
     credentialImportOpen: boolean;
     credentialReady: boolean;
   }>
 ): JobCreateObservationDecision {
   const attempt = jobCreateRecoveryAttempt(workflow);
   if (attempt === undefined) return { status: "unavailable" };
+  const attemptOrigin = jobCreateAttemptOrigin(attempt.url);
   const reason =
-    new URL(attempt.url).origin !== context.apiOrigin
+    attemptOrigin === undefined || attemptOrigin !== context.apiOrigin
       ? "api-origin"
       : attempt.actorRef !== context.actorRef
         ? "actor"
@@ -128,7 +131,9 @@ export function jobCreateObservationBlockedMessage(
 ): string {
   switch (decision.reason) {
     case "api-origin":
-      return `Restore ${new URL(decision.attempt.url).origin} to check whether the Job was created.`;
+      return jobCreateAttemptOrigin(decision.attempt.url) === undefined
+        ? "This preserved submission has invalid API-origin information. Start a different submission."
+        : `Restore ${jobCreateAttemptOrigin(decision.attempt.url) ?? "the preserved API origin"} to check whether the Job was created.`;
     case "actor":
       return `Import a credential for ${decision.attempt.actorRef} to check whether the Job was created.`;
     case "credential-import":

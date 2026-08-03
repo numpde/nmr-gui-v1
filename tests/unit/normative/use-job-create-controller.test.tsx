@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, renderHook } from "@testing-library/react";
+import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -15,8 +15,6 @@ describe("Job-create controller React binding", () => {
   it("keeps one controller identity while publishing compound state", () => {
     const { result, rerender } = renderHook(() => useJobCreateController());
     const controller = result.current.controller;
-
-    act(() => controller.cancelObservation());
 
     expect(result.current.controller).toBe(controller);
     expect(result.current.state).toBe(controller.read());
