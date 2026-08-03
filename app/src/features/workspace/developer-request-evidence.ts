@@ -22,7 +22,10 @@ import {
 
 import type { PreparedJobCreateAttempt } from "./job-create-workflow";
 import type { ReadRejection } from "./read-update";
-import type { SignedRequestOwner } from "./request-lifetime";
+import type {
+  SignedReadRequestOwner,
+  SignedRequestOwner
+} from "./request-lifetime";
 
 export type DeveloperOutcome =
   | {
@@ -81,15 +84,7 @@ export type DeveloperSnapshot<
   readonly [developerSnapshotBrand]: true;
 }>;
 
-type MutationDeveloperOwner =
-  | "job-create"
-  | "job-description-update"
-  | "job-cancellation"
-  | "job-provider-selection-update";
-export type ReadDeveloperOwner = Exclude<
-  SignedRequestOwner,
-  MutationDeveloperOwner
->;
+export type ReadDeveloperOwner = SignedReadRequestOwner;
 export type ReadDeveloperSnapshot = DeveloperSnapshot<ReadDeveloperOwner>;
 export type JobCreateDeveloperSnapshot = DeveloperSnapshot<"job-create">;
 export type JobCancellationDeveloperSnapshot =

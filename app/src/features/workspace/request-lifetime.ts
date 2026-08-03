@@ -19,6 +19,42 @@ export const SIGNED_REQUEST_OWNERS = Object.freeze([
 
 export type SignedRequestOwner = (typeof SIGNED_REQUEST_OWNERS)[number];
 
+const SIGNED_REQUEST_KIND = Object.freeze({
+  "authentication-verification": "read",
+  "project-list": "read",
+  "analysis-kind-list": "read",
+  "analysis-provider-list": "read",
+  "job-list": "read",
+  "job-read": "read",
+  "job-provider-selection-read": "read",
+  "job-provider-selection-update": "mutation",
+  "job-create-observation": "read",
+  "job-description-update": "mutation",
+  "job-cancellation": "mutation",
+  "job-create": "mutation",
+  "execution-attempt-list": "read",
+  "result-list": "read",
+  "result-read": "read"
+} as const satisfies Readonly<Record<
+  SignedRequestOwner,
+  "read" | "mutation"
+>>);
+
+export type SignedMutationRequestOwner = {
+  [Owner in SignedRequestOwner]:
+    (typeof SIGNED_REQUEST_KIND)[Owner] extends "mutation" ? Owner : never
+}[SignedRequestOwner];
+export type SignedReadRequestOwner = Exclude<
+  SignedRequestOwner,
+  SignedMutationRequestOwner
+>;
+
+export function signedRequestOwnerIsMutation(
+  owner: SignedRequestOwner
+): owner is SignedMutationRequestOwner {
+  return SIGNED_REQUEST_KIND[owner] === "mutation";
+}
+
 export type RequestLease<
   Owner extends SignedRequestOwner = SignedRequestOwner
 > = Readonly<{

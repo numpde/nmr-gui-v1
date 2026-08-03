@@ -268,6 +268,14 @@ import {
   createSignedRequestPreparer,
 } from "./signed-request-preparation";
 import {
+  planAnalysisKindChange,
+  planApiOriginChange,
+  planCredentialChange,
+  planProjectChange,
+  planSelectedJobChange,
+  type WorkspaceContextTransitionPlan
+} from "./workspace-context-transition";
+import {
   prepareJobCreateAttempt,
   prepareSignedJobCreate,
   type SignedJobCreateContext
@@ -578,13 +586,9 @@ export function NmrWorkspace({
   const ports = workspacePorts;
 
   function applyCredentialSessionChange(change: CredentialSessionChange) {
-    invalidateSignedResults("credential-change");
-    if (change.credential !== null) {
-      const current = readJobCreate();
-      if (current.tag === "editing") {
-        jobCreateController.ensureIdentity(current, ports.createJobSubmissionIdentity);
-      }
-    }
+    executeWorkspaceContextTransition(
+      planCredentialChange(change.credential !== null)
+    );
   }
 
   const credentialPersistence = useCredentialPersistence({
@@ -601,24 +605,100 @@ export function NmrWorkspace({
     }
   });
 
-  function invalidateSignedResults(
-    reason: "credential-change" | "origin-change"
+  function executeWorkspaceContextTransition(
+    plan: WorkspaceContextTransitionPlan
   ) {
-    signedRequests.cancelAll();
-    authenticationVerificationController.reset();
-    projectDirectoryController.reset();
-    analysisKindController.reset();
-    analysisProviderController.reset();
-    jobDirectoryController.reset();
-    jobProviderSelectionController.resetForContext(reason);
-    jobDescriptionUpdateController.resetForContext(reason);
-    analysisResultController.reset();
-    executionAttemptController.reset();
-    jobCancellationController.resetForContext();
-    jobCreateController.resetForContext(
-      reason,
-      ports.createJobSubmissionIdentity
-    );
+    if (plan.requestOwners.length === 0) return;
+    signedRequests.cancelMany(plan.requestOwners);
+    for (const consequence of plan.consequences) {
+      switch (consequence.kind) {
+        case "reset-authentication-verification":
+          authenticationVerificationController.reset();
+          break;
+        case "reset-project-directory":
+          projectDirectoryController.reset();
+          break;
+        case "reset-analysis-kind-discovery":
+          analysisKindController.reset();
+          break;
+        case "reset-analysis-provider-discovery":
+          analysisProviderController.reset();
+          break;
+        case "reset-job-directory":
+          jobDirectoryController.reset();
+          break;
+        case "reset-job-provider-selection":
+          jobProviderSelectionController.resetForContext(consequence.reason);
+          break;
+        case "reset-job-description-update":
+          jobDescriptionUpdateController.resetForContext(consequence.reason);
+          break;
+        case "clear-resolved-job-description-update":
+          clearResolvedJobDescriptionUpdate();
+          break;
+        case "reset-analysis-results":
+          analysisResultController.reset();
+          break;
+        case "reset-execution-attempts":
+          executionAttemptController.reset();
+          break;
+        case "reset-job-cancellation":
+          jobCancellationController.resetForContext();
+          break;
+        case "clear-job-cancellation-feedback-outside-current-scope":
+          jobCancellationController.clearFeedbackOutsideScope(
+            readCurrentJobScope()
+          );
+          break;
+        case "reset-job-create":
+          jobCreateController.resetForContext(
+            consequence.reason,
+            ports.createJobSubmissionIdentity
+          );
+          break;
+        case "ensure-job-create-identity-if-editing": {
+          const current = readJobCreate();
+          if (current.tag === "editing") {
+            jobCreateController.ensureIdentity(
+              current,
+              ports.createJobSubmissionIdentity
+            );
+          }
+          break;
+        }
+        case "set-job-create-analysis-kind":
+          jobCreateController.setAnalysisKind(
+            consequence.candidate,
+            consequence.analysisKindRef,
+            ports.createJobSubmissionIdentity
+          );
+          break;
+      }
+    }
+    for (const followUp of plan.followUps) {
+      switch (followUp.kind) {
+        case "refresh-analysis-kinds": {
+          const scope = readCurrentProjectScope();
+          if (scope !== undefined) {
+            void runAnalysisKindDiscovery(refreshTarget(scope));
+          }
+          break;
+        }
+        case "refresh-jobs":
+          refreshJobs();
+          break;
+        case "read-selected-job-detail":
+          void readSelectedJobDetails(followUp.candidate);
+          break;
+        case "refresh-selected-job-results": {
+          const scope = readCurrentJobScope();
+          if (scope !== undefined) {
+            void runAnalysisResultListForSelectedJob(refreshTarget(scope));
+          }
+          break;
+        }
+      }
+    }
   }
 
   useEffect(() => {
@@ -632,7 +712,7 @@ export function NmrWorkspace({
     apiClientRef.current = apiClient;
     if (previousApiOrigin.current === apiClient.origin) return;
     previousApiOrigin.current = apiClient.origin;
-    invalidateSignedResults("origin-change");
+    executeWorkspaceContextTransition(planApiOriginChange());
   }, [apiClient.origin]);
 
   useEffect(() => {
@@ -658,49 +738,11 @@ export function NmrWorkspace({
   function applyProjectDirectorySelection(
     change: ProjectDirectorySelectionChange
   ) {
-    if (!change.changed) return;
-    const nextProjectRef = change.current?.selection ?? null;
-    signedRequests.cancelMany([
-      "job-list",
-      "job-read",
-      "job-provider-selection-read",
-      "job-provider-selection-update",
-      "job-description-update",
-      "analysis-kind-list",
-      "analysis-provider-list",
-      "job-create",
-      "execution-attempt-list",
-      "result-list",
-      "result-read"
-    ]);
-    jobDirectoryController.reset();
-    jobProviderSelectionController.resetForContext("project-change");
-    clearResolvedJobDescriptionUpdate();
-    analysisResultController.reset();
-    executionAttemptController.reset();
-    jobCancellationController.clearFeedbackOutsideScope(undefined);
-    analysisKindController.reset();
-    analysisProviderController.reset();
-    const currentJobCreate = readJobCreate();
-    if (
-      currentJobCreate.tag === "editing" ||
-      currentJobCreate.tag === "rejected" ||
-      currentJobCreate.tag === "committed" ||
-      currentJobCreate.tag === "observed"
-    ) {
-      jobCreateController.setAnalysisKind(
-        currentJobCreate,
-        null,
-        ports.createJobSubmissionIdentity
-      );
-    }
-    if (nextProjectRef !== null) {
-      const scope = readCurrentProjectScope();
-      if (scope !== undefined) {
-        void runAnalysisKindDiscovery(refreshTarget(scope));
-        refreshJobs();
-      }
-    }
+    executeWorkspaceContextTransition(planProjectChange({
+      selectionChanged: change.changed,
+      projectSelected: (change.current?.selection ?? null) !== null,
+      jobCreate: readJobCreate()
+    }));
   }
 
   function selectDiscoveredProjectRef(projectRef: ProjectRef | null) {
@@ -712,27 +754,10 @@ export function NmrWorkspace({
   }
 
   function applyAnalysisKindRef(nextAnalysisKindRef: AnalysisKindRef | null) {
-    if (!jobCreateCanChangeScope(readJobCreate())) {
-      return;
-    }
-    signedRequests.cancelMany([
-      "job-create",
-      "analysis-provider-list"
-    ]);
-    analysisProviderController.reset();
-    const current = readJobCreate();
-    if (
-      current.tag === "editing" ||
-      current.tag === "rejected" ||
-      current.tag === "committed" ||
-      current.tag === "observed"
-    ) {
-      jobCreateController.setAnalysisKind(
-        current,
-        nextAnalysisKindRef,
-        ports.createJobSubmissionIdentity
-      );
-    }
+    executeWorkspaceContextTransition(planAnalysisKindChange({
+      jobCreate: readJobCreate(),
+      analysisKindRef: nextAnalysisKindRef
+    }));
   }
 
   function selectAnalysisKindRef(analysisKindRef: AnalysisKindRef | null) {
@@ -1702,47 +1727,12 @@ export function NmrWorkspace({
   }
 
   function applyJobDirectorySelection(change: JobDirectorySelectionChange) {
-    if (
-      change.detailReadInvalidated &&
-      !change.enteredConflict &&
-      !change.targetChanged
-    ) {
-      signedRequests.cancel("job-read");
-    }
-    if (change.targetChanged) {
-      signedRequests.cancelMany([
-        "job-read",
-        "job-provider-selection-read",
-        "job-provider-selection-update",
-        "job-description-update",
-        "execution-attempt-list",
-        "result-list",
-        "result-read"
-      ]);
-      jobProviderSelectionController.resetForContext("job-change");
-      clearResolvedJobDescriptionUpdate();
-      jobCancellationController.clearFeedbackOutsideScope(
-        readCurrentJobScope()
-      );
-      analysisResultController.reset();
-      executionAttemptController.reset();
-      if (change.detailCandidate !== null) {
-        void readSelectedJobDetails(change.detailCandidate);
-      }
-      const scope = readCurrentJobScope();
-      if (scope !== undefined) {
-        void runAnalysisResultListForSelectedJob(refreshTarget(scope));
-      }
-      return;
-    }
-    if (change.enteredConflict) {
-      signedRequests.cancelMany(["execution-attempt-list", "result-list", "result-read"]);
-      executionAttemptController.reset();
-      analysisResultController.reset();
-    }
-    if (change.detailReadInvalidated && change.detailCandidate !== null) {
-      void readSelectedJobDetails(change.detailCandidate);
-    }
+    executeWorkspaceContextTransition(planSelectedJobChange({
+      targetChanged: change.targetChanged,
+      enteredConflict: change.enteredConflict,
+      detailReadInvalidated: change.detailReadInvalidated,
+      detailCandidate: change.detailCandidate
+    }));
   }
 
   function selectRetainedJobRef(jobRef: JobRef) {
