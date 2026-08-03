@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "src",
+    "tests/architecture-sunset/**/*.ts",
+    "vite.architecture-sunset.config.ts"
+  ]
+}
