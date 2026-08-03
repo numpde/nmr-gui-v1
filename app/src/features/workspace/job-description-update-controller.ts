@@ -467,6 +467,10 @@ export type JobDescriptionUpdateResolvedCandidate = Exclude<
   JobDescriptionUpdateStartCandidate,
   JobDescriptionUpdateUnconfirmed
 >;
+export type JobDescriptionUpdateFeedbackCandidate = Extract<
+  JobDescriptionUpdateState,
+  { status: "saved" | "observed" | "invalid" }
+>;
 export type JobDescriptionUpdateSettlementEvidence =
   | Readonly<{ kind: "success"; description: JobDescription }>
   | Readonly<{ kind: "rejected"; httpStatus: number; summary: string }>
@@ -487,7 +491,7 @@ function rejectActiveInitialState(initial: JobDescriptionUpdateState) {
 export type JobDescriptionUpdateController = PublicStateController & Readonly<{
   recordRetryMismatch: (candidate: JobDescriptionUpdateUnconfirmed, message: string) => JobDescriptionUpdateUnconfirmed | undefined;
   recordInvalidInput: (candidate: JobDescriptionUpdateResolvedCandidate, evidence: Readonly<{ jobRef: JobRef; attemptedDescription: string; message: string }>) => Extract<JobDescriptionUpdateState, { status: "invalid" }> | undefined;
-  clearResolved: (candidate: JobDescriptionUpdateResolvedCandidate) => Readonly<{ status: "idle" }> | undefined;
+  clearResolved: (candidate: JobDescriptionUpdateFeedbackCandidate) => Readonly<{ status: "idle" }> | undefined;
   beginPreparation: (candidate: JobDescriptionUpdateStartCandidate, attempt: JobDescriptionUpdateAttempt) => JobDescriptionUpdatePreparing | undefined;
   recordPreparationFailure: (candidate: JobDescriptionUpdatePreparing, message: string) => JobDescriptionUpdateBeforeHandoffOutcome | undefined;
   cancelPreparation: (candidate: JobDescriptionUpdatePreparing) => Extract<JobDescriptionUpdateState, { status: "idle" | "unconfirmed" }> | undefined;
@@ -525,7 +529,7 @@ export function createJobDescriptionUpdateController(
 
   const recordRetryMismatch = (candidate: JobDescriptionUpdateUnconfirmed, message: string) =>
     revise<JobDescriptionUpdateUnconfirmed>((current) => {
-      if (current !== candidate) return { state: current };
+      if (current !== candidate || current.message === message) return { state: current };
       const next = Object.freeze({ ...candidate, message });
       return { state: next, result: next };
     });
@@ -533,16 +537,18 @@ export function createJobDescriptionUpdateController(
   const recordInvalidInput = (
     candidate: JobDescriptionUpdateResolvedCandidate,
     evidence: Readonly<{ jobRef: JobRef; attemptedDescription: string; message: string }>
-  ) => revise<Extract<JobDescriptionUpdateState, { status: "invalid" }>>((current) =>
-    current !== candidate
-      ? { state: current }
-      : { state: { status: "invalid", ...evidence }, result: { status: "invalid", ...evidence } }
-  );
+  ) => revise<Extract<JobDescriptionUpdateState, { status: "invalid" }>>((current) => {
+    if (current !== candidate) return { state: current };
+    const next = Object.freeze({ status: "invalid" as const, ...evidence });
+    return { state: next, result: next };
+  });
 
-  const clearResolved = (candidate: JobDescriptionUpdateResolvedCandidate) =>
-    revise<Readonly<{ status: "idle" }>>((current) => current !== candidate
-      ? { state: current }
-      : { state: { status: "idle" }, result: { status: "idle" } });
+  const clearResolved = (candidate: JobDescriptionUpdateFeedbackCandidate) =>
+    revise<Readonly<{ status: "idle" }>>((current) => {
+      if (current !== candidate) return { state: current };
+      const next = Object.freeze({ status: "idle" as const });
+      return { state: next, result: next };
+    });
 
   const beginPreparation = (
     candidate: JobDescriptionUpdateStartCandidate,
@@ -585,12 +591,15 @@ export function createJobDescriptionUpdateController(
   const recordResult = (candidate: JobDescriptionUpdateRunning, evidence: JobDescriptionUpdateSettlementEvidence) =>
     revise<JobDescriptionUpdateSettled>((current) => {
       if (current !== candidate) return { state: current };
-      const next = evidence.kind === "success"
+      const outcome = evidence.kind === "success"
         ? recordJobDescriptionUpdateSuccess(candidate, evidence.description)
         : evidence.kind === "rejected"
           ? recordJobDescriptionUpdateRejection(candidate, evidence.httpStatus, evidence.summary)
           : recordUnconfirmedJobDescriptionUpdate(candidate, evidence.message);
-      return { state: next, result: next };
+      const next = recordJobDescriptionUpdateSettled(current, candidate, outcome);
+      return next === current
+        ? { state: current }
+        : { state: next, result: next as JobDescriptionUpdateSettled };
     });
 
   const stopTracking = (candidate: JobDescriptionUpdateUnconfirmed) =>
@@ -610,9 +619,11 @@ export function createJobDescriptionUpdateController(
     });
 
   const discardRecovery = (candidate: JobDescriptionUpdateNotTracked) =>
-    revise<Readonly<{ status: "idle" }>>((current) => current !== candidate
-      ? { state: current }
-      : { state: { status: "idle" }, result: { status: "idle" } });
+    revise<Readonly<{ status: "idle" }>>((current) => {
+      if (current !== candidate) return { state: current };
+      const next = Object.freeze({ status: "idle" as const });
+      return { state: next, result: next };
+    });
 
   const reconcileObservation = (
     candidate: JobDescriptionUpdateObservable,

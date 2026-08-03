@@ -99,6 +99,10 @@ describe("Job-description update controller", () => {
     const release = controller.subscribe(listener);
     const next = controller.recordRetryMismatch(candidate, "Retry exact value.")!;
     expect(next.message).toBe("Retry exact value.");
+    expect(next).toBe(controller.read());
+    const callsAfterChange = listener.mock.calls.length;
+    expect(controller.recordRetryMismatch(next, "Retry exact value.")).toBeUndefined();
+    expect(listener).toHaveBeenCalledTimes(callsAfterChange);
     expect(controller.read()).toMatchObject({
       status: "unconfirmed",
       message: "Retry exact value."
@@ -107,7 +111,16 @@ describe("Job-description update controller", () => {
     release();
   });
 
-  it("clears exact resolved feedback and keeps idle notification-free", () => {
+  it("returns the exact published object for invalid input and resolved clearing", () => {
+    const invalidController = createJobDescriptionUpdateController();
+    const invalid = invalidController.recordInvalidInput(idleCandidate(invalidController), {
+      jobRef: ATTEMPT.jobRef,
+      attemptedDescription: "bad",
+      message: "Invalid description."
+    });
+    expect(invalid).toBe(invalidController.read());
+    expect(Object.isFrozen(invalid)).toBe(true);
+
     const controller = createJobDescriptionUpdateController({
       status: "saved", jobRef: ATTEMPT.jobRef, description: ATTEMPT.description
     });
@@ -115,10 +128,35 @@ describe("Job-description update controller", () => {
     const listener = vi.fn();
     const release = controller.subscribe(listener);
     if (saved.status !== "saved") throw new Error("Expected saved feedback.");
-    expect(controller.clearResolved(saved)).toEqual({ status: "idle" });
+    const cleared = controller.clearResolved(saved);
+    expect(cleared).toBe(controller.read());
+    expect(Object.isFrozen(cleared)).toBe(true);
+    expect(cleared).toEqual({ status: "idle" });
     expect(controller.clearResolvedFeedback()).toEqual({ status: "idle" });
     expect(listener).toHaveBeenCalledOnce();
     release();
+  });
+
+  it("keeps idle clearing inert and rejects mismatched success", () => {
+    const idle = createJobDescriptionUpdateController();
+    const listener = vi.fn();
+    const release = idle.subscribe(listener);
+    expect(idle.clearResolvedFeedback()).toBe(idle.read());
+    expect(listener).not.toHaveBeenCalled();
+    release();
+
+    const controller = createJobDescriptionUpdateController();
+    const preparing = controller.beginPreparation(idleCandidate(controller), ATTEMPT)!;
+    const running = controller.recordHandoff(preparing)!;
+    const settlementListener = vi.fn();
+    const releaseSettlement = controller.subscribe(settlementListener);
+    expect(controller.recordResult(running, {
+      kind: "success",
+      description: requireJobDescription("Other", "Other description")
+    })).toBeUndefined();
+    expect(controller.read()).toBe(running);
+    expect(settlementListener).not.toHaveBeenCalled();
+    releaseSettlement();
   });
 
   it("records preparation failure and cancellation for initial and retry work", () => {
@@ -178,7 +216,10 @@ describe("Job-description update controller", () => {
     expect(observed).toMatchObject({ status: "observed", jobRef: ATTEMPT.jobRef });
 
     const discardController = createJobDescriptionUpdateController(stopped);
-    expect(discardController.discardRecovery(stopped)).toEqual({ status: "idle" });
+    const discarded = discardController.discardRecovery(stopped);
+    expect(discarded).toBe(discardController.read());
+    expect(Object.isFrozen(discarded)).toBe(true);
+    expect(discarded).toEqual({ status: "idle" });
   });
 
   it("retains unknown outcomes on context reset and makes idle reset inert", () => {
