@@ -8,12 +8,21 @@ const workspaceSource = readFileSync(
   ),
   "utf8"
 );
+const coordinatorSource = readFileSync(
+  new URL(
+    "../../../src/features/workspace/coordinators/job-create-coordinator.ts",
+    import.meta.url
+  ),
+  "utf8"
+);
 
 describe("NmrWorkspace Job-create ownership", () => {
   it("keeps Job-create workflow and observation behind one feature controller", () => {
     expect(workspaceSource).toContain("useJobCreateController");
-    expect(workspaceSource).toContain("jobCreateController.beginSigning");
-    expect(workspaceSource).toContain("jobCreateController.beginRetry");
+    expect(workspaceSource).not.toContain("jobCreateController.beginSigning");
+    expect(workspaceSource).not.toContain("jobCreateController.beginRetry");
+    expect(coordinatorSource).toContain("controller.beginSigning");
+    expect(coordinatorSource).toContain("controller.beginRetry");
     expect(workspaceSource).toContain("jobCreateController.beginObservation");
     expect(workspaceSource).toContain("jobCreateController.ownsObservation");
     expect(workspaceSource).not.toContain(

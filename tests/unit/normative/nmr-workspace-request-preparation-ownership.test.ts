@@ -4,13 +4,16 @@ import { describe, expect, it } from "vitest";
 const workspace = readFileSync(new URL("../../../src/features/workspace/NmrWorkspace.tsx", import.meta.url), "utf8");
 const signed = readFileSync(new URL("../../../src/features/workspace/signed-request-preparation.ts", import.meta.url), "utf8");
 const jobCreate = readFileSync(new URL("../../../src/features/workspace/job-create-request-preparation.ts", import.meta.url), "utf8");
+const jobCreateCoordinator = readFileSync(new URL("../../../src/features/workspace/coordinators/job-create-coordinator.ts", import.meta.url), "utf8");
 const projection = readFileSync(new URL("../../../src/features/workspace/WorkspaceProjection.tsx", import.meta.url), "utf8");
 
 describe("request-preparation ownership", () => {
   it("keeps preparation behind narrow adapters", () => {
     expect(workspace).toContain("createSignedRequestPreparer");
-    expect(workspace).toContain("prepareJobCreateAttempt");
-    expect(workspace).toContain("prepareSignedJobCreate");
+    expect(workspace).not.toContain("prepareJobCreateAttempt");
+    expect(workspace).not.toContain("prepareSignedJobCreate");
+    expect(jobCreateCoordinator).toContain("prepareJobCreateAttempt");
+    expect(jobCreateCoordinator).toContain("prepareSignedJobCreate");
     for (const obsolete of [
       "buildSignedBodylessContext",
       "buildSignedJsonBodyContext",

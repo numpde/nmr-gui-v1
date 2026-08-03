@@ -71,9 +71,6 @@ import {
 } from "./SigningPanel";
 import { signingPanelModel } from "./signing-panel-model";
 import { signingCredentialFacts } from "./signing-credential-facts";
-import {
-   type JobCreateResult
-} from "../../api/job-create";
 import type { JobRef } from "../../api/job-ref";
 import {
   type JobDescription,
@@ -154,10 +151,8 @@ import {
   jobCreateMessage,
   type JobCreateAwaitingWorkflow,
   type JobCreateEditingWorkflow,
-  type JobCreateRetryDecision,
   type JobCreateSigningWorkflow,
-  type JobCreateWorkflow,
-  type PreparedJobCreateAttempt
+  type JobCreateWorkflow
 } from "./job-create-workflow";
 import type {
   JobCreateRetryCandidate,
@@ -278,16 +273,13 @@ import {
   type WorkspaceContextTransitionPlan
 } from "./workspace-context-transition";
 import {
-  prepareJobCreateAttempt,
-  prepareSignedJobCreate,
-  type SignedJobCreateContext
-} from "./job-create-request-preparation";
+  createJobCreateCoordinator
+} from "./coordinators/job-create-coordinator";
 import type {
   SignedReadFailureState
 } from "./discovery-failure";
 import {
   developerSnapshotFromJobCancellationResult,
-  developerSnapshotFromJobCreateResult,
   developerSnapshotFromJobDescriptionUpdateResult,
   developerSnapshotFromJobProviderSelectionUpdateResult,
   developerSnapshotFromReadUpdate,
@@ -297,7 +289,6 @@ import {
   jobListRenderSecrets,
   paginationRenderSecrets,
   type JobCancellationDeveloperSnapshot,
-  type JobCreateDeveloperSnapshot,
   type JobDescriptionUpdateDeveloperSnapshot,
 } from "./developer-request-evidence";
 import type { WorkspacePorts } from "./workspace-ports";
@@ -528,42 +519,6 @@ export function NmrWorkspace({
     snapshot: JobCancellationDeveloperSnapshot,
     request: SignedRequestRun<"job-cancellation">
   ): boolean {
-    return signedRequests.publishSettlement(snapshot, request);
-  }
-
-  function recordJobCreateHandoffRuntime(
-    signing: JobCreateSigningWorkflow,
-    snapshot: JobCreateDeveloperSnapshot,
-    request: SignedRequestRun<"job-create">
-  ): JobCreateAwaitingWorkflow | undefined {
-    if (!signedRequests.isCurrent(request)) return undefined;
-    const next = jobCreateController.recordHandoff(signing);
-    if (next === undefined) return undefined;
-    if (!signedRequests.publishHandoff(snapshot, request)) return undefined;
-    return next;
-  }
-
-  function recordJobCreatePortFailureAndDetails(
-    awaiting: JobCreateAwaitingWorkflow,
-    snapshot: JobCreateDeveloperSnapshot,
-    request: SignedRequestRun<"job-create">,
-    message: string
-  ): void {
-    if (!signedRequests.isCurrent(request)) return;
-    const outcome = jobCreateController.recordPortFailure(awaiting, message);
-    if (outcome === undefined) return;
-    signedRequests.publishSettlement(snapshot, request);
-  }
-
-  function recordJobCreateSettledAndDetails(
-    awaiting: JobCreateAwaitingWorkflow,
-    result: JobCreateResult,
-    snapshot: JobCreateDeveloperSnapshot,
-    request: SignedRequestRun<"job-create">
-  ): boolean {
-    if (!signedRequests.isCurrent(request)) return false;
-    const outcome = jobCreateController.recordSettled(awaiting, result);
-    if (outcome === undefined) return false;
     return signedRequests.publishSettlement(snapshot, request);
   }
 
@@ -2522,157 +2477,17 @@ export function NmrWorkspace({
       analysisKindSelectionAdmitted: candidateAnalysisKindSelectionAdmitted
     });
     if (admission.status === "blocked") return;
-    let prepared: PreparedJobCreateAttempt;
-    try {
-      prepared = prepareJobCreateAttempt({
-        actorRef: admission.credential.principalRef,
-        apiClient: currentApiClient,
-        draft: admission.workflow.draft,
-        projectRef: admission.scope.projectRef
-      });
-    } catch (error) {
-      if (admission.workflow.tag === "editing") {
-        jobCreateController.recordPreparationFailure(
-          admission.workflow,
-          safeJobCreateActionError(error)
-        );
-      }
-      return;
-    }
-    if (admission.workflow.tag !== "editing") {
-      throw new Error("Job-create admission produced a non-editing workflow.");
-    }
-    const signing = jobCreateController.beginSigning(admission.workflow, prepared);
-    if (signing === undefined) {
-      throw new Error("Job-create signing lost its editable candidate.");
-    }
-    void executeJobCreateSigning(signing);
+    void jobCreateCoordinator.submitInitial({
+      workflow: admission.workflow,
+      credential: admission.credential,
+      credentialRevision: currentCredential.revision,
+      apiClient: currentApiClient,
+      scope: admission.scope
+    });
   }
 
   function retrySameJobSubmission(candidate: JobCreateRetryCandidate) {
-    const current = currentJobCreateRetryDecision();
-    if (
-      current.status !== "ready" ||
-      current.workflow !== candidate
-    ) return;
-    signedRequests.cancel("job-create-observation");
-    const signing = jobCreateController.beginRetry(candidate, {
-      apiOrigin: apiClientRef.current.origin,
-      actorRef: readCredentialSession().credential?.principalRef ?? null,
-      credentialImportOpen: readCredentialImportOpen()
-    });
-    if (signing === undefined) return;
-    void executeJobCreateSigning(signing);
-  }
-
-  async function executeJobCreateSigning(
-    signing: JobCreateSigningWorkflow
-  ) {
-    const request = signedRequests.begin("job-create");
-    const credentialContext = readCredentialSession();
-    const currentCredential = credentialContext.credential;
-    const currentApiClient = apiClientRef.current;
-    if (
-      !credentialCanSign(currentCredential, currentApiClient.origin)
-    ) {
-      jobCreateController.recordSigningFailure(
-        signing,
-        "Enter a valid HTTPS signing credential before creating a job. No request was sent."
-      );
-      signedRequests.release(request);
-      return;
-    }
-    if (currentCredential.principalRef !== signing.attempt.actorRef) {
-      jobCreateController.recordSigningFailure(
-        signing,
-        `Import a credential for ${signing.attempt.actorRef} before continuing. No request was sent.`
-      );
-      signedRequests.release(request);
-      return;
-    }
-
-    let signedJobCreate: SignedJobCreateContext;
-    try {
-      signedJobCreate = await prepareSignedJobCreate({
-        credential: currentCredential,
-        prepared: signing.attempt,
-        expectedApiOrigin: currentApiClient.origin,
-        preparer: signedRequestPreparer
-      });
-    } catch (error) {
-      if (!signedRequests.isCurrent(request)) return;
-      jobCreateController.recordSigningFailure(
-        signing,
-        safeJobCreateActionError(error)
-      );
-      signedRequests.release(request);
-      return;
-    }
-    if (!signedRequests.isCurrent(request)) return;
-
-    const requestSnapshot = developerRequestSnapshot({
-      owner: request.lease.owner,
-      method: signedJobCreate.signedRequest.method,
-      url: signedJobCreate.signedRequest.url,
-      headers: signedJobCreate.signedRequest.headers,
-      secrets: signedJobCreate.renderSecrets
-    });
-    const awaiting = recordJobCreateHandoffRuntime(
-      signing,
-      requestSnapshot,
-      request
-    );
-    if (awaiting === undefined) {
-      signedRequests.release(request);
-      return;
-    }
-    let result: JobCreateResult;
-    try {
-      armTabLocalRecovery();
-      result = await ports.runJobCreate({
-        signedRequest: signedJobCreate.signedRequest,
-        expectedApiOrigin: currentApiClient.origin,
-        expectedActorRef: signing.attempt.actorRef,
-        signal: request.lease.signal
-      });
-    } catch {
-      if (!signedRequests.isCurrent(request)) return;
-      const failureMessage =
-        "The API may have received the submission, but no outcome was received. The Job may have been created. Retry the same submission.";
-      const failureSnapshot: JobCreateDeveloperSnapshot = {
-        ...requestSnapshot,
-        outcome: {
-          kind: "client",
-          cause: "port-failure",
-          message:
-            "The API may have received the submission, but no outcome was received. The Job may have been created."
-        }
-      };
-      recordJobCreatePortFailureAndDetails(
-        awaiting,
-        failureSnapshot,
-        request,
-        failureMessage
-      );
-      return;
-    } finally {
-      signedRequests.release(request);
-    }
-    if (!signedRequests.isCurrent(request)) return;
-
-    const recorded = recordJobCreateSettledAndDetails(
-      awaiting,
-      result,
-      {
-        ...requestSnapshot,
-        ...developerSnapshotFromJobCreateResult(
-          result,
-          signedJobCreate.renderSecrets
-        )
-      },
-      request
-    );
-    if (!recorded) return;
+    void jobCreateCoordinator.retryExact(candidate);
   }
 
   /**
@@ -2711,15 +2526,6 @@ export function NmrWorkspace({
       credentialImportOpen: readCredentialImportOpen(),
       credentialReady:
         credentialCanSign(currentCredential.credential, currentApiOrigin)
-    });
-  }
-
-  function currentJobCreateRetryDecision(): JobCreateRetryDecision {
-    const currentCredential = readCredentialSession();
-    return jobCreateController.retryDecision({
-      apiOrigin: apiClientRef.current.origin,
-      actorRef: currentCredential.credential?.principalRef ?? null,
-      credentialImportOpen: readCredentialImportOpen()
     });
   }
 
@@ -2941,6 +2747,27 @@ export function NmrWorkspace({
   const armTabLocalRecovery = useTabLocalRecoveryGuard(
     tabLocalMutationRecovery
   );
+  const jobCreateCoordinator = createJobCreateCoordinator({
+    controller: jobCreateController,
+    signedRequests,
+    signedRequestPreparer,
+    runJobCreate: ports.runJobCreate,
+    armTabLocalRecovery,
+    readCredentialAuthority: () => {
+      const current = readCredentialSession();
+      return {
+        credential: current.credential,
+        credentialRevision: current.revision,
+        credentialImportOpen: readCredentialImportOpen()
+      };
+    },
+    readApiClient: () => apiClientRef.current,
+    readCurrentProjectScope,
+    credentialIsUsable: credentialCanSign,
+    analysisKindIsAdmitted: (scope, analysisKindRef) =>
+      analysisKindController.selectionTarget(scope, analysisKindRef) !==
+        undefined
+  });
   useEffect(() => {
     if (
       jobCreateObservationAdmission.status === "ready" &&
@@ -3323,14 +3150,6 @@ function jobListRefreshAdmission(
 
 function safeSignedActionError(error: unknown, fallback: string): string {
   return error instanceof RequestInputError ? error.message : fallback;
-}
-
-function safeJobCreateActionError(error: unknown): string {
-  const message = safeSignedActionError(
-    error,
-    "Job creation could not be prepared."
-  );
-  return `${message} No request was sent.`;
 }
 
 function discoveryFailureFromResult(
