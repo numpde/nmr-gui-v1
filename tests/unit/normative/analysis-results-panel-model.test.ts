@@ -84,4 +84,20 @@ describe("analysisResultsPanelModel", () => {
     }
     frozenGraph(failed);
   });
+
+  it("uses read admission for opening during refresh and continuation", () => {
+    const refreshing = analysisResultsPanelModel({
+      state: state({ status: "running", ...scope, results: [item], cursorHistory: [] }),
+      selection: { currentJobScope: scope }
+    });
+    if (refreshing.body.kind !== "content") throw new Error("Expected content.");
+    expect(refreshing.body.items[0]?.openDisabled).toBe(true);
+
+    const continuing = analysisResultsPanelModel({
+      state: state({ status: "running", ...scope, results: [item], cursorHistory: [], loadingCursor: "cursor:one" as never }),
+      selection: { currentJobScope: scope }
+    });
+    if (continuing.body.kind !== "content") throw new Error("Expected content.");
+    expect(continuing.body.items[0]?.openDisabled).toBe(false);
+  });
 });

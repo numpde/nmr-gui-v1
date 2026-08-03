@@ -8,6 +8,10 @@ const workspaceSource = readFileSync(
   ),
   "utf8"
 );
+const projectionSource = readFileSync(
+  new URL("../../../src/features/workspace/WorkspaceProjection.tsx", import.meta.url),
+  "utf8"
+);
 const jobCreatePanelSource = readFileSync(
   new URL(
     "../../../src/features/workspace/JobCreatePanel.tsx",
@@ -32,8 +36,9 @@ const jobCreateModelSource = readFileSync(
 
 describe("NmrWorkspace Job-create presentation ownership", () => {
   it("delegates capability-free Job-create presentation", () => {
-    expect(workspaceSource).toContain("<JobCreatePanel");
-    expect(workspaceSource).toContain("jobCreatePanelModel({");
+    expect(projectionSource).toContain("<JobCreatePanel");
+    expect(projectionSource).toContain("jobCreatePanelModel(");
+    expect(workspaceSource).not.toContain("WorkspaceControls");
     expect(workspaceSource).not.toContain('aria-label="Create job"');
     expect(workspaceSource).not.toContain("function JobCreateResultView");
     expect(workspaceSource).not.toContain("function jobCreateCommandLabel");
