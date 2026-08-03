@@ -110,8 +110,8 @@ function ExecutionAttemptSummary({
       label: "Attempt reference",
       value: <OpaqueIdentifier value={attempt.executionAttemptRef} label="execution attempt reference" />
     },
-    ...(attempt.providerEvidence.kind === "none" && attempt.state.includes("In progress")
-      ? [{ label: "Provider condition", value: "None reported" }]
+    ...(attempt.providerEvidence.kind === "none-reported"
+      ? [{ label: "Provider condition", value: attempt.providerEvidence.message }]
       : attempt.providerEvidence.kind === "condition"
         ? [
             { label: "Provider condition code", value: <code>{attempt.providerEvidence.code}</code> },

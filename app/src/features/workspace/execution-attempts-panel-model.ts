@@ -29,7 +29,8 @@ export type ExecutionAttemptItemView = Readonly<{
   startedAt: string;
   updatedAt: string;
   providerEvidence:
-    | Readonly<{ kind: "none"; message: "None reported" }>
+    | Readonly<{ kind: "not-applicable" }>
+    | Readonly<{ kind: "none-reported"; message: "None reported" }>
     | Readonly<{ kind: "condition"; code: string; observedAt: string }>
     | Readonly<{ kind: "failure"; code: string; message: string }>;
 }>;
@@ -78,7 +79,7 @@ function contextForSelection(
 function itemView(item: ExecutionAttemptListItem): ExecutionAttemptItemView {
   const providerEvidence = item.state === "in_progress"
     ? item.providerCondition === null
-      ? freeze({ kind: "none" as const, message: "None reported" as const })
+      ? freeze({ kind: "none-reported" as const, message: "None reported" as const })
       : freeze({
           kind: "condition" as const,
           code: item.providerCondition.code,
@@ -90,7 +91,7 @@ function itemView(item: ExecutionAttemptListItem): ExecutionAttemptItemView {
           code: item.providerFailure.code,
           message: item.providerFailure.message
         })
-      : freeze({ kind: "none" as const, message: "None reported" as const });
+      : freeze({ kind: "not-applicable" as const });
   return freeze({
     executionAttemptRef: item.executionAttemptRef,
     providerRef: item.providerRef,
@@ -152,7 +153,6 @@ export function executionAttemptsPanelModel(
     return freeze({ context, header, body: freeze({ kind: "idle" as const }) });
   }
   const items = freeze(visibleState.attempts.map(itemView));
-  const pageAvailable = current && executionAttemptPageTarget(input.state) !== undefined;
   const failure = visibleState.status === "error"
     ? freeze({
         message: visibleState.message,
@@ -164,7 +164,10 @@ export function executionAttemptsPanelModel(
             visibleState.retryCursor !== undefined
           ? "Retry loading attempts" as const
           : "Load execution attempts again" as const,
-        disabled: !pageAvailable
+        disabled: visibleState.cause === "request-failure" &&
+            visibleState.retryCursor !== undefined
+          ? executionAttemptPageTarget(visibleState) === undefined
+          : !current
       })
     : null;
   const continuation = visibleState.status === "success" &&
