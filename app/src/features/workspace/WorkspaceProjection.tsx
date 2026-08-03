@@ -75,9 +75,7 @@ export type WorkspaceProjectionSnapshot = Readonly<{
     descriptionTarget: JobDescriptionUpdateTarget | null;
     descriptionUpdateBlocked: boolean;
     currentJobScope: import("./job-request-scope").JobRequestScope | undefined;
-    cancellation: Omit<JobCancellationPanelModelInput, "selectedJob">;
-    cancellationTarget: JobCancellationTarget | undefined;
-    cancellationState: JobCancellationPanelModelInput["state"];
+    cancellation: WorkspaceCancellationProjectionSnapshot;
     providerSelection: Readonly<{
       state: import("./job-provider-selection-panel-model").JobProviderSelectionPanelModelInput["state"];
       availableProviders: readonly AnalysisProviderListItem[];
@@ -86,6 +84,17 @@ export type WorkspaceProjectionSnapshot = Readonly<{
     analysisResults: AnalysisResultsPanelModelInput["state"];
   }>;
   developerRequestHistory: readonly DeveloperRequestHistoryEntry<DeveloperSnapshot>[];
+}>;
+
+export type WorkspaceCancellationProjectionSnapshot = Readonly<{
+  state: JobCancellationPanelModelInput["state"];
+  target: JobCancellationTarget | undefined;
+  confirmationAllowed: boolean;
+  retryBlock: JobCancellationPanelModelInput["retryBlock"];
+  observation: JobCancellationPanelModelInput["observation"];
+  currentApiOrigin: string;
+  currentPrincipalRef: import("../../api/principal-ref").PrincipalRef | null;
+  credentialImportOpen: boolean;
 }>;
 
 export type WorkspaceProjectionCommands = Readonly<{
@@ -250,23 +259,27 @@ export function WorkspaceProjection({ snapshot, commands }: WorkspaceProjectionP
       onReadSpecification: () => { if (selectedJob !== undefined) commands.selectedJob.readSpecification(selectedJob); }
     }
   };
-  const cancellation = snapshot.jobScoped.cancellationState;
+  const cancellation = snapshot.jobScoped.cancellation;
+  const cancellationState = cancellation.state;
+  const { target, ...cancellationInput } = cancellation;
   const jobCancellationPanel: JobCancellationPanelProps = {
     model: jobCancellationPanelModel({
-      ...snapshot.jobScoped.cancellation,
-      selectedJob
+      ...cancellationInput,
+      selectedJob,
+      state: cancellationState,
+      beginAvailable: target !== undefined
     }),
     actions: {
-      onBegin: () => snapshot.jobScoped.cancellationTarget === undefined ? false : commands.cancellation.begin(snapshot.jobScoped.cancellationTarget),
-      onKeep: () => cancellation.status === "confirming" ? commands.cancellation.keep(cancellation) : false,
-      onConfirm: () => cancellation.status === "confirming" ? commands.cancellation.confirm(cancellation) : false,
-      onRetry: () => cancellation.status === "unconfirmed" ? commands.cancellation.retry(cancellation) : false,
-      onCancelPreparation: () => cancellation.status === "preparing" ? commands.cancellation.cancelPreparation(cancellation) : false,
-      onStopWaiting: () => cancellation.status === "running" ? commands.cancellation.stopWaiting(cancellation) : false,
-      onPauseRecovery: () => cancellation.status === "unconfirmed" ? commands.cancellation.pause(cancellation) : false,
-      onDiscardReceiptRecovery: () => cancellation.status === "unconfirmed" ? commands.cancellation.discardReceipt(cancellation) : false,
-      onResumeRecovery: () => cancellation.status === "not-tracked" ? commands.cancellation.resume(cancellation) : false,
-      onDiscardRecovery: () => cancellation.status === "not-tracked" ? commands.cancellation.discard(cancellation) : false
+      onBegin: () => target === undefined ? false : commands.cancellation.begin(target),
+      onKeep: () => cancellationState.status === "confirming" ? commands.cancellation.keep(cancellationState) : false,
+      onConfirm: () => cancellationState.status === "confirming" ? commands.cancellation.confirm(cancellationState) : false,
+      onRetry: () => cancellationState.status === "unconfirmed" ? commands.cancellation.retry(cancellationState) : false,
+      onCancelPreparation: () => cancellationState.status === "preparing" ? commands.cancellation.cancelPreparation(cancellationState) : false,
+      onStopWaiting: () => cancellationState.status === "running" ? commands.cancellation.stopWaiting(cancellationState) : false,
+      onPauseRecovery: () => cancellationState.status === "unconfirmed" ? commands.cancellation.pause(cancellationState) : false,
+      onDiscardReceiptRecovery: () => cancellationState.status === "unconfirmed" ? commands.cancellation.discardReceipt(cancellationState) : false,
+      onResumeRecovery: () => cancellationState.status === "not-tracked" ? commands.cancellation.resume(cancellationState) : false,
+      onDiscardRecovery: () => cancellationState.status === "not-tracked" ? commands.cancellation.discard(cancellationState) : false
     }
   };
   const providerWorkflow = snapshot.jobScoped.providerSelection.state.workflow;
