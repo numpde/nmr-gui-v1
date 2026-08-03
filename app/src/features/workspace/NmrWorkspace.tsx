@@ -24,14 +24,10 @@ import {
   JOB_LIST_MAX_ITEMS,
   PROJECT_LIST_MAX_ITEMS
 } from "../../api/contract";
-import { buildJobCancellationUrl } from "../../api/job-cancellation";
 import {
   jobCancellationHasTabLocalRecovery,
-  jobCancellationProjectScope,
   jobCancellationLocksCredential,
   jobCancellationLocksProjectScope,
-  type JobCancellationPreparing,
-  type JobCancellationRunning,
   type JobCancellationState
 } from "./job-cancellation-workflow";
 import {
@@ -242,9 +238,6 @@ import {
   type ProjectDirectorySelectionChange
 } from "./project-directory-controller";
 import { useProjectDirectoryController } from "./use-project-directory-controller";
-import {
-  type SignedRequestRun
-} from "./signed-request-runtime";
 import { useSignedRequestRuntime } from "./use-signed-request-runtime";
 import {
   useTabLocalRecoveryGuard
@@ -266,18 +259,20 @@ import {
 import {
   createJobDescriptionUpdateCoordinator
 } from "./coordinators/job-description-update-coordinator";
+import {
+  createJobCancellationCoordinator,
+  type JobCancellationConsequence
+} from "./coordinators/job-cancellation-coordinator";
 import type {
   SignedReadFailureState
 } from "./discovery-failure";
 import {
-  developerSnapshotFromJobCancellationResult,
   developerSnapshotFromJobProviderSelectionUpdateResult,
   developerSnapshotFromReadUpdate,
   developerSnapshotFromResult,
   developerRequestSnapshot,
   jobListRenderSecrets,
   paginationRenderSecrets,
-  type JobCancellationDeveloperSnapshot,
 } from "./developer-request-evidence";
 import type { WorkspacePorts } from "./workspace-ports";
 
@@ -487,29 +482,6 @@ export function NmrWorkspace({
     runtime: signedRequests
   } = useSignedRequestRuntime();
   const previousApiOrigin = useRef(apiClient.origin);
-  // Keep generation guards because abort cannot roll back a mutation accepted by the server.
-  // The latest handed-off action by allocation order owns the shared developer details panel;
-  // individual result states are still guarded by their own generations.
-  function recordCancellationHandoff(
-    preparing: JobCancellationPreparing,
-    snapshot: JobCancellationDeveloperSnapshot,
-    request: SignedRequestRun<"job-cancellation">
-  ): JobCancellationRunning | undefined {
-    if (!signedRequests.isCurrent(request)) return undefined;
-    const running = jobCancellationController.recordHandoff(preparing);
-    if (running === undefined) return undefined;
-    return signedRequests.publishHandoff(snapshot, request)
-      ? running
-      : undefined;
-  }
-
-  function publishCancellationSettlement(
-    snapshot: JobCancellationDeveloperSnapshot,
-    request: SignedRequestRun<"job-cancellation">
-  ): boolean {
-    return signedRequests.publishSettlement(snapshot, request);
-  }
-
   const ports = workspacePorts;
 
   function applyCredentialSessionChange(change: CredentialSessionChange) {
@@ -1689,205 +1661,38 @@ export function NmrWorkspace({
   }
 
   function confirmJobCancellation(candidate: JobCancellationState): boolean {
-    if (readJobCancellation() !== candidate) return false;
-    const preparing = jobCancellationController.prepare(
-      readJobCancellationContext()
-    );
-    if (preparing === undefined) return false;
-    void cancelJob(preparing);
+    if (candidate.status !== "confirming") return false;
+    const operation = jobCancellationCoordinator.confirmExact(candidate);
+    if (operation === undefined) return false;
+    void operation.then(applyJobCancellationConsequence);
     return true;
   }
 
   function retryJobCancellation(candidate: JobCancellationState): boolean {
-    if (readJobCancellation() !== candidate) return false;
-    const preparing = jobCancellationController.prepareRetry(
-      readJobCancellationContext()
-    );
-    if (preparing === undefined) return false;
-    void cancelJob(preparing);
+    if (candidate.status !== "unconfirmed") return false;
+    const operation = jobCancellationCoordinator.retryExact(candidate);
+    if (operation === undefined) return false;
+    void operation.then(applyJobCancellationConsequence);
     return true;
   }
 
-  async function cancelJob(
-    preparing: JobCancellationPreparing
-  ) {
-    const currentCredential = readCredentialSession();
-    const credentialForRequest = currentCredential.credential;
-    const currentApiClient = apiClientRef.current;
-    const credentialReady = credentialCanSign(
-      credentialForRequest,
-      currentApiClient.origin
-    );
-    const failPreparation = (initialMessage: string, retryMessage: string) => {
-      jobCancellationController.recordPreparationFailure(
-        preparing,
-        { initial: initialMessage, retry: retryMessage }
-      );
-    };
-    if (preparing.apiOrigin !== currentApiClient.origin) {
-      failPreparation(
-        "The API origin changed. Refresh Jobs before starting a new cancellation.",
-        "The earlier cancellation remains unconfirmed. Restore its API origin before retrying."
-      );
-      return;
-    }
+  function applyJobCancellationConsequence(
+    consequence: JobCancellationConsequence
+  ): void {
+    if (consequence.kind !== "mark-job-cancelled") return;
+    const currentListScope = jobListRequestScope(readJobList());
     if (
-      credentialForRequest === null ||
-      !credentialReady
+      currentListScope !== undefined &&
+      sameProjectRequestScope(currentListScope, consequence.scope)
     ) {
-      failPreparation(
-        "Import a valid signing credential before cancelling a Job.",
-        "The earlier cancellation remains unconfirmed. Import its signing credential under an HTTPS API origin before retrying."
-      );
-      return;
+      signedRequests.cancel("job-list");
     }
-    if (credentialForRequest.principalRef !== preparing.actorRef) {
-      failPreparation(
-        "The signing credential changed before cancellation. No request was sent. Start again with the current credential.",
-        `The earlier cancellation remains unconfirmed. Import a credential for ${preparing.actorRef} before retrying.`
-      );
-      return;
-    }
-    const currentCancellationScope = readCurrentProjectScope();
-    if (
-      currentCredential.revision !== preparing.credentialRevision ||
-      currentCancellationScope === undefined ||
-      !sameProjectRequestScope(
-        currentCancellationScope,
-        jobCancellationProjectScope(preparing)
+    applyJobDirectorySelection(
+      jobDirectoryController.markJobCancelled(
+        consequence.scope,
+        consequence.jobRef
       )
-    ) {
-      failPreparation(
-        "The selected Job changed before cancellation. No request was sent. Refresh jobs and start again.",
-        "The earlier cancellation remains unconfirmed. Restore its Project and signing principal before retrying."
-      );
-      return;
-    }
-
-    const request = signedRequests.begin("job-cancellation");
-    let handoff: Readonly<{
-      workflow: JobCancellationRunning;
-      snapshot: JobCancellationDeveloperSnapshot;
-    }> | null = null;
-    try {
-      const url = buildJobCancellationUrl(currentApiClient, preparing.jobRef);
-      const signed = await signedRequestPreparer.put({
-        credential: credentialForRequest,
-        url,
-        expectedApiOrigin: preparing.apiOrigin,
-        scopeSecrets: [preparing.jobRef]
-      });
-      if (!signedRequests.isCurrent(request)) return;
-      const handoffCredential = readCredentialSession();
-      const handoffProjectScope = readCurrentProjectScope();
-      if (
-        jobCancellationController.admitPrepared(
-          readJobCancellationContext(),
-          preparing
-        ) === undefined ||
-        readCredentialImportOpen() ||
-        apiClientRef.current.origin !== currentApiClient.origin ||
-        handoffCredential.revision !== currentCredential.revision ||
-        handoffCredential.revision !== preparing.credentialRevision ||
-        handoffCredential.credential !== credentialForRequest ||
-        !credentialCanSign(
-          handoffCredential.credential,
-          currentApiClient.origin
-        ) ||
-        handoffProjectScope === undefined ||
-        !sameProjectRequestScope(
-          handoffProjectScope,
-          jobCancellationProjectScope(preparing)
-        )
-      ) {
-        failPreparation(
-          "The selected Job or signing credential changed before the cancellation was sent. No request was sent. Refresh jobs and start again.",
-          "The earlier cancellation remains unconfirmed. Its retry was not sent because the selected Job or signing credential changed."
-        );
-        return;
-      }
-      const requestSnapshot = developerRequestSnapshot({
-        owner: request.lease.owner,
-        method: signed.signedRequest.method,
-        url: signed.signedRequest.url,
-        headers: signed.signedRequest.headers,
-        secrets: signed.renderSecrets
-      });
-      const running = recordCancellationHandoff(
-        preparing,
-        requestSnapshot,
-        request
-      );
-      if (running === undefined) return;
-      handoff = { workflow: running, snapshot: requestSnapshot };
-      armTabLocalRecovery();
-      const result = await ports.runJobCancellation({
-        signedRequest: signed.signedRequest,
-        expectedApiOrigin: running.apiOrigin,
-        expectedActorRef: preparing.actorRef,
-        signal: request.lease.signal
-      });
-      if (!signedRequests.isCurrent(request)) return;
-      const next = jobCancellationController.recordResult(running, result);
-      if (next === undefined) {
-        throw new Error("Job cancellation lost its active running attempt.");
-      }
-      if (!publishCancellationSettlement({
-          ...requestSnapshot,
-          ...developerSnapshotFromJobCancellationResult(
-            result,
-            signed.renderSecrets
-          )
-        }, request)) return;
-      if (next.status === "committed") {
-        const cancellationScope = jobCancellationProjectScope(preparing);
-        const currentList = readJobList();
-        const currentListScope = jobListRequestScope(currentList);
-        if (
-          currentListScope !== undefined &&
-          sameProjectRequestScope(currentListScope, cancellationScope)
-        ) {
-          signedRequests.cancel("job-list");
-        }
-        applyJobDirectorySelection(
-          jobDirectoryController.markJobCancelled(
-            cancellationScope,
-            preparing.jobRef
-          )
-        );
-      }
-    } catch (error) {
-      if (!signedRequests.isCurrent(request)) return;
-      if (handoff !== null) {
-        if (readJobCancellation() !== handoff.workflow) throw error;
-        const failed = jobCancellationController.recordPortFailure(
-          handoff.workflow
-        );
-        if (failed === undefined) {
-          throw new Error("Job cancellation lost its active running attempt.");
-        }
-        const outcome = {
-          kind: "client" as const,
-          cause: "port-failure" as const,
-          message:
-            "The API may have received the cancellation, but no outcome was received. The Job may already be cancelled."
-        };
-        publishCancellationSettlement(
-          { ...handoff.snapshot, outcome },
-          request
-        );
-      } else {
-        failPreparation(
-          safeSignedActionError(
-            error,
-            "Cancellation could not be prepared. No request was sent."
-          ),
-          "The earlier cancellation remains unconfirmed; its retry could not be prepared."
-        );
-      }
-    } finally {
-      signedRequests.release(request);
-    }
+    );
   }
 
   function cancelJobCancellationPreparation(
@@ -2591,6 +2396,23 @@ export function NmrWorkspace({
         credential: current.credential,
         credentialRevision: current.revision,
         credentialImportOpen: readCredentialImportOpen()
+      };
+    },
+    readApiClient: () => apiClientRef.current,
+    credentialIsUsable: credentialCanSign
+  });
+  const jobCancellationCoordinator = createJobCancellationCoordinator({
+    controller: jobCancellationController,
+    signedRequests,
+    signedRequestPreparer,
+    runJobCancellation: ports.runJobCancellation,
+    armTabLocalRecovery,
+    readContext: readJobCancellationContext,
+    readCredentialAuthority: () => {
+      const current = readCredentialSession();
+      return {
+        credential: current.credential,
+        credentialRevision: current.revision
       };
     },
     readApiClient: () => apiClientRef.current,

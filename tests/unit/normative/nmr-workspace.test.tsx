@@ -6083,6 +6083,9 @@ describe("NMR workspace credential and signed workflows", () => {
     });
 
     expect(screen.queryByLabelText(/job:stale/)).toBeNull();
+    expect(await screen.findByRole("button", {
+      name: "Retry loading more jobs"
+    })).toBeTruthy();
 
     await act(async () => {
       resolveContinuation({

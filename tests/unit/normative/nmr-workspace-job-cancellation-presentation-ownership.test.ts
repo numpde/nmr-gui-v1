@@ -10,8 +10,6 @@ describe("workspace Job-cancellation presentation ownership", () => {
     expect(projectionSource).toContain("jobCancellationPanelModel(");
     expect(projectionSource).toContain("<JobCancellationPanel");
     expect(workspaceSource).not.toContain("WorkspaceControls");
-    expect(workspaceSource).toContain("buildJobCancellationUrl");
-    expect(workspaceSource).toContain("ports.runJobCancellation");
     expect(workspaceSource).toContain("jobCancellationController");
   });
 
