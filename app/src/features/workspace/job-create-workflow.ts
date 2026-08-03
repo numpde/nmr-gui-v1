@@ -7,6 +7,7 @@ import type { JobSnapshot } from "../../api/job-snapshot";
 import type { JobRef } from "../../api/job-ref";
 import type { OperationRef } from "../../api/operation-ref";
 import type { ProjectRef } from "../../api/project-ref";
+import type { PrincipalRef } from "../../api/principal-ref";
 import { problemSummary } from "../../api/problem-response";
 
 export type JobCreateIdentity = Readonly<{
@@ -35,7 +36,7 @@ type PreparedJobCreateDraft = Readonly<Omit<
 }>;
 
 export type PreparedJobCreateAttempt = Readonly<{
-  actorRef: string;
+  actorRef: PrincipalRef;
   draft: PreparedJobCreateDraft;
   projectRef: ProjectRef;
   body: string;
@@ -599,15 +600,16 @@ export function jobCreateRetryDecision(
   workflow: JobCreateWorkflow,
   context: Readonly<{
     apiOrigin: string;
-    actorRef: string | null;
+    actorRef: PrincipalRef | null;
     credentialImportOpen: boolean;
   }>
 ): JobCreateRetryDecision {
   if (workflow.tag !== "rejected" && workflow.tag !== "unconfirmed") {
     return { status: "unavailable" };
   }
+  const attemptOrigin = jobCreateAttemptOrigin(workflow.attempt.url);
   const reason =
-    new URL(workflow.attempt.url).origin !== context.apiOrigin
+    attemptOrigin === undefined || attemptOrigin !== context.apiOrigin
       ? "api-origin"
       : workflow.attempt.actorRef !== context.actorRef
         ? "actor"
@@ -623,13 +625,24 @@ export function jobCreateRetryBlockedMessage(
   decision: Extract<JobCreateRetryDecision, { status: "blocked" }>
 ): string {
   const { workflow } = decision;
+  const attemptOrigin = jobCreateAttemptOrigin(workflow.attempt.url);
   switch (decision.reason) {
     case "api-origin":
-      return `This submission targets a different API origin. Restore ${new URL(workflow.attempt.url).origin} to retry the preserved submission.`;
+      return attemptOrigin === undefined
+        ? "This preserved submission has invalid API-origin information. Start a different submission."
+        : `This submission targets a different API origin. Restore ${attemptOrigin} to retry the preserved submission.`;
     case "actor":
       return `This submission was signed as ${workflow.attempt.actorRef}. Import a credential for that principal to retry the preserved submission.`;
     case "credential-import":
       return `${jobCreateMessage(workflow)} — Finish or cancel credential replacement before retrying.`;
+  }
+}
+
+export function jobCreateAttemptOrigin(value: string): string | undefined {
+  try {
+    return new URL(value).origin;
+  } catch {
+    return undefined;
   }
 }
 

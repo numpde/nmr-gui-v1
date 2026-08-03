@@ -23,6 +23,7 @@ import {
 } from "../../api/authentication-verification";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import { createApiClient } from "../../api/client";
+import type { PrincipalRef } from "../../api/principal-ref";
 import { assertSignedRequestApiOrigin } from "../../api/signed-fetch-transport";
 import {
   ANALYSIS_KIND_LIST_MAX_ITEMS,
@@ -51,7 +52,8 @@ import { useJobCancellationController } from "./use-job-cancellation-controller"
 import {
   credentialSessionRequestScope,
   type CredentialImportAttempt,
-  type CredentialSessionChange
+  type CredentialSessionChange,
+  type AdmittedSigningCredential
 } from "./credential-session-controller";
 import {
   authenticationVerificationEpoch,
@@ -188,7 +190,6 @@ import {
   type ExecutionAttemptPageTarget
 } from "./execution-attempt-list-state";
 import {
-  beginJobCreateSigning,
   committedJobCreateSnapshot,
   jobCreateCanChangeScope,
   jobCreateCanEdit,
@@ -196,8 +197,6 @@ import {
   jobCreateHasTabLocalRecovery,
   jobCreateLocksCredential,
   jobCreateMessage,
-  recordJobCreatePreHandoffFailure,
-  retryJobCreateUnchanged,
   type JobCreateAwaitingWorkflow,
   type JobCreateDraft,
   type JobCreateEditingWorkflow,
@@ -206,6 +205,14 @@ import {
   type JobCreateWorkflow,
   type PreparedJobCreateAttempt
 } from "./job-create-workflow";
+import type {
+  JobCreateRetryCandidate,
+  JobCreateResumeTrackingCandidate,
+  JobCreateStartDifferentCandidate,
+  JobCreateStartNewCandidate,
+  JobCreateStopTrackingCandidate,
+  JobCreateUserEditCandidate
+} from "./job-create-controller";
 import {
   type JobCreateObservationDecision
 } from "./job-create-observation";
@@ -358,7 +365,7 @@ type JobListRefreshAdmission =
 type JobCreateStartAdmission =
   | {
       status: "ready";
-      credential: ImportedSigningCredential;
+      credential: AdmittedSigningCredential;
       scope: ProjectRequestScope;
       workflow: JobCreateEditingWorkflow;
     }
@@ -646,7 +653,10 @@ export function NmrWorkspace({
   function applyCredentialSessionChange(change: CredentialSessionChange) {
     invalidateSignedResults("credential-change");
     if (change.credential !== null) {
-      jobCreateController.ensureIdentity(ports.createJobSubmissionIdentity);
+      const current = readJobCreate();
+      if (current.tag === "editing") {
+        jobCreateController.ensureIdentity(current, ports.createJobSubmissionIdentity);
+      }
     }
   }
 
@@ -744,10 +754,19 @@ export function NmrWorkspace({
     jobCancellationController.clearFeedbackOutsideScope(undefined);
     analysisKindController.reset();
     analysisProviderController.reset();
-    jobCreateController.editDraft(
-      { analysisKindRef: null },
-      ports.createJobSubmissionIdentity
-    );
+    const currentJobCreate = readJobCreate();
+    if (
+      currentJobCreate.tag === "editing" ||
+      currentJobCreate.tag === "rejected" ||
+      currentJobCreate.tag === "committed" ||
+      currentJobCreate.tag === "observed"
+    ) {
+      jobCreateController.setAnalysisKind(
+        currentJobCreate,
+        null,
+        ports.createJobSubmissionIdentity
+      );
+    }
     if (nextProjectRef !== null) {
       const scope = readCurrentProjectScope();
       if (scope !== undefined) {
@@ -774,10 +793,19 @@ export function NmrWorkspace({
       "analysis-provider-list"
     ]);
     analysisProviderController.reset();
-    jobCreateController.editDraft(
-      { analysisKindRef: nextAnalysisKindRef },
-      ports.createJobSubmissionIdentity
-    );
+    const current = readJobCreate();
+    if (
+      current.tag === "editing" ||
+      current.tag === "rejected" ||
+      current.tag === "committed" ||
+      current.tag === "observed"
+    ) {
+      jobCreateController.setAnalysisKind(
+        current,
+        nextAnalysisKindRef,
+        ports.createJobSubmissionIdentity
+      );
+    }
   }
 
   function selectAnalysisKindRef(analysisKindRef: AnalysisKindRef | null) {
@@ -854,36 +882,40 @@ export function NmrWorkspace({
     }
   }
 
-  function updateJobCreateSpecification(specification: string) {
-    if (!jobCreateCanEdit(readJobCreate())) {
+  function updateJobCreateSpecification(
+    candidate: JobCreateUserEditCandidate,
+    specification: string
+  ) {
+    if (readJobCreate() !== candidate) {
       return;
     }
     signedRequests.cancel("job-create");
-    jobCreateController.editDraft(
+    jobCreateController.editUserDraft(
+      candidate,
       { specification },
       ports.createJobSubmissionIdentity
     );
   }
 
-  function updateJobCreateDescription(description: string) {
-    if (!jobCreateCanEdit(readJobCreate())) {
+  function updateJobCreateDescription(
+    candidate: JobCreateUserEditCandidate,
+    description: string
+  ) {
+    if (readJobCreate() !== candidate) {
       return;
     }
     signedRequests.cancel("job-create");
-    jobCreateController.editDraft(
+    jobCreateController.editUserDraft(
+      candidate,
       { description },
       ports.createJobSubmissionIdentity
     );
   }
 
-  function startNewJobSubmission(candidate: JobCreateWorkflow) {
-    if (
-      (candidate.tag !== "committed" && candidate.tag !== "observed") ||
-      readJobCreate() !== candidate
-    ) return;
+  function startNewJobSubmission(candidate: JobCreateStartNewCandidate) {
+    if (readJobCreate() !== candidate) return;
     signedRequests.cancel("job-create");
     signedRequests.cancel("job-create-observation");
-    jobCreateController.cancelObservation();
     jobCreateController.startNew(
       candidate,
       ports.createJobSubmissionIdentity()
@@ -2634,27 +2666,37 @@ export function NmrWorkspace({
         projectRef: admission.scope.projectRef
       });
     } catch (error) {
-      jobCreateController.recordPreparationFailure(
-        safeJobCreateActionError(error)
-      );
+      if (admission.workflow.tag === "editing") {
+        jobCreateController.recordPreparationFailure(
+          admission.workflow,
+          safeJobCreateActionError(error)
+        );
+      }
       return;
     }
-    const signing = beginJobCreateSigning(admission.workflow, prepared);
-    if (jobCreateController.startSigning(signing) !== signing) return;
+    if (admission.workflow.tag !== "editing") {
+      throw new Error("Job-create admission produced a non-editing workflow.");
+    }
+    const signing = jobCreateController.beginSigning(admission.workflow, prepared);
+    if (signing === undefined) {
+      throw new Error("Job-create signing lost its editable candidate.");
+    }
     void executeJobCreateSigning(signing);
   }
 
-  function retrySameJobSubmission(candidate: JobCreateRetryDecision) {
+  function retrySameJobSubmission(candidate: JobCreateRetryCandidate) {
     const current = currentJobCreateRetryDecision();
     if (
-      candidate.status !== "ready" ||
       current.status !== "ready" ||
-      current.workflow !== candidate.workflow
+      current.workflow !== candidate
     ) return;
-    const signing = retryJobCreateUnchanged(current.workflow);
-    if (jobCreateController.startSigning(signing) !== signing) return;
     signedRequests.cancel("job-create-observation");
-    jobCreateController.cancelObservation();
+    const signing = jobCreateController.beginRetry(candidate, {
+      apiOrigin: apiClientRef.current.origin,
+      actorRef: readCredentialSession().credential?.principalRef ?? null,
+      credentialImportOpen: readCredentialImportOpen()
+    });
+    if (signing === undefined) return;
     void executeJobCreateSigning(signing);
   }
 
@@ -2668,21 +2710,17 @@ export function NmrWorkspace({
     if (
       !credentialCanSign(currentCredential, currentApiClient.origin)
     ) {
-      const failed = recordJobCreatePreHandoffFailure(
+      jobCreateController.recordSigningFailure(
         signing,
         "Enter a valid HTTPS signing credential before creating a job. No request was sent."
       );
-      jobCreateController.endBeforeHandoff(signing, failed);
       signedRequests.release(request);
       return;
     }
     if (currentCredential.principalRef !== signing.attempt.actorRef) {
-      jobCreateController.endBeforeHandoff(
+      jobCreateController.recordSigningFailure(
         signing,
-        recordJobCreatePreHandoffFailure(
-          signing,
-          `Import a credential for ${signing.attempt.actorRef} before continuing. No request was sent.`
-        )
+        `Import a credential for ${signing.attempt.actorRef} before continuing. No request was sent.`
       );
       signedRequests.release(request);
       return;
@@ -2698,11 +2736,10 @@ export function NmrWorkspace({
       });
     } catch (error) {
       if (!signedRequests.isCurrent(request)) return;
-      const failed = recordJobCreatePreHandoffFailure(
+      jobCreateController.recordSigningFailure(
         signing,
         safeJobCreateActionError(error)
       );
-      jobCreateController.endBeforeHandoff(signing, failed);
       signedRequests.release(request);
       return;
     }
@@ -2832,14 +2869,17 @@ export function NmrWorkspace({
     ) return;
     const { attempt } = decision;
     const request = signedRequests.begin("job-create-observation");
-    const observation = jobCreateController.beginObservation(decision);
+    const observation = jobCreateController.beginObservation(decision, {
+      apiOrigin: currentApiClient.origin,
+      actorRef: currentCredential.principalRef,
+      credentialImportOpen: readCredentialImportOpen(),
+      credentialReady: credentialCanSign(currentCredential, currentApiClient.origin)
+    });
     if (observation === undefined) {
       signedRequests.release(request);
       return;
     }
-    const ownsRequest = () =>
-      jobCreateController.ownsRecoveryAttempt(attempt) &&
-      jobCreateController.read().observation === observation;
+    const ownsRequest = () => jobCreateController.ownsObservation(observation);
     await signedRequests.executeRead({
       request,
       ownsRequest,
@@ -2914,55 +2954,44 @@ export function NmrWorkspace({
     });
   }
 
-  function cancelJobCreatePreparation(candidate: JobCreateWorkflow) {
-    if (candidate.tag !== "signing" || readJobCreate() !== candidate) return;
+  function cancelJobCreatePreparation(candidate: JobCreateSigningWorkflow) {
+    if (readJobCreate() !== candidate) return;
     signedRequests.cancel("job-create");
-    const failed = recordJobCreatePreHandoffFailure(
+    jobCreateController.recordSigningFailure(
       candidate,
       candidate.resume.tag === "editing"
         ? "Preparation cancelled. Nothing was sent."
         : "Retry preparation cancelled."
     );
-    jobCreateController.endBeforeHandoff(candidate, failed);
   }
 
-  function stopWaitingForJobSubmission(candidate: JobCreateWorkflow) {
-    if (
-      candidate.tag !== "awaiting-confirmation" ||
-      readJobCreate() !== candidate
-    ) return;
+  function stopWaitingForJobSubmission(candidate: JobCreateAwaitingWorkflow) {
+    if (readJobCreate() !== candidate) return;
     signedRequests.cancel("job-create");
     jobCreateController.stopWaiting(candidate);
   }
 
-  function stopTrackingJobSubmission(candidate: JobCreateWorkflow) {
-    if (candidate.tag !== "unconfirmed" || readJobCreate() !== candidate) return;
+  function stopTrackingJobSubmission(candidate: JobCreateStopTrackingCandidate) {
+    if (readJobCreate() !== candidate) return;
     signedRequests.cancel("job-create-observation");
-    jobCreateController.cancelObservation();
     jobCreateController.stopTracking(candidate);
   }
 
-  function resumeTrackingJobSubmission(candidate: JobCreateWorkflow) {
+  function resumeTrackingJobSubmission(candidate: JobCreateResumeTrackingCandidate) {
     const currentCredential = readCredentialSession().credential;
-    if (
-      candidate.tag !== "not-tracked" ||
-      readJobCreate() !== candidate ||
-      readCredentialImportOpen() ||
-      new URL(candidate.attempt.url).origin !== apiClientRef.current.origin ||
-      candidate.attempt.actorRef !== currentCredential?.principalRef
-    ) return;
-    jobCreateController.resumeTracking(candidate);
+    if (readJobCreate() !== candidate) return;
+    jobCreateController.resumeTracking(candidate, {
+      apiOrigin: apiClientRef.current.origin,
+      actorRef: currentCredential?.principalRef ?? null,
+      credentialImportOpen: readCredentialImportOpen()
+    });
   }
 
-  function startDifferentJobSubmission(candidate: JobCreateWorkflow) {
-    if (
-      (candidate.tag !== "not-tracked" && candidate.tag !== "collision") ||
-      readJobCreate() !== candidate
-    ) return;
+  function startDifferentJobSubmission(candidate: JobCreateStartDifferentCandidate) {
+    if (readJobCreate() !== candidate) return;
     const nextIdentity = ports.createJobSubmissionIdentity();
     signedRequests.cancel("job-create");
     signedRequests.cancel("job-create-observation");
-    jobCreateController.cancelObservation();
     jobCreateController.startDifferent(candidate, nextIdentity);
   }
 
@@ -3161,18 +3190,46 @@ export function NmrWorkspace({
   const jobCreatePanel: JobCreatePanelPresentation = {
     model: jobCreateModel,
     actions: {
-      onDescriptionChange: updateJobCreateDescription,
-      onSpecificationChange: updateJobCreateSpecification,
-      onRetrySameSubmission: () => retrySameJobSubmission(jobCreateRetry),
+      onDescriptionChange: (description) => {
+        if (jobCreate.tag === "editing" || jobCreate.tag === "rejected") {
+          updateJobCreateDescription(jobCreate, description);
+        }
+      },
+      onSpecificationChange: (specification) => {
+        if (jobCreate.tag === "editing" || jobCreate.tag === "rejected") {
+          updateJobCreateSpecification(jobCreate, specification);
+        }
+      },
+      onRetrySameSubmission: () => {
+        if (jobCreate.tag === "rejected" || jobCreate.tag === "unconfirmed") {
+          retrySameJobSubmission(jobCreate);
+        }
+      },
       onCheckReference: () => {
         void checkJobCreateReference(jobCreateObservationAdmission);
       },
-      onCancelPreparation: () => cancelJobCreatePreparation(jobCreate),
-      onStopWaiting: () => stopWaitingForJobSubmission(jobCreate),
-      onStopTracking: () => stopTrackingJobSubmission(jobCreate),
-      onResumeTracking: () => resumeTrackingJobSubmission(jobCreate),
-      onStartDifferentSubmission: () => startDifferentJobSubmission(jobCreate),
-      onStartNewSubmission: () => startNewJobSubmission(jobCreate),
+      onCancelPreparation: () => {
+        if (jobCreate.tag === "signing") cancelJobCreatePreparation(jobCreate);
+      },
+      onStopWaiting: () => {
+        if (jobCreate.tag === "awaiting-confirmation") stopWaitingForJobSubmission(jobCreate);
+      },
+      onStopTracking: () => {
+        if (jobCreate.tag === "unconfirmed") stopTrackingJobSubmission(jobCreate);
+      },
+      onResumeTracking: () => {
+        if (jobCreate.tag === "not-tracked") resumeTrackingJobSubmission(jobCreate);
+      },
+      onStartDifferentSubmission: () => {
+        if (jobCreate.tag === "not-tracked" || jobCreate.tag === "collision") {
+          startDifferentJobSubmission(jobCreate);
+        }
+      },
+      onStartNewSubmission: () => {
+        if (jobCreate.tag === "committed" || jobCreate.tag === "observed") {
+          startNewJobSubmission(jobCreate);
+        }
+      },
       onOpenCreatedJob: openCommittedJob,
       onSubmit: () => submitJobCreate(jobCreate)
     }
@@ -3651,7 +3708,7 @@ function jobCreateStartAdmission({
 }: {
   workflow: JobCreateWorkflow;
   currentWorkflow: JobCreateWorkflow;
-  credential: ImportedSigningCredential | null;
+  credential: AdmittedSigningCredential | null;
   credentialImportOpen: boolean;
   apiOrigin: string;
   projectLoading: boolean;
@@ -3783,7 +3840,7 @@ function prepareJobCreateContext({
   draft,
   projectRef
 }: {
-  actorRef: string;
+  actorRef: PrincipalRef;
   apiClient: ReturnType<typeof createApiClient>;
   draft: JobCreateDraft;
   projectRef: ProjectRef;

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   JOB_CREATE_RESPONSE_SCHEMA_ID,
   JOB_READ_RESPONSE_SCHEMA_ID
@@ -14,12 +14,11 @@ import { analysisKindRef, projectRef } from "../helpers/public-api-refs";
 import { testJobSpecification } from "../helpers/job-specification";
 import {
   createJobCreateController,
-  type JobCreateController
+  type JobCreateController,
+  type JobCreateControllerState
 } from "../../../src/features/workspace/job-create-controller";
 import {
-  beginJobCreateSigning,
   createJobCreateWorkflow,
-  retryJobCreateUnchanged,
   type JobCreateWorkflow,
   type PreparedJobCreateAttempt
 } from "../../../src/features/workspace/job-create-workflow";
@@ -34,43 +33,44 @@ const DRAFT = {
   specification: "1H NMR: delta 7.45 (m, 5H)"
 } as const;
 const ACTOR_REF = requirePrincipalRef("test principal reference", "principal:one");
-
-const ATTEMPT: PreparedJobCreateAttempt = {
+const ATTEMPT: PreparedJobCreateAttempt = Object.freeze({
   actorRef: ACTOR_REF,
-  draft: {
-    ...DRAFT,
-    specification: testJobSpecification(DRAFT.specification)
-  },
+  draft: Object.freeze({ ...DRAFT, specification: testJobSpecification(DRAFT.specification) }),
   projectRef: projectRef("project:alpha"),
-  body: JSON.stringify({
-    job_ref: DRAFT.identity.jobRef,
-    operation_ref: DRAFT.identity.operationRef,
-    project_ref: "project:alpha",
-    analysis_kind_ref: DRAFT.analysisKindRef,
-    description: DRAFT.description,
-    specification: DRAFT.specification
-  }),
+  body: JSON.stringify({ job_ref: "job:one", operation_ref: "operation:one" }),
   url: "https://api.example.test/v1/jobs"
+});
+const IDENTITY = {
+  jobRef: requireJobRef("next Job reference", "job:next"),
+  operationRef: requireOperationRef("next operation reference", "operation:next")
 };
 
-const editing = () => createJobCreateWorkflow(DRAFT);
+function editing(): Extract<JobCreateWorkflow, { tag: "editing" }> {
+  return createJobCreateWorkflow(DRAFT);
+}
 
 function controllerWith(workflow: JobCreateWorkflow = editing()): JobCreateController {
   return createJobCreateController({ workflow, observation: { status: "idle" } });
 }
 
+function currentEditing(controller: JobCreateController) {
+  const workflow = controller.read().workflow;
+  if (workflow.tag !== "editing") throw new Error("Expected editing workflow.");
+  return workflow;
+}
+
 function startSubmission(controller: JobCreateController) {
-  const signing = beginJobCreateSigning(controller.read().workflow, ATTEMPT);
-  expect(controller.startSigning(signing)).toBe(signing);
+  const signing = controller.beginSigning(currentEditing(controller), ATTEMPT);
+  if (signing === undefined) throw new Error("Expected signing workflow.");
   const awaiting = controller.recordHandoff(signing);
-  expect(awaiting?.tag).toBe("awaiting-confirmation");
-  return { signing, awaiting: awaiting! };
+  if (awaiting === undefined) throw new Error("Expected awaiting workflow.");
+  return { signing, awaiting };
 }
 
 function committedResult(): Extract<JobCreateResult, { status: "committed" }> {
   return {
-    status: "committed" as const,
-    httpStatus: 201 as const,
+    status: "committed",
+    httpStatus: 201,
     response: {
       schemaId: JOB_CREATE_RESPONSE_SCHEMA_ID,
       actorRef: ACTOR_REF,
@@ -80,14 +80,8 @@ function committedResult(): Extract<JobCreateResult, { status: "committed" }> {
       operationRef: ATTEMPT.draft.identity.operationRef,
       projectRef: ATTEMPT.projectRef,
       replayed: false,
-      requestFingerprint: requireSha256Fingerprint(
-        "request fingerprint",
-        `sha256:${"a".repeat(64)}`
-      ),
-      specificationFingerprint: requireSha256Fingerprint(
-        "specification fingerprint",
-        `sha256:${"b".repeat(64)}`
-      )
+      requestFingerprint: requireSha256Fingerprint("request", `sha256:${"a".repeat(64)}`),
+      specificationFingerprint: requireSha256Fingerprint("specification", `sha256:${"b".repeat(64)}`)
     }
   };
 }
@@ -103,193 +97,148 @@ const readResponse: JobReadSuccess = {
     jobRef: ATTEMPT.draft.identity.jobRef,
     operationRef: ATTEMPT.draft.identity.operationRef,
     projectRef: ATTEMPT.projectRef,
-    requestFingerprint: requireSha256Fingerprint(
-      "request fingerprint",
-      `sha256:${"a".repeat(64)}`
-    ),
-    specificationFingerprint: requireSha256Fingerprint(
-      "specification fingerprint",
-      `sha256:${"b".repeat(64)}`
-    ),
-    state: "submitted" as const
+    requestFingerprint: requireSha256Fingerprint("request", `sha256:${"a".repeat(64)}`),
+    specificationFingerprint: requireSha256Fingerprint("specification", `sha256:${"b".repeat(64)}`),
+    state: "submitted"
   }
 };
-
 const OBSERVATION_CONTEXT = {
   apiOrigin: "https://api.example.test",
   actorRef: ACTOR_REF,
   credentialImportOpen: false,
   credentialReady: true
 };
-
-function readyObservation(controller: JobCreateController) {
-  const decision = controller.observationDecision(OBSERVATION_CONTEXT);
-  if (decision.status !== "ready") {
-    throw new Error("Expected a ready observation decision.");
-  }
-  return decision;
-}
+const RETRY_CONTEXT = {
+  apiOrigin: "https://api.example.test",
+  actorRef: ACTOR_REF,
+  credentialImportOpen: false
+};
 
 function unconfirmedController() {
   const controller = controllerWith();
   const { awaiting } = startSubmission(controller);
   const unconfirmed = controller.stopWaiting(awaiting);
-  expect(unconfirmed?.tag).toBe("unconfirmed");
-  return { controller, unconfirmed: unconfirmed! };
+  if (unconfirmed === undefined) throw new Error("Expected unconfirmed workflow.");
+  return { controller, unconfirmed };
 }
 
 describe("Job-create controller", () => {
-  it("edits the draft and allocates identity through the controller", () => {
+  it("exposes only read, subscribe, and semantic operations", () => {
     const controller = createJobCreateController();
-    const identity = {
-      jobRef: requireJobRef("next Job reference", "job:allocated"),
-      operationRef: requireOperationRef("next operation reference", "operation:allocated")
-    };
-    controller.editDraft({ description: DRAFT.description }, () => identity);
-    const next = controller.ensureIdentity(() => identity);
-    expect(next?.tag).toBe("editing");
-    expect(controller.read().workflow).toMatchObject({
-      tag: "editing",
-      draft: { identity, description: DRAFT.description }
-    });
+    expect(controller).not.toHaveProperty("publish");
+    expect(controller).not.toHaveProperty("revise");
+    expect(controller).not.toHaveProperty("cancelObservation");
   });
 
-  it("admits exact initial signing, handoff, and committed settlement", () => {
+  it("rejects active and incoherent initial state", () => {
+    const active = (workflow: JobCreateWorkflow): JobCreateControllerState => ({
+      workflow,
+      observation: { status: "idle" }
+    });
+    expect(() => createJobCreateController(active({ tag: "signing", attempt: ATTEMPT, resume: { tag: "editing" } }))).toThrow("active signing");
+    expect(() => createJobCreateController(active({ tag: "awaiting-confirmation", attempt: ATTEMPT, resume: { tag: "editing" } }))).toThrow("active awaiting-confirmation");
+    expect(() => createJobCreateController({ workflow: editing(), observation: { status: "running", attempt: ATTEMPT } })).toThrow("running observation");
+    expect(() => createJobCreateController({ workflow: editing(), observation: { status: "failure", attempt: ATTEMPT, message: "foreign" } })).toThrow("does not belong");
+  });
+
+  it("binds exact draft edits, rejected edits, and scope changes", () => {
+    const controller = controllerWith();
+    const candidate = currentEditing(controller);
+    const edited = controller.editUserDraft(candidate, { description: DRAFT.description }, () => IDENTITY);
+    expect(edited).toBe(controller.read().workflow);
+    expect(edited?.draft.identity).toEqual(DRAFT.identity);
+    expect(Object.isFrozen(edited?.draft.identity)).toBe(true);
+    const rejectedController = controllerWith({
+      tag: "rejected", attempt: ATTEMPT,
+      rejection: { httpStatus: 409, title: "Conflict" }
+    });
+    const rejected = rejectedController.read().workflow;
+    if (rejected.tag !== "rejected") throw new Error("Expected rejected workflow.");
+    const reopened = rejectedController.editUserDraft(rejected, { specification: "new" }, () => IDENTITY);
+    expect(reopened?.draft.identity).toEqual(IDENTITY);
+    expect(Object.isFrozen(reopened?.draft.identity)).toBe(true);
+    const stale = { ...candidate };
+    expect(controller.editUserDraft(stale, { description: "stale" }, () => IDENTITY)).toBeUndefined();
+    expect(controller.setAnalysisKind(edited!, null, () => IDENTITY)?.tag).toBe("editing");
+  });
+
+  it("owns initial signing, handoff, settlement, and freezes published state", () => {
     const controller = controllerWith();
     const { signing, awaiting } = startSubmission(controller);
+    expect(Object.isFrozen(signing)).toBe(true);
+    expect(Object.isFrozen(signing.attempt)).toBe(true);
     const committed = controller.recordSettled(awaiting, committedResult());
+    expect(committed).toBe(controller.read().workflow);
     expect(committed?.tag).toBe("committed");
-    expect(controller.read()).toEqual({
-      workflow: committed,
-      observation: { status: "idle" }
-    });
     expect(controller.recordHandoff(signing)).toBeUndefined();
   });
 
-  it("keeps earlier uncertainty when retry settlement is not confirmed", () => {
-    const { controller, unconfirmed } = unconfirmedController();
-    const retry = retryJobCreateUnchanged(unconfirmed);
-    expect(controller.startSigning(retry)).toBe(retry);
-    const awaiting = controller.recordHandoff(retry)!;
-    const settled = controller.recordSettled(awaiting, {
-      status: "unconfirmed",
-      cause: "timeout",
-      message: "retry timed out"
-    });
-    expect(settled).toMatchObject({
-      tag: "unconfirmed",
-      uncertainty: unconfirmed.uncertainty
-    });
-  });
-
-  it("rejects stale pre-handoff, handoff, port-failure, and settlement events", () => {
+  it("rejects mismatched prepared drafts and supports exact retry", () => {
     const controller = controllerWith();
-    const staleSigning = beginJobCreateSigning(editing(), ATTEMPT);
-    const current = startSubmission(controller);
-    const staleAwaiting = { ...current.awaiting };
-    const before = controller.read();
-    expect(controller.endBeforeHandoff(staleSigning, editing())).toBeUndefined();
-    expect(controller.recordHandoff(staleSigning)).toBeUndefined();
-    expect(controller.recordPortFailure(staleAwaiting, "late")).toBeUndefined();
-    expect(controller.recordSettled(staleAwaiting, committedResult())).toBeUndefined();
-    expect(controller.read()).toBe(before);
-  });
-
-  it("stops waiting only for the exact active request", () => {
-    const controller = controllerWith();
-    const current = startSubmission(controller);
-    const stale = { ...current.awaiting };
-    expect(controller.stopWaiting(stale)).toBeUndefined();
-    expect(controller.stopWaiting(current.awaiting)?.tag).toBe("unconfirmed");
-  });
-
-  it("resets an active handoff to uncertainty and idle observation atomically", () => {
-    const controller = controllerWith();
-    const { awaiting } = startSubmission(controller);
-    let identityFactoryCalls = 0;
-    const nextIdentity = {
-      jobRef: requireJobRef("next Job reference", "job:next"),
-      operationRef: requireOperationRef("next operation reference", "operation:next")
-    };
-    let notifications = 0;
-    controller.subscribe(() => { notifications += 1; });
-    const reset = controller.resetForContext("origin-change", () => {
-      identityFactoryCalls += 1;
-      return nextIdentity;
+    const mismatched = controller.beginSigning(currentEditing(controller), {
+      ...ATTEMPT,
+      draft: { ...ATTEMPT.draft, description: "different" }
     });
-    expect(notifications).toBe(1);
-    expect(reset).toMatchObject({
-      workflow: { tag: "unconfirmed" },
-      observation: { status: "idle" }
-    });
-    expect(reset.workflow).not.toBe(awaiting);
-    expect(identityFactoryCalls).toBe(0);
-    expect(reset.workflow).toMatchObject({ attempt: { draft: { identity: DRAFT.identity } } });
-  });
-
-  it("clears an existing observation atomically when retry signing starts", () => {
-    const { controller, unconfirmed } = unconfirmedController();
-    controller.beginObservation(readyObservation(controller));
-    expect(controller.read().observation.status).toBe("running");
-    const retry = retryJobCreateUnchanged(unconfirmed);
-    controller.startSigning(retry);
-    expect(controller.read().observation).toEqual({ status: "idle" });
-  });
-
-  it("starts observation only from an exact ready decision", () => {
-    const { controller } = unconfirmedController();
-    const blocked = controller.observationDecision({
-      apiOrigin: "https://other.example.test",
-      actorRef: ACTOR_REF,
-      credentialImportOpen: false,
-      credentialReady: true
-    });
-    expect(blocked.status).toBe("blocked");
-    if (blocked.status !== "blocked") throw new Error("Expected blocked observation decision.");
-    expect(controller.beginObservation({
-      status: "ready",
-      attempt: { ...blocked.attempt, body: `${blocked.attempt.body} stale` }
+    expect(mismatched).toBeUndefined();
+    const { controller: recoveryController, unconfirmed } = unconfirmedController();
+    const retry = recoveryController.beginRetry(unconfirmed, RETRY_CONTEXT);
+    expect(retry?.resume.tag).toBe("unconfirmed");
+    expect(recoveryController.beginRetry(unconfirmed, {
+      ...RETRY_CONTEXT,
+      apiOrigin: "https://other.example.test"
     })).toBeUndefined();
-    expect(controller.beginObservation(readyObservation(controller))?.status).toBe("running");
   });
 
-  it("ignores stale observation settlement", () => {
-    const { controller } = unconfirmedController();
-    const running = controller.beginObservation(readyObservation(controller))!;
-    controller.recordObservationFailure(running, { message: "not yet" });
-    const before = controller.read();
-    expect(controller.recordObservationSuccess(running, readResponse)).toBeUndefined();
-    expect(controller.read()).toBe(before);
-  });
-
-  it("atomically reconciles a successful observation and clears observation state", () => {
-    const { controller } = unconfirmedController();
-    const running = controller.beginObservation(readyObservation(controller))!;
-    const observed = controller.recordObservationSuccess(running, readResponse);
-    expect(observed?.tag).toBe("observed");
-    expect(controller.read().observation).toEqual({ status: "idle" });
-  });
-
-  it("stopping tracking and starting a different submission clear observation", () => {
+  it("constructs signing failures and keeps retry uncertainty", () => {
+    const initial = controllerWith();
+    const signing = initial.beginSigning(currentEditing(initial), ATTEMPT)!;
+    expect(initial.recordSigningFailure(signing, "failed")).toMatchObject({ tag: "editing" });
     const { controller, unconfirmed } = unconfirmedController();
-    controller.beginObservation(readyObservation(controller));
-    const notTracked = controller.stopTracking(unconfirmed)!;
-    expect(controller.read().observation).toEqual({ status: "idle" });
-    const different = controller.startDifferent(notTracked, {
-      jobRef: requireJobRef("different Job reference", "job:different"),
-      operationRef: requireOperationRef("different operation reference", "operation:different")
-    });
-    expect(different?.tag).toBe("editing");
-    expect(controller.read().observation).toEqual({ status: "idle" });
+    const retry = controller.beginRetry(unconfirmed, RETRY_CONTEXT)!;
+    expect(controller.recordSigningFailure(retry, "retry failed")).toMatchObject({ tag: "unconfirmed" });
   });
 
-  it("does not notify subscribers for stale operations", () => {
+  it("rejects stale lifecycle candidates without notification", () => {
     const controller = controllerWith();
-    const signing = beginJobCreateSigning(editing(), ATTEMPT);
-    let notifications = 0;
-    controller.subscribe(() => { notifications += 1; });
-    expect(controller.recordHandoff(signing)).toBeUndefined();
-    expect(controller.endBeforeHandoff(signing, editing())).toBeUndefined();
-    expect(notifications).toBe(0);
+    const { signing, awaiting } = startSubmission(controller);
+    const listener = vi.fn();
+    const release = controller.subscribe(listener);
+    expect(controller.recordHandoff({ ...signing })).toBeUndefined();
+    expect(controller.recordPortFailure({ ...awaiting }, "late")).toBeUndefined();
+    expect(controller.recordSettled({ ...awaiting }, committedResult())).toBeUndefined();
+    expect(listener).not.toHaveBeenCalled();
+    release();
+  });
+
+  it("owns observation exactly and reconciles success/failure", () => {
+    const { controller } = unconfirmedController();
+    const decision = controller.observationDecision(OBSERVATION_CONTEXT);
+    if (decision.status !== "ready") throw new Error("Expected ready observation.");
+    const running = controller.beginObservation(decision, OBSERVATION_CONTEXT);
+    expect(running).toBe(controller.read().observation);
+    expect(running && controller.ownsObservation(running)).toBe(true);
+    expect(controller.beginObservation(decision, OBSERVATION_CONTEXT)).toBeUndefined();
+    expect(controller.recordObservationSuccess(running!, readResponse)?.tag).toBe("observed");
+    expect(controller.ownsObservation(running!)).toBe(false);
+  });
+
+  it("pauses, resumes, and starts a different submission through exact candidates", () => {
+    const { controller, unconfirmed } = unconfirmedController();
+    const notTracked = controller.stopTracking(unconfirmed)!;
+    expect(controller.resumeTracking(notTracked, RETRY_CONTEXT)?.tag).toBe("unconfirmed");
+    const resumed = controller.read().workflow;
+    if (resumed.tag !== "unconfirmed") throw new Error("Expected resumed recovery.");
+    const stopped = controller.stopTracking(resumed)!;
+    expect(controller.startDifferent(stopped, IDENTITY)?.tag).toBe("editing");
+  });
+
+  it("resets context idempotently when no state changes", () => {
+    const controller = createJobCreateController();
+    const listener = vi.fn();
+    const release = controller.subscribe(listener);
+    const reset = controller.resetForContext("origin-change", () => IDENTITY);
+    expect(reset).toBe(controller.read());
+    expect(listener).not.toHaveBeenCalled();
+    release();
   });
 });

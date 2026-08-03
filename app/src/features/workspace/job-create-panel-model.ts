@@ -91,7 +91,7 @@ export type JobCreateNotTrackedView = Readonly<{
   checkEnabled: boolean;
   observationStatus: string;
   recoveryOrigin: ProjectedOrigin;
-  actorRef: string;
+  actorRef: PrincipalRef;
   originMatches: boolean;
   actorMatches: boolean;
   canResumeTracking: boolean;
