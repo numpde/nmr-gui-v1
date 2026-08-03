@@ -1,0 +1,997 @@
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+
+const repoRoot = "/repo";
+const productionRoot = "app/src";
+const workspaceRoot = "app/src/features/workspace";
+const nmrWorkspace = `${workspaceRoot}/NmrWorkspace.tsx`;
+const requestLifetime = `${workspaceRoot}/request-lifetime.ts`;
+const contextTransition = `${workspaceRoot}/workspace-context-transition.ts`;
+const credentialImportRuntime = `${workspaceRoot}/credential-import-runtime.ts`;
+const tabLocalRecoveryGuard = `${workspaceRoot}/use-tab-local-recovery-guard.ts`;
+const coordinatorRoot = `${workspaceRoot}/coordinators`;
+
+const requiredOrchestrationModules = [
+  contextTransition,
+  credentialImportRuntime,
+  tabLocalRecoveryGuard,
+  `${coordinatorRoot}/job-create-coordinator.ts`,
+  `${coordinatorRoot}/job-description-update-coordinator.ts`,
+  `${coordinatorRoot}/job-cancellation-coordinator.ts`,
+  `${coordinatorRoot}/job-provider-selection-coordinator.ts`
+] as const;
+
+type ImportBinding = Readonly<{
+  importedName: string;
+  localName: string;
+  typeOnly: boolean;
+}>;
+
+type ResolvedLocalImport = Readonly<{
+  from: string;
+  specifier: string;
+  target: string | null;
+  typeOnly: boolean;
+  bindings: readonly ImportBinding[];
+  line: number;
+}>;
+
+type OwnedCall = Readonly<{
+  owner: string;
+  name: string;
+  line: number;
+  node: ts.CallExpression;
+}>;
+
+function repoPath(relativePath: string): string {
+  return path.join(repoRoot, relativePath);
+}
+
+function loadCompilerOptions(): ts.CompilerOptions {
+  const configPath = repoPath("app/tsconfig.json");
+  const loaded = ts.readConfigFile(configPath, ts.sys.readFile);
+  if (loaded.error !== undefined) {
+    throw new Error(ts.flattenDiagnosticMessageText(loaded.error.messageText, "\n"));
+  }
+  const parsed = ts.parseJsonConfigFileContent(
+    loaded.config,
+    ts.sys,
+    path.dirname(configPath),
+    undefined,
+    configPath
+  );
+  if (parsed.errors.length > 0) {
+    throw new Error(parsed.errors.map((error) =>
+      ts.flattenDiagnosticMessageText(error.messageText, "\n")
+    ).join("\n"));
+  }
+  return parsed.options;
+}
+
+const compilerOptions = loadCompilerOptions();
+
+function relativeRepoPath(absolutePath: string): string {
+  return path.relative(repoRoot, absolutePath).split(path.sep).join("/");
+}
+
+function walk(relativePath: string): string[] {
+  const absolutePath = repoPath(relativePath);
+  if (!existsSync(absolutePath)) return [];
+  const found: string[] = [];
+  for (const entry of readdirSync(absolutePath, { withFileTypes: true })) {
+    const child = path.posix.join(relativePath, entry.name);
+    if (entry.isDirectory()) {
+      found.push(...walk(child));
+    } else {
+      found.push(child);
+    }
+  }
+  return found.sort();
+}
+
+function productionFiles(): string[] {
+  return walk(productionRoot).filter((file) => /\.(?:ts|tsx)$/.test(file));
+}
+
+function sourceFile(relativePath: string): ts.SourceFile {
+  const source = readFileSync(repoPath(relativePath), "utf8");
+  return ts.createSourceFile(
+    relativePath,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    relativePath.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
+  );
+}
+
+function lineOf(source: ts.SourceFile, node: ts.Node): number {
+  return source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+}
+
+function moduleStem(relativePath: string): string {
+  return relativePath.replace(/(?:\.d)?\.tsx?$/, "");
+}
+
+function isProductionCodeSpecifier(specifier: string): boolean {
+  if (specifier.includes("?")) return false;
+  const extension = path.posix.extname(specifier);
+  return extension === "" || /\.[cm]?[jt]sx?$/.test(extension);
+}
+
+function resolveLocalModule(
+  from: string,
+  specifier: string
+): string | null {
+  if (!specifier.startsWith(".")) return null;
+  const resolution = ts.resolveModuleName(
+    specifier,
+    repoPath(from),
+    compilerOptions,
+    ts.sys
+  ).resolvedModule;
+  if (resolution === undefined) return null;
+  const relative = relativeRepoPath(resolution.resolvedFileName);
+  return relative.startsWith(`${productionRoot}/`) ? relative : null;
+}
+
+function importBindings(node: ts.ImportDeclaration): ImportBinding[] {
+  const clause = node.importClause;
+  if (clause === undefined) return [];
+  const bindings: ImportBinding[] = [];
+  if (clause.name !== undefined) {
+    bindings.push({
+      importedName: "default",
+      localName: clause.name.text,
+      typeOnly: clause.isTypeOnly
+    });
+  }
+  const named = clause.namedBindings;
+  if (named !== undefined && ts.isNamespaceImport(named)) {
+    bindings.push({
+      importedName: "*",
+      localName: named.name.text,
+      typeOnly: clause.isTypeOnly
+    });
+  } else if (named !== undefined) {
+    for (const element of named.elements) {
+      bindings.push({
+        importedName: element.propertyName?.text ?? element.name.text,
+        localName: element.name.text,
+        typeOnly: clause.isTypeOnly || element.isTypeOnly
+      });
+    }
+  }
+  return bindings;
+}
+
+function declarationIsTypeOnly(
+  node: ts.ImportDeclaration,
+  bindings: readonly ImportBinding[]
+): boolean {
+  if (node.importClause === undefined) return false;
+  return bindings.length > 0 && bindings.every((binding) => binding.typeOnly);
+}
+
+function exportBindings(node: ts.ExportDeclaration): ImportBinding[] {
+  const clause = node.exportClause;
+  if (clause === undefined || !ts.isNamedExports(clause)) return [];
+  return clause.elements.map((element) => ({
+    importedName: element.propertyName?.text ?? element.name.text,
+    localName: element.name.text,
+    typeOnly: node.isTypeOnly || element.isTypeOnly
+  }));
+}
+
+function resolvedLocalImports(relativePath: string): ResolvedLocalImport[] {
+  const source = sourceFile(relativePath);
+  const imports: ResolvedLocalImport[] = [];
+  const add = (
+    node: ts.Node,
+    specifier: string,
+    typeOnly: boolean,
+    bindings: readonly ImportBinding[]
+  ) => {
+    imports.push({
+      from: relativePath,
+      specifier,
+      target: resolveLocalModule(relativePath, specifier),
+      typeOnly,
+      bindings,
+      line: lineOf(source, node)
+    });
+  };
+
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isImportDeclaration(node) &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      const bindings = importBindings(node);
+      add(
+        node,
+        node.moduleSpecifier.text,
+        declarationIsTypeOnly(node, bindings),
+        bindings
+      );
+    } else if (
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier !== undefined &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      const bindings = exportBindings(node);
+      add(
+        node,
+        node.moduleSpecifier.text,
+        node.isTypeOnly ||
+          (bindings.length > 0 && bindings.every((binding) => binding.typeOnly)),
+        bindings
+      );
+    } else if (
+      ts.isImportTypeNode(node) &&
+      ts.isLiteralTypeNode(node.argument) &&
+      ts.isStringLiteral(node.argument.literal)
+    ) {
+      add(node, node.argument.literal.text, true, []);
+    } else if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments.length === 1
+    ) {
+      const argument = node.arguments[0];
+      if (argument !== undefined && ts.isStringLiteral(argument)) {
+        add(node, argument.text, false, []);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return imports;
+}
+
+function allResolvedLocalImports(): ResolvedLocalImport[] {
+  return productionFiles().flatMap(resolvedLocalImports);
+}
+
+function runtimeImports(relativePath: string): ResolvedLocalImport[] {
+  return resolvedLocalImports(relativePath).filter((edge) => !edge.typeOnly);
+}
+
+function runtimeImportGraph(): ReadonlyMap<string, readonly string[]> {
+  const files = productionFiles();
+  const fileSet = new Set(files);
+  return new Map(files.map((file) => [
+    file,
+    [...new Set(runtimeImports(file)
+      .map((edge) => edge.target)
+      .filter((target): target is string =>
+        target !== null && fileSet.has(target)
+      ))].sort()
+  ]));
+}
+
+function importedNames(relativePath: string): ReadonlyMap<string, string> {
+  const names = new Map<string, string>();
+  for (const edge of resolvedLocalImports(relativePath)) {
+    for (const binding of edge.bindings) {
+      names.set(binding.localName, binding.importedName);
+    }
+  }
+  const source = sourceFile(relativePath);
+  for (const statement of source.statements) {
+    if (!ts.isImportDeclaration(statement)) continue;
+    for (const binding of importBindings(statement)) {
+      names.set(binding.localName, binding.importedName);
+    }
+  }
+  return names;
+}
+
+function calledName(
+  expression: ts.LeftHandSideExpression,
+  imports: ReadonlyMap<string, string>
+): string | null {
+  if (ts.isIdentifier(expression)) {
+    return imports.get(expression.text) ?? expression.text;
+  }
+  if (ts.isPropertyAccessExpression(expression)) return expression.name.text;
+  if (
+    ts.isElementAccessExpression(expression) &&
+    expression.argumentExpression !== undefined &&
+    ts.isStringLiteral(expression.argumentExpression)
+  ) return expression.argumentExpression.text;
+  return null;
+}
+
+function callExpressionOwnership(
+  names: ReadonlySet<string>
+): OwnedCall[] {
+  const calls: OwnedCall[] = [];
+  for (const owner of productionFiles()) {
+    const source = sourceFile(owner);
+    const imports = importedNames(owner);
+    const visit = (node: ts.Node): void => {
+      if (ts.isCallExpression(node)) {
+        const name = calledName(node.expression, imports);
+        if (name !== null && names.has(name)) {
+          calls.push({ owner, name, line: lineOf(source, node), node });
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+  }
+  return calls;
+}
+
+function hasExportModifier(node: ts.Node): boolean {
+  return ts.canHaveModifiers(node) &&
+    (ts.getModifiers(node)?.some((modifier) =>
+      modifier.kind === ts.SyntaxKind.ExportKeyword
+    ) ?? false);
+}
+
+function exportedControllerTypes(
+  relativePath: string
+): readonly (ts.InterfaceDeclaration | ts.TypeAliasDeclaration)[] {
+  return sourceFile(relativePath).statements.filter(
+    (statement): statement is ts.InterfaceDeclaration | ts.TypeAliasDeclaration =>
+      (ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) &&
+      hasExportModifier(statement) &&
+      /Controller$/.test(statement.name.text)
+  );
+}
+
+function typeMemberNames(node: ts.Node): string[] {
+  const names: string[] = [];
+  const visit = (child: ts.Node): void => {
+    if (
+      (ts.isPropertySignature(child) || ts.isMethodSignature(child)) &&
+      child.name !== undefined
+    ) {
+      if (ts.isIdentifier(child.name) || ts.isStringLiteral(child.name)) {
+        names.push(child.name.text);
+      }
+    }
+    ts.forEachChild(child, visit);
+  };
+  visit(node);
+  return names;
+}
+
+function typeReferencesName(node: ts.Node, name: string): boolean {
+  let found = false;
+  const visit = (child: ts.Node): void => {
+    if (
+      ts.isTypeReferenceNode(child) &&
+      ts.isIdentifier(child.typeName) &&
+      child.typeName.text === name
+    ) found = true;
+    if (!found) ts.forEachChild(child, visit);
+  };
+  visit(node);
+  return found;
+}
+
+function directReturnedObject(
+  expression: ts.Expression
+): ts.ObjectLiteralExpression | null {
+  if (ts.isObjectLiteralExpression(expression)) return expression;
+  if (
+    ts.isCallExpression(expression) &&
+    expression.arguments.length === 1
+  ) {
+    const argument = expression.arguments[0];
+    if (argument !== undefined && ts.isObjectLiteralExpression(argument)) {
+      return argument;
+    }
+  }
+  return null;
+}
+
+function objectSpreadsInReturnedControllerObjects(
+  relativePath: string
+): readonly ts.SpreadAssignment[] {
+  const source = sourceFile(relativePath);
+  const spreads: ts.SpreadAssignment[] = [];
+  for (const statement of source.statements) {
+    if (
+      !ts.isFunctionDeclaration(statement) ||
+      statement.name === undefined ||
+      !/^create.*Controller$/.test(statement.name.text) ||
+      statement.body === undefined
+    ) continue;
+    const visit = (node: ts.Node): void => {
+      if (node !== statement && ts.isFunctionLike(node)) return;
+      if (ts.isReturnStatement(node) && node.expression !== undefined) {
+        const returned = directReturnedObject(node.expression);
+        if (returned !== null) {
+          spreads.push(...returned.properties.filter(ts.isSpreadAssignment));
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(statement.body);
+  }
+  return spreads;
+}
+
+const browserGlobalNames = new Set([
+  "document",
+  "FileReader",
+  "indexedDB",
+  "localStorage",
+  "navigator",
+  "sessionStorage",
+  "window"
+]);
+
+function browserGlobalUsage(relativePath: string): string[] {
+  const source = sourceFile(relativePath);
+  const usage: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isIdentifier(node) && browserGlobalNames.has(node.text)) {
+      const parent = node.parent;
+      const isPropertyName =
+        (ts.isPropertyAccessExpression(parent) && parent.name === node) ||
+        ((ts.isPropertyAssignment(parent) || ts.isPropertySignature(parent)) &&
+          parent.name === node);
+      const isDeclaration =
+        (ts.isVariableDeclaration(parent) && parent.name === node) ||
+        (ts.isParameter(parent) && parent.name === node) ||
+        (ts.isImportSpecifier(parent) && parent.name === node);
+      if (!isPropertyName && !isDeclaration) {
+        usage.push(`${relativePath}:${lineOf(source, node)} uses ${node.text}`);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return usage;
+}
+
+function containsJsx(relativePath: string): boolean {
+  let found = false;
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isJsxElement(node) ||
+      ts.isJsxSelfClosingElement(node) ||
+      ts.isJsxFragment(node)
+    ) found = true;
+    if (!found) ts.forEachChild(node, visit);
+  };
+  visit(sourceFile(relativePath));
+  return found;
+}
+
+function importedRuntimeBindings(edge: ResolvedLocalImport): readonly string[] {
+  if (edge.typeOnly) return [];
+  if (edge.bindings.length === 0) return ["*"];
+  return edge.bindings
+    .filter((binding) => !binding.typeOnly)
+    .map((binding) => binding.importedName);
+}
+
+function targetExportsRunner(target: string): boolean {
+  const source = sourceFile(target);
+  return source.statements.some((statement) =>
+    (ts.isFunctionDeclaration(statement) ||
+      ts.isClassDeclaration(statement) ||
+      ts.isVariableStatement(statement)) &&
+    hasExportModifier(statement) &&
+    (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)
+      ? statement.name !== undefined && /^run[A-Z]/.test(statement.name.text)
+      : statement.declarationList.declarations.some((declaration) =>
+          ts.isIdentifier(declaration.name) && /^run[A-Z]/.test(declaration.name.text)
+        ))
+  );
+}
+
+function importsApiRunner(edge: ResolvedLocalImport): boolean {
+  if (edge.target === null || !edge.target.startsWith("app/src/api/")) {
+    return false;
+  }
+  const runtimeBindings = importedRuntimeBindings(edge);
+  return runtimeBindings.some((name) => /^run[A-Z]/.test(name)) ||
+    (runtimeBindings.includes("*") && targetExportsRunner(edge.target));
+}
+
+function importsApiClientConstruction(edge: ResolvedLocalImport): boolean {
+  return edge.target !== null &&
+    moduleStem(edge.target) === "app/src/api/client" &&
+    importedRuntimeBindings(edge).some((name) =>
+      name === "createApiClient" || name === "*"
+    );
+}
+
+function importViolation(
+  edge: ResolvedLocalImport,
+  reason: string
+): string {
+  return `${edge.from}:${edge.line} imports ${edge.specifier}: ${reason}`;
+}
+
+function expectNoViolations(violations: readonly string[]): void {
+  const ordered = [...violations].sort();
+  expect(ordered, ordered.join("\n")).toEqual([]);
+}
+
+function pathMatchesAny(target: string, patterns: readonly RegExp[]): boolean {
+  const stem = moduleStem(target);
+  return patterns.some((pattern) => pattern.test(stem));
+}
+
+const controllerModule = /\/(?:use-)?[^/]+-controller$/;
+const controllerHookModule = /\/use-[^/]+-controller$/;
+const panelComponentModule = /\/[^/]*Panel$/;
+const panelModelModule = /\/[^/]+-panel-model$/;
+const requestScopeModule = /\/[^/]+-request-scope$/;
+const browserModule = /\/(?:browser-[^/]+|[^/]+-browser(?:-[^/]+)?)$/;
+const workspacePortsModule = /\/(?:browser-)?workspace-ports$/;
+
+function panelFiles(): string[] {
+  return productionFiles().filter((file) => /Panel\.tsx$/.test(file));
+}
+
+function panelModelFiles(): string[] {
+  return productionFiles().filter((file) => /-panel-model\.ts$/.test(file));
+}
+
+function controllerFiles(): string[] {
+  return productionFiles().filter((file) =>
+    /-controller\.ts$/.test(file) &&
+    !/\/use-[^/]+-controller\.ts$/.test(file) &&
+    file !== "app/src/ui/published-state-controller.ts"
+  );
+}
+
+function controllerBindingFiles(): string[] {
+  return productionFiles().filter((file) => /\/use-[^/]+-controller\.ts$/.test(file));
+}
+
+function coordinatorFiles(): string[] {
+  return productionFiles().filter((file) =>
+    file.startsWith(`${coordinatorRoot}/`)
+  );
+}
+
+function importOwners(target: string): string[] {
+  return productionFiles().flatMap((file) =>
+    runtimeImports(file)
+      .filter((edge) => edge.target !== null && moduleStem(edge.target) === target)
+      .map(() => file)
+  );
+}
+
+function signedRequestOwners(): ReadonlySet<string> {
+  const source = sourceFile(requestLifetime);
+  for (const statement of source.statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    for (const declaration of statement.declarationList.declarations) {
+      if (
+        !ts.isIdentifier(declaration.name) ||
+        declaration.name.text !== "SIGNED_REQUEST_OWNERS" ||
+        declaration.initializer === undefined
+      ) continue;
+      let expression: ts.Expression = declaration.initializer;
+      if (
+        ts.isCallExpression(expression) &&
+        expression.arguments.length === 1
+      ) {
+        const argument = expression.arguments[0];
+        if (argument !== undefined) expression = argument;
+      }
+      if (ts.isAsExpression(expression)) expression = expression.expression;
+      if (!ts.isArrayLiteralExpression(expression)) continue;
+      return new Set(expression.elements
+        .filter(ts.isStringLiteral)
+        .map((element) => element.text));
+    }
+  }
+  throw new Error(`${requestLifetime} must declare SIGNED_REQUEST_OWNERS as an array.`);
+}
+
+function cycleComponents(
+  graph: ReadonlyMap<string, readonly string[]>
+): string[][] {
+  let nextIndex = 0;
+  const indices = new Map<string, number>();
+  const lowLinks = new Map<string, number>();
+  const stack: string[] = [];
+  const onStack = new Set<string>();
+  const components: string[][] = [];
+
+  const connect = (node: string): void => {
+    indices.set(node, nextIndex);
+    lowLinks.set(node, nextIndex);
+    nextIndex += 1;
+    stack.push(node);
+    onStack.add(node);
+
+    for (const target of graph.get(node) ?? []) {
+      if (!indices.has(target)) {
+        connect(target);
+        lowLinks.set(node, Math.min(lowLinks.get(node)!, lowLinks.get(target)!));
+      } else if (onStack.has(target)) {
+        lowLinks.set(node, Math.min(lowLinks.get(node)!, indices.get(target)!));
+      }
+    }
+
+    if (lowLinks.get(node) !== indices.get(node)) return;
+    const component: string[] = [];
+    let member: string;
+    do {
+      member = stack.pop()!;
+      onStack.delete(member);
+      component.push(member);
+    } while (member !== node);
+    if (component.length > 1) components.push(component.sort());
+  };
+
+  for (const node of graph.keys()) {
+    if (!indices.has(node)) connect(node);
+  }
+  return components;
+}
+
+function readableCycle(
+  graph: ReadonlyMap<string, readonly string[]>,
+  component: readonly string[]
+): string {
+  const members = new Set(component);
+  const start = component[0]!;
+  const visit = (node: string, pathSoFar: readonly string[]): string[] | null => {
+    for (const target of graph.get(node) ?? []) {
+      if (!members.has(target)) continue;
+      if (target === start) return [...pathSoFar, target];
+      if (!pathSoFar.includes(target)) {
+        const cycle = visit(target, [...pathSoFar, target]);
+        if (cycle !== null) return cycle;
+      }
+    }
+    return null;
+  };
+  return (visit(start, [start]) ?? [...component, start]).join(" -> ");
+}
+
+describe("workspace architecture", () => {
+  it("resolves every production local import", () => {
+    const unresolved = allResolvedLocalImports()
+      .filter((edge) =>
+        edge.specifier.startsWith(".") &&
+        isProductionCodeSpecifier(edge.specifier) &&
+        edge.target === null
+      )
+      .map((edge) => `${edge.from}:${edge.line} cannot resolve ${edge.specifier}`);
+    expectNoViolations(unresolved);
+  });
+
+  it("keeps panels as leaf views", () => {
+    const forbidden = [
+      controllerModule,
+      requestScopeModule,
+      /\/page-target$/,
+      workspacePortsModule,
+      /\/signed-request-runtime$/,
+      /\/signed-request-preparation$/,
+      /\/request-lifetime$/,
+      /\/NmrWorkspace$/,
+      /\/WorkspaceProjection$/,
+      /\/client-signing-credential$/
+    ];
+    const violations = panelFiles().flatMap((file) =>
+      resolvedLocalImports(file)
+        .filter((edge) => edge.target !== null && pathMatchesAny(edge.target, forbidden))
+        .map((edge) => importViolation(edge, "panels may only consume detached view inputs"))
+    );
+    expectNoViolations(violations);
+  });
+
+  it("keeps panel models detached from runtime and orchestration", () => {
+    const forbidden = [
+      panelComponentModule,
+      controllerModule,
+      /\/WorkspaceProjection$/,
+      /\/NmrWorkspace$/,
+      workspacePortsModule,
+      /\/signed-request-runtime$/,
+      /\/signed-request-preparation$/,
+      /\/request-lifetime$/,
+      browserModule
+    ];
+    const violations = panelModelFiles().flatMap((file) => {
+      const source = sourceFile(file);
+      const reactImports = source.statements
+        .filter(ts.isImportDeclaration)
+        .filter((node) => ts.isStringLiteral(node.moduleSpecifier) &&
+          node.moduleSpecifier.text === "react")
+        .map((node) => `${file}:${lineOf(source, node)} imports React`);
+      const forbiddenImports = resolvedLocalImports(file)
+        .filter((edge) => edge.target !== null && pathMatchesAny(edge.target, forbidden))
+        .map((edge) => importViolation(edge, "panel models must remain pure and detached"));
+      return [...reactImports, ...forbiddenImports];
+    });
+    expectNoViolations(violations);
+  });
+
+  it("keeps WorkspaceProjection free of orchestration authorities", () => {
+    const forbidden = [
+      controllerModule,
+      workspacePortsModule,
+      /\/credential-session-controller$/,
+      /\/client-signing-credential$/,
+      /\/signed-request-runtime$/,
+      /\/signed-request-preparation$/,
+      /\/request-lifetime$/,
+    ];
+    const violations = resolvedLocalImports(`${workspaceRoot}/WorkspaceProjection.tsx`)
+      .filter((edge) =>
+        (edge.target !== null && pathMatchesAny(edge.target, forbidden)) ||
+        importsApiRunner(edge) ||
+        importsApiClientConstruction(edge)
+      )
+      .map((edge) => importViolation(edge, "projection cannot own orchestration"));
+    expectNoViolations(violations);
+  });
+
+  it("keeps feature controllers semantic and UI-independent", () => {
+    const forbiddenImports = [
+      panelComponentModule,
+      panelModelModule,
+      /\/WorkspaceProjection$/,
+      workspacePortsModule,
+      /\/signed-request-preparation$/
+    ];
+    const violations: string[] = [];
+    for (const file of controllerFiles()) {
+      const source = sourceFile(file);
+      for (const statement of source.statements) {
+        if (
+          ts.isImportDeclaration(statement) &&
+          ts.isStringLiteral(statement.moduleSpecifier) &&
+          statement.moduleSpecifier.text === "react"
+        ) violations.push(`${file}:${lineOf(source, statement)} imports React`);
+      }
+      for (const edge of resolvedLocalImports(file)) {
+        if (
+          (edge.target !== null && pathMatchesAny(edge.target, forbiddenImports)) ||
+          importsApiRunner(edge)
+        ) violations.push(importViolation(edge, "controller import crosses its semantic boundary"));
+      }
+      for (const declaration of exportedControllerTypes(file)) {
+        for (const name of typeMemberNames(declaration)) {
+          if (["publish", "revise", "transition"].includes(name)) {
+            violations.push(`${file}:${lineOf(source, declaration)} exported ${declaration.name.text} exposes ${name}`);
+          }
+        }
+        if (typeReferencesName(declaration, "PublishedStateController")) {
+          violations.push(`${file}:${lineOf(source, declaration)} exported ${declaration.name.text} includes PublishedStateController`);
+        }
+      }
+      for (const spread of objectSpreadsInReturnedControllerObjects(file)) {
+        violations.push(`${file}:${lineOf(source, spread)} spreads state into a returned controller object`);
+      }
+    }
+    expectNoViolations(violations);
+  });
+
+  it("keeps controller bindings as thin React adapters", () => {
+    const violations: string[] = [];
+    const forbiddenHookCalls = callExpressionOwnership(
+      new Set(["usePublishedStateController"])
+    );
+    for (const file of controllerBindingFiles()) {
+      const source = sourceFile(file);
+      const matchingController = moduleStem(file).replace(/\/use-/, "/");
+      const reactImports = source.statements
+        .filter(ts.isImportDeclaration)
+        .filter((node) => ts.isStringLiteral(node.moduleSpecifier) &&
+          node.moduleSpecifier.text === "react");
+      const syncImported = reactImports.some((node) =>
+        importBindings(node).some((binding) =>
+          binding.importedName === "useSyncExternalStore" && !binding.typeOnly
+        ));
+      if (!syncImported) violations.push(`${file} must import useSyncExternalStore`);
+      const bindingForbiddenHookCalls = forbiddenHookCalls
+        .filter((call) => call.owner === file);
+      for (const call of bindingForbiddenHookCalls) {
+        violations.push(`${file}:${call.line} calls usePublishedStateController`);
+      }
+      for (const edge of runtimeImports(file)) {
+        if (edge.target !== null && moduleStem(edge.target) === matchingController) {
+          continue;
+        }
+        if (edge.specifier === "react") continue;
+        violations.push(importViolation(edge, "runtime imports are limited to React and the matching controller"));
+      }
+    }
+    expectNoViolations(violations);
+  });
+
+  it("keeps production composition in NmrWorkspace", () => {
+    const compositionTargets = new Set(
+      controllerBindingFiles().map(moduleStem).concat([
+        `${workspaceRoot}/use-signed-request-runtime`,
+        `${workspaceRoot}/credential-persistence`,
+        `${workspaceRoot}/signed-request-preparation`
+      ])
+    );
+    const violations = allResolvedLocalImports()
+      .filter((edge) =>
+        !edge.typeOnly &&
+        edge.target !== null &&
+        compositionTargets.has(moduleStem(edge.target)) &&
+        edge.from !== nmrWorkspace
+      )
+      .map((edge) => importViolation(edge, "only NmrWorkspace may consume this composition authority"));
+    expectNoViolations(violations);
+  });
+
+  it("predeclares every clean orchestration module", () => {
+    const missing = requiredOrchestrationModules.filter((file) =>
+      !existsSync(repoPath(file))
+    );
+    expect(missing, `missing clean orchestration modules:\n${missing.join("\n")}`).toEqual([]);
+  });
+
+  it("keeps coordinators narrow and independently owned", () => {
+    const violations: string[] = [];
+    for (const file of coordinatorFiles()) {
+      const source = sourceFile(file);
+      if (containsJsx(file)) violations.push(`${file} contains JSX`);
+      violations.push(...browserGlobalUsage(file));
+      for (const statement of source.statements) {
+        if (
+          ts.isImportDeclaration(statement) &&
+          ts.isStringLiteral(statement.moduleSpecifier) &&
+          statement.moduleSpecifier.text === "react"
+        ) violations.push(`${file}:${lineOf(source, statement)} imports React`);
+      }
+      const forbidden = [
+        panelComponentModule,
+        panelModelModule,
+        /\/WorkspaceProjection$/,
+        controllerHookModule,
+        workspacePortsModule
+      ];
+      for (const edge of resolvedLocalImports(file)) {
+        if (edge.target === null) continue;
+        if (pathMatchesAny(edge.target, forbidden)) {
+          violations.push(importViolation(edge, "coordinator imports a forbidden layer"));
+        }
+        if (
+          edge.target.startsWith(`${coordinatorRoot}/`) &&
+          edge.target !== file
+        ) violations.push(importViolation(edge, "coordinators cannot import one another"));
+      }
+    }
+    for (const edge of allResolvedLocalImports()) {
+      if (
+        !edge.typeOnly &&
+        edge.target !== null &&
+        edge.target.startsWith(`${coordinatorRoot}/`) &&
+        edge.from !== nmrWorkspace
+      ) violations.push(importViolation(edge, "only NmrWorkspace may runtime-import coordinators"));
+    }
+    expectNoViolations(violations);
+  });
+
+  it("assigns each mutation runner to its matching coordinator", () => {
+    const owners = new Map<string, string>([
+      ["runJobCreate", `${coordinatorRoot}/job-create-coordinator.ts`],
+      ["runJobDescriptionUpdate", `${coordinatorRoot}/job-description-update-coordinator.ts`],
+      ["runJobCancellation", `${coordinatorRoot}/job-cancellation-coordinator.ts`],
+      ["runJobProviderSelectionRead", `${coordinatorRoot}/job-provider-selection-coordinator.ts`],
+      ["runJobProviderSelectionUpdate", `${coordinatorRoot}/job-provider-selection-coordinator.ts`]
+    ]);
+    const violations = callExpressionOwnership(new Set(owners.keys()))
+      .filter((call) => call.owner !== owners.get(call.name))
+      .map((call) =>
+        `${call.owner}:${call.line} calls ${call.name}; owner must be ${owners.get(call.name)}`
+      );
+    expectNoViolations(violations);
+  });
+
+  it("centralizes context-transition request-owner plans", () => {
+    const violations: string[] = [];
+    if (existsSync(repoPath(contextTransition))) {
+      const source = sourceFile(contextTransition);
+      const forbidden = [
+        controllerModule,
+        workspacePortsModule,
+        /\/signed-request-runtime$/,
+        /\/signed-request-preparation$/,
+        /\/WorkspaceProjection$/,
+        panelComponentModule
+      ];
+      for (const statement of source.statements) {
+        if (
+          ts.isImportDeclaration(statement) &&
+          ts.isStringLiteral(statement.moduleSpecifier) &&
+          statement.moduleSpecifier.text === "react"
+        ) violations.push(`${contextTransition}:${lineOf(source, statement)} imports React`);
+      }
+      for (const edge of resolvedLocalImports(contextTransition)) {
+        if (edge.target === null) continue;
+        if (pathMatchesAny(edge.target, forbidden) || importsApiRunner(edge)) {
+          violations.push(importViolation(edge, "context transition must remain pure"));
+        }
+        if (edge.target === requestLifetime) {
+          const allowed = edge.bindings.every((binding) =>
+            binding.importedName === "SIGNED_REQUEST_OWNERS" ||
+            (binding.importedName === "SignedRequestOwner" && binding.typeOnly)
+          );
+          if (!allowed) violations.push(importViolation(edge, "only owner inventory and type may cross this boundary"));
+        }
+      }
+    }
+
+    const ownerLiterals = signedRequestOwners();
+    for (const file of productionFiles()) {
+      if (file === requestLifetime || file === contextTransition) continue;
+      const source = sourceFile(file);
+      const visit = (node: ts.Node): void => {
+        if (
+          ts.isArrayLiteralExpression(node) &&
+          node.elements.some((element) =>
+            ts.isStringLiteral(element) && ownerLiterals.has(element.text)
+          )
+        ) violations.push(`${file}:${lineOf(source, node)} contains a distributed signed-request-owner inventory`);
+        ts.forEachChild(node, visit);
+      };
+      visit(source);
+    }
+    for (const call of callExpressionOwnership(new Set(["cancelMany"]))) {
+      const argument = call.node.arguments[0];
+      if (argument !== undefined && ts.isArrayLiteralExpression(argument)) {
+        violations.push(`${call.owner}:${call.line} passes an owner array directly to cancelMany`);
+      }
+    }
+    expectNoViolations(violations);
+  });
+
+  it("isolates browser credential import and tab recovery workflows", () => {
+    const violations: string[] = [];
+    for (const file of productionFiles()) {
+      const source = sourceFile(file);
+      if (file !== credentialImportRuntime) {
+        const fileReaderUsage = browserGlobalUsage(file)
+          .filter((usage) => usage.endsWith("uses FileReader"));
+        violations.push(...fileReaderUsage.map((usage) =>
+          `${usage}; owner must be ${credentialImportRuntime}`
+        ));
+      }
+      if (file !== tabLocalRecoveryGuard) {
+        const visit = (node: ts.Node): void => {
+          if (ts.isStringLiteral(node) && node.text === "beforeunload") {
+            violations.push(`${file}:${lineOf(source, node)} uses beforeunload; owner must be ${tabLocalRecoveryGuard}`);
+          }
+          ts.forEachChild(node, visit);
+        };
+        visit(source);
+      }
+    }
+    for (const call of callExpressionOwnership(new Set(["importClientSigningJson"]))) {
+      if (call.owner !== credentialImportRuntime) {
+        violations.push(`${call.owner}:${call.line} invokes importClientSigningJson; owner must be ${credentialImportRuntime}`);
+      }
+    }
+    for (const target of [moduleStem(credentialImportRuntime), moduleStem(tabLocalRecoveryGuard)]) {
+      for (const owner of importOwners(target)) {
+        if (owner !== nmrWorkspace) {
+          violations.push(`${owner} runtime-imports ${target}; only ${nmrWorkspace} may consume it`);
+        }
+      }
+    }
+    expectNoViolations(violations);
+  });
+
+  it("keeps the production runtime import graph acyclic", () => {
+    const graph = runtimeImportGraph();
+    const cycles = cycleComponents(graph).map((component) =>
+      readableCycle(graph, component)
+    );
+    expectNoViolations(cycles);
+  });
+});
