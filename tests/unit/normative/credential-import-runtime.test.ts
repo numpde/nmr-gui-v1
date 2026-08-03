@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES,
@@ -60,17 +60,23 @@ function setup({ credential = false, locked = false } = {}) {
     credentialChangeIsLocked: () => currentLocked,
     ...effects
   });
-  const runtime = createCredentialImportRuntime(controller, capabilities());
+  const runtime = createCredentialImportRuntime(controller);
+  runtime.attach(capabilities());
   return {
     controller,
     runtime,
     effects,
+    capabilities,
     setLocked(value: boolean) {
       currentLocked = value;
-      runtime.updateCapabilities(capabilities());
+      runtime.attach(capabilities());
     }
   };
 }
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe("credential import runtime", () => {
   it("begins replacement effects only after controller admission", () => {
@@ -227,13 +233,14 @@ describe("credential import runtime", () => {
     }
   });
 
-  it("makes pending importer completion inert after disposal", async () => {
+  it("reattaches without reviving a pre-detach importer completion", async () => {
     const pending = deferred<ImportedSigningCredential>();
-    const { controller, runtime, effects } = setup();
+    const { controller, runtime, effects, capabilities } = setup();
     effects.importClientSigningJson.mockReturnValue(pending.promise);
     runtime.paste("pending");
 
-    runtime.dispose();
+    runtime.detach();
+    runtime.attach(capabilities());
     pending.resolve(imported());
     await pending.promise;
     await Promise.resolve();
@@ -242,6 +249,110 @@ describe("credential import runtime", () => {
     expect(effects.applyCredentialSessionChange).not.toHaveBeenCalled();
     expect(effects.keepSessionOnly).not.toHaveBeenCalled();
     expect(effects.requestFocus).not.toHaveBeenCalled();
+  });
+
+  it("reattaches without publishing a pre-detach importer failure", async () => {
+    const pending = deferred<ImportedSigningCredential>();
+    const { controller, runtime, effects, capabilities } = setup();
+    effects.importClientSigningJson.mockReturnValue(pending.promise);
+    runtime.paste("pending");
+
+    runtime.detach();
+    runtime.attach(capabilities());
+    pending.reject(new Error("private stale failure"));
+    await pending.promise.catch(() => undefined);
+    await Promise.resolve();
+
+    expect(controller.read().importWorkflow).toEqual({
+      status: "importing",
+      draft: "pending"
+    });
+    expect(effects.applyCredentialSessionChange).not.toHaveBeenCalled();
+    expect(effects.keepSessionOnly).not.toHaveBeenCalled();
+    expect(effects.resetFileInput).not.toHaveBeenCalled();
+    expect(effects.requestFocus).not.toHaveBeenCalled();
+  });
+
+  it("makes idle attachment idempotent and detached commands inert", () => {
+    const { controller, runtime, effects, capabilities } = setup();
+    const before = controller.read();
+    const notify = vi.fn();
+    const unsubscribe = controller.subscribe(notify);
+
+    runtime.attach(capabilities());
+    runtime.attach(capabilities());
+    runtime.detach();
+    runtime.detach();
+    runtime.beginReplacement();
+    runtime.editDraft("detached");
+    runtime.paste("detached");
+    runtime.submitDraft();
+    runtime.selectFile(new File(["detached"], "detached.json"));
+    runtime.cancel();
+
+    expect(controller.read()).toBe(before);
+    expect(notify).not.toHaveBeenCalled();
+    expect(effects.supersedeRestore).not.toHaveBeenCalled();
+    expect(effects.importClientSigningJson).not.toHaveBeenCalled();
+    expect(effects.resetFileInput).not.toHaveBeenCalled();
+    expect(effects.requestFocus).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  it("aborts detached file ownership once and gives a new file fresh authority", async () => {
+    type ReaderHandler = (() => void) | null;
+    const readers: Array<{
+      result: string | null;
+      onload: ReaderHandler;
+      onerror: ReaderHandler;
+      onabort: ReaderHandler;
+    }> = [];
+    const abort = vi.fn();
+    class PendingFileReader {
+      result: string | null = null;
+      error: DOMException | null = null;
+      onload: ReaderHandler = null;
+      onerror: ReaderHandler = null;
+      onabort: ReaderHandler = null;
+
+      constructor() {
+        readers.push(this);
+      }
+
+      readAsText() {}
+      abort() {
+        abort();
+        this.onabort?.();
+      }
+    }
+    vi.stubGlobal("FileReader", PendingFileReader);
+    const { controller, runtime, effects, capabilities } = setup();
+
+    runtime.selectFile(new File(["first"], "first.json"));
+    const first = readers[0]!;
+    const lateLoad = first.onload!;
+    runtime.detach();
+    runtime.detach();
+    runtime.attach(capabilities());
+    first.result = "late";
+    lateLoad();
+    await Promise.resolve();
+
+    expect(abort).toHaveBeenCalledOnce();
+    expect(effects.importClientSigningJson).not.toHaveBeenCalled();
+
+    runtime.selectFile(new File(["second"], "second.json"));
+    const second = readers[1]!;
+    second.result = "fresh credential";
+    second.onload?.();
+    await vi.waitFor(() => {
+      expect(controller.read().credential).not.toBeNull();
+    });
+
+    expect(effects.importClientSigningJson).toHaveBeenCalledOnce();
+    expect(effects.importClientSigningJson).toHaveBeenCalledWith(
+      "fresh credential"
+    );
   });
 
   it("rejects oversized drafts before importer invocation", () => {

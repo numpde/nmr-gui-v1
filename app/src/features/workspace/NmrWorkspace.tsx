@@ -602,12 +602,17 @@ export function NmrWorkspace({
   } as const;
   if (credentialImportRuntimeRef.current === null) {
     credentialImportRuntimeRef.current = createCredentialImportRuntime(
-      credentialSessionController,
-      credentialImportCapabilities
+      credentialSessionController
     );
   }
   const credentialImportRuntime = credentialImportRuntimeRef.current;
-  credentialImportRuntime.updateCapabilities(credentialImportCapabilities);
+  useLayoutEffect(() => {
+    credentialImportRuntime.attach(credentialImportCapabilities);
+  });
+  useLayoutEffect(
+    () => () => credentialImportRuntime.detach(),
+    [credentialImportRuntime]
+  );
 
   function executeWorkspaceContextTransition(
     plan: WorkspaceContextTransitionPlan
@@ -722,7 +727,6 @@ export function NmrWorkspace({
   useEffect(() => {
     return () => {
       signedRequests.cancelAll();
-      credentialImportRuntime.dispose();
     };
   }, []);
 
