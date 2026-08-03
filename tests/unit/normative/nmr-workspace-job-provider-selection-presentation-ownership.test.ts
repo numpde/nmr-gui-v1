@@ -22,7 +22,7 @@ describe("Job provider-selection presentation ownership", () => {
   it("keeps authority imports out of the panel", () => {
     for (const forbidden of [
       "JobProviderSelectionWorkflow", "JobProviderSelectionUnconfirmed",
-      "JobProviderSelectionControllerState", "SelectedJobResourceSelection",
+      "JobProviderSelectionState", "SelectedJobResourceSelection",
       "JobRequestScope", "AnalysisProviderListItem", "sameJobRequestScope",
       "sameJobProviderSelectionResource", "jobProviderSelectionComparison"
     ]) expect(panel).not.toContain(forbidden);

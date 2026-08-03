@@ -17,6 +17,11 @@ import {
   type JobRequestScope
 } from "./job-request-scope";
 
+export type JobProviderSelectionState = Readonly<{
+  workflow: JobProviderSelectionWorkflow;
+  recovery: JobProviderSelectionUnconfirmed | null;
+}>;
+
 type ReadFailure = Readonly<{ message: string }>;
 type RejectionEvidence = Readonly<{ httpStatus: number }>;
 type UnconfirmedEvidence = Readonly<{ message: string }>;

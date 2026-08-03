@@ -4,7 +4,7 @@ import { analysisResultRef, executionAttemptRef, principalRef, projectRef, provi
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import { analysisResultsPanelModel } from "../../../src/features/workspace/analysis-results-panel-model";
-import type { AnalysisResultControllerState } from "../../../src/features/workspace/analysis-result-controller";
+import type { AnalysisResultState } from "../../../src/features/workspace/analysis-result-state";
 import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
 import { testResultSchemaId } from "../helpers/result-schema-id";
 
@@ -26,7 +26,7 @@ const item = {
   createdAt: "2026-07-16T00:00:00Z"
 };
 
-const state = (list: AnalysisResultControllerState["list"]): AnalysisResultControllerState => ({
+const state = (list: AnalysisResultState["list"]): AnalysisResultState => ({
   list,
   read: { status: "idle" }
 });

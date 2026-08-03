@@ -5,7 +5,6 @@ export {
   handOffJobDescriptionUpdate,
   jobDescriptionUpdateHasTabLocalRecovery,
   jobDescriptionUpdateLocksContext,
-  jobDescriptionUpdateMatchesTarget,
   jobDescriptionUpdateNeedsResolution,
   observeJobDescriptionUpdate,
   prepareJobDescriptionUpdate,
@@ -14,10 +13,13 @@ export {
   recordUnconfirmedJobDescriptionUpdate,
   resetJobDescriptionUpdateForContextChange,
   resumeTrackingJobDescriptionUpdate,
-  sameJobDescriptionUpdateAttempt,
   stopTrackingJobDescriptionUpdate,
+} from "./job-description-update-controller";
+export {
+  jobDescriptionUpdateMatchesTarget,
+  sameJobDescriptionUpdateAttempt,
   type JobDescriptionRecovery,
   type JobDescriptionUpdateAttempt,
   type JobDescriptionUpdateState,
   type JobDescriptionUpdateTarget
-} from "./job-description-update-controller";
+} from "./job-description-update-state";

@@ -13,7 +13,7 @@ import {
   type JobCancellationObservation,
   type JobCancellationRetryBlock,
   type JobCancellationState
-} from "./job-cancellation-controller";
+} from "./job-cancellation-state";
 import type { SelectedJobState } from "./selected-job-state";
 
 export type JobCancellationPanelModelInput = Readonly<{

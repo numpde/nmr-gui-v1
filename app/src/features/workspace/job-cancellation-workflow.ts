@@ -4,15 +4,9 @@ export {
   cancelJobCancellationPreparation,
   clearJobCancellationFeedbackOutsideScope,
   dismissJobCancellationConfirmation,
-  jobCancellationActorMatches,
-  jobCancellationAttempt,
-  jobCancellationCanBeginConfirmation,
   jobCancellationHasTabLocalRecovery,
-  jobCancellationIsRetry,
-  jobCancellationLifecycleIsCancelled,
   jobCancellationLocksCredential,
   jobCancellationLocksProjectScope,
-  jobCancellationProjectScope,
   jobCancellationRetryBlock,
   markJobCancellationRunning,
   prepareJobCancellation,
@@ -22,9 +16,17 @@ export {
   recordJobCancellationResult,
   resetJobCancellationForContextChange,
   resumeTrackingJobCancellation,
-  sameJobCancellationAttempt,
   stopTrackingJobCancellation,
   stopWaitingForJobCancellation,
+} from "./job-cancellation-controller";
+export {
+  jobCancellationActorMatches,
+  jobCancellationAttempt,
+  jobCancellationCanBeginConfirmation,
+  jobCancellationIsRetry,
+  jobCancellationLifecycleIsCancelled,
+  jobCancellationProjectScope,
+  sameJobCancellationAttempt,
   type JobCancellationAttempt,
   type JobCancellationConfirmationIntent,
   type JobCancellationNotTracked,
@@ -34,4 +36,4 @@ export {
   type JobCancellationRunning,
   type JobCancellationSettled,
   type JobCancellationState
-} from "./job-cancellation-controller";
+} from "./job-cancellation-state";

@@ -26,6 +26,16 @@ export type SelectedJob = Readonly<{
 
 export type SelectedJobState = SelectedJob | undefined;
 
+export type SelectedJobDetailReadState =
+  | { status: "idle" }
+  | { status: "running"; target: JobSelectionTarget; candidate: SelectedJob }
+  | { status: "error"; target: JobSelectionTarget; message: string };
+
+export type SelectedJobDetailReadAttempt = Extract<
+  SelectedJobDetailReadState,
+  { status: "running" }
+>;
+
 /** One selected-Job authority is shared by every Job-scoped read panel. */
 export type SelectedJobResourceSelection =
   | {

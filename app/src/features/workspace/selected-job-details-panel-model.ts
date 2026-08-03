@@ -8,12 +8,13 @@ import {
   type JobDescriptionRecovery,
   type JobDescriptionUpdateState,
   type JobDescriptionUpdateTarget
-} from "./job-description-update-controller";
-import type {
-  SelectedJobDetailReadState
-} from "./job-directory-controller";
+} from "./job-description-update-state";
 import { sameJobSelectionTarget } from "./job-request-scope";
-import type { SelectedJob, SelectedJobState } from "./selected-job-state";
+import type {
+  SelectedJob,
+  SelectedJobDetailReadState,
+  SelectedJobState
+} from "./selected-job-state";
 import { stateSentence } from "./state-display";
 
 export type SelectedJobDetailsPanelModelInput = Readonly<{

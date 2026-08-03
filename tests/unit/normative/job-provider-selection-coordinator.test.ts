@@ -11,9 +11,9 @@ import {
 import { createJobProviderSelectionCoordinator } from "../../../src/features/workspace/coordinators/job-provider-selection-coordinator";
 import {
   createJobProviderSelectionController,
-  type JobProviderSelectionControllerState,
   type JobProviderSelectionController
 } from "../../../src/features/workspace/job-provider-selection-controller";
+import type { JobProviderSelectionState } from "../../../src/features/workspace/job-provider-selection-workflow";
 import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
 import {
   type SignedRequestPreparer
@@ -70,7 +70,7 @@ function signedPreparer() {
   } as unknown as SignedRequestPreparer;
 }
 
-function setup(initial: JobProviderSelectionControllerState = {
+function setup(initial: JobProviderSelectionState = {
   workflow: { status: "ready" as const, scope: SCOPE, currentProviderRefs: [ALPHA] },
   recovery: null
 }) {

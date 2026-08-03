@@ -16,7 +16,7 @@ import { requireJobRef } from "../../../src/api/job-ref";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import {
   createAnalysisResultController,
-  type AnalysisResultControllerState,
+  type AnalysisResultState,
   type AnalysisResultListAttempt
 } from "../../../src/features/workspace/analysis-result-controller";
 import { jobRequestScope } from "../../../src/features/workspace/job-request-scope";
@@ -51,7 +51,7 @@ const item: AnalysisResultListItem = {
 };
 const cursor = testAnalysisResultListCursor("page-two");
 
-function successfulState(): AnalysisResultControllerState {
+function successfulState(): AnalysisResultState {
   return {
     list: {
       status: "success",
