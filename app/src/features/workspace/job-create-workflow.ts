@@ -154,6 +154,10 @@ export type JobCreateSettledWorkflow = Extract<
   JobCreateWorkflow,
   { tag: "unconfirmed" | "rejected" | "committed" }
 >;
+export type JobCreateScopeEditCandidate = Extract<
+  JobCreateWorkflow,
+  { tag: "editing" | "rejected" | "committed" | "observed" }
+>;
 
 export function committedJobCreateSnapshot(
   workflow: Extract<JobCreateWorkflow, { tag: "committed" }>
@@ -569,7 +573,9 @@ export function jobCreateCanEdit(workflow: JobCreateWorkflow): boolean {
   return workflow.tag === "editing" || workflow.tag === "rejected";
 }
 
-export function jobCreateCanChangeScope(workflow: JobCreateWorkflow): boolean {
+export function jobCreateCanChangeScope(
+  workflow: JobCreateWorkflow
+): workflow is JobCreateScopeEditCandidate {
   return (
     workflow.tag === "editing" ||
     workflow.tag === "rejected" ||

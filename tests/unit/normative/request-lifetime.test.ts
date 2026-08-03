@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   createRequestLifetimeRegistry,
-  SIGNED_REQUEST_OWNERS
+  SIGNED_REQUEST_OWNERS,
+  signedRequestOwnerIsMutation
 } from "../../../src/features/workspace/request-lifetime";
 
 describe("signed request lifetime registry", () => {
@@ -78,5 +79,18 @@ describe("signed request lifetime registry", () => {
 
     expect(leases.every((lease) => lease.signal.aborted)).toBe(true);
     expect(leases.every((lease) => !registry.isCurrent(lease))).toBe(true);
+  });
+
+  it("classifies the exact mutation owner subset", () => {
+    const mutations = SIGNED_REQUEST_OWNERS.filter(
+      signedRequestOwnerIsMutation
+    );
+
+    expect(mutations).toEqual([
+      "job-provider-selection-update",
+      "job-description-update",
+      "job-cancellation",
+      "job-create"
+    ]);
   });
 });

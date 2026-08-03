@@ -40,6 +40,7 @@ import {
   type JobCreateWorkflow,
   type PreparedJobCreateAttempt,
   type JobCreateEditingWorkflow,
+  type JobCreateScopeEditCandidate,
   type JobCreateSigningWorkflow,
   type JobCreateAwaitingWorkflow,
   type JobCreateUnconfirmedWorkflow
@@ -65,10 +66,6 @@ export type JobCreateControllerState = Readonly<{
 export type JobCreateUserEditCandidate = Extract<
   JobCreateWorkflow,
   { tag: "editing" | "rejected" }
->;
-export type JobCreateScopeEditCandidate = Extract<
-  JobCreateWorkflow,
-  { tag: "editing" | "rejected" | "committed" | "observed" }
 >;
 export type JobCreateRetryCandidate = Extract<
   JobCreateWorkflow,

@@ -92,6 +92,61 @@ describe("signed request runtime", () => {
     expect(runtime.isCurrent(alreadyAborted)).toBe(false);
   });
 
+  it.each([
+    "job-create",
+    "job-cancellation",
+    "job-description-update",
+    "job-provider-selection-update"
+  ] as const)("preserves mutation uncertainty for %s", (owner) => {
+    const runtime = createSignedRequestRuntime();
+    const request = runtime.begin(owner);
+
+    runtime.publishHandoff(snapshot(owner), request);
+    runtime.cancel(owner);
+
+    expect(runtime.readHistory()[0]!.snapshot.outcome).toEqual({
+      kind: "client",
+      cause: "stopped-waiting",
+      message: "The GUI stopped waiting before the API confirmed whether this mutation was accepted."
+    });
+  });
+
+  it("keeps non-mutation stopped-waiting evidence distinct", () => {
+    const runtime = createSignedRequestRuntime();
+    const request = runtime.begin("job-list");
+
+    runtime.publishHandoff(snapshot("job-list"), request);
+    runtime.cancel("job-list");
+
+    expect(runtime.readHistory()[0]!.snapshot.outcome).toEqual({
+      kind: "client",
+      cause: "stopped-waiting",
+      message: "The GUI stopped waiting for this request."
+    });
+  });
+
+  it("records an abort triggered synchronously by handoff publication", () => {
+    const runtime = createSignedRequestRuntime();
+    const request = runtime.begin("job-cancellation");
+    let cancelled = false;
+    runtime.subscribe(() => {
+      if (cancelled) return;
+      cancelled = true;
+      runtime.cancel("job-cancellation");
+    });
+
+    expect(runtime.publishHandoff(snapshot("job-cancellation"), request)).toBe(
+      true
+    );
+
+    expect(runtime.isCurrent(request)).toBe(false);
+    expect(runtime.readHistory()[0]!.snapshot.outcome).toEqual({
+      kind: "client",
+      cause: "stopped-waiting",
+      message: "The GUI stopped waiting before the API confirmed whether this mutation was accepted."
+    });
+  });
+
   it("does not overwrite an outcome or admit stale evidence", () => {
     const runtime = createSignedRequestRuntime();
     const request = runtime.begin("job-create");

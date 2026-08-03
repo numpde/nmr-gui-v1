@@ -14,6 +14,7 @@ import {
 } from "./developer-request-evidence";
 import {
   createRequestLifetimeRegistry,
+  signedRequestOwnerIsMutation,
   type RequestLease,
   type SignedRequestOwner
 } from "./request-lifetime";
@@ -71,13 +72,6 @@ export type SignedRequestRuntime = Readonly<{
   subscribe: (listener: () => void) => () => void;
 }>;
 
-const MUTATION_OWNERS = new Set<SignedRequestOwner>([
-  "job-create",
-  "job-cancellation",
-  "job-description-update",
-  "job-provider-selection-update"
-]);
-
 export function createSignedRequestRuntime(
   now?: () => string
 ): SignedRequestRuntime {
@@ -116,7 +110,7 @@ export function createSignedRequestRuntime(
         outcome: {
           kind: "client",
           cause: "stopped-waiting",
-          message: MUTATION_OWNERS.has(snapshot.owner)
+          message: signedRequestOwnerIsMutation(snapshot.owner)
             ? "The GUI stopped waiting before the API confirmed whether this mutation was accepted."
             : "The GUI stopped waiting for this request."
         }
