@@ -72,15 +72,6 @@ import {
 import { signingPanelModel } from "./signing-panel-model";
 import { signingCredentialFacts } from "./signing-credential-facts";
 import type { JobRef } from "../../api/job-ref";
-import {
-  type JobDescription,
-  requireJobDescription
-} from "../../api/job-description";
-import {
-  buildJobDescriptionUpdateUrl,
-  buildUnsignedJobDescriptionUpdateBody,
-  type JobDescriptionUpdateResult
-} from "../../api/job-description-update";
 import type { ProjectRef } from "../../api/project-ref";
 import type { ProviderRef } from "../../api/provider-ref";
 import { RequestInputError } from "../../api/request-input-error";
@@ -211,7 +202,6 @@ import {
   type JobRequestScope
 } from "./job-request-scope";
 import {
-  jobDescriptionUpdateMatchesTarget,
   jobDescriptionUpdateHasTabLocalRecovery,
   jobDescriptionUpdateLocksContext,
   type JobDescriptionUpdateState,
@@ -219,11 +209,9 @@ import {
 } from "./job-description-update-workflow";
 import type {
   JobDescriptionUpdatePreparing,
-  JobDescriptionUpdateRunning,
   JobDescriptionUpdateUnconfirmed,
   JobDescriptionUpdateNotTracked,
-  JobDescriptionUpdateStartCandidate,
-  JobDescriptionUpdateSettlementEvidence
+  JobDescriptionUpdateStartCandidate
 } from "./job-description-update-controller";
 import {
   jobProviderSelectionHasTabLocalRecovery,
@@ -275,21 +263,21 @@ import {
 import {
   createJobCreateCoordinator
 } from "./coordinators/job-create-coordinator";
+import {
+  createJobDescriptionUpdateCoordinator
+} from "./coordinators/job-description-update-coordinator";
 import type {
   SignedReadFailureState
 } from "./discovery-failure";
 import {
   developerSnapshotFromJobCancellationResult,
-  developerSnapshotFromJobDescriptionUpdateResult,
   developerSnapshotFromJobProviderSelectionUpdateResult,
   developerSnapshotFromReadUpdate,
   developerSnapshotFromResult,
-  freezeDeveloperSnapshot,
   developerRequestSnapshot,
   jobListRenderSecrets,
   paginationRenderSecrets,
   type JobCancellationDeveloperSnapshot,
-  type JobDescriptionUpdateDeveloperSnapshot,
 } from "./developer-request-evidence";
 import type { WorkspacePorts } from "./workspace-ports";
 
@@ -1348,199 +1336,19 @@ export function NmrWorkspace({
       selectedJob: selected,
       previousUpdate
     } = admission;
-    if (
-      admission.selectedJob !== selectedCandidate ||
-      admission.previousUpdate !== updateCandidate
-    ) return;
-    const selectedJob = selected.snapshot;
-    const retryAnchor = previousUpdate.status === "unconfirmed"
-      ? previousUpdate
-      : null;
-    if (
-      retryAnchor !== null &&
-      (!jobDescriptionUpdateMatchesTarget(
-          retryAnchor,
-          readJobDescriptionUpdateTarget()
-        ) ||
-        retryAnchor.description !== rawDescription)
-    ) {
-      jobDescriptionUpdateController.recordRetryMismatch(
-        retryAnchor,
-        "The earlier description is still unconfirmed. Retry that exact value or refresh Jobs before sending a different edit."
+    const consequence = await jobDescriptionUpdateCoordinator.updateDescription({
+      selectedJob: selected,
+      update: previousUpdate,
+      rawDescription,
+      credential,
+      credentialRevision: currentCredential.revision,
+      apiClient: apiClientRef.current,
+      scope
+    });
+    if (consequence.kind === "merge-job-snapshot") {
+      applyJobDirectorySelection(
+        jobDirectoryController.mergeJobSnapshot(consequence.snapshot)
       );
-      return;
-    }
-
-    let description: JobDescription;
-    try {
-      description = requireJobDescription("Job description", rawDescription);
-    } catch (error) {
-      if (previousUpdate.status === "unconfirmed") {
-        jobDescriptionUpdateController.recordRetryMismatch(
-          previousUpdate,
-          error instanceof Error ? error.message : "Job description is invalid."
-        );
-        return;
-      }
-      jobDescriptionUpdateController.recordInvalidInput(previousUpdate, {
-        jobRef: scope.jobRef,
-        attemptedDescription: rawDescription,
-        message: error instanceof Error
-          ? error.message
-          : "Job description is invalid."
-      });
-      return;
-    }
-    if (description === selectedJob.description && previousUpdate.status !== "unconfirmed") {
-      if (
-        previousUpdate.status === "saved" ||
-        previousUpdate.status === "observed" ||
-        previousUpdate.status === "invalid"
-      ) {
-        jobDescriptionUpdateController.clearResolved(previousUpdate);
-      }
-      return;
-    }
-    const attempt = {
-      apiOrigin: scope.apiOrigin,
-      actorRef: scope.principalRef,
-      projectRef: scope.projectRef,
-      jobRef: scope.jobRef,
-      description
-    };
-    const preparing = jobDescriptionUpdateController.beginPreparation(
-      previousUpdate,
-      attempt
-    );
-    if (preparing === undefined) return;
-    const request = signedRequests.begin("job-description-update");
-    let handoff: Readonly<{
-      workflow: JobDescriptionUpdateRunning;
-      snapshot: JobDescriptionUpdateDeveloperSnapshot;
-    }> | null = null;
-    let renderSecrets: readonly string[] = [scope.jobRef, description];
-    try {
-      const url = buildJobDescriptionUpdateUrl(apiClientRef.current, {
-        jobRef: scope.jobRef
-      });
-      const body = buildUnsignedJobDescriptionUpdateBody({ description });
-      const signed = await signedRequestPreparer.json({
-        method: "PATCH",
-        credential,
-        url,
-        body,
-        expectedApiOrigin: scope.apiOrigin,
-        scopeSecrets: [scope.jobRef, description]
-      });
-      renderSecrets = signed.renderSecrets;
-      if (!signedRequests.isCurrent(request)) return;
-      const handoffCredential = readCredentialSession();
-      const handoffScope = readCurrentJobScope();
-      if (
-        readJobDescriptionUpdate() !== preparing ||
-        handoffCredential.credential !== currentCredential.credential ||
-        handoffCredential.revision !== currentCredential.revision ||
-        handoffScope === undefined ||
-        !sameJobRequestScope(handoffScope, scope) ||
-        !credentialCanSign(handoffCredential.credential, scope.apiOrigin)
-      ) {
-        const failure = jobDescriptionUpdateController.recordPreparationFailure(
-          preparing,
-          retryAnchor === null
-            ? "The selected Job or signing credential changed before the description update was sent. No request was sent."
-            : "The selected Job or signing credential changed before the retry was sent. No request was sent."
-        );
-        if (failure === undefined) {
-          throw new Error("Description preparation lost its active candidate.");
-        }
-        return;
-      }
-      const running = jobDescriptionUpdateController.recordHandoff(preparing);
-      if (running === undefined) {
-        throw new Error("Description handoff lost its active preparation.");
-      }
-      const requestSnapshot = developerRequestSnapshot({
-        owner: request.lease.owner,
-        method: signed.signedRequest.method,
-        url: signed.signedRequest.url,
-        headers: signed.signedRequest.headers,
-        secrets: signed.renderSecrets
-      });
-      handoff = { workflow: running, snapshot: requestSnapshot };
-      if (!signedRequests.publishHandoff(requestSnapshot, request)) return;
-      armTabLocalRecovery();
-      const result: JobDescriptionUpdateResult =
-        await ports.runJobDescriptionUpdate({
-          signedRequest: signed.signedRequest,
-          expectedApiOrigin: scope.apiOrigin,
-          expectedJob: selectedJob,
-          signal: request.lease.signal
-        });
-      if (!signedRequests.isCurrent(request)) return;
-      const settledSnapshot = freezeDeveloperSnapshot({
-        ...requestSnapshot,
-        ...developerSnapshotFromJobDescriptionUpdateResult(
-          result,
-          signed.renderSecrets
-        )
-      });
-      const evidence: JobDescriptionUpdateSettlementEvidence = result.status === "success"
-        ? { kind: "success", description: result.response.job.description }
-        : result.status === "rejected"
-          ? {
-              kind: "rejected",
-              httpStatus: result.httpStatus,
-              summary: redactText(problemSummary(result.problem), signed.renderSecrets)
-            }
-          : { kind: "unconfirmed", message: result.message };
-      const settled = jobDescriptionUpdateController.recordResult(running, evidence);
-      if (settled === undefined) {
-        throw new Error("Description settlement lost its active request.");
-      }
-      if (!signedRequests.publishSettlement(settledSnapshot, request)) return;
-      if (result.status === "success") {
-        applyJobDirectorySelection(
-          jobDirectoryController.mergeJobSnapshot(result.response.job)
-        );
-      }
-    } catch (error) {
-      if (!signedRequests.isCurrent(request)) return;
-      const currentHandoff = handoff;
-      if (currentHandoff === null) {
-        const message = safeSignedActionError(
-          error,
-          "Description update could not be prepared. No request was sent."
-        );
-        const failure = jobDescriptionUpdateController.recordPreparationFailure(
-          preparing,
-          message
-        );
-        if (failure === undefined) {
-          throw new Error("Description preparation failure lost its active candidate.");
-        }
-      } else {
-        const message =
-          "The API may have received the description update, but no outcome was received. The description may already have changed. Retry the same value.";
-        const failedSnapshot = freezeDeveloperSnapshot({
-          ...currentHandoff.snapshot,
-          outcome: {
-            kind: "client",
-            cause: "port-failure",
-            message: redactText(message, renderSecrets)
-          }
-        });
-        const settled = jobDescriptionUpdateController.recordResult(
-          currentHandoff.workflow,
-          { kind: "unconfirmed", message }
-        );
-        if (settled !== undefined) {
-          signedRequests.publishSettlement(failedSnapshot, request);
-        } else {
-          throw new Error("Description port failure lost its active request.");
-        }
-      }
-    } finally {
-      signedRequests.release(request);
     }
   }
 
@@ -2767,6 +2575,26 @@ export function NmrWorkspace({
     analysisKindIsAdmitted: (scope, analysisKindRef) =>
       analysisKindController.selectionTarget(scope, analysisKindRef) !==
         undefined
+  });
+  const jobDescriptionUpdateCoordinator = createJobDescriptionUpdateCoordinator({
+    controller: jobDescriptionUpdateController,
+    signedRequests,
+    signedRequestPreparer,
+    runJobDescriptionUpdate: ports.runJobDescriptionUpdate,
+    armTabLocalRecovery,
+    readSelectedJob: readSelectedJobState,
+    readCurrentTarget: readJobDescriptionUpdateTarget,
+    readCurrentJobScope,
+    readCredentialAuthority: () => {
+      const current = readCredentialSession();
+      return {
+        credential: current.credential,
+        credentialRevision: current.revision,
+        credentialImportOpen: readCredentialImportOpen()
+      };
+    },
+    readApiClient: () => apiClientRef.current,
+    credentialIsUsable: credentialCanSign
   });
   useEffect(() => {
     if (
