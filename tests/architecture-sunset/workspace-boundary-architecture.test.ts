@@ -1,3 +1,6 @@
+// Future boundary contracts: browser effects, semantic controllers, and the
+// control projection each have one explicit owner in the destination design.
+
 import { basename } from "node:path";
 import * as ts from "typescript";
 import { describe, it } from "vitest";

@@ -1,3 +1,6 @@
+// Future effect contracts: context invalidation and runner effects have
+// explicit topology owners rather than remaining distributed in the shell.
+
 import * as ts from "typescript";
 import { describe, it } from "vitest";
 

@@ -1,3 +1,6 @@
+// Future layer contracts: panel models and request preparation remain pure
+// values, detached from runtime, controller, and diagnostic ownership.
+
 import { describe, it } from "vitest";
 
 import {

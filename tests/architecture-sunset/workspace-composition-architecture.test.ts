@@ -1,3 +1,6 @@
+// Future composition contracts: NmrWorkspace assembles capabilities and
+// consequences, while coordinators own asynchronous runner lifecycles.
+
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import * as ts from "typescript";
