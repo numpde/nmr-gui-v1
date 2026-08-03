@@ -8,9 +8,6 @@ import {
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 
 import {
-  CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES,
-  ClientSigningImportError,
-  clientSigningDocumentFitsByteLimit,
   type ImportedSigningCredential
 } from "../../auth/client-signing-credential";
 import { redactText } from "../../diagnostics/redaction";
@@ -45,10 +42,13 @@ import {
 import { useJobCancellationController } from "./use-job-cancellation-controller";
 import {
   credentialSessionRequestScope,
-  type CredentialImportAttempt,
   type CredentialSessionChange,
   type AdmittedSigningCredential
 } from "./credential-session-controller";
+import {
+  createCredentialImportRuntime,
+  type CredentialImportRuntime
+} from "./credential-import-runtime";
 import {
   authenticationVerificationEpoch,
   authenticationVerificationStateForEpoch
@@ -364,7 +364,6 @@ export function NmrWorkspace({
     return credentialSessionController.importIsOpen();
   }
   const signingPanelRef = useRef<SigningPanelHandle>(null);
-  const fileReadAbortController = useRef<AbortController | null>(null);
   const {
     state: authenticationVerificationState,
     controller: authenticationVerificationController
@@ -604,6 +603,26 @@ export function NmrWorkspace({
       return true;
     }
   });
+  const credentialImportRuntimeRef = useRef<CredentialImportRuntime | null>(
+    null
+  );
+  const credentialImportCapabilities = {
+    credentialChangeIsLocked,
+    supersedeRestore: credentialPersistence.supersedeRestore,
+    importClientSigningJson: ports.importClientSigningJson,
+    applyCredentialSessionChange,
+    keepSessionOnly: credentialPersistence.keepSessionOnly,
+    resetFileInput: resetCredentialFileInput,
+    requestFocus: requestCredentialFocus
+  } as const;
+  if (credentialImportRuntimeRef.current === null) {
+    credentialImportRuntimeRef.current = createCredentialImportRuntime(
+      credentialSessionController,
+      credentialImportCapabilities
+    );
+  }
+  const credentialImportRuntime = credentialImportRuntimeRef.current;
+  credentialImportRuntime.updateCapabilities(credentialImportCapabilities);
 
   function executeWorkspaceContextTransition(
     plan: WorkspaceContextTransitionPlan
@@ -718,8 +737,7 @@ export function NmrWorkspace({
   useEffect(() => {
     return () => {
       signedRequests.cancelAll();
-      credentialSessionController.abandonActiveImport();
-      abortActiveRequest(fileReadAbortController);
+      credentialImportRuntime.dispose();
     };
   }, []);
 
@@ -883,143 +901,27 @@ export function NmrWorkspace({
   }
 
   function cancelCredentialImport() {
-    if (credentialChangeIsLocked()) return;
-    const credentialPresent = readCredentialSession().credential !== null;
-    abortActiveRequest(fileReadAbortController);
-    if (credentialSessionController.cancelImport() === undefined) return;
-    resetCredentialFileInput();
-    requestCredentialFocus(credentialPresent ? "replace" : "paste");
+    credentialImportRuntime.cancel();
   }
 
   function beginCredentialImport() {
-    if (credentialChangeIsLocked()) return;
-    if (credentialSessionController.openImport() === undefined) return;
-    resetCredentialFileInput();
-    requestCredentialFocus("paste");
+    credentialImportRuntime.beginReplacement();
   }
 
-  function finishCredentialImportFailure(
-    attempt: CredentialImportAttempt,
-    message: string
-  ) {
-    if (credentialSessionController.failImport(attempt, message) === undefined) {
-      return;
-    }
-    resetCredentialFileInput();
-    requestCredentialFocus("paste");
-  }
-
-  async function importCredentialText(
-    jsonText: string,
-    existingAttempt?: CredentialImportAttempt
-  ) {
-    if (credentialChangeIsLocked()) return;
-    let attempt: CredentialImportAttempt | undefined;
-    if (existingAttempt === undefined) {
-      credentialPersistence.supersedeRestore();
-      attempt = credentialSessionController.beginImport(jsonText);
-    } else if (credentialSessionController.ownsImport(existingAttempt)) {
-      attempt = credentialSessionController.replaceImportDraft(
-        existingAttempt,
-        jsonText
-      ) === undefined
-        ? undefined
-        : existingAttempt;
-    }
-    if (attempt === undefined) return;
-    try {
-      if (!clientSigningDocumentFitsByteLimit(jsonText)) {
-        credentialSessionController.rejectImport(
-          attempt,
-          credentialDocumentTooLargeMessage()
-        );
-        resetCredentialFileInput();
-        requestCredentialFocus("paste");
-        return;
-      }
-      const imported = await ports.importClientSigningJson(jsonText);
-      if (!credentialSessionController.ownsImport(attempt)) return;
-      const change = credentialSessionController.completeImport(
-        attempt,
-        imported
-      );
-      if (change === undefined || change.credential === null) return;
-      applyCredentialSessionChange(change);
-      resetCredentialFileInput();
-      requestCredentialFocus("replace");
-      void credentialPersistence.keepSessionOnly(change.credential);
-    } catch (error) {
-      finishCredentialImportFailure(
-        attempt,
-        safeCredentialImportError(error)
-      );
-    }
-  }
-
-  async function handleCredentialFileSelected(file: File | undefined) {
-    if (credentialChangeIsLocked()) return;
-    if (file === undefined) return;
-    credentialPersistence.supersedeRestore();
-    abortActiveRequest(fileReadAbortController);
-    if (file.size > CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES) {
-      credentialSessionController.rejectOpenImport(
-        credentialDocumentTooLargeMessage()
-      );
-      resetCredentialFileInput();
-      requestCredentialFocus("paste");
-      return;
-    }
-    const attempt = credentialSessionController.beginImport("");
-    if (attempt === undefined) return;
-    const fileReadController = new AbortController();
-    fileReadAbortController.current = fileReadController;
-    let jsonText: string;
-    try {
-      jsonText = await readBlobText(file, fileReadController.signal);
-    } catch {
-      if (!credentialSessionController.ownsImport(attempt)) return;
-      finishCredentialImportFailure(
-        attempt,
-        safeCredentialImportError(new Error("Credential file could not be read."))
-      );
-      return;
-    } finally {
-      releaseActiveRequest(fileReadAbortController, fileReadController);
-    }
-    if (!credentialSessionController.ownsImport(attempt)) return;
-    await importCredentialText(jsonText, attempt);
+  function handleCredentialFileSelected(file: File | undefined) {
+    credentialImportRuntime.selectFile(file);
   }
 
   function updateCredentialJsonDraft(nextValue: string): boolean {
-    if (credentialChangeIsLocked()) return false;
-    const currentImport = credentialSessionController.read().importWorkflow;
-    if (currentImport.status !== "editing") return false;
-    credentialPersistence.supersedeRestore();
-    if (!clientSigningDocumentFitsByteLimit(nextValue)) {
-      credentialSessionController.rejectOpenImport(
-        credentialDocumentTooLargeMessage()
-      );
-      return false;
-    }
-    return credentialSessionController.editImportDraft(nextValue) !== undefined;
+    return credentialImportRuntime.editDraft(nextValue);
   }
 
   function handleCredentialTextPaste(jsonText: string): boolean {
-    if (jsonText === "") return false;
-    if (
-      credentialChangeIsLocked() ||
-      credentialSessionController.read().importWorkflow.status !== "editing"
-    ) return false;
-    if (updateCredentialJsonDraft(jsonText)) {
-      void importCredentialText(jsonText);
-    }
-    return true;
+    return credentialImportRuntime.paste(jsonText);
   }
 
   function importCredentialJsonDraft() {
-    const draft = credentialSessionController.draftForSubmission();
-    if (credentialChangeIsLocked() || draft === undefined) return;
-    void importCredentialText(draft);
+    credentialImportRuntime.submitDraft();
   }
 
   async function forgetCredential() {
@@ -1032,8 +934,7 @@ export function NmrWorkspace({
     const change = credentialSessionController.forgetCredential(candidate);
     if (change === undefined) return;
     applyCredentialSessionChange(change);
-    resetCredentialFileInput();
-    requestCredentialFocus("paste");
+    credentialImportRuntime.applyForgottenCredentialConsequences();
   }
 
   function rememberCurrentCredential() {
@@ -3433,72 +3334,6 @@ function jobListRefreshAdmission(
     return { status: "blocked", reason: "description-mutating" };
   }
   return { status: "ready", scope };
-}
-
-function abortActiveRequest(controller: { current: AbortController | null }) {
-  controller.current?.abort();
-  controller.current = null;
-}
-
-function releaseActiveRequest(
-  controller: { current: AbortController | null },
-  expectedController: AbortController
-) {
-  if (controller.current === expectedController) {
-    controller.current = null;
-  }
-}
-
-function readBlobText(blob: Blob, signal?: AbortSignal): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    const cleanup = () => {
-      signal?.removeEventListener("abort", abortReader);
-    };
-    const abortReader = () => {
-      reader.abort();
-    };
-    if (signal?.aborted) {
-      reject(new Error("Credential file read was aborted."));
-      return;
-    }
-    signal?.addEventListener("abort", abortReader, { once: true });
-    reader.onload = () => {
-      cleanup();
-      if (typeof reader.result === "string") {
-        resolve(reader.result);
-      } else {
-        reject(new Error("Credential file could not be read."));
-      }
-    };
-    reader.onerror = () => {
-      cleanup();
-      reject(reader.error ?? new Error("Credential file could not be read."));
-    };
-    reader.onabort = () => {
-      cleanup();
-      reject(new Error("Credential file read was aborted."));
-    };
-    try {
-      reader.readAsText(blob);
-    } catch (error) {
-      // FileReader may reject the handoff synchronously before any terminal
-      // event can remove the abort listener.
-      cleanup();
-      reject(error);
-    }
-  });
-}
-
-function safeCredentialImportError(error: unknown): string {
-  if (error instanceof ClientSigningImportError) {
-    return error.message;
-  }
-  return "User signing credential import failed. The document could not be imported.";
-}
-
-function credentialDocumentTooLargeMessage(): string {
-  return new ClientSigningImportError("document-too-large").message;
 }
 
 function safeSignedActionError(error: unknown, fallback: string): string {
