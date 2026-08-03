@@ -1,0 +1,111 @@
+Authority and proof simplification: test inventory and repo-check budget
+=======================================================================
+
+Status: audit note
+Date: 2026-08-03
+
+Purpose
+-------
+
+This note records a read-only stock of the current test inventory against the
+authority-proof-simplification rule: one authority per fact and no duplicate
+proof for the same claim. It also identifies which tendencies are suitable for
+small, mechanical repo-check budgets.
+
+Current inventory
+-----------------
+
+The maintained default validation lane is `make tests`, which runs unit tests
+and repository checks. Browser and integration-runtime lanes are separate.
+The unit inventory currently contains about 158 normative files and roughly
+1,300 test declarations. `tests/unit/normative/nmr-workspace.test.tsx` is about
+8,800 lines; several other feature tests are several hundred to more than a
+thousand lines.
+
+The main tendencies are:
+
+* About 22 tests read production source text directly. The workspace ownership
+  tests assert the presence or absence of function names, imports, obsolete
+  symbols, and exact source fragments. This is implementation-shaped proof and
+  is brittle under a behavior-preserving rename or rearrangement.
+* Feature behavior is commonly split across contract, API, controller,
+  workflow, panel-model, panel, and workspace tests. Those are sometimes
+  distinct boundaries, but the shape creates a repeated-proof risk for the
+  same admission, rejection, projection, and effect-ordering claims.
+* Contract projections, response vocabularies, and imported schema snapshots
+  are checked in several places. Some of this protects a real public or wire
+  boundary; some may be mirrored authority or a source value compared back to
+  its own projection.
+* `Object.isFrozen` occurs throughout model, API, controller, and contract
+  tests. Immutability is a valid contract only where consumers rely on it;
+  repeated freezing assertions can otherwise become representation tests.
+* Exact internal error wording is asserted frequently. Public diagnostics,
+  redaction, and durable error contracts remain meaningful. Private wording
+  already exposed by the natural consumer is a duplicate-proof candidate.
+* The large workspace component test repeats many lower-level controller and
+  workflow paths through mocks and negative call assertions. Negative effect
+  assertions are valuable when they prove pre-effect rejection; repetition of
+  lower-layer state semantics is not.
+
+These are tendencies, not a deletion list. Acceptance, rejection, redaction,
+cleanup, cancellation, uncertainty, atomicity, and effect ordering remain
+separate claims and must not be collapsed merely because they concern one
+feature.
+
+Repo-check candidates
+---------------------
+
+Repo checks can contain growth and make exceptions visible. They should not
+become a second source of product or feature authority.
+
+Good first candidates:
+
+1. Keep a small explicit budget for source-text reads in normative tests.
+   Default to zero, or to a narrowly named allowlist for tests that prove a
+   repository-shape or composition boundary. A check can count
+   `readFileSync`/source-text ownership tests and fail new additions unless
+   the allowlist and rationale are updated.
+2. Put a budget on source-spelling assertions inside those allowlisted tests.
+   The check can reject broad growth in `toContain`, `not.toContain`, and
+   regular-expression assertions over source strings. It should not attempt to
+   understand architecture from arbitrary identifiers.
+3. Cap growth of the monolithic workspace test and require new large scenarios
+   to land in an owning controller, workflow, model, or panel test. A line
+   budget is only a growth brake; it is not proof that existing tests are
+   non-duplicative.
+4. Require any new exact error-string assertion to be in a reviewed contract
+   or diagnostic test, or to use an explicitly classified allowlist. This can
+   prevent accidental private-wording contracts without deleting existing
+   public diagnostics.
+5. Detect duplicated source reads or duplicated forbidden-symbol lists in
+   ownership tests. The check should report the duplication for review rather
+   than inventing a registry or generated authority.
+
+Poor candidates for a generic repo check:
+
+* Counting contract, API, controller, workflow, model, panel, and workspace
+  layers per feature. The checker would encode architecture and become another
+  authority about the product decomposition.
+* Banning `Object.isFrozen`, mock calls, or negative calls globally. These can
+  prove immutability, identity, cleanup, redaction, or pre-effect safety.
+* Banning exact errors globally. Status codes, streams, redaction text, and
+  documented public diagnostics can be contractual.
+* Comparing every fixture, schema, or projection for textual agreement. That
+  would reinforce mirrored authority instead of selecting the existing owner.
+* A generic duplicate-test detector. Similar setup or assertion spelling does
+  not establish that two tests prove the same claim; the boundary and effect
+  timing decide that.
+
+Recommended enforcement shape
+------------------------------
+
+Start with one repo-check that protects the source-text budget and one that
+protects the largest-test growth budget. Keep the exception list short,
+named, and reviewed. Require each exception to state the boundary and claim
+it proves; do not add a registry of all ownership decisions.
+
+The surviving runtime tests should remain the authority for behavior. The
+repo-check should only prevent the brittle proof forms from expanding faster
+than they can be justified and should make a future deletion slice easier to
+find.
+
