@@ -1,4 +1,5 @@
-import type { Rfc9421SignedRequest } from "../../auth/rfc9421-signing";
+import type { SignedBodylessContext } from "./signed-request-preparation";
+export type { SignedBodylessContext } from "./signed-request-preparation";
 import {
   createDeveloperRequestLedgerController,
   type DeveloperRequestHistoryEntry
@@ -23,11 +24,6 @@ export type SignedRequestRun<Owner extends SignedRequestOwner> =
     owner: Owner;
     lease: RequestLease<Owner>;
   }>;
-
-export type SignedBodylessContext<Method extends "GET" | "PUT"> = {
-  signedRequest: Rfc9421SignedRequest<Method, undefined>;
-  renderSecrets: string[];
-};
 
 export type SignedReadFailurePhase =
   "preparation" | ReadFailureContext["phase"];

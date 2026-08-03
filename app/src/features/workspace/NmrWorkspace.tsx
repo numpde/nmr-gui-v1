@@ -15,25 +15,18 @@ import {
 } from "../../auth/client-signing-credential";
 import { redactText } from "../../diagnostics/redaction";
 import {
-  requireRfc9421SignedRequest,
-  type Rfc9421SignedRequest
-} from "../../auth/rfc9421-signing";
-import {
   buildAuthenticationVerificationUrl
 } from "../../api/authentication-verification";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import type { AnalysisResultRef } from "../../api/analysis-result-ref";
 import { createApiClient } from "../../api/client";
-import type { PrincipalRef } from "../../api/principal-ref";
-import { assertSignedRequestApiOrigin } from "../../api/signed-fetch-transport";
 import {
   ANALYSIS_KIND_LIST_MAX_ITEMS,
   ANALYSIS_PROVIDER_LIST_MAX_ITEMS,
   JOB_EXECUTION_ATTEMPT_LIST_MAX_ITEMS,
   JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS,
   JOB_LIST_MAX_ITEMS,
-  PROJECT_LIST_MAX_ITEMS,
-  requireJobCreateSpecification
+  PROJECT_LIST_MAX_ITEMS
 } from "../../api/contract";
 import { buildJobCancellationUrl } from "../../api/job-cancellation";
 import {
@@ -80,13 +73,10 @@ import {
 import { signingPanelModel } from "./signing-panel-model";
 import { signingCredentialFacts } from "./signing-credential-facts";
 import {
-  buildJobCreateUrl,
-  buildUnsignedJobCreateBody,
-  type JobCreateResult
+   type JobCreateResult
 } from "../../api/job-create";
 import type { JobRef } from "../../api/job-ref";
 import {
-  JobDescriptionError,
   type JobDescription,
   requireJobDescription
 } from "../../api/job-description";
@@ -164,7 +154,6 @@ import {
   jobCreateLocksCredential,
   jobCreateMessage,
   type JobCreateAwaitingWorkflow,
-  type JobCreateDraft,
   type JobCreateEditingWorkflow,
   type JobCreateRetryDecision,
   type JobCreateSigningWorkflow,
@@ -272,10 +261,17 @@ import {
 } from "./project-directory-controller";
 import { useProjectDirectoryController } from "./use-project-directory-controller";
 import {
-  type SignedBodylessContext,
   type SignedRequestRun
 } from "./signed-request-runtime";
 import { useSignedRequestRuntime } from "./use-signed-request-runtime";
+import {
+  createSignedRequestPreparer,
+} from "./signed-request-preparation";
+import {
+  prepareJobCreateAttempt,
+  prepareSignedJobCreate,
+  type SignedJobCreateContext
+} from "./job-create-request-preparation";
 import type {
   SignedReadFailureState
 } from "./discovery-failure";
@@ -288,7 +284,6 @@ import {
   developerSnapshotFromResult,
   freezeDeveloperSnapshot,
   developerRequestSnapshot,
-  jobCreateRenderSecrets,
   jobListRenderSecrets,
   paginationRenderSecrets,
   type JobCancellationDeveloperSnapshot,
@@ -333,18 +328,6 @@ type JobDescriptionUpdateStartAdmission =
     }
   | { status: "blocked" };
 
-type SignedJsonBodyContext<Method extends "PATCH" | "POST" | "PUT"> = {
-  signedRequest: Rfc9421SignedRequest<Method, string>;
-  renderSecrets: string[];
-};
-
-type SignedJobCreateContext = SignedJsonBodyContext<"POST">;
-
-type SigningMaterialContext = {
-  material: Awaited<ReturnType<WorkspacePorts["buildSigningMaterial"]>>;
-  renderSecrets: string[];
-};
-
 export function NmrWorkspace({
   runtimeConfig,
   workspacePorts
@@ -352,6 +335,10 @@ export function NmrWorkspace({
   const apiClient = useMemo(
     () => createApiClient(runtimeConfig),
     [runtimeConfig.nmrApiOrigin]
+  );
+  const signedRequestPreparer = useMemo(
+    () => createSignedRequestPreparer(workspacePorts),
+    [workspacePorts]
   );
   const apiClientRef = useRef(apiClient);
   const {
@@ -1065,11 +1052,10 @@ export function NmrWorkspace({
         attempt,
         readCurrentCredentialScope()
       ),
-      prepare: () => buildSignedBodylessContext<"GET">({
+      prepare: () => signedRequestPreparer.get({
         credential,
         url: buildAuthenticationVerificationUrl(currentApiClient),
-        expectedApiOrigin: currentApiClient.origin,
-        ports
+        expectedApiOrigin: currentApiClient.origin
       }),
       invoke: (signed, signal) => ports.runAuthenticationVerification({
         signedRequest: signed.signedRequest,
@@ -1127,11 +1113,10 @@ export function NmrWorkspace({
           limit: PROJECT_LIST_MAX_ITEMS,
           ...(cursor === undefined ? {} : { cursor })
         });
-        return buildSignedBodylessContext<"GET">({
+        return signedRequestPreparer.get({
           credential,
           url,
           expectedApiOrigin: scope.apiOrigin,
-          ports,
           scopeSecrets: paginationRenderSecrets([], cursor)
         });
       },
@@ -1206,11 +1191,10 @@ export function NmrWorkspace({
           limit: ANALYSIS_KIND_LIST_MAX_ITEMS,
           ...(cursor === undefined ? {} : { cursor })
         });
-        return buildSignedBodylessContext<"GET">({
+        return signedRequestPreparer.get({
           credential: currentCredential,
           url,
           expectedApiOrigin: scope.apiOrigin,
-          ports,
           scopeSecrets: paginationRenderSecrets(
             jobListRenderSecrets(scope.projectRef),
             cursor
@@ -1306,11 +1290,10 @@ export function NmrWorkspace({
           limit: ANALYSIS_PROVIDER_LIST_MAX_ITEMS,
           ...(cursor === undefined ? {} : { cursor })
         });
-        return buildSignedBodylessContext<"GET">({
+        return signedRequestPreparer.get({
           credential: currentCredential,
           url,
           expectedApiOrigin: scope.apiOrigin,
-          ports,
           scopeSecrets: paginationRenderSecrets(
             [scope.projectRef, scope.analysisKindRef],
             cursor
@@ -1387,11 +1370,10 @@ export function NmrWorkspace({
           limit: JOB_LIST_MAX_ITEMS,
           ...(cursor === undefined ? {} : { cursor })
         });
-        return buildSignedBodylessContext<"GET">({
+        return signedRequestPreparer.get({
           credential: currentCredential,
           url,
           expectedApiOrigin: scope.apiOrigin,
-          ports,
           scopeSecrets: paginationRenderSecrets(
             jobListRenderSecrets(scope.projectRef),
             cursor
@@ -1566,19 +1548,18 @@ export function NmrWorkspace({
       workflow: JobDescriptionUpdateRunning;
       snapshot: JobDescriptionUpdateDeveloperSnapshot;
     }> | null = null;
-    let renderSecrets: string[] = [scope.jobRef, description];
+    let renderSecrets: readonly string[] = [scope.jobRef, description];
     try {
       const url = buildJobDescriptionUpdateUrl(apiClientRef.current, {
         jobRef: scope.jobRef
       });
       const body = buildUnsignedJobDescriptionUpdateBody({ description });
-      const signed = await buildSignedJsonBodyContext({
+      const signed = await signedRequestPreparer.json({
         method: "PATCH",
         credential,
         url,
         body,
         expectedApiOrigin: scope.apiOrigin,
-        ports,
         scopeSecrets: [scope.jobRef, description]
       });
       renderSecrets = signed.renderSecrets;
@@ -1802,11 +1783,10 @@ export function NmrWorkspace({
         const url = buildJobReadUrl(apiClientRef.current, {
           jobRef: candidate.target.selection
         });
-        return buildSignedBodylessContext<"GET">({
+        return signedRequestPreparer.get({
           credential: currentCredential,
           url,
           expectedApiOrigin: candidate.target.scope.apiOrigin,
-          ports,
           scopeSecrets: [candidate.target.selection]
         });
       },
@@ -1869,13 +1849,12 @@ export function NmrWorkspace({
     await signedRequests.executeRead({
       request,
       ownsRequest: () => readJobProviderSelection() === reading,
-      prepare: () => buildSignedBodylessContext<"GET">({
+      prepare: () => signedRequestPreparer.get({
         credential: currentCredential,
         url: buildJobProviderSelectionReadUrl(apiClientRef.current, {
           jobRef: scope.jobRef
         }),
         expectedApiOrigin: scope.apiOrigin,
-        ports,
         scopeSecrets: [scope.jobRef]
       }),
       invoke: (signed, signal) => ports.runJobProviderSelectionRead({
@@ -1965,7 +1944,7 @@ export function NmrWorkspace({
       const body = buildUnsignedJobProviderSelectionUpdateBody({
         providerRefs: preparing.intendedProviderRefs
       });
-      const signed = await buildSignedJsonBodyContext({
+      const signed = await signedRequestPreparer.json({
         method: "PUT",
         credential,
         url: buildJobProviderSelectionUpdateUrl(apiClientRef.current, {
@@ -1973,7 +1952,6 @@ export function NmrWorkspace({
         }),
         body,
         expectedApiOrigin: preparing.scope.apiOrigin,
-        ports,
         scopeSecrets: [
           preparing.scope.jobRef,
           ...preparing.intendedProviderRefs
@@ -2150,12 +2128,10 @@ export function NmrWorkspace({
     }> | null = null;
     try {
       const url = buildJobCancellationUrl(currentApiClient, preparing.jobRef);
-      const signed = await buildSignedBodylessContext<"PUT">({
-        method: "PUT",
+      const signed = await signedRequestPreparer.put({
         credential: credentialForRequest,
         url,
         expectedApiOrigin: preparing.apiOrigin,
-        ports,
         scopeSecrets: [preparing.jobRef]
       });
       if (!signedRequests.isCurrent(request)) return;
@@ -2357,11 +2333,10 @@ export function NmrWorkspace({
           limit: JOB_EXECUTION_ATTEMPT_LIST_MAX_ITEMS,
           ...(cursor === undefined ? {} : { cursor })
         });
-        return buildSignedBodylessContext<"GET">({
+        return signedRequestPreparer.get({
           credential,
           url,
           expectedApiOrigin: scope.apiOrigin,
-          ports,
           scopeSecrets: paginationRenderSecrets([scope.jobRef], cursor)
         });
       },
@@ -2484,11 +2459,10 @@ export function NmrWorkspace({
           limit: JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS,
           ...(cursor === undefined ? {} : { cursor })
         });
-        return buildSignedBodylessContext<"GET">({
+        return signedRequestPreparer.get({
           credential,
           url,
           expectedApiOrigin: scope.apiOrigin,
-          ports,
           scopeSecrets: paginationRenderSecrets([scope.jobRef], cursor)
         });
       },
@@ -2591,11 +2565,10 @@ export function NmrWorkspace({
           jobRef,
           analysisResultRef: item.analysisResultRef
         });
-        return buildSignedBodylessContext<"GET">({
+        return signedRequestPreparer.get({
           credential,
           url,
           expectedApiOrigin: attemptScope.apiOrigin,
-          ports,
           scopeSecrets: [
             jobRef,
             item.analysisResultRef,
@@ -2671,7 +2644,7 @@ export function NmrWorkspace({
     if (admission.status === "blocked") return;
     let prepared: PreparedJobCreateAttempt;
     try {
-      prepared = prepareJobCreateContext({
+      prepared = prepareJobCreateAttempt({
         actorRef: admission.credential.principalRef,
         apiClient: currentApiClient,
         draft: admission.workflow.draft,
@@ -2740,11 +2713,11 @@ export function NmrWorkspace({
 
     let signedJobCreate: SignedJobCreateContext;
     try {
-      signedJobCreate = await buildSignedJobCreateContext({
+      signedJobCreate = await prepareSignedJobCreate({
         credential: currentCredential,
         prepared: signing.attempt,
         expectedApiOrigin: currentApiClient.origin,
-        ports
+        preparer: signedRequestPreparer
       });
     } catch (error) {
       if (!signedRequests.isCurrent(request)) return;
@@ -2903,11 +2876,10 @@ export function NmrWorkspace({
         const url = buildJobReadUrl(currentApiClient, {
           jobRef: attempt.draft.identity.jobRef
         });
-        return buildSignedBodylessContext<"GET">({
+        return signedRequestPreparer.get({
           credential: currentCredential,
           url,
           expectedApiOrigin: currentApiClient.origin,
-          ports,
           scopeSecrets: [
             attempt.actorRef,
             attempt.projectRef,
@@ -3199,7 +3171,7 @@ export function NmrWorkspace({
       currentJobScope,
       cancellation: {
         state: jobCancellation,
-        beginAvailable: cancellationTarget !== undefined,
+        target: cancellationTarget,
         confirmationAllowed: cancellationConfirmable,
         retryBlock: cancellationRetryBlock,
         observation: cancellationObservation,
@@ -3207,8 +3179,6 @@ export function NmrWorkspace({
         currentPrincipalRef: credential?.principalRef ?? null,
         credentialImportOpen
       },
-      cancellationTarget,
-      cancellationState: jobCancellation,
       providerSelection: {
         state: jobProviderSelectionState,
         availableProviders:
@@ -3473,219 +3443,6 @@ function jobListRefreshAdmission(
     return { status: "blocked", reason: "description-mutating" };
   }
   return { status: "ready", scope };
-}
-
-async function buildSignedBodylessContext<Method extends "GET" | "PUT">({
-  method = "GET" as Method,
-  credential,
-  url,
-  expectedApiOrigin,
-  ports,
-  scopeSecrets = []
-}: {
-  method?: Method;
-  credential: ImportedSigningCredential;
-  url: string;
-  expectedApiOrigin: string;
-  ports: WorkspacePorts;
-  scopeSecrets?: string[];
-}): Promise<SignedBodylessContext<Method>> {
-  const signingMaterial = await buildSigningMaterialContext({
-    method,
-    credentialId: credential.credentialId,
-    url,
-        ports
-  });
-  const signedRequest = requireSignedRequestCorrelation(
-    await ports.signSigningMaterial(
-      credential,
-      signingMaterial.material
-    ),
-    { method, url, body: undefined }
-  );
-  assertSignedRequestApiOrigin(signedRequest.url, expectedApiOrigin);
-  return {
-    signedRequest,
-    renderSecrets: [
-      ...signingMaterial.renderSecrets,
-      ...scopeSecrets
-    ]
-  };
-}
-
-function prepareJobCreateContext({
-  actorRef,
-  apiClient,
-  draft,
-  projectRef
-}: {
-  actorRef: PrincipalRef;
-  apiClient: ReturnType<typeof createApiClient>;
-  draft: JobCreateDraft;
-  projectRef: ProjectRef;
-}): PreparedJobCreateAttempt {
-  const specification = requireJobCreateSpecification(draft.specification);
-  if (draft.identity === null) {
-    throw new RequestInputError({ code: "job-create-identity-missing" });
-  }
-  if (draft.analysisKindRef === null) {
-    throw new RequestInputError({
-      code: "job-create-analysis-kind-missing"
-    });
-  }
-  const { jobRef, operationRef } = draft.identity;
-  let description: JobDescription;
-  try {
-    description = requireJobDescription("Job description", draft.description);
-  } catch (error) {
-    if (!(error instanceof JobDescriptionError)) throw error;
-    throw new RequestInputError({
-      code: "job-create-description-invalid",
-      reason: error.kind
-    });
-  }
-  const body = buildUnsignedJobCreateBody({
-    jobRef,
-    operationRef,
-    projectRef,
-    analysisKindRef: draft.analysisKindRef,
-    description,
-    specification
-  });
-  const url = buildJobCreateUrl(apiClient);
-  return {
-    actorRef,
-    draft: {
-      ...draft,
-      identity: draft.identity,
-      analysisKindRef: draft.analysisKindRef,
-      specification
-    },
-    projectRef,
-    body,
-    url
-  };
-}
-
-async function buildSignedJobCreateContext({
-  credential,
-  prepared,
-  expectedApiOrigin,
-  ports
-}: {
-  credential: ImportedSigningCredential;
-  prepared: PreparedJobCreateAttempt;
-  expectedApiOrigin: string;
-  ports: WorkspacePorts;
-}): Promise<SignedJobCreateContext> {
-  const { body, url } = prepared;
-  const signed = await buildSignedJsonBodyContext({
-    method: "POST",
-    credential,
-    url,
-    body,
-    expectedApiOrigin,
-    ports
-  });
-  return {
-    signedRequest: signed.signedRequest,
-    renderSecrets: jobCreateRenderSecrets({
-      signingSecrets: signed.renderSecrets,
-      attempt: prepared
-    })
-  };
-}
-
-async function buildSignedJsonBodyContext<Method extends "PATCH" | "POST" | "PUT">({
-  method,
-  credential,
-  url,
-  body,
-  expectedApiOrigin,
-  ports,
-  scopeSecrets = []
-}: {
-  method: Method;
-  credential: ImportedSigningCredential;
-  url: string;
-  body: string;
-  expectedApiOrigin: string;
-  ports: WorkspacePorts;
-  scopeSecrets?: string[];
-}): Promise<SignedJsonBodyContext<Method>> {
-  const signingMaterial = await buildSigningMaterialContext({
-    method,
-    credentialId: credential.credentialId,
-    url,
-    body,
-    contentType: "application/json",
-    ports
-  });
-  const signedRequest = requireSignedRequestCorrelation(
-    await ports.signSigningMaterial(
-      credential,
-      signingMaterial.material
-    ),
-    { method, url, body }
-  );
-  assertSignedRequestApiOrigin(signedRequest.url, expectedApiOrigin);
-  return {
-    signedRequest,
-    renderSecrets: [
-      ...signingMaterial.renderSecrets,
-      ...scopeSecrets,
-      body
-    ]
-  };
-}
-
-function requireSignedRequestCorrelation<
-  Method extends "GET" | "PATCH" | "POST" | "PUT",
-  Body extends string | undefined
->(
-  value: Rfc9421SignedRequest,
-  expected: Readonly<{ method: Method; url: string; body: Body }>
-): Rfc9421SignedRequest<Method, Body> {
-  const signedRequest = requireRfc9421SignedRequest(value);
-  if (
-    signedRequest.method !== expected.method ||
-    signedRequest.url !== expected.url ||
-    signedRequest.body !== expected.body
-  ) {
-    throw new Error(
-      `Signed ${expected.method} request changed its method, URL, or body.`
-    );
-  }
-  return signedRequest as Rfc9421SignedRequest<Method, Body>;
-}
-
-async function buildSigningMaterialContext({
-  method = "GET",
-  credentialId,
-  url,
-  body,
-  contentType,
-  ports
-}: {
-  method?: "GET" | "PATCH" | "POST" | "PUT";
-  credentialId: string;
-  url: string;
-  body?: string;
-  contentType?: string;
-  ports: WorkspacePorts;
-}): Promise<SigningMaterialContext> {
-  const material = await ports.buildSigningMaterial({
-    method,
-    url,
-    credentialId,
-    ...(body === undefined ? {} : { body }),
-    ...(contentType === undefined ? {} : { contentType })
-  });
-
-  return {
-    material,
-    renderSecrets: [credentialId]
-  };
 }
 
 function abortActiveRequest(controller: { current: AbortController | null }) {
