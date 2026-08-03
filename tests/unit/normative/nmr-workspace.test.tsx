@@ -1688,13 +1688,18 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("signs and runs a job-create request with body-bearing signing material", async () => {
     const user = userEvent.setup();
+    let handoffWasGuarded = false;
     const buildSigningMaterial = vi.fn<typeof buildRfc9421SigningMaterial>(buildRfc9421SigningMaterial);
     const signSigningMaterial = vi.fn<typeof signRfc9421SigningMaterial>(signRfc9421SigningMaterial);
-    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
-      status: "committed",
-      httpStatus: 201,
-      response: validJobCreateResponse()
-    }));
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => {
+      const unload = new Event("beforeunload", { cancelable: true });
+      handoffWasGuarded = !window.dispatchEvent(unload) && unload.defaultPrevented;
+      return {
+        status: "committed",
+        httpStatus: 201,
+        response: validJobCreateResponse()
+      };
+    });
     render(
       <NmrWorkspace
         runtimeConfig={RUNTIME_CONFIG}
@@ -1715,6 +1720,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(runJobCreate).toHaveBeenCalledTimes(1);
     });
+    expect(handoffWasGuarded).toBe(true);
     const createSigningInput = buildSigningMaterial.mock.calls.find(
       ([input]) => input.method === "POST"
     )?.[0];
@@ -1817,6 +1823,9 @@ describe("NMR workspace credential and signed workflows", () => {
       ).toBeTruthy();
     });
     expect(runJobCreate).not.toHaveBeenCalled();
+    const unload = new Event("beforeunload", { cancelable: true });
+    expect(window.dispatchEvent(unload)).toBe(true);
+    expect(unload.defaultPrevented).toBe(false);
   });
 
   it("rejects a structural copy returned by an injected signer port", async () => {
@@ -3507,13 +3516,18 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: { providerRefs: [providerRef("provider:alpha")] }
     }));
+    let handoffWasGuarded = false;
     const runJobProviderSelectionUpdate = vi.fn(async (
       _request: SignedJobProviderSelectionUpdateRequest
-    ): Promise<JobProviderSelectionUpdateResult> => ({
-      status: "committed",
-      httpStatus: 200,
-      response: { providerRefs: [providerRef("provider:beta")] }
-    }));
+    ): Promise<JobProviderSelectionUpdateResult> => {
+      const unload = new Event("beforeunload", { cancelable: true });
+      handoffWasGuarded = !window.dispatchEvent(unload) && unload.defaultPrevented;
+      return {
+        status: "committed",
+        httpStatus: 200,
+        response: { providerRefs: [providerRef("provider:beta")] }
+      };
+    });
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
       runAnalysisProviderList,
@@ -3546,6 +3560,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }));
 
     await waitFor(() => expect(runJobProviderSelectionUpdate).toHaveBeenCalledOnce());
+    expect(handoffWasGuarded).toBe(true);
     expect(runJobProviderSelectionUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
         signedRequest: expect.objectContaining({
