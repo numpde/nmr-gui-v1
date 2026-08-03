@@ -1,7 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import type { KeyboardEvent } from "react";
 
-import type { JobAnalysisResultReadSuccess } from "../../../api/job-analysis-result-read";
 import { canonicalBase64Bytes } from "../../../protocol/canonical-base64";
 import {
   prepareResultPreview,
@@ -11,20 +10,21 @@ import {
 import { FeatureErrorBoundary } from "../../../ui/FeatureErrorBoundary";
 import { decodeUtf8ResultText } from "./result-text";
 import { SmilesBrowserTools } from "./SmilesBrowserTools";
+import type { ResultPresentationSource } from "./result-presentation-source";
 
 export function ResultPresentation({
-  response
+  source
 }: {
-  response: JobAnalysisResultReadSuccess;
+  source: ResultPresentationSource;
 }) {
-  const resultEncoding = response.canonicalResultBase64.encoded;
+  const resultEncoding = source.canonicalResultBase64.encoded;
   const bytes = useMemo(
-    () => canonicalBase64Bytes(response.canonicalResultBase64),
+    () => canonicalBase64Bytes(source.canonicalResultBase64),
     [resultEncoding]
   );
   const resultText = useMemo(() => decodeUtf8ResultText(bytes), [bytes]);
   const preview = useMemo(() => prepareResultPreview(resultText), [resultText]);
-  const sourceKey = `${response.analysisResultRef}:${response.resultFingerprint}`;
+  const sourceKey = `${source.analysisResultRef}:${source.resultFingerprint}`;
   const [choice, setChoice] = useState<Readonly<{
     sourceKey: string;
     kind: ResultPreviewKind;
@@ -80,7 +80,7 @@ export function ResultPresentation({
         ) : downloadUrl === undefined ? null : (
           <a
             href={downloadUrl}
-            download={resultFilename(response)}
+            download={resultFilename(source)}
             className="secondary-button"
           >
             Download result bytes
@@ -205,8 +205,8 @@ function selectedPreviewKind(
   return choice?.sourceKey === sourceKey ? choice.kind : "formatted-json";
 }
 
-function resultFilename(response: JobAnalysisResultReadSuccess): string {
-  const identity = `${response.analysisResultRef}--${response.resultSchemaId}`
+function resultFilename(source: ResultPresentationSource): string {
+  const identity = `${source.analysisResultRef}--${source.resultSchemaId}`
     .replace(/[^A-Za-z0-9._-]+/g, "-")
     .replace(/^-+|-+$/g, "");
   return `${identity || "analysis-result"}.bin`;

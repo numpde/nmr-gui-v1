@@ -1,247 +1,131 @@
 import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
-
-import type { AnalysisResultListItem } from "../../api/job-analysis-result-list";
 import { useFocusOwnership } from "../focus-ownership";
 import { RelativeTime } from "../RelativeTime";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { AdmittedButton } from "../../ui/AdmittedButton";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
-import { formatByteCount } from "../../ui/format-byte-count";
-import {
-  sameJobRequestScope
-} from "./job-request-scope";
-import {
-  analysisResultPageTarget,
-  analysisResultRequestScope,
-  analysisResultReadRequestScope,
-  analysisResultReadRetryTarget,
-  analysisResultReadTarget,
-  type AnalysisResultListState,
-  type AnalysisResultPageTarget,
-  type AnalysisResultReadTarget,
-  type AnalysisResultReadState
-} from "./analysis-result-state";
 import { PreviewFacts } from "./PreviewFacts";
 import { ResultPresentation } from "./result-presentation/ResultPresentation";
-import type { SelectedJobResourceSelection } from "./selected-job-state";
+import type {
+  AnalysisResultItemView,
+  AnalysisResultReadView,
+  AnalysisResultsPanelModel
+} from "./analysis-results-panel-model";
 
-type AnalysisResultsPanelProps = SelectedJobResourceSelection & {
-  listState: AnalysisResultListState;
-  readState: AnalysisResultReadState;
+export type AnalysisResultsPanelActions = Readonly<{
   onRefresh: () => void;
-  onLoadMore: (target: AnalysisResultPageTarget) => void;
-  onOpen: (target: AnalysisResultReadTarget) => void;
-};
+  onContinue: () => void;
+  onOpen: (analysisResultRef: AnalysisResultItemView["analysisResultRef"]) => void;
+  onRetryRead: () => void;
+}>;
+
+export type AnalysisResultsPanelProps = Readonly<{
+  model: AnalysisResultsPanelModel;
+  actions: AnalysisResultsPanelActions;
+}>;
 
 export function AnalysisResultsPanel({
-  currentJobScope,
-  identityConflictJobRef,
-  listState,
-  readState,
-  onRefresh,
-  onLoadMore,
-  onOpen
+  model,
+  actions
 }: AnalysisResultsPanelProps) {
-  const selectedJobRef = currentJobScope?.jobRef ?? identityConflictJobRef ?? null;
   const readStatusRef = useRef<HTMLDivElement>(null);
   const readInitiatorRef = useRef<HTMLButtonElement | null>(null);
   const readFocusOwned = useFocusOwnership(readInitiatorRef, false);
-  const listScope = analysisResultRequestScope(listState);
-  const listCurrent =
-    currentJobScope !== undefined &&
-    listScope !== undefined &&
-    sameJobRequestScope(listScope, currentJobScope);
-  const visibleListState: AnalysisResultListState = listCurrent
-    ? listState
-    : { status: "idle" };
-  const readScope = analysisResultReadRequestScope(readState);
-  const readCurrent =
-    currentJobScope !== undefined &&
-    readScope !== undefined &&
-    sameJobRequestScope(readScope, currentJobScope);
-  const visibleReadState: AnalysisResultReadState = readCurrent
-    ? readState
-    : { status: "idle" };
-  const previousReadStatus = useRef<AnalysisResultReadState["status"] | null>(
-    null
-  );
+  const previousReadStatus = useRef<AnalysisResultReadView["kind"] | null>(null);
   useEffect(() => {
     const previousStatus = previousReadStatus.current;
-    previousReadStatus.current = visibleReadState.status;
-    if (previousStatus === visibleReadState.status) return;
-    if (visibleReadState.status === "idle") {
+    previousReadStatus.current = model.resultRead.kind;
+    if (previousStatus === model.resultRead.kind) return;
+    if (model.resultRead.kind === "idle") {
       readInitiatorRef.current = null;
       readFocusOwned.current = false;
       return;
     }
     if (
-      (visibleReadState.status === "success" ||
-        visibleReadState.status === "error") &&
+      (model.resultRead.kind === "success" || model.resultRead.kind === "error") &&
       (readFocusOwned.current ||
         (previousStatus === null && document.activeElement === document.body))
     ) {
       readStatusRef.current?.focus();
     }
-  }, [visibleReadState.status]);
+  }, [model.resultRead.kind]);
 
-  const results =
-    visibleListState.status === "success" ||
-    visibleListState.status === "running" ||
-    visibleListState.status === "error"
-      ? visibleListState.results
-      : [];
-  const nextCursor =
-    visibleListState.status === "success"
-      ? visibleListState.nextCursor
-      : visibleListState.status === "running" &&
-          visibleListState.loadingCursor !== undefined
-        ? visibleListState.loadingCursor ?? null
-        : null;
-  const publishedPageTarget = analysisResultPageTarget(listState);
-  const currentPageTarget = listCurrent ? publishedPageTarget : undefined;
-  const pageActionDisabled = currentPageTarget === undefined;
-  function currentResultReadTarget(
-    item: AnalysisResultListItem
-  ): AnalysisResultReadTarget | undefined {
-    return listCurrent
-      ? analysisResultReadTarget(listState, item)
-      : undefined;
-  }
-  const publishedRetryTarget = analysisResultReadRetryTarget(listState, readState);
-  const retryTarget = listCurrent ? publishedRetryTarget : undefined;
-  const refreshBlocked = currentJobScope === undefined;
-
+  const scopeMessage = model.context.kind === "identity-conflict"
+    ? <>Results are unavailable because identity details conflict for <strong>{model.context.jobRef}</strong>.</>
+    : model.context.kind === "no-job"
+      ? "No job selected."
+      : model.context.jobRef;
   return (
     <section className="workspace-panel" aria-label="Analysis results">
       <div className="analysis-results-heading">
         <div>
           <h3>Results</h3>
-          <p id="analysis-results-scope-status">
-            {identityConflictJobRef !== undefined
-              ? <>
-                  Results are unavailable because identity details conflict for
-                  {" "}<strong>{identityConflictJobRef}</strong>.
-                </>
-              : selectedJobRef === null
-              ? "No job selected."
-              : selectedJobRef}
-          </p>
+          <p id="analysis-results-scope-status">{scopeMessage}</p>
         </div>
         <AdmittedButton
           className="secondary-button"
-          blocked={refreshBlocked}
-          busy={
-            visibleListState.status === "running" &&
-            visibleListState.loadingCursor === undefined
-          }
+          blocked={model.header.blocked}
+          busy={model.header.busy}
           aria-describedby="analysis-results-scope-status"
-          onClick={onRefresh}
+          onClick={actions.onRefresh}
         >
-          {visibleListState.status === "idle"
-            ? "Load results"
-            : "Refresh results"}
+          {model.header.actionLabel}
         </AdmittedButton>
       </div>
 
-      {visibleListState.status === "error" ? (
-        <div className="result-recovery">
-          <p className="message-error" role="alert">
-            {visibleListState.message}
-          </p>
-          <button
-            type="button"
-            className="secondary-button"
-            disabled={!listCurrent}
-            onClick={() => {
-              if (!listCurrent) return;
-              if (visibleListState.retryCursor === undefined) {
-                onRefresh();
-                return;
-              }
-              if (currentPageTarget !== undefined) {
-                onLoadMore(currentPageTarget);
-              }
-            }}
-          >
-            {visibleListState.retryCursor !== undefined
-              ? "Retry loading more results"
-              : "Load results again"}
-          </button>
-        </div>
-      ) : null}
-      {visibleListState.status === "idle" ? null : (
+      {model.body.kind === "idle" ? null : (
         <>
-          {visibleListState.status === "running" &&
-          visibleListState.loadingCursor !== undefined ? (
-            <p role="status">
-              Loading more results. {results.length} already loaded.
-            </p>
-          ) : visibleListState.status === "running" && results.length === 0 ? (
-            <p role="status">Loading results.</p>
-          ) : visibleListState.status === "success" && results.length === 0 ? (
-            <p role="status">No results.</p>
-          ) : visibleListState.status === "error" && results.length === 0 ? null : (
-            <p role="status">
-              {visibleListState.status === "running"
-                ? `Refreshing results. ${results.length} previously loaded result${results.length === 1 ? " remains" : "s remain"} visible.`
-                : visibleListState.status === "error"
-                  ? `${results.length} previously loaded result${results.length === 1 ? " remains" : "s remain"} visible.`
-                  : `${results.length} result${results.length === 1 ? "" : "s"}.`}
-            </p>
+          {model.body.failure === null ? null : (
+            <div className="result-recovery">
+              <p className="message-error" role="alert">{model.body.failure.message}</p>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={model.body.failure.disabled}
+                onClick={model.body.failure.command === "continue"
+                  ? actions.onContinue
+                  : actions.onRefresh}
+              >
+                {model.body.failure.label}
+              </button>
+            </div>
           )}
-          {results.length > 0 ? (
+          {model.body.statusMessage === null || model.body.statusMessage === ""
+            ? null
+            : <p role="status">{model.body.statusMessage}</p>}
+          {model.body.items.length > 0 ? (
             <ul className="analysis-result-list">
-              {results.map((result) => (
+              {model.body.items.map((result) => (
                 <li key={result.analysisResultRef}>
                   <div className="analysis-result-summary">
                     <PreviewFacts facts={[
-                      {
-                        label: "Created",
-                        value: <RelativeTime timestamp={result.createdAt} />
-                      },
+                      { label: "Created", value: <RelativeTime timestamp={result.createdAt} /> },
                       { label: "Provider", value: result.providerRef },
                       { label: "Schema ID", value: result.resultSchemaId },
-                      {
-                        label: "Size",
-                        value: formatByteCount(result.resultByteLength)
-                      },
+                      { label: "Size", value: result.formattedByteLength },
                       {
                         label: "Execution attempt",
-                        value: <OpaqueIdentifier
-                          value={result.executionAttemptRef}
-                          label="execution attempt reference"
-                        />
+                        value: <OpaqueIdentifier value={result.executionAttemptRef} label="execution attempt reference" />
                       },
                       {
                         label: "Result reference",
-                        value: <OpaqueIdentifier
-                          value={result.analysisResultRef}
-                          label="result reference"
-                        />
+                        value: <OpaqueIdentifier value={result.analysisResultRef} label="result reference" />
                       },
                       {
                         label: "SHA-256",
-                        value: <OpaqueIdentifier
-                          value={result.resultFingerprint}
-                          label="result SHA-256"
-                        />
+                        value: <OpaqueIdentifier value={result.resultFingerprint} label="result SHA-256" />
                       }
                     ]} />
                     <button
                       type="button"
                       className="secondary-button"
                       aria-label={`View result ${result.analysisResultRef} from ${result.providerRef}`}
-                      disabled={
-                        visibleReadState.status === "running" ||
-                        currentResultReadTarget(result) === undefined
-                      }
+                      disabled={result.openDisabled}
                       onClick={(event) => {
-                        const target = currentResultReadTarget(result);
-                        if (target === undefined) return;
                         readInitiatorRef.current = event.currentTarget;
                         readFocusOwned.current = true;
-                        onOpen(target);
+                        actions.onOpen(result.analysisResultRef);
                       }}
                     >
                       View result
@@ -251,37 +135,28 @@ export function AnalysisResultsPanel({
               ))}
             </ul>
           ) : null}
-          {nextCursor !== null ? (
+          {model.body.continuation === null ? null : (
             <button
               type="button"
               className="secondary-button"
-              disabled={pageActionDisabled}
-              aria-busy={visibleListState.status === "running"}
-              onClick={() => {
-                if (
-                  listCurrent &&
-                  visibleListState.status !== "running"
-                ) {
-                  if (currentPageTarget !== undefined) {
-                    onLoadMore(currentPageTarget);
-                  }
-                }
-              }}
+              disabled={model.body.continuation.state === "busy"}
+              aria-busy={model.body.continuation.state === "busy"}
+              onClick={actions.onContinue}
             >
               Load more results
             </button>
-          ) : null}
+          )}
         </>
       )}
-
       <ResultReadView
-        state={visibleReadState}
+        view={model.resultRead}
         statusRef={readStatusRef}
-        retryTarget={retryTarget}
-        onRetry={(read, initiator) => {
-          readInitiatorRef.current = initiator;
+        onRetry={() => {
+          readInitiatorRef.current = document.activeElement instanceof HTMLButtonElement
+            ? document.activeElement
+            : null;
           readFocusOwned.current = true;
-          onOpen(read);
+          actions.onRetryRead();
         }}
       />
     </section>
@@ -289,60 +164,30 @@ export function AnalysisResultsPanel({
 }
 
 function ResultReadView({
-  state,
+  view,
   statusRef,
-  retryTarget,
   onRetry
 }: {
-  state: AnalysisResultReadState;
+  view: AnalysisResultReadView;
   statusRef: RefObject<HTMLDivElement>;
-  retryTarget: AnalysisResultReadTarget | undefined;
-  onRetry: (
-    read: AnalysisResultReadTarget,
-    initiator: HTMLButtonElement
-  ) => void;
+  onRetry: () => void;
 }) {
-  if (state.status === "idle") return null;
-  if (state.status === "running") {
-    return <p role="status">Loading and verifying result.</p>;
-  }
-  if (state.status === "error") {
+  if (view.kind === "idle") return null;
+  if (view.kind === "running") return <p role="status">{view.message}</p>;
+  if (view.kind === "error") {
     return (
-      <div
-        ref={statusRef}
-        tabIndex={-1}
-        role="alert"
-        className="result-recovery"
-      >
-        <p className="message-error">{state.message}</p>
-        <button
-          type="button"
-          className="secondary-button"
-          disabled={retryTarget === undefined}
-          onClick={(event) => {
-            if (retryTarget !== undefined) onRetry(retryTarget, event.currentTarget);
-          }}
-        >
+      <div ref={statusRef} tabIndex={-1} role="alert" className="result-recovery">
+        <p className="message-error">{view.message}</p>
+        <button type="button" className="secondary-button" disabled={!view.retryEnabled} onClick={onRetry}>
           Retry selected result
         </button>
       </div>
     );
   }
-  const { response } = state;
   return (
-    <div
-      ref={statusRef}
-      tabIndex={-1}
-      role="group"
-      aria-label="Result display"
-      className="result-display"
-    >
-      <FeatureErrorBoundary
-        key={response.analysisResultRef}
-        label="Result display"
-        retryLabel="Retry result rendering"
-      >
-        <ResultPresentation response={response} />
+    <div ref={statusRef} tabIndex={-1} role="group" aria-label="Result display" className="result-display">
+      <FeatureErrorBoundary key={view.source.analysisResultRef} label="Result display" retryLabel="Retry result rendering">
+        <ResultPresentation source={view.source} />
       </FeatureErrorBoundary>
     </div>
   );
