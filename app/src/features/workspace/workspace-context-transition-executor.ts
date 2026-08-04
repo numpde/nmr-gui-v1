@@ -1,6 +1,7 @@
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import type { SignedRequestOwner } from "./request-lifetime";
 import {
+  assertWorkspaceContextTransitionPlan,
   type WorkspaceContextConsequence,
   type WorkspaceContextFollowUp,
   type WorkspaceContextTransitionPlan
@@ -75,7 +76,6 @@ export type WorkspaceContextTransitionExecutor = Readonly<{
 function executeConsequence(
   consequence: WorkspaceContextConsequence,
   ports: WorkspaceContextTransitionExecutorPorts,
-  scopes: Readonly<{ job: JobRequestScope | undefined }>,
   createJobSubmissionIdentity: () => JobCreateIdentity
 ): void {
   if (consequence.kind === "reset-authentication-verification") {
@@ -123,7 +123,9 @@ function executeConsequence(
     return;
   }
   if (consequence.kind === "clear-job-cancellation-feedback-outside-current-scope") {
-    ports.consequenceControllers.jobCancellationController.clearFeedbackOutsideScope(scopes.job);
+    ports.consequenceControllers.jobCancellationController.clearFeedbackOutsideScope(
+      ports.readCurrentJobScope()
+    );
     return;
   }
   if (consequence.kind === "reset-job-create") {
@@ -189,12 +191,13 @@ export function createWorkspaceContextTransitionExecutor(
   ports: WorkspaceContextTransitionExecutorPorts
 ): WorkspaceContextTransitionExecutor {
   function scopeForFollowUp(followUp: WorkspaceContextFollowUp): "project" | "job" | undefined {
-    if (followUp.kind === "read-selected-job-detail") return "job";
+    if (followUp.kind === "read-selected-job-detail") return undefined;
     if (followUp.kind === "refresh-selected-job-results") return "job";
     return "project";
   }
 
   function execute(plan: WorkspaceContextTransitionPlan): void {
+    assertWorkspaceContextTransitionPlan(plan);
     if (plan.transition === null) {
       return;
     }
@@ -207,7 +210,6 @@ export function createWorkspaceContextTransitionExecutor(
       executeConsequence(
         consequence,
         ports,
-        { job: ports.readCurrentJobScope() },
         ports.createJobSubmissionIdentity
       );
     }
