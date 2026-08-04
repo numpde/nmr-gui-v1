@@ -40,8 +40,7 @@ import {
   type SignedRequestPreparer
 } from "../../../src/features/workspace/signed-request-preparation";
 import {
-  createSignedRequestRuntime,
-  type SignedRequestRuntime
+  createSignedRequestRuntime
 } from "../../../src/features/workspace/signed-request-runtime";
 import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
 import {
@@ -185,7 +184,7 @@ function setup(
 ) {
   const controller = createJobDescriptionUpdateController(initial);
   const runtime = createSignedRequestRuntime(() => "2026-08-03T00:00:00Z");
-  const begin = vi.fn(runtime.begin);
+  const begin = vi.fn(() => runtime.begin("job-description-update"));
   const release = vi.fn(runtime.release);
   const publishHandoff = vi.fn(runtime.publishHandoff);
   const publishSettlement = vi.fn(runtime.publishSettlement);
@@ -195,10 +194,7 @@ function setup(
     release,
     publishHandoff,
     publishSettlement
-  } satisfies Pick<
-    SignedRequestRuntime,
-    "begin" | "isCurrent" | "release" | "publishHandoff" | "publishSettlement"
-  >;
+  };
   const runJobDescriptionUpdate = vi.fn<
     (request: SignedJobDescriptionUpdateRequest) => Promise<JobDescriptionUpdateResult>
   >(async () => successResult());
@@ -213,7 +209,15 @@ function setup(
   const coordinator = createJobDescriptionUpdateCoordinator({
     controller,
     signedRequests,
-    signedRequestPreparer: preparer,
+    signedRequestPreparer: {
+      sign: (input) => preparer.json({
+        method: "PATCH",
+        credential: input.credential,
+        url: input.url,
+        body: input.body,
+        expectedApiOrigin: input.expectedApiOrigin
+      })
+    },
     runJobDescriptionUpdate,
     armTabLocalRecovery,
     readSelectedJob: () => selectedJob,
@@ -422,9 +426,9 @@ describe("Job-description-update coordinator", () => {
       } satisfies JobDescriptionUpdateController;
       const test = setup(initial);
       const runtimeBegin = test.begin;
-      runtimeBegin.mockImplementation((owner) => {
+      runtimeBegin.mockImplementation(() => {
         order.push("request");
-        return test.runtime.begin(owner);
+        return test.runtime.begin("job-description-update");
       });
       const custom = createJobDescriptionUpdateCoordinator({
         controller: orderedController,
@@ -435,7 +439,15 @@ describe("Job-description-update coordinator", () => {
           publishHandoff: test.publishHandoff,
           publishSettlement: test.publishSettlement
         },
-        signedRequestPreparer: test.preparer,
+        signedRequestPreparer: {
+          sign: (input) => test.preparer.json({
+            method: "PATCH",
+            credential: input.credential,
+            url: input.url,
+            body: input.body,
+            expectedApiOrigin: input.expectedApiOrigin
+          })
+        },
         runJobDescriptionUpdate: test.runJobDescriptionUpdate,
         armTabLocalRecovery: test.armTabLocalRecovery,
         readSelectedJob: () => SELECTED,
@@ -614,7 +626,15 @@ describe("Job-description-update coordinator", () => {
         publishHandoff: test.publishHandoff,
         publishSettlement: test.publishSettlement
       },
-      signedRequestPreparer: test.preparer,
+      signedRequestPreparer: {
+        sign: (input) => test.preparer.json({
+          method: "PATCH",
+          credential: input.credential,
+          url: input.url,
+          body: input.body,
+          expectedApiOrigin: input.expectedApiOrigin
+        })
+      },
       runJobDescriptionUpdate: test.runJobDescriptionUpdate,
       armTabLocalRecovery: test.armTabLocalRecovery,
       readSelectedJob: () => SELECTED,
@@ -654,7 +674,15 @@ describe("Job-description-update coordinator", () => {
         publishHandoff: semanticTest.publishHandoff,
         publishSettlement: semanticTest.publishSettlement
       },
-      signedRequestPreparer: semanticTest.preparer,
+      signedRequestPreparer: {
+        sign: (input) => semanticTest.preparer.json({
+          method: "PATCH",
+          credential: input.credential,
+          url: input.url,
+          body: input.body,
+          expectedApiOrigin: input.expectedApiOrigin
+        })
+      },
       runJobDescriptionUpdate: semanticTest.runJobDescriptionUpdate,
       armTabLocalRecovery: semanticTest.armTabLocalRecovery,
       readSelectedJob: () => SELECTED,
@@ -781,7 +809,15 @@ describe("Job-description-update coordinator", () => {
         publishHandoff: test.publishHandoff,
         publishSettlement: test.publishSettlement
       },
-      signedRequestPreparer: test.preparer,
+      signedRequestPreparer: {
+        sign: (input) => test.preparer.json({
+          method: "PATCH",
+          credential: input.credential,
+          url: input.url,
+          body: input.body,
+          expectedApiOrigin: input.expectedApiOrigin
+        })
+      },
       runJobDescriptionUpdate: test.runJobDescriptionUpdate,
       armTabLocalRecovery: test.armTabLocalRecovery,
       readSelectedJob: () => SELECTED,

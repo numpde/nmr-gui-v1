@@ -11,6 +11,7 @@ import {
   type SignedJobProviderSelectionUpdateRequest
 } from "../../../api/job-provider-selection-update";
 import type { ImportedSigningCredential } from "../../../auth/client-signing-credential";
+import type { Rfc9421SignedRequest } from "../../../auth/rfc9421-signing";
 import { problemSummary } from "../../../api/problem-response";
 import { RequestInputError } from "../../../api/request-input-error";
 import { redactText } from "../../../diagnostics/redaction";
@@ -30,9 +31,12 @@ import {
   sameJobRequestScope,
   type JobRequestScope
 } from "../job-request-scope";
-import type { SignedRequestPreparer } from "../signed-request-preparation";
 import type {
-  SignedRequestRuntime,
+  SignedBodylessInput,
+  SignedJsonInput
+} from "../signed-request-preparation";
+import type {
+  SignedReadOptions,
   SignedRequestRun
 } from "../signed-request-runtime";
 
@@ -58,6 +62,37 @@ type ProviderSelectionReadRunner = (
 type ProviderSelectionUpdateRunner = (
   request: SignedJobProviderSelectionUpdateRequest
 ) => Promise<JobProviderSelectionUpdateResult>;
+type ProviderSelectionReadRequestRun =
+  SignedRequestRun<"job-provider-selection-read">;
+type ProviderSelectionUpdateRequestRun =
+  SignedRequestRun<"job-provider-selection-update">;
+type ProviderSelectionReadSigning = (
+  input: SignedBodylessInput
+) => Promise<Rfc9421SignedRequest<"GET", undefined>>;
+type ProviderSelectionUpdateSigningInput = Omit<
+  SignedJsonInput<"PUT">,
+  "method"
+>;
+type ProviderSelectionUpdateSigning = (
+  input: ProviderSelectionUpdateSigningInput
+) => Promise<Rfc9421SignedRequest<"PUT", string>>;
+type ProviderSelectionSignedRequests = Readonly<{
+  beginRead: () => ProviderSelectionReadRequestRun;
+  executeRead: <Result>(
+    options: SignedReadOptions<"job-provider-selection-read", Result>
+  ) => Promise<void>;
+  beginUpdate: () => ProviderSelectionUpdateRequestRun;
+  isCurrentUpdate: (request: ProviderSelectionUpdateRequestRun) => boolean;
+  releaseUpdate: (request: ProviderSelectionUpdateRequestRun) => void;
+  publishUpdateHandoff: (
+    snapshot: DeveloperSnapshot<"job-provider-selection-update">,
+    request: ProviderSelectionUpdateRequestRun
+  ) => boolean;
+  publishUpdateSettlement: (
+    snapshot: DeveloperSnapshot<"job-provider-selection-update">,
+    request: ProviderSelectionUpdateRequestRun
+  ) => boolean;
+}>;
 
 export type JobProviderSelectionCoordinator = Readonly<{
   readCurrent: () => Promise<void> | undefined;
@@ -76,16 +111,11 @@ export type JobProviderSelectionCoordinatorPorts = Readonly<{
     | "recordUpdateResult"
     | "recordPortFailure"
   >;
-  signedRequests: Pick<
-    SignedRequestRuntime,
-    | "begin"
-    | "isCurrent"
-    | "release"
-    | "executeRead"
-    | "publishHandoff"
-    | "publishSettlement"
-  >;
-  signedRequestPreparer: Pick<SignedRequestPreparer, "get" | "json">;
+  signedRequests: ProviderSelectionSignedRequests;
+  signedRequestPreparer: Readonly<{
+    signRead: ProviderSelectionReadSigning;
+    signUpdate: ProviderSelectionUpdateSigning;
+  }>;
   runJobProviderSelectionRead: ProviderSelectionReadRunner;
   runJobProviderSelectionUpdate: ProviderSelectionUpdateRunner;
   armTabLocalRecovery: () => void;
@@ -158,7 +188,7 @@ export function createJobProviderSelectionCoordinator(
     apiClient: ApiClient
   ): Promise<void> {
     const scope = reading.scope;
-    const request = signedRequests.begin("job-provider-selection-read");
+    const request = signedRequests.beginRead();
     const renderSecrets = bodylessRequestRenderSecrets(
       credential.credentialId,
       [scope.jobRef]
@@ -173,7 +203,7 @@ export function createJobProviderSelectionCoordinator(
           credentialRevision,
           scope
         ),
-      prepare: () => signedRequestPreparer.get({
+      prepare: () => signedRequestPreparer.signRead({
         credential,
         url: buildJobProviderSelectionReadUrl(apiClient, {
           jobRef: scope.jobRef
@@ -223,7 +253,7 @@ export function createJobProviderSelectionCoordinator(
       return;
     }
 
-    const request = signedRequests.begin("job-provider-selection-update");
+    const request = signedRequests.beginUpdate();
     try {
       const body = buildUnsignedJobProviderSelectionUpdateBody({
         providerRefs: preparing.intendedProviderRefs
@@ -235,8 +265,7 @@ export function createJobProviderSelectionCoordinator(
       );
       let signedRequest;
       try {
-        signedRequest = await signedRequestPreparer.json({
-          method: "PUT",
+        signedRequest = await signedRequestPreparer.signUpdate({
           credential,
           url: buildJobProviderSelectionUpdateUrl(apiClient, {
             jobRef: preparing.scope.jobRef
@@ -245,7 +274,7 @@ export function createJobProviderSelectionCoordinator(
           expectedApiOrigin: preparing.scope.apiOrigin
         });
       } catch (error) {
-        if (!signedRequests.isCurrent(request)) return;
+        if (!signedRequests.isCurrentUpdate(request)) return;
         controller.recordPreparationFailure(
           preparing,
           safePreparationFailure(error, UPDATE_PREPARATION_FAILURE)
@@ -253,7 +282,7 @@ export function createJobProviderSelectionCoordinator(
         return;
       }
 
-      if (!signedRequests.isCurrent(request)) return;
+      if (!signedRequests.isCurrentUpdate(request)) return;
       if (
         controller.read().workflow !== preparing ||
         !readCurrentAuthorityMatches(
@@ -275,7 +304,7 @@ export function createJobProviderSelectionCoordinator(
       });
       const running = controller.recordHandoff(preparing);
       if (running === undefined) return;
-      if (!signedRequests.publishHandoff(requestSnapshot, request)) return;
+      if (!signedRequests.publishUpdateHandoff(requestSnapshot, request)) return;
       armTabLocalRecovery();
 
       let result: JobProviderSelectionUpdateResult;
@@ -290,7 +319,7 @@ export function createJobProviderSelectionCoordinator(
         return;
       }
 
-      if (!signedRequests.isCurrent(request)) return;
+      if (!signedRequests.isCurrentUpdate(request)) return;
       const settled = controller.recordUpdateResult(running, result);
       if (settled === undefined) return;
       const settlement = {
@@ -300,9 +329,9 @@ export function createJobProviderSelectionCoordinator(
           renderSecrets
         )
       };
-      if (!signedRequests.publishSettlement(settlement, request)) return;
+      if (!signedRequests.publishUpdateSettlement(settlement, request)) return;
     } finally {
-      signedRequests.release(request);
+      signedRequests.releaseUpdate(request);
     }
   }
 
@@ -328,7 +357,7 @@ export function createJobProviderSelectionCoordinator(
     requestSnapshot: DeveloperSnapshot<"job-provider-selection-update">,
     request: SignedRequestRun<"job-provider-selection-update">
   ): void {
-    if (!signedRequests.isCurrent(request)) return;
+    if (!signedRequests.isCurrentUpdate(request)) return;
     const settled = controller.recordPortFailure(running, UPDATE_PORT_FAILURE);
     if (settled === undefined) return;
     const settlement = {
@@ -339,7 +368,7 @@ export function createJobProviderSelectionCoordinator(
         message: UPDATE_PORT_FAILURE_EVIDENCE
       }
     } as const;
-    if (!signedRequests.publishSettlement(settlement, request)) return;
+    if (!signedRequests.publishUpdateSettlement(settlement, request)) return;
   }
 
   return Object.freeze({ readCurrent, confirmExact });

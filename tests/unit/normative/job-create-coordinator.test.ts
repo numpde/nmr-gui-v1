@@ -42,8 +42,7 @@ import type {
 } from "../../../src/features/workspace/signed-request-preparation";
 import { createSignedRequestPreparer } from "../../../src/features/workspace/signed-request-preparation";
 import {
-  createSignedRequestRuntime,
-  type SignedRequestRuntime
+  createSignedRequestRuntime
 } from "../../../src/features/workspace/signed-request-runtime";
 import {
   CLIENT_SIGNING_JSON
@@ -212,21 +211,13 @@ function setup(
   const publishHandoff = vi.fn(runtime.publishHandoff);
   const publishSettlement = vi.fn(runtime.publishSettlement);
   const signedRequests = {
-    begin: runtime.begin,
+    begin: () => runtime.begin("job-create"),
     isCurrent: runtime.isCurrent,
     release,
-    cancel,
+    cancelObservation: () => cancel("job-create-observation"),
     publishHandoff,
     publishSettlement
-  } satisfies Pick<
-    SignedRequestRuntime,
-    | "begin"
-    | "isCurrent"
-    | "release"
-    | "cancel"
-    | "publishHandoff"
-    | "publishSettlement"
-  >;
+  };
   const runJobCreate = vi.fn<
     (request: SignedJobCreateRequest) => Promise<JobCreateResult>
   >(async (_request) => {
@@ -246,7 +237,15 @@ function setup(
   const coordinator = createJobCreateCoordinator({
     controller,
     signedRequests,
-    signedRequestPreparer: preparer,
+    signedRequestPreparer: {
+      sign: (input) => preparer.json({
+        method: "POST",
+        credential: input.credential,
+        url: input.url,
+        body: input.body,
+        expectedApiOrigin: input.expectedApiOrigin
+      })
+    },
     runJobCreate,
     armTabLocalRecovery,
     readCredentialAuthority: () => ({

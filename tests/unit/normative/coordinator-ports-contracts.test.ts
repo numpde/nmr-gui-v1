@@ -5,66 +5,159 @@ import type { JobCreateCoordinatorPorts } from "../../../src/features/workspace/
 import type { JobDescriptionUpdateCoordinatorPorts } from "../../../src/features/workspace/coordinators/job-description-update-coordinator";
 import type { JobProviderSelectionCoordinatorPorts } from "../../../src/features/workspace/coordinators/job-provider-selection-coordinator";
 
+type JobCreateRun = ReturnType<JobCreateCoordinatorPorts["signedRequests"]["begin"]>;
+type JobCreateSignedRequest = Awaited<
+  ReturnType<JobCreateCoordinatorPorts["signedRequestPreparer"]["sign"]>
+>;
+type DescriptionRun = ReturnType<JobDescriptionUpdateCoordinatorPorts["signedRequests"]["begin"]>;
+type DescriptionSignedRequest = Awaited<
+  ReturnType<JobDescriptionUpdateCoordinatorPorts["signedRequestPreparer"]["sign"]>
+>;
+type CancellationRun = ReturnType<JobCancellationCoordinatorPorts["signedRequests"]["begin"]>;
+type CancellationSignedRequest = Awaited<
+  ReturnType<JobCancellationCoordinatorPorts["signedRequestPreparer"]["sign"]>
+>;
+type ProviderReadRun = ReturnType<
+  JobProviderSelectionCoordinatorPorts["signedRequests"]["beginRead"]
+>;
+type ProviderUpdateRun = ReturnType<
+  JobProviderSelectionCoordinatorPorts["signedRequests"]["beginUpdate"]
+>;
+type ProviderReadSignedRequest = Awaited<
+  ReturnType<JobProviderSelectionCoordinatorPorts["signedRequestPreparer"]["signRead"]>
+>;
+type ProviderUpdateSignedRequest = Awaited<
+  ReturnType<JobProviderSelectionCoordinatorPorts["signedRequestPreparer"]["signUpdate"]>
+>;
+
+function checkJobCreateSignedRequest(request: JobCreateSignedRequest): void {
+  const method: "POST" = request.method;
+  const body: string = request.body;
+  void method;
+  void body;
+  // @ts-expect-error Job-create signing cannot produce PATCH.
+  const patch: "PATCH" = request.method;
+  void patch;
+}
+
+function checkDescriptionSignedRequest(
+  request: DescriptionSignedRequest
+): void {
+  const method: "PATCH" = request.method;
+  void method;
+  // @ts-expect-error Description update signing cannot produce POST.
+  const post: "POST" = request.method;
+  void post;
+}
+
+function checkCancellationSignedRequest(
+  request: CancellationSignedRequest
+): void {
+  const method: "PUT" = request.method;
+  const body: undefined = request.body;
+  void method;
+  void body;
+}
+
+function checkProviderSignedRequests(
+  readRequest: ProviderReadSignedRequest,
+  updateRequest: ProviderUpdateSignedRequest
+): void {
+  const readMethod: "GET" = readRequest.method;
+  const readBody: undefined = readRequest.body;
+  const updateMethod: "PUT" = updateRequest.method;
+  const updateBody: string = updateRequest.body;
+  void readMethod;
+  void readBody;
+  void updateMethod;
+  void updateBody;
+}
+
 function checkJobCreatePorts(ports: JobCreateCoordinatorPorts): void {
+  const run: JobCreateRun = ports.signedRequests.begin();
+  const owner: "job-create" = run.owner;
+  void owner;
+  // @ts-expect-error Job-create cannot begin another request owner.
+  ports.signedRequests.begin("job-read");
+  void checkJobCreateSignedRequest;
   void ports.controller.beginSigning;
   void ports.controller.recordSettled;
-  void ports.signedRequests.cancel;
+  void ports.signedRequests.cancelObservation;
   void ports.signedRequests.publishHandoff;
-  void ports.signedRequestPreparer.json;
+  void ports.signedRequestPreparer.sign;
 
   // @ts-expect-error Editing remains outside the coordinator.
   void ports.controller.editUserDraft;
-  // @ts-expect-error Multi-owner cancellation remains outside.
-  void ports.signedRequests.cancelMany;
-  // @ts-expect-error Job-create does not sign GET.
-  void ports.signedRequestPreparer.get;
+  // @ts-expect-error Job-create has no generic cancellation operation.
+  void ports.signedRequests.cancel;
 }
 
 function checkJobDescriptionUpdatePorts(
   ports: JobDescriptionUpdateCoordinatorPorts
 ): void {
+  const run: DescriptionRun = ports.signedRequests.begin();
+  const owner: "job-description-update" = run.owner;
+  void owner;
+  // @ts-expect-error Description update cannot begin another request owner.
+  ports.signedRequests.begin("job-create");
+  void checkDescriptionSignedRequest;
   void ports.controller.recordRetryMismatch;
   void ports.controller.recordResult;
   void ports.signedRequests.publishSettlement;
-  void ports.signedRequestPreparer.json;
+  void ports.signedRequestPreparer.sign;
 
   // @ts-expect-error Cancellation and recovery controls remain outside.
   void ports.controller.stopTracking;
   // @ts-expect-error Description updates do not cancel requests.
   void ports.signedRequests.cancel;
-  // @ts-expect-error Description updates do not sign bodyless requests.
+  // @ts-expect-error Description updates do not expose a generic signer.
   void ports.signedRequestPreparer.put;
 }
 
 function checkJobCancellationPorts(ports: JobCancellationCoordinatorPorts): void {
+  const run: CancellationRun = ports.signedRequests.begin();
+  const owner: "job-cancellation" = run.owner;
+  void owner;
+  // @ts-expect-error Cancellation cannot begin another request owner.
+  ports.signedRequests.begin("job-create");
+  void checkCancellationSignedRequest;
   void ports.controller.prepareRetry;
   void ports.controller.recordPortFailure;
   void ports.signedRequests.publishHandoff;
-  void ports.signedRequestPreparer.put;
+  void ports.signedRequestPreparer.sign;
 
   // @ts-expect-error UI confirmation and recovery controls remain outside.
   void ports.controller.dismissConfirmation;
-  // @ts-expect-error Cancellation commands use the shared runtime at the composition root.
+  // @ts-expect-error Cancellation has no request-cancellation capability.
   void ports.signedRequests.cancel;
-  // @ts-expect-error Cancellation signs only bodyless PUT.
+  // @ts-expect-error Cancellation does not expose a generic signer.
   void ports.signedRequestPreparer.json;
 }
 
 function checkJobProviderSelectionPorts(
   ports: JobProviderSelectionCoordinatorPorts
 ): void {
+  const readRun: ProviderReadRun = ports.signedRequests.beginRead();
+  const updateRun: ProviderUpdateRun = ports.signedRequests.beginUpdate();
+  const readOwner: "job-provider-selection-read" = readRun.owner;
+  const updateOwner: "job-provider-selection-update" = updateRun.owner;
+  void readOwner;
+  void updateOwner;
+  // @ts-expect-error Provider read cannot begin an arbitrary owner.
+  ports.signedRequests.beginRead("job-create");
+  void checkProviderSignedRequests;
   void ports.controller.beginRead;
   void ports.controller.confirmPreview;
   void ports.signedRequests.executeRead;
-  void ports.signedRequests.publishSettlement;
-  void ports.signedRequestPreparer.get;
-  void ports.signedRequestPreparer.json;
+  void ports.signedRequests.publishUpdateSettlement;
+  void ports.signedRequestPreparer.signRead;
+  void ports.signedRequestPreparer.signUpdate;
 
   // @ts-expect-error Edit policy remains outside the coordinator.
   void ports.controller.beginEdit;
   // @ts-expect-error Provider selection does not cancel requests directly.
   void ports.signedRequests.cancel;
-  // @ts-expect-error Provider selection does not sign bodyless PUT.
+  // @ts-expect-error Provider selection does not expose a generic signer.
   void ports.signedRequestPreparer.put;
 }
 

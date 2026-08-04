@@ -13,9 +13,9 @@ describe("request-preparation ownership", () => {
     expect(workspace).toContain("createSignedRequestPreparer");
     expect(workspace).not.toContain("prepareJobCreateAttempt");
     expect(jobCreateCoordinator).toContain("prepareJobCreateAttempt");
-    expect(jobCreateCoordinator).toContain("signedRequestPreparer.json");
-    expect(providerSelectionCoordinator).toContain("signedRequestPreparer.get");
-    expect(providerSelectionCoordinator).toContain("signedRequestPreparer.json");
+    expect(jobCreateCoordinator).toContain("signedRequestPreparer.sign");
+    expect(providerSelectionCoordinator).toContain("signedRequestPreparer.signRead");
+    expect(providerSelectionCoordinator).toContain("signedRequestPreparer.signUpdate");
     for (const obsolete of [
       "requireSignedRequestCorrelation",
       "prepareJobCreateContext",
