@@ -12,18 +12,13 @@ describe("request-preparation ownership", () => {
   it("keeps preparation behind narrow adapters", () => {
     expect(workspace).toContain("createSignedRequestPreparer");
     expect(workspace).not.toContain("prepareJobCreateAttempt");
-    expect(workspace).not.toContain("prepareSignedJobCreate");
     expect(jobCreateCoordinator).toContain("prepareJobCreateAttempt");
-    expect(jobCreateCoordinator).toContain("prepareSignedJobCreate");
+    expect(jobCreateCoordinator).toContain("signedRequestPreparer.json");
     expect(providerSelectionCoordinator).toContain("signedRequestPreparer.get");
     expect(providerSelectionCoordinator).toContain("signedRequestPreparer.json");
     for (const obsolete of [
-      "buildSignedBodylessContext",
-      "buildSignedJsonBodyContext",
-      "buildSigningMaterialContext",
       "requireSignedRequestCorrelation",
       "prepareJobCreateContext",
-      "buildSignedJobCreateContext",
       "requireRfc9421SignedRequest",
       "assertSignedRequestApiOrigin"
     ]) expect(workspace).not.toContain(obsolete);

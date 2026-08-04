@@ -1,5 +1,4 @@
-import type { SignedBodylessContext } from "./signed-request-preparation";
-export type { SignedBodylessContext } from "./signed-request-preparation";
+import type { Rfc9421SignedRequest } from "../../auth/rfc9421-signing";
 import {
   createDeveloperRequestLedgerController,
   type DeveloperRequestHistoryEntry
@@ -32,21 +31,22 @@ export type SignedReadFailurePhase =
 export type SignedReadOptions<
   Owner extends ReadDeveloperOwner,
   Result
-> = {
+> = Readonly<{
   request: SignedRequestRun<Owner>;
-  prepare: () => Promise<SignedBodylessContext<"GET">>;
+  renderSecrets: readonly string[];
+  prepare: () => Promise<Rfc9421SignedRequest<"GET", undefined>>;
   invoke: (
-    signed: SignedBodylessContext<"GET">,
+    signedRequest: Rfc9421SignedRequest<"GET", undefined>,
     signal: AbortSignal
   ) => Promise<Result>;
   sensitiveQueryNames?: readonly string[];
   accept: (
     result: Result,
-    signed: SignedBodylessContext<"GET">
+    renderSecrets: readonly string[]
   ) => Pick<DeveloperSnapshot, "outcome">;
   ownsRequest?: () => boolean;
   fail: (phase: SignedReadFailurePhase, error: unknown) => void;
-};
+}>;
 
 export type SignedRequestRuntime = Readonly<{
   begin: <Owner extends SignedRequestOwner>(
@@ -147,6 +147,7 @@ export function createSignedRequestRuntime(
     Result
   >({
     request,
+    renderSecrets,
     prepare,
     invoke,
     sensitiveQueryNames = [],
@@ -154,29 +155,30 @@ export function createSignedRequestRuntime(
     ownsRequest,
     fail
   }: SignedReadOptions<Owner, Result>): Promise<void> {
+    const evidenceSecrets = Object.freeze([...renderSecrets]);
     const requestIsCurrent = () =>
       isCurrent(request) && (ownsRequest?.() ?? true);
     let failureContext: ReadFailureContext | null = null;
     try {
-      const signed = await prepare();
+      const signedRequest = await prepare();
       if (!requestIsCurrent()) return;
       const requestSnapshot = developerRequestSnapshot({
         owner: request.owner,
-        method: signed.signedRequest.method,
-        url: signed.signedRequest.url,
-        headers: signed.signedRequest.headers,
-        secrets: signed.renderSecrets,
+        method: signedRequest.method,
+        url: signedRequest.url,
+        headers: signedRequest.headers,
+        secrets: evidenceSecrets,
         sensitiveQueryNames
       });
       if (!publishHandoff(requestSnapshot, request)) return;
       failureContext = { snapshot: requestSnapshot, phase: "port" };
-      const result = await invoke(signed, request.lease.signal);
+      const result = await invoke(signedRequest, request.lease.signal);
       failureContext = {
         snapshot: requestSnapshot,
         phase: "response-processing"
       };
       if (!requestIsCurrent()) return;
-      const outcome = accept(result, signed);
+      const outcome = accept(result, evidenceSecrets);
       publishSettlement({ ...requestSnapshot, ...outcome }, request);
     } catch (error) {
       if (!requestIsCurrent()) return;

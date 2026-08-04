@@ -1,7 +1,6 @@
 import type { AnalysisKindListResult } from "../../api/analysis-kind-list";
 import type { AnalysisProviderListResult } from "../../api/analysis-provider-list";
 import type { AuthenticationVerificationResult } from "../../api/authentication-verification";
-import { encodeQueryComponent } from "../../protocol/query-component";
 import type { JobAnalysisResultListResult } from "../../api/job-analysis-result-list";
 import type { JobAnalysisResultReadResult } from "../../api/job-analysis-result-read";
 import type { JobCancellationResult } from "../../api/job-cancellation";
@@ -20,7 +19,6 @@ import {
   type ProblemResponseEvidence
 } from "../../api/problem-response";
 
-import type { PreparedJobCreateAttempt } from "./job-create-workflow";
 import type { ReadRejection } from "./read-update";
 import type {
   SignedReadRequestOwner,
@@ -221,38 +219,6 @@ export function freezeDeveloperSnapshot<Owner extends SignedRequestOwner>(
     headers: Object.freeze({ ...snapshot.headers }),
     ...(outcome === undefined ? {} : { outcome })
   });
-}
-
-export function jobCreateRenderSecrets({
-  signingSecrets,
-  attempt
-}: {
-  signingSecrets: readonly string[];
-  attempt: PreparedJobCreateAttempt;
-}): string[] {
-  return [
-    ...signingSecrets,
-    ...[
-      attempt.draft.identity.jobRef,
-      attempt.draft.identity.operationRef,
-      attempt.projectRef,
-      attempt.draft.analysisKindRef
-    ].filter(isHighSignalIdentifierSecret)
-  ];
-}
-
-export function jobListRenderSecrets(projectRef: string): string[] {
-  if (!isHighSignalIdentifierSecret(projectRef)) {
-    return [];
-  }
-  return [projectRef, encodeQueryComponent(projectRef)];
-}
-
-export function paginationRenderSecrets(
-  scopeSecrets: readonly string[],
-  cursor: string | undefined
-): string[] {
-  return cursor === undefined ? [...scopeSecrets] : [...scopeSecrets, cursor];
 }
 
 export function developerSnapshotFromReadFailure({
@@ -544,8 +510,4 @@ function developerResponseOutcome(
         : { contractIssues: response.contractIssues })
     }
   };
-}
-
-function isHighSignalIdentifierSecret(value: string): boolean {
-  return value.length >= 8 || /^[A-Za-z][A-Za-z0-9_-]*:.+$/.test(value);
 }

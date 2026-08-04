@@ -38,7 +38,6 @@ import {
 } from "../../../src/features/workspace/job-create-workflow";
 import type { ProjectRequestScope } from "../../../src/features/workspace/project-request-scope";
 import type {
-  SignedJsonContext,
   SignedRequestPreparer
 } from "../../../src/features/workspace/signed-request-preparation";
 import { createSignedRequestPreparer } from "../../../src/features/workspace/signed-request-preparation";
@@ -123,20 +122,17 @@ function committedResult(
 
 function signedContext(
   input: Parameters<SignedRequestPreparer["json"]>[0]
-): SignedJsonContext<"POST"> {
+): Rfc9421SignedRequest<"POST", string> {
   return {
-    signedRequest: {
-      method: "POST",
-      url: input.url,
-      headers: {
-        "Content-Type": "application/json",
-        "Signature-Input": "[signed]",
-        Signature: "[signed]"
-      },
-      body: input.body
-    } as unknown as Rfc9421SignedRequest<"POST", string>,
-    renderSecrets: [input.credential.credentialId, input.body]
-  };
+    method: "POST",
+    url: input.url,
+    headers: {
+      "Content-Type": "application/json",
+      "Signature-Input": "[signed]",
+      Signature: "[signed]"
+    },
+    body: input.body
+  } as unknown as Rfc9421SignedRequest<"POST", string>;
 }
 
 function requestPreparer() {
@@ -478,7 +474,7 @@ describe("Job-create coordinator", () => {
     "analysis-kind"
   ] as const)("rejects changed %s authority before handoff", async (change) => {
     const test = setup();
-    const signing = deferred<SignedJsonContext<"POST">>();
+    const signing = deferred<Rfc9421SignedRequest<"POST", string>>();
     test.preparer.json.mockImplementation(() => signing.promise);
     const operation = test.coordinator.submitInitial(test.admission());
     await vi.waitFor(() => expect(test.preparer.json).toHaveBeenCalledOnce());
@@ -512,7 +508,7 @@ describe("Job-create coordinator", () => {
 
   it("does not hand off a canceled deferred signing result", async () => {
     const test = setup();
-    const signing = deferred<SignedJsonContext<"POST">>();
+    const signing = deferred<Rfc9421SignedRequest<"POST", string>>();
     test.preparer.json.mockImplementation(() => signing.promise);
     const operation = test.coordinator.submitInitial(test.admission());
     await vi.waitFor(() => expect(test.preparer.json).toHaveBeenCalledOnce());

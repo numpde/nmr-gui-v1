@@ -14,10 +14,9 @@ import {
   developerSnapshotText,
   developerRequestSnapshot,
   freezeDeveloperSnapshot,
-  jobListRenderSecrets,
-  paginationRenderSecrets,
   type ReadDeveloperSnapshot
 } from "../../../src/features/workspace/developer-request-evidence";
+import { jobListRenderSecrets, paginationRenderSecrets } from "../../../src/features/workspace/developer-request-secrets";
 
 const REQUEST: ReadDeveloperSnapshot = developerRequestSnapshot({
   owner: "job-list",

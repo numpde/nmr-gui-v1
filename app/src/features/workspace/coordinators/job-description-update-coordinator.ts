@@ -19,6 +19,7 @@ import {
   developerSnapshotFromJobDescriptionUpdateResult,
   freezeDeveloperSnapshot
 } from "../developer-request-evidence";
+import { jsonRequestRenderSecrets } from "../developer-request-secrets";
 import {
   jobDescriptionUpdateMatchesTarget,
   type JobDescriptionUpdateController,
@@ -30,10 +31,7 @@ import {
   type JobRequestScope
 } from "../job-request-scope";
 import type { SelectedJob, SelectedJobState } from "../selected-job-state";
-import type {
-  SignedJsonContext,
-  SignedRequestPreparer
-} from "../signed-request-preparation";
+import type { SignedRequestPreparer } from "../signed-request-preparation";
 import type { SignedRequestRuntime } from "../signed-request-runtime";
 
 type DescriptionUpdateRequestRuntime = Pick<
@@ -163,19 +161,23 @@ export function createJobDescriptionUpdateCoordinator(
 
     const request = signedRequests.begin("job-description-update");
     try {
-      let signed: SignedJsonContext<"PATCH">;
+      const url = buildJobDescriptionUpdateUrl(admission.apiClient, {
+        jobRef: admission.scope.jobRef
+      });
+      const body = buildUnsignedJobDescriptionUpdateBody({ description });
+      const renderSecrets = jsonRequestRenderSecrets(
+        admission.credential.credentialId,
+        [admission.scope.jobRef, description],
+        body
+      );
+      let signedRequest;
       try {
-        const url = buildJobDescriptionUpdateUrl(admission.apiClient, {
-          jobRef: admission.scope.jobRef
-        });
-        const body = buildUnsignedJobDescriptionUpdateBody({ description });
-        signed = await signedRequestPreparer.json({
+        signedRequest = await signedRequestPreparer.json({
           method: "PATCH",
           credential: admission.credential,
           url,
           body,
-          expectedApiOrigin: admission.scope.apiOrigin,
-          scopeSecrets: [admission.scope.jobRef, description]
+          expectedApiOrigin: admission.scope.apiOrigin
         });
       } catch (error) {
         if (!signedRequests.isCurrent(request)) return NO_CONSEQUENCE;
@@ -206,10 +208,10 @@ export function createJobDescriptionUpdateCoordinator(
 
       const requestSnapshot = developerRequestSnapshot({
         owner: request.lease.owner,
-        method: signed.signedRequest.method,
-        url: signed.signedRequest.url,
-        headers: signed.signedRequest.headers,
-        secrets: signed.renderSecrets
+        method: signedRequest.method,
+        url: signedRequest.url,
+        headers: signedRequest.headers,
+        secrets: renderSecrets
       });
       const running = controller.recordHandoff(preparing);
       if (running === undefined) {
@@ -223,7 +225,7 @@ export function createJobDescriptionUpdateCoordinator(
       let result: JobDescriptionUpdateResult;
       try {
         result = await runJobDescriptionUpdate({
-          signedRequest: signed.signedRequest,
+          signedRequest,
           expectedApiOrigin: admission.scope.apiOrigin,
           expectedJob: admission.selectedJob.snapshot,
           signal: request.lease.signal
@@ -245,7 +247,7 @@ export function createJobDescriptionUpdateCoordinator(
               cause: "port-failure",
               message: redactText(
                 PORT_FAILURE_MESSAGE,
-                signed.renderSecrets
+                renderSecrets
               )
             }
           }),
@@ -257,7 +259,7 @@ export function createJobDescriptionUpdateCoordinator(
 
       const settled = controller.recordResult(
         running,
-        settlementEvidence(result, signed.renderSecrets)
+        settlementEvidence(result, renderSecrets)
       );
       if (settled === undefined) {
         throw new Error("Description settlement lost its active request.");
@@ -266,7 +268,7 @@ export function createJobDescriptionUpdateCoordinator(
         ...requestSnapshot,
         ...developerSnapshotFromJobDescriptionUpdateResult(
           result,
-          signed.renderSecrets
+          renderSecrets
         )
       });
       if (!signedRequests.publishSettlement(settledSnapshot, request)) {
