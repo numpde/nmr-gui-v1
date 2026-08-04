@@ -9,6 +9,7 @@ const workspaceRoot = "app/src/features/workspace";
 const nmrWorkspace = `${workspaceRoot}/NmrWorkspace.tsx`;
 const requestLifetime = `${workspaceRoot}/request-lifetime.ts`;
 const contextTransition = `${workspaceRoot}/workspace-context-transition.ts`;
+const contextTransitionExecutor = `${workspaceRoot}/workspace-context-transition-executor.ts`;
 const credentialImportRuntime = `${workspaceRoot}/credential-import-runtime.ts`;
 const tabLocalRecoveryGuard = `${workspaceRoot}/use-tab-local-recovery-guard.ts`;
 const coordinatorRoot = `${workspaceRoot}/coordinators`;
@@ -1001,6 +1002,120 @@ describe("workspace architecture", () => {
       const argument = call.node.arguments[0];
       if (argument !== undefined && ts.isArrayLiteralExpression(argument)) {
         violations.push(`${call.owner}:${call.line} passes an owner array directly to cancelMany`);
+      }
+    }
+    expectNoViolations(violations);
+  });
+
+  it("moves transition execution to the workspace-context-transition-executor", () => {
+    const violations: string[] = [];
+    const importers = importOwners(moduleStem(contextTransitionExecutor));
+    for (const importer of importers) {
+      if (importer !== nmrWorkspace) {
+        violations.push(`${importer} runtime-imports workspace-context-transition-executor`);
+      }
+    }
+    if (!existsSync(repoPath(contextTransitionExecutor))) {
+      violations.push(`${contextTransitionExecutor} does not exist`);
+    }
+    expectNoViolations(violations);
+  });
+
+  it("keeps workspace-context-transition planning pure", () => {
+    const violations: string[] = [];
+    const source = sourceFile(contextTransition);
+    const sourceText = readFileSync(repoPath(contextTransition), "utf8");
+    const forbiddenRuntimeImports = [
+      /workspace-ports$/,
+      /signed-request-runtime$/,
+      /signed-request-preparation$/,
+      /WorkspaceProjection$/,
+      /use-.*-controller$/,
+      /-controller$/,
+      /NmrWorkspace$/
+    ];
+    for (const edge of resolvedLocalImports(contextTransition)) {
+      if (edge.target === null || edge.typeOnly) continue;
+      if (pathMatchesAny(edge.target, forbiddenRuntimeImports)) {
+        violations.push(importViolation(edge, "workspace-context-transition must remain pure"));
+      }
+    }
+    if (!/export type WorkspaceContextTransition =/.test(sourceText)) {
+      violations.push(`${contextTransition} no longer exports WorkspaceContextTransition`);
+    }
+    if (!/export const REQUEST_TRANSITION_MATRIX/.test(sourceText)) {
+      violations.push(`${contextTransition} no longer exports REQUEST_TRANSITION_MATRIX`);
+    }
+    if (!/export const FEATURE_EFFECT_MATRIX/.test(sourceText)) {
+      violations.push(`${contextTransition} no longer exports FEATURE_EFFECT_MATRIX`);
+    }
+    if (!/satisfies Readonly<Record<WorkspaceContextTransition, Readonly<Record<SignedRequestOwner, TransitionEffect>>>/.test(sourceText)) {
+      violations.push(`${contextTransition} missing exhaustive request-matrix proof`);
+    }
+    if (!/satisfies Readonly<Record<WorkspaceContextTransition, Readonly<Record<WorkspaceFeatureRef, TransitionEffect>>>/.test(sourceText)) {
+      violations.push(`${contextTransition} missing exhaustive feature-matrix proof`);
+    }
+    const hasTransitionTypeAssertion = Object.values(
+      source.statements
+    ).some((statement) =>
+      ts.isTypeAliasDeclaration(statement) &&
+      statement.name.text === "WorkspaceContextTransition"
+    );
+    if (!hasTransitionTypeAssertion) {
+      violations.push(`${contextTransition}: WorkspaceContextTransition must be a literal union`);
+    }
+    expectNoViolations(violations);
+  });
+
+  it("assigns transition execution and context resets to the transition executor", () => {
+    const violations: string[] = [];
+    const transitionExternalOwners = new Set<string>([
+      contextTransitionExecutor,
+      ...controllerFiles(),
+      ...controllerBindingFiles()
+    ]);
+    const allowedTransitionResetNames = new Set(["reset", "resetForContext"]);
+
+    for (const owner of productionFiles()) {
+      if (transitionExternalOwners.has(owner)) continue;
+      const source = sourceFile(owner);
+      const imports = importedNames(owner);
+      const visit = (node: ts.Node): void => {
+        if (ts.isCallExpression(node)) {
+          const name = calledName(node.expression, imports);
+          if (name !== null && allowedTransitionResetNames.has(name)) {
+            violations.push(`${owner}:${lineOf(source, node)} calls ${name}; transition reset/cancel authority must stay in executor`);
+            return;
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(source);
+    }
+
+    for (const owner of productionFiles()) {
+      if (owner === contextTransitionExecutor) continue;
+      const source = sourceFile(owner);
+      const imports = importedNames(owner);
+      const visit = (node: ts.Node): void => {
+        if (ts.isCallExpression(node)) {
+          const name = calledName(node.expression, imports);
+          if (name === "cancelMany") {
+            violations.push(`${owner}:${lineOf(source, node)} calls cancelMany outside executor`);
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(source);
+    }
+
+    if (!existsSync(repoPath(contextTransitionExecutor))) {
+      violations.push(`${contextTransitionExecutor} does not exist`);
+    }
+
+    for (const call of callExpressionOwnership(new Set(["cancelMany"]))) {
+      if (call.owner !== contextTransitionExecutor && call.owner !== requestLifetime) {
+        violations.push(`${call.owner}:${call.line} calls cancelMany`);
       }
     }
     expectNoViolations(violations);

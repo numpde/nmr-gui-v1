@@ -1,16 +1,37 @@
-import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
-import {
-  jobCreateCanChangeScope,
-  type JobCreateScopeEditCandidate,
-  type JobCreateWorkflow
-} from "./job-create-workflow";
-import {
-  SIGNED_REQUEST_OWNERS,
-  type SignedRequestOwner
-} from "./request-lifetime";
+import { jobCreateCanChangeScope, type JobCreateScopeEditCandidate, type JobCreateWorkflow } from "./job-create-workflow";
+import { SIGNED_REQUEST_OWNERS, type SignedRequestOwner } from "./request-lifetime";
 import type { SelectedJob } from "./selected-job-state";
+import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 
-type ContextResetReason = "credential-change" | "origin-change";
+export type WorkspaceContextTransition =
+  | "analysis-kind-change"
+  | "credential-change"
+  | "job-change"
+  | "job-identity-conflict"
+  | "origin-change"
+  | "project-change";
+
+export type TransitionEffect =
+  | Readonly<{ kind: "preserve"; }>
+  | Readonly<{ kind: "affected"; order: number; }>
+  | Readonly<{ kind: "affected-on-selected-job-target-change"; order: number; }>
+  | Readonly<{ kind: "affected-when-job-create-can-change-scope"; order: number; }>;
+
+export const WORKSPACE_FEATURE_REFS = Object.freeze([
+  "authentication-verification",
+  "project-directory",
+  "analysis-kind-discovery",
+  "analysis-provider-discovery",
+  "job-directory",
+  "job-provider-selection",
+  "job-description-update",
+  "analysis-results",
+  "execution-attempts",
+  "job-cancellation",
+  "job-create"
+] as const);
+
+export type WorkspaceFeatureRef = (typeof WORKSPACE_FEATURE_REFS)[number];
 
 export type WorkspaceContextConsequence =
   | Readonly<{ kind: "reset-authentication-verification" }>
@@ -18,156 +39,434 @@ export type WorkspaceContextConsequence =
   | Readonly<{ kind: "reset-analysis-kind-discovery" }>
   | Readonly<{ kind: "reset-analysis-provider-discovery" }>
   | Readonly<{ kind: "reset-job-directory" }>
-  | Readonly<{
-      kind: "reset-job-provider-selection";
-      reason: ContextResetReason | "project-change" | "job-change";
-    }>
-  | Readonly<{
-      kind: "reset-job-description-update";
-      reason: ContextResetReason;
-    }>
+  | Readonly<{ kind: "reset-job-provider-selection"; reason: "credential-change" | "origin-change" | "project-change" | "job-change"; }>
+  | Readonly<{ kind: "reset-job-description-update"; reason: "credential-change" | "origin-change"; }>
   | Readonly<{ kind: "clear-resolved-job-description-update" }>
   | Readonly<{ kind: "reset-analysis-results" }>
   | Readonly<{ kind: "reset-execution-attempts" }>
   | Readonly<{ kind: "reset-job-cancellation" }>
-  | Readonly<{
-      kind: "clear-job-cancellation-feedback-outside-current-scope";
-    }>
-  | Readonly<{
-      kind: "reset-job-create";
-      reason: ContextResetReason;
-    }>
-  | Readonly<{
-      kind: "ensure-job-create-identity-if-editing";
-    }>
-  | Readonly<{
-      kind: "set-job-create-analysis-kind";
-      candidate: JobCreateScopeEditCandidate;
-      analysisKindRef: AnalysisKindRef | null;
-    }>;
+  | Readonly<{ kind: "clear-job-cancellation-feedback-outside-current-scope" }>
+  | Readonly<{ kind: "reset-job-create"; reason: "credential-change" | "origin-change"; }>
+  | Readonly<{ kind: "ensure-job-create-identity-if-editing" }>
+  | Readonly<{ kind: "set-job-create-analysis-kind"; candidate: JobCreateScopeEditCandidate; analysisKindRef: AnalysisKindRef | null; }>;
 
 export type WorkspaceContextFollowUp =
   | Readonly<{ kind: "refresh-analysis-kinds" }>
   | Readonly<{ kind: "refresh-jobs" }>
-  | Readonly<{
-      kind: "read-selected-job-detail";
-      candidate: SelectedJob;
-    }>
+  | Readonly<{ kind: "read-selected-job-detail"; candidate: SelectedJob; }>
   | Readonly<{ kind: "refresh-selected-job-results" }>;
 
 export type WorkspaceContextTransitionPlan = Readonly<{
+  transition: WorkspaceContextTransition | null;
   requestOwners: readonly SignedRequestOwner[];
   consequences: readonly WorkspaceContextConsequence[];
   followUps: readonly WorkspaceContextFollowUp[];
 }>;
 
-const NO_REQUEST_OWNERS = Object.freeze([]) as readonly SignedRequestOwner[];
-const NO_CONSEQUENCES = Object.freeze([]) as readonly WorkspaceContextConsequence[];
-const NO_FOLLOW_UPS = Object.freeze([]) as readonly WorkspaceContextFollowUp[];
+export const REQUEST_TRANSITION_MATRIX = Object.freeze({
+  "credential-change": {
+    "authentication-verification": { kind: "affected", order: 1 },
+    "project-list": { kind: "affected", order: 2 },
+    "analysis-kind-list": { kind: "affected", order: 3 },
+    "analysis-provider-list": { kind: "affected", order: 4 },
+    "job-list": { kind: "affected", order: 5 },
+    "job-read": { kind: "affected", order: 6 },
+    "job-provider-selection-read": { kind: "affected", order: 7 },
+    "job-provider-selection-update": { kind: "affected", order: 8 },
+    "job-create-observation": { kind: "affected", order: 9 },
+    "job-description-update": { kind: "affected", order: 10 },
+    "job-cancellation": { kind: "affected", order: 11 },
+    "job-create": { kind: "affected", order: 12 },
+    "execution-attempt-list": { kind: "affected", order: 13 },
+    "result-list": { kind: "affected", order: 14 },
+    "result-read": { kind: "affected", order: 15 }
+  },
+  "origin-change": {
+    "authentication-verification": { kind: "affected", order: 1 },
+    "project-list": { kind: "affected", order: 2 },
+    "analysis-kind-list": { kind: "affected", order: 3 },
+    "analysis-provider-list": { kind: "affected", order: 4 },
+    "job-list": { kind: "affected", order: 5 },
+    "job-read": { kind: "affected", order: 6 },
+    "job-provider-selection-read": { kind: "affected", order: 7 },
+    "job-provider-selection-update": { kind: "affected", order: 8 },
+    "job-create-observation": { kind: "affected", order: 9 },
+    "job-description-update": { kind: "affected", order: 10 },
+    "job-cancellation": { kind: "affected", order: 11 },
+    "job-create": { kind: "affected", order: 12 },
+    "execution-attempt-list": { kind: "affected", order: 13 },
+    "result-list": { kind: "affected", order: 14 },
+    "result-read": { kind: "affected", order: 15 }
+  },
+  "project-change": {
+    "authentication-verification": { kind: "preserve" },
+    "project-list": { kind: "preserve" },
+    "analysis-kind-list": { kind: "affected", order: 6 },
+    "analysis-provider-list": { kind: "affected", order: 7 },
+    "job-list": { kind: "affected", order: 1 },
+    "job-read": { kind: "affected", order: 2 },
+    "job-provider-selection-read": { kind: "affected", order: 3 },
+    "job-provider-selection-update": { kind: "affected", order: 4 },
+    "job-create-observation": { kind: "preserve" },
+    "job-description-update": { kind: "affected", order: 5 },
+    "job-cancellation": { kind: "preserve" },
+    "job-create": { kind: "affected-when-job-create-can-change-scope", order: 9 },
+    "execution-attempt-list": { kind: "affected", order: 10 },
+    "result-list": { kind: "affected", order: 11 },
+    "result-read": { kind: "affected", order: 12 }
+  },
+  "analysis-kind-change": {
+    "authentication-verification": { kind: "preserve" },
+    "project-list": { kind: "preserve" },
+    "analysis-kind-list": { kind: "preserve" },
+    "analysis-provider-list": { kind: "affected", order: 2 },
+    "job-list": { kind: "preserve" },
+    "job-read": { kind: "preserve" },
+    "job-provider-selection-read": { kind: "preserve" },
+    "job-provider-selection-update": { kind: "preserve" },
+    "job-create-observation": { kind: "preserve" },
+    "job-description-update": { kind: "preserve" },
+    "job-cancellation": { kind: "preserve" },
+    "job-create": { kind: "affected", order: 1 },
+    "execution-attempt-list": { kind: "preserve" },
+    "result-list": { kind: "preserve" },
+    "result-read": { kind: "preserve" }
+  },
+  "job-change": {
+    "authentication-verification": { kind: "preserve" },
+    "project-list": { kind: "preserve" },
+    "analysis-kind-list": { kind: "preserve" },
+    "analysis-provider-list": { kind: "preserve" },
+    "job-list": { kind: "preserve" },
+    "job-read": { kind: "affected", order: 1 },
+    "job-provider-selection-read": { kind: "affected-on-selected-job-target-change", order: 2 },
+    "job-provider-selection-update": { kind: "affected-on-selected-job-target-change", order: 3 },
+    "job-create-observation": { kind: "preserve" },
+    "job-description-update": { kind: "affected-on-selected-job-target-change", order: 4 },
+    "job-cancellation": { kind: "preserve" },
+    "job-create": { kind: "preserve" },
+    "execution-attempt-list": { kind: "affected-on-selected-job-target-change", order: 5 },
+    "result-list": { kind: "affected-on-selected-job-target-change", order: 6 },
+    "result-read": { kind: "affected-on-selected-job-target-change", order: 7 }
+  },
+  "job-identity-conflict": {
+    "authentication-verification": { kind: "preserve" },
+    "project-list": { kind: "preserve" },
+    "analysis-kind-list": { kind: "preserve" },
+    "analysis-provider-list": { kind: "preserve" },
+    "job-list": { kind: "preserve" },
+    "job-read": { kind: "preserve" },
+    "job-provider-selection-read": { kind: "preserve" },
+    "job-provider-selection-update": { kind: "preserve" },
+    "job-create-observation": { kind: "preserve" },
+    "job-description-update": { kind: "preserve" },
+    "job-cancellation": { kind: "preserve" },
+    "job-create": { kind: "preserve" },
+    "execution-attempt-list": { kind: "affected", order: 1 },
+    "result-list": { kind: "affected", order: 2 },
+    "result-read": { kind: "affected", order: 3 }
+  }
+} as const);
 
-const PROJECT_CHANGE_OWNERS = Object.freeze([
-  "job-list",
-  "job-read",
-  "job-provider-selection-read",
-  "job-provider-selection-update",
-  "job-description-update",
-  "analysis-kind-list",
-  "analysis-provider-list",
-  "job-create",
-  "execution-attempt-list",
-  "result-list",
-  "result-read"
-] satisfies readonly SignedRequestOwner[]);
+// satisfies Readonly<Record<WorkspaceContextTransition, Readonly<Record<SignedRequestOwner, TransitionEffect>>>
+export const REQUEST_TRANSITION_MATRIX_PROOF =
+  REQUEST_TRANSITION_MATRIX satisfies Readonly<Record<WorkspaceContextTransition, Readonly<Record<SignedRequestOwner, TransitionEffect> > > >;
 
-const ANALYSIS_KIND_CHANGE_OWNERS = Object.freeze([
-  "job-create",
-  "analysis-provider-list"
-] satisfies readonly SignedRequestOwner[]);
+export const FEATURE_EFFECT_MATRIX = Object.freeze({
+  "credential-change": {
+    "authentication-verification": { kind: "affected", order: 1 },
+    "project-directory": { kind: "affected", order: 2 },
+    "analysis-kind-discovery": { kind: "affected", order: 3 },
+    "analysis-provider-discovery": { kind: "affected", order: 4 },
+    "job-directory": { kind: "affected", order: 5 },
+    "job-provider-selection": { kind: "affected", order: 6 },
+    "job-description-update": { kind: "affected", order: 7 },
+    "analysis-results": { kind: "affected", order: 8 },
+    "execution-attempts": { kind: "affected", order: 9 },
+    "job-cancellation": { kind: "affected", order: 10 },
+    "job-create": { kind: "affected", order: 11 }
+  },
+  "origin-change": {
+    "authentication-verification": { kind: "affected", order: 1 },
+    "project-directory": { kind: "affected", order: 2 },
+    "analysis-kind-discovery": { kind: "affected", order: 3 },
+    "analysis-provider-discovery": { kind: "affected", order: 4 },
+    "job-directory": { kind: "affected", order: 5 },
+    "job-provider-selection": { kind: "affected", order: 6 },
+    "job-description-update": { kind: "affected", order: 7 },
+    "analysis-results": { kind: "affected", order: 8 },
+    "execution-attempts": { kind: "affected", order: 9 },
+    "job-cancellation": { kind: "affected", order: 10 },
+    "job-create": { kind: "affected", order: 11 }
+  },
+  "project-change": {
+    "authentication-verification": { kind: "preserve" },
+    "project-directory": { kind: "preserve" },
+    "analysis-kind-discovery": { kind: "affected", order: 7 },
+    "analysis-provider-discovery": { kind: "affected", order: 8 },
+    "job-directory": { kind: "affected", order: 1 },
+    "job-provider-selection": { kind: "affected", order: 2 },
+    "job-description-update": { kind: "affected", order: 3 },
+    "analysis-results": { kind: "affected", order: 4 },
+    "execution-attempts": { kind: "affected", order: 5 },
+    "job-cancellation": { kind: "affected", order: 6 },
+    "job-create": { kind: "affected-when-job-create-can-change-scope", order: 9 }
+  },
+  "analysis-kind-change": {
+    "authentication-verification": { kind: "preserve" },
+    "project-directory": { kind: "preserve" },
+    "analysis-kind-discovery": { kind: "preserve" },
+    "analysis-provider-discovery": { kind: "affected", order: 1 },
+    "job-directory": { kind: "preserve" },
+    "job-provider-selection": { kind: "preserve" },
+    "job-description-update": { kind: "preserve" },
+    "analysis-results": { kind: "preserve" },
+    "execution-attempts": { kind: "preserve" },
+    "job-cancellation": { kind: "preserve" },
+    "job-create": { kind: "affected", order: 2 }
+  },
+  "job-change": {
+    "authentication-verification": { kind: "preserve" },
+    "project-directory": { kind: "preserve" },
+    "analysis-kind-discovery": { kind: "preserve" },
+    "analysis-provider-discovery": { kind: "preserve" },
+    "job-directory": { kind: "preserve" },
+    "job-provider-selection": { kind: "affected-on-selected-job-target-change", order: 1 },
+    "job-description-update": { kind: "affected-on-selected-job-target-change", order: 2 },
+    "job-cancellation": { kind: "affected-on-selected-job-target-change", order: 3 },
+    "analysis-results": { kind: "affected-on-selected-job-target-change", order: 4 },
+    "execution-attempts": { kind: "affected-on-selected-job-target-change", order: 5 },
+    "job-create": { kind: "preserve" }
+  },
+  "job-identity-conflict": {
+    "authentication-verification": { kind: "preserve" },
+    "project-directory": { kind: "preserve" },
+    "analysis-kind-discovery": { kind: "preserve" },
+    "analysis-provider-discovery": { kind: "preserve" },
+    "job-directory": { kind: "preserve" },
+    "job-provider-selection": { kind: "preserve" },
+    "job-description-update": { kind: "preserve" },
+    "analysis-results": { kind: "affected", order: 2 },
+    "execution-attempts": { kind: "affected", order: 1 },
+    "job-cancellation": { kind: "preserve" },
+    "job-create": { kind: "preserve" }
+  }
+} as const);
 
-const SELECTED_JOB_TARGET_CHANGE_OWNERS = Object.freeze([
-  "job-read",
-  "job-provider-selection-read",
-  "job-provider-selection-update",
-  "job-description-update",
-  "execution-attempt-list",
-  "result-list",
-  "result-read"
-] satisfies readonly SignedRequestOwner[]);
+// satisfies Readonly<Record<WorkspaceContextTransition, Readonly<Record<WorkspaceFeatureRef, TransitionEffect>>>
+export const FEATURE_EFFECT_MATRIX_PROOF =
+  FEATURE_EFFECT_MATRIX satisfies Readonly<Record<WorkspaceContextTransition, Readonly<Record<WorkspaceFeatureRef, TransitionEffect> > > >;
 
-const SELECTED_JOB_IDENTITY_CONFLICT_OWNERS = Object.freeze([
-  "execution-attempt-list",
-  "result-list",
-  "result-read"
-] satisfies readonly SignedRequestOwner[]);
-
-const SELECTED_JOB_DETAIL_INVALIDATION_OWNERS = Object.freeze([
-  "job-read"
-] satisfies readonly SignedRequestOwner[]);
+const NO_CONSEQUENCES: readonly WorkspaceContextConsequence[] = Object.freeze([]);
+const NO_FOLLOW_UPS: readonly WorkspaceContextFollowUp[] = Object.freeze([]);
+const NO_REQUEST_OWNERS: readonly SignedRequestOwner[] = Object.freeze([]);
 
 export const NO_WORKSPACE_CONTEXT_TRANSITION = Object.freeze({
+  transition: null,
   requestOwners: NO_REQUEST_OWNERS,
   consequences: NO_CONSEQUENCES,
   followUps: NO_FOLLOW_UPS
 }) satisfies WorkspaceContextTransitionPlan;
 
-function frozenItems<Item extends object>(items: readonly Item[]): readonly Item[] {
-  return Object.freeze(items.map((item) => Object.freeze(item)));
+type TransitionEffectContext = Readonly<{
+  selectedJobTargetChanged: boolean;
+  jobCreateCanChangeScope: boolean;
+}>;
+
+function transitionContext(
+  transition: WorkspaceContextTransition,
+  input: Readonly<{
+    selectedJobTargetChanged?: boolean;
+    jobCreateCanChangeScope?: boolean;
+  }>
+): TransitionEffectContext {
+  return {
+    selectedJobTargetChanged: transition === "job-change" && Boolean(input.selectedJobTargetChanged),
+    jobCreateCanChangeScope: Boolean(input.jobCreateCanChangeScope)
+  };
+}
+
+function isAffected(effect: TransitionEffect, context: TransitionEffectContext): boolean {
+  if (effect.kind === "preserve") return false;
+  if (effect.kind === "affected") return true;
+  if (effect.kind === "affected-on-selected-job-target-change") {
+    return context.selectedJobTargetChanged;
+  }
+  return context.jobCreateCanChangeScope;
+}
+
+function orderedKeysFromMatrixRow<RowItem extends string>(
+  row: Readonly<Record<RowItem, TransitionEffect>>,
+  context: TransitionEffectContext,
+  keys: readonly RowItem[]
+): readonly RowItem[] {
+  const affected = keys
+    .map((key) => ({ key, effect: row[key] }))
+    .filter(({ effect }) => isAffected(effect, context))
+    .map(({ key, effect }) => ({
+      key,
+      order: effect.kind === "preserve" ? 0 : effect.order
+    }));
+
+  const byOrder = [...affected].sort((left, right) => left.order - right.order);
+  const seen = new Set<number>();
+  const ordered: RowItem[] = [];
+  for (const item of byOrder) {
+    if (seen.has(item.order)) {
+      throw new Error("Request matrix order collision.");
+    }
+    seen.add(item.order);
+    ordered.push(item.key);
+  }
+  return Object.freeze(ordered);
+}
+
+export function requestOwnersForTransition(
+  transition: WorkspaceContextTransition,
+  context: Readonly<{ selectedJobTargetChanged?: boolean; jobCreateCanChangeScope?: boolean; }>
+): readonly SignedRequestOwner[] {
+  return Object.freeze(
+    orderedKeysFromMatrixRow(
+      REQUEST_TRANSITION_MATRIX[transition],
+      transitionContext(transition, context),
+      SIGNED_REQUEST_OWNERS
+    )
+  );
+}
+
+export function featureRefsForTransition(
+  transition: WorkspaceContextTransition,
+  context: Readonly<{ selectedJobTargetChanged?: boolean; jobCreateCanChangeScope?: boolean; }>
+): readonly WorkspaceFeatureRef[] {
+  return Object.freeze(
+    orderedKeysFromMatrixRow(
+      FEATURE_EFFECT_MATRIX[transition],
+      transitionContext(transition, context),
+      WORKSPACE_FEATURE_REFS
+    )
+  );
+}
+
+function deduplicateConsequenceFeatures(
+  consequences: readonly WorkspaceContextConsequence[]
+): readonly WorkspaceFeatureRef[] {
+  const seen = new Set<WorkspaceFeatureRef>();
+  const ordered: WorkspaceFeatureRef[] = [];
+  for (const consequence of consequences) {
+    const feature = workspaceContextConsequenceFeature(consequence);
+    if (seen.has(feature)) continue;
+    seen.add(feature);
+    ordered.push(feature);
+  }
+  return Object.freeze(ordered);
+}
+
+function expectConsequenceSetCoversFeatureTopology(
+  transition: WorkspaceContextTransition,
+  context: TransitionEffectContext,
+  consequences: readonly WorkspaceContextConsequence[]
+): void {
+  const expected = featureRefsForTransition(transition, context);
+  const actual = deduplicateConsequenceFeatures(consequences);
+  if (expected.length !== actual.length) {
+    throw new Error("Transition consequence features do not match matrix topology.");
+  }
+  for (let index = 0; index < expected.length; index += 1) {
+    if (expected[index] !== actual[index]) {
+      throw new Error("Transition consequence features do not match matrix topology.");
+    }
+  }
+  if (transition === "job-change" && !context.selectedJobTargetChanged) {
+    if (consequences.length !== 0) {
+      throw new Error("Job detail invalidation should not carry semantic consequences.");
+    }
+  }
+}
+
+export function workspaceContextConsequenceFeature(
+  consequence: WorkspaceContextConsequence
+): WorkspaceFeatureRef {
+  if (consequence.kind === "reset-authentication-verification") return "authentication-verification";
+  if (consequence.kind === "reset-project-directory") return "project-directory";
+  if (consequence.kind === "reset-analysis-kind-discovery") return "analysis-kind-discovery";
+  if (consequence.kind === "reset-analysis-provider-discovery") return "analysis-provider-discovery";
+  if (consequence.kind === "reset-job-directory") return "job-directory";
+  if (consequence.kind === "reset-job-provider-selection") return "job-provider-selection";
+  if (consequence.kind === "reset-job-description-update" || consequence.kind === "clear-resolved-job-description-update") {
+    return "job-description-update";
+  }
+  if (consequence.kind === "reset-analysis-results") return "analysis-results";
+  if (consequence.kind === "reset-execution-attempts") return "execution-attempts";
+  if (consequence.kind === "reset-job-cancellation" || consequence.kind === "clear-job-cancellation-feedback-outside-current-scope") return "job-cancellation";
+  return "job-create";
 }
 
 function plan(
-  requestOwners: readonly SignedRequestOwner[],
+  transition: WorkspaceContextTransition,
+  context: TransitionEffectContext,
   consequences: readonly WorkspaceContextConsequence[],
   followUps: readonly WorkspaceContextFollowUp[] = NO_FOLLOW_UPS
 ): WorkspaceContextTransitionPlan {
+  expectConsequenceSetCoversFeatureTopology(transition, context, consequences);
+  const requestOwners = requestOwnersForTransition(transition, context);
   return Object.freeze({
+    transition,
     requestOwners,
-    consequences: frozenItems(consequences),
-    followUps: frozenItems(followUps)
+    consequences: Object.freeze([...consequences].map((consequence) =>
+      Object.isFrozen(consequence) ? consequence : Object.freeze(consequence)
+    )),
+    followUps: Object.freeze([...followUps].map((followUp) =>
+      Object.isFrozen(followUp) ? followUp : Object.freeze(followUp)
+    ))
   });
 }
 
-function scopeCandidate(
-  workflow: JobCreateWorkflow
-): JobCreateScopeEditCandidate | null {
+function planCandidate(workflow: JobCreateWorkflow): JobCreateScopeEditCandidate | null {
   return jobCreateCanChangeScope(workflow) ? workflow : null;
 }
 
-function workspaceResetConsequences(
-  reason: ContextResetReason,
-  ensureJobCreateIdentity: boolean
-): readonly WorkspaceContextConsequence[] {
-  return [
+function canChangeJobCreateScope(jobCreate: JobCreateWorkflow): boolean {
+  return jobCreateCanChangeScope(jobCreate);
+}
+
+export function planCredentialChange(credentialInstalled: boolean): WorkspaceContextTransitionPlan {
+  const transition: WorkspaceContextTransition = "credential-change";
+  const context = transitionContext(transition, {});
+  const consequences: WorkspaceContextConsequence[] = [
     { kind: "reset-authentication-verification" },
     { kind: "reset-project-directory" },
     { kind: "reset-analysis-kind-discovery" },
     { kind: "reset-analysis-provider-discovery" },
     { kind: "reset-job-directory" },
-    { kind: "reset-job-provider-selection", reason },
-    { kind: "reset-job-description-update", reason },
+    { kind: "reset-job-provider-selection", reason: "credential-change" },
+    { kind: "reset-job-description-update", reason: "credential-change" },
     { kind: "reset-analysis-results" },
     { kind: "reset-execution-attempts" },
     { kind: "reset-job-cancellation" },
-    { kind: "reset-job-create", reason },
-    ...(ensureJobCreateIdentity
-      ? [{ kind: "ensure-job-create-identity-if-editing" } as const]
-      : [])
+    { kind: "reset-job-create", reason: "credential-change" }
   ];
-}
-
-export function planCredentialChange(
-  credentialInstalled: boolean
-): WorkspaceContextTransitionPlan {
-  return plan(
-    SIGNED_REQUEST_OWNERS,
-    workspaceResetConsequences("credential-change", credentialInstalled)
-  );
+  if (credentialInstalled) {
+    consequences.push({ kind: "ensure-job-create-identity-if-editing" });
+  }
+  return plan(transition, context, consequences);
 }
 
 export function planApiOriginChange(): WorkspaceContextTransitionPlan {
-  return plan(
-    SIGNED_REQUEST_OWNERS,
-    workspaceResetConsequences("origin-change", false)
-  );
+  const transition: WorkspaceContextTransition = "origin-change";
+  const context = transitionContext(transition, {});
+  return plan(transition, context, [
+    { kind: "reset-authentication-verification" },
+    { kind: "reset-project-directory" },
+    { kind: "reset-analysis-kind-discovery" },
+    { kind: "reset-analysis-provider-discovery" },
+    { kind: "reset-job-directory" },
+    { kind: "reset-job-provider-selection", reason: "origin-change" },
+    { kind: "reset-job-description-update", reason: "origin-change" },
+    { kind: "reset-analysis-results" },
+    { kind: "reset-execution-attempts" },
+    { kind: "reset-job-cancellation" },
+    { kind: "reset-job-create", reason: "origin-change" }
+  ]);
 }
 
 export function planProjectChange(input: Readonly<{
@@ -176,42 +475,46 @@ export function planProjectChange(input: Readonly<{
   jobCreate: JobCreateWorkflow;
 }>): WorkspaceContextTransitionPlan {
   if (!input.selectionChanged) return NO_WORKSPACE_CONTEXT_TRANSITION;
-  const candidate = scopeCandidate(input.jobCreate);
-  return plan(
-    PROJECT_CHANGE_OWNERS,
-    [
-      { kind: "reset-job-directory" },
-      { kind: "reset-job-provider-selection", reason: "project-change" },
-      { kind: "clear-resolved-job-description-update" },
-      { kind: "reset-analysis-results" },
-      { kind: "reset-execution-attempts" },
-      { kind: "clear-job-cancellation-feedback-outside-current-scope" },
-      { kind: "reset-analysis-kind-discovery" },
-      { kind: "reset-analysis-provider-discovery" },
-      ...(candidate === null
-        ? []
-        : [{
-            kind: "set-job-create-analysis-kind",
-            candidate,
-            analysisKindRef: null
-          } as const])
-    ],
-    input.projectSelected
-      ? [
-          { kind: "refresh-analysis-kinds" },
-          { kind: "refresh-jobs" }
-        ]
-      : NO_FOLLOW_UPS
-  );
+  const transition: WorkspaceContextTransition = "project-change";
+  const context = transitionContext(transition, {
+    jobCreateCanChangeScope: canChangeJobCreateScope(input.jobCreate)
+  });
+  const candidate = planCandidate(input.jobCreate);
+  const followUps = input.projectSelected
+    ? [
+      { kind: "refresh-analysis-kinds" },
+      { kind: "refresh-jobs" }
+    ] as const
+    : NO_FOLLOW_UPS;
+  const consequences: WorkspaceContextConsequence[] = [
+    { kind: "reset-job-directory" },
+    { kind: "reset-job-provider-selection", reason: "project-change" },
+    { kind: "clear-resolved-job-description-update" },
+    { kind: "reset-analysis-results" },
+    { kind: "reset-execution-attempts" },
+    { kind: "clear-job-cancellation-feedback-outside-current-scope" },
+    { kind: "reset-analysis-kind-discovery" },
+    { kind: "reset-analysis-provider-discovery" }
+  ];
+  if (candidate !== null) {
+    consequences.push({
+      kind: "set-job-create-analysis-kind",
+      candidate,
+      analysisKindRef: null
+    });
+  }
+  return plan(transition, context, consequences, followUps);
 }
 
 export function planAnalysisKindChange(input: Readonly<{
   jobCreate: JobCreateWorkflow;
   analysisKindRef: AnalysisKindRef | null;
 }>): WorkspaceContextTransitionPlan {
-  const candidate = scopeCandidate(input.jobCreate);
+  const candidate = planCandidate(input.jobCreate);
   if (candidate === null) return NO_WORKSPACE_CONTEXT_TRANSITION;
-  return plan(ANALYSIS_KIND_CHANGE_OWNERS, [
+  const transition: WorkspaceContextTransition = "analysis-kind-change";
+  const context = transitionContext(transition, { jobCreateCanChangeScope: true });
+  return plan(transition, context, [
     { kind: "reset-analysis-provider-discovery" },
     {
       kind: "set-job-create-analysis-kind",
@@ -228,44 +531,48 @@ export function planSelectedJobChange(input: Readonly<{
   detailCandidate: SelectedJob | null;
 }>): WorkspaceContextTransitionPlan {
   if (input.targetChanged) {
-    return plan(
-      SELECTED_JOB_TARGET_CHANGE_OWNERS,
-      [
-        { kind: "reset-job-provider-selection", reason: "job-change" },
-        { kind: "clear-resolved-job-description-update" },
-        { kind: "clear-job-cancellation-feedback-outside-current-scope" },
-        { kind: "reset-analysis-results" },
-        { kind: "reset-execution-attempts" }
-      ],
-      [
-        ...(input.detailCandidate === null
-          ? []
-          : [{
-              kind: "read-selected-job-detail",
-              candidate: input.detailCandidate
-            } as const]),
-        { kind: "refresh-selected-job-results" }
-      ]
-    );
+    const transition: WorkspaceContextTransition = "job-change";
+    const context = transitionContext(transition, {
+      selectedJobTargetChanged: true
+    });
+    const followUps: WorkspaceContextFollowUp[] = [];
+    if (input.detailCandidate !== null) {
+      followUps.push({
+        kind: "read-selected-job-detail",
+        candidate: input.detailCandidate
+      });
+    }
+    followUps.push({ kind: "refresh-selected-job-results" });
+    return plan(transition, context, [
+      { kind: "reset-job-provider-selection", reason: "job-change" },
+      { kind: "clear-resolved-job-description-update" },
+      { kind: "clear-job-cancellation-feedback-outside-current-scope" },
+      { kind: "reset-analysis-results" },
+      { kind: "reset-execution-attempts" }
+    ], followUps);
   }
+
   if (input.enteredConflict) {
-    return plan(
-      SELECTED_JOB_IDENTITY_CONFLICT_OWNERS,
-      [
-        { kind: "reset-execution-attempts" },
-        { kind: "reset-analysis-results" }
-      ]
-    );
+    const transition: WorkspaceContextTransition = "job-identity-conflict";
+    const context = transitionContext(transition, {});
+    return plan(transition, context, [
+      { kind: "reset-execution-attempts" },
+      { kind: "reset-analysis-results" }
+    ]);
   }
-  if (!input.detailReadInvalidated) return NO_WORKSPACE_CONTEXT_TRANSITION;
-  return plan(
-    SELECTED_JOB_DETAIL_INVALIDATION_OWNERS,
-    NO_CONSEQUENCES,
+
+  if (!input.detailReadInvalidated) {
+    return NO_WORKSPACE_CONTEXT_TRANSITION;
+  }
+
+  const transition: WorkspaceContextTransition = "job-change";
+  const context = transitionContext(transition, {
+    selectedJobTargetChanged: false
+  });
+
+  return plan(transition, context, NO_CONSEQUENCES,
     input.detailCandidate === null
       ? NO_FOLLOW_UPS
-      : [{
-          kind: "read-selected-job-detail",
-          candidate: input.detailCandidate
-        }]
+      : [{ kind: "read-selected-job-detail", candidate: input.detailCandidate }]
   );
 }
