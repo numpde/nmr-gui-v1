@@ -31,11 +31,6 @@ import type {
   SignedRequestRuntime
 } from "../signed-request-runtime";
 
-type CancellationRequestRuntime = Pick<
-  SignedRequestRuntime,
-  "begin" | "isCurrent" | "release" | "publishHandoff" | "publishSettlement"
->;
-
 type JobCancellationRunner = (
   request: SignedJobCancellationRequest
 ) => Promise<JobCancellationResult>;
@@ -66,9 +61,26 @@ export type JobCancellationCoordinator = Readonly<{
   ) => Promise<JobCancellationConsequence> | undefined;
 }>;
 
-export type JobCancellationCoordinatorDependencies = Readonly<{
-  controller: JobCancellationController;
-  signedRequests: CancellationRequestRuntime;
+export type JobCancellationCoordinatorPorts = Readonly<{
+  controller: Pick<
+    JobCancellationController,
+    | "read"
+    | "prepare"
+    | "prepareRetry"
+    | "recordPreparationFailure"
+    | "admitPrepared"
+    | "recordHandoff"
+    | "recordResult"
+    | "recordPortFailure"
+  >;
+  signedRequests: Pick<
+    SignedRequestRuntime,
+    | "begin"
+    | "isCurrent"
+    | "release"
+    | "publishHandoff"
+    | "publishSettlement"
+  >;
   signedRequestPreparer: Pick<SignedRequestPreparer, "put">;
   runJobCancellation: JobCancellationRunner;
   armTabLocalRecovery: () => void;
@@ -89,7 +101,7 @@ const PORT_FAILURE_MESSAGE =
   "The API may have received the cancellation, but no outcome was received. The Job may already be cancelled.";
 
 export function createJobCancellationCoordinator(
-  dependencies: JobCancellationCoordinatorDependencies
+  ports: JobCancellationCoordinatorPorts
 ): JobCancellationCoordinator {
   const {
     controller,
@@ -101,7 +113,7 @@ export function createJobCancellationCoordinator(
     readCredentialAuthority,
     readApiClient,
     credentialIsUsable
-  } = dependencies;
+  } = ports;
 
   function confirmExact(candidate: ConfirmingCancellation) {
     if (controller.read() !== candidate) return undefined;

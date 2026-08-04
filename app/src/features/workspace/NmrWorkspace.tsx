@@ -247,17 +247,21 @@ import {
   createWorkspaceContextTransitionExecutor
 } from "./workspace-context-transition-executor";
 import {
-  createJobCreateCoordinator
+  createJobCreateCoordinator,
+  type JobCreateCoordinatorPorts
 } from "./coordinators/job-create-coordinator";
 import {
-  createJobDescriptionUpdateCoordinator
+  createJobDescriptionUpdateCoordinator,
+  type JobDescriptionUpdateCoordinatorPorts
 } from "./coordinators/job-description-update-coordinator";
 import {
   createJobCancellationCoordinator,
-  type JobCancellationConsequence
+  type JobCancellationConsequence,
+  type JobCancellationCoordinatorPorts
 } from "./coordinators/job-cancellation-coordinator";
 import {
-  createJobProviderSelectionCoordinator
+  createJobProviderSelectionCoordinator,
+  type JobProviderSelectionCoordinatorPorts
 } from "./coordinators/job-provider-selection-coordinator";
 import type {
   SignedReadFailureState
@@ -2191,10 +2195,40 @@ export function NmrWorkspace({
   const armTabLocalRecovery = useTabLocalRecoveryGuard(
     tabLocalMutationRecovery
   );
+  const {
+    read: jobCreatePortRead,
+    recordPreparationFailure: jobCreatePortRecordPreparationFailure,
+    beginSigning: jobCreatePortBeginSigning,
+    retryDecision: jobCreatePortRetryDecision,
+    beginRetry: jobCreatePortBeginRetry,
+    recordSigningFailure: jobCreatePortRecordSigningFailure,
+    recordHandoff: jobCreatePortRecordHandoff,
+    recordPortFailure: jobCreatePortRecordPortFailure,
+    recordSettled: jobCreatePortRecordSettled
+  } = jobCreateController;
   const jobCreateCoordinator = createJobCreateCoordinator({
-    controller: jobCreateController,
-    signedRequests,
-    signedRequestPreparer,
+    controller: {
+      read: jobCreatePortRead,
+      recordPreparationFailure: jobCreatePortRecordPreparationFailure,
+      beginSigning: jobCreatePortBeginSigning,
+      retryDecision: jobCreatePortRetryDecision,
+      beginRetry: jobCreatePortBeginRetry,
+      recordSigningFailure: jobCreatePortRecordSigningFailure,
+      recordHandoff: jobCreatePortRecordHandoff,
+      recordPortFailure: jobCreatePortRecordPortFailure,
+      recordSettled: jobCreatePortRecordSettled
+    },
+    signedRequests: {
+      begin: signedRequests.begin,
+      isCurrent: signedRequests.isCurrent,
+      release: signedRequests.release,
+      cancel: signedRequests.cancel,
+      publishHandoff: signedRequests.publishHandoff,
+      publishSettlement: signedRequests.publishSettlement
+    },
+    signedRequestPreparer: {
+      json: signedRequestPreparer.json
+    },
     runJobCreate: ports.runJobCreate,
     armTabLocalRecovery,
     readCredentialAuthority: () => {
@@ -2211,11 +2245,28 @@ export function NmrWorkspace({
     analysisKindIsAdmitted: (scope, analysisKindRef) =>
       analysisKindController.selectionTarget(scope, analysisKindRef) !==
         undefined
-  });
+  } satisfies JobCreateCoordinatorPorts);
   const jobDescriptionUpdateCoordinator = createJobDescriptionUpdateCoordinator({
-    controller: jobDescriptionUpdateController,
-    signedRequests,
-    signedRequestPreparer,
+    controller: {
+      read: jobDescriptionUpdateController.read,
+      recordRetryMismatch: jobDescriptionUpdateController.recordRetryMismatch,
+      recordInvalidInput: jobDescriptionUpdateController.recordInvalidInput,
+      clearResolved: jobDescriptionUpdateController.clearResolved,
+      beginPreparation: jobDescriptionUpdateController.beginPreparation,
+      recordPreparationFailure: jobDescriptionUpdateController.recordPreparationFailure,
+      recordHandoff: jobDescriptionUpdateController.recordHandoff,
+      recordResult: jobDescriptionUpdateController.recordResult
+    },
+    signedRequests: {
+      begin: signedRequests.begin,
+      isCurrent: signedRequests.isCurrent,
+      release: signedRequests.release,
+      publishHandoff: signedRequests.publishHandoff,
+      publishSettlement: signedRequests.publishSettlement
+    },
+    signedRequestPreparer: {
+      json: signedRequestPreparer.json
+    },
     runJobDescriptionUpdate: ports.runJobDescriptionUpdate,
     armTabLocalRecovery,
     readSelectedJob: readSelectedJobState,
@@ -2231,11 +2282,28 @@ export function NmrWorkspace({
     },
     readApiClient: () => apiClientRef.current,
     credentialIsUsable: credentialCanSign
-  });
+  } satisfies JobDescriptionUpdateCoordinatorPorts);
   const jobCancellationCoordinator = createJobCancellationCoordinator({
-    controller: jobCancellationController,
-    signedRequests,
-    signedRequestPreparer,
+    controller: {
+      read: jobCancellationController.read,
+      prepare: jobCancellationController.prepare,
+      prepareRetry: jobCancellationController.prepareRetry,
+      recordPreparationFailure: jobCancellationController.recordPreparationFailure,
+      admitPrepared: jobCancellationController.admitPrepared,
+      recordHandoff: jobCancellationController.recordHandoff,
+      recordResult: jobCancellationController.recordResult,
+      recordPortFailure: jobCancellationController.recordPortFailure
+    },
+    signedRequests: {
+      begin: signedRequests.begin,
+      isCurrent: signedRequests.isCurrent,
+      release: signedRequests.release,
+      publishHandoff: signedRequests.publishHandoff,
+      publishSettlement: signedRequests.publishSettlement
+    },
+    signedRequestPreparer: {
+      put: signedRequestPreparer.put
+    },
     runJobCancellation: ports.runJobCancellation,
     armTabLocalRecovery,
     readContext: readJobCancellationContext,
@@ -2248,11 +2316,30 @@ export function NmrWorkspace({
     },
     readApiClient: () => apiClientRef.current,
     credentialIsUsable: credentialCanSign
-  });
+  } satisfies JobCancellationCoordinatorPorts);
   const jobProviderSelectionCoordinator = createJobProviderSelectionCoordinator({
-    controller: jobProviderSelectionController,
-    signedRequests,
-    signedRequestPreparer,
+    controller: {
+      read: jobProviderSelectionController.read,
+      beginRead: jobProviderSelectionController.beginRead,
+      recordRead: jobProviderSelectionController.recordRead,
+      confirmPreview: jobProviderSelectionController.confirmPreview,
+      recordPreparationFailure: jobProviderSelectionController.recordPreparationFailure,
+      recordHandoff: jobProviderSelectionController.recordHandoff,
+      recordUpdateResult: jobProviderSelectionController.recordUpdateResult,
+      recordPortFailure: jobProviderSelectionController.recordPortFailure
+    },
+    signedRequests: {
+      begin: signedRequests.begin,
+      isCurrent: signedRequests.isCurrent,
+      release: signedRequests.release,
+      executeRead: signedRequests.executeRead,
+      publishHandoff: signedRequests.publishHandoff,
+      publishSettlement: signedRequests.publishSettlement
+    },
+    signedRequestPreparer: {
+      get: signedRequestPreparer.get,
+      json: signedRequestPreparer.json
+    },
     runJobProviderSelectionRead: ports.runJobProviderSelectionRead,
     runJobProviderSelectionUpdate: ports.runJobProviderSelectionUpdate,
     armTabLocalRecovery,
@@ -2267,7 +2354,7 @@ export function NmrWorkspace({
     readApiClient: () => apiClientRef.current,
     readCurrentJobScope,
     credentialIsUsable: credentialCanSign
-  });
+  } satisfies JobProviderSelectionCoordinatorPorts);
   useEffect(() => {
     if (
       jobCreateObservationAdmission.status === "ready" &&

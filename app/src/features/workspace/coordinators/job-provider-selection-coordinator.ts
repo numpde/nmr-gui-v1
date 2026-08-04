@@ -43,16 +43,6 @@ import type {
  * signs transport, and publishes the matching evidence entry.
  */
 
-type ProviderSelectionRequestRuntime = Pick<
-  SignedRequestRuntime,
-  | "begin"
-  | "isCurrent"
-  | "release"
-  | "executeRead"
-  | "publishHandoff"
-  | "publishSettlement"
->;
-
 type Reading = Extract<JobProviderSelectionWorkflow, { status: "reading" }>;
 type Preview = Extract<
   JobProviderSelectionWorkflow,
@@ -74,10 +64,28 @@ export type JobProviderSelectionCoordinator = Readonly<{
   confirmExact: (candidate: Preview) => Promise<void> | undefined;
 }>;
 
-export type JobProviderSelectionCoordinatorDependencies = Readonly<{
-  controller: JobProviderSelectionController;
-  signedRequests: ProviderSelectionRequestRuntime;
-  signedRequestPreparer: SignedRequestPreparer;
+export type JobProviderSelectionCoordinatorPorts = Readonly<{
+  controller: Pick<
+    JobProviderSelectionController,
+    | "read"
+    | "beginRead"
+    | "recordRead"
+    | "confirmPreview"
+    | "recordPreparationFailure"
+    | "recordHandoff"
+    | "recordUpdateResult"
+    | "recordPortFailure"
+  >;
+  signedRequests: Pick<
+    SignedRequestRuntime,
+    | "begin"
+    | "isCurrent"
+    | "release"
+    | "executeRead"
+    | "publishHandoff"
+    | "publishSettlement"
+  >;
+  signedRequestPreparer: Pick<SignedRequestPreparer, "get" | "json">;
   runJobProviderSelectionRead: ProviderSelectionReadRunner;
   runJobProviderSelectionUpdate: ProviderSelectionUpdateRunner;
   armTabLocalRecovery: () => void;
@@ -106,7 +114,7 @@ const UPDATE_PORT_FAILURE_EVIDENCE =
   "The API may have received the provider selection update, but no outcome was received. The provider selection may already have changed.";
 
 export function createJobProviderSelectionCoordinator(
-  dependencies: JobProviderSelectionCoordinatorDependencies
+  ports: JobProviderSelectionCoordinatorPorts
 ): JobProviderSelectionCoordinator {
   const {
     controller,
@@ -119,7 +127,7 @@ export function createJobProviderSelectionCoordinator(
     readApiClient,
     readCurrentJobScope,
     credentialIsUsable
-  } = dependencies;
+  } = ports;
 
   function readCurrent(): Promise<void> | undefined {
     const authority = readCredentialAuthority();

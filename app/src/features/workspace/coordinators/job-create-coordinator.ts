@@ -30,16 +30,6 @@ import {
 import type { SignedRequestPreparer } from "../signed-request-preparation";
 import type { SignedRequestRuntime } from "../signed-request-runtime";
 
-type JobCreateRequestRuntime = Pick<
-  SignedRequestRuntime,
-  | "begin"
-  | "isCurrent"
-  | "release"
-  | "cancel"
-  | "publishHandoff"
-  | "publishSettlement"
->;
-
 type JobCreateRunner = (
   request: SignedJobCreateRequest
 ) => Promise<JobCreateResult>;
@@ -63,10 +53,29 @@ export type JobCreateCoordinator = Readonly<{
   retryExact: (candidate: JobCreateRetryCandidate) => Promise<void>;
 }>;
 
-export type JobCreateCoordinatorDependencies = Readonly<{
-  controller: JobCreateController;
-  signedRequests: JobCreateRequestRuntime;
-  signedRequestPreparer: SignedRequestPreparer;
+export type JobCreateCoordinatorPorts = Readonly<{
+  controller: Pick<
+    JobCreateController,
+    | "read"
+    | "recordPreparationFailure"
+    | "beginSigning"
+    | "retryDecision"
+    | "beginRetry"
+    | "recordSigningFailure"
+    | "recordHandoff"
+    | "recordPortFailure"
+    | "recordSettled"
+  >;
+  signedRequests: Pick<
+    SignedRequestRuntime,
+    | "begin"
+    | "isCurrent"
+    | "release"
+    | "cancel"
+    | "publishHandoff"
+    | "publishSettlement"
+  >;
+  signedRequestPreparer: Pick<SignedRequestPreparer, "json">;
   runJobCreate: JobCreateRunner;
   armTabLocalRecovery: () => void;
   readCredentialAuthority: () => Readonly<{
@@ -96,7 +105,7 @@ const PORT_FAILURE_EVIDENCE =
   "The API may have received the submission, but no outcome was received. The Job may have been created.";
 
 export function createJobCreateCoordinator(
-  dependencies: JobCreateCoordinatorDependencies
+  ports: JobCreateCoordinatorPorts
 ): JobCreateCoordinator {
   const {
     controller,
@@ -109,7 +118,7 @@ export function createJobCreateCoordinator(
     readCurrentProjectScope,
     credentialIsUsable,
     analysisKindIsAdmitted
-  } = dependencies;
+  } = ports;
 
   async function submitInitial(
     admission: AdmittedInitialJobCreate
