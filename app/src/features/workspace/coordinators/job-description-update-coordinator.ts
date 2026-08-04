@@ -34,11 +34,6 @@ import type { SelectedJob, SelectedJobState } from "../selected-job-state";
 import type { SignedRequestPreparer } from "../signed-request-preparation";
 import type { SignedRequestRuntime } from "../signed-request-runtime";
 
-type DescriptionUpdateRequestRuntime = Pick<
-  SignedRequestRuntime,
-  "begin" | "isCurrent" | "release" | "publishHandoff" | "publishSettlement"
->;
-
 type JobDescriptionUpdateRunner = (
   request: SignedJobDescriptionUpdateRequest
 ) => Promise<JobDescriptionUpdateResult>;
@@ -63,10 +58,27 @@ export type JobDescriptionUpdateCoordinator = Readonly<{
   ) => Promise<JobDescriptionUpdateConsequence>;
 }>;
 
-export type JobDescriptionUpdateCoordinatorDependencies = Readonly<{
-  controller: JobDescriptionUpdateController;
-  signedRequests: DescriptionUpdateRequestRuntime;
-  signedRequestPreparer: SignedRequestPreparer;
+export type JobDescriptionUpdateCoordinatorPorts = Readonly<{
+  controller: Pick<
+    JobDescriptionUpdateController,
+    | "read"
+    | "recordRetryMismatch"
+    | "recordInvalidInput"
+    | "clearResolved"
+    | "beginPreparation"
+    | "recordPreparationFailure"
+    | "recordHandoff"
+    | "recordResult"
+  >;
+  signedRequests: Pick<
+    SignedRequestRuntime,
+    | "begin"
+    | "isCurrent"
+    | "release"
+    | "publishHandoff"
+    | "publishSettlement"
+  >;
+  signedRequestPreparer: Pick<SignedRequestPreparer, "json">;
   runJobDescriptionUpdate: JobDescriptionUpdateRunner;
   armTabLocalRecovery: () => void;
   readSelectedJob: () => SelectedJobState;
@@ -91,7 +103,7 @@ const PORT_FAILURE_MESSAGE =
   "The API may have received the description update, but no outcome was received. The description may already have changed. Retry the same value.";
 
 export function createJobDescriptionUpdateCoordinator(
-  dependencies: JobDescriptionUpdateCoordinatorDependencies
+  ports: JobDescriptionUpdateCoordinatorPorts
 ): JobDescriptionUpdateCoordinator {
   const {
     controller,
@@ -105,7 +117,7 @@ export function createJobDescriptionUpdateCoordinator(
     readCredentialAuthority,
     readApiClient,
     credentialIsUsable
-  } = dependencies;
+  } = ports;
 
   async function updateDescription(
     admission: AdmittedJobDescriptionUpdate

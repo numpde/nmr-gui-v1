@@ -561,6 +561,75 @@ function coordinatorFiles(): string[] {
   );
 }
 
+const coordinatorPortsContracts = [
+  {
+    file: `${coordinatorRoot}/job-create-coordinator.ts`,
+    ports: "JobCreateCoordinatorPorts",
+    factory: "createJobCreateCoordinator",
+    controller: "JobCreateController"
+  },
+  {
+    file: `${coordinatorRoot}/job-description-update-coordinator.ts`,
+    ports: "JobDescriptionUpdateCoordinatorPorts",
+    factory: "createJobDescriptionUpdateCoordinator",
+    controller: "JobDescriptionUpdateController"
+  },
+  {
+    file: `${coordinatorRoot}/job-cancellation-coordinator.ts`,
+    ports: "JobCancellationCoordinatorPorts",
+    factory: "createJobCancellationCoordinator",
+    controller: "JobCancellationController"
+  },
+  {
+    file: `${coordinatorRoot}/job-provider-selection-coordinator.ts`,
+    ports: "JobProviderSelectionCoordinatorPorts",
+    factory: "createJobProviderSelectionCoordinator",
+    controller: "JobProviderSelectionController"
+  }
+] as const;
+
+function portsTypeDeclaration(
+  source: ts.SourceFile,
+  name: string
+): ts.TypeAliasDeclaration | ts.InterfaceDeclaration | undefined {
+  return source.statements.find((statement) =>
+    (ts.isTypeAliasDeclaration(statement) || ts.isInterfaceDeclaration(statement)) &&
+    statement.name.text === name
+  ) as ts.TypeAliasDeclaration | ts.InterfaceDeclaration | undefined;
+}
+
+function portsMemberType(
+  declaration: ts.TypeAliasDeclaration | ts.InterfaceDeclaration,
+  name: string
+): ts.TypeNode | undefined {
+  let typeLiteral: ts.TypeLiteralNode | undefined;
+  if (ts.isInterfaceDeclaration(declaration)) {
+    return declaration.members.find((member): member is ts.PropertySignature =>
+      ts.isPropertySignature(member) &&
+      ts.isIdentifier(member.name) &&
+      member.name.text === name
+    )?.type;
+  }
+  if (ts.isTypeLiteralNode(declaration.type)) {
+    typeLiteral = declaration.type;
+  } else if (
+    ts.isTypeReferenceNode(declaration.type) &&
+    ts.isIdentifier(declaration.type.typeName) &&
+    declaration.type.typeName.text === "Readonly"
+  ) {
+    const argument = declaration.type.typeArguments?.[0];
+    if (argument !== undefined && ts.isTypeLiteralNode(argument)) {
+      typeLiteral = argument;
+    }
+  }
+  const members = typeLiteral?.members;
+  return members?.find((member): member is ts.PropertySignature =>
+    ts.isPropertySignature(member) &&
+    ts.isIdentifier(member.name) &&
+    member.name.text === name
+  )?.type;
+}
+
 function importOwners(target: string): string[] {
   return productionFiles().flatMap((file) =>
     runtimeImports(file)
@@ -929,6 +998,77 @@ describe("workspace architecture", () => {
         edge.target.startsWith(`${coordinatorRoot}/`) &&
         edge.from !== nmrWorkspace
       ) violations.push(importViolation(edge, "only NmrWorkspace may runtime-import coordinators"));
+    }
+    expectNoViolations(violations);
+  });
+
+  it("requires exact local coordinator Ports contracts and runtime projections", () => {
+    const violations: string[] = [];
+    const workspaceSource = sourceFile(nmrWorkspace);
+    const workspaceSatisfies = new Set<string>();
+    const visitWorkspace = (node: ts.Node): void => {
+      if (
+        ts.isCallExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        node.arguments.length === 1
+      ) {
+        const argument = node.arguments[0];
+        if (argument !== undefined && ts.isSatisfiesExpression(argument)) {
+          workspaceSatisfies.add(`${node.expression.text}:${argument.type.getText(workspaceSource)}`);
+        }
+      }
+      ts.forEachChild(node, visitWorkspace);
+    };
+    visitWorkspace(workspaceSource);
+
+    for (const contract of coordinatorPortsContracts) {
+      const source = sourceFile(contract.file);
+      const declaration = portsTypeDeclaration(source, contract.ports);
+      if (declaration === undefined) {
+        violations.push(`${contract.file} does not declare ${contract.ports}`);
+        continue;
+      }
+      for (const member of ["controller", "signedRequests", "signedRequestPreparer"] as const) {
+        const type = portsMemberType(declaration, member);
+        if (type === undefined) {
+          violations.push(`${contract.file}:${contract.ports} lacks ${member}`);
+          continue;
+        }
+        const text = type.getText(source);
+        if (!text.startsWith("Pick<") && text.includes(contract.controller)) {
+          violations.push(`${contract.file}:${contract.ports}.${member} exposes a full authority type`);
+        }
+        if (/^(SignedRequestRuntime|SignedRequestPreparer|Job\w+Controller)\s*[;>]/.test(text)) {
+          violations.push(`${contract.file}:${contract.ports}.${member} directly exposes a broad type`);
+        }
+      }
+
+      const legacyDependenciesMarker = ["Coordinator", "Dependencies"].join("");
+      if (source.getText().includes(legacyDependenciesMarker)) {
+        violations.push(`${contract.file} retains a CoordinatorDependencies declaration`);
+      }
+
+      let factoryFound = false;
+      for (const statement of source.statements) {
+        if (!ts.isFunctionDeclaration(statement) || statement.name?.text !== contract.factory) continue;
+        factoryFound = true;
+        const typeText = statement.parameters[0]?.type?.getText(source);
+        if (typeText !== contract.ports) {
+          violations.push(`${contract.file}:${contract.factory} does not accept ${contract.ports}`);
+        }
+      }
+      if (!factoryFound) violations.push(`${contract.file} lacks ${contract.factory}`);
+
+      const forbiddenIdentifiers = ["WorkspacePorts", "ControllerRegistry", "ServiceLocator"];
+      for (const forbidden of forbiddenIdentifiers) {
+        if (new RegExp(`\\b${forbidden}\\b`).test(source.getText())) {
+          violations.push(`${contract.file} uses ${forbidden}`);
+        }
+      }
+
+      if (!workspaceSatisfies.has(`${contract.factory}:${contract.ports}`)) {
+        violations.push(`${nmrWorkspace} does not satisfy ${contract.ports} at ${contract.factory}`);
+      }
     }
     expectNoViolations(violations);
   });
