@@ -35,8 +35,7 @@ import {
   type SignedRequestPreparer
 } from "../../../src/features/workspace/signed-request-preparation";
 import {
-  createSignedRequestRuntime,
-  type SignedRequestRuntime
+  createSignedRequestRuntime
 } from "../../../src/features/workspace/signed-request-runtime";
 import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
 import {
@@ -201,7 +200,7 @@ function setup(
 ) {
   const controller = createJobCancellationController(initial);
   const runtime = createSignedRequestRuntime(() => "2026-08-03T00:00:00Z");
-  const begin = vi.fn(runtime.begin);
+  const begin = vi.fn(() => runtime.begin("job-cancellation"));
   const release = vi.fn(runtime.release);
   const publishHandoff = vi.fn(runtime.publishHandoff);
   const publishSettlement = vi.fn(runtime.publishSettlement);
@@ -211,10 +210,7 @@ function setup(
     release,
     publishHandoff,
     publishSettlement
-  } satisfies Pick<
-    SignedRequestRuntime,
-    "begin" | "isCurrent" | "release" | "publishHandoff" | "publishSettlement"
-  >;
+  };
   const runJobCancellation = vi.fn<
     (request: SignedJobCancellationRequest) => Promise<JobCancellationResult>
   >(async () => committedResult());
@@ -227,7 +223,7 @@ function setup(
   const coordinator = createJobCancellationCoordinator({
     controller,
     signedRequests,
-    signedRequestPreparer: preparer,
+    signedRequestPreparer: { sign: preparer.put },
     runJobCancellation,
     armTabLocalRecovery,
     readContext: () => currentContext,

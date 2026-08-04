@@ -4,6 +4,7 @@ import type {
   SignedJobCreateRequest
 } from "../../../api/job-create";
 import type { AnalysisKindRef } from "../../../api/analysis-kind-ref";
+import type { Rfc9421SignedRequest } from "../../../auth/rfc9421-signing";
 import { RequestInputError } from "../../../api/request-input-error";
 import type { AdmittedSigningCredential } from "../credential-session-controller";
 import {
@@ -27,12 +28,31 @@ import {
   sameProjectRequestScope,
   type ProjectRequestScope
 } from "../project-request-scope";
-import type { SignedRequestPreparer } from "../signed-request-preparation";
-import type { SignedRequestRuntime } from "../signed-request-runtime";
+import type { SignedJsonInput } from "../signed-request-preparation";
+import type { SignedRequestRun } from "../signed-request-runtime";
 
 type JobCreateRunner = (
   request: SignedJobCreateRequest
 ) => Promise<JobCreateResult>;
+type JobCreateRequestRun = SignedRequestRun<"job-create">;
+type JobCreateSigningInput = Omit<SignedJsonInput<"POST">, "method">;
+type JobCreateSigning = (
+  input: JobCreateSigningInput
+) => Promise<Rfc9421SignedRequest<"POST", string>>;
+type JobCreateSignedRequests = Readonly<{
+  begin: () => JobCreateRequestRun;
+  isCurrent: (request: JobCreateRequestRun) => boolean;
+  release: (request: JobCreateRequestRun) => void;
+  cancelObservation: () => void;
+  publishHandoff: (
+    snapshot: JobCreateDeveloperSnapshot,
+    request: JobCreateRequestRun
+  ) => boolean;
+  publishSettlement: (
+    snapshot: JobCreateDeveloperSnapshot,
+    request: JobCreateRequestRun
+  ) => boolean;
+}>;
 
 type CredentialAuthority = Readonly<{
   credential: AdmittedSigningCredential | null;
@@ -66,16 +86,8 @@ export type JobCreateCoordinatorPorts = Readonly<{
     | "recordPortFailure"
     | "recordSettled"
   >;
-  signedRequests: Pick<
-    SignedRequestRuntime,
-    | "begin"
-    | "isCurrent"
-    | "release"
-    | "cancel"
-    | "publishHandoff"
-    | "publishSettlement"
-  >;
-  signedRequestPreparer: Pick<SignedRequestPreparer, "json">;
+  signedRequests: JobCreateSignedRequests;
+  signedRequestPreparer: Readonly<{ sign: JobCreateSigning }>;
   runJobCreate: JobCreateRunner;
   armTabLocalRecovery: () => void;
   readCredentialAuthority: () => Readonly<{
@@ -162,7 +174,7 @@ export function createJobCreateCoordinator(
     };
     const decision = controller.retryDecision(retryContext);
     if (decision.status !== "ready" || decision.workflow !== candidate) return;
-    signedRequests.cancel("job-create-observation");
+    signedRequests.cancelObservation();
     const signing = controller.beginRetry(candidate, retryContext);
     if (signing === undefined) return;
     await executeSigning(
@@ -181,7 +193,7 @@ export function createJobCreateCoordinator(
     authority: CredentialAuthority,
     mode: SigningMode
   ): Promise<void> {
-    const request = signedRequests.begin("job-create");
+    const request = signedRequests.begin();
     try {
       const credential = authority.credential;
       if (!credentialIsUsable(credential, authority.apiClient.origin)) {
@@ -206,8 +218,7 @@ export function createJobCreateCoordinator(
       );
       let signedRequest;
       try {
-        signedRequest = await signedRequestPreparer.json({
-          method: "POST",
+        signedRequest = await signedRequestPreparer.sign({
           credential,
           url: signing.attempt.url,
           body: signing.attempt.body,

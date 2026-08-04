@@ -5,6 +5,7 @@ import {
   type SignedJobCancellationRequest
 } from "../../../api/job-cancellation";
 import type { JobRef } from "../../../api/job-ref";
+import type { Rfc9421SignedRequest } from "../../../auth/rfc9421-signing";
 import type { ImportedSigningCredential } from "../../../auth/client-signing-credential";
 import { RequestInputError } from "../../../api/request-input-error";
 import {
@@ -25,15 +26,29 @@ import {
   sameProjectRequestScope,
   type ProjectRequestScope
 } from "../project-request-scope";
-import type { SignedRequestPreparer } from "../signed-request-preparation";
-import type {
-  SignedRequestRun,
-  SignedRequestRuntime
-} from "../signed-request-runtime";
+import type { SignedBodylessInput } from "../signed-request-preparation";
+import type { SignedRequestRun } from "../signed-request-runtime";
 
 type JobCancellationRunner = (
   request: SignedJobCancellationRequest
 ) => Promise<JobCancellationResult>;
+type JobCancellationRequestRun = SignedRequestRun<"job-cancellation">;
+type JobCancellationSigning = (
+  input: SignedBodylessInput
+) => Promise<Rfc9421SignedRequest<"PUT", undefined>>;
+type JobCancellationSignedRequests = Readonly<{
+  begin: () => JobCancellationRequestRun;
+  isCurrent: (request: JobCancellationRequestRun) => boolean;
+  release: (request: JobCancellationRequestRun) => void;
+  publishHandoff: (
+    snapshot: JobCancellationDeveloperSnapshot,
+    request: JobCancellationRequestRun
+  ) => boolean;
+  publishSettlement: (
+    snapshot: JobCancellationDeveloperSnapshot,
+    request: JobCancellationRequestRun
+  ) => boolean;
+}>;
 
 type ConfirmingCancellation = Extract<
   JobCancellationState,
@@ -73,15 +88,8 @@ export type JobCancellationCoordinatorPorts = Readonly<{
     | "recordResult"
     | "recordPortFailure"
   >;
-  signedRequests: Pick<
-    SignedRequestRuntime,
-    | "begin"
-    | "isCurrent"
-    | "release"
-    | "publishHandoff"
-    | "publishSettlement"
-  >;
-  signedRequestPreparer: Pick<SignedRequestPreparer, "put">;
+  signedRequests: JobCancellationSignedRequests;
+  signedRequestPreparer: Readonly<{ sign: JobCancellationSigning }>;
   runJobCancellation: JobCancellationRunner;
   armTabLocalRecovery: () => void;
   readContext: () => JobCancellationContext;
@@ -149,7 +157,7 @@ export function createJobCancellationCoordinator(
       throw new Error("Admitted cancellation authority was not retained.");
     }
 
-    const request = signedRequests.begin("job-cancellation");
+    const request = signedRequests.begin();
     try {
       const renderSecrets = bodylessRequestRenderSecrets(
         credential.credentialId,
@@ -157,7 +165,7 @@ export function createJobCancellationCoordinator(
       );
       let signedRequest;
       try {
-        signedRequest = await signedRequestPreparer.put({
+        signedRequest = await signedRequestPreparer.sign({
           credential,
           url: buildJobCancellationUrl(apiClient, preparing.jobRef),
           expectedApiOrigin: preparing.apiOrigin

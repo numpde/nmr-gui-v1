@@ -1045,7 +1045,19 @@ describe("workspace architecture", () => {
 
       const legacyDependenciesMarker = ["Coordinator", "Dependencies"].join("");
       if (source.getText().includes(legacyDependenciesMarker)) {
-        violations.push(`${contract.file} retains a CoordinatorDependencies declaration`);
+        violations.push(`${contract.file} retains a legacy dependency contract declaration`);
+      }
+      if (/\bSignedRequestRuntime\b|\bSignedRequestPreparer\b/.test(source.getText())) {
+        violations.push(`${contract.file} exposes a broad request transport type`);
+      }
+      if (/signedRequests\.begin\s*\(\s*["']/.test(source.getText())) {
+        violations.push(`${contract.file} selects a request owner through generic begin`);
+      }
+      if (/signedRequests\.cancel\s*\(/.test(source.getText())) {
+        violations.push(`${contract.file} selects a request owner through generic cancel`);
+      }
+      if (/signedRequestPreparer\.(get|put|json)\s*\(/.test(source.getText())) {
+        violations.push(`${contract.file} selects an HTTP method through a generic preparer`);
       }
 
       let factoryFound = false;
@@ -1068,6 +1080,21 @@ describe("workspace architecture", () => {
 
       if (!workspaceSatisfies.has(`${contract.factory}:${contract.ports}`)) {
         violations.push(`${nmrWorkspace} does not satisfy ${contract.ports} at ${contract.factory}`);
+      }
+    }
+    for (const binding of [
+      'signedRequests.begin("job-create")',
+      'signedRequests.cancel("job-create-observation")',
+      'signedRequests.begin("job-description-update")',
+      'signedRequests.begin("job-cancellation")',
+      'signedRequests.begin("job-provider-selection-read")',
+      'signedRequests.begin("job-provider-selection-update")',
+      'method: "POST"',
+      'method: "PATCH"',
+      'method: "PUT"'
+    ]) {
+      if (!workspaceSource.getText().includes(binding)) {
+        violations.push(`${nmrWorkspace} omits exact transport binding ${binding}`);
       }
     }
     expectNoViolations(violations);

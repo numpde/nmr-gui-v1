@@ -10,6 +10,7 @@ import {
   type JobDescription
 } from "../../../api/job-description";
 import type { JobSnapshot } from "../../../api/job-snapshot";
+import type { Rfc9421SignedRequest } from "../../../auth/rfc9421-signing";
 import { problemSummary } from "../../../api/problem-response";
 import { RequestInputError } from "../../../api/request-input-error";
 import type { ImportedSigningCredential } from "../../../auth/client-signing-credential";
@@ -31,12 +32,33 @@ import {
   type JobRequestScope
 } from "../job-request-scope";
 import type { SelectedJob, SelectedJobState } from "../selected-job-state";
-import type { SignedRequestPreparer } from "../signed-request-preparation";
-import type { SignedRequestRuntime } from "../signed-request-runtime";
+import type { SignedJsonInput } from "../signed-request-preparation";
+import type { SignedRequestRun } from "../signed-request-runtime";
 
 type JobDescriptionUpdateRunner = (
   request: SignedJobDescriptionUpdateRequest
 ) => Promise<JobDescriptionUpdateResult>;
+type JobDescriptionUpdateRequestRun = SignedRequestRun<"job-description-update">;
+type JobDescriptionUpdateSigningInput = Omit<
+  SignedJsonInput<"PATCH">,
+  "method"
+>;
+type JobDescriptionUpdateSigning = (
+  input: JobDescriptionUpdateSigningInput
+) => Promise<Rfc9421SignedRequest<"PATCH", string>>;
+type JobDescriptionUpdateSignedRequests = Readonly<{
+  begin: () => JobDescriptionUpdateRequestRun;
+  isCurrent: (request: JobDescriptionUpdateRequestRun) => boolean;
+  release: (request: JobDescriptionUpdateRequestRun) => void;
+  publishHandoff: (
+    snapshot: import("../developer-request-evidence").DeveloperSnapshot<"job-description-update">,
+    request: JobDescriptionUpdateRequestRun
+  ) => boolean;
+  publishSettlement: (
+    snapshot: import("../developer-request-evidence").DeveloperSnapshot<"job-description-update">,
+    request: JobDescriptionUpdateRequestRun
+  ) => boolean;
+}>;
 
 export type AdmittedJobDescriptionUpdate = Readonly<{
   selectedJob: SelectedJob;
@@ -70,15 +92,8 @@ export type JobDescriptionUpdateCoordinatorPorts = Readonly<{
     | "recordHandoff"
     | "recordResult"
   >;
-  signedRequests: Pick<
-    SignedRequestRuntime,
-    | "begin"
-    | "isCurrent"
-    | "release"
-    | "publishHandoff"
-    | "publishSettlement"
-  >;
-  signedRequestPreparer: Pick<SignedRequestPreparer, "json">;
+  signedRequests: JobDescriptionUpdateSignedRequests;
+  signedRequestPreparer: Readonly<{ sign: JobDescriptionUpdateSigning }>;
   runJobDescriptionUpdate: JobDescriptionUpdateRunner;
   armTabLocalRecovery: () => void;
   readSelectedJob: () => SelectedJobState;
@@ -171,7 +186,7 @@ export function createJobDescriptionUpdateCoordinator(
     });
     if (preparing === undefined) return NO_CONSEQUENCE;
 
-    const request = signedRequests.begin("job-description-update");
+    const request = signedRequests.begin();
     try {
       const url = buildJobDescriptionUpdateUrl(admission.apiClient, {
         jobRef: admission.scope.jobRef
@@ -184,8 +199,7 @@ export function createJobDescriptionUpdateCoordinator(
       );
       let signedRequest;
       try {
-        signedRequest = await signedRequestPreparer.json({
-          method: "PATCH",
+        signedRequest = await signedRequestPreparer.sign({
           credential: admission.credential,
           url,
           body,

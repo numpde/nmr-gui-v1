@@ -87,17 +87,27 @@ function setup(initial: JobProviderSelectionState = {
   const arm = vi.fn();
   const preparer = signedPreparer();
   const signedRequests = {
-    begin: vi.fn(runtime.begin),
-    isCurrent: runtime.isCurrent,
-    release: vi.fn(runtime.release),
+    beginRead: () => runtime.begin("job-provider-selection-read"),
     executeRead: runtime.executeRead,
-    publishHandoff: vi.fn(runtime.publishHandoff),
-    publishSettlement: vi.fn(runtime.publishSettlement)
+    beginUpdate: () => runtime.begin("job-provider-selection-update"),
+    isCurrentUpdate: runtime.isCurrent,
+    releaseUpdate: vi.fn(runtime.release),
+    publishUpdateHandoff: vi.fn(runtime.publishHandoff),
+    publishUpdateSettlement: vi.fn(runtime.publishSettlement)
   };
   const coordinator = createJobProviderSelectionCoordinator({
     controller,
     signedRequests,
-    signedRequestPreparer: preparer,
+    signedRequestPreparer: {
+      signRead: preparer.get,
+      signUpdate: (input) => preparer.json({
+        method: "PUT",
+        credential: input.credential,
+        url: input.url,
+        body: input.body,
+        expectedApiOrigin: input.expectedApiOrigin
+      })
+    },
     runJobProviderSelectionRead: runRead,
     runJobProviderSelectionUpdate: runUpdate,
     armTabLocalRecovery: arm,
@@ -176,7 +186,7 @@ describe("Job-provider-selection coordinator", () => {
         order.push("semantic handoff");
       }
     });
-    const publish = test.signedRequests.publishHandoff.mockImplementation((snapshot, request) => {
+    const publish = test.signedRequests.publishUpdateHandoff.mockImplementation((snapshot, request) => {
       order.push("developer evidence");
       return originalPublishHandoff(snapshot, request);
     });
@@ -210,6 +220,6 @@ describe("Job-provider-selection coordinator", () => {
     expect(JSON.stringify(test.runtime.readHistory())).not.toContain(
       "private transport detail"
     );
-    expect(test.signedRequests.release).toHaveBeenCalledOnce();
+    expect(test.signedRequests.releaseUpdate).toHaveBeenCalledOnce();
   });
 });

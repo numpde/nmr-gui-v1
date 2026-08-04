@@ -2219,15 +2219,24 @@ export function NmrWorkspace({
       recordSettled: jobCreatePortRecordSettled
     },
     signedRequests: {
-      begin: signedRequests.begin,
-      isCurrent: signedRequests.isCurrent,
-      release: signedRequests.release,
-      cancel: signedRequests.cancel,
-      publishHandoff: signedRequests.publishHandoff,
-      publishSettlement: signedRequests.publishSettlement
+      begin: () => signedRequests.begin("job-create"),
+      isCurrent: (request) => signedRequests.isCurrent(request),
+      release: (request) => signedRequests.release(request),
+      cancelObservation: () =>
+        signedRequests.cancel("job-create-observation"),
+      publishHandoff: (snapshot, request) =>
+        signedRequests.publishHandoff(snapshot, request),
+      publishSettlement: (snapshot, request) =>
+        signedRequests.publishSettlement(snapshot, request)
     },
     signedRequestPreparer: {
-      json: signedRequestPreparer.json
+      sign: (input) => signedRequestPreparer.json({
+        method: "POST",
+        credential: input.credential,
+        url: input.url,
+        body: input.body,
+        expectedApiOrigin: input.expectedApiOrigin
+      })
     },
     runJobCreate: ports.runJobCreate,
     armTabLocalRecovery,
@@ -2258,14 +2267,22 @@ export function NmrWorkspace({
       recordResult: jobDescriptionUpdateController.recordResult
     },
     signedRequests: {
-      begin: signedRequests.begin,
-      isCurrent: signedRequests.isCurrent,
-      release: signedRequests.release,
-      publishHandoff: signedRequests.publishHandoff,
-      publishSettlement: signedRequests.publishSettlement
+      begin: () => signedRequests.begin("job-description-update"),
+      isCurrent: (request) => signedRequests.isCurrent(request),
+      release: (request) => signedRequests.release(request),
+      publishHandoff: (snapshot, request) =>
+        signedRequests.publishHandoff(snapshot, request),
+      publishSettlement: (snapshot, request) =>
+        signedRequests.publishSettlement(snapshot, request)
     },
     signedRequestPreparer: {
-      json: signedRequestPreparer.json
+      sign: (input) => signedRequestPreparer.json({
+        method: "PATCH",
+        credential: input.credential,
+        url: input.url,
+        body: input.body,
+        expectedApiOrigin: input.expectedApiOrigin
+      })
     },
     runJobDescriptionUpdate: ports.runJobDescriptionUpdate,
     armTabLocalRecovery,
@@ -2295,14 +2312,16 @@ export function NmrWorkspace({
       recordPortFailure: jobCancellationController.recordPortFailure
     },
     signedRequests: {
-      begin: signedRequests.begin,
-      isCurrent: signedRequests.isCurrent,
-      release: signedRequests.release,
-      publishHandoff: signedRequests.publishHandoff,
-      publishSettlement: signedRequests.publishSettlement
+      begin: () => signedRequests.begin("job-cancellation"),
+      isCurrent: (request) => signedRequests.isCurrent(request),
+      release: (request) => signedRequests.release(request),
+      publishHandoff: (snapshot, request) =>
+        signedRequests.publishHandoff(snapshot, request),
+      publishSettlement: (snapshot, request) =>
+        signedRequests.publishSettlement(snapshot, request)
     },
     signedRequestPreparer: {
-      put: signedRequestPreparer.put
+      sign: (input) => signedRequestPreparer.put(input)
     },
     runJobCancellation: ports.runJobCancellation,
     armTabLocalRecovery,
@@ -2329,16 +2348,26 @@ export function NmrWorkspace({
       recordPortFailure: jobProviderSelectionController.recordPortFailure
     },
     signedRequests: {
-      begin: signedRequests.begin,
-      isCurrent: signedRequests.isCurrent,
-      release: signedRequests.release,
-      executeRead: signedRequests.executeRead,
-      publishHandoff: signedRequests.publishHandoff,
-      publishSettlement: signedRequests.publishSettlement
+      beginRead: () => signedRequests.begin("job-provider-selection-read"),
+      executeRead: (options) => signedRequests.executeRead(options),
+      beginUpdate: () =>
+        signedRequests.begin("job-provider-selection-update"),
+      isCurrentUpdate: (request) => signedRequests.isCurrent(request),
+      releaseUpdate: (request) => signedRequests.release(request),
+      publishUpdateHandoff: (snapshot, request) =>
+        signedRequests.publishHandoff(snapshot, request),
+      publishUpdateSettlement: (snapshot, request) =>
+        signedRequests.publishSettlement(snapshot, request)
     },
     signedRequestPreparer: {
-      get: signedRequestPreparer.get,
-      json: signedRequestPreparer.json
+      signRead: (input) => signedRequestPreparer.get(input),
+      signUpdate: (input) => signedRequestPreparer.json({
+        method: "PUT",
+        credential: input.credential,
+        url: input.url,
+        body: input.body,
+        expectedApiOrigin: input.expectedApiOrigin
+      })
     },
     runJobProviderSelectionRead: ports.runJobProviderSelectionRead,
     runJobProviderSelectionUpdate: ports.runJobProviderSelectionUpdate,
