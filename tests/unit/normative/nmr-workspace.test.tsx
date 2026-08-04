@@ -108,6 +108,7 @@ import {
 import { DEVELOPER_REQUEST_HISTORY_LIMIT } from "../../../src/diagnostics/developer-request-ledger";
 import {
   importClientSigningJson as importClientSigningJsonImpl,
+  type ByteBoundedClientSigningDocumentText,
   type ImportedSigningCredential
 } from "../../../src/auth/client-signing-credential";
 import {
@@ -381,7 +382,9 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("admits imported auth identity against the public API scalar", async () => {
     const user = userEvent.setup();
-    const importClientSigningJson = vi.fn(async (jsonText: string) => ({
+    const importClientSigningJson = vi.fn(async (
+      jsonText: ByteBoundedClientSigningDocumentText
+    ) => ({
       ...await importClientSigningJsonImpl(jsonText),
       principalRef: "not-a-principal-ref"
     }));
@@ -844,7 +847,9 @@ describe("NMR workspace credential and signed workflows", () => {
     const initialCredential = await importClientSigningJsonImpl(CREDENTIAL_JSON);
     let resolveInitial!: (credential: ImportedSigningCredential) => void;
     const importClientSigningJson = vi
-      .fn<(jsonText: string) => Promise<ImportedSigningCredential>>()
+      .fn<(
+        jsonText: ByteBoundedClientSigningDocumentText
+      ) => Promise<ImportedSigningCredential>>()
       .mockImplementationOnce(() => new Promise((resolve) => {
         resolveInitial = resolve;
       }))
@@ -6803,7 +6808,9 @@ describe("NMR workspace credential and signed workflows", () => {
   it("requires the original principal to retry an unconfirmed cancellation", async () => {
     const user = userEvent.setup();
     let importCount = 0;
-    const importClientSigningJson = vi.fn(async (jsonText: string) => {
+    const importClientSigningJson = vi.fn(async (
+      jsonText: ByteBoundedClientSigningDocumentText
+    ) => {
       importCount += 1;
       return importClientSigningJsonImpl(importCount === 2
         ? clientSigningJson({

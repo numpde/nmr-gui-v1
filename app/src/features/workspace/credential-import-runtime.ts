@@ -2,6 +2,7 @@ import {
   CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES,
   ClientSigningImportError,
   clientSigningDocumentFitsByteLimit,
+  type ByteBoundedClientSigningDocumentText,
   type ImportedSigningCredential
 } from "../../auth/client-signing-credential";
 import type {
@@ -17,7 +18,7 @@ export type CredentialImportRuntimeCapabilities = Readonly<{
   credentialChangeIsLocked: () => boolean;
   supersedeRestore: () => void;
   importClientSigningJson: (
-    jsonText: string
+    jsonText: ByteBoundedClientSigningDocumentText
   ) => Promise<ImportedSigningCredential>;
   applyCredentialSessionChange: (change: CredentialSessionChange) => void;
   keepSessionOnly: (credential: AdmittedSigningCredential) => Promise<void>;

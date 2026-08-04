@@ -1,4 +1,8 @@
 import {
+  clientSigningDocumentFitsByteLimit,
+  type ByteBoundedClientSigningDocumentText
+} from "../../../src/auth/client-signing-credential";
+import {
   type CredentialRef,
   USER_SIGNING_IMPORT_CONTRACT
 } from "../../../src/auth/user-signing-import-contract";
@@ -23,8 +27,8 @@ export function credentialRef(value: unknown): CredentialRef {
 
 export function clientSigningJson(
   overrides: Record<string, unknown> = {}
-): string {
-  return JSON.stringify({
+): ByteBoundedClientSigningDocumentText {
+  const value = JSON.stringify({
     schema_id: "nmr.user.private_signing_credential.v1",
     profile: "dev",
     principal_ref: CLIENT_SIGNING_PRINCIPAL_REF,
@@ -34,6 +38,10 @@ export function clientSigningJson(
     public_key_spki_der_b64: CLIENT_SIGNING_PUBLIC_KEY_SPKI_BASE64,
     ...overrides
   });
+  if (!clientSigningDocumentFitsByteLimit(value)) {
+    throw new Error("Credential JSON fixture exceeds document limit.");
+  }
+  return value;
 }
 
 export const CLIENT_SIGNING_JSON = clientSigningJson();

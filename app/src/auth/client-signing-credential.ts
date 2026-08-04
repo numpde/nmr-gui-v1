@@ -20,6 +20,12 @@ import {
 
 export const CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES = 64 * 1024;
 
+declare const clientSigningDocumentByteLimitBrand: unique symbol;
+
+export type ByteBoundedClientSigningDocumentText = string & Readonly<{
+  [clientSigningDocumentByteLimitBrand]: true;
+}>;
+
 const IMPORT_ERROR_PREFIX = "User signing credential import failed.";
 const ERROR_REASONS = {
   "document-too-large":
@@ -61,12 +67,9 @@ export type ImportedSigningCredential = Readonly<{
 export type ClientSigningSubtleCrypto = Ed25519CredentialSubtleCrypto;
 
 export async function importClientSigningJson(
-  jsonText: string,
+  jsonText: ByteBoundedClientSigningDocumentText,
   subtle: ClientSigningSubtleCrypto | null = globalThis.crypto?.subtle ?? null
 ): Promise<ImportedSigningCredential> {
-  if (!clientSigningDocumentFitsByteLimit(jsonText)) {
-    throw new ClientSigningImportError("document-too-large");
-  }
   const document = parseJsonDocument(jsonText);
   const validated = validateClientSigningDocument(document);
   const privateKeyPkcs8Der = decodePrivatePem(validated.privateKeyPem);
@@ -105,7 +108,9 @@ export async function importClientSigningJson(
   }
 }
 
-export function clientSigningDocumentFitsByteLimit(value: string): boolean {
+export function clientSigningDocumentFitsByteLimit(
+  value: string
+): value is ByteBoundedClientSigningDocumentText {
   return (
     value.length <= CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES &&
     utf8ByteLength(value) <= CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES

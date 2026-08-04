@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   ClientSigningImportError,
+  clientSigningDocumentFitsByteLimit,
   importClientSigningJson,
+  type ByteBoundedClientSigningDocumentText,
   type ClientSigningSubtleCrypto
 } from "../../../src/auth/client-signing-credential";
 import { USER_SIGNING_IMPORT_CONTRACT } from "../../../src/auth/user-signing-import-contract";
@@ -35,15 +37,26 @@ const BASE_DOCUMENT = {
 
 type SubtleOverrides = Partial<ClientSigningSubtleCrypto>;
 
-function documentWith(overrides: Record<string, unknown> = {}): string {
-  return JSON.stringify({ ...BASE_DOCUMENT, ...overrides });
+function admittedDocument(
+  value: string
+): ByteBoundedClientSigningDocumentText {
+  if (!clientSigningDocumentFitsByteLimit(value)) {
+    throw new Error("Fixture exceeds credential document limit.");
+  }
+  return value;
 }
 
-function withoutField(field: string): string {
+function documentWith(
+  overrides: Record<string, unknown> = {}
+): ByteBoundedClientSigningDocumentText {
+  return admittedDocument(JSON.stringify({ ...BASE_DOCUMENT, ...overrides }));
+}
+
+function withoutField(field: string): ByteBoundedClientSigningDocumentText {
   const document = Object.fromEntries(
     Object.entries(BASE_DOCUMENT).filter(([name]) => name !== field)
   );
-  return JSON.stringify(document);
+  return admittedDocument(JSON.stringify(document));
 }
 
 function realSubtle(): ClientSigningSubtleCrypto {
@@ -132,10 +145,11 @@ async function expectImportError(
   caseLabel?: string
 ): Promise<string> {
   try {
+    const admitted = admittedDocument(input);
     if (subtle === undefined) {
-      await importClientSigningJson(input);
+      await importClientSigningJson(admitted);
     } else {
-      await importClientSigningJson(input, subtle);
+      await importClientSigningJson(admitted, subtle);
     }
   } catch (error) {
     expect(error, caseLabel).toBeInstanceOf(ClientSigningImportError);
