@@ -11,6 +11,7 @@ const requestLifetime = `${workspaceRoot}/request-lifetime.ts`;
 const contextTransition = `${workspaceRoot}/workspace-context-transition.ts`;
 const contextTransitionExecutor = `${workspaceRoot}/workspace-context-transition-executor.ts`;
 const credentialImportRuntime = `${workspaceRoot}/credential-import-runtime.ts`;
+const clientSigningCredential = "app/src/auth/client-signing-credential.ts";
 const tabLocalRecoveryGuard = `${workspaceRoot}/use-tab-local-recovery-guard.ts`;
 const coordinatorRoot = `${workspaceRoot}/coordinators`;
 
@@ -1320,6 +1321,80 @@ describe("workspace architecture", () => {
           violations.push(`${owner} runtime-imports ${target}; only ${nmrWorkspace} may consume it`);
         }
       }
+    }
+    expectNoViolations(violations);
+  });
+
+  it("keeps credential document admission at the runtime handoff", () => {
+    const credentialSource = sourceFile(clientSigningCredential);
+    const violations: string[] = [];
+    let predicateIsTyped = false;
+    let importerInputIsBounded = false;
+    let importerRechecksBudget = false;
+
+    for (const statement of credentialSource.statements) {
+      if (!ts.isFunctionDeclaration(statement) || statement.name === undefined) {
+        continue;
+      }
+      if (statement.name.text === "clientSigningDocumentFitsByteLimit") {
+        predicateIsTyped = statement.type !== undefined &&
+          ts.isTypePredicateNode(statement.type) &&
+          statement.type.type !== undefined &&
+          statement.type.type.getText(credentialSource).includes(
+            "ByteBoundedClientSigningDocumentText"
+          );
+      }
+      if (statement.name.text !== "importClientSigningJson") continue;
+      const inputType = statement.parameters[0]?.type;
+      importerInputIsBounded = inputType !== undefined &&
+        inputType.getText(credentialSource).includes(
+          "ByteBoundedClientSigningDocumentText"
+        );
+      const visit = (node: ts.Node): void => {
+        if (ts.isCallExpression(node) &&
+            ts.isIdentifier(node.expression) &&
+            node.expression.text === "clientSigningDocumentFitsByteLimit") {
+          importerRechecksBudget = true;
+        }
+        ts.forEachChild(node, visit);
+      };
+      if (statement.body !== undefined) visit(statement.body);
+    }
+
+    if (!predicateIsTyped) {
+      violations.push(`${clientSigningCredential} does not expose a byte-admission type predicate`);
+    }
+    if (!importerInputIsBounded) {
+      violations.push(`${clientSigningCredential} importer accepts raw text`);
+    }
+    if (importerRechecksBudget) {
+      violations.push(`${clientSigningCredential} importer duplicates byte admission`);
+    }
+
+    for (const call of callExpressionOwnership(
+      new Set(["clientSigningDocumentFitsByteLimit", "importClientSigningJson"])
+    )) {
+      if (call.owner !== credentialImportRuntime) {
+        violations.push(`${call.owner}:${call.line} invokes ${call.name}; owner must be ${credentialImportRuntime}`);
+      }
+    }
+
+    for (const owner of productionFiles()) {
+      if (owner === clientSigningCredential || owner === credentialImportRuntime) continue;
+      for (const binding of importedNames(owner).values()) {
+        if (binding === "CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES") {
+          violations.push(`${owner} imports the credential document size policy`);
+        }
+      }
+      const source = sourceFile(owner);
+      const visit = (node: ts.Node): void => {
+        if (ts.isAsExpression(node) &&
+            node.type.getText(source).includes("ByteBoundedClientSigningDocumentText")) {
+          violations.push(`${owner}:${lineOf(source, node)} manufactures admitted text with a cast`);
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(source);
     }
     expectNoViolations(violations);
   });

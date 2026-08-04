@@ -368,4 +368,33 @@ describe("credential import runtime", () => {
     });
     expect(effects.importClientSigningJson).not.toHaveBeenCalled();
   });
+
+  it("rechecks decoded file text before importer invocation", async () => {
+    class DecodedOversizedFileReader {
+      result: string | null = null;
+      error: DOMException | null = null;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onabort: (() => void) | null = null;
+
+      readAsText() {
+        this.result = "x".repeat(CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES + 1);
+        this.onload?.();
+      }
+
+      abort() {}
+    }
+    vi.stubGlobal("FileReader", DecodedOversizedFileReader);
+    const { controller, runtime, effects } = setup();
+
+    runtime.selectFile(new File(["small"], "credential.json"));
+    await vi.waitFor(() => {
+      expect(controller.read().importWorkflow).toMatchObject({
+        status: "editing",
+        error: expect.stringContaining("64 KiB")
+      });
+    });
+
+    expect(effects.importClientSigningJson).not.toHaveBeenCalled();
+  });
 });

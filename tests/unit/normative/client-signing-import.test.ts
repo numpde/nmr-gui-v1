@@ -4,6 +4,7 @@ import {
   CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES,
   clientSigningDocumentFitsByteLimit,
   importClientSigningJson,
+  type ByteBoundedClientSigningDocumentText,
   type ImportedSigningCredential
 } from "../../../src/auth/client-signing-credential";
 import {
@@ -15,6 +16,13 @@ const EXPECTED_FINGERPRINT =
   "oFCDfYUHBYLM9zlLCYiEfMMSy4glm4lImfbyOc8XkaU";
 
 describe("client signing credential import", () => {
+  function admitted(value: string): ByteBoundedClientSigningDocumentText {
+    if (!clientSigningDocumentFitsByteLimit(value)) {
+      throw new Error("Fixture exceeds credential document limit.");
+    }
+    return value;
+  }
+
   it("does not blame credential JSON for a parser implementation defect", async () => {
     const parser = vi.spyOn(JSON, "parse").mockImplementationOnce(() => {
       throw new Error("parser defect");
@@ -27,7 +35,7 @@ describe("client signing credential import", () => {
     }
   });
 
-  it("owns and enforces its raw document byte budget", async () => {
+  it("accepts an admitted document at the exact byte limit", async () => {
     const fixture = clientSigningJson();
     const atLimit = fixture + " ".repeat(
       CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES -
@@ -35,15 +43,8 @@ describe("client signing credential import", () => {
     );
 
     expect(clientSigningDocumentFitsByteLimit(atLimit)).toBe(true);
-    await expect(importClientSigningJson(atLimit)).resolves.toMatchObject({
+    await expect(importClientSigningJson(admitted(atLimit))).resolves.toMatchObject({
       credentialId: "credential:user:test-user:initial"
-    });
-
-    const overLimit = `${atLimit}x`;
-    expect(clientSigningDocumentFitsByteLimit(overLimit)).toBe(false);
-    await expect(importClientSigningJson(overLimit)).rejects.toMatchObject({
-      name: "ClientSigningImportError",
-      kind: "document-too-large"
     });
   });
 
@@ -134,10 +135,10 @@ describe("client signing credential import", () => {
   });
 
   it("rejects duplicate credential document members", async () => {
-    const ambiguous = clientSigningJson().replace(
+    const ambiguous = admitted(clientSigningJson().replace(
       '"algorithm":"ed25519"',
       '"algorithm":"rsa","algorithm":"ed25519"'
-    );
+    ));
 
     await expect(importClientSigningJson(ambiguous)).rejects.toMatchObject({
       name: "ClientSigningImportError",

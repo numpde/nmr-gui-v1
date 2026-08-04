@@ -12,7 +12,10 @@ import type { runJobRead } from "../../api/job-read";
 import type { runJobProviderSelectionRead } from "../../api/job-provider-selection-read";
 import type { runJobProviderSelectionUpdate } from "../../api/job-provider-selection-update";
 import type { runProjectList } from "../../api/project-list";
-import type { importClientSigningJson } from "../../auth/client-signing-credential";
+import type {
+  ByteBoundedClientSigningDocumentText,
+  ImportedSigningCredential
+} from "../../auth/client-signing-credential";
 import type { RememberedSigningCredentialStore } from "../../auth/remembered-signing-credential";
 import type {
   buildRfc9421SigningMaterial,
@@ -33,7 +36,9 @@ type WorkspaceBinaryRunner<Runner> = Runner extends (
   : never;
 
 export type WorkspacePorts = Readonly<{
-  importClientSigningJson: typeof importClientSigningJson;
+  importClientSigningJson: (
+    jsonText: ByteBoundedClientSigningDocumentText
+  ) => Promise<ImportedSigningCredential>;
   rememberedSigningCredentialStore: RememberedSigningCredentialStore;
   buildSigningMaterial: (
     input: Parameters<typeof buildRfc9421SigningMaterial>[0]
