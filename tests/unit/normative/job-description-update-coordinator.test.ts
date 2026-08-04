@@ -37,7 +37,6 @@ import type { JobRequestScope } from "../../../src/features/workspace/job-reques
 import { selectJobSnapshot, type SelectedJob } from "../../../src/features/workspace/selected-job-state";
 import {
   createSignedRequestPreparer,
-  type SignedJsonContext,
   type SignedRequestPreparer
 } from "../../../src/features/workspace/signed-request-preparation";
 import {
@@ -112,20 +111,17 @@ function deferred<Value>() {
 
 function signedContext(
   input: Parameters<SignedRequestPreparer["json"]>[0]
-): SignedJsonContext<"PATCH"> {
+): Rfc9421SignedRequest<"PATCH", string> {
   return {
-    signedRequest: {
-      method: "PATCH",
-      url: input.url,
-      headers: {
-        "Content-Type": "application/json",
-        "Signature-Input": "[signed]",
-        Signature: "[signed]"
-      },
-      body: input.body
-    } as unknown as Rfc9421SignedRequest<"PATCH", string>,
-    renderSecrets: [input.credential.credentialId, input.body, JOB_REF]
-  };
+    method: "PATCH",
+    url: input.url,
+    headers: {
+      "Content-Type": "application/json",
+      "Signature-Input": "[signed]",
+      Signature: "[signed]"
+    },
+    body: input.body
+  } as unknown as Rfc9421SignedRequest<"PATCH", string>;
 }
 
 function requestPreparer() {
@@ -531,7 +527,7 @@ describe("Job-description-update coordinator", () => {
     "job"
   ] as const)("rejects changed %s authority before handoff", async (change) => {
     const test = setup();
-    const signing = deferred<SignedJsonContext<"PATCH">>();
+    const signing = deferred<Rfc9421SignedRequest<"PATCH", string>>();
     test.preparer.json.mockImplementation(() => signing.promise);
     const operation = test.coordinator.updateDescription(test.admission());
     await vi.waitFor(() => expect(test.preparer.json).toHaveBeenCalledOnce());
@@ -573,7 +569,7 @@ describe("Job-description-update coordinator", () => {
 
   it("does not require the selected snapshot object to remain unchanged after signing", async () => {
     const test = setup();
-    const signing = deferred<SignedJsonContext<"PATCH">>();
+    const signing = deferred<Rfc9421SignedRequest<"PATCH", string>>();
     test.preparer.json.mockImplementation(() => signing.promise);
     const operation = test.coordinator.updateDescription(test.admission());
     await vi.waitFor(() => expect(test.preparer.json).toHaveBeenCalledOnce());
@@ -854,7 +850,7 @@ describe("Job-description-update coordinator", () => {
 
   it("suppresses canceled signing and late runner completion", async () => {
     const signingTest = setup();
-    const signing = deferred<SignedJsonContext<"PATCH">>();
+    const signing = deferred<Rfc9421SignedRequest<"PATCH", string>>();
     signingTest.preparer.json.mockImplementation(() => signing.promise);
     const signingOperation = signingTest.coordinator.updateDescription(
       signingTest.admission()

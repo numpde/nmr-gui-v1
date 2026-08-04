@@ -51,21 +51,15 @@ beforeAll(async () => {
 function signedPreparer() {
   return {
     get: vi.fn(async (input) => ({
-      signedRequest: {
-        method: "GET",
-        url: input.url,
-        headers: { Signature: "[signed]", "Signature-Input": "[signed]" }
-      },
-      renderSecrets: [input.credential.credentialId, JOB_REF]
+      method: "GET",
+      url: input.url,
+      headers: { Signature: "[signed]", "Signature-Input": "[signed]" }
     })),
     json: vi.fn(async (input) => ({
-      signedRequest: {
-        method: "PUT",
-        url: input.url,
-        headers: { Signature: "[signed]", "Signature-Input": "[signed]" },
-        body: input.body
-      },
-      renderSecrets: [input.credential.credentialId, JOB_REF, ...input.scopeSecrets]
+      method: "PUT",
+      url: input.url,
+      headers: { Signature: "[signed]", "Signature-Input": "[signed]" },
+      body: input.body
     }))
   } as unknown as SignedRequestPreparer;
 }

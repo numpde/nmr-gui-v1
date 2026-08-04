@@ -4,32 +4,21 @@ import {
   type Rfc9421SignedRequest
 } from "../../auth/rfc9421-signing";
 import { assertSignedRequestApiOrigin } from "../../api/signed-fetch-transport";
-import type { WorkspacePorts } from "./workspace-ports";
 
-export type SignedRequestPreparationPorts = Readonly<{
-  buildSigningMaterial: WorkspacePorts["buildSigningMaterial"];
-  signSigningMaterial: WorkspacePorts["signSigningMaterial"];
-}>;
-
-export type SignedBodylessContext<
-  Method extends "GET" | "PUT"
-> = Readonly<{
-  signedRequest: Rfc9421SignedRequest<Method, undefined>;
-  renderSecrets: readonly string[];
-}>;
-
-export type SignedJsonContext<
-  Method extends "PATCH" | "POST" | "PUT"
-> = Readonly<{
-  signedRequest: Rfc9421SignedRequest<Method, string>;
-  renderSecrets: readonly string[];
+export type SignedRequestSigningCapabilities = Readonly<{
+  buildSigningMaterial: (
+    input: Parameters<typeof import("../../auth/rfc9421-signing").buildRfc9421SigningMaterial>[0]
+  ) => ReturnType<typeof import("../../auth/rfc9421-signing").buildRfc9421SigningMaterial>;
+  signSigningMaterial: (
+    credential: Parameters<typeof import("../../auth/rfc9421-signing").signRfc9421SigningMaterial>[0],
+    material: Parameters<typeof import("../../auth/rfc9421-signing").signRfc9421SigningMaterial>[1]
+  ) => ReturnType<typeof import("../../auth/rfc9421-signing").signRfc9421SigningMaterial>;
 }>;
 
 export type SignedBodylessInput = Readonly<{
   credential: ImportedSigningCredential;
   url: string;
   expectedApiOrigin: string;
-  scopeSecrets?: readonly string[];
 }>;
 
 export type SignedJsonInput<
@@ -40,50 +29,39 @@ export type SignedJsonInput<
   url: string;
   body: string;
   expectedApiOrigin: string;
-  scopeSecrets?: readonly string[];
 }>;
 
 export type SignedRequestPreparer = Readonly<{
-  get: (input: SignedBodylessInput) => Promise<SignedBodylessContext<"GET">>;
-  put: (input: SignedBodylessInput) => Promise<SignedBodylessContext<"PUT">>;
+  get: (input: SignedBodylessInput) => Promise<Rfc9421SignedRequest<"GET", undefined>>;
+  put: (input: SignedBodylessInput) => Promise<Rfc9421SignedRequest<"PUT", undefined>>;
   json: <Method extends "PATCH" | "POST" | "PUT">(
     input: SignedJsonInput<Method>
-  ) => Promise<SignedJsonContext<Method>>;
+  ) => Promise<Rfc9421SignedRequest<Method, string>>;
 }>;
-
-function freeze<T extends object>(value: T): Readonly<T> {
-  return Object.freeze(value);
-}
 
 async function prepareBodyless<Method extends "GET" | "PUT">(
   method: Method,
   input: SignedBodylessInput,
-  ports: SignedRequestPreparationPorts
-): Promise<SignedBodylessContext<Method>> {
-  const material = await ports.buildSigningMaterial({
+  capabilities: SignedRequestSigningCapabilities
+): Promise<Rfc9421SignedRequest<Method, undefined>> {
+  const material = await capabilities.buildSigningMaterial({
     method,
     url: input.url,
     credentialId: input.credential.credentialId
   });
   const signedRequest = requireSignedRequestCorrelation(
-    await ports.signSigningMaterial(input.credential, material),
+    await capabilities.signSigningMaterial(input.credential, material),
     { method, url: input.url, body: undefined }
   );
   assertSignedRequestApiOrigin(signedRequest.url, input.expectedApiOrigin);
-  return freeze({
-    signedRequest,
-    renderSecrets: freeze([
-      input.credential.credentialId,
-      ...(input.scopeSecrets ?? [])
-    ])
-  });
+  return signedRequest;
 }
 
 async function prepareJson<Method extends "PATCH" | "POST" | "PUT">(
   input: SignedJsonInput<Method>,
-  ports: SignedRequestPreparationPorts
-): Promise<SignedJsonContext<Method>> {
-  const material = await ports.buildSigningMaterial({
+  capabilities: SignedRequestSigningCapabilities
+): Promise<Rfc9421SignedRequest<Method, string>> {
+  const material = await capabilities.buildSigningMaterial({
     method: input.method,
     url: input.url,
     credentialId: input.credential.credentialId,
@@ -91,18 +69,11 @@ async function prepareJson<Method extends "PATCH" | "POST" | "PUT">(
     contentType: "application/json"
   });
   const signedRequest = requireSignedRequestCorrelation(
-    await ports.signSigningMaterial(input.credential, material),
+    await capabilities.signSigningMaterial(input.credential, material),
     { method: input.method, url: input.url, body: input.body }
   );
   assertSignedRequestApiOrigin(signedRequest.url, input.expectedApiOrigin);
-  return freeze({
-    signedRequest,
-    renderSecrets: freeze([
-      input.credential.credentialId,
-      ...(input.scopeSecrets ?? []),
-      input.body
-    ])
-  });
+  return signedRequest;
 }
 
 function requireSignedRequestCorrelation<
@@ -126,12 +97,11 @@ function requireSignedRequestCorrelation<
 }
 
 export function createSignedRequestPreparer(
-  ports: SignedRequestPreparationPorts
+  capabilities: SignedRequestSigningCapabilities
 ): SignedRequestPreparer {
   return Object.freeze({
-    get: (input) => prepareBodyless("GET", input, ports),
-    put: (input) => prepareBodyless("PUT", input, ports),
-    json: (input) => prepareJson(input, ports)
+    get: (input) => prepareBodyless("GET", input, capabilities),
+    put: (input) => prepareBodyless("PUT", input, capabilities),
+    json: (input) => prepareJson(input, capabilities)
   });
 }
-

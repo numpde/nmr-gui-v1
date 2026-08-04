@@ -31,9 +31,6 @@ describe("NmrWorkspace signed-request runtime ownership", () => {
       "type SignedRequestRun<Owner extends SignedRequestOwner>"
     );
     expect(workspaceSource).not.toContain(
-      "type SignedBodylessContext<Method extends \"GET\" | \"PUT\">"
-    );
-    expect(workspaceSource).not.toContain(
       "type SignedReadFailurePhase"
     );
   });

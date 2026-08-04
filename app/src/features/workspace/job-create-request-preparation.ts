@@ -1,4 +1,3 @@
-import type { ImportedSigningCredential } from "../../auth/client-signing-credential";
 import { buildJobCreateUrl, buildUnsignedJobCreateBody } from "../../api/job-create";
 import type { ApiClient } from "../../api/client";
 import { requireJobCreateSpecification } from "../../api/contract";
@@ -7,17 +6,10 @@ import { JobDescriptionError, requireJobDescription } from "../../api/job-descri
 import type { PrincipalRef } from "../../api/principal-ref";
 import type { ProjectRef } from "../../api/project-ref";
 import { RequestInputError } from "../../api/request-input-error";
-import {
-  jobCreateRenderSecrets
-} from "./developer-request-evidence";
 import type {
   JobCreateDraft,
   PreparedJobCreateAttempt
 } from "./job-create-workflow";
-import {
-  type SignedJsonContext,
-  type SignedRequestPreparer
-} from "./signed-request-preparation";
 
 export function prepareJobCreateAttempt(input: Readonly<{
   actorRef: PrincipalRef;
@@ -66,29 +58,5 @@ export function prepareJobCreateAttempt(input: Readonly<{
   return Object.freeze({
     ...attempt,
     draft: Object.freeze(attempt.draft)
-  });
-}
-
-export type SignedJobCreateContext = SignedJsonContext<"POST">;
-
-export async function prepareSignedJobCreate(input: Readonly<{
-  credential: ImportedSigningCredential;
-  prepared: PreparedJobCreateAttempt;
-  expectedApiOrigin: string;
-  preparer: SignedRequestPreparer;
-}>): Promise<SignedJobCreateContext> {
-  const signed = await input.preparer.json({
-    method: "POST",
-    credential: input.credential,
-    url: input.prepared.url,
-    body: input.prepared.body,
-    expectedApiOrigin: input.expectedApiOrigin
-  });
-  return Object.freeze({
-    signedRequest: signed.signedRequest,
-    renderSecrets: Object.freeze(jobCreateRenderSecrets({
-      signingSecrets: signed.renderSecrets,
-      attempt: input.prepared
-    }))
   });
 }

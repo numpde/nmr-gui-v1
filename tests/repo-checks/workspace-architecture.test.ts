@@ -538,6 +538,10 @@ function panelModelFiles(): string[] {
   return productionFiles().filter((file) => /-panel-model\.ts$/.test(file));
 }
 
+function requestPreparationFiles(): string[] {
+  return productionFiles().filter((file) => /request-preparation\.ts$/.test(file));
+}
+
 function controllerFiles(): string[] {
   return productionFiles().filter((file) =>
     /-controller\.ts$/.test(file) &&
@@ -712,6 +716,57 @@ describe("workspace architecture", () => {
         .map((edge) => importViolation(edge, "panel models must remain pure and detached"));
       return [...reactImports, ...forbiddenImports];
     });
+    expectNoViolations(violations);
+  });
+
+  it("keeps request preparation free of diagnostics and full ports", () => {
+    const forbidden = [
+      workspacePortsModule,
+      /\/developer-request(?:-evidence|-secrets)?$/,
+      /\/diagnostics\//,
+      /\/signed-request-runtime$/,
+      /\/request-lifetime$/,
+      controllerModule,
+      controllerHookModule,
+      /\/coordinators\//,
+      panelComponentModule,
+      panelModelModule,
+      /\/WorkspaceProjection$/,
+      /\/NmrWorkspace$/
+    ];
+    const violations: string[] = [];
+    for (const file of requestPreparationFiles()) {
+      const source = sourceFile(file);
+      for (const statement of source.statements) {
+        if (
+          ts.isImportDeclaration(statement) &&
+          ts.isStringLiteral(statement.moduleSpecifier) &&
+          statement.moduleSpecifier.text === "react"
+        ) violations.push(`${file}:${lineOf(source, statement)} imports React`);
+      }
+      for (const edge of resolvedLocalImports(file)) {
+        if (edge.target !== null && pathMatchesAny(edge.target, forbidden)) {
+          violations.push(importViolation(edge, "request preparation crosses its signing-only boundary"));
+        }
+        if (importsApiRunner(edge)) {
+          violations.push(importViolation(edge, "request preparation cannot invoke API runners"));
+        }
+      }
+      const visit = (node: ts.Node): void => {
+        if (
+          (ts.isPropertySignature(node) ||
+            ts.isPropertyDeclaration(node) ||
+            ts.isPropertyAssignment(node)) &&
+          node.name !== undefined &&
+          ts.isIdentifier(node.name) &&
+          ["renderSecrets", "scopeSecrets"].includes(node.name.text)
+        ) {
+          violations.push(`${file}:${lineOf(source, node)} exports diagnostic property ${node.name.text}`);
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(source);
+    }
     expectNoViolations(violations);
   });
 

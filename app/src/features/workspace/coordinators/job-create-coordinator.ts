@@ -11,6 +11,7 @@ import {
   developerSnapshotFromJobCreateResult,
   type JobCreateDeveloperSnapshot
 } from "../developer-request-evidence";
+import { jobCreateRenderSecrets } from "../developer-request-secrets";
 import type {
   JobCreateController,
   JobCreateRetryCandidate
@@ -21,10 +22,7 @@ import {
   type JobCreateSigningWorkflow,
   type PreparedJobCreateAttempt
 } from "../job-create-workflow";
-import {
-  prepareJobCreateAttempt,
-  prepareSignedJobCreate
-} from "../job-create-request-preparation";
+import { prepareJobCreateAttempt } from "../job-create-request-preparation";
 import {
   sameProjectRequestScope,
   type ProjectRequestScope
@@ -193,13 +191,18 @@ export function createJobCreateCoordinator(
         return;
       }
 
-      let signed;
+      const renderSecrets = jobCreateRenderSecrets(
+        credential.credentialId,
+        signing.attempt
+      );
+      let signedRequest;
       try {
-        signed = await prepareSignedJobCreate({
+        signedRequest = await signedRequestPreparer.json({
+          method: "POST",
           credential,
-          prepared: signing.attempt,
-          expectedApiOrigin: authority.apiClient.origin,
-          preparer: signedRequestPreparer
+          url: signing.attempt.url,
+          body: signing.attempt.body,
+          expectedApiOrigin: authority.apiClient.origin
         });
       } catch (error) {
         if (!signedRequests.isCurrent(request)) return;
@@ -220,10 +223,10 @@ export function createJobCreateCoordinator(
 
       const requestSnapshot = developerRequestSnapshot({
         owner: request.lease.owner,
-        method: signed.signedRequest.method,
-        url: signed.signedRequest.url,
-        headers: signed.signedRequest.headers,
-        secrets: signed.renderSecrets
+        method: signedRequest.method,
+        url: signedRequest.url,
+        headers: signedRequest.headers,
+        secrets: renderSecrets
       });
       const awaiting = controller.recordHandoff(signing);
       if (awaiting === undefined) return;
@@ -233,7 +236,7 @@ export function createJobCreateCoordinator(
       let result: JobCreateResult;
       try {
         result = await runJobCreate({
-          signedRequest: signed.signedRequest,
+          signedRequest,
           expectedApiOrigin: authority.apiClient.origin,
           expectedActorRef: signing.attempt.actorRef,
           signal: request.lease.signal
@@ -264,7 +267,7 @@ export function createJobCreateCoordinator(
           ...requestSnapshot,
           ...developerSnapshotFromJobCreateResult(
             result,
-            signed.renderSecrets
+            renderSecrets
           )
         },
         request

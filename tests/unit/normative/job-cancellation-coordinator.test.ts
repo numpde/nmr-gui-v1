@@ -32,7 +32,6 @@ import type { ProjectRequestScope } from "../../../src/features/workspace/projec
 import { selectJobSnapshot } from "../../../src/features/workspace/selected-job-state";
 import {
   createSignedRequestPreparer,
-  type SignedBodylessContext,
   type SignedRequestPreparer
 } from "../../../src/features/workspace/signed-request-preparation";
 import {
@@ -157,18 +156,15 @@ function committedResult(
 function signedContext(
   input: Parameters<SignedRequestPreparer["put"]>[0],
   signature = "[signed]"
-): SignedBodylessContext<"PUT"> {
+): Rfc9421SignedRequest<"PUT", undefined> {
   return {
-    signedRequest: {
-      method: "PUT",
-      url: input.url,
-      headers: {
-        "Signature-Input": signature,
-        Signature: signature
-      }
-    } as unknown as Rfc9421SignedRequest<"PUT", undefined>,
-    renderSecrets: [input.credential.credentialId, JOB_REF]
-  };
+    method: "PUT",
+    url: input.url,
+    headers: {
+      "Signature-Input": signature,
+      Signature: signature
+    },
+  } as unknown as Rfc9421SignedRequest<"PUT", undefined>;
 }
 
 function requestPreparer() {
@@ -345,8 +341,7 @@ describe("Job-cancellation coordinator", () => {
     expect(test.preparer.put).toHaveBeenCalledWith({
       credential,
       url: `${API_CLIENT.origin}/v1/jobs/${JOB_REF}/cancellation`,
-      expectedApiOrigin: API_CLIENT.origin,
-      scopeSecrets: [JOB_REF]
+      expectedApiOrigin: API_CLIENT.origin
     });
     expect(test.runJobCancellation).toHaveBeenCalledWith({
       signedRequest: expect.objectContaining({
@@ -441,7 +436,7 @@ describe("Job-cancellation coordinator", () => {
   });
 
   it("cancels deferred signing without handoff evidence and releases once", async () => {
-    const signing = deferred<SignedBodylessContext<"PUT">>();
+    const signing = deferred<Rfc9421SignedRequest<"PUT", undefined>>();
     const preparer = requestPreparer();
     preparer.put.mockImplementation(() => signing.promise);
     const test = setup(confirmingState(), preparer);
@@ -477,7 +472,7 @@ describe("Job-cancellation coordinator", () => {
         projectRef: projectRef("project:other")
       } }))]
   ])("revalidates %s authority before handoff", async (_name, change) => {
-    const signing = deferred<SignedBodylessContext<"PUT">>();
+    const signing = deferred<Rfc9421SignedRequest<"PUT", undefined>>();
     const preparer = requestPreparer();
     preparer.put.mockImplementation(() => signing.promise);
     const test = setup(confirmingState(), preparer);
@@ -491,7 +486,7 @@ describe("Job-cancellation coordinator", () => {
   });
 
   it("keeps the prepared Job authoritative after selection changes", async () => {
-    const signing = deferred<SignedBodylessContext<"PUT">>();
+    const signing = deferred<Rfc9421SignedRequest<"PUT", undefined>>();
     const preparer = requestPreparer();
     preparer.put.mockImplementation(() => signing.promise);
     const test = setup(confirmingState(), preparer);
@@ -683,7 +678,7 @@ describe("Job-cancellation coordinator", () => {
   });
 
   it("releases stale work once without clearing a newer request", async () => {
-    const signing = deferred<SignedBodylessContext<"PUT">>();
+    const signing = deferred<Rfc9421SignedRequest<"PUT", undefined>>();
     const preparer = requestPreparer();
     preparer.put.mockImplementation(() => signing.promise);
     const test = setup(confirmingState(), preparer);

@@ -10,12 +10,12 @@ import {
 } from "../../../src/auth/rfc9421-signing";
 import {
   createSignedRequestPreparer,
-  type SignedRequestPreparationPorts
+  type SignedRequestSigningCapabilities
 } from "../../../src/features/workspace/signed-request-preparation";
 import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
 
 let credential: ImportedSigningCredential;
-const ports: SignedRequestPreparationPorts = {
+const capabilities: SignedRequestSigningCapabilities = {
   buildSigningMaterial: buildRfc9421SigningMaterial,
   signSigningMaterial: signRfc9421SigningMaterial
 };
@@ -26,12 +26,11 @@ beforeAll(async () => {
 
 describe("signed request preparation", () => {
   it("prepares frozen bodyless GET and PUT contexts with exact methods", async () => {
-    const preparer = createSignedRequestPreparer(ports);
+    const preparer = createSignedRequestPreparer(capabilities);
     const get = await preparer.get({
       credential,
       url: "https://api.example.test/v1/jobs/job:one",
-      expectedApiOrigin: "https://api.example.test",
-      scopeSecrets: ["project:alpha"]
+      expectedApiOrigin: "https://api.example.test"
     });
     const put = await preparer.put({
       credential,
@@ -39,33 +38,29 @@ describe("signed request preparation", () => {
       expectedApiOrigin: "https://api.example.test"
     });
 
-    expect(get.signedRequest.method).toBe("GET");
-    expect(get.signedRequest.body).toBeUndefined();
-    expect(put.signedRequest.method).toBe("PUT");
-    expect(put.signedRequest.body).toBeUndefined();
-    expect(get.renderSecrets).toEqual([credential.credentialId, "project:alpha"]);
+    expect(get.method).toBe("GET");
+    expect(get.body).toBeUndefined();
+    expect(put.method).toBe("PUT");
+    expect(put.body).toBeUndefined();
     expect(Object.isFrozen(get)).toBe(true);
-    expect(Object.isFrozen(get.renderSecrets)).toBe(true);
     expect(Object.keys(preparer)).toEqual(["get", "put", "json"]);
   });
 
   it("prepares JSON requests with the explicit method and body secrets", async () => {
     const body = JSON.stringify({ description: "updated" });
-    const preparer = createSignedRequestPreparer(ports);
+    const preparer = createSignedRequestPreparer(capabilities);
     const context = await preparer.json({
       method: "PATCH",
       credential,
       url: "https://api.example.test/v1/jobs/job:one",
       body,
-      expectedApiOrigin: "https://api.example.test",
-      scopeSecrets: ["job:one"]
+      expectedApiOrigin: "https://api.example.test"
     });
 
-    expect(context.signedRequest.method).toBe("PATCH");
-    expect(context.signedRequest.body).toBe(body);
-    expect(context.signedRequest.headers["Content-Type"]).toBe("application/json");
-    expect(context.renderSecrets).toEqual([credential.credentialId, "job:one", body]);
-    expect(Object.isFrozen(context.signedRequest)).toBe(true);
+    expect(context.method).toBe("PATCH");
+    expect(context.body).toBe(body);
+    expect(context.headers["Content-Type"]).toBe("application/json");
+    expect(Object.isFrozen(context)).toBe(true);
   });
 
   it("rejects signed method, URL, and API-origin drift", async () => {
@@ -83,7 +78,7 @@ describe("signed request preparation", () => {
       expectedApiOrigin: "https://api.example.test"
     })).rejects.toThrow("changed its method, URL, or body");
 
-    await expect(createSignedRequestPreparer(ports).get({
+    await expect(createSignedRequestPreparer(capabilities).get({
       credential,
       url: "https://other.example.test/v1/jobs/job:one",
       expectedApiOrigin: "https://api.example.test"

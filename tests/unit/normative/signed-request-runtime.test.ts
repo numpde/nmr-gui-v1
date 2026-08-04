@@ -5,9 +5,9 @@ import {
 } from "../../../src/features/workspace/developer-request-evidence";
 import {
   createSignedRequestRuntime,
-  type SignedBodylessContext,
   type SignedRequestRun
 } from "../../../src/features/workspace/signed-request-runtime";
+import type { Rfc9421SignedRequest } from "../../../src/auth/rfc9421-signing";
 import type { SignedRequestOwner } from "../../../src/features/workspace/request-lifetime";
 
 function snapshot<Owner extends SignedRequestOwner>(owner: Owner) {
@@ -20,15 +20,12 @@ function snapshot<Owner extends SignedRequestOwner>(owner: Owner) {
   });
 }
 
-function signed(): SignedBodylessContext<"GET"> {
+function signed(): Rfc9421SignedRequest<"GET", undefined> {
   return {
-    signedRequest: {
-      method: "GET",
-      url: "https://api.example.test/jobs",
-      headers: {}
-    } as SignedBodylessContext<"GET">["signedRequest"],
-    renderSecrets: []
-  };
+    method: "GET",
+    url: "https://api.example.test/jobs",
+    headers: {},
+  } as unknown as Rfc9421SignedRequest<"GET", undefined>;
 }
 
 function settled<Owner extends SignedRequestOwner>(owner: Owner) {
@@ -172,6 +169,7 @@ describe("signed request runtime", () => {
 
     await runtime.executeRead({
       request,
+      renderSecrets: [],
       prepare: async () => { throw new Error("prepare"); },
       invoke: async () => ({ ok: true }),
       accept: () => ({}),
@@ -182,12 +180,43 @@ describe("signed request runtime", () => {
     expect(runtime.readHistory()).toEqual([]);
   });
 
+  it("freezes render secrets before preparation and keeps them out of invoke", async () => {
+    const runtime = createSignedRequestRuntime();
+    const request = runtime.begin("job-list");
+    const renderSecrets = ["project:original"];
+    const accept = vi.fn(
+      (_result: { ok: boolean }, evidenceSecrets: readonly string[]) => {
+        expect(evidenceSecrets).toEqual(["project:original"]);
+        return {};
+      }
+    );
+
+    await runtime.executeRead({
+      request,
+      renderSecrets,
+      prepare: async () => {
+        renderSecrets[0] = "project:changed";
+        return signed();
+      },
+      invoke: async (signedRequest, signal) => {
+        expect(signedRequest).toEqual(signed());
+        expect(signal).toBe(request.lease.signal);
+        return { ok: true };
+      },
+      accept,
+      fail: vi.fn()
+    });
+
+    expect(accept).toHaveBeenCalledOnce();
+  });
+
   it("publishes port and response-processing failures after handoff", async () => {
     const runtime = createSignedRequestRuntime();
     const portRequest = runtime.begin("job-list");
     const portFail = vi.fn();
     await runtime.executeRead({
       request: portRequest,
+      renderSecrets: [],
       prepare: async () => signed(),
       invoke: async () => { throw new Error("port"); },
       accept: () => ({}),
@@ -202,6 +231,7 @@ describe("signed request runtime", () => {
     const responseFail = vi.fn();
     await runtime.executeRead({
       request: responseRequest,
+      renderSecrets: [],
       prepare: async () => signed(),
       invoke: async () => ({ ok: true }),
       accept: () => { throw new Error("interpret"); },
@@ -223,6 +253,7 @@ describe("signed request runtime", () => {
     const staleFail = vi.fn();
     await runtime.executeRead({
       request: stale,
+      renderSecrets: [],
       prepare: async () => signed(),
       invoke: async () => ({ ok: true }),
       accept: () => ({}),
@@ -235,6 +266,7 @@ describe("signed request runtime", () => {
     const ownedFail = vi.fn();
     await runtime.executeRead({
       request: owned,
+      renderSecrets: [],
       prepare: async () => signed(),
       invoke: async () => { throw new Error("port"); },
       ownsRequest: () => false,
@@ -253,13 +285,14 @@ describe("signed request runtime", () => {
 
     requests.push(runtime.begin("job-list"));
     await runtime.executeRead({
-      request: requests[0]!, prepare, invoke, accept: () => ({}), fail: vi.fn()
+      request: requests[0]!, renderSecrets: [], prepare, invoke, accept: () => ({}), fail: vi.fn()
     });
     expect(runtime.isCurrent(requests[0]!)).toBe(true);
 
     const failed = runtime.begin("job-list");
     await runtime.executeRead({
       request: failed,
+      renderSecrets: [],
       prepare: async () => { throw new Error("prepare"); },
       invoke,
       accept: () => ({}),

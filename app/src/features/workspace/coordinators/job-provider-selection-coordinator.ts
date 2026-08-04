@@ -20,16 +20,17 @@ import {
   developerSnapshotFromJobProviderSelectionUpdateResult,
   type DeveloperSnapshot
 } from "../developer-request-evidence";
+import {
+  bodylessRequestRenderSecrets,
+  jsonRequestRenderSecrets
+} from "../developer-request-secrets";
 import type { JobProviderSelectionController } from "../job-provider-selection-controller";
 import type { JobProviderSelectionWorkflow } from "../job-provider-selection-workflow";
 import {
   sameJobRequestScope,
   type JobRequestScope
 } from "../job-request-scope";
-import type {
-  SignedJsonContext,
-  SignedRequestPreparer
-} from "../signed-request-preparation";
+import type { SignedRequestPreparer } from "../signed-request-preparation";
 import type {
   SignedRequestRuntime,
   SignedRequestRun
@@ -150,8 +151,13 @@ export function createJobProviderSelectionCoordinator(
   ): Promise<void> {
     const scope = reading.scope;
     const request = signedRequests.begin("job-provider-selection-read");
+    const renderSecrets = bodylessRequestRenderSecrets(
+      credential.credentialId,
+      [scope.jobRef]
+    );
     await signedRequests.executeRead({
       request,
+      renderSecrets,
       ownsRequest: () =>
         controller.read().workflow === reading &&
         readCurrentAuthorityMatches(
@@ -164,22 +170,21 @@ export function createJobProviderSelectionCoordinator(
         url: buildJobProviderSelectionReadUrl(apiClient, {
           jobRef: scope.jobRef
         }),
-        expectedApiOrigin: scope.apiOrigin,
-        scopeSecrets: [scope.jobRef]
+        expectedApiOrigin: scope.apiOrigin
       }),
-      invoke: (signed, signal) => runJobProviderSelectionRead({
-        signedRequest: signed.signedRequest,
+      invoke: (signedRequest, signal) => runJobProviderSelectionRead({
+        signedRequest,
         expectedApiOrigin: scope.apiOrigin,
         signal
       }),
-      accept: (result, signed) => {
+      accept: (result, evidenceSecrets) => {
         controller.recordRead(
           reading,
           result.status === "success"
             ? result
-            : { message: redactedReadFailureMessage(result, signed.renderSecrets) }
+            : { message: redactedReadFailureMessage(result, evidenceSecrets) }
         );
-        return developerSnapshotFromResult(result, signed.renderSecrets);
+        return developerSnapshotFromResult(result, evidenceSecrets);
       },
       fail: (phase, error) => {
         controller.recordRead(reading, {
@@ -212,22 +217,24 @@ export function createJobProviderSelectionCoordinator(
 
     const request = signedRequests.begin("job-provider-selection-update");
     try {
-      let signed: SignedJsonContext<"PUT">;
+      const body = buildUnsignedJobProviderSelectionUpdateBody({
+        providerRefs: preparing.intendedProviderRefs
+      });
+      const renderSecrets = jsonRequestRenderSecrets(
+        credential.credentialId,
+        [preparing.scope.jobRef, ...preparing.intendedProviderRefs],
+        body
+      );
+      let signedRequest;
       try {
-        signed = await signedRequestPreparer.json({
+        signedRequest = await signedRequestPreparer.json({
           method: "PUT",
           credential,
           url: buildJobProviderSelectionUpdateUrl(apiClient, {
             jobRef: preparing.scope.jobRef
           }),
-          body: buildUnsignedJobProviderSelectionUpdateBody({
-            providerRefs: preparing.intendedProviderRefs
-          }),
-          expectedApiOrigin: preparing.scope.apiOrigin,
-          scopeSecrets: [
-            preparing.scope.jobRef,
-            ...preparing.intendedProviderRefs
-          ]
+          body,
+          expectedApiOrigin: preparing.scope.apiOrigin
         });
       } catch (error) {
         if (!signedRequests.isCurrent(request)) return;
@@ -253,10 +260,10 @@ export function createJobProviderSelectionCoordinator(
 
       const requestSnapshot = developerRequestSnapshot({
         owner: request.lease.owner,
-        method: signed.signedRequest.method,
-        url: signed.signedRequest.url,
-        headers: signed.signedRequest.headers,
-        secrets: signed.renderSecrets
+        method: signedRequest.method,
+        url: signedRequest.url,
+        headers: signedRequest.headers,
+        secrets: renderSecrets
       });
       const running = controller.recordHandoff(preparing);
       if (running === undefined) return;
@@ -266,7 +273,7 @@ export function createJobProviderSelectionCoordinator(
       let result: JobProviderSelectionUpdateResult;
       try {
         result = await runJobProviderSelectionUpdate({
-          signedRequest: signed.signedRequest,
+          signedRequest,
           expectedApiOrigin: preparing.scope.apiOrigin,
           signal: request.lease.signal
         });
@@ -282,7 +289,7 @@ export function createJobProviderSelectionCoordinator(
         ...requestSnapshot,
         ...developerSnapshotFromJobProviderSelectionUpdateResult(
           result,
-          signed.renderSecrets
+          renderSecrets
         )
       };
       if (!signedRequests.publishSettlement(settlement, request)) return;

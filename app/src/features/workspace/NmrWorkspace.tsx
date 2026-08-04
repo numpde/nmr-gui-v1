@@ -262,10 +262,13 @@ import type {
 } from "./discovery-failure";
 import {
   developerSnapshotFromReadUpdate,
-  developerSnapshotFromResult,
-  jobListRenderSecrets,
-  paginationRenderSecrets,
+  developerSnapshotFromResult
 } from "./developer-request-evidence";
+import {
+  bodylessRequestRenderSecrets,
+  jobListRenderSecrets,
+  paginationRenderSecrets
+} from "./developer-request-secrets";
 import type { WorkspacePorts } from "./workspace-ports";
 
 type NmrWorkspaceProps = {
@@ -313,7 +316,10 @@ export function NmrWorkspace({
     [runtimeConfig.nmrApiOrigin]
   );
   const signedRequestPreparer = useMemo(
-    () => createSignedRequestPreparer(workspacePorts),
+    () => createSignedRequestPreparer({
+      buildSigningMaterial: workspacePorts.buildSigningMaterial,
+      signSigningMaterial: workspacePorts.signSigningMaterial
+    }),
     [workspacePorts]
   );
   const apiClientRef = useRef(apiClient);
@@ -868,8 +874,13 @@ export function NmrWorkspace({
     const attempt = authenticationVerificationController.begin(scope);
     if (attempt === undefined) return;
     const request = signedRequests.begin("authentication-verification");
+    const renderSecrets = bodylessRequestRenderSecrets(
+      credential.credentialId,
+      []
+    );
     await signedRequests.executeRead({
       request,
+      renderSecrets,
       ownsRequest: () => authenticationVerificationController.owns(
         attempt,
         readCurrentCredentialScope()
@@ -879,24 +890,24 @@ export function NmrWorkspace({
         url: buildAuthenticationVerificationUrl(currentApiClient),
         expectedApiOrigin: currentApiClient.origin
       }),
-      invoke: (signed, signal) => ports.runAuthenticationVerification({
-        signedRequest: signed.signedRequest,
+      invoke: (signedRequest, signal) => ports.runAuthenticationVerification({
+        signedRequest,
         expectedApiOrigin: currentApiClient.origin,
         signal
       }),
-      accept: (result, signed) => {
+      accept: (result, evidenceSecrets) => {
         const settled = authenticationVerificationController.recordResult(
           attempt,
           readCurrentCredentialScope(),
           result,
-          signed.renderSecrets
+          evidenceSecrets
         );
         if (settled === undefined) {
           throw new Error(
             "Authentication verification lost its active attempt."
           );
         }
-        return developerSnapshotFromResult(result, signed.renderSecrets);
+        return developerSnapshotFromResult(result, evidenceSecrets);
       },
       fail: (phase) => {
         const settled = authenticationVerificationController.recordFailure(
@@ -927,8 +938,13 @@ export function NmrWorkspace({
     if (attempt === undefined) return;
     const cursor = attempt.running.loadingCursor;
     const request = signedRequests.begin("project-list");
+    const renderSecrets = bodylessRequestRenderSecrets(
+      credential.credentialId,
+      paginationRenderSecrets([], cursor)
+    );
     await signedRequests.executeRead({
       request,
+      renderSecrets,
       ownsRequest: () => projectDirectoryController.ownsRead(attempt),
       prepare: () => {
         const url = buildProjectListUrl(apiClientRef.current, {
@@ -938,21 +954,20 @@ export function NmrWorkspace({
         return signedRequestPreparer.get({
           credential,
           url,
-          expectedApiOrigin: scope.apiOrigin,
-          scopeSecrets: paginationRenderSecrets([], cursor)
+          expectedApiOrigin: scope.apiOrigin
         });
       },
-      invoke: (signed, signal) => ports.runProjectList({
-        signedRequest: signed.signedRequest,
+      invoke: (signedRequest, signal) => ports.runProjectList({
+        signedRequest,
         expectedApiOrigin: scope.apiOrigin,
         signal
       }),
-      accept: (result, signed) => {
+      accept: (result, evidenceSecrets) => {
         const settlement = projectDirectoryController.completeRead(
           attempt,
           result.status === "success"
             ? result
-            : discoveryFailureFromResult(result, signed.renderSecrets),
+            : discoveryFailureFromResult(result, evidenceSecrets),
           {
             allowAutomaticSelectionChange: projectSelectionChangeAllowed()
           }
@@ -964,7 +979,7 @@ export function NmrWorkspace({
         return developerSnapshotFromReadUpdate(
           result,
           settlement.rejection,
-          signed.renderSecrets
+          evidenceSecrets
         );
       },
       fail: (phase) => {
@@ -1001,8 +1016,16 @@ export function NmrWorkspace({
     if (attempt === undefined) return;
     const cursor = attempt.running.loadingCursor;
     const request = signedRequests.begin("analysis-kind-list");
+    const renderSecrets = bodylessRequestRenderSecrets(
+      currentCredential.credentialId,
+      paginationRenderSecrets(
+        jobListRenderSecrets(scope.projectRef),
+        cursor
+      )
+    );
     await signedRequests.executeRead({
       request,
+      renderSecrets,
       ownsRequest: () => analysisKindController.ownsRead(
         attempt,
         readCurrentProjectScope()
@@ -1016,25 +1039,21 @@ export function NmrWorkspace({
         return signedRequestPreparer.get({
           credential: currentCredential,
           url,
-          expectedApiOrigin: scope.apiOrigin,
-          scopeSecrets: paginationRenderSecrets(
-            jobListRenderSecrets(scope.projectRef),
-            cursor
-          )
+          expectedApiOrigin: scope.apiOrigin
         });
       },
-      invoke: (signed, signal) => ports.runAnalysisKindList({
-        signedRequest: signed.signedRequest,
+      invoke: (signedRequest, signal) => ports.runAnalysisKindList({
+        signedRequest,
         expectedApiOrigin: scope.apiOrigin,
         signal
       }),
       sensitiveQueryNames: ["project_ref"],
-      accept: (result, signed) => {
+      accept: (result, evidenceSecrets) => {
         const settlement = analysisKindController.completeRead(
           attempt,
           result.status === "success"
             ? result
-            : discoveryFailureFromResult(result, signed.renderSecrets),
+            : discoveryFailureFromResult(result, evidenceSecrets),
           {
             currentScope: readCurrentProjectScope(),
             selectedAnalysisKindRef: readSelectedAnalysisKindRef(),
@@ -1054,7 +1073,7 @@ export function NmrWorkspace({
         return developerSnapshotFromReadUpdate(
           result,
           settlement.rejection,
-          signed.renderSecrets
+          evidenceSecrets
         );
       },
       fail: (phase) => {
@@ -1099,8 +1118,16 @@ export function NmrWorkspace({
     if (attempt === undefined) return;
     const cursor = attempt.running.loadingCursor;
     const request = signedRequests.begin("analysis-provider-list");
+    const renderSecrets = bodylessRequestRenderSecrets(
+      currentCredential.credentialId,
+      paginationRenderSecrets(
+        [scope.projectRef, scope.analysisKindRef],
+        cursor
+      )
+    );
     await signedRequests.executeRead({
       request,
+      renderSecrets,
       ownsRequest: () => analysisProviderController.ownsRead(
         attempt,
         readCurrentAnalysisProviderScope()
@@ -1115,27 +1142,23 @@ export function NmrWorkspace({
         return signedRequestPreparer.get({
           credential: currentCredential,
           url,
-          expectedApiOrigin: scope.apiOrigin,
-          scopeSecrets: paginationRenderSecrets(
-            [scope.projectRef, scope.analysisKindRef],
-            cursor
-          )
+          expectedApiOrigin: scope.apiOrigin
         });
       },
-      invoke: (signed, signal) => ports.runAnalysisProviderList({
-        signedRequest: signed.signedRequest,
+      invoke: (signedRequest, signal) => ports.runAnalysisProviderList({
+        signedRequest,
         expectedApiOrigin: scope.apiOrigin,
         signal
       }),
       sensitiveQueryNames: ["project_ref", "analysis_kind_ref"],
-      accept: (result, signed) => {
+      accept: (result, evidenceSecrets) => {
         const currentScope = readCurrentAnalysisProviderScope();
         const update = analysisProviderController.completeRead(
           attempt,
           currentScope,
           result.status === "success"
             ? result
-            : discoveryFailureFromResult(result, signed.renderSecrets)
+            : discoveryFailureFromResult(result, evidenceSecrets)
         );
         if (update === undefined) {
           throw new Error(
@@ -1145,7 +1168,7 @@ export function NmrWorkspace({
         return developerSnapshotFromReadUpdate(
           result,
           update.rejection,
-          signed.renderSecrets
+          evidenceSecrets
         );
       },
       fail: (phase) => {
@@ -1184,8 +1207,16 @@ export function NmrWorkspace({
     if (attempt === undefined) return;
     const cursor = attempt.running.loadingCursor;
     const request = signedRequests.begin("job-list");
+    const renderSecrets = bodylessRequestRenderSecrets(
+      currentCredential.credentialId,
+      paginationRenderSecrets(
+        jobListRenderSecrets(scope.projectRef),
+        cursor
+      )
+    );
     await signedRequests.executeRead({
       request,
+      renderSecrets,
       prepare: () => {
         const url = buildJobListUrl(apiClientRef.current, {
           projectRef: scope.projectRef,
@@ -1195,26 +1226,22 @@ export function NmrWorkspace({
         return signedRequestPreparer.get({
           credential: currentCredential,
           url,
-          expectedApiOrigin: scope.apiOrigin,
-          scopeSecrets: paginationRenderSecrets(
-            jobListRenderSecrets(scope.projectRef),
-            cursor
-          )
+          expectedApiOrigin: scope.apiOrigin
         });
       },
-      invoke: (signed, signal) => ports.runJobList({
-        signedRequest: signed.signedRequest,
+      invoke: (signedRequest, signal) => ports.runJobList({
+        signedRequest,
         expectedApiOrigin: scope.apiOrigin,
         signal
       }),
       sensitiveQueryNames: ["project_ref"],
       ownsRequest: () => jobDirectoryController.ownsListRead(attempt),
-      accept: (result, signed) => {
+      accept: (result, evidenceSecrets) => {
         const settlement = jobDirectoryController.completeListRead(
           attempt,
           result.status === "success"
             ? result
-            : discoveryFailureFromResult(result, signed.renderSecrets)
+            : discoveryFailureFromResult(result, evidenceSecrets)
         );
         if (settlement === undefined) {
           throw new Error("Job-list success lost its active read attempt.");
@@ -1257,7 +1284,7 @@ export function NmrWorkspace({
         return developerSnapshotFromReadUpdate(
           result,
           settlement.rejection,
-          signed.renderSecrets
+          evidenceSecrets
         );
       },
       fail: (phase, error) => {
@@ -1383,8 +1410,13 @@ export function NmrWorkspace({
     if (attempt === undefined) return;
     const request = signedRequests.begin("job-read");
     const ownsRequest = () => jobDirectoryController.ownsDetailRead(attempt);
+    const renderSecrets = bodylessRequestRenderSecrets(
+      currentCredential.credentialId,
+      [candidate.target.selection]
+    );
     await signedRequests.executeRead({
       request,
+      renderSecrets,
       ownsRequest,
       prepare: () => {
         const url = buildJobReadUrl(apiClientRef.current, {
@@ -1393,25 +1425,24 @@ export function NmrWorkspace({
         return signedRequestPreparer.get({
           credential: currentCredential,
           url,
-          expectedApiOrigin: candidate.target.scope.apiOrigin,
-          scopeSecrets: [candidate.target.selection]
+          expectedApiOrigin: candidate.target.scope.apiOrigin
         });
       },
-      invoke: (signed, signal) => ports.runJobRead({
-        signedRequest: signed.signedRequest,
+      invoke: (signedRequest, signal) => ports.runJobRead({
+        signedRequest,
         expectedApiOrigin: candidate.target.scope.apiOrigin,
         signal
       }),
-      accept: (result, signed) => {
+      accept: (result, evidenceSecrets) => {
         if (result.status !== "success") {
           const recorded = jobDirectoryController.recordDetailFailure(
             attempt,
-            redactedReadFailureMessage(result, signed.renderSecrets)
+            redactedReadFailureMessage(result, evidenceSecrets)
           );
           if (recorded === undefined) {
             throw new Error("Job-detail failure lost its active read attempt.");
           }
-          return developerSnapshotFromResult(result, signed.renderSecrets);
+          return developerSnapshotFromResult(result, evidenceSecrets);
         }
         const settlement = jobDirectoryController.recordDetailSuccess(
           attempt,
@@ -1425,9 +1456,9 @@ export function NmrWorkspace({
           ? developerSnapshotFromReadUpdate(
               result,
               settlement.rejection,
-              signed.renderSecrets
+              evidenceSecrets
             )
-          : developerSnapshotFromResult(result, signed.renderSecrets);
+          : developerSnapshotFromResult(result, evidenceSecrets);
       },
       fail: (phase, error) => {
         const recorded = jobDirectoryController.recordDetailFailure(
@@ -1598,8 +1629,13 @@ export function NmrWorkspace({
     if (attempt === undefined) return;
     const cursor = attempt.running.loadingCursor;
     const request = signedRequests.begin("execution-attempt-list");
+    const renderSecrets = bodylessRequestRenderSecrets(
+      credential.credentialId,
+      paginationRenderSecrets([scope.jobRef], cursor)
+    );
     await signedRequests.executeRead({
       request,
+      renderSecrets,
       ownsRequest: () => executionAttemptController.ownsRead(attempt),
       prepare: () => {
         const url = buildJobExecutionAttemptListUrl(currentApiClient, {
@@ -1610,16 +1646,15 @@ export function NmrWorkspace({
         return signedRequestPreparer.get({
           credential,
           url,
-          expectedApiOrigin: scope.apiOrigin,
-          scopeSecrets: paginationRenderSecrets([scope.jobRef], cursor)
+          expectedApiOrigin: scope.apiOrigin
         });
       },
-      invoke: (signed, signal) => ports.runJobExecutionAttemptList({
-        signedRequest: signed.signedRequest,
+      invoke: (signedRequest, signal) => ports.runJobExecutionAttemptList({
+        signedRequest,
         expectedApiOrigin: scope.apiOrigin,
         signal
       }),
-      accept: (result, signed) => {
+      accept: (result, evidenceSecrets) => {
         const update = executionAttemptController.completeRead(
           attempt,
           result.status === "success"
@@ -1630,7 +1665,7 @@ export function NmrWorkspace({
                     result.status === "response-too-large"
                   ? "malformed-response"
                   : "request-failure",
-                message: redactedReadFailureMessage(result, signed.renderSecrets)
+                message: redactedReadFailureMessage(result, evidenceSecrets)
               }
         );
         if (update === undefined) {
@@ -1641,7 +1676,7 @@ export function NmrWorkspace({
         const outcome = developerSnapshotFromReadUpdate(
           result,
           update.rejection,
-          signed.renderSecrets
+          evidenceSecrets
         );
         return outcome;
       },
@@ -1721,11 +1756,16 @@ export function NmrWorkspace({
     const { attempt } = started;
     const cursor = attempt.running.loadingCursor;
     const request = signedRequests.begin("result-list");
+    const renderSecrets = bodylessRequestRenderSecrets(
+      credential.credentialId,
+      paginationRenderSecrets([scope.jobRef], cursor)
+    );
     if (started.resultReadInvalidated) {
       signedRequests.cancel("result-read");
     }
     await signedRequests.executeRead({
       request,
+      renderSecrets,
       ownsRequest: () => analysisResultController.ownsListRead(attempt),
       prepare: () => {
         const url = buildJobAnalysisResultListUrl(currentApiClient, {
@@ -1736,23 +1776,22 @@ export function NmrWorkspace({
         return signedRequestPreparer.get({
           credential,
           url,
-          expectedApiOrigin: scope.apiOrigin,
-          scopeSecrets: paginationRenderSecrets([scope.jobRef], cursor)
+          expectedApiOrigin: scope.apiOrigin
         });
       },
-      invoke: (signed, signal) => ports.runJobAnalysisResultList({
-        signedRequest: signed.signedRequest,
+      invoke: (signedRequest, signal) => ports.runJobAnalysisResultList({
+        signedRequest,
         expectedApiOrigin: scope.apiOrigin,
         signal
       }),
-      accept: (result, signed) => {
+      accept: (result, evidenceSecrets) => {
         const update = analysisResultController.completeListRead(
           attempt,
           result.status === "success"
             ? result
             : {
                 status: "error",
-                message: redactedReadFailureMessage(result, signed.renderSecrets)
+                message: redactedReadFailureMessage(result, evidenceSecrets)
               }
         );
         if (update === undefined) {
@@ -1764,7 +1803,7 @@ export function NmrWorkspace({
         return developerSnapshotFromReadUpdate(
           result,
           update.rejection,
-          signed.renderSecrets
+          evidenceSecrets
         );
       },
       fail: (phase, error) => {
@@ -1831,8 +1870,18 @@ export function NmrWorkspace({
       resultByteLength: item.resultByteLength,
       createdAt: item.createdAt
     };
+    const renderSecrets = bodylessRequestRenderSecrets(
+      credential.credentialId,
+      [
+        jobRef,
+        item.analysisResultRef,
+        item.executionAttemptRef,
+        item.resultFingerprint
+      ]
+    );
     await signedRequests.executeRead({
       request,
+      renderSecrets,
       ownsRequest: () => analysisResultController.ownsResultRead(attempt),
       prepare: () => {
         const url = buildJobAnalysisResultReadUrl(currentApiClient, {
@@ -1842,31 +1891,25 @@ export function NmrWorkspace({
         return signedRequestPreparer.get({
           credential,
           url,
-          expectedApiOrigin: attemptScope.apiOrigin,
-          scopeSecrets: [
-            jobRef,
-            item.analysisResultRef,
-            item.executionAttemptRef,
-            item.resultFingerprint
-          ]
+          expectedApiOrigin: attemptScope.apiOrigin
         });
       },
-      invoke: (signed, signal) => ports.runJobAnalysisResultRead(
+      invoke: (signedRequest, signal) => ports.runJobAnalysisResultRead(
         {
-          signedRequest: signed.signedRequest,
+          signedRequest,
           expectedApiOrigin: attemptScope.apiOrigin,
           signal
         },
         expected
       ),
-      accept: (result, signed) => {
+      accept: (result, evidenceSecrets) => {
         const update = analysisResultController.completeResultRead(
           attempt,
           result.status === "success"
             ? result
             : {
                 status: "error",
-                message: redactedReadFailureMessage(result, signed.renderSecrets)
+                message: redactedReadFailureMessage(result, evidenceSecrets)
               }
         );
         if (update === undefined) {
@@ -1875,7 +1918,7 @@ export function NmrWorkspace({
         return developerSnapshotFromReadUpdate(
           result,
           update.rejection,
-          signed.renderSecrets
+          evidenceSecrets
         );
       },
       fail: (phase, error) => {
@@ -1994,8 +2037,18 @@ export function NmrWorkspace({
       return;
     }
     const ownsRequest = () => jobCreateController.ownsObservation(observation);
+    const renderSecrets = bodylessRequestRenderSecrets(
+      currentCredential.credentialId,
+      [
+        attempt.actorRef,
+        attempt.projectRef,
+        attempt.draft.identity.jobRef,
+        attempt.draft.identity.operationRef
+      ]
+    );
     await signedRequests.executeRead({
       request,
+      renderSecrets,
       ownsRequest,
       prepare: () => {
         const url = buildJobReadUrl(currentApiClient, {
@@ -2004,29 +2057,23 @@ export function NmrWorkspace({
         return signedRequestPreparer.get({
           credential: currentCredential,
           url,
-          expectedApiOrigin: currentApiClient.origin,
-          scopeSecrets: [
-            attempt.actorRef,
-            attempt.projectRef,
-            attempt.draft.identity.jobRef,
-            attempt.draft.identity.operationRef
-          ]
+          expectedApiOrigin: currentApiClient.origin
         });
       },
-      invoke: (signed, signal) => ports.runJobRead({
-        signedRequest: signed.signedRequest,
+      invoke: (signedRequest, signal) => ports.runJobRead({
+        signedRequest,
         expectedApiOrigin: currentApiClient.origin,
         signal
       }),
-      accept: (result, signed) => {
+      accept: (result, evidenceSecrets) => {
         if (result.status !== "success") {
           jobCreateController.recordObservationFailure(observation, {
             ...(result.status === "problem"
               ? { httpStatus: result.httpStatus }
               : {}),
-            message: redactedReadFailureMessage(result, signed.renderSecrets)
+            message: redactedReadFailureMessage(result, evidenceSecrets)
           });
-          return developerSnapshotFromResult(result, signed.renderSecrets);
+          return developerSnapshotFromResult(result, evidenceSecrets);
         }
         const observed = jobCreateController.recordObservationSuccess(
           observation,
@@ -2051,8 +2098,8 @@ export function NmrWorkspace({
               cause: "aggregation-conflict",
               responseStatus: result.httpStatus,
               message: jobCreateMessage(observed)
-            }, signed.renderSecrets)
-          : developerSnapshotFromResult(result, signed.renderSecrets);
+            }, evidenceSecrets)
+          : developerSnapshotFromResult(result, evidenceSecrets);
       },
       fail: (phase, error) => {
           jobCreateController.recordObservationFailure(observation, {

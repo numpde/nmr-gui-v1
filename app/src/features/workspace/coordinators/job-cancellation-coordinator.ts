@@ -12,6 +12,7 @@ import {
   developerSnapshotFromJobCancellationResult,
   type JobCancellationDeveloperSnapshot
 } from "../developer-request-evidence";
+import { bodylessRequestRenderSecrets } from "../developer-request-secrets";
 import {
   jobCancellationProjectScope,
   type JobCancellationController,
@@ -138,13 +139,16 @@ export function createJobCancellationCoordinator(
 
     const request = signedRequests.begin("job-cancellation");
     try {
-      let signed: Awaited<ReturnType<SignedRequestPreparer["put"]>>;
+      const renderSecrets = bodylessRequestRenderSecrets(
+        credential.credentialId,
+        [preparing.jobRef]
+      );
+      let signedRequest;
       try {
-        signed = await signedRequestPreparer.put({
+        signedRequest = await signedRequestPreparer.put({
           credential,
           url: buildJobCancellationUrl(apiClient, preparing.jobRef),
-          expectedApiOrigin: preparing.apiOrigin,
-          scopeSecrets: [preparing.jobRef]
+          expectedApiOrigin: preparing.apiOrigin
         });
       } catch (error) {
         if (!signedRequests.isCurrent(request)) return NO_CONSEQUENCE;
@@ -171,10 +175,10 @@ export function createJobCancellationCoordinator(
 
       const requestSnapshot = developerRequestSnapshot({
         owner: request.lease.owner,
-        method: signed.signedRequest.method,
-        url: signed.signedRequest.url,
-        headers: signed.signedRequest.headers,
-        secrets: signed.renderSecrets
+        method: signedRequest.method,
+        url: signedRequest.url,
+        headers: signedRequest.headers,
+        secrets: renderSecrets
       });
       const running = controller.recordHandoff(preparing);
       if (running === undefined) return NO_CONSEQUENCE;
@@ -186,7 +190,7 @@ export function createJobCancellationCoordinator(
       let result: JobCancellationResult;
       try {
         result = await runJobCancellation({
-          signedRequest: signed.signedRequest,
+          signedRequest,
           expectedApiOrigin: preparing.apiOrigin,
           expectedActorRef: preparing.actorRef,
           signal: request.lease.signal
@@ -204,7 +208,7 @@ export function createJobCancellationCoordinator(
         ...requestSnapshot,
         ...developerSnapshotFromJobCancellationResult(
           result,
-          signed.renderSecrets
+          renderSecrets
         )
       };
       if (!signedRequests.publishSettlement(settledSnapshot, request)) {
