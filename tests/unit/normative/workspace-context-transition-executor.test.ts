@@ -9,6 +9,11 @@ import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import type { SelectedJob } from "../../../src/features/workspace/selected-job-state";
 import { analysisKindRef, principalRef, projectRef } from "../helpers/public-api-refs";
 import type { WorkspaceContextTransitionPlan } from "../../../src/features/workspace/workspace-context-transition";
+import {
+  planAnalysisKindChange,
+  planCredentialChange,
+  planProjectChange
+} from "../../../src/features/workspace/workspace-context-transition";
 import { createWorkspaceContextTransitionExecutor, type WorkspaceContextTransitionExecutorPorts } from "../../../src/features/workspace/workspace-context-transition-executor";
 import type { JobSnapshot } from "../../../src/api/job-snapshot";
 import type { JobRequestScope } from "../../../src/features/workspace/job-request-scope";
@@ -86,15 +91,10 @@ describe("workspace context transition executor", () => {
   });
 
   it("cancels owners before consequences", () => {
-    const plan: WorkspaceContextTransitionPlan = {
-      transition: "job-change",
-      requestOwners: ["job-read"],
-      consequences: [
-        { kind: "reset-analysis-results" },
-        { kind: "reset-execution-attempts" }
-      ],
-      followUps: []
-    };
+    const plan = planAnalysisKindChange({
+      jobCreate: makeJobCreateWorkflow(),
+      analysisKindRef: analysisKindRef("updated")
+    });
 
     const order: string[] = [];
     const ports = makePorts({
@@ -102,11 +102,13 @@ describe("workspace context transition executor", () => {
         order.push(`cancel:${owners.join(",")}`);
       },
       consequenceControllers: {
-        analysisResultController: {
-          reset: () => order.push("analysis-results")
+        analysisProviderController: {
+          reset: () => order.push("analysis-provider")
         },
-        executionAttemptController: {
-          reset: () => order.push("execution-attempts")
+        jobCreateController: {
+          resetForContext: vi.fn(),
+          ensureIdentity: vi.fn(),
+          setAnalysisKind: (_candidate, _analysisKindRef, _createIdentity) => order.push("job-create")
         }
       }
     });
@@ -115,9 +117,9 @@ describe("workspace context transition executor", () => {
     executor.execute(plan);
 
     expect(order).toEqual([
-      "cancel:job-read",
-      "analysis-results",
-      "execution-attempts"
+      "cancel:job-create,analysis-provider-list",
+      "analysis-provider",
+      "job-create"
     ]);
   });
 
@@ -157,6 +159,7 @@ describe("workspace context transition executor", () => {
     expect(setAnalysisKind).toHaveBeenCalledOnce();
     expect(setAnalysisKind).toHaveBeenCalledWith(workflow, nextAnalysisKind, expect.any(Function));
     expect(ports.createJobSubmissionIdentity).not.toHaveBeenCalled();
+    expect(ports.readCurrentJobScope).not.toHaveBeenCalled();
   });
 
   it("executes follow-up-only plans", () => {
@@ -175,15 +178,15 @@ describe("workspace context transition executor", () => {
     expect(ports.followUps.readSelectedJobDetails).toHaveBeenCalledOnce();
     expect(ports.followUps.readSelectedJobDetails).toHaveBeenCalledWith(candidate);
     expect(ports.readCurrentProjectScope).not.toHaveBeenCalled();
+    expect(ports.readCurrentJobScope).not.toHaveBeenCalled();
   });
 
   it("runs follow-ups only after scope read and after consequences", () => {
-    const plan: WorkspaceContextTransitionPlan = {
-      transition: "project-change",
-      requestOwners: [],
-      consequences: [{ kind: "reset-analysis-kind-discovery" }],
-      followUps: [{ kind: "refresh-analysis-kinds" }, { kind: "refresh-jobs" }]
-    };
+    const plan = planProjectChange({
+      selectionChanged: true,
+      projectSelected: true,
+      jobCreate: makeJobCreateWorkflow()
+    });
 
     const ports = makePorts();
     const executor = createWorkspaceContextTransitionExecutor(ports);
@@ -192,6 +195,7 @@ describe("workspace context transition executor", () => {
     expect(ports.readCurrentProjectScope).toHaveBeenCalledOnce();
     expect(ports.followUps.refreshAnalysisKinds).toHaveBeenCalledWith(PROJECT_SCOPE);
     expect(ports.followUps.refreshJobs).toHaveBeenCalledWith(PROJECT_SCOPE);
+    expect(ports.readCurrentJobScope).toHaveBeenCalledOnce();
   });
 
   it("skips scope-requiring follow-ups when scope is missing", () => {
@@ -222,16 +226,10 @@ describe("workspace context transition executor", () => {
     const nextAnalysisKind = analysisKindRef("updated");
     const workflow = makeJobCreateWorkflow();
     const setAnalysisKind = vi.fn(() => undefined);
-    const plan: WorkspaceContextTransitionPlan = {
-      transition: "analysis-kind-change",
-      requestOwners: [],
-      consequences: [{
-        kind: "set-job-create-analysis-kind",
-        candidate: workflow,
-        analysisKindRef: nextAnalysisKind
-      }],
-      followUps: []
-    };
+    const plan = planAnalysisKindChange({
+      jobCreate: workflow,
+      analysisKindRef: nextAnalysisKind
+    });
 
     const ports = makePorts({
       consequenceControllers: {
@@ -271,12 +269,7 @@ describe("workspace context transition executor", () => {
   it("retains exact Job-create state for ensure-identity", () => {
     const workflow = makeJobCreateWorkflow();
     const ensureIdentity = vi.fn();
-    const plan: WorkspaceContextTransitionPlan = {
-      transition: "credential-change",
-      requestOwners: [],
-      consequences: [{ kind: "ensure-job-create-identity-if-editing" }],
-      followUps: []
-    };
+    const plan = planCredentialChange(true);
 
     const ports = makePorts({
       readCurrentJobCreateWorkflow: vi.fn(() => workflow),
@@ -294,18 +287,40 @@ describe("workspace context transition executor", () => {
     expect(ensureIdentity).toHaveBeenCalledWith(workflow, expect.any(Function));
   });
 
-  it("does not execute follow-up-only work when no transition", () => {
-    const plan: WorkspaceContextTransitionPlan = {
+  it("rejects a forged no-op plan before executing effects", () => {
+    const plan = {
       transition: null,
       requestOwners: [],
       consequences: [{ kind: "reset-analysis-results" }],
       followUps: [{ kind: "refresh-selected-job-results" }]
-    };
+    } as unknown as WorkspaceContextTransitionPlan;
     const ports = makePorts();
-    createWorkspaceContextTransitionExecutor(ports).execute(plan);
+    expect(() => createWorkspaceContextTransitionExecutor(ports).execute(plan)).toThrow(
+      "the no-op transition cannot carry effects"
+    );
 
     expect(ports.consequenceControllers.analysisResultController.reset).not.toHaveBeenCalled();
     expect(ports.followUps.refreshSelectedJobResults).not.toHaveBeenCalled();
+    expect(ports.cancelMany).not.toHaveBeenCalled();
+    expect(ports.readCurrentJobScope).not.toHaveBeenCalled();
+  });
+
+  it("rejects a forged effect-free active plan before executing effects", () => {
+    const plan = {
+      transition: "job-change",
+      requestOwners: [],
+      consequences: [],
+      followUps: []
+    } as unknown as WorkspaceContextTransitionPlan;
+    const ports = makePorts();
+
+    expect(() => createWorkspaceContextTransitionExecutor(ports).execute(plan)).toThrow(
+      "an active transition must carry an effect"
+    );
+    expect(ports.cancelMany).not.toHaveBeenCalled();
+    expect(ports.readCurrentProjectScope).not.toHaveBeenCalled();
+    expect(ports.readCurrentJobScope).not.toHaveBeenCalled();
+    expect(ports.createJobSubmissionIdentity).not.toHaveBeenCalled();
   });
 });
 

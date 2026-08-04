@@ -6,6 +6,8 @@ import { SIGNED_REQUEST_OWNERS } from "../../../src/features/workspace/request-l
 import type { SelectedJob } from "../../../src/features/workspace/selected-job-state";
 import {
   NO_WORKSPACE_CONTEXT_TRANSITION,
+  FEATURE_EFFECT_MATRIX,
+  REQUEST_TRANSITION_MATRIX,
   type WorkspaceContextTransition,
   type WorkspaceContextConsequence,
   workspaceContextConsequenceFeature,
@@ -446,6 +448,27 @@ describe("workspace context transition planning", () => {
     for (const transition of transitions) {
       expect(transition).toEqual(expect.any(String));
     }
+  });
+
+  it("deeply freezes the request and feature topology", () => {
+    expect(Object.isFrozen(REQUEST_TRANSITION_MATRIX)).toBe(true);
+    expect(Object.isFrozen(REQUEST_TRANSITION_MATRIX["project-change"])).toBe(true);
+    expect(Object.isFrozen(REQUEST_TRANSITION_MATRIX["project-change"]["job-list"])).toBe(true);
+    expect(Object.isFrozen(FEATURE_EFFECT_MATRIX)).toBe(true);
+    expect(Object.isFrozen(FEATURE_EFFECT_MATRIX["project-change"])).toBe(true);
+    expect(Object.isFrozen(FEATURE_EFFECT_MATRIX["project-change"]["job-directory"])).toBe(true);
+
+    const requestEffect = REQUEST_TRANSITION_MATRIX["project-change"]["job-list"] as unknown as { order: number };
+    const featureEffect = FEATURE_EFFECT_MATRIX["project-change"]["job-directory"] as unknown as { order: number };
+    expect(() => { requestEffect.order = 99; }).toThrow();
+    expect(() => { featureEffect.order = 99; }).toThrow();
+
+    expect(requestOwnersForTransition("project-change", {
+      jobCreateCanChangeScope: false
+    })[0]).toBe("job-list");
+    expect(featureRefsForTransition("project-change", {
+      jobCreateCanChangeScope: false
+    })[0]).toBe("job-directory");
   });
 });
 

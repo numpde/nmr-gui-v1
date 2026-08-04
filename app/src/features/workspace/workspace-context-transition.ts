@@ -56,14 +56,47 @@ export type WorkspaceContextFollowUp =
   | Readonly<{ kind: "read-selected-job-detail"; candidate: SelectedJob; }>
   | Readonly<{ kind: "refresh-selected-job-results" }>;
 
-export type WorkspaceContextTransitionPlan = Readonly<{
-  transition: WorkspaceContextTransition | null;
+export type WorkspaceContextNoopPlan = Readonly<{
+  transition: null;
+  requestOwners: readonly [];
+  consequences: readonly [];
+  followUps: readonly [];
+}>;
+
+export type WorkspaceContextActivePlan = Readonly<{
+  transition: WorkspaceContextTransition;
   requestOwners: readonly SignedRequestOwner[];
   consequences: readonly WorkspaceContextConsequence[];
   followUps: readonly WorkspaceContextFollowUp[];
 }>;
 
-export const REQUEST_TRANSITION_MATRIX = Object.freeze({
+export type WorkspaceContextTransitionPlan =
+  | WorkspaceContextNoopPlan
+  | WorkspaceContextActivePlan;
+
+function freezeTransitionMatrix<
+  Transition extends string,
+  Owner extends string
+>(
+  matrix: Readonly<Record<Transition, Readonly<Record<Owner, TransitionEffect>>>>
+): Readonly<Record<Transition, Readonly<Record<Owner, TransitionEffect>>>> {
+  const rows = Object.fromEntries(
+    Object.entries(matrix).map(([transition, row]) => [
+      transition,
+      Object.freeze(
+        Object.fromEntries(
+          Object.entries(row as Readonly<Record<string, TransitionEffect>>).map(([owner, effect]) => [
+            owner,
+            Object.freeze({ ...effect })
+          ])
+        )
+      )
+    ])
+  );
+  return Object.freeze(rows) as Readonly<Record<Transition, Readonly<Record<Owner, TransitionEffect>>>>;
+}
+
+export const REQUEST_TRANSITION_MATRIX = freezeTransitionMatrix({
   "credential-change": {
     "authentication-verification": { kind: "affected", order: 1 },
     "project-list": { kind: "affected", order: 2 },
@@ -166,13 +199,9 @@ export const REQUEST_TRANSITION_MATRIX = Object.freeze({
     "result-list": { kind: "affected", order: 2 },
     "result-read": { kind: "affected", order: 3 }
   }
-} as const);
+} satisfies Readonly<Record<WorkspaceContextTransition, Readonly<Record<SignedRequestOwner, TransitionEffect>>> >);
 
-// satisfies Readonly<Record<WorkspaceContextTransition, Readonly<Record<SignedRequestOwner, TransitionEffect>>>
-export const REQUEST_TRANSITION_MATRIX_PROOF =
-  REQUEST_TRANSITION_MATRIX satisfies Readonly<Record<WorkspaceContextTransition, Readonly<Record<SignedRequestOwner, TransitionEffect> > > >;
-
-export const FEATURE_EFFECT_MATRIX = Object.freeze({
+export const FEATURE_EFFECT_MATRIX = freezeTransitionMatrix({
   "credential-change": {
     "authentication-verification": { kind: "affected", order: 1 },
     "project-directory": { kind: "affected", order: 2 },
@@ -251,22 +280,18 @@ export const FEATURE_EFFECT_MATRIX = Object.freeze({
     "job-cancellation": { kind: "preserve" },
     "job-create": { kind: "preserve" }
   }
-} as const);
+} satisfies Readonly<Record<WorkspaceContextTransition, Readonly<Record<WorkspaceFeatureRef, TransitionEffect>>> >);
 
-// satisfies Readonly<Record<WorkspaceContextTransition, Readonly<Record<WorkspaceFeatureRef, TransitionEffect>>>
-export const FEATURE_EFFECT_MATRIX_PROOF =
-  FEATURE_EFFECT_MATRIX satisfies Readonly<Record<WorkspaceContextTransition, Readonly<Record<WorkspaceFeatureRef, TransitionEffect> > > >;
-
-const NO_CONSEQUENCES: readonly WorkspaceContextConsequence[] = Object.freeze([]);
-const NO_FOLLOW_UPS: readonly WorkspaceContextFollowUp[] = Object.freeze([]);
-const NO_REQUEST_OWNERS: readonly SignedRequestOwner[] = Object.freeze([]);
+const NO_CONSEQUENCES: readonly [] = Object.freeze([]);
+const NO_FOLLOW_UPS: readonly [] = Object.freeze([]);
+const NO_REQUEST_OWNERS: readonly [] = Object.freeze([]);
 
 export const NO_WORKSPACE_CONTEXT_TRANSITION = Object.freeze({
   transition: null,
   requestOwners: NO_REQUEST_OWNERS,
   consequences: NO_CONSEQUENCES,
   followUps: NO_FOLLOW_UPS
-}) satisfies WorkspaceContextTransitionPlan;
+}) satisfies WorkspaceContextNoopPlan;
 
 type TransitionEffectContext = Readonly<{
   selectedJobTargetChanged: boolean;
@@ -298,7 +323,8 @@ function isAffected(effect: TransitionEffect, context: TransitionEffectContext):
 function orderedKeysFromMatrixRow<RowItem extends string>(
   row: Readonly<Record<RowItem, TransitionEffect>>,
   context: TransitionEffectContext,
-  keys: readonly RowItem[]
+  keys: readonly RowItem[],
+  topologyName: "Request" | "Feature"
 ): readonly RowItem[] {
   const affected = keys
     .map((key) => ({ key, effect: row[key] }))
@@ -313,7 +339,7 @@ function orderedKeysFromMatrixRow<RowItem extends string>(
   const ordered: RowItem[] = [];
   for (const item of byOrder) {
     if (seen.has(item.order)) {
-      throw new Error("Request matrix order collision.");
+      throw new Error(`${topologyName} matrix order collision.`);
     }
     seen.add(item.order);
     ordered.push(item.key);
@@ -329,7 +355,8 @@ export function requestOwnersForTransition(
     orderedKeysFromMatrixRow(
       REQUEST_TRANSITION_MATRIX[transition],
       transitionContext(transition, context),
-      SIGNED_REQUEST_OWNERS
+      SIGNED_REQUEST_OWNERS,
+      "Request"
     )
   );
 }
@@ -342,7 +369,8 @@ export function featureRefsForTransition(
     orderedKeysFromMatrixRow(
       FEATURE_EFFECT_MATRIX[transition],
       transitionContext(transition, context),
-      WORKSPACE_FEATURE_REFS
+      WORKSPACE_FEATURE_REFS,
+      "Feature"
     )
   );
 }
@@ -401,12 +429,83 @@ export function workspaceContextConsequenceFeature(
   return "job-create";
 }
 
+function planTransitionContext(
+  transition: WorkspaceContextTransition,
+  plan: WorkspaceContextActivePlan
+): TransitionEffectContext {
+  return transitionContext(transition, {
+    selectedJobTargetChanged:
+      transition === "job-change" && plan.consequences.length > 0,
+    jobCreateCanChangeScope:
+      transition === "analysis-kind-change" ||
+      plan.consequences.some((consequence) => consequence.kind === "set-job-create-analysis-kind")
+  });
+}
+
+function sameSequence<T>(left: readonly T[], right: readonly T[]): boolean {
+  return left.length === right.length && left.every((item, index) => item === right[index]);
+}
+
+function invalidPlan(message: string): never {
+  throw new Error(`Invalid workspace context transition plan: ${message}`);
+}
+
+export function assertWorkspaceContextTransitionPlan(
+  plan: unknown
+): asserts plan is WorkspaceContextTransitionPlan {
+  if (typeof plan !== "object" || plan === null) {
+    invalidPlan("plan must be an object.");
+  }
+
+  const candidate = plan as WorkspaceContextTransitionPlan;
+  if (!Array.isArray(candidate.requestOwners) ||
+      !Array.isArray(candidate.consequences) ||
+      !Array.isArray(candidate.followUps)) {
+    invalidPlan("effect collections must be arrays.");
+  }
+
+  if (candidate.transition === null) {
+    if (
+      candidate.requestOwners.length !== 0 ||
+      candidate.consequences.length !== 0 ||
+      candidate.followUps.length !== 0
+    ) {
+      invalidPlan("the no-op transition cannot carry effects.");
+    }
+    return;
+  }
+
+  if (!Object.prototype.hasOwnProperty.call(REQUEST_TRANSITION_MATRIX, candidate.transition)) {
+    invalidPlan("transition is not in the transition topology.");
+  }
+  if (
+    candidate.requestOwners.length === 0 &&
+    candidate.consequences.length === 0 &&
+    candidate.followUps.length === 0
+  ) {
+    invalidPlan("an active transition must carry an effect.");
+  }
+
+  const activePlan = candidate as WorkspaceContextActivePlan;
+  const context = planTransitionContext(activePlan.transition, activePlan);
+  const expectedOwners = requestOwnersForTransition(activePlan.transition, context);
+  if (activePlan.requestOwners.length > 0 && !sameSequence(activePlan.requestOwners, expectedOwners)) {
+    invalidPlan("request owners do not match the request topology.");
+  }
+
+  expectConsequenceSetCoversFeatureTopology(
+    activePlan.transition,
+    context,
+    activePlan.consequences
+  );
+}
+
 function plan(
   transition: WorkspaceContextTransition,
   context: TransitionEffectContext,
   consequences: readonly WorkspaceContextConsequence[],
   followUps: readonly WorkspaceContextFollowUp[] = NO_FOLLOW_UPS
-): WorkspaceContextTransitionPlan {
+): WorkspaceContextActivePlan {
   expectConsequenceSetCoversFeatureTopology(transition, context, consequences);
   const requestOwners = requestOwnersForTransition(transition, context);
   return Object.freeze({
@@ -429,7 +528,7 @@ function canChangeJobCreateScope(jobCreate: JobCreateWorkflow): boolean {
   return jobCreateCanChangeScope(jobCreate);
 }
 
-export function planCredentialChange(credentialInstalled: boolean): WorkspaceContextTransitionPlan {
+export function planCredentialChange(credentialInstalled: boolean): WorkspaceContextActivePlan {
   const transition: WorkspaceContextTransition = "credential-change";
   const context = transitionContext(transition, {});
   const consequences: WorkspaceContextConsequence[] = [
@@ -451,7 +550,7 @@ export function planCredentialChange(credentialInstalled: boolean): WorkspaceCon
   return plan(transition, context, consequences);
 }
 
-export function planApiOriginChange(): WorkspaceContextTransitionPlan {
+export function planApiOriginChange(): WorkspaceContextActivePlan {
   const transition: WorkspaceContextTransition = "origin-change";
   const context = transitionContext(transition, {});
   return plan(transition, context, [
