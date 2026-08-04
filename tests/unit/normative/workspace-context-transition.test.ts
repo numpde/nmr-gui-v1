@@ -6,6 +6,11 @@ import { SIGNED_REQUEST_OWNERS } from "../../../src/features/workspace/request-l
 import type { SelectedJob } from "../../../src/features/workspace/selected-job-state";
 import {
   NO_WORKSPACE_CONTEXT_TRANSITION,
+  type WorkspaceContextTransition,
+  type WorkspaceContextConsequence,
+  workspaceContextConsequenceFeature,
+  requestOwnersForTransition,
+  featureRefsForTransition,
   planAnalysisKindChange,
   planApiOriginChange,
   planCredentialChange,
@@ -73,6 +78,64 @@ function expectedWorkspaceReset(reason: "credential-change" | "origin-change") {
 }
 
 describe("workspace context transition planning", () => {
+  it("classifies each planning input as a concrete transition or no-op", () => {
+    const transitions: readonly WorkspaceContextTransition[] = [
+      "analysis-kind-change",
+      "credential-change",
+      "job-change",
+      "job-identity-conflict",
+      "origin-change",
+      "project-change"
+    ];
+    for (const transition of transitions) {
+      expect(typeof transition).toBe("string");
+    }
+
+    expect(
+      planCredentialChange(false).transition
+    ).toBe("credential-change");
+    expect(
+      planApiOriginChange().transition
+    ).toBe("origin-change");
+    expect(
+      planProjectChange({
+        selectionChanged: true,
+        projectSelected: true,
+        jobCreate: workflow("editing")
+      }).transition
+    ).toBe("project-change");
+    expect(
+      planAnalysisKindChange({
+        jobCreate: workflow("editing"),
+        analysisKindRef: null
+      }).transition
+    ).toBe("analysis-kind-change");
+    expect(
+      planSelectedJobChange({
+        targetChanged: true,
+        enteredConflict: false,
+        detailReadInvalidated: false,
+        detailCandidate: null
+      }).transition
+    ).toBe("job-change");
+    expect(
+      planSelectedJobChange({
+        targetChanged: false,
+        enteredConflict: true,
+        detailReadInvalidated: false,
+        detailCandidate: null
+      }).transition
+    ).toBe("job-identity-conflict");
+
+    expect(
+      planProjectChange({
+        selectionChanged: false,
+        projectSelected: true,
+        jobCreate: workflow("editing")
+      }).transition
+    ).toBe(null);
+  });
+
   it.each([true, false])(
     "plans credential change with credentialInstalled=%s over every owner",
     (credentialInstalled) => {
@@ -340,4 +403,62 @@ describe("workspace context transition planning", () => {
     expect(transition).toBe(NO_WORKSPACE_CONTEXT_TRANSITION);
     expect(input.detailCandidate).toBeDefined();
   });
+
+  it("derives request owners from the transition matrix", () => {
+    const transition = planProjectChange({
+      selectionChanged: true,
+      projectSelected: true,
+      jobCreate: workflow("editing")
+    });
+
+    expect(
+      transition.requestOwners
+    ).toEqual(requestOwnersForTransition("project-change", {
+      jobCreateCanChangeScope: true
+    }));
+  });
+
+  it("derives feature order from the consequence matrix", () => {
+    const transition = planProjectChange({
+      selectionChanged: true,
+      projectSelected: true,
+      jobCreate: workflow("editing")
+    });
+
+    const expected = featureRefsForTransition("project-change", {
+      jobCreateCanChangeScope: true
+    });
+    const actual = deduplicateConsequenceFeatures(transition.consequences);
+
+    expect(actual).toEqual(expected);
+  });
+
+  it("checks all concrete transitions are typed literals", () => {
+    const transitions: readonly WorkspaceContextTransition[] = [
+      "analysis-kind-change",
+      "credential-change",
+      "job-change",
+      "job-identity-conflict",
+      "origin-change",
+      "project-change"
+    ];
+    expect(transitions.includes("analysis-kind-change")).toBe(true);
+    for (const transition of transitions) {
+      expect(transition).toEqual(expect.any(String));
+    }
+  });
 });
+
+function deduplicateConsequenceFeatures(
+  consequences: readonly WorkspaceContextConsequence[]
+): readonly string[] {
+  const seen = new Set<string>();
+  const ordered: string[] = [];
+  for (const consequence of consequences) {
+    const feature = workspaceContextConsequenceFeature(consequence);
+    if (seen.has(feature)) continue;
+    seen.add(feature);
+    ordered.push(feature);
+  }
+  return ordered;
+}

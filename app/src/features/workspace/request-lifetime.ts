@@ -118,7 +118,9 @@ export function createRequestLifetimeRegistry() {
   }
 
   function cancelAll() {
-    cancelMany(SIGNED_REQUEST_OWNERS);
+    for (const owner of SIGNED_REQUEST_OWNERS) {
+      cancel(owner);
+    }
   }
 
   return {
