@@ -10,7 +10,19 @@ const workspaceSource = readFileSync(
 );
 
 describe("NmrWorkspace authentication-verification ownership", () => {
-  it("binds verification to its feature controller", () => {
+  it("composes the coordinator without owning its lifecycle", () => {
+    expect(workspaceSource).toContain(
+      "createAuthenticationVerificationCoordinator"
+    );
+    expect(workspaceSource).toContain(
+      "onVerify={authenticationVerificationCoordinator.verify}"
+    );
+    expect(workspaceSource).not.toContain("async function verifyAuthentication");
+    expect(workspaceSource).not.toContain("runAuthenticationVerification({");
+    expect(workspaceSource).not.toContain("buildAuthenticationVerificationUrl");
+  });
+
+  it("retains controller-owned projection state", () => {
     expect(workspaceSource).toContain(
       "useAuthenticationVerificationController"
     );
@@ -18,7 +30,7 @@ describe("NmrWorkspace authentication-verification ownership", () => {
       "authenticationVerificationStateForEpoch"
     );
     expect(workspaceSource).toContain(
-      "authenticationVerificationController.owns"
+      "owns: authenticationVerificationController.owns"
     );
     expect(workspaceSource).not.toContain("usePublishedState");
     expect(workspaceSource).not.toContain(

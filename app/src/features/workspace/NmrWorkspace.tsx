@@ -10,9 +10,6 @@ import {
   type ImportedSigningCredential
 } from "../../auth/client-signing-credential";
 import { redactText } from "../../diagnostics/redaction";
-import {
-  buildAuthenticationVerificationUrl
-} from "../../api/authentication-verification";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import type { AnalysisResultRef } from "../../api/analysis-result-ref";
 import { createApiClient } from "../../api/client";
@@ -263,6 +260,10 @@ import {
   createJobProviderSelectionCoordinator,
   type JobProviderSelectionCoordinatorPorts
 } from "./coordinators/job-provider-selection-coordinator";
+import {
+  createAuthenticationVerificationCoordinator,
+  type AuthenticationVerificationCoordinatorPorts
+} from "./coordinators/authentication-verification-coordinator";
 import type {
   SignedReadFailureState
 } from "./discovery-failure";
@@ -484,6 +485,32 @@ export function NmrWorkspace({
   } = useSignedRequestRuntime();
   const previousApiOrigin = useRef(apiClient.origin);
   const ports = workspacePorts;
+
+  const authenticationVerificationCoordinator =
+    createAuthenticationVerificationCoordinator({
+      controller: {
+        begin: authenticationVerificationController.begin,
+        owns: authenticationVerificationController.owns,
+        recordInvalid: authenticationVerificationController.recordInvalid,
+        recordResult: authenticationVerificationController.recordResult,
+        recordFailure: authenticationVerificationController.recordFailure
+      },
+      credentialSession: {
+        read: credentialSessionController.read,
+        requestScope: credentialSessionController.requestScope
+      },
+      signedRequests: {
+        cancelCurrent: () => signedRequests.cancel("authentication-verification"),
+        begin: () => signedRequests.begin("authentication-verification"),
+        executeRead: signedRequests.executeRead
+      },
+      signedRequestPreparer: {
+        sign: signedRequestPreparer.get
+      },
+      runAuthenticationVerification: ports.runAuthenticationVerification,
+      readApiClient: () => apiClientRef.current,
+      credentialIsUsable: credentialCanSign
+    } satisfies AuthenticationVerificationCoordinatorPorts);
 
   function applyCredentialSessionChange(change: CredentialSessionChange) {
     workspaceContextTransitionExecutor.execute(
@@ -805,85 +832,6 @@ export function NmrWorkspace({
     const current = readCredentialSession().credential;
     if (current === null || credentialChangeIsLocked()) return;
     void credentialPersistence.remember(current);
-  }
-
-  async function verifyAuthentication() {
-    const session = readCredentialSession();
-    const currentApiClient = apiClientRef.current;
-    const epoch = authenticationVerificationEpoch(
-      currentApiClient.origin,
-      session.revision
-    );
-    const scope = credentialSessionController.requestScope(
-      currentApiClient.origin
-    );
-    if (
-      !credentialCanSign(
-        session.credential,
-        currentApiClient.origin
-      ) ||
-      scope === undefined
-    ) {
-      signedRequests.cancel("authentication-verification");
-      authenticationVerificationController.recordInvalid(
-        epoch,
-        "Enter a valid HTTPS signing credential before verifying authentication."
-      );
-      return;
-    }
-
-    const credential = session.credential;
-    const attempt = authenticationVerificationController.begin(scope);
-    if (attempt === undefined) return;
-    const request = signedRequests.begin("authentication-verification");
-    const renderSecrets = bodylessRequestRenderSecrets(
-      credential.credentialId,
-      []
-    );
-    await signedRequests.executeRead({
-      request,
-      renderSecrets,
-      ownsRequest: () => authenticationVerificationController.owns(
-        attempt,
-        readCurrentCredentialScope()
-      ),
-      prepare: () => signedRequestPreparer.get({
-        credential,
-        url: buildAuthenticationVerificationUrl(currentApiClient),
-        expectedApiOrigin: currentApiClient.origin
-      }),
-      invoke: (signedRequest, signal) => ports.runAuthenticationVerification({
-        signedRequest,
-        expectedApiOrigin: currentApiClient.origin,
-        signal
-      }),
-      accept: (result, evidenceSecrets) => {
-        const settled = authenticationVerificationController.recordResult(
-          attempt,
-          readCurrentCredentialScope(),
-          result,
-          evidenceSecrets
-        );
-        if (settled === undefined) {
-          throw new Error(
-            "Authentication verification lost its active attempt."
-          );
-        }
-        return developerSnapshotFromResult(result, evidenceSecrets);
-      },
-      fail: (phase) => {
-        const settled = authenticationVerificationController.recordFailure(
-          attempt,
-          readCurrentCredentialScope(),
-          phase
-        );
-        if (settled === undefined) {
-          throw new Error(
-            "Authentication verification lost its active attempt."
-          );
-        }
-      }
-    });
   }
 
   async function runProjectDiscovery(target: ProjectReadTarget) {
@@ -2613,7 +2561,7 @@ export function NmrWorkspace({
       />
       <AuthenticationVerificationPanel
         state={authenticationVerification}
-        onVerify={() => void verifyAuthentication()}
+        onVerify={authenticationVerificationCoordinator.verify}
       />
       {tabLocalMutationRecovery ? (
         <p className="message-warning" role="alert">
