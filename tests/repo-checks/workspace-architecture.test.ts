@@ -22,7 +22,8 @@ const requiredOrchestrationModules = [
   `${coordinatorRoot}/job-create-coordinator.ts`,
   `${coordinatorRoot}/job-description-update-coordinator.ts`,
   `${coordinatorRoot}/job-cancellation-coordinator.ts`,
-  `${coordinatorRoot}/job-provider-selection-coordinator.ts`
+  `${coordinatorRoot}/job-provider-selection-coordinator.ts`,
+  `${coordinatorRoot}/authentication-verification-coordinator.ts`
 ] as const;
 
 type ImportBinding = Readonly<{
@@ -564,6 +565,12 @@ function coordinatorFiles(): string[] {
 
 const coordinatorPortsContracts = [
   {
+    file: `${coordinatorRoot}/authentication-verification-coordinator.ts`,
+    ports: "AuthenticationVerificationCoordinatorPorts",
+    factory: "createAuthenticationVerificationCoordinator",
+    controller: "AuthenticationVerificationController"
+  },
+  {
     file: `${coordinatorRoot}/job-create-coordinator.ts`,
     ports: "JobCreateCoordinatorPorts",
     factory: "createJobCreateCoordinator",
@@ -1103,6 +1110,7 @@ describe("workspace architecture", () => {
 
   it("assigns each mutation runner to its matching coordinator", () => {
     const owners = new Map<string, string>([
+      ["runAuthenticationVerification", `${coordinatorRoot}/authentication-verification-coordinator.ts`],
       ["runJobCreate", `${coordinatorRoot}/job-create-coordinator.ts`],
       ["runJobDescriptionUpdate", `${coordinatorRoot}/job-description-update-coordinator.ts`],
       ["runJobCancellation", `${coordinatorRoot}/job-cancellation-coordinator.ts`],

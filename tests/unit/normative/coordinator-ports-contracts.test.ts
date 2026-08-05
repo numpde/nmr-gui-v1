@@ -4,6 +4,7 @@ import type { JobCancellationCoordinatorPorts } from "../../../src/features/work
 import type { JobCreateCoordinatorPorts } from "../../../src/features/workspace/coordinators/job-create-coordinator";
 import type { JobDescriptionUpdateCoordinatorPorts } from "../../../src/features/workspace/coordinators/job-description-update-coordinator";
 import type { JobProviderSelectionCoordinatorPorts } from "../../../src/features/workspace/coordinators/job-provider-selection-coordinator";
+import type { AuthenticationVerificationCoordinatorPorts } from "../../../src/features/workspace/coordinators/authentication-verification-coordinator";
 
 type JobCreateRun = ReturnType<JobCreateCoordinatorPorts["signedRequests"]["begin"]>;
 type JobCreateSignedRequest = Awaited<
@@ -28,6 +29,12 @@ type ProviderReadSignedRequest = Awaited<
 >;
 type ProviderUpdateSignedRequest = Awaited<
   ReturnType<JobProviderSelectionCoordinatorPorts["signedRequestPreparer"]["signUpdate"]>
+>;
+type AuthenticationVerificationRun = ReturnType<
+  AuthenticationVerificationCoordinatorPorts["signedRequests"]["begin"]
+>;
+type AuthenticationVerificationSignedRequest = Awaited<
+  ReturnType<AuthenticationVerificationCoordinatorPorts["signedRequestPreparer"]["sign"]>
 >;
 
 function checkJobCreateSignedRequest(request: JobCreateSignedRequest): void {
@@ -161,10 +168,41 @@ function checkJobProviderSelectionPorts(
   void ports.signedRequestPreparer.put;
 }
 
+function checkAuthenticationVerificationPorts(
+  ports: AuthenticationVerificationCoordinatorPorts
+): void {
+  const run: AuthenticationVerificationRun = ports.signedRequests.begin();
+  const owner: "authentication-verification" = run.owner;
+  void owner;
+  void checkAuthenticationVerificationSignedRequest;
+  // @ts-expect-error Authentication verification cannot begin another owner.
+  ports.signedRequests.begin("job-read");
+  // @ts-expect-error Cancellation is already owner-bound.
+  ports.signedRequests.cancel("job-read");
+  // @ts-expect-error Authentication verification has no generic signer.
+  void ports.signedRequestPreparer.json;
+  // @ts-expect-error Controller reset remains context-transition authority.
+  void ports.controller.reset;
+  // @ts-expect-error Controller subscriptions remain hook authority.
+  void ports.controller.subscribe;
+  // @ts-expect-error Credential import remains outside this coordinator.
+  void ports.credentialSession.beginImport;
+}
+
+function checkAuthenticationVerificationSignedRequest(
+  request: AuthenticationVerificationSignedRequest
+): void {
+  const method: "GET" = request.method;
+  const body: undefined = request.body;
+  void method;
+  void body;
+}
+
 void checkJobCreatePorts;
 void checkJobDescriptionUpdatePorts;
 void checkJobCancellationPorts;
 void checkJobProviderSelectionPorts;
+void checkAuthenticationVerificationPorts;
 
 describe("coordinator Ports contracts", () => {
   it("keeps the compile-time capability checks in the unit lane", () => {
