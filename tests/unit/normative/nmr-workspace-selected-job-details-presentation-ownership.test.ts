@@ -12,7 +12,8 @@ describe("workspace selected-Job presentation ownership", () => {
     expect(workspaceSource).not.toContain("WorkspaceControls");
     expect(workspaceSource).not.toContain("function SelectedJobDetails");
     expect(workspaceSource).toContain("function updateSelectedJobDescription");
-    expect(workspaceSource).toContain("function readSelectedJobDetails");
+    expect(workspaceSource).not.toContain("function readSelectedJobDetails");
+    expect(workspaceSource).toContain("selectedJobReadCoordinator.readExact");
     expect(workspaceSource).toContain("jobDescriptionUpdateController");
     expect(workspaceSource).toContain("jobDirectoryController");
   });

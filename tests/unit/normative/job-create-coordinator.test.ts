@@ -214,9 +214,13 @@ function setup(
     begin: () => runtime.begin("job-create"),
     isCurrent: runtime.isCurrent,
     release,
-    cancelObservation: () => cancel("job-create-observation"),
     publishHandoff,
     publishSettlement
+  };
+  const observationRequests = {
+    cancelCurrent: () => cancel("job-create-observation"),
+    begin: () => runtime.begin("job-create-observation"),
+    executeRead: runtime.executeRead
   };
   const runJobCreate = vi.fn<
     (request: SignedJobCreateRequest) => Promise<JobCreateResult>
@@ -237,6 +241,7 @@ function setup(
   const coordinator = createJobCreateCoordinator({
     controller,
     signedRequests,
+    observationRequests,
     signedRequestPreparer: {
       sign: (input) => preparer.json({
         method: "POST",
@@ -246,7 +251,13 @@ function setup(
         expectedApiOrigin: input.expectedApiOrigin
       })
     },
+    observationRequestPreparer: {
+      sign: (input) => preparer.get(input)
+    },
     runJobCreate,
+    runJobRead: vi.fn(async () => {
+      throw new Error("unused observation runner");
+    }),
     armTabLocalRecovery,
     readCredentialAuthority: () => ({
       credential: currentCredential,
@@ -257,7 +268,8 @@ function setup(
     readCurrentProjectScope: () => currentScope,
     credentialIsUsable: (candidate, origin) =>
       candidate !== null && origin.startsWith("https://"),
-    analysisKindIsAdmitted: () => analysisKindAdmitted
+    analysisKindIsAdmitted: () => analysisKindAdmitted,
+    applyObservedJobSelection: vi.fn()
   });
   const admission = (): AdmittedInitialJobCreate => {
     const workflow = controller.read().workflow;

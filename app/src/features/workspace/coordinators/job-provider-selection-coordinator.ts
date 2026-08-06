@@ -12,9 +12,7 @@ import {
 } from "../../../api/job-provider-selection-update";
 import type { ImportedSigningCredential } from "../../../auth/client-signing-credential";
 import type { Rfc9421SignedRequest } from "../../../auth/rfc9421-signing";
-import { problemSummary } from "../../../api/problem-response";
 import { RequestInputError } from "../../../api/request-input-error";
-import { redactText } from "../../../diagnostics/redaction";
 import {
   developerRequestSnapshot,
   developerSnapshotFromResult,
@@ -39,6 +37,7 @@ import type {
   SignedReadOptions,
   SignedRequestRun
 } from "../signed-request-runtime";
+import { redactedReadFailureMessage } from "../signed-read-failure-message";
 
 /**
  * Couples the provider-selection GET and PUT transport lifecycles because a
@@ -372,16 +371,6 @@ export function createJobProviderSelectionCoordinator(
   }
 
   return Object.freeze({ readCurrent, confirmExact });
-}
-
-function redactedReadFailureMessage(
-  result: Exclude<JobProviderSelectionReadResult, { status: "success" }>,
-  secrets: readonly string[]
-): string {
-  const message = "message" in result
-    ? result.message
-    : `${problemSummary(result.problem)} (${result.httpStatus})`;
-  return redactText(message, secrets);
 }
 
 function safePreparationFailure(error: unknown, fallback: string): string {

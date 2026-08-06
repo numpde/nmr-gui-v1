@@ -23,8 +23,10 @@ describe("NmrWorkspace Job-create ownership", () => {
     expect(workspaceSource).not.toContain("jobCreateController.beginRetry");
     expect(coordinatorSource).toContain("controller.beginSigning");
     expect(coordinatorSource).toContain("controller.beginRetry");
-    expect(workspaceSource).toContain("jobCreateController.beginObservation");
-    expect(workspaceSource).toContain("jobCreateController.ownsObservation");
+    expect(workspaceSource).not.toContain("jobCreateController.beginObservation");
+    expect(workspaceSource).not.toContain("jobCreateController.ownsObservation");
+    expect(coordinatorSource).toContain("controller.beginObservation");
+    expect(coordinatorSource).toContain("controller.ownsObservation");
     expect(workspaceSource).not.toContain(
       "usePublishedState<JobCreateWorkflow>"
     );
