@@ -10,6 +10,12 @@ type JobCreateRun = ReturnType<JobCreateCoordinatorPorts["signedRequests"]["begi
 type JobCreateSignedRequest = Awaited<
   ReturnType<JobCreateCoordinatorPorts["signedRequestPreparer"]["sign"]>
 >;
+type JobCreateObservationRun = ReturnType<
+  JobCreateCoordinatorPorts["observationRequests"]["begin"]
+>;
+type JobCreateObservationSignedRequest = Awaited<
+  ReturnType<JobCreateCoordinatorPorts["observationRequestPreparer"]["sign"]>
+>;
 type DescriptionRun = ReturnType<JobDescriptionUpdateCoordinatorPorts["signedRequests"]["begin"]>;
 type DescriptionSignedRequest = Awaited<
   ReturnType<JobDescriptionUpdateCoordinatorPorts["signedRequestPreparer"]["sign"]>
@@ -45,6 +51,15 @@ function checkJobCreateSignedRequest(request: JobCreateSignedRequest): void {
   // @ts-expect-error Job-create signing cannot produce PATCH.
   const patch: "PATCH" = request.method;
   void patch;
+}
+
+function checkJobCreateObservationSignedRequest(
+  request: JobCreateObservationSignedRequest
+): void {
+  const method: "GET" = request.method;
+  const body: undefined = request.body;
+  void method;
+  void body;
 }
 
 function checkDescriptionSignedRequest(
@@ -89,7 +104,19 @@ function checkJobCreatePorts(ports: JobCreateCoordinatorPorts): void {
   void checkJobCreateSignedRequest;
   void ports.controller.beginSigning;
   void ports.controller.recordSettled;
-  void ports.signedRequests.cancelObservation;
+  const observationRun: JobCreateObservationRun = ports.observationRequests.begin();
+  const observationOwner: "job-create-observation" = observationRun.owner;
+  void observationOwner;
+  void ports.observationRequests.cancelCurrent;
+  void ports.observationRequests.executeRead;
+  void checkJobCreateObservationSignedRequest;
+  void ports.observationRequestPreparer.sign;
+  void ports.runJobRead;
+  void ports.controller.observationDecision;
+  void ports.controller.beginObservation;
+  void ports.controller.ownsObservation;
+  void ports.controller.recordObservationFailure;
+  void ports.controller.recordObservationSuccess;
   void ports.signedRequests.publishHandoff;
   void ports.signedRequestPreparer.sign;
 

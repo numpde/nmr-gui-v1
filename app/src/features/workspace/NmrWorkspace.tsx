@@ -72,8 +72,7 @@ import {
   buildJobListUrl,
   type JobListResult
 } from "../../api/job-list";
-import { buildJobReadUrl, type JobReadResult } from "../../api/job-read";
-import type { JobProviderSelectionReadResult } from "../../api/job-provider-selection-read";
+import type { JobReadSuccess } from "../../api/job-read";
 import { buildProjectListUrl, type ProjectListResult } from "../../api/project-list";
 import {
   buildAnalysisKindListUrl,
@@ -84,16 +83,13 @@ import {
   type AnalysisProviderListResult
 } from "../../api/analysis-provider-list";
 import {
-  buildJobAnalysisResultListUrl,
-  type JobAnalysisResultListResult
+  buildJobAnalysisResultListUrl
 } from "../../api/job-analysis-result-list";
 import {
-  buildJobAnalysisResultReadUrl,
-  type JobAnalysisResultReadResult
+  buildJobAnalysisResultReadUrl
 } from "../../api/job-analysis-result-read";
 import {
-  buildJobExecutionAttemptListUrl,
-  type JobExecutionAttemptListResult
+  buildJobExecutionAttemptListUrl
 } from "../../api/job-execution-attempt-list";
 import type { ApiRuntimeConfig } from "../../config/runtime-config";
 import {
@@ -125,7 +121,6 @@ import {
   jobCreateDraft,
   jobCreateHasTabLocalRecovery,
   jobCreateLocksCredential,
-  jobCreateMessage,
   type JobCreateAwaitingWorkflow,
   type JobCreateEditingWorkflow,
   type JobCreateSigningWorkflow,
@@ -139,9 +134,6 @@ import type {
   JobCreateStopTrackingCandidate,
   JobCreateUserEditCandidate
 } from "./job-create-controller";
-import {
-  type JobCreateObservationDecision
-} from "./job-create-observation";
 import {
   jobCreateStartView,
   type JobCreateStartBlockReason
@@ -183,7 +175,6 @@ import { refreshTarget } from "./page-target";
 import {
   admittedJobRequestScope,
   jobSelectionTarget,
-  sameJobSelectionTarget,
   type JobRequestScope
 } from "./job-request-scope";
 import {
@@ -248,6 +239,10 @@ import {
   type JobCreateCoordinatorPorts
 } from "./coordinators/job-create-coordinator";
 import {
+  createSelectedJobReadCoordinator,
+  type SelectedJobReadCoordinatorPorts
+} from "./coordinators/selected-job-read-coordinator";
+import {
   createJobDescriptionUpdateCoordinator,
   type JobDescriptionUpdateCoordinatorPorts
 } from "./coordinators/job-description-update-coordinator";
@@ -268,9 +263,9 @@ import type {
   SignedReadFailureState
 } from "./discovery-failure";
 import {
-  developerSnapshotFromReadUpdate,
-  developerSnapshotFromResult
+  developerSnapshotFromReadUpdate
 } from "./developer-request-evidence";
+import { redactedReadFailureMessage } from "./signed-read-failure-message";
 import {
   bodylessRequestRenderSecrets,
   jobListRenderSecrets,
@@ -391,7 +386,6 @@ export function NmrWorkspace({
   } = jobDirectory;
   const readJobList = () => jobDirectoryController.read().list;
   const readSelectedJobState = () => jobDirectoryController.read().selected;
-  const readSelectedJobRead = () => jobDirectoryController.read().detailRead;
   const {
     state: jobProviderSelectionState,
     controller: jobProviderSelectionController
@@ -454,8 +448,6 @@ export function NmrWorkspace({
     observation: jobCreateObservation
   } = jobCreateState;
   const readJobCreate = () => jobCreateController.read().workflow;
-  const readJobCreateObservation = () =>
-    jobCreateController.read().observation;
   function readSelectedAnalysisKindRef() {
     return jobCreateDraft(readJobCreate()).analysisKindRef;
   }
@@ -605,7 +597,8 @@ export function NmrWorkspace({
           );
         }
       },
-      readSelectedJobDetails,
+      readSelectedJobDetails: (candidate) =>
+        selectedJobReadCoordinator.readExact(candidate),
       refreshSelectedJobResults: (scope) => {
         void runAnalysisResultListForSelectedJob(refreshTarget(scope));
       }
@@ -1289,6 +1282,21 @@ export function NmrWorkspace({
     }));
   }
 
+  function applyObservedJobSelection(
+    observed: Extract<JobCreateWorkflow, { tag: "observed" }>,
+    response: JobReadSuccess
+  ) {
+    const scope = readCurrentProjectScope();
+    if (scope === undefined || scope.projectRef !== observed.snapshot.projectRef) return;
+    const selected = selectJobRead(
+      jobSelectionTarget(scope, observed.snapshot.jobRef),
+      response
+    );
+    if (selected !== undefined) {
+      applyJobDirectorySelection(jobDirectoryController.selectCandidate(selected));
+    }
+  }
+
   function selectRetainedJobRef(jobRef: JobRef) {
     const scope = readCurrentProjectScope();
     if (scope === undefined) return;
@@ -1298,90 +1306,6 @@ export function NmrWorkspace({
     ) return;
     const change = jobDirectoryController.selectFromListRef(scope, jobRef);
     if (change !== undefined) applyJobDirectorySelection(change);
-  }
-
-  async function readSelectedJobDetails(candidate: SelectedJob) {
-    const current = readSelectedJobState();
-    const currentCredential = readCredentialSession().credential;
-    const currentScope = readCurrentProjectScope();
-    if (
-      current === undefined ||
-      current.specification !== undefined ||
-      current.observation === "conflicted" ||
-      !sameJobSelectionTarget(current.target, candidate.target) ||
-      readSelectedJobRead().status === "running" ||
-      currentCredential === null ||
-      currentScope === undefined ||
-      !credentialCanSign(currentCredential, candidate.target.scope.apiOrigin) ||
-      !sameProjectRequestScope(candidate.target.scope, currentScope)
-    ) return;
-
-    const attempt = jobDirectoryController.beginDetailRead(candidate);
-    if (attempt === undefined) return;
-    const request = signedRequests.begin("job-read");
-    const ownsRequest = () => jobDirectoryController.ownsDetailRead(attempt);
-    const renderSecrets = bodylessRequestRenderSecrets(
-      currentCredential.credentialId,
-      [candidate.target.selection]
-    );
-    await signedRequests.executeRead({
-      request,
-      renderSecrets,
-      ownsRequest,
-      prepare: () => {
-        const url = buildJobReadUrl(apiClientRef.current, {
-          jobRef: candidate.target.selection
-        });
-        return signedRequestPreparer.get({
-          credential: currentCredential,
-          url,
-          expectedApiOrigin: candidate.target.scope.apiOrigin
-        });
-      },
-      invoke: (signedRequest, signal) => ports.runJobRead({
-        signedRequest,
-        expectedApiOrigin: candidate.target.scope.apiOrigin,
-        signal
-      }),
-      accept: (result, evidenceSecrets) => {
-        if (result.status !== "success") {
-          const recorded = jobDirectoryController.recordDetailFailure(
-            attempt,
-            redactedReadFailureMessage(result, evidenceSecrets)
-          );
-          if (recorded === undefined) {
-            throw new Error("Job-detail failure lost its active read attempt.");
-          }
-          return developerSnapshotFromResult(result, evidenceSecrets);
-        }
-        const settlement = jobDirectoryController.recordDetailSuccess(
-          attempt,
-          result.response
-        );
-        if (settlement === undefined) {
-          throw new Error("Job-detail success lost its active read attempt.");
-        }
-        applyJobDirectorySelection(settlement.selection);
-        return settlement.rejection !== null
-          ? developerSnapshotFromReadUpdate(
-              result,
-              settlement.rejection,
-              evidenceSecrets
-            )
-          : developerSnapshotFromResult(result, evidenceSecrets);
-      },
-      fail: (phase, error) => {
-        const recorded = jobDirectoryController.recordDetailFailure(
-          attempt,
-          phase === "preparation"
-            ? safeSignedActionError(error, "Job details could not be signed.")
-            : "Job details could not be loaded."
-        );
-        if (recorded === undefined) {
-          throw new Error("Job-detail failure lost its active read attempt.");
-        }
-      }
-    });
   }
 
   async function readSelectedJobProviderSelection() {
@@ -1909,121 +1833,6 @@ export function NmrWorkspace({
     return true;
   }
 
-  function currentJobCreateObservationDecision(): JobCreateObservationDecision {
-    const currentCredential = readCredentialSession();
-    const currentApiOrigin = apiClientRef.current.origin;
-    return jobCreateController.observationDecision({
-      apiOrigin: currentApiOrigin,
-      actorRef: currentCredential.credential?.principalRef ?? null,
-      credentialImportOpen: readCredentialImportOpen(),
-      credentialReady:
-        credentialCanSign(currentCredential.credential, currentApiOrigin)
-    });
-  }
-
-  async function checkJobCreateReference(
-    candidate: JobCreateObservationDecision
-  ) {
-    const decision = currentJobCreateObservationDecision();
-    const currentCredential = readCredentialSession().credential;
-    const currentApiClient = apiClientRef.current;
-    if (
-      candidate.status !== "ready" ||
-      decision.status !== "ready" ||
-      decision.attempt !== candidate.attempt ||
-      currentCredential === null ||
-      readJobCreateObservation().status === "running"
-    ) return;
-    const { attempt } = decision;
-    const request = signedRequests.begin("job-create-observation");
-    const observation = jobCreateController.beginObservation(decision, {
-      apiOrigin: currentApiClient.origin,
-      actorRef: currentCredential.principalRef,
-      credentialImportOpen: readCredentialImportOpen(),
-      credentialReady: credentialCanSign(currentCredential, currentApiClient.origin)
-    });
-    if (observation === undefined) {
-      signedRequests.release(request);
-      return;
-    }
-    const ownsRequest = () => jobCreateController.ownsObservation(observation);
-    const renderSecrets = bodylessRequestRenderSecrets(
-      currentCredential.credentialId,
-      [
-        attempt.actorRef,
-        attempt.projectRef,
-        attempt.draft.identity.jobRef,
-        attempt.draft.identity.operationRef
-      ]
-    );
-    await signedRequests.executeRead({
-      request,
-      renderSecrets,
-      ownsRequest,
-      prepare: () => {
-        const url = buildJobReadUrl(currentApiClient, {
-          jobRef: attempt.draft.identity.jobRef
-        });
-        return signedRequestPreparer.get({
-          credential: currentCredential,
-          url,
-          expectedApiOrigin: currentApiClient.origin
-        });
-      },
-      invoke: (signedRequest, signal) => ports.runJobRead({
-        signedRequest,
-        expectedApiOrigin: currentApiClient.origin,
-        signal
-      }),
-      accept: (result, evidenceSecrets) => {
-        if (result.status !== "success") {
-          jobCreateController.recordObservationFailure(observation, {
-            ...(result.status === "problem"
-              ? { httpStatus: result.httpStatus }
-              : {}),
-            message: redactedReadFailureMessage(result, evidenceSecrets)
-          });
-          return developerSnapshotFromResult(result, evidenceSecrets);
-        }
-        const observed = jobCreateController.recordObservationSuccess(
-          observation,
-          result.response
-        );
-        if (observed?.tag === "observed") {
-          const scope = readCurrentProjectScope();
-          if (scope?.projectRef === observed.snapshot.projectRef) {
-            const selected = selectJobRead(
-              jobSelectionTarget(scope, attempt.draft.identity.jobRef),
-              result.response
-            );
-            if (selected !== undefined) {
-              applyJobDirectorySelection(
-                jobDirectoryController.selectCandidate(selected)
-              );
-            }
-          }
-        }
-        return observed?.tag === "collision"
-          ? developerSnapshotFromReadUpdate(result, {
-              cause: "aggregation-conflict",
-              responseStatus: result.httpStatus,
-              message: jobCreateMessage(observed)
-            }, evidenceSecrets)
-          : developerSnapshotFromResult(result, evidenceSecrets);
-      },
-      fail: (phase, error) => {
-          jobCreateController.recordObservationFailure(observation, {
-            message: phase === "preparation"
-              ? safeSignedActionError(
-                  error,
-                  "Job reference could not be checked."
-                )
-              : "Job reference could not be checked."
-          });
-      }
-    });
-  }
-
   function cancelJobCreatePreparation(candidate: JobCreateSigningWorkflow) {
     if (readJobCreate() !== candidate) return;
     signedRequests.cancel("job-create");
@@ -2152,7 +1961,12 @@ export function NmrWorkspace({
     recordSigningFailure: jobCreatePortRecordSigningFailure,
     recordHandoff: jobCreatePortRecordHandoff,
     recordPortFailure: jobCreatePortRecordPortFailure,
-    recordSettled: jobCreatePortRecordSettled
+    recordSettled: jobCreatePortRecordSettled,
+    observationDecision: jobCreatePortObservationDecision,
+    beginObservation: jobCreatePortBeginObservation,
+    ownsObservation: jobCreatePortOwnsObservation,
+    recordObservationFailure: jobCreatePortRecordObservationFailure,
+    recordObservationSuccess: jobCreatePortRecordObservationSuccess
   } = jobCreateController;
   const jobCreateCoordinator = createJobCreateCoordinator({
     controller: {
@@ -2164,18 +1978,26 @@ export function NmrWorkspace({
       recordSigningFailure: jobCreatePortRecordSigningFailure,
       recordHandoff: jobCreatePortRecordHandoff,
       recordPortFailure: jobCreatePortRecordPortFailure,
-      recordSettled: jobCreatePortRecordSettled
+      recordSettled: jobCreatePortRecordSettled,
+      observationDecision: jobCreatePortObservationDecision,
+      beginObservation: jobCreatePortBeginObservation,
+      ownsObservation: jobCreatePortOwnsObservation,
+      recordObservationFailure: jobCreatePortRecordObservationFailure,
+      recordObservationSuccess: jobCreatePortRecordObservationSuccess
     },
     signedRequests: {
       begin: () => signedRequests.begin("job-create"),
       isCurrent: (request) => signedRequests.isCurrent(request),
       release: (request) => signedRequests.release(request),
-      cancelObservation: () =>
-        signedRequests.cancel("job-create-observation"),
       publishHandoff: (snapshot, request) =>
         signedRequests.publishHandoff(snapshot, request),
       publishSettlement: (snapshot, request) =>
         signedRequests.publishSettlement(snapshot, request)
+    },
+    observationRequests: {
+      cancelCurrent: () => signedRequests.cancel("job-create-observation"),
+      begin: () => signedRequests.begin("job-create-observation"),
+      executeRead: (options) => signedRequests.executeRead(options)
     },
     signedRequestPreparer: {
       sign: (input) => signedRequestPreparer.json({
@@ -2186,7 +2008,11 @@ export function NmrWorkspace({
         expectedApiOrigin: input.expectedApiOrigin
       })
     },
+    observationRequestPreparer: {
+      sign: (input) => signedRequestPreparer.get(input)
+    },
     runJobCreate: ports.runJobCreate,
+    runJobRead: ports.runJobRead,
     armTabLocalRecovery,
     readCredentialAuthority: () => {
       const current = readCredentialSession();
@@ -2201,8 +2027,31 @@ export function NmrWorkspace({
     credentialIsUsable: credentialCanSign,
     analysisKindIsAdmitted: (scope, analysisKindRef) =>
       analysisKindController.selectionTarget(scope, analysisKindRef) !==
-        undefined
+        undefined,
+    applyObservedJobSelection
   } satisfies JobCreateCoordinatorPorts);
+  const selectedJobReadCoordinator = createSelectedJobReadCoordinator({
+    controller: {
+      read: jobDirectoryController.read,
+      beginDetailRead: jobDirectoryController.beginDetailRead,
+      ownsDetailRead: jobDirectoryController.ownsDetailRead,
+      recordDetailSuccess: jobDirectoryController.recordDetailSuccess,
+      recordDetailFailure: jobDirectoryController.recordDetailFailure
+    },
+    signedRequests: {
+      begin: () => signedRequests.begin("job-read"),
+      executeRead: (options) => signedRequests.executeRead(options)
+    },
+    signedRequestPreparer: {
+      sign: (input) => signedRequestPreparer.get(input)
+    },
+    runJobRead: ports.runJobRead,
+    readCredential: () => readCredentialSession().credential,
+    readCurrentProjectScope,
+    readApiClient: () => apiClientRef.current,
+    credentialIsUsable: credentialCanSign,
+    applyJobSelectionChange: (selection) => applyJobDirectorySelection(selection)
+  } satisfies SelectedJobReadCoordinatorPorts);
   const jobDescriptionUpdateCoordinator = createJobDescriptionUpdateCoordinator({
     controller: {
       read: jobDescriptionUpdateController.read,
@@ -2338,7 +2187,7 @@ export function NmrWorkspace({
       jobCreate.tag === "unconfirmed" &&
       jobCreateObservation.status === "idle"
     ) {
-      void checkJobCreateReference(jobCreateObservationAdmission);
+      jobCreateCoordinator.checkReference(jobCreateObservationAdmission);
     }
   }, [
     jobCreateObservation,
@@ -2482,7 +2331,7 @@ export function NmrWorkspace({
       editDescription: updateJobCreateDescription,
       editSpecification: updateJobCreateSpecification,
       retry: retrySameJobSubmission,
-      checkReference: (candidate) => { void checkJobCreateReference(candidate); },
+      checkReference: (candidate) => jobCreateCoordinator.checkReference(candidate),
       cancelPreparation: cancelJobCreatePreparation,
       stopWaiting: stopWaitingForJobSubmission,
       stopTracking: stopTrackingJobSubmission,
@@ -2498,7 +2347,7 @@ export function NmrWorkspace({
       pauseRecovery: stopTrackingDescriptionUpdate,
       resumeRecovery: resumeTrackingDescriptionUpdate,
       discardRecovery: discardDescriptionUpdateRecovery,
-      readSpecification: (candidate) => { void readSelectedJobDetails(candidate); }
+      readSpecification: (candidate) => selectedJobReadCoordinator.readExact(candidate)
     },
     cancellation: {
       begin: beginJobCancellation,
@@ -2748,21 +2597,4 @@ function discoveryFailureFromResult(
     httpStatus: result.httpStatus,
     title: redactText(problemSummary(result.problem), secrets)
   };
-}
-
-function redactedReadFailureMessage(
-  result: Exclude<
-    | JobReadResult
-    | JobProviderSelectionReadResult
-    | JobExecutionAttemptListResult
-    | JobAnalysisResultListResult
-    | JobAnalysisResultReadResult,
-    { status: "success" }
-  >,
-  secrets: readonly string[]
-): string {
-  const message = "message" in result
-    ? result.message
-    : `${problemSummary(result.problem)} (${result.httpStatus})`;
-  return redactText(message, secrets);
 }
