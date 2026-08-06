@@ -23,7 +23,8 @@ const requiredOrchestrationOwners = Object.freeze([
   "coordinators/job-cancellation-coordinator.ts",
   "coordinators/job-create-coordinator.ts",
   "coordinators/job-description-update-coordinator.ts",
-  "coordinators/job-output-read-coordinator.ts",
+  "coordinators/analysis-result-read-coordinator.ts",
+  "coordinators/execution-attempt-read-coordinator.ts",
   "coordinators/job-provider-selection-coordinator.ts",
   "coordinators/selected-job-read-coordinator.ts",
   "credential-import-runtime.ts",
@@ -39,14 +40,20 @@ const expectedRunnerOwners: Readonly<Record<string, readonly string[]>> =
     runAuthenticationVerification: [
       "coordinators/authentication-verification-coordinator.ts"
     ],
-    runJobAnalysisResultList: ["coordinators/job-output-read-coordinator.ts"],
-    runJobAnalysisResultRead: ["coordinators/job-output-read-coordinator.ts"],
+    runJobAnalysisResultList: [
+      "coordinators/analysis-result-read-coordinator.ts"
+    ],
+    runJobAnalysisResultRead: [
+      "coordinators/analysis-result-read-coordinator.ts"
+    ],
     runJobCancellation: ["coordinators/job-cancellation-coordinator.ts"],
     runJobCreate: ["coordinators/job-create-coordinator.ts"],
     runJobDescriptionUpdate: [
       "coordinators/job-description-update-coordinator.ts"
     ],
-    runJobExecutionAttemptList: ["coordinators/job-output-read-coordinator.ts"],
+    runJobExecutionAttemptList: [
+      "coordinators/execution-attempt-read-coordinator.ts"
+    ],
     runJobList: ["coordinators/directory-read-coordinator.ts"],
     runJobProviderSelectionRead: [
       "coordinators/job-provider-selection-coordinator.ts"
