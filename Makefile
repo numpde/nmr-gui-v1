@@ -117,6 +117,8 @@ TESTS_DEPICTION_COMPOSE := $(DOCKER_COMPOSE) \
 	-f docker/compose/tests.depiction.yml
 TESTS_DEPICTION_UPDATE_COMPOSE := $(TESTS_DEPICTION_COMPOSE) \
 	-f docker/compose/tests.depiction-reference-update.yml
+MOLECULE_REFERENCE_RECEIPT := tests/e2e/fixtures/molecule-structure/references/receipt.json
+MOLECULE_REFERENCE_RECEIPT_TOOL := docker/operations/molecule-reference-receipt.sh
 TESTS_BROWSER_ENV := \
 	DOCKER_BASE_IMAGE_PLAYWRIGHT=$(DOCKER_BASE_IMAGE_PLAYWRIGHT) \
 	BROWSER_TESTS_IMAGE=$(BROWSER_TESTS_IMAGE) \
@@ -171,7 +173,7 @@ INTEGRATION_CHECK_TARGETS := \
 # container, runner, and ordinary test failures remain blocking. Keep the
 # sunset tests free of skips, todos, expected-failure annotations, and
 # current-offender allowlists; the lane owns only their advisory status.
-.PHONY: tests tests/unit tests/repo-checks tests/yellow tests/browser tests/depiction-references/update tests/integration-runtime
+.PHONY: tests tests/unit tests/repo-checks tests/yellow tests/browser tests/depiction-references/update tests/integration-runtime guard-molecule-reference-receipt
 .PHONY: dev/up dev/down dev/solo/up dev/solo/down
 .PHONY: web/image/build-from-source web/deployment-images/prune web/test/runtime web/up web/down
 .PHONY: _web/image/build-from-source _web/admitted-images/prune _web/test/runtime _tests/browser _tests/depiction-references/update
@@ -896,8 +898,11 @@ _tests/yellow:
 		exit "$$status"; \
 	fi
 
-tests/browser:
+tests/browser: guard-molecule-reference-receipt
 	$(call RUN_WITH_WEB_IMAGE_LOCK,_tests/browser)
+
+guard-molecule-reference-receipt:
+	@$(MOLECULE_REFERENCE_RECEIPT_TOOL) --check $(MOLECULE_REFERENCE_RECEIPT) $(DOCKER_BASE_IMAGE_PLAYWRIGHT)
 
 _tests/browser: guard-docker-base-images/browser-present _web/image/build-from-source
 	@$(call ASSERT_WEB_IMAGE_RECEIPT,,$(WEB_UNADMITTED_REVISION),$(WEB_IMAGE),$(WEB_IMAGE))
@@ -975,6 +980,7 @@ _tests/depiction-references/update: guard-docker-base-images/browser-present _we
 		$(COMPOSE_HOST_IDENTITY) $(TESTS_DEPICTION_ENV) $(TESTS_DEPICTION_UPDATE_COMPOSE) \
 			run --rm --no-deps browser-reference-update || status="$$?"; \
 	fi
+	$(MOLECULE_REFERENCE_RECEIPT_TOOL) --write $(MOLECULE_REFERENCE_RECEIPT) $(DOCKER_BASE_IMAGE_PLAYWRIGHT)
 	@printf '%s\n' \
 		'Candidate molecule references written. Review the Git image changes before accepting them.'
 

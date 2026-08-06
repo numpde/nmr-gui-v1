@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "playwrightImage": "mcr.microsoft.com/playwright:v1.61.1-noble@sha256:5b8f294aff9041b7191c34a4bab3ac270157a28774d4b0660e9743297b697e48",
+  "inputs": {
+    "app/package.json": "ebb350cb428131c32fbee192dc7761de49a7e88099ca7ba13a83504f1300006e",
+    "app/package-lock.json": "9d845294ebdcfd363279ae9d6ca9c125edebf94964eaa0c337c5d1c8c57f09b6",
+    "app/dependency-patches/smiles-drawer-svg-csp.mjs": "cb8eb893257afba34256966229fba0f550ef4d61eedf75671943039887969fc5",
+    "app/src/assets/fonts/inter-4.1/Inter-Regular.ttf": "40d692fce188e4471e2b3cba937be967878f631ad3ebbbdcd587687c7ebe0c82",
+    "app/src/features/workspace/result-presentation/MoleculeStructure.tsx": "e73b36f0ff7537b1aa8297fc51935df0329945441b7aaca7f3d4a9740479584d",
+    "app/src/features/workspace/result-presentation/smiles-depiction-font.ts": "c4ffb1f4eb3f959dcad367473d0340d4c1a4465ba6325a6d107d5bb8551d7d05",
+    "app/src/features/workspace/result-presentation/smiles-depiction-runtime.ts": "f7bc08627add75f4db1b544397061cefb34ed24a8830f8baa861b9191cd8eb8e",
+    "app/src/styles/app.css": "a806fd015a0a61ee02870b7b639750a596ea31db58a23b995acf757009cedc0e",
+    "app/src/styles/palette.css": "ef5ed5f4327420ac4918e0422a5276a187331406578a00061a8410b6cb7ddcae",
+    "app/depiction-fixture/main.tsx": "84b814a1df4a10613c6754ce77ad467e0bcc5b9ad117661f743ddaa0fa5104be",
+    "tests/e2e/fixtures/molecule-structure/cases.json": "716336309689a2c4a93a752632a8f686038ed212be1fbe57efdf251eb9aa5a63",
+    "tests/e2e/molecule-structure-visual.test.mts": "e48c621c5f130e7a338ae7d5d5bc25028684565c931ea3210d7b47efac21a27f"
+  }
+}

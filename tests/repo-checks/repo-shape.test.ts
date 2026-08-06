@@ -752,6 +752,7 @@ describe("repository shape", () => {
     expect(listDir("docker/operations")).toEqual([
       "image-tag-publication.sh",
       "integration_state.py",
+      "molecule-reference-receipt.sh",
       "npm-deps-build-fingerprint.sh",
       "npm-deps-build-inputs.txt",
       "prune-unused-admitted-web-images.sh",

@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+mode=${1:?missing_mode}
+receipt=${2:?missing_receipt}
+playwright_image=${3:?missing_playwright_image}
+
+inputs=(
+  app/package.json
+  app/package-lock.json
+  app/dependency-patches/smiles-drawer-svg-csp.mjs
+  app/src/assets/fonts/inter-4.1/Inter-Regular.ttf
+  app/src/features/workspace/result-presentation/MoleculeStructure.tsx
+  app/src/features/workspace/result-presentation/smiles-depiction-font.ts
+  app/src/features/workspace/result-presentation/smiles-depiction-runtime.ts
+  app/src/styles/app.css
+  app/src/styles/palette.css
+  app/depiction-fixture/main.tsx
+  tests/e2e/fixtures/molecule-structure/cases.json
+  tests/e2e/molecule-structure-visual.test.mts
+)
+
+write_receipt() {
+  local first=1 input hash
+  printf '{\n  "schema": 1,\n  "playwrightImage": "%s",\n  "inputs": {\n' "$playwright_image"
+  for input in "${inputs[@]}"; do
+    test -f "$input"
+    hash=$(sha256sum "$input" | cut -d' ' -f1)
+    if (( first == 0 )); then printf ',\n'; fi
+    printf '    "%s": "%s"' "$input" "$hash"
+    first=0
+  done
+  printf '\n  }\n}\n'
+}
+
+case "$mode" in
+  --write)
+    directory=$(dirname "$receipt")
+    temporary=$(mktemp "$directory/.molecule-reference-receipt.XXXXXX")
+    trap 'rm -f "$temporary"' EXIT
+    write_receipt > "$temporary"
+    mv "$temporary" "$receipt"
+    trap - EXIT
+    ;;
+  --check)
+    temporary=$(mktemp)
+    trap 'rm -f "$temporary"' EXIT
+    write_receipt > "$temporary"
+    if ! cmp -s "$temporary" "$receipt"; then
+      echo "Approved molecule references are stale because visual inputs changed." >&2
+      diff -u "$receipt" "$temporary" >&2 || true
+      exit 1
+    fi
+    ;;
+  *)
+    echo "usage: $0 --write|--check receipt playwright-image" >&2
+    exit 2
+    ;;
+esac
