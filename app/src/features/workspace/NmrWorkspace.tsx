@@ -11,13 +11,11 @@ import {
 } from "../../auth/client-signing-credential";
 import { redactText } from "../../diagnostics/redaction";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
-import type { AnalysisResultRef } from "../../api/analysis-result-ref";
 import { createApiClient } from "../../api/client";
 import {
   ANALYSIS_KIND_LIST_MAX_ITEMS,
   ANALYSIS_PROVIDER_LIST_MAX_ITEMS,
   JOB_EXECUTION_ATTEMPT_LIST_MAX_ITEMS,
-  JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS,
   JOB_LIST_MAX_ITEMS,
   PROJECT_LIST_MAX_ITEMS
 } from "../../api/contract";
@@ -67,7 +65,6 @@ import { signingCredentialFacts } from "./signing-credential-facts";
 import type { JobRef } from "../../api/job-ref";
 import type { ProjectRef } from "../../api/project-ref";
 import type { ProviderRef } from "../../api/provider-ref";
-import { RequestInputError } from "../../api/request-input-error";
 import {
   buildJobListUrl,
   type JobListResult
@@ -82,12 +79,6 @@ import {
   buildAnalysisProviderListUrl,
   type AnalysisProviderListResult
 } from "../../api/analysis-provider-list";
-import {
-  buildJobAnalysisResultListUrl
-} from "../../api/job-analysis-result-list";
-import {
-  buildJobAnalysisResultReadUrl
-} from "../../api/job-analysis-result-read";
 import {
   buildJobExecutionAttemptListUrl
 } from "../../api/job-execution-attempt-list";
@@ -104,12 +95,6 @@ import {
   jobListRefreshView,
   type JobListRefreshBlockReason
 } from "./job-list-panel-model";
-import {
-  type AnalysisResultListReadTarget,
-  analysisResultPageTarget,
-  analysisResultReadRequestScope,
-  analysisResultReadRetryTarget
-} from "./analysis-result-state";
 import {
   type ExecutionAttemptListReadTarget,
   executionAttemptPageTarget
@@ -170,6 +155,10 @@ import {
   type JobDirectorySelectionChange,
 } from "./job-directory-controller";
 import { useAnalysisResultController } from "./use-analysis-result-controller";
+import {
+  createAnalysisResultReadCoordinator,
+  type AnalysisResultReadCoordinatorPorts
+} from "./coordinators/analysis-result-read-coordinator";
 import { useExecutionAttemptController } from "./use-execution-attempt-controller";
 import { refreshTarget } from "./page-target";
 import {
@@ -266,6 +255,7 @@ import {
   developerSnapshotFromReadUpdate
 } from "./developer-request-evidence";
 import { redactedReadFailureMessage } from "./signed-read-failure-message";
+import { safeSignedActionError } from "./signed-action-error";
 import {
   bodylessRequestRenderSecrets,
   jobListRenderSecrets,
@@ -600,7 +590,7 @@ export function NmrWorkspace({
       readSelectedJobDetails: (candidate) =>
         selectedJobReadCoordinator.readExact(candidate),
       refreshSelectedJobResults: (scope) => {
-        void runAnalysisResultListForSelectedJob(refreshTarget(scope));
+        analysisResultReadCoordinator.list.refreshForScope(scope);
       }
     }
   });
@@ -1574,202 +1564,6 @@ export function NmrWorkspace({
     refreshExecutionAttempts();
   }
 
-  async function runAnalysisResultListForSelectedJob(
-    target: AnalysisResultListReadTarget
-  ) {
-    const currentCredential = readCredentialSession();
-    const scope = readCurrentJobScope();
-    const currentApiClient = apiClientRef.current;
-    if (
-      !credentialCanSign(currentCredential.credential, currentApiClient.origin) ||
-      scope === undefined
-    ) return;
-    const credential = currentCredential.credential;
-    const started = analysisResultController.beginListRead(scope, target);
-    if (started === undefined) return;
-    const { attempt } = started;
-    const cursor = attempt.running.loadingCursor;
-    const request = signedRequests.begin("result-list");
-    const renderSecrets = bodylessRequestRenderSecrets(
-      credential.credentialId,
-      paginationRenderSecrets([scope.jobRef], cursor)
-    );
-    if (started.resultReadInvalidated) {
-      signedRequests.cancel("result-read");
-    }
-    await signedRequests.executeRead({
-      request,
-      renderSecrets,
-      ownsRequest: () => analysisResultController.ownsListRead(attempt),
-      prepare: () => {
-        const url = buildJobAnalysisResultListUrl(currentApiClient, {
-          jobRef: scope.jobRef,
-          limit: JOB_ANALYSIS_RESULT_LIST_MAX_ITEMS,
-          ...(cursor === undefined ? {} : { cursor })
-        });
-        return signedRequestPreparer.get({
-          credential,
-          url,
-          expectedApiOrigin: scope.apiOrigin
-        });
-      },
-      invoke: (signedRequest, signal) => ports.runJobAnalysisResultList({
-        signedRequest,
-        expectedApiOrigin: scope.apiOrigin,
-        signal
-      }),
-      accept: (result, evidenceSecrets) => {
-        const update = analysisResultController.completeListRead(
-          attempt,
-          result.status === "success"
-            ? result
-            : {
-                status: "error",
-                message: redactedReadFailureMessage(result, evidenceSecrets)
-              }
-        );
-        if (update === undefined) {
-          throw new Error("AnalysisResult-list success lost its active read attempt.");
-        }
-        if (update.resultReadInvalidated) {
-          signedRequests.cancel("result-read");
-        }
-        return developerSnapshotFromReadUpdate(
-          result,
-          update.rejection,
-          evidenceSecrets
-        );
-      },
-      fail: (phase, error) => {
-        const message = phase === "preparation"
-          ? safeSignedActionError(error, "Results could not be requested.")
-          : "Results could not be requested.";
-        const update = analysisResultController.completeListRead(attempt, {
-          status: "error",
-          message
-        });
-        if (update === undefined) {
-          throw new Error("AnalysisResult-list failure lost its active read attempt.");
-        }
-      }
-    });
-  }
-
-  function refreshAnalysisResults() {
-    const scope = readCurrentJobScope();
-    if (scope !== undefined) {
-      void runAnalysisResultListForSelectedJob(refreshTarget(scope));
-    }
-  }
-
-  function continueAnalysisResults() {
-    const target = analysisResultPageTarget(analysisResultController.read().list);
-    if (target !== undefined) {
-      void runAnalysisResultListForSelectedJob(target);
-    }
-  }
-
-  function retrySelectedAnalysisResult() {
-    const current = analysisResultController.read();
-    const target = analysisResultReadRetryTarget(current.list, current.read);
-    if (target !== undefined) {
-      void openAnalysisResultRef(target.item.analysisResultRef);
-    }
-  }
-
-  async function openAnalysisResultRef(analysisResultRef: AnalysisResultRef) {
-    const scope = readCurrentJobScope();
-    if (scope === undefined) return;
-    const currentCredential = readCredentialSession();
-    const currentApiClient = apiClientRef.current;
-    if (
-      !credentialCanSign(currentCredential.credential, currentApiClient.origin)
-    ) return;
-    const credential = currentCredential.credential;
-    const attempt = analysisResultController.beginResultReadRef(scope, analysisResultRef);
-    if (attempt === undefined) return;
-    const request = signedRequests.begin("result-read");
-    const { item } = attempt;
-    const attemptScope = analysisResultReadRequestScope(attempt.running);
-    if (attemptScope === undefined) {
-      throw new Error("AnalysisResult read attempt lost its request scope.");
-    }
-    const jobRef = attemptScope.jobRef;
-    const expected = {
-      jobRef,
-      analysisResultRef: item.analysisResultRef,
-      executionAttemptRef: item.executionAttemptRef,
-      resultSchemaId: item.resultSchemaId,
-      resultFingerprint: item.resultFingerprint,
-      resultByteLength: item.resultByteLength,
-      createdAt: item.createdAt
-    };
-    const renderSecrets = bodylessRequestRenderSecrets(
-      credential.credentialId,
-      [
-        jobRef,
-        item.analysisResultRef,
-        item.executionAttemptRef,
-        item.resultFingerprint
-      ]
-    );
-    await signedRequests.executeRead({
-      request,
-      renderSecrets,
-      ownsRequest: () => analysisResultController.ownsResultRead(attempt),
-      prepare: () => {
-        const url = buildJobAnalysisResultReadUrl(currentApiClient, {
-          jobRef,
-          analysisResultRef: item.analysisResultRef
-        });
-        return signedRequestPreparer.get({
-          credential,
-          url,
-          expectedApiOrigin: attemptScope.apiOrigin
-        });
-      },
-      invoke: (signedRequest, signal) => ports.runJobAnalysisResultRead(
-        {
-          signedRequest,
-          expectedApiOrigin: attemptScope.apiOrigin,
-          signal
-        },
-        expected
-      ),
-      accept: (result, evidenceSecrets) => {
-        const update = analysisResultController.completeResultRead(
-          attempt,
-          result.status === "success"
-            ? result
-            : {
-                status: "error",
-                message: redactedReadFailureMessage(result, evidenceSecrets)
-              }
-        );
-        if (update === undefined) {
-          throw new Error("AnalysisResult read lost its active read attempt.");
-        }
-        return developerSnapshotFromReadUpdate(
-          result,
-          update.rejection,
-          evidenceSecrets
-        );
-      },
-      fail: (phase, error) => {
-        const message = phase === "preparation"
-          ? safeSignedActionError(error, "Selected result could not be read.")
-          : "Selected result could not be read.";
-        const update = analysisResultController.completeResultRead(attempt, {
-          status: "error",
-          message
-        });
-        if (update === undefined) {
-          throw new Error("AnalysisResult read failure lost its active read attempt.");
-        }
-      }
-    });
-  }
-
   function submitJobCreate(candidate: JobCreateWorkflow) {
     const currentCredential = readCredentialSession();
     const currentApiClient = apiClientRef.current;
@@ -2052,6 +1846,35 @@ export function NmrWorkspace({
     credentialIsUsable: credentialCanSign,
     applyJobSelectionChange: (selection) => applyJobDirectorySelection(selection)
   } satisfies SelectedJobReadCoordinatorPorts);
+  const analysisResultReadCoordinator = createAnalysisResultReadCoordinator({
+    controller: {
+      read: analysisResultController.read,
+      beginListRead: analysisResultController.beginListRead,
+      ownsListRead: analysisResultController.ownsListRead,
+      completeListRead: analysisResultController.completeListRead,
+      beginResultReadRef: analysisResultController.beginResultReadRef,
+      ownsResultRead: analysisResultController.ownsResultRead,
+      completeResultRead: analysisResultController.completeResultRead
+    },
+    listRequests: {
+      begin: () => signedRequests.begin("result-list"),
+      executeRead: (options) => signedRequests.executeRead(options)
+    },
+    resultRequests: {
+      cancelCurrent: () => signedRequests.cancel("result-read"),
+      begin: () => signedRequests.begin("result-read"),
+      executeRead: (options) => signedRequests.executeRead(options)
+    },
+    signedRequestPreparer: {
+      sign: (input) => signedRequestPreparer.get(input)
+    },
+    runJobAnalysisResultList: ports.runJobAnalysisResultList,
+    runJobAnalysisResultRead: ports.runJobAnalysisResultRead,
+    readCredential: () => readCredentialSession().credential,
+    readCurrentJobScope,
+    readApiClient: () => apiClientRef.current,
+    credentialIsUsable: credentialCanSign
+  } satisfies AnalysisResultReadCoordinatorPorts);
   const jobDescriptionUpdateCoordinator = createJobDescriptionUpdateCoordinator({
     controller: {
       read: jobDescriptionUpdateController.read,
@@ -2380,10 +2203,10 @@ export function NmrWorkspace({
       continue: continueExecutionAttempts
     },
     analysisResults: {
-      refresh: refreshAnalysisResults,
-      continue: continueAnalysisResults,
-      open: (analysisResultRef) => { void openAnalysisResultRef(analysisResultRef); },
-      retryRead: retrySelectedAnalysisResult
+      refresh: analysisResultReadCoordinator.list.refresh,
+      continue: analysisResultReadCoordinator.list.continue,
+      open: analysisResultReadCoordinator.result.open,
+      retryRead: analysisResultReadCoordinator.result.retry
     }
   };
   return (
@@ -2559,10 +2382,6 @@ function jobListRefreshAdmission(
     return { status: "blocked", reason: "description-mutating" };
   }
   return { status: "ready", scope };
-}
-
-function safeSignedActionError(error: unknown, fallback: string): string {
-  return error instanceof RequestInputError ? error.message : fallback;
 }
 
 function discoveryFailureFromResult(

@@ -24,6 +24,7 @@ const requiredOrchestrationModules = [
   `${coordinatorRoot}/job-cancellation-coordinator.ts`,
   `${coordinatorRoot}/job-provider-selection-coordinator.ts`,
   `${coordinatorRoot}/authentication-verification-coordinator.ts`,
+  `${coordinatorRoot}/analysis-result-read-coordinator.ts`,
   `${coordinatorRoot}/selected-job-read-coordinator.ts`
 ] as const;
 
@@ -569,37 +570,50 @@ const coordinatorPortsContracts = [
     file: `${coordinatorRoot}/authentication-verification-coordinator.ts`,
     ports: "AuthenticationVerificationCoordinatorPorts",
     factory: "createAuthenticationVerificationCoordinator",
-    controller: "AuthenticationVerificationController"
+    controller: "AuthenticationVerificationController",
+    requestMembers: ["signedRequests"]
   },
   {
     file: `${coordinatorRoot}/job-create-coordinator.ts`,
     ports: "JobCreateCoordinatorPorts",
     factory: "createJobCreateCoordinator",
-    controller: "JobCreateController"
+    controller: "JobCreateController",
+    requestMembers: ["signedRequests"]
   },
   {
     file: `${coordinatorRoot}/job-description-update-coordinator.ts`,
     ports: "JobDescriptionUpdateCoordinatorPorts",
     factory: "createJobDescriptionUpdateCoordinator",
-    controller: "JobDescriptionUpdateController"
+    controller: "JobDescriptionUpdateController",
+    requestMembers: ["signedRequests"]
   },
   {
     file: `${coordinatorRoot}/job-cancellation-coordinator.ts`,
     ports: "JobCancellationCoordinatorPorts",
     factory: "createJobCancellationCoordinator",
-    controller: "JobCancellationController"
+    controller: "JobCancellationController",
+    requestMembers: ["signedRequests"]
   },
   {
     file: `${coordinatorRoot}/job-provider-selection-coordinator.ts`,
     ports: "JobProviderSelectionCoordinatorPorts",
     factory: "createJobProviderSelectionCoordinator",
-    controller: "JobProviderSelectionController"
+    controller: "JobProviderSelectionController",
+    requestMembers: ["signedRequests"]
   },
   {
     file: `${coordinatorRoot}/selected-job-read-coordinator.ts`,
     ports: "SelectedJobReadCoordinatorPorts",
     factory: "createSelectedJobReadCoordinator",
-    controller: "JobDirectoryController"
+    controller: "JobDirectoryController",
+    requestMembers: ["signedRequests"]
+  },
+  {
+    file: `${coordinatorRoot}/analysis-result-read-coordinator.ts`,
+    ports: "AnalysisResultReadCoordinatorPorts",
+    factory: "createAnalysisResultReadCoordinator",
+    controller: "AnalysisResultController",
+    requestMembers: ["listRequests", "resultRequests"]
   }
 ] as const;
 
@@ -1043,7 +1057,11 @@ describe("workspace architecture", () => {
         violations.push(`${contract.file} does not declare ${contract.ports}`);
         continue;
       }
-      for (const member of ["controller", "signedRequests", "signedRequestPreparer"] as const) {
+      for (const member of [
+        "controller",
+        ...contract.requestMembers,
+        "signedRequestPreparer"
+      ]) {
         const type = portsMemberType(declaration, member);
         if (type === undefined) {
           violations.push(`${contract.file}:${contract.ports} lacks ${member}`);
@@ -1156,6 +1174,21 @@ describe("workspace architecture", () => {
       .filter((edge) => edge.target === `${coordinatorRoot}/selected-job-read-coordinator.ts` && !edge.typeOnly)
       .map((edge) => edge.from);
     expect(selectedImporters).toEqual([nmrWorkspace]);
+  });
+
+  it("assigns AnalysisResult transport to its coupled coordinator", () => {
+    const expected = `${coordinatorRoot}/analysis-result-read-coordinator.ts`;
+    for (const name of [
+      "runJobAnalysisResultList",
+      "runJobAnalysisResultRead",
+      "buildJobAnalysisResultListUrl",
+      "buildJobAnalysisResultReadUrl"
+    ]) {
+      const owners = callExpressionOwnership(new Set([name])).map((call) => call.owner);
+      expect(owners).toEqual([expected]);
+    }
+    expect(sourceFile(nmrWorkspace).getText()).not.toMatch(/runJobAnalysisResult(?:List|Read)\s*\(/);
+    expect(sourceFile(nmrWorkspace).getText()).not.toMatch(/buildJobAnalysisResult(?:List|Read)Url\s*\(/);
   });
 
   it("centralizes context-transition request-owner plans", () => {
