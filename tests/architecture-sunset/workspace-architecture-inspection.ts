@@ -133,6 +133,7 @@ export function createTypeScriptInspector(sourceRoot: string): TypeScriptInspect
   const textCache = new Map<string, string>();
   const syntaxCache = new Map<string, ts.SourceFile>();
   const importCache = new Map<string, readonly ImportRecord[]>();
+  const runtimeGraphCache = new Map<string, ReadonlyMap<string, readonly string[]>>();
 
   const text = (path: string): string => {
     const resolvedPath = resolve(path);
@@ -262,7 +263,11 @@ export function createTypeScriptInspector(sourceRoot: string): TypeScriptInspect
   const runtimeGraph = (
     files: readonly string[]
   ): ReadonlyMap<string, readonly string[]> => {
-    const inventory = new Set(files.map((file) => resolve(file)));
+    const normalizedFiles = [...new Set(files.map((file) => resolve(file)))].sort();
+    const cacheKey = normalizedFiles.join("\0");
+    const cached = runtimeGraphCache.get(cacheKey);
+    if (cached !== undefined) return cached;
+    const inventory = new Set(normalizedFiles);
     const graph = new Map<string, readonly string[]>();
     for (const file of [...inventory].sort()) {
       const dependencies = imports(file)
@@ -274,7 +279,9 @@ export function createTypeScriptInspector(sourceRoot: string): TypeScriptInspect
         .filter((dependency) => inventory.has(dependency));
       graph.set(file, Object.freeze([...new Set(dependencies)].sort()));
     }
-    return graph;
+    const frozen = new Map(graph);
+    runtimeGraphCache.set(cacheKey, frozen);
+    return frozen;
   };
 
   return Object.freeze({

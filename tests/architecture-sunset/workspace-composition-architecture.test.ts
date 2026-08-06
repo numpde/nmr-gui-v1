@@ -4,7 +4,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import * as ts from "typescript";
-import { describe, expect, it } from "vitest";
+import { describe, it } from "vitest";
 
 import {
   NMR_WORKSPACE,
@@ -156,7 +156,7 @@ describe("workspace future composition architecture", () => {
     const missing = requiredOrchestrationOwners.filter(
       (relativePath) => !existsSync(join(WORKSPACE_ROOT, relativePath))
     );
-    expect(missing, `missing destination owners:\n${missing.join("\n")}`).toEqual([]);
+    expectNoViolations(missing.map((owner) => `missing destination owner ${owner}`));
   });
 
   it("sunset: every API runner has exact coordinator ownership", () => {

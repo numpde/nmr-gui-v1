@@ -166,9 +166,9 @@ INTEGRATION_CHECK_TARGETS := \
 # Keep public aggregate targets folder-shaped. `make tests` means the tests/
 # inventory; deploy-image checks stay explicit so operators can see when a
 # target builds or runs production-like containers.
-# `tests/yellow` is the advisory destination-architecture lane: its strict
-# Vitest assertion failures are visible but non-blocking, while TypeScript,
-# container, and other infrastructure failures remain blocking. Keep the
+# `tests/yellow` is the advisory destination-architecture lane: only the
+# structured, branded sunset violations are non-blocking. TypeScript,
+# container, runner, and ordinary test failures remain blocking. Keep the
 # sunset tests free of skips, todos, expected-failure annotations, and
 # current-offender allowlists; the lane owns only their advisory status.
 .PHONY: tests tests/unit tests/repo-checks tests/yellow tests/browser tests/depiction-references/update tests/integration-runtime
@@ -225,7 +225,7 @@ help:
 		'  make tests                                   Run unit and repository checks.' \
 		'  make tests/unit                              Typecheck the app and run unit tests.' \
 		'  make tests/repo-checks                       Run repository posture checks.' \
-		'  make tests/yellow                            Run strict aspirational checks; assertion failures are yellow, setup/compile failures block.' \
+		'  make tests/yellow                            Run strict architecture checks; only branded sunset violations are yellow.' \
 		'  make tests/browser                           Exercise production CSP and dev/web molecule rendering in three browsers.' \
 		'  make tests/depiction-references/update       Regenerate browser-rendered molecule images for review.' \
 		'  make tests/integration-runtime               Rehearse all edge-wizard lanes on Docker.' \
@@ -887,12 +887,10 @@ _tests/yellow:
 	@$(ENSURE_NPM_DEPS_IMAGE); \
 	status=0; \
 	$(DOCKER_BASE_IMAGE_ENV) $(FINAL_IMAGE_ENV) $(TESTS_YELLOW_COMPOSE) run --rm --no-deps repo-checks || status=$$?; \
-	# Vitest uses status 1 for assertion failures; those are the advisory result. \
-	# Compilation and setup failures use other statuses and remain blocking. \
 	if [ "$$status" -eq 0 ]; then \
 		printf '\033[32m%s\033[0m\n' 'yellow architecture lane: green'; \
-	elif [ "$$status" -eq 1 ]; then \
-		printf '\033[33m%s\033[0m\n' 'yellow architecture lane: yellow (aspirational assertions remain unmet)'; \
+	elif [ "$$status" -eq 10 ]; then \
+		printf '\033[33m%s\033[0m\n' 'yellow architecture lane: yellow (branded sunset violations remain unmet)'; \
 	else \
 		printf '\033[31m%s\033[0m\n' 'yellow architecture lane: infrastructure or compilation failure'; \
 		exit "$$status"; \
