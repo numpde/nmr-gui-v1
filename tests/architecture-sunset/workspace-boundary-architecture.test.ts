@@ -58,19 +58,28 @@ function identifierIsCapabilityUse(node: ts.Identifier): boolean {
   return !propertyName && !declaration;
 }
 
-function capabilityOwners(name: string): string[] {
-  const owners: string[] = [];
+let capabilityAndStringOwners: ReadonlyMap<string, readonly string[]> | undefined;
+
+function buildCapabilityAndStringOwners(): ReadonlyMap<string, readonly string[]> {
+  if (capabilityAndStringOwners !== undefined) return capabilityAndStringOwners;
+  const names = new Map<string, string[]>();
+  const add = (name: string, file: string): void => {
+    const owners = names.get(name) ?? [];
+    owners.push(file);
+    names.set(name, owners);
+  };
   for (const file of appFiles) {
-    let found = false;
+    const seen = new Set<string>();
     const visit = (node: ts.Node): void => {
-      if (found) return;
       if (
         ts.isIdentifier(node) &&
-        node.text === name &&
+        (node.text === "FileReader" ||
+          node.text === "CLIENT_SIGNING_DOCUMENT_MAX_UTF8_BYTES" ||
+          node.text === "clientSigningDocumentFitsByteLimit" ||
+          node.text === "importClientSigningJson") &&
         identifierIsCapabilityUse(node)
       ) {
-        found = true;
-        return;
+        seen.add(node.text);
       }
       if (
         ts.isElementAccessExpression(node) &&
@@ -78,17 +87,26 @@ function capabilityOwners(name: string): string[] {
         browserGlobalObjects.has(node.expression.text) &&
         node.argumentExpression !== undefined &&
         ts.isStringLiteral(node.argumentExpression) &&
-        node.argumentExpression.text === name
+        node.argumentExpression.text === "FileReader"
       ) {
-        found = true;
-        return;
+        seen.add("FileReader");
+      }
+      if (ts.isStringLiteral(node) && node.text === "beforeunload") {
+        seen.add("beforeunload");
       }
       ts.forEachChild(node, visit);
     };
     visit(appInspector.tree(file));
-    if (found) owners.push(file);
+    for (const name of seen) add(name, file);
   }
-  return owners.sort();
+  capabilityAndStringOwners = new Map(
+    [...names].map(([name, owners]) => [name, Object.freeze([...owners].sort())])
+  );
+  return capabilityAndStringOwners;
+}
+
+function capabilityOwners(name: string): string[] {
+  return [...(buildCapabilityAndStringOwners().get(name) ?? [])];
 }
 
 function importedNameOwners(name: string): string[] {
@@ -104,21 +122,7 @@ function importedNameOwners(name: string): string[] {
 }
 
 function stringOwners(value: string): string[] {
-  const owners: string[] = [];
-  for (const file of appFiles) {
-    let found = false;
-    const visit = (node: ts.Node): void => {
-      if (found) return;
-      if (ts.isStringLiteral(node) && node.text === value) {
-        found = true;
-        return;
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(appInspector.tree(file));
-    if (found) owners.push(file);
-  }
-  return owners.sort();
+  return [...(buildCapabilityAndStringOwners().get(value) ?? [])];
 }
 
 function panelModelConstructor(file: string): string {

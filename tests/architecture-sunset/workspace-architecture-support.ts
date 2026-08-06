@@ -5,7 +5,6 @@
 import { existsSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import * as ts from "typescript";
-import { expect } from "vitest";
 
 import {
   allFiles,
@@ -186,9 +185,7 @@ function createsAliasScope(node: ts.Node): boolean {
   );
 }
 
-export function allCallOwnership(
-  files: readonly string[] = appFiles
-): OwnedCall[] {
+function collectCallOwnership(files: readonly string[]): OwnedCall[] {
   const calls: OwnedCall[] = [];
   for (const file of files) {
     const sourceInspector = file.startsWith(`${WORKSPACE_ROOT}${sep}`)
@@ -249,6 +246,18 @@ export function allCallOwnership(
   return calls;
 }
 
+let completeAppCallOwnershipCache: OwnedCall[] | undefined;
+
+export function allCallOwnership(
+  files: readonly string[] = appFiles
+): OwnedCall[] {
+  if (files === appFiles) {
+    completeAppCallOwnershipCache ??= collectCallOwnership(appFiles);
+    return completeAppCallOwnershipCache;
+  }
+  return collectCallOwnership(files);
+}
+
 export function callOwnership(
   names: ReadonlySet<string>,
   files: readonly string[] = appFiles
@@ -297,8 +306,20 @@ export function isCoordinatorFile(path: string): boolean {
 }
 
 export function expectNoViolations(violations: readonly string[]): void {
-  const ordered = [...violations].sort();
-  expect(ordered, ordered.join("\n")).toEqual([]);
+  if (violations.length === 0) return;
+  throw new ArchitectureSunsetViolation(violations);
+}
+
+export class ArchitectureSunsetViolation extends Error {
+  readonly code = "NMR_GUI_ARCHITECTURE_SUNSET_VIOLATION" as const;
+  readonly violations: readonly string[];
+
+  constructor(violations: readonly string[]) {
+    const ordered = Object.freeze([...violations].sort());
+    super(ordered.join("\n"));
+    this.name = "ArchitectureSunsetViolation";
+    this.violations = ordered;
+  }
 }
 
 export function importViolation(
