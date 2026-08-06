@@ -23,7 +23,8 @@ const requiredOrchestrationModules = [
   `${coordinatorRoot}/job-description-update-coordinator.ts`,
   `${coordinatorRoot}/job-cancellation-coordinator.ts`,
   `${coordinatorRoot}/job-provider-selection-coordinator.ts`,
-  `${coordinatorRoot}/authentication-verification-coordinator.ts`
+  `${coordinatorRoot}/authentication-verification-coordinator.ts`,
+  `${coordinatorRoot}/selected-job-read-coordinator.ts`
 ] as const;
 
 type ImportBinding = Readonly<{
@@ -593,6 +594,12 @@ const coordinatorPortsContracts = [
     ports: "JobProviderSelectionCoordinatorPorts",
     factory: "createJobProviderSelectionCoordinator",
     controller: "JobProviderSelectionController"
+  },
+  {
+    file: `${coordinatorRoot}/selected-job-read-coordinator.ts`,
+    ports: "SelectedJobReadCoordinatorPorts",
+    factory: "createSelectedJobReadCoordinator",
+    controller: "JobDirectoryController"
   }
 ] as const;
 
@@ -1123,6 +1130,32 @@ describe("workspace architecture", () => {
         `${call.owner}:${call.line} calls ${call.name}; owner must be ${owners.get(call.name)}`
       );
     expectNoViolations(violations);
+  });
+
+  it("assigns Job-read transport to its two semantic coordinators", () => {
+    const expected = new Map([
+      ["app/src/features/workspace/coordinators/job-create-coordinator.ts", "job-create-observation"],
+      ["app/src/features/workspace/coordinators/selected-job-read-coordinator.ts", "job-read"]
+    ]);
+    const owners = new Map<string, string[]>();
+    for (const call of callExpressionOwnership(new Set(["runJobRead", "buildJobReadUrl"]))) {
+      const list = owners.get(call.name) ?? [];
+      list.push(call.owner);
+      owners.set(call.name, list);
+    }
+    expect(owners.get("runJobRead")).toEqual([...expected.keys()]);
+    expect(owners.get("buildJobReadUrl")).toEqual([...expected.keys()]);
+    expect(sourceFile(nmrWorkspace).getText()).not.toContain("runJobRead(");
+    expect(sourceFile(nmrWorkspace).getText()).not.toContain("buildJobReadUrl(");
+    for (const [file, owner] of expected) {
+      const source = sourceFile(file).getText();
+      expect(source).toContain(`\"${owner}\"`);
+      expect(source).toContain('Rfc9421SignedRequest<"GET", undefined>');
+    }
+    const selectedImporters = allResolvedLocalImports()
+      .filter((edge) => edge.target === `${coordinatorRoot}/selected-job-read-coordinator.ts` && !edge.typeOnly)
+      .map((edge) => edge.from);
+    expect(selectedImporters).toEqual([nmrWorkspace]);
   });
 
   it("centralizes context-transition request-owner plans", () => {
