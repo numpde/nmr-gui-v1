@@ -1,7 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react";
 
 import { PreviewFacts } from "./PreviewFacts";
-import { formatTimestampForDisplay, RelativeTime } from "../RelativeTime";
 import { useFocusOwnership } from "../focus-ownership";
 import type {
   JobCancellationAttemptView,
@@ -18,7 +17,7 @@ export type JobCancellationPanelActions = Readonly<{
   onCancelPreparation: () => boolean;
   onStopWaiting: () => void;
   onPauseRecovery: () => void;
-  onDiscardReceiptRecovery: () => boolean;
+  onAcceptObservedCancellation: () => boolean;
   onResumeRecovery: () => void;
   onDiscardRecovery: () => boolean;
 }>;
@@ -99,8 +98,8 @@ export function JobCancellationPanel({
         }}
         onStopWaiting={actions.onStopWaiting}
         onPauseRecovery={actions.onPauseRecovery}
-        onDiscardReceiptRecovery={() => {
-          if (actions.onDiscardReceiptRecovery()) {
+        onAcceptObservedCancellation={() => {
+          if (actions.onAcceptObservedCancellation()) {
             selectedActionRef.current?.focus();
           }
         }}
@@ -173,7 +172,7 @@ function CancellationAttempt({
   onCancelPreparation,
   onStopWaiting,
   onPauseRecovery,
-  onDiscardReceiptRecovery,
+  onAcceptObservedCancellation,
   onResumeRecovery,
   onDiscardRecovery
 }: Readonly<{
@@ -187,7 +186,7 @@ function CancellationAttempt({
   onCancelPreparation: () => void;
   onStopWaiting: () => void;
   onPauseRecovery: () => void;
-  onDiscardReceiptRecovery: () => void;
+  onAcceptObservedCancellation: () => void;
   onResumeRecovery: () => void;
   onDiscardRecovery: () => void;
 }>) {
@@ -267,41 +266,26 @@ function CancellationAttempt({
           <button
             type="button"
             className="secondary-button"
-            onClick={view.secondary.kind === "discard-receipt"
-              ? onDiscardReceiptRecovery
+            onClick={view.secondary.kind === "accept-observed"
+              ? onAcceptObservedCancellation
               : onPauseRecovery}
             ref={view.retry.kind === "blocked" ? nextActionRef : undefined}
           >
-            {view.secondary.kind === "discard-receipt"
-              ? "Discard receipt recovery"
+            {view.secondary.kind === "accept-observed"
+              ? "Accept observed cancellation"
               : "Pause cancellation recovery"}
           </button>
-          {view.secondary.kind === "discard-receipt" ? (
+          {view.secondary.kind === "accept-observed" ? (
             <p role="status">{view.secondary.help}</p>
           ) : null}
         </div>
       ) : view.kind === "committed" ? (
         <div ref={outcomeRef} tabIndex={-1}>
-          <details>
-            <summary>Cancellation receipt</summary>
-            <PreviewFacts facts={[
-              { label: "Actor", value: view.receipt.actorRef },
-              { label: "Operation", value: view.receipt.operationRef },
-              {
-                label: "Request fingerprint",
-                value: view.receipt.requestFingerprint
-              },
-              {
-                label: "Cancelled",
-                value: <>
-                  <RelativeTime timestamp={view.receipt.cancelledAt} /> ({
-                    formatTimestampForDisplay(view.receipt.cancelledAt)
-                  })
-                </>
-              },
-              { label: "HTTP status", value: view.receipt.httpStatus }
-            ]} />
-          </details>
+          <PreviewFacts facts={[
+            { label: "Job", value: view.jobRef },
+            { label: "State", value: view.state },
+            { label: "HTTP status", value: view.httpStatus }
+          ]} />
         </div>
       ) : view.kind === "not-tracked" ? (
         <div ref={outcomeRef} tabIndex={-1}>

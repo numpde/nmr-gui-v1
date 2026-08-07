@@ -34,7 +34,7 @@ const JOB_SCOPE: JobRequestScope = {
 };
 
 const SNAPSHOT: JobSnapshot = {
-  actorRef: requirePrincipalRef("actor", principalRef("principal:user:planner")),
+  submitterRef: requirePrincipalRef("actor", principalRef("principal:user:planner")),
   analysisKindRef: analysisKindRef("nmr"),
   createdAt: "2026-08-04T00:00:00Z",
   description: requireJobDescription("job description", "Selected job description"),
@@ -49,7 +49,7 @@ const SNAPSHOT: JobSnapshot = {
     "specification fingerprint",
     `sha256:${"b".repeat(64)}`
   ),
-  state: "submitted"
+  state: "open"
 };
 
 const SELECTED_JOB: SelectedJob = Object.freeze({

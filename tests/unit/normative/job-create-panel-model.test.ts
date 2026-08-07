@@ -1,49 +1,52 @@
 import { describe, expect, it } from "vitest";
 
+import { JOB_CREATE_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import { requireJobDescription } from "../../../src/api/job-description";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireOperationRef } from "../../../src/api/operation-ref";
-import { JOB_CREATE_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
-import type { JobCreateWorkflow, PreparedJobCreateAttempt } from "../../../src/features/workspace/job-create-workflow";
 import {
   jobCreatePanelModel,
-  jobCreateStartBlockedMessage,
   type JobCreatePanelModelInput
 } from "../../../src/features/workspace/job-create-panel-model";
+import type {
+  JobCreateWorkflow,
+  PreparedJobCreateAttempt
+} from "../../../src/features/workspace/job-create-workflow";
 import { analysisKindRef, principalRef, projectRef } from "../helpers/public-api-refs";
 import { testJobSpecification } from "../helpers/job-specification";
 
 const ACTOR = principalRef("principal:one");
 const PROJECT = projectRef("project:alpha");
 const OTHER_PROJECT = projectRef("project:other");
-const DRAFT = {
-  identity: {
-    jobRef: requireJobRef("test Job reference", "job:one"),
-    operationRef: requireOperationRef("test operation reference", "operation:one")
-  },
-  analysisKindRef: analysisKindRef("nmr"),
-  description: requireJobDescription("test description", "Proton calculation"),
-  specification: "1H NMR"
-} as const;
-const ATTEMPT: PreparedJobCreateAttempt = {
+const OPERATION = requireOperationRef("test operation", "operation:one");
+const ANALYSIS_KIND = analysisKindRef("nmr");
+const JOB = requireJobRef("server Job", "job:server-assigned");
+const DESCRIPTION = requireJobDescription("test description", "Proton calculation");
+const SPECIFICATION = testJobSpecification("1H NMR");
+const ATTEMPT: PreparedJobCreateAttempt = Object.freeze({
   actorRef: ACTOR,
-  draft: { ...DRAFT, specification: testJobSpecification(DRAFT.specification) },
+  draft: Object.freeze({
+    identity: Object.freeze({ operationRef: OPERATION }),
+    analysisKindRef: ANALYSIS_KIND,
+    description: DESCRIPTION,
+    specification: SPECIFICATION
+  }),
   projectRef: PROJECT,
   body: "{}",
   url: "https://api.example.test/v1/jobs"
-};
+});
 const COMMITTED: Extract<JobCreateWorkflow, { tag: "committed" }> = {
   tag: "committed",
   attempt: ATTEMPT,
   httpStatus: 201,
   response: {
     schemaId: JOB_CREATE_RESPONSE_SCHEMA_ID,
-    actorRef: ACTOR,
-    analysisKindRef: ATTEMPT.draft.analysisKindRef,
+    submitterRef: ACTOR,
+    analysisKindRef: ANALYSIS_KIND,
     createdAt: "2026-08-02T00:00:00Z",
-    jobRef: ATTEMPT.draft.identity.jobRef,
-    operationRef: ATTEMPT.draft.identity.operationRef,
+    jobRef: JOB,
+    operationRef: OPERATION,
     projectRef: PROJECT,
     replayed: false,
     requestFingerprint: requireSha256Fingerprint(
@@ -56,353 +59,135 @@ const COMMITTED: Extract<JobCreateWorkflow, { tag: "committed" }> = {
     )
   }
 };
-const SNAPSHOT = {
-  actorRef: ACTOR,
-  analysisKindRef: ATTEMPT.draft.analysisKindRef,
-  createdAt: "2026-08-02T00:00:00Z",
-  description: DRAFT.description,
-  jobRef: ATTEMPT.draft.identity.jobRef,
-  operationRef: ATTEMPT.draft.identity.operationRef,
-  projectRef: PROJECT,
-  requestFingerprint: COMMITTED.response.requestFingerprint,
-  specificationFingerprint: COMMITTED.response.specificationFingerprint,
-  state: "submitted" as const
-};
 
 function input(
-  workflow: JobCreateWorkflow = { tag: "editing", draft: DRAFT },
+  workflow: JobCreateWorkflow,
   changes: Partial<JobCreatePanelModelInput> = {}
 ): JobCreatePanelModelInput {
   return {
     workflow,
     retry: { status: "unavailable" },
-    observation: { status: "idle" },
-    observationDecision: { status: "unavailable" },
     start: { status: "ready" },
     selectedProjectRef: PROJECT,
     currentProjectRef: PROJECT,
-    apiOrigin: "https://api.example.test",
-    currentPrincipalRef: ACTOR,
-    credentialImportOpen: false,
     ...changes
   };
 }
 
-describe("jobCreatePanelModel", () => {
-  it("projects editing lock and displayed Project", () => {
-    expect(jobCreatePanelModel(input())).toMatchObject({
-      draft: {
-        displayedProjectRef: PROJECT,
-        locked: false
-      },
-      mode: { kind: "editing" }
-    });
-    expect(jobCreatePanelModel(input({
-      tag: "signing",
-      attempt: ATTEMPT,
-      resume: { tag: "editing" }
-    }))).toMatchObject({
-      draft: {
-        displayedProjectRef: PROJECT,
-        locked: true
-      },
-      mode: {
-        kind: "signing",
-        busyCommand: "Create job"
-      }
-    });
-  });
-
-  it("keeps only editing and rejected drafts editable", () => {
-    const rejected: JobCreateWorkflow = {
-      tag: "rejected",
-      attempt: ATTEMPT,
-      rejection: { httpStatus: 409, title: "Conflict" }
+describe("Job-create panel model", () => {
+  it("projects operation-only submission identity before a Job exists", () => {
+    const workflow: JobCreateWorkflow = {
+      tag: "editing",
+      draft: ATTEMPT.draft
     };
-    expect(jobCreatePanelModel(input(rejected)).draft.locked).toBe(false);
-    for (const workflow of [
-      { tag: "signing", attempt: ATTEMPT, resume: { tag: "editing" } },
-      {
-        tag: "awaiting-confirmation",
-        attempt: ATTEMPT,
-        resume: { tag: "editing" }
-      },
-      {
-        tag: "unconfirmed",
-        attempt: ATTEMPT,
-        uncertainty: { cause: "timeout", message: "Unknown." }
-      },
-      {
-        tag: "not-tracked",
-        attempt: ATTEMPT,
-        uncertainty: { cause: "timeout", message: "Unknown." }
-      },
-      COMMITTED,
-      { tag: "observed", attempt: ATTEMPT, snapshot: SNAPSHOT },
-      { tag: "collision", attempt: ATTEMPT, snapshot: SNAPSHOT }
-    ] satisfies readonly JobCreateWorkflow[]) {
-      expect(jobCreatePanelModel(input(workflow)).draft.locked).toBe(true);
-    }
+    const model = jobCreatePanelModel(input(workflow));
+
+    expect(model.draft).toMatchObject({
+      displayedProjectRef: PROJECT,
+      analysisKindRef: ANALYSIS_KIND,
+      operationRef: OPERATION,
+      locked: false
+    });
+    expect("jobRef" in model.draft).toBe(false);
+    expect(model.mode.kind).toBe("editing");
   });
 
-  it.each([
-    ["credential-import", "Finish or cancel credential import before creating a Job."],
-    ["credential-required", "Import a signing credential under an HTTPS API origin before creating a Job."],
-    ["project-loading", "Wait for Project loading to finish before creating a Job."],
-    ["project-required", "No project selected."],
-    ["analysis-kind-required", "No Analysis kind selected."],
-    ["workflow-unavailable", "Finish or resolve the current submission before creating another Job."]
-  ] as const)("preserves the %s start block message", (reason, message) => {
-    expect(jobCreateStartBlockedMessage(reason)).toBe(message);
-    expect(jobCreatePanelModel(input(undefined, {
-      start: { status: "blocked", reason }
-    })).mode).toMatchObject({ statusMessage: message });
-  });
+  it("projects blocked create admission as an editing status", () => {
+    const workflow: JobCreateWorkflow = { tag: "editing", draft: ATTEMPT.draft };
+    const model = jobCreatePanelModel(input(workflow, {
+      start: { status: "blocked", reason: "project-required" }
+    }));
 
-  it("gives retry blocking precedence over start and workflow messages", () => {
-    const rejected: JobCreateWorkflow = {
-      tag: "rejected",
-      attempt: ATTEMPT,
-      rejection: { httpStatus: 409, title: "Conflict" }
-    };
-    expect(jobCreatePanelModel(input(rejected, {
-      retry: { status: "blocked", reason: "credential-import", workflow: rejected }
-    })).mode).toMatchObject({
-      statusMessage:
-        "Not accepted (409): Conflict — Finish or cancel credential replacement before retrying."
+    expect(model.mode).toEqual({
+      kind: "editing",
+      start: { status: "blocked", reason: "project-required" },
+      statusMessage: "No project selected."
     });
   });
 
-  it("projects running, blocked, not-visible, and failed observation messages", () => {
-    const recovery: Extract<JobCreateWorkflow, { tag: "unconfirmed" }> = {
+  it("offers only exact retry for an unconfirmed submission", () => {
+    const workflow: Extract<JobCreateWorkflow, { tag: "unconfirmed" }> = {
       tag: "unconfirmed",
       attempt: ATTEMPT,
-      uncertainty: { cause: "timeout", message: "Submission is unknown." }
+      uncertainty: { cause: "network-error", message: "Outcome unknown." }
     };
-    const running = jobCreatePanelModel(input(recovery, {
-      observation: { status: "running", attempt: ATTEMPT }
+    const model = jobCreatePanelModel(input(workflow, {
+      retry: { status: "ready", workflow }
     }));
-    expect(running.mode).toMatchObject({
-      recovery: {
-        observationStatus:
-          "Checking whether the Job exists. No submission will be sent."
-      }
+
+    expect(model.mode).toMatchObject({
+      kind: "unconfirmed",
+      recovery: { canRetrySubmission: true }
     });
-    expect(jobCreatePanelModel(input(recovery, {
-      observationDecision: {
-        status: "blocked",
-        reason: "credential-import",
-        attempt: ATTEMPT
-      }
-    })).mode).toMatchObject({
-      recovery: {
-        observationStatus:
-          "Finish or cancel credential replacement before checking whether the Job was created."
-      }
-    });
-    expect(jobCreatePanelModel(input(recovery, {
-      observation: {
-        status: "not-visible",
-        attempt: ATTEMPT,
-        httpStatus: 404,
-        message: "Observation failed."
-      }
-    })).mode).toMatchObject({
-      recovery: { observationStatus: "Observation failed." }
-    });
-    expect(jobCreatePanelModel(input(recovery, {
-      observation: {
-        status: "failure",
-        attempt: ATTEMPT,
-        message: "Observation failed."
-      }
-    })).mode).toMatchObject({
-      recovery: { observationStatus: "Observation failed." }
+    expect(model.draft.locked).toBe(true);
+  });
+
+  it("blocks exact retry when current authority differs", () => {
+    const workflow: Extract<JobCreateWorkflow, { tag: "unconfirmed" }> = {
+      tag: "unconfirmed",
+      attempt: ATTEMPT,
+      uncertainty: { cause: "network-error", message: "Outcome unknown." }
+    };
+    const model = jobCreatePanelModel(input(workflow, {
+      retry: { status: "blocked", reason: "actor", workflow }
+    }));
+
+    expect(model.mode).toMatchObject({
+      kind: "unconfirmed",
+      recovery: { canRetrySubmission: false },
+      focusStatus: true
     });
   });
 
-  it("correlates not-tracked recovery with origin, actor, and import state", () => {
-    const recovery: JobCreateWorkflow = {
-      tag: "not-tracked",
-      attempt: ATTEMPT,
-      uncertainty: { cause: "timeout", message: "Unknown." }
+  it("does not offer retry when preserved API-origin information is invalid", () => {
+    const workflow: Extract<JobCreateWorkflow, { tag: "unconfirmed" }> = {
+      tag: "unconfirmed",
+      attempt: { ...ATTEMPT, url: "not-a-url" },
+      uncertainty: { cause: "network-error", message: "Outcome unknown." }
     };
-    expect(jobCreatePanelModel(input(recovery)).mode).toMatchObject({
-      recoveryOrigin: {
-        status: "valid",
-        origin: "https://api.example.test"
-      },
-      originMatches: true,
-      actorMatches: true,
-      canResumeTracking: true
-    });
-    expect(jobCreatePanelModel(input(recovery, {
-      apiOrigin: "https://other.example.test",
-      currentPrincipalRef: principalRef("principal:other"),
-      credentialImportOpen: true
-    })).mode).toMatchObject({
-      originMatches: false,
-      actorMatches: false,
-      canResumeTracking: false
+    const model = jobCreatePanelModel(input(workflow, {
+      retry: { status: "ready", workflow }
+    }));
+
+    expect(model.mode).toMatchObject({
+      kind: "unconfirmed",
+      recovery: { canRetrySubmission: false },
+      focusStatus: true
     });
   });
 
-  it("projects retry command labels", () => {
-    const rejected: JobCreateWorkflow = {
-      tag: "signing",
-      attempt: ATTEMPT,
-      resume: { tag: "rejected", rejection: { httpStatus: 409, title: "Conflict" } }
-    };
-    const unconfirmed: JobCreateWorkflow = {
-      tag: "awaiting-confirmation",
-      attempt: ATTEMPT,
-      resume: { tag: "unconfirmed", uncertainty: { cause: "timeout", message: "Unknown." } }
-    };
-    expect(jobCreatePanelModel(input(rejected)).mode)
-      .toMatchObject({ busyCommand: "Try same submission again" });
-    expect(jobCreatePanelModel(input(unconfirmed)).mode)
-      .toMatchObject({ busyCommand: "Retry same submission" });
-  });
-
-  it("admits opening only a committed Job in the rendered Project", () => {
-    expect(jobCreatePanelModel(input(COMMITTED)).mode)
-      .toMatchObject({ openCreatedJobAllowed: true });
+  it("projects the server-assigned Job only after commit", () => {
+    const model = jobCreatePanelModel(input(COMMITTED));
+    expect(model.mode).toMatchObject({
+      kind: "committed",
+      openCreatedJobAllowed: true,
+      result: {
+        httpStatus: 201,
+        replayed: false,
+        jobRef: JOB,
+        projectRef: PROJECT,
+        analysisKindRef: ANALYSIS_KIND
+      }
+    });
     expect(jobCreatePanelModel(input(COMMITTED, {
       currentProjectRef: OTHER_PROJECT
-    })).mode).toMatchObject({ openCreatedJobAllowed: false });
-  });
-
-  it("projects every workflow into one valid view mode", () => {
-    const workflows: readonly JobCreateWorkflow[] = [
-      { tag: "editing", draft: DRAFT },
-      { tag: "signing", attempt: ATTEMPT, resume: { tag: "editing" } },
-      {
-        tag: "awaiting-confirmation",
-        attempt: ATTEMPT,
-        resume: { tag: "editing" }
-      },
-      {
-        tag: "unconfirmed",
-        attempt: ATTEMPT,
-        uncertainty: { cause: "timeout", message: "Unknown." }
-      },
-      {
-        tag: "not-tracked",
-        attempt: ATTEMPT,
-        uncertainty: { cause: "timeout", message: "Unknown." }
-      },
-      {
-        tag: "rejected",
-        attempt: ATTEMPT,
-        rejection: { httpStatus: 409, title: "Conflict" }
-      },
-      COMMITTED,
-      { tag: "observed", attempt: ATTEMPT, snapshot: SNAPSHOT },
-      { tag: "collision", attempt: ATTEMPT, snapshot: SNAPSHOT }
-    ];
-    expect(workflows.map((workflow) =>
-      jobCreatePanelModel(input(workflow)).mode.kind
-    )).toEqual(workflows.map((workflow) => workflow.tag));
-  });
-
-  it("turns malformed recovery URLs into a disabled detached view", () => {
-    const malformedAttempt = { ...ATTEMPT, url: "not a URL" };
-    const unconfirmed: Extract<JobCreateWorkflow, { tag: "unconfirmed" }> = {
-      tag: "unconfirmed",
-      attempt: malformedAttempt,
-      uncertainty: { cause: "timeout", message: "Unknown." }
-    };
-    expect(jobCreatePanelModel(input(unconfirmed, {
-      retry: { status: "ready", workflow: unconfirmed },
-      observationDecision: { status: "ready", attempt: malformedAttempt }
-    })).mode).toEqual({
-      kind: "unconfirmed",
-      statusMessage:
-        "This preserved submission has invalid API-origin information. Start a different submission.",
-      recovery: {
-        statusMessage:
-          "This preserved submission has invalid API-origin information. Start a different submission.",
-        checking: false,
-        checkPending: false,
-        canRetrySubmission: false,
-        observationStatus: ""
-      },
-      focusStatus: true
-    });
-
-    const notTracked: Extract<JobCreateWorkflow, { tag: "not-tracked" }> = {
-      ...unconfirmed,
-      tag: "not-tracked"
-    };
-    expect(jobCreatePanelModel(input(notTracked, {
-      observationDecision: { status: "ready", attempt: malformedAttempt }
     })).mode).toMatchObject({
-      checkBusy: false,
-      checkEnabled: false,
-      recoveryOrigin: { status: "invalid" },
-      canResumeTracking: false
+      kind: "committed",
+      openCreatedJobAllowed: false
     });
+  });
 
-    const rejected: Extract<JobCreateWorkflow, { tag: "rejected" }> = {
+  it("projects a rejected exact retry independently from starting a different submission", () => {
+    const workflow: Extract<JobCreateWorkflow, { tag: "rejected" }> = {
       tag: "rejected",
-      attempt: malformedAttempt,
+      attempt: ATTEMPT,
       rejection: { httpStatus: 409, title: "Conflict" }
     };
-    expect(jobCreatePanelModel(input(rejected, {
-      retry: { status: "ready", workflow: rejected }
+    expect(jobCreatePanelModel(input(workflow, {
+      retry: { status: "ready", workflow }
     })).mode).toMatchObject({
-      statusMessage:
-        "This preserved submission has invalid API-origin information. Start a different submission.",
-      retryAllowed: false,
-      focusStatus: true
+      kind: "rejected",
+      retryAllowed: true
     });
   });
-
-  it("returns a deeply detached and frozen presentation graph", () => {
-    const unconfirmed: Extract<JobCreateWorkflow, { tag: "unconfirmed" }> = {
-      tag: "unconfirmed",
-      attempt: ATTEMPT,
-      uncertainty: { cause: "timeout", message: "Unknown." }
-    };
-    const sources = [
-      input(undefined, {
-        start: { status: "blocked", reason: "workflow-unavailable" }
-      }),
-      input(unconfirmed, {
-        retry: { status: "ready", workflow: unconfirmed },
-        observation: {
-          status: "failure",
-          attempt: ATTEMPT,
-          message: "Observation failed."
-        }
-      }),
-      input({ ...unconfirmed, tag: "not-tracked" }),
-      input(COMMITTED),
-      input({ tag: "observed", attempt: ATTEMPT, snapshot: SNAPSHOT })
-    ];
-    for (const source of sources) {
-      const sourceObjects = objectGraph(source);
-      const projectedObjects = objectGraph(jobCreatePanelModel(source));
-      for (const value of projectedObjects) {
-        expect(Object.isFrozen(value)).toBe(true);
-        expect(sourceObjects.has(value)).toBe(false);
-        for (const key of Object.keys(value)) {
-          expect(["body", "url", "attempt", "workflow", "signingKey"])
-            .not.toContain(key);
-        }
-      }
-    }
-  });
 });
-
-function objectGraph(value: unknown): Set<object> {
-  const result = new Set<object>();
-  const visit = (candidate: unknown) => {
-    if (candidate === null || typeof candidate !== "object") return;
-    if (result.has(candidate)) return;
-    result.add(candidate);
-    for (const child of Object.values(candidate)) visit(child);
-  };
-  visit(value);
-  return result;
-}

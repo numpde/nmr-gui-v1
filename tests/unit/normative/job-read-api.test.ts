@@ -27,7 +27,7 @@ const JOB = {
   request_fingerprint: `sha256:${"a".repeat(64)}`,
   specification_fingerprint:
     "sha256:19247567662bdea803c337f6ac55c5ffd8c78de75e4181470532edea823a56dd",
-  state: "submitted"
+  state: "open"
 };
 
 function request(): SignedJobReadRequest {
@@ -63,7 +63,7 @@ describe("Job-read API", () => {
       response: {
         schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
         job: {
-          actorRef: "principal:one",
+          submitterRef: "principal:one",
           analysisKindRef: "nmr",
           createdAt: "2026-07-15T00:00:00Z",
           description: "Proton reference calculation",
@@ -73,7 +73,7 @@ describe("Job-read API", () => {
           requestFingerprint: `sha256:${"a".repeat(64)}`,
           specificationFingerprint:
             "sha256:19247567662bdea803c337f6ac55c5ffd8c78de75e4181470532edea823a56dd",
-          state: "submitted"
+          state: "open"
         },
         specification: SPECIFICATION
       }

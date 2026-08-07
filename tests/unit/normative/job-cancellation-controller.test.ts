@@ -1,10 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { JOB_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
-import { requireJobDescription } from "../../../src/api/job-description";
 import { requireJobRef } from "../../../src/api/job-ref";
-import { requireOperationRef } from "../../../src/api/operation-ref";
-import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import {
   createJobCancellationController,
   jobCancellationProjectScope,
@@ -25,21 +22,27 @@ import {
   transitionJobCancellationRuntime
 } from "../../../src/features/workspace/job-cancellation-runtime";
 import type { JobListState } from "../../../src/features/workspace/job-list-state";
-import { analysisKindRef, principalRef, projectRef } from "../helpers/public-api-refs";
+import { principalRef, projectRef } from "../helpers/public-api-refs";
+import { jobSnapshot } from "../helpers/job-snapshot";
 
 const ATTEMPT: JobCancellationAttempt = {
   actorRef: principalRef("principal:one"),
+  expectedJob: jobSnapshot({
+    submitterRef: principalRef("principal:submitter"),
+    jobRef: requireJobRef("test Job reference", "job:one"),
+    projectRef: projectRef("project:alpha")
+  }),
   jobRef: requireJobRef("test Job reference", "job:one"),
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
   projectRef: projectRef("project:alpha")
 };
 const SCOPE = jobCancellationProjectScope(ATTEMPT);
-const INTENT = { scope: SCOPE, jobRef: ATTEMPT.jobRef } as const;
-const FINGERPRINT = requireSha256Fingerprint(
-  "test fingerprint",
-  `sha256:${"a".repeat(64)}`
-);
+const INTENT = {
+  scope: SCOPE,
+  expectedJob: ATTEMPT.expectedJob,
+  jobRef: ATTEMPT.jobRef
+} as const;
 
 function confirming() {
   const state = beginJobCancellationConfirmation({ status: "idle" }, INTENT);
@@ -86,18 +89,7 @@ function cancelledList(): JobListState {
       schemaId: JOB_LIST_RESPONSE_SCHEMA_ID,
       projectRef: SCOPE.projectRef,
       nextCursor: null,
-      jobs: [{
-        actorRef: SCOPE.principalRef,
-        analysisKindRef: analysisKindRef("nmr"),
-        createdAt: "2026-08-02T10:00:00Z",
-        description: requireJobDescription("test description", "Description"),
-        jobRef: ATTEMPT.jobRef,
-        operationRef: requireOperationRef("test operation", "operation:one"),
-        projectRef: SCOPE.projectRef,
-        requestFingerprint: FINGERPRINT,
-        specificationFingerprint: FINGERPRINT,
-        state: "cancelled"
-      }]
+      jobs: [jobSnapshot({ ...ATTEMPT.expectedJob, state: "cancelled" })]
     }
   };
 }
@@ -180,17 +172,17 @@ describe("Job-cancellation controller", () => {
     expect(discardController.discardRecovery(paused)).toEqual({ status: "idle" });
   });
 
-  it("accepts receiptless cancellation only from current list evidence", () => {
+  it("accepts observed cancellation only from current list evidence", () => {
     const uncertain = unconfirmed();
     const controller = createJobCancellationController(uncertain);
-    expect(controller.acceptWithoutReceipt(
+    expect(controller.acceptObservedCancellation(
       uncertain,
       context(),
       cancelledList()
     )).toEqual({ status: "idle" });
 
     const stale = createJobCancellationController(uncertain);
-    expect(stale.acceptWithoutReceipt(uncertain, {
+    expect(stale.acceptObservedCancellation(uncertain, {
       ...context(),
       scope: { ...SCOPE, credentialRevision: 2 }
     }, cancelledList())).toBeUndefined();
@@ -250,7 +242,7 @@ describe("Job-cancellation controller", () => {
       actorRef: ATTEMPT.actorRef,
       credentialImportOpen: false
     })).toBeUndefined();
-    expect(controller.acceptWithoutReceipt(
+    expect(controller.acceptObservedCancellation(
       staleUnconfirmed,
       context(),
       cancelledList()

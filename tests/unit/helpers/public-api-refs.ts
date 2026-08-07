@@ -11,10 +11,6 @@ import {
   type ExecutionAttemptRef
 } from "../../../src/api/execution-attempt-ref";
 import {
-  isJobCancellationOperationRef,
-  type JobCancellationOperationRef
-} from "../../../src/api/job-cancellation-operation-ref";
-import {
   isPrincipalRef,
   type PrincipalRef
 } from "../../../src/api/principal-ref";
@@ -38,15 +34,6 @@ export function analysisResultRef(value: unknown): AnalysisResultRef {
 export function executionAttemptRef(value: unknown): ExecutionAttemptRef {
   if (!isExecutionAttemptRef(value)) {
     throw new Error("Invalid test ExecutionAttemptRef fixture.");
-  }
-  return value;
-}
-
-export function jobCancellationOperationRef(
-  value: unknown
-): JobCancellationOperationRef {
-  if (!isJobCancellationOperationRef(value)) {
-    throw new Error("Invalid test JobCancellationOperationRef fixture.");
   }
   return value;
 }

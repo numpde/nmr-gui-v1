@@ -40,12 +40,12 @@ const FINGERPRINT = requireSha256Fingerprint(
 );
 
 function selectedJob(
-  state: "submitted" | "cancelled" = "submitted",
+  state: "open" | "closed" | "cancelled" = "open",
   jobRef = JOB_REF,
   scope = SCOPE
 ): SelectedJobState {
   return selectJobSnapshot(scope, {
-        actorRef: requirePrincipalRef("test principal", SCOPE.principalRef),
+        submitterRef: requirePrincipalRef("test principal", SCOPE.principalRef),
         analysisKindRef: analysisKindRef("nmr"),
         createdAt: "2026-07-16T00:00:00Z",
         description: requireJobDescription(
@@ -61,7 +61,7 @@ function selectedJob(
       });
 }
 
-function list(state: "submitted" | "cancelled" = "submitted"): JobListState {
+function list(state: "open" | "closed" | "cancelled" = "open"): JobListState {
   const selected = selectedJob(state);
   if (selected === undefined) throw new Error("Expected Job fixture.");
   return {
@@ -101,8 +101,10 @@ describe("Job-cancellation admission", () => {
     expect(admitJobCancellationTarget(context, target)).toEqual(target);
     expect(beginAdmittedJobCancellation(context, target)).toMatchObject({
       status: "confirming",
-      intent: { scope: SCOPE, jobRef: JOB_REF }
+      intent: { scope: SCOPE, expectedJob: selectedJob()!.snapshot, jobRef: JOB_REF }
     });
+    expect(jobCancellationTarget(authority({ selectedJob: selectedJob("closed") })))
+      .toBeDefined();
   });
 
   it.each<Partial<JobCancellationAuthority>>([
@@ -115,7 +117,7 @@ describe("Job-cancellation admission", () => {
         observation: "conflicted" as const
       }) },
     { selectedJob: undefined },
-    { cancellation: { status: "unconfirmed", actorRef: SCOPE.principalRef, apiOrigin: SCOPE.apiOrigin, credentialRevision: SCOPE.credentialRevision, projectRef: SCOPE.projectRef, jobRef: JOB_REF, message: "Unknown" } satisfies JobCancellationState }
+    { cancellation: { status: "unconfirmed", actorRef: SCOPE.principalRef, expectedJob: selectedJob()!.snapshot, apiOrigin: SCOPE.apiOrigin, credentialRevision: SCOPE.credentialRevision, projectRef: SCOPE.projectRef, jobRef: JOB_REF, message: "Unknown" } satisfies JobCancellationState }
   ])("does not issue without complete live authority", (overrides) => {
     expect(jobCancellationTarget(authority(overrides))).toBeUndefined();
   });
@@ -126,7 +128,7 @@ describe("Job-cancellation admission", () => {
       scope: { ...SCOPE, credentialRevision: 2 }
     }), target)).toBeUndefined();
     expect(admitJobCancellationTarget(authority({
-      selectedJob: selectedJob("submitted", OTHER_JOB_REF)
+      selectedJob: selectedJob("open", OTHER_JOB_REF)
     }), target)).toBeUndefined();
     expect(admitJobCancellationTarget(authority({
       selectedJob: selectedJob("cancelled")
@@ -141,13 +143,13 @@ describe("Job-cancellation admission", () => {
     }))).toMatchObject({ status: "preparing", jobRef: JOB_REF });
     expect(prepareCurrentJobCancellation(authority({
       cancellation: confirming,
-      selectedJob: selectedJob("submitted", OTHER_JOB_REF)
+      selectedJob: selectedJob("open", OTHER_JOB_REF)
     }))).toBeUndefined();
     expect(prepareCurrentJobCancellation(authority({
       cancellation: confirming,
       scope: { ...SCOPE, credentialRevision: 2 },
       selectedJob: selectedJob(
-        "submitted",
+        "open",
         JOB_REF,
         { ...SCOPE, credentialRevision: 2 }
       )
@@ -193,6 +195,7 @@ describe("Job-cancellation admission", () => {
 
     const retry = Object.freeze({
       actorRef: SCOPE.principalRef,
+      expectedJob: selectedJob()!.snapshot,
       apiOrigin: SCOPE.apiOrigin,
       credentialRevision: SCOPE.credentialRevision,
       jobRef: JOB_REF,
@@ -210,6 +213,7 @@ describe("Job-cancellation admission", () => {
     const cancellation = {
       status: "unconfirmed" as const,
       actorRef: SCOPE.principalRef,
+      expectedJob: selectedJob()!.snapshot,
       apiOrigin: SCOPE.apiOrigin,
       credentialRevision: SCOPE.credentialRevision,
       projectRef: SCOPE.projectRef,
@@ -251,6 +255,7 @@ describe("Job-cancellation admission", () => {
     const cancellation = {
       status: "unconfirmed",
       actorRef: SCOPE.principalRef,
+      expectedJob: selectedJob()!.snapshot,
       apiOrigin: SCOPE.apiOrigin,
       credentialRevision: SCOPE.credentialRevision,
       jobRef: JOB_REF,

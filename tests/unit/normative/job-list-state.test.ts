@@ -164,7 +164,7 @@ describe("Job-list state authority", () => {
 
   it("issues and live-admits only retained Job membership", () => {
     const knownJob = {
-      actorRef: requirePrincipalRef("test principal", "principal:owner"),
+      submitterRef: requirePrincipalRef("test principal", "principal:owner"),
       analysisKindRef: analysisKindRef("known"),
       createdAt: "2026-07-16T00:00:00Z",
       description: requireJobDescription(
@@ -182,7 +182,7 @@ describe("Job-list state authority", () => {
         "test specification fingerprint",
         `sha256:${"b".repeat(64)}`
       ),
-      state: "submitted"
+      state: "open"
     } satisfies JobListSuccess["jobs"][number];
     const state = {
       status: "success",

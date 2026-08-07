@@ -245,7 +245,7 @@ describe("workspace context transition planning", () => {
     expect(transition.followUps).toEqual([]);
   });
 
-  it.each(["editing", "rejected", "committed", "observed"] as const)(
+  it.each(["editing", "rejected", "committed"] as const)(
     "retains the exact %s Job-create candidate for AnalysisKind changes",
     (tag) => {
       const candidate = workflow(tag);
@@ -276,9 +276,7 @@ describe("workspace context transition planning", () => {
   it.each([
     "signing",
     "awaiting-confirmation",
-    "unconfirmed",
-    "not-tracked",
-    "collision"
+    "unconfirmed"
   ] as const)("makes blocked %s AnalysisKind changes no-ops", (tag) => {
     const transition = planAnalysisKindChange({
       jobCreate: workflow(tag),

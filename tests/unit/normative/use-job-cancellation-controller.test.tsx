@@ -16,10 +16,16 @@ import {
   useJobCancellationController
 } from "../../../src/features/workspace/use-job-cancellation-controller";
 import { principalRef, projectRef } from "../helpers/public-api-refs";
+import { jobSnapshot } from "../helpers/job-snapshot";
 
 const INVALID: JobCancellationState = Object.freeze({
   status: "invalid",
   actorRef: principalRef("principal:one"),
+  expectedJob: jobSnapshot({
+    submitterRef: principalRef("principal:submitter"),
+    jobRef: requireJobRef("test Job reference", "job:one"),
+    projectRef: projectRef("project:alpha")
+  }),
   jobRef: requireJobRef("test Job reference", "job:one"),
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
@@ -28,6 +34,7 @@ const INVALID: JobCancellationState = Object.freeze({
 });
 const ATTEMPT: JobCancellationAttempt = {
   actorRef: INVALID.status === "invalid" ? INVALID.actorRef : principalRef("principal:one"),
+  expectedJob: INVALID.status === "invalid" ? INVALID.expectedJob : jobSnapshot(),
   jobRef: INVALID.status === "invalid" ? INVALID.jobRef : requireJobRef("test Job", "job:one"),
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
@@ -36,7 +43,11 @@ const ATTEMPT: JobCancellationAttempt = {
 function confirming() {
   const state = beginJobCancellationConfirmation(
     { status: "idle" },
-    { scope: jobCancellationProjectScope(ATTEMPT), jobRef: ATTEMPT.jobRef }
+    {
+      scope: jobCancellationProjectScope(ATTEMPT),
+      expectedJob: ATTEMPT.expectedJob,
+      jobRef: ATTEMPT.jobRef
+    }
   );
   if (state.status !== "confirming") {
     throw new Error("Expected confirming cancellation fixture.");

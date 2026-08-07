@@ -6,10 +6,7 @@ import type {
   JobCancellationResult,
   SignedJobCancellationRequest
 } from "../../../src/api/job-cancellation";
-import { requireJobDescription } from "../../../src/api/job-description";
 import { requireJobRef } from "../../../src/api/job-ref";
-import { requireOperationRef } from "../../../src/api/operation-ref";
-import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import {
   importClientSigningJson,
   type ImportedSigningCredential
@@ -38,12 +35,8 @@ import {
   createSignedRequestRuntime
 } from "../../../src/features/workspace/signed-request-runtime";
 import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
-import {
-  analysisKindRef,
-  jobCancellationOperationRef,
-  principalRef,
-  projectRef
-} from "../helpers/public-api-refs";
+import { principalRef, projectRef } from "../helpers/public-api-refs";
+import { jobSnapshot } from "../helpers/job-snapshot";
 
 const ACTOR_REF = principalRef("principal:user:test-user");
 const JOB_REF = requireJobRef("test Job", "job:one");
@@ -57,22 +50,13 @@ const SCOPE: ProjectRequestScope = Object.freeze({
   principalRef: ACTOR_REF,
   projectRef: projectRef("project:alpha")
 });
-const FINGERPRINT = requireSha256Fingerprint(
-  "test fingerprint",
-  `sha256:${"a".repeat(64)}`
-);
-const SELECTED = selectJobSnapshot(SCOPE, {
-  actorRef: ACTOR_REF,
-  analysisKindRef: analysisKindRef("nmr"),
-  createdAt: "2026-08-03T00:00:00Z",
-  description: requireJobDescription("test description", "Description"),
+const EXPECTED_JOB = jobSnapshot({
+  submitterRef: principalRef("principal:user:submitter"),
   jobRef: JOB_REF,
-  operationRef: requireOperationRef("test operation", "operation:one"),
   projectRef: SCOPE.projectRef,
-  requestFingerprint: FINGERPRINT,
-  specificationFingerprint: FINGERPRINT,
-  state: "submitted"
+  state: "open"
 });
+const SELECTED = selectJobSnapshot(SCOPE, EXPECTED_JOB);
 
 let credential: ImportedSigningCredential & { principalRef: typeof ACTOR_REF };
 
@@ -110,7 +94,7 @@ function context(
 function confirmingState() {
   const state = beginJobCancellationConfirmation(
     { status: "idle" },
-    { scope: SCOPE, jobRef: JOB_REF }
+    { scope: SCOPE, expectedJob: EXPECTED_JOB, jobRef: JOB_REF }
   );
   if (state.status !== "confirming") throw new Error("Expected confirmation.");
   return state;
@@ -122,6 +106,7 @@ function unconfirmedState(
   return Object.freeze({
     status: "unconfirmed",
     actorRef: SCOPE.principalRef,
+    expectedJob: EXPECTED_JOB,
     apiOrigin: SCOPE.apiOrigin,
     credentialRevision,
     projectRef: SCOPE.projectRef,
@@ -131,23 +116,18 @@ function unconfirmedState(
 }
 
 function committedResult(
-  httpStatus: 200 | 201 = 201,
   jobRef = JOB_REF
 ): Extract<JobCancellationResult, { status: "committed" }> {
   return {
     status: "committed",
-    httpStatus,
+    httpStatus: 200,
     response: Object.freeze({
       schemaId: JOB_CANCELLATION_RESPONSE_SCHEMA_ID,
-      actorRef: ACTOR_REF,
-      cancelledAt: "2026-08-03T00:00:00Z",
-      jobRef,
-      operationRef: jobCancellationOperationRef(
-        `job_cancellation:sha256:${"c".repeat(64)}`
-      ),
-      replayed: httpStatus === 200,
-      requestFingerprint: FINGERPRINT,
-      state: "cancelled" as const
+      job: jobSnapshot({
+        ...EXPECTED_JOB,
+        jobRef,
+        state: "cancelled"
+      })
     })
   };
 }
@@ -330,8 +310,9 @@ describe("Job-cancellation coordinator", () => {
     expect(operation).toBeInstanceOf(Promise);
     expect(test.coordinator.confirmExact(candidate)).toBeUndefined();
     expect(await operation).toMatchObject({
-      kind: "mark-job-cancelled",
-      jobRef: JOB_REF
+      kind: "merge-job-snapshot",
+      scope: SCOPE,
+      snapshot: { jobRef: JOB_REF, state: "cancelled" }
     });
     expect(test.preparer.put).toHaveBeenCalledOnce();
     expect(test.preparer.put).toHaveBeenCalledWith({
@@ -345,7 +326,7 @@ describe("Job-cancellation coordinator", () => {
         url: `${API_CLIENT.origin}/v1/jobs/${JOB_REF}/cancellation`
       }),
       expectedApiOrigin: API_CLIENT.origin,
-      expectedActorRef: ACTOR_REF,
+      expectedJob: EXPECTED_JOB,
       signal: expect.any(AbortSignal)
     });
     expect(test.runJobCancellation.mock.calls[0]![0].signedRequest)
@@ -496,7 +477,10 @@ describe("Job-cancellation coordinator", () => {
     const consequence = await operation;
     expect(test.runJobCancellation.mock.calls[0]![0].signedRequest.url)
       .toBe(`${API_CLIENT.origin}/v1/jobs/${JOB_REF}/cancellation`);
-    expect(consequence).toMatchObject({ jobRef: JOB_REF });
+    expect(consequence).toMatchObject({
+      kind: "merge-job-snapshot",
+      snapshot: { jobRef: JOB_REF }
+    });
   });
 
   it("orders semantic handoff, evidence, recovery arm, then runner entry", async () => {
@@ -533,32 +517,29 @@ describe("Job-cancellation coordinator", () => {
     expect(test.release).toHaveBeenCalledOnce();
   });
 
-  it.each([201, 200] as const)(
-    "settles committed HTTP %i on the same evidence entry",
-    async (httpStatus) => {
-      const test = setup();
-      const result = committedResult(httpStatus);
-      test.runJobCancellation.mockResolvedValue(result);
-      const consequence = await confirm(test);
-      expect(test.controller.read()).toMatchObject({
-        status: "committed",
-        httpStatus,
-        response: result.response
-      });
-      expect(consequence).toEqual({
-        kind: "mark-job-cancelled",
-        scope: SCOPE,
-        jobRef: result.response.jobRef
-      });
-      expect(Object.isFrozen(consequence)).toBe(true);
-      expect(test.runtime.readHistory()).toHaveLength(1);
-      expect(test.runtime.readHistory()[0]!.snapshot.outcome).toEqual({
-        kind: "response",
-        status: httpStatus
-      });
-      expect(test.release).toHaveBeenCalledOnce();
-    }
-  );
+  it("settles committed HTTP 200 with the authoritative Job snapshot", async () => {
+    const test = setup();
+    const result = committedResult();
+    test.runJobCancellation.mockResolvedValue(result);
+    const consequence = await confirm(test);
+    expect(test.controller.read()).toMatchObject({
+      status: "committed",
+      httpStatus: 200,
+      response: result.response
+    });
+    expect(consequence).toEqual({
+      kind: "merge-job-snapshot",
+      scope: SCOPE,
+      snapshot: result.response.job
+    });
+    expect(Object.isFrozen(consequence)).toBe(true);
+    expect(test.runtime.readHistory()).toHaveLength(1);
+    expect(test.runtime.readHistory()[0]!.snapshot.outcome).toEqual({
+      kind: "response",
+      status: 200
+    });
+    expect(test.release).toHaveBeenCalledOnce();
+  });
 
   it("keeps initial rejection definitive and retry rejection uncertain", async () => {
     const rejected: JobCancellationResult = {
@@ -695,7 +676,7 @@ describe("Job-cancellation coordinator", () => {
         cause: "network-error",
         message: "Unknown."
       })
-      .mockResolvedValueOnce(committedResult(200));
+      .mockResolvedValueOnce(committedResult());
     await confirm(test);
     await retry(test);
     expect(test.preparer.put).toHaveBeenCalledTimes(2);

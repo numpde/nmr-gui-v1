@@ -1125,7 +1125,7 @@ describe("workspace architecture", () => {
     }
     for (const binding of [
       'signedRequests.begin("job-create")',
-      'signedRequests.cancel("job-create-observation")',
+      'signedRequests.cancel("job-create-read")',
       'signedRequests.begin("job-description-update")',
       'signedRequests.begin("job-cancellation")',
       'signedRequests.begin("job-provider-selection-read")',
@@ -1160,7 +1160,7 @@ describe("workspace architecture", () => {
 
   it("assigns Job-read transport to its two semantic coordinators", () => {
     const expected = new Map([
-      ["app/src/features/workspace/coordinators/job-create-coordinator.ts", "job-create-observation"],
+      ["app/src/features/workspace/coordinators/job-create-coordinator.ts", "job-create-read"],
       ["app/src/features/workspace/coordinators/selected-job-read-coordinator.ts", "job-read"]
     ]);
     const owners = new Map<string, string[]>();
