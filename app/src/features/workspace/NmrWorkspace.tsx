@@ -92,7 +92,6 @@ import {
   type JobListRefreshBlockReason
 } from "./job-list-panel-model";
 import {
-  committedJobCreateSnapshot,
   jobCreateCanChangeScope,
   jobCreateCanEdit,
   jobCreateDraft,
@@ -138,7 +137,6 @@ import {
 import {
   selectJobRead,
   selectedJobRequestTarget,
-  selectJobSnapshot,
   type SelectedJob,
   type SelectedJobState
 } from "./selected-job-state";
@@ -1267,6 +1265,24 @@ export function NmrWorkspace({
     }));
   }
 
+  function applyCommittedJobSelection(
+    committed: Extract<JobCreateWorkflow, { tag: "committed" }>,
+    response: JobReadSuccess
+  ) {
+    if (readJobCreate() !== committed) return;
+    const scope = readCurrentProjectScope();
+    if (scope === undefined || scope.projectRef !== response.job.projectRef) return;
+    const selected = selectJobRead(
+      jobSelectionTarget(scope, response.job.jobRef),
+      response
+    );
+    if (selected === undefined) return;
+    signedRequests.cancel("job-list");
+    applyJobDirectorySelection(
+      jobDirectoryController.selectCandidate(selected, { resetList: true })
+    );
+  }
+
   function applyObservedJobSelection(
     observed: Extract<JobCreateWorkflow, { tag: "observed" }>,
     response: JobReadSuccess
@@ -1469,31 +1485,11 @@ export function NmrWorkspace({
     void jobCreateCoordinator.retryExact(candidate);
   }
 
-  /**
-   * Hands the committed receipt to the selected-Job workflow only on request;
-   * that established workflow then performs its normal detail and result reads.
-   */
+  /** Read the current Job before admitting a committed create result as selected. */
   function openCommittedJob(
     candidate: Extract<JobCreateWorkflow, { tag: "committed" }>
   ): boolean {
-    if (readJobCreate() !== candidate) return false;
-    const scope = readCurrentProjectScope();
-    const snapshot = committedJobCreateSnapshot(candidate);
-    if (
-      scope === undefined ||
-      scope.projectRef !== candidate.response.projectRef ||
-      snapshot === undefined
-    ) return false;
-    signedRequests.cancel("job-list");
-    const change = jobDirectoryController.selectCandidate(
-      selectJobSnapshot(scope, snapshot),
-      { resetList: true }
-    );
-    if (change === undefined) return false;
-    applyJobDirectorySelection(
-      change
-    );
-    return true;
+    return jobCreateCoordinator.openCommitted(candidate);
   }
 
   function cancelJobCreatePreparation(candidate: JobCreateSigningWorkflow) {
@@ -1671,7 +1667,7 @@ export function NmrWorkspace({
         expectedApiOrigin: input.expectedApiOrigin
       })
     },
-    observationRequestPreparer: {
+    readRequestPreparer: {
       sign: (input) => signedRequestPreparer.get(input)
     },
     runJobCreate: ports.runJobCreate,
@@ -1691,7 +1687,8 @@ export function NmrWorkspace({
     analysisKindIsAdmitted: (scope, analysisKindRef) =>
       analysisKindController.selectionTarget(scope, analysisKindRef) !==
         undefined,
-    applyObservedJobSelection
+    applyObservedJobSelection,
+    applyCommittedJobSelection
   } satisfies JobCreateCoordinatorPorts);
   const selectedJobReadCoordinator = createSelectedJobReadCoordinator({
     controller: {
