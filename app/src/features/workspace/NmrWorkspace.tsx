@@ -15,7 +15,6 @@ import { createApiClient } from "../../api/client";
 import {
   ANALYSIS_KIND_LIST_MAX_ITEMS,
   ANALYSIS_PROVIDER_LIST_MAX_ITEMS,
-  JOB_EXECUTION_ATTEMPT_LIST_MAX_ITEMS,
   JOB_LIST_MAX_ITEMS,
   PROJECT_LIST_MAX_ITEMS
 } from "../../api/contract";
@@ -79,9 +78,6 @@ import {
   buildAnalysisProviderListUrl,
   type AnalysisProviderListResult
 } from "../../api/analysis-provider-list";
-import {
-  buildJobExecutionAttemptListUrl
-} from "../../api/job-execution-attempt-list";
 import type { ApiRuntimeConfig } from "../../config/runtime-config";
 import {
   problemSummary
@@ -95,10 +91,6 @@ import {
   jobListRefreshView,
   type JobListRefreshBlockReason
 } from "./job-list-panel-model";
-import {
-  type ExecutionAttemptListReadTarget,
-  executionAttemptPageTarget
-} from "./execution-attempt-list-state";
 import {
   committedJobCreateSnapshot,
   jobCreateCanChangeScope,
@@ -159,6 +151,10 @@ import {
   createAnalysisResultReadCoordinator,
   type AnalysisResultReadCoordinatorPorts
 } from "./coordinators/analysis-result-read-coordinator";
+import {
+  createExecutionAttemptReadCoordinator,
+  type ExecutionAttemptReadCoordinatorPorts
+} from "./coordinators/execution-attempt-read-coordinator";
 import { useExecutionAttemptController } from "./use-execution-attempt-controller";
 import { refreshTarget } from "./page-target";
 import {
@@ -254,7 +250,6 @@ import type {
 import {
   developerSnapshotFromReadUpdate
 } from "./developer-request-evidence";
-import { redactedReadFailureMessage } from "./signed-read-failure-message";
 import { safeSignedActionError } from "./signed-action-error";
 import {
   bodylessRequestRenderSecrets,
@@ -1438,132 +1433,6 @@ export function NmrWorkspace({
     ) !== undefined;
   }
 
-  async function runExecutionAttemptListForSelectedJob(
-    target: ExecutionAttemptListReadTarget
-  ) {
-    const currentCredential = readCredentialSession();
-    const scope = readCurrentJobScope();
-    const currentApiClient = apiClientRef.current;
-    if (
-      !credentialCanSign(currentCredential.credential, currentApiClient.origin) ||
-      scope === undefined
-    ) return;
-    const credential = currentCredential.credential;
-    const attempt = executionAttemptController.beginRead(scope, target);
-    if (attempt === undefined) return;
-    const cursor = attempt.running.loadingCursor;
-    const request = signedRequests.begin("execution-attempt-list");
-    const renderSecrets = bodylessRequestRenderSecrets(
-      credential.credentialId,
-      paginationRenderSecrets([scope.jobRef], cursor)
-    );
-    await signedRequests.executeRead({
-      request,
-      renderSecrets,
-      ownsRequest: () => executionAttemptController.ownsRead(attempt),
-      prepare: () => {
-        const url = buildJobExecutionAttemptListUrl(currentApiClient, {
-          jobRef: scope.jobRef,
-          limit: JOB_EXECUTION_ATTEMPT_LIST_MAX_ITEMS,
-          ...(cursor === undefined ? {} : { cursor })
-        });
-        return signedRequestPreparer.get({
-          credential,
-          url,
-          expectedApiOrigin: scope.apiOrigin
-        });
-      },
-      invoke: (signedRequest, signal) => ports.runJobExecutionAttemptList({
-        signedRequest,
-        expectedApiOrigin: scope.apiOrigin,
-        signal
-      }),
-      accept: (result, evidenceSecrets) => {
-        const update = executionAttemptController.completeRead(
-          attempt,
-          result.status === "success"
-            ? result
-            : {
-                status: "error",
-                cause: result.status === "malformed-success" ||
-                    result.status === "response-too-large"
-                  ? "malformed-response"
-                  : "request-failure",
-                message: redactedReadFailureMessage(result, evidenceSecrets)
-              }
-        );
-        if (update === undefined) {
-          throw new Error(
-            "Execution-attempt success lost its active read attempt."
-          );
-        }
-        const outcome = developerSnapshotFromReadUpdate(
-          result,
-          update.rejection,
-          evidenceSecrets
-        );
-        return outcome;
-      },
-      fail: (phase, error) => {
-        const responseProcessingFailed = phase === "response-processing";
-        const message = phase === "preparation"
-          ? safeSignedActionError(
-              error,
-              "Execution-attempt request could not be prepared."
-            )
-          : responseProcessingFailed
-            ? "Execution-attempt response could not be processed."
-            : "Execution-attempt request failed after handoff.";
-        const update = executionAttemptController.completeRead(attempt, {
-          status: "error",
-          cause: responseProcessingFailed
-            ? "response-processing-failure"
-            : "request-failure",
-          message
-        });
-        if (update === undefined) {
-          throw new Error(
-            "Execution-attempt failure lost its active read attempt."
-          );
-        }
-      }
-    });
-  }
-
-  function refreshExecutionAttempts() {
-    const scope = readCurrentJobScope();
-    if (scope !== undefined) {
-      void runExecutionAttemptListForSelectedJob(refreshTarget(scope));
-    }
-  }
-
-  function continueExecutionAttempts() {
-    const current = executionAttemptController.read();
-    const target = executionAttemptPageTarget(current);
-    if (target !== undefined) {
-      void runExecutionAttemptListForSelectedJob(target);
-      return;
-    }
-    if (current.status === "error" && current.retryCursor !== undefined) {
-      retryExecutionAttempts();
-    }
-  }
-
-  function retryExecutionAttempts() {
-    const current = executionAttemptController.read();
-    const target = executionAttemptPageTarget(current);
-    if (
-      current.status === "error" &&
-      current.cause === "request-failure" &&
-      current.retryCursor !== undefined &&
-      target !== undefined
-    ) {
-      void runExecutionAttemptListForSelectedJob(target);
-      return;
-    }
-    refreshExecutionAttempts();
-  }
-
   function submitJobCreate(candidate: JobCreateWorkflow) {
     const currentCredential = readCredentialSession();
     const currentApiClient = apiClientRef.current;
@@ -1875,6 +1744,27 @@ export function NmrWorkspace({
     readApiClient: () => apiClientRef.current,
     credentialIsUsable: credentialCanSign
   } satisfies AnalysisResultReadCoordinatorPorts);
+  const executionAttemptReadCoordinator =
+    createExecutionAttemptReadCoordinator({
+      controller: {
+        read: executionAttemptController.read,
+        beginRead: executionAttemptController.beginRead,
+        ownsRead: executionAttemptController.ownsRead,
+        completeRead: executionAttemptController.completeRead
+      },
+      requests: {
+        begin: () => signedRequests.begin("execution-attempt-list"),
+        executeRead: (options) => signedRequests.executeRead(options)
+      },
+      signedRequestPreparer: {
+        sign: (input) => signedRequestPreparer.get(input)
+      },
+      runJobExecutionAttemptList: ports.runJobExecutionAttemptList,
+      readCredential: () => readCredentialSession().credential,
+      readCurrentJobScope,
+      readApiClient: () => apiClientRef.current,
+      credentialIsUsable: credentialCanSign
+    } satisfies ExecutionAttemptReadCoordinatorPorts);
   const jobDescriptionUpdateCoordinator = createJobDescriptionUpdateCoordinator({
     controller: {
       read: jobDescriptionUpdateController.read,
@@ -2199,8 +2089,8 @@ export function NmrWorkspace({
       confirm: confirmSelectedJobProviderSelection
     },
     executionAttempts: {
-      refresh: refreshExecutionAttempts,
-      continue: continueExecutionAttempts
+      refresh: executionAttemptReadCoordinator.refresh,
+      continue: executionAttemptReadCoordinator.continue
     },
     analysisResults: {
       refresh: analysisResultReadCoordinator.list.refresh,

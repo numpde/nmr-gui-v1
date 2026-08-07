@@ -25,6 +25,7 @@ const requiredOrchestrationModules = [
   `${coordinatorRoot}/job-provider-selection-coordinator.ts`,
   `${coordinatorRoot}/authentication-verification-coordinator.ts`,
   `${coordinatorRoot}/analysis-result-read-coordinator.ts`,
+  `${coordinatorRoot}/execution-attempt-read-coordinator.ts`,
   `${coordinatorRoot}/selected-job-read-coordinator.ts`
 ] as const;
 
@@ -614,6 +615,13 @@ const coordinatorPortsContracts = [
     factory: "createAnalysisResultReadCoordinator",
     controller: "AnalysisResultController",
     requestMembers: ["listRequests", "resultRequests"]
+  },
+  {
+    file: `${coordinatorRoot}/execution-attempt-read-coordinator.ts`,
+    ports: "ExecutionAttemptReadCoordinatorPorts",
+    factory: "createExecutionAttemptReadCoordinator",
+    controller: "ExecutionAttemptController",
+    requestMembers: ["requests"]
   }
 ] as const;
 
@@ -1189,6 +1197,20 @@ describe("workspace architecture", () => {
     }
     expect(sourceFile(nmrWorkspace).getText()).not.toMatch(/runJobAnalysisResult(?:List|Read)\s*\(/);
     expect(sourceFile(nmrWorkspace).getText()).not.toMatch(/buildJobAnalysisResult(?:List|Read)Url\s*\(/);
+  });
+
+  it("assigns ExecutionAttempt transport to its exact coordinator", () => {
+    const expected = `${coordinatorRoot}/execution-attempt-read-coordinator.ts`;
+    for (const name of [
+      "runJobExecutionAttemptList",
+      "buildJobExecutionAttemptListUrl"
+    ]) {
+      expect(callExpressionOwnership(new Set([name])).map((call) => call.owner))
+        .toEqual([expected]);
+    }
+    const workspaceSource = sourceFile(nmrWorkspace).getText();
+    expect(workspaceSource).not.toMatch(/runJobExecutionAttemptList\s*\(/);
+    expect(workspaceSource).not.toMatch(/buildJobExecutionAttemptListUrl\s*\(/);
   });
 
   it("centralizes context-transition request-owner plans", () => {
