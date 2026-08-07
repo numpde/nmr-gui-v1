@@ -13,42 +13,32 @@ import {
   JOB_CANCELLATION_RESPONSE_SCHEMA_ID,
   parseJobCancellationRequestUrl
 } from "./contract";
-import {
-  isJobCancellationOperationRef,
-  type JobCancellationOperationRef
-} from "./job-cancellation-operation-ref";
-import { isPrincipalRef, type PrincipalRef } from "./principal-ref";
 import { hasExactKeys, isRecord } from "../protocol/object-shape";
-import { isPublicDateTimeString } from "./public-date-time";
+import {
+  admitCurrentJobSnapshot,
+  parseJobSnapshot,
+  type JobSnapshot
+} from "./job-snapshot";
+import { jobStateIsCancelled } from "./job-state";
 import {
   executeSignedJsonFetch,
   type SignedBodylessPutRequest
 } from "./signed-fetch-transport";
-import {
-  isSha256Fingerprint,
-  type Sha256Fingerprint
-} from "./sha256-fingerprint";
 import type { JobRef } from "./job-ref";
 
 export type SignedJobCancellationRequest = SignedBodylessPutRequest & {
-  expectedActorRef: string;
+  expectedJob: JobSnapshot;
 };
 
 export type JobCancellationSuccess = Readonly<{
   schemaId: typeof JOB_CANCELLATION_RESPONSE_SCHEMA_ID;
-  actorRef: PrincipalRef;
-  cancelledAt: string;
-  jobRef: JobRef;
-  operationRef: JobCancellationOperationRef;
-  replayed: boolean;
-  requestFingerprint: Sha256Fingerprint;
-  state: "cancelled";
+  job: JobSnapshot;
 }>;
 
 export type JobCancellationResult =
   | {
       status: "committed";
-      httpStatus: 200 | 201;
+      httpStatus: 200;
       response: JobCancellationSuccess;
     }
   | ({
@@ -68,9 +58,7 @@ export type JobCancellationResult =
     }
   | {
       status: "unconfirmed";
-      cause:
-        | "response-too-large"
-        | "malformed-success";
+      cause: "response-too-large" | "malformed-success";
       httpStatus: number;
       message: string;
     }
@@ -93,18 +81,13 @@ export async function runJobCancellation(
   fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<JobCancellationResult> {
   const operation = getJobCancellationOperation();
-  const expected = expectedCancellationFromSignedRequest(request);
-  const result = await executeSignedJsonFetch(
-    request,
-    operation,
-    fetchImpl
-  );
+  const expectedJob = expectedCancellationFromSignedRequest(request);
+  const result = await executeSignedJsonFetch(request, operation, fetchImpl);
   if (result.kind === "response") {
     return decodeJobCancellationSuccess(
       result.httpStatus,
       result.bodyText,
-      result.responseHeaders,
-      expected
+      expectedJob
     );
   }
   if (result.kind === "malformed-response") {
@@ -127,10 +110,9 @@ export async function runJobCancellation(
   }
   if (result.kind === "problem") {
     if (isDefinitiveJobCancellationRejectionStatus(result.httpStatus)) {
-      const cause = jobCancellationRejectionCause(result.httpStatus);
       return {
         status: "rejected",
-        cause,
+        cause: jobCancellationRejectionCause(result.httpStatus),
         httpStatus: result.httpStatus,
         ...problemResponseEvidence(result)
       };
@@ -169,75 +151,47 @@ function jobCancellationRejectionCause(
 
 function expectedCancellationFromSignedRequest(
   request: SignedJobCancellationRequest
-): {
-  jobRef: JobRef;
-  location: string;
-  actorRef: PrincipalRef;
-} {
-  if (!isPrincipalRef(request.expectedActorRef)) {
+): JobSnapshot {
+  const expectedJob = Object.freeze({ ...request.expectedJob });
+  const { jobRef } = parseJobCancellationRequestUrl(request.signedRequest.url);
+  if (expectedJob.jobRef !== jobRef) {
     throw new Error(
-      "Signed Job-cancellation request must identify its expected actor."
+      "Signed Job-cancellation request must carry the selected Job snapshot."
     );
   }
-  const { jobRef } = parseJobCancellationRequestUrl(request.signedRequest.url);
-  const location = buildJobCancellationPath(jobRef);
-  return { jobRef, location, actorRef: request.expectedActorRef };
+  return expectedJob;
 }
 
 function decodeJobCancellationSuccess(
   httpStatus: number,
   bodyText: string,
-  responseHeaders: { location: string | null },
-  expected: { jobRef: JobRef; location: string; actorRef: PrincipalRef }
+  expectedJob: JobSnapshot
 ): JobCancellationResult {
-  if (httpStatus !== 200 && httpStatus !== 201) {
-    return malformedSuccess(httpStatus);
-  }
+  if (httpStatus !== 200) return malformedSuccess(httpStatus);
   const parsed = tryParseJsonWithUniqueObjectNames(bodyText);
   if (!parsed.ok) return malformedSuccess(httpStatus);
-  const response = parseJobCancellationResponse(
-    parsed.value,
-    expected.jobRef,
-    expected.actorRef
-  );
-  if (
-    response === undefined ||
-    response.replayed !== (httpStatus === 200) ||
-    responseHeaders.location !== expected.location
-  ) {
-    return malformedSuccess(httpStatus);
-  }
-  return Object.freeze({ status: "committed", httpStatus, response });
-}
-
-function parseJobCancellationResponse(
-  value: unknown,
-  expectedJobRef: JobRef,
-  expectedActorRef: PrincipalRef
-): JobCancellationSuccess | undefined {
+  const value = parsed.value;
   if (
     !isRecord(value) ||
     !hasExactKeys(value, JOB_CANCELLATION_RESPONSE_KEYS) ||
-    value.schema_id !== JOB_CANCELLATION_RESPONSE_SCHEMA_ID ||
-    value.actor_ref !== expectedActorRef ||
-    !isPublicDateTimeString(value.cancelled_at) ||
-    value.job_ref !== expectedJobRef ||
-    !isJobCancellationOperationRef(value.operation_ref) ||
-    typeof value.replayed !== "boolean" ||
-    !isSha256Fingerprint(value.request_fingerprint) ||
-    value.state !== "cancelled"
+    value.schema_id !== JOB_CANCELLATION_RESPONSE_SCHEMA_ID
   ) {
-    return undefined;
+    return malformedSuccess(httpStatus);
+  }
+  const observedJob = parseJobSnapshot(value.job);
+  const job = observedJob === undefined
+    ? undefined
+    : admitCurrentJobSnapshot(expectedJob, observedJob);
+  if (job === undefined || !jobStateIsCancelled(job.state)) {
+    return malformedSuccess(httpStatus);
   }
   return Object.freeze({
-    schemaId: JOB_CANCELLATION_RESPONSE_SCHEMA_ID,
-    actorRef: expectedActorRef,
-    cancelledAt: value.cancelled_at,
-    jobRef: expectedJobRef,
-    operationRef: value.operation_ref,
-    replayed: value.replayed,
-    requestFingerprint: value.request_fingerprint,
-    state: "cancelled"
+    status: "committed",
+    httpStatus,
+    response: Object.freeze({
+      schemaId: JOB_CANCELLATION_RESPONSE_SCHEMA_ID,
+      job
+    })
   });
 }
 

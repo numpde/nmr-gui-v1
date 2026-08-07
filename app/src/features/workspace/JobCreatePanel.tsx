@@ -17,12 +17,8 @@ export type JobCreatePanelActions = Readonly<{
   onDescriptionChange: (description: string) => void;
   onSpecificationChange: (specification: string) => void;
   onRetrySameSubmission: () => void;
-  onCheckReference: () => void;
   onCancelPreparation: () => void;
   onStopWaiting: () => void;
-  onStopTracking: () => void;
-  onResumeTracking: () => void;
-  onStartDifferentSubmission: () => void;
   onStartNewSubmission: () => void;
   onOpenCreatedJob: () => void;
   onSubmit: () => void;
@@ -49,28 +45,19 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
     const previous = previousTag.current;
     previousTag.current = mode.kind;
     if (!focusOwned.current) return;
-    if (
-      mode.kind === "editing" &&
-      (previous === "not-tracked" || previous === "collision")
-    ) {
+    if (mode.kind === "editing" && previous === "committed") {
       editingRef.current?.focus();
-    } else if (
-      mode.kind === "unconfirmed" ||
-      mode.kind === "not-tracked" ||
-      mode.kind === "committed" ||
-      mode.kind === "observed" ||
-      mode.kind === "collision" ||
-      mode.kind === "rejected" ||
-      mode.kind === "signing" ||
-      (mode.kind === "editing" &&
-        (previous === "signing" || previous === "committed"))
-    ) {
+      return;
+    }
+    if (mode.kind === "awaiting-confirmation") {
+      nextActionRef.current?.focus();
+      return;
+    }
+    if (mode.kind !== "editing") {
       const focusTarget = focusStatus
         ? recoveryStatusRef.current
         : nextActionRef.current ?? recoveryStatusRef.current;
       focusTarget?.focus();
-    } else if (mode.kind === "awaiting-confirmation") {
-      nextActionRef.current?.focus();
     }
   }, [focusStatus, mode.kind]);
 
@@ -89,14 +76,13 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
             value: draft.analysisKindRef ?? "Not selected"
           },
           {
-            label: "Job reference",
-            value: draft.jobRef ?? "Not assigned"
-          },
-          {
             label: "Operation reference",
             value: draft.operationRef ?? "Not assigned"
           }
         ]} />
+        <p className="message-hint">
+          The API assigns the Job reference when the submission commits.
+        </p>
       </details>
       <div className="preview-block">
         <textarea
@@ -130,81 +116,7 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
             statusRef={recoveryStatusRef}
             retryButtonRef={nextActionRef}
             onRetry={actions.onRetrySameSubmission}
-            onStopTracking={actions.onStopTracking}
           />
-        ) : mode.kind === "not-tracked" ? (
-          <>
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={actions.onCheckReference}
-              aria-describedby={mode.observationStatus === ""
-                ? undefined
-                : "job-create-observation-status"}
-              disabled={!mode.checkEnabled}
-              aria-busy={mode.checkBusy}
-            >
-              Check again
-            </button>
-            {mode.observationStatus === "" ? null : (
-              <span id="job-create-observation-status" role="status">
-                {mode.observationStatus}
-              </span>
-            )}
-          </>
-        ) : null}
-        {mode.kind === "unconfirmed" ? null :
-        mode.kind === "not-tracked" ? (
-          <>
-            <button
-              type="button"
-              className="secondary-button"
-              ref={mode.canResumeTracking ? nextActionRef : undefined}
-              onClick={actions.onResumeTracking}
-              disabled={!mode.canResumeTracking}
-            >
-              Resume same submission
-            </button>
-            <button
-              type="button"
-              className="secondary-button"
-              ref={!mode.canResumeTracking ? nextActionRef : undefined}
-              onClick={actions.onStartDifferentSubmission}
-              aria-describedby="job-create-different-submission-warning"
-            >
-              Start different submission
-            </button>
-            <span
-              id="job-create-different-submission-warning"
-              className="message-warning"
-              role="alert"
-            >
-              The earlier Job may already exist. Starting a different
-              submission rotates both identifiers and stops exact recovery.
-            </span>
-            {!mode.originMatches && mode.recoveryOrigin.status === "valid" ? (
-              <span role="status">
-                Restore {mode.recoveryOrigin.origin} to resume the same submission, or
-                start a different submission here.
-              </span>
-            ) : null}
-            {!mode.actorMatches ? (
-              <span role="status">
-                This submission was signed as {mode.actorRef}.
-                Import a credential for that principal to resume it, or start
-                a different submission here.
-              </span>
-            ) : null}
-          </>
-        ) : mode.kind === "collision" ? (
-          <button
-            type="button"
-            className="primary-button"
-            onClick={actions.onStartDifferentSubmission}
-            ref={nextActionRef}
-          >
-            Start different submission
-          </button>
         ) : mode.kind === "committed" ? (
           <>
             <button
@@ -224,15 +136,6 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
               Start new submission
             </button>
           </>
-        ) : mode.kind === "observed" ? (
-          <button
-            type="button"
-            className="primary-button"
-            ref={nextActionRef}
-            onClick={actions.onStartNewSubmission}
-          >
-            Start new submission
-          </button>
         ) : mode.kind === "signing" ? (
           <>
             <button
@@ -317,17 +220,6 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
 }
 
 function JobCreateResultView({ mode }: { mode: JobCreatePanelMode }) {
-  if (mode.kind === "observed") {
-    return (
-      <div className="job-create-result">
-        <PreviewFacts facts={[
-          { label: "Project", value: mode.result.projectRef },
-          { label: "Analysis kind", value: mode.result.analysisKindRef },
-          { label: "State", value: mode.result.state }
-        ]} />
-      </div>
-    );
-  }
   if (mode.kind !== "committed") return null;
   return (
     <div className="job-create-result">

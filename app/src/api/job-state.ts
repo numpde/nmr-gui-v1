@@ -1,11 +1,11 @@
 export const CANCELLED_JOB_STATE = "cancelled" as const;
 
-export type JobState = "submitted" | typeof CANCELLED_JOB_STATE;
+export type JobState = "open" | "closed" | typeof CANCELLED_JOB_STATE;
 
 export type JobStateObservation = "current" | "stale";
 
 export function isJobState(value: unknown): value is JobState {
-  return value === "submitted" || value === CANCELLED_JOB_STATE;
+  return value === "open" || value === "closed" || value === CANCELLED_JOB_STATE;
 }
 
 export function jobStateIsCancelled(state: JobState): boolean {

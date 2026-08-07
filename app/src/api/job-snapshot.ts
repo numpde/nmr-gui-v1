@@ -43,7 +43,7 @@ export function parseJobSnapshot(value: unknown): JobSnapshot | undefined {
     !isRecord(value) ||
     !hasExactKeys(value, JOB_SNAPSHOT_KEYS) ||
     !isJobState(value.state) ||
-    !isPrincipalRef(value.actor_ref) ||
+    !isPrincipalRef(value.submitter_ref) ||
     !isAnalysisKindRef(value.analysis_kind_ref) ||
     !isJobDescription(value.description) ||
     !isJobRef(value.job_ref) ||
@@ -56,7 +56,7 @@ export function parseJobSnapshot(value: unknown): JobSnapshot | undefined {
     return undefined;
   }
   return Object.freeze({
-    submitterRef: value.actor_ref,
+    submitterRef: value.submitter_ref,
     analysisKindRef: value.analysis_kind_ref,
     createdAt: value.created_at,
     description: value.description,

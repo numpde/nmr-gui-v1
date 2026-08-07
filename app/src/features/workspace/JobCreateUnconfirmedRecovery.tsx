@@ -6,17 +6,13 @@ export function JobCreateUnconfirmedRecovery({
   view,
   statusRef,
   retryButtonRef,
-  onRetry,
-  onStopTracking
+  onRetry
 }: {
   view: JobCreateUnconfirmedRecoveryView;
   statusRef: Ref<HTMLParagraphElement>;
   retryButtonRef: Ref<HTMLButtonElement>;
   onRetry: () => void;
-  onStopTracking: () => void;
 }) {
-  const observationDescribed =
-    view.observationStatus !== "" && !view.checking;
   return (
     <section
       className="unconfirmed-recovery"
@@ -30,13 +26,8 @@ export function JobCreateUnconfirmedRecovery({
       >
         {view.statusMessage}
       </p>
-      <div className="workflow-actions">
-        {view.checking || view.checkPending ? (
-          <p role="status">
-            Checking whether the Job exists. No submission will be sent.
-          </p>
-        ) : null}
-        {view.canRetrySubmission ? (
+      {view.canRetrySubmission ? (
+        <div className="workflow-actions">
           <button
             type="button"
             className="secondary-button"
@@ -45,37 +36,12 @@ export function JobCreateUnconfirmedRecovery({
           >
             Retry same submission
           </button>
-        ) : null}
-      </div>
-      {observationDescribed ? (
-        <p
-          id="job-create-observation-status"
-          className="message-hint"
-          role="status"
-        >
-          {view.observationStatus}
-        </p>
+          <p className="message-hint">
+            This reuses the same operation reference and exact request, so an
+            earlier committed Job is replayed rather than duplicated.
+          </p>
+        </div>
       ) : null}
-      {view.canRetrySubmission ? (
-        <p className="message-hint">
-          This reuses the same Job and operation identifiers and the exact
-          request, so it cannot create a duplicate Job.
-        </p>
-      ) : null}
-      <details className="message-hint">
-        <summary>Pause automatic recovery</summary>
-        <p>
-          The exact request remains in this tab so you can resume it or start
-          a different submission later.
-        </p>
-        <button
-          type="button"
-          className="secondary-button"
-          onClick={onStopTracking}
-        >
-          Pause recovery
-        </button>
-      </details>
     </section>
   );
 }
