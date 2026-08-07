@@ -30,7 +30,6 @@ import {
 import { prepareJobCreateAttempt } from "../../../src/features/workspace/job-create-request-preparation";
 import {
   createJobCreateWorkflow,
-  type JobCreateWorkflow,
   type PreparedJobCreateAttempt
 } from "../../../src/features/workspace/job-create-workflow";
 import type { ProjectRequestScope } from "../../../src/features/workspace/project-request-scope";
@@ -165,17 +164,17 @@ function setup(
 ) {
   const runtime = createSignedRequestRuntime(() => "2026-08-07T10:00:00Z");
   const signPost = vi.fn(async (input: {
-    credential: AdmittedSigningCredential;
+    credential: ImportedSigningCredential;
     url: string;
     body: string;
     expectedApiOrigin: string;
   }) => signedPost(input.url, input.body));
   const signGet = vi.fn(async (input: {
-    credential: AdmittedSigningCredential;
+    credential: ImportedSigningCredential;
     url: string;
     expectedApiOrigin: string;
   }) => signedGet(input.url));
-  const runJobCreate = vi.fn(options.runJobCreate ?? (async (request) => {
+  const runJobCreate = vi.fn(options.runJobCreate ?? (async () => {
     const workflow = controller.read().workflow;
     if (workflow.tag !== "awaiting-confirmation") {
       throw new Error("Expected semantic handoff before transport.");

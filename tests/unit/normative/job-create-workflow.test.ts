@@ -61,7 +61,12 @@ const DRAFT: JobCreateDraft = Object.freeze({
 });
 const ATTEMPT: PreparedJobCreateAttempt = Object.freeze({
   actorRef: ACTOR,
-  draft: Object.freeze({ ...DRAFT, identity: IDENTITY, analysisKindRef: ANALYSIS_KIND }),
+  draft: Object.freeze({
+    identity: IDENTITY,
+    analysisKindRef: ANALYSIS_KIND,
+    description: DESCRIPTION,
+    specification: SPECIFICATION
+  }),
   projectRef: PROJECT,
   body: JSON.stringify({ operation_ref: OPERATION }),
   url: "https://api.example.test/v1/jobs"
