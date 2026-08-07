@@ -1,5 +1,6 @@
 import type { JobRef } from "../../api/job-ref";
 import type { JobSnapshot } from "../../api/job-snapshot";
+import { jobStateIsCancelled } from "../../api/job-state";
 import type { PrincipalRef } from "../../api/principal-ref";
 import type { ProjectRequestScope } from "./project-request-scope";
 
@@ -117,7 +118,7 @@ export function jobCancellationLifecycleIsCancelled(
     observation.apiOrigin === state.apiOrigin &&
     observation.projectRef === state.projectRef &&
     observation.jobRef === state.jobRef &&
-    observation.state === "cancelled";
+    jobStateIsCancelled(observation.state);
 }
 
 export function jobCancellationActorMatches(state: JobCancellationState, actorRef: PrincipalRef | null): boolean {

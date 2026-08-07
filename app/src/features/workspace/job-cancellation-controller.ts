@@ -3,6 +3,10 @@ import type { JobRef } from "../../api/job-ref";
 import type { PrincipalRef } from "../../api/principal-ref";
 import type { JobSnapshot } from "../../api/job-snapshot";
 import {
+  jobStateCanBeCancelled,
+  jobStateIsCancelled
+} from "../../api/job-state";
+import {
   createPublishedStateController,
   type PublishedStateController
 } from "../../ui/published-state-controller";
@@ -287,7 +291,7 @@ export function reconcileStoppedJobCancellation(
     observation.apiOrigin === state.apiOrigin &&
     observation.projectRef === state.projectRef &&
     observation.jobRef === state.jobRef &&
-    observation.state === "cancelled"
+    jobStateIsCancelled(observation.state)
     ? { status: "idle" }
     : state;
 }
@@ -445,7 +449,7 @@ export function currentJobCancellationObservation(
       });
 }
 
-function submittedJobTarget(
+function cancellableJobTarget(
   authority: JobCancellationAuthority
 ): JobCancellationTarget | undefined {
   if (
@@ -462,7 +466,7 @@ function submittedJobTarget(
     return undefined;
   }
   const job = authority.selectedJob.snapshot;
-  return job?.state === "submitted"
+  return job !== undefined && jobStateCanBeCancelled(job.state)
     ? Object.freeze({
         kind: "job-cancellation",
         scope: authority.scope,
@@ -474,7 +478,7 @@ function submittedJobTarget(
 export function jobCancellationTarget(
   authority: JobCancellationAuthority
 ): JobCancellationTarget | undefined {
-  const target = submittedJobTarget(authority);
+  const target = cancellableJobTarget(authority);
   return target !== undefined &&
     jobCancellationCanBeginConfirmation(authority.cancellation)
     ? target
@@ -510,7 +514,7 @@ export function beginAdmittedJobCancellation(
 export function prepareCurrentJobCancellation(
   authority: JobCancellationAuthority
 ): JobCancellationPreparing | undefined {
-  const target = submittedJobTarget(authority);
+  const target = cancellableJobTarget(authority);
   const confirmation = authority.cancellation;
   return target !== undefined &&
     confirmation.status === "confirming" &&
