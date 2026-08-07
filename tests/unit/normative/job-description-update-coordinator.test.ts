@@ -70,7 +70,7 @@ const SCOPE: JobRequestScope = Object.freeze({
   jobRef: JOB_REF
 });
 const SNAPSHOT = Object.freeze({
-  actorRef: ACTOR_REF,
+  submitterRef: ACTOR_REF,
   analysisKindRef: analysisKindRef("nmr"),
   createdAt: "2026-08-03T00:00:00Z",
   description: ORIGINAL_DESCRIPTION,

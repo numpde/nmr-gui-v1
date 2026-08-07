@@ -62,7 +62,7 @@ const FINGERPRINT = requireSha256Fingerprint(
   `sha256:${"a".repeat(64)}`
 );
 const SELECTED = selectJobSnapshot(SCOPE, {
-  actorRef: ACTOR_REF,
+  submitterRef: ACTOR_REF,
   analysisKindRef: analysisKindRef("nmr"),
   createdAt: "2026-08-03T00:00:00Z",
   description: requireJobDescription("test description", "Description"),

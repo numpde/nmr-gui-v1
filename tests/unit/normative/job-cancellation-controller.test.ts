@@ -87,7 +87,7 @@ function cancelledList(): JobListState {
       projectRef: SCOPE.projectRef,
       nextCursor: null,
       jobs: [{
-        actorRef: SCOPE.principalRef,
+        submitterRef: SCOPE.principalRef,
         analysisKindRef: analysisKindRef("nmr"),
         createdAt: "2026-08-02T10:00:00Z",
         description: requireJobDescription("test description", "Description"),

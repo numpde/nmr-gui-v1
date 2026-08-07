@@ -164,7 +164,7 @@ describe("Job-list state authority", () => {
 
   it("issues and live-admits only retained Job membership", () => {
     const knownJob = {
-      actorRef: requirePrincipalRef("test principal", "principal:owner"),
+      submitterRef: requirePrincipalRef("test principal", "principal:owner"),
       analysisKindRef: analysisKindRef("known"),
       createdAt: "2026-07-16T00:00:00Z",
       description: requireJobDescription(

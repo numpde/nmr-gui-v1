@@ -16,6 +16,7 @@ import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 
 import {
   beginJobCreateSigning,
+  committedJobCreateMatchesRead,
   createJobCreateWorkflow,
   editJobCreateDraft,
   jobCreateCanChangeScope,
@@ -255,7 +256,7 @@ describe("Job-create workflow", () => {
       parseJobCreateBody(ATTEMPT.body).specification
     );
     const snapshot = {
-      actorRef: testPrincipalRef("principal:one"),
+      submitterRef: testPrincipalRef("principal:one"),
       analysisKindRef: DRAFT.analysisKindRef,
       createdAt: "2026-07-15T00:00:00Z",
       jobRef: DRAFT.identity.jobRef,
@@ -274,7 +275,7 @@ describe("Job-create workflow", () => {
     expect(observed).toMatchObject({ tag: "observed", attempt: ATTEMPT, snapshot });
     const collision = observeJobCreateFromRead(
       unconfirmed,
-      jobRead({ ...snapshot, actorRef: testPrincipalRef("principal:different") })
+      jobRead({ ...snapshot, submitterRef: testPrincipalRef("principal:different") })
     );
     expect(collision).toMatchObject({ tag: "collision", attempt: ATTEMPT });
     expect(jobCreateHasTabLocalRecovery(collision)).toBe(false);
@@ -315,7 +316,7 @@ describe("Job-create workflow", () => {
       parseJobCreateBody(ATTEMPT.body).specification
     );
     const snapshot = {
-      actorRef: testPrincipalRef(ATTEMPT.actorRef),
+      submitterRef: testPrincipalRef(ATTEMPT.actorRef),
       analysisKindRef: DRAFT.analysisKindRef,
       createdAt: "2026-07-15T00:00:00Z",
       jobRef: DRAFT.identity.jobRef,
@@ -365,7 +366,7 @@ describe("Job-create workflow", () => {
       parseJobCreateBody(ATTEMPT.body).specification
     );
     const collision = observeJobCreateFromRead(unconfirmed, jobRead({
-      actorRef: testPrincipalRef(ATTEMPT.actorRef),
+      submitterRef: testPrincipalRef(ATTEMPT.actorRef),
       analysisKindRef: DRAFT.analysisKindRef,
       createdAt: "2026-07-15T00:00:00Z",
       jobRef: DRAFT.identity.jobRef,
@@ -638,7 +639,7 @@ describe("Job-create workflow", () => {
     );
     const response = {
       schemaId: JOB_CREATE_RESPONSE_SCHEMA_ID,
-      actorRef: testPrincipalRef("principal:one"),
+      submitterRef: testPrincipalRef("principal:one"),
       analysisKindRef: DRAFT.analysisKindRef,
       createdAt: "2026-07-13T09:00:00Z",
       jobRef: DRAFT.identity.jobRef,
@@ -670,6 +671,60 @@ describe("Job-create workflow", () => {
       attempt: ATTEMPT,
       rejection: { httpStatus: 409, title: "Operation conflict" }
     });
+  });
+
+  it("binds committed receipts only to matching current Job reads", () => {
+    const awaiting = markJobCreateAwaitingConfirmation(
+      beginJobCreateSigning(createJobCreateWorkflow(DRAFT), ATTEMPT)
+    );
+    const result = recordJobCreateResult(awaiting, {
+      status: "committed",
+      httpStatus: 201,
+      response: {
+        schemaId: JOB_CREATE_RESPONSE_SCHEMA_ID,
+        submitterRef: ATTEMPT.actorRef,
+        analysisKindRef: DRAFT.analysisKindRef,
+        createdAt: "2026-07-13T09:00:00Z",
+        jobRef: DRAFT.identity.jobRef,
+        operationRef: DRAFT.identity.operationRef,
+        projectRef: ATTEMPT.projectRef,
+        replayed: false,
+        requestFingerprint: testFingerprint(`sha256:${"a".repeat(64)}`),
+        specificationFingerprint: testFingerprint(`sha256:${"b".repeat(64)}`)
+      }
+    });
+    if (result.tag !== "committed") {
+      throw new Error("Expected committed Job-create workflow.");
+    }
+    const receipt = result.response;
+    const current = {
+      submitterRef: receipt.submitterRef,
+      analysisKindRef: receipt.analysisKindRef,
+      createdAt: receipt.createdAt,
+      description: requireJobDescription("changed description", "Changed later"),
+      jobRef: receipt.jobRef,
+      operationRef: receipt.operationRef,
+      projectRef: receipt.projectRef,
+      requestFingerprint: receipt.requestFingerprint,
+      specificationFingerprint: receipt.specificationFingerprint,
+      state: "cancelled" as const
+    };
+
+    expect(committedJobCreateMatchesRead(
+      result,
+      jobRead(current)
+    )).toBe(true);
+    expect(committedJobCreateMatchesRead(
+      result,
+      jobRead({
+        ...current,
+        submitterRef: testPrincipalRef("principal:other")
+      })
+    )).toBe(false);
+    expect(committedJobCreateMatchesRead(
+      result,
+      jobRead(current, "different specification")
+    )).toBe(false);
   });
 
   it("rotates identity exactly once on the first edit after rejection", () => {

@@ -24,7 +24,7 @@ export function prepareJobCreateAttempt(input: Readonly<{
   if (input.draft.analysisKindRef === null) {
     throw new RequestInputError({ code: "job-create-analysis-kind-missing" });
   }
-  const { jobRef, operationRef } = input.draft.identity;
+  const { operationRef } = input.draft.identity;
   let description: JobDescription;
   try {
     description = requireJobDescription("Job description", input.draft.description);
@@ -36,7 +36,6 @@ export function prepareJobCreateAttempt(input: Readonly<{
     });
   }
   const body = buildUnsignedJobCreateBody({
-    jobRef,
     operationRef,
     projectRef: input.projectRef,
     analysisKindRef: input.draft.analysisKindRef,
@@ -46,7 +45,7 @@ export function prepareJobCreateAttempt(input: Readonly<{
   const attempt = {
     actorRef: input.actorRef,
     draft: {
-      identity: Object.freeze({ jobRef, operationRef }),
+      identity: Object.freeze({ operationRef }),
       analysisKindRef: input.draft.analysisKindRef,
       description,
       specification

@@ -49,7 +49,7 @@ export type SelectedJobFactsView = Readonly<{
   createdAt: string;
   projectRef: ProjectRef;
   analysisKindRef: AnalysisKindRef;
-  actorRef: PrincipalRef;
+  submitterRef: PrincipalRef;
   operationRef: OperationRef;
   requestFingerprint: string;
   specificationFingerprint: string;
@@ -182,7 +182,7 @@ function selectedView(
       createdAt: snapshot.createdAt,
       projectRef: snapshot.projectRef,
       analysisKindRef: snapshot.analysisKindRef,
-      actorRef: snapshot.actorRef,
+      submitterRef: snapshot.submitterRef,
       operationRef: snapshot.operationRef,
       requestFingerprint: snapshot.requestFingerprint,
       specificationFingerprint: snapshot.specificationFingerprint
