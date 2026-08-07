@@ -45,7 +45,7 @@ function selected(
       createdAt: "2026-08-02T10:00:00Z",
       projectRef: PROJECT,
       analysisKindRef: analysisKindRef("nmr"),
-      actorRef: ACTOR,
+      submitterRef: ACTOR,
       operationRef: requireOperationRef("test operation", "operation:one"),
       requestFingerprint: `sha256:${"a".repeat(64)}`,
       specificationFingerprint: `sha256:${"b".repeat(64)}`
@@ -96,6 +96,8 @@ describe("SelectedJobDetailsPanel", () => {
       .toBeTruthy();
     expect(screen.getByText("Detail failed.")).toBeTruthy();
     expect(screen.getByText(JOB)).toBeTruthy();
+    expect(screen.getByText("Submitter")).toBeTruthy();
+    expect(screen.queryByText("Actor")).toBeNull();
     await user.click(screen.getByRole("button", {
       name: "Try loading analysis input again"
     }));

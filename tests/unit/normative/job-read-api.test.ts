@@ -63,7 +63,7 @@ describe("Job-read API", () => {
       response: {
         schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
         job: {
-          actorRef: "principal:one",
+          submitterRef: "principal:one",
           analysisKindRef: "nmr",
           createdAt: "2026-07-15T00:00:00Z",
           description: "Proton reference calculation",

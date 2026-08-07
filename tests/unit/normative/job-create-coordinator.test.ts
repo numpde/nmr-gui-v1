@@ -100,7 +100,7 @@ function committedResult(
     httpStatus,
     response: {
       schemaId: JOB_CREATE_RESPONSE_SCHEMA_ID,
-      actorRef: attempt.actorRef,
+      submitterRef: attempt.actorRef,
       analysisKindRef: attempt.draft.analysisKindRef,
       createdAt: "2026-08-03T00:00:00Z",
       jobRef: attempt.draft.identity.jobRef,

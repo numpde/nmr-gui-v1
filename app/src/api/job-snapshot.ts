@@ -19,7 +19,7 @@ import {
 } from "./sha256-fingerprint";
 
 export type JobSnapshot = Readonly<{
-  actorRef: PrincipalRef;
+  submitterRef: PrincipalRef;
   analysisKindRef: AnalysisKindRef;
   createdAt: string;
   description: JobDescription;
@@ -49,7 +49,7 @@ export function parseJobSnapshot(value: unknown): JobSnapshot | undefined {
     return undefined;
   }
   return Object.freeze({
-    actorRef: value.actor_ref,
+    submitterRef: value.actor_ref,
     analysisKindRef: value.analysis_kind_ref,
     createdAt: value.created_at,
     description: value.description,
@@ -73,7 +73,7 @@ export function sameJobSnapshotIdentity(
   left: JobSnapshot,
   right: JobSnapshot
 ): boolean {
-  return left.actorRef === right.actorRef &&
+  return left.submitterRef === right.submitterRef &&
     left.analysisKindRef === right.analysisKindRef &&
     left.createdAt === right.createdAt &&
     left.jobRef === right.jobRef &&

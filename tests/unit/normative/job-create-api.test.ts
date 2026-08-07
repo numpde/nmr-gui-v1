@@ -348,7 +348,7 @@ describe("job-create API transport", () => {
       httpStatus: status,
       response: {
         schemaId: JOB_CREATE_RESPONSE_SCHEMA_ID,
-        actorRef: "principal:user:test-user",
+        submitterRef: "principal:user:test-user",
         analysisKindRef: "nmr",
         createdAt: "2026-07-09T12:00:00Z",
         jobRef: JOB_REF,

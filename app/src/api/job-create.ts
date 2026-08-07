@@ -42,7 +42,7 @@ export type SignedJobCreateRequest = SignedPostRequest & {
 
 export type JobCreateSuccess = Readonly<{
   schemaId: typeof JOB_CREATE_RESPONSE_SCHEMA_ID;
-  actorRef: PrincipalRef;
+  submitterRef: PrincipalRef;
   analysisKindRef: AnalysisKindRef;
   createdAt: string;
   jobRef: JobRef;
@@ -237,7 +237,7 @@ function parseJobCreateResponse(
   }
   return Object.freeze({
     schemaId: JOB_CREATE_RESPONSE_SCHEMA_ID,
-    actorRef: expectedActorRef,
+    submitterRef: expectedActorRef,
     analysisKindRef: expectedIdentifiers.analysisKindRef,
     createdAt: value.created_at,
     jobRef: expectedIdentifiers.jobRef,

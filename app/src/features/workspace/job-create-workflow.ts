@@ -165,7 +165,7 @@ export function committedJobCreateSnapshot(
   if (workflow.response.replayed) return undefined;
   const request = parseJobCreateBody(workflow.attempt.body);
   return Object.freeze({
-    actorRef: workflow.response.actorRef,
+    submitterRef: workflow.response.submitterRef,
     analysisKindRef: workflow.response.analysisKindRef,
     createdAt: workflow.response.createdAt,
     description: request.description,
@@ -561,7 +561,7 @@ export function observeJobCreateFromRead(
   // neither can be used to reconcile the preserved request with a current Job.
   return snapshot.jobRef === draft.identity.jobRef &&
     snapshot.operationRef === draft.identity.operationRef &&
-    snapshot.actorRef === workflow.attempt.actorRef &&
+    snapshot.submitterRef === workflow.attempt.actorRef &&
     snapshot.projectRef === workflow.attempt.projectRef &&
     snapshot.analysisKindRef === draft.analysisKindRef &&
     specification === draft.specification

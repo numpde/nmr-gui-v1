@@ -47,7 +47,7 @@ const COMMITTED: Extract<JobCreateWorkflow, { tag: "committed" }> = {
   httpStatus: 201,
   response: {
     schemaId: JOB_CREATE_RESPONSE_SCHEMA_ID,
-    actorRef: ACTOR,
+    submitterRef: ACTOR,
     analysisKindRef: ATTEMPT.draft.analysisKindRef,
     createdAt: "2026-08-02T00:00:00Z",
     jobRef: ATTEMPT.draft.identity.jobRef,
@@ -65,7 +65,7 @@ const COMMITTED: Extract<JobCreateWorkflow, { tag: "committed" }> = {
   }
 };
 const SNAPSHOT = {
-  actorRef: ACTOR,
+  submitterRef: ACTOR,
   analysisKindRef: ATTEMPT.draft.analysisKindRef,
   createdAt: "2026-08-02T00:00:00Z",
   description: requireJobDescription(
