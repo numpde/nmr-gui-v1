@@ -170,33 +170,35 @@ describe("source boundary modules", () => {
     expect(contract.isDefinitiveRejectionStatus(400)).toBe(false);
   });
 
-  it("derives cancellation Location from the source JobRef contract", () => {
+  it("admits cancellation as one 200 response with no Location semantics", () => {
     const document = clonedComponentDocument();
-    const jobRef = componentSchema(document, "JobRef");
-    if (jobRef === undefined) throw new Error("Missing JobRef fixture.");
-    jobRef.pattern = "^job:test-\\$&[A-Z]+(?![\\s\\S])";
-    const locationPattern =
-      "^/v1/jobs/job:test-\\$&[A-Z]+/cancellation(?![\\s\\S])";
-    for (const status of ["200", "201"]) {
-      const response = operationResponse(
-        document,
-        "/v1/jobs/{job_ref}/cancellation",
-        "put",
-        status
-      );
-      const headers = response.headers as Record<string, unknown>;
-      const location = headers.Location as { schema: { pattern: string } };
-      location.schema.pattern = locationPattern;
-    }
-
+    const operation = contractOperation(
+      document,
+      "/v1/jobs/{job_ref}/cancellation",
+      "put"
+    );
+    const responses = operation.responses as Record<string, unknown>;
+    expect(Object.keys(responses).filter((status) => /^2[0-9]{2}$/u.test(status)))
+      .toEqual(["200"]);
+    const response = operationResponse(
+      document,
+      "/v1/jobs/{job_ref}/cancellation",
+      "put",
+      "200"
+    );
+    expect((response.headers as Record<string, unknown>).Location).toBeUndefined();
     expect(createJobCancellationContract(
       createPublicContractSource(document)
     ).operation).toMatchObject({ method: "PUT" });
 
     const drifted = clonedComponentDocument();
-    const driftedJobRef = componentSchema(drifted, "JobRef");
-    if (driftedJobRef === undefined) throw new Error("Missing JobRef fixture.");
-    driftedJobRef.pattern = "^job:test-\\$&[A-Z]+(?![\\s\\S])";
+    const driftedOperation = contractOperation(
+      drifted,
+      "/v1/jobs/{job_ref}/cancellation",
+      "put"
+    );
+    const driftedResponses = driftedOperation.responses as Record<string, unknown>;
+    driftedResponses["201"] = driftedResponses["200"];
     expect(() => createJobCancellationContract(
       createPublicContractSource(drifted)
     )).toThrow("exact signed bodyless mutation");
@@ -230,7 +232,7 @@ describe("source boundary modules", () => {
         document,
         "/v1/jobs/{job_ref}/cancellation",
         "put",
-        "201"
+        "200"
       );
       const content = response.content as Record<string, unknown>;
       const jsonContent = content["application/json"] as Record<string, unknown>;
