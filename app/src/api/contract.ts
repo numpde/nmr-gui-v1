@@ -68,7 +68,6 @@ import {
   requirePublicApiOperation,
   requireBoundedPublicStringExclusionContract,
   requirePublicComponentSchemaId,
-  readBoundedPublicStringSchemaContract,
   readPublicOperationAuthorizationActions,
   readPublicStringSchemaContract,
   type PublicApiOperation,
@@ -2985,6 +2984,19 @@ function hasStandardJsonSuccessResponse(
     return false;
   }
   return isStandardJsonSuccessResponse(responses[status], schemaName);
+}
+
+function hasOnlySuccessResponseStatuses(
+  responses: Record<string, unknown>,
+  expectedStatuses: readonly string[]
+): boolean {
+  const successStatuses = Object.keys(responses).filter((status) =>
+    /^2[0-9]{2}$/.test(status)
+  );
+  return (
+    successStatuses.length === expectedStatuses.length &&
+    expectedStatuses.every((status) => successStatuses.includes(status))
+  );
 }
 
 function hasAuthenticationVerificationResponses(
