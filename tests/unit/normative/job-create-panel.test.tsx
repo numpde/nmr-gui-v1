@@ -171,6 +171,27 @@ describe("JobCreatePanel", () => {
     expect(onStopWaiting).toHaveBeenCalledOnce();
   });
 
+  it("returns owned action focus when signing returns to editing", () => {
+    const signing: JobCreateWorkflow = {
+      tag: "signing",
+      attempt: ATTEMPT,
+      resume: { tag: "editing" }
+    };
+    const sharedActions = actions();
+    const { rerender } = render(<JobCreatePanel
+      model={model(signing)}
+      actions={sharedActions}
+    />);
+    const cancel = screen.getByRole("button", { name: "Cancel preparation" });
+    cancel.focus();
+
+    rerender(<JobCreatePanel model={model()} actions={sharedActions} />);
+
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Create job" })
+    );
+  });
+
   it("routes only exact retry for an unconfirmed submission", async () => {
     const user = userEvent.setup();
     const onRetrySameSubmission = vi.fn();
@@ -219,7 +240,7 @@ describe("JobCreatePanel", () => {
       actions={actions({ onOpenCreatedJob, onStartNewSubmission })}
     />);
 
-    expect(screen.getByText(`Submitted (201): ${JOB}`)).toBeTruthy();
+    expect(screen.getAllByText(`Submitted (201): ${JOB}`)).toHaveLength(2);
     await user.click(screen.getByRole("button", { name: "Open created Job" }));
     await user.click(screen.getByRole("button", { name: "Start new submission" }));
     expect(onOpenCreatedJob).toHaveBeenCalledOnce();

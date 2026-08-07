@@ -126,7 +126,7 @@ describe("Job-create controller", () => {
       credentialImportOpen: false
     });
     expect(retry?.tag).toBe("signing");
-    expect(retry?.attempt).toBe(uncertain.attempt);
+    expect(retry?.attempt).toStrictEqual(uncertain.attempt);
     expect(retry?.resume.tag).toBe("unconfirmed");
   });
 
@@ -137,12 +137,14 @@ describe("Job-create controller", () => {
       uncertainty: { cause: "network-error", message: "unknown" }
     };
     const controller = createJobCreateController(initial(uncertain));
-    expect(controller.beginRetry(uncertain, {
+    const current = controller.read().workflow;
+    if (current.tag !== "unconfirmed") throw new Error("Expected unconfirmed state.");
+    expect(controller.beginRetry(current, {
       apiOrigin: "https://other.example.test",
       actorRef: ACTOR,
       credentialImportOpen: false
     })).toBeUndefined();
-    expect(controller.read().workflow).toBe(uncertain);
+    expect(controller.read().workflow).toBe(current);
   });
 
   it("starts a new submission from a committed receipt with a new operation reference", () => {

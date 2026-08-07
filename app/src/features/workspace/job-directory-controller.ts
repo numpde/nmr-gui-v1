@@ -544,9 +544,14 @@ export function createJobDirectoryController(
 
   const mergeJobSnapshot = (snapshot: JobListItem) =>
     revise<JobDirectorySelectionChange>((current) => {
-      const list = mergeRetainedJobSnapshot(current.list, snapshot) ?? {
-        status: "idle" as const
-      };
+      const interruptedList = snapshot.state === "cancelled" &&
+          current.list.status === "running"
+        ? markRetainedJobCancelled(current.list, snapshot.jobRef)
+        : current.list;
+      const list = mergeRetainedJobSnapshot(interruptedList, snapshot) ??
+        (interruptedList === current.list
+          ? { status: "idle" as const }
+          : interruptedList);
       const selected = replaceSelectedJobSnapshot(current.selected, snapshot);
       const detailRead = selected === current.selected
         ? current.detailRead
