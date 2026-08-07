@@ -14,10 +14,6 @@ import {
   requirePrincipalRef,
   type PrincipalRef
 } from "../../../src/api/principal-ref";
-import {
-  isJobCancellationOperationRef,
-  type JobCancellationOperationRef
-} from "../../../src/api/job-cancellation-operation-ref";
 
 describe("ProjectRef", () => {
   it("admits the published Project identity grammar", () => {
@@ -67,16 +63,5 @@ describe("PrincipalRef", () => {
       expect(isPrincipalRef(value)).toBe(false);
     }
     expectTypeOf<PrincipalRef>().not.toEqualTypeOf<string>();
-  });
-});
-
-describe("JobCancellationOperationRef", () => {
-  it("admits only the server-owned cancellation operation namespace", () => {
-    const value = `job_cancellation:sha256:${"a".repeat(64)}`;
-    expect(isJobCancellationOperationRef(value)).toBe(true);
-    for (const invalid of ["operation:one", `${value}0`, value.toUpperCase()]) {
-      expect(isJobCancellationOperationRef(invalid)).toBe(false);
-    }
-    expectTypeOf<JobCancellationOperationRef>().not.toEqualTypeOf<string>();
   });
 });

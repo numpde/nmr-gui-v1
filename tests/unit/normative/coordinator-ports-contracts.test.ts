@@ -10,8 +10,8 @@ type JobCreateRun = ReturnType<JobCreateCoordinatorPorts["signedRequests"]["begi
 type JobCreateSignedRequest = Awaited<
   ReturnType<JobCreateCoordinatorPorts["signedRequestPreparer"]["sign"]>
 >;
-type JobCreateObservationRun = ReturnType<
-  JobCreateCoordinatorPorts["observationRequests"]["begin"]
+type JobCreateReadRun = ReturnType<
+  JobCreateCoordinatorPorts["readRequests"]["begin"]
 >;
 type JobCreateReadSignedRequest = Awaited<
   ReturnType<JobCreateCoordinatorPorts["readRequestPreparer"]["sign"]>
@@ -104,19 +104,13 @@ function checkJobCreatePorts(ports: JobCreateCoordinatorPorts): void {
   void checkJobCreateSignedRequest;
   void ports.controller.beginSigning;
   void ports.controller.recordSettled;
-  const observationRun: JobCreateObservationRun = ports.observationRequests.begin();
-  const observationOwner: "job-create-observation" = observationRun.owner;
-  void observationOwner;
-  void ports.observationRequests.cancelCurrent;
-  void ports.observationRequests.executeRead;
+  const readRun: JobCreateReadRun = ports.readRequests.begin();
+  const readOwner: "job-create-read" = readRun.owner;
+  void readOwner;
+  void ports.readRequests.executeRead;
   void checkJobCreateReadSignedRequest;
   void ports.readRequestPreparer.sign;
   void ports.runJobRead;
-  void ports.controller.observationDecision;
-  void ports.controller.beginObservation;
-  void ports.controller.ownsObservation;
-  void ports.controller.recordObservationFailure;
-  void ports.controller.recordObservationSuccess;
   void ports.signedRequests.publishHandoff;
   void ports.signedRequestPreparer.sign;
 

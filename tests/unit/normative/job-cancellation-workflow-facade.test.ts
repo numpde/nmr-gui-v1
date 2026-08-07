@@ -4,7 +4,7 @@ import * as controller from "../../../src/features/workspace/job-cancellation-co
 import * as workflow from "../../../src/features/workspace/job-cancellation-workflow";
 
 const WORKFLOW_FUNCTIONS = [
-  "acceptCancelledJobWithoutReceipt",
+  "acceptObservedJobCancellation",
   "beginJobCancellationConfirmation",
   "cancelJobCancellationPreparation",
   "clearJobCancellationFeedbackOutsideScope",
