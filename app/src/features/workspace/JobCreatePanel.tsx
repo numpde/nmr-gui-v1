@@ -45,8 +45,12 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
     const previous = previousTag.current;
     previousTag.current = mode.kind;
     if (!focusOwned.current) return;
-    if (mode.kind === "editing" && previous === "committed") {
-      editingRef.current?.focus();
+    if (mode.kind === "editing") {
+      if (previous === "committed") {
+        editingRef.current?.focus();
+      } else if (previous === "signing") {
+        nextActionRef.current?.focus();
+      }
       return;
     }
     if (mode.kind === "awaiting-confirmation") {
