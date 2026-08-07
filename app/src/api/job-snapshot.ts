@@ -17,9 +17,16 @@ import {
   isSha256Fingerprint,
   type Sha256Fingerprint
 } from "./sha256-fingerprint";
+import {
+  CANCELLED_JOB_STATE,
+  classifyJobStateObservation,
+  isJobState,
+  jobStateIsCancelled,
+  type JobState
+} from "./job-state";
 
 export type JobSnapshot = Readonly<{
-  actorRef: PrincipalRef;
+  submitterRef: PrincipalRef;
   analysisKindRef: AnalysisKindRef;
   createdAt: string;
   description: JobDescription;
@@ -28,15 +35,15 @@ export type JobSnapshot = Readonly<{
   projectRef: ProjectRef;
   requestFingerprint: Sha256Fingerprint;
   specificationFingerprint: Sha256Fingerprint;
-  state: "submitted" | "cancelled";
+  state: JobState;
 }>;
 
 export function parseJobSnapshot(value: unknown): JobSnapshot | undefined {
   if (
     !isRecord(value) ||
     !hasExactKeys(value, JOB_SNAPSHOT_KEYS) ||
-    (value.state !== "submitted" && value.state !== "cancelled") ||
-    !isPrincipalRef(value.actor_ref) ||
+    !isJobState(value.state) ||
+    !isPrincipalRef(value.submitter_ref) ||
     !isAnalysisKindRef(value.analysis_kind_ref) ||
     !isJobDescription(value.description) ||
     !isJobRef(value.job_ref) ||
@@ -49,7 +56,7 @@ export function parseJobSnapshot(value: unknown): JobSnapshot | undefined {
     return undefined;
   }
   return Object.freeze({
-    actorRef: value.actor_ref,
+    submitterRef: value.submitter_ref,
     analysisKindRef: value.analysis_kind_ref,
     createdAt: value.created_at,
     description: value.description,
@@ -64,16 +71,16 @@ export function parseJobSnapshot(value: unknown): JobSnapshot | undefined {
 
 /** Project a Job into its terminal state without weakening snapshot immutability. */
 export function cancelledJobSnapshot(job: JobSnapshot): JobSnapshot {
-  return job.state === "cancelled"
+  return jobStateIsCancelled(job.state)
     ? job
-    : Object.freeze({ ...job, state: "cancelled" });
+    : Object.freeze({ ...job, state: CANCELLED_JOB_STATE });
 }
 
 export function sameJobSnapshotIdentity(
   left: JobSnapshot,
   right: JobSnapshot
 ): boolean {
-  return left.actorRef === right.actorRef &&
+  return left.submitterRef === right.submitterRef &&
     left.analysisKindRef === right.analysisKindRef &&
     left.createdAt === right.createdAt &&
     left.jobRef === right.jobRef &&
@@ -90,9 +97,7 @@ function classifyJobSnapshotObservation(
   observed: JobSnapshot
 ): JobSnapshotObservation {
   if (!sameJobSnapshotIdentity(known, observed)) return "identity-conflict";
-  return known.state === "cancelled" && observed.state === "submitted"
-    ? "stale"
-    : "current";
+  return classifyJobStateObservation(known.state, observed.state);
 }
 
 /** Admit a mutation receipt only when it proves a current Job snapshot. */

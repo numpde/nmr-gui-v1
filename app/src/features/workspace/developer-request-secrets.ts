@@ -32,7 +32,6 @@ export function jobCreateRenderSecrets(
   attempt: PreparedJobCreateAttempt
 ): readonly string[] {
   const highSignal = [
-    attempt.draft.identity.jobRef,
     attempt.draft.identity.operationRef,
     attempt.projectRef,
     attempt.draft.analysisKindRef

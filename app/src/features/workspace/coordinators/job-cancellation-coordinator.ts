@@ -4,7 +4,6 @@ import {
   type JobCancellationResult,
   type SignedJobCancellationRequest
 } from "../../../api/job-cancellation";
-import type { JobRef } from "../../../api/job-ref";
 import type { Rfc9421SignedRequest } from "../../../auth/rfc9421-signing";
 import type { ImportedSigningCredential } from "../../../auth/client-signing-credential";
 import { RequestInputError } from "../../../api/request-input-error";
@@ -62,9 +61,9 @@ type UnconfirmedCancellation = Extract<
 export type JobCancellationConsequence =
   | Readonly<{ kind: "none" }>
   | Readonly<{
-      kind: "mark-job-cancelled";
+      kind: "merge-job-snapshot";
       scope: ProjectRequestScope;
-      jobRef: JobRef;
+      snapshot: import("../../../api/job-snapshot").JobSnapshot;
     }>;
 
 export type JobCancellationCoordinator = Readonly<{
@@ -212,7 +211,7 @@ export function createJobCancellationCoordinator(
         result = await runJobCancellation({
           signedRequest,
           expectedApiOrigin: preparing.apiOrigin,
-          expectedActorRef: preparing.actorRef,
+          expectedJob: preparing.expectedJob,
           signal: request.lease.signal
         });
       } catch {
@@ -236,9 +235,9 @@ export function createJobCancellationCoordinator(
       }
       return settled.status === "committed"
         ? Object.freeze({
-            kind: "mark-job-cancelled" as const,
+            kind: "merge-job-snapshot" as const,
             scope: jobCancellationProjectScope(settled),
-            jobRef: settled.response.jobRef
+            snapshot: settled.response.job
           })
         : NO_CONSEQUENCE;
     } finally {

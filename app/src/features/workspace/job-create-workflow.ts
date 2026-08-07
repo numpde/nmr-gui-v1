@@ -1,17 +1,13 @@
-import { parseJobCreateBody } from "../../api/contract";
 import type { JobSpecification } from "../../api/job-specification";
 import type { JobCreateResult, JobCreateSuccess } from "../../api/job-create";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import type { JobReadSuccess } from "../../api/job-read";
-import type { JobSnapshot } from "../../api/job-snapshot";
-import type { JobRef } from "../../api/job-ref";
 import type { OperationRef } from "../../api/operation-ref";
 import type { ProjectRef } from "../../api/project-ref";
 import type { PrincipalRef } from "../../api/principal-ref";
 import { problemSummary } from "../../api/problem-response";
 
 export type JobCreateIdentity = Readonly<{
-  jobRef: JobRef;
   operationRef: OperationRef;
 }>;
 
@@ -87,12 +83,6 @@ export type JobCreateWorkflow =
       retryIssue?: string;
     }
   | {
-      tag: "not-tracked";
-      attempt: PreparedJobCreateAttempt;
-      uncertainty: JobCreateUncertainty;
-      retryIssue?: string;
-    }
-  | {
       tag: "rejected";
       attempt: PreparedJobCreateAttempt;
       rejection: JobCreateRejection;
@@ -103,16 +93,6 @@ export type JobCreateWorkflow =
       attempt: PreparedJobCreateAttempt;
       httpStatus: 200 | 201;
       response: JobCreateSuccess;
-    }
-  | {
-      tag: "observed";
-      attempt: PreparedJobCreateAttempt;
-      snapshot: JobSnapshot;
-    }
-  | {
-      tag: "collision";
-      attempt: PreparedJobCreateAttempt;
-      snapshot: JobSnapshot;
     };
 
 type JobCreateRetryableWorkflow = Extract<
@@ -156,26 +136,25 @@ export type JobCreateSettledWorkflow = Extract<
 >;
 export type JobCreateScopeEditCandidate = Extract<
   JobCreateWorkflow,
-  { tag: "editing" | "rejected" | "committed" | "observed" }
+  { tag: "editing" | "rejected" | "committed" }
 >;
 
-export function committedJobCreateSnapshot(
-  workflow: Extract<JobCreateWorkflow, { tag: "committed" }>
-): JobSnapshot | undefined {
-  if (workflow.response.replayed) return undefined;
-  const request = parseJobCreateBody(workflow.attempt.body);
-  return Object.freeze({
-    actorRef: workflow.response.actorRef,
-    analysisKindRef: workflow.response.analysisKindRef,
-    createdAt: workflow.response.createdAt,
-    description: request.description,
-    jobRef: workflow.response.jobRef,
-    operationRef: workflow.response.operationRef,
-    projectRef: workflow.response.projectRef,
-    requestFingerprint: workflow.response.requestFingerprint,
-    specificationFingerprint: workflow.response.specificationFingerprint,
-    state: "submitted"
-  });
+/** Bind a current Job read to the immutable facts in a committed create receipt. */
+export function committedJobCreateMatchesRead(
+  workflow: Extract<JobCreateWorkflow, { tag: "committed" }>,
+  response: JobReadSuccess
+): boolean {
+  const receipt = workflow.response;
+  const job = response.job;
+  return job.submitterRef === receipt.submitterRef &&
+    job.analysisKindRef === receipt.analysisKindRef &&
+    job.createdAt === receipt.createdAt &&
+    job.jobRef === receipt.jobRef &&
+    job.operationRef === receipt.operationRef &&
+    job.projectRef === receipt.projectRef &&
+    job.requestFingerprint === receipt.requestFingerprint &&
+    job.specificationFingerprint === receipt.specificationFingerprint &&
+    response.specification === workflow.attempt.draft.specification;
 }
 
 export function createJobCreateWorkflow(
@@ -188,10 +167,7 @@ export function ensureJobCreateIdentity(
   workflow: JobCreateWorkflow,
   createIdentity: () => JobCreateIdentity
 ): JobCreateWorkflow {
-  if (workflow.tag !== "editing") {
-    return workflow;
-  }
-  if (workflow.draft.identity !== null) {
+  if (workflow.tag !== "editing" || workflow.draft.identity !== null) {
     return workflow;
   }
   return {
@@ -200,9 +176,7 @@ export function ensureJobCreateIdentity(
   };
 }
 
-export function jobCreateDraft(
-  workflow: JobCreateWorkflow
-): JobCreateDraft {
+export function jobCreateDraft(workflow: JobCreateWorkflow): JobCreateDraft {
   return workflow.tag === "editing" ? workflow.draft : workflow.attempt.draft;
 }
 
@@ -212,16 +186,9 @@ export function editJobCreateDraft(
   createIdentity: () => JobCreateIdentity
 ): JobCreateEditingWorkflow {
   if (workflow.tag === "editing") {
-    return {
-      tag: "editing",
-      draft: { ...workflow.draft, ...patch }
-    };
+    return { tag: "editing", draft: { ...workflow.draft, ...patch } };
   }
-  if (
-    workflow.tag === "rejected" ||
-    workflow.tag === "committed" ||
-    workflow.tag === "observed"
-  ) {
+  if (workflow.tag === "rejected" || workflow.tag === "committed") {
     return {
       tag: "editing",
       draft: {
@@ -238,7 +205,7 @@ export function startNewJobCreate(
   workflow: JobCreateWorkflow,
   nextIdentity: JobCreateIdentity
 ): JobCreateEditingWorkflow {
-  if (workflow.tag !== "committed" && workflow.tag !== "observed") {
+  if (workflow.tag !== "committed") {
     throw new Error(`Cannot start a new Job-create while ${workflow.tag}.`);
   }
   return {
@@ -254,18 +221,8 @@ export function resetJobCreateForCredentialChange(
   if (jobCreateLocksCredential(workflow)) {
     throw new Error(`Cannot change credential while ${workflow.tag}.`);
   }
-  if (
-    workflow.tag === "unconfirmed" ||
-    workflow.tag === "not-tracked" ||
-    workflow.tag === "collision"
-  ) {
-    return workflow;
-  }
-  if (
-    workflow.tag === "rejected" ||
-    workflow.tag === "committed" ||
-    workflow.tag === "observed"
-  ) {
+  if (workflow.tag === "unconfirmed") return workflow;
+  if (workflow.tag === "rejected" || workflow.tag === "committed") {
     return {
       tag: "editing",
       draft: {
@@ -276,20 +233,14 @@ export function resetJobCreateForCredentialChange(
     };
   }
   const draft = jobCreateDraft(workflow);
-  return {
-    tag: "editing",
-    draft: { ...draft, analysisKindRef: null }
-  };
+  return { tag: "editing", draft: { ...draft, analysisKindRef: null } };
 }
 
 export function resetJobCreateForOriginChange(
   workflow: JobCreateWorkflow,
   createIdentity: () => JobCreateIdentity
 ): JobCreateWorkflow {
-  if (
-    workflow.tag === "signing" &&
-    workflow.resume.tag === "unconfirmed"
-  ) {
+  if (workflow.tag === "signing" && workflow.resume.tag === "unconfirmed") {
     return {
       tag: "unconfirmed",
       attempt: workflow.attempt,
@@ -304,17 +255,10 @@ export function resetJobCreateForOriginChange(
         )
       : contextChanged(workflow.attempt);
   }
-  if (
-    workflow.tag === "unconfirmed" ||
-    workflow.tag === "not-tracked" ||
-    workflow.tag === "collision"
-  ) {
-    return workflow;
-  }
+  if (workflow.tag === "unconfirmed") return workflow;
   if (
     workflow.tag === "rejected" ||
     workflow.tag === "committed" ||
-    workflow.tag === "observed" ||
     (workflow.tag === "signing" && workflow.resume.tag === "rejected")
   ) {
     return {
@@ -327,10 +271,7 @@ export function resetJobCreateForOriginChange(
     };
   }
   const draft = jobCreateDraft(workflow);
-  return {
-    tag: "editing",
-    draft: { ...draft, analysisKindRef: null }
-  };
+  return { tag: "editing", draft: { ...draft, analysisKindRef: null } };
 }
 
 export function recordJobCreatePreparationFailure(
@@ -340,11 +281,7 @@ export function recordJobCreatePreparationFailure(
   if (workflow.tag !== "editing") {
     throw new Error(`Cannot record preparation failure while ${workflow.tag}.`);
   }
-  return {
-    tag: "editing",
-    draft: workflow.draft,
-    issue: message
-  };
+  return { tag: "editing", draft: workflow.draft, issue: message };
 }
 
 export function beginJobCreateSigning(
@@ -388,11 +325,7 @@ export function recordJobCreatePreHandoffFailure(
     throw new Error(`Cannot record signing failure while ${workflow.tag}.`);
   }
   if (workflow.resume.tag === "editing") {
-    return {
-      tag: "editing",
-      draft: workflow.attempt.draft,
-      issue: message
-    };
+    return { tag: "editing", draft: workflow.attempt.draft, issue: message };
   }
   if (workflow.resume.tag === "rejected") {
     return {
@@ -449,11 +382,7 @@ export function recordJobCreateResult(
         `The retry was not accepted (${rejection.httpStatus}): ${rejection.title}`
       );
     }
-    return {
-      tag: "rejected",
-      attempt: workflow.attempt,
-      rejection
-    };
+    return { tag: "rejected", attempt: workflow.attempt, rejection };
   }
   const message = result.cause === "unconfirmed-response"
     ? `${problemSummary(result.problem)} — ${result.message}`
@@ -496,10 +425,7 @@ export function stopWaitingForJobCreate(
     throw new Error(`Cannot stop waiting for Job-create while ${workflow.tag}.`);
   }
   if (workflow.resume.tag === "unconfirmed") {
-    return preservePriorUncertainty(
-      workflow,
-      "Stopped waiting for the retry."
-    );
+    return preservePriorUncertainty(workflow, "Stopped waiting for the retry.");
   }
   return {
     tag: "unconfirmed",
@@ -512,63 +438,6 @@ export function stopWaitingForJobCreate(
   };
 }
 
-export function stopTrackingJobCreate(
-  workflow: JobCreateWorkflow
-): JobCreateWorkflow {
-  if (workflow.tag !== "unconfirmed") {
-    throw new Error(`Cannot stop tracking Job-create while ${workflow.tag}.`);
-  }
-  return { ...workflow, tag: "not-tracked" };
-}
-
-export function resumeTrackingJobCreate(
-  workflow: JobCreateWorkflow
-): JobCreateWorkflow {
-  if (workflow.tag !== "not-tracked") {
-    throw new Error(`Cannot resume tracking Job-create while ${workflow.tag}.`);
-  }
-  return { ...workflow, tag: "unconfirmed" };
-}
-
-export function startDifferentJobCreate(
-  workflow: JobCreateWorkflow,
-  nextIdentity: JobCreateIdentity
-): JobCreateEditingWorkflow {
-  if (workflow.tag !== "not-tracked" && workflow.tag !== "collision") {
-    throw new Error(`Cannot replace Job-create while ${workflow.tag}.`);
-  }
-  return {
-    tag: "editing",
-    draft: { ...workflow.attempt.draft, identity: nextIdentity }
-  };
-}
-
-/** Resolve interrupted creation to a compatible current Job, not HTTP causality. */
-export function observeJobCreateFromRead(
-  workflow: JobCreateWorkflow,
-  response: JobReadSuccess
-): JobCreateWorkflow {
-  if (workflow.tag !== "unconfirmed" && workflow.tag !== "not-tracked") {
-    return workflow;
-  }
-  const { draft } = workflow.attempt;
-  const { job: snapshot, specification } = response;
-  if (
-    snapshot.jobRef !== draft.identity.jobRef &&
-    snapshot.operationRef !== draft.identity.operationRef
-  ) return workflow;
-  // Description is editable and request-fingerprint derivation is unpublished;
-  // neither can be used to reconcile the preserved request with a current Job.
-  return snapshot.jobRef === draft.identity.jobRef &&
-    snapshot.operationRef === draft.identity.operationRef &&
-    snapshot.actorRef === workflow.attempt.actorRef &&
-    snapshot.projectRef === workflow.attempt.projectRef &&
-    snapshot.analysisKindRef === draft.analysisKindRef &&
-    specification === draft.specification
-    ? { tag: "observed", attempt: workflow.attempt, snapshot }
-    : { tag: "collision", attempt: workflow.attempt, snapshot };
-}
-
 export function jobCreateCanEdit(workflow: JobCreateWorkflow): boolean {
   return workflow.tag === "editing" || workflow.tag === "rejected";
 }
@@ -576,30 +445,21 @@ export function jobCreateCanEdit(workflow: JobCreateWorkflow): boolean {
 export function jobCreateCanChangeScope(
   workflow: JobCreateWorkflow
 ): workflow is JobCreateScopeEditCandidate {
-  return (
-    workflow.tag === "editing" ||
+  return workflow.tag === "editing" ||
     workflow.tag === "rejected" ||
-    workflow.tag === "committed" ||
-    workflow.tag === "observed"
-  );
+    workflow.tag === "committed";
 }
 
 export function jobCreateLocksCredential(workflow: JobCreateWorkflow): boolean {
-  return (
-    workflow.tag === "signing" ||
-    workflow.tag === "awaiting-confirmation"
-  );
+  return workflow.tag === "signing" || workflow.tag === "awaiting-confirmation";
 }
 
 export function jobCreateHasTabLocalRecovery(
   workflow: JobCreateWorkflow
 ): boolean {
-  return (
-    workflow.tag === "awaiting-confirmation" ||
+  return workflow.tag === "awaiting-confirmation" ||
     workflow.tag === "unconfirmed" ||
-    workflow.tag === "not-tracked" ||
-    (workflow.tag === "signing" && workflow.resume.tag === "unconfirmed")
-  );
+    (workflow.tag === "signing" && workflow.resume.tag === "unconfirmed");
 }
 
 export function jobCreateRetryDecision(
@@ -635,7 +495,7 @@ export function jobCreateRetryBlockedMessage(
   switch (decision.reason) {
     case "api-origin":
       return attemptOrigin === undefined
-        ? "This preserved submission has invalid API-origin information. Start a different submission."
+        ? "This preserved submission has invalid API-origin information. Start a new submission."
         : `This submission targets a different API origin. Restore ${attemptOrigin} to retry the preserved submission.`;
     case "actor":
       return `This submission was signed as ${workflow.attempt.actorRef}. Import a credential for that principal to retry the preserved submission.`;
@@ -661,12 +521,8 @@ export function jobCreateMessage(
   workflow: JobCreateEditingWorkflow
 ): string | undefined;
 export function jobCreateMessage(workflow: JobCreateNonEditingWorkflow): string;
-export function jobCreateMessage(
-  workflow: JobCreateWorkflow
-): string | undefined;
-export function jobCreateMessage(
-  workflow: JobCreateWorkflow
-): string | undefined {
+export function jobCreateMessage(workflow: JobCreateWorkflow): string | undefined;
+export function jobCreateMessage(workflow: JobCreateWorkflow): string | undefined {
   switch (workflow.tag) {
     case "editing":
       return workflow.issue;
@@ -680,19 +536,11 @@ export function jobCreateMessage(
       return workflow.retryIssue === undefined
         ? workflow.uncertainty.message
         : `${workflow.retryIssue} The earlier submission is still unconfirmed.`;
-    case "not-tracked":
-      return "Automatic recovery is paused. The Job may still have been created.";
     case "rejected":
-      return (
-        workflow.retryIssue ??
-        `Not accepted (${workflow.rejection.httpStatus}): ${workflow.rejection.title}`
-      );
+      return workflow.retryIssue ??
+        `Not accepted (${workflow.rejection.httpStatus}): ${workflow.rejection.title}`;
     case "committed":
       return `${workflow.response.replayed ? "Already submitted" : "Submitted"} (${workflow.httpStatus}): ${workflow.response.jobRef}`;
-    case "observed":
-      return "The create response was lost, but a matching Job exists.";
-    case "collision":
-      return `A different Job uses ${workflow.snapshot.jobRef}. Start a new submission.`;
   }
 }
 
@@ -700,18 +548,13 @@ export function sameJobCreateDraft(
   left: JobCreateDraft,
   right: JobCreateDraft
 ): boolean {
-  return (
-    left.identity?.jobRef === right.identity?.jobRef &&
-    left.identity?.operationRef === right.identity?.operationRef &&
+  return left.identity?.operationRef === right.identity?.operationRef &&
     left.analysisKindRef === right.analysisKindRef &&
     left.description === right.description &&
-    left.specification === right.specification
-  );
+    left.specification === right.specification;
 }
 
-function contextChanged(
-  attempt: PreparedJobCreateAttempt
-): JobCreateWorkflow {
+function contextChanged(attempt: PreparedJobCreateAttempt): JobCreateWorkflow {
   return {
     tag: "unconfirmed",
     attempt,

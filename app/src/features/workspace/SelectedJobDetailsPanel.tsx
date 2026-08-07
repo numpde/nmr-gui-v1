@@ -279,7 +279,7 @@ function SelectedJobDescriptionEditor({
         },
         { label: "Project", value: selected.facts.projectRef },
         { label: "Analysis kind", value: selected.facts.analysisKindRef },
-        { label: "Actor", value: selected.facts.actorRef },
+        { label: "Submitter", value: selected.facts.submitterRef },
         { label: "Operation", value: selected.facts.operationRef },
         { label: "Request fingerprint", value: selected.facts.requestFingerprint },
         {

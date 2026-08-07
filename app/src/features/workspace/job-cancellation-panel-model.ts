@@ -1,9 +1,7 @@
 import type { JobRef } from "../../api/job-ref";
-import type {
-  JobCancellationOperationRef
-} from "../../api/job-cancellation-operation-ref";
 import type { PrincipalRef } from "../../api/principal-ref";
 import type { ProjectRef } from "../../api/project-ref";
+import { jobStateCanBeCancelled } from "../../api/job-state";
 import {
   jobCancellationActorMatches,
   jobCancellationAttempt,
@@ -15,6 +13,7 @@ import {
   type JobCancellationState
 } from "./job-cancellation-state";
 import type { SelectedJobState } from "./selected-job-state";
+import { stateLabel } from "./state-display";
 
 export type JobCancellationPanelModelInput = Readonly<{
   selectedJob: SelectedJobState;
@@ -31,17 +30,10 @@ export type JobCancellationPanelModelInput = Readonly<{
 export type SelectedJobCancellationActionView =
   | Readonly<{ kind: "hidden" }>
   | Readonly<{ kind: "empty" }>
-  | Readonly<{
-      kind: "conflicted";
-      alertMessage: string;
-      statusMessage: string;
-    }>
+  | Readonly<{ kind: "conflicted"; alertMessage: string; statusMessage: string }>
   | Readonly<{ kind: "begin" }>
   | Readonly<{ kind: "retained"; message: string }>
-  | Readonly<{
-      kind: "blocked-by-attempt";
-      relatedJobRef: JobRef;
-    }>
+  | Readonly<{ kind: "blocked-by-attempt"; relatedJobRef: JobRef }>
   | Readonly<{ kind: "blocked-by-credential-import"; message: string }>;
 
 export type JobCancellationRetryBlockView =
@@ -52,13 +44,10 @@ export type JobCancellationRetryBlockView =
   | Readonly<{ kind: "credential-not-ready" }>;
 
 export type JobCancellationRetryView =
-  | Readonly<{
-      kind: "ready";
-      label: "Retry same cancellation" | "Retry to recover receipt";
-    }>
+  | Readonly<{ kind: "ready"; label: "Retry same cancellation" }>
   | Readonly<{
       kind: "blocked";
-      label: "Retry same cancellation" | "Retry to recover receipt";
+      label: "Retry same cancellation";
       reason: JobCancellationRetryBlockView;
     }>;
 
@@ -69,14 +58,6 @@ export type JobCancellationResumeView =
       restoreApiOrigin: string | null;
       restoreActorRef: PrincipalRef | null;
     }>;
-
-export type JobCancellationReceiptView = Readonly<{
-  actorRef: PrincipalRef;
-  operationRef: JobCancellationOperationRef;
-  requestFingerprint: string;
-  cancelledAt: string;
-  httpStatus: 200 | 201;
-}>;
 
 export type JobCancellationAttemptView =
   | Readonly<{ kind: "idle" }>
@@ -97,14 +78,13 @@ export type JobCancellationAttemptView =
       retry: JobCancellationRetryView;
       secondary:
         | Readonly<{ kind: "pause" }>
-        | Readonly<{
-            kind: "discard-receipt";
-            help: string;
-          }>;
+        | Readonly<{ kind: "accept-observed"; help: string }>;
     }>
   | Readonly<{
       kind: "committed";
-      receipt: JobCancellationReceiptView;
+      jobRef: JobRef;
+      state: string;
+      httpStatus: 200;
     }>
   | Readonly<{
       kind: "not-tracked";
@@ -145,7 +125,7 @@ function selectedActionView({
   }
   if (beginAvailable) return Object.freeze({ kind: "begin" });
   if (
-    selectedJob.snapshot.state === "submitted" &&
+    jobStateCanBeCancelled(selectedJob.snapshot.state) &&
     selectedJob.observation !== "current"
   ) {
     return Object.freeze({
@@ -155,7 +135,7 @@ function selectedActionView({
   }
   const attempt = jobCancellationAttempt(state);
   if (
-    selectedJob.snapshot.state === "submitted" &&
+    jobStateCanBeCancelled(selectedJob.snapshot.state) &&
     attempt !== undefined &&
     !jobCancellationCanBeginConfirmation(state)
   ) {
@@ -170,7 +150,7 @@ function selectedActionView({
           relatedJobRef: attempt.jobRef
         });
   }
-  if (selectedJob.snapshot.state === "submitted" && credentialImportOpen) {
+  if (jobStateCanBeCancelled(selectedJob.snapshot.state) && credentialImportOpen) {
     return Object.freeze({
       kind: "blocked-by-credential-import",
       message:
@@ -208,36 +188,29 @@ function cancellationView(
     case "running":
       return Object.freeze({ kind: "running", message: "Cancelling job." });
     case "unconfirmed": {
-      const receiptMissing = input.observation !== undefined &&
+      const observedCancelled = input.observation !== undefined &&
         jobCancellationLifecycleIsCancelled(state, input.observation);
-      const label = receiptMissing
-        ? "Retry to recover receipt"
-        : "Retry same cancellation";
       return Object.freeze({
         kind: "unconfirmed",
-        message: receiptMissing
-          ? "The API reports this Job as cancelled, but no valid cancellation receipt is available. Retry the same cancellation to recover a receipt, or discard receipt recovery."
+        message: observedCancelled
+          ? "A current Job observation confirms cancellation. Accept that state or retry the same cancellation if an authoritative response is still wanted."
           : state.message,
-        retry: retryView(label, input.retryBlock, state),
-        secondary: receiptMissing
+        retry: retryView(input.retryBlock, state),
+        secondary: observedCancelled
           ? Object.freeze({
-              kind: "discard-receipt",
+              kind: "accept-observed" as const,
               help:
-                "Discarding recovery clears the saved attempt. The Job remains cancelled."
+                "Accepting the observation clears the saved retry attempt. The Job remains cancelled."
             })
-          : Object.freeze({ kind: "pause" })
+          : Object.freeze({ kind: "pause" as const })
       });
     }
     case "committed":
       return Object.freeze({
         kind: "committed",
-        receipt: Object.freeze({
-          actorRef: state.response.actorRef,
-          operationRef: state.response.operationRef,
-          requestFingerprint: state.response.requestFingerprint,
-          cancelledAt: state.response.cancelledAt,
-          httpStatus: state.httpStatus
-        })
+        jobRef: state.response.job.jobRef,
+        state: stateLabel(state.response.job.state),
+        httpStatus: state.httpStatus
       });
     case "not-tracked": {
       const restoreApiOrigin = state.apiOrigin === input.currentApiOrigin
@@ -269,10 +242,10 @@ function cancellationView(
 }
 
 function retryView(
-  label: "Retry same cancellation" | "Retry to recover receipt",
   block: JobCancellationRetryBlock | null,
   state: Extract<JobCancellationState, { status: "unconfirmed" }>
 ): JobCancellationRetryView {
+  const label = "Retry same cancellation" as const;
   if (block === null) return Object.freeze({ kind: "ready", label });
   const reason: JobCancellationRetryBlockView = block === "api-origin"
     ? Object.freeze({ kind: "api-origin", origin: state.apiOrigin })

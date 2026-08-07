@@ -1,11 +1,15 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
-import { JOB_CREATE_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import {
+  JOB_CREATE_RESPONSE_SCHEMA_ID,
+  JOB_READ_RESPONSE_SCHEMA_ID
+} from "../../../src/api/contract";
 import type {
   JobCreateResult,
   SignedJobCreateRequest
 } from "../../../src/api/job-create";
+import type { JobReadResult } from "../../../src/api/job-read";
 import { requireJobDescription } from "../../../src/api/job-description";
 import { requireJobRef } from "../../../src/api/job-ref";
 import { requireOperationRef } from "../../../src/api/operation-ref";
@@ -100,7 +104,7 @@ function committedResult(
     httpStatus,
     response: {
       schemaId: JOB_CREATE_RESPONSE_SCHEMA_ID,
-      actorRef: attempt.actorRef,
+      submitterRef: attempt.actorRef,
       analysisKindRef: attempt.draft.analysisKindRef,
       createdAt: "2026-08-03T00:00:00Z",
       jobRef: attempt.draft.identity.jobRef,
@@ -134,9 +138,23 @@ function signedContext(
   } as unknown as Rfc9421SignedRequest<"POST", string>;
 }
 
+
+function signedGetContext(
+  input: Parameters<SignedRequestPreparer["get"]>[0]
+): Rfc9421SignedRequest<"GET", undefined> {
+  return {
+    method: "GET",
+    url: input.url,
+    headers: {
+      "Signature-Input": "[signed]",
+      Signature: "[signed]"
+    }
+  } as unknown as Rfc9421SignedRequest<"GET", undefined>;
+}
+
 function requestPreparer() {
   return {
-    get: vi.fn(),
+    get: vi.fn(async (input) => signedGetContext(input)),
     put: vi.fn(),
     json: vi.fn(async (input) => signedContext(input))
   } as unknown as SignedRequestPreparer & {
@@ -201,9 +219,57 @@ function retryController(
   });
 }
 
+function committedController(): JobCreateController {
+  const attempt = preparedAttempt();
+  const result = committedResult(attempt);
+  return createJobCreateController({
+    workflow: {
+      tag: "committed",
+      attempt,
+      httpStatus: result.httpStatus,
+      response: result.response
+    },
+    observation: { status: "idle" }
+  });
+}
+
+function matchingCommittedRead(
+  controller: JobCreateController
+): Extract<JobReadResult, { status: "success" }> {
+  const workflow = controller.read().workflow;
+  if (workflow.tag !== "committed") {
+    throw new Error("Expected committed Job-create workflow.");
+  }
+  const receipt = workflow.response;
+  return {
+    status: "success",
+    httpStatus: 200,
+    response: {
+      schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
+      job: {
+        submitterRef: receipt.submitterRef,
+        analysisKindRef: receipt.analysisKindRef,
+        createdAt: receipt.createdAt,
+        description: requireJobDescription("current description", "Current"),
+        jobRef: receipt.jobRef,
+        operationRef: receipt.operationRef,
+        projectRef: receipt.projectRef,
+        requestFingerprint: receipt.requestFingerprint,
+        specificationFingerprint: receipt.specificationFingerprint,
+        state: "submitted"
+      },
+      specification: workflow.attempt.draft.specification
+    }
+  };
+}
+
 function setup(
   controller: JobCreateController = editingController(),
-  preparer = requestPreparer()
+  preparer = requestPreparer(),
+  options: Readonly<{
+    runJobRead?: (request: unknown) => Promise<JobReadResult>;
+    applyCommittedJobSelection?: ReturnType<typeof vi.fn>;
+  }> = {}
 ) {
   const runtime = createSignedRequestRuntime(() => "2026-08-03T00:00:00Z");
   const release = vi.fn(runtime.release);
@@ -231,6 +297,11 @@ function setup(
     }
     return committedResult(workflow.attempt);
   });
+  const runJobRead = vi.fn(options.runJobRead ?? (async () => {
+    throw new Error("unused Job-read runner");
+  }));
+  const applyCommittedJobSelection =
+    options.applyCommittedJobSelection ?? vi.fn();
   const armTabLocalRecovery = vi.fn();
   let currentCredential: AdmittedSigningCredential | null = credential;
   let credentialRevision = 1;
@@ -251,13 +322,11 @@ function setup(
         expectedApiOrigin: input.expectedApiOrigin
       })
     },
-    observationRequestPreparer: {
+    readRequestPreparer: {
       sign: (input) => preparer.get(input)
     },
     runJobCreate,
-    runJobRead: vi.fn(async () => {
-      throw new Error("unused observation runner");
-    }),
+    runJobRead,
     armTabLocalRecovery,
     readCredentialAuthority: () => ({
       credential: currentCredential,
@@ -269,7 +338,8 @@ function setup(
     credentialIsUsable: (candidate, origin) =>
       candidate !== null && origin.startsWith("https://"),
     analysisKindIsAdmitted: () => analysisKindAdmitted,
-    applyObservedJobSelection: vi.fn()
+    applyObservedJobSelection: vi.fn(),
+    applyCommittedJobSelection
   });
   const admission = (): AdmittedInitialJobCreate => {
     const workflow = controller.read().workflow;
@@ -294,6 +364,8 @@ function setup(
     publishSettlement,
     preparer,
     runJobCreate,
+    runJobRead,
+    applyCommittedJobSelection,
     armTabLocalRecovery,
     admission,
     setCredential(next: AdmittedSigningCredential | null, revision: number) {
@@ -342,6 +414,55 @@ describe("Job-create coordinator", () => {
     expect(test.runtime.readHistory()).toEqual([]);
     expect(test.release).not.toHaveBeenCalled();
     expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("reads and binds a committed receipt before selecting its Job", async () => {
+    const controller = committedController();
+    const read = matchingCommittedRead(controller);
+    const applyCommittedJobSelection = vi.fn();
+    const test = setup(controller, requestPreparer(), {
+      runJobRead: async () => read,
+      applyCommittedJobSelection
+    });
+    const candidate = controller.read().workflow;
+    if (candidate.tag !== "committed") {
+      throw new Error("Expected committed Job-create workflow.");
+    }
+
+    expect(test.coordinator.openCommitted(candidate)).toBe(true);
+    await vi.waitFor(() => expect(test.runJobRead).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(applyCommittedJobSelection).toHaveBeenCalledWith(
+      candidate,
+      read.response
+    ));
+    expect(test.runtime.readHistory()[0]?.snapshot.owner)
+      .toBe("job-create-observation");
+    expect(test.preparer.get).toHaveBeenCalledWith(expect.objectContaining({
+      url: `https://api.example.test/v1/jobs/${candidate.response.jobRef}`
+    }));
+
+    const conflicting = {
+      ...read,
+      response: {
+        ...read.response,
+        job: {
+          ...read.response.job,
+          submitterRef: requirePrincipalRef("other submitter", "principal:other")
+        }
+      }
+    } satisfies JobReadResult;
+    const conflictApply = vi.fn();
+    const conflict = setup(committedController(), requestPreparer(), {
+      runJobRead: async () => conflicting,
+      applyCommittedJobSelection: conflictApply
+    });
+    const conflictCandidate = conflict.controller.read().workflow;
+    if (conflictCandidate.tag !== "committed") {
+      throw new Error("Expected committed Job-create workflow.");
+    }
+    expect(conflict.coordinator.openCommitted(conflictCandidate)).toBe(true);
+    await vi.waitFor(() => expect(conflict.runJobRead).toHaveBeenCalledOnce());
+    expect(conflictApply).not.toHaveBeenCalled();
   });
 
   it("records invalid initial preparation without allocating a request or evidence", async () => {

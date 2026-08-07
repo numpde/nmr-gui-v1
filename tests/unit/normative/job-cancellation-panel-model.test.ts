@@ -46,7 +46,7 @@ function selected(
   observation: "current" | "retained" | "conflicted" = "current"
 ) {
   const current = selectJobSnapshot(SCOPE, {
-    actorRef: ACTOR,
+    submitterRef: ACTOR,
     analysisKindRef: analysisKindRef("nmr"),
     createdAt: "2026-08-02T10:00:00Z",
     description: requireJobDescription("test description", "Description"),

@@ -1,5 +1,5 @@
 export {
-  acceptCancelledJobWithoutReceipt,
+  acceptObservedJobCancellation,
   beginJobCancellationConfirmation,
   cancelJobCancellationPreparation,
   clearJobCancellationFeedbackOutsideScope,
