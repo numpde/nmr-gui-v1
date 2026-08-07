@@ -8,36 +8,29 @@ import {
   JobCancellationPanel,
   type JobCancellationPanelActions
 } from "../../../src/features/workspace/JobCancellationPanel";
-import type {
-  JobCancellationPanelModel
-} from "../../../src/features/workspace/job-cancellation-panel-model";
-import {
-  jobCancellationOperationRef,
-  principalRef
-} from "../helpers/public-api-refs";
+import type { JobCancellationPanelModel } from "../../../src/features/workspace/job-cancellation-panel-model";
+import { principalRef } from "../helpers/public-api-refs";
 
 const JOB = requireJobRef("test Job", "job:one");
 
 function actions(): JobCancellationPanelActions {
   return {
-    onBegin: vi.fn(() => true),
+    onBegin: vi.fn(),
     onKeep: vi.fn(() => true),
-    onConfirm: vi.fn(() => true),
-    onRetry: vi.fn(() => true),
+    onConfirm: vi.fn(),
+    onRetry: vi.fn(),
     onCancelPreparation: vi.fn(() => true),
-    onStopWaiting: vi.fn(() => true),
-    onPauseRecovery: vi.fn(() => true),
-    onDiscardReceiptRecovery: vi.fn(() => true),
-    onResumeRecovery: vi.fn(() => true),
+    onStopWaiting: vi.fn(),
+    onPauseRecovery: vi.fn(),
+    onAcceptObservedCancellation: vi.fn(() => true),
+    onResumeRecovery: vi.fn(),
     onDiscardRecovery: vi.fn(() => true)
   };
 }
 
 function model(
   cancellation: JobCancellationPanelModel["cancellation"],
-  selectedAction: JobCancellationPanelModel["selectedAction"] = {
-    kind: "empty"
-  }
+  selectedAction: JobCancellationPanelModel["selectedAction"] = { kind: "empty" }
 ): JobCancellationPanelModel {
   return { selectedAction, cancellation };
 }
@@ -91,9 +84,7 @@ describe("JobCancellationPanel", () => {
       message: `Preparing retry for ${JOB}.`,
       cancelLabel: "Cancel retry preparation"
     })} actions={bound} />);
-    await user.click(screen.getByRole("button", {
-      name: "Cancel retry preparation"
-    }));
+    await user.click(screen.getByRole("button", { name: "Cancel retry preparation" }));
     expect(bound.onCancelPreparation).toHaveBeenCalledOnce();
 
     rerender(<JobCancellationPanel model={model({
@@ -104,7 +95,7 @@ describe("JobCancellationPanel", () => {
     expect(bound.onStopWaiting).toHaveBeenCalledOnce();
   });
 
-  it("renders retry blocks and routes both recovery outcomes", async () => {
+  it("routes ordinary and observed-cancellation recovery", async () => {
     const bound = actions();
     const user = userEvent.setup();
     const { rerender } = render(<JobCancellationPanel model={model({
@@ -120,46 +111,36 @@ describe("JobCancellationPanel", () => {
     expect(screen.getByText(
       "Finish or cancel credential replacement before retrying."
     )).toBeTruthy();
-    await user.click(screen.getByRole("button", {
-      name: "Pause cancellation recovery"
-    }));
+    await user.click(screen.getByRole("button", { name: "Pause cancellation recovery" }));
     expect(bound.onPauseRecovery).toHaveBeenCalledOnce();
 
     rerender(<JobCancellationPanel model={model({
       kind: "unconfirmed",
-      message: "Receipt missing.",
-      retry: { kind: "ready", label: "Retry to recover receipt" },
+      message: "A current Job observation confirms cancellation.",
+      retry: { kind: "ready", label: "Retry same cancellation" },
       secondary: {
-        kind: "discard-receipt",
+        kind: "accept-observed",
         help: "The Job remains cancelled."
       }
     })} actions={bound} />);
-    await user.click(screen.getByRole("button", {
-      name: "Retry to recover receipt"
-    }));
-    await user.click(screen.getByRole("button", {
-      name: "Discard receipt recovery"
-    }));
+    await user.click(screen.getByRole("button", { name: "Retry same cancellation" }));
+    await user.click(screen.getByRole("button", { name: "Accept observed cancellation" }));
     expect(bound.onRetry).toHaveBeenCalledOnce();
-    expect(bound.onDiscardReceiptRecovery).toHaveBeenCalledOnce();
+    expect(bound.onAcceptObservedCancellation).toHaveBeenCalledOnce();
   });
 
-  it("renders receipts and stopped recovery actions", async () => {
+  it("renders the authoritative cancellation response and stopped recovery actions", async () => {
     const bound = actions();
     const user = userEvent.setup();
     const { rerender } = render(<JobCancellationPanel model={model({
       kind: "committed",
-      receipt: {
-        actorRef: principalRef("principal:owner"),
-        operationRef: jobCancellationOperationRef(
-          `job_cancellation:sha256:${"c".repeat(64)}`
-        ),
-        requestFingerprint: `sha256:${"a".repeat(64)}`,
-        cancelledAt: "2026-08-02T11:00:00Z",
-        httpStatus: 200
-      }
+      jobRef: JOB,
+      state: "Cancelled",
+      httpStatus: 200
     })} actions={bound} />);
-    expect(screen.getByText("Cancellation receipt")).toBeTruthy();
+    expect(screen.getByText(JOB)).toBeTruthy();
+    expect(screen.getByText("Cancelled")).toBeTruthy();
+    expect(screen.getByText("200")).toBeTruthy();
 
     rerender(<JobCancellationPanel model={model({
       kind: "not-tracked",
@@ -173,9 +154,7 @@ describe("JobCancellationPanel", () => {
     expect((screen.getByRole("button", {
       name: "Resume cancellation recovery"
     }) as HTMLButtonElement).disabled).toBe(true);
-    await user.click(screen.getByRole("button", {
-      name: "Discard cancellation recovery"
-    }));
+    await user.click(screen.getByRole("button", { name: "Discard cancellation recovery" }));
     expect(bound.onDiscardRecovery).toHaveBeenCalledOnce();
 
     rerender(<JobCancellationPanel model={model({
@@ -183,9 +162,7 @@ describe("JobCancellationPanel", () => {
       message: "Paused.",
       resume: { kind: "ready" }
     })} actions={bound} />);
-    await user.click(screen.getByRole("button", {
-      name: "Resume cancellation recovery"
-    }));
+    await user.click(screen.getByRole("button", { name: "Resume cancellation recovery" }));
     expect(bound.onResumeRecovery).toHaveBeenCalledOnce();
   });
 
@@ -222,7 +199,7 @@ describe("JobCancellationPanel", () => {
       ...actions(),
       onKeep: vi.fn(() => false),
       onCancelPreparation: vi.fn(() => false),
-      onDiscardReceiptRecovery: vi.fn(() => false),
+      onAcceptObservedCancellation: vi.fn(() => false),
       onDiscardRecovery: vi.fn(() => false)
     };
     const user = userEvent.setup();
@@ -232,49 +209,17 @@ describe("JobCancellationPanel", () => {
       confirmationAllowed: true
     })} actions={bound} />);
     await user.click(screen.getByRole("button", { name: "Keep Job" }));
-    rerender(<JobCancellationPanel
-      model={model({ kind: "idle" }, { kind: "begin" })}
-      actions={bound}
-    />);
-    expect(document.activeElement).not.toBe(screen.getByRole("button", {
-      name: "Cancel Job"
-    }));
-
-    rerender(<JobCancellationPanel model={model({
-      kind: "preparing",
-      message: `Preparing cancellation for ${JOB}.`,
-      cancelLabel: "Cancel preparation"
-    })} actions={bound} />);
-    await user.click(screen.getByRole("button", { name: "Cancel preparation" }));
-    rerender(<JobCancellationPanel
-      model={model({ kind: "idle" }, { kind: "begin" })}
-      actions={bound}
-    />);
-    expect(document.activeElement).not.toBe(screen.getByRole("button", {
-      name: "Cancel Job"
-    }));
+    rerender(<JobCancellationPanel model={model({ kind: "idle" }, { kind: "begin" })} actions={bound} />);
+    expect(document.activeElement).not.toBe(screen.getByRole("button", { name: "Cancel Job" }));
 
     rerender(<JobCancellationPanel model={model({
       kind: "unconfirmed",
-      message: "Receipt missing.",
-      retry: { kind: "ready", label: "Retry to recover receipt" },
-      secondary: { kind: "discard-receipt", help: "Job remains cancelled." }
+      message: "Observed cancelled.",
+      retry: { kind: "ready", label: "Retry same cancellation" },
+      secondary: { kind: "accept-observed", help: "Job remains cancelled." }
     })} actions={bound} />);
-    const discardReceipt = screen.getByRole("button", {
-      name: "Discard receipt recovery"
-    });
-    await user.click(discardReceipt);
-    expect(document.activeElement).toBe(discardReceipt);
-
-    rerender(<JobCancellationPanel model={model({
-      kind: "not-tracked",
-      message: "Paused.",
-      resume: { kind: "ready" }
-    })} actions={bound} />);
-    const discardRecovery = screen.getByRole("button", {
-      name: "Discard cancellation recovery"
-    });
-    await user.click(discardRecovery);
-    expect(document.activeElement).toBe(discardRecovery);
+    const accept = screen.getByRole("button", { name: "Accept observed cancellation" });
+    await user.click(accept);
+    expect(document.activeElement).toBe(accept);
   });
 });

@@ -10,26 +10,35 @@ import {
 
 describe("Job state", () => {
   it("admits the current public Job states", () => {
-    expect(isJobState("submitted")).toBe(true);
+    expect(isJobState("open")).toBe(true);
+    expect(isJobState("closed")).toBe(true);
     expect(isJobState(CANCELLED_JOB_STATE)).toBe(true);
     expect(isJobState("finished")).toBe(false);
   });
 
   it("owns cancellation eligibility", () => {
-    expect(jobStateCanBeCancelled("submitted")).toBe(true);
+    expect(jobStateCanBeCancelled("open")).toBe(true);
+    expect(jobStateCanBeCancelled("closed")).toBe(true);
     expect(jobStateCanBeCancelled(CANCELLED_JOB_STATE)).toBe(false);
-    expect(jobStateIsCancelled("submitted")).toBe(false);
+    expect(jobStateIsCancelled("open")).toBe(false);
+    expect(jobStateIsCancelled("closed")).toBe(false);
     expect(jobStateIsCancelled(CANCELLED_JOB_STATE)).toBe(true);
   });
 
   it("treats cancellation as terminal against stale observations", () => {
-    expect(classifyJobStateObservation(CANCELLED_JOB_STATE, "submitted"))
+    expect(classifyJobStateObservation(CANCELLED_JOB_STATE, "open"))
+      .toBe("stale");
+    expect(classifyJobStateObservation(CANCELLED_JOB_STATE, "closed"))
       .toBe("stale");
     expect(classifyJobStateObservation(CANCELLED_JOB_STATE, CANCELLED_JOB_STATE))
       .toBe("current");
-    expect(classifyJobStateObservation("submitted", CANCELLED_JOB_STATE))
+    expect(classifyJobStateObservation("open", CANCELLED_JOB_STATE))
       .toBe("current");
-    expect(classifyJobStateObservation("submitted", "submitted"))
+    expect(classifyJobStateObservation("open", "closed"))
+      .toBe("current");
+    expect(classifyJobStateObservation("closed", "open"))
+      .toBe("current");
+    expect(classifyJobStateObservation("open", "open"))
       .toBe("current");
   });
 });
