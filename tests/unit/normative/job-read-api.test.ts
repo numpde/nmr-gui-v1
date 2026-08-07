@@ -17,7 +17,7 @@ const DEFAULT_REQUEST_URL = buildJobReadUrl(API_CLIENT, { jobRef: JOB_REF });
 const defaultRequest = await signedTestGet(DEFAULT_REQUEST_URL);
 const SPECIFICATION = "submitted input";
 const JOB = {
-  actor_ref: "principal:one",
+  submitter_ref: "principal:one",
   analysis_kind_ref: "nmr",
   created_at: "2026-07-15T00:00:00Z",
   description: "Proton reference calculation",

@@ -46,7 +46,7 @@ function responseJob(
   overrides: Record<string, unknown> = {}
 ) {
   return {
-    actor_ref: "principal:one",
+    submitter_ref: "principal:one",
     analysis_kind_ref: "nmr",
     created_at: "2026-07-17T12:00:00Z",
     description,
@@ -211,7 +211,7 @@ describe("Job-description update", () => {
       await request(),
       vi.fn(async () => jsonResponse({
         schema_id: JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID,
-        job: responseJob(DESCRIPTION, { actor_ref: "principal:other" })
+        job: responseJob(DESCRIPTION, { submitter_ref: "principal:other" })
       }))
     )).resolves.toMatchObject({
       status: "unconfirmed",

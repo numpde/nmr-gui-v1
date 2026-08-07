@@ -52,7 +52,7 @@ function invalidUtf8Json(jsonText: string): Uint8Array {
 function jobSnapshot(index: number, projectRef = "project:alpha") {
   const suffix = index === 1 ? "one" : String(index);
   return {
-    actor_ref: "principal:one",
+    submitter_ref: "principal:one",
     created_at: "2026-07-09T12:00:00Z",
     description: "Proton reference calculation",
     analysis_kind_ref: "nmr",
@@ -335,7 +335,7 @@ describe("job-list API transport", () => {
       validJobListResponse({
         jobs: [
           {
-            actor_ref: "principal:one",
+            submitter_ref: "principal:one",
             created_at: "2026-07-09T12:00:00Z",
             description: "Proton reference calculation",
             job_ref: "job:one",
@@ -353,7 +353,7 @@ describe("job-list API transport", () => {
       validJobListResponse({
         jobs: [
           {
-            actor_ref: "principal:one",
+            submitter_ref: "principal:one",
             created_at: "2026-07-09T12:00:00Z",
             description: "Proton reference calculation",
             analysis_kind_ref: "nmr",
@@ -373,7 +373,7 @@ describe("job-list API transport", () => {
       validJobListResponse({
         jobs: [
           {
-            actor_ref: "principal:one",
+            submitter_ref: "principal:one",
             created_at: "2026-07-09T12:00:00Z",
             description: "Proton reference calculation",
             job_ref: "job:one",
@@ -391,7 +391,7 @@ describe("job-list API transport", () => {
       validJobListResponse({
         jobs: [
           {
-            actor_ref: "principal:one",
+            submitter_ref: "principal:one",
             created_at: "2026-07-09T12:00:00Z",
             description: "Proton reference calculation",
             analysis_kind_ref: "nmr",
@@ -409,7 +409,7 @@ describe("job-list API transport", () => {
       "public text excludes zero-width space",
       validJobListResponse({
         jobs: [
-          { ...jobSnapshot(1), actor_ref: "principal:\u200Bone" }
+          { ...jobSnapshot(1), submitter_ref: "principal:\u200Bone" }
         ]
       })
     ],
@@ -422,7 +422,7 @@ describe("job-list API transport", () => {
       validJobListResponse({
         jobs: [
           {
-            actor_ref: actorRef,
+            submitter_ref: actorRef,
             created_at: "2026-07-09T12:00:00Z",
             description: "Proton reference calculation",
             analysis_kind_ref: "nmr",
@@ -441,7 +441,7 @@ describe("job-list API transport", () => {
       validJobListResponse({
         jobs: [
           {
-            actor_ref: "principal:one",
+            submitter_ref: "principal:one",
             created_at: "2026-07-09T12:00:00Z",
             description: "Proton reference calculation",
             analysis_kind_ref: "nmr",
@@ -460,7 +460,7 @@ describe("job-list API transport", () => {
       validJobListResponse({
         jobs: [
           {
-            actor_ref: "principal:one",
+            submitter_ref: "principal:one",
             created_at: "2026-07-09T12:00:00Z",
             description: "Proton reference calculation",
             analysis_kind_ref: "nmr",
@@ -479,7 +479,7 @@ describe("job-list API transport", () => {
       validJobListResponse({
         jobs: [
           {
-            actor_ref: "principal:one",
+            submitter_ref: "principal:one",
             created_at: "not-a-date",
             description: "Proton reference calculation",
             analysis_kind_ref: "nmr",
@@ -498,7 +498,7 @@ describe("job-list API transport", () => {
       validJobListResponse({
         jobs: [
           {
-            actor_ref: "principal:one",
+            submitter_ref: "principal:one",
             created_at: "2026-02-31T12:00:00Z",
             description: "Proton reference calculation",
             analysis_kind_ref: "nmr",
@@ -517,7 +517,7 @@ describe("job-list API transport", () => {
       validJobListResponse({
         jobs: [
           {
-            actor_ref: "principal:one",
+            submitter_ref: "principal:one",
             created_at: "2026-07-09T24:00:00Z",
             description: "Proton reference calculation",
             analysis_kind_ref: "nmr",
@@ -564,7 +564,7 @@ describe("job-list API transport", () => {
       "invalid UTF-8",
       () => publicApiResponse(
         invalidUtf8Json(validJobListResponse({
-          jobs: [{ ...jobSnapshot(1), actor_ref: "principal:~" }]
+          jobs: [{ ...jobSnapshot(1), submitter_ref: "principal:~" }]
         })),
         {
           status: 200,
