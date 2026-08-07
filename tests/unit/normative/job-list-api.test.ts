@@ -61,7 +61,7 @@ function jobSnapshot(index: number, projectRef = "project:alpha") {
     project_ref: projectRef,
     request_fingerprint: REQUEST_FINGERPRINT,
     specification_fingerprint: SPECIFICATION_FINGERPRINT,
-    state: "submitted"
+    state: "open"
   };
 }
 
@@ -179,7 +179,7 @@ describe("job-list API transport", () => {
             projectRef: "project:alpha",
             requestFingerprint: REQUEST_FINGERPRINT,
             specificationFingerprint: SPECIFICATION_FINGERPRINT,
-            state: "submitted"
+            state: "open"
           }
         ]
       }
@@ -343,7 +343,7 @@ describe("job-list API transport", () => {
             project_ref: "project:alpha",
             request_fingerprint: REQUEST_FINGERPRINT,
             specification_fingerprint: SPECIFICATION_FINGERPRINT,
-            state: "submitted"
+            state: "open"
           }
         ]
       })
@@ -362,7 +362,7 @@ describe("job-list API transport", () => {
             project_ref: "project:alpha",
             request_fingerprint: REQUEST_FINGERPRINT,
             specification_fingerprint: SPECIFICATION_FINGERPRINT,
-            state: "submitted",
+            state: "open",
             extra: "unexpected"
           }
         ]
@@ -400,7 +400,7 @@ describe("job-list API transport", () => {
             project_ref: "project:other",
             request_fingerprint: REQUEST_FINGERPRINT,
             specification_fingerprint: SPECIFICATION_FINGERPRINT,
-            state: "submitted"
+            state: "open"
           }
         ]
       })
@@ -431,7 +431,7 @@ describe("job-list API transport", () => {
             project_ref: "project:alpha",
             request_fingerprint: REQUEST_FINGERPRINT,
             specification_fingerprint: SPECIFICATION_FINGERPRINT,
-            state: "submitted"
+            state: "open"
           }
         ]
       })
@@ -450,7 +450,7 @@ describe("job-list API transport", () => {
             project_ref: "project:alpha",
             request_fingerprint: "sha256:request",
             specification_fingerprint: SPECIFICATION_FINGERPRINT,
-            state: "submitted"
+            state: "open"
           }
         ]
       })
@@ -469,7 +469,7 @@ describe("job-list API transport", () => {
             project_ref: "project:alpha",
             request_fingerprint: REQUEST_FINGERPRINT,
             specification_fingerprint: "sha256:specification",
-            state: "submitted"
+            state: "open"
           }
         ]
       })
@@ -488,7 +488,7 @@ describe("job-list API transport", () => {
             project_ref: "project:alpha",
             request_fingerprint: REQUEST_FINGERPRINT,
             specification_fingerprint: SPECIFICATION_FINGERPRINT,
-            state: "submitted"
+            state: "open"
           }
         ]
       })
@@ -507,7 +507,7 @@ describe("job-list API transport", () => {
             project_ref: "project:alpha",
             request_fingerprint: REQUEST_FINGERPRINT,
             specification_fingerprint: SPECIFICATION_FINGERPRINT,
-            state: "submitted"
+            state: "open"
           }
         ]
       })
@@ -526,7 +526,7 @@ describe("job-list API transport", () => {
             project_ref: "project:alpha",
             request_fingerprint: REQUEST_FINGERPRINT,
             specification_fingerprint: SPECIFICATION_FINGERPRINT,
-            state: "submitted"
+            state: "open"
           }
         ]
       })

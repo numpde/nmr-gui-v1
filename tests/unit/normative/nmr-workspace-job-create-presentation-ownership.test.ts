@@ -75,8 +75,6 @@ describe("NmrWorkspace Job-create presentation ownership", () => {
         "JobCreateWorkflow",
         "PreparedJobCreateAttempt",
         "JobCreateRetryDecision",
-        "JobCreateObservationState",
-        "JobCreateObservationDecision",
         "CredentialSessionController",
         "WorkspacePorts",
         "SignedRequestRuntime"

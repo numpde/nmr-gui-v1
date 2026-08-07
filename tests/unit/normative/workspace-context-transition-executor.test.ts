@@ -49,7 +49,7 @@ const SNAPSHOT: JobSnapshot = {
     "specification fingerprint",
     `sha256:${"b".repeat(64)}`
   ),
-  state: "submitted"
+  state: "open"
 };
 
 const SELECTED_JOB: SelectedJob = Object.freeze({

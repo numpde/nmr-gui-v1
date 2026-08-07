@@ -36,7 +36,7 @@ function job(index = 1): JobListItem {
     projectRef: scope.projectRef,
     requestFingerprint: `sha256:${digit.repeat(64)}`,
     specificationFingerprint: `sha256:${digit.repeat(64)}`,
-    state: "submitted"
+    state: "open"
   } as JobListItem;
 }
 

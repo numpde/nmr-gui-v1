@@ -40,7 +40,7 @@ function snapshot(overrides: Partial<JobListItem> = {}): JobListItem {
     projectRef: PROJECT,
     requestFingerprint: `sha256:${"a".repeat(64)}`,
     specificationFingerprint: `sha256:${"b".repeat(64)}`,
-    state: "submitted",
+    state: "open",
     ...overrides
   } as JobListItem;
 }

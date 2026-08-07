@@ -29,7 +29,7 @@ function snapshot(): JobListItem {
     projectRef: scope.projectRef,
     requestFingerprint: `sha256:${"1".repeat(64)}`,
     specificationFingerprint: `sha256:${"2".repeat(64)}`,
-    state: "submitted"
+    state: "open"
   } as JobListItem;
 }
 
