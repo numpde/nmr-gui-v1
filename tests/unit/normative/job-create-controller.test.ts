@@ -73,7 +73,7 @@ function committedResult(): Extract<JobCreateResult, { status: "committed" }> {
     httpStatus: 201,
     response: {
       schemaId: JOB_CREATE_RESPONSE_SCHEMA_ID,
-      actorRef: ACTOR_REF,
+      submitterRef: ACTOR_REF,
       analysisKindRef: ATTEMPT.draft.analysisKindRef,
       createdAt: "2026-07-15T00:00:00Z",
       jobRef: ATTEMPT.draft.identity.jobRef,
@@ -90,7 +90,7 @@ const readResponse: JobReadSuccess = {
   schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
   specification: ATTEMPT.draft.specification,
   job: {
-    actorRef: ACTOR_REF,
+    submitterRef: ACTOR_REF,
     analysisKindRef: ATTEMPT.draft.analysisKindRef,
     createdAt: "2026-07-15T00:00:00Z",
     description: DRAFT.description,

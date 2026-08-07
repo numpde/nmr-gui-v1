@@ -56,7 +56,7 @@ function selectedJob(
   scope = SCOPE
 ): SelectedJobState {
   return selectJobSnapshot(scope, {
-    actorRef: requirePrincipalRef("test principal", SCOPE.principalRef),
+    submitterRef: requirePrincipalRef("test principal", SCOPE.principalRef),
     analysisKindRef: analysisKindRef("nmr"),
     createdAt: "2026-07-16T00:00:00Z",
     description: requireJobDescription(

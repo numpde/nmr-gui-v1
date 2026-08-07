@@ -24,7 +24,7 @@ const scope = {
 function job(index = 1): JobListItem {
   const digit = String(index);
   return {
-    actorRef: "principal:owner",
+    submitterRef: "principal:owner",
     analysisKindRef: "analysis_kind:test",
     createdAt: "2026-07-18T12:00:00Z",
     description: requireJobDescription("Job description", `Job ${index}`),

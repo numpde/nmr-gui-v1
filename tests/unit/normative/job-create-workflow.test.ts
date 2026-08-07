@@ -255,7 +255,7 @@ describe("Job-create workflow", () => {
       parseJobCreateBody(ATTEMPT.body).specification
     );
     const snapshot = {
-      actorRef: testPrincipalRef("principal:one"),
+      submitterRef: testPrincipalRef("principal:one"),
       analysisKindRef: DRAFT.analysisKindRef,
       createdAt: "2026-07-15T00:00:00Z",
       jobRef: DRAFT.identity.jobRef,
@@ -274,7 +274,7 @@ describe("Job-create workflow", () => {
     expect(observed).toMatchObject({ tag: "observed", attempt: ATTEMPT, snapshot });
     const collision = observeJobCreateFromRead(
       unconfirmed,
-      jobRead({ ...snapshot, actorRef: testPrincipalRef("principal:different") })
+      jobRead({ ...snapshot, submitterRef: testPrincipalRef("principal:different") })
     );
     expect(collision).toMatchObject({ tag: "collision", attempt: ATTEMPT });
     expect(jobCreateHasTabLocalRecovery(collision)).toBe(false);
@@ -315,7 +315,7 @@ describe("Job-create workflow", () => {
       parseJobCreateBody(ATTEMPT.body).specification
     );
     const snapshot = {
-      actorRef: testPrincipalRef(ATTEMPT.actorRef),
+      submitterRef: testPrincipalRef(ATTEMPT.actorRef),
       analysisKindRef: DRAFT.analysisKindRef,
       createdAt: "2026-07-15T00:00:00Z",
       jobRef: DRAFT.identity.jobRef,
@@ -365,7 +365,7 @@ describe("Job-create workflow", () => {
       parseJobCreateBody(ATTEMPT.body).specification
     );
     const collision = observeJobCreateFromRead(unconfirmed, jobRead({
-      actorRef: testPrincipalRef(ATTEMPT.actorRef),
+      submitterRef: testPrincipalRef(ATTEMPT.actorRef),
       analysisKindRef: DRAFT.analysisKindRef,
       createdAt: "2026-07-15T00:00:00Z",
       jobRef: DRAFT.identity.jobRef,
@@ -638,7 +638,7 @@ describe("Job-create workflow", () => {
     );
     const response = {
       schemaId: JOB_CREATE_RESPONSE_SCHEMA_ID,
-      actorRef: testPrincipalRef("principal:one"),
+      submitterRef: testPrincipalRef("principal:one"),
       analysisKindRef: DRAFT.analysisKindRef,
       createdAt: "2026-07-13T09:00:00Z",
       jobRef: DRAFT.identity.jobRef,

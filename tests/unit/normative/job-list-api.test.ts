@@ -170,7 +170,7 @@ describe("job-list API transport", () => {
         nextCursor: null,
         jobs: [
           {
-            actorRef: "principal:one",
+            submitterRef: "principal:one",
             createdAt: "2026-07-09T12:00:00Z",
             description: "Proton reference calculation",
             analysisKindRef: "nmr",

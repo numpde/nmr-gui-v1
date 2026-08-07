@@ -20,7 +20,7 @@ const scope = Object.freeze({
 
 function snapshot(): JobListItem {
   return {
-    actorRef: scope.principalRef,
+    submitterRef: scope.principalRef,
     analysisKindRef: "analysis_kind:test",
     createdAt: "2026-08-01T00:00:00Z",
     description: requireJobDescription("description", "Selected Job"),

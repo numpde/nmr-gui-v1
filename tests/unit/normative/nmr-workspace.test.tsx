@@ -1520,7 +1520,7 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: validJobListResponse("project:alpha", [
         {
-          actorRef: testPrincipalRef("principal:one"),
+          submitterRef: testPrincipalRef("principal:one"),
           analysisKindRef: testAnalysisKindRef("hnmr"),
           createdAt: "2026-07-09T10:11:12Z",
           description: requireJobDescription(
@@ -2127,7 +2127,7 @@ describe("NMR workspace credential and signed workflows", () => {
     );
     observedJob = {
       ...jobItem(jobRef),
-      actorRef: testPrincipalRef("principal:user:test-user"),
+      submitterRef: testPrincipalRef("principal:user:test-user"),
       operationRef: testOperationRef(operationRef),
       specificationFingerprint
     };
@@ -2184,7 +2184,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const jobRef = submissionIdentityValue("Job reference");
     observedJob = {
       ...jobItem(jobRef),
-      actorRef: testPrincipalRef("principal:user:test-user"),
+      submitterRef: testPrincipalRef("principal:user:test-user"),
       specificationFingerprint: await jobSpecificationFingerprint(
         testJobSpecification(specification)
       )
@@ -2961,7 +2961,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const renderedJob = jobItem("job:render-boundary");
     // Fail only when the selected-Job view reads this display field; detached
     // list projection and list admission can still publish the Job normally.
-    Object.defineProperty(renderedJob, "actorRef", {
+    Object.defineProperty(renderedJob, "submitterRef", {
       enumerable: true,
       get() {
         if (failJobRendering) throw new Error("Job view failed");
@@ -8725,7 +8725,7 @@ function expectEditableTextControlsToHaveHints(): void {
 
 function jobItem(jobRef: string): JobListItem {
   return {
-    actorRef: testPrincipalRef("principal:one"),
+    submitterRef: testPrincipalRef("principal:one"),
     analysisKindRef: testAnalysisKindRef("nmr"),
     createdAt: "2026-07-13T09:00:00Z",
     description: requireJobDescription(
@@ -8769,7 +8769,7 @@ function validJobCreateResponse(
 ): Extract<JobCreateResult, { status: "committed" }>["response"] {
   return {
     schemaId: JOB_CREATE_RESPONSE_SCHEMA_ID,
-    actorRef: testPrincipalRef("principal:one"),
+    submitterRef: testPrincipalRef("principal:one"),
     analysisKindRef: testAnalysisKindRef("nmr"),
     createdAt: "2026-07-09T12:00:00Z",
     jobRef: TEST_JOB_REFS.one,

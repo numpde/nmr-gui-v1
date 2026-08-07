@@ -19,6 +19,7 @@ import { testJobSpecification } from "../helpers/job-specification";
 
 const PROJECT = projectRef("project:one");
 const ACTOR = principalRef("principal:owner");
+const SUBMITTER = principalRef("principal:submitter");
 const JOB = requireJobRef("test Job", "job:one");
 const OTHER_JOB = requireJobRef("other Job", "job:other");
 const SCOPE = {
@@ -30,7 +31,7 @@ const SCOPE = {
 
 function snapshot(overrides: Partial<JobListItem> = {}): JobListItem {
   return {
-    actorRef: ACTOR,
+    submitterRef: SUBMITTER,
     analysisKindRef: analysisKindRef("nmr"),
     createdAt: "2026-08-02T10:00:00Z",
     description: requireJobDescription("test description", "Original"),
@@ -116,7 +117,7 @@ describe("selected Job details panel model", () => {
         jobRef: JOB,
         state: "⏳ Submitted",
         projectRef: PROJECT,
-        actorRef: ACTOR
+        submitterRef: SUBMITTER
       },
       specification: { kind: "loading", message: "Loading analysis input." }
     });
