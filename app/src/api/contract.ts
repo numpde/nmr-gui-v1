@@ -152,7 +152,6 @@ const EXECUTION_ATTEMPT_LIST_ITEM_SCHEMA = "ExecutionAttemptListItemV1";
 const PROVIDER_EXECUTION_CONDITION_SCHEMA = "ProviderExecutionConditionV1";
 const PROVIDER_EXECUTION_FAILURE_SCHEMA = "ProviderExecutionFailureV1";
 const JOB_CREATE_REQUEST_KEYS = [
-  "job_ref",
   "operation_ref",
   "project_ref",
   "analysis_kind_ref",
@@ -168,7 +167,7 @@ export const JOB_CREATE_REQUEST_SCHEMA_ID = requirePublicComponentSchemaId(
 export { JOB_SPECIFICATION_SCHEMA_ID } from "./job-specification";
 export const JOB_CREATE_RESPONSE_KEYS = Object.freeze([
   "schema_id",
-  "actor_ref",
+  "submitter_ref",
   "analysis_kind_ref",
   "created_at",
   "job_ref",
@@ -221,16 +220,10 @@ export const JOB_CANCELLATION_RESPONSE_SCHEMA_ID =
   requirePublicComponentSchemaId(JOB_CANCELLATION_RESPONSE_SCHEMA);
 export const JOB_CANCELLATION_RESPONSE_KEYS = Object.freeze([
   "schema_id",
-  "actor_ref",
-  "cancelled_at",
-  "job_ref",
-  "operation_ref",
-  "replayed",
-  "request_fingerprint",
-  "state"
+  "job"
 ] as const);
 export const JOB_SNAPSHOT_KEYS = Object.freeze([
-  "actor_ref",
+  "submitter_ref",
   "analysis_kind_ref",
   "created_at",
   "description",
@@ -1353,7 +1346,6 @@ function admitJobCreateContractOperation(): MutationApiContract<"POST"> {
   }
   if (
     !hasClosedObjectSchema(JOB_CREATE_REQUEST_SCHEMA, JOB_CREATE_REQUEST_KEYS) ||
-    !hasPropertySchemaRef(JOB_CREATE_REQUEST_SCHEMA, "job_ref", "JobRef") ||
     !hasPropertySchemaRef(
       JOB_CREATE_REQUEST_SCHEMA,
       "operation_ref",
@@ -1397,7 +1389,7 @@ function admitJobCreateContractOperation(): MutationApiContract<"POST"> {
     ) ||
     !hasPropertySchemaRef(
       JOB_CREATE_RESPONSE_SCHEMA,
-      "actor_ref",
+      "submitter_ref",
       "PrincipalRef"
     ) ||
     !hasPropertySchemaRef(
@@ -1456,22 +1448,6 @@ export function createJobCancellationContract(
     "API contract Job-cancellation operation"
   );
   const admitted = admitPublicApiOperation(operation, source);
-  const jobRefPatternBody = entireStringPatternBody(
-    readBoundedPublicStringSchemaContract(
-      source.getSchema("JobRef"),
-      "API contract JobRef"
-    ).pattern
-  );
-  if (jobRefPatternBody === undefined) {
-    throw new Error(
-      "API contract Job-cancellation operation must remain an exact signed bodyless mutation."
-    );
-  }
-  const cancellationLocationPattern =
-    `^${JOB_CANCELLATION_PATH_TEMPLATE.replace(
-      "{job_ref}",
-      () => jobRefPatternBody
-    )}(?![\\s\\S])`;
   if (
     !operationRequiresNmrHttpSignatures(operation, source) ||
     operation["x-nmr-route-name"] !== "job_cancellation" ||
@@ -1490,7 +1466,13 @@ export function createJobCancellationContract(
       "job_ref",
       "JobRef"
     ) ||
-    !hasJobCancellationResponses(operation, cancellationLocationPattern) ||
+    !hasStandardJsonSuccessResponse(
+      operation,
+      "200",
+      JOB_CANCELLATION_RESPONSE_SCHEMA
+    ) ||
+    !isRecord(operation.responses) ||
+    !hasOnlySuccessResponseStatuses(operation.responses, ["200"]) ||
     !hasClosedObjectSchema(
       JOB_CANCELLATION_REQUEST_SCHEMA,
       JOB_CANCELLATION_REQUEST_KEYS,
@@ -1523,7 +1505,7 @@ export function createJobCancellationContract(
     JOB_CANCELLATION_PATH_TEMPLATE,
     admitted,
     "Job-cancellation",
-    [200, 201]
+    [200]
   );
 }
 
@@ -2161,7 +2143,6 @@ export function parseJobDescriptionUpdateBody(
 }
 
 export type JobCreateRequestBody = {
-  jobRef: JobRef;
   operationRef: OperationRef;
   projectRef: ProjectRef;
   analysisKindRef: AnalysisKindRef;
@@ -2176,9 +2157,6 @@ export function buildJobCreatePath(): `/${string}` {
 
 export function buildJobCreateBody(body: JobCreateRequestBody): string {
   const operation = getJobCreateContractOperation();
-  if (!isJobRef(body.jobRef)) {
-    throw new RequestInputError({ code: "job-create-job-ref-invalid" });
-  }
   if (!isOperationRef(body.operationRef)) {
     throw new RequestInputError({
       code: "job-create-operation-ref-invalid"
@@ -2201,7 +2179,6 @@ export function buildJobCreateBody(body: JobCreateRequestBody): string {
   }
   const specification = requireJobCreateSpecification(body.specification);
   const bodyText = JSON.stringify({
-    job_ref: body.jobRef,
     operation_ref: body.operationRef,
     project_ref: body.projectRef,
     analysis_kind_ref: body.analysisKindRef,
@@ -2232,7 +2209,6 @@ export function parseJobCreateBody(bodyText: string): JobCreateRequestBody {
   if (
     !isRecord(value) ||
     !hasSameStringSet(Object.keys(value), JOB_CREATE_REQUEST_KEYS) ||
-    !isJobRef(value.job_ref) ||
     !isOperationRef(value.operation_ref) ||
     !isProjectRef(value.project_ref) ||
     !isAnalysisKindRef(value.analysis_kind_ref) ||
@@ -2242,7 +2218,6 @@ export function parseJobCreateBody(bodyText: string): JobCreateRequestBody {
     throw new Error("Signed Job-create request body must match JobCreateRequestV1.");
   }
   return {
-    jobRef: value.job_ref,
     operationRef: value.operation_ref,
     projectRef: value.project_ref,
     analysisKindRef: value.analysis_kind_ref,
@@ -3037,116 +3012,15 @@ function hasAuthenticationVerificationResponses(
   return true;
 }
 
-function hasJobCancellationResponses(
-  operation: PublicApiOperation,
-  locationPattern: string
-): boolean {
-  const responses = operation.responses;
-  if (
-    !isRecord(responses) ||
-    !hasOnlySuccessResponseStatuses(responses, ["200", "201"])
-  ) {
-    return false;
-  }
-  return (
-    hasJobCancellationSuccessResponse(responses["200"], locationPattern) &&
-    hasJobCancellationSuccessResponse(responses["201"], locationPattern)
-  );
-}
-
-function hasOnlySuccessResponseStatuses(
-  responses: Record<string, unknown>,
-  expectedStatuses: readonly string[]
-): boolean {
-  const successStatuses = Object.keys(responses).filter((status) =>
-    /^2[0-9]{2}$/.test(status)
-  );
-  return (
-    successStatuses.length === expectedStatuses.length &&
-    expectedStatuses.every((status) => successStatuses.includes(status))
-  );
-}
-
-function hasJobCancellationSuccessResponse(
-  response: unknown,
-  locationPattern: string
-): boolean {
-  if (!isRecord(response) || !isRecord(response.headers)) {
-    return false;
-  }
-  const location = response.headers.Location;
-  return (
-    hasStandardNoStoreHeaders(
-      response.headers,
-      ["Location"]
-    ) &&
-    isRecord(location) &&
-    isRecord(location.schema) &&
-    location.schema.pattern === locationPattern &&
-    hasJsonContentSchemaReferenceTo(
-      response,
-      JOB_CANCELLATION_RESPONSE_SCHEMA
-    )
-  );
-}
-
-function entireStringPatternBody(pattern: string): string | undefined {
-  const suffix = "(?![\\s\\S])";
-  return pattern.startsWith("^") && pattern.endsWith(suffix)
-    ? pattern.slice(1, -suffix.length)
-    : undefined;
-}
-
 function hasJobCancellationResponseSchema(
   source: PublicContractSource = PUBLIC_CONTRACT_SOURCE
 ): boolean {
-  const properties = source.getSchema(
-    JOB_CANCELLATION_RESPONSE_SCHEMA
-  )?.properties;
-  if (!isRecord(properties)) {
-    return false;
-  }
-  const replayed = properties.replayed;
-  const state = properties.state;
-  return (
-    hasFingerprintSchemaContract(source) &&
-    hasJobCancellationOperationRefSchemaContract(source) &&
-    hasPrincipalRefSchemaContract(source) &&
-    hasPropertySchemaRef(
-      JOB_CANCELLATION_RESPONSE_SCHEMA,
-      "actor_ref",
-      "PrincipalRef",
-      source
-    ) &&
-    hasPropertySchemaRef(
-      JOB_CANCELLATION_RESPONSE_SCHEMA,
-      "cancelled_at",
-      "PublicDateTime",
-      source
-    ) &&
-    hasPropertySchemaRef(
-      JOB_CANCELLATION_RESPONSE_SCHEMA,
-      "job_ref",
-      "JobRef",
-      source
-    ) &&
-    hasPropertySchemaRef(
-      JOB_CANCELLATION_RESPONSE_SCHEMA,
-      "operation_ref",
-      "JobCancellationOperationRef",
-      source
-    ) &&
-    hasPropertySchemaRef(
-      JOB_CANCELLATION_RESPONSE_SCHEMA,
-      "request_fingerprint",
-      "Fingerprint",
-      source
-    ) &&
-    isRecord(replayed) &&
-    replayed.type === "boolean" &&
-    isRecord(state) &&
-    state.const === "cancelled"
-  );
+  return hasPropertySchemaRef(
+    JOB_CANCELLATION_RESPONSE_SCHEMA,
+    "job",
+    JOB_SNAPSHOT_SCHEMA,
+    source
+  ) && hasJobSnapshotSchema(source);
 }
 
 function hasOnlyAuthenticationVerificationExtensions(
@@ -3213,52 +3087,76 @@ function hasJobListResponseJobsSchema(): boolean {
   );
 }
 
-function hasJobSnapshotSchema(): boolean {
-  const properties = PUBLIC_CONTRACT_SOURCE.getSchema(
-    JOB_SNAPSHOT_SCHEMA
-  )?.properties;
+function hasJobSnapshotSchema(
+  source: PublicContractSource = PUBLIC_CONTRACT_SOURCE
+): boolean {
+  const properties = source.getSchema(JOB_SNAPSHOT_SCHEMA)?.properties;
   if (
-    !hasClosedObjectSchema(JOB_SNAPSHOT_SCHEMA, JOB_SNAPSHOT_KEYS) ||
+    !hasClosedObjectSchema(JOB_SNAPSHOT_SCHEMA, JOB_SNAPSHOT_KEYS, source) ||
     !isRecord(properties)
   ) {
     return false;
   }
   const state = properties.state;
   return (
-    hasAnalysisKindRefSchemaContract() &&
-    hasJobRefSchemaContract() &&
-    hasOperationRefSchemaContract() &&
-    hasPrincipalRefSchemaContract() &&
-    hasProjectRefSchemaContract() &&
-    hasFingerprintSchemaContract() &&
-    hasPropertySchemaRef(JOB_SNAPSHOT_SCHEMA, "actor_ref", "PrincipalRef") &&
+    hasAnalysisKindRefSchemaContract(source) &&
+    hasJobRefSchemaContract(source) &&
+    hasOperationRefSchemaContract(source) &&
+    hasPrincipalRefSchemaContract(source) &&
+    hasProjectRefSchemaContract(source) &&
+    hasFingerprintSchemaContract(source) &&
+    hasPropertySchemaRef(
+      JOB_SNAPSHOT_SCHEMA,
+      "submitter_ref",
+      "PrincipalRef",
+      source
+    ) &&
     hasPropertySchemaRef(
       JOB_SNAPSHOT_SCHEMA,
       "analysis_kind_ref",
-      "AnalysisKindRef"
+      "AnalysisKindRef",
+      source
     ) &&
-    hasPropertySchemaRef(JOB_SNAPSHOT_SCHEMA, "created_at", "PublicDateTime") &&
+    hasPropertySchemaRef(
+      JOB_SNAPSHOT_SCHEMA,
+      "created_at",
+      "PublicDateTime",
+      source
+    ) &&
     hasPropertySchemaRef(
       JOB_SNAPSHOT_SCHEMA,
       "description",
-      "JobDescription"
+      "JobDescription",
+      source
     ) &&
-    hasPropertySchemaRef(JOB_SNAPSHOT_SCHEMA, "job_ref", "JobRef") &&
-    hasPropertySchemaRef(JOB_SNAPSHOT_SCHEMA, "operation_ref", "OperationRef") &&
-    hasPropertySchemaRef(JOB_SNAPSHOT_SCHEMA, "project_ref", "ProjectRef") &&
+    hasPropertySchemaRef(JOB_SNAPSHOT_SCHEMA, "job_ref", "JobRef", source) &&
+    hasPropertySchemaRef(
+      JOB_SNAPSHOT_SCHEMA,
+      "operation_ref",
+      "OperationRef",
+      source
+    ) &&
+    hasPropertySchemaRef(
+      JOB_SNAPSHOT_SCHEMA,
+      "project_ref",
+      "ProjectRef",
+      source
+    ) &&
     hasPropertySchemaRef(
       JOB_SNAPSHOT_SCHEMA,
       "request_fingerprint",
-      "Fingerprint"
+      "Fingerprint",
+      source
     ) &&
     hasPropertySchemaRef(
       JOB_SNAPSHOT_SCHEMA,
       "specification_fingerprint",
-      "Fingerprint"
+      "Fingerprint",
+      source
     ) &&
     isRecord(state) &&
     state.type === "string" &&
-    hasSameStringSet(state.enum, ["submitted", "cancelled"])
+    hasSameStringSet(state.enum, ["open", "closed", "cancelled"])
   );
 }
 
@@ -3268,12 +3166,16 @@ function hasJobRefSchemaContract(
   return hasStringSchemaContract("JobRef", "bounded", source);
 }
 
-function hasProjectRefSchemaContract(): boolean {
-  return hasStringSchemaContract("ProjectRef", "bounded");
+function hasProjectRefSchemaContract(
+  source: PublicContractSource = PUBLIC_CONTRACT_SOURCE
+): boolean {
+  return hasStringSchemaContract("ProjectRef", "bounded", source);
 }
 
-function hasOperationRefSchemaContract(): boolean {
-  return hasStringSchemaContract("OperationRef", "bounded");
+function hasOperationRefSchemaContract(
+  source: PublicContractSource = PUBLIC_CONTRACT_SOURCE
+): boolean {
+  return hasStringSchemaContract("OperationRef", "bounded", source);
 }
 
 function hasPrincipalRefSchemaContract(
@@ -3282,15 +3184,6 @@ function hasPrincipalRefSchemaContract(
   return hasStringSchemaContract("PrincipalRef", "bounded", source);
 }
 
-function hasJobCancellationOperationRefSchemaContract(
-  source: PublicContractSource = PUBLIC_CONTRACT_SOURCE
-): boolean {
-  return hasStringSchemaContract(
-    "JobCancellationOperationRef",
-    "pattern-only",
-    source
-  );
-}
 
 function hasAnalysisKindNameSchemaContract(): boolean {
   try {
@@ -3323,8 +3216,10 @@ function requireJobProviderSelectionMaxItems(): number {
   return maxItems;
 }
 
-function hasAnalysisKindRefSchemaContract(): boolean {
-  return hasStringSchemaContract("AnalysisKindRef", "bounded");
+function hasAnalysisKindRefSchemaContract(
+  source: PublicContractSource = PUBLIC_CONTRACT_SOURCE
+): boolean {
+  return hasStringSchemaContract("AnalysisKindRef", "bounded", source);
 }
 
 function hasFingerprintSchemaContract(

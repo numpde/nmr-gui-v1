@@ -1,7 +1,3 @@
-import {
-  jobCreateOwnsRecoveryAttempt,
-  samePreparedJobCreateAttempt
-} from "./job-create-observation";
 import type {
   JobCreateAwaitingWorkflow,
   JobCreateIdentity,
@@ -17,7 +13,18 @@ import {
   resetJobCreateForOriginChange,
   sameJobCreateDraft
 } from "./job-create-workflow";
+
 type InactiveWorkflow = Exclude<JobCreateWorkflow, JobCreateAwaitingWorkflow>;
+
+function samePreparedJobCreateAttempt(
+  left: PreparedJobCreateAttempt,
+  right: PreparedJobCreateAttempt
+): boolean {
+  return left.actorRef === right.actorRef &&
+    left.projectRef === right.projectRef &&
+    left.url === right.url &&
+    left.body === right.body;
+}
 
 function transitionJobCreate(
   state: JobCreateWorkflow,
@@ -42,9 +49,7 @@ export function startJobCreateSigningRuntime(
     (signing.resume.tag === "unconfirmed" &&
       current.tag === "unconfirmed" &&
       samePreparedJobCreateAttempt(current.attempt, signing.attempt));
-  return admitted
-    ? transitionJobCreate(state, signing)
-    : state;
+  return admitted ? transitionJobCreate(state, signing) : state;
 }
 
 export function ensureJobCreateRuntimeIdentity(
@@ -52,9 +57,7 @@ export function ensureJobCreateRuntimeIdentity(
   createIdentity: () => JobCreateIdentity
 ): JobCreateWorkflow {
   const workflow = ensureJobCreateIdentity(state, createIdentity);
-  return workflow === state
-    ? state
-    : requireInactiveWorkflow(workflow);
+  return workflow === state ? state : requireInactiveWorkflow(workflow);
 }
 
 export function endJobCreateBeforeHandoff(
@@ -73,20 +76,6 @@ export function endJobCreateBeforeHandoff(
       !samePreparedJobCreateAttempt(signing.attempt, outcome.attempt))
   ) return state;
   return outcome;
-}
-
-export function changeJobCreateTrackingRuntime(
-  state: JobCreateWorkflow,
-  outcome: JobCreateWorkflow
-): JobCreateWorkflow {
-  const current = state;
-  const admitted =
-    ((current.tag === "unconfirmed" && outcome.tag === "not-tracked") ||
-      (current.tag === "not-tracked" && outcome.tag === "unconfirmed")) &&
-    samePreparedJobCreateAttempt(current.attempt, outcome.attempt);
-  return admitted
-    ? transitionJobCreate(state, outcome)
-    : state;
 }
 
 export function recordJobCreateHandoff(
@@ -148,19 +137,6 @@ export function resetJobCreateRuntimeForContext(
     ? resetJobCreateForCredentialChange(state, createIdentity)
     : resetJobCreateForOriginChange(state, createIdentity);
   return requireInactiveWorkflow(workflow);
-}
-
-export function reconcileJobCreateObservation(
-  state: JobCreateWorkflow,
-  attempt: PreparedJobCreateAttempt,
-  outcome: JobCreateWorkflow
-): JobCreateWorkflow {
-  if (
-    (outcome.tag !== "observed" && outcome.tag !== "collision") ||
-    !jobCreateOwnsRecoveryAttempt(state, attempt) ||
-    !samePreparedJobCreateAttempt(outcome.attempt, attempt)
-  ) return state;
-  return outcome;
 }
 
 function requireInactiveWorkflow(

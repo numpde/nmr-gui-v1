@@ -12,7 +12,6 @@ import { runJobList } from "../../api/job-list";
 import { runJobRead } from "../../api/job-read";
 import { runJobProviderSelectionRead } from "../../api/job-provider-selection-read";
 import { runJobProviderSelectionUpdate } from "../../api/job-provider-selection-update";
-import { createJobRef } from "../../api/job-ref";
 import { runProjectList } from "../../api/project-list";
 import { importClientSigningJson } from "../../auth/client-signing-credential";
 import {
@@ -30,7 +29,6 @@ export const BROWSER_WORKSPACE_PORTS = Object.freeze({
   buildSigningMaterial: buildRfc9421SigningMaterial,
   signSigningMaterial: signRfc9421SigningMaterial,
   createJobSubmissionIdentity: () => ({
-    jobRef: createJobRef(),
     operationRef: createJobCreateOperationRef()
   }),
   runAuthenticationVerification,

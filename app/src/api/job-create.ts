@@ -22,7 +22,7 @@ import {
 import { jobSpecificationFingerprint } from "./job-specification";
 import type { AnalysisKindRef } from "./analysis-kind-ref";
 import { isPublicDateTimeString } from "./public-date-time";
-import type { JobRef } from "./job-ref";
+import { isJobRef, type JobRef } from "./job-ref";
 import type { OperationRef } from "./operation-ref";
 import { isPrincipalRef, type PrincipalRef } from "./principal-ref";
 import type { ProjectRef } from "./project-ref";
@@ -214,7 +214,7 @@ function parseJobCreateResponse(
   value: unknown,
   expectedIdentifiers: Pick<
     JobCreateRequestBody,
-    "jobRef" | "operationRef" | "projectRef" | "analysisKindRef"
+    "operationRef" | "projectRef" | "analysisKindRef"
   >,
   expectedActorRef: PrincipalRef
 ): JobCreateSuccess | undefined {
@@ -222,8 +222,8 @@ function parseJobCreateResponse(
     !isRecord(value) ||
     !hasExactKeys(value, JOB_CREATE_RESPONSE_KEYS) ||
     value.schema_id !== JOB_CREATE_RESPONSE_SCHEMA_ID ||
-    value.actor_ref !== expectedActorRef ||
-    value.job_ref !== expectedIdentifiers.jobRef ||
+    value.submitter_ref !== expectedActorRef ||
+    !isJobRef(value.job_ref) ||
     value.operation_ref !== expectedIdentifiers.operationRef ||
     value.project_ref !== expectedIdentifiers.projectRef ||
     value.analysis_kind_ref !== expectedIdentifiers.analysisKindRef ||
@@ -240,7 +240,7 @@ function parseJobCreateResponse(
     submitterRef: expectedActorRef,
     analysisKindRef: expectedIdentifiers.analysisKindRef,
     createdAt: value.created_at,
-    jobRef: expectedIdentifiers.jobRef,
+    jobRef: value.job_ref,
     operationRef: expectedIdentifiers.operationRef,
     projectRef: expectedIdentifiers.projectRef,
     replayed: value.replayed,
