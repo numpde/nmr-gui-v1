@@ -17,6 +17,13 @@ import {
   isSha256Fingerprint,
   type Sha256Fingerprint
 } from "./sha256-fingerprint";
+import {
+  CANCELLED_JOB_STATE,
+  classifyJobStateObservation,
+  isJobState,
+  jobStateIsCancelled,
+  type JobState
+} from "./job-state";
 
 export type JobSnapshot = Readonly<{
   submitterRef: PrincipalRef;
@@ -28,14 +35,14 @@ export type JobSnapshot = Readonly<{
   projectRef: ProjectRef;
   requestFingerprint: Sha256Fingerprint;
   specificationFingerprint: Sha256Fingerprint;
-  state: "submitted" | "cancelled";
+  state: JobState;
 }>;
 
 export function parseJobSnapshot(value: unknown): JobSnapshot | undefined {
   if (
     !isRecord(value) ||
     !hasExactKeys(value, JOB_SNAPSHOT_KEYS) ||
-    (value.state !== "submitted" && value.state !== "cancelled") ||
+    !isJobState(value.state) ||
     !isPrincipalRef(value.actor_ref) ||
     !isAnalysisKindRef(value.analysis_kind_ref) ||
     !isJobDescription(value.description) ||
@@ -64,9 +71,9 @@ export function parseJobSnapshot(value: unknown): JobSnapshot | undefined {
 
 /** Project a Job into its terminal state without weakening snapshot immutability. */
 export function cancelledJobSnapshot(job: JobSnapshot): JobSnapshot {
-  return job.state === "cancelled"
+  return jobStateIsCancelled(job.state)
     ? job
-    : Object.freeze({ ...job, state: "cancelled" });
+    : Object.freeze({ ...job, state: CANCELLED_JOB_STATE });
 }
 
 export function sameJobSnapshotIdentity(
@@ -90,9 +97,7 @@ function classifyJobSnapshotObservation(
   observed: JobSnapshot
 ): JobSnapshotObservation {
   if (!sameJobSnapshotIdentity(known, observed)) return "identity-conflict";
-  return known.state === "cancelled" && observed.state === "submitted"
-    ? "stale"
-    : "current";
+  return classifyJobStateObservation(known.state, observed.state);
 }
 
 /** Admit a mutation receipt only when it proves a current Job snapshot. */
