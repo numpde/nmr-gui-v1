@@ -182,7 +182,7 @@ describe("Job-list state authority", () => {
         "test specification fingerprint",
         `sha256:${"b".repeat(64)}`
       ),
-      state: "submitted"
+      state: "open"
     } satisfies JobListSuccess["jobs"][number];
     const state = {
       status: "success",
