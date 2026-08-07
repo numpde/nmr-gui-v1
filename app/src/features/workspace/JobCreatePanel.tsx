@@ -57,12 +57,10 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
       nextActionRef.current?.focus();
       return;
     }
-    if (mode.kind !== "editing") {
-      const focusTarget = focusStatus
-        ? recoveryStatusRef.current
-        : nextActionRef.current ?? recoveryStatusRef.current;
-      focusTarget?.focus();
-    }
+    const focusTarget = focusStatus
+      ? recoveryStatusRef.current
+      : nextActionRef.current ?? recoveryStatusRef.current;
+    focusTarget?.focus();
   }, [focusStatus, mode.kind]);
 
   return (

@@ -58,8 +58,10 @@ function selectedJob(
         requestFingerprint: FINGERPRINT,
         specificationFingerprint: FINGERPRINT,
         state
-      });
+      }, "current");
 }
+
+const CURRENT_SELECTED_JOB = selectedJob();
 
 function list(state: "open" | "closed" | "cancelled" = "open"): JobListState {
   const selected = selectedJob(state);
@@ -85,7 +87,7 @@ function authority(
     apiOrigin: SCOPE.apiOrigin,
     actorRef: SCOPE.principalRef,
     scope: SCOPE,
-    selectedJob: selectedJob(),
+    selectedJob: CURRENT_SELECTED_JOB,
     cancellation: { status: "idle" },
     credentialReady: true,
     credentialImportOpen: false,

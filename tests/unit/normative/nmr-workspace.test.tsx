@@ -4080,7 +4080,7 @@ describe("NMR workspace credential and signed workflows", () => {
         url: "https://api.example.test/v1/jobs/job:first"
       })
     }));
-    expect(within(details).getByText(/Submitted/)).toBeTruthy();
+    expect(within(details).getByText(/Open/)).toBeTruthy();
     expect(within(details).getByText(/2026-07-13T09:00:00Z/)).toBeTruthy();
     expect(within(details).getByText("project:alpha")).toBeTruthy();
     expect(within(details).getByText("nmr")).toBeTruthy();
