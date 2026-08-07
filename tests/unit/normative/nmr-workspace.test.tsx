@@ -2541,7 +2541,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(details).not.toContain("charge");
   });
 
-  it("opens a newly created Job only after explicit operator action", async () => {
+  it("opens a newly created Job only after an authoritative Job read", async () => {
     const user = userEvent.setup();
     let jobListSignal: AbortSignal | undefined;
     let resolveJobList!: (result: JobListResult) => void;
@@ -2556,10 +2556,20 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 201,
       response: validJobCreateResponse()
     }));
+    let resolveJobRead!: (result: JobReadResult) => void;
+    let jobReadSignal: AbortSignal | undefined;
+    const runJobRead = vi.fn(
+      (request: SignedJobReadRequest): Promise<JobReadResult> => {
+        jobReadSignal = request.signal;
+        return new Promise((resolve) => {
+          resolveJobRead = resolve;
+        });
+      }
+    );
     render(
       <NmrWorkspace
         runtimeConfig={RUNTIME_CONFIG}
-        workspacePorts={{ runJobList, runJobCreate }}
+        workspacePorts={{ runJobList, runJobCreate, runJobRead }}
       />
     );
     await enterReadyCredential(user);
@@ -2574,14 +2584,20 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.queryByText("Selected Job:")).toBeNull();
 
     await user.click(openCreatedJob);
+    await waitFor(() => expect(runJobRead).toHaveBeenCalledOnce());
+    expect(jobListSignal?.aborted).toBe(false);
+    expect(screen.queryByText("Selected Job:")).toBeNull();
+
+    resolveJobRead(validJobReadForCreate());
 
     const jobList = screen.getByRole("region", { name: "Job list" });
     const selectedJob = screen.getByRole("region", { name: "Selected Job" });
+    await waitFor(() => expect(jobListSignal?.aborted).toBe(true));
+    expect(jobReadSignal?.aborted).toBe(false);
     expect(within(jobList).queryByRole("status")).toBeNull();
     expect(within(jobList).getByRole("button", {
       name: "Load jobs"
     })).toBeTruthy();
-    expect(jobListSignal?.aborted).toBe(true);
     expect(within(within(selectedJob).getByRole("region", {
       name: "Selected Job details"
     })).getByDisplayValue("Proton reference calculation")).toBeTruthy();
@@ -2649,9 +2665,13 @@ describe("NMR workspace credential and signed workflows", () => {
         });
       }
     );
+    const runJobRead = vi.fn(async (): Promise<JobReadResult> =>
+      validJobReadForCreate()
+    );
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobCreate,
       runJobList,
+      runJobRead,
       runJobAnalysisResultList,
       runJobAnalysisResultRead
     }} />);
@@ -2696,14 +2716,25 @@ describe("NMR workspace credential and signed workflows", () => {
       ...jobItem("job:other"),
       operationRef: testOperationRef("operation:one")
     };
-    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
-      status: "success",
-      httpStatus: 200,
-      response: validJobListResponse("project:alpha", [conflictingOwner])
-    }));
+    const runJobList = vi
+      .fn<() => Promise<JobListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [])
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [conflictingOwner])
+      });
+    const runJobRead = vi.fn(async (): Promise<JobReadResult> =>
+      validJobReadForCreate()
+    );
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobCreate,
-      runJobList
+      runJobList,
+      runJobRead
     }} />);
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
@@ -2711,6 +2742,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(await screen.findByRole("button", {
       name: "Open created Job"
     }));
+    await waitFor(() => expect(runJobRead).toHaveBeenCalledOnce());
 
     await user.click(screen.getByRole("button", { name: "Load jobs" }));
 
@@ -8779,6 +8811,37 @@ function validJobCreateResponse(
     requestFingerprint: FINGERPRINT,
     specificationFingerprint: testFingerprint("b".repeat(64)),
     ...overrides
+  };
+}
+
+function validJobReadForCreate(
+  receipt = validJobCreateResponse(),
+  specification = testJobSpecification(JSON.stringify({ charge: 0, basis: "sto-3g" })),
+  jobOverrides: Partial<JobListItem> = {}
+): Extract<JobReadResult, { status: "success" }> {
+  return {
+    status: "success",
+    httpStatus: 200,
+    response: {
+      schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
+      job: {
+        submitterRef: receipt.submitterRef,
+        analysisKindRef: receipt.analysisKindRef,
+        createdAt: receipt.createdAt,
+        description: requireJobDescription(
+          "current Job description",
+          "Proton reference calculation"
+        ),
+        jobRef: receipt.jobRef,
+        operationRef: receipt.operationRef,
+        projectRef: receipt.projectRef,
+        requestFingerprint: receipt.requestFingerprint,
+        specificationFingerprint: receipt.specificationFingerprint,
+        state: "submitted",
+        ...jobOverrides
+      },
+      specification
+    }
   };
 }
 

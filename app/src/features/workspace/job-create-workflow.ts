@@ -1,4 +1,3 @@
-import { parseJobCreateBody } from "../../api/contract";
 import type { JobSpecification } from "../../api/job-specification";
 import type { JobCreateResult, JobCreateSuccess } from "../../api/job-create";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
@@ -159,23 +158,22 @@ export type JobCreateScopeEditCandidate = Extract<
   { tag: "editing" | "rejected" | "committed" | "observed" }
 >;
 
-export function committedJobCreateSnapshot(
-  workflow: Extract<JobCreateWorkflow, { tag: "committed" }>
-): JobSnapshot | undefined {
-  if (workflow.response.replayed) return undefined;
-  const request = parseJobCreateBody(workflow.attempt.body);
-  return Object.freeze({
-    submitterRef: workflow.response.submitterRef,
-    analysisKindRef: workflow.response.analysisKindRef,
-    createdAt: workflow.response.createdAt,
-    description: request.description,
-    jobRef: workflow.response.jobRef,
-    operationRef: workflow.response.operationRef,
-    projectRef: workflow.response.projectRef,
-    requestFingerprint: workflow.response.requestFingerprint,
-    specificationFingerprint: workflow.response.specificationFingerprint,
-    state: "submitted"
-  });
+/** Bind a current Job read to the immutable facts in a committed create receipt. */
+export function committedJobCreateMatchesRead(
+  workflow: Extract<JobCreateWorkflow, { tag: "committed" }>,
+  response: JobReadSuccess
+): boolean {
+  const receipt = workflow.response;
+  const job = response.job;
+  return job.submitterRef === receipt.submitterRef &&
+    job.analysisKindRef === receipt.analysisKindRef &&
+    job.createdAt === receipt.createdAt &&
+    job.jobRef === receipt.jobRef &&
+    job.operationRef === receipt.operationRef &&
+    job.projectRef === receipt.projectRef &&
+    job.requestFingerprint === receipt.requestFingerprint &&
+    job.specificationFingerprint === receipt.specificationFingerprint &&
+    response.specification === workflow.attempt.draft.specification;
 }
 
 export function createJobCreateWorkflow(

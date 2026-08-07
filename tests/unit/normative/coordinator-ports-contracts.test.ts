@@ -13,8 +13,8 @@ type JobCreateSignedRequest = Awaited<
 type JobCreateObservationRun = ReturnType<
   JobCreateCoordinatorPorts["observationRequests"]["begin"]
 >;
-type JobCreateObservationSignedRequest = Awaited<
-  ReturnType<JobCreateCoordinatorPorts["observationRequestPreparer"]["sign"]>
+type JobCreateReadSignedRequest = Awaited<
+  ReturnType<JobCreateCoordinatorPorts["readRequestPreparer"]["sign"]>
 >;
 type DescriptionRun = ReturnType<JobDescriptionUpdateCoordinatorPorts["signedRequests"]["begin"]>;
 type DescriptionSignedRequest = Awaited<
@@ -53,8 +53,8 @@ function checkJobCreateSignedRequest(request: JobCreateSignedRequest): void {
   void patch;
 }
 
-function checkJobCreateObservationSignedRequest(
-  request: JobCreateObservationSignedRequest
+function checkJobCreateReadSignedRequest(
+  request: JobCreateReadSignedRequest
 ): void {
   const method: "GET" = request.method;
   const body: undefined = request.body;
@@ -109,8 +109,8 @@ function checkJobCreatePorts(ports: JobCreateCoordinatorPorts): void {
   void observationOwner;
   void ports.observationRequests.cancelCurrent;
   void ports.observationRequests.executeRead;
-  void checkJobCreateObservationSignedRequest;
-  void ports.observationRequestPreparer.sign;
+  void checkJobCreateReadSignedRequest;
+  void ports.readRequestPreparer.sign;
   void ports.runJobRead;
   void ports.controller.observationDecision;
   void ports.controller.beginObservation;
