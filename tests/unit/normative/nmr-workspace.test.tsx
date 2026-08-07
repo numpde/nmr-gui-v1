@@ -3,7 +3,6 @@ import {
   analysisKindRef,
   analysisResultRef,
   executionAttemptRef,
-  jobCancellationOperationRef,
   projectRef,
   providerRef
 } from "../helpers/public-api-refs";
@@ -136,15 +135,11 @@ const testProjectRef = (value: string) =>
   projectRef(value);
 const testOperationRef = (value: string) =>
   requireOperationRef("test operation", value);
-const testJobCreateIdentity = (digit: string, operationRef: string) => ({
-  jobRef: requireJobRef("test Job reference", `job:${digit.repeat(32)}`),
+const testJobCreateIdentity = (operationRef: string) => ({
   operationRef: testOperationRef(operationRef)
 });
 const testPrincipalRef = (value: string) =>
   requirePrincipalRef("test principal", value);
-const testJobCancellationOperationRef = (value: string) =>
-  jobCancellationOperationRef(value);
-
 const testAnalysisKindRef = (value: string) =>
   analysisKindRef(value);
 const testProviderRef = (value: string) =>
@@ -1520,7 +1515,7 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: validJobListResponse("project:alpha", [
         {
-          actorRef: testPrincipalRef("principal:one"),
+          submitterRef: testPrincipalRef("principal:one"),
           analysisKindRef: testAnalysisKindRef("hnmr"),
           createdAt: "2026-07-09T10:11:12Z",
           description: requireJobDescription(
@@ -1532,7 +1527,7 @@ describe("NMR workspace credential and signed workflows", () => {
           projectRef: testProjectRef("project:alpha"),
           requestFingerprint: FINGERPRINT,
           specificationFingerprint: FINGERPRINT,
-          state: "submitted"
+          state: "open"
         }
       ], testJobListCursor("page_two"))
     }));
@@ -1718,7 +1713,6 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
-    const generatedJobRef = submissionIdentityValue("Job reference");
     const generatedOperationRef = submissionIdentityValue("Operation reference");
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
@@ -1735,7 +1729,6 @@ describe("NMR workspace credential and signed workflows", () => {
       credentialId: "credential:user:test-user:initial",
       contentType: "application/json",
       body: JSON.stringify({
-        job_ref: generatedJobRef,
         operation_ref: generatedOperationRef,
         project_ref: "project:alpha",
         analysis_kind_ref: "nmr",
@@ -1768,7 +1761,6 @@ describe("NMR workspace credential and signed workflows", () => {
             Signature: expect.stringContaining("sig-abc=:")
           }),
           body: JSON.stringify({
-            job_ref: generatedJobRef,
             operation_ref: generatedOperationRef,
             project_ref: "project:alpha",
             analysis_kind_ref: "nmr",
@@ -1964,16 +1956,18 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(runJobCreate).not.toHaveBeenCalled();
   });
 
-  it("presents the generated Job reference as a non-editable fact", async () => {
+  it("presents only the operation identity before the server assigns a Job reference", async () => {
     const user = userEvent.setup();
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
 
     await enterReadyCredential(user);
-    expect(submissionIdentityValue("Job reference"))
-      .toMatch(/^job:[0-9a-f]{32}$/);
-    expect(screen.queryByRole("textbox", { name: "job_ref" })).toBeNull();
+    expect(submissionIdentityValue("Operation reference")).not.toBe("Not assigned");
+    expect(screen.getByText(
+      "The API assigns the Job reference when the submission commits."
+    )).toBeTruthy();
+    const disclosure = screen.getByText("Advanced submission identity").closest("details");
+    expect(within(disclosure!).queryByText("Job reference", { selector: "dt" })).toBeNull();
   });
-
   it("cancels preparation before handoff without consuming submission identity", async () => {
     const user = userEvent.setup();
     let finishSigning: (() => void) | undefined;
@@ -1988,7 +1982,6 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
-    const jobRef = submissionIdentityValue("Job reference");
     const operationRef = submissionIdentityValue("Operation reference");
     signSigningMaterial.mockImplementationOnce(
       async (credential, material) =>
@@ -2013,7 +2006,6 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "Create job" })
     );
-    expect(submissionIdentityValue("Job reference")).toBe(jobRef);
     expect(submissionIdentityValue("Operation reference"))
       .toBe(operationRef);
     finishSigning?.();
@@ -2024,8 +2016,8 @@ describe("NMR workspace credential and signed workflows", () => {
   it("rotates operation identity before editing a completed problem attempt", async () => {
     const user = userEvent.setup();
     const createJobSubmissionIdentity = vi.fn()
-      .mockReturnValueOnce(testJobCreateIdentity("1", "operation:one"))
-      .mockReturnValueOnce(testJobCreateIdentity("2", "operation:two"));
+      .mockReturnValueOnce(testJobCreateIdentity("operation:one"))
+      .mockReturnValueOnce(testJobCreateIdentity("operation:two"));
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
       status: "rejected",
       httpStatus: 409,
@@ -2041,7 +2033,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
-    const firstJobRef = submissionIdentityValue("Job reference");
+    const firstOperationRef = submissionIdentityValue("Operation reference");
     await user.click(screen.getByRole("button", { name: "Create job" }));
     await waitFor(() => {
       expect(
@@ -2056,16 +2048,16 @@ describe("NMR workspace credential and signed workflows", () => {
       target: { value: JSON.stringify({ charge: 1 }) }
     });
 
+    expect(firstOperationRef).toBe("operation:one");
     expect(submissionIdentityValue("Operation reference"))
       .toBe("operation:two");
-    expect(submissionIdentityValue("Job reference")).not.toBe(firstJobRef);
   });
 
   it("rotates a rejected identity when the signing credential changes", async () => {
     const user = userEvent.setup();
     const createJobSubmissionIdentity = vi.fn()
-      .mockReturnValueOnce(testJobCreateIdentity("1", "operation:one"))
-      .mockReturnValueOnce(testJobCreateIdentity("2", "operation:two"));
+      .mockReturnValueOnce(testJobCreateIdentity("operation:one"))
+      .mockReturnValueOnce(testJobCreateIdentity("operation:two"));
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
       status: "rejected",
       httpStatus: 409,
@@ -2081,250 +2073,44 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
-    const firstJobRef = submissionIdentityValue("Job reference");
+    const firstOperationRef = submissionIdentityValue("Operation reference");
     await user.click(screen.getByRole("button", { name: "Create job" }));
     await screen.findByRole("button", { name: "Try same submission again" });
 
     await replaceCredential(user);
 
+    expect(firstOperationRef).toBe("operation:one");
     expect(submissionIdentityValue("Operation reference"))
       .toBe("operation:two");
-    expect(submissionIdentityValue("Job reference"))
-      .not.toBe(firstJobRef);
     expect(screen.queryByRole("button", { name: "Try same submission again" }))
       .toBeNull();
   });
 
-  it("adopts a matching Job after an interrupted submission response", async () => {
+  it("offers exact retry for an unconfirmed create without probing a guessed Job reference", async () => {
     const user = userEvent.setup();
-    const specification =
-      "atom_counts: C=13, N=2; 1H NMR: 400 MHz, CDCl3";
-    let observedJob: JobListItem | undefined;
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
       status: "unconfirmed",
       cause: "network-error",
       message: "The API did not confirm acceptance."
     }));
-    const runJobRead = vi.fn(async (): Promise<JobReadResult> => ({
-      status: "success",
-      httpStatus: 200,
-      response: {
-        schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
-        job: observedJob!,
-        specification: testJobSpecification(specification)
-      }
-    }));
+    const runJobRead = vi.fn();
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobCreate,
       runJobRead
     }} />);
+
     await enterReadyCredential(user);
-    await enterJobCreateForm(user, specification);
-    const jobRef = submissionIdentityValue("Job reference");
+    await enterJobCreateForm(user);
     const operationRef = submissionIdentityValue("Operation reference");
-    const specificationFingerprint = await jobSpecificationFingerprint(
-      testJobSpecification(specification)
-    );
-    observedJob = {
-      ...jobItem(jobRef),
-      actorRef: testPrincipalRef("principal:user:test-user"),
-      operationRef: testOperationRef(operationRef),
-      specificationFingerprint
-    };
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
-    expect(await screen.findByText(
-      "The create response was lost, but a matching Job exists."
-    )).toBeTruthy();
-    expect(runJobRead).toHaveBeenCalledTimes(1);
-    expect(runJobRead).toHaveBeenCalledWith(expect.objectContaining({
-      signedRequest: expect.objectContaining({
-        method: "GET",
-        url: `https://api.example.test/v1/jobs/${jobRef}`
-      })
-    }));
     expect(await screen.findByRole("button", {
-      name: "Start new submission"
-    })).toBeTruthy();
-    expect(screen.getByLabelText("Selected Job details").textContent)
-      .toContain(jobRef);
-    expect((screen.getByLabelText(
-      "Selected Job analysis input"
-    ) as HTMLTextAreaElement).value).toBe(specification);
-    expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
-    expect(screen.queryByRole("button", {
-      name: "Retry same submission"
-    })).toBeNull();
-  });
-
-  it("does not adopt a Job whose stable submission identity differs", async () => {
-    const user = userEvent.setup();
-    const specification = "13 C atoms; 1H NMR peaks at 7.4 and 3.2 ppm";
-    let observedJob: JobListItem | undefined;
-    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
-      status: "unconfirmed",
-      cause: "network-error",
-      message: "The API did not confirm acceptance."
-    }));
-    const runJobRead = vi.fn(async (): Promise<JobReadResult> => ({
-      status: "success",
-      httpStatus: 200,
-      response: {
-        schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
-        job: observedJob!,
-        specification: testJobSpecification(specification)
-      }
-    }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      runJobCreate,
-      runJobRead
-    }} />);
-    await enterReadyCredential(user);
-    await enterJobCreateForm(user, specification);
-    const jobRef = submissionIdentityValue("Job reference");
-    observedJob = {
-      ...jobItem(jobRef),
-      actorRef: testPrincipalRef("principal:user:test-user"),
-      specificationFingerprint: await jobSpecificationFingerprint(
-        testJobSpecification(specification)
-      )
-    };
-    await user.click(screen.getByRole("button", { name: "Create job" }));
-
-    expect(await screen.findByText(
-      `A different Job uses ${jobRef}. Start a new submission.`
-    )).toBeTruthy();
-    expect(screen.queryByLabelText("Selected Job analysis input")).toBeNull();
-    expect(screen.queryByRole("button", {
-      name: "Retry same submission"
-    })).toBeNull();
-    expect(screen.getByRole("button", { name: "Start different submission" }))
-      .toBeTruthy();
-    const developerDetailsText = (screen.getByLabelText(
-      "Request and response details"
-    ) as HTMLTextAreaElement).value;
-    const developerDetails = JSON.parse(developerDetailsText);
-    expect(developerDetails.outcome).toEqual({
-      kind: "client",
-      cause: "aggregation-conflict",
-      responseStatus: 200,
-      message: "A different Job uses [redacted]. Start a new submission."
-    });
-    expect(developerDetailsText).not.toContain(jobRef);
-  });
-
-  it("offers exact retry when the interrupted Job is not yet visible", async () => {
-    const user = userEvent.setup();
-    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
-      status: "unconfirmed",
-      cause: "network-error",
-      message: "The API did not confirm acceptance."
-    }));
-    const runJobRead = vi.fn(async (): Promise<JobReadResult> => ({
-      status: "problem",
-      httpStatus: 404,
-      problem: { status: 404, title: "Job not found" },
-      problemSource: "problem-json"
-    }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      runJobCreate,
-      runJobRead
-    }} />);
-    await enterReadyCredential(user);
-    await enterJobCreateForm(user);
-    await user.click(screen.getByRole("button", { name: "Create job" }));
-
-    expect(await screen.findByText(
-      "No Job was found (404). The submission response was interrupted, so the Job may still appear."
-    )).toBeTruthy();
-    expect(runJobRead).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("button", {
       name: "Retry same submission"
     })).toBeTruthy();
-    expect(screen.getByText(/cannot create a duplicate Job/)).toBeTruthy();
-    await user.click(screen.getByText("Pause automatic recovery"));
-    await user.click(screen.getByRole("button", {
-      name: "Pause recovery"
-    }));
-    await Promise.resolve();
-    expect(runJobRead).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy();
-    expect(screen.getByRole("button", {
-      name: "Resume same submission"
-    })).toBeTruthy();
+    expect(screen.getByText(/same operation reference and exact request/)).toBeTruthy();
+    expect(submissionIdentityValue("Operation reference")).toBe(operationRef);
+    expect(runJobRead).not.toHaveBeenCalled();
   });
-
-  it("does not describe an unauthorized Job check as absence", async () => {
-    const user = userEvent.setup();
-    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
-      status: "unconfirmed",
-      cause: "network-error",
-      message: "The API did not confirm acceptance."
-    }));
-    const runJobRead = vi.fn(async (): Promise<JobReadResult> => ({
-      status: "problem",
-      httpStatus: 403,
-      problem: { status: 403, title: "Forbidden" },
-      problemSource: "problem-json"
-    }));
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      runJobCreate,
-      runJobRead
-    }} />);
-    await enterReadyCredential(user);
-    await enterJobCreateForm(user);
-    await user.click(screen.getByRole("button", { name: "Create job" }));
-
-    expect(await screen.findByText(
-      "The Job could not be checked (403). This credential is not authorized to determine whether it exists."
-    )).toBeTruthy();
-    expect(screen.queryByText(/No Job was found \(403\)/)).toBeNull();
-    expect(screen.getByRole("button", {
-      name: "Retry same submission"
-    })).toBeTruthy();
-  });
-
-  it("stops an in-flight automatic Job check", async () => {
-    const user = userEvent.setup();
-    let signal: AbortSignal | undefined;
-    let resolveRead!: (result: JobReadResult) => void;
-    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
-      status: "unconfirmed",
-      cause: "network-error",
-      message: "The API did not confirm acceptance."
-    }));
-    const runJobRead = vi.fn((request: SignedJobReadRequest) => {
-      signal = request.signal;
-      return new Promise<JobReadResult>((resolve) => { resolveRead = resolve; });
-    });
-    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
-      runJobCreate,
-      runJobRead
-    }} />);
-    await enterReadyCredential(user);
-    await enterJobCreateForm(user);
-    await user.click(screen.getByRole("button", { name: "Create job" }));
-    await screen.findByText("Checking whether the Job exists. No submission will be sent.");
-
-    await user.click(screen.getByText("Pause automatic recovery"));
-    await user.click(screen.getByRole("button", {
-      name: "Pause recovery"
-    }));
-
-    expect(signal?.aborted).toBe(true);
-    expect(screen.getByRole("button", {
-      name: "Resume same submission"
-    })).toBeTruthy();
-    resolveRead({
-      status: "problem",
-      httpStatus: 404,
-      problem: { status: 404, title: "Job not found" },
-      problemSource: "problem-json"
-    });
-    await Promise.resolve();
-    expect(screen.queryByText(/No Job was found/)).toBeNull();
-  });
-
   it("keeps an exact rejected retry independent of Project refresh", async () => {
     const user = userEvent.setup();
     let resolveRefresh: ((result: ProjectListResult) => void) | undefined;
@@ -2397,8 +2183,8 @@ describe("NMR workspace credential and signed workflows", () => {
   it("rotates rejected submission identity when refresh removes its project", async () => {
     const user = userEvent.setup();
     const createJobSubmissionIdentity = vi.fn()
-      .mockReturnValueOnce(testJobCreateIdentity("1", "operation:one"))
-      .mockReturnValueOnce(testJobCreateIdentity("2", "operation:two"));
+      .mockReturnValueOnce(testJobCreateIdentity("operation:one"))
+      .mockReturnValueOnce(testJobCreateIdentity("operation:two"));
     let resolveRefresh: ((result: ProjectListResult) => void) | undefined;
     const runProjectList = vi
       .fn<() => Promise<ProjectListResult>>()
@@ -2436,7 +2222,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
-    const firstJobRef = submissionIdentityValue("Job reference");
+    const firstOperationRef = submissionIdentityValue("Operation reference");
     await user.click(screen.getByRole("button", { name: "Create job" }));
     await screen.findByRole("button", { name: "Try same submission again" });
     await user.click(screen.getByRole("button", { name: "Refresh projects" }));
@@ -2456,10 +2242,9 @@ describe("NMR workspace credential and signed workflows", () => {
         .toBeNull();
     });
     expect((screen.getByLabelText("Project") as HTMLSelectElement).value).toBe("");
+    expect(firstOperationRef).toBe("operation:one");
     expect(submissionIdentityValue("Operation reference"))
       .toBe("operation:two");
-    expect(submissionIdentityValue("Job reference"))
-      .not.toBe(firstJobRef);
     expect(runJobCreate).toHaveBeenCalledOnce();
   });
 
@@ -2541,7 +2326,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(details).not.toContain("charge");
   });
 
-  it("opens a newly created Job only after explicit operator action", async () => {
+  it("opens a newly created Job only after an authoritative Job read", async () => {
     const user = userEvent.setup();
     let jobListSignal: AbortSignal | undefined;
     let resolveJobList!: (result: JobListResult) => void;
@@ -2556,10 +2341,20 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 201,
       response: validJobCreateResponse()
     }));
+    let resolveJobRead!: (result: JobReadResult) => void;
+    let jobReadSignal: AbortSignal | undefined;
+    const runJobRead = vi.fn(
+      (request: SignedJobReadRequest): Promise<JobReadResult> => {
+        jobReadSignal = request.signal;
+        return new Promise((resolve) => {
+          resolveJobRead = resolve;
+        });
+      }
+    );
     render(
       <NmrWorkspace
         runtimeConfig={RUNTIME_CONFIG}
-        workspacePorts={{ runJobList, runJobCreate }}
+        workspacePorts={{ runJobList, runJobCreate, runJobRead }}
       />
     );
     await enterReadyCredential(user);
@@ -2574,14 +2369,20 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(screen.queryByText("Selected Job:")).toBeNull();
 
     await user.click(openCreatedJob);
+    await waitFor(() => expect(runJobRead).toHaveBeenCalledOnce());
+    expect(jobListSignal?.aborted).toBe(false);
+    expect(screen.queryByText("Selected Job:")).toBeNull();
+
+    resolveJobRead(validJobReadForCreate());
 
     const jobList = screen.getByRole("region", { name: "Job list" });
     const selectedJob = screen.getByRole("region", { name: "Selected Job" });
+    await waitFor(() => expect(jobListSignal?.aborted).toBe(true));
+    expect(jobReadSignal?.aborted).toBe(false);
     expect(within(jobList).queryByRole("status")).toBeNull();
     expect(within(jobList).getByRole("button", {
       name: "Load jobs"
     })).toBeTruthy();
-    expect(jobListSignal?.aborted).toBe(true);
     expect(within(within(selectedJob).getByRole("region", {
       name: "Selected Job details"
     })).getByDisplayValue("Proton reference calculation")).toBeTruthy();
@@ -2649,9 +2450,13 @@ describe("NMR workspace credential and signed workflows", () => {
         });
       }
     );
+    const runJobRead = vi.fn(async (): Promise<JobReadResult> =>
+      validJobReadForCreate()
+    );
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobCreate,
       runJobList,
+      runJobRead,
       runJobAnalysisResultList,
       runJobAnalysisResultRead
     }} />);
@@ -2696,14 +2501,25 @@ describe("NMR workspace credential and signed workflows", () => {
       ...jobItem("job:other"),
       operationRef: testOperationRef("operation:one")
     };
-    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
-      status: "success",
-      httpStatus: 200,
-      response: validJobListResponse("project:alpha", [conflictingOwner])
-    }));
+    const runJobList = vi
+      .fn<() => Promise<JobListResult>>()
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [])
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        httpStatus: 200,
+        response: validJobListResponse("project:alpha", [conflictingOwner])
+      });
+    const runJobRead = vi.fn(async (): Promise<JobReadResult> =>
+      validJobReadForCreate()
+    );
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobCreate,
-      runJobList
+      runJobList,
+      runJobRead
     }} />);
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
@@ -2711,6 +2527,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(await screen.findByRole("button", {
       name: "Open created Job"
     }));
+    await waitFor(() => expect(runJobRead).toHaveBeenCalledOnce());
 
     await user.click(screen.getByRole("button", { name: "Load jobs" }));
 
@@ -2829,7 +2646,6 @@ describe("NMR workspace credential and signed workflows", () => {
 
   it("shows provider feedback without retaining echoed job-create input in diagnostics", async () => {
     const user = userEvent.setup();
-    let generatedJobRef = "";
     const specification =
       "{\n  \"secret\": \"spec-secret\",\n  \"nested\": [\"leaf-secret\"],\n  \"charge\": 0\n}";
     const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => {
@@ -2839,7 +2655,7 @@ describe("NMR workspace credential and signed workflows", () => {
         problem: {
           status: 400,
           title: "Bad request",
-          detail: `Could not parse token spec-secret for ${generatedJobRef}.`,
+          detail: "Could not parse token spec-secret.",
           code: "job_create_request_invalid",
           requestId: "request:one"
         },
@@ -2855,13 +2671,12 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await enterJobCreateForm(user, specification);
-    generatedJobRef = submissionIdentityValue("Job reference");
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     await waitFor(() => {
       expect(
         screen.getByText(
-          `Not accepted (400): Bad request: Could not parse token spec-secret for ${generatedJobRef}.`
+          "Not accepted (400): Bad request: Could not parse token spec-secret."
         )
       ).toBeTruthy();
     });
@@ -2874,7 +2689,6 @@ describe("NMR workspace credential and signed workflows", () => {
     for (const leaked of [
       specification,
       "spec-secret",
-      generatedJobRef,
       "operation:one",
       "project:alpha",
       "nmr"
@@ -2918,8 +2732,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     const projectRefInput = screen.getByLabelText("Project") as HTMLSelectElement;
     expect(projectRefInput.disabled).toBe(true);
-    expect(submissionIdentityValue("Job reference"))
-      .toMatch(/^job:[0-9a-f]{32}$/);
+    expect(submissionIdentityValue("Operation reference")).not.toBe("Not assigned");
     expect(
       (screen.getByLabelText("Analysis kind") as HTMLSelectElement).disabled
     ).toBe(true);
@@ -2961,7 +2774,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const renderedJob = jobItem("job:render-boundary");
     // Fail only when the selected-Job view reads this display field; detached
     // list projection and list admission can still publish the Job normally.
-    Object.defineProperty(renderedJob, "actorRef", {
+    Object.defineProperty(renderedJob, "submitterRef", {
       enumerable: true,
       get() {
         if (failJobRendering) throw new Error("Job view failed");
@@ -5771,7 +5584,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }));
     const runJobCancellation = vi.fn(async (): Promise<JobCancellationResult> => ({
       status: "committed",
-      httpStatus: 201,
+      httpStatus: 200,
       response: validJobCancellationResponse("job:first")
     }));
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
@@ -5798,7 +5611,7 @@ describe("NMR workspace credential and signed workflows", () => {
         })
       }),
       expectedApiOrigin: "https://api.example.test",
-      expectedActorRef: "principal:user:test-user",
+      expectedJob: listed,
       signal: expect.any(AbortSignal)
     });
     expect((screen.getByLabelText(/job:first/) as HTMLInputElement).checked).toBe(true);
@@ -5905,7 +5718,7 @@ describe("NMR workspace credential and signed workflows", () => {
       handoffWasGuarded = !window.dispatchEvent(unload) && unload.defaultPrevented;
       return {
         status: "committed",
-        httpStatus: 201,
+        httpStatus: 200,
         response: validJobCancellationResponse("job:first")
       };
     });
@@ -6015,7 +5828,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     resolveCancellation({
       status: "committed",
-      httpStatus: 201,
+      httpStatus: 200,
       response: validJobCancellationResponse("job:first")
     });
 
@@ -6083,7 +5896,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     resolveCancellation({
       status: "committed",
-      httpStatus: 201,
+      httpStatus: 200,
       response: validJobCancellationResponse("job:first")
     });
 
@@ -6182,7 +5995,7 @@ describe("NMR workspace credential and signed workflows", () => {
       .mockResolvedValueOnce({
         status: "committed",
         httpStatus: 200,
-        response: validJobCancellationResponse("job:first", true)
+        response: validJobCancellationResponse("job:first")
       });
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
       runJobList,
@@ -6452,7 +6265,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }));
     const runJobCancellation = vi.fn(async (): Promise<JobCancellationResult> => ({
       status: "committed",
-      httpStatus: 201,
+      httpStatus: 200,
       response: validJobCancellationResponse("job:first")
     }));
     const { rerender } = render(
@@ -6642,7 +6455,7 @@ describe("NMR workspace credential and signed workflows", () => {
     })).toBeNull());
   });
 
-  it("distinguishes lifecycle confirmation from receipt recovery", async () => {
+  it("accepts a current cancelled observation without fabricating a cancellation receipt", async () => {
     const user = userEvent.setup();
     let resolveRefresh!: (result: JobListResult) => void;
     const runJobList = vi
@@ -6673,50 +6486,32 @@ describe("NMR workspace credential and signed workflows", () => {
     }));
     await screen.findByRole("button", { name: "Retry same cancellation" });
 
-    await user.click(screen.getByRole("button", {
-      name: "Pause cancellation recovery"
-    }));
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
-    await user.click(screen.getByRole("button", {
-      name: "Resume cancellation recovery"
-    }));
     resolveRefresh({
       status: "success",
       httpStatus: 200,
       response: validJobListResponse("project:alpha", [
-        { ...jobItem("job:first"), state: "cancelled" },
-        jobItem("job:second")
+        { ...jobItem("job:first"), state: "cancelled" }
       ])
     });
 
-    await user.click(await screen.findByLabelText(/job:second/));
-    const lifecycle = screen.getByRole("region", {
-      name: "Selected Job actions"
-    });
-    const activity = screen.getByRole("region", {
-      name: "Cancellation attempt"
-    });
-    expect(lifecycle.textContent).toContain(
-      "Resolve the cancellation for job:first below before cancelling this Job."
-    );
+    const activity = screen.getByRole("region", { name: "Cancellation attempt" });
     expect(await within(activity).findByText(
-      /no valid cancellation receipt is available/
+      /current Job observation confirms cancellation/
     )).toBeTruthy();
     expect(within(activity).getByRole("button", {
-      name: "Retry to recover receipt"
+      name: "Accept observed cancellation"
     })).toBeTruthy();
     expect(within(activity).getByText(
-      /clears the saved attempt. The Job remains cancelled/
+      /clears the saved retry attempt. The Job remains cancelled/
     )).toBeTruthy();
     await user.click(within(activity).getByRole("button", {
-      name: "Discard receipt recovery"
+      name: "Accept observed cancellation"
     }));
     await waitFor(() => expect(screen.queryByRole("button", {
-      name: "Retry to recover receipt"
+      name: "Retry same cancellation"
     })).toBeNull());
-    expect(document.activeElement).toBe(lifecycle);
   });
-
   it("does not reconcile cancellation evidence from another API origin", async () => {
     const user = userEvent.setup();
     const runJobList = vi
@@ -6762,7 +6557,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await screen.findByRole("button", { name: "Refresh jobs" });
     expect(screen.getByRole("button", { name: "Retry same cancellation" })).toBeTruthy();
     expect(screen.queryByRole("button", {
-      name: "Discard receipt recovery"
+      name: "Accept observed cancellation"
     })).toBeNull();
 
     rerender(
@@ -6873,8 +6668,8 @@ describe("NMR workspace credential and signed workflows", () => {
     }));
     await waitFor(() => expect(runJobCancellation).toHaveBeenCalledTimes(2));
     expect(runJobCancellation.mock.calls.map(([request]) =>
-      request.expectedActorRef
-    )).toEqual(["principal:user:test-user", "principal:user:test-user"]);
+      request.expectedJob.jobRef
+    )).toEqual([TEST_JOB_REFS.first, TEST_JOB_REFS.first]);
   });
 
   it("does not let a rejected retry erase an earlier unconfirmed cancellation", async () => {
@@ -7350,7 +7145,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const secondSelection = screen.getByLabelText(/job:second/);
     resolveCancellation({
       status: "committed",
-      httpStatus: 201,
+      httpStatus: 200,
       response: validJobCancellationResponse("job:first")
     });
 
@@ -8670,7 +8465,7 @@ async function enterJobCreateForm(
 }
 
 function submissionIdentityValue(
-  label: "Job reference" | "Operation reference"
+  label: "Operation reference"
 ): string {
   const disclosure = screen.getByText("Advanced submission identity")
     .closest("details");
@@ -8690,9 +8485,6 @@ async function enterJobCreateFormWithValues(
     specification: string;
   }
 ) {
-  expect(submissionIdentityValue("Job reference")).toMatch(
-    /^job:[0-9a-f]{32}$/
-  );
   await selectProjectScope(user, values.projectRef);
   await selectAnalysisKind(user, values.analysisKindRef);
   fireEvent.change(screen.getByLabelText("Job description"), {
@@ -8725,7 +8517,7 @@ function expectEditableTextControlsToHaveHints(): void {
 
 function jobItem(jobRef: string): JobListItem {
   return {
-    actorRef: testPrincipalRef("principal:one"),
+    submitterRef: testPrincipalRef("principal:one"),
     analysisKindRef: testAnalysisKindRef("nmr"),
     createdAt: "2026-07-13T09:00:00Z",
     description: requireJobDescription(
@@ -8737,7 +8529,7 @@ function jobItem(jobRef: string): JobListItem {
     projectRef: testProjectRef("project:alpha"),
     requestFingerprint: FINGERPRINT,
     specificationFingerprint: FINGERPRINT,
-    state: "submitted"
+    state: "open"
   };
 }
 
@@ -8769,7 +8561,7 @@ function validJobCreateResponse(
 ): Extract<JobCreateResult, { status: "committed" }>["response"] {
   return {
     schemaId: JOB_CREATE_RESPONSE_SCHEMA_ID,
-    actorRef: testPrincipalRef("principal:one"),
+    submitterRef: testPrincipalRef("principal:one"),
     analysisKindRef: testAnalysisKindRef("nmr"),
     createdAt: "2026-07-09T12:00:00Z",
     jobRef: TEST_JOB_REFS.one,
@@ -8782,20 +8574,42 @@ function validJobCreateResponse(
   };
 }
 
+function validJobReadForCreate(
+  receipt = validJobCreateResponse(),
+  specification = testJobSpecification(JSON.stringify({ charge: 0, basis: "sto-3g" })),
+  jobOverrides: Partial<JobListItem> = {}
+): Extract<JobReadResult, { status: "success" }> {
+  return {
+    status: "success",
+    httpStatus: 200,
+    response: {
+      schemaId: JOB_READ_RESPONSE_SCHEMA_ID,
+      job: {
+        submitterRef: receipt.submitterRef,
+        analysisKindRef: receipt.analysisKindRef,
+        createdAt: receipt.createdAt,
+        description: requireJobDescription(
+          "current Job description",
+          "Proton reference calculation"
+        ),
+        jobRef: receipt.jobRef,
+        operationRef: receipt.operationRef,
+        projectRef: receipt.projectRef,
+        requestFingerprint: receipt.requestFingerprint,
+        specificationFingerprint: receipt.specificationFingerprint,
+        state: "open",
+        ...jobOverrides
+      },
+      specification
+    }
+  };
+}
+
 function validJobCancellationResponse(
-  jobRef: string,
-  replayed = false
+  jobRef: string
 ): Extract<JobCancellationResult, { status: "committed" }>["response"] {
   return {
     schemaId: JOB_CANCELLATION_RESPONSE_SCHEMA_ID,
-    actorRef: testPrincipalRef("principal:one"),
-    cancelledAt: "2026-07-14T11:00:00Z",
-    jobRef: requireJobRef("fixture Job reference", jobRef),
-    operationRef: testJobCancellationOperationRef(
-      `job_cancellation:sha256:${"c".repeat(64)}`
-    ),
-    replayed,
-    requestFingerprint: FINGERPRINT,
-    state: "cancelled"
+    job: { ...jobItem(jobRef), state: "cancelled" }
   };
 }

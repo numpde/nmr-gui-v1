@@ -7,7 +7,6 @@ import type { JobDescriptionUpdateState, JobDescriptionUpdateTarget } from "./jo
 import type { JobCancellationPanelModelInput } from "./job-cancellation-panel-model";
 import type { JobProviderSelectionWorkflow } from "./job-provider-selection-workflow";
 import type { JobCancellationTarget } from "./job-cancellation-admission";
-import type { JobCreateObservationDecision } from "./job-create-observation";
 import type {
   JobCreateAwaitingWorkflow,
   JobCreateSigningWorkflow,
@@ -52,10 +51,7 @@ type Preview = Extract<JobProviderSelectionWorkflow, { status: "preview-replace"
 type CancelableEdit = Draft | Preview | Extract<JobProviderSelectionWorkflow, { status: "preparation-failed" }>;
 type JobCreateUserEditCandidate = Extract<JobCreateWorkflow, { tag: "editing" | "rejected" }>;
 type JobCreateRetryCandidate = Extract<JobCreateWorkflow, { tag: "rejected" | "unconfirmed" }>;
-type JobCreateStopTrackingCandidate = Extract<JobCreateWorkflow, { tag: "unconfirmed" }>;
-type JobCreateResumeTrackingCandidate = Extract<JobCreateWorkflow, { tag: "not-tracked" }>;
-type JobCreateStartNewCandidate = Extract<JobCreateWorkflow, { tag: "committed" | "observed" }>;
-type JobCreateStartDifferentCandidate = Extract<JobCreateWorkflow, { tag: "not-tracked" | "collision" }>;
+type JobCreateStartNewCandidate = Extract<JobCreateWorkflow, { tag: "committed" }>;
 type JobDescriptionUpdatePreparing = Extract<JobDescriptionUpdateState, { status: "preparing" }>;
 type JobDescriptionUpdateStartCandidate = Extract<JobDescriptionUpdateState, { status: "idle" | "saved" | "observed" | "invalid" | "unconfirmed" }>;
 type JobDescriptionUpdateUnconfirmed = Extract<JobDescriptionUpdateState, { status: "unconfirmed" }>;
@@ -119,12 +115,8 @@ export type WorkspaceProjectionCommands = Readonly<{
     editDescription: (candidate: JobCreateUserEditCandidate, value: string) => void;
     editSpecification: (candidate: JobCreateUserEditCandidate, value: string) => void;
     retry: (candidate: JobCreateRetryCandidate) => void;
-    checkReference: (candidate: JobCreateObservationDecision) => void;
     cancelPreparation: (candidate: JobCreateSigningWorkflow) => void;
     stopWaiting: (candidate: JobCreateAwaitingWorkflow) => void;
-    stopTracking: (candidate: JobCreateStopTrackingCandidate) => void;
-    resumeTracking: (candidate: JobCreateResumeTrackingCandidate) => void;
-    startDifferent: (candidate: JobCreateStartDifferentCandidate) => void;
     startNew: (candidate: JobCreateStartNewCandidate) => void;
     openCommitted: (candidate: Extract<JobCreateWorkflow, { tag: "committed" }>) => boolean;
     submit: (candidate: JobCreateEditingWorkflow) => void;
@@ -145,7 +137,7 @@ export type WorkspaceProjectionCommands = Readonly<{
     cancelPreparation: (candidate: JobCancellationPreparing) => boolean;
     stopWaiting: (candidate: JobCancellationRunning) => boolean;
     pause: (candidate: JobCancellationState) => boolean;
-    discardReceipt: (candidate: JobCancellationState) => boolean;
+    acceptObserved: (candidate: JobCancellationState) => boolean;
     resume: (candidate: JobCancellationState) => boolean;
     discard: (candidate: JobCancellationNotTracked) => boolean;
   }>;
@@ -204,13 +196,9 @@ export function WorkspaceProjection({ snapshot, commands }: WorkspaceProjectionP
       onRetrySameSubmission: () => {
         if (jobCreate.tag === "rejected" || jobCreate.tag === "unconfirmed") commands.jobCreate.retry(jobCreate);
       },
-      onCheckReference: () => { void commands.jobCreate.checkReference(snapshot.jobCreate.observationDecision); },
       onCancelPreparation: () => { if (jobCreate.tag === "signing") commands.jobCreate.cancelPreparation(jobCreate); },
       onStopWaiting: () => { if (jobCreate.tag === "awaiting-confirmation") commands.jobCreate.stopWaiting(jobCreate); },
-      onStopTracking: () => { if (jobCreate.tag === "unconfirmed") commands.jobCreate.stopTracking(jobCreate); },
-      onResumeTracking: () => { if (jobCreate.tag === "not-tracked") commands.jobCreate.resumeTracking(jobCreate); },
-      onStartDifferentSubmission: () => { if (jobCreate.tag === "not-tracked" || jobCreate.tag === "collision") commands.jobCreate.startDifferent(jobCreate); },
-      onStartNewSubmission: () => { if (jobCreate.tag === "committed" || jobCreate.tag === "observed") commands.jobCreate.startNew(jobCreate); },
+      onStartNewSubmission: () => { if (jobCreate.tag === "committed") commands.jobCreate.startNew(jobCreate); },
       onOpenCreatedJob: () => { if (jobCreate.tag === "committed") commands.jobCreate.openCommitted(jobCreate); },
       onSubmit: () => { if (jobCreate.tag === "editing") commands.jobCreate.submit(jobCreate); }
     }
@@ -277,7 +265,7 @@ export function WorkspaceProjection({ snapshot, commands }: WorkspaceProjectionP
       onCancelPreparation: () => cancellationState.status === "preparing" ? commands.cancellation.cancelPreparation(cancellationState) : false,
       onStopWaiting: () => cancellationState.status === "running" ? commands.cancellation.stopWaiting(cancellationState) : false,
       onPauseRecovery: () => cancellationState.status === "unconfirmed" ? commands.cancellation.pause(cancellationState) : false,
-      onDiscardReceiptRecovery: () => cancellationState.status === "unconfirmed" ? commands.cancellation.discardReceipt(cancellationState) : false,
+      onAcceptObservedCancellation: () => cancellationState.status === "unconfirmed" ? commands.cancellation.acceptObserved(cancellationState) : false,
       onResumeRecovery: () => cancellationState.status === "not-tracked" ? commands.cancellation.resume(cancellationState) : false,
       onDiscardRecovery: () => cancellationState.status === "not-tracked" ? commands.cancellation.discard(cancellationState) : false
     }

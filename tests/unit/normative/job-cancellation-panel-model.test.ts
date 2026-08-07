@@ -1,33 +1,32 @@
 import { describe, expect, it } from "vitest";
 
 import { JOB_CANCELLATION_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
-import { requireJobDescription } from "../../../src/api/job-description";
 import { requireJobRef } from "../../../src/api/job-ref";
-import { requireOperationRef } from "../../../src/api/operation-ref";
-import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 import {
   jobCancellationPanelModel,
   type JobCancellationPanelModelInput
 } from "../../../src/features/workspace/job-cancellation-panel-model";
-import type {
-  JobCancellationState
-} from "../../../src/features/workspace/job-cancellation-workflow";
+import type { JobCancellationState } from "../../../src/features/workspace/job-cancellation-workflow";
 import { selectJobSnapshot } from "../../../src/features/workspace/selected-job-state";
-import {
-  analysisKindRef,
-  jobCancellationOperationRef,
-  principalRef,
-  projectRef
-} from "../helpers/public-api-refs";
+import { jobSnapshot } from "../helpers/job-snapshot";
+import { principalRef, projectRef } from "../helpers/public-api-refs";
 
 const ACTOR = principalRef("principal:owner");
+const SUBMITTER = principalRef("principal:submitter");
 const PROJECT = projectRef("project:one");
 const JOB = requireJobRef("test Job", "job:one");
 const OTHER_JOB = requireJobRef("other Job", "job:other");
+const EXPECTED_JOB = jobSnapshot({
+  submitterRef: SUBMITTER,
+  jobRef: JOB,
+  projectRef: PROJECT,
+  state: "open"
+});
 const ATTEMPT = Object.freeze({
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
   actorRef: ACTOR,
+  expectedJob: EXPECTED_JOB,
   projectRef: PROJECT,
   jobRef: JOB
 });
@@ -37,26 +36,16 @@ const SCOPE = Object.freeze({
   principalRef: ACTOR,
   projectRef: PROJECT
 });
-const FINGERPRINT = requireSha256Fingerprint(
-  "test fingerprint",
-  `sha256:${"a".repeat(64)}`
-);
 
 function selected(
-  observation: "current" | "retained" | "conflicted" = "current"
+  observation: "current" | "retained" | "conflicted" = "current",
+  state: "open" | "closed" | "cancelled" = "open"
 ) {
-  const current = selectJobSnapshot(SCOPE, {
-    actorRef: ACTOR,
-    analysisKindRef: analysisKindRef("nmr"),
-    createdAt: "2026-08-02T10:00:00Z",
-    description: requireJobDescription("test description", "Description"),
-    jobRef: JOB,
-    operationRef: requireOperationRef("test operation", "operation:one"),
-    projectRef: PROJECT,
-    requestFingerprint: FINGERPRINT,
-    specificationFingerprint: FINGERPRINT,
-    state: "submitted"
-  }, observation === "conflicted" ? "current" : observation);
+  const current = selectJobSnapshot(
+    SCOPE,
+    jobSnapshot({ ...EXPECTED_JOB, state }),
+    observation === "conflicted" ? "current" : observation
+  );
   return observation === "conflicted" && current !== undefined
     ? Object.freeze({ ...current, observation: "conflicted" as const })
     : current;
@@ -86,7 +75,7 @@ function assertFrozenGraph(value: unknown): void {
 }
 
 describe("Job-cancellation panel model", () => {
-  it("projects selected-Job action priority without target authority", () => {
+  it("projects selected-Job action priority and admits both open and closed Jobs", () => {
     expect(jobCancellationPanelModel(input({ selectedJob: undefined }))
       .selectedAction.kind).toBe("hidden");
     expect(jobCancellationPanelModel(input({
@@ -95,11 +84,16 @@ describe("Job-cancellation panel model", () => {
     })).selectedAction.kind).toBe("conflicted");
     expect(jobCancellationPanelModel(input({ beginAvailable: true }))
       .selectedAction.kind).toBe("begin");
+    expect(jobCancellationPanelModel(input({
+      selectedJob: selected("current", "closed"),
+      beginAvailable: true
+    })).selectedAction.kind).toBe("begin");
     expect(jobCancellationPanelModel(input({ selectedJob: selected("retained") }))
       .selectedAction.kind).toBe("retained");
 
     const otherAttempt: JobCancellationState = {
       ...ATTEMPT,
+      expectedJob: jobSnapshot({ ...EXPECTED_JOB, jobRef: OTHER_JOB }),
       jobRef: OTHER_JOB,
       status: "unconfirmed",
       message: "Unknown."
@@ -114,13 +108,19 @@ describe("Job-cancellation panel model", () => {
     })).selectedAction.kind).toBe("empty");
     expect(jobCancellationPanelModel(input({ credentialImportOpen: true }))
       .selectedAction.kind).toBe("blocked-by-credential-import");
+    expect(jobCancellationPanelModel(input({
+      selectedJob: selected("current", "cancelled"),
+      beginAvailable: false
+    })).selectedAction.kind).toBe("empty");
   });
 
   it("projects every cancellation mode with only mode-relevant evidence", () => {
     const cases: readonly [JobCancellationState, string][] = [
       [{ status: "idle" }, "idle"],
-      [{ status: "confirming", intent: { scope: SCOPE, jobRef: JOB } },
-        "confirming"],
+      [{
+        status: "confirming",
+        intent: { scope: SCOPE, expectedJob: EXPECTED_JOB, jobRef: JOB }
+      }, "confirming"],
       [{ ...ATTEMPT, status: "preparing", resume: "initial" }, "preparing"],
       [{ ...ATTEMPT, status: "preparing", resume: "unconfirmed" }, "preparing"],
       [{ ...ATTEMPT, status: "running", resume: "initial" }, "running"],
@@ -141,7 +141,7 @@ describe("Job-cancellation panel model", () => {
     });
   });
 
-  it("projects ordinary and receiptless recovery with every retry block", () => {
+  it("projects ordinary and observed-cancellation recovery with every retry block", () => {
     const state: JobCancellationState = {
       ...ATTEMPT,
       status: "unconfirmed",
@@ -155,7 +155,7 @@ describe("Job-cancellation panel model", () => {
       secondary: { kind: "pause" }
     });
 
-    const receiptless = jobCancellationPanelModel(input({
+    const observed = jobCancellationPanelModel(input({
       state,
       observation: {
         apiOrigin: ATTEMPT.apiOrigin,
@@ -164,10 +164,11 @@ describe("Job-cancellation panel model", () => {
         state: "cancelled"
       }
     })).cancellation;
-    expect(receiptless).toMatchObject({
+    expect(observed).toMatchObject({
       kind: "unconfirmed",
-      retry: { label: "Retry to recover receipt" },
-      secondary: { kind: "discard-receipt" }
+      message: expect.stringMatching(/confirms cancellation/),
+      retry: { kind: "ready", label: "Retry same cancellation" },
+      secondary: { kind: "accept-observed" }
     });
 
     for (const block of [
@@ -188,7 +189,7 @@ describe("Job-cancellation panel model", () => {
     }
   });
 
-  it("projects committed receipt and stopped-recovery admission", () => {
+  it("projects authoritative committed Job and stopped-recovery admission", () => {
     const committed = jobCancellationPanelModel(input({
       state: {
         ...ATTEMPT,
@@ -196,21 +197,15 @@ describe("Job-cancellation panel model", () => {
         httpStatus: 200,
         response: {
           schemaId: JOB_CANCELLATION_RESPONSE_SCHEMA_ID,
-          actorRef: ACTOR,
-          cancelledAt: "2026-08-02T11:00:00Z",
-          jobRef: JOB,
-          operationRef: jobCancellationOperationRef(
-            `job_cancellation:sha256:${"c".repeat(64)}`
-          ),
-          replayed: false,
-          requestFingerprint: FINGERPRINT,
-          state: "cancelled"
+          job: jobSnapshot({ ...EXPECTED_JOB, state: "cancelled" })
         }
       }
     })).cancellation;
-    expect(committed).toMatchObject({
+    expect(committed).toEqual({
       kind: "committed",
-      receipt: { actorRef: ACTOR, httpStatus: 200 }
+      jobRef: JOB,
+      state: "Cancelled",
+      httpStatus: 200
     });
 
     const stopped: JobCancellationState = {
@@ -249,7 +244,7 @@ describe("Job-cancellation panel model", () => {
       source.observation
     ]);
     const forbidden = new Set([
-      "scope", "target", "intent", "response", "attempt",
+      "scope", "target", "intent", "response", "attempt", "expectedJob",
       "credentialRevision", "selectedJob", "snapshot", "state", "signingKey"
     ]);
     function inspect(value: unknown): void {

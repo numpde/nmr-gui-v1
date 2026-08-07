@@ -29,10 +29,11 @@ import type {
   JobCreateRetryCandidate
 } from "../job-create-controller";
 import {
-  jobCreateMessage,
+  committedJobCreateMatchesRead,
   jobCreateAttemptOrigin,
   type JobCreateEditingWorkflow,
   type JobCreateSigningWorkflow,
+  type JobCreateWorkflow,
   type PreparedJobCreateAttempt
 } from "../job-create-workflow";
 import { prepareJobCreateAttempt } from "../job-create-request-preparation";
@@ -40,13 +41,14 @@ import {
   sameProjectRequestScope,
   type ProjectRequestScope
 } from "../project-request-scope";
-import type { SignedJsonInput } from "../signed-request-preparation";
+import type {
+  SignedBodylessInput,
+  SignedJsonInput
+} from "../signed-request-preparation";
 import type {
   SignedReadOptions,
   SignedRequestRun
 } from "../signed-request-runtime";
-import type { SignedBodylessInput } from "../signed-request-preparation";
-import { redactedReadFailureMessage } from "../signed-read-failure-message";
 
 type JobCreateRunner = (
   request: SignedJobCreateRequest
@@ -72,11 +74,10 @@ type JobCreateSignedRequests = Readonly<{
     request: JobCreateRequestRun
   ) => boolean;
 }>;
-type JobCreateObservationRequests = Readonly<{
-  cancelCurrent: () => void;
-  begin: () => SignedRequestRun<"job-create-observation">;
+type JobCreateReadRequests = Readonly<{
+  begin: () => SignedRequestRun<"job-create-read">;
   executeRead: (
-    options: SignedReadOptions<"job-create-observation", JobReadResult>
+    options: SignedReadOptions<"job-create-read", JobReadResult>
   ) => Promise<void>;
 }>;
 
@@ -97,9 +98,9 @@ export type AdmittedInitialJobCreate = Readonly<{
 export type JobCreateCoordinator = Readonly<{
   submitInitial: (admission: AdmittedInitialJobCreate) => Promise<void>;
   retryExact: (candidate: JobCreateRetryCandidate) => Promise<void>;
-  checkReference: (
-    candidate: import("../job-create-observation").JobCreateObservationDecision
-  ) => void;
+  openCommitted: (
+    candidate: Extract<JobCreateWorkflow, { tag: "committed" }>
+  ) => boolean;
 }>;
 
 export type JobCreateCoordinatorPorts = Readonly<{
@@ -114,16 +115,11 @@ export type JobCreateCoordinatorPorts = Readonly<{
     | "recordHandoff"
     | "recordPortFailure"
     | "recordSettled"
-    | "observationDecision"
-    | "beginObservation"
-    | "ownsObservation"
-    | "recordObservationFailure"
-    | "recordObservationSuccess"
   >;
   signedRequests: JobCreateSignedRequests;
-  observationRequests: JobCreateObservationRequests;
+  readRequests: JobCreateReadRequests;
   signedRequestPreparer: Readonly<{ sign: JobCreateSigning }>;
-  observationRequestPreparer: Readonly<{
+  readRequestPreparer: Readonly<{
     sign: (
       input: SignedBodylessInput
     ) => Promise<Rfc9421SignedRequest<"GET", undefined>>;
@@ -146,8 +142,8 @@ export type JobCreateCoordinatorPorts = Readonly<{
     scope: ProjectRequestScope,
     analysisKindRef: AnalysisKindRef
   ) => boolean;
-  applyObservedJobSelection: (
-    observed: Extract<import("../job-create-workflow").JobCreateWorkflow, { tag: "observed" }>,
+  applyCommittedJobSelection: (
+    committed: Extract<JobCreateWorkflow, { tag: "committed" }>,
     response: JobReadSuccess
   ) => void;
 }>;
@@ -167,9 +163,9 @@ export function createJobCreateCoordinator(
   const {
     controller,
     signedRequests,
-    observationRequests,
+    readRequests,
     signedRequestPreparer,
-    observationRequestPreparer,
+    readRequestPreparer,
     runJobCreate,
     runJobRead,
     armTabLocalRecovery,
@@ -178,7 +174,7 @@ export function createJobCreateCoordinator(
     readCurrentProjectScope,
     credentialIsUsable,
     analysisKindIsAdmitted,
-    applyObservedJobSelection
+    applyCommittedJobSelection
   } = ports;
 
   async function submitInitial(
@@ -223,7 +219,6 @@ export function createJobCreateCoordinator(
     };
     const decision = controller.retryDecision(retryContext);
     if (decision.status !== "ready" || decision.workflow !== candidate) return;
-    observationRequests.cancelCurrent();
     const signing = controller.beginRetry(candidate, retryContext);
     if (signing === undefined) return;
     await executeSigning(
@@ -275,10 +270,7 @@ export function createJobCreateCoordinator(
         });
       } catch (error) {
         if (!signedRequests.isCurrent(request)) return;
-        controller.recordSigningFailure(
-          signing,
-          safeJobCreateActionError(error)
-        );
+        controller.recordSigningFailure(signing, safeJobCreateActionError(error));
         return;
       }
       if (!signedRequests.isCurrent(request)) return;
@@ -312,20 +304,19 @@ export function createJobCreateCoordinator(
         });
       } catch {
         if (!signedRequests.isCurrent(request)) return;
-        const failed = controller.recordPortFailure(
-          awaiting,
-          PORT_FAILURE_MESSAGE
-        );
+        const failed = controller.recordPortFailure(awaiting, PORT_FAILURE_MESSAGE);
         if (failed === undefined) return;
-        const failureSnapshot: JobCreateDeveloperSnapshot = {
-          ...requestSnapshot,
-          outcome: {
-            kind: "client",
-            cause: "port-failure",
-            message: PORT_FAILURE_EVIDENCE
-          }
-        };
-        signedRequests.publishSettlement(failureSnapshot, request);
+        signedRequests.publishSettlement(
+          {
+            ...requestSnapshot,
+            outcome: {
+              kind: "client",
+              cause: "port-failure",
+              message: PORT_FAILURE_EVIDENCE
+            }
+          },
+          request
+        );
         return;
       }
       if (!signedRequests.isCurrent(request)) return;
@@ -334,10 +325,7 @@ export function createJobCreateCoordinator(
       signedRequests.publishSettlement(
         {
           ...requestSnapshot,
-          ...developerSnapshotFromJobCreateResult(
-            result,
-            renderSecrets
-          )
+          ...developerSnapshotFromJobCreateResult(result, renderSecrets)
         },
         request
       );
@@ -358,10 +346,7 @@ export function createJobCreateCoordinator(
       currentCredential.credentialImportOpen ||
       currentCredential.credential !== authority.credential ||
       currentCredential.credentialRevision !== authority.credentialRevision ||
-      !credentialIsUsable(
-        currentCredential.credential,
-        currentApiClient.origin
-      ) ||
+      !credentialIsUsable(currentCredential.credential, currentApiClient.origin) ||
       currentCredential.credential?.principalRef !== signing.attempt.actorRef ||
       currentApiClient.origin !== authority.apiClient.origin ||
       jobCreateAttemptOrigin(signing.attempt.url) !== currentApiClient.origin
@@ -376,92 +361,66 @@ export function createJobCreateCoordinator(
       );
   }
 
-  function checkReference(
-    candidate: import("../job-create-observation").JobCreateObservationDecision
-  ): void {
-    if (candidate.status !== "ready") return;
+  function openCommitted(
+    candidate: Extract<JobCreateWorkflow, { tag: "committed" }>
+  ): boolean {
+    if (controller.read().workflow !== candidate) return false;
     const authority = readCredentialAuthority();
-    const apiClient = readApiClient();
-    const context = {
-      apiOrigin: apiClient.origin,
-      actorRef: authority.credential?.principalRef ?? null,
-      credentialImportOpen: authority.credentialImportOpen,
-      credentialReady: credentialIsUsable(authority.credential, apiClient.origin)
-    };
-    const decision = controller.observationDecision(context);
-    if (
-      decision.status !== "ready" ||
-      decision.attempt !== candidate.attempt ||
-      !credentialIsUsable(authority.credential, apiClient.origin)
-    ) return;
-    const expectedApiOrigin = jobCreateAttemptOrigin(decision.attempt.url);
     const credential = authority.credential;
-    if (expectedApiOrigin === undefined || credential === null) return;
-    const observation = controller.beginObservation(decision, context);
-    if (observation === undefined) return;
-    const request = observationRequests.begin();
-    const attempt = observation.attempt;
+    const apiClient = readApiClient();
+    const scope = readCurrentProjectScope();
+    if (
+      credential === null ||
+      scope === undefined ||
+      authority.credentialImportOpen ||
+      !credentialIsUsable(credential, apiClient.origin) ||
+      apiClient.origin !== scope.apiOrigin ||
+      scope.projectRef !== candidate.response.projectRef
+    ) return false;
+
+    const request = readRequests.begin();
     const renderSecrets = bodylessRequestRenderSecrets(
       credential.credentialId,
-      [
-        attempt.actorRef,
-        attempt.projectRef,
-        attempt.draft.identity.jobRef,
-        attempt.draft.identity.operationRef
-      ]
+      [candidate.response.jobRef]
     );
-    void observationRequests.executeRead({
+    void readRequests.executeRead({
       request,
       renderSecrets,
-      ownsRequest: () => controller.ownsObservation(observation),
-      prepare: () => observationRequestPreparer.sign({
+      ownsRequest: () => controller.read().workflow === candidate,
+      prepare: () => readRequestPreparer.sign({
         credential,
-        url: buildJobReadUrl(apiClient, {
-          jobRef: attempt.draft.identity.jobRef
-        }),
-        expectedApiOrigin
+        url: buildJobReadUrl(apiClient, { jobRef: candidate.response.jobRef }),
+        expectedApiOrigin: scope.apiOrigin
       }),
       invoke: (signedRequest, signal) => runJobRead({
         signedRequest,
-        expectedApiOrigin,
+        expectedApiOrigin: scope.apiOrigin,
         signal
       }),
       accept: (result, evidenceSecrets) => {
         if (result.status !== "success") {
-          controller.recordObservationFailure(observation, {
-            ...(result.status === "problem"
-              ? { httpStatus: result.httpStatus }
-              : {}),
-            message: redactedReadFailureMessage(result, evidenceSecrets)
-          });
           return developerSnapshotFromResult(result, evidenceSecrets);
         }
-        const observed = controller.recordObservationSuccess(
-          observation,
-          result.response
-        );
-        if (observed?.tag === "observed") {
-          applyObservedJobSelection(observed, result.response);
-        }
-        return observed?.tag === "collision"
-          ? developerSnapshotFromReadUpdate(result, {
+        if (!committedJobCreateMatchesRead(candidate, result.response)) {
+          return developerSnapshotFromReadUpdate(
+            result,
+            {
               cause: "aggregation-conflict",
               responseStatus: result.httpStatus,
-              message: jobCreateMessage(observed)
-            }, evidenceSecrets)
-          : developerSnapshotFromResult(result, evidenceSecrets);
+              message: "The current Job does not match the committed Job-create receipt."
+            },
+            evidenceSecrets
+          );
+        }
+        applyCommittedJobSelection(candidate, result.response);
+        return developerSnapshotFromResult(result, evidenceSecrets);
       },
-      fail: (phase, error) => {
-        controller.recordObservationFailure(observation, {
-          message: phase === "preparation"
-            ? safeJobCreateObservationError(error)
-            : "Job reference could not be checked."
-        });
-      }
+      fail: () => undefined
     });
+    return true;
   }
 
-  return Object.freeze({ submitInitial, retryExact, checkReference });
+  return Object.freeze({ submitInitial, retryExact, openCommitted });
 }
 
 function safeJobCreateActionError(error: unknown): string {
@@ -469,10 +428,4 @@ function safeJobCreateActionError(error: unknown): string {
     ? error.message
     : "Job creation could not be prepared.";
   return `${message} No request was sent.`;
-}
-
-function safeJobCreateObservationError(error: unknown): string {
-  return error instanceof RequestInputError
-    ? error.message
-    : "Job reference could not be checked.";
 }

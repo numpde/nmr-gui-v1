@@ -55,7 +55,7 @@ function responseJob(
     project_ref: "project:alpha",
     request_fingerprint: `sha256:${"a".repeat(64)}`,
     specification_fingerprint: `sha256:${"b".repeat(64)}`,
-    state: "submitted",
+    state: "open",
     ...overrides
   };
 }
@@ -235,7 +235,7 @@ describe("Job-description update", () => {
       await request(expectedJob({ state: "cancelled" })),
       vi.fn(async () => jsonResponse({
         schema_id: JOB_DESCRIPTION_UPDATE_RESPONSE_SCHEMA_ID,
-        job: responseJob(DESCRIPTION, { state: "submitted" })
+        job: responseJob(DESCRIPTION, { state: "open" })
       }))
     )).resolves.toMatchObject({
       status: "unconfirmed",

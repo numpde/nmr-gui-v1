@@ -3,6 +3,10 @@ import type { JobRef } from "../../api/job-ref";
 import type { PrincipalRef } from "../../api/principal-ref";
 import type { JobSnapshot } from "../../api/job-snapshot";
 import {
+  jobStateCanBeCancelled,
+  jobStateIsCancelled
+} from "../../api/job-state";
+import {
   createPublishedStateController,
   type PublishedStateController
 } from "../../ui/published-state-controller";
@@ -100,6 +104,7 @@ export function prepareJobCancellation(
       actorRef: state.intent.scope.principalRef,
       apiOrigin: state.intent.scope.apiOrigin,
       credentialRevision: state.intent.scope.credentialRevision,
+      expectedJob: state.intent.expectedJob,
       jobRef: state.intent.jobRef,
       projectRef: state.intent.scope.projectRef,
       status: "preparing",
@@ -267,7 +272,7 @@ export function resumeTrackingJobCancellation(
   };
 }
 
-export function acceptCancelledJobWithoutReceipt(
+export function acceptObservedJobCancellation(
   state: JobCancellationState,
   observation: JobCancellationObservation
 ): JobCancellationState {
@@ -287,7 +292,7 @@ export function reconcileStoppedJobCancellation(
     observation.apiOrigin === state.apiOrigin &&
     observation.projectRef === state.projectRef &&
     observation.jobRef === state.jobRef &&
-    observation.state === "cancelled"
+    jobStateIsCancelled(observation.state)
     ? { status: "idle" }
     : state;
 }
@@ -365,6 +370,7 @@ export function jobCancellationLocksProjectScope(
 export type JobCancellationTarget = Readonly<{
   kind: "job-cancellation";
   scope: ProjectRequestScope;
+  expectedJob: JobSnapshot;
   jobRef: JobRef;
 }>;
 
@@ -445,7 +451,7 @@ export function currentJobCancellationObservation(
       });
 }
 
-function submittedJobTarget(
+function cancellableJobTarget(
   authority: JobCancellationAuthority
 ): JobCancellationTarget | undefined {
   if (
@@ -462,10 +468,11 @@ function submittedJobTarget(
     return undefined;
   }
   const job = authority.selectedJob.snapshot;
-  return job?.state === "submitted"
+  return job !== undefined && jobStateCanBeCancelled(job.state)
     ? Object.freeze({
         kind: "job-cancellation",
         scope: authority.scope,
+        expectedJob: job,
         jobRef: job.jobRef
       })
     : undefined;
@@ -474,7 +481,7 @@ function submittedJobTarget(
 export function jobCancellationTarget(
   authority: JobCancellationAuthority
 ): JobCancellationTarget | undefined {
-  const target = submittedJobTarget(authority);
+  const target = cancellableJobTarget(authority);
   return target !== undefined &&
     jobCancellationCanBeginConfirmation(authority.cancellation)
     ? target
@@ -489,6 +496,7 @@ export function admitJobCancellationTarget(
   return current !== undefined &&
     candidate.kind === current.kind &&
     candidate.jobRef === current.jobRef &&
+    candidate.expectedJob === current.expectedJob &&
     sameProjectRequestScope(candidate.scope, current.scope)
     ? current
     : undefined;
@@ -503,6 +511,7 @@ export function beginAdmittedJobCancellation(
     ? undefined
     : beginJobCancellationConfirmation(authority.cancellation, {
         scope: target.scope,
+        expectedJob: target.expectedJob,
         jobRef: target.jobRef
       });
 }
@@ -510,11 +519,12 @@ export function beginAdmittedJobCancellation(
 export function prepareCurrentJobCancellation(
   authority: JobCancellationAuthority
 ): JobCancellationPreparing | undefined {
-  const target = submittedJobTarget(authority);
+  const target = cancellableJobTarget(authority);
   const confirmation = authority.cancellation;
   return target !== undefined &&
     confirmation.status === "confirming" &&
     confirmation.intent.jobRef === target.jobRef &&
+    confirmation.intent.expectedJob === target.expectedJob &&
     sameProjectRequestScope(confirmation.intent.scope, target.scope)
     ? prepareJobCancellation(confirmation)
     : undefined;
@@ -672,7 +682,7 @@ export type JobCancellationController =
         credentialImportOpen: boolean;
       }>
     ) => UnconfirmedWorkflow | undefined;
-    acceptWithoutReceipt: (
+    acceptObservedCancellation: (
       candidate: UnconfirmedWorkflow,
       context: JobCancellationContext,
       jobList: JobListState
@@ -838,7 +848,7 @@ export function createJobCancellationController(
     );
     return next.status === "unconfirmed" ? next : undefined;
   });
-  const acceptWithoutReceipt = (
+  const acceptObservedCancellation = (
     candidate: UnconfirmedWorkflow,
     context: JobCancellationContext,
     jobList: JobListState
@@ -852,7 +862,7 @@ export function createJobCancellationController(
       observation === undefined ||
       !jobCancellationLifecycleIsCancelled(current, observation)
     ) return undefined;
-    const accepted = acceptCancelledJobWithoutReceipt(current, observation);
+    const accepted = acceptObservedJobCancellation(current, observation);
     return accepted.status === "idle" ? accepted : undefined;
   });
   const discardRecovery = (candidate: JobCancellationNotTracked) =>
@@ -888,7 +898,7 @@ export function createJobCancellationController(
     const observed = observedJobs.find(
       (job) => job.jobRef === current.intent.jobRef
     );
-    return observed?.state !== undefined && observed.state !== "submitted" ||
+    return observed?.state !== undefined && !jobStateCanBeCancelled(observed.state) ||
         observed === undefined && fullRefreshComplete
       ? dismissJobCancellationConfirmation(current)
       : current;
@@ -918,7 +928,7 @@ export function createJobCancellationController(
     stopWaiting,
     stopTracking,
     resumeTracking,
-    acceptWithoutReceipt,
+    acceptObservedCancellation,
     discardRecovery,
     clearFeedbackOutsideScope,
     reconcileStopped,

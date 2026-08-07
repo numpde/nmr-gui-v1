@@ -1,36 +1,21 @@
 import type { JobCreateResult } from "../../api/job-create";
-import type { JobReadSuccess } from "../../api/job-read";
 import {
   createPublishedStateController,
   type PublishedStateController
 } from "../../ui/published-state-controller";
 import {
-  admitJobCreateObservation,
-  jobCreateObservationDecision,
-  jobCreateObservationFromFailure,
-  jobCreateRecoveryAttempt,
-  samePreparedJobCreateAttempt,
-  type JobCreateObservationDecision,
-  type JobCreateObservationState
-} from "./job-create-observation";
-import {
   beginJobCreateSigning,
   editJobCreateDraft,
   ensureJobCreateIdentity,
   jobCreateDraft,
-  jobCreateAttemptOrigin,
   jobCreateRetryDecision,
   markJobCreateAwaitingConfirmation,
-  observeJobCreateFromRead,
   recordJobCreatePortFailure,
   recordJobCreatePreparationFailure,
   recordJobCreatePreHandoffFailure,
   recordJobCreateResult,
-  resumeTrackingJobCreate,
   sameJobCreateDraft,
-  startDifferentJobCreate,
   startNewJobCreate,
-  stopTrackingJobCreate,
   stopWaitingForJobCreate,
   retryJobCreateUnchanged,
   type JobCreateDraft,
@@ -46,12 +31,10 @@ import {
   type JobCreateUnconfirmedWorkflow
 } from "./job-create-workflow";
 import {
-  changeJobCreateTrackingRuntime,
   endJobCreateBeforeHandoff,
   recordJobCreateHandoff,
   recordJobCreatePortFailureRuntime,
   recordJobCreateSettled,
-  reconcileJobCreateObservation,
   resetJobCreateRuntimeForContext,
   stopWaitingForJobCreateRuntime
 } from "./job-create-runtime";
@@ -60,7 +43,6 @@ import type { PrincipalRef } from "../../api/principal-ref";
 
 export type JobCreateControllerState = Readonly<{
   workflow: JobCreateWorkflow;
-  observation: JobCreateObservationState;
 }>;
 
 export type JobCreateUserEditCandidate = Extract<
@@ -71,34 +53,14 @@ export type JobCreateRetryCandidate = Extract<
   JobCreateWorkflow,
   { tag: "rejected" | "unconfirmed" }
 >;
-export type JobCreateStopTrackingCandidate = Extract<
-  JobCreateWorkflow,
-  { tag: "unconfirmed" }
->;
-export type JobCreateResumeTrackingCandidate = Extract<
-  JobCreateWorkflow,
-  { tag: "not-tracked" }
->;
 export type JobCreateStartNewCandidate = Extract<
   JobCreateWorkflow,
-  { tag: "committed" | "observed" }
->;
-export type JobCreateStartDifferentCandidate = Extract<
-  JobCreateWorkflow,
-  { tag: "not-tracked" | "collision" }
+  { tag: "committed" }
 >;
 
 type PublicStateController = Pick<
   PublishedStateController<JobCreateControllerState>,
   "read" | "subscribe"
->;
-type RunningObservation = Extract<
-  JobCreateObservationState,
-  { status: "running" }
->;
-type ReadyObservation = Extract<
-  JobCreateObservationDecision,
-  { status: "ready" }
 >;
 
 export type JobCreateController = PublicStateController & Readonly<{
@@ -136,8 +98,9 @@ export type JobCreateController = PublicStateController & Readonly<{
     candidate: JobCreateSigningWorkflow,
     message: string
   ) => JobCreateWorkflow | undefined;
-  recordHandoff: (candidate: JobCreateSigningWorkflow) =>
-    JobCreateAwaitingWorkflow | undefined;
+  recordHandoff: (
+    candidate: JobCreateSigningWorkflow
+  ) => JobCreateAwaitingWorkflow | undefined;
   recordPortFailure: (
     candidate: JobCreateAwaitingWorkflow,
     message: string
@@ -146,48 +109,20 @@ export type JobCreateController = PublicStateController & Readonly<{
     candidate: JobCreateAwaitingWorkflow,
     result: JobCreateResult
   ) => JobCreateSettledWorkflow | undefined;
-  stopWaiting: (candidate: JobCreateAwaitingWorkflow) =>
-    JobCreateUnconfirmedWorkflow | undefined;
-  stopTracking: (candidate: JobCreateStopTrackingCandidate) =>
-    JobCreateResumeTrackingCandidate | undefined;
-  resumeTracking: (
-    candidate: JobCreateResumeTrackingCandidate,
-    context: Readonly<{
-      apiOrigin: string;
-      actorRef: PrincipalRef | null;
-      credentialImportOpen: boolean;
-    }>
-  ) => JobCreateStopTrackingCandidate | undefined;
+  stopWaiting: (
+    candidate: JobCreateAwaitingWorkflow
+  ) => JobCreateUnconfirmedWorkflow | undefined;
   startNew: (
     candidate: JobCreateStartNewCandidate,
-    identity: JobCreateIdentity
-  ) => JobCreateEditingWorkflow | undefined;
-  startDifferent: (
-    candidate: JobCreateStartDifferentCandidate,
     identity: JobCreateIdentity
   ) => JobCreateEditingWorkflow | undefined;
   resetForContext: (
     reason: "credential-change" | "origin-change",
     createIdentity: () => JobCreateIdentity
   ) => JobCreateControllerState;
-  retryDecision: (context: Parameters<typeof jobCreateRetryDecision>[1]) =>
-    JobCreateRetryDecision;
-  observationDecision: (
-    context: Parameters<typeof jobCreateObservationDecision>[1]
-  ) => JobCreateObservationDecision;
-  beginObservation: (
-    candidate: ReadyObservation,
-    context: Parameters<typeof jobCreateObservationDecision>[1]
-  ) => RunningObservation | undefined;
-  ownsObservation: (candidate: RunningObservation) => boolean;
-  recordObservationFailure: (
-    candidate: RunningObservation,
-    failure: Readonly<{ httpStatus?: number; message: string }>
-  ) => JobCreateObservationState | undefined;
-  recordObservationSuccess: (
-    candidate: RunningObservation,
-    response: JobReadSuccess
-  ) => JobCreateWorkflow | undefined;
+  retryDecision: (
+    context: Parameters<typeof jobCreateRetryDecision>[1]
+  ) => JobCreateRetryDecision;
 }>;
 
 const initialState: JobCreateControllerState = {
@@ -199,15 +134,16 @@ const initialState: JobCreateControllerState = {
       description: "",
       specification: ""
     }
-  },
-  observation: { status: "idle" }
+  }
 };
 
 function freezeIdentity(identity: JobCreateIdentity): JobCreateIdentity {
   return Object.freeze({ ...identity });
 }
 
-function freezeAttempt(attempt: PreparedJobCreateAttempt): PreparedJobCreateAttempt {
+function freezeAttempt(
+  attempt: PreparedJobCreateAttempt
+): PreparedJobCreateAttempt {
   return Object.freeze({
     ...attempt,
     draft: Object.freeze({
@@ -236,13 +172,6 @@ function freezeWorkflow(workflow: JobCreateWorkflow): JobCreateWorkflow {
       response: Object.freeze({ ...workflow.response })
     });
   }
-  if (workflow.tag === "observed" || workflow.tag === "collision") {
-    return Object.freeze({
-      ...workflow,
-      attempt: freezeAttempt(workflow.attempt),
-      snapshot: Object.freeze({ ...workflow.snapshot })
-    });
-  }
   if (workflow.tag === "rejected") {
     return Object.freeze({
       ...workflow,
@@ -250,7 +179,7 @@ function freezeWorkflow(workflow: JobCreateWorkflow): JobCreateWorkflow {
       rejection: Object.freeze({ ...workflow.rejection })
     });
   }
-  if (workflow.tag === "unconfirmed" || workflow.tag === "not-tracked") {
+  if (workflow.tag === "unconfirmed") {
     return Object.freeze({
       ...workflow,
       attempt: freezeAttempt(workflow.attempt),
@@ -273,38 +202,13 @@ function freezeWorkflow(workflow: JobCreateWorkflow): JobCreateWorkflow {
 
 function freezeControllerState(
   workflow: JobCreateWorkflow,
-  observation: JobCreateObservationState,
   previous?: JobCreateControllerState
 ): JobCreateControllerState {
-  const frozenWorkflow =
-    workflow === previous?.workflow
+  return Object.freeze({
+    workflow: workflow === previous?.workflow
       ? previous.workflow
-      : freezeWorkflow(workflow);
-
-  if (observation.status === "idle") {
-    const frozenObservation =
-      observation === previous?.observation
-        ? previous.observation
-        : Object.freeze({ status: "idle" as const });
-    return Object.freeze({ workflow: frozenWorkflow, observation: frozenObservation });
-  }
-
-  const recoveryAttempt = jobCreateRecoveryAttempt(frozenWorkflow);
-  if (
-    recoveryAttempt === undefined ||
-    !samePreparedJobCreateAttempt(recoveryAttempt, observation.attempt)
-  ) {
-    throw new Error(
-      "Job-create controller cannot publish observation outside its recovery workflow."
-    );
-  }
-
-  const frozenObservation =
-    observation === previous?.observation &&
-    observation.attempt === recoveryAttempt
-      ? previous.observation
-      : Object.freeze({ ...observation, attempt: recoveryAttempt });
-  return Object.freeze({ workflow: frozenWorkflow, observation: frozenObservation });
+      : freezeWorkflow(workflow)
+  });
 }
 
 function rejectActiveInitialState(initial: JobCreateControllerState): void {
@@ -316,19 +220,6 @@ function rejectActiveInitialState(initial: JobCreateControllerState): void {
       `Job-create controller cannot start with active ${initial.workflow.tag} workflow.`
     );
   }
-  if (initial.observation.status === "running") {
-    throw new Error("Job-create controller cannot start with a running observation.");
-  }
-  if (initial.observation.status !== "idle") {
-    const recoveryAttempt = jobCreateRecoveryAttempt(initial.workflow);
-    if (
-      (initial.workflow.tag !== "unconfirmed" && initial.workflow.tag !== "not-tracked") ||
-      recoveryAttempt === undefined ||
-      !samePreparedJobCreateAttempt(recoveryAttempt, initial.observation.attempt)
-    ) {
-      throw new Error("Job-create controller initial observation does not belong to its recovery workflow.");
-    }
-  }
 }
 
 export function createJobCreateController(
@@ -336,22 +227,13 @@ export function createJobCreateController(
 ): JobCreateController {
   rejectActiveInitialState(initial);
   const state = createPublishedStateController(
-    freezeControllerState(
-      initial.workflow,
-      admitJobCreateObservation(initial.workflow, initial.observation)
-    )
+    freezeControllerState(initial.workflow)
   );
 
   const withWorkflow = (
     current: JobCreateControllerState,
-    workflow: JobCreateWorkflow,
-    observation = current.observation
-  ): JobCreateControllerState =>
-    freezeControllerState(
-      workflow,
-      admitJobCreateObservation(workflow, observation),
-      current
-    );
+    workflow: JobCreateWorkflow
+  ): JobCreateControllerState => freezeControllerState(workflow, current);
 
   const revise = <Result>(
     operation: (current: JobCreateControllerState) => Readonly<{
@@ -365,13 +247,9 @@ export function createJobCreateController(
       result = next.result;
       return next.state;
     });
-    if (result !== undefined) {
+    if (result !== undefined && typeof result === "object" && result !== null) {
       const published = state.read();
-      if (typeof result === "object" && result !== null && "tag" in result) {
-        result = published.workflow as Result;
-      } else if (typeof result === "object" && result !== null && "status" in result) {
-        result = published.observation as Result;
-      }
+      if ("tag" in result) result = published.workflow as Result;
     }
     return result;
   };
@@ -427,11 +305,12 @@ export function createJobCreateController(
     candidate: JobCreateEditingWorkflow,
     attempt: PreparedJobCreateAttempt
   ) => revise<JobCreateSigningWorkflow>((current) => {
-    if (current.workflow !== candidate || !sameJobCreateDraft(candidate.draft, attempt.draft)) {
-      return { state: current };
-    }
+    if (
+      current.workflow !== candidate ||
+      !sameJobCreateDraft(candidate.draft, attempt.draft)
+    ) return { state: current };
     const signing = beginJobCreateSigning(candidate, freezeAttempt(attempt));
-    return { state: withWorkflow(current, signing, { status: "idle" }), result: signing };
+    return { state: withWorkflow(current, signing), result: signing };
   });
 
   const beginRetry = (
@@ -446,94 +325,102 @@ export function createJobCreateController(
     const decision = jobCreateRetryDecision(candidate, context);
     if (decision.status !== "ready") return { state: current };
     const signing = retryJobCreateUnchanged(candidate);
-    return { state: withWorkflow(current, signing, { status: "idle" }), result: signing };
+    return { state: withWorkflow(current, signing), result: signing };
   });
 
-  const recordSigningFailure = (candidate: JobCreateSigningWorkflow, message: string) =>
-    revise<JobCreateWorkflow>((current) => {
-      if (current.workflow !== candidate) return { state: current };
-      const outcome = recordJobCreatePreHandoffFailure(candidate, message);
-      const workflow = endJobCreateBeforeHandoff(current.workflow, candidate, outcome);
-      return workflow === current.workflow
-        ? { state: current }
-        : { state: withWorkflow(current, workflow), result: workflow };
-    });
+  const recordSigningFailure = (
+    candidate: JobCreateSigningWorkflow,
+    message: string
+  ) => revise<JobCreateWorkflow>((current) => {
+    if (current.workflow !== candidate) return { state: current };
+    const outcome = recordJobCreatePreHandoffFailure(candidate, message);
+    const workflow = endJobCreateBeforeHandoff(
+      current.workflow,
+      candidate,
+      outcome
+    );
+    return workflow === current.workflow
+      ? { state: current }
+      : { state: withWorkflow(current, workflow), result: workflow };
+  });
 
   const recordHandoff = (candidate: JobCreateSigningWorkflow) =>
     revise<JobCreateAwaitingWorkflow>((current) => {
       if (current.workflow !== candidate) return { state: current };
       const awaiting = markJobCreateAwaitingConfirmation(candidate);
-      const workflow = recordJobCreateHandoff(current.workflow, candidate, awaiting);
+      const workflow = recordJobCreateHandoff(
+        current.workflow,
+        candidate,
+        awaiting
+      );
       return workflow === current.workflow
         ? { state: current }
         : { state: withWorkflow(current, workflow), result: awaiting };
     });
 
-  const recordPortFailure = (candidate: JobCreateAwaitingWorkflow, message: string) =>
-    revise<JobCreateUnconfirmedWorkflow>((current) => {
-      if (current.workflow !== candidate) return { state: current };
-      const outcome = recordJobCreatePortFailure(candidate, message);
-      const workflow = recordJobCreatePortFailureRuntime(current.workflow, candidate, outcome);
-      return workflow === current.workflow
-        ? { state: current }
-        : { state: withWorkflow(current, workflow), result: workflow as JobCreateUnconfirmedWorkflow };
-    });
+  const recordPortFailure = (
+    candidate: JobCreateAwaitingWorkflow,
+    message: string
+  ) => revise<JobCreateUnconfirmedWorkflow>((current) => {
+    if (current.workflow !== candidate) return { state: current };
+    const outcome = recordJobCreatePortFailure(candidate, message);
+    const workflow = recordJobCreatePortFailureRuntime(
+      current.workflow,
+      candidate,
+      outcome
+    );
+    return workflow === current.workflow
+      ? { state: current }
+      : {
+          state: withWorkflow(current, workflow),
+          result: workflow as JobCreateUnconfirmedWorkflow
+        };
+  });
 
-  const recordSettled = (candidate: JobCreateAwaitingWorkflow, result: JobCreateResult) =>
-    revise<JobCreateSettledWorkflow>((current) => {
-      if (current.workflow !== candidate) return { state: current };
-      const outcome = recordJobCreateResult(candidate, result);
-      const workflow = recordJobCreateSettled(current.workflow, candidate, outcome);
-      return workflow === current.workflow
-        ? { state: current }
-        : { state: withWorkflow(current, workflow), result: workflow as JobCreateSettledWorkflow };
-    });
+  const recordSettled = (
+    candidate: JobCreateAwaitingWorkflow,
+    result: JobCreateResult
+  ) => revise<JobCreateSettledWorkflow>((current) => {
+    if (current.workflow !== candidate) return { state: current };
+    const outcome = recordJobCreateResult(candidate, result);
+    const workflow = recordJobCreateSettled(
+      current.workflow,
+      candidate,
+      outcome
+    );
+    return workflow === current.workflow
+      ? { state: current }
+      : {
+          state: withWorkflow(current, workflow),
+          result: workflow as JobCreateSettledWorkflow
+        };
+  });
 
   const stopWaiting = (candidate: JobCreateAwaitingWorkflow) =>
     revise<JobCreateUnconfirmedWorkflow>((current) => {
       if (current.workflow !== candidate) return { state: current };
       const outcome = stopWaitingForJobCreate(candidate);
-      const workflow = stopWaitingForJobCreateRuntime(current.workflow, candidate, outcome);
+      const workflow = stopWaitingForJobCreateRuntime(
+        current.workflow,
+        candidate,
+        outcome
+      );
       return workflow === current.workflow
         ? { state: current }
-        : { state: withWorkflow(current, workflow), result: workflow as JobCreateUnconfirmedWorkflow };
+        : {
+            state: withWorkflow(current, workflow),
+            result: workflow as JobCreateUnconfirmedWorkflow
+          };
     });
 
-  const stopTracking = (candidate: JobCreateStopTrackingCandidate) =>
-    revise<JobCreateResumeTrackingCandidate>((current) => {
-      if (current.workflow !== candidate) return { state: current };
-      const workflow = changeJobCreateTrackingRuntime(candidate, stopTrackingJobCreate(candidate));
-      return workflow === current.workflow
-        ? { state: current }
-        : { state: withWorkflow(current, workflow, { status: "idle" }), result: workflow as JobCreateResumeTrackingCandidate };
-    });
-
-  const resumeTracking = (
-    candidate: JobCreateResumeTrackingCandidate,
-    context: Readonly<{ apiOrigin: string; actorRef: PrincipalRef | null; credentialImportOpen: boolean }>
-  ) => revise<JobCreateStopTrackingCandidate>((current) => {
-    if (current.workflow !== candidate || context.credentialImportOpen ||
-        jobCreateAttemptOrigin(candidate.attempt.url) !== context.apiOrigin ||
-        candidate.attempt.actorRef !== context.actorRef) return { state: current };
-    const workflow = changeJobCreateTrackingRuntime(candidate, resumeTrackingJobCreate(candidate));
-    return workflow === current.workflow
-      ? { state: current }
-      : { state: withWorkflow(current, workflow), result: workflow as JobCreateStopTrackingCandidate };
+  const startNew = (
+    candidate: JobCreateStartNewCandidate,
+    identity: JobCreateIdentity
+  ) => revise<JobCreateEditingWorkflow>((current) => {
+    if (current.workflow !== candidate) return { state: current };
+    const workflow = startNewJobCreate(candidate, freezeIdentity(identity));
+    return { state: withWorkflow(current, workflow), result: workflow };
   });
-
-  const startNew = (candidate: JobCreateStartNewCandidate, identity: JobCreateIdentity) =>
-    revise<JobCreateEditingWorkflow>((current) => {
-      if (current.workflow !== candidate) return { state: current };
-      const workflow = startNewJobCreate(candidate, freezeIdentity(identity));
-      return { state: withWorkflow(current, workflow, { status: "idle" }), result: workflow };
-    });
-
-  const startDifferent = (candidate: JobCreateStartDifferentCandidate, identity: JobCreateIdentity) =>
-    revise<JobCreateEditingWorkflow>((current) => {
-      if (current.workflow !== candidate) return { state: current };
-      const workflow = startDifferentJobCreate(candidate, freezeIdentity(identity));
-      return { state: withWorkflow(current, workflow, { status: "idle" }), result: workflow };
-    });
 
   const resetForContext = (
     reason: "credential-change" | "origin-change",
@@ -549,64 +436,23 @@ export function createJobCreateController(
       const unchangedEditing =
         workflow.tag === "editing" &&
         current.workflow.tag === "editing" &&
-        sameJobCreateDraft(jobCreateDraft(workflow), jobCreateDraft(current.workflow));
-      if ((workflow === current.workflow || unchangedEditing) && current.observation.status === "idle") {
+        sameJobCreateDraft(
+          jobCreateDraft(workflow),
+          jobCreateDraft(current.workflow)
+        );
+      if (workflow === current.workflow || unchangedEditing) {
         result = current;
         return current;
       }
-      result = withWorkflow(current, workflow, { status: "idle" });
+      result = withWorkflow(current, workflow);
       return result;
     });
     return result;
   };
 
-  const retryDecision = (context: Parameters<typeof jobCreateRetryDecision>[1]) =>
-    jobCreateRetryDecision(state.read().workflow, context);
-  const observationDecision = (context: Parameters<typeof jobCreateObservationDecision>[1]) =>
-    jobCreateObservationDecision(state.read().workflow, context);
-
-  const beginObservation = (
-    candidate: ReadyObservation,
-    context: Parameters<typeof jobCreateObservationDecision>[1]
-  ) => revise<RunningObservation>((current) => {
-    if (current.observation.status === "running") return { state: current };
-    const decision = jobCreateObservationDecision(current.workflow, context);
-    if (decision.status !== "ready" || decision.attempt !== candidate.attempt) {
-      return { state: current };
-    }
-    const workflow = current.workflow;
-    const attempt = jobCreateRecoveryAttempt(workflow);
-    if (attempt === undefined) return { state: current };
-    const observation = Object.freeze({ status: "running" as const, attempt });
-    return {
-      state: freezeControllerState(workflow, observation, current),
-      result: observation
-    };
-  });
-
-  const ownsObservation = (candidate: RunningObservation) => {
-    const current = state.read();
-    return current.observation === candidate &&
-      jobCreateRecoveryAttempt(current.workflow) === candidate.attempt;
-  };
-
-  const recordObservationFailure = (
-    candidate: RunningObservation,
-    failure: Readonly<{ httpStatus?: number; message: string }>
-  ) => revise<JobCreateObservationState>((current) => {
-    if (current.observation !== candidate) return { state: current };
-    const observation = jobCreateObservationFromFailure(candidate.attempt, failure);
-    const next = observation;
-    return { state: withWorkflow(current, current.workflow, next), result: next };
-  });
-
-  const recordObservationSuccess = (candidate: RunningObservation, response: JobReadSuccess) =>
-    revise<JobCreateWorkflow>((current) => {
-      if (current.observation !== candidate) return { state: current };
-      const observed = observeJobCreateFromRead(current.workflow, response);
-      const workflow = reconcileJobCreateObservation(current.workflow, candidate.attempt, observed);
-      return { state: withWorkflow(current, workflow, { status: "idle" }), result: workflow };
-    });
+  const retryDecision = (
+    context: Parameters<typeof jobCreateRetryDecision>[1]
+  ) => jobCreateRetryDecision(state.read().workflow, context);
 
   return Object.freeze({
     read: state.read,
@@ -622,16 +468,8 @@ export function createJobCreateController(
     recordPortFailure,
     recordSettled,
     stopWaiting,
-    stopTracking,
-    resumeTracking,
     startNew,
-    startDifferent,
     resetForContext,
-    retryDecision,
-    observationDecision,
-    beginObservation,
-    ownsObservation,
-    recordObservationFailure,
-    recordObservationSuccess
+    retryDecision
   });
 }

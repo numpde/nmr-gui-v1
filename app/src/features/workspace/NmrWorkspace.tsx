@@ -92,7 +92,6 @@ import {
   type JobListRefreshBlockReason
 } from "./job-list-panel-model";
 import {
-  committedJobCreateSnapshot,
   jobCreateCanChangeScope,
   jobCreateCanEdit,
   jobCreateDraft,
@@ -105,10 +104,7 @@ import {
 } from "./job-create-workflow";
 import type {
   JobCreateRetryCandidate,
-  JobCreateResumeTrackingCandidate,
-  JobCreateStartDifferentCandidate,
   JobCreateStartNewCandidate,
-  JobCreateStopTrackingCandidate,
   JobCreateUserEditCandidate
 } from "./job-create-controller";
 import {
@@ -138,7 +134,6 @@ import {
 import {
   selectJobRead,
   selectedJobRequestTarget,
-  selectJobSnapshot,
   type SelectedJob,
   type SelectedJobState
 } from "./selected-job-state";
@@ -428,10 +423,7 @@ export function NmrWorkspace({
     state: jobCreateState,
     controller: jobCreateController
   } = useJobCreateController();
-  const {
-    workflow: jobCreate,
-    observation: jobCreateObservation
-  } = jobCreateState;
+  const { workflow: jobCreate } = jobCreateState;
   const readJobCreate = () => jobCreateController.read().workflow;
   function readSelectedAnalysisKindRef() {
     return jobCreateDraft(readJobCreate()).analysisKindRef;
@@ -754,7 +746,7 @@ export function NmrWorkspace({
   function startNewJobSubmission(candidate: JobCreateStartNewCandidate) {
     if (readJobCreate() !== candidate) return;
     signedRequests.cancel("job-create");
-    signedRequests.cancel("job-create-observation");
+    signedRequests.cancel("job-create-read");
     jobCreateController.startNew(
       candidate,
       ports.createJobSubmissionIdentity()
@@ -1267,20 +1259,24 @@ export function NmrWorkspace({
     }));
   }
 
-  function applyObservedJobSelection(
-    observed: Extract<JobCreateWorkflow, { tag: "observed" }>,
+  function applyCommittedJobSelection(
+    committed: Extract<JobCreateWorkflow, { tag: "committed" }>,
     response: JobReadSuccess
   ) {
+    if (readJobCreate() !== committed) return;
     const scope = readCurrentProjectScope();
-    if (scope === undefined || scope.projectRef !== observed.snapshot.projectRef) return;
+    if (scope === undefined || scope.projectRef !== response.job.projectRef) return;
     const selected = selectJobRead(
-      jobSelectionTarget(scope, observed.snapshot.jobRef),
+      jobSelectionTarget(scope, response.job.jobRef),
       response
     );
-    if (selected !== undefined) {
-      applyJobDirectorySelection(jobDirectoryController.selectCandidate(selected));
-    }
+    if (selected === undefined) return;
+    signedRequests.cancel("job-list");
+    applyJobDirectorySelection(
+      jobDirectoryController.selectCandidate(selected, { resetList: true })
+    );
   }
+
 
   function selectRetainedJobRef(jobRef: JobRef) {
     const scope = readCurrentProjectScope();
@@ -1355,7 +1351,7 @@ export function NmrWorkspace({
   function applyJobCancellationConsequence(
     consequence: JobCancellationConsequence
   ): void {
-    if (consequence.kind !== "mark-job-cancelled") return;
+    if (consequence.kind !== "merge-job-snapshot") return;
     const currentListScope = jobListRequestScope(readJobList());
     if (
       currentListScope !== undefined &&
@@ -1364,10 +1360,7 @@ export function NmrWorkspace({
       signedRequests.cancel("job-list");
     }
     applyJobDirectorySelection(
-      jobDirectoryController.markJobCancelled(
-        consequence.scope,
-        consequence.jobRef
-      )
+      jobDirectoryController.mergeJobSnapshot(consequence.snapshot)
     );
   }
 
@@ -1407,11 +1400,11 @@ export function NmrWorkspace({
     return jobCancellationController.stopTracking(candidate) !== undefined;
   }
 
-  function acceptCancelledJobWithoutReceipt(
+  function acceptObservedJobCancellation(
     candidate: JobCancellationState
   ): boolean {
     if (candidate.status !== "unconfirmed") return false;
-    return jobCancellationController.acceptWithoutReceipt(
+    return jobCancellationController.acceptObservedCancellation(
       candidate,
       readJobCancellationContext(),
       readJobList()
@@ -1469,31 +1462,11 @@ export function NmrWorkspace({
     void jobCreateCoordinator.retryExact(candidate);
   }
 
-  /**
-   * Hands the committed receipt to the selected-Job workflow only on request;
-   * that established workflow then performs its normal detail and result reads.
-   */
+  /** Read the current Job before admitting a committed create result as selected. */
   function openCommittedJob(
     candidate: Extract<JobCreateWorkflow, { tag: "committed" }>
   ): boolean {
-    if (readJobCreate() !== candidate) return false;
-    const scope = readCurrentProjectScope();
-    const snapshot = committedJobCreateSnapshot(candidate);
-    if (
-      scope === undefined ||
-      scope.projectRef !== candidate.response.projectRef ||
-      snapshot === undefined
-    ) return false;
-    signedRequests.cancel("job-list");
-    const change = jobDirectoryController.selectCandidate(
-      selectJobSnapshot(scope, snapshot),
-      { resetList: true }
-    );
-    if (change === undefined) return false;
-    applyJobDirectorySelection(
-      change
-    );
-    return true;
+    return jobCreateCoordinator.openCommitted(candidate);
   }
 
   function cancelJobCreatePreparation(candidate: JobCreateSigningWorkflow) {
@@ -1513,29 +1486,6 @@ export function NmrWorkspace({
     jobCreateController.stopWaiting(candidate);
   }
 
-  function stopTrackingJobSubmission(candidate: JobCreateStopTrackingCandidate) {
-    if (readJobCreate() !== candidate) return;
-    signedRequests.cancel("job-create-observation");
-    jobCreateController.stopTracking(candidate);
-  }
-
-  function resumeTrackingJobSubmission(candidate: JobCreateResumeTrackingCandidate) {
-    const currentCredential = readCredentialSession().credential;
-    if (readJobCreate() !== candidate) return;
-    jobCreateController.resumeTracking(candidate, {
-      apiOrigin: apiClientRef.current.origin,
-      actorRef: currentCredential?.principalRef ?? null,
-      credentialImportOpen: readCredentialImportOpen()
-    });
-  }
-
-  function startDifferentJobSubmission(candidate: JobCreateStartDifferentCandidate) {
-    if (readJobCreate() !== candidate) return;
-    const nextIdentity = ports.createJobSubmissionIdentity();
-    signedRequests.cancel("job-create");
-    signedRequests.cancel("job-create-observation");
-    jobCreateController.startDifferent(candidate, nextIdentity);
-  }
 
   const signingReadiness = credentialSigningReadiness(
     credential,
@@ -1588,12 +1538,6 @@ export function NmrWorkspace({
   const cancellationConfirmable = jobCancellationController.canPrepare(
     currentCancellationContext
   );
-  const jobCreateObservationAdmission = jobCreateController.observationDecision({
-      apiOrigin: apiClient.origin,
-      actorRef: credential?.principalRef ?? null,
-      credentialImportOpen,
-      credentialReady: signingReadiness === "ready"
-    });
   const jobCreateRetry = jobCreateController.retryDecision({
     apiOrigin: apiClient.origin,
     actorRef: credential?.principalRef ?? null,
@@ -1624,12 +1568,7 @@ export function NmrWorkspace({
     recordSigningFailure: jobCreatePortRecordSigningFailure,
     recordHandoff: jobCreatePortRecordHandoff,
     recordPortFailure: jobCreatePortRecordPortFailure,
-    recordSettled: jobCreatePortRecordSettled,
-    observationDecision: jobCreatePortObservationDecision,
-    beginObservation: jobCreatePortBeginObservation,
-    ownsObservation: jobCreatePortOwnsObservation,
-    recordObservationFailure: jobCreatePortRecordObservationFailure,
-    recordObservationSuccess: jobCreatePortRecordObservationSuccess
+    recordSettled: jobCreatePortRecordSettled
   } = jobCreateController;
   const jobCreateCoordinator = createJobCreateCoordinator({
     controller: {
@@ -1641,12 +1580,7 @@ export function NmrWorkspace({
       recordSigningFailure: jobCreatePortRecordSigningFailure,
       recordHandoff: jobCreatePortRecordHandoff,
       recordPortFailure: jobCreatePortRecordPortFailure,
-      recordSettled: jobCreatePortRecordSettled,
-      observationDecision: jobCreatePortObservationDecision,
-      beginObservation: jobCreatePortBeginObservation,
-      ownsObservation: jobCreatePortOwnsObservation,
-      recordObservationFailure: jobCreatePortRecordObservationFailure,
-      recordObservationSuccess: jobCreatePortRecordObservationSuccess
+      recordSettled: jobCreatePortRecordSettled
     },
     signedRequests: {
       begin: () => signedRequests.begin("job-create"),
@@ -1657,9 +1591,8 @@ export function NmrWorkspace({
       publishSettlement: (snapshot, request) =>
         signedRequests.publishSettlement(snapshot, request)
     },
-    observationRequests: {
-      cancelCurrent: () => signedRequests.cancel("job-create-observation"),
-      begin: () => signedRequests.begin("job-create-observation"),
+    readRequests: {
+      begin: () => signedRequests.begin("job-create-read"),
       executeRead: (options) => signedRequests.executeRead(options)
     },
     signedRequestPreparer: {
@@ -1671,7 +1604,7 @@ export function NmrWorkspace({
         expectedApiOrigin: input.expectedApiOrigin
       })
     },
-    observationRequestPreparer: {
+    readRequestPreparer: {
       sign: (input) => signedRequestPreparer.get(input)
     },
     runJobCreate: ports.runJobCreate,
@@ -1691,7 +1624,7 @@ export function NmrWorkspace({
     analysisKindIsAdmitted: (scope, analysisKindRef) =>
       analysisKindController.selectionTarget(scope, analysisKindRef) !==
         undefined,
-    applyObservedJobSelection
+    applyCommittedJobSelection
   } satisfies JobCreateCoordinatorPorts);
   const selectedJobReadCoordinator = createSelectedJobReadCoordinator({
     controller: {
@@ -1894,19 +1827,6 @@ export function NmrWorkspace({
     readCurrentJobScope,
     credentialIsUsable: credentialCanSign
   } satisfies JobProviderSelectionCoordinatorPorts);
-  useEffect(() => {
-    if (
-      jobCreateObservationAdmission.status === "ready" &&
-      jobCreate.tag === "unconfirmed" &&
-      jobCreateObservation.status === "idle"
-    ) {
-      jobCreateCoordinator.checkReference(jobCreateObservationAdmission);
-    }
-  }, [
-    jobCreateObservation,
-    jobCreateObservationAdmission,
-    jobCreate.tag
-  ]);
   const currentJobCreateDraft = jobCreateDraft(jobCreate);
   const currentAnalysisKindSelection =
     currentProjectScope === undefined ||
@@ -1956,7 +1876,7 @@ export function NmrWorkspace({
         jobProviderSelectionMutationLocksContext(jobProviderSelection),
       analysisKindSelectionDisabled: !jobCreateCanEdit(jobCreate),
       frozenRecoveryProjectRef:
-        (jobCreate.tag === "unconfirmed" || jobCreate.tag === "not-tracked") &&
+        jobCreate.tag === "unconfirmed" &&
         projectRef === null
           ? jobCreate.attempt.projectRef
           : null
@@ -1964,14 +1884,9 @@ export function NmrWorkspace({
     jobCreate: {
       workflow: jobCreate,
       retry: jobCreateRetry,
-      observation: jobCreateObservation,
-      observationDecision: jobCreateObservationAdmission,
       start: renderedJobCreateStart,
       selectedProjectRef: projectRef,
-      currentProjectRef: currentProjectScope?.projectRef ?? null,
-      apiOrigin: apiClient.origin,
-      currentPrincipalRef: credential?.principalRef ?? null,
-      credentialImportOpen
+      currentProjectRef: currentProjectScope?.projectRef ?? null
     },
     analysisProvider: {
       state: analysisProviderDiscovery,
@@ -2044,12 +1959,8 @@ export function NmrWorkspace({
       editDescription: updateJobCreateDescription,
       editSpecification: updateJobCreateSpecification,
       retry: retrySameJobSubmission,
-      checkReference: (candidate) => jobCreateCoordinator.checkReference(candidate),
       cancelPreparation: cancelJobCreatePreparation,
       stopWaiting: stopWaitingForJobSubmission,
-      stopTracking: stopTrackingJobSubmission,
-      resumeTracking: resumeTrackingJobSubmission,
-      startDifferent: startDifferentJobSubmission,
       startNew: startNewJobSubmission,
       openCommitted: openCommittedJob,
       submit: submitJobCreate
@@ -2070,7 +1981,7 @@ export function NmrWorkspace({
       cancelPreparation: cancelJobCancellationPreparation,
       stopWaiting: stopWaitingForJobCancellation,
       pause: stopTrackingJobCancellation,
-      discardReceipt: acceptCancelledJobWithoutReceipt,
+      acceptObserved: acceptObservedJobCancellation,
       resume: resumeTrackingJobCancellation,
       discard: (candidate) => jobCancellationController.discardRecovery(candidate) !== undefined
     },

@@ -11,14 +11,12 @@ import {
   type JobCreateRequestBody
 } from "../../../src/api/contract";
 import { isJobSpecification } from "../../../src/api/job-specification";
-import { requireJobRef } from "../../../src/api/job-ref";
 import {
   JOB_DESCRIPTION_INPUT_MAX_LENGTH,
   requireJobDescription
 } from "../../../src/api/job-description";
 import { requireOperationRef } from "../../../src/api/operation-ref";
 
-const JOB_REF = requireJobRef("test Job reference", "job:one");
 const ANALYSIS_KIND_REF = analysisKindRef("nmr");
 const DESCRIPTION = requireJobDescription(
   "test Job description",
@@ -58,13 +56,12 @@ describe("job-create API contract helper", () => {
     const body = buildJobCreateBody(request(specification));
 
     expect(body).toBe(
-      '{"job_ref":"job:one","operation_ref":"operation:one",' +
+      '{"operation_ref":"operation:one",' +
       '"project_ref":"project:alpha","analysis_kind_ref":"nmr",' +
       `"description":"${DESCRIPTION}",` +
       '"specification":"  1H NMR\\nδ 7.45 (m, 5H)\\n"}'
     );
     expect(JSON.parse(body)).toEqual({
-      job_ref: "job:one",
       operation_ref: "operation:one",
       project_ref: "project:alpha",
       analysis_kind_ref: "nmr",
@@ -117,9 +114,22 @@ describe("job-create API contract helper", () => {
     )).toThrow("Signed Job-create request body must match JobCreateRequestV1.");
   });
 
+  it("rejects a caller-supplied job_ref instead of ignoring it", () => {
+    const body = buildJobCreateBody(request(
+      requireJobCreateSpecification("valid")
+    ));
+    const external = body.replace(
+      '{"operation_ref"',
+      '{"job_ref":"job:caller","operation_ref"'
+    );
+    expect(() => parseJobCreateBody(external)).toThrow(
+      "Signed Job-create request body must match JobCreateRequestV1."
+    );
+  });
+
   it("still rejects duplicate names in the outer signed JSON body", () => {
     expect(() => parseJobCreateBody(
-      '{"job_ref":"job:one","job_ref":"job:two","operation_ref":"operation:one","project_ref":"project:alpha","analysis_kind_ref":"nmr","description":"description","specification":"input"}'
+      '{"operation_ref":"operation:one","operation_ref":"operation:two","project_ref":"project:alpha","analysis_kind_ref":"nmr","description":"description","specification":"input"}'
     )).toThrow(
       "Signed Job-create request body must not contain duplicate object names."
     );
@@ -143,7 +153,6 @@ describe("job-create API contract helper", () => {
 function request(specification: JobCreateRequestBody["specification"]):
 JobCreateRequestBody {
   return {
-    jobRef: JOB_REF,
     operationRef: OPERATION_REF,
     projectRef: PROJECT_REF,
     analysisKindRef: ANALYSIS_KIND_REF,

@@ -4,7 +4,8 @@ export type StateDisplay = Readonly<{
 }>;
 
 export const STATE_DISPLAY = {
-  submitted: { glyph: "⏳", label: "Submitted" },
+  open: { glyph: "⏳", label: "Open" },
+  closed: { glyph: "⏸", label: "Closed" },
   cancelled: { glyph: "❌", label: "Cancelled" },
   in_progress: { glyph: "⏳", label: "In progress" },
   succeeded: { glyph: "✅", label: "Succeeded" },

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
 import { requireJobDescription } from "../../../src/api/job-description";
-import { requireJobRef } from "../../../src/api/job-ref";
 import { requireOperationRef } from "../../../src/api/operation-ref";
 import { requirePrincipalRef } from "../../../src/api/principal-ref";
 import { prepareJobCreateAttempt } from "../../../src/features/workspace/job-create-request-preparation";
@@ -12,7 +11,6 @@ import { testJobSpecification } from "../helpers/job-specification";
 
 const draft: JobCreateDraft = {
   identity: {
-    jobRef: requireJobRef("test Job", "job:one"),
     operationRef: requireOperationRef("test operation", "operation:one")
   },
   analysisKindRef: analysisKindRef("nmr"),
@@ -33,7 +31,6 @@ describe("Job-create request preparation", () => {
     expect(attempt.projectRef).toBe("project:alpha");
     expect(attempt.url).toBe("https://api.example.test/v1/jobs");
     expect(JSON.parse(attempt.body)).toMatchObject({
-      job_ref: "job:one",
       operation_ref: "operation:one",
       project_ref: "project:alpha",
       analysis_kind_ref: "nmr"

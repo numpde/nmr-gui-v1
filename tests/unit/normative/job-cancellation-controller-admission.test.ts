@@ -51,12 +51,12 @@ const FINGERPRINT = requireSha256Fingerprint(
 );
 
 function selectedJob(
-  state: "submitted" | "cancelled" = "submitted",
+  state: "open" | "closed" | "cancelled" = "open",
   jobRef = JOB_REF,
   scope = SCOPE
 ): SelectedJobState {
   return selectJobSnapshot(scope, {
-    actorRef: requirePrincipalRef("test principal", SCOPE.principalRef),
+    submitterRef: requirePrincipalRef("test principal", SCOPE.principalRef),
     analysisKindRef: analysisKindRef("nmr"),
     createdAt: "2026-07-16T00:00:00Z",
     description: requireJobDescription(
@@ -90,6 +90,7 @@ function unconfirmed(): JobCancellationState {
   return {
     status: "unconfirmed",
     actorRef: SCOPE.principalRef,
+    expectedJob: selectedJob()!.snapshot,
     apiOrigin: SCOPE.apiOrigin,
     credentialRevision: SCOPE.credentialRevision,
     projectRef: SCOPE.projectRef,
@@ -98,7 +99,7 @@ function unconfirmed(): JobCancellationState {
   };
 }
 
-function list(state: "submitted" | "cancelled"): JobListState {
+function list(state: "open" | "closed" | "cancelled"): JobListState {
   const selected = selectedJob(state);
   if (selected === undefined) throw new Error("Expected Job fixture.");
   return {
@@ -127,7 +128,7 @@ describe("controller-owned Job-cancellation admission", () => {
     );
     expect(controller.begin(currentContext, target)).toMatchObject({
       status: "confirming",
-      intent: { scope: SCOPE, jobRef: JOB_REF }
+      intent: { scope: SCOPE, expectedJob: selectedJob()!.snapshot, jobRef: JOB_REF }
     });
     expect(controller.read().status).toBe("confirming");
 
@@ -148,7 +149,7 @@ describe("controller-owned Job-cancellation admission", () => {
     expect(idle.begin(context({
       scope: { ...SCOPE, credentialRevision: 2 },
       selectedJob: selectedJob(
-        "submitted",
+        "open",
         JOB_REF,
         { ...SCOPE, credentialRevision: 2 }
       )
@@ -206,7 +207,7 @@ describe("controller-owned Job-cancellation admission", () => {
     if (target === undefined) throw new Error("Expected cancellation target.");
 
     expect(controller.begin(context({
-      selectedJob: selectedJob("submitted", OTHER_JOB_REF)
+      selectedJob: selectedJob("open", OTHER_JOB_REF)
     }), target)).toBeUndefined();
     expect(controller.read()).toEqual({ status: "idle" });
   });

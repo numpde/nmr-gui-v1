@@ -30,10 +30,10 @@ describe("developer request secrets", () => {
     const attempt = {
       actorRef: "principal:owner",
       projectRef: "project:alpha",
-      body: "{\"job_ref\":\"job:one\"}",
+      body: "{\"operation_ref\":\"operation:one\"}",
       url: "https://api.example.test/v1/jobs",
       draft: {
-        identity: { jobRef: "job:one", operationRef: "operation:one" },
+        identity: { operationRef: "operation:one" },
         analysisKindRef: "analysis-kind:one",
         description: "description",
         specification: "specification"
@@ -42,7 +42,6 @@ describe("developer request secrets", () => {
     expect(jobCreateRenderSecrets("credential:one", attempt)).toEqual([
       "credential:one",
       attempt.body,
-      "job:one",
       "operation:one",
       "project:alpha",
       "analysis-kind:one"

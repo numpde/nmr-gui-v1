@@ -1,12 +1,11 @@
-import { jobCancellationOperationRef, principalRef, projectRef } from "../helpers/public-api-refs";
+import { principalRef, projectRef } from "../helpers/public-api-refs";
+import { jobSnapshot } from "../helpers/job-snapshot";
 import { describe, expect, it } from "vitest";
 import { JOB_CANCELLATION_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
 import { requireJobRef } from "../../../src/api/job-ref";
-import { requirePrincipalRef } from "../../../src/api/principal-ref";
-import { requireSha256Fingerprint } from "../../../src/api/sha256-fingerprint";
 
 import {
-  acceptCancelledJobWithoutReceipt,
+  acceptObservedJobCancellation,
   beginJobCancellationConfirmation,
   cancelJobCancellationPreparation,
   dismissJobCancellationConfirmation,
@@ -40,6 +39,11 @@ import {
 
 const ATTEMPT: JobCancellationAttempt = {
   actorRef: principalRef("principal:one"),
+  expectedJob: jobSnapshot({
+    submitterRef: principalRef("principal:submitter"),
+    jobRef: requireJobRef("test Job reference", "job:one"),
+    projectRef: projectRef("project:alpha")
+  }),
   jobRef: requireJobRef("test Job reference", "job:one"),
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
@@ -52,6 +56,7 @@ const INTENT = {
     principalRef: ATTEMPT.actorRef,
     projectRef: ATTEMPT.projectRef
   },
+  expectedJob: ATTEMPT.expectedJob,
   jobRef: ATTEMPT.jobRef
 } as const;
 const RETRY_SCOPE = jobCancellationProjectScope(ATTEMPT);
@@ -273,18 +278,7 @@ describe("Job-cancellation workflow", () => {
       httpStatus: 200,
       response: {
         schemaId: JOB_CANCELLATION_RESPONSE_SCHEMA_ID,
-        actorRef: requirePrincipalRef("test principal", "principal:one"),
-        cancelledAt: "2026-07-15T00:00:00Z",
-        jobRef: ATTEMPT.jobRef,
-        operationRef: jobCancellationOperationRef(
-          `job_cancellation:sha256:${"c".repeat(64)}`
-        ),
-        replayed: true,
-        requestFingerprint: requireSha256Fingerprint(
-          "test fingerprint",
-          `sha256:${"a".repeat(64)}`
-        ),
-        state: "cancelled"
+        job: jobSnapshot({ ...ATTEMPT.expectedJob, state: "cancelled" })
       }
     })).toMatchObject({ ...rebasedAttempt, status: "committed" });
   });
@@ -316,9 +310,11 @@ describe("Job-cancellation workflow", () => {
 
   it("requires stopped recovery to be discarded before another confirmation", () => {
     const stopped = stopTrackingJobCancellation(unconfirmed());
+    const nextJobRef = requireJobRef("test Job reference", "job:two");
     const nextIntent = {
       ...INTENT,
-      jobRef: requireJobRef("test Job reference", "job:two")
+      expectedJob: jobSnapshot({ ...ATTEMPT.expectedJob, jobRef: nextJobRef }),
+      jobRef: nextJobRef
     };
     expect(() => beginJobCancellationConfirmation(stopped, nextIntent))
       .toThrow("while not-tracked");
@@ -350,20 +346,20 @@ describe("Job-cancellation workflow", () => {
     const uncertain = unconfirmed();
     const exact = { ...ATTEMPT, state: "cancelled" as const };
     expect(jobCancellationLifecycleIsCancelled(uncertain, exact)).toBe(true);
-    expect(acceptCancelledJobWithoutReceipt(uncertain, exact)).toEqual({
+    expect(acceptObservedJobCancellation(uncertain, exact)).toEqual({
       status: "idle"
     });
     for (const observation of [
       { ...exact, apiOrigin: "https://other-api.example.test" },
       { ...exact, projectRef: "project:other" as typeof ATTEMPT.projectRef },
       { ...exact, jobRef: requireJobRef("test Job reference", "job:other") },
-      { ...exact, state: "submitted" as const }
+      { ...exact, state: "open" as const }
     ]) {
       expect(jobCancellationLifecycleIsCancelled(
         uncertain,
         observation
       )).toBe(false);
-      expect(() => acceptCancelledJobWithoutReceipt(
+      expect(() => acceptObservedJobCancellation(
         uncertain,
         observation
       )).toThrow("exact cancelled lifecycle observation");
@@ -374,7 +370,7 @@ describe("Job-cancellation workflow", () => {
     });
     expect(reconcileStoppedJobCancellation(
       stopped,
-      { ...exact, state: "submitted" }
+      { ...exact, state: "open" }
     )).toBe(stopped);
   });
 
@@ -435,7 +431,14 @@ describe("Job-cancellation workflow", () => {
     );
     expect(() => beginJobCancellationConfirmation(
       markJobCancellationRunning(prepareJobCancellation(confirming())),
-      { ...INTENT, jobRef: requireJobRef("test Job reference", "job:two") }
+      {
+        ...INTENT,
+        expectedJob: jobSnapshot({
+          ...ATTEMPT.expectedJob,
+          jobRef: requireJobRef("test Job reference", "job:two")
+        }),
+        jobRef: requireJobRef("test Job reference", "job:two")
+      }
     )).toThrow("Cannot begin Job-cancellation confirmation");
   });
 
