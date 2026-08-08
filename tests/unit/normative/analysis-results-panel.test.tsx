@@ -704,6 +704,51 @@ describe("AnalysisResultsPanel", () => {
     expect(screen.getByRole("img", { name: "Structure preview" })).toBeTruthy();
   });
 
+  it("filters by exact or carbon-count wildcard formulas and clears on Escape", async () => {
+    const user = userEvent.setup();
+    prepareSmiles.mockImplementationOnce(async (candidates: readonly string[]) =>
+      candidates.map((smiles, index) => ({
+        smiles,
+        formula: index === 0 ? "C13H11NO3" : "C6H6",
+        withStereo: smiles,
+        withoutStereo: smiles
+      }))
+    );
+    render(
+      <AnalysisResultsPanel
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
+        readState={{
+          status: "success",
+          ...JOB_SCOPE,
+          response: readSuccess(new TextEncoder().encode("C1CCCCC1 N#CCCC"))
+        }}
+        {...handlers}
+      />
+    );
+
+    const filter = await screen.findByRole("searchbox", {
+      name: "Filter by molecular formula"
+    });
+    await waitFor(() => expect(screen.getByRole("button", { name: "1. C1CCCCC1" })).toBeTruthy());
+    await user.type(filter, "C 13 *");
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "1. C1CCCCC1" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "2. N#CCCC" })).toBeNull();
+    });
+
+    await user.keyboard("{Escape}");
+    expect((filter as HTMLInputElement).value).toBe("");
+    expect(screen.getByRole("button", { name: "2. N#CCCC" })).toBeTruthy();
+
+    await user.type(filter, "C 13 H 11 N O 3");
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "1. C1CCCCC1" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "2. N#CCCC" })).toBeNull();
+    });
+  });
+
   it("numbers occurrences and distinguishes stereo-aware from stereoless matches", async () => {
     prepareSmiles.mockImplementation(async (candidates: readonly string[]) =>
       candidates.map((smiles) => {
