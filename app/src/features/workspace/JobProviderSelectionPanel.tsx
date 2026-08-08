@@ -165,8 +165,7 @@ function CurrentProviderSelection({
       ? <p>Load the provider selection to view the current providers.</p>
       : currentSelection.length === 0
         ? <p>No providers selected.</p>
-        : <div className="preview-block">
-          <span>Selected providers</span>
+        : <div className="provider-selection-list">
           <ul className="provider-directory-list">
             {currentSelection.map((provider) => <li key={provider.providerRef}>{provider.label}</li>)}
           </ul>

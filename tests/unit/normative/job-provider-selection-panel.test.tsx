@@ -23,8 +23,7 @@ describe("JobProviderSelectionPanel", () => {
       uncertainty: null
     }} actions={actions()} />);
 
-    const label = screen.getByText("Selected providers");
-    expect(label.parentElement?.contains(screen.getByText("Provider (provider:one)"))).toBe(true);
+    expect(screen.getByRole("region", { name: "Current provider selection" }).contains(screen.getByText("Provider (provider:one)"))).toBe(true);
     expect(screen.queryByText("No providers selected.")).toBeNull();
     expect(document.querySelector(".job-description-editor")).toBeNull();
   });
