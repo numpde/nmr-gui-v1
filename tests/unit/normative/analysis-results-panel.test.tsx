@@ -177,6 +177,7 @@ beforeEach(() => {
       ? undefined
       : {
           smiles: smiles === "C1=CC=CC=C1" ? "c1ccccc1" : smiles,
+          formula: "C6H6",
           withStereo: smiles,
           withoutStereo: smiles
         }));
@@ -699,6 +700,8 @@ describe("AnalysisResultsPanel", () => {
       expect.any(SVGSVGElement)
     );
     expect(screen.getByText("c1ccccc1")).toBeTruthy();
+    expect(screen.getByText("Formula:")).toBeTruthy();
+    expect(screen.getByRole("code", { name: "Molecular formula C6H6" }).textContent).toBe("C6H6");
     expect(screen.getByRole("img", { name: "Structure preview" })).toBeTruthy();
   });
 

@@ -21,14 +21,26 @@ export function MoleculeLoadingIndicator({ label }: { label: string }) {
   );
 }
 
-export function MoleculeStructure({ smiles }: { smiles: string }) {
-  return <RenderedMoleculeStructure key={smiles} smiles={smiles} />;
+export function MoleculeStructure({
+  smiles,
+  formula
+}: {
+  smiles: string;
+  formula?: string | undefined;
+}) {
+  return <RenderedMoleculeStructure key={smiles} smiles={smiles} formula={formula} />;
 }
 
 const CANONICAL_SMILES_EXPLANATION =
   "Canonical SMILES according to OpenChemLib.js";
 
-function RenderedMoleculeStructure({ smiles }: { smiles: string }) {
+function RenderedMoleculeStructure({
+  smiles,
+  formula
+}: {
+  smiles: string;
+  formula?: string | undefined;
+}) {
   const depictionRef = useRef<SVGSVGElement>(null);
   const [state, setState] = useState<DepictionState>({ status: "loading" });
 
@@ -78,6 +90,11 @@ function RenderedMoleculeStructure({ smiles }: { smiles: string }) {
         >
           ⓘ
         </span>
+        {formula === undefined ? null : (
+          <span className="molecule-depiction-formula">
+            Formula: <code aria-label={`Molecular formula ${formula}`}>{formula}</code>
+          </span>
+        )}
       </div>
       {state.status === "loading" || state.status === "visible" ? (
         <div className="molecule-depiction-graphic">

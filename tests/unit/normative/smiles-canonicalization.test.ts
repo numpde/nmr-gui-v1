@@ -22,6 +22,7 @@ describe("SMILES browser canonicalization", () => {
     expect(alternate).toBeDefined();
     expect(first).toEqual(alternate);
     expect(first?.smiles).toBe("CCO");
+    expect(first?.formula).toBe("C2H6O");
   });
 
   it("distinguishes opposite encoded stereo while retaining a stereoless key", () => {
