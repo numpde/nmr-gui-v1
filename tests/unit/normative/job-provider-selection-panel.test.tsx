@@ -25,6 +25,45 @@ describe("JobProviderSelectionPanel", () => {
 
     const label = screen.getByText("Selected providers");
     expect(label.parentElement?.contains(screen.getByText("Provider (provider:one)"))).toBe(true);
+    expect(screen.queryByText("No providers selected.")).toBeNull();
+    expect(document.querySelector(".job-description-editor")).toBeNull();
+  });
+
+  it("renders a loaded empty selection instead of leaving the current region blank", () => {
+    render(<JobProviderSelectionPanel model={{
+      kind: "visible",
+      context: { kind: "job", jobRef: "job:first" },
+      readAction: { label: "Refresh provider selection", state: "ready" },
+      currentSelection: [],
+      failureMessage: null,
+      editor: { kind: "hidden" },
+      uncertainty: null
+    }} actions={actions()} />);
+
+    expect(screen.getByRole("region", { name: "Current provider selection" }).textContent).toContain("No providers selected.");
+  });
+
+  it("keeps the current selection stable while editing", () => {
+    const ref = providerRef("provider:one");
+    render(<JobProviderSelectionPanel model={{
+      kind: "visible",
+      context: { kind: "job", jobRef: "job:first" },
+      readAction: { label: "Refresh provider selection", state: "ready" },
+      currentSelection: [{ providerRef: ref, label: "Provider (provider:one)" }],
+      failureMessage: null,
+      editor: {
+        kind: "draft",
+        candidates: [{ providerRef: ref, label: "Provider (provider:one)", selected: true, advertised: true, unadvertisedSelectionSuffix: "" }],
+        clearDisabled: false,
+        reviewDisabled: false
+      },
+      uncertainty: null
+    }} actions={actions()} />);
+
+    expect(screen.getAllByText("Provider (provider:one)")).toHaveLength(2);
+    expect(screen.getByRole("region", { name: "Current provider selection" }).textContent).toContain("Provider (provider:one)");
+    expect(screen.getByRole("region", { name: "Edit provider selection" }).textContent).toContain("Intended provider selection");
+    expect(document.querySelectorAll(".job-description-editor")).toHaveLength(0);
   });
 
   it("decodes provider checkbox events into branded refs", async () => {
