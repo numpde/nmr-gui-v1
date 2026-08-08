@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
+import { CopyValueButton } from "../../../ui/CopyValueButton";
 import { loadSmilesDepictionFont } from "./smiles-depiction-font";
 
 type DepictionState =
@@ -81,7 +82,10 @@ function RenderedMoleculeStructure({
   return (
     <section className="molecule-depiction" aria-label="Structure preview">
       <div className="molecule-depiction-smiles-row">
-        <code>{smiles}</code>
+        <span className="molecule-depiction-smiles-value">
+          <code title={smiles}>{smiles}</code>
+          <CopyValueButton value={smiles} label="canonical SMILES" />
+        </span>
         <span
           className="molecule-depiction-smiles-info"
           role="img"

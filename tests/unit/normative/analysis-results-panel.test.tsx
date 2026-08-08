@@ -651,6 +651,12 @@ describe("AnalysisResultsPanel", () => {
   });
 
   it("lists SMILES-like result text and depicts the selected candidate", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText }
+    });
     depictSmiles.mockImplementationOnce((smiles, target) => {
       expect(smiles).toBe("c1ccccc1");
       expect(target.isConnected).toBe(true);
@@ -677,6 +683,8 @@ describe("AnalysisResultsPanel", () => {
     expect(resultContent.contains(postprocessing)).toBe(false);
     const candidates = screen.getAllByRole("button", { name: /C1=CC=CC=C1|N#CCCC/ });
     expect(candidates).toHaveLength(3);
+    expect(screen.getAllByRole("button", { name: /Copy SMILES candidate/ }))
+      .toHaveLength(3);
     expect(await screen.findByRole("button", {
       name: /3\. C1=CC=CC=C1 Browser-parser match, with stereochemistry: #1/
     })).toBeTruthy();
@@ -684,6 +692,11 @@ describe("AnalysisResultsPanel", () => {
       .toBeTruthy();
     expect(screen.queryByText("Browser-parser match, ignoring stereochemistry"))
       .toBeNull();
+    expect(screen.getByText("2 distinct molecules shown")).toBeTruthy();
+    expect(screen.getAllByTitle("C1=CC=CC=C1").map((element) => element.textContent))
+      .toEqual(["C1=CC=CC=C1", "C1=CC=CC=C1"]);
+    await user.click(screen.getByRole("button", { name: "Copy SMILES candidate 1" }));
+    expect(writeText).toHaveBeenLastCalledWith("C1=CC=CC=C1");
 
     fireEvent.click(screen.getByRole("button", { name: "1. C1=CC=CC=C1" }));
 
@@ -701,6 +714,10 @@ describe("AnalysisResultsPanel", () => {
     );
     expect(screen.getByText("c1ccccc1")).toBeTruthy();
     expect(screen.getByRole("code", { name: "Molecular formula C6H6" }).textContent).toBe("C6H6");
+    await user.click(screen.getByRole("button", { name: "Copy canonical SMILES" }));
+    expect(writeText).toHaveBeenLastCalledWith("c1ccccc1");
+    expect(screen.getByRole("button", { name: "Copy canonical SMILES" }).textContent)
+      .toBe("Copied");
     expect(screen.getByRole("img", { name: "Structure preview" })).toBeTruthy();
   });
 
@@ -709,9 +726,9 @@ describe("AnalysisResultsPanel", () => {
     prepareSmiles.mockImplementationOnce(async (candidates: readonly string[]) =>
       candidates.map((smiles, index) => ({
         smiles,
-        formula: index === 0 ? "C13H11NO3" : "C6H6",
-        withStereo: smiles,
-        withoutStereo: smiles
+        formula: index < 2 ? "C13H11NO3" : "C6H6",
+        withStereo: index < 2 ? "same-thirteen-carbon-molecule" : smiles,
+        withoutStereo: index < 2 ? "same-thirteen-carbon-molecule" : smiles
       }))
     );
     render(
@@ -721,7 +738,7 @@ describe("AnalysisResultsPanel", () => {
         readState={{
           status: "success",
           ...JOB_SCOPE,
-          response: readSuccess(new TextEncoder().encode("C1CCCCC1 N#CCCC"))
+          response: readSuccess(new TextEncoder().encode("C1CCCCC1 N#CCCC BrC(Cl)C"))
         }}
         {...handlers}
       />
@@ -735,17 +752,22 @@ describe("AnalysisResultsPanel", () => {
 
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "1. C1CCCCC1" })).toBeTruthy();
-      expect(screen.queryByRole("button", { name: "2. N#CCCC" })).toBeNull();
+      expect(screen.getByRole("button", { name: /2\. N#CCCC Browser-parser match/ })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "3. BrC(Cl)C" })).toBeNull();
+      expect(screen.getByText("1 distinct molecule shown")).toBeTruthy();
     });
 
     await user.keyboard("{Escape}");
     expect((filter as HTMLInputElement).value).toBe("");
-    expect(screen.getByRole("button", { name: "2. N#CCCC" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /2\. N#CCCC Browser-parser match/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "3. BrC(Cl)C" })).toBeTruthy();
+    expect(screen.getByText("2 distinct molecules shown")).toBeTruthy();
 
     await user.type(filter, "C 13 H 11 N O 3");
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "1. C1CCCCC1" })).toBeTruthy();
-      expect(screen.queryByRole("button", { name: "2. N#CCCC" })).toBeNull();
+      expect(screen.getByRole("button", { name: /2\. N#CCCC Browser-parser match/ })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "3. BrC(Cl)C" })).toBeNull();
     });
   });
 
@@ -813,6 +835,7 @@ describe("AnalysisResultsPanel", () => {
       .toBeTruthy();
     expect(screen.getByText("Browser-parser match, ignoring stereochemistry"))
       .toBeTruthy();
+    expect(screen.getByText("5 distinct molecules shown")).toBeTruthy();
 
     await user.click(third);
 
@@ -907,6 +930,9 @@ describe("AnalysisResultsPanel", () => {
       name: `1. ${UNPARSED_SMILES} Not compared`
     }));
 
+    expect(screen.getByText(
+      "Distinct molecule count unavailable; 1 candidate not compared"
+    )).toBeTruthy();
     expect(await screen.findByText(
       "This candidate could not be prepared for drawing."
     )).toBeTruthy();
@@ -943,12 +969,17 @@ describe("AnalysisResultsPanel", () => {
     )).toBeNull();
     const image = screen.queryByRole("img", { name: "Structure preview" });
     expect(image).toBeNull();
-    expect(document.querySelector(".molecule-depiction svg")).toBeNull();
+    expect(document.querySelector(".molecule-depiction-graphic svg")).toBeNull();
   });
 
   it("refuses a candidate that is too large for safe browser depiction", async () => {
     const user = userEvent.setup();
     const oversized = "C".repeat(1_025);
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText }
+    });
     render(
       <AnalysisResultsPanel
         currentJobScope={JOB_SCOPE}
@@ -962,9 +993,13 @@ describe("AnalysisResultsPanel", () => {
       />
     );
 
-    await user.click(await screen.findByRole("button", {
+    const candidate = await screen.findByRole("button", {
       name: `1. ${oversized} Not compared`
-    }));
+    });
+    expect(candidate.querySelector("code")?.getAttribute("title")).toBe(oversized);
+    await user.click(screen.getByRole("button", { name: "Copy SMILES candidate 1" }));
+    expect(writeText).toHaveBeenCalledWith(oversized);
+    await user.click(candidate);
 
     expect(await screen.findByText(
       "This candidate could not be prepared for drawing."
