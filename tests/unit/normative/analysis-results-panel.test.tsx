@@ -824,6 +824,9 @@ describe("AnalysisResultsPanel", () => {
       expect(screen.getByRole("button", {
         name: "3. N#CCCC"
       }).dataset.moleculeColor).toBe(thirdColor);
+      expect(screen.queryByText(
+        "Browser-parser match, with stereochemistry"
+      )).toBeNull();
     });
   });
 

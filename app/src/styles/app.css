@@ -669,6 +669,10 @@ textarea.job-analysis-input {
   stroke-width: 1.8;
 }
 
+.copy-value-button--compact {
+  padding: 2px;
+}
+
 .copy-value-button-status {
   position: absolute;
   width: 1px;
@@ -943,10 +947,6 @@ textarea.job-analysis-input {
 .molecule-depiction-smiles-value > code {
   flex: 0 1 auto;
   min-width: 0;
-}
-
-.molecule-depiction-smiles-value .copy-value-button {
-  padding: 2px;
 }
 
 .molecule-depiction-smiles-info {
