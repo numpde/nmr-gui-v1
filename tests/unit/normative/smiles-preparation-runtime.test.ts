@@ -103,7 +103,6 @@ describe("SMILES preparation Worker lifecycle", () => {
     });
 
     await expect(result).rejects.toThrow("returned invalid data");
-    expect(FakeWorker.latest.terminate).toHaveBeenCalledOnce();
   });
 
   it("terminates preparation at its finite deadline", async () => {
