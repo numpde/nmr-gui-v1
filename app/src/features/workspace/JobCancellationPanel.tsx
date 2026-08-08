@@ -1,5 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react";
 
+import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { PreviewFacts } from "./PreviewFacts";
 import { useFocusOwnership } from "../focus-ownership";
 import type {
@@ -282,7 +283,7 @@ function CancellationAttempt({
       ) : view.kind === "committed" ? (
         <div ref={outcomeRef} tabIndex={-1}>
           <PreviewFacts facts={[
-            { label: "Job", value: view.jobRef },
+            { label: "Job", value: <OpaqueIdentifier value={view.jobRef} label="Job reference" /> },
             { label: "State", value: view.state },
             { label: "HTTP status", value: view.httpStatus }
           ]} />

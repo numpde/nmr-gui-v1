@@ -22,16 +22,21 @@ export function ExecutionAttemptsPanel({
   actions
 }: ExecutionAttemptsPanelProps) {
   const scopeMessage = model.context.kind === "identity-conflict"
-    ? <>Execution attempts are unavailable because identity details conflict for <strong>{model.context.jobRef}</strong>.</>
+    ? <p id="execution-attempts-scope-status">Execution attempts are unavailable because identity details conflict for <strong>{model.context.jobRef}</strong>.</p>
     : model.context.kind === "no-job"
-      ? "No job selected."
-      : model.context.jobRef;
+      ? <p id="execution-attempts-scope-status">No job selected.</p>
+      : <PreviewFacts facts={[{
+        label: "Job",
+        value: <OpaqueIdentifier value={model.context.jobRef} label="Job reference" />
+      }]} />;
   return (
     <section className="workspace-panel" aria-label="Execution attempts">
       <div className="analysis-results-heading">
         <div>
           <h3>Execution attempts</h3>
-          <p id="execution-attempts-scope-status">{scopeMessage}</p>
+          <div id={model.context.kind === "job"
+            ? "execution-attempts-scope-status"
+            : undefined}>{scopeMessage}</div>
         </div>
         <AdmittedButton
           className="secondary-button"

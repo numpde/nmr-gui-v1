@@ -1,4 +1,5 @@
 import type { ProviderRef } from "../../api/provider-ref";
+import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { PreviewFacts } from "./PreviewFacts";
 import type {
   JobProviderSelectionEditorView,
@@ -29,13 +30,16 @@ export function JobProviderSelectionPanel({ model, actions }: JobProviderSelecti
       <div className="job-list-controls">
         <div>
           <h3>Analysis providers</h3>
-          <p id="job-provider-selection-scope">
+          <div id="job-provider-selection-scope">
             {context.kind === "identity-conflict"
-              ? <>Provider selection is unavailable because identity details conflict for <strong>{context.jobRef}</strong>.</>
+              ? <p>Provider selection is unavailable because identity details conflict for <strong>{context.jobRef}</strong>.</p>
               : context.kind === "no-job"
-                ? context.message
-                : context.jobRef}
-          </p>
+                ? <p>{context.message}</p>
+                : <PreviewFacts facts={[{
+                  label: "Job",
+                  value: <OpaqueIdentifier value={context.jobRef} label="Job reference" />
+                }]} />}
+          </div>
         </div>
         <button
           type="button"

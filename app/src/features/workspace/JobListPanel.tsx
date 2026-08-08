@@ -1,5 +1,6 @@
 import type { JobRef } from "../../api/job-ref";
 import { AdmittedButton } from "../../ui/AdmittedButton";
+import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import {
   type JobListPanelModel
 } from "./job-list-panel-model";
@@ -24,11 +25,14 @@ export function JobListPanel({ model, actions }: JobListPanelProps) {
       <div className="job-list-controls">
         <div>
           <h3>Jobs</h3>
-          <p id="job-list-scope-status">
-            {header.context.kind === "selected-project" ? (
-              <>Selected project: <strong>{header.context.projectRef}</strong></>
-            ) : header.context.message}
-          </p>
+          <div id="job-list-scope-status">
+            {header.context.kind === "selected-project"
+              ? <PreviewFacts facts={[{
+                label: "Selected project",
+                value: header.context.projectRef
+              }]} />
+              : <p>{header.context.message}</p>}
+          </div>
         </div>
         <AdmittedButton
           className="secondary-button"
@@ -80,7 +84,10 @@ export function JobListPanel({ model, actions }: JobListPanelProps) {
                     />
                     <strong className="job-description">{job.description}</strong>
                     <PreviewFacts facts={[
-                      { label: "Job", value: job.jobRef },
+                      {
+                        label: "Job",
+                        value: <OpaqueIdentifier value={job.jobRef} label="Job reference" />
+                      },
                       {
                         label: "Created",
                         value: <RelativeTime timestamp={job.createdAt} />
