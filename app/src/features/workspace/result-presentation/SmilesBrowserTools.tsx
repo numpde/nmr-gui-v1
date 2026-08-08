@@ -27,6 +27,14 @@ type VisibleMoleculeSummary = Readonly<{
   unparsedCandidateCount: number;
 }>;
 
+type CandidateGrouping = "none" | "stereo-identity" | "stereo-isomerism";
+
+type VisibleCandidateGroup = Readonly<{
+  indexes: readonly number[];
+  stereoIdentityCount: number;
+  identityAvailable: boolean;
+}>;
+
 type PreparationState =
   | Readonly<{ source: SmilesLikeCandidates; status: "loading" }>
   | Readonly<{ source: SmilesLikeCandidates; status: "unavailable" }>
@@ -57,6 +65,8 @@ export function SmilesBrowserTools({
     index: number;
   }>>();
   const [formulaFilter, setFormulaFilter] = useState("");
+  const [candidateGrouping, setCandidateGrouping] =
+    useState<CandidateGrouping>("none");
   const [preparation, setPreparation] = useState<PreparationState>();
   const formulaQuery = formulaFilter;
   const currentPreparation = preparation?.source === candidates
@@ -93,6 +103,16 @@ export function SmilesBrowserTools({
         return occurrence === undefined ? [] : [occurrence];
       })
     : [];
+  const activeCandidateGrouping = currentPreparation?.status === "ready"
+    ? candidateGrouping
+    : "none";
+  const visibleCandidateGroups = groupVisibleCandidateIndexes(
+    visibleCandidateIndexes,
+    currentPreparation?.status === "ready"
+      ? currentPreparation.occurrences
+      : undefined,
+    activeCandidateGrouping
+  );
   const hasSameStructure = visibleOccurrences.some(
     ({ relations }) => relations.sameStructure.length > 0
   );
@@ -169,59 +189,80 @@ export function SmilesBrowserTools({
               className="smiles-candidate-pane"
               aria-label="SMILES-like text"
             >
-              <label className="field smiles-formula-filter">
-                <span>Filter by molecular formula</span>
-                <input
-                  type="search"
-                  value={formulaFilter}
-                  placeholder="e.g. C6H6 or C13*"
-                  onKeyDown={(event) => {
-                    if (event.key !== "Escape") return;
-                    event.preventDefault();
-                    setFormulaFilter("");
-                  }}
-                  onChange={(event) => setFormulaFilter(event.currentTarget.value)}
-                />
-              </label>
+              <div className="smiles-candidate-controls">
+                <label className="field smiles-formula-filter">
+                  <span>Filter by molecular formula</span>
+                  <input
+                    type="search"
+                    value={formulaFilter}
+                    placeholder="e.g. C6H6 or C13*"
+                    onKeyDown={(event) => {
+                      if (event.key !== "Escape") return;
+                      event.preventDefault();
+                      setFormulaFilter("");
+                    }}
+                    onChange={(event) => setFormulaFilter(event.currentTarget.value)}
+                  />
+                </label>
+                <label className="field smiles-grouping-control">
+                  <span>Group candidates</span>
+                  <select
+                    disabled={currentPreparation?.status !== "ready"}
+                    value={candidateGrouping}
+                    onChange={(event) => setCandidateGrouping(
+                      event.currentTarget.value as CandidateGrouping
+                    )}
+                  >
+                    <option value="none">No group</option>
+                    <option value="stereo-identity">By stereo identity</option>
+                    <option value="stereo-isomerism">By stereo-isomerism</option>
+                  </select>
+                </label>
+              </div>
               {visibleCandidateIndexes.length === 0 ? (
                 <p role="status">No candidates match molecular formula “{formulaFilter.trim()}”.</p>
               ) : (
-                <ol className="smiles-candidate-list">
-                  {visibleCandidateIndexes.map((index) => {
-                    const smiles = candidates.values[index]!;
-                    const compared = currentPreparation?.status === "ready"
-                      ? currentPreparation.occurrences[index]
-                      : undefined;
-                    return <li
-                      className="smiles-candidate-row"
-                      key={`${index}:${smiles}`}
+                <div className="smiles-candidate-list">
+                  {visibleCandidateGroups.map((group, groupIndex) => (
+                    <section
+                      className={activeCandidateGrouping === "none"
+                        ? "smiles-candidate-group"
+                        : "smiles-candidate-group smiles-candidate-group--merged"}
+                      aria-label={candidateGroupLabel(
+                        activeCandidateGrouping,
+                        groupIndex
+                      )}
+                      key={`${activeCandidateGrouping}:${group.indexes[0]}`}
                     >
-                      <button
-                        type="button"
-                        className="smiles-candidate-select"
-                        data-molecule-color={compared?.moleculeColorIndex}
-                        aria-label={candidateLabel(index + 1, smiles, compared)}
-                        aria-pressed={selectedIndex === index}
-                        onClick={() => setSelection({ source: candidates, index })}
-                      >
-                        <span className="smiles-candidate-number">
-                          {index + 1}.
-                        </span>
-                        <code title={smiles}>{smiles}</code>
-                        {compared !== undefined ? (
-                          <SmilesRelations
-                            canonicalized={compared.canonicalized}
-                            relations={compared.relations}
-                          />
-                        ) : null}
-                      </button>
-                      <CopyValueButton
-                        value={smiles}
-                        label={`SMILES candidate ${index + 1}`}
-                      />
-                    </li>;
-                  })}
-                </ol>
+                      {activeCandidateGrouping === "none" ? null : (
+                        <p className="smiles-candidate-group-summary">
+                          {candidateGroupSummary(activeCandidateGrouping, group)}
+                        </p>
+                      )}
+                      <ol className="smiles-candidate-group-items">
+                        {group.indexes.map((index) => {
+                          const smiles = candidates.values[index]!;
+                          const compared = currentPreparation?.status === "ready"
+                            ? currentPreparation.occurrences[index]
+                            : undefined;
+                          return (
+                            <SmilesCandidateOccurrence
+                              compared={compared}
+                              index={index}
+                              key={`${index}:${smiles}`}
+                              onSelect={() => setSelection({
+                                source: candidates,
+                                index
+                              })}
+                              selected={selectedIndex === index}
+                              smiles={smiles}
+                            />
+                          );
+                        })}
+                      </ol>
+                    </section>
+                  ))}
+                </div>
               )}
               <div className="smiles-candidate-notes">
                 {visibleMoleculeSummary === undefined ? null : (
@@ -284,6 +325,115 @@ export function SmilesBrowserTools({
       )}
     </section>
   );
+}
+
+function SmilesCandidateOccurrence({
+  compared,
+  index,
+  onSelect,
+  selected,
+  smiles
+}: Readonly<{
+  compared: PreparedSmilesOccurrence | undefined;
+  index: number;
+  onSelect: () => void;
+  selected: boolean;
+  smiles: string;
+}>) {
+  const ordinal = index + 1;
+  return (
+    <li className="smiles-candidate-row">
+      <button
+        type="button"
+        className="smiles-candidate-select"
+        data-molecule-color={compared?.moleculeColorIndex}
+        aria-label={candidateLabel(ordinal, smiles, compared)}
+        aria-pressed={selected}
+        onClick={onSelect}
+      >
+        <span className="smiles-candidate-number">{ordinal}.</span>
+        <code title={smiles}>{smiles}</code>
+        {compared === undefined ? null : (
+          <SmilesRelations
+            canonicalized={compared.canonicalized}
+            relations={compared.relations}
+          />
+        )}
+      </button>
+      <CopyValueButton
+        value={smiles}
+        label={`SMILES candidate ${ordinal}`}
+      />
+    </li>
+  );
+}
+
+function groupVisibleCandidateIndexes(
+  visibleCandidateIndexes: readonly number[],
+  occurrences: readonly PreparedSmilesOccurrence[] | undefined,
+  grouping: CandidateGrouping
+): readonly VisibleCandidateGroup[] {
+  if (grouping === "none" || occurrences === undefined) {
+    return [{
+      indexes: visibleCandidateIndexes,
+      stereoIdentityCount: 0,
+      identityAvailable: false
+    }];
+  }
+  const groups = new Map<string, number[]>();
+  for (const index of visibleCandidateIndexes) {
+    const canonicalized = occurrences[index]?.canonicalized;
+    const identity = canonicalized === undefined
+      ? `unparsed:${index}`
+      : grouping === "stereo-identity"
+        ? canonicalized.withStereo
+        : canonicalized.withoutStereo;
+    const group = groups.get(identity);
+    if (group === undefined) {
+      groups.set(identity, [index]);
+    } else {
+      group.push(index);
+    }
+  }
+  return [...groups.values()].map((indexes) => {
+    const stereoIdentities = indexes.flatMap((index) => {
+      const canonicalized = occurrences[index]?.canonicalized;
+      return canonicalized === undefined ? [] : [canonicalized.withStereo];
+    });
+    return {
+      indexes,
+      stereoIdentityCount: new Set(stereoIdentities).size,
+      identityAvailable: stereoIdentities.length > 0
+    };
+  });
+}
+
+function candidateGroupLabel(
+  grouping: CandidateGrouping,
+  groupIndex: number
+): string | undefined {
+  if (grouping === "none") return undefined;
+  const subject = grouping === "stereo-identity"
+    ? "Stereo identity"
+    : "Stereo-isomerism";
+  return `${subject} group ${groupIndex + 1}`;
+}
+
+function candidateGroupSummary(
+  grouping: Exclude<CandidateGrouping, "none">,
+  group: VisibleCandidateGroup
+): string {
+  const occurrences = `${group.indexes.length} ${
+    group.indexes.length === 1 ? "occurrence" : "occurrences"
+  }`;
+  if (!group.identityAvailable) return `Identity unavailable · ${occurrences}`;
+  if (grouping === "stereo-identity") {
+    return `Stereo identity · ${occurrences}`;
+  }
+  const stereoIdentities = `${group.stereoIdentityCount} ${
+    group.stereoIdentityCount === 1 ? "stereo identity" : "stereo identities"
+  }`;
+  return `Stereoisomer family · ${stereoIdentities} · ${occurrences}`;
 }
 
 function assignMoleculeColorIndexes(
