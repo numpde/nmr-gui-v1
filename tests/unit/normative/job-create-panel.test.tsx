@@ -12,6 +12,7 @@ import {
   JobCreatePanel,
   type JobCreatePanelActions
 } from "../../../src/features/workspace/JobCreatePanel";
+import { compactOpaqueIdentifier } from "../../../src/ui/OpaqueIdentifier";
 import {
   jobCreatePanelModel,
   type JobCreatePanelModelInput
@@ -27,7 +28,7 @@ const ACTOR = principalRef("principal:one");
 const PROJECT = projectRef("project:alpha");
 const OPERATION = requireOperationRef("test operation", "operation:one");
 const ANALYSIS_KIND = analysisKindRef("nmr");
-const JOB = requireJobRef("server Job", "job:server-assigned");
+const JOB = requireJobRef("server Job", `job:${"a".repeat(64)}`);
 const DESCRIPTION = requireJobDescription("test description", "Proton calculation");
 const SPECIFICATION = testJobSpecification("1H NMR");
 const DRAFT = Object.freeze({
@@ -237,7 +238,10 @@ describe("JobCreatePanel", () => {
       actions={actions({ onOpenCreatedJob, onStartNewSubmission })}
     />);
 
-    expect(screen.getAllByText(`Submitted (201): ${JOB}`)).toHaveLength(1);
+    expect(screen.getByText(/Submitted \(201\):/)).toBeTruthy();
+    expect(screen.getByText(compactOpaqueIdentifier(JOB))).toBeTruthy();
+    expect(screen.queryByText(JOB)).toBeNull();
+    expect(screen.getByLabelText(JOB)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Open created Job" }));
     await user.click(screen.getByRole("button", { name: "Start new submission" }));
     expect(onOpenCreatedJob).toHaveBeenCalledOnce();
