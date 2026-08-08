@@ -795,8 +795,7 @@ describe("AnalysisResultsPanel", () => {
       name: "3. N#CCCC"
     }).dataset.moleculeColor;
     await user.selectOptions(grouping, "stereo-identity");
-    expect(screen.getByText("Stereo identity · 2 occurrences"))
-      .toBeTruthy();
+    expect(screen.queryByText(/^Stereo identity ·/)).toBeNull();
     await user.type(filter, "C 6 *");
 
     await waitFor(() => {
@@ -830,8 +829,6 @@ describe("AnalysisResultsPanel", () => {
       expect(screen.getByRole("button", {
         name: "3. N#CCCC"
       }).dataset.moleculeColor).toBe(thirdColor);
-      expect(screen.getByText("Stereo identity · 1 occurrence"))
-        .toBeTruthy();
       expect(screen.queryByText(
         "Browser-parser match, with stereochemistry"
       )).toBeNull();
@@ -972,14 +969,15 @@ describe("AnalysisResultsPanel", () => {
 
     await user.selectOptions(grouping, "stereo-identity");
     expect(occurrenceOrder()).toEqual([2, 3, 1, 4]);
-    expect(screen.getByText("Stereo identity · 2 occurrences"))
-      .toBeTruthy();
+    expect(screen.getAllByRole("region", { name: /Stereo identity group/ }))
+      .toHaveLength(3);
+    expect(screen.queryByText(/^Stereo identity ·/)).toBeNull();
 
     await user.selectOptions(grouping, "stereo-isomerism");
     expect(occurrenceOrder()).toEqual([2, 3, 4, 1]);
-    expect(screen.getByText(
-      "Stereoisomer family · 2 stereo identities · 3 occurrences"
-    )).toBeTruthy();
+    expect(screen.getAllByRole("region", { name: /Stereo-isomerism group/ }))
+      .toHaveLength(2);
+    expect(screen.queryByText(/Stereoisomer family/)).toBeNull();
     expect(screen.getAllByRole("button", { name: /Copy SMILES candidate/ }))
       .toHaveLength(4);
 
