@@ -5,10 +5,9 @@ export function matchesMolecularFormulaFilter(
   filter: string
 ): boolean {
   const normalizedFilter = normalizeFormulaFilter(filter);
-  const wildcard = normalizedFilter.endsWith("*");
-  const query = wildcard
-    ? normalizedFilter.slice(0, -1)
-    : normalizedFilter;
+  const wildcard = normalizedFilter.includes("*");
+  if (normalizedFilter.includes("**")) return false;
+  const query = normalizedFilter.replace(/\*/gu, "");
   if (query === "") return true;
 
   const formulaCounts = parseFormulaCounts(formula);
