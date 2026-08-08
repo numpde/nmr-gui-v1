@@ -1273,7 +1273,7 @@ export function NmrWorkspace({
     if (selected === undefined) return;
     signedRequests.cancel("job-list");
     applyJobDirectorySelection(
-      jobDirectoryController.selectCandidate(selected, { resetList: true })
+      jobDirectoryController.selectCandidate(selected)
     );
   }
 
