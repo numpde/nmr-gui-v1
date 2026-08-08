@@ -706,7 +706,7 @@ textarea.job-analysis-input {
   color: var(--color-primary-br);
 }
 
-:is(.result-preview-tabs button, .smiles-candidate-select):hover {
+.result-preview-tabs button:hover {
   background: var(--color-button-hover-bg);
 }
 
@@ -806,8 +806,48 @@ textarea.job-analysis-input {
 }
 
 .smiles-candidate-select[aria-pressed="true"] {
-  border-color: var(--color-primary-br);
-  background: var(--color-button-busy-2);
+  border-color: var(--color-smiles-selection-br);
+  box-shadow: inset 0 0 0 1px var(--color-smiles-selection-br);
+}
+
+.smiles-candidate-select:hover {
+  border-color: var(--color-text-muted);
+}
+
+.smiles-candidate-select[aria-pressed="true"]:hover {
+  border-color: var(--color-smiles-selection-br);
+}
+
+.smiles-candidate-select[data-molecule-color="0"] {
+  background: var(--color-molecule-identity-1-bg);
+}
+
+.smiles-candidate-select[data-molecule-color="1"] {
+  background: var(--color-molecule-identity-2-bg);
+}
+
+.smiles-candidate-select[data-molecule-color="2"] {
+  background: var(--color-molecule-identity-3-bg);
+}
+
+.smiles-candidate-select[data-molecule-color="3"] {
+  background: var(--color-molecule-identity-4-bg);
+}
+
+.smiles-candidate-select[data-molecule-color="4"] {
+  background: var(--color-molecule-identity-5-bg);
+}
+
+.smiles-candidate-select[data-molecule-color="5"] {
+  background: var(--color-molecule-identity-6-bg);
+}
+
+.smiles-candidate-select[data-molecule-color="6"] {
+  background: var(--color-molecule-identity-7-bg);
+}
+
+.smiles-candidate-select[data-molecule-color="7"] {
+  background: var(--color-molecule-identity-8-bg);
 }
 
 .smiles-candidate-select:focus-visible {
