@@ -2642,15 +2642,22 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    const jobList = within(screen.getByRole("region", { name: "Job list" }));
+    await user.click(await jobList.findByRole("radio", {
+      name: /job:first/
+    }));
     await enterJobCreateForm(user);
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
-    expect((await screen.findAllByText(
-      "Already submitted (200): job:one"
-    )).length).toBeGreaterThan(0);
-    expect((screen.getByLabelText(/job:first/) as HTMLInputElement).checked)
-      .toBe(true);
+    const createJob = getCreateJobSection();
+    await createJob.findByText("Already submitted (200):");
+    expect(createJob.getByLabelText("job:one")).toBeTruthy();
+    const liveJobList = within(screen.getByRole("region", {
+      name: "Job list"
+    }));
+    expect((liveJobList.getByRole("radio", {
+      name: /job:first/
+    }) as HTMLInputElement).checked).toBe(true);
     expect(within(screen.getByRole("region", {
       name: "Selected Job details"
     })).getByDisplayValue("Proton reference calculation")).toBeTruthy();
