@@ -9,6 +9,11 @@ describe("matchesMolecularFormulaFilter", () => {
     ["C13H11NO3", "C13*"],
     ["C13H11NO3", "C 13 *"],
     ["C13H11NO3", "C13 N *"],
+    ["C13H11NO3", "N C13 *"],
+    ["C13H11NO3", "C13N*"],
+    ["C13H11NO3", "C13H11NO3*"],
+    ["C3C10H11NO3", "C13*"],
+    ["C13H11NO3", "O3 N C13 H11"],
     ["C13H11NO3", "C13H11*"],
     ["C13H11NO3", "C13H11N1O3*"],
     ["NaCl", "NaCl"],
@@ -21,6 +26,11 @@ describe("matchesMolecularFormulaFilter", () => {
 
   it.each([
     ["C13H11NO3", "C12*"],
+    ["C113H11NO3", "C13*"],
+    ["C130H11NO3", "C13*"],
+    ["C13H11NO3", "C13H10N O3*"],
+    ["C13H11NO3", "C13N2*"],
+    ["C13H11NO3", "C13H11NO2*"],
     ["C13H11NO3", "C13H10*"],
     ["C13H11NO3", "C13H11N2*"],
     ["C13H11NO3", "C13H11NO3H"],
