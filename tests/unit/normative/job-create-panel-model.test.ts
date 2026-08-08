@@ -169,6 +169,7 @@ describe("Job-create panel model", () => {
         analysisKindRef: ANALYSIS_KIND
       }
     });
+    expect("statusMessage" in model.mode).toBe(false);
     expect(jobCreatePanelModel(input(COMMITTED, {
       currentProjectRef: OTHER_PROJECT
     })).mode).toMatchObject({
