@@ -15,7 +15,8 @@ describe("workspace directory presentation ownership", () => {
     expect(projectionSource).toContain("<AnalysisProviderDirectoryPanel");
     expect(projectionSource).toContain("<JobListPanel");
     expect(workspaceSource).toContain("function runAnalysisProviderDiscovery");
-    expect(workspaceSource).toContain("function runJobListFromCurrentCredential");
+    expect(workspaceSource).toContain("createJobListReadCoordinator({");
+    expect(workspaceSource).not.toContain("function runJobListFromCurrentCredential");
     expect(workspaceSource).toContain("analysisProviderController");
     expect(workspaceSource).toContain("jobDirectoryController");
   });
