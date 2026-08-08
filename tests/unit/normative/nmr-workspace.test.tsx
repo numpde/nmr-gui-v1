@@ -7573,7 +7573,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     await waitFor(() => expect(screen.getByText("provider:one")).toBeTruthy());
     await waitFor(() => {
       expect(runJobRead).toHaveBeenCalledOnce();
@@ -7652,15 +7652,18 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
-    const open = await screen.findByRole("button", { name: /View result/ });
+    await user.click(await findJobListRadio("job:first"));
+    await screen.findByRole("button", { name: /View result/ });
     const listJobs = screen.getByRole("button", { name: "Refresh jobs" });
     await user.click(listJobs);
     await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(2));
 
-    expect(listJobs.getAttribute("aria-busy")).toBe("true");
-    expect((open as HTMLButtonElement).disabled).toBe(false);
-    await user.click(open);
+    expect(screen.getByRole("button", {
+      name: "Refresh jobs"
+    }).getAttribute("aria-busy")).toBe("true");
+    const availableResult = screen.getByRole("button", { name: /View result/ });
+    expect((availableResult as HTMLButtonElement).disabled).toBe(false);
+    await user.click(availableResult);
     await waitFor(() => expect(runJobAnalysisResultRead).toHaveBeenCalledOnce());
     expect(runJobAnalysisResultRead).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -7682,7 +7685,9 @@ describe("NMR workspace credential and signed workflows", () => {
       response: validJobListResponse("project:alpha", [listedJob])
     });
     await waitFor(() => {
-      expect(listJobs.getAttribute("aria-busy")).toBeNull();
+      expect(screen.getByRole("button", {
+        name: "Refresh jobs"
+      }).getAttribute("aria-busy")).toBeNull();
     });
   });
 
@@ -7704,7 +7709,7 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     await waitFor(() => expect(runJobAnalysisResultList).toHaveBeenCalledOnce());
     const pendingDetails = screen.getByLabelText(
       "Request and response details"
@@ -7713,7 +7718,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(pendingSnapshot).toMatchObject({ owner: "result-list", method: "GET" });
     expect(pendingSnapshot).not.toHaveProperty("outcome");
     expect(pendingDetails.value).not.toContain("job:first");
-    await user.click(screen.getByLabelText(/job:second/));
+    await user.click(getJobListRadio("job:second"));
     await waitFor(() => expect(runJobAnalysisResultList).toHaveBeenCalledTimes(2));
     expect(resultSignals[0]?.aborted).toBe(true);
     resultResolvers[0]?.({
@@ -7735,7 +7740,9 @@ describe("NMR workspace credential and signed workflows", () => {
       }
     });
     await Promise.resolve();
-    expect(screen.queryByText("provider:stale")).toBeNull();
+    expect(within(screen.getByRole("region", {
+      name: "Analysis results"
+    })).queryByText("provider:stale")).toBeNull();
     resultResolvers[1]?.({
       status: "success",
       httpStatus: 200,
@@ -7800,13 +7807,13 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
 
     const loadMore = await screen.findByRole("button", {
       name: "Load more results"
     });
     const open = screen.getByRole("button", { name: /View result/ });
-    const secondJob = screen.getByLabelText(/job:second/);
+    const secondJob = getJobListRadio("job:second");
     act(() => secondJob.click());
     await waitFor(() => {
       expect(runJobAnalysisResultList).toHaveBeenCalledTimes(2);
