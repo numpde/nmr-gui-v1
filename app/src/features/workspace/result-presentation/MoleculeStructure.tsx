@@ -84,7 +84,11 @@ function RenderedMoleculeStructure({
       <div className="molecule-depiction-smiles-row">
         <span className="molecule-depiction-smiles-value">
           <code title={smiles}>{smiles}</code>
-          <CopyValueButton value={smiles} label="canonical SMILES" />
+          <CopyValueButton
+            value={smiles}
+            label="canonical SMILES"
+            compact
+          />
         </span>
         <span
           className="molecule-depiction-smiles-info"
