@@ -93,10 +93,9 @@ describe("Job-list panel model", () => {
     });
   });
 
-  it("projects every header admission message", () => {
+  it("projects blocked header messages without replacing stable project scope", () => {
     const reasons = [
       ["project-required", "No project selected."],
-      ["list-running", "Wait for the current Jobs request to finish."],
       [
         "description-mutating",
         "Finish preparing the description update before refreshing Jobs."
@@ -116,6 +115,19 @@ describe("Job-list panel model", () => {
         context: { kind: "message", message }
       });
     }
+
+    const running = jobListPanelModel({
+      state: { status: "idle" },
+      currentScope: undefined,
+      selectedJobRef: null,
+      selectionDisabled: false,
+      selectedProjectRef: scope.projectRef,
+      refresh: jobListRefreshView({ status: "blocked", reason: "list-running" })
+    });
+    expect(running.header).toMatchObject({
+      blocked: true,
+      context: { kind: "selected-project", projectRef: scope.projectRef }
+    });
   });
 
   it("projects empty, singular, and plural success", () => {

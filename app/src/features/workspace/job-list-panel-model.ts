@@ -120,12 +120,6 @@ function headerScope(
         message: "Finish preparing the description update before refreshing Jobs."
       });
     }
-    if (refresh.reason === "list-running") {
-      return Object.freeze({
-        kind: "message",
-        message: "Wait for the current Jobs request to finish."
-      });
-    }
   }
   return selectedProjectRef === null
     ? Object.freeze({ kind: "message", message: "No project selected." })

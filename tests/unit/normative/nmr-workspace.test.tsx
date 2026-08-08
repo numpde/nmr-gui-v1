@@ -5178,11 +5178,8 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(loading.getAttribute("aria-busy")).toBe("true");
     expect(document.activeElement).toBe(loading);
     const refreshJobs = screen.getByRole("button", { name: "Refresh jobs" });
-    const refreshReason = screen.getByText(
-      "Wait for the current Jobs request to finish."
-    );
     expect(refreshJobs.getAttribute("aria-disabled")).toBe("true");
-    expect(refreshJobs.getAttribute("aria-describedby")).toBe(refreshReason.id);
+    expect(screen.getByText("Selected project")).toBeTruthy();
     expect((saveDescription as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(saveDescription);
     expect(runJobDescriptionUpdate).not.toHaveBeenCalled();

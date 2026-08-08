@@ -87,8 +87,8 @@ describe("Job-list panel", () => {
         blocked: true,
         busy: true,
         context: {
-          kind: "message",
-          message: "Wait for the current Jobs request to finish."
+          kind: "selected-project",
+          projectRef: projectRef("project:one")
         }
       },
       body: { kind: "initial-loading", message: "Loading jobs." }
