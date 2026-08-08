@@ -545,16 +545,6 @@ textarea.job-analysis-input {
   clip-path: inset(50%);
 }
 
-.provider-selection-review {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-}
-
-.provider-selection-review h5 {
-  margin: 0;
-}
-
 .provider-selection-recovery {
   border-top-color: var(--color-primary-br);
 }
