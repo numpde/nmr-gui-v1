@@ -5220,9 +5220,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await within(
-      screen.getByRole("region", { name: "Job list" })
-    ).findByRole("radio", { name: /job:first/ }));
+    await user.click(await findJobListRadio("job:first"));
     const editor = screen.getByLabelText("Human description");
     await user.clear(editor);
     await user.type(editor, desired);
@@ -5275,7 +5273,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     const description = screen.getByLabelText("Human description");
     await user.clear(description);
     await user.type(description, "Updated while paging");
@@ -5305,8 +5303,12 @@ describe("NMR workspace credential and signed workflows", () => {
       response: validJobListResponse("project:alpha", [secondJob], null)
     });
     await waitFor(() => expect(screen.getByText("2 jobs.")).toBeTruthy());
-    expect((screen.getByLabelText(/job:first/) as HTMLInputElement).checked).toBe(true);
-    expect((saveDescription as HTMLButtonElement).disabled).toBe(false);
+    expect((getJobListRadio("job:first") as HTMLInputElement).checked).toBe(
+      true
+    );
+    expect((screen.getByRole("button", {
+      name: "Save description"
+    }) as HTMLButtonElement).disabled).toBe(false);
     expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
     expect(within(screen.getByRole("region", {
       name: "Selected Job details"
@@ -5361,10 +5363,10 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    const stale = await screen.findByLabelText(/job:old/);
+    const stale = await findJobListRadio("job:old");
     await user.selectOptions(projectScopeSelect(), "project:next");
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
-    const current = await screen.findByLabelText(/job:current/);
+    const current = await findJobListRadio("job:current");
     await user.click(current);
 
     fireEvent.click(stale);
@@ -5400,7 +5402,7 @@ describe("NMR workspace credential and signed workflows", () => {
     );
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    const retained = await screen.findByLabelText(/job:first/);
+    const retained = await findJobListRadio("job:first");
     await user.click(retained);
 
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
@@ -5408,8 +5410,10 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(await screen.findByText(
       "Malformed job-list response (200): Job-list response Project did not match the request."
     )).toBeTruthy();
-    expect(screen.queryByLabelText(/job:intruder/)).toBeNull();
-    expect((retained as HTMLInputElement).checked).toBe(true);
+    expect(queryJobListRadio("job:intruder")).toBeNull();
+    expect((getJobListRadio("job:first") as HTMLInputElement).checked).toBe(
+      true
+    );
     expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
     expect(screen.getByText(
       "Showing details from the last successful refresh. Refresh jobs before acting on them."
@@ -5446,7 +5450,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Malformed job-list response (200): Job-list response Project did not match the request."
     );
-    expect(screen.queryByLabelText(/job:intruder/)).toBeNull();
+    expect(queryJobListRadio("job:intruder")).toBeNull();
   });
 
   it("retains Jobs and retries the exact failed pagination cursor", async () => {
@@ -5477,12 +5481,8 @@ describe("NMR workspace credential and signed workflows", () => {
     ) as HTMLTextAreaElement;
     expect(developerDetails.value).not.toContain("page_two");
     expect(developerDetails.value).toContain('"requestId": "request:[redacted]"');
-    expect(
-      within(screen.getByRole("region", { name: "Job list" })).getAllByText("job:first")
-    ).toBeTruthy();
-    await user.click(within(
-      screen.getByRole("region", { name: "Job list" })
-    ).getByRole("radio", { name: /job:first/ }));
+    expect(getJobListRadio("job:first")).toBeTruthy();
+    await user.click(getJobListRadio("job:first"));
     expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
     await user.click(screen.getByRole("button", {
       name: "Retry loading more jobs"
@@ -5503,16 +5503,16 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    const selectedJob = await screen.findByLabelText(/job:first/);
+    const selectedJob = await findJobListRadio("job:first");
     await user.click(selectedJob);
 
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
 
     await waitFor(() => expect(screen.getByText("Network error: Job refresh failed.")).toBeTruthy());
-    expect(
-      within(screen.getByRole("region", { name: "Job list" })).getAllByText("job:first")
-    ).toBeTruthy();
-    expect((screen.getByLabelText(/job:first/) as HTMLInputElement).checked).toBe(true);
+    expect(getJobListRadio("job:first")).toBeTruthy();
+    expect((getJobListRadio("job:first") as HTMLInputElement).checked).toBe(
+      true
+    );
     expect(screen.queryByRole("button", { name: "Cancel Job" })).toBeNull();
     expect(
       screen.getByText(/Refresh jobs before cancelling from previously loaded data/)
@@ -5544,7 +5544,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     await waitFor(() => expect(runJobRead).toHaveBeenCalledOnce());
 
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
@@ -5598,7 +5598,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     await user.clear(screen.getByLabelText("Human description"));
     await user.type(screen.getByLabelText("Human description"), "New label");
     const detachedSave = screen.getByRole("button", {
@@ -5636,7 +5636,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     await user.clear(screen.getByLabelText("Human description"));
     await user.type(screen.getByLabelText("Human description"), "New label");
     const detachedSave = screen.getByRole("button", {
@@ -5672,13 +5672,9 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await within(
-      screen.getByRole("region", { name: "Job list" })
-    ).findByRole("radio", { name: /job:first/ }));
+    await user.click(await findJobListRadio("job:first"));
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
-    await user.click(within(
-      screen.getByRole("region", { name: "Job list" })
-    ).getByRole("radio", { name: /job:second/ }));
+    await user.click(getJobListRadio("job:second"));
 
     resolveRefresh({
       status: "success",
@@ -5687,9 +5683,7 @@ describe("NMR workspace credential and signed workflows", () => {
     });
 
     await waitFor(() => expect(screen.getByText("1 job.")).toBeTruthy());
-    expect((within(
-      screen.getByRole("region", { name: "Job list" })
-    ).getByRole("radio", { name: /job:second/ }) as HTMLInputElement).checked)
+    expect((getJobListRadio("job:second") as HTMLInputElement).checked)
       .toBe(true);
   });
 
@@ -8497,6 +8491,13 @@ function jobRadioNameMatches(accessibleName: string, jobRef: string) {
 
 function getJobListRadio(jobRef: string) {
   return within(screen.getByRole("region", { name: "Job list" })).getByRole(
+    "radio",
+    { name: (accessibleName) => jobRadioNameMatches(accessibleName, jobRef) }
+  );
+}
+
+function queryJobListRadio(jobRef: string) {
+  return within(screen.getByRole("region", { name: "Job list" })).queryByRole(
     "radio",
     { name: (accessibleName) => jobRadioNameMatches(accessibleName, jobRef) }
   );
