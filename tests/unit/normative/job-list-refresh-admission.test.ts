@@ -24,7 +24,7 @@ const scope = Object.freeze({
 function admission(
   jobList: JobListState,
   descriptionUpdate: JobDescriptionUpdateState,
-  currentScope: ProjectRequestScope | undefined = scope
+  currentScope: ProjectRequestScope | undefined
 ): JobListRefreshAdmission {
   return jobListRefreshAdmission(jobList, descriptionUpdate, currentScope);
 }
@@ -72,7 +72,7 @@ function descriptionUpdateFor(
 }
 
 describe("jobListRefreshAdmission", () => {
-  it("blocks without a Project before inspecting later blockers", () => {
+  it("prioritizes a missing Project over other blockers", () => {
     expect(jobListRefreshAdmission(
       runningList,
       { status: "preparing", ...attempt, retryAnchorMessage: "retry" },
@@ -83,7 +83,8 @@ describe("jobListRefreshAdmission", () => {
   it("blocks a running Job list before description mutation", () => {
     expect(admission(
       runningList,
-      { status: "preparing", ...attempt, retryAnchorMessage: "retry" }
+      { status: "preparing", ...attempt, retryAnchorMessage: "retry" },
+      scope
     )).toEqual({ status: "blocked", reason: "list-running" });
   });
 
@@ -92,7 +93,7 @@ describe("jobListRefreshAdmission", () => {
     "running"
   ] as const)("blocks a %s description update", (status) => {
     const update = { status, ...attempt, retryAnchorMessage: "retry" };
-    expect(admission(stableList, update)).toEqual({
+    expect(admission(stableList, update, scope)).toEqual({
       status: "blocked",
       reason: "description-mutating"
     });
@@ -106,7 +107,7 @@ describe("jobListRefreshAdmission", () => {
     "observed",
     "not-tracked"
   ] as const)("does not block an %s description state by itself", (status) => {
-    expect(admission(stableList, descriptionUpdateFor(status))).toEqual({
+    expect(admission(stableList, descriptionUpdateFor(status), scope)).toEqual({
       status: "ready",
       scope
     });
