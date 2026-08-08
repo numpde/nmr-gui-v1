@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { CopyValueButton } from "../../../ui/CopyValueButton";
 import { loadSmilesDepictionFont } from "./smiles-depiction-font";
+import { parseMolecularFormula } from "./molecular-formula";
 
 type DepictionState =
   | Readonly<{ status: "loading" }>
@@ -138,24 +139,15 @@ function RenderedMoleculeStructure({
 }
 
 export function ChemicalFormula({ formula }: { formula: string }) {
-  const parts: JSX.Element[] = [];
-  const atomPattern = /([A-Z][a-z]?)(\d*)/gu;
-  let cursor = 0;
-  let match: RegExpExecArray | null;
-  while ((match = atomPattern.exec(formula)) !== null) {
-    if (match.index > cursor) {
-      parts.push(<span key={`text-${cursor}`}>{formula.slice(cursor, match.index)}</span>);
-    }
-    parts.push(
-      <span key={`atom-${match.index}`}>
-        {match[1]}
-        {match[2] === "" ? null : <sub>{match[2]}</sub>}
-      </span>
-    );
-    cursor = match.index + match[0].length;
-  }
-  if (cursor < formula.length) {
-    parts.push(<span key={`text-${cursor}`}>{formula.slice(cursor)}</span>);
-  }
-  return <code aria-label={`Molecular formula ${formula}`}>{parts}</code>;
+  const terms = parseMolecularFormula(formula);
+  return (
+    <code aria-label={`Molecular formula ${formula}`}>
+      {terms === undefined ? formula : terms.map((term, index) => (
+        <span key={`${term.element}-${index}`}>
+          {term.element}
+          {term.countText === "" ? null : <sub>{term.countText}</sub>}
+        </span>
+      ))}
+    </code>
+  );
 }

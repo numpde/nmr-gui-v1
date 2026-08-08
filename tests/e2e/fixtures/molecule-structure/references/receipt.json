@@ -6,7 +6,7 @@
     "app/package-lock.json": "9d845294ebdcfd363279ae9d6ca9c125edebf94964eaa0c337c5d1c8c57f09b6",
     "app/dependency-patches/smiles-drawer-svg-csp.mjs": "cb8eb893257afba34256966229fba0f550ef4d61eedf75671943039887969fc5",
     "app/src/assets/fonts/inter-4.1/Inter-Regular.ttf": "40d692fce188e4471e2b3cba937be967878f631ad3ebbbdcd587687c7ebe0c82",
-    "app/src/features/workspace/result-presentation/MoleculeStructure.tsx": "5e1356462627ba3a57b58e3120d1901b570b3e31d859b121633bb5bb28ddd4f1",
+    "app/src/features/workspace/result-presentation/MoleculeStructure.tsx": "018041773d7acc5d47e24a0dead7fe347573bb6f1d812f5debbcee9eed63736a",
     "app/src/features/workspace/result-presentation/smiles-depiction-font.ts": "c4ffb1f4eb3f959dcad367473d0340d4c1a4465ba6325a6d107d5bb8551d7d05",
     "app/src/features/workspace/result-presentation/smiles-depiction-runtime.ts": "f7bc08627add75f4db1b544397061cefb34ed24a8830f8baa861b9191cd8eb8e",
     "app/src/styles/app.css": "2706597b0d680623cdf9d750f77a777e8e51ad0251ffcc06ebffef8f2ff5d48f",
