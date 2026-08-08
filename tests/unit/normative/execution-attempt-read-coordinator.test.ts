@@ -451,9 +451,11 @@ describe("ExecutionAttempt read coordinator", () => {
       "Newer ExecutionAttempt read did not settle."
     );
 
-    const stopped = harness.runtime.readHistory().find(
-      (entry) => entry.snapshot.outcome?.cause === "stopped-waiting"
-    );
+    const stopped = harness.runtime.readHistory().find((entry) => {
+      const outcome = entry.snapshot.outcome;
+      return outcome?.kind === "client" &&
+        outcome.cause === "stopped-waiting";
+    });
     expect(stopped?.snapshot.outcome).toEqual({
       kind: "client",
       cause: "stopped-waiting",
