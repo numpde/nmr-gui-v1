@@ -113,16 +113,11 @@ export function SmilesBrowserTools({
           ? [index]
           : [];
       });
-  const selectedCandidateIndex = selection !== undefined && selection.source === candidates
+  const selectedIndex = selection !== undefined &&
+    selection.source === candidates &&
+    visibleCandidateIndexes.includes(selection.index)
     ? selection.index
     : undefined;
-  const selectedIndex = selectedCandidateIndex !== undefined &&
-    visibleCandidateIndexes.includes(selectedCandidateIndex)
-    ? selectedCandidateIndex
-    : undefined;
-  const selected = selectedIndex === undefined
-    ? undefined
-    : candidates?.values[selectedIndex];
   const selectedCanonicalized = selectedIndex !== undefined &&
     currentPreparation?.status === "ready"
     ? currentPreparation.occurrences[selectedIndex]?.canonicalized
@@ -149,10 +144,7 @@ export function SmilesBrowserTools({
     )
   );
   const visibleMoleculeSummary = currentPreparation?.status === "ready"
-    ? summarizeVisibleMolecules(
-        visibleCandidateIndexes,
-        currentPreparation.occurrences
-      )
+    ? summarizeVisibleMolecules(visibleOccurrences)
     : undefined;
 
   useEffect(() => {
@@ -175,18 +167,10 @@ export function SmilesBrowserTools({
           controller.signal
         );
         if (!active) return;
-        const moleculeColorIndexes = assignMoleculeColorIndexes(canonicalized);
-        const occurrences = relateEarlierSmiles(canonicalized).map(
-          (relations, index) => Object.freeze({
-            canonicalized: canonicalized[index],
-            moleculeColorIndex: moleculeColorIndexes[index],
-            relations
-          })
-        );
         setPreparation({
           source,
           status: "ready",
-          occurrences: Object.freeze(occurrences)
+          occurrences: prepareSmilesOccurrences(canonicalized)
         });
       } catch {
         if (active) setPreparation({ source, status: "unavailable" });
@@ -320,7 +304,7 @@ export function SmilesBrowserTools({
                 ) : null}
               </div>
             </section>
-            {selected === undefined ? (
+            {selectedIndex === undefined ? (
               <div
                 className="molecule-depiction molecule-depiction-placeholder"
                 aria-hidden="true"
@@ -430,28 +414,34 @@ function candidateGroupLabel(
     : `${groupLabel} group ${groupIndex + 1}`;
 }
 
-function assignMoleculeColorIndexes(
+function prepareSmilesOccurrences(
   canonicalized: readonly (CanonicalizedSmiles | undefined)[]
-): readonly (number | undefined)[] {
+): readonly PreparedSmilesOccurrence[] {
+  const relations = relateEarlierSmiles(canonicalized);
   const colorByIdentity = new Map<string, number>();
-  return canonicalized.map((candidate) => {
-    if (candidate === undefined) return undefined;
-    const existing = colorByIdentity.get(candidate.withStereo);
-    if (existing !== undefined) return existing;
-    const assigned = colorByIdentity.size % MOLECULE_COLOR_COUNT;
-    colorByIdentity.set(candidate.withStereo, assigned);
-    return assigned;
-  });
+  return Object.freeze(canonicalized.map((candidate, index) => {
+    let moleculeColorIndex: number | undefined;
+    if (candidate !== undefined) {
+      moleculeColorIndex = colorByIdentity.get(candidate.withStereo);
+      if (moleculeColorIndex === undefined) {
+        moleculeColorIndex = colorByIdentity.size % MOLECULE_COLOR_COUNT;
+        colorByIdentity.set(candidate.withStereo, moleculeColorIndex);
+      }
+    }
+    return Object.freeze({
+      canonicalized: candidate,
+      moleculeColorIndex,
+      relations: relations[index]!
+    });
+  }));
 }
 
 function summarizeVisibleMolecules(
-  visibleCandidateIndexes: readonly number[],
   occurrences: readonly PreparedSmilesOccurrence[]
 ): VisibleMoleculeSummary {
   const moleculeIdentities: string[] = [];
   let unparsedCandidateCount = 0;
-  for (const index of visibleCandidateIndexes) {
-    const canonicalized = occurrences[index]?.canonicalized;
+  for (const { canonicalized } of occurrences) {
     if (canonicalized === undefined) {
       unparsedCandidateCount += 1;
     } else {

@@ -93,10 +93,30 @@ describe("SMILES preparation admission", () => {
 
 describe("earlier SMILES relationships", () => {
   it("partitions strict and stereoless references without double-reporting", () => {
-    const first = { smiles: "first", withStereo: "a", withoutStereo: "x" } as const;
-    const second = { smiles: "second", withStereo: "b", withoutStereo: "y" } as const;
-    const sameAsFirst = { smiles: "same", withStereo: "a", withoutStereo: "x" } as const;
-    const stereoPeerOfSecond = { smiles: "peer", withStereo: "c", withoutStereo: "y" } as const;
+    const first = {
+      smiles: "first",
+      formula: "C",
+      withStereo: "a",
+      withoutStereo: "x"
+    } as const;
+    const second = {
+      smiles: "second",
+      formula: "C",
+      withStereo: "b",
+      withoutStereo: "y"
+    } as const;
+    const sameAsFirst = {
+      smiles: "same",
+      formula: "C",
+      withStereo: "a",
+      withoutStereo: "x"
+    } as const;
+    const stereoPeerOfSecond = {
+      smiles: "peer",
+      formula: "C",
+      withStereo: "c",
+      withoutStereo: "y"
+    } as const;
 
     expect(relateEarlierSmiles([
       first,

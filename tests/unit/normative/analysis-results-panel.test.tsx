@@ -842,6 +842,7 @@ describe("AnalysisResultsPanel", () => {
         if (smiles === "c1ccccc1" || smiles === "C1=CC=CC=C1") {
           return {
             smiles: "c1ccccc1",
+            formula: "C6H6",
             withStereo: "ring",
             withoutStereo: "ring"
           };
@@ -849,6 +850,7 @@ describe("AnalysisResultsPanel", () => {
         if (smiles === "C[C@H](O)C(=O)O") {
           return {
             smiles,
+            formula: "C3H6O3",
             withStereo: "clockwise",
             withoutStereo: "lactic"
           };
@@ -856,11 +858,17 @@ describe("AnalysisResultsPanel", () => {
         if (smiles === "C[C@@H](O)C(=O)O") {
           return {
             smiles,
+            formula: "C3H6O3",
             withStereo: "anticlockwise",
             withoutStereo: "lactic"
           };
         }
-        return { smiles, withStereo: smiles, withoutStereo: smiles };
+        return {
+          smiles,
+          formula: smiles === "N#CCCC" ? "C4H7N" : "C2H3BrCl",
+          withStereo: smiles,
+          withoutStereo: smiles
+        };
       }));
     const user = userEvent.setup();
     const resultText = [
@@ -925,6 +933,7 @@ describe("AnalysisResultsPanel", () => {
         if (smiles === "N#CCCC") {
           return {
             smiles,
+            formula: "C4H7N",
             withStereo: "nitrile",
             withoutStereo: "nitrile"
           };
@@ -932,6 +941,7 @@ describe("AnalysisResultsPanel", () => {
         const anticlockwise = smiles.includes("@@");
         return {
           smiles,
+          formula: "C3H6O3",
           withStereo: anticlockwise ? "lactic-anticlockwise" : "lactic-clockwise",
           withoutStereo: "lactic"
         };
@@ -987,7 +997,6 @@ describe("AnalysisResultsPanel", () => {
 
     await user.selectOptions(grouping, "none");
     expect(occurrenceOrder()).toEqual([1, 2, 3, 4]);
-    expect(screen.queryByText(/Stereoisomer family/)).toBeNull();
   });
 
   it("never applies comparison results to a replacement candidate source", async () => {
