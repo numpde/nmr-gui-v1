@@ -20,6 +20,7 @@ import {
 const requiredOrchestrationOwners = Object.freeze([
   "coordinators/authentication-verification-coordinator.ts",
   "coordinators/directory-discovery-read-coordinator.ts",
+  "coordinators/project-read-coordinator.ts",
   "coordinators/job-list-read-coordinator.ts",
   "coordinators/job-cancellation-coordinator.ts",
   "coordinators/job-create-coordinator.ts",
@@ -66,7 +67,7 @@ const expectedRunnerOwners: Readonly<Record<string, readonly string[]>> =
       "coordinators/job-create-coordinator.ts",
       "coordinators/selected-job-read-coordinator.ts"
     ],
-    runProjectList: ["coordinators/directory-discovery-read-coordinator.ts"]
+    runProjectList: ["coordinators/project-read-coordinator.ts"]
   });
 
 const forbiddenShellOwners = new Set([

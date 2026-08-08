@@ -13,8 +13,7 @@ import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import { createApiClient } from "../../api/client";
 import {
   ANALYSIS_KIND_LIST_MAX_ITEMS,
-  ANALYSIS_PROVIDER_LIST_MAX_ITEMS,
-  PROJECT_LIST_MAX_ITEMS
+  ANALYSIS_PROVIDER_LIST_MAX_ITEMS
 } from "../../api/contract";
 import {
   jobCancellationHasTabLocalRecovery,
@@ -63,14 +62,11 @@ import type { JobRef } from "../../api/job-ref";
 import type { ProjectRef } from "../../api/project-ref";
 import type { ProviderRef } from "../../api/provider-ref";
 import type { JobReadSuccess } from "../../api/job-read";
-import { buildProjectListUrl, type ProjectListResult } from "../../api/project-list";
 import {
-  buildAnalysisKindListUrl,
-  type AnalysisKindListResult
+  buildAnalysisKindListUrl
 } from "../../api/analysis-kind-list";
 import {
-  buildAnalysisProviderListUrl,
-  type AnalysisProviderListResult
+  buildAnalysisProviderListUrl
 } from "../../api/analysis-provider-list";
 import type { ApiRuntimeConfig } from "../../config/runtime-config";
 import {
@@ -144,6 +140,10 @@ import {
   type JobListReadCoordinatorPorts,
   type JobListReadSettlement
 } from "./coordinators/job-list-read-coordinator";
+import {
+  createProjectReadCoordinator,
+  type ProjectReadCoordinatorPorts
+} from "./coordinators/project-read-coordinator";
 import { useExecutionAttemptController } from "./use-execution-attempt-controller";
 import { refreshTarget } from "./page-target";
 import {
@@ -183,9 +183,7 @@ import {
   type ProjectRequestScope
 } from "./project-request-scope";
 import {
-  projectDiscoveryRefreshRunning,
-  projectPageTarget,
-  type ProjectReadTarget
+  projectDiscoveryRefreshRunning
 } from "./project-discovery-state";
 import {
   type ProjectDirectorySelectionChange
@@ -237,7 +235,6 @@ import { discoveryFailureFromResult } from "./discovery-failure";
 import {
   developerSnapshotFromReadUpdate
 } from "./developer-request-evidence";
-import { safeSignedActionError } from "./signed-action-error";
 import {
   bodylessRequestRenderSecrets,
   jobListRenderSecrets,
@@ -619,22 +616,6 @@ export function NmrWorkspace({
     if (target !== undefined) applyAnalysisKindRef(target.selection);
   }
 
-  function refreshProjects() {
-    if (!projectSelectionChangeAllowed()) return;
-    const scope = readCurrentCredentialScope();
-    if (scope !== undefined) {
-      void runProjectDiscovery(refreshTarget(scope));
-    }
-  }
-
-  function continueProjects() {
-    if (!projectSelectionChangeAllowed()) return;
-    const target = projectPageTarget(
-      projectDirectoryController.read().discovery
-    );
-    if (target !== undefined) void runProjectDiscovery(target);
-  }
-
   function refreshAnalysisKinds() {
     if (!jobCreateCanEdit(readJobCreate())) return;
     const scope = readCurrentProjectScope();
@@ -752,85 +733,6 @@ export function NmrWorkspace({
     const current = readCredentialSession().credential;
     if (current === null || credentialChangeIsLocked()) return;
     void credentialPersistence.remember(current);
-  }
-
-  async function runProjectDiscovery(target: ProjectReadTarget) {
-    const currentCredential = readCredentialSession();
-    const scope = readCurrentCredentialScope();
-    if (
-      !credentialCanSign(currentCredential.credential, apiClientRef.current.origin) ||
-      scope === undefined
-    ) {
-      return;
-    }
-    const credential = currentCredential.credential;
-    const attempt = projectDirectoryController.beginRead(scope, target);
-    if (attempt === undefined) return;
-    const cursor = attempt.running.loadingCursor;
-    const request = signedRequests.begin("project-list");
-    const renderSecrets = bodylessRequestRenderSecrets(
-      credential.credentialId,
-      paginationRenderSecrets([], cursor)
-    );
-    await signedRequests.executeRead({
-      request,
-      renderSecrets,
-      ownsRequest: () => projectDirectoryController.ownsRead(attempt),
-      prepare: () => {
-        const url = buildProjectListUrl(apiClientRef.current, {
-          limit: PROJECT_LIST_MAX_ITEMS,
-          ...(cursor === undefined ? {} : { cursor })
-        });
-        return signedRequestPreparer.get({
-          credential,
-          url,
-          expectedApiOrigin: scope.apiOrigin
-        });
-      },
-      invoke: (signedRequest, signal) => ports.runProjectList({
-        signedRequest,
-        expectedApiOrigin: scope.apiOrigin,
-        signal
-      }),
-      accept: (result, evidenceSecrets) => {
-        const settlement = projectDirectoryController.completeRead(
-          attempt,
-          result.status === "success"
-            ? result
-            : discoveryFailureFromResult(result, evidenceSecrets),
-          {
-            allowAutomaticSelectionChange: projectSelectionChangeAllowed()
-          }
-        );
-        if (settlement === undefined) {
-          throw new Error("Project-list settlement lost its active read attempt.");
-        }
-        applyProjectDirectorySelection(settlement.selection);
-        return developerSnapshotFromReadUpdate(
-          result,
-          settlement.rejection,
-          evidenceSecrets
-        );
-      },
-      fail: (phase) => {
-        const settlement = projectDirectoryController.completeRead(
-          attempt,
-          {
-            status: "invalid",
-            message: phase === "preparation"
-              ? "Project list could not be signed."
-              : "Project list could not be loaded."
-          },
-          {
-            allowAutomaticSelectionChange: projectSelectionChangeAllowed()
-          }
-        );
-        if (settlement === undefined) {
-          throw new Error("Project-list failure lost its active read attempt.");
-        }
-        applyProjectDirectorySelection(settlement.selection);
-      }
-    });
   }
 
   async function runAnalysisKindDiscovery(target: AnalysisKindReadTarget) {
@@ -1606,6 +1508,28 @@ export function NmrWorkspace({
     credentialIsUsable: credentialCanSign,
     applyJobListSettlement: applyJobListReadSettlement
   } satisfies JobListReadCoordinatorPorts);
+  const projectReadCoordinator = createProjectReadCoordinator({
+    controller: {
+      beginRead: projectDirectoryController.beginRead,
+      ownsRead: projectDirectoryController.ownsRead,
+      completeRead: projectDirectoryController.completeRead
+    },
+    requests: {
+      begin: () => signedRequests.begin("project-list"),
+      executeRead: (options) => signedRequests.executeRead(options)
+    },
+    signedRequestPreparer: {
+      sign: (input) => signedRequestPreparer.get(input)
+    },
+    runProjectList: ports.runProjectList,
+    readProjectDiscovery: () => projectDirectoryController.read().discovery,
+    readCurrentCredentialScope,
+    readCredential: () => readCredentialSession().credential,
+    readApiClient: () => apiClientRef.current,
+    credentialIsUsable: credentialCanSign,
+    projectSelectionChangeAllowed,
+    applyProjectSelection: applyProjectDirectorySelection
+  } satisfies ProjectReadCoordinatorPorts);
   const jobDescriptionUpdateCoordinator = createJobDescriptionUpdateCoordinator({
     controller: {
       read: jobDescriptionUpdateController.read,
@@ -1847,8 +1771,8 @@ export function NmrWorkspace({
   };
   const workspaceProjectionCommands: WorkspaceProjectionCommands = {
     projectScope: {
-      refreshProjects,
-      continueProjects,
+      refreshProjects: projectReadCoordinator.refresh,
+      continueProjects: projectReadCoordinator.continue,
       selectProject: selectDiscoveredProjectRef,
       refreshAnalysisKinds,
       continueAnalysisKinds,

@@ -6,6 +6,7 @@ import type { JobDescriptionUpdateCoordinatorPorts } from "../../../src/features
 import type { JobProviderSelectionCoordinatorPorts } from "../../../src/features/workspace/coordinators/job-provider-selection-coordinator";
 import type { AuthenticationVerificationCoordinatorPorts } from "../../../src/features/workspace/coordinators/authentication-verification-coordinator";
 import type { JobListReadCoordinatorPorts } from "../../../src/features/workspace/coordinators/job-list-read-coordinator";
+import type { ProjectReadCoordinatorPorts } from "../../../src/features/workspace/coordinators/project-read-coordinator";
 
 type JobCreateRun = ReturnType<JobCreateCoordinatorPorts["signedRequests"]["begin"]>;
 type JobCreateSignedRequest = Awaited<
@@ -46,6 +47,10 @@ type AuthenticationVerificationSignedRequest = Awaited<
 type JobListRun = ReturnType<JobListReadCoordinatorPorts["requests"]["begin"]>;
 type JobListSignedRequest = Awaited<
   ReturnType<JobListReadCoordinatorPorts["signedRequestPreparer"]["sign"]>
+>;
+type ProjectListRun = ReturnType<ProjectReadCoordinatorPorts["requests"]["begin"]>;
+type ProjectListSignedRequest = Awaited<
+  ReturnType<ProjectReadCoordinatorPorts["signedRequestPreparer"]["sign"]>
 >;
 
 function checkJobCreateSignedRequest(request: JobCreateSignedRequest): void {
@@ -256,12 +261,45 @@ function checkJobListSignedRequest(request: JobListSignedRequest): void {
   void body;
 }
 
+function checkProjectReadPorts(ports: ProjectReadCoordinatorPorts): void {
+  const run: ProjectListRun = ports.requests.begin();
+  const owner: "project-list" = run.owner;
+  void owner;
+  void ports.requests.executeRead;
+  void ports.controller.beginRead;
+  void ports.controller.ownsRead;
+  void ports.controller.completeRead;
+  void ports.signedRequestPreparer.sign;
+  void checkProjectListSignedRequest;
+
+  // @ts-expect-error Project-list requests cannot select another owner.
+  ports.requests.begin("analysis-kind-list");
+  // @ts-expect-error Project-list Ports do not expose request cancellation.
+  ports.requests.cancel;
+  // @ts-expect-error Project selection remains composition-owned.
+  ports.controller.selectRef;
+  // @ts-expect-error Context reset remains outside the coordinator.
+  ports.controller.reset;
+  // @ts-expect-error Signing is bodyless GET only.
+  ports.signedRequestPreparer.json;
+}
+
+function checkProjectListSignedRequest(
+  request: ProjectListSignedRequest
+): void {
+  const method: "GET" = request.method;
+  const body: undefined = request.body;
+  void method;
+  void body;
+}
+
 void checkJobCreatePorts;
 void checkJobDescriptionUpdatePorts;
 void checkJobCancellationPorts;
 void checkJobProviderSelectionPorts;
 void checkAuthenticationVerificationPorts;
 void checkJobListPorts;
+void checkProjectReadPorts;
 
 describe("coordinator Ports contracts", () => {
   it("keeps the compile-time capability checks in the unit lane", () => {
