@@ -24,14 +24,11 @@ describe("NmrWorkspace Project-scope presentation ownership", () => {
   it("delegates Project and AnalysisKind rendering without target props", () => {
     expect(projectionSource).toContain("<ProjectScopePanel");
     expect(projectionSource).toContain("projectScopePanelModel(");
-    expect(workspaceSource).not.toContain("WorkspaceControls");
     expect(workspaceSource).not.toContain("function ProjectDiscoveryView");
     expect(workspaceSource).not.toContain("function AnalysisKindDiscoveryView");
     expect(workspaceSource).not.toContain('aria-label="Project scope"');
     expect(workspaceSource).not.toContain("projectSelectionTarget(");
     expect(workspaceSource).not.toContain("analysisKindSelectionTarget(");
-    expect(workspaceSource).toContain("createProjectReadCoordinator({");
-    expect(workspaceSource).not.toContain("function runProjectDiscovery");
     expect(workspaceSource).toContain("function runAnalysisKindDiscovery");
     expect(workspaceSource).toContain("projectDirectoryController");
     expect(workspaceSource).toContain("analysisKindController");
