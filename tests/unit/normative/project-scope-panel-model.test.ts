@@ -92,7 +92,7 @@ describe("projectScopePanelModel", () => {
       mode: "interactive",
       projects: {
         kind: "idle",
-        action: { label: "Load projects", state: "ready" }
+        action: { state: "ready" }
       },
       analysisKinds: null
     });
@@ -107,7 +107,7 @@ describe("projectScopePanelModel", () => {
       projects: {
         kind: "loading",
         message: "Loading projects.",
-        action: { label: "Refresh projects", state: "busy" }
+        action: { state: "busy" }
       }
     });
     expect(projectScopePanelModel(input({

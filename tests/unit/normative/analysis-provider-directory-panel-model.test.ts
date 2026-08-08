@@ -53,7 +53,7 @@ describe("analysisProviderDirectoryPanelModel", () => {
         message: "Choose a project and Analysis kind before loading providers."
       },
       lastRefreshedAt: null,
-      action: { label: "Load providers", state: "disabled" },
+      action: { state: "disabled" },
       body: { kind: "hidden" }
     });
     expect(analysisProviderDirectoryPanelModel({
@@ -65,7 +65,7 @@ describe("analysisProviderDirectoryPanelModel", () => {
         projectRef: SCOPE.projectRef,
         analysisKindRef: SCOPE.analysisKindRef
       },
-      action: { label: "Load providers", state: "ready" },
+      action: { state: "ready" },
       body: { kind: "hidden" }
     });
   });
@@ -83,7 +83,6 @@ describe("analysisProviderDirectoryPanelModel", () => {
         currentScope: SCOPE
       });
       expect(model.action).toEqual({
-        label: "Loading providers",
         state: "busy"
       });
       expect(model.body).toMatchObject({
@@ -108,7 +107,6 @@ describe("analysisProviderDirectoryPanelModel", () => {
       currentScope: SCOPE
     });
     expect(model.action).toEqual({
-      label: "Loading more providers",
       state: "ready"
     });
     expect(model.body).toMatchObject({
@@ -122,7 +120,7 @@ describe("analysisProviderDirectoryPanelModel", () => {
       state: success([], null),
       currentScope: SCOPE
     })).toMatchObject({
-      action: { label: "Refresh providers", state: "ready" },
+      action: { state: "ready" },
       body: {
         kind: "current",
         failureMessage: null,

@@ -17,7 +17,6 @@ export type ExecutionAttemptsContextView =
   | Readonly<{ kind: "job"; jobRef: JobRef; description?: string | undefined }>;
 
 export type ExecutionAttemptsHeaderView = Readonly<{
-  actionLabel: "Load execution attempts" | "Refresh execution attempts";
   blocked: boolean;
   busy: boolean;
   lastRefreshedAt: string | null;
@@ -149,9 +148,6 @@ export function executionAttemptsPanelModel(
   const visibleState = current ? input.state : { status: "idle" as const };
   const blocked = currentSelection === undefined;
   const header = freeze({
-    actionLabel: visibleState.status === "idle"
-      ? "Load execution attempts" as const
-      : "Refresh execution attempts" as const,
     blocked,
     busy: visibleState.status === "running" &&
       visibleState.loadingCursor === undefined,

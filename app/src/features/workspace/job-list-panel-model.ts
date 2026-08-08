@@ -54,7 +54,6 @@ type JobListFailureView = Readonly<{
 
 export type JobListPanelModel = Readonly<{
   header: Readonly<{
-    actionLabel: "Load jobs" | "Refresh jobs";
     blocked: boolean;
     busy: boolean;
     lastRefreshedAt: string | null;
@@ -174,9 +173,6 @@ export function jobListPanelModel({
     ? state
     : { status: "idle" as const };
   const header = Object.freeze({
-    actionLabel: visibleState.status === "idle"
-      ? "Load jobs" as const
-      : "Refresh jobs" as const,
     blocked: refresh.status === "blocked",
     busy: visibleState.status === "running" &&
       visibleState.loadingCursor === undefined,

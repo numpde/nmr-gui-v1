@@ -18,7 +18,6 @@ export type ProjectDirectoryOptionView = Readonly<{
 type ProjectDirectoryHeaderView = Readonly<{
   lastRefreshedAt: string | null;
   action: Readonly<{
-    label: "Load projects" | "Refresh projects";
     state: "ready" | "disabled" | "busy";
   }>;
 }>;
@@ -152,7 +151,6 @@ function projectDirectoryView(
       ? null
       : state.lastRefreshedAt ?? null,
     action: Object.freeze({
-      label: state.status === "idle" ? "Load projects" : "Refresh projects",
       state: state.status === "running" && state.loadingCursor === undefined
         ? "busy" as const
         : disabled || state.status === "running"
