@@ -65,6 +65,29 @@ describe("JobProviderSelectionPanel", () => {
     expect(document.querySelectorAll(".job-description-editor")).toHaveLength(0);
   });
 
+  it("uses the same provider rows for the intended review value", () => {
+    const currentRef = providerRef("provider:dev");
+    render(<JobProviderSelectionPanel model={{
+      kind: "visible",
+      context: { kind: "job", jobRef: "job:first" },
+      readAction: { label: "Refresh provider selection", state: "ready" },
+      currentSelection: [{ providerRef: currentRef, label: "Magnet provider" }],
+      failureMessage: null,
+      editor: {
+        kind: "preview",
+        confirmation: "clear-all",
+        intendedProviders: []
+      },
+      uncertainty: null
+    }} actions={actions()} />);
+
+    const review = screen.getByRole("region", { name: "Provider selection confirmation" });
+    expect(review.querySelectorAll(".provider-directory-list")).toHaveLength(0);
+    expect(screen.getByRole("heading", { name: "Intended selection" })).toBeTruthy();
+    expect(review.textContent).toContain("No providers selected.");
+    expect(review.textContent).not.toContain("Empty provider set");
+  });
+
   it("decodes provider checkbox events into branded refs", async () => {
     const onToggleProvider = vi.fn();
     const ref = providerRef("provider:one");
