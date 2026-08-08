@@ -251,8 +251,9 @@ export function ProjectScopePanel({
             onClick={actions.onRefreshProjects}
             disabled={model.projects.action.state !== "ready"}
             aria-busy={model.projects.action.state === "busy"}
+            aria-label="Refresh projects"
           >
-            {model.projects.action.label}
+            Refresh
           </button>
         ) : null}
       </div>

@@ -40,10 +40,11 @@ export function JobListPanel({ model, actions }: JobListPanelProps) {
           className="secondary-button"
           onClick={actions.onRefresh}
           blocked={header.blocked}
+          aria-label="Refresh jobs"
           aria-describedby="job-list-scope-status"
           busy={header.busy}
         >
-          {header.actionLabel}
+          Refresh
         </AdmittedButton>
       </div>
       {body.kind === "idle" ? null : body.kind === "initial-loading" ? (

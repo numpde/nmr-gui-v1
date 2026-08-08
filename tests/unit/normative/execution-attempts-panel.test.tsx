@@ -89,9 +89,11 @@ describe("ExecutionAttemptsPanel", () => {
 
     expect(onRefresh).not.toHaveBeenCalled();
     expect(screen.queryByRole("status")).toBeNull();
-    await userEvent.click(screen.getByRole("button", {
-      name: "Load execution attempts"
-    }));
+    const refresh = screen.getByRole("button", {
+      name: "Refresh execution attempts"
+    });
+    expect(refresh.textContent).toBe("Refresh");
+    await userEvent.click(refresh);
     expect(onRefresh).toHaveBeenCalledOnce();
   });
 
@@ -178,7 +180,7 @@ describe("ExecutionAttemptsPanel", () => {
     );
 
     await userEvent.click(screen.getByRole("button", {
-      name: "Load execution attempts"
+      name: "Refresh execution attempts"
     }));
     expect(onRefresh).not.toHaveBeenCalled();
     expect(screen.getByText(/identity details conflict/i)).toBeTruthy();

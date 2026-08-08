@@ -77,10 +77,11 @@ export function AnalysisResultsPanel({
           className="secondary-button"
           blocked={model.header.blocked}
           busy={model.header.busy}
+          aria-label="Refresh results"
           aria-describedby="analysis-results-scope-status"
           onClick={actions.onRefresh}
         >
-          {model.header.actionLabel}
+          Refresh
         </AdmittedButton>
       </div>
 

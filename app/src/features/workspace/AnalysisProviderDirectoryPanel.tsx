@@ -43,10 +43,11 @@ export function AnalysisProviderDirectoryPanel({
           className="secondary-button"
           disabled={model.action.state === "disabled"}
           aria-busy={model.action.state === "busy"}
+          aria-label="Refresh providers"
           aria-describedby="analysis-provider-scope-status"
           onClick={actions.onRefresh}
         >
-          {model.action.label}
+          Refresh
         </button>
       </div>
       {model.body.kind === "hidden" ? null : (

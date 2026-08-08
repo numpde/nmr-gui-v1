@@ -243,7 +243,8 @@ describe("AnalysisResultsPanel", () => {
         onRefresh={onRefresh}
       />
     );
-    const refresh = screen.getByRole("button", { name: "Load results" });
+    const refresh = screen.getByRole("button", { name: "Refresh results" });
+    expect(refresh.textContent).toBe("Refresh");
     expect(refresh.getAttribute("aria-disabled")).toBe("true");
     expect(refresh.getAttribute("aria-describedby"))
       .toBe(screen.getByText("No job selected.").id);

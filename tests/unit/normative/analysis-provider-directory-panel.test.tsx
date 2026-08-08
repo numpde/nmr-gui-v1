@@ -33,7 +33,7 @@ function model(
   return {
     context: { kind: "available", projectRef: PROJECT, analysisKindRef: KIND },
     lastRefreshedAt: null,
-    action: { label: "Refresh providers", state: "ready" },
+    action: { state: "ready" },
     body: { kind: "current", failureMessage: null, providers: [], continuationAvailable: false },
     ...changes
   };
@@ -59,7 +59,7 @@ describe("AnalysisProviderDirectoryPanel", () => {
           kind: "unavailable",
           message: "Choose a project and Analysis kind before loading providers."
         },
-        action: { label: "Load providers", state: "disabled" },
+        action: { state: "disabled" },
         body: { kind: "hidden" }
       })}
       actions={actions()}
@@ -67,20 +67,22 @@ describe("AnalysisProviderDirectoryPanel", () => {
     expect(screen.getByText(
       "Choose a project and Analysis kind before loading providers."
     )).toBeTruthy();
-    expect((screen.getByRole("button", {
-      name: "Load providers"
-    }) as HTMLButtonElement).disabled).toBe(true);
+    const refresh = screen.getByRole("button", {
+      name: "Refresh providers"
+    });
+    expect(refresh.textContent).toBe("Refresh");
+    expect((refresh as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("keeps refresh clickable while the current read is busy", async () => {
     const onRefresh = vi.fn();
     render(<AnalysisProviderDirectoryPanel
       model={model({
-        action: { label: "Loading providers", state: "busy" }
+        action: { state: "busy" }
       })}
       actions={actions({ onRefresh })}
     />);
-    const button = screen.getByRole("button", { name: "Loading providers" });
+    const button = screen.getByRole("button", { name: "Refresh providers" });
     expect((button as HTMLButtonElement).disabled).toBe(false);
     expect(button.getAttribute("aria-busy")).toBe("true");
     await userEvent.click(button);

@@ -47,10 +47,11 @@ export function ExecutionAttemptsPanel({
           className="secondary-button"
           blocked={model.header.blocked}
           busy={model.header.busy}
+          aria-label="Refresh execution attempts"
           aria-describedby="execution-attempts-scope-status"
           onClick={actions.onRefresh}
         >
-          {model.header.actionLabel}
+          Refresh
         </AdmittedButton>
       </div>
 

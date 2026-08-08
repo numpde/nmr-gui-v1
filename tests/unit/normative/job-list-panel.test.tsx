@@ -28,7 +28,6 @@ function actions(): JobListPanelActions {
 function contentModel(): JobListPanelModel {
   return {
     header: {
-      actionLabel: "Refresh jobs",
       blocked: false,
       busy: false,
       lastRefreshedAt: null,
@@ -77,7 +76,9 @@ describe("Job-list panel", () => {
     const callbacks = actions();
     render(<JobListPanel model={contentModel()} actions={callbacks} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Refresh jobs" }));
+    const refresh = screen.getByRole("button", { name: "Refresh jobs" });
+    expect(refresh.textContent).toBe("Refresh");
+    fireEvent.click(refresh);
     fireEvent.click(screen.getByRole("button", { name: "Load more jobs" }));
 
     expect(callbacks.onRefresh).toHaveBeenCalledTimes(1);
@@ -101,7 +102,6 @@ describe("Job-list panel", () => {
     const callbacks = actions();
     const model: JobListPanelModel = {
       header: {
-        actionLabel: "Refresh jobs",
         blocked: true,
         busy: true,
         lastRefreshedAt: null,

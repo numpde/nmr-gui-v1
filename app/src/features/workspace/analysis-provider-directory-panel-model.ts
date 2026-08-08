@@ -25,11 +25,6 @@ export type AnalysisProviderDirectoryContextView =
     }>;
 
 export type AnalysisProviderDirectoryActionView = Readonly<{
-  label:
-    | "Load providers"
-    | "Loading providers"
-    | "Loading more providers"
-    | "Refresh providers";
   state: "disabled" | "ready" | "busy";
 }>;
 
@@ -98,13 +93,6 @@ export function analysisProviderDirectoryPanelModel(
     ? input.state.lastRefreshedAt ?? null
     : null;
   const action: AnalysisProviderDirectoryActionView = Object.freeze({
-    label: input.currentScope === undefined || !current || input.state.status === "idle"
-      ? "Load providers"
-      : running
-        ? input.state.loadingCursor === undefined
-          ? "Loading providers"
-          : "Loading more providers"
-        : "Refresh providers",
     state: input.currentScope === undefined
       ? "disabled"
       : running && input.state.loadingCursor === undefined

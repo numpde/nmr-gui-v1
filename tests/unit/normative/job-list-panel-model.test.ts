@@ -79,7 +79,7 @@ function model(state: JobListState) {
 describe("Job-list panel model", () => {
   it("projects idle and initial loading", () => {
     expect(model({ status: "idle" })).toMatchObject({
-      header: { actionLabel: "Load jobs", blocked: false, busy: false },
+      header: { blocked: false, busy: false },
       body: { kind: "idle" }
     });
     expect(model({
@@ -88,7 +88,7 @@ describe("Job-list panel model", () => {
       response: null,
       cursorHistory: []
     })).toMatchObject({
-      header: { actionLabel: "Refresh jobs", blocked: false, busy: true },
+      header: { blocked: false, busy: true },
       body: { kind: "initial-loading", message: "Loading jobs." }
     });
   });
@@ -258,7 +258,7 @@ describe("Job-list panel model", () => {
         refresh: jobListRefreshView({ status: "ready" })
       });
       expect(projected).toMatchObject({
-        header: { actionLabel: "Load jobs", busy: false },
+        header: { busy: false },
         body: { kind: "idle" }
       });
     }

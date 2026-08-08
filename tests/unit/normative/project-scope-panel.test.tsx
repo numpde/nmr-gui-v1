@@ -33,7 +33,7 @@ function interactiveModel(): ProjectScopePanelModel {
     projects: {
       kind: "populated",
       lastRefreshedAt: null,
-      action: { label: "Refresh projects", state: "ready" },
+      action: { state: "ready" },
       selectedProjectRef: PROJECT,
       options: [{ projectRef: PROJECT, label: PROJECT }],
       selectionDisabled: false,
@@ -109,7 +109,9 @@ describe("ProjectScopePanel", () => {
       })}
     />);
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Refresh projects" }));
+    const refresh = screen.getByRole("button", { name: "Refresh projects" });
+    expect(refresh.textContent).toBe("Refresh");
+    await user.click(refresh);
     await user.click(screen.getByRole("button", { name: "Load more projects" }));
     await user.click(screen.getByRole("button", { name: "Load more analysis kinds" }));
     expect(onRefreshProjects).toHaveBeenCalledTimes(1);
@@ -162,7 +164,7 @@ describe("ProjectScopePanel", () => {
       projects: {
         kind: "populated",
         lastRefreshedAt: null,
-        action: { label: "Refresh projects", state: "disabled" },
+        action: { state: "disabled" },
         selectedProjectRef: PROJECT,
         options: [{ projectRef: PROJECT, label: PROJECT }],
         selectionDisabled: true,
