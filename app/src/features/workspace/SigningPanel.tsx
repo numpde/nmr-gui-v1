@@ -99,14 +99,14 @@ export const SigningPanel = forwardRef<
       aria-busy={importing}
       aria-describedby={importError === null ? undefined : "credential-import-error"}
     >
-      <h3>Signing</h3>
-      {credentialStatus === undefined ? null : (
-        <p className="credential-status" role="status">
-          {credentialStatus}
-        </p>
-      )}
-      {credential !== null ? (
-        <>
+      <div className="workspace-panel-heading">
+        <h3>Signing</h3>
+        {credentialStatus === undefined ? null : (
+          <p className="credential-status" role="status">
+            {credentialStatus}
+          </p>
+        )}
+        {credential === null ? null : (
           <PreviewFacts facts={[
             { label: "Principal", value: credential.principalRef },
             { label: "Status", value: persistenceLabel },
@@ -122,70 +122,70 @@ export const SigningPanel = forwardRef<
                 }]
               : [])
           ]} />
-          {!importOpen ? (
-            <>
-              <div className="credential-actions">
-                <button
-                  type="button"
-                  className={primaryRetentionAction === "remember"
-                    ? "primary-button"
-                    : "secondary-button"}
-                  onClick={primaryRetentionAction === "remember"
-                    ? actions.onRemember
-                    : actions.onKeepSessionOnly}
-                  disabled={credentialChangeLocked}
-                  aria-busy={primaryRetentionBusy}
-                >
-                  {primaryRetentionAction === "remember"
-                    ? "Remember in this browser"
-                    : "Keep session-only"}
-                </button>
-                <button
-                  type="button"
-                  className="secondary-button"
-                  ref={replaceButtonRef}
-                  onClick={actions.onBeginReplacement}
-                  disabled={credentialChangeLocked}
-                  aria-describedby={credentialLockedBySignedMutation
-                    ? "credential-change-lock"
-                    : undefined}
-                >
-                  Replace
-                </button>
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={actions.onForget}
-                  disabled={credentialChangeLocked}
-                  aria-busy={forgetting}
-                  aria-describedby={credentialLockedBySignedMutation
-                    ? "credential-change-lock"
-                    : undefined}
-                >
-                  Forget
-                </button>
-                {showAdditionalKeepSessionOnly ? (
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    onClick={actions.onKeepSessionOnly}
-                    disabled={credentialChangeLocked}
-                    aria-busy={additionalKeepSessionOnlyBusy}
-                  >
-                    Keep session-only
-                  </button>
-                ) : null}
-              </div>
-              {credentialLockedBySignedMutation ? (
-                <p id="credential-change-lock" className="credential-status">
-                  Finish or resolve the current Job change before replacing
-                  or forgetting its signing credential.
-                </p>
-              ) : null}
-            </>
+        )}
+      </div>
+      {credential === null || importOpen ? null : (
+        <>
+          <div className="credential-actions">
+            <button
+              type="button"
+              className={primaryRetentionAction === "remember"
+                ? "primary-button"
+                : "secondary-button"}
+              onClick={primaryRetentionAction === "remember"
+                ? actions.onRemember
+                : actions.onKeepSessionOnly}
+              disabled={credentialChangeLocked}
+              aria-busy={primaryRetentionBusy}
+            >
+              {primaryRetentionAction === "remember"
+                ? "Remember in this browser"
+                : "Keep session-only"}
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              ref={replaceButtonRef}
+              onClick={actions.onBeginReplacement}
+              disabled={credentialChangeLocked}
+              aria-describedby={credentialLockedBySignedMutation
+                ? "credential-change-lock"
+                : undefined}
+            >
+              Replace
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={actions.onForget}
+              disabled={credentialChangeLocked}
+              aria-busy={forgetting}
+              aria-describedby={credentialLockedBySignedMutation
+                ? "credential-change-lock"
+                : undefined}
+            >
+              Forget
+            </button>
+            {showAdditionalKeepSessionOnly ? (
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={actions.onKeepSessionOnly}
+                disabled={credentialChangeLocked}
+                aria-busy={additionalKeepSessionOnlyBusy}
+              >
+                Keep session-only
+              </button>
+            ) : null}
+          </div>
+          {credentialLockedBySignedMutation ? (
+            <p id="credential-change-lock" className="credential-status">
+              Finish or resolve the current Job change before replacing
+              or forgetting its signing credential.
+            </p>
           ) : null}
         </>
-      ) : null}
+      )}
       {credential === null || importOpen ? (
         <>
           <label className="field" htmlFor="credential-file">
