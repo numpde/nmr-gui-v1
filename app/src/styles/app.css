@@ -497,6 +497,62 @@ textarea.job-analysis-input {
   background: var(--color-surface-soft);
 }
 
+.provider-selection-body,
+.provider-selection-workflow,
+.provider-selection-current,
+.provider-selection-recovery {
+  display: grid;
+  gap: 10px;
+}
+
+.provider-selection-current,
+.provider-selection-workflow,
+.provider-selection-recovery {
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.provider-selection-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.provider-selection-section-heading h4,
+.provider-selection-workflow h4,
+.provider-selection-recovery h4 {
+  margin: 0;
+}
+
+.provider-selection-options {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.provider-selection-options legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+.provider-selection-comparison {
+  min-width: 0;
+}
+
+.provider-selection-recovery {
+  border-top-color: var(--color-primary-br);
+}
+
 .job-cancellation-panel > .secondary-button,
 .job-cancellation-panel > .primary-button {
   justify-self: start;

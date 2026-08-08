@@ -56,19 +56,24 @@ export function JobProviderSelectionPanel({ model, actions }: JobProviderSelecti
         </button>
       </div>
       {failureMessage === null ? null : <p role="alert">{failureMessage}</p>}
-      <ProviderEditor
-        editor={editor}
-        actions={actions}
-        currentSelection={currentSelection}
-      />
+      {currentSelection === null && editor.kind === "hidden" ? null : (
+        <div className="provider-selection-body">
+          <CurrentProviderSelection
+            currentSelection={currentSelection}
+            editor={editor}
+            onBeginEdit={actions.onBeginEdit}
+          />
+          <ProviderEditor editor={editor} actions={actions} />
+        </div>
+      )}
       {uncertainty === null ? null : (
-        <section className="job-lifecycle-group" aria-label="Unconfirmed provider selection">
+        <section className="provider-selection-recovery" aria-label="Unconfirmed provider selection">
           <h4>{uncertainty.heading}</h4>
           <p>{uncertainty.message}</p>
           {uncertainty.latestReadFailure === null ? null : (
             <p role="alert">Latest load failed: {uncertainty.latestReadFailure}</p>
           )}
-          <p>Job: <strong>{uncertainty.jobRef}</strong>. Intended provider set:</p>
+          <p>Job: <OpaqueIdentifier value={uncertainty.jobRef} label="Job reference" />. Intended provider set:</p>
           {uncertainty.intendedProviders.length === 0 ? <p>Empty provider set.</p> : (
             <ul>{uncertainty.intendedProviders.map((provider) => <li key={provider.providerRef}>{provider.label}</li>)}</ul>
           )}
@@ -88,47 +93,35 @@ export function JobProviderSelectionPanel({ model, actions }: JobProviderSelecti
 
 function ProviderEditor({
   editor,
-  actions,
-  currentSelection
+  actions
 }: {
   editor: JobProviderSelectionEditorView;
   actions: JobProviderSelectionPanelActions;
-  currentSelection: readonly { providerRef: ProviderRef; label: string }[] | null;
 }) {
-  if (editor.kind === "hidden" && (currentSelection === null || currentSelection.length === 0)) return null;
-
-  const selectedProviders = currentSelection === null || currentSelection.length === 0 ? null : (
-    <div className="preview-block">
-      <span>Selected providers</span>
-      <ul className="provider-directory-list">
-        {currentSelection.map((provider) => <li key={provider.providerRef}>{provider.label}</li>)}
-      </ul>
-    </div>
-  );
-
   switch (editor.kind) {
     case "hidden":
-      return <div className="job-description-editor">{selectedProviders}</div>;
+      return null;
     case "edit":
-      return <div className="job-description-editor">{selectedProviders}<div className="workflow-actions">
-        <EditSelectionButton disabled={editor.disabled} onClick={actions.onBeginEdit} />
-      </div></div>;
+      return null;
     case "draft":
-      return <div className="job-description-editor">{selectedProviders}
-        <h4>Providers for new work</h4>
-        {editor.candidates.length === 0
-          ? <p>Load the provider directory before choosing a provider.</p>
-          : editor.candidates.map((candidate) => <ProviderCheckbox key={candidate.providerRef} candidate={candidate} onToggle={actions.onToggleProvider} />)}
+      return <section className="provider-selection-workflow" aria-label="Edit provider selection">
+        <h4>Intended provider selection</h4>
+        {editor.candidates.length === 0 ? <p>Load the provider directory before choosing a provider.</p> : (
+          <fieldset className="provider-selection-options">
+            <legend className="sr-only">Intended provider selection</legend>
+            {editor.candidates.map((candidate) => <ProviderCheckbox key={candidate.providerRef} candidate={candidate} onToggle={actions.onToggleProvider} />)}
+          </fieldset>
+        )}
         <div className="workflow-actions">
           <button type="button" className="secondary-button" disabled={editor.clearDisabled} onClick={actions.onClearDraft}>Clear all</button>
           <button type="button" className="primary-button" disabled={editor.reviewDisabled} onClick={actions.onPreview}>Review changes</button>
           <button type="button" className="secondary-button" onClick={actions.onCancelEdit}>Cancel editing</button>
         </div>
-      </div>;
+      </section>;
     case "preview":
-      return <div className="job-description-editor">{selectedProviders}
-        <div aria-label="Provider selection confirmation">
-        <div className="job-lifecycle-group"><PreviewFacts facts={[
+      return <section className="provider-selection-workflow" aria-label="Provider selection confirmation">
+        <h4>Review provider selection</h4>
+        <div className="provider-selection-comparison"><PreviewFacts facts={[
           { label: "Current", value: editor.currentText },
           { label: "Intended", value: editor.intendedText }
         ]} /></div>
@@ -136,21 +129,49 @@ function ProviderEditor({
           <button type="button" className="primary-button" onClick={actions.onConfirm}>{editor.confirmation === "clear-all" ? "Confirm no providers" : "Confirm changes"}</button>
           <button type="button" className="secondary-button" onClick={actions.onCancelEdit}>Back to editing</button>
         </div>
-        </div>
-      </div>;
+      </section>;
     case "preparing":
     case "running":
-      return <div className="job-description-editor">{selectedProviders}<p role="status">{editor.message}</p></div>;
+      return <div className="provider-selection-workflow"><p role="status">{editor.message}</p></div>;
     case "preparation-failed":
-      return <div className="job-description-editor">{selectedProviders}<p role="alert">{editor.message}</p><div className="workflow-actions">
+      return <div className="provider-selection-workflow"><p role="alert">{editor.message}</p><div className="workflow-actions">
         <button type="button" className="secondary-button" onClick={actions.onCancelEdit}>Return to confirmation</button>
       </div></div>;
     case "rejected":
     case "observed":
-      return <div className="job-description-editor">{selectedProviders}<p role={editor.kind === "rejected" ? "alert" : "status"}>{editor.message}</p><div className="workflow-actions">
-        <EditSelectionButton disabled={editor.editDisabled} onClick={actions.onBeginEdit} />
-      </div></div>;
+      return <div className="provider-selection-workflow"><p role={editor.kind === "rejected" ? "alert" : "status"}>{editor.message}</p></div>;
   }
+}
+
+function CurrentProviderSelection({
+  currentSelection,
+  editor,
+  onBeginEdit
+}: {
+  currentSelection: readonly { providerRef: ProviderRef; label: string }[] | null;
+  editor: JobProviderSelectionEditorView;
+  onBeginEdit: () => void;
+}) {
+  if (currentSelection === null && editor.kind === "hidden") return null;
+
+  const canEdit = editor.kind === "edit" || editor.kind === "rejected" || editor.kind === "observed";
+  const editDisabled = editor.kind === "edit" ? editor.disabled : editor.kind === "rejected" || editor.kind === "observed" ? editor.editDisabled : false;
+  return <section className="provider-selection-current" aria-label="Current provider selection">
+    <div className="provider-selection-section-heading">
+      <h4>Current selection</h4>
+      {canEdit ? <EditSelectionButton disabled={editDisabled} onClick={onBeginEdit} /> : null}
+    </div>
+    {currentSelection === null
+      ? <p>Load the provider selection to view the current providers.</p>
+      : currentSelection.length === 0
+        ? <p>No providers selected.</p>
+        : <div className="preview-block">
+          <span>Selected providers</span>
+          <ul className="provider-directory-list">
+            {currentSelection.map((provider) => <li key={provider.providerRef}>{provider.label}</li>)}
+          </ul>
+        </div>}
+  </section>;
 }
 
 function ProviderCheckbox({
