@@ -2376,9 +2376,11 @@ describe("NMR workspace credential and signed workflows", () => {
     const selectedJob = screen.getByRole("region", { name: "Selected Job" });
     await waitFor(() => expect(jobListSignal?.aborted).toBe(true));
     expect(jobReadSignal?.aborted).toBe(false);
-    expect(within(jobList).queryByRole("status")).toBeNull();
+    expect(within(jobList).getByRole("status").textContent).toBe(
+      "Loading jobs."
+    );
     expect(within(jobList).getByRole("button", {
-      name: "Load jobs"
+      name: "Refresh jobs"
     })).toBeTruthy();
     expect(within(within(selectedJob).getByRole("region", {
       name: "Selected Job details"
@@ -2392,7 +2394,6 @@ describe("NMR workspace credential and signed workflows", () => {
       httpStatus: 200,
       response: validJobListResponse("project:alpha", [])
     });
-    expect(within(jobList).queryByRole("status")).toBeNull();
   });
 
   it("reports a conflicting list identity for the selected created Job", async () => {
@@ -2466,7 +2467,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(await screen.findByRole("button", { name: /View result/ }));
     await waitFor(() => expect(runJobAnalysisResultRead).toHaveBeenCalledOnce());
 
-    await user.click(screen.getByRole("button", { name: "Load jobs" }));
+    await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
 
     expect((await screen.findAllByText(
       /returned with conflicting identity details/
@@ -2485,6 +2486,90 @@ describe("NMR workspace credential and signed workflows", () => {
       "Request and response details"
     ) as HTMLTextAreaElement;
     expect(details.value).toContain('"cause": "aggregation-conflict"');
+  });
+
+  it("opens a created Job without conflicting with an existing list selection", async () => {
+    const user = userEvent.setup();
+    const existingJob = jobItem("job:existing");
+    const runJobCreate = vi.fn(async (): Promise<JobCreateResult> => ({
+      status: "committed",
+      httpStatus: 201,
+      response: validJobCreateResponse()
+    }));
+    let resolveSupersededRead!: (result: JobReadResult) => void;
+    let supersededReadSignal: AbortSignal | undefined;
+    const runJobList = vi.fn(async (): Promise<JobListResult> => ({
+      status: "success",
+      httpStatus: 200,
+      response: validJobListResponse("project:alpha", [
+        existingJob,
+        jobItem("job:other")
+      ])
+    }));
+    let jobReadCount = 0;
+    const runJobRead = vi.fn((request: SignedJobReadRequest) => {
+      jobReadCount += 1;
+      if (jobReadCount === 1) {
+        supersededReadSignal = request.signal;
+        return new Promise<JobReadResult>((resolve) => {
+          resolveSupersededRead = resolve;
+        });
+      }
+      return Promise.resolve(validJobReadForCreate());
+    });
+    render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{
+      runJobCreate,
+      runJobList,
+      runJobRead
+    }} />);
+
+    await enterReadyCredential(user);
+    await enterJobCreateForm(user);
+    const jobList = screen.getByRole("region", { name: "Job list" });
+    const jobAction = screen.getByRole("button", {
+      name: /^(Load|Refresh) jobs$/
+    });
+    if (jobAction.textContent === "Load jobs") await user.click(jobAction);
+    const existingJobInput = await within(jobList).findByRole("radio", {
+      name: /job:existing/
+    });
+    await user.click(existingJobInput);
+    await waitFor(() => expect(runJobRead).toHaveBeenCalledOnce());
+
+    await user.click(screen.getByRole("button", { name: "Create job" }));
+    await user.click(await screen.findByRole("button", {
+      name: "Open created Job"
+    }));
+    await waitFor(() => expect(runJobRead).toHaveBeenCalledTimes(2));
+    expect(supersededReadSignal?.aborted).toBe(true);
+
+    expect(screen.queryByText(
+      /returned with conflicting identity details/
+    )).toBeNull();
+    const selectedJob = screen.getByRole("region", { name: "Selected Job" });
+    expect(within(selectedJob).getByDisplayValue(
+      "Proton reference calculation"
+    )).toBeTruthy();
+    expect(within(jobList).getByRole("radio", {
+      name: /job:existing/
+    })).toBeTruthy();
+    expect(within(jobList).getByRole("button", {
+      name: "Refresh jobs"
+    })).toBeTruthy();
+
+    resolveSupersededRead({
+      status: "network-error",
+      message: "Superseded Job read."
+    });
+    await waitFor(() => expect(within(selectedJob).getByDisplayValue(
+      "Proton reference calculation"
+    )).toBeTruthy());
+    expect(within(selectedJob).getByLabelText(/job:one/)).toBeTruthy();
+    expect(screen.getAllByRole("textbox", {
+      name: /request and response details/i
+    }).every((element) => !(
+      element as HTMLTextAreaElement
+    ).value.includes('"cause": "aggregation-conflict"'))).toBe(true);
   });
 
   it("rejects a listed Job claiming the selected created Job operation", async () => {
@@ -2526,7 +2611,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }));
     await waitFor(() => expect(runJobRead).toHaveBeenCalledOnce());
 
-    await user.click(screen.getByRole("button", { name: "Load jobs" }));
+    await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
 
     expect((await screen.findAllByText(
       /returned with conflicting identity details/
