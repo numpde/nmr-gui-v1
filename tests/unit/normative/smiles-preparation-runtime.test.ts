@@ -43,13 +43,19 @@ describe("SMILES preparation Worker lifecycle", () => {
     FakeWorker.latest.respond({
       canonicalized: [{
         smiles: "CCO",
+        formula: "C2H6O",
         withStereo: "stereo",
         withoutStereo: "plain"
       }]
     });
 
     await expect(result).resolves.toEqual([
-      { smiles: "CCO", withStereo: "stereo", withoutStereo: "plain" }
+      {
+        smiles: "CCO",
+        formula: "C2H6O",
+        withStereo: "stereo",
+        withoutStereo: "plain"
+      }
     ]);
     expect(FakeWorker.latest.postMessage).toHaveBeenCalledWith({
       candidates: ["CCO"]
@@ -70,7 +76,12 @@ describe("SMILES preparation Worker lifecycle", () => {
   it("rejects an empty canonical value without leaving the Worker running", async () => {
     const result = prepareSmiles(["CCO"], new AbortController().signal);
     FakeWorker.latest.respond({
-      canonicalized: [{ smiles: "", withStereo: "stereo", withoutStereo: "plain" }]
+      canonicalized: [{
+        smiles: "",
+        formula: "C2H6O",
+        withStereo: "stereo",
+        withoutStereo: "plain"
+      }]
     });
 
     await expect(result).rejects.toThrow("returned invalid data");
