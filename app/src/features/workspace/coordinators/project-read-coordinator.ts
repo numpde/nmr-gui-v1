@@ -1,3 +1,9 @@
+/**
+ * Runs signed Project-directory reads without owning Project selection
+ * transitions. The Project controller owns exact attempt admission and
+ * settlement; composition applies the resulting selection change.
+ */
+
 import type { ApiClient } from "../../../api/client";
 import { PROJECT_LIST_MAX_ITEMS } from "../../../api/contract";
 import {
@@ -13,10 +19,15 @@ import {
   bodylessRequestRenderSecrets,
   paginationRenderSecrets
 } from "../developer-request-secrets";
-import { discoveryFailureFromResult } from "../discovery-failure";
+import {
+  discoveryFailureFromResult,
+  type DiscoveryAttemptFailure
+} from "../discovery-failure";
 import { refreshTarget } from "../page-target";
 import type {
   ProjectDirectoryController,
+  ProjectDirectoryReadAttempt,
+  ProjectDirectoryReadSettlement,
   ProjectDirectorySelectionChange
 } from "../project-directory-controller";
 import {
@@ -34,13 +45,17 @@ type ProjectListRunner = (
   request: SignedProjectListRequest
 ) => Promise<ProjectListResult>;
 type ProjectListRequestRun = SignedRequestRun<"project-list">;
+type ProjectReadCompletion =
+  | Extract<ProjectListResult, { status: "success" }>
+  | DiscoveryAttemptFailure;
 
-/** Owns Project discovery reads while leaving Project transitions in composition. */
+/** Synchronous commands for refreshing or continuing Project discovery. */
 export type ProjectReadCoordinator = Readonly<{
   refresh: () => void;
   continue: () => void;
 }>;
 
+/** Exact capabilities for discovery with one composition-owned selection callback. */
 export type ProjectReadCoordinatorPorts = Readonly<{
   controller: Pick<
     ProjectDirectoryController,
@@ -70,10 +85,37 @@ export type ProjectReadCoordinatorPorts = Readonly<{
   applyProjectSelection: (change: ProjectDirectorySelectionChange) => void;
 }>;
 
+/**
+ * Creates inert commands that admit controller state before allocating a
+ * signed request. Request execution starts asynchronously after admission.
+ */
 export function createProjectReadCoordinator(
   ports: ProjectReadCoordinatorPorts
 ): ProjectReadCoordinator {
-  function readTarget(target: ProjectReadTarget): void {
+  /** Settle one exact attempt before the request runtime can finalize evidence. */
+  function settleProjectRead(
+    attempt: ProjectDirectoryReadAttempt,
+    result: ProjectReadCompletion,
+    lostAttemptMessage: string
+  ): ProjectDirectoryReadSettlement {
+    const settlement = ports.controller.completeRead(attempt, result, {
+      // Mutation state may change while the request is in flight, so automatic
+      // Project selection must use current authority rather than admission-time state.
+      allowAutomaticSelectionChange: ports.projectSelectionChangeAllowed()
+    });
+    if (settlement === undefined) throw new Error(lostAttemptMessage);
+
+    // Applying the selection can execute a context transition. Keep that
+    // consequence ahead of the request runtime's developer-evidence settlement.
+    ports.applyProjectSelection(settlement.selection);
+    return settlement;
+  }
+
+  /**
+   * Admit and start one ordinary Project-list read. Missing signing authority
+   * or rejected semantic admission produces no request.
+   */
+  function startProjectListRead(target: ProjectReadTarget): void {
     const credential = ports.readCredential();
     const scope = ports.readCurrentCredentialScope();
     const apiClient = ports.readApiClient();
@@ -111,20 +153,13 @@ export function createProjectReadCoordinator(
         signal
       }),
       accept: (result, evidenceSecrets) => {
-        const settlement = ports.controller.completeRead(
+        const settlement = settleProjectRead(
           attempt,
           result.status === "success"
             ? result
             : discoveryFailureFromResult(result, evidenceSecrets),
-          {
-            allowAutomaticSelectionChange:
-              ports.projectSelectionChangeAllowed()
-          }
+          "Project-list settlement lost its active read attempt."
         );
-        if (settlement === undefined) {
-          throw new Error("Project-list settlement lost its active read attempt.");
-        }
-        ports.applyProjectSelection(settlement.selection);
         return developerSnapshotFromReadUpdate(
           result,
           settlement.rejection,
@@ -132,7 +167,7 @@ export function createProjectReadCoordinator(
         );
       },
       fail: (phase) => {
-        const settlement = ports.controller.completeRead(
+        settleProjectRead(
           attempt,
           {
             status: "invalid",
@@ -140,15 +175,8 @@ export function createProjectReadCoordinator(
               ? "Project list could not be signed."
               : "Project list could not be loaded."
           },
-          {
-            allowAutomaticSelectionChange:
-              ports.projectSelectionChangeAllowed()
-          }
+          "Project-list failure lost its active read attempt."
         );
-        if (settlement === undefined) {
-          throw new Error("Project-list failure lost its active read attempt.");
-        }
-        ports.applyProjectSelection(settlement.selection);
       }
     });
   }
@@ -156,13 +184,13 @@ export function createProjectReadCoordinator(
   function refresh(): void {
     if (!ports.projectSelectionChangeAllowed()) return;
     const scope = ports.readCurrentCredentialScope();
-    if (scope !== undefined) readTarget(refreshTarget(scope));
+    if (scope !== undefined) startProjectListRead(refreshTarget(scope));
   }
 
   function continueList(): void {
     if (!ports.projectSelectionChangeAllowed()) return;
     const target = projectPageTarget(ports.readProjectDiscovery());
-    if (target !== undefined) readTarget(target);
+    if (target !== undefined) startProjectListRead(target);
   }
 
   return Object.freeze({ refresh, continue: continueList });
