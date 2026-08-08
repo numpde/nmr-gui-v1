@@ -243,17 +243,19 @@ describe("NMR workspace credential and signed workflows", () => {
     const user = userEvent.setup();
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} />);
 
-  await enterReadyCredential(user);
+    await enterReadyCredential(user);
 
-  const jobList = screen.getByRole("region", { name: "Job list" });
-  const selectedJob = screen.getByRole("region", { name: "Selected Job" });
-  const status = within(jobList).getByText(
-    "No project selected."
-  );
+    const jobList = screen.getByRole("region", { name: "Job list" });
+    const selectedJob = screen.getByRole("region", { name: "Selected Job" });
     const listJobs = within(jobList).getByRole("button", { name: "Load jobs" });
     expect((listJobs as HTMLButtonElement).disabled).toBe(false);
     expect(listJobs.getAttribute("aria-disabled")).toBe("true");
-    expect(listJobs.getAttribute("aria-describedby")).toBe(status.id);
+    const descriptionId = listJobs.getAttribute("aria-describedby");
+    expect(descriptionId).not.toBeNull();
+    const descriptions = Array.from(document.querySelectorAll("[id]"))
+      .filter((element) => element.id === descriptionId);
+    expect(descriptions).toHaveLength(1);
+    expect(descriptions[0]?.textContent).toContain("No project selected.");
     expect(within(selectedJob).getByText("No job selected.")).toBeTruthy();
     expect(within(selectedJob).queryByRole("region", {
       name: "Selected Analysis providers"
