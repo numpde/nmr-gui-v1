@@ -23,8 +23,8 @@ describe("JobProviderSelectionPanel", () => {
       uncertainty: null
     }} actions={actions()} />);
 
-    const heading = screen.getByRole("heading", { name: "Selected providers" });
-    expect(heading.parentElement?.contains(screen.getByText("Provider (provider:one)"))).toBe(true);
+    const label = screen.getByText("Selected providers");
+    expect(label.parentElement?.contains(screen.getByText("Provider (provider:one)"))).toBe(true);
   });
 
   it("decodes provider checkbox events into branded refs", async () => {
