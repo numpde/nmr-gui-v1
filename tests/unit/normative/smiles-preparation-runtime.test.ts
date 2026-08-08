@@ -88,6 +88,24 @@ describe("SMILES preparation Worker lifecycle", () => {
     expect(FakeWorker.latest.terminate).toHaveBeenCalledOnce();
   });
 
+  it("rejects a response that loses candidate positions", async () => {
+    const result = prepareSmiles(
+      ["CCO", "CCN"],
+      new AbortController().signal
+    );
+    FakeWorker.latest.respond({
+      canonicalized: [{
+        smiles: "CCO",
+        formula: "C2H6O",
+        withStereo: "ethanol",
+        withoutStereo: "ethanol"
+      }]
+    });
+
+    await expect(result).rejects.toThrow("returned invalid data");
+    expect(FakeWorker.latest.terminate).toHaveBeenCalledOnce();
+  });
+
   it("terminates preparation at its finite deadline", async () => {
     vi.useFakeTimers();
     const result = prepareSmiles(["CCO"], new AbortController().signal);
