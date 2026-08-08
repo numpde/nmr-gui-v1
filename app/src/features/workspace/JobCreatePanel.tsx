@@ -197,7 +197,7 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
             Create job
           </AdmittedButton>
         )}
-        {mode.kind === "unconfirmed" || mode.statusMessage === undefined
+        {mode.kind === "unconfirmed" || mode.kind === "committed" || mode.statusMessage === undefined
           ? null
           : (
               <span
