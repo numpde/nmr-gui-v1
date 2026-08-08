@@ -31,8 +31,6 @@ type CandidateGrouping = "none" | "stereo-identity" | "stereo-isomerism";
 
 type VisibleCandidateGroup = Readonly<{
   indexes: readonly number[];
-  stereoIdentityCount: number;
-  identityAvailable: boolean;
 }>;
 
 type PreparationState =
@@ -223,45 +221,42 @@ export function SmilesBrowserTools({
                 <p role="status">No candidates match molecular formula “{formulaFilter.trim()}”.</p>
               ) : (
                 <div className="smiles-candidate-list">
-                  {visibleCandidateGroups.map((group, groupIndex) => (
-                    <section
-                      className={activeCandidateGrouping === "none"
-                        ? "smiles-candidate-group"
-                        : "smiles-candidate-group smiles-candidate-group--merged"}
-                      aria-label={candidateGroupLabel(
-                        activeCandidateGrouping,
-                        groupIndex
-                      )}
-                      key={`${activeCandidateGrouping}:${group.indexes[0]}`}
-                    >
-                      {activeCandidateGrouping === "none" ? null : (
-                        <p className="smiles-candidate-group-summary">
-                          {candidateGroupSummary(activeCandidateGrouping, group)}
-                        </p>
-                      )}
-                      <ol className="smiles-candidate-group-items">
-                        {group.indexes.map((index) => {
-                          const smiles = candidates.values[index]!;
-                          const compared = currentPreparation?.status === "ready"
-                            ? currentPreparation.occurrences[index]
-                            : undefined;
-                          return (
-                            <SmilesCandidateOccurrence
-                              compared={compared}
-                              index={index}
-                              key={`${index}:${smiles}`}
-                              onSelect={() => setSelection({
-                                source: candidates,
-                                index
-                              })}
-                              selected={selectedIndex === index}
-                              smiles={smiles}
-                            />
-                          );
-                        })}
-                      </ol>
-                    </section>
-                  ))}
+                  {visibleCandidateGroups.map((group, groupIndex) => {
+                    return (
+                      <section
+                        className={activeCandidateGrouping === "none"
+                          ? "smiles-candidate-group"
+                          : "smiles-candidate-group smiles-candidate-group--merged"}
+                        aria-label={candidateGroupLabel(
+                          activeCandidateGrouping,
+                          groupIndex
+                        )}
+                        key={`${activeCandidateGrouping}:${group.indexes[0]}`}
+                        >
+                        <ol className="smiles-candidate-group-items">
+                          {group.indexes.map((index) => {
+                            const smiles = candidates.values[index]!;
+                            const compared = currentPreparation?.status === "ready"
+                              ? currentPreparation.occurrences[index]
+                              : undefined;
+                            return (
+                              <SmilesCandidateOccurrence
+                                compared={compared}
+                                index={index}
+                                key={`${index}:${smiles}`}
+                                onSelect={() => setSelection({
+                                  source: candidates,
+                                  index
+                                })}
+                                selected={selectedIndex === index}
+                                smiles={smiles}
+                              />
+                            );
+                          })}
+                        </ol>
+                      </section>
+                    );
+                  })}
                 </div>
               )}
               <div className="smiles-candidate-notes">
@@ -375,9 +370,7 @@ function groupVisibleCandidateIndexes(
 ): readonly VisibleCandidateGroup[] {
   if (grouping === "none" || occurrences === undefined) {
     return [{
-      indexes: visibleCandidateIndexes,
-      stereoIdentityCount: 0,
-      identityAvailable: false
+      indexes: visibleCandidateIndexes
     }];
   }
   const groups = new Map<string, number[]>();
@@ -397,17 +390,7 @@ function groupVisibleCandidateIndexes(
   }
   return [...groups.values()]
     .sort((left, right) => right.length - left.length)
-    .map((indexes) => {
-      const stereoIdentities = indexes.flatMap((index) => {
-        const canonicalized = occurrences[index]?.canonicalized;
-        return canonicalized === undefined ? [] : [canonicalized.withStereo];
-      });
-      return {
-        indexes,
-        stereoIdentityCount: new Set(stereoIdentities).size,
-        identityAvailable: stereoIdentities.length > 0
-      };
-    });
+    .map((indexes) => ({ indexes }));
 }
 
 function candidateGroupLabel(
@@ -419,23 +402,6 @@ function candidateGroupLabel(
     ? "Stereo identity"
     : "Stereo-isomerism";
   return `${subject} group ${groupIndex + 1}`;
-}
-
-function candidateGroupSummary(
-  grouping: Exclude<CandidateGrouping, "none">,
-  group: VisibleCandidateGroup
-): string {
-  const occurrences = `${group.indexes.length} ${
-    group.indexes.length === 1 ? "occurrence" : "occurrences"
-  }`;
-  if (!group.identityAvailable) return `Identity unavailable · ${occurrences}`;
-  if (grouping === "stereo-identity") {
-    return `Stereo identity · ${occurrences}`;
-  }
-  const stereoIdentities = `${group.stereoIdentityCount} ${
-    group.stereoIdentityCount === 1 ? "stereo identity" : "stereo identities"
-  }`;
-  return `Stereoisomer family · ${stereoIdentities} · ${occurrences}`;
 }
 
 function assignMoleculeColorIndexes(
