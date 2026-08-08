@@ -60,8 +60,7 @@ export type JobProviderSelectionEditorView =
   | Readonly<{
       kind: "preview";
       confirmation: "replace-all" | "clear-all";
-      currentText: string;
-      intendedText: string;
+      intendedProviders: readonly ProviderSelectionDisplayItem[];
     }>
   | Readonly<{ kind: "preparing"; message: "Preparing provider selection update." }>
   | Readonly<{ kind: "running"; message: "Updating provider selection." }>
@@ -116,15 +115,6 @@ function displayItems(
     providerRef,
     label: providerLabel(providerRef, providers.get(providerRef))
   })));
-}
-
-function providerSetText(
-  refs: readonly ProviderRef[],
-  providers: ReadonlyMap<ProviderRef, AnalysisProviderListItem>
-): string {
-  return refs.length === 0
-    ? "Empty provider set"
-    : refs.map((ref) => providerLabel(ref, providers.get(ref))).join(", ");
 }
 
 function sameRefs(left: readonly ProviderRef[], right: readonly ProviderRef[]) {
@@ -272,8 +262,7 @@ export function jobProviderSelectionPanelModel(
         editor = freeze({
           kind: "preview",
           confirmation,
-          currentText: providerSetText(workflow.currentProviderRefs, providers),
-          intendedText: providerSetText(workflow.intendedProviderRefs, providers)
+          intendedProviders: displayItems(workflow.intendedProviderRefs, providers)
         });
         break;
       case "preparing":

@@ -121,10 +121,10 @@ function ProviderEditor({
     case "preview":
       return <section className="provider-selection-workflow" aria-label="Provider selection confirmation">
         <h4>Review provider selection</h4>
-        <div className="provider-selection-comparison"><PreviewFacts facts={[
-          { label: "Current", value: editor.currentText },
-          { label: "Intended", value: editor.intendedText }
-        ]} /></div>
+        <div className="provider-selection-review">
+          <h5>Intended selection</h5>
+          <ProviderList providers={editor.intendedProviders} />
+        </div>
         <div className="workflow-actions">
           <button type="button" className="primary-button" onClick={actions.onConfirm}>{editor.confirmation === "clear-all" ? "Confirm no providers" : "Confirm changes"}</button>
           <button type="button" className="secondary-button" onClick={actions.onCancelEdit}>Back to editing</button>
@@ -141,6 +141,18 @@ function ProviderEditor({
     case "observed":
       return <div className="provider-selection-workflow"><p role={editor.kind === "rejected" ? "alert" : "status"}>{editor.message}</p></div>;
   }
+}
+
+function ProviderList({
+  providers
+}: {
+  providers: readonly { providerRef: ProviderRef; label: string }[];
+}) {
+  return providers.length === 0
+    ? <p>No providers selected.</p>
+    : <ul className="provider-directory-list">
+      {providers.map((provider) => <li key={provider.providerRef}>{provider.label}</li>)}
+    </ul>;
 }
 
 function CurrentProviderSelection({
@@ -165,11 +177,7 @@ function CurrentProviderSelection({
       ? <p>Load the provider selection to view the current providers.</p>
       : currentSelection.length === 0
         ? <p>No providers selected.</p>
-        : <div className="provider-selection-list">
-          <ul className="provider-directory-list">
-            {currentSelection.map((provider) => <li key={provider.providerRef}>{provider.label}</li>)}
-          </ul>
-        </div>}
+        : <ProviderList providers={currentSelection} />}
   </section>;
 }
 
