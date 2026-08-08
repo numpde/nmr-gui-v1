@@ -84,7 +84,6 @@ export type JobCreateCommittedResultView = Readonly<{
 
 export type JobCreateCommittedView = Readonly<{
   kind: "committed";
-  statusMessage: string;
   openCreatedJobAllowed: boolean;
   result: JobCreateCommittedResultView;
 }>;
@@ -227,7 +226,6 @@ function projectMode({
     case "committed":
       return Object.freeze({
         kind: "committed",
-        statusMessage: jobCreateMessage(workflow),
         openCreatedJobAllowed: currentProjectRef === workflow.response.projectRef,
         result: Object.freeze({
           replayed: workflow.response.replayed,

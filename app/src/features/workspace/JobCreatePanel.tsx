@@ -41,6 +41,9 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
   const focusStatus =
     (mode.kind === "unconfirmed" || mode.kind === "rejected") &&
     mode.focusStatus;
+  const statusMessage = mode.kind === "committed" || mode.kind === "unconfirmed"
+    ? undefined
+    : mode.statusMessage;
 
   useEffect(() => {
     const previous = previousTag.current;
@@ -190,14 +193,14 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
             ref={nextActionRef}
             onClick={actions.onSubmit}
             blocked={mode.start.status === "blocked"}
-            aria-describedby={mode.statusMessage === undefined
+            aria-describedby={statusMessage === undefined
               ? undefined
               : "job-create-admission-status"}
           >
             Create job
           </AdmittedButton>
         )}
-        {mode.kind === "unconfirmed" || mode.kind === "committed" || mode.statusMessage === undefined
+        {statusMessage === undefined
           ? null
           : (
               <span
@@ -210,7 +213,7 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
                   ? -1
                   : undefined}
               >
-                {mode.statusMessage}
+                {statusMessage}
               </span>
             )}
       </div>
