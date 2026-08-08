@@ -3894,8 +3894,9 @@ describe("NMR workspace credential and signed workflows", () => {
       expect(
         (screen.getByLabelText("Analysis kind") as HTMLSelectElement).value
       ).toBe("nmr");
-      expect((screen.getByLabelText(/job:first/) as HTMLInputElement).checked)
-        .toBe(true);
+      expect((getJobListRadio("job:first") as HTMLInputElement).checked).toBe(
+        true
+      );
     });
     expect(runAnalysisKindList).toHaveBeenCalledOnce();
     expect(runJobList).toHaveBeenCalledOnce();
