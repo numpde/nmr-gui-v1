@@ -4135,12 +4135,13 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await selectProjectScope(user);
 
-    const selected = await screen.findByLabelText(/job:first/);
-    await user.click(selected);
+    await user.click(await findJobListRadio("job:first"));
 
     const details = screen.getByRole("region", { name: "Selected Job details" });
-    expect(selected.getAttribute("aria-controls")).toBe(details.id);
-    expect(within(details).getByText("job:first")).toBeTruthy();
+    expect(getJobListRadio("job:first").getAttribute("aria-controls")).toBe(
+      details.id
+    );
+    expect(within(details).getByLabelText("job:first")).toBeTruthy();
     const selectedDescription = within(details).getByLabelText(
       "Human description"
     ) as HTMLTextAreaElement;
@@ -4176,8 +4177,9 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(within(details).getByText("nmr")).toBeTruthy();
     expect(within(details).getByText("principal:one")).toBeTruthy();
     expect(within(details).getByText("operation:job:first")).toBeTruthy();
-    expect(within(details).getByText(item.requestFingerprint)).toBeTruthy();
-    expect(within(details).getByText(item.specificationFingerprint)).toBeTruthy();
+    expect(within(details).getByLabelText(item.requestFingerprint)).toBeTruthy();
+    expect(within(details).getByLabelText(item.specificationFingerprint))
+      .toBeTruthy();
   });
 
   it("keeps selected Job facts visible while analysis input is retried", async () => {
@@ -4218,12 +4220,15 @@ describe("NMR workspace credential and signed workflows", () => {
     });
     expect(await within(details).findByText("Job-read request failed."))
       .toBeTruthy();
-    expect(within(details).getByText("job:first")).toBeTruthy();
+    expect(within(details).getByLabelText("job:first")).toBeTruthy();
     await user.click(within(details).getByRole("button", {
       name: "Try loading analysis input again"
     }));
 
-    expect((await within(details).findByLabelText(
+    const retriedDetails = await screen.findByRole("region", {
+      name: "Selected Job details"
+    });
+    expect((await within(retriedDetails).findByLabelText(
       "Selected Job analysis input"
     ) as HTMLTextAreaElement).value).toBe(specification);
     expect(runJobRead).toHaveBeenCalledTimes(2);
@@ -4280,10 +4285,13 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(await within(details).findByText(
       "The API returned details for a different Job."
     )).toBeTruthy();
-    expect(within(details).getByText("job:first")).toBeTruthy();
-    expect(within(details).queryByLabelText("Selected Job analysis input"))
+    const rejectedDetails = screen.getByRole("region", {
+      name: "Selected Job details"
+    });
+    expect(within(rejectedDetails).getByLabelText("job:first")).toBeTruthy();
+    expect(within(rejectedDetails).queryByLabelText("Selected Job analysis input"))
       .toBeNull();
-    expect(within(details).getByRole("button", {
+    expect(within(rejectedDetails).getByRole("button", {
       name: "Try loading analysis input again"
     })).toBeTruthy();
     const developerDetails = developerRequestSnapshots().find(
@@ -4421,10 +4429,10 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     await waitFor(() => expect(runJobRead).toHaveBeenCalledTimes(1));
     expect(screen.getByText("Loading analysis input.")).toBeTruthy();
-    await user.click(screen.getByLabelText(/job:second/));
+    await user.click(getJobListRadio("job:second"));
 
     expect(firstSignal?.aborted).toBe(true);
     expect((await screen.findByLabelText(
@@ -4487,7 +4495,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     await waitFor(() => expect(runJobRead).toHaveBeenCalledOnce());
 
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
