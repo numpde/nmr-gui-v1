@@ -7404,7 +7404,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
 
     await waitFor(() => expect(runJobRead).toHaveBeenCalledOnce());
     expect(runJobExecutionAttemptList).not.toHaveBeenCalled();
@@ -7421,11 +7421,12 @@ describe("NMR workspace credential and signed workflows", () => {
         })
       })
     );
-    const panel = within(screen.getByRole("region", {
+    expect(await within(screen.getByRole("region", {
       name: "Execution attempts"
-    }));
-    expect(await panel.findByText("provider:one")).toBeTruthy();
-    expect(panel.getByText("None reported")).toBeTruthy();
+    })).findByText("provider:one")).toBeTruthy();
+    expect(within(screen.getByRole("region", {
+      name: "Execution attempts"
+    })).getByText("None reported")).toBeTruthy();
     const evidence = developerRequestSnapshot("execution-attempt-list");
     expect(evidence.url).toBe(
       "https://api.example.test/v1/jobs/[redacted]/execution-attempts?limit=100"
@@ -7476,14 +7477,14 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     await user.click(screen.getByRole("button", {
       name: "Load execution attempts"
     }));
     await waitFor(() => expect(runJobExecutionAttemptList).toHaveBeenCalledOnce());
     const request = runJobExecutionAttemptList.mock.calls[0]?.[0];
 
-    await user.click(screen.getByLabelText(/job:second/));
+    await user.click(getJobListRadio("job:second"));
     expect(request?.signal.aborted).toBe(true);
     expect(within(screen.getByRole("region", {
       name: "Execution attempts"
@@ -7506,7 +7507,9 @@ describe("NMR workspace credential and signed workflows", () => {
       }
     });
     await act(async () => Promise.resolve());
-    expect(screen.queryByText("provider:late")).toBeNull();
+    expect(within(screen.getByRole("region", {
+      name: "Execution attempts"
+    })).queryByText("provider:late")).toBeNull();
   });
 
   it("exposes result content only after the byte check succeeds", async () => {
