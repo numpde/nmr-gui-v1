@@ -6925,7 +6925,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", {
       name: /Confirm cancellation for job:first/
@@ -6982,7 +6982,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", { name: /Confirm cancellation for job:first/ }));
 
@@ -7048,7 +7048,7 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<OriginChangeHarness />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", {
       name: /Confirm cancellation for job:first/
@@ -7102,14 +7102,14 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", {
       name: /Confirm cancellation for job:first/
     }));
     await screen.findByRole("button", { name: "Cancel preparation" });
 
-    await user.click(screen.getByLabelText(/job:second/));
+    await user.click(getJobListRadio("job:second"));
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
     await act(async () => {
       releaseCancellationSigning();
@@ -7145,7 +7145,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", { name: /Confirm cancellation for job:first/ }));
     await user.click(await screen.findByRole("button", { name: "Stop waiting" }));
@@ -7170,12 +7170,12 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     const confirm = screen.getByRole("button", {
       name: /Confirm cancellation for job:first/
     });
-    const secondJob = screen.getByLabelText(/job:second/);
+    const secondJob = getJobListRadio("job:second");
     confirm.addEventListener("click", () => {
       fireEvent.click(secondJob);
     }, { capture: true, once: true });
@@ -7211,7 +7211,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", { name: /Confirm cancellation for job:first/ }));
 
@@ -7226,7 +7226,7 @@ describe("NMR workspace credential and signed workflows", () => {
         .value
     ).toContain('"contractIssues": [\n      "cache-control"');
 
-    await user.click(screen.getByLabelText(/job:second/));
+    await user.click(getJobListRadio("job:second"));
     expect(screen.queryByRole("region", {
       name: "Cancellation attempt"
     })).toBeNull();
@@ -7254,12 +7254,12 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", { name: /Confirm cancellation for job:first/ }));
     await waitFor(() => expect(runJobCancellation).toHaveBeenCalledOnce());
-    await user.click(screen.getByLabelText(/job:second/));
-    const secondSelection = screen.getByLabelText(/job:second/);
+    await user.click(getJobListRadio("job:second"));
+    const secondSelection = getJobListRadio("job:second");
     resolveCancellation({
       status: "committed",
       httpStatus: 200,
@@ -7267,7 +7267,9 @@ describe("NMR workspace credential and signed workflows", () => {
     });
 
     expect(document.activeElement).toBe(secondSelection);
-    expect((screen.getByLabelText(/job:second/) as HTMLInputElement).checked).toBe(true);
+    expect((getJobListRadio("job:second") as HTMLInputElement).checked).toBe(
+      true
+    );
     const lifecycle = screen.getByRole("region", {
       name: "Selected Job actions"
     });
@@ -7279,7 +7281,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(lifecycle.textContent).not.toContain(
       "Resolve the cancellation for job:first"
     );
-    const firstRow = screen.getByLabelText(/job:first/).closest("label");
+    const firstRow = getJobListRadio("job:first").closest("label");
     expect(firstRow?.textContent).toContain("Cancelled");
   });
 
@@ -7339,8 +7341,8 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await within(screen.getByRole("region", { name: "Job list" }))
       .findByText(/Conflicting Job metadata/);
-    expect(screen.getByLabelText(/job:first/)).toBeTruthy();
-    expect(screen.queryByLabelText(/job:second/)).toBeNull();
+    expect(getJobListRadio("job:first")).toBeTruthy();
+    expect(queryJobListRadio("job:second")).toBeNull();
   });
 
   it("reads execution attempts only after the explicit operator action", async () => {
