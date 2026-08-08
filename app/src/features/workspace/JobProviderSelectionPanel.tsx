@@ -121,10 +121,7 @@ function ProviderEditor({
     case "preview":
       return <section className="provider-selection-workflow" aria-label="Provider selection confirmation">
         <h4>Review provider selection</h4>
-        <div className="provider-selection-review">
-          <h5>Intended selection</h5>
-          <ProviderList providers={editor.intendedProviders} />
-        </div>
+        <ProviderList providers={editor.intendedProviders} />
         <div className="workflow-actions">
           <button type="button" className="primary-button" onClick={actions.onConfirm}>{editor.confirmation === "clear-all" ? "Confirm no providers" : "Confirm changes"}</button>
           <button type="button" className="secondary-button" onClick={actions.onCancelEdit}>Back to editing</button>

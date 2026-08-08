@@ -83,7 +83,7 @@ describe("JobProviderSelectionPanel", () => {
 
     const review = screen.getByRole("region", { name: "Provider selection confirmation" });
     expect(review.querySelectorAll(".provider-directory-list")).toHaveLength(0);
-    expect(screen.getByRole("heading", { name: "Intended selection" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Intended selection" })).toBeNull();
     expect(review.textContent).toContain("No providers selected.");
     expect(review.textContent).not.toContain("Empty provider set");
   });
