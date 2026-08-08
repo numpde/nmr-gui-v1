@@ -27,7 +27,25 @@ type VisibleMoleculeSummary = Readonly<{
   unparsedCandidateCount: number;
 }>;
 
-type CandidateGrouping = "none" | "stereo-identity" | "stereo-isomerism";
+const CANDIDATE_GROUPINGS = {
+  none: {
+    optionLabel: "No group",
+    groupLabel: undefined,
+    identityKey: undefined
+  },
+  "stereo-identity": {
+    optionLabel: "By stereo identity",
+    groupLabel: "Stereo identity",
+    identityKey: "withStereo"
+  },
+  "stereo-isomerism": {
+    optionLabel: "By stereo-isomerism",
+    groupLabel: "Stereo-isomerism",
+    identityKey: "withoutStereo"
+  }
+} as const;
+
+type CandidateGrouping = keyof typeof CANDIDATE_GROUPINGS;
 
 type VisibleCandidateGroup = Readonly<{
   indexes: readonly number[];
@@ -66,18 +84,17 @@ export function SmilesBrowserTools({
   const [candidateGrouping, setCandidateGrouping] =
     useState<CandidateGrouping>("stereo-isomerism");
   const [preparation, setPreparation] = useState<PreparationState>();
-  const formulaQuery = formulaFilter;
   const currentPreparation = preparation?.source === candidates
     ? preparation
     : undefined;
   const visibleCandidateIndexes = candidates === undefined
     ? []
     : candidates.values.flatMap((_, index) => {
-        if (formulaQuery === "" || currentPreparation?.status !== "ready") {
+        if (formulaFilter === "" || currentPreparation?.status !== "ready") {
           return [index];
         }
         const formula = currentPreparation.occurrences[index]?.canonicalized?.formula;
-        return formula !== undefined && matchesMolecularFormulaFilter(formula, formulaQuery)
+        return formula !== undefined && matchesMolecularFormulaFilter(formula, formulaFilter)
           ? [index]
           : [];
       });
@@ -211,9 +228,13 @@ export function SmilesBrowserTools({
                       event.currentTarget.value as CandidateGrouping
                     )}
                   >
-                    <option value="none">No group</option>
-                    <option value="stereo-identity">By stereo identity</option>
-                    <option value="stereo-isomerism">By stereo-isomerism</option>
+                    {Object.entries(CANDIDATE_GROUPINGS).map(
+                      ([value, definition]) => (
+                        <option value={value} key={value}>
+                          {definition.optionLabel}
+                        </option>
+                      )
+                    )}
                   </select>
                 </label>
               </div>
@@ -221,40 +242,38 @@ export function SmilesBrowserTools({
                 <p role="status">No candidates match molecular formula “{formulaFilter.trim()}”.</p>
               ) : (
                 <div className="smiles-candidate-list">
-                  {visibleCandidateGroups.map((group, groupIndex) => {
-                    return (
-                      <section
-                        className="smiles-candidate-group"
-                        aria-label={candidateGroupLabel(
-                          activeCandidateGrouping,
-                          groupIndex
-                        )}
-                        key={group.indexes[0]}
-                        >
-                        <ol className="smiles-candidate-group-items">
-                          {group.indexes.map((index) => {
-                            const smiles = candidates.values[index]!;
-                            const compared = currentPreparation?.status === "ready"
-                              ? currentPreparation.occurrences[index]
-                              : undefined;
-                            return (
-                              <SmilesCandidateOccurrence
-                                compared={compared}
-                                index={index}
-                                key={`${index}:${smiles}`}
-                                onSelect={() => setSelection({
-                                  source: candidates,
-                                  index
-                                })}
-                                selected={selectedIndex === index}
-                                smiles={smiles}
-                              />
-                            );
-                          })}
-                        </ol>
-                      </section>
-                    );
-                  })}
+                  {visibleCandidateGroups.map((group, groupIndex) => (
+                    <section
+                      className="smiles-candidate-group"
+                      aria-label={candidateGroupLabel(
+                        activeCandidateGrouping,
+                        groupIndex
+                      )}
+                      key={group.indexes[0]}
+                    >
+                      <ol className="smiles-candidate-group-items">
+                        {group.indexes.map((index) => {
+                          const smiles = candidates.values[index]!;
+                          const compared = currentPreparation?.status === "ready"
+                            ? currentPreparation.occurrences[index]
+                            : undefined;
+                          return (
+                            <SmilesCandidateOccurrence
+                              compared={compared}
+                              index={index}
+                              key={`${index}:${smiles}`}
+                              onSelect={() => setSelection({
+                                source: candidates,
+                                index
+                              })}
+                              selected={selectedIndex === index}
+                              smiles={smiles}
+                            />
+                          );
+                        })}
+                      </ol>
+                    </section>
+                  ))}
                 </div>
               )}
               <div className="smiles-candidate-notes">
@@ -366,7 +385,8 @@ function groupVisibleCandidateIndexes(
   occurrences: readonly PreparedSmilesOccurrence[] | undefined,
   grouping: CandidateGrouping
 ): readonly VisibleCandidateGroup[] {
-  if (grouping === "none" || occurrences === undefined) {
+  const definition = CANDIDATE_GROUPINGS[grouping];
+  if (definition.identityKey === undefined || occurrences === undefined) {
     return [{
       indexes: visibleCandidateIndexes
     }];
@@ -376,9 +396,7 @@ function groupVisibleCandidateIndexes(
     const canonicalized = occurrences[index]?.canonicalized;
     const identity = canonicalized === undefined
       ? `unparsed:${index}`
-      : grouping === "stereo-identity"
-        ? canonicalized.withStereo
-        : canonicalized.withoutStereo;
+      : canonicalized[definition.identityKey];
     const group = groups.get(identity);
     if (group === undefined) {
       groups.set(identity, [index]);
@@ -395,11 +413,10 @@ function candidateGroupLabel(
   grouping: CandidateGrouping,
   groupIndex: number
 ): string | undefined {
-  if (grouping === "none") return undefined;
-  const subject = grouping === "stereo-identity"
-    ? "Stereo identity"
-    : "Stereo-isomerism";
-  return `${subject} group ${groupIndex + 1}`;
+  const groupLabel = CANDIDATE_GROUPINGS[grouping].groupLabel;
+  return groupLabel === undefined
+    ? undefined
+    : `${groupLabel} group ${groupIndex + 1}`;
 }
 
 function assignMoleculeColorIndexes(
