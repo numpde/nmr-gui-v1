@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { PreviewFacts } from "./PreviewFacts";
 import {
   formatTimestampForDisplay,
@@ -72,7 +73,7 @@ function JobDescriptionRecoveryPanel({
       <h3>Description update recovery</h3>
       <p role="status">{view.message}</p>
       <PreviewFacts facts={[
-        { label: "Job", value: view.jobRef },
+        { label: "Job", value: <OpaqueIdentifier value={view.jobRef} label="Job reference" /> },
         { label: "Project", value: view.projectRef },
         { label: "Principal", value: view.actorRef },
         { label: "API origin", value: view.apiOrigin }
@@ -267,7 +268,10 @@ function SelectedJobDescriptionEditor({
       </div>
       <SpecificationView selected={selected} onRead={actions.onReadSpecification} />
       <PreviewFacts facts={[
-        { label: "Reference", value: selected.facts.jobRef },
+        {
+          label: "Reference",
+          value: <OpaqueIdentifier value={selected.facts.jobRef} label="Job reference" />
+        },
         { label: "State", value: selected.facts.state },
         {
           label: "Created",
@@ -281,10 +285,13 @@ function SelectedJobDescriptionEditor({
         { label: "Analysis kind", value: selected.facts.analysisKindRef },
         { label: "Submitter", value: selected.facts.submitterRef },
         { label: "Operation", value: selected.facts.operationRef },
-        { label: "Request fingerprint", value: selected.facts.requestFingerprint },
+        {
+          label: "Request fingerprint",
+          value: <OpaqueIdentifier value={selected.facts.requestFingerprint} label="request fingerprint" />
+        },
         {
           label: "Specification fingerprint",
-          value: selected.facts.specificationFingerprint
+          value: <OpaqueIdentifier value={selected.facts.specificationFingerprint} label="specification fingerprint" />
         }
       ]} />
     </section>

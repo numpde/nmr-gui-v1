@@ -52,16 +52,21 @@ export function AnalysisResultsPanel({
   }, [model.resultRead.kind]);
 
   const scopeMessage = model.context.kind === "identity-conflict"
-    ? <>Results are unavailable because identity details conflict for <strong>{model.context.jobRef}</strong>.</>
+    ? <p id="analysis-results-scope-status">Results are unavailable because identity details conflict for <strong>{model.context.jobRef}</strong>.</p>
     : model.context.kind === "no-job"
-      ? "No job selected."
-      : model.context.jobRef;
+      ? <p id="analysis-results-scope-status">No job selected.</p>
+      : <PreviewFacts facts={[{
+        label: "Job",
+        value: <OpaqueIdentifier value={model.context.jobRef} label="Job reference" />
+      }]} />;
   return (
     <section className="workspace-panel" aria-label="Analysis results">
       <div className="analysis-results-heading">
         <div>
           <h3>Results</h3>
-          <p id="analysis-results-scope-status">{scopeMessage}</p>
+          <div id={model.context.kind === "job"
+            ? "analysis-results-scope-status"
+            : undefined}>{scopeMessage}</div>
         </div>
         <AdmittedButton
           className="secondary-button"

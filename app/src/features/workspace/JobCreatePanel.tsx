@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 
 import { AdmittedButton } from "../../ui/AdmittedButton";
+import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { useFocusOwnership } from "../focus-ownership";
 import { JobCreateUnconfirmedRecovery } from "./JobCreateUnconfirmedRecovery";
 import { PreviewFacts } from "./PreviewFacts";
@@ -235,7 +236,7 @@ function JobCreateResultView({ mode }: { mode: JobCreatePanelMode }) {
         { label: "Analysis kind", value: mode.result.analysisKindRef },
         {
           label: "Specification fingerprint",
-          value: mode.result.specificationFingerprint
+          value: <OpaqueIdentifier value={mode.result.specificationFingerprint} label="specification fingerprint" />
         }
       ]} />
     </div>
