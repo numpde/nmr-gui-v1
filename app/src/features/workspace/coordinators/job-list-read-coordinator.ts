@@ -24,8 +24,7 @@ import {
   type JobListState
 } from "../job-list-state";
 import {
-  jobListRefreshAdmission,
-  type JobListRefreshAdmission
+  jobListRefreshAdmission
 } from "../job-list-refresh-admission";
 import {
   sameProjectRequestScope,
