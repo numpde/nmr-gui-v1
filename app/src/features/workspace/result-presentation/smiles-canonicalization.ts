@@ -2,7 +2,7 @@ import { CanonizerUtil, Molecule } from "openchemlib";
 
 export type CanonicalizedSmiles = Readonly<{
   smiles: string;
-  formula?: string;
+  formula: string;
   withStereo: string;
   withoutStereo: string;
 }>;
