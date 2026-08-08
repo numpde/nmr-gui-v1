@@ -705,13 +705,13 @@ describe("AnalysisResultsPanel", () => {
     const resultContent = screen.getByRole("region", { name: "Result content" });
     const postprocessing = screen.getByRole("region", { name: "Browser tools" });
     expect(resultContent.contains(postprocessing)).toBe(false);
-    const first = screen.getByRole("button", { name: "1. C1=CC=CC=C1" });
-    const second = screen.getByRole("button", { name: "2. N#CCCC" });
     expect(screen.getAllByRole("button", { name: /Copy SMILES candidate/ }))
       .toHaveLength(3);
     const third = await screen.findByRole("button", {
       name: /3\. C1=CC=CC=C1 Browser-parser match, with stereochemistry: #1/
     });
+    const first = screen.getByRole("button", { name: "1. C1=CC=CC=C1" });
+    const second = screen.getByRole("button", { name: "2. N#CCCC" });
     expect(first.dataset.moleculeColor).toBe(third.dataset.moleculeColor);
     expect(second.dataset.moleculeColor).not.toBe(first.dataset.moleculeColor);
     expect(screen.getByText("Browser-parser match, with stereochemistry"))
@@ -966,7 +966,10 @@ describe("AnalysisResultsPanel", () => {
       name: /^[1-4]\. /
     }).map((button) => Number.parseInt(button.textContent ?? "", 10));
 
-    expect(occurrenceOrder()).toEqual([1, 2, 3, 4]);
+    expect((grouping as HTMLSelectElement).value).toBe("stereo-isomerism");
+    expect(occurrenceOrder()).toEqual([2, 3, 4, 1]);
+    expect(screen.getAllByRole("region", { name: /Stereo-isomerism group/ }))
+      .toHaveLength(2);
 
     await user.selectOptions(grouping, "stereo-identity");
     expect(occurrenceOrder()).toEqual([2, 3, 1, 4]);
