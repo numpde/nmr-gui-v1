@@ -91,8 +91,11 @@ function RenderedMoleculeStructure({
           ⓘ
         </span>
         {formula === undefined ? null : (
-          <span className="molecule-depiction-formula">
-            Formula: <code aria-label={`Molecular formula ${formula}`}>{formula}</code>
+          <span
+            className="molecule-depiction-formula"
+            title={`Molecular formula ${formula}`}
+          >
+            <ChemicalFormula formula={formula} />
           </span>
         )}
       </div>
@@ -124,4 +127,27 @@ function RenderedMoleculeStructure({
       ) : null}
     </section>
   );
+}
+
+export function ChemicalFormula({ formula }: { formula: string }) {
+  const parts: JSX.Element[] = [];
+  const atomPattern = /([A-Z][a-z]?)(\d*)/gu;
+  let cursor = 0;
+  let match: RegExpExecArray | null;
+  while ((match = atomPattern.exec(formula)) !== null) {
+    if (match.index > cursor) {
+      parts.push(<span key={`text-${cursor}`}>{formula.slice(cursor, match.index)}</span>);
+    }
+    parts.push(
+      <span key={`atom-${match.index}`}>
+        {match[1]}
+        {match[2] === "" ? null : <sub>{match[2]}</sub>}
+      </span>
+    );
+    cursor = match.index + match[0].length;
+  }
+  if (cursor < formula.length) {
+    parts.push(<span key={`text-${cursor}`}>{formula.slice(cursor)}</span>);
+  }
+  return <code aria-label={`Molecular formula ${formula}`}>{parts}</code>;
 }
