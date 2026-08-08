@@ -18,6 +18,7 @@ import { matchesMolecularFormulaFilter } from "./smiles-formula-filter";
 
 type PreparedSmilesOccurrence = Readonly<{
   canonicalized: CanonicalizedSmiles | undefined;
+  moleculeColorIndex: number | undefined;
   relations: EarlierSmilesRelations;
 }>;
 
@@ -39,6 +40,7 @@ const SAME_STRUCTURE_DESCRIPTION =
   "Browser-parser match, with stereochemistry";
 const SAME_WITHOUT_STEREO_DESCRIPTION =
   "Browser-parser match, ignoring stereochemistry";
+const MOLECULE_COLOR_COUNT = 8;
 
 export function SmilesBrowserTools({
   text
@@ -85,14 +87,18 @@ export function SmilesBrowserTools({
     currentPreparation?.status === "ready"
     ? currentPreparation.occurrences[selectedIndex]?.canonicalized
     : undefined;
-  const hasSameStructure = currentPreparation?.status === "ready" &&
-    currentPreparation.occurrences.some(
-      ({ relations }) => relations.sameStructure.length > 0
-    );
-  const hasSameWithoutStereo = currentPreparation?.status === "ready" &&
-    currentPreparation.occurrences.some(
-      ({ relations }) => relations.sameWithoutStereo.length > 0
-    );
+  const visibleOccurrences = currentPreparation?.status === "ready"
+    ? visibleCandidateIndexes.flatMap((index) => {
+        const occurrence = currentPreparation.occurrences[index];
+        return occurrence === undefined ? [] : [occurrence];
+      })
+    : [];
+  const hasSameStructure = visibleOccurrences.some(
+    ({ relations }) => relations.sameStructure.length > 0
+  );
+  const hasSameWithoutStereo = visibleOccurrences.some(
+    ({ relations }) => relations.sameWithoutStereo.length > 0
+  );
   const visibleMoleculeSummary = currentPreparation?.status === "ready"
     ? summarizeVisibleMolecules(
         visibleCandidateIndexes,
@@ -120,9 +126,11 @@ export function SmilesBrowserTools({
           controller.signal
         );
         if (!active) return;
+        const moleculeColorIndexes = assignMoleculeColorIndexes(canonicalized);
         const occurrences = relateEarlierSmiles(canonicalized).map(
           (relations, index) => Object.freeze({
             canonicalized: canonicalized[index],
+            moleculeColorIndex: moleculeColorIndexes[index],
             relations
           })
         );
@@ -191,6 +199,7 @@ export function SmilesBrowserTools({
                       <button
                         type="button"
                         className="smiles-candidate-select"
+                        data-molecule-color={compared?.moleculeColorIndex}
                         aria-label={candidateLabel(index + 1, smiles, compared)}
                         aria-pressed={selectedIndex === index}
                         onClick={() => setSelection({ source: candidates, index })}
@@ -275,6 +284,20 @@ export function SmilesBrowserTools({
       )}
     </section>
   );
+}
+
+function assignMoleculeColorIndexes(
+  canonicalized: readonly (CanonicalizedSmiles | undefined)[]
+): readonly (number | undefined)[] {
+  const colorByIdentity = new Map<string, number>();
+  return canonicalized.map((candidate) => {
+    if (candidate === undefined) return undefined;
+    const existing = colorByIdentity.get(candidate.withStereo);
+    if (existing !== undefined) return existing;
+    const assigned = colorByIdentity.size % MOLECULE_COLOR_COUNT;
+    colorByIdentity.set(candidate.withStereo, assigned);
+    return assigned;
+  });
 }
 
 function summarizeVisibleMolecules(

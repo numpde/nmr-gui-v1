@@ -39,6 +39,15 @@
   --color-text-muted:      #57616a;
   --color-surface-soft:    #f8fafb;
   --color-molecule-preview-bg: #f5f7fa;
+  --color-molecule-identity-1-bg: #d8e9f5;
+  --color-molecule-identity-2-bg: #dcecdf;
+  --color-molecule-identity-3-bg: #f2e5c7;
+  --color-molecule-identity-4-bg: #e9ddf1;
+  --color-molecule-identity-5-bg: #f2dcdf;
+  --color-molecule-identity-6-bg: #d7ebe8;
+  --color-molecule-identity-7-bg: #e8eccd;
+  --color-molecule-identity-8-bg: #f2dfd2;
+  --color-smiles-selection-br: #184b73;
   /* Button colours */
   --color-button-active-bg: #123f5e;
   --color-button-hover-bg: #eef2f3;
@@ -107,6 +116,15 @@
   --color-text-subtle: #b0b8bf;
   --color-text-soft: #8f989f;
   --color-molecule-preview-bg: #e8edf1;
+  --color-molecule-identity-1-bg: #263946;
+  --color-molecule-identity-2-bg: #293c32;
+  --color-molecule-identity-3-bg: #443b28;
+  --color-molecule-identity-4-bg: #3a3042;
+  --color-molecule-identity-5-bg: #432f2e;
+  --color-molecule-identity-6-bg: #273d3b;
+  --color-molecule-identity-7-bg: #373a28;
+  --color-molecule-identity-8-bg: #30363a;
+  --color-smiles-selection-br: #8ec9ff;
   --color-developer-panel-bg: #1d1d1d;
   --color-button-focus: #f4b942;
 }
