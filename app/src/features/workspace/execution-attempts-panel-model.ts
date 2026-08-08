@@ -20,6 +20,7 @@ export type ExecutionAttemptsHeaderView = Readonly<{
   actionLabel: "Load execution attempts" | "Refresh execution attempts";
   blocked: boolean;
   busy: boolean;
+  lastRefreshedAt: string | null;
 }>;
 
 export type ExecutionAttemptItemView = Readonly<{
@@ -153,7 +154,10 @@ export function executionAttemptsPanelModel(
       : "Refresh execution attempts" as const,
     blocked,
     busy: visibleState.status === "running" &&
-      visibleState.loadingCursor === undefined
+      visibleState.loadingCursor === undefined,
+    lastRefreshedAt: visibleState.status === "idle"
+      ? null
+      : visibleState.lastRefreshedAt ?? null
   });
   if (visibleState.status === "idle") {
     return freeze({ context, header, body: freeze({ kind: "idle" as const }) });

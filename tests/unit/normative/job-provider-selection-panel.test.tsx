@@ -16,6 +16,7 @@ describe("JobProviderSelectionPanel", () => {
     render(<JobProviderSelectionPanel model={{
       kind: "visible",
       context: { kind: "job", jobRef: "job:first" },
+      lastRefreshedAt: null,
       readAction: { label: "Refresh provider selection", state: "ready" },
       currentSelection: [{ providerRef: providerRef("provider:one"), label: "Provider (provider:one)" }],
       failureMessage: null,
@@ -28,10 +29,27 @@ describe("JobProviderSelectionPanel", () => {
     expect(screen.queryByText("No providers selected.")).toBeNull();
   });
 
+  it("shows when the current provider selection was refreshed", () => {
+    render(<JobProviderSelectionPanel model={{
+      kind: "visible",
+      context: { kind: "job", jobRef: "job:first" },
+      lastRefreshedAt: "2026-08-08T09:00:00Z",
+      readAction: { label: "Refresh provider selection", state: "ready" },
+      currentSelection: [],
+      failureMessage: null,
+      editor: { kind: "hidden" },
+      uncertainty: null
+    }} actions={actions()} />);
+
+    expect(screen.getByText(/Last refreshed/).querySelector("time")
+      ?.getAttribute("datetime")).toBe("2026-08-08T09:00:00Z");
+  });
+
   it("renders a loaded empty selection instead of leaving the current region blank", () => {
     render(<JobProviderSelectionPanel model={{
       kind: "visible",
       context: { kind: "job", jobRef: "job:first" },
+      lastRefreshedAt: null,
       readAction: { label: "Refresh provider selection", state: "ready" },
       currentSelection: [],
       failureMessage: null,
@@ -47,6 +65,7 @@ describe("JobProviderSelectionPanel", () => {
     render(<JobProviderSelectionPanel model={{
       kind: "visible",
       context: { kind: "job", jobRef: "job:first" },
+      lastRefreshedAt: null,
       readAction: { label: "Refresh provider selection", state: "ready" },
       currentSelection: [{ providerRef: ref, label: "Provider (provider:one)" }],
       failureMessage: null,
@@ -70,6 +89,7 @@ describe("JobProviderSelectionPanel", () => {
     render(<JobProviderSelectionPanel model={{
       kind: "visible",
       context: { kind: "job", jobRef: "job:first" },
+      lastRefreshedAt: null,
       readAction: { label: "Refresh provider selection", state: "ready" },
       currentSelection: [{ providerRef: currentRef, label: "Magnet provider" }],
       failureMessage: null,
@@ -94,6 +114,7 @@ describe("JobProviderSelectionPanel", () => {
     const panel: JobProviderSelectionPanelModel = {
       kind: "visible",
       context: { kind: "job", jobRef: "job:first" },
+      lastRefreshedAt: null,
       readAction: { label: "Refresh provider selection", state: "ready" },
       currentSelection: [],
       failureMessage: null,
@@ -110,6 +131,7 @@ describe("JobProviderSelectionPanel", () => {
     render(<JobProviderSelectionPanel model={{
       kind: "visible",
       context: { kind: "job", jobRef: "job:first" },
+      lastRefreshedAt: null,
       readAction: { label: "Loading provider selection.", state: "busy" },
       currentSelection: null,
       failureMessage: null,
@@ -125,6 +147,7 @@ describe("JobProviderSelectionPanel", () => {
     render(<JobProviderSelectionPanel model={{
       kind: "visible",
       context: { kind: "job", jobRef: "job:first" },
+      lastRefreshedAt: null,
       readAction: { label: "Loading provider selection.", state: "busy" },
       currentSelection: [],
       failureMessage: null,

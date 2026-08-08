@@ -57,6 +57,7 @@ export type JobListPanelModel = Readonly<{
     actionLabel: "Load jobs" | "Refresh jobs";
     blocked: boolean;
     busy: boolean;
+    lastRefreshedAt: string | null;
     context: JobListHeaderScopeView;
   }>;
   body:
@@ -179,6 +180,9 @@ export function jobListPanelModel({
     blocked: refresh.status === "blocked",
     busy: visibleState.status === "running" &&
       visibleState.loadingCursor === undefined,
+    lastRefreshedAt: visibleState.status === "idle"
+      ? null
+      : visibleState.lastRefreshedAt ?? null,
     context: headerScope(refresh, selectedProjectRef)
   });
   if (visibleState.status === "idle") {

@@ -88,6 +88,7 @@ export type JobProviderSelectionPanelModel =
   | Readonly<{
       kind: "visible";
       context: JobProviderSelectionContextView;
+      lastRefreshedAt: string | null;
       readAction: JobProviderSelectionReadActionView;
       currentSelection: readonly ProviderSelectionDisplayItem[] | null;
       failureMessage: string | null;
@@ -303,6 +304,9 @@ export function jobProviderSelectionPanelModel(
   return freeze({
     kind: "visible",
     context,
+    lastRefreshedAt: workflow === undefined
+      ? null
+      : state.lastRefreshedAt ?? null,
     readAction,
     currentSelection: providerRefs === undefined ? null : displayItems(providerRefs, providers),
     failureMessage: workflow?.status === "read-failed" ? workflow.failure.message : null,

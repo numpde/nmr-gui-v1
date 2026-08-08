@@ -16,6 +16,7 @@ export type ProjectDirectoryOptionView = Readonly<{
 }>;
 
 type ProjectDirectoryHeaderView = Readonly<{
+  lastRefreshedAt: string | null;
   action: Readonly<{
     label: "Load projects" | "Refresh projects";
     state: "ready" | "disabled" | "busy";
@@ -58,7 +59,9 @@ export type AnalysisKindDirectoryOptionView = Readonly<{
   label: string;
 }>;
 
-export type AnalysisKindDirectoryView =
+export type AnalysisKindDirectoryView = Readonly<{
+  lastRefreshedAt: string | null;
+}> & (
   | Readonly<{
       kind: "idle";
       actionDisabled: boolean;
@@ -88,7 +91,8 @@ export type AnalysisKindDirectoryView =
         retryState: "ready" | "disabled";
       }> | null;
       continuation: ContinuationActionView;
-    }>;
+    }>
+);
 
 export type ProjectScopePanelModel =
   | Readonly<{
@@ -144,6 +148,9 @@ function projectDirectoryView(
   disabled: boolean
 ): ProjectDirectoryView {
   const header = Object.freeze({
+    lastRefreshedAt: state.status === "idle"
+      ? null
+      : state.lastRefreshedAt ?? null,
     action: Object.freeze({
       label: state.status === "idle" ? "Load projects" : "Refresh projects",
       state: state.status === "running" && state.loadingCursor === undefined
@@ -225,22 +232,35 @@ function analysisKindDirectoryView(
   selectedAnalysisKindRef: AnalysisKindRef | null,
   disabled: boolean
 ): AnalysisKindDirectoryView {
+  const lastRefreshedAt = state.status === "idle"
+    ? null
+    : state.lastRefreshedAt ?? null;
   const kinds = state.status === "idle" ? [] : state.analysisKinds;
   if (state.status === "idle") {
-    return Object.freeze({ kind: "idle", actionDisabled: disabled });
+    return Object.freeze({
+      lastRefreshedAt,
+      kind: "idle",
+      actionDisabled: disabled
+    });
   }
   if (state.status !== "success" && state.status !== "running" && kinds.length === 0) {
     return Object.freeze({
+      lastRefreshedAt,
       kind: "failure",
       message: discoveryMessage(state, "Analysis-kind discovery failed"),
       actionDisabled: disabled
     });
   }
   if (state.status === "running" && kinds.length === 0) {
-    return Object.freeze({ kind: "loading", message: "Loading analysis kinds." });
+    return Object.freeze({
+      lastRefreshedAt,
+      kind: "loading",
+      message: "Loading analysis kinds."
+    });
   }
   if (state.status === "success" && kinds.length === 0) {
     return Object.freeze({
+      lastRefreshedAt,
       kind: "empty",
       message: "No analysis kinds are available for this project.",
       actionDisabled: disabled
@@ -261,6 +281,7 @@ function analysisKindDirectoryView(
       ? null
       : Object.freeze({ state: disabled ? "disabled" : "ready" });
   return Object.freeze({
+    lastRefreshedAt,
     kind: "populated",
     selectedAnalysisKindRef,
     options: analysisKindOptions(state, selectedAnalysisKindRef),

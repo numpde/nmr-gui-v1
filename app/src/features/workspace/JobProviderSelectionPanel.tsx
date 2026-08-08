@@ -1,6 +1,7 @@
 import type { ProviderRef } from "../../api/provider-ref";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { PreviewFacts } from "./PreviewFacts";
+import { LastRefreshed } from "./LastRefreshed";
 import type {
   JobProviderSelectionEditorView,
   JobProviderSelectionPanelModel,
@@ -43,6 +44,7 @@ export function JobProviderSelectionPanel({ model, actions }: JobProviderSelecti
                   value: <span className="job-description">{context.description}</span>
                 }])]} />}
           </div>
+          <LastRefreshed timestamp={model.lastRefreshedAt} />
         </div>
         <button
           type="button"

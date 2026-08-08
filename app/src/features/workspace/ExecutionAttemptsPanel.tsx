@@ -2,6 +2,7 @@ import { RelativeTime } from "../RelativeTime";
 import { AdmittedButton } from "../../ui/AdmittedButton";
 import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { PreviewFacts } from "./PreviewFacts";
+import { LastRefreshed } from "./LastRefreshed";
 import type {
   ExecutionAttemptItemView,
   ExecutionAttemptsPanelModel
@@ -40,6 +41,7 @@ export function ExecutionAttemptsPanel({
           <div id={model.context.kind === "job"
             ? "execution-attempts-scope-status"
             : undefined}>{scopeMessage}</div>
+          <LastRefreshed timestamp={model.header.lastRefreshedAt} />
         </div>
         <AdmittedButton
           className="secondary-button"

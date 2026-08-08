@@ -208,6 +208,29 @@ afterEach(() => {
 });
 
 describe("AnalysisResultsPanel", () => {
+  it("shows when the current result list was refreshed", () => {
+    render(
+      <AnalysisResultsPanel
+        currentJobScope={JOB_SCOPE}
+        listState={{
+          status: "success",
+          ...JOB_SCOPE,
+          results: [],
+          cursorHistory: [],
+          nextCursor: null,
+          lastRefreshedAt: "2026-08-08T09:00:00Z"
+        }}
+        readState={{ status: "idle" }}
+        onRefresh={vi.fn()}
+        onLoadMore={vi.fn()}
+        onOpen={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/Last refreshed/).querySelector("time")
+      ?.getAttribute("datetime")).toBe("2026-08-08T09:00:00Z");
+  });
+
   it("keeps a blocked refresh reachable and explains why it cannot run", async () => {
     const user = userEvent.setup();
     const onRefresh = vi.fn();

@@ -52,6 +52,7 @@ describe("analysisProviderDirectoryPanelModel", () => {
         kind: "unavailable",
         message: "Choose a project and Analysis kind before loading providers."
       },
+      lastRefreshedAt: null,
       action: { label: "Load providers", state: "disabled" },
       body: { kind: "hidden" }
     });

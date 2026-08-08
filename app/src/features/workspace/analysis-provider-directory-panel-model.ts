@@ -51,6 +51,7 @@ export type AnalysisProviderDirectoryBodyView =
 
 export type AnalysisProviderDirectoryPanelModel = Readonly<{
   context: AnalysisProviderDirectoryContextView;
+  lastRefreshedAt: string | null;
   action: AnalysisProviderDirectoryActionView;
   body: AnalysisProviderDirectoryBodyView;
 }>;
@@ -93,6 +94,9 @@ export function analysisProviderDirectoryPanelModel(
     publishedScope !== undefined &&
     sameAnalysisProviderRequestScope(publishedScope, input.currentScope);
   const running = current && input.state.status === "running";
+  const lastRefreshedAt = current && input.state.status !== "idle"
+    ? input.state.lastRefreshedAt ?? null
+    : null;
   const action: AnalysisProviderDirectoryActionView = Object.freeze({
     label: input.currentScope === undefined || !current || input.state.status === "idle"
       ? "Load providers"
@@ -110,6 +114,7 @@ export function analysisProviderDirectoryPanelModel(
   if (!current || input.state.status === "idle") {
     return Object.freeze({
       context,
+      lastRefreshedAt,
       action,
       body: Object.freeze({ kind: "hidden" })
     });
@@ -133,6 +138,7 @@ export function analysisProviderDirectoryPanelModel(
     : null;
   return Object.freeze({
     context,
+    lastRefreshedAt,
     action,
     body: Object.freeze({
       kind: "current",

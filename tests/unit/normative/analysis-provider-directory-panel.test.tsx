@@ -32,6 +32,7 @@ function model(
 ): AnalysisProviderDirectoryPanelModel {
   return {
     context: { kind: "available", projectRef: PROJECT, analysisKindRef: KIND },
+    lastRefreshedAt: null,
     action: { label: "Refresh providers", state: "ready" },
     body: { kind: "current", failureMessage: null, providers: [], continuationAvailable: false },
     ...changes
@@ -41,6 +42,16 @@ function model(
 afterEach(cleanup);
 
 describe("AnalysisProviderDirectoryPanel", () => {
+  it("shows when the current provider directory was refreshed", () => {
+    render(<AnalysisProviderDirectoryPanel
+      model={model({ lastRefreshedAt: "2026-08-08T09:00:00Z" })}
+      actions={actions()}
+    />);
+
+    expect(screen.getByText(/Last refreshed/).querySelector("time")
+      ?.getAttribute("datetime")).toBe("2026-08-08T09:00:00Z");
+  });
+
   it("renders unavailable context and disables loading", () => {
     render(<AnalysisProviderDirectoryPanel
       model={model({

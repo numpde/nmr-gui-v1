@@ -338,6 +338,16 @@ textarea.job-analysis-input {
   color: var(--color-text-muted);
 }
 
+.refresh-recency {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+}
+
+.scope-controls > .refresh-recency {
+  flex-basis: 100%;
+}
+
 .message-error {
   color: var(--color-message-error);
 }

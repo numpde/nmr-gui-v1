@@ -55,6 +55,27 @@ function ExecutionAttemptsPanel(props: {
 }
 
 describe("ExecutionAttemptsPanel", () => {
+  it("shows when the current execution-attempt list was refreshed", () => {
+    render(
+      <ExecutionAttemptsPanel
+        currentJobScope={SCOPE}
+        listState={{
+          status: "success",
+          ...SCOPE,
+          attempts: [],
+          cursorHistory: [],
+          nextCursor: null,
+          lastRefreshedAt: "2026-08-08T09:00:00Z"
+        }}
+        onRefresh={vi.fn()}
+        onLoadMore={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/Last refreshed/).querySelector("time")
+      ?.getAttribute("datetime")).toBe("2026-08-08T09:00:00Z");
+  });
+
   it("requires an explicit operator action for the initial read", async () => {
     const onRefresh = vi.fn();
     render(
