@@ -4,6 +4,7 @@ import type {
   AnalysisProviderDirectoryPanelModel
 } from "./analysis-provider-directory-panel-model";
 import { PreviewFacts } from "./PreviewFacts";
+import { LastRefreshed } from "./LastRefreshed";
 
 export type AnalysisProviderDirectoryPanelActions = Readonly<{
   onRefresh: () => void;
@@ -35,6 +36,7 @@ export function AnalysisProviderDirectoryPanel({
                 { label: "Analysis kind", value: model.context.analysisKindRef }
               ]} />}
           </div>
+          <LastRefreshed timestamp={model.lastRefreshedAt} />
         </div>
         <button
           type="button"

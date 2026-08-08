@@ -1,6 +1,7 @@
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import type { ProjectRef } from "../../api/project-ref";
 import { PreviewFacts } from "./PreviewFacts";
+import { LastRefreshed } from "./LastRefreshed";
 import type {
   AnalysisKindDirectoryView,
   ProjectDirectoryView,
@@ -102,9 +103,16 @@ function AnalysisKindDirectory({
   view: AnalysisKindDirectoryView;
   actions: ProjectScopePanelActions;
 }>) {
+  const recency = (
+    <LastRefreshed
+      timestamp={view.lastRefreshedAt}
+      subject="Analysis kinds"
+    />
+  );
   if (view.kind === "idle") {
     return (
       <div className="scope-controls">
+        {recency}
         <button
           type="button"
           className="secondary-button"
@@ -117,11 +125,17 @@ function AnalysisKindDirectory({
     );
   }
   if (view.kind === "loading") {
-    return <p role="status">{view.message}</p>;
+    return (
+      <div className="scope-controls">
+        {recency}
+        <p role="status">{view.message}</p>
+      </div>
+    );
   }
   if (view.kind === "empty") {
     return (
       <div className="scope-controls">
+        {recency}
         <p role="status">{view.message}</p>
         <button
           type="button"
@@ -137,6 +151,7 @@ function AnalysisKindDirectory({
   if (view.kind === "failure") {
     return (
       <div className="scope-controls">
+        {recency}
         <p role="alert">{view.message}</p>
         <button
           type="button"
@@ -151,6 +166,7 @@ function AnalysisKindDirectory({
   }
   return (
     <div className="scope-controls">
+      {recency}
       {view.retainedFailure === null ? null : (
         <>
           <p role="alert">{view.retainedFailure.message}</p>
@@ -218,6 +234,9 @@ export function ProjectScopePanel({
       <div className="job-list-controls">
         <div>
           <h3>Project</h3>
+          {model.mode === "interactive" ? (
+            <LastRefreshed timestamp={model.projects.lastRefreshedAt} />
+          ) : null}
           {model.mode === "frozen-recovery" ? (
             <p>
               The unconfirmed submission keeps its original project while

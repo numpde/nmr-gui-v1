@@ -31,6 +31,7 @@ function contentModel(): JobListPanelModel {
       actionLabel: "Refresh jobs",
       blocked: false,
       busy: false,
+      lastRefreshedAt: null,
       context: {
         kind: "selected-project",
         projectRef: projectRef("project:one")
@@ -55,6 +56,23 @@ function contentModel(): JobListPanelModel {
 }
 
 describe("Job-list panel", () => {
+  it("shows when the current Job list was refreshed", () => {
+    const base = contentModel();
+    render(<JobListPanel
+      model={{
+        ...base,
+        header: {
+          ...base.header,
+          lastRefreshedAt: "2026-08-08T09:00:00Z"
+        }
+      }}
+      actions={actions()}
+    />);
+
+    expect(screen.getByText(/Last refreshed/).querySelector("time")
+      ?.getAttribute("datetime")).toBe("2026-08-08T09:00:00Z");
+  });
+
   it("routes refresh and continuation commands", () => {
     const callbacks = actions();
     render(<JobListPanel model={contentModel()} actions={callbacks} />);
@@ -86,6 +104,7 @@ describe("Job-list panel", () => {
         actionLabel: "Refresh jobs",
         blocked: true,
         busy: true,
+        lastRefreshedAt: null,
         context: {
           kind: "selected-project",
           projectRef: projectRef("project:one")

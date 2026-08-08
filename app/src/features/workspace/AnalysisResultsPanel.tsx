@@ -6,6 +6,7 @@ import { OpaqueIdentifier } from "../../ui/OpaqueIdentifier";
 import { AdmittedButton } from "../../ui/AdmittedButton";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 import { PreviewFacts } from "./PreviewFacts";
+import { LastRefreshed } from "./LastRefreshed";
 import { ResultPresentation } from "./result-presentation/ResultPresentation";
 import type {
   AnalysisResultItemView,
@@ -70,6 +71,7 @@ export function AnalysisResultsPanel({
           <div id={model.context.kind === "job"
             ? "analysis-results-scope-status"
             : undefined}>{scopeMessage}</div>
+          <LastRefreshed timestamp={model.header.lastRefreshedAt} />
         </div>
         <AdmittedButton
           className="secondary-button"

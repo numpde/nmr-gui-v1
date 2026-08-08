@@ -6,6 +6,7 @@ import {
 } from "./job-list-panel-model";
 import { PreviewFacts } from "./PreviewFacts";
 import { RelativeTime } from "../RelativeTime";
+import { LastRefreshed } from "./LastRefreshed";
 
 export type JobListPanelActions = Readonly<{
   onRefresh: () => void;
@@ -33,6 +34,7 @@ export function JobListPanel({ model, actions }: JobListPanelProps) {
               }]} />
               : <p>{header.context.message}</p>}
           </div>
+          <LastRefreshed timestamp={header.lastRefreshedAt} />
         </div>
         <AdmittedButton
           className="secondary-button"

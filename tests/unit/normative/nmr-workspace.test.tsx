@@ -3115,8 +3115,9 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(within(directory).getByText(/Alpha operator \(provider:alpha\)/)).toBeTruthy();
     expect(within(directory).getByText("NMR prediction")).toBeTruthy();
     expect(
-      within(directory).getByText(/ago$/, { selector: "time" })
-        .getAttribute("datetime")
+      within(directory).getByText(/ago$/, {
+        selector: `time[datetime="${provider.lastHelloAt}"]`
+      }).getAttribute("datetime")
     ).toBe(provider.lastHelloAt);
     const developerUrl = new URL(
       developerRequestSnapshot("analysis-provider-list").url

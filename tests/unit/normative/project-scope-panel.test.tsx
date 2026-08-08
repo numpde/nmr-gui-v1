@@ -32,6 +32,7 @@ function interactiveModel(): ProjectScopePanelModel {
     mode: "interactive",
     projects: {
       kind: "populated",
+      lastRefreshedAt: null,
       action: { label: "Refresh projects", state: "ready" },
       selectedProjectRef: PROJECT,
       options: [{ projectRef: PROJECT, label: PROJECT }],
@@ -41,6 +42,7 @@ function interactiveModel(): ProjectScopePanelModel {
     },
     analysisKinds: {
       kind: "populated",
+      lastRefreshedAt: null,
       selectedAnalysisKindRef: KIND,
       options: [{ analysisKindRef: KIND, label: `Prediction (${KIND})` }],
       selectionDisabled: false,
@@ -53,6 +55,34 @@ function interactiveModel(): ProjectScopePanelModel {
 afterEach(cleanup);
 
 describe("ProjectScopePanel", () => {
+  it("shows independent Project and Analysis-kind refresh times", () => {
+    const base = interactiveModel();
+    if (base.mode !== "interactive" || base.analysisKinds === null) {
+      throw new Error("Interactive Project test model must expose analysis kinds.");
+    }
+    const model: ProjectScopePanelModel = {
+      ...base,
+      projects: {
+        ...base.projects,
+        lastRefreshedAt: "2026-08-08T09:00:00Z"
+      },
+      analysisKinds: {
+        ...base.analysisKinds,
+        lastRefreshedAt: "2026-08-08T09:01:00Z"
+      }
+    };
+
+    render(<ProjectScopePanel model={model} actions={actions()} />);
+
+    const panel = screen.getByRole("region", { name: "Project scope" });
+    expect(Array.from(panel.querySelectorAll("time"), (time) =>
+      time.getAttribute("datetime"))).toEqual([
+      "2026-08-08T09:00:00Z",
+      "2026-08-08T09:01:00Z"
+    ]);
+    expect(screen.getByText(/Analysis kinds last refreshed/)).toBeTruthy();
+  });
+
   it("renders frozen recovery without interactive commands", () => {
     render(<ProjectScopePanel
       model={{ mode: "frozen-recovery", projectRef: PROJECT }}
@@ -131,6 +161,7 @@ describe("ProjectScopePanel", () => {
       mode: "interactive",
       projects: {
         kind: "populated",
+        lastRefreshedAt: null,
         action: { label: "Refresh projects", state: "disabled" },
         selectedProjectRef: PROJECT,
         options: [{ projectRef: PROJECT, label: PROJECT }],
@@ -143,6 +174,7 @@ describe("ProjectScopePanel", () => {
       },
       analysisKinds: {
         kind: "populated",
+        lastRefreshedAt: null,
         selectedAnalysisKindRef: KIND,
         options: [{ analysisKindRef: KIND, label: `Prediction (${KIND})` }],
         selectionDisabled: false,

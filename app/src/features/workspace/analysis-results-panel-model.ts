@@ -29,6 +29,7 @@ export type AnalysisResultsHeaderView = Readonly<{
   actionLabel: "Load results" | "Refresh results";
   blocked: boolean;
   busy: boolean;
+  lastRefreshedAt: string | null;
 }>;
 
 export type AnalysisResultItemView = Readonly<{
@@ -163,7 +164,10 @@ export function analysisResultsPanelModel(input: AnalysisResultsPanelModelInput)
   const header = freeze({
     actionLabel: visibleList.status === "idle" ? "Load results" as const : "Refresh results" as const,
     blocked: currentScope === undefined,
-    busy: visibleList.status === "running" && visibleList.loadingCursor === undefined
+    busy: visibleList.status === "running" && visibleList.loadingCursor === undefined,
+    lastRefreshedAt: visibleList.status === "idle"
+      ? null
+      : visibleList.lastRefreshedAt ?? null
   });
   const resultRead = readView(visibleList, readCurrent ? input.state.read : { status: "idle" }, readCurrent);
   if (visibleList.status === "idle") {
