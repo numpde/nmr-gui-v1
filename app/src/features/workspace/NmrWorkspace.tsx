@@ -87,10 +87,11 @@ import {
   type WorkspaceProjectionCommands,
   type WorkspaceProjectionSnapshot
 } from "./WorkspaceProjection";
+import { jobListRefreshView } from "./job-list-panel-model";
 import {
-  jobListRefreshView,
-  type JobListRefreshBlockReason
-} from "./job-list-panel-model";
+  jobListRefreshAdmission,
+  type JobListRefreshAdmission
+} from "./job-list-refresh-admission";
 import {
   jobCreateCanChangeScope,
   jobCreateCanEdit,
@@ -259,13 +260,6 @@ type NmrWorkspaceProps = {
 };
 
 type SigningReadiness = "credential-required" | "https-required" | "ready";
-
-type JobListRefreshAdmission =
-  | { status: "ready"; scope: ProjectRequestScope }
-  | {
-      status: "blocked";
-      reason: JobListRefreshBlockReason;
-    };
 
 type JobCreateStartAdmission =
   | {
@@ -2162,27 +2156,6 @@ function jobDescriptionUpdateStartAdmission({
     selectedJob,
     previousUpdate: update
   };
-}
-
-/** Admit a Job-list refresh only when its scope and mutation context are stable. */
-function jobListRefreshAdmission(
-  jobList: JobListState,
-  descriptionUpdate: JobDescriptionUpdateState,
-  scope: ProjectRequestScope | undefined
-): JobListRefreshAdmission {
-  if (scope === undefined) {
-    return { status: "blocked", reason: "project-required" };
-  }
-  if (jobList.status === "running") {
-    return { status: "blocked", reason: "list-running" };
-  }
-  if (
-    descriptionUpdate.status === "preparing" ||
-    descriptionUpdate.status === "running"
-  ) {
-    return { status: "blocked", reason: "description-mutating" };
-  }
-  return { status: "ready", scope };
 }
 
 function discoveryFailureFromResult(
