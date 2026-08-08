@@ -7874,7 +7874,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     const openResult = await screen.findByRole("button", { name: /View result/ });
     fireEvent.click(openResult);
     fireEvent.click(openResult);
@@ -7894,12 +7894,15 @@ describe("NMR workspace credential and signed workflows", () => {
     const privateFailure = `private ${resultRef} ${FINGERPRINT}`;
     rejectRead(new Error(privateFailure));
     await screen.findByText("Selected result could not be read.");
-    expect(JSON.parse(details.value).outcome).toEqual({
+    const settledDetails = screen.getByLabelText(
+      "Request and response details"
+    ) as HTMLTextAreaElement;
+    expect(JSON.parse(settledDetails.value).outcome).toEqual({
       kind: "client",
       cause: "port-failure",
       message: "The result-read port failed after signed request handoff."
     });
-    expect(details.value).not.toContain(privateFailure);
+    expect(settledDetails.value).not.toContain(privateFailure);
     expect(screen.getByRole("button", { name: "Retry selected result" })).toBeTruthy();
   });
 
@@ -7910,7 +7913,7 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     await waitFor(() => expect(
       screen.getByText("Job-analysis-result-list response exceeded the client limit.")
     ).toBeTruthy());
@@ -7973,7 +7976,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     const open = await screen.findByRole("button", { name: /View result/ }) as HTMLButtonElement;
 
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
@@ -7987,8 +7990,9 @@ describe("NMR workspace credential and signed workflows", () => {
 
     finishRefresh({ status: "network-error", message: "Refresh failed." });
     await screen.findByText("Refresh failed.");
-    expect(open.disabled).toBe(false);
-    await user.click(open);
+    const restoredResult = screen.getByRole("button", { name: /View result/ });
+    expect((restoredResult as HTMLButtonElement).disabled).toBe(false);
+    await user.click(restoredResult);
     await waitFor(() => expect(runJobAnalysisResultRead).toHaveBeenCalledOnce());
   });
 
@@ -8061,7 +8065,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     await user.click(await screen.findByRole("button", { name: /View result/ }));
     await waitFor(() => expect(runJobAnalysisResultRead).toHaveBeenCalledOnce());
 
@@ -8111,7 +8115,7 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     await waitFor(() => expect(screen.getByText("provider:one")).toBeTruthy());
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
     await waitFor(() => expect(screen.getByText("Refresh failed.")).toBeTruthy());
@@ -8131,7 +8135,7 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     await waitFor(() => expect(screen.getByText("provider:one")).toBeTruthy());
 
     await user.click(screen.getByRole("button", { name: "Refresh results" }));
@@ -8159,7 +8163,7 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     await user.click(await screen.findByRole("button", { name: "Load more results" }));
     await within(screen.getByRole("region", { name: "Analysis results" }))
       .findByText("The API returned different metadata for an AnalysisResult already shown. Refresh the Job before opening results again.");
@@ -8184,13 +8188,14 @@ describe("NMR workspace credential and signed workflows", () => {
     render(<NmrWorkspace runtimeConfig={RUNTIME_CONFIG} workspacePorts={{ runJobList, runJobAnalysisResultList, runJobAnalysisResultRead }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     await user.click(await screen.findByRole("button", { name: /View result/ }));
-    const resultPanel = screen.getByRole("region", { name: "Analysis results" });
-    await waitFor(() => expect(within(resultPanel).getByRole("alert").textContent)
-      .toContain("[redacted]"));
-    expect(within(resultPanel).getByRole("alert").textContent)
-      .not.toContain(resultRef);
+    await waitFor(() => expect(within(screen.getByRole("region", {
+      name: "Analysis results"
+    })).getByRole("alert").textContent).toContain("[redacted]"));
+    expect(within(screen.getByRole("region", {
+      name: "Analysis results"
+    })).getByRole("alert").textContent).not.toContain(resultRef);
     await user.click(screen.getByRole("button", { name: "Retry selected result" }));
     await waitFor(() => expect(runJobAnalysisResultRead).toHaveBeenCalledTimes(2));
     expect(runJobAnalysisResultRead.mock.calls[1]?.[1]).toEqual(runJobAnalysisResultRead.mock.calls[0]?.[1]);
