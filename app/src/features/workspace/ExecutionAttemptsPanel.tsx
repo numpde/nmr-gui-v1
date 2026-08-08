@@ -36,7 +36,7 @@ export function ExecutionAttemptsPanel({
   return (
     <section className="workspace-panel" aria-label="Execution attempts">
       <div className="analysis-results-heading">
-      <div>
+        <div className="workspace-panel-heading">
           <h3>Execution attempts</h3>
           <div id={model.context.kind === "job"
             ? "execution-attempts-scope-status"

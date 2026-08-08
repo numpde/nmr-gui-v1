@@ -66,7 +66,7 @@ export function AnalysisResultsPanel({
   return (
     <section className="workspace-panel" aria-label="Analysis results">
       <div className="analysis-results-heading">
-      <div>
+        <div className="workspace-panel-heading">
           <h3>Results</h3>
           <div id={model.context.kind === "job"
             ? "analysis-results-scope-status"
