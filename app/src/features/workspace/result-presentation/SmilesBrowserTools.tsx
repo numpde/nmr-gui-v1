@@ -189,6 +189,7 @@ export function SmilesBrowserTools({
             ) : selectedCanonicalized !== undefined ? (
               <MoleculeStructure
                 smiles={selectedCanonicalized.smiles}
+                formula={selectedCanonicalized.formula}
               />
             ) : currentPreparation?.status === "ready" ? (
               <MoleculePreviewMessage

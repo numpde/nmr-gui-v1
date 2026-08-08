@@ -129,6 +129,8 @@ function readPreparationResponse(
       typeof entry === "object" &&
       typeof entry.smiles === "string" &&
       entry.smiles.length > 0 &&
+      typeof entry.formula === "string" &&
+      entry.formula.length > 0 &&
       typeof entry.withStereo === "string" &&
       entry.withStereo.length > 0 &&
       typeof entry.withoutStereo === "string" &&
@@ -136,6 +138,7 @@ function readPreparationResponse(
     ) {
       canonicalized.push(Object.freeze({
         smiles: entry.smiles,
+        formula: entry.formula,
         withStereo: entry.withStereo,
         withoutStereo: entry.withoutStereo
       }));

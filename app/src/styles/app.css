@@ -821,6 +821,16 @@ textarea.job-analysis-input {
   cursor: default;
 }
 
+.molecule-depiction-formula {
+  margin-left: 0.75rem;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.molecule-depiction-formula code {
+  color: var(--color-text);
+}
+
 .molecule-depiction-graphic {
   position: relative;
   min-height: 0;

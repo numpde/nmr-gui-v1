@@ -2,6 +2,7 @@ import { CanonizerUtil, Molecule } from "openchemlib";
 
 export type CanonicalizedSmiles = Readonly<{
   smiles: string;
+  formula?: string;
   withStereo: string;
   withoutStereo: string;
 }>;
@@ -14,6 +15,7 @@ export function canonicalizeSmiles(
     const molecule = Molecule.fromSmiles(smiles);
     return Object.freeze({
       smiles: molecule.toIsomericSmiles(),
+      formula: molecule.getMolecularFormula().formula,
       withStereo: CanonizerUtil.getIDCode(molecule, CanonizerUtil.NORMAL),
       withoutStereo: CanonizerUtil.getIDCode(molecule, CanonizerUtil.NOSTEREO)
     });
