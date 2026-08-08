@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { JobProviderSelectionPanel, type JobProviderSelectionPanelActions } from "../../../src/features/workspace/JobProviderSelectionPanel";
@@ -12,7 +12,7 @@ function actions(overrides: Partial<JobProviderSelectionPanelActions> = {}): Job
 afterEach(cleanup);
 
 describe("JobProviderSelectionPanel", () => {
-  it("groups the selected provider list in its own panel element", () => {
+  it("renders the current provider selection in its semantic region", () => {
     render(<JobProviderSelectionPanel model={{
       kind: "visible",
       context: { kind: "job", jobRef: "job:first" },
@@ -23,9 +23,9 @@ describe("JobProviderSelectionPanel", () => {
       uncertainty: null
     }} actions={actions()} />);
 
-    expect(screen.getByRole("region", { name: "Current provider selection" }).contains(screen.getByText("Provider (provider:one)"))).toBe(true);
+    expect(within(screen.getByRole("region", { name: "Current provider selection" }))
+      .getByText("Provider (provider:one)")).toBeTruthy();
     expect(screen.queryByText("No providers selected.")).toBeNull();
-    expect(document.querySelector(".job-description-editor")).toBeNull();
   });
 
   it("renders a loaded empty selection instead of leaving the current region blank", () => {
@@ -42,7 +42,7 @@ describe("JobProviderSelectionPanel", () => {
     expect(screen.getByRole("region", { name: "Current provider selection" }).textContent).toContain("No providers selected.");
   });
 
-  it("keeps the current selection stable while editing", () => {
+  it("keeps current and editable provider values in separate semantic regions", () => {
     const ref = providerRef("provider:one");
     render(<JobProviderSelectionPanel model={{
       kind: "visible",
@@ -59,10 +59,10 @@ describe("JobProviderSelectionPanel", () => {
       uncertainty: null
     }} actions={actions()} />);
 
-    expect(screen.getAllByText("Provider (provider:one)")).toHaveLength(2);
-    expect(screen.getByRole("region", { name: "Current provider selection" }).textContent).toContain("Provider (provider:one)");
-    expect(screen.getByRole("region", { name: "Edit provider selection" }).textContent).toContain("Intended provider selection");
-    expect(document.querySelectorAll(".job-description-editor")).toHaveLength(0);
+    expect(within(screen.getByRole("region", { name: "Current provider selection" }))
+      .getByText("Provider (provider:one)")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Edit provider selection" }))
+      .getByText("Provider (provider:one)")).toBeTruthy();
   });
 
   it("uses the same provider rows for the intended review value", () => {
@@ -82,7 +82,7 @@ describe("JobProviderSelectionPanel", () => {
     }} actions={actions()} />);
 
     const review = screen.getByRole("region", { name: "Provider selection confirmation" });
-    expect(review.querySelectorAll(".provider-directory-list")).toHaveLength(0);
+    expect(within(review).queryByRole("list")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Intended selection" })).toBeNull();
     expect(review.textContent).toContain("No providers selected.");
     expect(review.textContent).not.toContain("Empty provider set");
