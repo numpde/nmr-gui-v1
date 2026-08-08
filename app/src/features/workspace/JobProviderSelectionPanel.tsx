@@ -53,10 +53,13 @@ export function JobProviderSelectionPanel({ model, actions }: JobProviderSelecti
         </button>
       </div>
       {failureMessage === null ? null : <p role="alert">{failureMessage}</p>}
-      {currentSelection === null ? null : currentSelection.length === 0 ? null : (
-        <ul>
-          {currentSelection.map((provider) => <li key={provider.providerRef}>{provider.label}</li>)}
-        </ul>
+      {currentSelection === null || currentSelection.length === 0 ? null : (
+        <div className="job-description-editor" aria-label="Selected providers">
+          <h4>Selected providers</h4>
+          <ul>
+            {currentSelection.map((provider) => <li key={provider.providerRef}>{provider.label}</li>)}
+          </ul>
+        </div>
       )}
       <ProviderEditor editor={editor} actions={actions} />
       {uncertainty === null ? null : (
