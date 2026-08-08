@@ -46,6 +46,34 @@ describe("matchesMolecularFormulaFilter", () => {
     expect(matchesMolecularFormulaFilter(formula, filter)).toBe(false);
   });
 
+  it.each([
+    ["C27H35Cl2N4O6P", "C27H35Cl2N4O6P"],
+    ["C27H35Cl2N4O6P", "P O6 N4 Cl2 H35 C27"],
+    ["C27H35Cl2N4O6P", "C 27 Cl 2 *"],
+    ["C27H35Cl2N4O6P", "Cl2C27*"],
+    ["C27H35Cl2N4O6P", "C27H35Cl2N4O6*"],
+    ["C27H35Cl2N4O6P", "C27H35Cl2N4O6P1*"],
+    ["C20C7H35Cl2N4O6P", "C27Cl2N4*"],
+    ["C27H35BrN4O6P", "C27BrN4*"],
+    ["C27H35Cl2N4O6P", "C27H35Cl2N4O6P1"]
+  ])("accepts complex formula %j with variant filter %j", (formula, filter) => {
+    expect(matchesMolecularFormulaFilter(formula, filter)).toBe(true);
+  });
+
+  it.each([
+    ["C27H35Cl2N4O6P", "C27H35ClN4O6P"],
+    ["C27H35Cl2N4O6P", "C27H35Cl3*"],
+    ["C27H35Cl2N4O6P", "C27H35Br*"],
+    ["C27H35Cl2N4O6P", "C27H35Cl2N5*"],
+    ["C27H35Cl2N4O6P", "C27H35Cl2N4O7*"],
+    ["C27H35Cl2N4O6P", "C27H35Cl2N4O6P2*"],
+    ["C27H35Cl2N4O6P", "C27H35Cl2N4O6P*H"],
+    ["C27H35Cl2N4O6P", "C27H35Cl2N4O6P**"],
+    ["C27H35Cl2N4O6P", "C27H35Cl2N4O6X*"]
+  ])("rejects complex formula %j with near-miss filter %j", (formula, filter) => {
+    expect(matchesMolecularFormulaFilter(formula, filter)).toBe(false);
+  });
+
   it.each(["", "   ", "*"]) (
     "treats %j as no filter",
     (filter) => expect(matchesMolecularFormulaFilter("C13H11NO3", filter)).toBe(true)
