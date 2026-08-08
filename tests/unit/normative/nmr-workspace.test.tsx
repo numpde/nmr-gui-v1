@@ -1546,7 +1546,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await waitFor(() => {
       expect(screen.getByText("1 job.")).toBeTruthy();
     });
-    expect(screen.getByText("job:one")).toBeTruthy();
+    expect(getJobListRadio("job:one")).toBeTruthy();
     expect(screen.getByTitle("2026-07-09T10:11:12Z")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Load more jobs" })).toBeTruthy();
     expect(screen.queryByText("Next cursor: page_two")).toBeNull();
@@ -1580,7 +1580,7 @@ describe("NMR workspace credential and signed workflows", () => {
       expect(runJobList).toHaveBeenCalledTimes(2);
     });
     expect(screen.getByRole("button", { name: "Refresh jobs" })).toBeTruthy();
-    expect(screen.queryByLabelText(/job:old/)).toBeNull();
+    expect(queryJobListRadio("job:old")).toBeNull();
     await replaceCredential(user);
     expect(within(screen.getByRole("region", {
       name: "Job list"
@@ -2526,14 +2526,11 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
-    const jobList = screen.getByRole("region", { name: "Job list" });
     const jobAction = screen.getByRole("button", {
       name: /^(Load|Refresh) jobs$/
     });
     if (jobAction.textContent === "Load jobs") await user.click(jobAction);
-    const existingJobInput = await within(jobList).findByRole("radio", {
-      name: /job:existing/
-    });
+    const existingJobInput = await findJobListRadio("job:existing");
     await user.click(existingJobInput);
     await waitFor(() => expect(runJobRead).toHaveBeenCalledOnce());
 
@@ -2551,10 +2548,8 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(within(selectedJob).getByDisplayValue(
       "Proton reference calculation"
     )).toBeTruthy();
-    expect(within(jobList).getByRole("radio", {
-      name: /job:existing/
-    })).toBeTruthy();
-    expect(within(jobList).getByRole("button", {
+    expect(getJobListRadio("job:existing")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Job list" })).getByRole("button", {
       name: "Refresh jobs"
     })).toBeTruthy();
 
@@ -2562,10 +2557,12 @@ describe("NMR workspace credential and signed workflows", () => {
       status: "network-error",
       message: "Superseded Job read."
     });
-    await waitFor(() => expect(within(selectedJob).getByDisplayValue(
-      "Proton reference calculation"
-    )).toBeTruthy());
-    expect(within(selectedJob).getByLabelText(/job:one/)).toBeTruthy();
+    await waitFor(() => expect(within(screen.getByRole("region", {
+      name: "Selected Job"
+    })).getByDisplayValue("Proton reference calculation")).toBeTruthy());
+    expect(within(screen.getByRole("region", {
+      name: "Selected Job"
+    })).getByLabelText("job:one")).toBeTruthy();
     expect(screen.getAllByRole("textbox", {
       name: /request and response details/i
     }).every((element) => !(
@@ -2642,22 +2639,16 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    const jobList = within(screen.getByRole("region", { name: "Job list" }));
-    await user.click(await jobList.findByRole("radio", {
-      name: /job:first/
-    }));
+    await user.click(await findJobListRadio("job:first"));
     await enterJobCreateForm(user);
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     const createJob = getCreateJobSection();
     await createJob.findByText("Already submitted (200):");
     expect(createJob.getByLabelText("job:one")).toBeTruthy();
-    const liveJobList = within(screen.getByRole("region", {
-      name: "Job list"
-    }));
-    expect((liveJobList.getByRole("radio", {
-      name: /job:first/
-    }) as HTMLInputElement).checked).toBe(true);
+    expect((getJobListRadio("job:first") as HTMLInputElement).checked).toBe(
+      true
+    );
     expect(within(screen.getByRole("region", {
       name: "Selected Job details"
     })).getByDisplayValue("Proton reference calculation")).toBeTruthy();
@@ -3561,7 +3552,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const recovery = within(panel).getByRole("region", {
       name: "Unconfirmed provider selection"
     });
-    expect(within(recovery).getByText("job:first")).toBeTruthy();
+    expect(within(recovery).getByLabelText("job:first")).toBeTruthy();
     await user.click(within(panel).getByRole("button", {
       name: "Load provider selection"
     }));
@@ -6594,9 +6585,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await within(
-      screen.getByRole("region", { name: "Job list" })
-    ).findByRole("radio", { name: /job:first/ }));
+    await user.click(await findJobListRadio("job:first"));
     await user.click(screen.getByRole("button", { name: "Cancel Job" }));
     await user.click(screen.getByRole("button", {
       name: /Confirm cancellation for job:first/
