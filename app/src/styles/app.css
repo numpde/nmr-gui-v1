@@ -633,7 +633,7 @@ textarea.job-analysis-input {
   white-space: nowrap;
 }
 
-.opaque-identifier-copy {
+.copy-value-button {
   flex: 0 0 auto;
   min-height: 0;
   border: 0;
@@ -648,7 +648,7 @@ textarea.job-analysis-input {
     color 120ms ease;
 }
 
-.opaque-identifier-copy svg {
+.copy-value-button svg {
   display: block;
   width: 0.875rem;
   height: 0.875rem;
@@ -659,7 +659,7 @@ textarea.job-analysis-input {
   stroke-width: 1.8;
 }
 
-.opaque-identifier-copy-status {
+.copy-value-button-status {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -668,8 +668,8 @@ textarea.job-analysis-input {
   white-space: nowrap;
 }
 
-.opaque-identifier-copy:hover,
-.opaque-identifier-copy:focus-visible {
+.copy-value-button:hover,
+.copy-value-button:focus-visible {
   background: var(--color-button-hover-bg);
   color: var(--color-secondary-fg);
 }
@@ -706,11 +706,11 @@ textarea.job-analysis-input {
   color: var(--color-primary-br);
 }
 
-:is(.result-preview-tabs button, .smiles-candidate-list button):hover {
+:is(.result-preview-tabs button, .smiles-candidate-select):hover {
   background: var(--color-button-hover-bg);
 }
 
-:is(.result-preview-tabs button, .smiles-candidate-list button):focus-visible {
+:is(.result-preview-tabs button, .smiles-candidate-select):focus-visible {
   outline: 3px solid var(--color-button-focus);
   outline-offset: 1px;
 }
@@ -783,10 +783,18 @@ textarea.job-analysis-input {
   list-style: none;
 }
 
-.smiles-candidate-list button {
+.smiles-candidate-row {
   display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.smiles-candidate-select {
+  display: flex;
+  flex: 1 1 auto;
   align-items: baseline;
   gap: 8px;
+  min-width: 0;
   width: 100%;
   border: 1px solid var(--color-secondary-br);
   border-radius: 4px;
@@ -797,19 +805,21 @@ textarea.job-analysis-input {
   cursor: pointer;
 }
 
-.smiles-candidate-list button[aria-pressed="true"] {
+.smiles-candidate-select[aria-pressed="true"] {
   border-color: var(--color-primary-br);
   background: var(--color-button-busy-2);
 }
 
-.smiles-candidate-list button:focus-visible {
+.smiles-candidate-select:focus-visible {
   position: relative;
 }
 
 .smiles-candidate-list code,
 .molecule-depiction-smiles-row code {
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
   unicode-bidi: isolate;
+  white-space: nowrap;
 }
 
 .smiles-candidate-list code {
@@ -847,12 +857,16 @@ textarea.job-analysis-input {
   gap: 4px;
 }
 
+.smiles-molecule-count,
+.smiles-comparison-legend {
+  color: var(--color-text-soft);
+  font-size: 0.82rem;
+}
+
 .smiles-comparison-legend {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 12px;
-  color: var(--color-text-soft);
-  font-size: 0.82rem;
 }
 
 .molecule-depiction {
@@ -862,8 +876,27 @@ textarea.job-analysis-input {
 }
 
 .molecule-depiction-smiles-row {
-  display: block;
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
   min-width: 0;
+}
+
+.molecule-depiction-smiles-value {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.molecule-depiction-smiles-value > code {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.molecule-depiction-smiles-value .copy-value-button {
+  padding: 2px;
 }
 
 .molecule-depiction-smiles-info {
@@ -871,14 +904,14 @@ textarea.job-analysis-input {
   font-size: 0.76rem;
   line-height: 1;
   display: inline;
-  margin-left: 0.5rem;
   vertical-align: top;
   font-weight: inherit;
   cursor: default;
 }
 
 .molecule-depiction-formula {
-  margin-left: 0.75rem;
+  flex: 0 0 auto;
+  margin-left: 0.25rem;
   color: var(--color-text-muted);
   font-size: 0.875rem;
 }

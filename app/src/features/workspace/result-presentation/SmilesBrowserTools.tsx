@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react";
 
+import { CopyValueButton } from "../../../ui/CopyValueButton";
 import {
   MoleculeLoadingIndicator,
   MoleculeStructure
@@ -18,6 +19,11 @@ import { matchesMolecularFormulaFilter } from "./smiles-formula-filter";
 type PreparedSmilesOccurrence = Readonly<{
   canonicalized: CanonicalizedSmiles | undefined;
   relations: EarlierSmilesRelations;
+}>;
+
+type VisibleMoleculeSummary = Readonly<{
+  distinctMoleculeCount: number;
+  unparsedCandidateCount: number;
 }>;
 
 type PreparationState =
@@ -87,6 +93,12 @@ export function SmilesBrowserTools({
     currentPreparation.occurrences.some(
       ({ relations }) => relations.sameWithoutStereo.length > 0
     );
+  const visibleMoleculeSummary = currentPreparation?.status === "ready"
+    ? summarizeVisibleMolecules(
+        visibleCandidateIndexes,
+        currentPreparation.occurrences
+      )
+    : undefined;
 
   useEffect(() => {
     setFormulaFilter("");
@@ -172,9 +184,13 @@ export function SmilesBrowserTools({
                     const compared = currentPreparation?.status === "ready"
                       ? currentPreparation.occurrences[index]
                       : undefined;
-                    return <li key={`${index}:${smiles}`}>
+                    return <li
+                      className="smiles-candidate-row"
+                      key={`${index}:${smiles}`}
+                    >
                       <button
                         type="button"
+                        className="smiles-candidate-select"
                         aria-label={candidateLabel(index + 1, smiles, compared)}
                         aria-pressed={selectedIndex === index}
                         onClick={() => setSelection({ source: candidates, index })}
@@ -182,7 +198,7 @@ export function SmilesBrowserTools({
                         <span className="smiles-candidate-number">
                           {index + 1}.
                         </span>
-                        <code>{smiles}</code>
+                        <code title={smiles}>{smiles}</code>
                         {compared !== undefined ? (
                           <SmilesRelations
                             canonicalized={compared.canonicalized}
@@ -190,11 +206,20 @@ export function SmilesBrowserTools({
                           />
                         ) : null}
                       </button>
+                      <CopyValueButton
+                        value={smiles}
+                        label={`SMILES candidate ${index + 1}`}
+                      />
                     </li>;
                   })}
                 </ol>
               )}
               <div className="smiles-candidate-notes">
+                {visibleMoleculeSummary === undefined ? null : (
+                  <p className="smiles-molecule-count" role="status">
+                    {moleculeCountDiagnostic(visibleMoleculeSummary)}
+                  </p>
+                )}
                 {candidates.truncated ? (
                   <p className="message-hint">
                     Candidate search was limited; the full result may contain
@@ -250,6 +275,45 @@ export function SmilesBrowserTools({
       )}
     </section>
   );
+}
+
+function summarizeVisibleMolecules(
+  visibleCandidateIndexes: readonly number[],
+  occurrences: readonly PreparedSmilesOccurrence[]
+): VisibleMoleculeSummary {
+  const moleculeIdentities: string[] = [];
+  let unparsedCandidateCount = 0;
+  for (const index of visibleCandidateIndexes) {
+    const canonicalized = occurrences[index]?.canonicalized;
+    if (canonicalized === undefined) {
+      unparsedCandidateCount += 1;
+    } else {
+      moleculeIdentities.push(canonicalized.withStereo);
+    }
+  }
+  return {
+    distinctMoleculeCount: new Set(moleculeIdentities).size,
+    unparsedCandidateCount
+  };
+}
+
+function moleculeCountDiagnostic(summary: VisibleMoleculeSummary): string {
+  const { distinctMoleculeCount, unparsedCandidateCount } = summary;
+  if (distinctMoleculeCount === 0 && unparsedCandidateCount > 0) {
+    return `Distinct molecule count unavailable; ${candidateCount(
+      unparsedCandidateCount
+    )} not compared`;
+  }
+  const count = `${distinctMoleculeCount} distinct ${distinctMoleculeCount === 1
+    ? "molecule"
+    : "molecules"} shown`;
+  return unparsedCandidateCount === 0
+    ? count
+    : `At least ${count}; ${candidateCount(unparsedCandidateCount)} not compared`;
+}
+
+function candidateCount(count: number): string {
+  return `${count} ${count === 1 ? "candidate" : "candidates"}`;
 }
 
 function hasEarlierRelation(relations: EarlierSmilesRelations): boolean {
