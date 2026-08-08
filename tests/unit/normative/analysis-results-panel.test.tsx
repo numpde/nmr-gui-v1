@@ -777,6 +777,9 @@ describe("AnalysisResultsPanel", () => {
     const filter = await screen.findByRole("searchbox", {
       name: "Filter by molecular formula"
     });
+    const grouping = screen.getByRole("combobox", {
+      name: "Group candidates"
+    });
     await waitFor(() => {
       expect(screen.getByRole("button", {
         name: "1. c1ccccc1"
@@ -791,6 +794,9 @@ describe("AnalysisResultsPanel", () => {
     const thirdColor = screen.getByRole("button", {
       name: "3. N#CCCC"
     }).dataset.moleculeColor;
+    await user.selectOptions(grouping, "stereo-identity");
+    expect(screen.getByText("Stereo identity · 2 occurrences"))
+      .toBeTruthy();
     await user.type(filter, "C 6 *");
 
     await waitFor(() => {
@@ -824,6 +830,8 @@ describe("AnalysisResultsPanel", () => {
       expect(screen.getByRole("button", {
         name: "3. N#CCCC"
       }).dataset.moleculeColor).toBe(thirdColor);
+      expect(screen.getByText("Stereo identity · 1 occurrence"))
+        .toBeTruthy();
       expect(screen.queryByText(
         "Browser-parser match, with stereochemistry"
       )).toBeNull();
@@ -911,6 +919,73 @@ describe("AnalysisResultsPanel", () => {
       "c1ccccc1",
       expect.any(SVGSVGElement)
     ));
+  });
+
+  it("merges visible occurrences by exact stereo identity or stereoisomer family", async () => {
+    prepareSmiles.mockImplementation(async (candidates: readonly string[]) =>
+      candidates.map((smiles) => {
+        if (smiles === "N#CCCC") {
+          return {
+            smiles,
+            withStereo: "nitrile",
+            withoutStereo: "nitrile"
+          };
+        }
+        const anticlockwise = smiles.includes("@@");
+        return {
+          smiles,
+          withStereo: anticlockwise ? "lactic-anticlockwise" : "lactic-clockwise",
+          withoutStereo: "lactic"
+        };
+      })
+    );
+    const user = userEvent.setup();
+    render(
+      <AnalysisResultsPanel
+        currentJobScope={JOB_SCOPE}
+        listState={{ status: "success", ...JOB_SCOPE, cursorHistory: [], results: [item], nextCursor: null }}
+        readState={{
+          status: "success",
+          ...JOB_SCOPE,
+          response: readSuccess(new TextEncoder().encode([
+            "C[C@H](O)C(=O)O",
+            "N#CCCC",
+            "C[C@H](O)C(=O)O",
+            "C[C@@H](O)C(=O)O"
+          ].join(" ")))
+        }}
+        {...handlers}
+      />
+    );
+
+    await screen.findByRole("button", {
+      name: /3\. C\[C@H\]\(O\)C\(=O\)O Browser-parser match/
+    });
+    const grouping = screen.getByRole("combobox", {
+      name: "Group candidates"
+    });
+    const occurrenceOrder = () => screen.getAllByRole("button", {
+      name: /^[1-4]\. /
+    }).map((button) => Number.parseInt(button.textContent ?? "", 10));
+
+    expect(occurrenceOrder()).toEqual([1, 2, 3, 4]);
+
+    await user.selectOptions(grouping, "stereo-identity");
+    expect(occurrenceOrder()).toEqual([1, 3, 2, 4]);
+    expect(screen.getByText("Stereo identity · 2 occurrences"))
+      .toBeTruthy();
+
+    await user.selectOptions(grouping, "stereo-isomerism");
+    expect(occurrenceOrder()).toEqual([1, 3, 4, 2]);
+    expect(screen.getByText(
+      "Stereoisomer family · 2 stereo identities · 3 occurrences"
+    )).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /Copy SMILES candidate/ }))
+      .toHaveLength(4);
+
+    await user.selectOptions(grouping, "none");
+    expect(occurrenceOrder()).toEqual([1, 2, 3, 4]);
+    expect(screen.queryByText(/Stereoisomer family/)).toBeNull();
   });
 
   it("never applies comparison results to a replacement candidate source", async () => {
