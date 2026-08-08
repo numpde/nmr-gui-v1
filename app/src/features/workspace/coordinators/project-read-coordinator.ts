@@ -95,15 +95,18 @@ export function createProjectReadCoordinator(
   /** Settle one exact attempt before the request runtime can finalize evidence. */
   function settleProjectRead(
     attempt: ProjectDirectoryReadAttempt,
-    result: ProjectReadCompletion,
-    lostAttemptMessage: string
+    result: ProjectReadCompletion
   ): ProjectDirectoryReadSettlement {
     const settlement = ports.controller.completeRead(attempt, result, {
       // Mutation state may change while the request is in flight, so automatic
       // Project selection must use current authority rather than admission-time state.
       allowAutomaticSelectionChange: ports.projectSelectionChangeAllowed()
     });
-    if (settlement === undefined) throw new Error(lostAttemptMessage);
+    if (settlement === undefined) {
+      throw new Error(
+        "Project-list settlement lost its active read attempt."
+      );
+    }
 
     // Applying the selection can execute a context transition. Keep that
     // consequence ahead of the request runtime's developer-evidence settlement.
@@ -115,13 +118,14 @@ export function createProjectReadCoordinator(
    * Admit and start one ordinary Project-list read. Missing signing authority
    * or rejected semantic admission produces no request.
    */
-  function startProjectListRead(target: ProjectReadTarget): void {
+  function startProjectListRead(
+    scope: CredentialRequestScope,
+    target: ProjectReadTarget
+  ): void {
     const credential = ports.readCredential();
-    const scope = ports.readCurrentCredentialScope();
     const apiClient = ports.readApiClient();
     if (
       credential === null ||
-      scope === undefined ||
       apiClient.origin !== scope.apiOrigin ||
       !ports.credentialIsUsable(credential, scope.apiOrigin)
     ) return;
@@ -157,8 +161,7 @@ export function createProjectReadCoordinator(
           attempt,
           result.status === "success"
             ? result
-            : discoveryFailureFromResult(result, evidenceSecrets),
-          "Project-list settlement lost its active read attempt."
+            : discoveryFailureFromResult(result, evidenceSecrets)
         );
         return developerSnapshotFromReadUpdate(
           result,
@@ -174,8 +177,7 @@ export function createProjectReadCoordinator(
             message: phase === "preparation"
               ? "Project list could not be signed."
               : "Project list could not be loaded."
-          },
-          "Project-list failure lost its active read attempt."
+          }
         );
       }
     });
@@ -184,13 +186,17 @@ export function createProjectReadCoordinator(
   function refresh(): void {
     if (!ports.projectSelectionChangeAllowed()) return;
     const scope = ports.readCurrentCredentialScope();
-    if (scope !== undefined) startProjectListRead(refreshTarget(scope));
+    if (scope !== undefined) {
+      startProjectListRead(scope, refreshTarget(scope));
+    }
   }
 
   function continueList(): void {
     if (!ports.projectSelectionChangeAllowed()) return;
     const target = projectPageTarget(ports.readProjectDiscovery());
-    if (target !== undefined) startProjectListRead(target);
+    if (target === undefined) return;
+    const scope = ports.readCurrentCredentialScope();
+    if (scope !== undefined) startProjectListRead(scope, target);
   }
 
   return Object.freeze({ refresh, continue: continueList });

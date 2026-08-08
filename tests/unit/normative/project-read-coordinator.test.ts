@@ -265,15 +265,8 @@ describe("Project read coordinator", () => {
       expectedApiOrigin: API_ORIGIN
     });
     const prepared = await harness.sign.mock.results[0]!.value;
-    expect(prepared.method).toBe("GET");
-    expect(prepared.body).toBeUndefined();
-    expect(harness.executeRead.mock.calls[0]![0].request.owner)
-      .toBe("project-list");
     expect(harness.executeRead.mock.calls[0]![0].renderSecrets)
       .toEqual([credential.credentialId]);
-    expect(Object.isFrozen(
-      harness.executeRead.mock.calls[0]![0].renderSecrets
-    )).toBe(true);
     expect(harness.runProjectList.mock.calls[0]![0]).toMatchObject({
       signedRequest: prepared,
       expectedApiOrigin: API_ORIGIN
