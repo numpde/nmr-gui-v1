@@ -11,12 +11,8 @@ import {
   sameProjectRequestScope,
   type ProjectRequestScope
 } from "./project-request-scope";
+import type { JobListRefreshBlockReason } from "./job-list-refresh-admission";
 import { stateSentence } from "./state-display";
-
-export type JobListRefreshBlockReason =
-  | "project-required"
-  | "list-running"
-  | "description-mutating";
 
 export type JobListRefreshView =
   | Readonly<{ status: "ready" }>
