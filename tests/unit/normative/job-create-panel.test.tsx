@@ -237,7 +237,7 @@ describe("JobCreatePanel", () => {
       actions={actions({ onOpenCreatedJob, onStartNewSubmission })}
     />);
 
-    expect(screen.getAllByText(`Submitted (201): ${JOB}`)).toHaveLength(2);
+    expect(screen.getAllByText(`Submitted (201): ${JOB}`)).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: "Open created Job" }));
     await user.click(screen.getByRole("button", { name: "Start new submission" }));
     expect(onOpenCreatedJob).toHaveBeenCalledOnce();
