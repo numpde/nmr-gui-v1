@@ -1962,9 +1962,6 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await enterReadyCredential(user);
     expect(submissionIdentityValue("Operation reference")).not.toBe("Not assigned");
-    expect(screen.getByText(
-      "The API assigns the Job reference when the submission commits."
-    )).toBeTruthy();
     const disclosure = screen.getByText("Advanced submission identity").closest("details");
     expect(within(disclosure!).queryByText("Job reference", { selector: "dt" })).toBeNull();
   });

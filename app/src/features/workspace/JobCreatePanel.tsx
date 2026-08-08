@@ -83,9 +83,6 @@ export function JobCreatePanel({ model, actions }: JobCreatePanelProps) {
             value: draft.operationRef ?? "Not assigned"
           }
         ]} />
-        <p className="message-hint">
-          The API assigns the Job reference when the submission commits.
-        </p>
       </details>
       <div className="preview-block">
         <textarea

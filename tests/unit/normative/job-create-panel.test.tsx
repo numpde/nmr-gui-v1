@@ -98,13 +98,10 @@ function actions(changes: Partial<JobCreatePanelActions> = {}): JobCreatePanelAc
 afterEach(cleanup);
 
 describe("JobCreatePanel", () => {
-  it("shows operation identity before the API assigns a Job reference", () => {
+  it("shows operation identity before submission", () => {
     render(<JobCreatePanel model={model()} actions={actions()} />);
     expect(screen.getByText("Operation reference")).toBeTruthy();
     expect(screen.getByText(OPERATION)).toBeTruthy();
-    expect(screen.getByText(
-      "The API assigns the Job reference when the submission commits."
-    )).toBeTruthy();
   });
 
   it("emits description and specification edits", () => {
