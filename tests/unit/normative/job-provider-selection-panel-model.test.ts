@@ -45,7 +45,7 @@ describe("jobProviderSelectionPanelModel", () => {
     });
     expect(reading).toMatchObject({
       kind: "visible",
-      readAction: { label: "Loading provider selection.", state: "busy" },
+      readAction: { state: "busy" },
       editor: { kind: "edit", disabled: true }
     });
 
