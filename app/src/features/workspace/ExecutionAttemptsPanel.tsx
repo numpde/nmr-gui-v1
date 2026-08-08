@@ -28,11 +28,14 @@ export function ExecutionAttemptsPanel({
       : <PreviewFacts facts={[{
         label: "Job",
         value: <OpaqueIdentifier value={model.context.jobRef} label="Job reference" />
-      }]} />;
+      }, ...(model.context.description === undefined ? [] : [{
+        label: "Description",
+        value: <span className="job-description">{model.context.description}</span>
+      }])]} />;
   return (
     <section className="workspace-panel" aria-label="Execution attempts">
       <div className="analysis-results-heading">
-        <div>
+      <div>
           <h3>Execution attempts</h3>
           <div id={model.context.kind === "job"
             ? "execution-attempts-scope-status"

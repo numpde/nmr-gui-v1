@@ -38,7 +38,10 @@ export function JobProviderSelectionPanel({ model, actions }: JobProviderSelecti
                 : <PreviewFacts facts={[{
                   label: "Job",
                   value: <OpaqueIdentifier value={context.jobRef} label="Job reference" />
-                }]} />}
+                }, ...(context.description === undefined ? [] : [{
+                  label: "Description",
+                  value: <span className="job-description">{context.description}</span>
+                }])]} />}
           </div>
         </div>
         <button
@@ -53,15 +56,11 @@ export function JobProviderSelectionPanel({ model, actions }: JobProviderSelecti
         </button>
       </div>
       {failureMessage === null ? null : <p role="alert">{failureMessage}</p>}
-      {currentSelection === null || currentSelection.length === 0 ? null : (
-        <div className="job-description-editor" aria-label="Selected providers">
-          <h4>Selected providers</h4>
-          <ul>
-            {currentSelection.map((provider) => <li key={provider.providerRef}>{provider.label}</li>)}
-          </ul>
-        </div>
-      )}
-      <ProviderEditor editor={editor} actions={actions} />
+      <ProviderEditor
+        editor={editor}
+        actions={actions}
+        currentSelection={currentSelection}
+      />
       {uncertainty === null ? null : (
         <section className="job-lifecycle-group" aria-label="Unconfirmed provider selection">
           <h4>{uncertainty.heading}</h4>
@@ -89,20 +88,33 @@ export function JobProviderSelectionPanel({ model, actions }: JobProviderSelecti
 
 function ProviderEditor({
   editor,
-  actions
+  actions,
+  currentSelection
 }: {
   editor: JobProviderSelectionEditorView;
   actions: JobProviderSelectionPanelActions;
+  currentSelection: readonly { providerRef: ProviderRef; label: string }[] | null;
 }) {
+  if (editor.kind === "hidden" && (currentSelection === null || currentSelection.length === 0)) return null;
+
+  const selectedProviders = currentSelection === null || currentSelection.length === 0 ? null : (
+    <div className="preview-block">
+      <span>Selected providers</span>
+      <ul className="provider-directory-list">
+        {currentSelection.map((provider) => <li key={provider.providerRef}>{provider.label}</li>)}
+      </ul>
+    </div>
+  );
+
   switch (editor.kind) {
     case "hidden":
-      return null;
+      return <div className="job-description-editor">{selectedProviders}</div>;
     case "edit":
-      return <div className="job-description-editor"><div className="workflow-actions">
+      return <div className="job-description-editor">{selectedProviders}<div className="workflow-actions">
         <EditSelectionButton disabled={editor.disabled} onClick={actions.onBeginEdit} />
       </div></div>;
     case "draft":
-      return <div className="job-description-editor">
+      return <div className="job-description-editor">{selectedProviders}
         <h4>Providers for new work</h4>
         {editor.candidates.length === 0
           ? <p>Load the provider directory before choosing a provider.</p>
@@ -114,7 +126,8 @@ function ProviderEditor({
         </div>
       </div>;
     case "preview":
-      return <div className="job-description-editor" aria-label="Provider selection confirmation">
+      return <div className="job-description-editor">{selectedProviders}
+        <div aria-label="Provider selection confirmation">
         <div className="job-lifecycle-group"><PreviewFacts facts={[
           { label: "Current", value: editor.currentText },
           { label: "Intended", value: editor.intendedText }
@@ -123,17 +136,18 @@ function ProviderEditor({
           <button type="button" className="primary-button" onClick={actions.onConfirm}>{editor.confirmation === "clear-all" ? "Confirm no providers" : "Confirm changes"}</button>
           <button type="button" className="secondary-button" onClick={actions.onCancelEdit}>Back to editing</button>
         </div>
+        </div>
       </div>;
     case "preparing":
     case "running":
-      return <div className="job-description-editor"><p role="status">{editor.message}</p></div>;
+      return <div className="job-description-editor">{selectedProviders}<p role="status">{editor.message}</p></div>;
     case "preparation-failed":
-      return <div className="job-description-editor"><p role="alert">{editor.message}</p><div className="workflow-actions">
+      return <div className="job-description-editor">{selectedProviders}<p role="alert">{editor.message}</p><div className="workflow-actions">
         <button type="button" className="secondary-button" onClick={actions.onCancelEdit}>Return to confirmation</button>
       </div></div>;
     case "rejected":
     case "observed":
-      return <div className="job-description-editor"><p role={editor.kind === "rejected" ? "alert" : "status"}>{editor.message}</p><div className="workflow-actions">
+      return <div className="job-description-editor">{selectedProviders}<p role={editor.kind === "rejected" ? "alert" : "status"}>{editor.message}</p><div className="workflow-actions">
         <EditSelectionButton disabled={editor.editDisabled} onClick={actions.onBeginEdit} />
       </div></div>;
   }

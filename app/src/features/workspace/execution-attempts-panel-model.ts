@@ -14,7 +14,7 @@ import { stateSentence } from "./state-display";
 export type ExecutionAttemptsContextView =
   | Readonly<{ kind: "identity-conflict"; jobRef: JobRef }>
   | Readonly<{ kind: "no-job" }>
-  | Readonly<{ kind: "job"; jobRef: JobRef }>;
+  | Readonly<{ kind: "job"; jobRef: JobRef; description?: string | undefined }>;
 
 export type ExecutionAttemptsHeaderView = Readonly<{
   actionLabel: "Load execution attempts" | "Refresh execution attempts";
@@ -64,7 +64,8 @@ function freeze<T extends object>(value: T): Readonly<T> {
 }
 
 function contextForSelection(
-  selection: SelectedJobResourceSelection
+  selection: SelectedJobResourceSelection,
+  description?: string
 ): ExecutionAttemptsContextView {
   if (selection.identityConflictJobRef !== undefined) {
     return freeze({
@@ -73,7 +74,11 @@ function contextForSelection(
     });
   }
   if (selection.currentJobScope === undefined) return freeze({ kind: "no-job" as const });
-  return freeze({ kind: "job" as const, jobRef: selection.currentJobScope.jobRef });
+  return freeze({
+    kind: "job" as const,
+    jobRef: selection.currentJobScope.jobRef,
+    ...(description === undefined ? {} : { description })
+  });
 }
 
 function itemView(item: ExecutionAttemptListItem): ExecutionAttemptItemView {
@@ -129,9 +134,10 @@ export function executionAttemptsPanelModel(
   input: Readonly<{
     state: ExecutionAttemptListState;
     selection: SelectedJobResourceSelection;
+    jobDescription?: string | undefined;
   }>
 ): ExecutionAttemptsPanelModel {
-  const context = contextForSelection(input.selection);
+  const context = contextForSelection(input.selection, input.jobDescription);
   const currentSelection = input.selection.currentJobScope === undefined
     ? undefined
     : input.selection as CurrentSelection;

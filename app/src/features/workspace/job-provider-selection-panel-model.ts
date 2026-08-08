@@ -19,12 +19,13 @@ export type JobProviderSelectionPanelModelInput = Readonly<{
   state: JobProviderSelectionState;
   selection: SelectedJobResourceSelection;
   availableProviders: readonly AnalysisProviderListItem[];
+  jobDescription?: string | undefined;
 }>;
 
 export type JobProviderSelectionContextView =
   | Readonly<{ kind: "identity-conflict"; jobRef: string; message: string }>
   | Readonly<{ kind: "no-job"; message: "No job selected." }>
-  | Readonly<{ kind: "job"; jobRef: string }>;
+  | Readonly<{ kind: "job"; jobRef: string; description?: string | undefined }>;
 
 export type JobProviderSelectionReadActionView = Readonly<{
   label:
@@ -217,7 +218,11 @@ export function jobProviderSelectionPanelModel(
       })
     : currentScope === undefined
       ? freeze({ kind: "no-job", message: "No job selected." as const })
-      : freeze({ kind: "job", jobRef: currentScope.jobRef });
+      : freeze({
+          kind: "job",
+          jobRef: currentScope.jobRef,
+          ...(input.jobDescription === undefined ? {} : { description: input.jobDescription })
+        });
 
   const providerRefs = workflow !== undefined && "currentProviderRefs" in workflow
     ? workflow.currentProviderRefs

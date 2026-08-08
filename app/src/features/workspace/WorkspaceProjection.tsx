@@ -219,6 +219,9 @@ export function WorkspaceProjection({ snapshot, commands }: WorkspaceProjectionP
     }
   };
   const selectedJob = snapshot.jobScoped.selectedJob;
+  const selectedJobDescription = selectedJob?.observation === "conflicted"
+    ? undefined
+    : selectedJob?.snapshot.description;
   const selectedResource: SelectedJobResourceSelection = selectedJob?.observation === "conflicted"
     ? { identityConflictJobRef: selectedJob.target.selection }
     : currentJobScope === undefined ? {} : { currentJobScope };
@@ -275,7 +278,8 @@ export function WorkspaceProjection({ snapshot, commands }: WorkspaceProjectionP
     model: jobProviderSelectionPanelModel({
       state: snapshot.jobScoped.providerSelection.state,
       selection: selectedResource,
-      availableProviders: snapshot.jobScoped.providerSelection.availableProviders
+      availableProviders: snapshot.jobScoped.providerSelection.availableProviders,
+      jobDescription: selectedJobDescription
     }),
     actions: {
       onRead: commands.providerSelection.read,
@@ -288,14 +292,22 @@ export function WorkspaceProjection({ snapshot, commands }: WorkspaceProjectionP
     }
   };
   const executionPanel: ExecutionAttemptsPanelProps = {
-    model: executionAttemptsPanelModel({ state: snapshot.jobScoped.executionAttempts, selection: selectedResource }),
+    model: executionAttemptsPanelModel({
+      state: snapshot.jobScoped.executionAttempts,
+      selection: selectedResource,
+      jobDescription: selectedJobDescription
+    }),
     actions: {
       onRefresh: commands.executionAttempts.refresh,
       onContinue: commands.executionAttempts.continue
     }
   };
   const resultsPanel: AnalysisResultsPanelProps = {
-    model: analysisResultsPanelModel({ state: snapshot.jobScoped.analysisResults, selection: selectedResource }),
+    model: analysisResultsPanelModel({
+      state: snapshot.jobScoped.analysisResults,
+      selection: selectedResource,
+      jobDescription: selectedJobDescription
+    }),
     actions: {
       onRefresh: commands.analysisResults.refresh,
       onContinue: commands.analysisResults.continue,
