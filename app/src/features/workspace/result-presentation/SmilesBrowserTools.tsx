@@ -102,13 +102,16 @@ export function SmilesBrowserTools({
   const currentPreparation = preparation?.source === candidates
     ? preparation
     : undefined;
+  const preparedOccurrences = currentPreparation?.status === "ready"
+    ? currentPreparation.occurrences
+    : undefined;
   const visibleCandidateIndexes = candidates === undefined
     ? []
     : candidates.values.flatMap((_, index) => {
-        if (formulaFilter === "" || currentPreparation?.status !== "ready") {
+        if (formulaFilter === "" || preparedOccurrences === undefined) {
           return [index];
         }
-        const formula = currentPreparation.occurrences[index]?.canonicalized?.formula;
+        const formula = preparedOccurrences[index]!.canonicalized?.formula;
         return formula !== undefined && matchesMolecularFormulaFilter(formula, formulaFilter)
           ? [index]
           : [];
@@ -119,23 +122,18 @@ export function SmilesBrowserTools({
     ? selection.index
     : undefined;
   const selectedCanonicalized = selectedIndex !== undefined &&
-    currentPreparation?.status === "ready"
-    ? currentPreparation.occurrences[selectedIndex]?.canonicalized
+    preparedOccurrences !== undefined
+    ? preparedOccurrences[selectedIndex]!.canonicalized
     : undefined;
-  const visibleOccurrences = currentPreparation?.status === "ready"
-    ? visibleCandidateIndexes.flatMap((index) => {
-        const occurrence = currentPreparation.occurrences[index];
-        return occurrence === undefined ? [] : [occurrence];
-      })
-    : [];
-  const activeCandidateGrouping = currentPreparation?.status === "ready"
-    ? candidateGrouping
-    : "none";
+  const visibleOccurrences = preparedOccurrences === undefined
+    ? []
+    : visibleCandidateIndexes.map((index) => preparedOccurrences[index]!);
+  const activeCandidateGrouping = preparedOccurrences === undefined
+    ? "none"
+    : candidateGrouping;
   const visibleCandidateGroups = groupVisibleCandidateIndexes(
     visibleCandidateIndexes,
-    currentPreparation?.status === "ready"
-      ? currentPreparation.occurrences
-      : undefined,
+    preparedOccurrences,
     activeCandidateGrouping
   );
   const visibleRelations = SMILES_RELATIONS.filter(
@@ -143,9 +141,9 @@ export function SmilesBrowserTools({
       ({ relations }) => relations[key].length > 0
     )
   );
-  const visibleMoleculeSummary = currentPreparation?.status === "ready"
-    ? summarizeVisibleMolecules(visibleOccurrences)
-    : undefined;
+  const visibleMoleculeSummary = preparedOccurrences === undefined
+    ? undefined
+    : summarizeVisibleMolecules(visibleOccurrences);
 
   useEffect(() => {
     setFormulaFilter("");
@@ -220,7 +218,7 @@ export function SmilesBrowserTools({
                 <label className="field smiles-grouping-control">
                   <span>Group candidates</span>
                   <select
-                    disabled={currentPreparation?.status !== "ready"}
+                    disabled={preparedOccurrences === undefined}
                     value={candidateGrouping}
                     onChange={(event) => setCandidateGrouping(
                       event.currentTarget.value as CandidateGrouping
@@ -252,9 +250,9 @@ export function SmilesBrowserTools({
                       <ol className="smiles-candidate-group-items">
                         {group.indexes.map((index) => {
                           const smiles = candidates.values[index]!;
-                          const compared = currentPreparation?.status === "ready"
-                            ? currentPreparation.occurrences[index]
-                            : undefined;
+                          const compared = preparedOccurrences === undefined
+                            ? undefined
+                            : preparedOccurrences[index]!;
                           return (
                             <SmilesCandidateOccurrence
                               compared={compared}
@@ -314,7 +312,7 @@ export function SmilesBrowserTools({
                 smiles={selectedCanonicalized.smiles}
                 formula={selectedCanonicalized.formula}
               />
-            ) : currentPreparation?.status === "ready" ? (
+            ) : preparedOccurrences !== undefined ? (
               <MoleculePreviewMessage
                 message="This candidate could not be prepared for drawing."
                 tone="warning"
@@ -388,7 +386,7 @@ function groupVisibleCandidateIndexes(
   }
   const groups = new Map<string, number[]>();
   for (const index of visibleCandidateIndexes) {
-    const canonicalized = occurrences[index]?.canonicalized;
+    const canonicalized = occurrences[index]!.canonicalized;
     const identity = canonicalized === undefined
       ? `unparsed:${index}`
       : canonicalized[definition.identityKey];
