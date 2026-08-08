@@ -4571,7 +4571,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     expect(screen.getByRole("button", { name: "Cancel Job" })).toBeTruthy();
     const editor = screen.getByLabelText("Human description");
     await user.clear(editor);
@@ -4586,8 +4586,10 @@ describe("NMR workspace credential and signed workflows", () => {
         body: JSON.stringify({ description })
       })
     }));
-    expect((editor as HTMLTextAreaElement).value).toBe(description);
-    expect(screen.getByLabelText(/job:first/).closest("label")?.textContent)
+    expect((screen.getByLabelText(
+      "Human description"
+    ) as HTMLTextAreaElement).value).toBe(description);
+    expect(getJobListRadio("job:first").closest("label")?.textContent)
       .toContain(description);
     const developerDetails = JSON.stringify(
       developerRequestSnapshot("job-description-update")
@@ -4611,7 +4613,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     signSigningMaterial.mockClear();
     const editor = screen.getByLabelText("Human description");
     const invalid = "invalid\u0000description";
@@ -4669,27 +4671,38 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
-    const editor = screen.getByLabelText("Human description");
+    await user.click(await findJobListRadio("job:first"));
 
-    fireEvent.change(editor, { target: { value: "Local draft" } });
+    fireEvent.change(screen.getByLabelText("Human description"), {
+      target: { value: "Local draft" }
+    });
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
 
     await screen.findByText(
       "The current description changed while you were editing. Your draft is preserved; reset it to use the newly loaded value."
     );
-    expect((editor as HTMLTextAreaElement).value).toBe("Local draft");
+    expect((screen.getByLabelText(
+      "Human description"
+    ) as HTMLTextAreaElement).value).toBe("Local draft");
 
-    fireEvent.change(editor, { target: { value: initial.description } });
+    fireEvent.change(screen.getByLabelText("Human description"), {
+      target: { value: initial.description }
+    });
     await user.click(screen.getByRole("button", { name: "Refresh jobs" }));
     await waitFor(() => expect(runJobList).toHaveBeenCalledTimes(3));
-    expect((editor as HTMLTextAreaElement).value).toBe(initial.description);
+    expect((screen.getByLabelText(
+      "Human description"
+    ) as HTMLTextAreaElement).value).toBe(initial.description);
     expect(screen.getByText(/current description changed while/u)).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Reset draft" }));
-    expect((editor as HTMLTextAreaElement).value).toBe(laterRemoteDescription);
+    expect((screen.getByLabelText(
+      "Human description"
+    ) as HTMLTextAreaElement).value).toBe(laterRemoteDescription);
     expect(screen.queryByText(/current description changed while/u)).toBeNull();
-    fireEvent.change(editor, { target: { value: "A new local draft" } });
+    fireEvent.change(screen.getByLabelText("Human description"), {
+      target: { value: "A new local draft" }
+    });
     expect(screen.queryByText(/current description changed while/u)).toBeNull();
   });
 
@@ -4714,7 +4727,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     const editor = screen.getByLabelText("Human description");
     await user.clear(editor);
     await user.type(editor, "Rejected edit");
@@ -4759,7 +4772,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     const editor = screen.getByLabelText("Human description");
     await user.clear(editor);
     await user.type(editor, "Pending edit");
@@ -4770,7 +4783,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(save.getAttribute("aria-busy")).toBe("true");
 
     expect(handoffWasGuarded).toBe(true);
-    expect((screen.getByLabelText(/job:second/) as HTMLInputElement).disabled)
+    expect((getJobListRadio("job:second") as HTMLInputElement).disabled)
       .toBe(true);
     expect((screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement)
       .disabled).toBe(true);
@@ -4795,7 +4808,7 @@ describe("NMR workspace credential and signed workflows", () => {
       }
     });
     await screen.findByText("Description saved.");
-    expect((screen.getByLabelText(/job:second/) as HTMLInputElement).disabled)
+    expect((getJobListRadio("job:second") as HTMLInputElement).disabled)
       .toBe(false);
   });
 
@@ -4829,7 +4842,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     const editor = screen.getByLabelText("Human description");
     await user.clear(editor);
     await user.type(editor, "Unconfirmed edit");
@@ -4839,7 +4852,7 @@ describe("NMR workspace credential and signed workflows", () => {
       name: "Retry same description"
     });
     expect((retry as HTMLButtonElement).disabled).toBe(false);
-    expect((screen.getByLabelText(/job:second/) as HTMLInputElement).disabled)
+    expect((getJobListRadio("job:second") as HTMLInputElement).disabled)
       .toBe(true);
     expect((screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement)
       .disabled).toBe(true);
@@ -4899,7 +4912,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     const editor = screen.getByLabelText("Human description");
     await user.clear(editor);
     await user.type(editor, "Unconfirmed edit");
@@ -4956,7 +4969,7 @@ describe("NMR workspace credential and signed workflows", () => {
     );
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     const editor = screen.getByLabelText("Human description");
     await user.clear(editor);
     await user.type(editor, "Uncertain description");
@@ -4973,7 +4986,7 @@ describe("NMR workspace credential and signed workflows", () => {
     const recovery = await screen.findByRole("region", {
       name: "Description update recovery"
     });
-    expect(within(recovery).getByText("job:first")).toBeTruthy();
+    expect(within(recovery).getByLabelText("job:first")).toBeTruthy();
     expect(within(recovery).getByText("project:alpha")).toBeTruthy();
     expect(within(recovery).getByText("https://api.example.test")).toBeTruthy();
     expect(within(recovery).getByText(
@@ -5028,7 +5041,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }} />);
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:same/));
+    await user.click(await findJobListRadio("job:same"));
     const editor = screen.getByLabelText("Human description");
     await user.clear(editor);
     await user.type(editor, "Unconfirmed edit");
@@ -5038,7 +5051,7 @@ describe("NMR workspace credential and signed workflows", () => {
     }));
 
     await user.selectOptions(projectScopeSelect(), "project:next");
-    await user.click(await screen.findByLabelText(/job:same/));
+    await user.click(await findJobListRadio("job:same"));
 
     const details = screen.getByRole("region", { name: "Selected Job details" });
     expect(within(details).getByDisplayValue("Next description")).toBeTruthy();
@@ -5083,7 +5096,7 @@ describe("NMR workspace credential and signed workflows", () => {
     );
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     const editor = screen.getByLabelText("Human description");
     await user.clear(editor);
     await user.type(editor, "Pending description");
@@ -5124,7 +5137,7 @@ describe("NMR workspace credential and signed workflows", () => {
     );
     await enterReadyCredential(user);
     await selectProjectScope(user);
-    await user.click(await screen.findByLabelText(/job:first/));
+    await user.click(await findJobListRadio("job:first"));
     const editor = screen.getByLabelText("Human description");
     await user.clear(editor);
     await user.type(editor, "Pending signature");
