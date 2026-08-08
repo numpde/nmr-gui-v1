@@ -395,17 +395,19 @@ function groupVisibleCandidateIndexes(
       group.push(index);
     }
   }
-  return [...groups.values()].map((indexes) => {
-    const stereoIdentities = indexes.flatMap((index) => {
-      const canonicalized = occurrences[index]?.canonicalized;
-      return canonicalized === undefined ? [] : [canonicalized.withStereo];
+  return [...groups.values()]
+    .sort((left, right) => right.length - left.length)
+    .map((indexes) => {
+      const stereoIdentities = indexes.flatMap((index) => {
+        const canonicalized = occurrences[index]?.canonicalized;
+        return canonicalized === undefined ? [] : [canonicalized.withStereo];
+      });
+      return {
+        indexes,
+        stereoIdentityCount: new Set(stereoIdentities).size,
+        identityAvailable: stereoIdentities.length > 0
+      };
     });
-    return {
-      indexes,
-      stereoIdentityCount: new Set(stereoIdentities).size,
-      identityAvailable: stereoIdentities.length > 0
-    };
-  });
 }
 
 function candidateGroupLabel(
