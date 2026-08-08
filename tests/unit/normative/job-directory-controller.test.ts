@@ -19,6 +19,8 @@ import type { ProjectRequestScope } from "../../../src/features/workspace/projec
 import { refreshTarget } from "../../../src/features/workspace/page-target";
 import { selectJobSnapshot } from "../../../src/features/workspace/selected-job-state";
 
+const REFRESHED_AT = "2026-08-08T09:00:00Z";
+
 const scope = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
@@ -83,6 +85,22 @@ function detail(jobSnapshot: JobListItem): JobReadSuccess {
 }
 
 describe("Job-directory controller", () => {
+  it("does not carry refresh recency into another Project scope", () => {
+    const initial = listState([job()]);
+    const controller = createJobDirectoryController({
+      ...initial,
+      list: { ...initial.list, lastRefreshedAt: REFRESHED_AT }
+    });
+    const otherScope = {
+      ...scope,
+      projectRef: projectRef("project:other")
+    };
+
+    controller.beginListRead(otherScope, refreshTarget(otherScope));
+
+    expect(controller.read().list).not.toHaveProperty("lastRefreshedAt");
+  });
+
   it("atomically retains selection during a full refresh", () => {
     const selected = selectJobSnapshot(scope, job())!;
     const controller = createJobDirectoryController({
@@ -95,7 +113,7 @@ describe("Job-directory controller", () => {
     const attempt = controller.beginListRead(scope, refreshTarget(scope));
 
     expect(attempt).toBeDefined();
-    expect(Object.keys(attempt!)).toEqual(["running"]);
+    expect(Object.keys(attempt!)).toEqual(["kind", "running"]);
     expect(notifications).toBe(1);
     expect(controller.read().list.status).toBe("running");
     expect(controller.read().selected?.observation).toBe("retained");
@@ -268,10 +286,13 @@ describe("Job-directory controller", () => {
 
   it("reconciles list and selected Job in one successful settlement", () => {
     const selected = selectJobSnapshot(scope, job())!;
-    const controller = createJobDirectoryController({
-      ...listState([selected.snapshot]),
-      selected
-    });
+    const controller = createJobDirectoryController(
+      {
+        ...listState([selected.snapshot]),
+        selected
+      },
+      () => REFRESHED_AT
+    );
     const attempt = controller.beginListRead(scope, refreshTarget(scope))!;
     const refreshed = job({
       description: requireJobDescription("updated", "Updated")
@@ -289,6 +310,9 @@ describe("Job-directory controller", () => {
     expect(settlement?.rejection).toBeNull();
     expect(settlement?.observedJobs).toEqual([refreshed]);
     expect(controller.read().selected?.snapshot).toBe(refreshed);
+    expect(controller.read().list).toMatchObject({
+      lastRefreshedAt: REFRESHED_AT
+    });
     expect(controller.ownsListRead(attempt)).toBe(false);
   });
 

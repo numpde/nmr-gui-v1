@@ -11,6 +11,8 @@ import { pageTarget, refreshTarget } from "../../../src/features/workspace/page-
 import { principalRef, projectRef, providerRef } from "../helpers/public-api-refs";
 import { testExecutionAttemptListCursor } from "../helpers/list-cursor-token";
 
+const REFRESHED_AT = "2026-08-08T09:00:00Z";
+
 const scope = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 2,
@@ -53,11 +55,30 @@ function result(
 }
 
 describe("ExecutionAttempt controller", () => {
+  it("does not carry refresh recency into another Job scope", () => {
+    const controller = createExecutionAttemptController({
+      ...successfulState(),
+      lastRefreshedAt: REFRESHED_AT
+    });
+    const otherScope = {
+      ...scope,
+      jobRef: requireJobRef("other Job", "job:other")
+    };
+
+    controller.beginRead(otherScope, refreshTarget(otherScope));
+
+    expect(controller.read()).not.toHaveProperty("lastRefreshedAt");
+  });
+
   it("admits refresh and continuation reads with retained attempts", () => {
-    const controller = createExecutionAttemptController(successfulState());
+    const controller = createExecutionAttemptController(
+      successfulState(),
+      () => REFRESHED_AT
+    );
     const refresh = controller.beginRead(scope, refreshTarget(scope))!;
-    expect(Object.keys(refresh)).toEqual(["running"]);
+    expect(Object.keys(refresh)).toEqual(["kind", "running"]);
     controller.completeRead(refresh, result([attemptItem], cursor));
+    expect(controller.read()).toMatchObject({ lastRefreshedAt: REFRESHED_AT });
     expect(controller.ownsRead(refresh)).toBe(false);
     const continuation = controller.beginRead(
       scope,
@@ -67,6 +88,7 @@ describe("ExecutionAttempt controller", () => {
     expect(continuation?.running.attempts).toEqual([attemptItem]);
     expect(continuation?.running.loadingCursor).toBe(cursor);
     expect(controller.read().status).toBe("running");
+    expect(controller.read()).toMatchObject({ lastRefreshedAt: REFRESHED_AT });
   });
 
   it("settles only the exact active attempt", () => {

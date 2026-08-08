@@ -18,8 +18,15 @@ import {
 import type { AnalysisProviderRequestScope } from "./analysis-provider-request-scope";
 import type { ReadUpdate } from "./read-update";
 import { sameAnalysisProviderRequestScope } from "./analysis-provider-request-scope";
+import {
+  carryRefreshRecency,
+  currentRefreshTimestamp,
+  settleRefreshRecency,
+  type RefreshClock
+} from "./refresh-recency";
 
 export type AnalysisProviderReadAttempt = Readonly<{
+  kind: AnalysisProviderReadTarget["kind"];
   running: Extract<AnalysisProviderDiscoveryState, { status: "running" }>;
 }>;
 
@@ -65,7 +72,8 @@ function scopeFromRunning(
 }
 
 export function createAnalysisProviderController(
-  initial: AnalysisProviderDiscoveryState = initialState
+  initial: AnalysisProviderDiscoveryState = initialState,
+  now: RefreshClock = currentRefreshTimestamp
 ): AnalysisProviderController {
   const state = createPublishedStateController(initial);
 
@@ -73,14 +81,25 @@ export function createAnalysisProviderController(
     scope: AnalysisProviderRequestScope,
     target: AnalysisProviderReadTarget
   ) => {
+    const current = state.read();
     const started = startAnalysisProviderDiscovery(
-      state.read(),
+      current,
       scope,
       target
     );
     if (started === undefined) return undefined;
-    const attempt = Object.freeze({ running: started.state });
-    state.publish(started.state);
+    const previousScope = analysisProviderDiscoveryScope(current);
+    const running = carryRefreshRecency(
+      started.state,
+      current,
+      previousScope !== undefined &&
+        sameAnalysisProviderRequestScope(previousScope, scope)
+    ) as Extract<
+      AnalysisProviderDiscoveryState,
+      { status: "running" }
+    >;
+    const attempt = Object.freeze({ kind: target.kind, running });
+    state.publish(running);
     return attempt;
   };
 
@@ -121,8 +140,15 @@ export function createAnalysisProviderController(
         "AnalysisProviderController policy rejected an owned read settlement."
       );
     }
-    state.publish(update.state);
-    return update;
+    const discovery = settleRefreshRecency(
+      update.state,
+      attempt.running,
+      update.state.status === "success" && attempt.kind === "refresh",
+      now
+    );
+    const settled = Object.freeze({ ...update, state: discovery });
+    state.publish(discovery);
+    return settled;
   };
 
   const itemsForScope = (scope: AnalysisProviderRequestScope) =>

@@ -35,8 +35,15 @@ import {
   sameJobRequestScope,
   type JobRequestScope
 } from "./job-request-scope";
+import {
+  carryRefreshRecency,
+  currentRefreshTimestamp,
+  settleRefreshRecency,
+  type RefreshClock
+} from "./refresh-recency";
 
 export type AnalysisResultListAttempt = Readonly<{
+  kind: AnalysisResultListReadTarget["kind"];
   running: Extract<AnalysisResultListState, { status: "running" }>;
 }>;
 
@@ -120,7 +127,8 @@ function scopeFromRunningAnalysisResult(
 }
 
 export function createAnalysisResultController(
-  initial: AnalysisResultState = initialState
+  initial: AnalysisResultState = initialState,
+  now: RefreshClock = currentRefreshTimestamp
 ): AnalysisResultController {
   const state = createPublishedStateController(initial);
   let activeResultAttempt: AnalysisResultReadAttempt | undefined;
@@ -160,15 +168,20 @@ export function createAnalysisResultController(
       ? admitted.consumedCursors
       : [];
     const previousResults = analysisResultItemsForScope(current.list, scope);
-    const running = runningAnalysisResultList(
-      scope,
-      previousResults,
-      cursorHistory,
-      cursor
+    const previousScope = analysisResultRequestScope(current.list);
+    const running = carryRefreshRecency(
+      runningAnalysisResultList(
+        scope,
+        previousResults,
+        cursorHistory,
+        cursor
+      ),
+      current.list,
+      previousScope !== undefined && sameJobRequestScope(previousScope, scope)
     ) as Extract<AnalysisResultListState, { status: "running" }>;
     const resultReadInvalidated =
       cursor === undefined && current.read.status !== "idle";
-    const attempt = Object.freeze({ running });
+    const attempt = Object.freeze({ kind: admitted.kind, running });
     if (resultReadInvalidated) activeResultAttempt = undefined;
     return {
       state: Object.freeze({
@@ -200,6 +213,12 @@ export function createAnalysisResultController(
       running.cursorHistory,
       running.loadingCursor
     );
+    const list = settleRefreshRecency(
+      update.state,
+      running,
+      update.state.status === "success" && attempt.kind === "refresh",
+      now
+    );
     const shouldInvalidateRead =
       current.read.status !== "idle" &&
       (running.loadingCursor === undefined ||
@@ -207,7 +226,7 @@ export function createAnalysisResultController(
     if (shouldInvalidateRead) activeResultAttempt = undefined;
     const next = {
       state: Object.freeze({
-        list: update.state,
+        list,
         read: shouldInvalidateRead ? { status: "idle" as const } : current.read
       }),
       result: Object.freeze({

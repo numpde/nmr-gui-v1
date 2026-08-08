@@ -20,6 +20,7 @@ import {
   type JobRequestScope
 } from "./job-request-scope";
 import type { ReadUpdate } from "./read-update";
+import type { RefreshRecency } from "./refresh-recency";
 
 type AnalysisResultFailure = JobRequestScope & {
   status: "error";
@@ -32,27 +33,29 @@ type AnalysisResultFailure = JobRequestScope & {
 
 export type AnalysisResultListState =
   | { status: "idle" }
-  | (JobRequestScope & (
-      | {
-          status: "running";
+  | (RefreshRecency & (
+      | (JobRequestScope & (
+          | {
+              status: "running";
+              results: readonly AnalysisResultListItem[];
+              cursorHistory: readonly AnalysisResultListCursorToken[];
+              loadingCursor?: never;
+            }
+          | {
+              status: "running";
+              results: readonly AnalysisResultListItem[];
+              cursorHistory: readonly AnalysisResultListCursorToken[];
+              loadingCursor: AnalysisResultListCursorToken;
+            }
+        ))
+      | (JobRequestScope & {
+          status: "success";
           results: readonly AnalysisResultListItem[];
           cursorHistory: readonly AnalysisResultListCursorToken[];
-          loadingCursor?: never;
-        }
-      | {
-          status: "running";
-          results: readonly AnalysisResultListItem[];
-          cursorHistory: readonly AnalysisResultListCursorToken[];
-          loadingCursor: AnalysisResultListCursorToken;
-        }
-    ))
-  | (JobRequestScope & {
-      status: "success";
-      results: readonly AnalysisResultListItem[];
-      cursorHistory: readonly AnalysisResultListCursorToken[];
-      nextCursor: AnalysisResultListCursorToken | null;
-    })
-  | AnalysisResultFailure;
+          nextCursor: AnalysisResultListCursorToken | null;
+        })
+      | AnalysisResultFailure
+    ));
 
 export type AnalysisResultReadState =
   | { status: "idle" }

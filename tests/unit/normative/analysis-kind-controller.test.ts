@@ -11,6 +11,8 @@ import { refreshTarget } from "../../../src/features/workspace/page-target";
 import { analysisKindRef, principalRef, projectRef } from "../helpers/public-api-refs";
 import { testAnalysisKindListCursor } from "../helpers/list-cursor-token";
 
+const REFRESHED_AT = "2026-08-08T09:00:00Z";
+
 const SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
@@ -42,13 +44,31 @@ function success(
 }
 
 describe("AnalysisKindController", () => {
+  it("does not carry refresh recency into another Project scope", () => {
+    const controller = createAnalysisKindController({
+      status: "success",
+      ...SCOPE,
+      httpStatus: 200,
+      analysisKinds: [kind()],
+      cursorHistory: [],
+      nextCursor: null,
+      lastRefreshedAt: REFRESHED_AT
+    });
+    const otherScope = { ...SCOPE, projectRef: projectRef("project:other") };
+
+    controller.beginRead(otherScope, refreshTarget(otherScope));
+
+    expect(controller.read()).not.toHaveProperty("lastRefreshedAt");
+  });
+
   it("owns exact attempts and recommends only an initial sole kind", () => {
-    const controller = createAnalysisKindController();
+    const controller = createAnalysisKindController(undefined, () => REFRESHED_AT);
     let notifications = 0;
     controller.subscribe(() => notifications++);
     const attempt = controller.beginRead(SCOPE, refreshTarget(SCOPE));
     expect(Object.keys(attempt!)).toEqual([
       "allowSoleAutomaticSelection",
+      "kind",
       "running"
     ]);
     expect(attempt?.allowSoleAutomaticSelection).toBe(true);
@@ -68,6 +88,7 @@ describe("AnalysisKindController", () => {
       reason: "sole-complete-directory"
     });
     expect(notifications).toBe(2);
+    expect(controller.read()).toMatchObject({ lastRefreshedAt: REFRESHED_AT });
     expect(controller.ownsRead(attempt!, SCOPE)).toBe(false);
   });
 

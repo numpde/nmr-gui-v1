@@ -24,6 +24,7 @@ import {
   type CredentialRequestScope
 } from "./credential-request-scope";
 import type { ReadUpdate } from "./read-update";
+import type { RefreshRecency } from "./refresh-recency";
 
 type ProjectDiscoveryFailure = CredentialRequestScope & DiscoveryFailure & {
   projects: readonly ProjectListItem[];
@@ -47,15 +48,17 @@ type RunningProjectDiscovery =
 
 export type ProjectDiscoveryState =
   | { status: "idle" }
-  | (CredentialRequestScope & RunningProjectDiscovery)
-  | (CredentialRequestScope & {
-      status: "success";
-      httpStatus: 200;
-      projects: readonly ProjectListItem[];
-      cursorHistory: readonly ProjectListCursorToken[];
-      nextCursor: ProjectListCursorToken | null;
-    })
-  | ProjectDiscoveryFailure;
+  | (RefreshRecency & (
+      | (CredentialRequestScope & RunningProjectDiscovery)
+      | (CredentialRequestScope & {
+          status: "success";
+          httpStatus: 200;
+          projects: readonly ProjectListItem[];
+          cursorHistory: readonly ProjectListCursorToken[];
+          nextCursor: ProjectListCursorToken | null;
+        })
+      | ProjectDiscoveryFailure
+    ));
 
 export type ProjectPageTarget = PageTarget<
   CredentialRequestScope,

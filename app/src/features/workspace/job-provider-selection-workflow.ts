@@ -16,11 +16,7 @@ import {
   sameJobRequestScope,
   type JobRequestScope
 } from "./job-request-scope";
-
-export type JobProviderSelectionState = Readonly<{
-  workflow: JobProviderSelectionWorkflow;
-  recovery: JobProviderSelectionUnconfirmed | null;
-}>;
+import type { RefreshRecency } from "./refresh-recency";
 
 type ReadFailure = Readonly<{ message: string }>;
 type RejectionEvidence = Readonly<{ httpStatus: number }>;
@@ -88,6 +84,11 @@ export type JobProviderSelectionWorkflow =
       status: "observed";
       uncertainty: UnconfirmedEvidence;
     });
+
+export type JobProviderSelectionState = RefreshRecency & Readonly<{
+  workflow: JobProviderSelectionWorkflow;
+  recovery: JobProviderSelectionUnconfirmed | null;
+}>;
 
 type Reading = Extract<JobProviderSelectionWorkflow, { status: "reading" }>;
 type ReadyToDraft = Extract<

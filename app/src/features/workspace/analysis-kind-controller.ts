@@ -20,11 +20,18 @@ import {
 import { admitReadTarget } from "./page-target";
 import type { ReadRejection } from "./read-update";
 import {
+  carryRefreshRecency,
+  currentRefreshTimestamp,
+  settleRefreshRecency,
+  type RefreshClock
+} from "./refresh-recency";
+import {
   sameProjectRequestScope,
   type ProjectRequestScope
 } from "./project-request-scope";
 
 export type AnalysisKindReadAttempt = Readonly<{
+  kind: AnalysisKindReadTarget["kind"];
   running: Extract<AnalysisKindDiscoveryState, { status: "running" }>;
   allowSoleAutomaticSelection: boolean;
 }>;
@@ -91,7 +98,8 @@ function scopeFromRunning(
 }
 
 export function createAnalysisKindController(
-  initial: AnalysisKindDiscoveryState = initialState
+  initial: AnalysisKindDiscoveryState = initialState,
+  now: RefreshClock = currentRefreshTimestamp
 ): AnalysisKindController {
   const state = createPublishedStateController(initial);
   let activeAttempt: AnalysisKindReadAttempt | undefined;
@@ -117,14 +125,20 @@ export function createAnalysisKindController(
         ? admitted.consumedCursors
         : [];
       const previousKinds = analysisKindItemsForScope(current, scope);
-      const running = runningAnalysisKindDiscovery(
-        scope,
-        previousKinds,
-        cursorHistory,
-        cursor
+      const previousScope = analysisKindRequestScope(current);
+      const running = carryRefreshRecency(
+        runningAnalysisKindDiscovery(
+          scope,
+          previousKinds,
+          cursorHistory,
+          cursor
+        ),
+        current,
+        previousScope !== undefined && sameProjectRequestScope(previousScope, scope)
       ) as Extract<AnalysisKindDiscoveryState, { status: "running" }>;
       const attempt = Object.freeze({
         allowSoleAutomaticSelection: current.status === "idle",
+        kind: admitted.kind,
         running
       });
       started = attempt;
@@ -179,16 +193,22 @@ export function createAnalysisKindController(
         attempt.running.cursorHistory,
         attempt.running.loadingCursor
       );
+      const discovery = settleRefreshRecency(
+        update.state,
+        attempt.running,
+        update.state.status === "success" && attempt.kind === "refresh",
+        now
+      );
       let selectionRecommendation:
         AnalysisKindSelectionRecommendation | null = null;
       if (
         context.allowSelectionChange &&
-        update.state.status === "success" &&
-        update.state.nextCursor === null
+        discovery.status === "success" &&
+        discovery.nextCursor === null
       ) {
         const selected = context.selectedAnalysisKindRef;
         const selectedIsMissing = selected !== null &&
-          !update.state.analysisKinds.some((kind) =>
+          !discovery.analysisKinds.some((kind) =>
             kind.analysisKindRef === selected
           );
         if (selectedIsMissing) {
@@ -200,11 +220,11 @@ export function createAnalysisKindController(
         } else if (
           selected === null &&
           attempt.allowSoleAutomaticSelection &&
-          update.state.analysisKinds.length === 1
+          discovery.analysisKinds.length === 1
         ) {
           selectionRecommendation = {
             previous: null,
-            next: update.state.analysisKinds[0]!.analysisKindRef,
+            next: discovery.analysisKinds[0]!.analysisKindRef,
             reason: "sole-complete-directory"
           };
         }
@@ -213,7 +233,7 @@ export function createAnalysisKindController(
           rejection: update.rejection,
           selectionRecommendation
         });
-      return update.state;
+      return discovery;
     });
     if (settled !== undefined) activeAttempt = undefined;
     return settled;

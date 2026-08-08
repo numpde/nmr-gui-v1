@@ -28,6 +28,7 @@ import {
 } from "./selection-target";
 import type { DiscoveryFailure } from "./discovery-failure";
 import type { ReadUpdate } from "./read-update";
+import type { RefreshRecency } from "./refresh-recency";
 
 type RetainedJobPage =
   | { response?: JobListSuccess; retryCursor?: never }
@@ -77,14 +78,16 @@ type JobListFailure = ProjectRequestScope & RetainedJobPage & (
 
 export type JobListState =
   | { status: "idle" }
-  | (ProjectRequestScope & RunningJobList)
-  | (ProjectRequestScope & {
-      status: "success";
-      httpStatus: 200;
-      response: JobListSuccess;
-      cursorHistory: readonly JobListCursorToken[];
-    })
-  | JobListFailure;
+  | (RefreshRecency & (
+      | (ProjectRequestScope & RunningJobList)
+      | (ProjectRequestScope & {
+          status: "success";
+          httpStatus: 200;
+          response: JobListSuccess;
+          cursorHistory: readonly JobListCursorToken[];
+        })
+      | JobListFailure
+    ));
 
 export function runningJobList(
   scope: ProjectRequestScope,

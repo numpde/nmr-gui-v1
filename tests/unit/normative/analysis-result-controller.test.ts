@@ -19,11 +19,16 @@ import {
   type AnalysisResultState,
   type AnalysisResultListAttempt
 } from "../../../src/features/workspace/analysis-result-controller";
+import type {
+  AnalysisResultListState
+} from "../../../src/features/workspace/analysis-result-state";
 import { jobRequestScope } from "../../../src/features/workspace/job-request-scope";
 import { pageTarget, refreshTarget } from "../../../src/features/workspace/page-target";
 import { testAnalysisResultListCursor } from "../helpers/list-cursor-token";
 import { testCanonicalBase64 } from "../helpers/canonical-base64";
 import { testResultSchemaId } from "../helpers/result-schema-id";
+
+const REFRESHED_AT = "2026-08-08T09:00:00Z";
 
 const projectScope = {
   apiOrigin: "https://api.example.test",
@@ -51,7 +56,11 @@ const item: AnalysisResultListItem = {
 };
 const cursor = testAnalysisResultListCursor("page-two");
 
-function successfulState(): AnalysisResultState {
+type SuccessfulAnalysisResultState = Omit<AnalysisResultState, "list"> & {
+  list: Extract<AnalysisResultListState, { status: "success" }>;
+};
+
+function successfulState(): SuccessfulAnalysisResultState {
   return {
     list: {
       status: "success",
@@ -100,6 +109,22 @@ function readResult(overrides: Record<string, unknown> = {}) {
 }
 
 describe("AnalysisResult controller", () => {
+  it("does not carry refresh recency into another Job scope", () => {
+    const initial = successfulState();
+    const controller = createAnalysisResultController({
+      ...initial,
+      list: { ...initial.list, lastRefreshedAt: REFRESHED_AT }
+    });
+    const otherScope = {
+      ...scope,
+      jobRef: requireJobRef("other Job", "job:other")
+    };
+
+    controller.beginListRead(otherScope, refreshTarget(otherScope));
+
+    expect(controller.read().list).not.toHaveProperty("lastRefreshedAt");
+  });
+
   it("admits a raw result reference from one current list snapshot", () => {
     const controller = createAnalysisResultController(successfulState());
     const attempt = controller.beginResultReadRef(scope, item.analysisResultRef);
@@ -111,19 +136,26 @@ describe("AnalysisResult controller", () => {
   });
 
   it("starts a full refresh and clears the selected read atomically", () => {
-    const controller = createAnalysisResultController(successfulState());
+    const controller = createAnalysisResultController(
+      successfulState(),
+      () => REFRESHED_AT
+    );
     const resultAttempt = controller.beginResultRead(scope, { scope, item })!;
     let notifications = 0;
     controller.subscribe(() => notifications++);
 
     const start = controller.beginListRead(scope, refreshTarget(scope));
 
-    expect(Object.keys(start!.attempt)).toEqual(["running"]);
+    expect(Object.keys(start!.attempt)).toEqual(["kind", "running"]);
     expect(start?.resultReadInvalidated).toBe(true);
     expect(controller.ownsResultRead(resultAttempt)).toBe(false);
     expect(controller.read().list.status).toBe("running");
     expect(controller.read().read).toEqual({ status: "idle" });
     expect(notifications).toBe(1);
+    controller.completeListRead(start!.attempt, listResult());
+    expect(controller.read().list).toMatchObject({
+      lastRefreshedAt: REFRESHED_AT
+    });
   });
 
   it("preserves the selected read during a continuation", () => {
@@ -230,7 +262,11 @@ describe("AnalysisResult controller", () => {
   });
 
   it("admits and settles the exact selected result item", () => {
-    const controller = createAnalysisResultController(successfulState());
+    const initial = successfulState();
+    const controller = createAnalysisResultController({
+      ...initial,
+      list: { ...initial.list, lastRefreshedAt: REFRESHED_AT }
+    });
     const attempt = controller.beginResultRead(scope, { scope, item })!;
     let notifications = 0;
     controller.subscribe(() => notifications++);
@@ -239,6 +275,9 @@ describe("AnalysisResult controller", () => {
 
     expect(settlement?.rejection).toBeNull();
     expect(controller.read().read.status).toBe("success");
+    expect(controller.read().list).toMatchObject({
+      lastRefreshedAt: REFRESHED_AT
+    });
     expect(controller.ownsResultRead(attempt)).toBe(false);
     expect(notifications).toBe(1);
   });

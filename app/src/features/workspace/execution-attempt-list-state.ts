@@ -16,6 +16,7 @@ import {
   type JobRequestScope
 } from "./job-request-scope";
 import type { ReadUpdate } from "./read-update";
+import type { RefreshRecency } from "./refresh-recency";
 
 type ExecutionAttemptListFailure = JobRequestScope & {
   status: "error";
@@ -32,19 +33,21 @@ type ExecutionAttemptListFailure = JobRequestScope & {
 
 export type ExecutionAttemptListState =
   | { status: "idle" }
-  | (JobRequestScope & {
-      status: "running";
-      attempts: readonly ExecutionAttemptListItem[];
-      cursorHistory: readonly ExecutionAttemptListCursorToken[];
-      loadingCursor?: ExecutionAttemptListCursorToken;
-    })
-  | (JobRequestScope & {
-      status: "success";
-      attempts: readonly ExecutionAttemptListItem[];
-      cursorHistory: readonly ExecutionAttemptListCursorToken[];
-      nextCursor: ExecutionAttemptListCursorToken | null;
-    })
-  | ExecutionAttemptListFailure;
+  | (RefreshRecency & (
+      | (JobRequestScope & {
+          status: "running";
+          attempts: readonly ExecutionAttemptListItem[];
+          cursorHistory: readonly ExecutionAttemptListCursorToken[];
+          loadingCursor?: ExecutionAttemptListCursorToken;
+        })
+      | (JobRequestScope & {
+          status: "success";
+          attempts: readonly ExecutionAttemptListItem[];
+          cursorHistory: readonly ExecutionAttemptListCursorToken[];
+          nextCursor: ExecutionAttemptListCursorToken | null;
+        })
+      | ExecutionAttemptListFailure
+    ));
 
 export type ExecutionAttemptPageTarget = PageTarget<
   JobRequestScope,

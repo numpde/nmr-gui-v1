@@ -12,6 +12,7 @@ import {
   type ReadTarget
 } from "./page-target";
 import type { ReadUpdate } from "./read-update";
+import type { RefreshRecency } from "./refresh-recency";
 import {
   sameAnalysisProviderRequestScope,
   type AnalysisProviderRequestScope
@@ -48,17 +49,19 @@ type ProviderFailure = AnalysisProviderRequestScope &
 
 export type AnalysisProviderDiscoveryState =
   | { status: "idle" }
-  | (AnalysisProviderRequestScope & ProviderEvidence & {
-      status: "running";
-      attempt: AnalysisProviderDiscoveryAttempt;
-      loadingCursor?: AnalysisProviderListCursorToken;
-    })
-  | (AnalysisProviderRequestScope & ProviderEvidence & {
-      status: "success";
-      httpStatus: 200;
-      nextCursor: AnalysisProviderListCursorToken | null;
-    })
-  | ProviderFailure;
+  | (RefreshRecency & (
+      | (AnalysisProviderRequestScope & ProviderEvidence & {
+          status: "running";
+          attempt: AnalysisProviderDiscoveryAttempt;
+          loadingCursor?: AnalysisProviderListCursorToken;
+        })
+      | (AnalysisProviderRequestScope & ProviderEvidence & {
+          status: "success";
+          httpStatus: 200;
+          nextCursor: AnalysisProviderListCursorToken | null;
+        })
+      | ProviderFailure
+    ));
 
 export function analysisProviderDiscoveryScope(
   state: AnalysisProviderDiscoveryState
