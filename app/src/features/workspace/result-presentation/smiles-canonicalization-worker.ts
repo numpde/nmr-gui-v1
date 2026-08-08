@@ -2,16 +2,12 @@ import {
   canonicalizeSmiles,
   type CanonicalizedSmiles
 } from "./smiles-canonicalization";
+import type {
+  SmilesPreparationRequest,
+  SmilesPreparationResponse
+} from "./smiles-preparation-protocol";
 
-type PreparationRequest = Readonly<{
-  candidates: readonly (string | null)[];
-}>;
-
-type PreparationResponse = Readonly<{
-  canonicalized: readonly (CanonicalizedSmiles | null)[];
-}>;
-
-self.onmessage = ({ data }: MessageEvent<PreparationRequest>) => {
+self.onmessage = ({ data }: MessageEvent<SmilesPreparationRequest>) => {
   const byCandidate = new Map<string, CanonicalizedSmiles | undefined>();
   const canonicalized = data.candidates.map((candidate) => {
     if (candidate === null) return null;
@@ -20,5 +16,5 @@ self.onmessage = ({ data }: MessageEvent<PreparationRequest>) => {
     }
     return byCandidate.get(candidate) ?? null;
   });
-  self.postMessage({ canonicalized } satisfies PreparationResponse);
+  self.postMessage({ canonicalized } satisfies SmilesPreparationResponse);
 };

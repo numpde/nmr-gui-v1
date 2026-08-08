@@ -1,13 +1,10 @@
 import type { CanonicalizedSmiles } from "./smiles-canonicalization";
 import { SMILES_CANDIDATE_OCCURRENCE_LIMIT } from "./smiles-like";
+import type { SmilesPreparationRequest } from "./smiles-preparation-protocol";
 
 const MAX_PREPARABLE_SMILES_CODE_UNITS = 256;
 const MAX_TOTAL_PREPARATION_CODE_UNITS = 8_192;
 const PREPARATION_TIMEOUT_MS = 5_000;
-
-type PreparationResponse = Readonly<{
-  canonicalized: readonly (CanonicalizedSmiles | null)[];
-}>;
 
 /** Admit bounded batch work before it reaches the chemistry Worker. */
 export function admitSmilesForPreparation(
@@ -96,7 +93,9 @@ export function prepareSmiles(
       finish({ kind: "resolve", value: canonicalized });
     };
     try {
-      worker.postMessage({ candidates: admitted });
+      worker.postMessage({
+        candidates: admitted
+      } satisfies SmilesPreparationRequest);
     } catch (error) {
       finish({
         kind: "reject",
@@ -115,14 +114,16 @@ function readPreparationResponse(
   if (
     typeof value !== "object" ||
     value === null ||
-    !("canonicalized" in value) ||
-    !Array.isArray((value as PreparationResponse).canonicalized) ||
-    (value as PreparationResponse).canonicalized.length !== expectedLength
+    !("canonicalized" in value)
   ) {
     return undefined;
   }
+  const { canonicalized: entries } = value;
+  if (!Array.isArray(entries) || entries.length !== expectedLength) {
+    return undefined;
+  }
   const canonicalized: (CanonicalizedSmiles | undefined)[] = [];
-  for (const entry of (value as PreparationResponse).canonicalized) {
+  for (const entry of entries) {
     if (entry === null) {
       canonicalized.push(undefined);
     } else if (
