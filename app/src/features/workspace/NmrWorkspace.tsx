@@ -1414,6 +1414,8 @@ export function NmrWorkspace({
     scope,
     settlement
   }: JobListReadSettlement): void {
+    // Selection may execute a context transition, so mutation observations
+    // must use the post-selection context before sole-Job selection runs.
     applyJobDirectorySelection(settlement.selection);
 
     const currentJobList = readJobList();

@@ -1,3 +1,10 @@
+import type { AnalysisKindListResult } from "../../api/analysis-kind-list";
+import type { AnalysisProviderListResult } from "../../api/analysis-provider-list";
+import { problemSummary } from "../../api/problem-response";
+import type { JobListResult } from "../../api/job-list";
+import type { ProjectListResult } from "../../api/project-list";
+import { redactText } from "../../diagnostics/redaction";
+
 export type SignedReadFailureState =
   | { status: "authentication-failure"; httpStatus: 401; title: string }
   | {
@@ -50,11 +57,3 @@ export function discoveryFailureFromResult(
     title: redactText(problemSummary(result.problem), secrets)
   };
 }
-import { redactText } from "../../diagnostics/redaction";
-import {
-  problemSummary
-} from "../../api/problem-response";
-import type { JobListResult } from "../../api/job-list";
-import type { ProjectListResult } from "../../api/project-list";
-import type { AnalysisKindListResult } from "../../api/analysis-kind-list";
-import type { AnalysisProviderListResult } from "../../api/analysis-provider-list";
