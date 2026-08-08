@@ -64,7 +64,7 @@ export function SmilesBrowserTools({
   }>>();
   const [formulaFilter, setFormulaFilter] = useState("");
   const [candidateGrouping, setCandidateGrouping] =
-    useState<CandidateGrouping>("none");
+    useState<CandidateGrouping>("stereo-isomerism");
   const [preparation, setPreparation] = useState<PreparationState>();
   const formulaQuery = formulaFilter;
   const currentPreparation = preparation?.source === candidates
@@ -224,14 +224,12 @@ export function SmilesBrowserTools({
                   {visibleCandidateGroups.map((group, groupIndex) => {
                     return (
                       <section
-                        className={activeCandidateGrouping === "none"
-                          ? "smiles-candidate-group"
-                          : "smiles-candidate-group smiles-candidate-group--merged"}
+                        className="smiles-candidate-group"
                         aria-label={candidateGroupLabel(
                           activeCandidateGrouping,
                           groupIndex
                         )}
-                        key={`${activeCandidateGrouping}:${group.indexes[0]}`}
+                        key={group.indexes[0]}
                         >
                         <ol className="smiles-candidate-group-items">
                           {group.indexes.map((index) => {
