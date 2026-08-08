@@ -13,6 +13,7 @@ import {
   findSmilesLikeCandidates,
   type SmilesLikeCandidates
 } from "./smiles-like";
+import { matchesMolecularFormulaFilter } from "./smiles-formula-filter";
 
 type PreparedSmilesOccurrence = Readonly<{
   canonicalized: CanonicalizedSmiles | undefined;
@@ -47,16 +48,33 @@ export function SmilesBrowserTools({
     source: NonNullable<typeof candidates>;
     index: number;
   }>>();
+  const [formulaFilter, setFormulaFilter] = useState("");
   const [preparation, setPreparation] = useState<PreparationState>();
-  const selectedIndex = selection !== undefined && selection.source === candidates
+  const formulaQuery = formulaFilter;
+  const currentPreparation = preparation?.source === candidates
+    ? preparation
+    : undefined;
+  const visibleCandidateIndexes = candidates === undefined
+    ? []
+    : candidates.values.flatMap((_, index) => {
+        if (formulaQuery === "" || currentPreparation?.status !== "ready") {
+          return [index];
+        }
+        const formula = currentPreparation.occurrences[index]?.canonicalized?.formula;
+        return formula !== undefined && matchesMolecularFormulaFilter(formula, formulaQuery)
+          ? [index]
+          : [];
+      });
+  const selectedCandidateIndex = selection !== undefined && selection.source === candidates
     ? selection.index
+    : undefined;
+  const selectedIndex = selectedCandidateIndex !== undefined &&
+    visibleCandidateIndexes.includes(selectedCandidateIndex)
+    ? selectedCandidateIndex
     : undefined;
   const selected = selectedIndex === undefined
     ? undefined
     : candidates?.values[selectedIndex];
-  const currentPreparation = preparation?.source === candidates
-    ? preparation
-    : undefined;
   const selectedCanonicalized = selectedIndex !== undefined &&
     currentPreparation?.status === "ready"
     ? currentPreparation.occurrences[selectedIndex]?.canonicalized
@@ -69,6 +87,10 @@ export function SmilesBrowserTools({
     currentPreparation.occurrences.some(
       ({ relations }) => relations.sameWithoutStereo.length > 0
     );
+
+  useEffect(() => {
+    setFormulaFilter("");
+  }, [candidates]);
 
   useEffect(() => {
     if (candidates === undefined || candidates.values.length === 0) return;
@@ -127,32 +149,51 @@ export function SmilesBrowserTools({
               className="smiles-candidate-pane"
               aria-label="SMILES-like text"
             >
-              <ol className="smiles-candidate-list">
-                {candidates.values.map((smiles, index) => {
-                  const compared = currentPreparation?.status === "ready"
-                    ? currentPreparation.occurrences[index]
-                    : undefined;
-                  return <li key={`${index}:${smiles}`}>
-                    <button
-                      type="button"
-                      aria-label={candidateLabel(index + 1, smiles, compared)}
-                      aria-pressed={selectedIndex === index}
-                      onClick={() => setSelection({ source: candidates, index })}
-                    >
-                      <span className="smiles-candidate-number">
-                        {index + 1}.
-                      </span>
-                      <code>{smiles}</code>
-                      {compared !== undefined ? (
-                        <SmilesRelations
-                          canonicalized={compared.canonicalized}
-                          relations={compared.relations}
-                        />
-                      ) : null}
-                    </button>
-                  </li>;
-                })}
-              </ol>
+              <label className="field smiles-formula-filter">
+                <span>Filter by molecular formula</span>
+                <input
+                  type="search"
+                  value={formulaFilter}
+                  placeholder="e.g. C6H6 or C13*"
+                  onKeyDown={(event) => {
+                    if (event.key !== "Escape") return;
+                    event.preventDefault();
+                    setFormulaFilter("");
+                  }}
+                  onChange={(event) => setFormulaFilter(event.currentTarget.value)}
+                />
+              </label>
+              {visibleCandidateIndexes.length === 0 ? (
+                <p role="status">No candidates match molecular formula “{formulaFilter.trim()}”.</p>
+              ) : (
+                <ol className="smiles-candidate-list">
+                  {visibleCandidateIndexes.map((index) => {
+                    const smiles = candidates.values[index]!;
+                    const compared = currentPreparation?.status === "ready"
+                      ? currentPreparation.occurrences[index]
+                      : undefined;
+                    return <li key={`${index}:${smiles}`}>
+                      <button
+                        type="button"
+                        aria-label={candidateLabel(index + 1, smiles, compared)}
+                        aria-pressed={selectedIndex === index}
+                        onClick={() => setSelection({ source: candidates, index })}
+                      >
+                        <span className="smiles-candidate-number">
+                          {index + 1}.
+                        </span>
+                        <code>{smiles}</code>
+                        {compared !== undefined ? (
+                          <SmilesRelations
+                            canonicalized={compared.canonicalized}
+                            relations={compared.relations}
+                          />
+                        ) : null}
+                      </button>
+                    </li>;
+                  })}
+                </ol>
+              )}
               <div className="smiles-candidate-notes">
                 {candidates.truncated ? (
                   <p className="message-hint">
