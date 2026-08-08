@@ -416,10 +416,14 @@ textarea.job-analysis-input {
   min-width: 0;
 }
 
+.workspace-panel-heading,
 .job-list-controls > div {
   display: grid;
-  flex: 1 1 320px;
   gap: 4px;
+}
+
+.job-list-controls > div {
+  flex: 1 1 320px;
 }
 
 .job-list-result ul {
