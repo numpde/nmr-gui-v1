@@ -1223,12 +1223,16 @@ describe("workspace architecture", () => {
 
   it("assigns Job-list transport to its exact coordinator", () => {
     const expected = `${coordinatorRoot}/job-list-read-coordinator.ts`;
+    const coordinatorSource = sourceFile(expected).getText();
     for (const name of ["runJobList", "buildJobListUrl"]) {
       expect(callExpressionOwnership(new Set([name])).map((call) => call.owner))
         .toEqual([expected]);
     }
     expect(sourceFile(nmrWorkspace).getText()).not.toMatch(/runJobList\s*\(/);
     expect(sourceFile(nmrWorkspace).getText()).not.toMatch(/buildJobListUrl\s*\(/);
+    expect(coordinatorSource).toContain('SignedRequestRun<"job-list">');
+    expect(coordinatorSource).toContain('SignedReadOptions<"job-list", JobListResult>');
+    expect(coordinatorSource).toContain('Rfc9421SignedRequest<"GET", undefined>');
   });
 
   it("centralizes context-transition request-owner plans", () => {
