@@ -921,7 +921,7 @@ describe("AnalysisResultsPanel", () => {
     ));
   });
 
-  it("merges visible occurrences by exact stereo identity or stereoisomer family", async () => {
+  it("merges visible occurrences into groups ordered by population", async () => {
     prepareSmiles.mockImplementation(async (candidates: readonly string[]) =>
       candidates.map((smiles) => {
         if (smiles === "N#CCCC") {
@@ -948,8 +948,8 @@ describe("AnalysisResultsPanel", () => {
           status: "success",
           ...JOB_SCOPE,
           response: readSuccess(new TextEncoder().encode([
-            "C[C@H](O)C(=O)O",
             "N#CCCC",
+            "C[C@H](O)C(=O)O",
             "C[C@H](O)C(=O)O",
             "C[C@@H](O)C(=O)O"
           ].join(" ")))
@@ -971,12 +971,12 @@ describe("AnalysisResultsPanel", () => {
     expect(occurrenceOrder()).toEqual([1, 2, 3, 4]);
 
     await user.selectOptions(grouping, "stereo-identity");
-    expect(occurrenceOrder()).toEqual([1, 3, 2, 4]);
+    expect(occurrenceOrder()).toEqual([2, 3, 1, 4]);
     expect(screen.getByText("Stereo identity · 2 occurrences"))
       .toBeTruthy();
 
     await user.selectOptions(grouping, "stereo-isomerism");
-    expect(occurrenceOrder()).toEqual([1, 3, 4, 2]);
+    expect(occurrenceOrder()).toEqual([2, 3, 4, 1]);
     expect(screen.getByText(
       "Stereoisomer family · 2 stereo identities · 3 occurrences"
     )).toBeTruthy();
