@@ -3312,7 +3312,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     expect(runJobProviderSelectionRead).not.toHaveBeenCalled();
     await user.click(within(panel).getByRole("button", {
-      name: "Load provider selection"
+      name: "Refresh provider selection"
     }));
 
     await waitFor(() => expect(runJobProviderSelectionRead).toHaveBeenCalledOnce());
@@ -3365,7 +3365,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(await findJobListRadio("job:first"));
     const panel = screen.getByRole("region", { name: "Selected Analysis providers" });
     await user.click(within(panel).getByRole("button", {
-      name: "Load provider selection"
+      name: "Refresh provider selection"
     }));
     await waitFor(() => expect(runJobProviderSelectionRead).toHaveBeenCalledOnce());
 
@@ -3374,7 +3374,7 @@ describe("NMR workspace credential and signed workflows", () => {
     expect(requestSignal?.aborted).toBe(true);
     expect(within(panel).queryByRole("status")).toBeNull();
     expect(within(panel).getByRole("button", {
-      name: "Load provider selection"
+      name: "Refresh provider selection"
     })).toBeTruthy();
     await act(async () => resolveRead({
       status: "success",
@@ -3439,7 +3439,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(await findJobListRadio("job:first"));
     const panel = screen.getByRole("region", { name: "Selected Analysis providers" });
     await user.click(within(panel).getByRole("button", {
-      name: "Load provider selection"
+      name: "Refresh provider selection"
     }));
     await within(panel).findByText("provider:alpha");
 
@@ -3521,7 +3521,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(await findJobListRadio("job:first"));
     const panel = screen.getByRole("region", { name: "Selected Analysis providers" });
     await user.click(within(panel).getByRole("button", {
-      name: "Load provider selection"
+      name: "Refresh provider selection"
     }));
     await within(panel).findByText("provider:alpha");
     await user.click(within(panel).getByRole("button", {
@@ -3554,7 +3554,7 @@ describe("NMR workspace credential and signed workflows", () => {
     });
     expect(within(recovery).getByLabelText("job:first")).toBeTruthy();
     await user.click(within(panel).getByRole("button", {
-      name: "Load provider selection"
+      name: "Refresh provider selection"
     }));
     expect(await within(panel).findByText("provider:beta")).toBeTruthy();
     expect(runJobProviderSelectionUpdate).toHaveBeenCalledOnce();
@@ -3564,7 +3564,7 @@ describe("NMR workspace credential and signed workflows", () => {
 
     await user.click(getJobListRadio("job:first"));
     await user.click(within(panel).getByRole("button", {
-      name: "Load provider selection"
+      name: "Refresh provider selection"
     }));
     expect(await within(panel).findByText(
       "Current selection matches the requested update."
@@ -3605,7 +3605,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(await findJobListRadio("job:first"));
     const panel = screen.getByRole("region", { name: "Selected Analysis providers" });
     await user.click(within(panel).getByRole("button", {
-      name: "Load provider selection"
+      name: "Refresh provider selection"
     }));
     await within(panel).findByText("provider:alpha");
     await user.click(within(panel).getByRole("button", {
@@ -3668,7 +3668,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(await findJobListRadio("job:first"));
     const panel = screen.getByRole("region", { name: "Selected Analysis providers" });
     await user.click(within(panel).getByRole("button", {
-      name: "Load provider selection"
+      name: "Refresh provider selection"
     }));
     await within(panel).findByText("provider:alpha");
     await user.click(within(panel).getByRole("button", {
@@ -3729,7 +3729,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(await findJobListRadio("job:first"));
     const panel = screen.getByRole("region", { name: "Selected Analysis providers" });
     await user.click(within(panel).getByRole("button", {
-      name: "Load provider selection"
+      name: "Refresh provider selection"
     }));
     await within(panel).findByText("provider:alpha");
     await user.click(within(panel).getByRole("button", {
