@@ -17,7 +17,7 @@ describe("JobProviderSelectionPanel", () => {
       kind: "visible",
       context: { kind: "job", jobRef: "job:first" },
       lastRefreshedAt: null,
-      readAction: { label: "Refresh provider selection", state: "ready" },
+      readAction: { state: "ready" },
       currentSelection: [{ providerRef: providerRef("provider:one"), label: "Provider (provider:one)" }],
       failureMessage: null,
       editor: { kind: "hidden" },
@@ -34,7 +34,7 @@ describe("JobProviderSelectionPanel", () => {
       kind: "visible",
       context: { kind: "job", jobRef: "job:first" },
       lastRefreshedAt: "2026-08-08T09:00:00Z",
-      readAction: { label: "Refresh provider selection", state: "ready" },
+      readAction: { state: "ready" },
       currentSelection: [],
       failureMessage: null,
       editor: { kind: "hidden" },
@@ -50,7 +50,7 @@ describe("JobProviderSelectionPanel", () => {
       kind: "visible",
       context: { kind: "job", jobRef: "job:first" },
       lastRefreshedAt: null,
-      readAction: { label: "Refresh provider selection", state: "ready" },
+      readAction: { state: "ready" },
       currentSelection: [],
       failureMessage: null,
       editor: { kind: "hidden" },
@@ -66,7 +66,7 @@ describe("JobProviderSelectionPanel", () => {
       kind: "visible",
       context: { kind: "job", jobRef: "job:first" },
       lastRefreshedAt: null,
-      readAction: { label: "Refresh provider selection", state: "ready" },
+      readAction: { state: "ready" },
       currentSelection: [{ providerRef: ref, label: "Provider (provider:one)" }],
       failureMessage: null,
       editor: {
@@ -90,7 +90,7 @@ describe("JobProviderSelectionPanel", () => {
       kind: "visible",
       context: { kind: "job", jobRef: "job:first" },
       lastRefreshedAt: null,
-      readAction: { label: "Refresh provider selection", state: "ready" },
+      readAction: { state: "ready" },
       currentSelection: [{ providerRef: currentRef, label: "Magnet provider" }],
       failureMessage: null,
       editor: {
@@ -115,7 +115,7 @@ describe("JobProviderSelectionPanel", () => {
       kind: "visible",
       context: { kind: "job", jobRef: "job:first" },
       lastRefreshedAt: null,
-      readAction: { label: "Refresh provider selection", state: "ready" },
+      readAction: { state: "ready" },
       currentSelection: [],
       failureMessage: null,
       editor: { kind: "draft", candidates: [{ providerRef: ref, label: "Provider (provider:one)", selected: false, advertised: true, unadvertisedSelectionSuffix: "" }], clearDisabled: true, reviewDisabled: false },
@@ -132,7 +132,7 @@ describe("JobProviderSelectionPanel", () => {
       kind: "visible",
       context: { kind: "job", jobRef: "job:first" },
       lastRefreshedAt: null,
-      readAction: { label: "Loading provider selection.", state: "busy" },
+      readAction: { state: "busy" },
       currentSelection: null,
       failureMessage: null,
       editor: { kind: "edit", disabled: true },
@@ -148,13 +148,16 @@ describe("JobProviderSelectionPanel", () => {
       kind: "visible",
       context: { kind: "job", jobRef: "job:first" },
       lastRefreshedAt: null,
-      readAction: { label: "Loading provider selection.", state: "busy" },
+      readAction: { state: "busy" },
       currentSelection: [],
       failureMessage: null,
       editor: { kind: "edit", disabled: true },
       uncertainty: null
     }} actions={actions({ onRead })} />);
-    const button = screen.getByRole("button", { name: "Loading provider selection." });
+    const button = screen.getByRole("button", {
+      name: "Refresh provider selection"
+    });
+    expect(button.textContent).toBe("Refresh");
     expect((button as HTMLButtonElement).disabled).toBe(false);
     await userEvent.click(button);
     expect(onRead).toHaveBeenCalledOnce();

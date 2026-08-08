@@ -51,10 +51,11 @@ export function JobProviderSelectionPanel({ model, actions }: JobProviderSelecti
           className="secondary-button"
           disabled={readAction.state === "disabled"}
           aria-busy={readAction.state === "busy"}
+          aria-label="Refresh provider selection"
           aria-describedby="job-provider-selection-scope"
           onClick={actions.onRead}
         >
-          {readAction.label}
+          Refresh
         </button>
       </div>
       {failureMessage === null ? null : <p role="alert">{failureMessage}</p>}

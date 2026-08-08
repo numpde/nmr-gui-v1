@@ -28,10 +28,6 @@ export type JobProviderSelectionContextView =
   | Readonly<{ kind: "job"; jobRef: string; description?: string | undefined }>;
 
 export type JobProviderSelectionReadActionView = Readonly<{
-  label:
-    | "Load provider selection"
-    | "Refresh provider selection"
-    | "Loading provider selection.";
   state: "ready" | "disabled" | "busy";
 }>;
 
@@ -224,11 +220,6 @@ export function jobProviderSelectionPanelModel(
     "preparation-failed", "running"
   ].includes(workflow.status);
   const readAction = freeze({
-    label: reading
-      ? "Loading provider selection."
-      : providerRefs === undefined
-        ? "Load provider selection"
-        : "Refresh provider selection",
     state: currentScope === undefined || selection.identityConflictJobRef !== undefined
       ? "disabled"
       : reading
