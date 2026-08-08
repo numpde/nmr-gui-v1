@@ -15,4 +15,14 @@ describe("ChemicalFormula", () => {
     expect(Array.from(formula.querySelectorAll("sub"), (subscript) => subscript.textContent))
       .toEqual(["15", "19", "3"]);
   });
+
+  it("preserves an unrecognized formula without partially formatting it", () => {
+    render(<ChemicalFormula formula="C6H6?" />);
+
+    const formula = screen.getByRole("code", {
+      name: "Molecular formula C6H6?"
+    });
+    expect(formula.textContent).toBe("C6H6?");
+    expect(formula.querySelector("sub")).toBeNull();
+  });
 });

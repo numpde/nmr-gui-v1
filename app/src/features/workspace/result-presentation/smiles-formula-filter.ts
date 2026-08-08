@@ -1,3 +1,8 @@
+import {
+  parseMolecularFormula,
+  readMolecularFormulaTerm
+} from "./molecular-formula";
+
 type ElementCounts = ReadonlyMap<string, number>;
 type FormulaConstraint = number | "any";
 
@@ -43,27 +48,23 @@ function parseFormulaFilterQuery(
       continue;
     }
 
-    const match = /^([A-Z][a-z]?)(\d*)/u.exec(compact.slice(position));
-    if (match === null) return undefined;
-    const element = match[1]!;
-    const digits = match[2]!;
-    position += match[0].length;
+    const term = readMolecularFormulaTerm(compact.slice(position));
+    if (term === undefined) return undefined;
+    position += term.length;
 
-    const hasInternalCountWildcard = digits === "" &&
+    const hasInternalCountWildcard = term.countText === "" &&
       compact[position] === "*" &&
       position + 1 < compact.length;
     if (hasInternalCountWildcard) {
-      if (constraints.has(element)) return undefined;
-      constraints.set(element, "any");
+      if (constraints.has(term.element)) return undefined;
+      constraints.set(term.element, "any");
       position += 1;
       continue;
     }
 
-    const count = digits === "" ? 1 : Number(digits);
-    if (!Number.isSafeInteger(count) || count < 1) return undefined;
-    const previous = constraints.get(element);
+    const previous = constraints.get(term.element);
     if (previous === "any") return undefined;
-    constraints.set(element, (previous ?? 0) + count);
+    constraints.set(term.element, (previous ?? 0) + term.count);
   }
 
   return Object.freeze({ constraints, allowsUnspecifiedElements });
@@ -74,17 +75,11 @@ function normalizeFormulaFilter(value: string): string {
 }
 
 function parseFormulaCounts(value: string): ElementCounts | undefined {
-  const compact = value.replace(/\s+/gu, "");
+  const terms = parseMolecularFormula(value.replace(/\s+/gu, ""));
+  if (terms === undefined) return undefined;
   const counts = new Map<string, number>();
-  let position = 0;
-  while (position < compact.length) {
-    const match = /^([A-Z][a-z]?)(\d*)/u.exec(compact.slice(position));
-    if (match === null) return undefined;
-    const element = match[1]!;
-    const count = match[2] === "" ? 1 : Number(match[2]);
-    if (!Number.isSafeInteger(count) || count < 1) return undefined;
-    counts.set(element, (counts.get(element) ?? 0) + count);
-    position += match[0].length;
+  for (const term of terms) {
+    counts.set(term.element, (counts.get(term.element) ?? 0) + term.count);
   }
   return counts;
 }
