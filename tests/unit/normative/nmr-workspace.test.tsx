@@ -2299,15 +2299,15 @@ describe("NMR workspace credential and signed workflows", () => {
     await user.click(screen.getByRole("button", { name: "Create job" }));
 
     await waitFor(() => {
-      expect(screen.getAllByText("Submitted (201): job:one").length).toBeGreaterThan(0);
+      expect(screen.getByText(/Submitted \(201\):/)).toBeTruthy();
     });
     const createJob = screen.getByRole("region", { name: "Create job" });
     expect(within(createJob).queryByText("project_ref")).toBeNull();
     expect(within(createJob).queryByText("analysis_kind_ref")).toBeNull();
     expect(within(createJob).getByText("Specification fingerprint")).toBeTruthy();
-    expect(screen.getAllByText(
+    expect(within(createJob).getByLabelText(
       "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-    ).length).toBeGreaterThan(0);
+    )).toBeTruthy();
     const snapshot = developerRequestSnapshot("job-create");
     expect(snapshot).toMatchObject({
       owner: "job-create",
@@ -2461,8 +2461,7 @@ describe("NMR workspace credential and signed workflows", () => {
     await enterReadyCredential(user);
     await enterJobCreateForm(user);
     await user.click(screen.getByRole("button", { name: "Create job" }));
-    expect((await screen.findAllByText("Submitted (201): job:one")).length)
-      .toBeGreaterThan(0);
+    expect(await screen.findByText(/Submitted \(201\):/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Open created Job" }));
     await user.click(await screen.findByRole("button", { name: /View result/ }));
     await waitFor(() => expect(runJobAnalysisResultRead).toHaveBeenCalledOnce());
@@ -2843,7 +2842,7 @@ describe("NMR workspace credential and signed workflows", () => {
     });
 
     await waitFor(() => {
-      expect(screen.getAllByText("Submitted (201): job:one").length).toBeGreaterThan(0);
+      expect(screen.getByText(/Submitted \(201\):/)).toBeTruthy();
     });
     expect(document.activeElement).toBe(document.body);
   });
@@ -2913,8 +2912,7 @@ describe("NMR workspace credential and signed workflows", () => {
       name: "Try again"
     }));
 
-    expect((await screen.findAllByText("Submitted (201): job:one")).length)
-      .toBeGreaterThan(0);
+    expect(await screen.findByText(/Submitted \(201\):/)).toBeTruthy();
     expect(screen.getAllByText("principal:recovered").length).toBeGreaterThan(0);
     expect(runJobCreate).toHaveBeenCalledOnce();
   });

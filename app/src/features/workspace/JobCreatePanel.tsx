@@ -229,7 +229,7 @@ function JobCreateResultView({ mode }: { mode: JobCreatePanelMode }) {
       <p>
         {mode.result.replayed ? "Already submitted" : "Submitted"} ({
           mode.result.httpStatus
-        }): {mode.result.jobRef}
+        }): <OpaqueIdentifier value={mode.result.jobRef} label="Job reference" />
       </p>
       <PreviewFacts facts={[
         { label: "Project", value: mode.result.projectRef },
