@@ -22,6 +22,7 @@ const OTHER_SCOPE = {
 };
 const ALPHA = providerRef("provider:alpha");
 const BETA = providerRef("provider:beta");
+const REFRESHED_AT = "2026-08-08T09:00:00Z";
 
 function success(providerRefs: readonly ProviderRef[]) {
   return {
@@ -61,6 +62,44 @@ function prepare(controller: ReturnType<typeof createJobProviderSelectionControl
 }
 
 describe("Job-provider-selection controller", () => {
+  it("records successful reads without carrying recency to another Job", () => {
+    const controller = createJobProviderSelectionController(
+      readyState(),
+      () => REFRESHED_AT
+    );
+    const reading = controller.beginRead(SCOPE)!;
+    controller.recordRead(reading, success([ALPHA]));
+    expect(controller.read()).toMatchObject({
+      lastRefreshedAt: REFRESHED_AT
+    });
+
+    controller.beginRead(OTHER_SCOPE);
+
+    expect(controller.read()).not.toHaveProperty("lastRefreshedAt");
+  });
+
+  it("preserves refresh recency through failures and edits, then clears it on reset", () => {
+    const controller = createJobProviderSelectionController(
+      readyState(),
+      () => REFRESHED_AT
+    );
+    const successfulRead = controller.beginRead(SCOPE)!;
+    controller.recordRead(successfulRead, success([ALPHA]));
+    const failedRead = controller.beginRead(SCOPE)!;
+    controller.recordRead(failedRead, { message: "Read failed." });
+    expect(controller.read()).toMatchObject({ lastRefreshedAt: REFRESHED_AT });
+
+    const readyRead = controller.beginRead(SCOPE)!;
+    controller.recordRead(readyRead, success([ALPHA]));
+    const ready = controller.read().workflow;
+    if (ready.status !== "ready") throw new Error("Expected ready workflow.");
+    controller.beginEdit(ready);
+    expect(controller.read()).toMatchObject({ lastRefreshedAt: REFRESHED_AT });
+
+    controller.resetForContext("job-change");
+    expect(controller.read()).not.toHaveProperty("lastRefreshedAt");
+  });
+
   it("exposes only the semantic read and transition surface", () => {
     const controller = createJobProviderSelectionController();
     expect(controller).not.toHaveProperty("publish");
@@ -72,6 +111,14 @@ describe("Job-provider-selection controller", () => {
       workflow: { status: "reading", scope: SCOPE },
       recovery: null
     })).toThrow("active reading");
+  });
+
+  it("rejects refresh recency without a scoped workflow", () => {
+    expect(() => createJobProviderSelectionController({
+      workflow: { status: "idle" },
+      recovery: null,
+      lastRefreshedAt: REFRESHED_AT
+    })).toThrow("Idle Job provider selection cannot retain refresh recency.");
   });
 
   it("transfers matching retained recovery into one reconciliation read", () => {

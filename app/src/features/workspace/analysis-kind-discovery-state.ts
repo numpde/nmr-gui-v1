@@ -24,6 +24,7 @@ import {
   type SelectionTarget
 } from "./selection-target";
 import type { ReadUpdate } from "./read-update";
+import type { RefreshRecency } from "./refresh-recency";
 
 type AnalysisKindDiscoveryFailure = ProjectRequestScope & DiscoveryFailure & {
   analysisKinds: readonly AnalysisKindListItem[];
@@ -47,15 +48,17 @@ type RunningAnalysisKindDiscovery =
 
 export type AnalysisKindDiscoveryState =
   | { status: "idle" }
-  | (ProjectRequestScope & RunningAnalysisKindDiscovery)
-  | (ProjectRequestScope & {
-      status: "success";
-      httpStatus: 200;
-      analysisKinds: readonly AnalysisKindListItem[];
-      cursorHistory: readonly AnalysisKindListCursorToken[];
-      nextCursor: AnalysisKindListCursorToken | null;
-    })
-  | AnalysisKindDiscoveryFailure;
+  | (RefreshRecency & (
+      | (ProjectRequestScope & RunningAnalysisKindDiscovery)
+      | (ProjectRequestScope & {
+          status: "success";
+          httpStatus: 200;
+          analysisKinds: readonly AnalysisKindListItem[];
+          cursorHistory: readonly AnalysisKindListCursorToken[];
+          nextCursor: AnalysisKindListCursorToken | null;
+        })
+      | AnalysisKindDiscoveryFailure
+    ));
 
 export type AnalysisKindPageTarget = PageTarget<
   ProjectRequestScope,

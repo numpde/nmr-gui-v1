@@ -20,8 +20,15 @@ import {
   sameJobRequestScope,
   type JobRequestScope
 } from "./job-request-scope";
+import {
+  carryRefreshRecency,
+  currentRefreshTimestamp,
+  settleRefreshRecency,
+  type RefreshClock
+} from "./refresh-recency";
 
 export type ExecutionAttemptReadAttempt = Readonly<{
+  kind: ExecutionAttemptListReadTarget["kind"];
   running: Extract<ExecutionAttemptListState, { status: "running" }>;
 }>;
 
@@ -67,7 +74,8 @@ function scopeFromRunningExecutionAttempts(
 }
 
 export function createExecutionAttemptController(
-  initial: ExecutionAttemptListState = initialState
+  initial: ExecutionAttemptListState = initialState,
+  now: RefreshClock = currentRefreshTimestamp
 ): ExecutionAttemptController {
   const state = createPublishedStateController(initial);
 
@@ -106,13 +114,18 @@ export function createExecutionAttemptController(
       ? admitted.consumedCursors
       : [];
     const previousAttempts = executionAttemptsForScope(current, scope);
-    const running = runningExecutionAttemptList(
-      scope,
-      previousAttempts,
-      cursorHistory,
-      cursor
+    const previousScope = executionAttemptRequestScope(current);
+    const running = carryRefreshRecency(
+      runningExecutionAttemptList(
+        scope,
+        previousAttempts,
+        cursorHistory,
+        cursor
+      ),
+      current,
+      previousScope !== undefined && sameJobRequestScope(previousScope, scope)
     ) as Extract<ExecutionAttemptListState, { status: "running" }>;
-    const attempt = Object.freeze({ running });
+    const attempt = Object.freeze({ kind: admitted.kind, running });
     return {
       state: running,
       result: attempt
@@ -148,7 +161,14 @@ export function createExecutionAttemptController(
       running.cursorHistory,
       running.loadingCursor
     );
-    return { state: update.state, result: update };
+    const list = settleRefreshRecency(
+      update.state,
+      running,
+      update.state.status === "success" && attempt.kind === "refresh",
+      now
+    );
+    const settled = Object.freeze({ ...update, state: list });
+    return { state: list, result: settled };
   });
 
   const reset = () => {

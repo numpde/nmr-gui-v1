@@ -21,12 +21,19 @@ import {
   resetJobProviderSelectionForContext,
   returnToJobProviderSelectionPreview,
   jobProviderSelectionRecovery,
+  jobProviderSelectionWorkflowScope,
   sameJobProviderSelectionResource,
   type JobProviderSelectionContextChange,
   type JobProviderSelectionState,
   type JobProviderSelectionUnconfirmed,
   type JobProviderSelectionWorkflow
 } from "./job-provider-selection-workflow";
+import {
+  carryRefreshRecency,
+  currentRefreshTimestamp,
+  settleRefreshRecency,
+  type RefreshClock
+} from "./refresh-recency";
 
 export type { JobProviderSelectionState } from "./job-provider-selection-workflow";
 import type { JobRequestScope } from "./job-request-scope";
@@ -83,14 +90,18 @@ function validateInitialState(initial: JobProviderSelectionState) {
       `Job provider selection cannot start with an active ${initial.workflow.status} workflow.`
     );
   }
-  if (initial.recovery !== null && jobProviderSelectionRecovery(initial.workflow) !== undefined) {
-    throw new Error(
-      "Job provider selection cannot retain recovery both in its workflow and controller state."
-    );
-  }
+  validateState(initial);
 }
 
 function validateState(state: JobProviderSelectionState) {
+  if (
+    state.workflow.status === "idle" &&
+    state.lastRefreshedAt !== undefined
+  ) {
+    throw new Error(
+      "Idle Job provider selection cannot retain refresh recency."
+    );
+  }
   if (state.recovery !== null && jobProviderSelectionRecovery(state.workflow) !== undefined) {
     throw new Error(
       "Job provider selection produced recovery in both its workflow and controller state."
@@ -100,7 +111,8 @@ function validateState(state: JobProviderSelectionState) {
 }
 
 export function createJobProviderSelectionController(
-  initial: JobProviderSelectionState = initialState
+  initial: JobProviderSelectionState = initialState,
+  now: RefreshClock = currentRefreshTimestamp
 ): JobProviderSelectionController {
   validateInitialState(initial);
   const state = createPublishedStateController(initial);
@@ -127,13 +139,19 @@ export function createJobProviderSelectionController(
       ? retained
       : current.workflow;
     const reading = beginJobProviderSelectionRead(readSource, scope);
+    const previousScope = jobProviderSelectionWorkflowScope(current.workflow);
     return reading === undefined
       ? { state: current }
       : {
-          state: {
-            workflow: reading,
-            recovery: readSource === retained ? null : retained
-          },
+          state: carryRefreshRecency(
+            {
+              workflow: reading,
+              recovery: readSource === retained ? null : retained
+            },
+            current,
+            previousScope !== undefined &&
+              sameJobProviderSelectionResource(previousScope, scope)
+          ),
           result: reading
         };
   });
@@ -142,7 +160,15 @@ export function createJobProviderSelectionController(
     reviseWorkflow<JobProviderSelectionWorkflow>((current) => {
       if (current.workflow !== reading) return { state: current };
       const next = recordJobProviderSelectionRead(reading, result);
-      return { state: { ...current, workflow: next }, result: next };
+      return {
+        state: settleRefreshRecency(
+          { ...current, workflow: next },
+          current,
+          "status" in result && result.status === "success",
+          now
+        ),
+        result: next
+      };
     });
 
   const beginEdit = (candidate: ReadyToEdit) =>

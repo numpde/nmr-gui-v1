@@ -10,6 +10,8 @@ import { analysisKindRef, principalRef, projectRef, providerRef } from "../helpe
 import { refreshTarget } from "../../../src/features/workspace/page-target";
 import { testAnalysisProviderListCursor } from "../helpers/list-cursor-token";
 
+const REFRESHED_AT = "2026-08-08T09:00:00Z";
+
 const SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
@@ -41,12 +43,36 @@ function success(
 }
 
 describe("AnalysisProviderController", () => {
+  it("does not carry refresh recency into another provider scope", () => {
+    const controller = createAnalysisProviderController({
+      status: "success",
+      httpStatus: 200,
+      ...SCOPE,
+      providers: [],
+      cursorHistory: [],
+      nextCursor: null,
+      lastRefreshedAt: REFRESHED_AT
+    });
+    const otherScope = {
+      ...SCOPE,
+      analysisKindRef: analysisKindRef("other")
+    };
+
+    controller.beginRead(otherScope, refreshTarget(otherScope));
+
+    expect(controller.read()).not.toHaveProperty("lastRefreshedAt");
+  });
+
   it("owns exact opaque attempts and retains continuation pages", () => {
-    const controller = createAnalysisProviderController();
+    const controller = createAnalysisProviderController(
+      undefined,
+      () => REFRESHED_AT
+    );
     const first = controller.beginRead(SCOPE, refreshTarget(SCOPE))!;
-    expect(Object.keys(first)).toEqual(["running"]);
+    expect(Object.keys(first)).toEqual(["kind", "running"]);
     expect(controller.ownsRead(first, SCOPE)).toBe(true);
     controller.completeRead(first, SCOPE, success([provider("provider:one")], CURSOR));
+    expect(controller.read()).toMatchObject({ lastRefreshedAt: REFRESHED_AT });
     const page = controller.beginRead(SCOPE, {
       kind: "continuation",
       scope: SCOPE,
@@ -58,6 +84,7 @@ describe("AnalysisProviderController", () => {
       providers: [{ providerRef: "provider:one" }, { providerRef: "provider:two" }],
       cursorHistory: [CURSOR]
     });
+    expect(controller.read()).toMatchObject({ lastRefreshedAt: REFRESHED_AT });
   });
 
   it("ignores forged outer attempt and scope properties", () => {
@@ -122,7 +149,7 @@ describe("AnalysisProviderController", () => {
     };
     const controller = createAnalysisProviderController(running);
     expect(() => controller.completeRead(
-      { running },
+      { kind: "refresh", running },
       SCOPE,
       success([])
     )).toThrow(

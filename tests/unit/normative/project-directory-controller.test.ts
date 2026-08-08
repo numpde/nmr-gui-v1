@@ -14,6 +14,8 @@ import { refreshTarget } from "../../../src/features/workspace/page-target";
 import { projectSelectionTarget } from "../../../src/features/workspace/project-discovery-state";
 import { testProjectListCursor } from "../helpers/list-cursor-token";
 
+const REFRESHED_AT = "2026-08-08T09:00:00Z";
+
 const SCOPE = {
   apiOrigin: "https://api.example.test",
   credentialRevision: 1,
@@ -54,13 +56,35 @@ function completeState(projects: readonly ProjectListItem[]): ProjectDirectorySt
 }
 
 describe("ProjectDirectoryController", () => {
+  it("does not carry refresh recency into another credential scope", () => {
+    const controller = createProjectDirectoryController({
+      discovery: {
+        status: "success",
+        ...SCOPE,
+        httpStatus: 200,
+        projects: [{ projectRef: ALPHA }],
+        cursorHistory: [],
+        nextCursor: null,
+        lastRefreshedAt: REFRESHED_AT
+      },
+      selection: undefined
+    });
+
+    controller.beginRead(OTHER_SCOPE, refreshTarget(OTHER_SCOPE));
+
+    expect(controller.read().discovery).not.toHaveProperty("lastRefreshedAt");
+  });
+
   it("publishes refresh and automatic sole selection atomically", () => {
-    const controller = createProjectDirectoryController();
+    const controller = createProjectDirectoryController(
+      undefined,
+      () => REFRESHED_AT
+    );
     let notifications = 0;
     controller.subscribe(() => notifications++);
     const attempt = controller.beginRead(SCOPE, refreshTarget(SCOPE));
     expect(attempt).toBeDefined();
-    expect(Object.keys(attempt!)).toEqual(["running"]);
+    expect(Object.keys(attempt!)).toEqual(["kind", "running"]);
     expect(notifications).toBe(1);
 
     const settlement = controller.completeRead(
@@ -81,6 +105,9 @@ describe("ProjectDirectoryController", () => {
     expect(controller.read().selection).toEqual({
       scope: SCOPE,
       selection: ALPHA
+    });
+    expect(controller.read().discovery).toMatchObject({
+      lastRefreshedAt: REFRESHED_AT
     });
   });
 

@@ -48,6 +48,12 @@ import {
   sameProjectRequestScope,
   type ProjectRequestScope
 } from "./project-request-scope";
+import {
+  carryRefreshRecency,
+  currentRefreshTimestamp,
+  settleRefreshRecency,
+  type RefreshClock
+} from "./refresh-recency";
 
 const SELECTED_JOB_IDENTITY_CONFLICT_MESSAGE =
   "The selected Job was returned with conflicting identity details.";
@@ -69,6 +75,7 @@ export type JobDirectorySelectionChange = Readonly<{
 }>;
 
 export type JobListReadAttempt = Readonly<{
+  kind: JobListReadTarget["kind"];
   running: Extract<JobListState, { status: "running" }>;
 }>;
 
@@ -228,7 +235,8 @@ function selectJobDirectoryCandidate(
 }
 
 export function createJobDirectoryController(
-  initial: JobDirectoryState = initialState
+  initial: JobDirectoryState = initialState,
+  now: RefreshClock = currentRefreshTimestamp
 ): JobDirectoryController {
   const state = createPublishedStateController(initial);
 
@@ -266,16 +274,21 @@ export function createJobDirectoryController(
       ? admitted.consumedCursors
       : [];
     const previousResponse = jobListResponseForScope(current.list, scope);
-    const running = runningJobList(
-      scope,
-      previousResponse,
-      cursorHistory,
-      cursor
+    const previousScope = jobListRequestScope(current.list);
+    const running = carryRefreshRecency(
+      runningJobList(
+        scope,
+        previousResponse,
+        cursorHistory,
+        cursor
+      ),
+      current.list,
+      previousScope !== undefined && sameProjectRequestScope(previousScope, scope)
     ) as Extract<JobListState, { status: "running" }>;
     const selected = cursor === undefined
       ? retainSelectedJobObservation(current.selected, scope)
       : current.selected;
-    const attempt = Object.freeze({ running });
+    const attempt = Object.freeze({ kind: admitted.kind, running });
     return {
       state: Object.freeze({
         list: running,
@@ -330,8 +343,14 @@ export function createJobDirectoryController(
         );
       }
     }
+    const list = settleRefreshRecency(
+      update.state,
+      running,
+      update.state.status === "success" && attempt.kind === "refresh",
+      now
+    );
     const next = Object.freeze({
-      list: update.state,
+      list,
       selected,
       detailRead
     });

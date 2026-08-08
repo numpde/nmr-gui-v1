@@ -24,6 +24,12 @@ import {
 import { admitReadTarget } from "./page-target";
 import type { ReadRejection } from "./read-update";
 import {
+  carryRefreshRecency,
+  currentRefreshTimestamp,
+  settleRefreshRecency,
+  type RefreshClock
+} from "./refresh-recency";
+import {
   sameCredentialRequestScope,
   type CredentialRequestScope
 } from "./credential-request-scope";
@@ -40,6 +46,7 @@ export type ProjectDirectorySelectionChange = Readonly<{
 }>;
 
 export type ProjectDirectoryReadAttempt = Readonly<{
+  kind: ProjectReadTarget["kind"];
   running: Extract<ProjectDiscoveryState, { status: "running" }>;
 }>;
 
@@ -126,7 +133,8 @@ function soleProject(
 }
 
 export function createProjectDirectoryController(
-  initial: ProjectDirectoryState = initialState
+  initial: ProjectDirectoryState = initialState,
+  now: RefreshClock = currentRefreshTimestamp
 ): ProjectDirectoryController {
   const state = createPublishedStateController(initial);
 
@@ -165,13 +173,19 @@ export function createProjectDirectoryController(
         ? admitted.consumedCursors
         : [];
       const previousProjects = projectItemsForScope(current.discovery, scope);
-      const running = runningProjectDiscovery(
-        scope,
-        previousProjects,
-        cursorHistory,
-        cursor
+      const previousScope = projectDiscoveryScope(current.discovery);
+      const running = carryRefreshRecency(
+        runningProjectDiscovery(
+          scope,
+          previousProjects,
+          cursorHistory,
+          cursor
+        ),
+        current.discovery,
+        previousScope !== undefined &&
+          sameCredentialRequestScope(previousScope, scope)
       ) as Extract<ProjectDiscoveryState, { status: "running" }>;
-      const attempt = Object.freeze({ running });
+      const attempt = Object.freeze({ kind: admitted.kind, running });
       return {
         state: Object.freeze({ ...current, discovery: running }),
         result: attempt
@@ -203,29 +217,35 @@ export function createProjectDirectoryController(
         running.cursorHistory,
         running.loadingCursor
       );
+      const discovery = settleRefreshRecency(
+        update.state,
+        running,
+        update.state.status === "success" && attempt.kind === "refresh",
+        now
+      );
       let selection = current.selection;
       if (
         options.allowAutomaticSelectionChange &&
-        update.state.status === "success"
+        discovery.status === "success"
       ) {
-        const sole = soleProject(update.state);
+        const sole = soleProject(discovery);
         if (selection === undefined && sole !== undefined) {
-          selection = projectSelectionTarget(update.state, sole);
+          selection = projectSelectionTarget(discovery, sole);
         } else if (selection !== undefined) {
           const selected = selection;
           const missing =
-            update.state.nextCursor === null &&
+            discovery.nextCursor === null &&
             sameCredentialRequestScope(selected.scope, scope) &&
             selected.selection !== null &&
-            !update.state.projects.some((project) =>
+            !discovery.projects.some((project) =>
               project.projectRef === selected.selection
             );
-          if (missing) selection = projectSelectionTarget(update.state, null);
+          if (missing) selection = projectSelectionTarget(discovery, null);
         }
       }
       return {
         state: Object.freeze({
-          discovery: update.state,
+          discovery,
           selection
         }),
         result: Object.freeze({
