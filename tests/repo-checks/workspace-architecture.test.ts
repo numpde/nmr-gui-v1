@@ -1223,16 +1223,24 @@ describe("workspace architecture", () => {
 
   it("assigns Job-list transport to its exact coordinator", () => {
     const expected = `${coordinatorRoot}/job-list-read-coordinator.ts`;
-    const coordinatorSource = sourceFile(expected).getText();
+    const coordinatorSource = sourceFile(expected);
     for (const name of ["runJobList", "buildJobListUrl"]) {
       expect(callExpressionOwnership(new Set([name])).map((call) => call.owner))
         .toEqual([expected]);
     }
     expect(sourceFile(nmrWorkspace).getText()).not.toMatch(/runJobList\s*\(/);
     expect(sourceFile(nmrWorkspace).getText()).not.toMatch(/buildJobListUrl\s*\(/);
-    expect(coordinatorSource).toContain('SignedRequestRun<"job-list">');
-    expect(coordinatorSource).toContain('SignedReadOptions<"job-list", JobListResult>');
-    expect(coordinatorSource).toContain('Rfc9421SignedRequest<"GET", undefined>');
+    const ports = portsTypeDeclaration(
+      coordinatorSource,
+      "JobListReadCoordinatorPorts"
+    );
+    expect(ports).toBeDefined();
+    expect(portsMemberType(ports!, "requests")?.getText(coordinatorSource))
+      .toContain('SignedRequestRun<"job-list">');
+    expect(portsMemberType(ports!, "requests")?.getText(coordinatorSource))
+      .toContain('SignedReadOptions<"job-list", JobListResult>');
+    expect(portsMemberType(ports!, "signedRequestPreparer")?.getText(coordinatorSource))
+      .toContain('Rfc9421SignedRequest<"GET", undefined>');
   });
 
   it("centralizes context-transition request-owner plans", () => {
