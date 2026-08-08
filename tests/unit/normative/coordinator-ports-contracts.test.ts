@@ -5,6 +5,7 @@ import type { JobCreateCoordinatorPorts } from "../../../src/features/workspace/
 import type { JobDescriptionUpdateCoordinatorPorts } from "../../../src/features/workspace/coordinators/job-description-update-coordinator";
 import type { JobProviderSelectionCoordinatorPorts } from "../../../src/features/workspace/coordinators/job-provider-selection-coordinator";
 import type { AuthenticationVerificationCoordinatorPorts } from "../../../src/features/workspace/coordinators/authentication-verification-coordinator";
+import type { JobListReadCoordinatorPorts } from "../../../src/features/workspace/coordinators/job-list-read-coordinator";
 
 type JobCreateRun = ReturnType<JobCreateCoordinatorPorts["signedRequests"]["begin"]>;
 type JobCreateSignedRequest = Awaited<
@@ -41,6 +42,10 @@ type AuthenticationVerificationRun = ReturnType<
 >;
 type AuthenticationVerificationSignedRequest = Awaited<
   ReturnType<AuthenticationVerificationCoordinatorPorts["signedRequestPreparer"]["sign"]>
+>;
+type JobListRun = ReturnType<JobListReadCoordinatorPorts["requests"]["begin"]>;
+type JobListSignedRequest = Awaited<
+  ReturnType<JobListReadCoordinatorPorts["signedRequestPreparer"]["sign"]>
 >;
 
 function checkJobCreateSignedRequest(request: JobCreateSignedRequest): void {
@@ -219,11 +224,44 @@ function checkAuthenticationVerificationSignedRequest(
   void body;
 }
 
+function checkJobListPorts(ports: JobListReadCoordinatorPorts): void {
+  const run: JobListRun = ports.requests.begin();
+  const owner: "job-list" = run.owner;
+  void owner;
+  void checkJobListSignedRequest;
+  void ports.requests.executeRead;
+  void ports.controller.beginListRead;
+  void ports.controller.ownsListRead;
+  void ports.controller.completeListRead;
+  void ports.signedRequestPreparer.sign;
+
+  // @ts-expect-error Job-list requests cannot select another owner.
+  ports.requests.begin("job-read");
+  // @ts-expect-error Job-list Ports do not expose request cancellation.
+  ports.requests.cancel;
+  // @ts-expect-error Job-list Ports do not expose manual release.
+  ports.requests.release;
+  // @ts-expect-error List settlement remains controller-owned.
+  ports.controller.read;
+  // @ts-expect-error Context reset remains outside the coordinator.
+  ports.controller.reset;
+  // @ts-expect-error Signing is bodyless GET only.
+  ports.signedRequestPreparer.json;
+}
+
+function checkJobListSignedRequest(request: JobListSignedRequest): void {
+  const method: "GET" = request.method;
+  const body: undefined = request.body;
+  void method;
+  void body;
+}
+
 void checkJobCreatePorts;
 void checkJobDescriptionUpdatePorts;
 void checkJobCancellationPorts;
 void checkJobProviderSelectionPorts;
 void checkAuthenticationVerificationPorts;
+void checkJobListPorts;
 
 describe("coordinator Ports contracts", () => {
   it("keeps the compile-time capability checks in the unit lane", () => {

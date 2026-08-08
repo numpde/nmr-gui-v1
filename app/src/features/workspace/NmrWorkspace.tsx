@@ -9,13 +9,11 @@ import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 import {
   type ImportedSigningCredential
 } from "../../auth/client-signing-credential";
-import { redactText } from "../../diagnostics/redaction";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import { createApiClient } from "../../api/client";
 import {
   ANALYSIS_KIND_LIST_MAX_ITEMS,
   ANALYSIS_PROVIDER_LIST_MAX_ITEMS,
-  JOB_LIST_MAX_ITEMS,
   PROJECT_LIST_MAX_ITEMS
 } from "../../api/contract";
 import {
@@ -64,10 +62,6 @@ import { signingCredentialFacts } from "./signing-credential-facts";
 import type { JobRef } from "../../api/job-ref";
 import type { ProjectRef } from "../../api/project-ref";
 import type { ProviderRef } from "../../api/provider-ref";
-import {
-  buildJobListUrl,
-  type JobListResult
-} from "../../api/job-list";
 import type { JobReadSuccess } from "../../api/job-read";
 import { buildProjectListUrl, type ProjectListResult } from "../../api/project-list";
 import {
@@ -80,9 +74,6 @@ import {
 } from "../../api/analysis-provider-list";
 import type { ApiRuntimeConfig } from "../../config/runtime-config";
 import {
-  problemSummary
-} from "../../api/problem-response";
-import {
   WorkspaceProjection,
   type WorkspaceProjectionCommands,
   type WorkspaceProjectionSnapshot
@@ -90,7 +81,6 @@ import {
 import { jobListRefreshView } from "./job-list-panel-model";
 import {
   jobListRefreshAdmission,
-  type JobListRefreshAdmission
 } from "./job-list-refresh-admission";
 import {
   jobCreateCanChangeScope,
@@ -127,9 +117,7 @@ import {
   admittedAnalysisProviderRequestScope
 } from "./analysis-provider-request-scope";
 import {
-  jobListPageTarget,
   jobListRequestScope,
-  type JobListReadTarget,
   type JobListState
 } from "./job-list-state";
 import {
@@ -151,6 +139,11 @@ import {
   createExecutionAttemptReadCoordinator,
   type ExecutionAttemptReadCoordinatorPorts
 } from "./coordinators/execution-attempt-read-coordinator";
+import {
+  createJobListReadCoordinator,
+  type JobListReadCoordinatorPorts,
+  type JobListReadSettlement
+} from "./coordinators/job-list-read-coordinator";
 import { useExecutionAttemptController } from "./use-execution-attempt-controller";
 import { refreshTarget } from "./page-target";
 import {
@@ -240,9 +233,7 @@ import {
   createAuthenticationVerificationCoordinator,
   type AuthenticationVerificationCoordinatorPorts
 } from "./coordinators/authentication-verification-coordinator";
-import type {
-  SignedReadFailureState
-} from "./discovery-failure";
+import { discoveryFailureFromResult } from "./discovery-failure";
 import {
   developerSnapshotFromReadUpdate
 } from "./developer-request-evidence";
@@ -555,19 +546,7 @@ export function NmrWorkspace({
       refreshAnalysisKinds: (scope) => {
         void runAnalysisKindDiscovery(refreshTarget(scope));
       },
-      refreshJobs: (scope) => {
-        const admission = jobListRefreshAdmission(
-          readJobList(),
-          readJobDescriptionUpdate(),
-          scope
-        );
-        if (admission.status === "ready") {
-          void runJobListFromCurrentCredential(
-            refreshTarget(admission.scope),
-            admission
-          );
-        }
-      },
+      refreshJobs: (scope) => jobListReadCoordinator.refreshForScope(scope),
       readSelectedJobDetails: (candidate) =>
         selectedJobReadCoordinator.readExact(candidate),
       refreshSelectedJobResults: (scope) => {
@@ -682,29 +661,6 @@ export function NmrWorkspace({
       analysisProviderController.read()
     );
     if (target !== undefined) void runAnalysisProviderDiscovery(target);
-  }
-
-  function refreshJobs() {
-    const admission = jobListRefreshAdmission(
-      readJobList(), readJobDescriptionUpdate(), readCurrentProjectScope()
-    );
-    if (admission.status === "ready") {
-      void runJobListFromCurrentCredential(
-        refreshTarget(admission.scope),
-        admission
-      );
-    }
-  }
-
-  function continueJobs() {
-    const target = jobListPageTarget(jobDirectoryController.read().list);
-    if (target === undefined) return;
-    const admission = jobListRefreshAdmission(
-      readJobList(), readJobDescriptionUpdate(), readCurrentProjectScope()
-    );
-    if (admission.status === "ready") {
-      void runJobListFromCurrentCredential(target, admission);
-    }
   }
 
   function updateJobCreateSpecification(
@@ -1061,116 +1017,6 @@ export function NmrWorkspace({
           throw new Error(
             "Analysis-provider failure lost its active read attempt."
           );
-        }
-      }
-    });
-  }
-
-  async function runJobListFromCurrentCredential(
-    target: JobListReadTarget,
-    admission: Extract<JobListRefreshAdmission, { status: "ready" }>
-  ) {
-    const { credential: currentCredential } = readCredentialSession();
-    const { scope } = admission;
-    if (
-      !credentialCanSign(currentCredential, apiClientRef.current.origin)
-    ) {
-      return;
-    }
-    const attempt = jobDirectoryController.beginListRead(scope, target);
-    if (attempt === undefined) return;
-    const cursor = attempt.running.loadingCursor;
-    const request = signedRequests.begin("job-list");
-    const renderSecrets = bodylessRequestRenderSecrets(
-      currentCredential.credentialId,
-      paginationRenderSecrets(
-        jobListRenderSecrets(scope.projectRef),
-        cursor
-      )
-    );
-    await signedRequests.executeRead({
-      request,
-      renderSecrets,
-      prepare: () => {
-        const url = buildJobListUrl(apiClientRef.current, {
-          projectRef: scope.projectRef,
-          limit: JOB_LIST_MAX_ITEMS,
-          ...(cursor === undefined ? {} : { cursor })
-        });
-        return signedRequestPreparer.get({
-          credential: currentCredential,
-          url,
-          expectedApiOrigin: scope.apiOrigin
-        });
-      },
-      invoke: (signedRequest, signal) => ports.runJobList({
-        signedRequest,
-        expectedApiOrigin: scope.apiOrigin,
-        signal
-      }),
-      sensitiveQueryNames: ["project_ref"],
-      ownsRequest: () => jobDirectoryController.ownsListRead(attempt),
-      accept: (result, evidenceSecrets) => {
-        const settlement = jobDirectoryController.completeListRead(
-          attempt,
-          result.status === "success"
-            ? result
-            : discoveryFailureFromResult(result, evidenceSecrets)
-        );
-        if (settlement === undefined) {
-          throw new Error("Job-list success lost its active read attempt.");
-        }
-        applyJobDirectorySelection(settlement.selection);
-        const nextJobList = readJobList();
-        if (nextJobList.status === "success") {
-          const freshJobs = settlement.observedJobs;
-          const descriptionUpdate = readJobDescriptionUpdate();
-          if (
-            descriptionUpdate.status === "unconfirmed" ||
-            descriptionUpdate.status === "saved"
-          ) {
-            const freshJob = freshJobs.find(
-              (job) => job.jobRef === descriptionUpdate.jobRef
-            );
-            if (freshJob !== undefined) {
-              jobDescriptionUpdateController.reconcileObservation(
-                descriptionUpdate,
-                {
-                  apiOrigin: scope.apiOrigin,
-                  actorRef: scope.principalRef,
-                  projectRef: scope.projectRef,
-                  jobRef: freshJob.jobRef
-                },
-                freshJob.description
-              );
-            }
-          }
-          jobCancellationController.reconcileListObservation(
-            scope,
-            freshJobs,
-            settlement.fullRefreshComplete
-          );
-          const soleSelection = jobDirectoryController.selectSoleCompleteJob();
-          if (soleSelection !== undefined) {
-            applyJobDirectorySelection(soleSelection);
-          }
-        }
-        return developerSnapshotFromReadUpdate(
-          result,
-          settlement.rejection,
-          evidenceSecrets
-        );
-      },
-      fail: (phase, error) => {
-        const message = phase === "preparation"
-          ? safeSignedActionError(error, "Job list could not be signed.")
-          : "Job list could not be loaded.";
-        const settlement = jobDirectoryController.completeListRead(
-          attempt,
-          { status: "invalid", message }
-        );
-        if (settlement === undefined) {
-          throw new Error("Job-list failure lost its active read attempt.");
         }
       }
     });
@@ -1564,6 +1410,50 @@ export function NmrWorkspace({
     recordPortFailure: jobCreatePortRecordPortFailure,
     recordSettled: jobCreatePortRecordSettled
   } = jobCreateController;
+  function applyJobListReadSettlement({
+    scope,
+    settlement
+  }: JobListReadSettlement): void {
+    applyJobDirectorySelection(settlement.selection);
+
+    const currentJobList = readJobList();
+    if (currentJobList.status !== "success") return;
+
+    const freshJobs = settlement.observedJobs;
+    const descriptionUpdate = readJobDescriptionUpdate();
+    if (
+      descriptionUpdate.status === "saved" ||
+      descriptionUpdate.status === "unconfirmed"
+    ) {
+      const freshJob = freshJobs.find(
+        (job) => job.jobRef === descriptionUpdate.jobRef
+      );
+      if (freshJob !== undefined) {
+        jobDescriptionUpdateController.reconcileObservation(
+          descriptionUpdate,
+          {
+            apiOrigin: scope.apiOrigin,
+            actorRef: scope.principalRef,
+            projectRef: scope.projectRef,
+            jobRef: freshJob.jobRef
+          },
+          freshJob.description
+        );
+      }
+    }
+
+    jobCancellationController.reconcileListObservation(
+      scope,
+      freshJobs,
+      settlement.fullRefreshComplete
+    );
+
+    const soleSelection = jobDirectoryController.selectSoleCompleteJob();
+    if (soleSelection !== undefined) {
+      applyJobDirectorySelection(soleSelection);
+    }
+  }
+
   const jobCreateCoordinator = createJobCreateCoordinator({
     controller: {
       read: jobCreatePortRead,
@@ -1692,6 +1582,28 @@ export function NmrWorkspace({
       readApiClient: () => apiClientRef.current,
       credentialIsUsable: credentialCanSign
     } satisfies ExecutionAttemptReadCoordinatorPorts);
+  const jobListReadCoordinator = createJobListReadCoordinator({
+    controller: {
+      beginListRead: jobDirectoryController.beginListRead,
+      ownsListRead: jobDirectoryController.ownsListRead,
+      completeListRead: jobDirectoryController.completeListRead
+    },
+    requests: {
+      begin: () => signedRequests.begin("job-list"),
+      executeRead: (options) => signedRequests.executeRead(options)
+    },
+    signedRequestPreparer: {
+      sign: (input) => signedRequestPreparer.get(input)
+    },
+    runJobList: ports.runJobList,
+    readJobList,
+    readJobDescriptionUpdate,
+    readCurrentProjectScope,
+    readCredential: () => readCredentialSession().credential,
+    readApiClient: () => apiClientRef.current,
+    credentialIsUsable: credentialCanSign,
+    applyJobListSettlement: applyJobListReadSettlement
+  } satisfies JobListReadCoordinatorPorts);
   const jobDescriptionUpdateCoordinator = createJobDescriptionUpdateCoordinator({
     controller: {
       read: jobDescriptionUpdateController.read,
@@ -1945,8 +1857,8 @@ export function NmrWorkspace({
       continue: continueAnalysisProviders
     },
     jobList: {
-      refresh: refreshJobs,
-      continue: continueJobs,
+      refresh: jobListReadCoordinator.refresh,
+      continue: jobListReadCoordinator.continue,
       select: selectRetainedJobRef
     },
     jobCreate: {
@@ -2155,39 +2067,5 @@ function jobDescriptionUpdateStartAdmission({
     scope,
     selectedJob,
     previousUpdate: update
-  };
-}
-
-function discoveryFailureFromResult(
-  result: Exclude<
-    | ProjectListResult
-    | AnalysisKindListResult
-    | AnalysisProviderListResult
-    | JobListResult,
-    { status: "success" }
-  >,
-  secrets: readonly string[]
-): SignedReadFailureState {
-  if (result.status === "network-error" || result.status === "timeout") {
-    return { status: result.status, message: redactText(result.message, secrets) };
-  }
-  if (result.status === "response-too-large") {
-    return {
-      status: result.status,
-      httpStatus: result.httpStatus,
-      message: redactText(result.message, secrets)
-    };
-  }
-  if (result.status === "authentication-failure") {
-    return {
-      status: result.status,
-      httpStatus: result.httpStatus,
-      title: redactText(problemSummary(result.problem), secrets)
-    };
-  }
-  return {
-    status: result.status,
-    httpStatus: result.httpStatus,
-    title: redactText(problemSummary(result.problem), secrets)
   };
 }
