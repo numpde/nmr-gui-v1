@@ -23,7 +23,7 @@ import { resultPresentationSource, type ResultPresentationSource } from "./resul
 export type AnalysisResultsContextView =
   | Readonly<{ kind: "identity-conflict"; jobRef: JobRef }>
   | Readonly<{ kind: "no-job" }>
-  | Readonly<{ kind: "job"; jobRef: JobRef }>;
+  | Readonly<{ kind: "job"; jobRef: JobRef; description?: string | undefined }>;
 
 export type AnalysisResultsHeaderView = Readonly<{
   actionLabel: "Load results" | "Refresh results";
@@ -73,7 +73,8 @@ function freeze<T extends object>(value: T): Readonly<T> {
 }
 
 function contextForSelection(
-  selection: SelectedJobResourceSelection
+  selection: SelectedJobResourceSelection,
+  description?: string
 ): AnalysisResultsContextView {
   if (selection.identityConflictJobRef !== undefined) {
     return freeze({
@@ -82,7 +83,11 @@ function contextForSelection(
     });
   }
   if (selection.currentJobScope === undefined) return freeze({ kind: "no-job" as const });
-  return freeze({ kind: "job" as const, jobRef: selection.currentJobScope.jobRef });
+  return freeze({
+    kind: "job" as const,
+    jobRef: selection.currentJobScope.jobRef,
+    ...(description === undefined ? {} : { description })
+  });
 }
 
 function listSummary(
@@ -140,10 +145,11 @@ function readView(
 export type AnalysisResultsPanelModelInput = Readonly<{
   state: AnalysisResultState;
   selection: SelectedJobResourceSelection;
+  jobDescription?: string | undefined;
 }>;
 
 export function analysisResultsPanelModel(input: AnalysisResultsPanelModelInput): AnalysisResultsPanelModel {
-  const context = contextForSelection(input.selection);
+  const context = contextForSelection(input.selection, input.jobDescription);
   const currentScope = input.selection.currentJobScope;
   const listScope = analysisResultRequestScope(input.state.list);
   const listCurrent = currentScope !== undefined &&
