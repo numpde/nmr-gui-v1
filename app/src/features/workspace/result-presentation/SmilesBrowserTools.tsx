@@ -60,10 +60,25 @@ type PreparationState =
       occurrences: readonly PreparedSmilesOccurrence[];
     }>;
 
-const SAME_STRUCTURE_DESCRIPTION =
-  "Browser-parser match, with stereochemistry";
-const SAME_WITHOUT_STEREO_DESCRIPTION =
-  "Browser-parser match, ignoring stereochemistry";
+const SMILES_RELATIONS = [
+  {
+    key: "sameStructure",
+    symbol: "≡",
+    description: "Browser-parser match, with stereochemistry"
+  },
+  {
+    key: "sameWithoutStereo",
+    symbol: "≈",
+    description: "Browser-parser match, ignoring stereochemistry"
+  }
+] as const satisfies readonly Readonly<{
+  key: keyof EarlierSmilesRelations;
+  symbol: string;
+  description: string;
+}>[];
+
+type SmilesRelationSymbol = typeof SMILES_RELATIONS[number]["symbol"];
+
 const MOLECULE_COLOR_COUNT = 8;
 
 export function SmilesBrowserTools({
@@ -128,11 +143,10 @@ export function SmilesBrowserTools({
       : undefined,
     activeCandidateGrouping
   );
-  const hasSameStructure = visibleOccurrences.some(
-    ({ relations }) => relations.sameStructure.length > 0
-  );
-  const hasSameWithoutStereo = visibleOccurrences.some(
-    ({ relations }) => relations.sameWithoutStereo.length > 0
+  const visibleRelations = SMILES_RELATIONS.filter(
+    ({ key }) => visibleOccurrences.some(
+      ({ relations }) => relations[key].length > 0
+    )
   );
   const visibleMoleculeSummary = currentPreparation?.status === "ready"
     ? summarizeVisibleMolecules(
@@ -297,14 +311,11 @@ export function SmilesBrowserTools({
                   <p className="message-warning" role="status">
                     Browser chemistry tools are unavailable.
                   </p>
-                ) : hasSameStructure || hasSameWithoutStereo ? (
+                ) : visibleRelations.length > 0 ? (
                   <p className="smiles-comparison-legend">
-                    {hasSameStructure ? (
-                      <span><b>≡</b> {SAME_STRUCTURE_DESCRIPTION}</span>
-                    ) : null}
-                    {hasSameWithoutStereo ? (
-                      <span><b>≈</b> {SAME_WITHOUT_STEREO_DESCRIPTION}</span>
-                    ) : null}
+                    {visibleRelations.map(({ key, symbol, description }) => (
+                      <span key={key}><b>{symbol}</b> {description}</span>
+                    ))}
                   </p>
                 ) : null}
               </div>
@@ -472,11 +483,6 @@ function candidateCount(count: number): string {
   return `${count} ${count === 1 ? "candidate" : "candidates"}`;
 }
 
-function hasEarlierRelation(relations: EarlierSmilesRelations): boolean {
-  return relations.sameStructure.length > 0 ||
-    relations.sameWithoutStereo.length > 0;
-}
-
 function SmilesRelations({
   canonicalized,
   relations
@@ -487,17 +493,18 @@ function SmilesRelations({
   if (canonicalized === undefined) {
     return <span className="smiles-candidate-unclassified">Not compared</span>;
   }
-  if (!hasEarlierRelation(relations)) return null;
+  if (SMILES_RELATIONS.every(({ key }) => relations[key].length === 0)) {
+    return null;
+  }
   return (
     <span className="smiles-candidate-relations">
-      <RelationReferences
-        symbol="≡"
-        ordinals={relations.sameStructure}
-      />
-      <RelationReferences
-        symbol="≈"
-        ordinals={relations.sameWithoutStereo}
-      />
+      {SMILES_RELATIONS.map(({ key, symbol }) => (
+        <RelationReferences
+          key={key}
+          symbol={symbol}
+          ordinals={relations[key]}
+        />
+      ))}
     </span>
   );
 }
@@ -506,7 +513,7 @@ function RelationReferences({
   symbol,
   ordinals
 }: {
-  symbol: "≡" | "≈";
+  symbol: SmilesRelationSymbol;
   ordinals: readonly number[];
 }) {
   if (ordinals.length === 0) return null;
@@ -526,19 +533,11 @@ function candidateLabel(
     if (compared !== undefined) parts.push("Not compared");
     return parts.join(" ");
   }
-  if (compared.relations.sameStructure.length > 0) {
-    parts.push(
-      `${SAME_STRUCTURE_DESCRIPTION}: ${formatOrdinalReferences(
-        compared.relations.sameStructure
-      )}`
-    );
-  }
-  if (compared.relations.sameWithoutStereo.length > 0) {
-    parts.push(
-      `${SAME_WITHOUT_STEREO_DESCRIPTION}: ${formatOrdinalReferences(
-        compared.relations.sameWithoutStereo
-      )}`
-    );
+  for (const { key, description } of SMILES_RELATIONS) {
+    const ordinals = compared.relations[key];
+    if (ordinals.length > 0) {
+      parts.push(`${description}: ${formatOrdinalReferences(ordinals)}`);
+    }
   }
   return parts.join(" ");
 }
