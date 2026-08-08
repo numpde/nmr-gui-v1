@@ -27,6 +27,7 @@ const requiredOrchestrationModules = [
   `${coordinatorRoot}/analysis-result-read-coordinator.ts`,
   `${coordinatorRoot}/execution-attempt-read-coordinator.ts`,
   `${coordinatorRoot}/job-list-read-coordinator.ts`,
+  `${coordinatorRoot}/project-read-coordinator.ts`,
   `${coordinatorRoot}/selected-job-read-coordinator.ts`
 ] as const;
 
@@ -629,6 +630,13 @@ const coordinatorPortsContracts = [
     ports: "JobListReadCoordinatorPorts",
     factory: "createJobListReadCoordinator",
     controller: "JobDirectoryController",
+    requestMembers: ["requests"]
+  },
+  {
+    file: `${coordinatorRoot}/project-read-coordinator.ts`,
+    ports: "ProjectReadCoordinatorPorts",
+    factory: "createProjectReadCoordinator",
+    controller: "ProjectDirectoryController",
     requestMembers: ["requests"]
   }
 ] as const;
@@ -1234,13 +1242,50 @@ describe("workspace architecture", () => {
       coordinatorSource,
       "JobListReadCoordinatorPorts"
     );
+    const run = portsTypeDeclaration(coordinatorSource, "JobListRequestRun");
     expect(ports).toBeDefined();
+    expect(run).toBeDefined();
+    expect(ts.isTypeAliasDeclaration(run!)).toBe(true);
+    expect((run as ts.TypeAliasDeclaration).type.getText(coordinatorSource))
+      .toBe('SignedRequestRun<"job-list">');
     expect(portsMemberType(ports!, "requests")?.getText(coordinatorSource))
-      .toContain('SignedRequestRun<"job-list">');
+      .toContain("begin: () => JobListRequestRun");
     expect(portsMemberType(ports!, "requests")?.getText(coordinatorSource))
       .toContain('SignedReadOptions<"job-list", JobListResult>');
     expect(portsMemberType(ports!, "signedRequestPreparer")?.getText(coordinatorSource))
       .toContain('Rfc9421SignedRequest<"GET", undefined>');
+  });
+
+  it("assigns Project discovery transport to its exact coordinator", () => {
+    const expected = `${coordinatorRoot}/project-read-coordinator.ts`;
+    const coordinatorSource = sourceFile(expected);
+    for (const name of ["runProjectList", "buildProjectListUrl"]) {
+      expect(callExpressionOwnership(new Set([name])).map((call) => call.owner))
+        .toEqual([expected]);
+    }
+    const workspaceSource = sourceFile(nmrWorkspace).getText();
+    expect(workspaceSource).not.toMatch(/runProjectList\s*\(/);
+    expect(workspaceSource).not.toMatch(/buildProjectListUrl\s*\(/);
+    const ports = portsTypeDeclaration(
+      coordinatorSource,
+      "ProjectReadCoordinatorPorts"
+    );
+    const run = portsTypeDeclaration(coordinatorSource, "ProjectListRequestRun");
+    expect(ports).toBeDefined();
+    expect(run).toBeDefined();
+    expect(ts.isTypeAliasDeclaration(run!)).toBe(true);
+    expect((run as ts.TypeAliasDeclaration).type.getText(coordinatorSource))
+      .toBe('SignedRequestRun<"project-list">');
+    expect(portsMemberType(ports!, "requests")?.getText(coordinatorSource))
+      .toContain("begin: () => ProjectListRequestRun");
+    expect(portsMemberType(ports!, "requests")?.getText(coordinatorSource))
+      .toContain('SignedReadOptions<"project-list", ProjectListResult>');
+    expect(portsMemberType(ports!, "signedRequestPreparer")?.getText(coordinatorSource))
+      .toContain('Rfc9421SignedRequest<"GET", undefined>');
+    const importers = allResolvedLocalImports()
+      .filter((edge) => edge.target === expected && !edge.typeOnly)
+      .map((edge) => edge.from);
+    expect(importers).toEqual([nmrWorkspace]);
   });
 
   it("centralizes context-transition request-owner plans", () => {

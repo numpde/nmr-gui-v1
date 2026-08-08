@@ -30,7 +30,8 @@ describe("NmrWorkspace Project-scope presentation ownership", () => {
     expect(workspaceSource).not.toContain('aria-label="Project scope"');
     expect(workspaceSource).not.toContain("projectSelectionTarget(");
     expect(workspaceSource).not.toContain("analysisKindSelectionTarget(");
-    expect(workspaceSource).toContain("function runProjectDiscovery");
+    expect(workspaceSource).toContain("createProjectReadCoordinator({");
+    expect(workspaceSource).not.toContain("function runProjectDiscovery");
     expect(workspaceSource).toContain("function runAnalysisKindDiscovery");
     expect(workspaceSource).toContain("projectDirectoryController");
     expect(workspaceSource).toContain("analysisKindController");
