@@ -211,6 +211,17 @@ describe("Job-cancellation controller", () => {
       .toEqual({ status: "idle" });
   });
 
+  it("publishes a stopped-cancellation reconciliation only once", () => {
+    const controller = createJobCancellationController(notTracked());
+    const listener = vi.fn();
+    controller.subscribe(listener);
+
+    controller.reconcileStopped(context(), cancelledList());
+    expect(controller.read()).toEqual({ status: "idle" });
+    controller.reconcileStopped(context(), cancelledList());
+    expect(listener).toHaveBeenCalledOnce();
+  });
+
   it("keeps stale candidates inert and silent", () => {
     const current = preparing();
     const controller = createJobCancellationController(current);

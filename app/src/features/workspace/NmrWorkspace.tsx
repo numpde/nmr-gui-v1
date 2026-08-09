@@ -22,6 +22,9 @@ import {
 } from "./job-cancellation-controller";
 import { useJobCancellationController } from "./use-job-cancellation-controller";
 import {
+  useJobCancellationReconciliation
+} from "./use-job-cancellation-reconciliation";
+import {
   credentialSessionRequestScope,
   type CredentialSessionChange,
   type AdmittedSigningCredential
@@ -514,13 +517,6 @@ export function NmrWorkspace({
       }
     }
   });
-
-  useEffect(() => {
-    jobCancellationController.reconcileStopped(
-      readJobCancellationContext(),
-      readJobList()
-    );
-  }, [apiClient.origin, credential, credentialRevision, jobCancellation, jobList, projectRef]);
 
   useLayoutEffect(() => {
     apiClientRef.current = apiClient;
@@ -1334,6 +1330,14 @@ export function NmrWorkspace({
     readApiClient: () => apiClientRef.current,
     credentialIsUsable: credentialCanSign
   } satisfies JobCancellationCoordinatorPorts);
+  useJobCancellationReconciliation(jobCancellationCoordinator, {
+    apiOrigin: apiClient.origin,
+    credential,
+    credentialRevision,
+    jobCancellation,
+    jobList,
+    projectRef
+  });
   const jobProviderSelectionCoordinator = createJobProviderSelectionCoordinator({
     controller: {
       read: jobProviderSelectionController.read,
