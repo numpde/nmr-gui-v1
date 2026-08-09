@@ -19,7 +19,6 @@ const projectionSource = readFileSync(
   new URL("../../../src/features/workspace/WorkspaceProjection.tsx", import.meta.url),
   "utf8"
 );
-
 describe("NmrWorkspace Project-scope presentation ownership", () => {
   it("delegates Project and AnalysisKind rendering without target props", () => {
     expect(projectionSource).toContain("<ProjectScopePanel");
@@ -29,7 +28,8 @@ describe("NmrWorkspace Project-scope presentation ownership", () => {
     expect(workspaceSource).not.toContain('aria-label="Project scope"');
     expect(workspaceSource).not.toContain("projectSelectionTarget(");
     expect(workspaceSource).not.toContain("analysisKindSelectionTarget(");
-    expect(workspaceSource).toContain("function runAnalysisKindDiscovery");
+    expect(workspaceSource).not.toContain("function runAnalysisKindDiscovery");
+    expect(workspaceSource).toContain("createDirectoryDiscoveryReadCoordinator");
     expect(workspaceSource).toContain("projectDirectoryController");
     expect(workspaceSource).toContain("analysisKindController");
   });
