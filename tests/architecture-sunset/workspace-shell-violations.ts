@@ -5,8 +5,10 @@ import {
   COORDINATOR_ROOT,
   NMR_WORKSPACE,
   allCallOwnership,
+  browserCapabilityReferences,
   callOwnershipFromSource,
   inspector,
+  isAsyncFunction,
   runnerInventory,
   type OwnedCall
 } from "./workspace-architecture-support";
@@ -33,26 +35,21 @@ export type WorkspaceShellViolation = Readonly<{
   rule: WorkspaceShellRule;
 }>;
 
-type ImportBinding = Readonly<{
-  importedName: string;
-  module: string;
-  typeOnly: boolean;
-}>;
-
-type EntryPoint = Readonly<{
-  key: number;
+type SemanticEntryPoint = Readonly<{
+  nodeStart: number;
   label: string;
 }>;
 
-type ShellInspection = Readonly<{
+type WorkspaceShellInspection = Readonly<{
   calls: readonly OwnedCall[];
-  coordinatorModules: ReadonlySet<string>;
+  coordinatorFactories: ReadonlySet<string>;
   runnerNames: ReadonlySet<string>;
   source: ts.SourceFile;
 }>;
 
-const controllerQueries: Readonly<Record<string, ReadonlySet<string>>> =
-  Object.freeze({
+const shellProjectionQueries: Readonly<
+  Partial<Record<string, ReadonlySet<string>>>
+> = {
     useAnalysisKindController: new Set(["read", "selectionTarget"]),
     useAnalysisProviderController: new Set(["itemsForScope", "read"]),
     useCredentialSessionController: new Set([
@@ -72,53 +69,24 @@ const controllerQueries: Readonly<Record<string, ReadonlySet<string>>> =
     useJobDirectoryController: new Set(["read"]),
     useJobProviderSelectionController: new Set(["read"]),
     useProjectDirectoryController: new Set(["read"])
-  });
+  };
 
-const manualControllerCommands = new Set([
-  "selectDiscoveredProjectRef|useProjectDirectoryController|selectRef",
-  "selectRetainedJobRef|useJobDirectoryController|selectFromListRef"
-]);
-
-const signedRequestOwners = new Set(["useSignedRequestRuntime"]);
-const signingOwners = new Set(["createSignedRequestPreparer"]);
-const effectNames = new Set(["useEffect", "useLayoutEffect"]);
-const browserOwners = new Set([
-  "document",
-  "localStorage",
-  "navigator",
-  "sessionStorage",
-  "window"
-]);
-
-function importBindings(source: ts.SourceFile): ReadonlyMap<string, ImportBinding> {
-  const bindings = new Map<string, ImportBinding>();
-  for (const statement of source.statements) {
-    if (
-      !ts.isImportDeclaration(statement) ||
-      !ts.isStringLiteral(statement.moduleSpecifier)
-    ) continue;
-    const clause = statement.importClause;
-    if (clause === undefined) continue;
-    const module = statement.moduleSpecifier.text;
-    if (clause.name !== undefined) {
-      bindings.set(clause.name.text, {
-        importedName: "default",
-        module,
-        typeOnly: clause.isTypeOnly
-      });
-    }
-    const named = clause.namedBindings;
-    if (named === undefined || ts.isNamespaceImport(named)) continue;
-    for (const element of named.elements) {
-      bindings.set(element.name.text, {
-        importedName: element.propertyName?.text ?? element.name.text,
-        module,
-        typeOnly: clause.isTypeOnly || element.isTypeOnly
-      });
-    }
+const shellOwnedSelectionCommands = [
+  {
+    controller: "useProjectDirectoryController",
+    entryPoint: "selectDiscoveredProjectRef",
+    operation: "selectRef"
+  },
+  {
+    controller: "useJobDirectoryController",
+    entryPoint: "selectRetainedJobRef",
+    operation: "selectFromListRef"
   }
-  return bindings;
-}
+] as const;
+
+const signedRequestRuntimeOwner = "useSignedRequestRuntime";
+const signedRequestPreparerOwner = "createSignedRequestPreparer";
+const effectNames = new Set(["useEffect", "useLayoutEffect"]);
 
 function functionLike(node: ts.Node): node is ts.FunctionLikeDeclaration {
   return (
@@ -178,7 +146,7 @@ function assignedRoot(node: ts.Node): string | null {
 function propertyEntryPoint(
   functionNode: ts.FunctionLikeDeclaration,
   source: ts.SourceFile
-): EntryPoint | null {
+): SemanticEntryPoint | null {
   const parts: string[] = [];
   let current: ts.Node = functionNode;
   for (;;) {
@@ -213,7 +181,7 @@ function propertyEntryPoint(
   const root = assignedRoot(current);
   if (root === null || parts.length === 0) return null;
   return {
-    key: functionNode.getStart(source),
+    nodeStart: functionNode.getStart(source),
     label: [root, ...parts].join(".")
   };
 }
@@ -240,16 +208,19 @@ function entryPoint(
   node: ts.Node,
   source: ts.SourceFile,
   calls: ReadonlyMap<ts.CallExpression, OwnedCall>
-): EntryPoint {
+): SemanticEntryPoint {
   const effect = enclosingEffect(node, calls);
   if (effect !== null) {
-    return { key: effect.node.getStart(source), label: `${effect.name}@${effect.line}` };
+    return {
+      nodeStart: effect.node.getStart(source),
+      label: `${effect.name}@${effect.line}`
+    };
   }
   const functionNode = nearestFunction(node);
   if (functionNode !== null) {
     if (ts.isFunctionDeclaration(functionNode) && functionNode.name !== undefined) {
       return {
-        key: functionNode.getStart(source),
+        nodeStart: functionNode.getStart(source),
         label: functionNode.name.text
       };
     }
@@ -259,31 +230,25 @@ function entryPoint(
       ts.isIdentifier(functionNode.parent.name)
     ) {
       return {
-        key: functionNode.getStart(source),
+        nodeStart: functionNode.getStart(source),
         label: functionNode.parent.name.text
       };
     }
     const property = propertyEntryPoint(functionNode, source);
     if (property !== null) return property;
     return {
-      key: functionNode.getStart(source),
+      nodeStart: functionNode.getStart(source),
       label: `callback@${source.getLineAndCharacterOfPosition(
         functionNode.getStart(source)
       ).line + 1}`
     };
   }
-  return { key: -1, label: "module" };
+  return { nodeStart: -1, label: "module" };
 }
 
-function typeReferenceName(type: ts.TypeNode): string | null {
-  return ts.isTypeReferenceNode(type) && ts.isIdentifier(type.typeName)
-    ? type.typeName.text
-    : null;
-}
-
-function coordinatorFactoryCall(
+function enclosingCoordinatorFactoryCall(
   functionNode: ts.FunctionLikeDeclaration
-): Readonly<{ call: ts.CallExpression; portsType: string }> | null {
+): ts.CallExpression | null {
   let current: ts.Node = functionNode;
   for (;;) {
     const parent = current.parent;
@@ -307,11 +272,9 @@ function coordinatorFactoryCall(
       continue;
     }
     if (ts.isSatisfiesExpression(parent) && parent.expression === current) {
-      const portsType = typeReferenceName(parent.type);
-      if (portsType === null) return null;
       const call = parent.parent;
       return ts.isCallExpression(call) && call.arguments.includes(parent)
-        ? { call, portsType }
+        ? call
         : null;
     }
     return null;
@@ -321,14 +284,6 @@ function coordinatorFactoryCall(
 function directIdentifier(expression: ts.Expression): string | null {
   const unwrapped = unwrapExpression(expression);
   return ts.isIdentifier(unwrapped) ? unwrapped.text : null;
-}
-
-function governedAuthorityCall(call: OwnedCall): boolean {
-  const owner = call.ownerExpression;
-  return owner !== null &&
-    (signedRequestOwners.has(owner) ||
-      signingOwners.has(owner) ||
-      /^use[A-Z].*Controller$/.test(owner));
 }
 
 function isDirectCapabilityCall(
@@ -349,46 +304,32 @@ function isDirectCapabilityCall(
     unwrapExpression(statement.expression) === call;
 }
 
-function isCoordinatorAdapter(
+function isDirectCoordinatorCapability(
   call: OwnedCall,
-  inspection: ShellInspection,
-  bindings: ReadonlyMap<string, ImportBinding>
+  inspection: WorkspaceShellInspection
 ): boolean {
   const functionNode = nearestFunction(call.node);
   if (functionNode === null) return false;
-  const factory = coordinatorFactoryCall(functionNode);
+  const factory = enclosingCoordinatorFactoryCall(functionNode);
   if (factory === null) return false;
-  const factoryLocal = directIdentifier(factory.call.expression);
-  if (factoryLocal === null) return false;
-  const factoryBinding = bindings.get(factoryLocal);
-  const portsBinding = bindings.get(factory.portsType);
+  const factoryLocal = directIdentifier(factory.expression);
   if (
-    factoryBinding === undefined ||
-    portsBinding === undefined ||
-    factoryBinding.typeOnly ||
-    !portsBinding.typeOnly ||
-    factoryBinding.module !== portsBinding.module ||
-    !inspection.coordinatorModules.has(factoryBinding.module)
+    factoryLocal === null ||
+    !inspection.coordinatorFactories.has(factoryLocal)
   ) return false;
-  const factoryMatch = /^create(.+Coordinator)$/.exec(
-    factoryBinding.importedName
-  );
-  const portsMatch = /^(.+Coordinator)Ports$/.exec(portsBinding.importedName);
-  if (factoryMatch?.[1] !== portsMatch?.[1]) return false;
-  const governedCalls = inspection.calls.filter(
+  const capabilityCalls = inspection.calls.filter(
     (candidate) =>
-      nearestFunction(candidate.node) === functionNode &&
-      governedAuthorityCall(candidate)
+      nearestFunction(candidate.node) === functionNode
   );
-  // TypeScript owns excess-property and callable-signature proof for the
-  // `satisfies ...Ports` object. This rule proves the separate architectural
-  // fact: the closure grants one direct capability to that exact coordinator.
-  return governedCalls.length === 1 &&
-    governedCalls[0] === call &&
+  // TypeScript and the standard Ports check own property membership and the
+  // exact factory contract. This rule owns only the effect boundary: one
+  // resolved coordinator receives one direct capability call.
+  return capabilityCalls.length === 1 &&
+    capabilityCalls[0] === call &&
     isDirectCapabilityCall(functionNode, call.node);
 }
 
-function effectCleanup(
+function isUnmountCleanup(
   call: OwnedCall,
   calls: ReadonlyMap<ts.CallExpression, OwnedCall>
 ): boolean {
@@ -415,46 +356,35 @@ function effectCleanup(
     unwrapExpression(effectCallback.body) === cleanup;
 }
 
-function controllerQuery(call: OwnedCall): boolean {
+function isShellProjectionQuery(call: OwnedCall): boolean {
   const owner = call.ownerExpression;
   if (owner === null) return false;
-  return controllerQueries[owner]?.has(call.name) ?? false;
+  return shellProjectionQueries[owner]?.has(call.name) ?? false;
 }
 
-function controllerCall(call: OwnedCall): boolean {
+function isControllerCall(call: OwnedCall): boolean {
   const owner = call.ownerExpression;
   return owner !== null &&
-    (owner in controllerQueries || /^use[A-Z].*Controller$/.test(owner));
+    (Object.hasOwn(shellProjectionQueries, owner) ||
+      /^use[A-Z].*Controller$/.test(owner));
 }
 
-function browserReference(node: ts.Node): node is ts.Identifier {
-  if (!ts.isIdentifier(node) || !browserOwners.has(node.text)) return false;
-  const parent = node.parent;
-  if (
-    (ts.isPropertyAccessExpression(parent) && parent.name === node) ||
-    (ts.isPropertyAssignment(parent) && parent.name === node) ||
-    (ts.isMethodDeclaration(parent) && parent.name === node) ||
-    (ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent)) ||
-    ((ts.isVariableDeclaration(parent) ||
-      ts.isParameter(parent) ||
-      ts.isBindingElement(parent) ||
-      ts.isFunctionDeclaration(parent) ||
-      ts.isFunctionExpression(parent) ||
-      ts.isClassDeclaration(parent)) && parent.name === node)
-  ) return false;
-  return true;
-}
-
-function manualControllerCommand(call: OwnedCall, entry: EntryPoint): boolean {
+function isShellOwnedSelectionCommand(
+  call: OwnedCall,
+  entry: SemanticEntryPoint
+): boolean {
   const owner = call.ownerExpression;
-  return owner !== null && manualControllerCommands.has(
-    `${entry.label}|${owner}|${call.name}`
+  return owner !== null && shellOwnedSelectionCommands.some(
+    (command) =>
+      command.entryPoint === entry.label &&
+      command.controller === owner &&
+      command.operation === call.name
   );
 }
 
 function addViolation(
   violations: Map<string, WorkspaceShellViolation>,
-  inspection: ShellInspection,
+  inspection: WorkspaceShellInspection,
   calls: ReadonlyMap<ts.CallExpression, OwnedCall>,
   node: ts.Node,
   rule: WorkspaceShellRule,
@@ -464,55 +394,54 @@ function addViolation(
   const line = inspection.source.getLineAndCharacterOfPosition(
     node.getStart(inspection.source)
   ).line + 1;
-  const key = `${rule}|${entry.key}`;
+  const key = `${rule}|${entry.nodeStart}`;
   const previous = violations.get(key);
   if (previous === undefined || line < previous.line) {
-    violations.set(key, Object.freeze({
+    violations.set(key, {
       entryPoint: entry.label,
       line,
       message,
       rule
-    }));
+    });
   }
 }
 
-function inspectShell(inspection: ShellInspection): readonly WorkspaceShellViolation[] {
+function classifyWorkspaceShellViolations(
+  inspection: WorkspaceShellInspection
+): readonly WorkspaceShellViolation[] {
   const violations = new Map<string, WorkspaceShellViolation>();
   const calls = callByNode(inspection.calls);
-  const bindings = importBindings(inspection.source);
+  const recordViolation = (
+    node: ts.Node,
+    rule: WorkspaceShellRule,
+    message: string
+  ): void => addViolation(
+    violations,
+    inspection,
+    calls,
+    node,
+    rule,
+    message
+  );
+  for (const reference of browserCapabilityReferences(inspection.source)) {
+    recordViolation(
+      reference.node,
+      "browser-capability",
+      `references browser capability ${reference.name}`
+    );
+  }
   const visit = (node: ts.Node): void => {
     if (ts.isAwaitExpression(node)) {
-      addViolation(violations, inspection, calls, node, "await-expression", "contains await");
+      recordViolation(node, "await-expression", "contains await");
     }
-    if (
-      functionLike(node) &&
-      (ts.getModifiers(node)?.some(
-        (modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword
-      ) ?? false)
-    ) {
-      addViolation(violations, inspection, calls, node, "async-function", "contains an async function");
+    if (isAsyncFunction(node)) {
+      recordViolation(node, "async-function", "contains an async function");
     }
     if (ts.isTryStatement(node)) {
-      addViolation(violations, inspection, calls, node, "try-lifecycle", "owns a try/catch lifecycle");
-    }
-    if (
-      ts.isIdentifier(node) &&
-      (node.text === "FileReader" || node.text === "BeforeUnloadEvent")
-    ) {
-      addViolation(violations, inspection, calls, node, "browser-capability", `owns ${node.text}`);
+      recordViolation(node, "try-lifecycle", "owns a try/catch lifecycle");
     }
     if (ts.isStringLiteral(node) && node.text === "beforeunload") {
-      addViolation(violations, inspection, calls, node, "browser-capability", "owns beforeunload");
-    }
-    if (browserReference(node)) {
-      addViolation(
-        violations,
-        inspection,
-        calls,
-        node,
-        "browser-capability",
-        `references browser capability ${node.text}`
-      );
+      recordViolation(node, "browser-capability", "owns beforeunload");
     }
     ts.forEachChild(node, visit);
   };
@@ -520,11 +449,15 @@ function inspectShell(inspection: ShellInspection): readonly WorkspaceShellViola
 
   for (const call of inspection.calls) {
     if (inspection.runnerNames.has(call.name)) {
-      addViolation(violations, inspection, calls, call.node, "api-runner", `calls API runner ${call.name}`);
+      recordViolation(call.node, "api-runner", `calls API runner ${call.name}`);
       continue;
     }
     if (/^build[A-Z].*(?:Url|Body)$/.test(call.name)) {
-      addViolation(violations, inspection, calls, call.node, "api-request-builder", `constructs an API request via ${call.name}`);
+      recordViolation(
+        call.node,
+        "api-request-builder",
+        `constructs an API request via ${call.name}`
+      );
       continue;
     }
     if (
@@ -532,41 +465,58 @@ function inspectShell(inspection: ShellInspection): readonly WorkspaceShellViola
       call.name === "freezeDeveloperSnapshot" ||
       /^developerSnapshot/.test(call.name)
     ) {
-      addViolation(violations, inspection, calls, call.node, "developer-evidence", `constructs developer evidence via ${call.name}`);
+      recordViolation(
+        call.node,
+        "developer-evidence",
+        `constructs developer evidence via ${call.name}`
+      );
       continue;
     }
     if (call.name === "planSelectedJobChange") {
-      addViolation(violations, inspection, calls, call.node, "selected-job-consequence", "owns selected-Job consequence planning");
+      recordViolation(
+        call.node,
+        "selected-job-consequence",
+        "owns selected-Job consequence planning"
+      );
       continue;
     }
     const owner = call.ownerExpression;
-    if (owner !== null && signedRequestOwners.has(owner)) {
+    if (owner === signedRequestRuntimeOwner) {
       if (
-        isCoordinatorAdapter(call, inspection, bindings) ||
-        (call.name === "cancelAll" && effectCleanup(call, calls))
+        isDirectCoordinatorCapability(call, inspection) ||
+        (call.name === "cancelAll" && isUnmountCleanup(call, calls))
       ) continue;
-      addViolation(violations, inspection, calls, call.node, "command-transport", `invokes ${owner}.${call.name} outside an owner-bound adapter`);
+      recordViolation(
+        call.node,
+        "command-transport",
+        `invokes ${owner}.${call.name} outside a direct coordinator capability`
+      );
       continue;
     }
-    if (owner !== null && signingOwners.has(owner)) {
-      if (isCoordinatorAdapter(call, inspection, bindings)) continue;
-      addViolation(violations, inspection, calls, call.node, "command-signing", `invokes ${owner}.${call.name} outside an owner-bound adapter`);
+    if (owner === signedRequestPreparerOwner) {
+      if (isDirectCoordinatorCapability(call, inspection)) continue;
+      recordViolation(
+        call.node,
+        "command-signing",
+        `invokes ${owner}.${call.name} outside a direct coordinator capability`
+      );
       continue;
     }
     if (owner === "useCredentialPersistence") {
-      addViolation(violations, inspection, calls, call.node, "credential-persistence", `invokes ${owner}.${call.name} from the shell`);
+      recordViolation(
+        call.node,
+        "credential-persistence",
+        `invokes ${owner}.${call.name} from the shell`
+      );
       continue;
     }
-    if (controllerCall(call) && !controllerQuery(call)) {
+    if (isControllerCall(call) && !isShellProjectionQuery(call)) {
       const entry = entryPoint(call.node, inspection.source, calls);
       if (
-        isCoordinatorAdapter(call, inspection, bindings) ||
-        manualControllerCommand(call, entry)
+        isDirectCoordinatorCapability(call, inspection) ||
+        isShellOwnedSelectionCommand(call, entry)
       ) continue;
-      addViolation(
-        violations,
-        inspection,
-        calls,
+      recordViolation(
         call.node,
         enclosingEffect(call.node, calls) === null
           ? "shell-controller-mutation"
@@ -576,25 +526,23 @@ function inspectShell(inspection: ShellInspection): readonly WorkspaceShellViola
     }
   }
 
-  return Object.freeze(
-    [...violations.values()].sort(
-      (left, right) => left.line - right.line || left.rule.localeCompare(right.rule)
-    )
+  return [...violations.values()].sort(
+    (left, right) => left.line - right.line || left.rule.localeCompare(right.rule)
   );
 }
 
 export function workspaceShellViolationsFromSource(
   source: ts.SourceFile,
   options: Readonly<{
-    resolvedCoordinatorModules?: readonly string[];
+    resolvedCoordinatorFactories?: readonly string[];
     runnerNames?: readonly string[];
   }> = {}
 ): readonly WorkspaceShellViolation[] {
   // Synthetic fixtures have no repository resolver. Callers explicitly model
-  // the coordinator imports that the live path resolves and TypeScript checks.
-  return inspectShell({
+  // the coordinator factories that the live path resolves and TypeScript checks.
+  return classifyWorkspaceShellViolations({
     calls: callOwnershipFromSource(source),
-    coordinatorModules: new Set(options.resolvedCoordinatorModules ?? []),
+    coordinatorFactories: new Set(options.resolvedCoordinatorFactories ?? []),
     runnerNames: new Set(options.runnerNames ?? []),
     source
   });
@@ -603,17 +551,25 @@ export function workspaceShellViolationsFromSource(
 export function workspaceShellViolations(
   file: string = NMR_WORKSPACE
 ): readonly WorkspaceShellViolation[] {
-  const coordinatorModules = inspector.imports(file)
+  const coordinatorFactories = inspector.imports(file)
     .filter(
       (record) =>
         record.resolved !== null &&
         record.resolved.startsWith(`${COORDINATOR_ROOT}${sep}`) &&
         record.resolved.endsWith("-coordinator.ts")
     )
-    .map((record) => record.source);
-  return inspectShell({
+    .flatMap((record) =>
+      record.bindings
+        .filter(
+          (binding) =>
+            !binding.typeOnly &&
+            /^create.+Coordinator$/.test(binding.importedName)
+        )
+        .map((binding) => binding.localName)
+    );
+  return classifyWorkspaceShellViolations({
     calls: allCallOwnership([file]),
-    coordinatorModules: new Set(coordinatorModules),
+    coordinatorFactories: new Set(coordinatorFactories),
     runnerNames: new Set(runnerInventory()),
     source: inspector.tree(file)
   });

@@ -428,9 +428,15 @@ const browserGlobalNames = new Set([
 ]);
 const browserGlobalObjects = new Set(["globalThis", "self", "window"]);
 
-export function browserGlobalViolations(file: string): string[] {
-  const violations: string[] = [];
-  const source = inspector.tree(file);
+export type BrowserCapabilityReference = Readonly<{
+  name: string;
+  node: ts.Node;
+}>;
+
+export function browserCapabilityReferences(
+  source: ts.SourceFile
+): readonly BrowserCapabilityReference[] {
+  const references: BrowserCapabilityReference[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isIdentifier(node) && browserGlobalNames.has(node.text)) {
       const parent = node.parent;
@@ -450,15 +456,12 @@ export function browserGlobalViolations(file: string): string[] {
       const isDeclaration =
         (ts.isVariableDeclaration(parent) && parent.name === node) ||
         (ts.isParameter(parent) && parent.name === node) ||
-        (ts.isImportSpecifier(parent) && parent.name === node) ||
-        (ts.isBindingElement(parent) && parent.name === node);
+        (ts.isImportSpecifier(parent) &&
+          (parent.name === node || parent.propertyName === node)) ||
+        (ts.isBindingElement(parent) &&
+          (parent.name === node || parent.propertyName === node));
       if (!isPropertyName && !isDeclaration) {
-        addNodeViolation(
-          violations,
-          file,
-          node,
-          `uses browser capability ${node.text}`
-        );
+        references.push({ name: node.text, node });
       }
     }
     if (
@@ -469,16 +472,27 @@ export function browserGlobalViolations(file: string): string[] {
       ts.isStringLiteral(node.argumentExpression) &&
       browserGlobalNames.has(node.argumentExpression.text)
     ) {
-      addNodeViolation(
-        violations,
-        file,
-        node,
-        `uses browser capability ${node.argumentExpression.text}`
-      );
+      references.push({
+        name: node.argumentExpression.text,
+        node
+      });
     }
     ts.forEachChild(node, visit);
   };
   visit(source);
+  return references;
+}
+
+export function browserGlobalViolations(file: string): string[] {
+  const violations: string[] = [];
+  for (const reference of browserCapabilityReferences(inspector.tree(file))) {
+    addNodeViolation(
+      violations,
+      file,
+      reference.node,
+      `uses browser capability ${reference.name}`
+    );
+  }
   return violations;
 }
 

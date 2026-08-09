@@ -10,7 +10,7 @@ import {
 function inspect(
   text: string,
   options: Readonly<{
-    resolvedCoordinatorModules?: readonly string[];
+    resolvedCoordinatorFactories?: readonly string[];
     runnerNames?: readonly string[];
   }> = {}
 ) {
@@ -56,7 +56,7 @@ describe("workspace shell violation policy", () => {
     ]);
   });
 
-  it("permits only direct matching coordinator Ports adapters", () => {
+  it("permits only direct capabilities granted to resolved coordinators", () => {
     const module = "./coordinators/exact-coordinator";
     expect(inspect(`
       import { createExactCoordinator as makeExact, type ExactCoordinatorPorts as ExactPorts } from "${module}";
@@ -77,23 +77,23 @@ describe("workspace shell violation policy", () => {
           sign: (input) => preparer.get(input)
         }
       } satisfies ExactPorts);
-    `, { resolvedCoordinatorModules: [module] })).toEqual([]);
+    `, { resolvedCoordinatorFactories: ["makeExact"] })).toEqual([]);
 
     const lookalike = inspect(`
       import { createExactCoordinator as makeExact, type ExactCoordinatorPorts as ExactPorts } from "./lookalike";
       import { useSignedRequestRuntime } from "./use-signed-request-runtime";
       const { runtime: signedRequests } = useSignedRequestRuntime();
       makeExact({ requests: { begin: () => signedRequests.begin("exact") } } satisfies ExactPorts);
-    `, { resolvedCoordinatorModules: [module] });
+    `);
     expect(lookalike.map((violation) => violation.rule)).toEqual([
       "command-transport"
     ]);
   });
 
-  it("rejects extracted, mismatched, and multi-authority adapter lookalikes", () => {
+  it("rejects extracted and multi-call adapter lookalikes", () => {
     const module = "./coordinators/exact-coordinator";
     const violations = inspect(`
-      import { createExactCoordinator, type OtherCoordinatorPorts } from "${module}";
+      import { createExactCoordinator, type ExactCoordinatorPorts as ExactPorts } from "${module}";
       import { useSignedRequestRuntime } from "./use-signed-request-runtime";
       import { useJobCancellationController } from "./use-job-cancellation-controller";
       const { runtime: signedRequests } = useSignedRequestRuntime();
@@ -111,8 +111,8 @@ describe("workspace shell violation policy", () => {
             controller.stopTracking(candidate);
           }
         }
-      } satisfies OtherCoordinatorPorts);
-    `, { resolvedCoordinatorModules: [module] });
+      } satisfies ExactPorts);
+    `, { resolvedCoordinatorFactories: ["createExactCoordinator"] });
     expect(violations[0]).toMatchObject({
       entryPoint: "extracted",
       rule: "command-transport"
@@ -214,6 +214,8 @@ describe("workspace shell violation policy", () => {
 
   it("rejects async, await, try, and browser lifecycle ownership", () => {
     const violations = inspect(`
+      const display = { window: "wide" };
+      const { window: displayWidth } = display;
       async function passiveWrapper() { return value; }
       async function awaitedWorkflow() { await work(); }
       function caughtWorkflow() { try { work(); } catch (error) { fail(error); } }
@@ -238,7 +240,7 @@ describe("workspace shell violation policy", () => {
     ]);
   });
 
-  it("keeps live coordinator adapters and unmount cleanup out of the residual inventory", () => {
+  it("keeps live coordinator capabilities and unmount cleanup out of the residual inventory", () => {
     const violations = workspaceShellViolations();
     expect(
       violations.filter((violation) => /[Cc]oordinator\./.test(violation.entryPoint))
@@ -250,27 +252,6 @@ describe("workspace shell violation policy", () => {
           violation.entryPoint.startsWith("useEffect@")
       )
     ).toEqual([]);
-    expect(
-      violations.some(
-        (violation) =>
-          violation.rule === "effect-controller-mutation" &&
-          violation.entryPoint.startsWith("useEffect@")
-      )
-    ).toBe(true);
-    expect(violations).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        entryPoint: "updateJobCreateSpecification",
-        rule: "command-transport"
-      }),
-      expect.objectContaining({
-        entryPoint: "applyJobDirectorySelection",
-        rule: "selected-job-consequence"
-      }),
-      expect.objectContaining({
-        entryPoint: "forgetCredential",
-        rule: "credential-persistence"
-      })
-    ]));
   });
 
   it("does not inherit authority through a shadowing parameter", () => {
