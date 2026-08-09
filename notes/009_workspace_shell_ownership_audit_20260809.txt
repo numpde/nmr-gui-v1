@@ -14,6 +14,14 @@ Normative authority:
 Production types, behavior tests, and standard repository checks remain
 authoritative. This map records the ownership decision at the audited HEAD.
 
+Decision amendment, 2026-08-10:
+The implementation queue was revised after independent review. The mechanical
+inventory still describes the audited HEAD exactly. The revised queue first
+makes the sunset checker enforce semantic effect ownership, combines
+cancellation command and reconciliation ownership in one production package,
+and includes accepted description-update snapshots in the Job-directory
+consequence boundary.
+
 
 1. Scope and mechanical inventory
 ---------------------------------
@@ -81,13 +89,13 @@ context transition, and cancel signed requests on unmount.
 | SHELL-COMPOSITION | Construction, current readers, narrow Ports, snapshots, commands, rendering | controller/hook/runtime construction; readCredentialSession; readCurrent*Scope; all create*Coordinator factories; workspaceProjectionSnapshot; workspaceProjectionCommands; render | hooks and controller method references; signedRequests and signedRequestPreparer through deferred closures | NmrWorkspace | STAY | NmrWorkspace.tsx | Construction is inert; adapters grant exact capabilities; reads project current published state; no request lifecycle executes during composition | nmr-workspace-strict-mode.test.tsx “keeps speculative capabilities inert”; coordinator-ports-contracts.test.ts; workspace-architecture.test.ts |
 | CREDENTIAL-AUTHORITY | Restore, remember, session-only retention, Forget, and forgotten-credential UI consequences | credentialPersistence.onRestore; rememberCurrentCredential; signingPanel.actions.onKeepSessionOnly; forgetCredential | credential persistence; credential session; context transition; credential-import runtime; SigningPanel focus/file state | NmrWorkspace | NEW NARROW OWNER | credential-authority-runtime.ts | Durable deletion precedes in-memory removal; stale cross-tab Forget is inert; context invalidation and focus/file consequences follow the accepted exact credential change | nmr-workspace-storage.test.tsx “forgets durable and in-memory credential authority together”, “does not let a stale Forget remove another tab's newer credential”, “keeps a remembered credential loaded when durable deletion fails” |
 | REACT-LIFECYCLE | React adaptation for dedicated runtimes and API-origin transition | useLayoutEffect@468; useLayoutEffect@471; useLayoutEffect@526; useEffect@533 | credential-import runtime attach/detach; apiClientRef; context executor; signed-request runtime cleanup | NmrWorkspace | STAY | NmrWorkspace.tsx | Constructors remain inert; committed render owns attach/detach; origin transition executes once per changed origin; unmount cancels all requests | nmr-workspace-strict-mode.test.tsx; nmr-workspace.test.tsx “invalidates an in-flight Job-create lease when a new API origin commits”, “aborts a pending job-create after unmount” |
-| SELECTION-COMMANDS | Manual Project, AnalysisKind, and retained-Job selection plus declared transitions | projectSelectionChangeAllowed; selectDiscoveredProjectRef; applyProjectDirectorySelection; selectAnalysisKindRef; applyAnalysisKindRef; selectRetainedJobRef; applyJobDirectorySelection | directory controllers; pure lock queries; context-transition planner/executor | NmrWorkspace | STAY | NmrWorkspace.tsx | Current scope and exact directory evidence admit one controller command; the declared context transition owns invalidation; no transport lifecycle is introduced | workspace-context-transition-executor.test.ts; project-directory-controller.test.ts “selects raw refs from one current directory snapshot”; nmr-workspace.test.tsx stale-selection cases |
+| SELECTION-COMMANDS | Manual Project, AnalysisKind, and retained-Job selection admission plus declared Project and AnalysisKind transitions | projectSelectionChangeAllowed; selectDiscoveredProjectRef; applyProjectDirectorySelection; selectAnalysisKindRef; applyAnalysisKindRef; selectRetainedJobRef | directory controllers; pure lock queries; context-transition planner/executor | NmrWorkspace | STAY | NmrWorkspace.tsx | Current scope and exact directory evidence admit one controller command; the declared Project or AnalysisKind transition owns invalidation; applying a resulting JobDirectorySelectionChange is classified separately as a Job-directory consequence | workspace-context-transition-executor.test.ts; project-directory-controller.test.ts “selects raw refs from one current directory snapshot”; nmr-workspace.test.tsx stale-selection cases |
 | JOB-CREATE-COMMANDS | Draft edits, start-new, submit admission, preparation cancellation, stop-waiting, retry, and open-committed | updateJobCreateDescription; updateJobCreateSpecification; startNewJobSubmission; submitJobCreate; cancelJobCreatePreparation; stopWaitingForJobSubmission; retrySameJobSubmission; openCommittedJob | job-create controller and coordinator; request cancellation; identity allocation; current credential/Project/AnalysisKind authority | NmrWorkspace | EXTEND EXISTING OWNER | coordinators/job-create-coordinator.ts | Exact candidate admission precedes cancellation/mutation; identity rotation remains atomic; no uncertainty is invented before handoff; retry/open retain exact provenance | job-create-coordinator.test.ts; nmr-workspace.test.tsx “opens a newly created Job only after an authoritative Job read”, “does not submit while authoritative Project scope is refreshing” |
-| DESCRIPTION-COMMANDS | Description admission/update, recovery commands, cancellation, and returned Job merge | updateSelectedJobDescription; stopTrackingDescriptionUpdate; cancelDescriptionUpdatePreparation; resumeTrackingDescriptionUpdate; discardDescriptionUpdateRecovery | description coordinator/controller; request cancellation; selected Job and credential authority; Job-directory consequence | NmrWorkspace | EXTEND EXISTING OWNER | coordinators/job-description-update-coordinator.ts | Exact selected/update candidates; preparation cancellation creates no uncertainty; only verified success yields a snapshot consequence; stale recovery commands are inert | job-description-update-coordinator.test.ts; nmr-workspace.test.tsx “permits only the same description retry”, “rejects a detached description discard after tracking resumes” |
+| DESCRIPTION-COMMANDS | Description admission/update and recovery commands; verified success yields, but does not apply, a Job snapshot consequence | updateSelectedJobDescription except accepted snapshot application; stopTrackingDescriptionUpdate; cancelDescriptionUpdatePreparation; resumeTrackingDescriptionUpdate; discardDescriptionUpdateRecovery | description coordinator/controller; request cancellation; selected Job and credential authority | NmrWorkspace | EXTEND EXISTING OWNER | coordinators/job-description-update-coordinator.ts | Exact selected/update candidates; preparation cancellation creates no uncertainty; only verified success yields a snapshot consequence; stale recovery commands are inert | job-description-update-coordinator.test.ts; nmr-workspace.test.tsx “permits only the same description retry”, “rejects a detached description discard after tracking resumes” |
 | PROVIDER-SELECTION-COMMANDS | Read, edit, draft replacement, preview, cancel, and confirm | readSelectedJobProviderSelection; beginSelectedJobProviderSelectionEdit; setSelectedJobProviderSelectionDraft; previewSelectedJobProviderSelection; cancelSelectedJobProviderSelectionEdit; confirmSelectedJobProviderSelection; projection toggle/clear | provider-selection coordinator/controller | NmrWorkspace | EXTEND EXISTING OWNER | coordinators/job-provider-selection-coordinator.ts | Read remains explicit; exact preview admits confirmation; draft edits are exact-state transitions; async pass-through wrapper disappears | job-provider-selection-coordinator.test.ts; nmr-workspace.test.tsx “replaces the provider set only after an explicit preview and confirmation” |
 | CANCELLATION-COMMANDS | Begin, dismiss, confirm/retry, preparation cancellation, stop waiting, recovery pause/accept/resume/discard | beginJobCancellation; keepSelectedJob; confirmJobCancellation; retryJobCancellation; cancelJobCancellationPreparation; stopWaitingForJobCancellation; stopTrackingJobCancellation; acceptObservedJobCancellation; resumeTrackingJobCancellation; workspaceProjectionCommands.cancellation.discard | cancellation coordinator/controller; request cancellation; live context/list observations | NmrWorkspace | EXTEND EXISTING OWNER | coordinators/job-cancellation-coordinator.ts | Exact candidate identity; cancellation before local stopped/cancelled settlement; no pre-handoff uncertainty; recovery retains original Job/principal; stale commands remain inert | job-cancellation-coordinator.test.ts; job-cancellation-controller.test.ts; nmr-workspace.test.tsx cancellation recovery and stop-waiting cases |
-| JOB-CONSEQUENCES | Apply committed-create, cancellation, list settlement, and directory-selection consequences | applyCommittedJobSelection; applyJobCancellationConsequence; applyJobListReadSettlement; applyJobDirectorySelection | Job directory; context executor; description/cancellation observation; signed job-list cancellation | NmrWorkspace | NEW NARROW OWNER | job-directory-consequence-executor.ts | Selection transition precedes mutation observation; only current-response Jobs reconcile description; cancellation receives exact fullRefreshComplete; sole selection runs last; stale consequences are inert | job-list-read-coordinator.test.ts; job-directory-controller.test.ts; nmr-workspace.test.tsx “settles an overlapping Job refresh when cancellation commits”, created-Job conflict cases |
-| RECONCILIATION-EFFECT | Effect-driven stopped-cancellation reconciliation | useEffect@519 | cancellation controller; current cancellation context; Job list | NmrWorkspace | NEW NARROW OWNER | use-job-cancellation-reconciliation.ts | Reconcile only committed React state; no render-time mutation; stale/cross-origin list evidence cannot resolve recovery; Strict Mode does not duplicate publication | nmr-workspace.test.tsx “resolves recovery when tracking stops during a pending Job refresh”, “does not reconcile cancellation evidence from another API origin”; use-job-cancellation-controller.test.tsx |
+| JOB-CONSEQUENCES | Apply Job-directory selection changes and accepted committed-create, cancellation, description-update, and list-settlement consequences | applyJobDirectorySelection; applyCommittedJobSelection; applyJobCancellationConsequence; accepted snapshot application in updateSelectedJobDescription; applyJobListReadSettlement | Job directory; context executor; description/cancellation observation; signed job-list cancellation | NmrWorkspace | NEW NARROW OWNER | job-directory-consequence-executor.ts | Selection transition precedes mutation observation; verified snapshots retain exact scope and identity; only current-response Jobs reconcile description; cancellation receives exact fullRefreshComplete; sole selection runs last; stale consequences are inert | job-list-read-coordinator.test.ts; job-directory-controller.test.ts; job-description-update-coordinator.test.ts; nmr-workspace.test.tsx “settles an overlapping Job refresh when cancellation commits”, description-success merge, and created-Job conflict cases |
+| RECONCILIATION-EFFECT | React scheduling of stopped-cancellation reconciliation | useEffect@519 | cancellation coordinator; current cancellation context; Job list | NmrWorkspace | EXTEND EXISTING OWNER | coordinators/job-cancellation-coordinator.ts | The coordinator owns reconcileStopped semantics; use-job-cancellation-reconciliation.ts only schedules it against committed React state; stale/cross-origin list evidence cannot resolve recovery; Strict Mode does not duplicate publication | nmr-workspace.test.tsx “resolves recovery when tracking stops during a pending Job refresh”, “does not reconcile cancellation evidence from another API origin”; use-job-cancellation-controller.test.tsx |
 | PURE-ADMISSION-AND-PROJECTION | Pure lock, admission, target, retry, observation, and render projections | signedMutationLocksCredential; credentialSigningReadiness; jobCreateStartAdmission; jobDescriptionUpdateStartAdmission; jobDescriptionUpdateTarget; cancellation target/canPrepare/retryBlock/currentObservation; provider itemsForScope | immutable workflow/controller queries only | NmrWorkspace | STAY | NmrWorkspace.tsx | No mutation or acquisition; render and command use the same current facts; controller queries remain authoritative rather than mirrored | signing-panel-model.test.ts; job-create-panel-model.test.ts; job-cancellation-controller.test.ts; analysis-provider-controller.test.ts |
 
 No row is DEFER. The map distinguishes direct execution from method references
@@ -138,7 +146,7 @@ operation; async and await are their literal AST kinds.
 | Y032 | async function | updateSelectedJobDescription | 674 | DESCRIPTION-COMMANDS |
 | Y033 | call controller.read | updateSelectedJobDescription | 681 | DESCRIPTION-COMMANDS |
 | Y034 | await | updateSelectedJobDescription | 699 | DESCRIPTION-COMMANDS |
-| Y035 | call controller.mergeJobSnapshot | updateSelectedJobDescription | 710 | DESCRIPTION-COMMANDS |
+| Y035 | call controller.mergeJobSnapshot | updateSelectedJobDescription | 710 | JOB-CONSEQUENCES |
 | Y036 | call controller.stopTracking | stopTrackingDescriptionUpdate | 718 | DESCRIPTION-COMMANDS |
 | Y037 | call controller.read | cancelDescriptionUpdatePreparation | 724 | DESCRIPTION-COMMANDS |
 | Y038 | call signedRequests.cancel | cancelDescriptionUpdatePreparation | 725 | DESCRIPTION-COMMANDS |
@@ -252,9 +260,9 @@ Completeness:
 Assignment totals are SHELL-COMPOSITION 66,
 PURE-ADMISSION-AND-PROJECTION 9, CREDENTIAL-AUTHORITY 6,
 REACT-LIFECYCLE 1, RECONCILIATION-EFFECT 1, SELECTION-COMMANDS 6,
-JOB-CREATE-COMMANDS 12, DESCRIPTION-COMMANDS 10,
+JOB-CREATE-COMMANDS 12, DESCRIPTION-COMMANDS 9,
 PROVIDER-SELECTION-COMMANDS 5, CANCELLATION-COMMANDS 13, and
-JOB-CONSEQUENCES 8.
+JOB-CONSEQUENCES 9.
 
 
 4. Durable NmrWorkspace contract
@@ -316,43 +324,59 @@ make the identifier text “Controller” an architectural failure by itself.
 6. Ordered implementation queue
 -------------------------------
 
-This is the next queue, not a promise to execute every non-STAY row at once.
-Every item is supported by a final non-STAY verdict. DEFER and rejected rows
-contribute no queue items.
+The first item corrects architecture governance; each production item is
+supported by a final non-STAY verdict. DEFER and rejected rows contribute no
+queue items.
 
-1. Extract stopped-cancellation reconciliation.
-   Objective: remove semantic reconciliation from the React effect while
-   retaining React lifecycle adaptation.
-   Current owner: NmrWorkspace useEffect@519.
-   Destination owner: use-job-cancellation-reconciliation.ts.
-   Why inevitable: the effect combines current cross-feature observations with
-   a semantic controller transition and is not mere attachment/cleanup.
-   Key risk: duplicate Strict Mode publication or stale cross-origin evidence.
-   Exit: NmrWorkspace contains no reconcileStopped call; focused tests prove
-   current-only reconciliation and inert stale effects.
+1. Make the shell sunset contract semantic.
+   Objective: replace receiver-name prohibitions with AST rules that distinguish
+   composition wiring from shell-owned effect execution.
+   Current owner: the architecture-sunset synchronous-shell assertion.
+   Destination owner: the same architecture-sunset test boundary.
+   Why inevitable: 57 of 137 current violations are deferred owner-bound
+   capability adapters, so the live yellow output is not a trustworthy
+   extraction target.
+   Key risk: mistaking method names for semantic proof or exempting a real
+   command-time effect because it is wrapped in a closure.
+   Exit: production is unchanged; fixtures prove allowed composition and
+   prohibited effect shapes; live yellow output contains only genuine non-STAY
+   responsibilities; the checker consumes neither this note nor its line
+   numbers.
 
-2. Close Job-cancellation command ownership.
-   Objective: move cancel/stop/recovery sequences behind the existing exact
-   cancellation command surface.
-   Current owner: NmrWorkspace cancellation command functions.
-   Destination owner: coordinators/job-cancellation-coordinator.ts.
-   Why inevitable: request cancellation plus exact controller mutation is one
-   same-feature campaign.
-   Key risk: manufacturing uncertainty or accepting a stale recovery anchor.
-   Exit: no command-time job-cancellation signedRequests calls or cancellation
-   controller mutations remain in NmrWorkspace.
+2. Complete Job-cancellation command ownership.
+   Objective: move begin/dismiss/confirm/retry, cancel/stop, recovery commands,
+   and stopped-state reconciliation behind the existing cancellation
+   coordinator; add a hook that only schedules coordinator.reconcileStopped()
+   from committed React state.
+   Current owner: NmrWorkspace cancellation commands and useEffect@519.
+   Destination owner: coordinators/job-cancellation-coordinator.ts, with
+   use-job-cancellation-reconciliation.ts as its React lifecycle adapter.
+   Why inevitable: request cancellation, exact controller mutation, and stopped
+   reconciliation are one same-feature authority; extracting the hook first
+   would temporarily bypass that owner.
+   Key risk: manufacturing uncertainty, accepting a stale recovery anchor,
+   duplicate Strict Mode publication, or stale cross-origin reconciliation.
+   Exit: NmrWorkspace contains no command-time job-cancellation request calls,
+   cancellation mutations, or reconcileStopped call; focused tests prove
+   cancellation-before-settlement ordering and inert stale work.
 
 3. Extract Job-directory consequence ordering.
-   Objective: own committed-create, cancellation, list-settlement, and
-   directory-selection consequence order at one Job-directory boundary.
-   Current owner: four apply* functions in NmrWorkspace.
+   Objective: own application of JobDirectorySelectionChange and accepted
+   committed-create, cancellation, description-update, and list-settlement
+   consequences through named operations.
+   Current owner: four apply* functions plus accepted description-update
+   snapshot application in NmrWorkspace.
    Destination owner: job-directory-consequence-executor.ts.
    Why inevitable: the order is stable, cross-feature, independently testable,
-   and already shared by three accepted Job-observation sources.
-   Key risk: reconciling mutation evidence before selected-Job transition or
-   treating retained older-page Jobs as fresh observations.
-   Exit: all four consequence entry points delegate to one narrow executor and
-   ordering tests move to that owner.
+   and shared by accepted Job observations; manual selection admission remains
+   legitimate shell composition.
+   Key risk: reconciling mutation evidence before selected-Job transition,
+   losing exact snapshot scope, or treating retained older-page Jobs as fresh
+   observations.
+   Exit: the executor exposes named operations for selection, committed Job,
+   cancellation, description snapshot, and list settlement; no generic
+   dispatcher exists; NmrWorkspace retains manual selection admission but no
+   Job-directory consequence ordering.
 
 4. Extract credential authority sequencing.
    Objective: own restore/remember/session-only/Forget acceptance and accepted
@@ -366,10 +390,10 @@ contribute no queue items.
    Exit: NmrWorkspace contains no async credential lifecycle; storage tests
    retain exact stale, failure, and focus behavior.
 
-The JOB-CREATE-COMMANDS, DESCRIPTION-COMMANDS, and
+After these four packages, re-run the binding-aware shell inventory before
+ordering more production work. The JOB-CREATE-COMMANDS, DESCRIPTION-COMMANDS, and
 PROVIDER-SELECTION-COMMANDS non-STAY decisions remain binding map outcomes but
-are deliberately outside this first four-package queue. Re-audit after the
-four exits above before ordering those already named owner extensions.
+are deliberately outside this queue until that re-audit.
 Speculative packages excluded from the queue: pure-admission extraction,
 manual-selection wrappers, a generic workspace command owner, and final shell
 closure by indirection.
