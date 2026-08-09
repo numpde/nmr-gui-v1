@@ -708,16 +708,12 @@ describe("AnalysisResultsPanel", () => {
     expect(screen.getAllByRole("button", { name: /Copy SMILES candidate/ }))
       .toHaveLength(3);
     const third = await screen.findByRole("button", {
-      name: /3\. C1=CC=CC=C1 Browser-parser match, with stereochemistry: #1/
+      name: "3. C1=CC=CC=C1"
     });
     const first = screen.getByRole("button", { name: "1. C1=CC=CC=C1" });
     const second = screen.getByRole("button", { name: "2. N#CCCC" });
     expect(first.dataset.moleculeColor).toBe(third.dataset.moleculeColor);
     expect(second.dataset.moleculeColor).not.toBe(first.dataset.moleculeColor);
-    expect(screen.getByText("Browser-parser match, with stereochemistry"))
-      .toBeTruthy();
-    expect(screen.queryByText("Browser-parser match, ignoring stereochemistry"))
-      .toBeNull();
     expect(screen.getByText("2 distinct molecules shown")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Copy SMILES candidate 1" }));
     expect(writeText).toHaveBeenLastCalledWith("C1=CC=CC=C1");
@@ -801,7 +797,7 @@ describe("AnalysisResultsPanel", () => {
 
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "1. c1ccccc1" })).toBeTruthy();
-      expect(screen.getByRole("button", { name: /2\. C1=CC=CC=C1 Browser-parser match/ })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "2. C1=CC=CC=C1" })).toBeTruthy();
       expect(screen.queryByRole("button", { name: "3. N#CCCC" })).toBeNull();
       expect(screen.getByText("1 distinct molecule shown")).toBeTruthy();
       expect(screen.getByRole("button", {
@@ -811,14 +807,14 @@ describe("AnalysisResultsPanel", () => {
 
     await user.keyboard("{Escape}");
     expect((filter as HTMLInputElement).value).toBe("");
-    expect(screen.getByRole("button", { name: /2\. C1=CC=CC=C1 Browser-parser match/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "2. C1=CC=CC=C1" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "3. N#CCCC" })).toBeTruthy();
     expect(screen.getByText("2 distinct molecules shown")).toBeTruthy();
 
     await user.type(filter, "C 6 H 6");
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "1. c1ccccc1" })).toBeTruthy();
-      expect(screen.getByRole("button", { name: /2\. C1=CC=CC=C1 Browser-parser match/ })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "2. C1=CC=CC=C1" })).toBeTruthy();
       expect(screen.queryByRole("button", { name: "3. N#CCCC" })).toBeNull();
     });
 
@@ -830,13 +826,10 @@ describe("AnalysisResultsPanel", () => {
       expect(screen.getByRole("button", {
         name: "3. N#CCCC"
       }).dataset.moleculeColor).toBe(thirdColor);
-      expect(screen.queryByText(
-        "Browser-parser match, with stereochemistry"
-      )).toBeNull();
     });
   });
 
-  it("numbers occurrences and distinguishes stereo-aware from stereoless matches", async () => {
+  it("keeps molecule identity colors and selection without relation annotations", async () => {
     prepareSmiles.mockImplementation(async (candidates: readonly string[]) =>
       candidates.map((smiles) => {
         if (smiles === "c1ccccc1" || smiles === "C1=CC=CC=C1") {
@@ -894,25 +887,26 @@ describe("AnalysisResultsPanel", () => {
     );
 
     const third = await screen.findByRole("button", {
-      name: /3\. C1=CC=CC=C1 Browser-parser match, with stereochemistry: #1/
+      name: "3. C1=CC=CC=C1"
     });
-    expect(third.textContent).toContain("≡ #1");
     expect(screen.getByRole("button", {
-      name: /6\. c1ccccc1 Browser-parser match, with stereochemistry: #1, #3/
+      name: "6. c1ccccc1"
     })).toBeTruthy();
     const seventh = screen.getByRole("button", {
-      name: /7\. C\[C@@H\]\(O\)C\(=O\)O Browser-parser match, ignoring stereochemistry: #4/
+      name: "7. C[C@@H](O)C(=O)O"
     });
-    expect(seventh.textContent).toContain("≈ #4");
+    expect(screen.queryByText(/[≡≈]/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Browser-parser match/ }))
+      .toBeNull();
+    for (const candidate of screen.getAllByRole("button", { name: /^\d+\. / })) {
+      expect(candidate.textContent).not.toMatch(/#\d+\b/);
+      expect(candidate.getAttribute("aria-label")).not.toMatch(/#\d+\b/);
+    }
     expect(seventh.dataset.moleculeColor).not.toBe(
       screen.getByRole("button", {
         name: "4. C[C@H](O)C(=O)O"
       }).dataset.moleculeColor
     );
-    expect(screen.getByText("Browser-parser match, with stereochemistry"))
-      .toBeTruthy();
-    expect(screen.getByText("Browser-parser match, ignoring stereochemistry"))
-      .toBeTruthy();
     expect(screen.getByText("5 distinct molecules shown")).toBeTruthy();
 
     await user.click(third);
@@ -967,7 +961,7 @@ describe("AnalysisResultsPanel", () => {
     );
 
     await screen.findByRole("button", {
-      name: /3\. C\[C@H\]\(O\)C\(=O\)O Browser-parser match/
+      name: "3. C[C@H](O)C(=O)O"
     });
     const grouping = screen.getByRole("combobox", {
       name: "Group candidates"
@@ -999,7 +993,7 @@ describe("AnalysisResultsPanel", () => {
     expect(occurrenceOrder()).toEqual([1, 2, 3, 4]);
   });
 
-  it("never applies comparison results to a replacement candidate source", async () => {
+  it("never applies prepared identities to a replacement candidate source", async () => {
     const props = (resultText: string) => ({
       currentJobScope: JOB_SCOPE,
       listState: {
@@ -1021,23 +1015,34 @@ describe("AnalysisResultsPanel", () => {
         "C1=CC=CC=C1 N#CCCC C1=CC=CC=C1"
       )} />
     );
-    expect(await screen.findByRole("button", {
-      name: /3\. C1=CC=CC=C1 Browser-parser match/
-    })).toBeTruthy();
+    const initialFirst = await screen.findByRole("button", {
+      name: "1. C1=CC=CC=C1"
+    });
+    const initialThird = screen.getByRole("button", {
+      name: "3. C1=CC=CC=C1"
+    });
+    expect(initialThird.dataset.moleculeColor)
+      .toBe(initialFirst.dataset.moleculeColor);
 
     rerender(
       <AnalysisResultsPanel {...props("N#CCCC BrC(Cl)C C1CCCCC1")} />
     );
 
-    expect(screen.queryByRole("button", {
-      name: /Browser-parser match/
-    })).toBeNull();
-    await waitFor(() => expect(
-      screen.getAllByRole("button", { name: /^[1-3]\. / })
-    ).toHaveLength(3));
+    await waitFor(() => {
+      const replacementFirst = screen.getByRole("button", {
+        name: "1. N#CCCC"
+      });
+      const replacementThird = screen.getByRole("button", {
+        name: "3. C1CCCCC1"
+      });
+      expect(replacementFirst.dataset.moleculeColor).toBeDefined();
+      expect(replacementThird.dataset.moleculeColor).not.toBe(
+        replacementFirst.dataset.moleculeColor
+      );
+    });
   });
 
-  it("keeps numbered candidates usable when structure comparison fails", async () => {
+  it("keeps numbered candidates usable when browser chemistry preparation fails", async () => {
     prepareSmiles.mockRejectedValue(new Error("test Worker failure"));
     render(
       <AnalysisResultsPanel

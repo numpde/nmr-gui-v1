@@ -5,10 +5,6 @@ import {
   MoleculeLoadingIndicator,
   MoleculeStructure
 } from "./MoleculeStructure";
-import {
-  relateEarlierSmiles,
-  type EarlierSmilesRelations
-} from "./smiles-comparison";
 import type { CanonicalizedSmiles } from "./smiles-canonicalization";
 import {
   findSmilesLikeCandidates,
@@ -19,7 +15,6 @@ import { matchesMolecularFormulaFilter } from "./smiles-formula-filter";
 type PreparedSmilesOccurrence = Readonly<{
   canonicalized: CanonicalizedSmiles | undefined;
   moleculeColorIndex: number | undefined;
-  relations: EarlierSmilesRelations;
 }>;
 
 type VisibleMoleculeSummary = Readonly<{
@@ -59,25 +54,6 @@ type PreparationState =
       status: "ready";
       occurrences: readonly PreparedSmilesOccurrence[];
     }>;
-
-const SMILES_RELATIONS = [
-  {
-    key: "sameStructure",
-    symbol: "≡",
-    description: "Browser-parser match, with stereochemistry"
-  },
-  {
-    key: "sameWithoutStereo",
-    symbol: "≈",
-    description: "Browser-parser match, ignoring stereochemistry"
-  }
-] as const satisfies readonly Readonly<{
-  key: keyof EarlierSmilesRelations;
-  symbol: string;
-  description: string;
-}>[];
-
-type SmilesRelationSymbol = typeof SMILES_RELATIONS[number]["symbol"];
 
 const MOLECULE_COLOR_COUNT = 8;
 
@@ -135,11 +111,6 @@ export function SmilesBrowserTools({
     visibleCandidateIndexes,
     preparedOccurrences,
     activeCandidateGrouping
-  );
-  const visibleRelations = SMILES_RELATIONS.filter(
-    ({ key }) => visibleOccurrences.some(
-      ({ relations }) => relations[key].length > 0
-    )
   );
   const visibleMoleculeSummary = preparedOccurrences === undefined
     ? undefined
@@ -293,12 +264,6 @@ export function SmilesBrowserTools({
                   <p className="message-warning" role="status">
                     Browser chemistry tools are unavailable.
                   </p>
-                ) : visibleRelations.length > 0 ? (
-                  <p className="smiles-comparison-legend">
-                    {visibleRelations.map(({ key, symbol, description }) => (
-                      <span key={key}><b>{symbol}</b> {description}</span>
-                    ))}
-                  </p>
                 ) : null}
               </div>
             </section>
@@ -346,24 +311,26 @@ function SmilesCandidateOccurrence({
   smiles: string;
 }>) {
   const ordinal = index + 1;
+  const notCompared = compared !== undefined &&
+    compared.canonicalized === undefined;
+  const accessibleLabel = `${ordinal}. ${smiles}${
+    notCompared ? " Not compared" : ""
+  }`;
   return (
     <li className="smiles-candidate-row">
       <button
         type="button"
         className="smiles-candidate-select"
         data-molecule-color={compared?.moleculeColorIndex}
-        aria-label={candidateLabel(ordinal, smiles, compared)}
+        aria-label={accessibleLabel}
         aria-pressed={selected}
         onClick={onSelect}
       >
         <span className="smiles-candidate-number">{ordinal}.</span>
         <code title={smiles}>{smiles}</code>
-        {compared === undefined ? null : (
-          <SmilesRelations
-            canonicalized={compared.canonicalized}
-            relations={compared.relations}
-          />
-        )}
+        {notCompared ? (
+          <span className="smiles-candidate-unclassified">Not compared</span>
+        ) : null}
       </button>
       <CopyValueButton
         value={smiles}
@@ -415,9 +382,8 @@ function candidateGroupLabel(
 function prepareSmilesOccurrences(
   canonicalized: readonly (CanonicalizedSmiles | undefined)[]
 ): readonly PreparedSmilesOccurrence[] {
-  const relations = relateEarlierSmiles(canonicalized);
   const colorByIdentity = new Map<string, number>();
-  return Object.freeze(canonicalized.map((candidate, index) => {
+  return Object.freeze(canonicalized.map((candidate) => {
     let moleculeColorIndex: number | undefined;
     if (candidate !== undefined) {
       moleculeColorIndex = colorByIdentity.get(candidate.withStereo);
@@ -428,8 +394,7 @@ function prepareSmilesOccurrences(
     }
     return Object.freeze({
       canonicalized: candidate,
-      moleculeColorIndex,
-      relations: relations[index]!
+      moleculeColorIndex
     });
   }));
 }
@@ -471,68 +436,6 @@ function candidateCount(count: number): string {
   return `${count} ${count === 1 ? "candidate" : "candidates"}`;
 }
 
-function SmilesRelations({
-  canonicalized,
-  relations
-}: {
-  canonicalized: CanonicalizedSmiles | undefined;
-  relations: EarlierSmilesRelations;
-}) {
-  if (canonicalized === undefined) {
-    return <span className="smiles-candidate-unclassified">Not compared</span>;
-  }
-  if (SMILES_RELATIONS.every(({ key }) => relations[key].length === 0)) {
-    return null;
-  }
-  return (
-    <span className="smiles-candidate-relations">
-      {SMILES_RELATIONS.map(({ key, symbol }) => (
-        <RelationReferences
-          key={key}
-          symbol={symbol}
-          ordinals={relations[key]}
-        />
-      ))}
-    </span>
-  );
-}
-
-function RelationReferences({
-  symbol,
-  ordinals
-}: {
-  symbol: SmilesRelationSymbol;
-  ordinals: readonly number[];
-}) {
-  if (ordinals.length === 0) return null;
-  const references = formatOrdinalReferences(ordinals);
-  return (
-    <span aria-hidden="true">{symbol} {references}</span>
-  );
-}
-
-function candidateLabel(
-  ordinal: number,
-  smiles: string,
-  compared: PreparedSmilesOccurrence | undefined
-): string {
-  const parts = [`${ordinal}.`, smiles];
-  if (compared?.canonicalized === undefined) {
-    if (compared !== undefined) parts.push("Not compared");
-    return parts.join(" ");
-  }
-  for (const { key, description } of SMILES_RELATIONS) {
-    const ordinals = compared.relations[key];
-    if (ordinals.length > 0) {
-      parts.push(`${description}: ${formatOrdinalReferences(ordinals)}`);
-    }
-  }
-  return parts.join(" ");
-}
-
-function formatOrdinalReferences(ordinals: readonly number[]): string {
-  return ordinals.map((ordinal) => `#${ordinal}`).join(", ");
-}
 
 function MoleculePreviewLoading() {
   return (
