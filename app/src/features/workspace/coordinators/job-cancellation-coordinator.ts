@@ -17,10 +17,13 @@ import {
   jobCancellationProjectScope,
   type JobCancellationController,
   type JobCancellationContext,
+  type JobCancellationNotTracked,
   type JobCancellationPreparing,
   type JobCancellationRunning,
-  type JobCancellationState
+  type JobCancellationState,
+  type JobCancellationTarget
 } from "../job-cancellation-controller";
+import type { JobListState } from "../job-list-state";
 import {
   sameProjectRequestScope,
   type ProjectRequestScope
@@ -37,6 +40,7 @@ type JobCancellationSigning = (
 ) => Promise<Rfc9421SignedRequest<"PUT", undefined>>;
 type JobCancellationSignedRequests = Readonly<{
   begin: () => JobCancellationRequestRun;
+  cancelCurrent: () => void;
   isCurrent: (request: JobCancellationRequestRun) => boolean;
   release: (request: JobCancellationRequestRun) => void;
   publishHandoff: (
@@ -67,31 +71,50 @@ export type JobCancellationConsequence =
     }>;
 
 export type JobCancellationCoordinator = Readonly<{
+  begin: (target: JobCancellationTarget) => boolean;
+  keep: (candidate: ConfirmingCancellation) => boolean;
   confirmExact: (
     candidate: ConfirmingCancellation
   ) => Promise<JobCancellationConsequence> | undefined;
   retryExact: (
     candidate: UnconfirmedCancellation
   ) => Promise<JobCancellationConsequence> | undefined;
+  cancelPreparation: (candidate: JobCancellationPreparing) => boolean;
+  stopWaiting: (candidate: JobCancellationRunning) => boolean;
+  pause: (candidate: UnconfirmedCancellation) => boolean;
+  acceptObserved: (candidate: UnconfirmedCancellation) => boolean;
+  resume: (candidate: JobCancellationNotTracked) => boolean;
+  discard: (candidate: JobCancellationNotTracked) => boolean;
+  reconcileStopped: () => void;
 }>;
 
 export type JobCancellationCoordinatorPorts = Readonly<{
   controller: Pick<
     JobCancellationController,
     | "read"
+    | "begin"
     | "prepare"
     | "prepareRetry"
+    | "dismissConfirmation"
     | "recordPreparationFailure"
+    | "cancelPreparation"
     | "admitPrepared"
     | "recordHandoff"
     | "recordResult"
     | "recordPortFailure"
+    | "stopWaiting"
+    | "stopTracking"
+    | "acceptObservedCancellation"
+    | "resumeTracking"
+    | "discardRecovery"
+    | "reconcileStopped"
   >;
   signedRequests: JobCancellationSignedRequests;
   signedRequestPreparer: Readonly<{ sign: JobCancellationSigning }>;
   runJobCancellation: JobCancellationRunner;
   armTabLocalRecovery: () => void;
   readContext: () => JobCancellationContext;
+  readJobList: () => JobListState;
   readCredentialAuthority: () => Readonly<{
     credential: ImportedSigningCredential | null;
     credentialRevision: number;
@@ -117,10 +140,19 @@ export function createJobCancellationCoordinator(
     runJobCancellation,
     armTabLocalRecovery,
     readContext,
+    readJobList,
     readCredentialAuthority,
     readApiClient,
     credentialIsUsable
   } = ports;
+
+  function begin(target: JobCancellationTarget): boolean {
+    return controller.begin(readContext(), target) !== undefined;
+  }
+
+  function keep(candidate: ConfirmingCancellation): boolean {
+    return controller.dismissConfirmation(candidate) !== undefined;
+  }
 
   function confirmExact(candidate: ConfirmingCancellation) {
     if (controller.read() !== candidate) return undefined;
@@ -132,6 +164,55 @@ export function createJobCancellationCoordinator(
     if (controller.read() !== candidate) return undefined;
     const preparing = controller.prepareRetry(readContext());
     return preparing === undefined ? undefined : execute(preparing);
+  }
+
+  function cancelPreparation(
+    candidate: JobCancellationPreparing
+  ): boolean {
+    if (controller.read() !== candidate) return false;
+    signedRequests.cancelCurrent();
+    if (controller.cancelPreparation(candidate) === undefined) {
+      throw new Error("Job cancellation lost its preparing attempt.");
+    }
+    return true;
+  }
+
+  function stopWaiting(candidate: JobCancellationRunning): boolean {
+    if (controller.read() !== candidate) return false;
+    signedRequests.cancelCurrent();
+    if (controller.stopWaiting(candidate) === undefined) {
+      throw new Error("Job cancellation lost its active running attempt.");
+    }
+    return true;
+  }
+
+  function pause(candidate: UnconfirmedCancellation): boolean {
+    return controller.stopTracking(candidate) !== undefined;
+  }
+
+  function acceptObserved(candidate: UnconfirmedCancellation): boolean {
+    return controller.acceptObservedCancellation(
+      candidate,
+      readContext(),
+      readJobList()
+    ) !== undefined;
+  }
+
+  function resume(candidate: JobCancellationNotTracked): boolean {
+    const context = readContext();
+    return controller.resumeTracking(candidate, {
+      apiOrigin: context.apiOrigin,
+      actorRef: context.actorRef,
+      credentialImportOpen: context.credentialImportOpen
+    }) !== undefined;
+  }
+
+  function discard(candidate: JobCancellationNotTracked): boolean {
+    return controller.discardRecovery(candidate) !== undefined;
+  }
+
+  function reconcileStopped(): void {
+    controller.reconcileStopped(readContext(), readJobList());
   }
 
   async function execute(
@@ -294,7 +375,19 @@ export function createJobCancellationCoordinator(
     return NO_CONSEQUENCE;
   }
 
-  return Object.freeze({ confirmExact, retryExact });
+  return Object.freeze({
+    begin,
+    keep,
+    confirmExact,
+    retryExact,
+    cancelPreparation,
+    stopWaiting,
+    pause,
+    acceptObserved,
+    resume,
+    discard,
+    reconcileStopped
+  });
 }
 
 function immediateAuthorityFailure(

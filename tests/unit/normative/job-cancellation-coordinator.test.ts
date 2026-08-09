@@ -2,9 +2,10 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createApiClient } from "../../../src/api/client";
 import { JOB_CANCELLATION_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
-import type {
-  JobCancellationResult,
-  SignedJobCancellationRequest
+import {
+  buildJobCancellationUrl,
+  type JobCancellationResult,
+  type SignedJobCancellationRequest
 } from "../../../src/api/job-cancellation";
 import { requireJobRef } from "../../../src/api/job-ref";
 import {
@@ -34,6 +35,7 @@ import {
 import {
   createSignedRequestRuntime
 } from "../../../src/features/workspace/signed-request-runtime";
+import type { JobListState } from "../../../src/features/workspace/job-list-state";
 import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
 import { principalRef, projectRef } from "../helpers/public-api-refs";
 import { jobSnapshot } from "../helpers/job-snapshot";
@@ -181,11 +183,17 @@ function setup(
   const controller = createJobCancellationController(initial);
   const runtime = createSignedRequestRuntime(() => "2026-08-03T00:00:00Z");
   const begin = vi.fn(() => runtime.begin("job-cancellation"));
+  const commandEvents: string[] = [];
+  const cancelCurrent = vi.fn(() => {
+    commandEvents.push("cancel-request");
+    runtime.cancel("job-cancellation");
+  });
   const release = vi.fn(runtime.release);
   const publishHandoff = vi.fn(runtime.publishHandoff);
   const publishSettlement = vi.fn(runtime.publishSettlement);
   const signedRequests = {
     begin,
+    cancelCurrent,
     isCurrent: runtime.isCurrent,
     release,
     publishHandoff,
@@ -199,14 +207,44 @@ function setup(
   let currentCredential: ImportedSigningCredential | null = credential;
   let credentialRevision = SCOPE.credentialRevision;
   let currentApiClient = API_CLIENT;
+  let currentJobList: JobListState = { status: "idle" };
   let usable = true;
+  const acceptObservedCancellation = vi.fn(
+    controller.acceptObservedCancellation
+  );
+  const reconcileStopped = vi.fn(controller.reconcileStopped);
   const coordinator = createJobCancellationCoordinator({
-    controller,
+    controller: {
+      read: controller.read,
+      begin: controller.begin,
+      prepare: controller.prepare,
+      prepareRetry: controller.prepareRetry,
+      dismissConfirmation: controller.dismissConfirmation,
+      recordPreparationFailure: controller.recordPreparationFailure,
+      cancelPreparation: (candidate) => {
+        commandEvents.push("cancel-preparation");
+        return controller.cancelPreparation(candidate);
+      },
+      admitPrepared: controller.admitPrepared,
+      recordHandoff: controller.recordHandoff,
+      recordResult: controller.recordResult,
+      recordPortFailure: controller.recordPortFailure,
+      stopWaiting: (candidate) => {
+        commandEvents.push("stop-waiting");
+        return controller.stopWaiting(candidate);
+      },
+      stopTracking: controller.stopTracking,
+      acceptObservedCancellation,
+      resumeTracking: controller.resumeTracking,
+      discardRecovery: controller.discardRecovery,
+      reconcileStopped
+    },
     signedRequests,
     signedRequestPreparer: { sign: preparer.put },
     runJobCancellation,
     armTabLocalRecovery,
     readContext: () => currentContext,
+    readJobList: () => currentJobList,
     readCredentialAuthority: () => ({
       credential: currentCredential,
       credentialRevision
@@ -219,12 +257,16 @@ function setup(
     controller,
     runtime,
     begin,
+    cancelCurrent,
+    commandEvents,
     release,
     publishHandoff,
     publishSettlement,
     preparer,
     runJobCancellation,
     armTabLocalRecovery,
+    acceptObservedCancellation,
+    reconcileStopped,
     coordinator,
     setContext: (value: JobCancellationContext) => { currentContext = value; },
     setCredential: (value: ImportedSigningCredential | null) => {
@@ -232,6 +274,7 @@ function setup(
     },
     setCredentialRevision: (value: number) => { credentialRevision = value; },
     setApiClient: (value: typeof API_CLIENT) => { currentApiClient = value; },
+    setJobList: (value: JobListState) => { currentJobList = value; },
     setUsable: (value: boolean) => { usable = value; }
   };
 }
@@ -253,8 +296,97 @@ describe("Job-cancellation coordinator", () => {
     const test = setup();
     expect(test.begin).not.toHaveBeenCalled();
     expect(test.controller.read().status).toBe("confirming");
-    expect(Object.keys(test.coordinator)).toEqual(["confirmExact", "retryExact"]);
+    expect(Object.keys(test.coordinator)).toEqual([
+      "begin",
+      "keep",
+      "confirmExact",
+      "retryExact",
+      "cancelPreparation",
+      "stopWaiting",
+      "pause",
+      "acceptObserved",
+      "resume",
+      "discard",
+      "reconcileStopped"
+    ]);
     expect(Object.isFrozen(test.coordinator)).toBe(true);
+  });
+
+  it("owns confirmation and recovery commands through exact controller candidates", () => {
+    const confirming = confirmingState();
+    if (confirming.status !== "confirming") {
+      throw new Error("Expected confirmation intent.");
+    }
+    const test = setup({ status: "idle" });
+    expect(test.coordinator.begin({
+      kind: "job-cancellation",
+      ...confirming.intent
+    })).toBe(true);
+    const admitted = test.controller.read();
+    if (admitted.status !== "confirming") throw new Error("Expected confirmation.");
+    expect(test.coordinator.keep(admitted)).toBe(true);
+    expect(test.controller.read()).toEqual({ status: "idle" });
+    expect(test.coordinator.keep(admitted)).toBe(false);
+
+    const recovery = setup(unconfirmedState());
+    const unconfirmed = recovery.controller.read();
+    if (unconfirmed.status !== "unconfirmed") {
+      throw new Error("Expected unconfirmed cancellation.");
+    }
+    expect(recovery.coordinator.pause(unconfirmed)).toBe(true);
+    const paused = recovery.controller.read();
+    if (paused.status !== "not-tracked") throw new Error("Expected paused recovery.");
+    expect(recovery.coordinator.resume(paused)).toBe(true);
+    const resumed = recovery.controller.read();
+    if (resumed.status !== "unconfirmed") throw new Error("Expected resumed recovery.");
+    expect(recovery.coordinator.pause(resumed)).toBe(true);
+    const discarded = recovery.controller.read();
+    if (discarded.status !== "not-tracked") throw new Error("Expected paused recovery.");
+    expect(recovery.coordinator.discard(discarded)).toBe(true);
+    expect(recovery.controller.read()).toEqual({ status: "idle" });
+  });
+
+  it("reads live context and Job-list authority for observation commands", () => {
+    const test = setup(unconfirmedState());
+    const candidate = test.controller.read();
+    if (candidate.status !== "unconfirmed") {
+      throw new Error("Expected unconfirmed cancellation.");
+    }
+    const liveContext = context({ credentialReady: false });
+    const liveJobList: JobListState = { status: "idle" };
+    test.setContext(liveContext);
+    test.setJobList(liveJobList);
+
+    expect(test.coordinator.acceptObserved(candidate)).toBe(false);
+    expect(test.acceptObservedCancellation).toHaveBeenCalledWith(
+      candidate,
+      liveContext,
+      liveJobList
+    );
+    test.coordinator.reconcileStopped();
+    expect(test.reconcileStopped).toHaveBeenCalledWith(
+      liveContext,
+      liveJobList
+    );
+  });
+
+  it("does not cancel a request for stale preparing or running candidates", () => {
+    const preparingTest = setup();
+    const preparing = preparingTest.controller.prepare(context());
+    if (preparing === undefined) throw new Error("Expected preparing cancellation.");
+    expect(preparingTest.coordinator.cancelPreparation({ ...preparing }))
+      .toBe(false);
+    expect(preparingTest.cancelCurrent).not.toHaveBeenCalled();
+    expect(preparingTest.controller.read()).toBe(preparing);
+
+    const runningTest = setup();
+    const admitted = runningTest.controller.prepare(context());
+    if (admitted === undefined) throw new Error("Expected preparing cancellation.");
+    const running = runningTest.controller.recordHandoff(admitted);
+    if (running === undefined) throw new Error("Expected running cancellation.");
+    expect(runningTest.coordinator.stopWaiting({ ...running })).toBe(false);
+    expect(runningTest.cancelCurrent).not.toHaveBeenCalled();
+    expect(runningTest.controller.read()).toBe(running);
   });
 
   it("rejects stale confirmation and retry candidates as complete no-ops", () => {
@@ -421,8 +553,11 @@ describe("Job-cancellation coordinator", () => {
     if (operation === undefined) throw new Error("Expected confirmation.");
     const preparing = test.controller.read();
     if (preparing.status !== "preparing") throw new Error("Expected preparing.");
-    test.runtime.cancel("job-cancellation");
-    test.controller.cancelPreparation(preparing);
+    expect(test.coordinator.cancelPreparation(preparing)).toBe(true);
+    expect(test.commandEvents).toEqual([
+      "cancel-request",
+      "cancel-preparation"
+    ]);
     signing.resolve(signedContext(preparer.put.mock.calls[0]![0]));
     expect(await operation).toEqual({ kind: "none" });
     expect(test.publishHandoff).not.toHaveBeenCalled();
@@ -607,10 +742,14 @@ describe("Job-cancellation coordinator", () => {
       await vi.waitFor(() => expect(test.runJobCancellation).toHaveBeenCalled());
       const running = test.controller.read();
       if (running.status !== "running") throw new Error("Expected running.");
-      test.runtime.cancel("job-cancellation");
       if (interruption === "stop-waiting") {
-        test.controller.stopWaiting(running);
+        expect(test.coordinator.stopWaiting(running)).toBe(true);
+        expect(test.commandEvents).toEqual([
+          "cancel-request",
+          "stop-waiting"
+        ]);
       } else {
+        test.runtime.cancel("job-cancellation");
         test.controller.resetForContext();
       }
       result.resolve(committedResult());
@@ -632,8 +771,7 @@ describe("Job-cancellation coordinator", () => {
     await vi.waitFor(() => expect(test.runJobCancellation).toHaveBeenCalled());
     const running = test.controller.read();
     if (running.status !== "running") throw new Error("Expected running.");
-    test.runtime.cancel("job-cancellation");
-    test.controller.stopWaiting(running);
+    expect(test.coordinator.stopWaiting(running)).toBe(true);
     result.reject(new Error("private late rejection"));
     expect(await operation).toEqual({ kind: "none" });
     expect(test.controller.read().status).toBe("unconfirmed");
@@ -666,6 +804,40 @@ describe("Job-cancellation coordinator", () => {
     await operation;
     expect(test.release).toHaveBeenCalledOnce();
     expect(test.runtime.isCurrent(newer)).toBe(true);
+  });
+
+  it("does not let an old release clear the retry started after stop-waiting", async () => {
+    const initialResult = deferred<JobCancellationResult>();
+    const retrySigning = deferred<Rfc9421SignedRequest<"PUT", undefined>>();
+    const preparer = requestPreparer();
+    preparer.put
+      .mockResolvedValueOnce(signedContext({
+        credential,
+        url: buildJobCancellationUrl(API_CLIENT, JOB_REF),
+        expectedApiOrigin: API_CLIENT.origin
+      }))
+      .mockImplementationOnce(() => retrySigning.promise);
+    const test = setup(confirmingState(), preparer);
+    test.runJobCancellation.mockImplementationOnce(() => initialResult.promise);
+
+    const initialOperation = confirm(test);
+    if (initialOperation === undefined) throw new Error("Expected confirmation.");
+    await vi.waitFor(() => expect(test.runJobCancellation).toHaveBeenCalledOnce());
+    const running = test.controller.read();
+    if (running.status !== "running") throw new Error("Expected running cancellation.");
+    expect(test.coordinator.stopWaiting(running)).toBe(true);
+
+    const retryOperation = retry(test);
+    if (retryOperation === undefined) throw new Error("Expected retry.");
+    const retryRequest = test.begin.mock.results[1]?.value;
+    if (retryRequest === undefined) throw new Error("Expected retry request.");
+
+    initialResult.resolve(committedResult());
+    expect(await initialOperation).toEqual({ kind: "none" });
+    expect(test.runtime.isCurrent(retryRequest)).toBe(true);
+
+    retrySigning.resolve(signedContext(preparer.put.mock.calls[1]![0]));
+    await retryOperation;
   });
 
   it("uses a fresh signed request and evidence entry for exact retry", async () => {

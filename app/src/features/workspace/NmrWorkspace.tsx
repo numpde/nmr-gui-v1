@@ -18,8 +18,7 @@ import {
   type JobCancellationState
 } from "./job-cancellation-workflow";
 import {
-  type JobCancellationContext,
-  type JobCancellationTarget
+  type JobCancellationContext
 } from "./job-cancellation-controller";
 import { useJobCancellationController } from "./use-job-cancellation-controller";
 import {
@@ -809,18 +808,6 @@ export function NmrWorkspace({
     void jobProviderSelectionCoordinator.confirmExact(candidate);
   }
 
-  function beginJobCancellation(target: JobCancellationTarget): boolean {
-    return jobCancellationController.begin(
-      readJobCancellationContext(),
-      target
-    ) !== undefined;
-  }
-
-  function keepSelectedJob(candidate: JobCancellationState): boolean {
-    return candidate.status === "confirming" &&
-      jobCancellationController.dismissConfirmation(candidate) !== undefined;
-  }
-
   function confirmJobCancellation(candidate: JobCancellationState): boolean {
     if (candidate.status !== "confirming") return false;
     const operation = jobCancellationCoordinator.confirmExact(candidate);
@@ -851,68 +838,6 @@ export function NmrWorkspace({
     applyJobDirectorySelection(
       jobDirectoryController.mergeJobSnapshot(consequence.snapshot)
     );
-  }
-
-  function cancelJobCancellationPreparation(
-    candidate: JobCancellationState
-  ): boolean {
-    if (
-      candidate.status !== "preparing" ||
-      readJobCancellation() !== candidate
-    ) return false;
-    signedRequests.cancel("job-cancellation");
-    const cancelled = jobCancellationController.cancelPreparation(candidate);
-    if (cancelled === undefined) {
-      throw new Error("Job cancellation lost its preparing attempt.");
-    }
-    return true;
-  }
-
-  function stopWaitingForJobCancellation(
-    candidate: JobCancellationState
-  ): boolean {
-    const runtime = readJobCancellation();
-    if (candidate.status !== "running" || runtime !== candidate) return false;
-    signedRequests.cancel("job-cancellation");
-    const stopped = jobCancellationController.stopWaiting(candidate);
-    if (stopped === undefined) {
-      throw new Error("Job cancellation lost its active running attempt.");
-    }
-    return true;
-  }
-
-  function stopTrackingJobCancellation(candidate: JobCancellationState): boolean {
-    if (
-      candidate.status !== "unconfirmed" ||
-      readJobCancellation() !== candidate
-    ) return false;
-    return jobCancellationController.stopTracking(candidate) !== undefined;
-  }
-
-  function acceptObservedJobCancellation(
-    candidate: JobCancellationState
-  ): boolean {
-    if (candidate.status !== "unconfirmed") return false;
-    return jobCancellationController.acceptObservedCancellation(
-      candidate,
-      readJobCancellationContext(),
-      readJobList()
-    ) !== undefined;
-  }
-
-  function resumeTrackingJobCancellation(
-    candidate: JobCancellationState
-  ): boolean {
-    if (candidate.status !== "not-tracked") return false;
-    const currentCredential = readCredentialSession();
-    return jobCancellationController.resumeTracking(
-      candidate,
-      {
-        apiOrigin: apiClientRef.current.origin,
-        actorRef: currentCredential.credential?.principalRef ?? null,
-        credentialImportOpen: readCredentialImportOpen()
-      }
-    ) !== undefined;
   }
 
   function submitJobCreate(candidate: JobCreateWorkflow) {
@@ -1364,16 +1289,27 @@ export function NmrWorkspace({
   const jobCancellationCoordinator = createJobCancellationCoordinator({
     controller: {
       read: jobCancellationController.read,
+      begin: jobCancellationController.begin,
       prepare: jobCancellationController.prepare,
       prepareRetry: jobCancellationController.prepareRetry,
+      dismissConfirmation: jobCancellationController.dismissConfirmation,
       recordPreparationFailure: jobCancellationController.recordPreparationFailure,
+      cancelPreparation: jobCancellationController.cancelPreparation,
       admitPrepared: jobCancellationController.admitPrepared,
       recordHandoff: jobCancellationController.recordHandoff,
       recordResult: jobCancellationController.recordResult,
-      recordPortFailure: jobCancellationController.recordPortFailure
+      recordPortFailure: jobCancellationController.recordPortFailure,
+      stopWaiting: jobCancellationController.stopWaiting,
+      stopTracking: jobCancellationController.stopTracking,
+      acceptObservedCancellation:
+        jobCancellationController.acceptObservedCancellation,
+      resumeTracking: jobCancellationController.resumeTracking,
+      discardRecovery: jobCancellationController.discardRecovery,
+      reconcileStopped: jobCancellationController.reconcileStopped
     },
     signedRequests: {
       begin: () => signedRequests.begin("job-cancellation"),
+      cancelCurrent: () => signedRequests.cancel("job-cancellation"),
       isCurrent: (request) => signedRequests.isCurrent(request),
       release: (request) => signedRequests.release(request),
       publishHandoff: (snapshot, request) =>
@@ -1387,6 +1323,7 @@ export function NmrWorkspace({
     runJobCancellation: ports.runJobCancellation,
     armTabLocalRecovery,
     readContext: readJobCancellationContext,
+    readJobList,
     readCredentialAuthority: () => {
       const current = readCredentialSession();
       return {
@@ -1594,16 +1531,20 @@ export function NmrWorkspace({
       readSpecification: (candidate) => selectedJobReadCoordinator.readExact(candidate)
     },
     cancellation: {
-      begin: beginJobCancellation,
-      keep: keepSelectedJob,
+      begin: jobCancellationCoordinator.begin,
+      keep: (candidate) => candidate.status === "confirming" &&
+        jobCancellationCoordinator.keep(candidate),
       confirm: confirmJobCancellation,
       retry: retryJobCancellation,
-      cancelPreparation: cancelJobCancellationPreparation,
-      stopWaiting: stopWaitingForJobCancellation,
-      pause: stopTrackingJobCancellation,
-      acceptObserved: acceptObservedJobCancellation,
-      resume: resumeTrackingJobCancellation,
-      discard: (candidate) => jobCancellationController.discardRecovery(candidate) !== undefined
+      cancelPreparation: jobCancellationCoordinator.cancelPreparation,
+      stopWaiting: jobCancellationCoordinator.stopWaiting,
+      pause: (candidate) => candidate.status === "unconfirmed" &&
+        jobCancellationCoordinator.pause(candidate),
+      acceptObserved: (candidate) => candidate.status === "unconfirmed" &&
+        jobCancellationCoordinator.acceptObserved(candidate),
+      resume: (candidate) => candidate.status === "not-tracked" &&
+        jobCancellationCoordinator.resume(candidate),
+      discard: jobCancellationCoordinator.discard
     },
     providerSelection: {
       read: () => { void readSelectedJobProviderSelection(); },

@@ -171,14 +171,27 @@ function checkJobCancellationPorts(ports: JobCancellationCoordinatorPorts): void
   // @ts-expect-error Cancellation cannot begin another request owner.
   ports.signedRequests.begin("job-create");
   void checkCancellationSignedRequest;
+  void ports.controller.begin;
   void ports.controller.prepareRetry;
+  void ports.controller.dismissConfirmation;
+  void ports.controller.cancelPreparation;
   void ports.controller.recordPortFailure;
+  void ports.controller.stopWaiting;
+  void ports.controller.stopTracking;
+  void ports.controller.acceptObservedCancellation;
+  void ports.controller.resumeTracking;
+  void ports.controller.discardRecovery;
+  void ports.controller.reconcileStopped;
+  void ports.signedRequests.cancelCurrent;
   void ports.signedRequests.publishHandoff;
   void ports.signedRequestPreparer.sign;
+  void ports.readJobList;
 
-  // @ts-expect-error UI confirmation and recovery controls remain outside.
-  void ports.controller.dismissConfirmation;
-  // @ts-expect-error Cancellation has no request-cancellation capability.
+  // @ts-expect-error Context reset remains outside the coordinator.
+  void ports.controller.resetForContext;
+  // @ts-expect-error Job-list settlement consequences remain outside.
+  void ports.controller.reconcileListObservation;
+  // @ts-expect-error Cancellation exposes only owner-bound cancellation.
   void ports.signedRequests.cancel;
   // @ts-expect-error Cancellation does not expose a generic signer.
   void ports.signedRequestPreparer.json;
