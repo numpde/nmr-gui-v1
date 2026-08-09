@@ -1,0 +1,285 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { JOB_LIST_RESPONSE_SCHEMA_ID } from "../../../src/api/contract";
+import { requireJobRef } from "../../../src/api/job-ref";
+import type { JobListItem } from "../../../src/api/job-list";
+import type { JobDirectorySelectionChange } from "../../../src/features/workspace/job-directory-controller";
+import {
+  createJobListSettlementConsequence,
+  type JobListSettlementConsequencePorts
+} from "../../../src/features/workspace/job-list-settlement-consequence";
+import type { JobDescriptionUpdateState } from "../../../src/features/workspace/job-description-update-state";
+import type { JobListState } from "../../../src/features/workspace/job-list-state";
+import type { ProjectRequestScope } from "../../../src/features/workspace/project-request-scope";
+import { jobSnapshot } from "../helpers/job-snapshot";
+import { principalRef, projectRef } from "../helpers/public-api-refs";
+
+const SCOPE = Object.freeze({
+  apiOrigin: "https://api.example.test",
+  credentialRevision: 1,
+  principalRef: principalRef("principal:user:owner"),
+  projectRef: projectRef("project:one")
+}) satisfies ProjectRequestScope;
+const OBSERVED_JOB = jobSnapshot({
+  jobRef: requireJobRef("observed Job", "job:observed"),
+  projectRef: SCOPE.projectRef
+});
+const RETAINED_JOB = jobSnapshot({
+  jobRef: requireJobRef("retained Job", "job:retained"),
+  projectRef: SCOPE.projectRef
+});
+
+function selectionChange(): JobDirectorySelectionChange {
+  return Object.freeze({
+    previous: undefined,
+    current: undefined,
+    changed: false,
+    targetChanged: false,
+    enteredConflict: false,
+    detailReadInvalidated: false,
+    detailCandidate: null
+  });
+}
+
+function successfulList(jobs: readonly JobListItem[]): JobListState {
+  return Object.freeze({
+    ...SCOPE,
+    status: "success",
+    httpStatus: 200,
+    response: Object.freeze({
+      schemaId: JOB_LIST_RESPONSE_SCHEMA_ID,
+      projectRef: SCOPE.projectRef,
+      jobs,
+      nextCursor: null
+    }),
+    cursorHistory: []
+  });
+}
+
+function createHarness(
+  descriptionUpdate: JobDescriptionUpdateState = { status: "idle" }
+) {
+  const order: string[] = [];
+  const initialSelection = selectionChange();
+  const soleSelection = selectionChange();
+  let currentList: JobListState = successfulList([RETAINED_JOB]);
+  const applySelectionChange = vi.fn((change: JobDirectorySelectionChange) => {
+    order.push(change === initialSelection ? "initial-selection" : "sole-selection");
+  });
+  const readJobList = vi.fn(() => {
+    order.push("list-reread");
+    return currentList;
+  });
+  const readJobDescriptionUpdate = vi.fn(() => {
+    order.push("description-reread");
+    return descriptionUpdate;
+  });
+  const reconcileObservation = vi.fn(() => {
+    order.push("description-observation");
+    return undefined;
+  });
+  const reconcileListObservation = vi.fn(() => {
+    order.push("cancellation-observation");
+    return { status: "idle" as const };
+  });
+  const selectSoleCompleteJob = vi.fn(() => {
+    order.push("sole-selection-query");
+    return soleSelection;
+  });
+  const ports = {
+    readJobList,
+    readJobDescriptionUpdate,
+    applySelectionChange,
+    descriptionUpdateController: { reconcileObservation },
+    cancellationController: { reconcileListObservation },
+    jobDirectoryController: { selectSoleCompleteJob }
+  } satisfies JobListSettlementConsequencePorts;
+  const consequence = createJobListSettlementConsequence(ports);
+  const apply = (
+    observedJobs: readonly JobListItem[] = [OBSERVED_JOB],
+    fullRefreshComplete = true
+  ) => consequence.apply(Object.freeze({
+    scope: SCOPE,
+    settlement: Object.freeze({
+      rejection: null,
+      observedJobs,
+      fullRefreshComplete,
+      selection: initialSelection
+    })
+  }));
+  return {
+    consequence,
+    apply,
+    order,
+    initialSelection,
+    soleSelection,
+    setCurrentList: (state: JobListState) => {
+      currentList = state;
+    },
+    applySelectionChange,
+    readJobList,
+    readJobDescriptionUpdate,
+    reconcileObservation,
+    reconcileListObservation,
+    selectSoleCompleteJob
+  };
+}
+
+describe("Job-list settlement consequence", () => {
+  it("constructs an inert frozen command boundary", () => {
+    const harness = createHarness();
+
+    expect(Object.isFrozen(harness.consequence)).toBe(true);
+    expect(harness.applySelectionChange).not.toHaveBeenCalled();
+    expect(harness.readJobList).not.toHaveBeenCalled();
+    expect(harness.readJobDescriptionUpdate).not.toHaveBeenCalled();
+  });
+
+  it("applies selection before current observations and sole selection", () => {
+    const saved = {
+      status: "saved" as const,
+      jobRef: OBSERVED_JOB.jobRef,
+      description: OBSERVED_JOB.description
+    };
+    const harness = createHarness(saved);
+    const observedJobs = Object.freeze([OBSERVED_JOB]);
+
+    harness.apply(observedJobs);
+
+    expect(harness.order).toEqual([
+      "initial-selection",
+      "list-reread",
+      "description-reread",
+      "description-observation",
+      "cancellation-observation",
+      "sole-selection-query",
+      "sole-selection"
+    ]);
+    expect(harness.applySelectionChange.mock.calls).toEqual([
+      [harness.initialSelection],
+      [harness.soleSelection]
+    ]);
+    expect(harness.reconcileObservation).toHaveBeenCalledWith(
+      saved,
+      {
+        apiOrigin: SCOPE.apiOrigin,
+        actorRef: SCOPE.principalRef,
+        projectRef: SCOPE.projectRef,
+        jobRef: OBSERVED_JOB.jobRef
+      },
+      OBSERVED_JOB.description
+    );
+    const cancellationCall = harness.reconcileListObservation.mock.calls[0];
+    expect(cancellationCall?.[0]).toBe(SCOPE);
+    expect(cancellationCall?.[1]).toBe(observedJobs);
+    expect(cancellationCall?.[2]).toBe(true);
+  });
+
+  it("stops after the post-selection reread when the list is not successful", () => {
+    const harness = createHarness();
+    harness.setCurrentList({ status: "idle" });
+
+    harness.apply();
+
+    expect(harness.order).toEqual(["initial-selection", "list-reread"]);
+    expect(harness.readJobDescriptionUpdate).not.toHaveBeenCalled();
+    expect(harness.reconcileListObservation).not.toHaveBeenCalled();
+    expect(harness.selectSoleCompleteJob).not.toHaveBeenCalled();
+  });
+
+  it("uses only current-response Jobs as description observations", () => {
+    const saved = {
+      status: "saved" as const,
+      jobRef: RETAINED_JOB.jobRef,
+      description: RETAINED_JOB.description
+    };
+    const harness = createHarness(saved);
+
+    const observedJobs = Object.freeze([OBSERVED_JOB]);
+    harness.apply(observedJobs);
+
+    expect(harness.reconcileObservation).not.toHaveBeenCalled();
+    const cancellationCall = harness.reconcileListObservation.mock.calls[0];
+    expect(cancellationCall?.[0]).toBe(SCOPE);
+    expect(cancellationCall?.[1]).toBe(observedJobs);
+    expect(cancellationCall?.[2]).toBe(true);
+  });
+
+  it("reconciles an exact unconfirmed description candidate", () => {
+    const unconfirmed = {
+      status: "unconfirmed" as const,
+      apiOrigin: SCOPE.apiOrigin,
+      actorRef: SCOPE.principalRef,
+      projectRef: SCOPE.projectRef,
+      jobRef: OBSERVED_JOB.jobRef,
+      description: OBSERVED_JOB.description,
+      message: "Awaiting observation."
+    };
+    const harness = createHarness(unconfirmed);
+
+    harness.apply();
+
+    expect(harness.reconcileObservation.mock.calls[0]?.[0]).toBe(unconfirmed);
+  });
+
+  it.each([
+    { status: "idle" as const },
+    {
+      status: "observed" as const,
+      jobRef: OBSERVED_JOB.jobRef,
+      message: "Observed."
+    },
+    {
+      status: "invalid" as const,
+      jobRef: OBSERVED_JOB.jobRef,
+      attemptedDescription: "Invalid",
+      message: "Invalid."
+    },
+    {
+      status: "preparing" as const,
+      apiOrigin: SCOPE.apiOrigin,
+      actorRef: SCOPE.principalRef,
+      projectRef: SCOPE.projectRef,
+      jobRef: OBSERVED_JOB.jobRef,
+      description: OBSERVED_JOB.description
+    },
+    {
+      status: "running" as const,
+      apiOrigin: SCOPE.apiOrigin,
+      actorRef: SCOPE.principalRef,
+      projectRef: SCOPE.projectRef,
+      jobRef: OBSERVED_JOB.jobRef,
+      description: OBSERVED_JOB.description
+    },
+    {
+      status: "not-tracked" as const,
+      apiOrigin: SCOPE.apiOrigin,
+      actorRef: SCOPE.principalRef,
+      projectRef: SCOPE.projectRef,
+      jobRef: OBSERVED_JOB.jobRef,
+      description: OBSERVED_JOB.description,
+      message: "Not tracked."
+    }
+  ])("does not reconcile a $status description state", (state) => {
+    const harness = createHarness(state);
+
+    harness.apply();
+
+    expect(harness.reconcileObservation).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])(
+    "passes fullRefreshComplete=%s without recomputation",
+    (fullRefreshComplete) => {
+      const harness = createHarness();
+
+      harness.apply([OBSERVED_JOB], fullRefreshComplete);
+
+      expect(harness.reconcileListObservation).toHaveBeenCalledWith(
+        SCOPE,
+        [OBSERVED_JOB],
+        fullRefreshComplete
+      );
+    }
+  );
+});

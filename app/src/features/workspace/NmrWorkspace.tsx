@@ -121,9 +121,12 @@ import {
 } from "./coordinators/execution-attempt-read-coordinator";
 import {
   createJobListReadCoordinator,
-  type JobListReadCoordinatorPorts,
-  type JobListReadSettlement
+  type JobListReadCoordinatorPorts
 } from "./coordinators/job-list-read-coordinator";
+import {
+  createJobListSettlementConsequence,
+  type JobListSettlementConsequencePorts
+} from "./job-list-settlement-consequence";
 import {
   createProjectReadCoordinator,
   type ProjectReadCoordinatorPorts
@@ -980,51 +983,21 @@ export function NmrWorkspace({
     recordPortFailure: jobCreatePortRecordPortFailure,
     recordSettled: jobCreatePortRecordSettled
   } = jobCreateController;
-  function applyJobListReadSettlement({
-    scope,
-    settlement
-  }: JobListReadSettlement): void {
-    // Selection may execute a context transition, so mutation observations
-    // must use the post-selection context before sole-Job selection runs.
-    applyJobDirectorySelection(settlement.selection);
-
-    const currentJobList = readJobList();
-    if (currentJobList.status !== "success") return;
-
-    const freshJobs = settlement.observedJobs;
-    const descriptionUpdate = readJobDescriptionUpdate();
-    if (
-      descriptionUpdate.status === "saved" ||
-      descriptionUpdate.status === "unconfirmed"
-    ) {
-      const freshJob = freshJobs.find(
-        (job) => job.jobRef === descriptionUpdate.jobRef
-      );
-      if (freshJob !== undefined) {
-        jobDescriptionUpdateController.reconcileObservation(
-          descriptionUpdate,
-          {
-            apiOrigin: scope.apiOrigin,
-            actorRef: scope.principalRef,
-            projectRef: scope.projectRef,
-            jobRef: freshJob.jobRef
-          },
-          freshJob.description
-        );
-      }
+  const jobListSettlementConsequence = createJobListSettlementConsequence({
+    readJobList,
+    readJobDescriptionUpdate,
+    applySelectionChange: applyJobDirectorySelection,
+    descriptionUpdateController: {
+      reconcileObservation: jobDescriptionUpdateController.reconcileObservation
+    },
+    cancellationController: {
+      reconcileListObservation:
+        jobCancellationController.reconcileListObservation
+    },
+    jobDirectoryController: {
+      selectSoleCompleteJob: jobDirectoryController.selectSoleCompleteJob
     }
-
-    jobCancellationController.reconcileListObservation(
-      scope,
-      freshJobs,
-      settlement.fullRefreshComplete
-    );
-
-    const soleSelection = jobDirectoryController.selectSoleCompleteJob();
-    if (soleSelection !== undefined) {
-      applyJobDirectorySelection(soleSelection);
-    }
-  }
+  } satisfies JobListSettlementConsequencePorts);
 
   const jobCreateCoordinator = createJobCreateCoordinator({
     controller: {
@@ -1174,7 +1147,7 @@ export function NmrWorkspace({
     readCredential: () => readCredentialSession().credential,
     readApiClient: () => apiClientRef.current,
     credentialIsUsable: credentialCanSign,
-    applyJobListSettlement: applyJobListReadSettlement
+    applyJobListSettlement: jobListSettlementConsequence.apply
   } satisfies JobListReadCoordinatorPorts);
   const projectReadCoordinator = createProjectReadCoordinator({
     controller: {
