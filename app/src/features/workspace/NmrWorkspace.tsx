@@ -11,7 +11,6 @@ import {
 } from "../../auth/client-signing-credential";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import { createApiClient } from "../../api/client";
-import { ANALYSIS_PROVIDER_LIST_MAX_ITEMS } from "../../api/contract";
 import {
   jobCancellationHasTabLocalRecovery,
   jobCancellationLocksCredential,
@@ -59,9 +58,6 @@ import type { JobRef } from "../../api/job-ref";
 import type { ProjectRef } from "../../api/project-ref";
 import type { ProviderRef } from "../../api/provider-ref";
 import type { JobReadSuccess } from "../../api/job-read";
-import {
-  buildAnalysisProviderListUrl
-} from "../../api/analysis-provider-list";
 import type { ApiRuntimeConfig } from "../../config/runtime-config";
 import {
   WorkspaceProjection,
@@ -93,10 +89,6 @@ import {
   type JobCreateStartBlockReason
 } from "./job-create-panel-model";
 import { useJobCreateController } from "./use-job-create-controller";
-import {
-  analysisProviderPageTarget,
-  type AnalysisProviderReadTarget
-} from "./analysis-provider-discovery-state";
 import { useAnalysisKindController } from "./use-analysis-kind-controller";
 import { useAnalysisProviderController } from "./use-analysis-provider-controller";
 import {
@@ -139,7 +131,6 @@ import {
   type DirectoryDiscoveryReadCoordinatorPorts
 } from "./coordinators/directory-discovery-read-coordinator";
 import { useExecutionAttemptController } from "./use-execution-attempt-controller";
-import { refreshTarget } from "./page-target";
 import {
   admittedJobRequestScope,
   jobSelectionTarget,
@@ -225,14 +216,6 @@ import {
   createAuthenticationVerificationCoordinator,
   type AuthenticationVerificationCoordinatorPorts
 } from "./coordinators/authentication-verification-coordinator";
-import { discoveryFailureFromResult } from "./discovery-failure";
-import {
-  developerSnapshotFromReadUpdate
-} from "./developer-request-evidence";
-import {
-  bodylessRequestRenderSecrets,
-  paginationRenderSecrets
-} from "./developer-request-secrets";
 import type { WorkspacePorts } from "./workspace-ports";
 
 type NmrWorkspaceProps = {
@@ -402,17 +385,6 @@ export function NmrWorkspace({
   const readJobCreate = () => jobCreateController.read().workflow;
   function readSelectedAnalysisKindRef() {
     return jobCreateDraft(readJobCreate()).analysisKindRef;
-  }
-  function readCurrentAnalysisProviderScope() {
-    const projectScope = readCurrentProjectScope();
-    if (projectScope === undefined) return undefined;
-    const selectedAnalysisKindRef = readSelectedAnalysisKindRef();
-    if (selectedAnalysisKindRef === null) return undefined;
-    const selected = analysisKindController.selectionTarget(
-      projectScope,
-      selectedAnalysisKindRef
-    );
-    return admittedAnalysisProviderRequestScope(projectScope, selected);
   }
   function signedMutationLocksCredential(): boolean {
     return jobCreateLocksCredential(readJobCreate()) ||
@@ -608,20 +580,6 @@ export function NmrWorkspace({
     if (target !== undefined) applyAnalysisKindRef(target.selection);
   }
 
-  function refreshAnalysisProviders() {
-    const scope = readCurrentAnalysisProviderScope();
-    if (scope !== undefined) {
-      void runAnalysisProviderDiscovery(refreshTarget(scope));
-    }
-  }
-
-  function continueAnalysisProviders() {
-    const target = analysisProviderPageTarget(
-      analysisProviderController.read()
-    );
-    if (target !== undefined) void runAnalysisProviderDiscovery(target);
-  }
-
   function updateJobCreateSpecification(
     candidate: JobCreateUserEditCandidate,
     specification: string
@@ -711,93 +669,6 @@ export function NmrWorkspace({
     const current = readCredentialSession().credential;
     if (current === null || credentialChangeIsLocked()) return;
     void credentialPersistence.remember(current);
-  }
-
-  async function runAnalysisProviderDiscovery(
-    target: AnalysisProviderReadTarget
-  ) {
-    const { credential: currentCredential } = readCredentialSession();
-    const scope = readCurrentAnalysisProviderScope();
-    if (
-      scope === undefined ||
-      !credentialCanSign(currentCredential, apiClientRef.current.origin)
-    ) return;
-    const attempt = analysisProviderController.beginRead(scope, target);
-    if (attempt === undefined) return;
-    const cursor = attempt.running.loadingCursor;
-    const request = signedRequests.begin("analysis-provider-list");
-    const renderSecrets = bodylessRequestRenderSecrets(
-      currentCredential.credentialId,
-      paginationRenderSecrets(
-        [scope.projectRef, scope.analysisKindRef],
-        cursor
-      )
-    );
-    await signedRequests.executeRead({
-      request,
-      renderSecrets,
-      ownsRequest: () => analysisProviderController.ownsRead(
-        attempt,
-        readCurrentAnalysisProviderScope()
-      ),
-      prepare: () => {
-        const url = buildAnalysisProviderListUrl(apiClientRef.current, {
-          projectRef: scope.projectRef,
-          analysisKindRef: scope.analysisKindRef,
-          limit: ANALYSIS_PROVIDER_LIST_MAX_ITEMS,
-          ...(cursor === undefined ? {} : { cursor })
-        });
-        return signedRequestPreparer.get({
-          credential: currentCredential,
-          url,
-          expectedApiOrigin: scope.apiOrigin
-        });
-      },
-      invoke: (signedRequest, signal) => ports.runAnalysisProviderList({
-        signedRequest,
-        expectedApiOrigin: scope.apiOrigin,
-        signal
-      }),
-      sensitiveQueryNames: ["project_ref", "analysis_kind_ref"],
-      accept: (result, evidenceSecrets) => {
-        const currentScope = readCurrentAnalysisProviderScope();
-        const update = analysisProviderController.completeRead(
-          attempt,
-          currentScope,
-          result.status === "success"
-            ? result
-            : discoveryFailureFromResult(result, evidenceSecrets)
-        );
-        if (update === undefined) {
-          throw new Error(
-            "Analysis-provider settlement lost its active read attempt."
-          );
-        }
-        return developerSnapshotFromReadUpdate(
-          result,
-          update.rejection,
-          evidenceSecrets
-        );
-      },
-      fail: (phase) => {
-        const currentScope = readCurrentAnalysisProviderScope();
-        const update = analysisProviderController.completeRead(
-          attempt,
-          currentScope,
-          {
-            status: "invalid",
-            message: phase === "preparation"
-              ? "Analysis providers could not be signed."
-              : "Analysis providers could not be loaded."
-          }
-        );
-        if (update === undefined) {
-          throw new Error(
-            "Analysis-provider failure lost its active read attempt."
-          );
-        }
-      }
-    });
   }
 
   async function updateSelectedJobDescription(
@@ -1414,15 +1285,26 @@ export function NmrWorkspace({
         completeRead: analysisKindController.completeRead,
         selectionTarget: analysisKindController.selectionTarget
       },
+      analysisProviderController: {
+        beginRead: analysisProviderController.beginRead,
+        ownsRead: analysisProviderController.ownsRead,
+        completeRead: analysisProviderController.completeRead
+      },
       analysisKindRequests: {
         begin: () => signedRequests.begin("analysis-kind-list"),
+        executeRead: (options) => signedRequests.executeRead(options)
+      },
+      analysisProviderRequests: {
+        begin: () => signedRequests.begin("analysis-provider-list"),
         executeRead: (options) => signedRequests.executeRead(options)
       },
       signedRequestPreparer: {
         sign: (input) => signedRequestPreparer.get(input)
       },
       runAnalysisKindList: ports.runAnalysisKindList,
+      runAnalysisProviderList: ports.runAnalysisProviderList,
       readAnalysisKindDiscovery: analysisKindController.read,
+      readAnalysisProviderDiscovery: analysisProviderController.read,
       readCurrentProjectScope,
       readSelectedAnalysisKindRef,
       readCredential: () => readCredentialSession().credential,
@@ -1685,8 +1567,8 @@ export function NmrWorkspace({
       selectAnalysisKind: selectAnalysisKindRef
     },
     analysisProvider: {
-      refresh: refreshAnalysisProviders,
-      continue: continueAnalysisProviders
+      refresh: directoryDiscoveryReadCoordinator.analysisProviders.refresh,
+      continue: directoryDiscoveryReadCoordinator.analysisProviders.continue
     },
     jobList: {
       refresh: jobListReadCoordinator.refresh,
