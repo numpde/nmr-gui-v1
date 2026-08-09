@@ -1,0 +1,399 @@
+Residual NmrWorkspace shell ownership audit
+===========================================
+
+Audited repository HEAD:
+1e255de6f813d26db18ab0716323df07a0ae7222
+
+Audited file:
+app/src/features/workspace/NmrWorkspace.tsx
+
+Purpose:
+Decision record and implementation queue.
+
+Normative authority:
+Production types, behavior tests, and standard repository checks remain
+authoritative. This map records the ownership decision at the audited HEAD.
+
+
+1. Scope and mechanical inventory
+---------------------------------
+
+This audit classifies semantic ownership. It does not infer ownership from a
+receiver's spelling, line count, or the current yellow assertion. A temporary
+TypeScript AST inspection test ran only in the maintained architecture-sunset
+Docker Node lane and was deleted before this note was written.
+
+Counts use these definitions:
+
+* async-function count: function-like AST nodes carrying the async modifier.
+* await count: AwaitExpression nodes.
+* try count: TryStatement nodes.
+* call count: CallExpression nodes satisfying the stated resolved-owner
+  classification.
+* effect count: useEffect/useLayoutEffect CallExpression nodes, not statements
+  within their callbacks.
+* semantic entry point: the smallest stable enclosing named function, named
+  coordinator construction, React effect callback, SigningPanel action,
+  WorkspaceProjectionCommands property, or context-executor callback.
+
+Binding resolution covered destructured and renamed controller methods,
+captured runtime/controller closures, method references passed into Ports,
+inline projection callbacks, and the concrete coordinator factory object in
+which each deferred closure is defined.
+
+Mechanical totals:
+
+  async functions                                      3 nodes / 3 entries
+  await expressions                                    2 nodes / 2 entries
+  try statements                                       0 nodes / 0 entries
+  all resolved calls in NmrWorkspace                 360 nodes
+  direct controller read/query calls                  33 nodes / 31 entries
+  direct controller mutation/consequence calls        32 nodes / 30 entries
+  shell command-time signed-request calls              11 nodes / 10 entries
+  signed-request unmount cleanup                        1 node / 1 entry
+  deferred signed-request-runtime adapter calls        43 nodes / 43 entries
+  deferred signed-request-preparer adapter calls       12 nodes / 12 entries
+  deferred controller-query adapter calls               2 nodes / 2 entries
+  React effects                                         5 nodes / 5 entries
+    semantic reconciliation/context effects             2
+    browser/runtime attachment effects                  2
+    runtime unmount cleanup                              1
+  cross-feature Job consequence functions               4
+  yellow violation entries                            137
+
+The 57 yellow-governed deferred capability-adapter calls are defined during
+composition but execute later under coordinator control. They are not shell
+request campaigns. The 11 command-time request calls execute directly inside
+ten shell commands and are a different ownership class.
+
+The three async functions are forgetCredential, updateSelectedJobDescription,
+and readSelectedJobProviderSelection. The last contains no await and is only a
+pass-through wrapper. The five effects attach and detach credential-import
+capabilities, reconcile stopped cancellation state, execute an API-origin
+context transition, and cancel signed requests on unmount.
+
+
+2. Ownership map
+----------------
+
+| Row ID | Responsibility cluster | Semantic entry points | Authorities touched | Current owner | Verdict | Target owner | Invariants | Existing proof |
+| ------ | ---------------------- | --------------------- | ------------------- | ------------- | ------- | ------------ | ---------- | -------------- |
+| SHELL-COMPOSITION | Construction, current readers, narrow Ports, snapshots, commands, rendering | controller/hook/runtime construction; readCredentialSession; readCurrent*Scope; all create*Coordinator factories; workspaceProjectionSnapshot; workspaceProjectionCommands; render | hooks and controller method references; signedRequests and signedRequestPreparer through deferred closures | NmrWorkspace | STAY | NmrWorkspace.tsx | Construction is inert; adapters grant exact capabilities; reads project current published state; no request lifecycle executes during composition | nmr-workspace-strict-mode.test.tsx “keeps speculative capabilities inert”; coordinator-ports-contracts.test.ts; workspace-architecture.test.ts |
+| CREDENTIAL-AUTHORITY | Restore, remember, session-only retention, Forget, and forgotten-credential UI consequences | credentialPersistence.onRestore; rememberCurrentCredential; signingPanel.actions.onKeepSessionOnly; forgetCredential | credential persistence; credential session; context transition; credential-import runtime; SigningPanel focus/file state | NmrWorkspace | NEW NARROW OWNER | credential-authority-runtime.ts | Durable deletion precedes in-memory removal; stale cross-tab Forget is inert; context invalidation and focus/file consequences follow the accepted exact credential change | nmr-workspace-storage.test.tsx “forgets durable and in-memory credential authority together”, “does not let a stale Forget remove another tab's newer credential”, “keeps a remembered credential loaded when durable deletion fails” |
+| REACT-LIFECYCLE | React adaptation for dedicated runtimes and API-origin transition | useLayoutEffect@468; useLayoutEffect@471; useLayoutEffect@526; useEffect@533 | credential-import runtime attach/detach; apiClientRef; context executor; signed-request runtime cleanup | NmrWorkspace | STAY | NmrWorkspace.tsx | Constructors remain inert; committed render owns attach/detach; origin transition executes once per changed origin; unmount cancels all requests | nmr-workspace-strict-mode.test.tsx; nmr-workspace.test.tsx “invalidates an in-flight Job-create lease when a new API origin commits”, “aborts a pending job-create after unmount” |
+| SELECTION-COMMANDS | Manual Project, AnalysisKind, and retained-Job selection plus declared transitions | projectSelectionChangeAllowed; selectDiscoveredProjectRef; applyProjectDirectorySelection; selectAnalysisKindRef; applyAnalysisKindRef; selectRetainedJobRef; applyJobDirectorySelection | directory controllers; pure lock queries; context-transition planner/executor | NmrWorkspace | STAY | NmrWorkspace.tsx | Current scope and exact directory evidence admit one controller command; the declared context transition owns invalidation; no transport lifecycle is introduced | workspace-context-transition-executor.test.ts; project-directory-controller.test.ts “selects raw refs from one current directory snapshot”; nmr-workspace.test.tsx stale-selection cases |
+| JOB-CREATE-COMMANDS | Draft edits, start-new, submit admission, preparation cancellation, stop-waiting, retry, and open-committed | updateJobCreateDescription; updateJobCreateSpecification; startNewJobSubmission; submitJobCreate; cancelJobCreatePreparation; stopWaitingForJobSubmission; retrySameJobSubmission; openCommittedJob | job-create controller and coordinator; request cancellation; identity allocation; current credential/Project/AnalysisKind authority | NmrWorkspace | EXTEND EXISTING OWNER | coordinators/job-create-coordinator.ts | Exact candidate admission precedes cancellation/mutation; identity rotation remains atomic; no uncertainty is invented before handoff; retry/open retain exact provenance | job-create-coordinator.test.ts; nmr-workspace.test.tsx “opens a newly created Job only after an authoritative Job read”, “does not submit while authoritative Project scope is refreshing” |
+| DESCRIPTION-COMMANDS | Description admission/update, recovery commands, cancellation, and returned Job merge | updateSelectedJobDescription; stopTrackingDescriptionUpdate; cancelDescriptionUpdatePreparation; resumeTrackingDescriptionUpdate; discardDescriptionUpdateRecovery | description coordinator/controller; request cancellation; selected Job and credential authority; Job-directory consequence | NmrWorkspace | EXTEND EXISTING OWNER | coordinators/job-description-update-coordinator.ts | Exact selected/update candidates; preparation cancellation creates no uncertainty; only verified success yields a snapshot consequence; stale recovery commands are inert | job-description-update-coordinator.test.ts; nmr-workspace.test.tsx “permits only the same description retry”, “rejects a detached description discard after tracking resumes” |
+| PROVIDER-SELECTION-COMMANDS | Read, edit, draft replacement, preview, cancel, and confirm | readSelectedJobProviderSelection; beginSelectedJobProviderSelectionEdit; setSelectedJobProviderSelectionDraft; previewSelectedJobProviderSelection; cancelSelectedJobProviderSelectionEdit; confirmSelectedJobProviderSelection; projection toggle/clear | provider-selection coordinator/controller | NmrWorkspace | EXTEND EXISTING OWNER | coordinators/job-provider-selection-coordinator.ts | Read remains explicit; exact preview admits confirmation; draft edits are exact-state transitions; async pass-through wrapper disappears | job-provider-selection-coordinator.test.ts; nmr-workspace.test.tsx “replaces the provider set only after an explicit preview and confirmation” |
+| CANCELLATION-COMMANDS | Begin, dismiss, confirm/retry, preparation cancellation, stop waiting, recovery pause/accept/resume/discard | beginJobCancellation; keepSelectedJob; confirmJobCancellation; retryJobCancellation; cancelJobCancellationPreparation; stopWaitingForJobCancellation; stopTrackingJobCancellation; acceptObservedJobCancellation; resumeTrackingJobCancellation; workspaceProjectionCommands.cancellation.discard | cancellation coordinator/controller; request cancellation; live context/list observations | NmrWorkspace | EXTEND EXISTING OWNER | coordinators/job-cancellation-coordinator.ts | Exact candidate identity; cancellation before local stopped/cancelled settlement; no pre-handoff uncertainty; recovery retains original Job/principal; stale commands remain inert | job-cancellation-coordinator.test.ts; job-cancellation-controller.test.ts; nmr-workspace.test.tsx cancellation recovery and stop-waiting cases |
+| JOB-CONSEQUENCES | Apply committed-create, cancellation, list settlement, and directory-selection consequences | applyCommittedJobSelection; applyJobCancellationConsequence; applyJobListReadSettlement; applyJobDirectorySelection | Job directory; context executor; description/cancellation observation; signed job-list cancellation | NmrWorkspace | NEW NARROW OWNER | job-directory-consequence-executor.ts | Selection transition precedes mutation observation; only current-response Jobs reconcile description; cancellation receives exact fullRefreshComplete; sole selection runs last; stale consequences are inert | job-list-read-coordinator.test.ts; job-directory-controller.test.ts; nmr-workspace.test.tsx “settles an overlapping Job refresh when cancellation commits”, created-Job conflict cases |
+| RECONCILIATION-EFFECT | Effect-driven stopped-cancellation reconciliation | useEffect@519 | cancellation controller; current cancellation context; Job list | NmrWorkspace | NEW NARROW OWNER | use-job-cancellation-reconciliation.ts | Reconcile only committed React state; no render-time mutation; stale/cross-origin list evidence cannot resolve recovery; Strict Mode does not duplicate publication | nmr-workspace.test.tsx “resolves recovery when tracking stops during a pending Job refresh”, “does not reconcile cancellation evidence from another API origin”; use-job-cancellation-controller.test.tsx |
+| PURE-ADMISSION-AND-PROJECTION | Pure lock, admission, target, retry, observation, and render projections | signedMutationLocksCredential; credentialSigningReadiness; jobCreateStartAdmission; jobDescriptionUpdateStartAdmission; jobDescriptionUpdateTarget; cancellation target/canPrepare/retryBlock/currentObservation; provider itemsForScope | immutable workflow/controller queries only | NmrWorkspace | STAY | NmrWorkspace.tsx | No mutation or acquisition; render and command use the same current facts; controller queries remain authoritative rather than mirrored | signing-panel-model.test.ts; job-create-panel-model.test.ts; job-cancellation-controller.test.ts; analysis-provider-controller.test.ts |
+
+No row is DEFER. The map distinguishes direct execution from method references
+and deferred closures. A method reference in a narrow Ports object grants an
+existing owner a capability; it does not execute that capability.
+
+
+3. Yellow violation ledger
+--------------------------
+
+The current yellow assertion emits 137 AST-node violations. Every violation
+below is assigned exactly once. “call” records the checker-resolved owner and
+operation; async and await are their literal AST kinds.
+
+| Violation ID | AST kind | Semantic entry point | Source location | Row ID |
+| ------------ | -------- | -------------------- | --------------- | ------ |
+| Y001 | call controller.read | readCredentialSession | 275 | SHELL-COMPOSITION |
+| Y002 | call controller.importIsOpen | readCredentialImportOpen | 278 | SHELL-COMPOSITION |
+| Y003 | call controller.read | readProjectDiscovery | 293 | SHELL-COMPOSITION |
+| Y004 | call controller.read | readProjectSelection | 302 | SHELL-COMPOSITION |
+| Y005 | call controller.requestScope | readCurrentCredentialScope | 305 | SHELL-COMPOSITION |
+| Y006 | call controller.read | readJobList | 325 | SHELL-COMPOSITION |
+| Y007 | call controller.read | readSelectedJobState | 326 | SHELL-COMPOSITION |
+| Y008 | call controller.read | readJobProviderSelection | 336 | SHELL-COMPOSITION |
+| Y009 | call controller.read | readJobCreate | 385 | SHELL-COMPOSITION |
+| Y010 | call controller.read | signedMutationLocksCredential | 391 | PURE-ADMISSION-AND-PROJECTION |
+| Y011 | call controller.read | signedMutationLocksCredential | 392 | PURE-ADMISSION-AND-PROJECTION |
+| Y012 | call signedRequests.cancel | authenticationVerificationCoordinator.signedRequests.cancelCurrent | 419 | SHELL-COMPOSITION |
+| Y013 | call signedRequests.begin | authenticationVerificationCoordinator.signedRequests.begin | 420 | SHELL-COMPOSITION |
+| Y014 | call controller.installRestoredCredential | credentialPersistence.onRestore | 442 | CREDENTIAL-AUTHORITY |
+| Y015 | call controller.reconcileStopped | useEffect@519 | 520 | RECONCILIATION-EFFECT |
+| Y016 | call signedRequests.cancelAll | useEffect@533 | 535 | REACT-LIFECYCLE |
+| Y017 | call controller.read | projectSelectionChangeAllowed | 542 | SELECTION-COMMANDS |
+| Y018 | call controller.read | projectSelectionChangeAllowed | 543 | SELECTION-COMMANDS |
+| Y019 | call controller.selectRef | selectDiscoveredProjectRef | 565 | SELECTION-COMMANDS |
+| Y020 | call controller.selectionTarget | selectAnalysisKindRef | 579 | SELECTION-COMMANDS |
+| Y021 | call signedRequests.cancel | updateJobCreateSpecification | 590 | JOB-CREATE-COMMANDS |
+| Y022 | call controller.editUserDraft | updateJobCreateSpecification | 591 | JOB-CREATE-COMMANDS |
+| Y023 | call signedRequests.cancel | updateJobCreateDescription | 605 | JOB-CREATE-COMMANDS |
+| Y024 | call controller.editUserDraft | updateJobCreateDescription | 606 | JOB-CREATE-COMMANDS |
+| Y025 | call signedRequests.cancel | startNewJobSubmission | 615 | JOB-CREATE-COMMANDS |
+| Y026 | call signedRequests.cancel | startNewJobSubmission | 616 | JOB-CREATE-COMMANDS |
+| Y027 | call controller.startNew | startNewJobSubmission | 617 | JOB-CREATE-COMMANDS |
+| Y028 | async function | forgetCredential | 655 | CREDENTIAL-AUTHORITY |
+| Y029 | call controller.read | forgetCredential | 657 | CREDENTIAL-AUTHORITY |
+| Y030 | await | forgetCredential | 661 | CREDENTIAL-AUTHORITY |
+| Y031 | call controller.forgetCredential | forgetCredential | 662 | CREDENTIAL-AUTHORITY |
+| Y032 | async function | updateSelectedJobDescription | 674 | DESCRIPTION-COMMANDS |
+| Y033 | call controller.read | updateSelectedJobDescription | 681 | DESCRIPTION-COMMANDS |
+| Y034 | await | updateSelectedJobDescription | 699 | DESCRIPTION-COMMANDS |
+| Y035 | call controller.mergeJobSnapshot | updateSelectedJobDescription | 710 | DESCRIPTION-COMMANDS |
+| Y036 | call controller.stopTracking | stopTrackingDescriptionUpdate | 718 | DESCRIPTION-COMMANDS |
+| Y037 | call controller.read | cancelDescriptionUpdatePreparation | 724 | DESCRIPTION-COMMANDS |
+| Y038 | call signedRequests.cancel | cancelDescriptionUpdatePreparation | 725 | DESCRIPTION-COMMANDS |
+| Y039 | call controller.cancelPreparation | cancelDescriptionUpdatePreparation | 726 | DESCRIPTION-COMMANDS |
+| Y040 | call controller.resumeTracking | resumeTrackingDescriptionUpdate | 733 | DESCRIPTION-COMMANDS |
+| Y041 | call controller.discardRecovery | discardDescriptionUpdateRecovery | 739 | DESCRIPTION-COMMANDS |
+| Y042 | call signedRequests.cancel | applyCommittedJobSelection | 763 | JOB-CONSEQUENCES |
+| Y043 | call controller.selectCandidate | applyCommittedJobSelection | 765 | JOB-CONSEQUENCES |
+| Y044 | call controller.read | selectRetainedJobRef | 774 | SELECTION-COMMANDS |
+| Y045 | call controller.selectFromListRef | selectRetainedJobRef | 777 | SELECTION-COMMANDS |
+| Y046 | async function | readSelectedJobProviderSelection | 781 | PROVIDER-SELECTION-COMMANDS |
+| Y047 | call controller.beginEdit | beginSelectedJobProviderSelectionEdit | 788 | PROVIDER-SELECTION-COMMANDS |
+| Y048 | call controller.replaceDraft | setSelectedJobProviderSelectionDraft | 795 | PROVIDER-SELECTION-COMMANDS |
+| Y049 | call controller.previewDraft | previewSelectedJobProviderSelection | 799 | PROVIDER-SELECTION-COMMANDS |
+| Y050 | call controller.cancelEdit | cancelSelectedJobProviderSelectionEdit | 805 | PROVIDER-SELECTION-COMMANDS |
+| Y051 | call controller.begin | beginJobCancellation | 813 | CANCELLATION-COMMANDS |
+| Y052 | call controller.dismissConfirmation | keepSelectedJob | 821 | CANCELLATION-COMMANDS |
+| Y053 | call signedRequests.cancel | applyJobCancellationConsequence | 849 | JOB-CONSEQUENCES |
+| Y054 | call controller.mergeJobSnapshot | applyJobCancellationConsequence | 852 | JOB-CONSEQUENCES |
+| Y055 | call controller.read | cancelJobCancellationPreparation | 861 | CANCELLATION-COMMANDS |
+| Y056 | call signedRequests.cancel | cancelJobCancellationPreparation | 863 | CANCELLATION-COMMANDS |
+| Y057 | call controller.cancelPreparation | cancelJobCancellationPreparation | 864 | CANCELLATION-COMMANDS |
+| Y058 | call controller.read | stopWaitingForJobCancellation | 874 | CANCELLATION-COMMANDS |
+| Y059 | call signedRequests.cancel | stopWaitingForJobCancellation | 876 | CANCELLATION-COMMANDS |
+| Y060 | call controller.stopWaiting | stopWaitingForJobCancellation | 877 | CANCELLATION-COMMANDS |
+| Y061 | call controller.read | stopTrackingJobCancellation | 887 | CANCELLATION-COMMANDS |
+| Y062 | call controller.stopTracking | stopTrackingJobCancellation | 889 | CANCELLATION-COMMANDS |
+| Y063 | call controller.acceptObservedCancellation | acceptObservedJobCancellation | 896 | CANCELLATION-COMMANDS |
+| Y064 | call controller.resumeTracking | resumeTrackingJobCancellation | 908 | CANCELLATION-COMMANDS |
+| Y065 | call controller.selectionTarget | submitJobCreate | 926 | JOB-CREATE-COMMANDS |
+| Y066 | call signedRequests.cancel | cancelJobCreatePreparation | 963 | JOB-CREATE-COMMANDS |
+| Y067 | call controller.recordSigningFailure | cancelJobCreatePreparation | 964 | JOB-CREATE-COMMANDS |
+| Y068 | call signedRequests.cancel | stopWaitingForJobSubmission | 974 | JOB-CREATE-COMMANDS |
+| Y069 | call controller.stopWaiting | stopWaitingForJobSubmission | 975 | JOB-CREATE-COMMANDS |
+| Y070 | call controller.target | cancellationTarget | 1024 | PURE-ADMISSION-AND-PROJECTION |
+| Y071 | call controller.canPrepare | cancellationConfirmable | 1027 | PURE-ADMISSION-AND-PROJECTION |
+| Y072 | call controller.retryDecision | jobCreateRetry | 1030 | PURE-ADMISSION-AND-PROJECTION |
+| Y073 | call controller.retryBlock | cancellationRetryBlock | 1035 | PURE-ADMISSION-AND-PROJECTION |
+| Y074 | call controller.currentObservation | cancellationObservation | 1038 | PURE-ADMISSION-AND-PROJECTION |
+| Y075 | call controller.read | applyJobListReadSettlement | 1074 | JOB-CONSEQUENCES |
+| Y076 | call controller.reconcileObservation | applyJobListReadSettlement | 1083 | JOB-CONSEQUENCES |
+| Y077 | call controller.reconcileListObservation | applyJobListReadSettlement | 1096 | JOB-CONSEQUENCES |
+| Y078 | call controller.selectSoleCompleteJob | applyJobListReadSettlement | 1102 | JOB-CONSEQUENCES |
+| Y079 | call signedRequests.begin | jobCreateCoordinator.signedRequests.begin | 1121 | SHELL-COMPOSITION |
+| Y080 | call signedRequests.isCurrent | jobCreateCoordinator.signedRequests.isCurrent | 1122 | SHELL-COMPOSITION |
+| Y081 | call signedRequests.release | jobCreateCoordinator.signedRequests.release | 1123 | SHELL-COMPOSITION |
+| Y082 | call signedRequests.publishHandoff | jobCreateCoordinator.signedRequests.publishHandoff | 1125 | SHELL-COMPOSITION |
+| Y083 | call signedRequests.publishSettlement | jobCreateCoordinator.signedRequests.publishSettlement | 1127 | SHELL-COMPOSITION |
+| Y084 | call signedRequests.begin | jobCreateCoordinator.readRequests.begin | 1130 | SHELL-COMPOSITION |
+| Y085 | call signedRequests.executeRead | jobCreateCoordinator.readRequests.executeRead | 1131 | SHELL-COMPOSITION |
+| Y086 | call signedRequestPreparer.json | jobCreateCoordinator.signedRequestPreparer.sign | 1134 | SHELL-COMPOSITION |
+| Y087 | call signedRequestPreparer.get | jobCreateCoordinator.readRequestPreparer.sign | 1143 | SHELL-COMPOSITION |
+| Y088 | call controller.selectionTarget | jobCreateCoordinator.analysisKindIsAdmitted | 1160 | SHELL-COMPOSITION |
+| Y089 | call signedRequests.begin | selectedJobReadCoordinator.signedRequests.begin | 1173 | SHELL-COMPOSITION |
+| Y090 | call signedRequests.executeRead | selectedJobReadCoordinator.signedRequests.executeRead | 1174 | SHELL-COMPOSITION |
+| Y091 | call signedRequestPreparer.get | selectedJobReadCoordinator.signedRequestPreparer.sign | 1177 | SHELL-COMPOSITION |
+| Y092 | call signedRequests.begin | analysisResultReadCoordinator.listRequests.begin | 1197 | SHELL-COMPOSITION |
+| Y093 | call signedRequests.executeRead | analysisResultReadCoordinator.listRequests.executeRead | 1198 | SHELL-COMPOSITION |
+| Y094 | call signedRequests.cancel | analysisResultReadCoordinator.resultRequests.cancelCurrent | 1201 | SHELL-COMPOSITION |
+| Y095 | call signedRequests.begin | analysisResultReadCoordinator.resultRequests.begin | 1202 | SHELL-COMPOSITION |
+| Y096 | call signedRequests.executeRead | analysisResultReadCoordinator.resultRequests.executeRead | 1203 | SHELL-COMPOSITION |
+| Y097 | call signedRequestPreparer.get | analysisResultReadCoordinator.signedRequestPreparer.sign | 1206 | SHELL-COMPOSITION |
+| Y098 | call signedRequests.begin | executionAttemptReadCoordinator.requests.begin | 1224 | SHELL-COMPOSITION |
+| Y099 | call signedRequests.executeRead | executionAttemptReadCoordinator.requests.executeRead | 1225 | SHELL-COMPOSITION |
+| Y100 | call signedRequestPreparer.get | executionAttemptReadCoordinator.signedRequestPreparer.sign | 1228 | SHELL-COMPOSITION |
+| Y101 | call signedRequests.begin | jobListReadCoordinator.requests.begin | 1243 | SHELL-COMPOSITION |
+| Y102 | call signedRequests.executeRead | jobListReadCoordinator.requests.executeRead | 1244 | SHELL-COMPOSITION |
+| Y103 | call signedRequestPreparer.get | jobListReadCoordinator.signedRequestPreparer.sign | 1247 | SHELL-COMPOSITION |
+| Y104 | call signedRequests.begin | projectReadCoordinator.requests.begin | 1265 | SHELL-COMPOSITION |
+| Y105 | call signedRequests.executeRead | projectReadCoordinator.requests.executeRead | 1266 | SHELL-COMPOSITION |
+| Y106 | call signedRequestPreparer.get | projectReadCoordinator.signedRequestPreparer.sign | 1269 | SHELL-COMPOSITION |
+| Y107 | call controller.read | projectReadCoordinator.readProjectDiscovery | 1272 | SHELL-COMPOSITION |
+| Y108 | call signedRequests.begin | directoryDiscoveryReadCoordinator.analysisKindRequests.begin | 1294 | SHELL-COMPOSITION |
+| Y109 | call signedRequests.executeRead | directoryDiscoveryReadCoordinator.analysisKindRequests.executeRead | 1295 | SHELL-COMPOSITION |
+| Y110 | call signedRequests.begin | directoryDiscoveryReadCoordinator.analysisProviderRequests.begin | 1298 | SHELL-COMPOSITION |
+| Y111 | call signedRequests.executeRead | directoryDiscoveryReadCoordinator.analysisProviderRequests.executeRead | 1299 | SHELL-COMPOSITION |
+| Y112 | call signedRequestPreparer.get | directoryDiscoveryReadCoordinator.signedRequestPreparer.sign | 1302 | SHELL-COMPOSITION |
+| Y113 | call signedRequests.begin | jobDescriptionUpdateCoordinator.signedRequests.begin | 1331 | SHELL-COMPOSITION |
+| Y114 | call signedRequests.isCurrent | jobDescriptionUpdateCoordinator.signedRequests.isCurrent | 1332 | SHELL-COMPOSITION |
+| Y115 | call signedRequests.release | jobDescriptionUpdateCoordinator.signedRequests.release | 1333 | SHELL-COMPOSITION |
+| Y116 | call signedRequests.publishHandoff | jobDescriptionUpdateCoordinator.signedRequests.publishHandoff | 1335 | SHELL-COMPOSITION |
+| Y117 | call signedRequests.publishSettlement | jobDescriptionUpdateCoordinator.signedRequests.publishSettlement | 1337 | SHELL-COMPOSITION |
+| Y118 | call signedRequestPreparer.json | jobDescriptionUpdateCoordinator.signedRequestPreparer.sign | 1340 | SHELL-COMPOSITION |
+| Y119 | call signedRequests.begin | jobCancellationCoordinator.signedRequests.begin | 1376 | SHELL-COMPOSITION |
+| Y120 | call signedRequests.isCurrent | jobCancellationCoordinator.signedRequests.isCurrent | 1377 | SHELL-COMPOSITION |
+| Y121 | call signedRequests.release | jobCancellationCoordinator.signedRequests.release | 1378 | SHELL-COMPOSITION |
+| Y122 | call signedRequests.publishHandoff | jobCancellationCoordinator.signedRequests.publishHandoff | 1380 | SHELL-COMPOSITION |
+| Y123 | call signedRequests.publishSettlement | jobCancellationCoordinator.signedRequests.publishSettlement | 1382 | SHELL-COMPOSITION |
+| Y124 | call signedRequestPreparer.put | jobCancellationCoordinator.signedRequestPreparer.sign | 1385 | SHELL-COMPOSITION |
+| Y125 | call signedRequests.begin | jobProviderSelectionCoordinator.signedRequests.beginRead | 1412 | SHELL-COMPOSITION |
+| Y126 | call signedRequests.executeRead | jobProviderSelectionCoordinator.signedRequests.executeRead | 1413 | SHELL-COMPOSITION |
+| Y127 | call signedRequests.begin | jobProviderSelectionCoordinator.signedRequests.beginUpdate | 1415 | SHELL-COMPOSITION |
+| Y128 | call signedRequests.isCurrent | jobProviderSelectionCoordinator.signedRequests.isCurrentUpdate | 1416 | SHELL-COMPOSITION |
+| Y129 | call signedRequests.release | jobProviderSelectionCoordinator.signedRequests.releaseUpdate | 1417 | SHELL-COMPOSITION |
+| Y130 | call signedRequests.publishHandoff | jobProviderSelectionCoordinator.signedRequests.publishUpdateHandoff | 1419 | SHELL-COMPOSITION |
+| Y131 | call signedRequests.publishSettlement | jobProviderSelectionCoordinator.signedRequests.publishUpdateSettlement | 1421 | SHELL-COMPOSITION |
+| Y132 | call signedRequestPreparer.get | jobProviderSelectionCoordinator.signedRequestPreparer.signRead | 1424 | SHELL-COMPOSITION |
+| Y133 | call signedRequestPreparer.json | jobProviderSelectionCoordinator.signedRequestPreparer.signUpdate | 1425 | SHELL-COMPOSITION |
+| Y134 | call controller.selectionTarget | currentAnalysisKindSelection | 1453 | PURE-ADMISSION-AND-PROJECTION |
+| Y135 | call controller.itemsForScope | provider available-items projection | 1551 | PURE-ADMISSION-AND-PROJECTION |
+| Y136 | call controller.discardRecovery | workspaceProjectionCommands.cancellation.discard | 1606 | CANCELLATION-COMMANDS |
+| Y137 | call controller.read | signingPanel.actions.onKeepSessionOnly | 1641 | CREDENTIAL-AUTHORITY |
+
+Completeness:
+
+  yellow AST-node count                              137
+  sum assigned to ownership rows                    137
+  unassigned yellow violations                        0
+  multiply assigned yellow violations                 0
+
+Assignment totals are SHELL-COMPOSITION 66,
+PURE-ADMISSION-AND-PROJECTION 9, CREDENTIAL-AUTHORITY 6,
+REACT-LIFECYCLE 1, RECONCILIATION-EFFECT 1, SELECTION-COMMANDS 6,
+JOB-CREATE-COMMANDS 12, DESCRIPTION-COMMANDS 10,
+PROVIDER-SELECTION-COMMANDS 5, CANCELLATION-COMMANDS 13, and
+JOB-CONSEQUENCES 8.
+
+
+4. Durable NmrWorkspace contract
+--------------------------------
+
+Allowed in the shell, subject to behavioral and structural evidence:
+
+1. Construct hooks, controllers, runtimes, coordinators, and the request
+   preparer without executing their deferred capabilities.
+2. Project exact controller methods and deferred closures into narrow Ports.
+3. Read current controller state for scope derivation and render projection.
+4. Assemble WorkspaceProjection snapshots and command surfaces and render UI.
+5. Adapt committed React lifecycle to dedicated runtime attach/detach/cleanup.
+6. Execute one exact synchronous controller selection followed by one declared
+   context-transition consequence when no extra sequencing authority is added.
+
+Prohibited in the shell:
+
+7. Await, settle, or otherwise own an asynchronous workflow lifecycle.
+8. Allocate, sign, hand off, publish evidence for, release, or command-cancel a
+   transport request as part of a shell-owned feature command.
+9. Invoke API runners, construct API URLs/bodies, or construct developer
+   evidence.
+10. Own multi-stage same-feature mutation campaigns, hide semantic recovery in
+    React effects, or retain a stable independently testable cross-feature
+    consequence order.
+
+
+5. Current yellow-rule assessment
+---------------------------------
+
+* await/async prohibition: retain unchanged. It directly detects shell-owned
+  asynchronous lifecycle boundaries; the async-without-await provider wrapper
+  should be deleted rather than exempted.
+* try/catch prohibition: retain, but describe it as shell-owned lifecycle
+  interception. There are currently zero TryStatement nodes.
+* API-runner prohibition: retain unchanged.
+* request-builder prohibition: retain unchanged for URL/body construction.
+* developer-evidence prohibition: retain unchanged.
+* FileReader/beforeunload prohibition: retain as a dedicated-boundary rule;
+  neither capability is currently present in NmrWorkspace.
+* blanket controller-call prohibition: remove. Replace it with AST rules for
+  controller mutations inside async functions, semantic effects, and
+  multi-stage command-time sequences. Permit read-only queries, narrow method
+  references, and one exact selection plus a declared context transition.
+* blanket signedRequests-call prohibition: narrow to command-time transport
+  calls and semantic effects. Permit deferred capability adapters and the
+  component-unmount cancelAll cleanup adapter.
+* signed-request-preparer prohibition: remove the blanket form. Permit
+  createSignedRequestPreparer in the composition root and exact deferred
+  signing closures passed to coordinators; prohibit shell-command invocation
+  and request preparation outside an owner-bound adapter.
+
+The replacement checker should classify the stable enclosing semantic entry
+point and whether a closure is supplied to an existing owner. It should not
+make the identifier text “Controller” an architectural failure by itself.
+
+
+6. Ordered implementation queue
+-------------------------------
+
+This is the next queue, not a promise to execute every non-STAY row at once.
+Every item is supported by a final non-STAY verdict. DEFER and rejected rows
+contribute no queue items.
+
+1. Extract stopped-cancellation reconciliation.
+   Objective: remove semantic reconciliation from the React effect while
+   retaining React lifecycle adaptation.
+   Current owner: NmrWorkspace useEffect@519.
+   Destination owner: use-job-cancellation-reconciliation.ts.
+   Why inevitable: the effect combines current cross-feature observations with
+   a semantic controller transition and is not mere attachment/cleanup.
+   Key risk: duplicate Strict Mode publication or stale cross-origin evidence.
+   Exit: NmrWorkspace contains no reconcileStopped call; focused tests prove
+   current-only reconciliation and inert stale effects.
+
+2. Close Job-cancellation command ownership.
+   Objective: move cancel/stop/recovery sequences behind the existing exact
+   cancellation command surface.
+   Current owner: NmrWorkspace cancellation command functions.
+   Destination owner: coordinators/job-cancellation-coordinator.ts.
+   Why inevitable: request cancellation plus exact controller mutation is one
+   same-feature campaign.
+   Key risk: manufacturing uncertainty or accepting a stale recovery anchor.
+   Exit: no command-time job-cancellation signedRequests calls or cancellation
+   controller mutations remain in NmrWorkspace.
+
+3. Extract Job-directory consequence ordering.
+   Objective: own committed-create, cancellation, list-settlement, and
+   directory-selection consequence order at one Job-directory boundary.
+   Current owner: four apply* functions in NmrWorkspace.
+   Destination owner: job-directory-consequence-executor.ts.
+   Why inevitable: the order is stable, cross-feature, independently testable,
+   and already shared by three accepted Job-observation sources.
+   Key risk: reconciling mutation evidence before selected-Job transition or
+   treating retained older-page Jobs as fresh observations.
+   Exit: all four consequence entry points delegate to one narrow executor and
+   ordering tests move to that owner.
+
+4. Extract credential authority sequencing.
+   Objective: own restore/remember/session-only/Forget acceptance and accepted
+   credential-change consequences without moving file-import parsing.
+   Current owner: NmrWorkspace credential callbacks.
+   Destination owner: credential-authority-runtime.ts.
+   Why inevitable: durable persistence, in-memory authority, context
+   invalidation, and forgotten-credential UI effects form one commit order.
+   Key risk: claiming Forget before durable deletion or deleting a newer
+   cross-tab credential.
+   Exit: NmrWorkspace contains no async credential lifecycle; storage tests
+   retain exact stale, failure, and focus behavior.
+
+The JOB-CREATE-COMMANDS, DESCRIPTION-COMMANDS, and
+PROVIDER-SELECTION-COMMANDS non-STAY decisions remain binding map outcomes but
+are deliberately outside this first four-package queue. Re-audit after the
+four exits above before ordering those already named owner extensions.
+Speculative packages excluded from the queue: pure-admission extraction,
+manual-selection wrappers, a generic workspace command owner, and final shell
+closure by indirection.
+
+
+7. Explicitly rejected work
+---------------------------
+
+Do not create a generic workspace command coordinator, generic controller
+facade, dependency-injection container, controller registry, or mega-hook. Do
+not move read-only queries merely to remove controller spelling. Do not wrap
+each synchronous controller method. Do not move coordinator construction out
+of NmrWorkspace. Do not split the component by line count. Do not make yellow
+green through aliases, helper indirection, or a source-string exception.
+
+No pure-policy package is justified solely by the local placement of
+jobCreateStartAdmission or jobDescriptionUpdateStartAdmission. Their pure,
+side-effect-free use is allowed until an owning coordinator extension has a
+real need to consume the same rule.
+
+Strong exit condition for this audit:
+
+  every residual shell effect has one stable row ID;
+  every yellow violation maps to exactly one row ID;
+  every queued package follows a non-STAY verdict; and
+  the replacement shell rule distinguishes semantic effect ownership from
+  legitimate composition wiring.
