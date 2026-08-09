@@ -54,6 +54,7 @@ export const appFiles = allFiles(APP_SOURCE_ROOT).filter(isTypeScriptSource);
 export type OwnedCall = Readonly<{
   line: number;
   name: string;
+  node: ts.CallExpression;
   owner: string;
   ownerExpression: string | null;
 }>;
@@ -128,9 +129,19 @@ function expressionAlias(
   }
   if (ts.isCallExpression(expression)) {
     const invoked = expressionAlias(expression.expression, aliases, source);
+    const firstArgument = expression.arguments[0];
+    if (
+      invoked?.name === "useMemo" &&
+      firstArgument !== undefined &&
+      (ts.isArrowFunction(firstArgument) || ts.isFunctionExpression(firstArgument)) &&
+      ts.isCallExpression(firstArgument.body)
+    ) {
+      return expressionAlias(firstArgument.body, aliases, source);
+    }
     if (
       invoked !== null &&
       (invoked.name === "useSignedRequestRuntime" ||
+        invoked.name === "useCredentialPersistence" ||
         invoked.name === "createSignedRequestPreparer" ||
         /^use[A-Z].*Controller$/.test(invoked.name) ||
         /^create[A-Z].*Coordinator$/.test(invoked.name))
@@ -166,6 +177,21 @@ function registerBindingAliases(
   }
 }
 
+function clearBindingAliases(
+  name: ts.BindingName,
+  aliases: Map<string, CallAlias>
+): void {
+  if (ts.isIdentifier(name)) {
+    aliases.delete(name.text);
+    return;
+  }
+  for (const element of name.elements) {
+    if (!ts.isOmittedExpression(element)) {
+      clearBindingAliases(element.name, aliases);
+    }
+  }
+}
+
 function createsAliasScope(node: ts.Node): boolean {
   return (
     ts.isBlock(node) ||
@@ -185,9 +211,102 @@ function createsAliasScope(node: ts.Node): boolean {
   );
 }
 
-function collectCallOwnership(files: readonly string[]): OwnedCall[] {
+function collectSourceCallOwnership(
+  owner: string,
+  source: ts.SourceFile,
+  imported: Map<string, CallAlias>,
+  line: (node: ts.Node) => number
+): OwnedCall[] {
   const calls: OwnedCall[] = [];
-  for (const file of files) {
+  const visit = (
+    node: ts.Node,
+    inheritedAliases: Map<string, CallAlias>
+  ): void => {
+    const aliases = node !== source && createsAliasScope(node)
+      ? new Map(inheritedAliases)
+      : inheritedAliases;
+    if (ts.isVariableDeclaration(node)) {
+      clearBindingAliases(node.name, aliases);
+      if (node.initializer !== undefined) {
+        const sourceAlias = expressionAlias(node.initializer, aliases, source);
+        const destructuredOwner = sourceAlias === null
+          ? node.initializer.getText(source)
+          : sourceAlias.ownerExpression ?? sourceAlias.name;
+        registerBindingAliases(
+          node.name,
+          sourceAlias,
+          destructuredOwner,
+          aliases
+        );
+      }
+    } else if (ts.isParameter(node)) {
+      clearBindingAliases(node.name, aliases);
+      if (ts.isObjectBindingPattern(node.name)) {
+        registerBindingAliases(node.name, null, null, aliases);
+      }
+    } else if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isIdentifier(node.left)
+    ) {
+      const assigned = expressionAlias(node.right, aliases, source);
+      if (assigned !== null) aliases.set(node.left.text, assigned);
+    }
+    if (ts.isCallExpression(node)) {
+      const call = expressionAlias(node.expression, aliases, source);
+      if (call !== null) {
+        calls.push({
+          line: line(node),
+          name: call.name,
+          node,
+          owner,
+          ownerExpression: call.ownerExpression
+        });
+      }
+    }
+    ts.forEachChild(node, (child) => visit(child, aliases));
+  };
+  visit(source, imported);
+  return calls;
+}
+
+function sourceImportedAliases(source: ts.SourceFile): Map<string, CallAlias> {
+  const aliases = new Map<string, CallAlias>();
+  for (const statement of source.statements) {
+    if (!ts.isImportDeclaration(statement)) continue;
+    const clause = statement.importClause;
+    if (clause === undefined || clause.isTypeOnly) continue;
+    if (clause.name !== undefined) {
+      aliases.set(clause.name.text, {
+        name: "default",
+        ownerExpression: null
+      });
+    }
+    const bindings = clause.namedBindings;
+    if (bindings === undefined || ts.isNamespaceImport(bindings)) continue;
+    for (const element of bindings.elements) {
+      if (!element.isTypeOnly) {
+        aliases.set(element.name.text, {
+          name: element.propertyName?.text ?? element.name.text,
+          ownerExpression: null
+        });
+      }
+    }
+  }
+  return aliases;
+}
+
+export function callOwnershipFromSource(source: ts.SourceFile): OwnedCall[] {
+  return collectSourceCallOwnership(
+    source.fileName,
+    source,
+    sourceImportedAliases(source),
+    (node) => source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1
+  );
+}
+
+function collectCallOwnership(files: readonly string[]): OwnedCall[] {
+  return files.flatMap((file) => {
     const sourceInspector = file.startsWith(`${WORKSPACE_ROOT}${sep}`)
       ? inspector
       : appInspector;
@@ -200,50 +319,13 @@ function collectCallOwnership(files: readonly string[]): OwnedCall[] {
         ]
       )
     );
-    const visit = (
-      node: ts.Node,
-      inheritedAliases: Map<string, CallAlias>
-    ): void => {
-      const aliases = node !== source && createsAliasScope(node)
-        ? new Map(inheritedAliases)
-        : inheritedAliases;
-      if (ts.isVariableDeclaration(node) && node.initializer !== undefined) {
-        const sourceAlias = expressionAlias(node.initializer, aliases, source);
-        const destructuredOwner = sourceAlias === null
-          ? node.initializer.getText(source)
-          : sourceAlias.ownerExpression ?? sourceAlias.name;
-        registerBindingAliases(
-          node.name,
-          sourceAlias,
-          destructuredOwner,
-          aliases
-        );
-      } else if (ts.isParameter(node) && ts.isObjectBindingPattern(node.name)) {
-        registerBindingAliases(node.name, null, null, aliases);
-      } else if (
-        ts.isBinaryExpression(node) &&
-        node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-        ts.isIdentifier(node.left)
-      ) {
-        const assigned = expressionAlias(node.right, aliases, source);
-        if (assigned !== null) aliases.set(node.left.text, assigned);
-      }
-      if (ts.isCallExpression(node)) {
-        const call = expressionAlias(node.expression, aliases, source);
-        if (call !== null) {
-          calls.push({
-            line: sourceInspector.line(file, node),
-            name: call.name,
-            owner: file,
-            ownerExpression: call.ownerExpression
-          });
-        }
-      }
-      ts.forEachChild(node, (child) => visit(child, aliases));
-    };
-    visit(source, imported);
-  }
-  return calls;
+    return collectSourceCallOwnership(
+      file,
+      source,
+      imported,
+      (node) => sourceInspector.line(file, node)
+    );
+  });
 }
 
 let completeAppCallOwnershipCache: OwnedCall[] | undefined;

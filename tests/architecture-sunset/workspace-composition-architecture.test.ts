@@ -3,19 +3,19 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import * as ts from "typescript";
 import { describe, it } from "vitest";
 
 import {
-  NMR_WORKSPACE,
   WORKSPACE_ROOT,
-  addNodeViolation,
   allCallOwnership,
   expectNoViolations,
   inspector,
-  isAsyncFunction,
   runnerInventory
 } from "./workspace-architecture-support";
+import {
+  formatWorkspaceShellViolation,
+  workspaceShellViolations
+} from "./workspace-shell-violations";
 
 const requiredOrchestrationOwners = Object.freeze([
   "coordinators/authentication-verification-coordinator.ts",
@@ -70,95 +70,13 @@ const expectedRunnerOwners: Readonly<Record<string, readonly string[]>> =
     runProjectList: ["coordinators/project-read-coordinator.ts"]
   });
 
-const forbiddenShellOwners = new Set([
-  "signedRequests",
-  "useSignedRequestRuntime",
-  "signedRequestPreparer",
-  "createSignedRequestPreparer"
-]);
-
 describe("workspace future composition architecture", () => {
   it("sunset: NmrWorkspace is a synchronous composition shell", () => {
-    const violations: string[] = [];
-    const runners = new Set(runnerInventory());
-    const source = inspector.tree(NMR_WORKSPACE);
-    const visit = (node: ts.Node): void => {
-      if (ts.isAwaitExpression(node)) {
-        addNodeViolation(violations, NMR_WORKSPACE, node, "contains await");
-      }
-      if (isAsyncFunction(node)) {
-        addNodeViolation(
-          violations,
-          NMR_WORKSPACE,
-          node,
-          "contains an async function"
-        );
-      }
-      if (ts.isTryStatement(node)) {
-        addNodeViolation(
-          violations,
-          NMR_WORKSPACE,
-          node,
-          "owns a try/catch request lifecycle"
-        );
-      }
-      if (
-        ts.isIdentifier(node) &&
-        (node.text === "FileReader" || node.text === "BeforeUnloadEvent")
-      ) {
-        addNodeViolation(
-          violations,
-          NMR_WORKSPACE,
-          node,
-          `owns ${node.text}`
-        );
-      }
-      if (ts.isStringLiteral(node) && node.text === "beforeunload") {
-        addNodeViolation(
-          violations,
-          NMR_WORKSPACE,
-          node,
-          "owns beforeunload"
-        );
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(source);
-
-    for (const call of allCallOwnership([NMR_WORKSPACE])) {
-      if (runners.has(call.name)) {
-        violations.push(
-          `NmrWorkspace.tsx:${call.line} calls API runner ${call.name}`
-        );
-      }
-      if (
-        (call.ownerExpression !== null &&
-          forbiddenShellOwners.has(call.ownerExpression)) ||
-        (call.ownerExpression !== null &&
-          /Controller/.test(call.ownerExpression))
-      ) {
-        violations.push(
-          `NmrWorkspace.tsx:${call.line} invokes ${
-            call.ownerExpression
-          }.${call.name}`
-        );
-      }
-      if (/^build[A-Z].*(?:Url|Body)$/.test(call.name)) {
-        violations.push(
-          `NmrWorkspace.tsx:${call.line} constructs an API request via ${call.name}`
-        );
-      }
-      if (
-        call.name === "developerRequestSnapshot" ||
-        call.name === "freezeDeveloperSnapshot" ||
-        /^developerSnapshot/.test(call.name)
-      ) {
-        violations.push(
-          `NmrWorkspace.tsx:${call.line} constructs developer evidence via ${call.name}`
-        );
-      }
-    }
-    expectNoViolations(violations);
+    expectNoViolations(
+      workspaceShellViolations().map((violation) =>
+        formatWorkspaceShellViolation(violation)
+      )
+    );
   });
 
   it("sunset: required workspace orchestration owners exist", () => {
