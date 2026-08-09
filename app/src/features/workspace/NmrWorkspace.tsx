@@ -11,10 +11,7 @@ import {
 } from "../../auth/client-signing-credential";
 import type { AnalysisKindRef } from "../../api/analysis-kind-ref";
 import { createApiClient } from "../../api/client";
-import {
-  ANALYSIS_KIND_LIST_MAX_ITEMS,
-  ANALYSIS_PROVIDER_LIST_MAX_ITEMS
-} from "../../api/contract";
+import { ANALYSIS_PROVIDER_LIST_MAX_ITEMS } from "../../api/contract";
 import {
   jobCancellationHasTabLocalRecovery,
   jobCancellationLocksCredential,
@@ -63,9 +60,6 @@ import type { ProjectRef } from "../../api/project-ref";
 import type { ProviderRef } from "../../api/provider-ref";
 import type { JobReadSuccess } from "../../api/job-read";
 import {
-  buildAnalysisKindListUrl
-} from "../../api/analysis-kind-list";
-import {
   buildAnalysisProviderListUrl
 } from "../../api/analysis-provider-list";
 import type { ApiRuntimeConfig } from "../../config/runtime-config";
@@ -99,10 +93,6 @@ import {
   type JobCreateStartBlockReason
 } from "./job-create-panel-model";
 import { useJobCreateController } from "./use-job-create-controller";
-import {
-  analysisKindPageTarget,
-  type AnalysisKindReadTarget
-} from "./analysis-kind-discovery-state";
 import {
   analysisProviderPageTarget,
   type AnalysisProviderReadTarget
@@ -144,6 +134,10 @@ import {
   createProjectReadCoordinator,
   type ProjectReadCoordinatorPorts
 } from "./coordinators/project-read-coordinator";
+import {
+  createDirectoryDiscoveryReadCoordinator,
+  type DirectoryDiscoveryReadCoordinatorPorts
+} from "./coordinators/directory-discovery-read-coordinator";
 import { useExecutionAttemptController } from "./use-execution-attempt-controller";
 import { refreshTarget } from "./page-target";
 import {
@@ -237,7 +231,6 @@ import {
 } from "./developer-request-evidence";
 import {
   bodylessRequestRenderSecrets,
-  jobListRenderSecrets,
   paginationRenderSecrets
 } from "./developer-request-secrets";
 import type { WorkspacePorts } from "./workspace-ports";
@@ -540,9 +533,8 @@ export function NmrWorkspace({
       }
     },
     followUps: {
-      refreshAnalysisKinds: (scope) => {
-        void runAnalysisKindDiscovery(refreshTarget(scope));
-      },
+      refreshAnalysisKinds: (scope) =>
+        directoryDiscoveryReadCoordinator.analysisKinds.refreshForScope(scope),
       refreshJobs: (scope) => jobListReadCoordinator.refreshForScope(scope),
       readSelectedJobDetails: (candidate) =>
         selectedJobReadCoordinator.readExact(candidate),
@@ -614,20 +606,6 @@ export function NmrWorkspace({
     if (scope === undefined) return;
     const target = analysisKindController.selectionTarget(scope, analysisKindRef);
     if (target !== undefined) applyAnalysisKindRef(target.selection);
-  }
-
-  function refreshAnalysisKinds() {
-    if (!jobCreateCanEdit(readJobCreate())) return;
-    const scope = readCurrentProjectScope();
-    if (scope !== undefined) {
-      void runAnalysisKindDiscovery(refreshTarget(scope));
-    }
-  }
-
-  function continueAnalysisKinds() {
-    if (!jobCreateCanEdit(readJobCreate())) return;
-    const target = analysisKindPageTarget(analysisKindController.read());
-    if (target !== undefined) void runAnalysisKindDiscovery(target);
   }
 
   function refreshAnalysisProviders() {
@@ -733,108 +711,6 @@ export function NmrWorkspace({
     const current = readCredentialSession().credential;
     if (current === null || credentialChangeIsLocked()) return;
     void credentialPersistence.remember(current);
-  }
-
-  async function runAnalysisKindDiscovery(target: AnalysisKindReadTarget) {
-    const { credential: currentCredential } = readCredentialSession();
-    const scope = readCurrentProjectScope();
-    if (scope === undefined) return;
-    if (
-      !credentialCanSign(currentCredential, apiClientRef.current.origin)
-    ) {
-      return;
-    }
-    const attempt = analysisKindController.beginRead(scope, target);
-    if (attempt === undefined) return;
-    const cursor = attempt.running.loadingCursor;
-    const request = signedRequests.begin("analysis-kind-list");
-    const renderSecrets = bodylessRequestRenderSecrets(
-      currentCredential.credentialId,
-      paginationRenderSecrets(
-        jobListRenderSecrets(scope.projectRef),
-        cursor
-      )
-    );
-    await signedRequests.executeRead({
-      request,
-      renderSecrets,
-      ownsRequest: () => analysisKindController.ownsRead(
-        attempt,
-        readCurrentProjectScope()
-      ),
-      prepare: () => {
-        const url = buildAnalysisKindListUrl(apiClientRef.current, {
-          projectRef: scope.projectRef,
-          limit: ANALYSIS_KIND_LIST_MAX_ITEMS,
-          ...(cursor === undefined ? {} : { cursor })
-        });
-        return signedRequestPreparer.get({
-          credential: currentCredential,
-          url,
-          expectedApiOrigin: scope.apiOrigin
-        });
-      },
-      invoke: (signedRequest, signal) => ports.runAnalysisKindList({
-        signedRequest,
-        expectedApiOrigin: scope.apiOrigin,
-        signal
-      }),
-      sensitiveQueryNames: ["project_ref"],
-      accept: (result, evidenceSecrets) => {
-        const settlement = analysisKindController.completeRead(
-          attempt,
-          result.status === "success"
-            ? result
-            : discoveryFailureFromResult(result, evidenceSecrets),
-          {
-            currentScope: readCurrentProjectScope(),
-            selectedAnalysisKindRef: readSelectedAnalysisKindRef(),
-            allowSelectionChange: jobCreateCanChangeScope(readJobCreate())
-          }
-        );
-        if (settlement === undefined) {
-          throw new Error(
-            "Analysis-kind settlement lost its active read attempt."
-          );
-        }
-        if (settlement.selectionRecommendation !== null) {
-          applyAnalysisKindRef(
-            settlement.selectionRecommendation.next
-          );
-        }
-        return developerSnapshotFromReadUpdate(
-          result,
-          settlement.rejection,
-          evidenceSecrets
-        );
-      },
-      fail: (phase) => {
-        const settlement = analysisKindController.completeRead(
-          attempt,
-          {
-            status: "invalid",
-            message: phase === "preparation"
-              ? "Analysis kinds could not be signed."
-              : "Analysis kinds could not be loaded."
-          },
-          {
-            currentScope: readCurrentProjectScope(),
-            selectedAnalysisKindRef: readSelectedAnalysisKindRef(),
-            allowSelectionChange: jobCreateCanChangeScope(readJobCreate())
-          }
-        );
-        if (settlement === undefined) {
-          throw new Error(
-            "Analysis-kind failure lost its active read attempt."
-          );
-        }
-        if (settlement.selectionRecommendation !== null) {
-          applyAnalysisKindRef(
-            settlement.selectionRecommendation.next
-          );
-        }
-      }
-    });
   }
 
   async function runAnalysisProviderDiscovery(
@@ -1530,6 +1406,34 @@ export function NmrWorkspace({
     projectSelectionChangeAllowed,
     applyProjectSelection: applyProjectDirectorySelection
   } satisfies ProjectReadCoordinatorPorts);
+  const directoryDiscoveryReadCoordinator =
+    createDirectoryDiscoveryReadCoordinator({
+      analysisKindController: {
+        beginRead: analysisKindController.beginRead,
+        ownsRead: analysisKindController.ownsRead,
+        completeRead: analysisKindController.completeRead,
+        selectionTarget: analysisKindController.selectionTarget
+      },
+      analysisKindRequests: {
+        begin: () => signedRequests.begin("analysis-kind-list"),
+        executeRead: (options) => signedRequests.executeRead(options)
+      },
+      signedRequestPreparer: {
+        sign: (input) => signedRequestPreparer.get(input)
+      },
+      runAnalysisKindList: ports.runAnalysisKindList,
+      readAnalysisKindDiscovery: analysisKindController.read,
+      readCurrentProjectScope,
+      readSelectedAnalysisKindRef,
+      readCredential: () => readCredentialSession().credential,
+      readApiClient: () => apiClientRef.current,
+      credentialIsUsable: credentialCanSign,
+      analysisKindManualReadAllowed: () =>
+        jobCreateCanEdit(readJobCreate()),
+      analysisKindSelectionChangeAllowed: () =>
+        jobCreateCanChangeScope(readJobCreate()),
+      applyAnalysisKindSelection: applyAnalysisKindRef
+    } satisfies DirectoryDiscoveryReadCoordinatorPorts);
   const jobDescriptionUpdateCoordinator = createJobDescriptionUpdateCoordinator({
     controller: {
       read: jobDescriptionUpdateController.read,
@@ -1774,8 +1678,10 @@ export function NmrWorkspace({
       refreshProjects: projectReadCoordinator.refresh,
       continueProjects: projectReadCoordinator.continue,
       selectProject: selectDiscoveredProjectRef,
-      refreshAnalysisKinds,
-      continueAnalysisKinds,
+      refreshAnalysisKinds:
+        directoryDiscoveryReadCoordinator.analysisKinds.refresh,
+      continueAnalysisKinds:
+        directoryDiscoveryReadCoordinator.analysisKinds.continue,
       selectAnalysisKind: selectAnalysisKindRef
     },
     analysisProvider: {
