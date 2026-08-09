@@ -910,20 +910,6 @@ textarea.job-analysis-input {
   font-variant-numeric: tabular-nums;
 }
 
-.smiles-candidate-relations {
-  margin-left: auto;
-  flex: 0 0 auto;
-  color: var(--color-text-soft);
-  font-size: 0.86rem;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  white-space: nowrap;
-}
-
-.smiles-candidate-relations > span {
-  display: block;
-}
-
 .smiles-candidate-unclassified {
   margin-left: auto;
   color: var(--color-text-soft);
@@ -936,16 +922,9 @@ textarea.job-analysis-input {
   gap: 4px;
 }
 
-.smiles-molecule-count,
-.smiles-comparison-legend {
+.smiles-molecule-count {
   color: var(--color-text-soft);
   font-size: 0.82rem;
-}
-
-.smiles-comparison-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 12px;
 }
 
 .molecule-depiction {

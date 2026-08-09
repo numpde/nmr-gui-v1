@@ -4,9 +4,6 @@ import {
   canonicalizeSmiles
 } from "../../../src/features/workspace/result-presentation/smiles-canonicalization";
 import {
-  relateEarlierSmiles
-} from "../../../src/features/workspace/result-presentation/smiles-comparison";
-import {
   admitSmilesForPreparation
 } from "../../../src/features/workspace/result-presentation/smiles-preparation-runtime";
 import {
@@ -88,50 +85,5 @@ describe("SMILES preparation admission", () => {
     )).toThrow(
       `at most ${SMILES_CANDIDATE_OCCURRENCE_LIMIT} candidates`
     );
-  });
-});
-
-describe("earlier SMILES relationships", () => {
-  it("partitions strict and stereoless references without double-reporting", () => {
-    const first = {
-      smiles: "first",
-      formula: "C",
-      withStereo: "a",
-      withoutStereo: "x"
-    } as const;
-    const second = {
-      smiles: "second",
-      formula: "C",
-      withStereo: "b",
-      withoutStereo: "y"
-    } as const;
-    const sameAsFirst = {
-      smiles: "same",
-      formula: "C",
-      withStereo: "a",
-      withoutStereo: "x"
-    } as const;
-    const stereoPeerOfSecond = {
-      smiles: "peer",
-      formula: "C",
-      withStereo: "c",
-      withoutStereo: "y"
-    } as const;
-
-    expect(relateEarlierSmiles([
-      first,
-      second,
-      sameAsFirst,
-      undefined,
-      stereoPeerOfSecond,
-      first
-    ])).toEqual([
-      { sameStructure: [], sameWithoutStereo: [] },
-      { sameStructure: [], sameWithoutStereo: [] },
-      { sameStructure: [1], sameWithoutStereo: [] },
-      { sameStructure: [], sameWithoutStereo: [] },
-      { sameStructure: [], sameWithoutStereo: [2] },
-      { sameStructure: [1, 3], sameWithoutStereo: [] }
-    ]);
   });
 });
