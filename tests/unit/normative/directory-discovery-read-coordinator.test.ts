@@ -4,14 +4,21 @@ import {
   buildAnalysisKindListUrl,
   type AnalysisKindListResult
 } from "../../../src/api/analysis-kind-list";
+import {
+  buildAnalysisProviderListUrl,
+  type AnalysisProviderListResult
+} from "../../../src/api/analysis-provider-list";
 import { createApiClient } from "../../../src/api/client";
 import {
   ANALYSIS_KIND_LIST_MAX_ITEMS,
-  ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID
+  ANALYSIS_KIND_LIST_RESPONSE_SCHEMA_ID,
+  ANALYSIS_PROVIDER_LIST_MAX_ITEMS
 } from "../../../src/api/contract";
 import type { Rfc9421SignedRequest } from "../../../src/auth/rfc9421-signing";
 import { importClientSigningJson } from "../../../src/auth/client-signing-credential";
 import { createAnalysisKindController } from "../../../src/features/workspace/analysis-kind-controller";
+import { createAnalysisProviderController } from "../../../src/features/workspace/analysis-provider-controller";
+import type { AnalysisProviderDiscoveryState } from "../../../src/features/workspace/analysis-provider-discovery-state";
 import {
   createDirectoryDiscoveryReadCoordinator,
   type DirectoryDiscoveryReadCoordinatorPorts
@@ -21,11 +28,15 @@ import type { AnalysisKindDiscoveryState } from "../../../src/features/workspace
 import type { ProjectRequestScope } from "../../../src/features/workspace/project-request-scope";
 import { createSignedRequestRuntime } from "../../../src/features/workspace/signed-request-runtime";
 import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
-import { testAnalysisKindListCursor } from "../helpers/list-cursor-token";
+import {
+  testAnalysisKindListCursor,
+  testAnalysisProviderListCursor
+} from "../helpers/list-cursor-token";
 import {
   analysisKindRef,
   principalRef,
-  projectRef
+  projectRef,
+  providerRef
 } from "../helpers/public-api-refs";
 
 const API_ORIGIN = "https://api.example.test";
@@ -38,6 +49,7 @@ const SCOPE = Object.freeze({
 const KIND = analysisKindRef("one");
 const OTHER_KIND = analysisKindRef("other");
 const CURSOR = testAnalysisKindListCursor("page-two");
+const PROVIDER_CURSOR = testAnalysisProviderListCursor("bmV4dA");
 
 let credential: AdmittedSigningCredential;
 
@@ -50,7 +62,7 @@ beforeAll(async () => {
 });
 
 function successResult(
-  analysisKindRefs = [KIND] as const,
+  analysisKindRefs: readonly (typeof KIND)[] = [KIND],
   nextCursor: typeof CURSOR | null = null
 ): Extract<AnalysisKindListResult, { status: "success" }> {
   return {
@@ -68,12 +80,48 @@ function successResult(
   };
 }
 
-function successState(nextCursor: typeof CURSOR | null): AnalysisKindDiscoveryState {
+function successState(
+  nextCursor: typeof CURSOR | null,
+  analysisKindRefs: readonly (typeof KIND)[] = [KIND]
+): AnalysisKindDiscoveryState {
   return {
     status: "success",
     ...SCOPE,
     httpStatus: 200,
-    analysisKinds: successResult().response.analysisKinds,
+    analysisKinds: successResult(analysisKindRefs).response.analysisKinds,
+    cursorHistory: [],
+    nextCursor
+  };
+}
+
+function providerSuccessResult(
+  nextCursor: typeof PROVIDER_CURSOR | null = null
+): Extract<AnalysisProviderListResult, { status: "success" }> {
+  return {
+    status: "success",
+    httpStatus: 200,
+    response: {
+      providers: [{
+        providerRef: providerRef("provider:one"),
+        displayName: "Provider One",
+        providerDescription: "Provider description",
+        offeringDescription: "Offering description",
+        lastHelloAt: "2026-08-08T09:00:00Z"
+      }],
+      nextCursor
+    }
+  };
+}
+
+function providerSuccessState(
+  nextCursor: typeof PROVIDER_CURSOR | null
+): AnalysisProviderDiscoveryState {
+  return {
+    status: "success",
+    ...SCOPE,
+    analysisKindRef: KIND,
+    httpStatus: 200,
+    providers: providerSuccessResult().response.providers,
     cursorHistory: [],
     nextCursor
   };
@@ -104,6 +152,8 @@ async function waitUntil(
 }
 
 type Runner = DirectoryDiscoveryReadCoordinatorPorts["runAnalysisKindList"];
+type ProviderRunner =
+  DirectoryDiscoveryReadCoordinatorPorts["runAnalysisProviderList"];
 
 type HarnessOptions = Readonly<{
   credential?: AdmittedSigningCredential | null;
@@ -115,11 +165,19 @@ type HarnessOptions = Readonly<{
   selectedAnalysisKindRef?: typeof KIND | null;
   initialState?: AnalysisKindDiscoveryState;
   runner?: Runner;
+  providerInitialState?: AnalysisProviderDiscoveryState;
+  providerRunner?: ProviderRunner;
+  providerAdmissionRejected?: boolean;
+  providerResponseProcessingError?: Error;
   signError?: Error;
 }>;
 
 function createHarness(options: HarnessOptions = {}) {
   const controller = createAnalysisKindController(options.initialState);
+  const providerController = createAnalysisProviderController(
+    options.providerInitialState
+  );
+  const realCompleteProviderRead = providerController.completeRead;
   const runtime = createSignedRequestRuntime();
   const apiClient = createApiClient({
     nmrApiOrigin: options.apiOrigin ?? API_ORIGIN
@@ -149,10 +207,44 @@ function createHarness(options: HarnessOptions = {}) {
     order.push("request");
     return runtime.begin("analysis-kind-list");
   });
+  const beginProviderRead = vi.fn((
+    scope: Parameters<typeof providerController.beginRead>[0],
+    target: Parameters<typeof providerController.beginRead>[1]
+  ) => {
+    order.push("provider-semantic");
+    if (options.providerAdmissionRejected) return undefined;
+    return providerController.beginRead(scope, target);
+  });
+  const beginProviderRequest = vi.fn(() => {
+    order.push("provider-request");
+    return runtime.begin("analysis-provider-list");
+  });
+  let providerCompletionCount = 0;
+  const completeProviderRead = vi.fn((
+    attempt: Parameters<typeof realCompleteProviderRead>[0],
+    currentScope: Parameters<typeof realCompleteProviderRead>[1],
+    result: Parameters<typeof realCompleteProviderRead>[2]
+  ) => {
+    providerCompletionCount += 1;
+    if (
+      options.providerResponseProcessingError !== undefined &&
+      providerCompletionCount === 1
+    ) {
+      throw options.providerResponseProcessingError;
+    }
+    return realCompleteProviderRead(attempt, currentScope, result);
+  });
   const executeRead = vi.fn((
     readOptions: Parameters<
       DirectoryDiscoveryReadCoordinatorPorts[
         "analysisKindRequests"
+      ]["executeRead"]
+    >[0]
+  ) => runtime.executeRead(readOptions));
+  const executeProviderRead = vi.fn((
+    readOptions: Parameters<
+      DirectoryDiscoveryReadCoordinatorPorts[
+        "analysisProviderRequests"
       ]["executeRead"]
     >[0]
   ) => runtime.executeRead(readOptions));
@@ -170,6 +262,10 @@ function createHarness(options: HarnessOptions = {}) {
     request: Parameters<Runner>[0]
   ): Promise<AnalysisKindListResult> =>
     options.runner?.(request) ?? successResult());
+  const runAnalysisProviderList = vi.fn(async (
+    request: Parameters<ProviderRunner>[0]
+  ): Promise<AnalysisProviderListResult> =>
+    options.providerRunner?.(request) ?? providerSuccessResult());
   const applyAnalysisKindSelection = vi.fn(() => {
     outcomeAtSelection = runtime.readHistory()[0]?.snapshot.outcome;
     order.push("selection");
@@ -182,10 +278,21 @@ function createHarness(options: HarnessOptions = {}) {
       completeRead,
       selectionTarget: controller.selectionTarget
     },
+    analysisProviderController: {
+      beginRead: beginProviderRead,
+      ownsRead: providerController.ownsRead,
+      completeRead: completeProviderRead
+    },
     analysisKindRequests: { begin, executeRead },
+    analysisProviderRequests: {
+      begin: beginProviderRequest,
+      executeRead: executeProviderRead
+    },
     signedRequestPreparer: { sign },
     runAnalysisKindList,
+    runAnalysisProviderList,
     readAnalysisKindDiscovery: controller.read,
+    readAnalysisProviderDiscovery: providerController.read,
     readCurrentProjectScope: () => liveScope,
     readSelectedAnalysisKindRef: () => selectedAnalysisKindRef,
     readCredential: () =>
@@ -205,14 +312,20 @@ function createHarness(options: HarnessOptions = {}) {
   return {
     coordinator: createDirectoryDiscoveryReadCoordinator(ports),
     controller,
+    providerController,
     runtime,
     order,
     beginRead,
     completeRead,
     begin,
+    beginProviderRead,
+    beginProviderRequest,
+    completeProviderRead,
     executeRead,
+    executeProviderRead,
     sign,
     runAnalysisKindList,
+    runAnalysisProviderList,
     applyAnalysisKindSelection,
     readOutcomeAtSelection: () => outcomeAtSelection,
     setScope: (scope: ProjectRequestScope | undefined) => {
@@ -230,11 +343,15 @@ describe("Directory discovery read coordinator AnalysisKind commands", () => {
 
     expect(Object.isFrozen(harness.coordinator)).toBe(true);
     expect(Object.isFrozen(harness.coordinator.analysisKinds)).toBe(true);
+    expect(Object.isFrozen(harness.coordinator.analysisProviders)).toBe(true);
     expect(harness.beginRead).not.toHaveBeenCalled();
     expect(harness.begin).not.toHaveBeenCalled();
     expect(harness.executeRead).not.toHaveBeenCalled();
     expect(harness.sign).not.toHaveBeenCalled();
     expect(harness.runAnalysisKindList).not.toHaveBeenCalled();
+    expect(harness.beginProviderRead).not.toHaveBeenCalled();
+    expect(harness.beginProviderRequest).not.toHaveBeenCalled();
+    expect(harness.runAnalysisProviderList).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -562,5 +679,327 @@ describe("Directory discovery read coordinator AnalysisKind commands", () => {
         }
       })
     }));
+  });
+});
+
+describe("Directory discovery read coordinator AnalysisProvider commands", () => {
+  const providerAuthority = {
+    initialState: successState(null),
+    selectedAnalysisKindRef: KIND
+  } as const;
+
+  it.each([
+    ["Project scope is missing", { ...providerAuthority, scope: null }],
+    ["AnalysisKind selection is missing", {
+      ...providerAuthority,
+      selectedAnalysisKindRef: null
+    }],
+    ["AnalysisKind is absent from the current directory", {
+      initialState: successState(null, [OTHER_KIND]),
+      selectedAnalysisKindRef: KIND
+    }],
+    ["credential is missing", { ...providerAuthority, credential: null }],
+    ["API origin has drifted", {
+      ...providerAuthority,
+      apiOrigin: "https://other.example.test"
+    }],
+    ["credential is unusable", { ...providerAuthority, usable: false }]
+  ] as const)("%s is a complete no-op", (_label, options) => {
+    const harness = createHarness(options);
+
+    harness.coordinator.analysisProviders.refresh();
+
+    expect(harness.beginProviderRead).not.toHaveBeenCalled();
+    expect(harness.beginProviderRequest).not.toHaveBeenCalled();
+    expect(harness.executeProviderRead).not.toHaveBeenCalled();
+  });
+
+  it("admits the exact hierarchy before allocation and signs the exact GET", async () => {
+    const harness = createHarness(providerAuthority);
+
+    harness.coordinator.analysisProviders.refresh();
+    await waitUntil(
+      () => harness.providerController.read().status === "success",
+      "AnalysisProvider refresh did not settle."
+    );
+
+    expect(harness.order.slice(0, 2)).toEqual([
+      "provider-semantic",
+      "provider-request"
+    ]);
+    expect(harness.sign).toHaveBeenCalledWith({
+      credential,
+      url: buildAnalysisProviderListUrl(
+        createApiClient({ nmrApiOrigin: API_ORIGIN }),
+        {
+          projectRef: SCOPE.projectRef,
+          analysisKindRef: KIND,
+          limit: ANALYSIS_PROVIDER_LIST_MAX_ITEMS
+        }
+      ),
+      expectedApiOrigin: API_ORIGIN
+    });
+    const readOptions = harness.executeProviderRead.mock.calls[0]![0];
+    expect(readOptions.renderSecrets).toEqual([
+      credential.credentialId,
+      SCOPE.projectRef,
+      KIND
+    ]);
+    expect(readOptions.renderSecrets).not.toContain(providerRef("provider:one"));
+    expect(readOptions.renderSecrets).not.toContain("Provider description");
+    expect(readOptions.sensitiveQueryNames).toEqual([
+      "project_ref",
+      "analysis_kind_ref"
+    ]);
+    const signedRequest = await harness.sign.mock.results[0]!.value;
+    expect(harness.runAnalysisProviderList.mock.calls[0]![0]).toMatchObject({
+      signedRequest,
+      expectedApiOrigin: API_ORIGIN
+    });
+    expect(harness.runAnalysisProviderList.mock.calls[0]![0].signal)
+      .toBeInstanceOf(AbortSignal);
+    expect(harness.runAnalysisProviderList.mock.calls[0]![0].signedRequest)
+      .not.toHaveProperty("body");
+    expect(harness.completeProviderRead.mock.calls[0]![1]).toEqual({
+      ...SCOPE,
+      analysisKindRef: KIND
+    });
+    expect(harness.applyAnalysisKindSelection).not.toHaveBeenCalled();
+  });
+
+  it("allocates nothing when provider semantic admission rejects", () => {
+    const harness = createHarness({
+      ...providerAuthority,
+      providerAdmissionRejected: true
+    });
+
+    harness.coordinator.analysisProviders.refresh();
+
+    expect(harness.beginProviderRead).toHaveBeenCalledTimes(1);
+    expect(harness.beginProviderRequest).not.toHaveBeenCalled();
+    expect(harness.executeProviderRead).not.toHaveBeenCalled();
+  });
+
+  it("captures the provider cursor from the admitted attempt", async () => {
+    const harness = createHarness({
+      ...providerAuthority,
+      providerInitialState: providerSuccessState(PROVIDER_CURSOR)
+    });
+
+    harness.coordinator.analysisProviders.continue();
+    await waitUntil(
+      () => harness.providerController.read().status === "success",
+      "AnalysisProvider continuation did not settle."
+    );
+
+    expect(harness.sign.mock.calls[0]![0].url).toBe(
+      buildAnalysisProviderListUrl(
+        createApiClient({ nmrApiOrigin: API_ORIGIN }),
+        {
+          projectRef: SCOPE.projectRef,
+          analysisKindRef: KIND,
+          limit: ANALYSIS_PROVIDER_LIST_MAX_ITEMS,
+          cursor: PROVIDER_CURSOR
+        }
+      )
+    );
+    expect(harness.executeProviderRead.mock.calls[0]![0].renderSecrets)
+      .toEqual([
+        credential.credentialId,
+        SCOPE.projectRef,
+        KIND,
+        PROVIDER_CURSOR
+      ]);
+  });
+
+  it("does nothing when no provider continuation is published", () => {
+    const harness = createHarness({
+      ...providerAuthority,
+      providerInitialState: providerSuccessState(null)
+    });
+
+    harness.coordinator.analysisProviders.continue();
+
+    expect(harness.beginProviderRead).not.toHaveBeenCalled();
+    expect(harness.beginProviderRequest).not.toHaveBeenCalled();
+  });
+
+  it("retries a failed provider continuation with its retained cursor", async () => {
+    let invocation = 0;
+    const harness = createHarness({
+      ...providerAuthority,
+      providerInitialState: providerSuccessState(PROVIDER_CURSOR),
+      providerRunner: async () => {
+        invocation += 1;
+        return invocation === 1
+          ? { status: "network-error", message: "Provider request failed." }
+          : providerSuccessResult();
+      }
+    });
+
+    harness.coordinator.analysisProviders.continue();
+    await waitUntil(
+      () => harness.providerController.read().status === "network-error",
+      "Failed AnalysisProvider continuation did not settle."
+    );
+    harness.coordinator.analysisProviders.continue();
+    expect(harness.providerController.read()).toMatchObject({
+      status: "running",
+      loadingCursor: PROVIDER_CURSOR,
+      providers: providerSuccessResult().response.providers
+    });
+    await waitUntil(
+      () => harness.providerController.read().status === "success",
+      "Retried AnalysisProvider continuation did not settle."
+    );
+
+    expect(harness.sign).toHaveBeenCalledTimes(2);
+    expect(harness.sign.mock.calls.map(([input]) => input.url)).toEqual([
+      buildAnalysisProviderListUrl(
+        createApiClient({ nmrApiOrigin: API_ORIGIN }),
+        {
+          projectRef: SCOPE.projectRef,
+          analysisKindRef: KIND,
+          limit: ANALYSIS_PROVIDER_LIST_MAX_ITEMS,
+          cursor: PROVIDER_CURSOR
+        }
+      ),
+      buildAnalysisProviderListUrl(
+        createApiClient({ nmrApiOrigin: API_ORIGIN }),
+        {
+          projectRef: SCOPE.projectRef,
+          analysisKindRef: KIND,
+          limit: ANALYSIS_PROVIDER_LIST_MAX_ITEMS,
+          cursor: PROVIDER_CURSOR
+        }
+      )
+    ]);
+  });
+
+  it.each([
+    ["Project", providerSuccessResult()],
+    [
+      "AnalysisKind",
+      { status: "network-error", message: "Private stale failure" } as const
+    ]
+  ] as const)(
+    "%s drift makes provider work stale",
+    async (drift, staleResult) => {
+      const pending = deferred<AnalysisProviderListResult>();
+      const harness = createHarness({
+        initialState: successState(null, [KIND, OTHER_KIND]),
+        selectedAnalysisKindRef: KIND,
+        providerRunner: async () => pending.promise
+      });
+
+      harness.coordinator.analysisProviders.refresh();
+      await waitUntil(
+        () => harness.runAnalysisProviderList.mock.calls.length === 1,
+        "AnalysisProvider runner was not invoked."
+      );
+      if (drift === "Project") {
+        harness.setScope({
+          ...SCOPE,
+          projectRef: projectRef("project:other")
+        });
+      } else {
+        harness.setSelectedAnalysisKindRef(OTHER_KIND);
+      }
+      pending.resolve(staleResult);
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+      expect(harness.providerController.read().status).toBe("running");
+      expect(harness.applyAnalysisKindSelection).not.toHaveBeenCalled();
+    }
+  );
+
+  it("an AnalysisKind directory reset makes provider work stale", async () => {
+    const pending = deferred<AnalysisProviderListResult>();
+    const harness = createHarness({
+      ...providerAuthority,
+      providerRunner: async () => pending.promise
+    });
+
+    harness.coordinator.analysisProviders.refresh();
+    await waitUntil(
+      () => harness.runAnalysisProviderList.mock.calls.length === 1,
+      "AnalysisProvider runner was not invoked."
+    );
+    harness.controller.reset();
+    pending.resolve(providerSuccessResult());
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+    expect(harness.providerController.read().status).toBe("running");
+    expect(harness.applyAnalysisKindSelection).not.toHaveBeenCalled();
+  });
+
+  it("translates returned provider failures with exact scope redaction", async () => {
+    const harness = createHarness({
+      ...providerAuthority,
+      providerRunner: async () => ({
+        status: "problem",
+        httpStatus: 503,
+        problem: {
+          status: 503,
+          title: `Private ${SCOPE.projectRef} ${KIND}`
+        },
+        problemSource: "informative-problem-json"
+      })
+    });
+
+    harness.coordinator.analysisProviders.refresh();
+    await waitUntil(
+      () => harness.providerController.read().status === "problem",
+      "Returned AnalysisProvider failure did not settle."
+    );
+
+    expect(harness.providerController.read()).toMatchObject({
+      status: "problem",
+      title: "Private [redacted] [redacted]"
+    });
+  });
+
+  it.each([
+    [
+      "preparation",
+      { signError: new Error("private provider signing failure") },
+      "Analysis providers could not be signed."
+    ],
+    [
+      "port",
+      {
+        providerRunner: async () => {
+          throw new Error("private provider runner failure");
+        }
+      },
+      "Analysis providers could not be loaded."
+    ],
+    [
+      "response-processing",
+      {
+        providerResponseProcessingError:
+          new Error("private provider processing failure")
+      },
+      "Analysis providers could not be loaded."
+    ]
+  ] as const)("settles provider %s failure safely", async (
+    _phase,
+    options,
+    message
+  ) => {
+    const harness = createHarness({ ...providerAuthority, ...options });
+
+    harness.coordinator.analysisProviders.refresh();
+    await waitUntil(
+      () => harness.providerController.read().status === "invalid",
+      "AnalysisProvider failure did not settle."
+    );
+
+    expect(harness.providerController.read()).toMatchObject({
+      status: "invalid",
+      message
+    });
+    expect(JSON.stringify(harness.providerController.read()))
+      .not.toContain("private provider");
   });
 });
