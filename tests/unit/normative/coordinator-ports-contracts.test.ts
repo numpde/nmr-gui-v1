@@ -7,6 +7,7 @@ import type { JobProviderSelectionCoordinatorPorts } from "../../../src/features
 import type { AuthenticationVerificationCoordinatorPorts } from "../../../src/features/workspace/coordinators/authentication-verification-coordinator";
 import type { JobListReadCoordinatorPorts } from "../../../src/features/workspace/coordinators/job-list-read-coordinator";
 import type { ProjectReadCoordinatorPorts } from "../../../src/features/workspace/coordinators/project-read-coordinator";
+import type { DirectoryDiscoveryReadCoordinatorPorts } from "../../../src/features/workspace/coordinators/directory-discovery-read-coordinator";
 
 type JobCreateRun = ReturnType<JobCreateCoordinatorPorts["signedRequests"]["begin"]>;
 type JobCreateSignedRequest = Awaited<
@@ -51,6 +52,17 @@ type JobListSignedRequest = Awaited<
 type ProjectListRun = ReturnType<ProjectReadCoordinatorPorts["requests"]["begin"]>;
 type ProjectListSignedRequest = Awaited<
   ReturnType<ProjectReadCoordinatorPorts["signedRequestPreparer"]["sign"]>
+>;
+type AnalysisKindListRun = ReturnType<
+  DirectoryDiscoveryReadCoordinatorPorts["analysisKindRequests"]["begin"]
+>;
+type AnalysisProviderListRun = ReturnType<
+  DirectoryDiscoveryReadCoordinatorPorts["analysisProviderRequests"]["begin"]
+>;
+type DirectoryDiscoverySignedRequest = Awaited<
+  ReturnType<
+    DirectoryDiscoveryReadCoordinatorPorts["signedRequestPreparer"]["sign"]
+  >
 >;
 
 function checkJobCreateSignedRequest(request: JobCreateSignedRequest): void {
@@ -293,6 +305,77 @@ function checkProjectListSignedRequest(
   void body;
 }
 
+function checkDirectoryDiscoveryPorts(
+  ports: DirectoryDiscoveryReadCoordinatorPorts
+): void {
+  const analysisKindRun: AnalysisKindListRun =
+    ports.analysisKindRequests.begin();
+  const analysisProviderRun: AnalysisProviderListRun =
+    ports.analysisProviderRequests.begin();
+  const analysisKindOwner: "analysis-kind-list" = analysisKindRun.owner;
+  const analysisProviderOwner: "analysis-provider-list" =
+    analysisProviderRun.owner;
+  void analysisKindOwner;
+  void analysisProviderOwner;
+  void ports.analysisKindRequests.executeRead;
+  void ports.analysisProviderRequests.executeRead;
+  void ports.analysisKindController.beginRead;
+  void ports.analysisKindController.ownsRead;
+  void ports.analysisKindController.completeRead;
+  void ports.analysisKindController.selectionTarget;
+  void ports.analysisProviderController.beginRead;
+  void ports.analysisProviderController.ownsRead;
+  void ports.analysisProviderController.completeRead;
+  void ports.signedRequestPreparer.sign;
+  void checkDirectoryDiscoverySignedRequest;
+
+  // @ts-expect-error AnalysisKind requests cannot select another owner.
+  ports.analysisKindRequests.begin("analysis-provider-list");
+  // @ts-expect-error AnalysisProvider requests cannot select another owner.
+  ports.analysisProviderRequests.begin("analysis-kind-list");
+  // @ts-expect-error Request cancellation remains context-transition authority.
+  ports.analysisKindRequests.cancel;
+  // @ts-expect-error Manual request release remains runtime authority.
+  ports.analysisProviderRequests.release;
+  // @ts-expect-error Evidence publication remains runtime authority.
+  ports.analysisKindRequests.publishSettlement;
+  // @ts-expect-error Request history remains runtime authority.
+  ports.analysisProviderRequests.readHistory;
+  // @ts-expect-error AnalysisKind admission remains composition authority.
+  ports.analysisKindController.admitSelection;
+  // @ts-expect-error Published AnalysisKind state uses the narrow state reader.
+  ports.analysisKindController.read;
+  // @ts-expect-error Controller reset remains context-transition authority.
+  ports.analysisKindController.reset;
+  // @ts-expect-error Controller subscription remains hook authority.
+  ports.analysisKindController.subscribe;
+  // @ts-expect-error Published AnalysisProvider state uses the narrow state reader.
+  ports.analysisProviderController.read;
+  // @ts-expect-error Controller reset remains context-transition authority.
+  ports.analysisProviderController.reset;
+  // @ts-expect-error Controller subscription remains hook authority.
+  ports.analysisProviderController.subscribe;
+  // @ts-expect-error Provider projection remains composition authority.
+  ports.analysisProviderController.itemsForScope;
+  // @ts-expect-error Full Job-create authority is not exposed.
+  ports.jobCreateController;
+  // @ts-expect-error Tab-local mutation recovery is not exposed.
+  ports.armTabLocalRecovery;
+  // @ts-expect-error Signing is bodyless GET only.
+  ports.signedRequestPreparer.json;
+  // @ts-expect-error Signing cannot select bodyless PUT.
+  ports.signedRequestPreparer.put;
+}
+
+function checkDirectoryDiscoverySignedRequest(
+  request: DirectoryDiscoverySignedRequest
+): void {
+  const method: "GET" = request.method;
+  const body: undefined = request.body;
+  void method;
+  void body;
+}
+
 void checkJobCreatePorts;
 void checkJobDescriptionUpdatePorts;
 void checkJobCancellationPorts;
@@ -300,6 +383,7 @@ void checkJobProviderSelectionPorts;
 void checkAuthenticationVerificationPorts;
 void checkJobListPorts;
 void checkProjectReadPorts;
+void checkDirectoryDiscoveryPorts;
 
 describe("coordinator Ports contracts", () => {
   it("keeps the compile-time capability checks in the unit lane", () => {

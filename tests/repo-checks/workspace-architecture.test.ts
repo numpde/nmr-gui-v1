@@ -28,6 +28,7 @@ const requiredOrchestrationModules = [
   `${coordinatorRoot}/execution-attempt-read-coordinator.ts`,
   `${coordinatorRoot}/job-list-read-coordinator.ts`,
   `${coordinatorRoot}/project-read-coordinator.ts`,
+  `${coordinatorRoot}/directory-discovery-read-coordinator.ts`,
   `${coordinatorRoot}/selected-job-read-coordinator.ts`
 ] as const;
 
@@ -638,8 +639,33 @@ const coordinatorPortsContracts = [
     factory: "createProjectReadCoordinator",
     controller: "ProjectDirectoryController",
     requestMembers: ["requests"]
+  },
+  {
+    file: `${coordinatorRoot}/directory-discovery-read-coordinator.ts`,
+    ports: "DirectoryDiscoveryReadCoordinatorPorts",
+    factory: "createDirectoryDiscoveryReadCoordinator",
+    controllers: [
+      { member: "analysisKindController", authority: "AnalysisKindController" },
+      {
+        member: "analysisProviderController",
+        authority: "AnalysisProviderController"
+      }
+    ],
+    requestMembers: ["analysisKindRequests", "analysisProviderRequests"]
   }
 ] as const;
+
+type CoordinatorControllerContract = Readonly<{
+  member: string;
+  authority: string;
+}>;
+
+function coordinatorControllerContracts(
+  contract: (typeof coordinatorPortsContracts)[number]
+): readonly CoordinatorControllerContract[] {
+  if ("controllers" in contract) return contract.controllers;
+  return [{ member: "controller", authority: contract.controller }];
+}
 
 function portsTypeDeclaration(
   source: ts.SourceFile,
@@ -681,6 +707,13 @@ function portsMemberType(
     ts.isIdentifier(member.name) &&
     member.name.text === name
   )?.type;
+}
+
+function compactTypeText(
+  type: ts.TypeNode | undefined,
+  source: ts.SourceFile
+): string | undefined {
+  return type?.getText(source).replace(/\s+/g, "");
 }
 
 function importOwners(target: string): string[] {
@@ -1081,8 +1114,12 @@ describe("workspace architecture", () => {
         violations.push(`${contract.file} does not declare ${contract.ports}`);
         continue;
       }
+      const controllerContracts = coordinatorControllerContracts(contract);
+      const controllerAuthorities = new Map<string, string>(
+        controllerContracts.map(({ member, authority }) => [member, authority])
+      );
       for (const member of [
-        "controller",
+        ...controllerContracts.map(({ member }) => member),
         ...contract.requestMembers,
         "signedRequestPreparer"
       ]) {
@@ -1092,7 +1129,12 @@ describe("workspace architecture", () => {
           continue;
         }
         const text = type.getText(source);
-        if (!text.startsWith("Pick<") && text.includes(contract.controller)) {
+        const controllerAuthority = controllerAuthorities.get(member);
+        if (
+          controllerAuthority !== undefined &&
+          !text.startsWith("Pick<") &&
+          text.includes(controllerAuthority)
+        ) {
           violations.push(`${contract.file}:${contract.ports}.${member} exposes a full authority type`);
         }
         if (/^(SignedRequestRuntime|SignedRequestPreparer|Job\w+Controller)\s*[;>]/.test(text)) {
@@ -1286,6 +1328,74 @@ describe("workspace architecture", () => {
       .filter((edge) => edge.target === expected && !edge.typeOnly)
       .map((edge) => edge.from);
     expect(importers).toEqual([nmrWorkspace]);
+  });
+
+  it("assigns hierarchical directory discovery transport to its exact coordinator", () => {
+    const expected =
+      `${coordinatorRoot}/directory-discovery-read-coordinator.ts`;
+    const coordinatorSource = sourceFile(expected);
+    for (const name of [
+      "runAnalysisKindList",
+      "buildAnalysisKindListUrl",
+      "runAnalysisProviderList",
+      "buildAnalysisProviderListUrl"
+    ]) {
+      expect(callExpressionOwnership(new Set([name])).map((call) => call.owner))
+        .toEqual([expected]);
+    }
+
+    const ports = portsTypeDeclaration(
+      coordinatorSource,
+      "DirectoryDiscoveryReadCoordinatorPorts"
+    );
+    const analysisKindRun = portsTypeDeclaration(
+      coordinatorSource,
+      "AnalysisKindListRequestRun"
+    );
+    const analysisProviderRun = portsTypeDeclaration(
+      coordinatorSource,
+      "AnalysisProviderListRequestRun"
+    );
+    expect(ports).toBeDefined();
+    expect(analysisKindRun).toBeDefined();
+    expect(analysisProviderRun).toBeDefined();
+    expect(ts.isTypeAliasDeclaration(analysisKindRun!)).toBe(true);
+    expect(ts.isTypeAliasDeclaration(analysisProviderRun!)).toBe(true);
+    expect(
+      (analysisKindRun as ts.TypeAliasDeclaration).type.getText(
+        coordinatorSource
+      )
+    ).toBe('SignedRequestRun<"analysis-kind-list">');
+    expect(
+      (analysisProviderRun as ts.TypeAliasDeclaration).type.getText(
+        coordinatorSource
+      )
+    ).toBe('SignedRequestRun<"analysis-provider-list">');
+    const analysisKindRequests = compactTypeText(
+      portsMemberType(ports!, "analysisKindRequests"),
+      coordinatorSource
+    );
+    const analysisProviderRequests = compactTypeText(
+      portsMemberType(ports!, "analysisProviderRequests"),
+      coordinatorSource
+    );
+    expect(analysisKindRequests).toContain(
+      "begin:()=>AnalysisKindListRequestRun"
+    );
+    expect(analysisKindRequests).toContain(
+      'SignedReadOptions<"analysis-kind-list",AnalysisKindListResult>'
+    );
+    expect(analysisProviderRequests).toContain(
+      "begin:()=>AnalysisProviderListRequestRun"
+    );
+    expect(analysisProviderRequests).toContain(
+      'SignedReadOptions<"analysis-provider-list",AnalysisProviderListResult>'
+    );
+    expect(
+      portsMemberType(ports!, "signedRequestPreparer")?.getText(
+        coordinatorSource
+      )
+    ).toContain('Rfc9421SignedRequest<"GET", undefined>');
   });
 
   it("centralizes context-transition request-owner plans", () => {
