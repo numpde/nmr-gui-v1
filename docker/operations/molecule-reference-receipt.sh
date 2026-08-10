@@ -5,9 +5,11 @@ mode=${1:?missing_mode}
 receipt=${2:?missing_receipt}
 playwright_image=${3:?missing_playwright_image}
 
-# The lockfile records the installed dependency graph. Package scripts and
-# other package-manifest metadata are not molecule-rendering inputs.
+# The package manifest is retained because the depiction build environment uses
+# it and its module or tool metadata may affect execution. The lockfile
+# separately binds the installed dependency graph.
 inputs=(
+  app/package.json
   app/package-lock.json
   app/dependency-patches/smiles-drawer-svg-csp.mjs
   app/src/assets/fonts/inter-4.1/Inter-Regular.ttf
