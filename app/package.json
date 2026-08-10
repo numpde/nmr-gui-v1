@@ -10,7 +10,6 @@
     "build": "npm run check:api-contract-admission && tsc --noEmit && vite build",
     "check:api-contract-admission": "vitest run --config vite.config.ts tests/unit/normative/api-contract-admission.test.ts",
     "dev": "npm run check:api-contract-admission && vite",
-    "test:architecture-sunset": "tsc --noEmit --project tsconfig.architecture-sunset.json && node tests/architecture-sunset/run-advisory.mjs",
     "test:repo-checks": "tsc --noEmit --project tsconfig.repo-checks.json && vitest run --config vite.config.ts tests/repo-checks",
     "test:unit": "tsc --noEmit --project tsconfig.unit.json && vitest run --config vite.config.ts tests/unit"
   },
