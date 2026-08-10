@@ -10,17 +10,12 @@ import {
   type JobCreateRetryDecision,
   type JobCreateWorkflow
 } from "./job-create-workflow";
+import type {
+  JobCreateStartBlockReason
+} from "./job-create-start-admission";
 
 const INVALID_RECOVERY_MESSAGE =
   "This preserved submission has invalid API-origin information. Start a new submission.";
-
-export type JobCreateStartBlockReason =
-  | "credential-import"
-  | "credential-required"
-  | "project-loading"
-  | "project-required"
-  | "analysis-kind-required"
-  | "workflow-unavailable";
 
 export type JobCreateStartView =
   | Readonly<{ status: "ready" }>

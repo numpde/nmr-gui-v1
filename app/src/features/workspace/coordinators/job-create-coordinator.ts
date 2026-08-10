@@ -40,6 +40,7 @@ import {
   type JobCreateWorkflow,
   type PreparedJobCreateAttempt
 } from "../job-create-workflow";
+import { jobCreateStartAdmission } from "../job-create-start-admission";
 import { prepareJobCreateAttempt } from "../job-create-request-preparation";
 import {
   sameProjectRequestScope,
@@ -93,7 +94,7 @@ type CredentialAuthority = Readonly<{
   apiClient: ApiClient;
 }>;
 
-export type AdmittedInitialJobCreate = Readonly<{
+type AdmittedInitialJobCreate = Readonly<{
   workflow: JobCreateEditingWorkflow;
   credential: AdmittedSigningCredential;
   credentialRevision: number;
@@ -113,8 +114,8 @@ export type JobCreateCoordinator = Readonly<{
   startNew: (candidate: JobCreateStartNewCandidate) => void;
   cancelPreparation: (candidate: JobCreateSigningWorkflow) => void;
   stopWaiting: (candidate: JobCreateAwaitingWorkflow) => void;
-  submitInitial: (admission: AdmittedInitialJobCreate) => Promise<void>;
-  retryExact: (candidate: JobCreateRetryCandidate) => Promise<void>;
+  submit: (candidate: JobCreateEditingWorkflow) => void;
+  retry: (candidate: JobCreateRetryCandidate) => void;
   openCommitted: (
     candidate: Extract<JobCreateWorkflow, { tag: "committed" }>
   ) => boolean;
@@ -154,6 +155,7 @@ export type JobCreateCoordinatorPorts = Readonly<{
   }>;
   readApiClient: () => ApiClient;
   readCurrentProjectScope: () => ProjectRequestScope | undefined;
+  projectRefreshIsRunning: () => boolean;
   credentialIsUsable: (
     credential: AdmittedSigningCredential | null,
     apiOrigin: string
@@ -193,6 +195,7 @@ export function createJobCreateCoordinator(
     readCredentialAuthority,
     readApiClient,
     readCurrentProjectScope,
+    projectRefreshIsRunning,
     credentialIsUsable,
     analysisKindIsAdmitted,
     createIdentity,
@@ -246,10 +249,38 @@ export function createJobCreateCoordinator(
     controller.stopWaiting(candidate);
   }
 
-  async function submitInitial(
+  function submit(candidate: JobCreateEditingWorkflow): void {
+    const credentialAuthority = readCredentialAuthority();
+    const apiClient = readApiClient();
+    const scope = readCurrentProjectScope();
+    const analysisKindSelectionAdmitted =
+      scope !== undefined &&
+      candidate.draft.analysisKindRef !== null &&
+      analysisKindIsAdmitted(scope, candidate.draft.analysisKindRef);
+    const admission = jobCreateStartAdmission({
+      workflow: candidate,
+      currentWorkflow: controller.read().workflow,
+      credential: credentialAuthority.credential,
+      credentialImportOpen: credentialAuthority.credentialImportOpen,
+      apiOrigin: apiClient.origin,
+      projectLoading: projectRefreshIsRunning(),
+      scope,
+      analysisKindSelectionAdmitted,
+      credentialIsUsable
+    });
+    if (admission.status === "blocked") return;
+    void executeAdmittedSubmission({
+      workflow: admission.workflow,
+      credential: admission.credential,
+      credentialRevision: credentialAuthority.credentialRevision,
+      apiClient,
+      scope: admission.scope
+    });
+  }
+
+  async function executeAdmittedSubmission(
     admission: AdmittedInitialJobCreate
   ): Promise<void> {
-    if (controller.read().workflow !== admission.workflow) return;
     let prepared: PreparedJobCreateAttempt;
     try {
       prepared = prepareJobCreateAttempt({
@@ -278,7 +309,11 @@ export function createJobCreateCoordinator(
     );
   }
 
-  async function retryExact(candidate: JobCreateRetryCandidate): Promise<void> {
+  function retry(candidate: JobCreateRetryCandidate): void {
+    void executeRetry(candidate);
+  }
+
+  async function executeRetry(candidate: JobCreateRetryCandidate): Promise<void> {
     const credentialAuthority = readCredentialAuthority();
     const apiClient = readApiClient();
     const retryContext = {
@@ -495,8 +530,8 @@ export function createJobCreateCoordinator(
     startNew,
     cancelPreparation,
     stopWaiting,
-    submitInitial,
-    retryExact,
+    submit,
+    retry,
     openCommitted
   });
 }

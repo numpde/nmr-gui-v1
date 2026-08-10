@@ -19,8 +19,7 @@ import {
 import type { Rfc9421SignedRequest } from "../../../src/auth/rfc9421-signing";
 import type { AdmittedSigningCredential } from "../../../src/features/workspace/credential-session-controller";
 import {
-  createJobCreateCoordinator,
-  type AdmittedInitialJobCreate
+  createJobCreateCoordinator
 } from "../../../src/features/workspace/coordinators/job-create-coordinator";
 import {
   createJobCreateController,
@@ -192,6 +191,7 @@ function setup(
     commandOrder.push("cancel-create");
     runtime.cancel("job-create");
   });
+  const beginJobCreate = vi.fn(() => runtime.begin("job-create"));
   const cancelJobCreateRead = vi.fn(() => {
     commandOrder.push("cancel-read");
     runtime.cancel("job-create-read");
@@ -201,8 +201,11 @@ function setup(
     return Object.freeze({ operationRef: NEXT_OPERATION });
   });
   let currentCredential: AdmittedSigningCredential | null = credential;
+  let credentialImportOpen = false;
   let currentApiClient = API_CLIENT;
   let currentScope: ProjectRequestScope | undefined = SCOPE;
+  let projectRefreshRunning = false;
+  let analysisKindAdmitted = true;
 
   const coordinator = createJobCreateCoordinator({
     controller: {
@@ -233,7 +236,7 @@ function setup(
     },
     signedRequests: {
       cancelCurrent: cancelJobCreate,
-      begin: () => runtime.begin("job-create"),
+      begin: beginJobCreate,
       isCurrent: runtime.isCurrent,
       release: runtime.release,
       publishHandoff: runtime.publishHandoff,
@@ -252,28 +255,17 @@ function setup(
     readCredentialAuthority: () => ({
       credential: currentCredential,
       credentialRevision: 1,
-      credentialImportOpen: false
+      credentialImportOpen
     }),
     readApiClient: () => currentApiClient,
     readCurrentProjectScope: () => currentScope,
+    projectRefreshIsRunning: () => projectRefreshRunning,
     credentialIsUsable: (candidate, origin) =>
       candidate !== null && origin.startsWith("https://"),
-    analysisKindIsAdmitted: () => true,
+    analysisKindIsAdmitted: () => analysisKindAdmitted,
     createIdentity,
     applyCommittedJobSelection
   });
-
-  function admission(): AdmittedInitialJobCreate {
-    const workflow = controller.read().workflow;
-    if (workflow.tag !== "editing") throw new Error("Expected editing workflow.");
-    return {
-      workflow,
-      credential,
-      credentialRevision: 1,
-      apiClient: API_CLIENT,
-      scope: SCOPE
-    };
-  }
 
   return {
     controller,
@@ -286,18 +278,27 @@ function setup(
     applyCommittedJobSelection,
     armTabLocalRecovery,
     cancelJobCreate,
+    beginJobCreate,
     cancelJobCreateRead,
     createIdentity,
     commandOrder,
-    admission,
     setCredential(next: AdmittedSigningCredential | null) {
       currentCredential = next;
+    },
+    setCredentialImportOpen(next: boolean) {
+      credentialImportOpen = next;
     },
     setApiClient(next: typeof API_CLIENT) {
       currentApiClient = next;
     },
     setScope(next: ProjectRequestScope | undefined) {
       currentScope = next;
+    },
+    setProjectRefreshRunning(next: boolean) {
+      projectRefreshRunning = next;
+    },
+    setAnalysisKindAdmitted(next: boolean) {
+      analysisKindAdmitted = next;
     }
   };
 }
@@ -488,11 +489,17 @@ describe("Job-create coordinator", () => {
     expect(waiting.commandOrder).toEqual([]);
   });
 
-  it("submits the prepared operation-only request and arms tab-local recovery after handoff", async () => {
+  it("admits and submits the current operation-only request", async () => {
     const test = setup();
-    await test.coordinator.submitInitial(test.admission());
+    const candidate = test.controller.read().workflow;
+    if (candidate.tag !== "editing") throw new Error("Expected editing workflow.");
+
+    test.coordinator.submit(candidate);
+
+    await vi.waitFor(() => expect(test.runJobCreate).toHaveBeenCalledOnce());
 
     expect(test.signPost).toHaveBeenCalledOnce();
+    expect(test.beginJobCreate).toHaveBeenCalledOnce();
     expect(test.signPost.mock.calls[0]![0].body).not.toContain("job_ref");
     expect(test.runJobCreate).toHaveBeenCalledOnce();
     expect(test.armTabLocalRecovery).toHaveBeenCalledOnce();
@@ -502,15 +509,53 @@ describe("Job-create coordinator", () => {
     });
   });
 
+  it("blocks stale or unauthorized initial submission before preparation", () => {
+    const cases: Array<(
+      test: ReturnType<typeof setup>,
+      candidate: ReturnType<JobCreateController["read"]>["workflow"]
+    ) => void> = [
+      (test, candidate) => {
+        if (candidate.tag !== "editing") throw new Error("Expected editing workflow.");
+        test.controller.editUserDraft(
+          candidate,
+          { description: "Current description" },
+          test.createIdentity
+        );
+      },
+      (test: ReturnType<typeof setup>) => test.setCredential(null),
+      (test: ReturnType<typeof setup>) => test.setCredentialImportOpen(true),
+      (test: ReturnType<typeof setup>) => test.setScope(undefined),
+      (test: ReturnType<typeof setup>) => test.setProjectRefreshRunning(true),
+      (test: ReturnType<typeof setup>) => test.setAnalysisKindAdmitted(false)
+    ];
+
+    for (const arrange of cases) {
+      const test = setup();
+      const candidate = test.controller.read().workflow;
+      if (candidate.tag !== "editing") throw new Error("Expected editing workflow.");
+      arrange(test, candidate);
+
+      test.coordinator.submit(candidate);
+
+      expect(test.signPost).not.toHaveBeenCalled();
+      expect(test.beginJobCreate).not.toHaveBeenCalled();
+      expect(test.runJobCreate).not.toHaveBeenCalled();
+      expect(test.runtime.readHistory()).toEqual([]);
+      expect(test.controller.read().workflow).not.toMatchObject({
+        tag: "signing"
+      });
+    }
+  });
+
   it("retries only the exact preserved request even without a current project scope", async () => {
     const controller = retryController();
     const candidate = retryCandidate(controller);
     const test = setup(controller);
     test.setScope(undefined);
 
-    await test.coordinator.retryExact(candidate);
+    test.coordinator.retry(candidate);
+    await vi.waitFor(() => expect(test.runJobCreate).toHaveBeenCalledOnce());
 
-    expect(test.runJobCreate).toHaveBeenCalledOnce();
     const request = test.runJobCreate.mock.calls[0]![0];
     expect(request.signedRequest.url).toBe(candidate.attempt.url);
     expect(request.signedRequest.body).toBe(candidate.attempt.body);
@@ -523,14 +568,14 @@ describe("Job-create coordinator", () => {
     const actorController = retryController();
     const actor = setup(actorController);
     actor.setCredential(null);
-    await actor.coordinator.retryExact(retryCandidate(actorController));
+    actor.coordinator.retry(retryCandidate(actorController));
     expect(actor.signPost).not.toHaveBeenCalled();
     expect(actor.runJobCreate).not.toHaveBeenCalled();
 
     const originController = retryController();
     const origin = setup(originController);
     origin.setApiClient(createApiClient({ nmrApiOrigin: "https://other.example.test" }));
-    await origin.coordinator.retryExact(retryCandidate(originController));
+    origin.coordinator.retry(retryCandidate(originController));
     expect(origin.signPost).not.toHaveBeenCalled();
     expect(origin.runJobCreate).not.toHaveBeenCalled();
   });

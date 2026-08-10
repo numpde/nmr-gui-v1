@@ -77,17 +77,12 @@ import {
   jobCreateCanEdit,
   jobCreateDraft,
   jobCreateHasTabLocalRecovery,
-  jobCreateLocksCredential,
-  type JobCreateEditingWorkflow,
-  type JobCreateWorkflow
+  jobCreateLocksCredential
 } from "./job-create-workflow";
-import type {
-  JobCreateRetryCandidate
-} from "./job-create-controller";
 import {
-  jobCreateStartView,
-  type JobCreateStartBlockReason
+  jobCreateStartView
 } from "./job-create-panel-model";
+import { jobCreateStartAdmission } from "./job-create-start-admission";
 import { useJobCreateController } from "./use-job-create-controller";
 import { useAnalysisKindController } from "./use-analysis-kind-controller";
 import { useAnalysisProviderController } from "./use-analysis-provider-controller";
@@ -141,8 +136,7 @@ import {
 } from "./use-job-provider-selection-controller";
 import { useJobDescriptionUpdateController } from "./use-job-description-update-controller";
 import {
-  admittedProjectRequestScope,
-  type ProjectRequestScope
+  admittedProjectRequestScope
 } from "./project-request-scope";
 import {
   projectDiscoveryRefreshRunning
@@ -203,18 +197,6 @@ type NmrWorkspaceProps = {
 };
 
 type SigningReadiness = "credential-required" | "https-required" | "ready";
-
-type JobCreateStartAdmission =
-  | {
-      status: "ready";
-      credential: AdmittedSigningCredential;
-      scope: ProjectRequestScope;
-      workflow: JobCreateEditingWorkflow;
-    }
-  | {
-      status: "blocked";
-      reason: JobCreateStartBlockReason;
-    };
 
 export function NmrWorkspace({
   runtimeConfig,
@@ -650,49 +632,6 @@ export function NmrWorkspace({
     return true;
   }
 
-  function submitJobCreate(candidate: JobCreateWorkflow) {
-    const currentCredential = readCredentialSession();
-    const currentApiClient = apiClientRef.current;
-    const liveProjectScope = readCurrentProjectScope();
-    const candidateAnalysisKindSelectionAdmitted =
-      candidate.tag === "editing" &&
-      liveProjectScope !== undefined &&
-      candidate.draft.analysisKindRef !== null &&
-      analysisKindController.selectionTarget(
-        liveProjectScope,
-        candidate.draft.analysisKindRef
-      ) !== undefined;
-    const admission = jobCreateStartAdmission({
-      workflow: candidate,
-      currentWorkflow: readJobCreate(),
-      credential: currentCredential.credential,
-      credentialImportOpen: readCredentialImportOpen(),
-      apiOrigin: currentApiClient.origin,
-      projectLoading: projectDiscoveryRefreshRunning(readProjectDiscovery()),
-      scope: liveProjectScope,
-      analysisKindSelectionAdmitted: candidateAnalysisKindSelectionAdmitted
-    });
-    if (admission.status === "blocked") return;
-    void jobCreateCoordinator.submitInitial({
-      workflow: admission.workflow,
-      credential: admission.credential,
-      credentialRevision: currentCredential.revision,
-      apiClient: currentApiClient,
-      scope: admission.scope
-    });
-  }
-
-  function retrySameJobSubmission(candidate: JobCreateRetryCandidate) {
-    void jobCreateCoordinator.retryExact(candidate);
-  }
-
-  /** Read the current Job before admitting a committed create result as selected. */
-  function openCommittedJob(
-    candidate: Extract<JobCreateWorkflow, { tag: "committed" }>
-  ): boolean {
-    return jobCreateCoordinator.openCommitted(candidate);
-  }
-
   const signingReadiness = credentialSigningReadiness(
     credential,
     apiClient.origin
@@ -831,6 +770,8 @@ export function NmrWorkspace({
     },
     readApiClient: () => apiClientRef.current,
     readCurrentProjectScope,
+    projectRefreshIsRunning: () =>
+      projectDiscoveryRefreshRunning(readProjectDiscovery()),
     credentialIsUsable: credentialCanSign,
     analysisKindIsAdmitted: (scope, analysisKindRef) =>
       analysisKindController.selectionTarget(scope, analysisKindRef) !==
@@ -1180,7 +1121,8 @@ export function NmrWorkspace({
     apiOrigin: apiClient.origin,
     projectLoading: projectDiscoveryRefreshRunning(projectDiscovery),
     scope: currentProjectScope,
-    analysisKindSelectionAdmitted
+    analysisKindSelectionAdmitted,
+    credentialIsUsable: credentialCanSign
   }));
   const descriptionUpdateDisabled = jobDescriptionUpdateStartAdmission({
     credential,
@@ -1291,12 +1233,12 @@ export function NmrWorkspace({
     jobCreate: {
       editDescription: jobCreateCoordinator.editDescription,
       editSpecification: jobCreateCoordinator.editSpecification,
-      retry: retrySameJobSubmission,
+      retry: jobCreateCoordinator.retry,
       cancelPreparation: jobCreateCoordinator.cancelPreparation,
       stopWaiting: jobCreateCoordinator.stopWaiting,
       startNew: jobCreateCoordinator.startNew,
-      openCommitted: openCommittedJob,
-      submit: submitJobCreate
+      openCommitted: jobCreateCoordinator.openCommitted,
+      submit: jobCreateCoordinator.submit
     },
     selectedJob: {
       saveDescription: jobDescriptionUpdateCoordinator.save,
@@ -1415,44 +1357,4 @@ function credentialSigningReadiness(
 ): SigningReadiness {
   if (credential === null) return "credential-required";
   return credentialCanSign(credential, apiOrigin) ? "ready" : "https-required";
-}
-
-function jobCreateStartAdmission({
-  workflow,
-  currentWorkflow,
-  credential,
-  credentialImportOpen,
-  apiOrigin,
-  projectLoading,
-  scope,
-  analysisKindSelectionAdmitted
-}: {
-  workflow: JobCreateWorkflow;
-  currentWorkflow: JobCreateWorkflow;
-  credential: AdmittedSigningCredential | null;
-  credentialImportOpen: boolean;
-  apiOrigin: string;
-  projectLoading: boolean;
-  scope: ProjectRequestScope | undefined;
-  analysisKindSelectionAdmitted: boolean;
-}): JobCreateStartAdmission {
-  if (workflow !== currentWorkflow || workflow.tag !== "editing") {
-    return { status: "blocked", reason: "workflow-unavailable" };
-  }
-  if (credentialImportOpen) {
-    return { status: "blocked", reason: "credential-import" };
-  }
-  if (!credentialCanSign(credential, apiOrigin)) {
-    return { status: "blocked", reason: "credential-required" };
-  }
-  if (projectLoading) {
-    return { status: "blocked", reason: "project-loading" };
-  }
-  if (scope === undefined) {
-    return { status: "blocked", reason: "project-required" };
-  }
-  if (!analysisKindSelectionAdmitted) {
-    return { status: "blocked", reason: "analysis-kind-required" };
-  }
-  return { status: "ready", credential, scope, workflow };
 }

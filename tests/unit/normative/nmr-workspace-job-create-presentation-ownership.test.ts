@@ -62,7 +62,7 @@ describe("NmrWorkspace Job-create presentation ownership", () => {
     ]) {
       expect(workspaceSource).not.toContain(obsolete);
     }
-    expect(workspaceSource).toContain("function submitJobCreate");
+    expect(workspaceSource).not.toContain("function submitJobCreate");
     expect(workspaceSource).not.toContain("function executeJobCreateSigning");
     expect(workspaceSource).toContain("ports.runJobCreate");
     expect(workspaceSource).toContain("jobCreateController");
