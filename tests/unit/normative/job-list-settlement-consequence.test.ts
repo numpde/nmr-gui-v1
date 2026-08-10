@@ -74,11 +74,19 @@ function createHarness(
     order.push("description-reread");
     return descriptionUpdate;
   });
-  const reconcileObservation = vi.fn(() => {
+  const reconcileObservation = vi.fn<
+    JobListSettlementConsequencePorts[
+      "descriptionUpdateController"
+    ]["reconcileObservation"]
+  >(() => {
     order.push("description-observation");
     return undefined;
   });
-  const reconcileListObservation = vi.fn(() => {
+  const reconcileListObservation = vi.fn<
+    JobListSettlementConsequencePorts[
+      "cancellationController"
+    ]["reconcileListObservation"]
+  >(() => {
     order.push("cancellation-observation");
     return { status: "idle" as const };
   });
