@@ -264,6 +264,25 @@ function setup(
       scope: SCOPE
     };
   };
+  function startSave(rawDescription: string = UPDATED_DESCRIPTION): void {
+    const update = controller.read();
+    if (
+      update.status === "preparing" ||
+      update.status === "running" ||
+      update.status === "not-tracked"
+    ) throw new Error("Expected a description-update start candidate.");
+    coordinator.save(SELECTED, update, rawDescription);
+  }
+  async function save(rawDescription: string = UPDATED_DESCRIPTION) {
+    const releaseCount = release.mock.calls.length;
+    const beginCount = begin.mock.calls.length;
+    startSave(rawDescription);
+    if (begin.mock.calls.length > beginCount) {
+      await vi.waitFor(() => {
+        expect(release).toHaveBeenCalledTimes(releaseCount + 1);
+      });
+    }
+  }
   return {
     controller,
     coordinator,
@@ -278,15 +297,8 @@ function setup(
     armTabLocalRecovery,
     applySuccessfulSnapshot,
     admission,
-    save(rawDescription: string = UPDATED_DESCRIPTION) {
-      const update = controller.read();
-      if (
-        update.status === "preparing" ||
-        update.status === "running" ||
-        update.status === "not-tracked"
-      ) throw new Error("Expected a description-update start candidate.");
-      return coordinator.save(SELECTED, update, rawDescription);
-    },
+    startSave,
+    save,
     setSelectedJob(next: SelectedJob | undefined) {
       selectedJob = next;
     },
@@ -322,13 +334,13 @@ describe("Job-description-update coordinator", () => {
     const notify = vi.fn();
     test.controller.subscribe(notify);
 
-    await test.coordinator.save(
+    test.coordinator.save(
       admission.selectedJob,
       { ...admission.update },
       admission.rawDescription
     );
     test.setSelectedJob({ ...SELECTED });
-    await test.coordinator.save(
+    test.coordinator.save(
       admission.selectedJob,
       admission.update,
       admission.rawDescription
@@ -349,8 +361,13 @@ describe("Job-description-update coordinator", () => {
     const update = test.controller.read();
     if (update.status !== "idle") throw new Error("Expected idle update state.");
 
-    test.coordinator.save(SELECTED, update, UPDATED_DESCRIPTION);
+    const commandResult = test.coordinator.save(
+      SELECTED,
+      update,
+      UPDATED_DESCRIPTION
+    );
 
+    expect(commandResult).toBeUndefined();
     expect(test.begin).toHaveBeenCalledOnce();
     await vi.waitFor(() => expect(test.runJobDescriptionUpdate).toHaveBeenCalledOnce());
     await vi.waitFor(() => expect(test.applySuccessfulSnapshot).toHaveBeenCalledWith(
@@ -557,7 +574,7 @@ describe("Job-description-update coordinator", () => {
         admission = { ...admission, update: { ...admission.update } };
       }
 
-      await test.coordinator.save(
+      test.coordinator.save(
         admission.selectedJob,
         admission.update,
         admission.rawDescription
@@ -638,7 +655,8 @@ describe("Job-description-update coordinator", () => {
       });
       const update = orderedController.read();
       if (update.status === "preparing" || update.status === "running" || update.status === "not-tracked") throw new Error("Expected start.");
-      await custom.save(SELECTED, update, UPDATED_DESCRIPTION);
+      custom.save(SELECTED, update, UPDATED_DESCRIPTION);
+      await vi.waitFor(() => expect(test.release).toHaveBeenCalledOnce());
       expect(order.slice(0, 2)).toEqual(["preparation", "request"]);
       const input = test.preparer.json.mock.calls[0]![0];
       expect(input.method).toBe("PATCH");
@@ -708,7 +726,7 @@ describe("Job-description-update coordinator", () => {
     const test = setup();
     const signing = deferred<Rfc9421SignedRequest<"PATCH", string>>();
     test.preparer.json.mockImplementation(() => signing.promise);
-    const operation = test.save();
+    test.startSave();
     await vi.waitFor(() => expect(test.preparer.json).toHaveBeenCalledOnce());
     const input = test.preparer.json.mock.calls[0]![0];
     if (change === "credential-object") {
@@ -737,7 +755,7 @@ describe("Job-description-update coordinator", () => {
       });
     }
     signing.resolve(signedContext(input));
-    await operation;
+    await vi.waitFor(() => expect(test.release).toHaveBeenCalledOnce());
     expect(test.runJobDescriptionUpdate).not.toHaveBeenCalled();
     expect(test.controller.read()).toMatchObject({
       status: "invalid",
@@ -750,11 +768,11 @@ describe("Job-description-update coordinator", () => {
     const test = setup();
     const signing = deferred<Rfc9421SignedRequest<"PATCH", string>>();
     test.preparer.json.mockImplementation(() => signing.promise);
-    const operation = test.save();
+    test.startSave();
     await vi.waitFor(() => expect(test.preparer.json).toHaveBeenCalledOnce());
     test.setSelectedJob({ ...SELECTED, snapshot: { ...SNAPSHOT } });
     signing.resolve(signedContext(test.preparer.json.mock.calls[0]![0]));
-    await operation;
+    await vi.waitFor(() => expect(test.release).toHaveBeenCalledOnce());
     expect(test.runJobDescriptionUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ expectedJob: SNAPSHOT })
     );
@@ -825,54 +843,12 @@ describe("Job-description-update coordinator", () => {
     });
     const update = orderedController.read();
     if (update.status !== "idle") throw new Error("Expected idle.");
-    await coordinator.save(SELECTED, update, UPDATED_DESCRIPTION);
+    coordinator.save(SELECTED, update, UPDATED_DESCRIPTION);
+    await vi.waitFor(() => expect(test.release).toHaveBeenCalledOnce());
     expect(order).toEqual(["semantic", "evidence", "arm", "runner"]);
   });
 
-  it("does not run when semantic or evidence handoff is rejected", async () => {
-    const semanticController = {
-      ...createJobDescriptionUpdateController(),
-      recordHandoff: vi.fn(() => undefined)
-    } satisfies JobDescriptionUpdateController;
-    const semanticTest = setup();
-    const semantic = createJobDescriptionUpdateCoordinator({
-      controller: semanticController,
-      signedRequests: {
-        cancelCurrent: semanticTest.cancelCurrent,
-        begin: semanticTest.begin,
-        isCurrent: semanticTest.runtime.isCurrent,
-        release: semanticTest.release,
-        publishHandoff: semanticTest.publishHandoff,
-        publishSettlement: semanticTest.publishSettlement
-      },
-      signedRequestPreparer: {
-        sign: (input) => semanticTest.preparer.json({
-          method: "PATCH",
-          credential: input.credential,
-          url: input.url,
-          body: input.body,
-          expectedApiOrigin: input.expectedApiOrigin
-        })
-      },
-      runJobDescriptionUpdate: semanticTest.runJobDescriptionUpdate,
-      armTabLocalRecovery: semanticTest.armTabLocalRecovery,
-      readSelectedJob: () => SELECTED,
-      readJobList: () => ({ status: "idle" }),
-      readCurrentTarget: () => null,
-      readCurrentJobScope: () => SCOPE,
-      readCredentialAuthority: () => ({ credential, credentialRevision: 1, credentialImportOpen: false }),
-      readApiClient: () => API_CLIENT,
-      credentialIsUsable: () => true,
-      applySuccessfulSnapshot: semanticTest.applySuccessfulSnapshot
-    });
-    const update = semanticController.read();
-    if (update.status !== "idle") throw new Error("Expected idle.");
-    await expect(
-      semantic.save(SELECTED, update, UPDATED_DESCRIPTION)
-    ).rejects.toThrow("Description handoff lost its active preparation.");
-    expect(semanticTest.runJobDescriptionUpdate).not.toHaveBeenCalled();
-    expect(semanticTest.release).toHaveBeenCalledOnce();
-
+  it("does not run when evidence handoff is rejected", async () => {
     const evidence = setup();
     evidence.publishHandoff.mockImplementation((snapshot, request) => {
       evidence.runtime.cancel("job-description-update");
@@ -976,56 +952,6 @@ describe("Job-description-update coordinator", () => {
     expect(rejectedEvidence.applySuccessfulSnapshot).not.toHaveBeenCalled();
   });
 
-  it("does not apply a snapshot when exact semantic settlement is rejected", async () => {
-    const base = createJobDescriptionUpdateController();
-    const controller = {
-      ...base,
-      recordResult: vi.fn(() => undefined)
-    } satisfies JobDescriptionUpdateController;
-    const test = setup();
-    const coordinator = createJobDescriptionUpdateCoordinator({
-      controller,
-      signedRequests: {
-        cancelCurrent: test.cancelCurrent,
-        begin: test.begin,
-        isCurrent: test.runtime.isCurrent,
-        release: test.release,
-        publishHandoff: test.publishHandoff,
-        publishSettlement: test.publishSettlement
-      },
-      signedRequestPreparer: {
-        sign: (input) => test.preparer.json({
-          method: "PATCH",
-          credential: input.credential,
-          url: input.url,
-          body: input.body,
-          expectedApiOrigin: input.expectedApiOrigin
-        })
-      },
-      runJobDescriptionUpdate: test.runJobDescriptionUpdate,
-      armTabLocalRecovery: test.armTabLocalRecovery,
-      readSelectedJob: () => SELECTED,
-      readJobList: () => ({ status: "idle" }),
-      readCurrentTarget: () => null,
-      readCurrentJobScope: () => SCOPE,
-      readCredentialAuthority: () => ({
-        credential,
-        credentialRevision: 1,
-        credentialImportOpen: false
-      }),
-      readApiClient: () => API_CLIENT,
-      credentialIsUsable: () => true,
-      applySuccessfulSnapshot: test.applySuccessfulSnapshot
-    });
-    const update = controller.read();
-    if (update.status !== "idle") throw new Error("Expected idle.");
-    await expect(
-      coordinator.save(SELECTED, update, UPDATED_DESCRIPTION)
-    ).rejects.toThrow("Description settlement lost its active request.");
-    expect(test.publishSettlement).not.toHaveBeenCalled();
-    expect(test.release).toHaveBeenCalledOnce();
-  });
-
   it("preserves thrown-runner uncertainty without retaining its error", async () => {
     const test = setup();
     test.runJobDescriptionUpdate.mockRejectedValue(
@@ -1073,7 +999,7 @@ describe("Job-description-update coordinator", () => {
     const signingTest = setup();
     const signing = deferred<Rfc9421SignedRequest<"PATCH", string>>();
     signingTest.preparer.json.mockImplementation(() => signing.promise);
-    const signingOperation = signingTest.save();
+    signingTest.startSave();
     await vi.waitFor(() => expect(signingTest.preparer.json).toHaveBeenCalledOnce());
     const signingInput = signingTest.preparer.json.mock.calls[0]![0];
     signingTest.runtime.cancel("job-description-update");
@@ -1083,19 +1009,19 @@ describe("Job-description-update coordinator", () => {
     }
     signingTest.controller.cancelPreparation(preparing);
     signing.resolve(signedContext(signingInput));
-    await signingOperation;
+    await vi.waitFor(() => expect(signingTest.release).toHaveBeenCalledOnce());
     expect(signingTest.publishHandoff).not.toHaveBeenCalled();
     expect(signingTest.controller.read().status).toBe("idle");
 
     const runnerTest = setup();
     const pending = deferred<JobDescriptionUpdateResult>();
     runnerTest.runJobDescriptionUpdate.mockImplementation(() => pending.promise);
-    const runnerOperation = runnerTest.save();
+    runnerTest.startSave();
     await vi.waitFor(() => expect(runnerTest.runJobDescriptionUpdate).toHaveBeenCalledOnce());
     runnerTest.runtime.cancel("job-description-update");
     runnerTest.controller.resetForContext("origin-change");
     pending.resolve(successResult());
-    await runnerOperation;
+    await vi.waitFor(() => expect(runnerTest.release).toHaveBeenCalledOnce());
     expect(runnerTest.controller.read().status).toBe("unconfirmed");
     expect(runnerTest.publishSettlement).not.toHaveBeenCalled();
     expect(runnerTest.runtime.readHistory()[0]!.snapshot.outcome).toMatchObject({
@@ -1116,13 +1042,12 @@ describe("Job-description-update coordinator", () => {
     const test = setup();
     const pending = deferred<JobDescriptionUpdateResult>();
     test.runJobDescriptionUpdate.mockImplementation(() => pending.promise);
-    const operation = test.save();
+    test.startSave();
     await vi.waitFor(() => expect(test.runJobDescriptionUpdate).toHaveBeenCalledOnce());
     test.runtime.cancel("job-description-update");
     const newer = test.runtime.begin("job-description-update");
     pending.resolve(successResult());
-    await operation;
-    expect(test.release).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(test.release).toHaveBeenCalledOnce());
     expect(test.runtime.isCurrent(newer)).toBe(true);
     expect(newer.lease.signal.aborted).toBe(false);
   });

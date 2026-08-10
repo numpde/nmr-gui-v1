@@ -83,7 +83,7 @@ export type JobDescriptionUpdateCoordinator = Readonly<{
     selectedJob: SelectedJob,
     update: JobDescriptionUpdateStartCandidate,
     rawDescription: string
-  ) => Promise<void>;
+  ) => void;
   pauseRecovery: (candidate: JobDescriptionUpdateUnconfirmed) => void;
   cancelPreparation: (candidate: JobDescriptionUpdatePreparing) => void;
   resumeRecovery: (candidate: JobDescriptionUpdateNotTracked) => void;
@@ -155,9 +155,9 @@ export function createJobDescriptionUpdateCoordinator(
     selectedJob: SelectedJob,
     update: JobDescriptionUpdateStartCandidate,
     rawDescription: string
-  ): Promise<void> {
+  ): void {
     if (readSelectedJob() !== selectedJob || controller.read() !== update) {
-      return Promise.resolve();
+      return;
     }
     const authority = readCredentialAuthority();
     const apiClient = readApiClient();
@@ -171,8 +171,8 @@ export function createJobDescriptionUpdateCoordinator(
       update,
       credentialIsUsable
     });
-    if (admission.status === "blocked") return Promise.resolve();
-    return updateDescription({
+    if (admission.status === "blocked") return;
+    void executeAdmittedDescriptionUpdate({
       selectedJob: admission.selectedJob,
       update: admission.previousUpdate,
       rawDescription,
@@ -201,14 +201,9 @@ export function createJobDescriptionUpdateCoordinator(
     controller.discardRecovery(candidate);
   }
 
-  async function updateDescription(
+  async function executeAdmittedDescriptionUpdate(
     admission: AdmittedJobDescriptionUpdate
   ): Promise<void> {
-    if (
-      controller.read() !== admission.update ||
-      readSelectedJob() !== admission.selectedJob
-    ) return;
-
     const retryAnchor = admission.update.status === "unconfirmed"
       ? admission.update
       : null;
