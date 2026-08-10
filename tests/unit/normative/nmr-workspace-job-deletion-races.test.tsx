@@ -32,9 +32,9 @@ import { NmrWorkspace } from "../helpers/workspace-ports";
 
 const INITIAL_API_ORIGIN = "https://api.example.test";
 const REPLACEMENT_API_ORIGIN = "https://next-api.example.test";
-const JOB_REF = requireJobRef("race fixture Job reference", "job:first");
-const PROJECT_REF = projectRef("project:alpha");
-const FINGERPRINT = requireSha256Fingerprint(
+const SELECTED_JOB_REF = requireJobRef("race fixture Job reference", "job:first");
+const SELECTED_PROJECT_REF = projectRef("project:alpha");
+const FIXTURE_FINGERPRINT = requireSha256Fingerprint(
   "race fixture fingerprint",
   `sha256:${"a".repeat(64)}`
 );
@@ -51,19 +51,19 @@ describe("NMR workspace Job-deletion ownership races", () => {
     const signingGate = deferred<void>();
     let signingCompleted = false;
     const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
-    const runJobList = successfulJobList();
+    const runJobList = successfulJobListRunner();
     const runJobDeletion = vi.fn(
       async (_request: SignedJobDeletionRequest): Promise<JobDeletionResult> =>
         ({ status: "committed", httpStatus: 204 })
     );
-    const ports = { signSigningMaterial, runJobList, runJobDeletion };
+    const workspacePorts = { signSigningMaterial, runJobList, runJobDeletion };
     const { rerender } = render(
       <NmrWorkspace
         runtimeConfig={{ nmrApiOrigin: INITIAL_API_ORIGIN }}
-        workspacePorts={ports}
+        workspacePorts={workspacePorts}
       />
     );
-    await establishDeletionContext(user);
+    await establishReadyDeletionTarget(user);
     signSigningMaterial.mockImplementationOnce(async (credential, material) => {
       await signingGate.promise;
       const signed = await signRfc9421SigningMaterial(credential, material);
@@ -76,7 +76,7 @@ describe("NMR workspace Job-deletion ownership races", () => {
     rerender(
       <NmrWorkspace
         runtimeConfig={{ nmrApiOrigin: REPLACEMENT_API_ORIGIN }}
-        workspacePorts={ports}
+        workspacePorts={workspacePorts}
       />
     );
     await act(async () => signingGate.resolve());
@@ -93,19 +93,19 @@ describe("NMR workspace Job-deletion ownership races", () => {
     const user = userEvent.setup();
     const pendingDeletionResult = deferred<JobDeletionResult>();
     let deletionRequestSignal: AbortSignal | undefined;
-    const runJobList = successfulJobList();
+    const runJobList = successfulJobListRunner();
     const runJobDeletion = vi.fn((request: SignedJobDeletionRequest) => {
       deletionRequestSignal = request.signal;
       return pendingDeletionResult.promise;
     });
-    const ports = { runJobList, runJobDeletion };
+    const workspacePorts = { runJobList, runJobDeletion };
     const { rerender } = render(
       <NmrWorkspace
         runtimeConfig={{ nmrApiOrigin: INITIAL_API_ORIGIN }}
-        workspacePorts={ports}
+        workspacePorts={workspacePorts}
       />
     );
-    await establishDeletionContext(user);
+    await establishReadyDeletionTarget(user);
     await confirmSelectedJobDeletion(user);
     await waitFor(() => expect(runJobDeletion).toHaveBeenCalledOnce());
     await screen.findByText("Waiting for the Job deletion response.");
@@ -113,7 +113,7 @@ describe("NMR workspace Job-deletion ownership races", () => {
     rerender(
       <NmrWorkspace
         runtimeConfig={{ nmrApiOrigin: REPLACEMENT_API_ORIGIN }}
-        workspacePorts={ports}
+        workspacePorts={workspacePorts}
       />
     );
 
@@ -132,7 +132,7 @@ describe("NMR workspace Job-deletion ownership races", () => {
       Signature: "[redacted]"
     });
     const serializedEvidence = JSON.stringify(stoppedWaitingEvidence);
-    expect(serializedEvidence).not.toContain(JOB_REF);
+    expect(serializedEvidence).not.toContain(SELECTED_JOB_REF);
     expect(serializedEvidence).not.toContain(CLIENT_SIGNING_CREDENTIAL_ID);
 
     await act(async () => pendingDeletionResult.resolve({
@@ -163,15 +163,15 @@ describe("NMR workspace Job-deletion ownership races", () => {
         runtimeConfig={{ nmrApiOrigin: INITIAL_API_ORIGIN }}
         workspacePorts={{
           signSigningMaterial,
-          runJobList: successfulJobList([
-            jobItem(),
-            jobItem("job:second")
+          runJobList: successfulJobListRunner([
+            openJob(),
+            openJob("job:second")
           ]),
           runJobDeletion
         }}
       />
     );
-    await establishDeletionContext(user);
+    await establishReadyDeletionTarget(user);
     signSigningMaterial.mockImplementationOnce(async (credential, material) => {
       await signingGate.promise;
       return signRfc9421SigningMaterial(credential, material);
@@ -203,7 +203,7 @@ describe("NMR workspace Job-deletion ownership races", () => {
     const signingGate = deferred<void>();
     let signingCompleted = false;
     const signSigningMaterial = vi.fn(signRfc9421SigningMaterial);
-    const runJobList = successfulJobList();
+    const runJobList = successfulJobListRunner();
     const runJobDeletion = vi.fn(
       async (_request: SignedJobDeletionRequest): Promise<JobDeletionResult> =>
         ({ status: "committed", httpStatus: 204 })
@@ -214,7 +214,7 @@ describe("NMR workspace Job-deletion ownership races", () => {
         workspacePorts={{ signSigningMaterial, runJobList, runJobDeletion }}
       />
     );
-    await establishDeletionContext(user);
+    await establishReadyDeletionTarget(user);
     signSigningMaterial.mockImplementationOnce(async (credential, material) => {
       await signingGate.promise;
       const signed = await signRfc9421SigningMaterial(credential, material);
@@ -237,7 +237,7 @@ describe("NMR workspace Job-deletion ownership races", () => {
     const user = userEvent.setup();
     const pendingDeletionResult = deferred<JobDeletionResult>();
     let deletionRequestSignal: AbortSignal | undefined;
-    const runJobList = successfulJobList();
+    const runJobList = successfulJobListRunner();
     const runJobDeletion = vi.fn((request: SignedJobDeletionRequest) => {
       deletionRequestSignal = request.signal;
       return pendingDeletionResult.promise;
@@ -248,7 +248,7 @@ describe("NMR workspace Job-deletion ownership races", () => {
         workspacePorts={{ runJobList, runJobDeletion }}
       />
     );
-    await establishDeletionContext(user);
+    await establishReadyDeletionTarget(user);
     await confirmSelectedJobDeletion(user);
     await waitFor(() => expect(runJobDeletion).toHaveBeenCalledOnce());
     expect(deletionRequestSignal?.aborted).toBe(false);
@@ -274,24 +274,24 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function successfulJobList(jobs: JobListItem[] = [jobItem()]) {
-  return vi.fn(async (): Promise<JobListResult> => jobListResult(jobs));
+function successfulJobListRunner(jobs: JobListItem[] = [openJob()]) {
+  return vi.fn(async (): Promise<JobListResult> => successfulJobListResult(jobs));
 }
 
-function jobListResult(jobs: JobListItem[]): JobListResult {
+function successfulJobListResult(jobs: JobListItem[]): JobListResult {
   return {
     status: "success",
     httpStatus: 200,
     response: {
       schemaId: JOB_LIST_RESPONSE_SCHEMA_ID,
-      projectRef: PROJECT_REF,
+      projectRef: SELECTED_PROJECT_REF,
       jobs,
       nextCursor: null
     }
   };
 }
 
-function jobItem(jobRef = "job:first"): JobListItem {
+function openJob(jobRef = "job:first"): JobListItem {
   return {
     submitterRef: requirePrincipalRef("race fixture principal", "principal:one"),
     analysisKindRef: analysisKindRef("nmr"),
@@ -305,39 +305,52 @@ function jobItem(jobRef = "job:first"): JobListItem {
       "race fixture operation",
       `operation:${jobRef}`
     ),
-    projectRef: PROJECT_REF,
-    requestFingerprint: FINGERPRINT,
-    specificationFingerprint: FINGERPRINT,
+    projectRef: SELECTED_PROJECT_REF,
+    requestFingerprint: FIXTURE_FINGERPRINT,
+    specificationFingerprint: FIXTURE_FINGERPRINT,
     state: "open"
   };
 }
 
-async function establishDeletionContext(user: ReturnType<typeof userEvent.setup>) {
+async function establishReadyDeletionTarget(
+  user: ReturnType<typeof userEvent.setup>
+) {
   await user.click(screen.getByLabelText("Credential JSON"));
   await user.paste(CLIENT_SIGNING_JSON);
   await waitFor(() => screen.getByRole("button", { name: "Replace" }));
   await user.click(screen.getByRole("button", { name: "Refresh projects" }));
-  await user.selectOptions(await screen.findByLabelText("Project"), PROJECT_REF);
+  await user.selectOptions(
+    await screen.findByLabelText("Project"),
+    SELECTED_PROJECT_REF
+  );
   await waitFor(() => screen.getByLabelText("Analysis kind"));
   await user.click(await within(screen.getByRole("region", { name: "Job list" }))
     .findByRole("radio", { name: /job:first/ }));
 }
 
-async function confirmSelectedJobDeletion(user: ReturnType<typeof userEvent.setup>) {
+async function confirmSelectedJobDeletion(
+  user: ReturnType<typeof userEvent.setup>
+) {
   await user.click(screen.getByRole("button", { name: "Delete Job" }));
   await user.click(screen.getByRole("button", { name: "Delete Job?" }));
 }
 
 function expectDeletionContextCommandsLocked() {
-  expect((screen.getByRole("button", { name: "Replace" }) as HTMLButtonElement).disabled)
-    .toBe(true);
-  expect((screen.getByRole("button", { name: "Forget" }) as HTMLButtonElement).disabled)
-    .toBe(true);
-  expect((screen.getByLabelText("Project") as HTMLSelectElement).disabled).toBe(true);
-  expect((within(screen.getByRole("region", { name: "Job list" })).getByRole(
-    "radio",
-    { name: /job:second/ }
-  ) as HTMLInputElement).disabled).toBe(true);
+  const replaceCredential = screen.getByRole("button", {
+    name: "Replace"
+  }) as HTMLButtonElement;
+  const forgetCredential = screen.getByRole("button", {
+    name: "Forget"
+  }) as HTMLButtonElement;
+  const projectSelection = screen.getByLabelText("Project") as HTMLSelectElement;
+  const alternateJobSelection = within(
+    screen.getByRole("region", { name: "Job list" })
+  ).getByRole("radio", { name: /job:second/ }) as HTMLInputElement;
+
+  expect(replaceCredential.disabled).toBe(true);
+  expect(forgetCredential.disabled).toBe(true);
+  expect(projectSelection.disabled).toBe(true);
+  expect(alternateJobSelection.disabled).toBe(true);
 }
 
 function jobDeletionRequestSnapshot() {
